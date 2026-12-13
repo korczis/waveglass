@@ -236,7 +236,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         channels: v.getUint16(22, true), seconds: n / v.getUint32(24, true), rms: Math.sqrt(sum / n), name: a.download };
     });
     assert.equal(wav.riff + wav.wave, 'RIFFWAVE');
-    assert.deepEqual([wav.rate, wav.bits, wav.channels], [50000, 16, 1]);
+    assert.deepEqual([wav.rate, wav.bits, wav.channels], [48000, 16, 1]);
     assert.ok(wav.seconds > 0.5 && wav.seconds <= 10, `clip of ${wav.seconds} s`);
     assert.ok(wav.rms > 0.01, `the clip carries the audio (rms ${wav.rms})`);
     assert.match(wav.name, /^waveglass-\d+\.\d{4}MHz-(wfm|nfm|am)-\d{8}T\d{6}\.wav$/);

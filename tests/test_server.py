@@ -70,7 +70,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(s["devices"][0]["driver"], "sim")
         self.assertEqual(s["services"], {})
         self.assertIn(8_000_000, s["limits"]["rates"])
-        self.assertEqual(s["limits"]["audio_rate"], 50_000)
+        self.assertEqual(s["limits"]["audio_rate"], 48_000)
         self.assertFalse(s["tune_needs_token"])
         self.assertTrue(s["revision"])
 
@@ -135,12 +135,12 @@ class ServerTest(unittest.TestCase):
                 raw += res.read1(65536)
             # While someone listens, every frame carries the channel's S-meter reading.
             f = json.loads(call(self.base + "/api/spectrum")[2])
-            self.assertEqual(f["channel"]["bandwidth"], 200_000)
+            self.assertEqual(f["channel"]["bandwidth"], 220_000)
             self.assertGreater(f["channel"]["db"], -60)
         a = np.frombuffer(raw[: len(raw) // 2 * 2], "<i2").astype(np.float32)[5000:]
         spec = np.abs(np.fft.rfft(a * np.hanning(len(a))))
         spec[:5] = 0
-        self.assertAlmostEqual(np.argmax(spec) * 50_000 / len(a), 880, delta=15)
+        self.assertAlmostEqual(np.argmax(spec) * 48_000 / len(a), 880, delta=15)
 
 
 class TokenTest(unittest.TestCase):

@@ -12,6 +12,7 @@ Measured on the receiver's mono output (L+R):
   neighbour_db: power at the neighbour's tones relative to the wanted 1 kHz tone
 
     python3 server/fmbench.py            print the report for the current demodulator
+    python3 server/fmbench.py --check    and fail when a scene is below its floor (CI)
 """
 import json
 import sys
@@ -107,6 +108,10 @@ def run(make_demod, seconds=1.0, block=65_536, **scene_args):
     return measure(audio, getattr(demod, "audio_rate", 50_000))
 
 
+# What the receiver must reach (ADR 0002); --check fails below them.
+FLOORS = {"clean": 60.0, "neighbour +20 dB at 1.9 MHz": 55.0}
+
+
 if __name__ == "__main__":
     sys.path.insert(0, __file__.rsplit("/", 1)[0])
     import fm
@@ -116,3 +121,9 @@ if __name__ == "__main__":
         "neighbour +20 dB at 1.9 MHz": run(lambda r, o: fm.Demod(r, o, "wfm")),
     }
     print(json.dumps(report, indent=1))
+    if "--check" in sys.argv:
+        low = {k: v["sinad_db"] for k, v in report.items() if v["sinad_db"] < FLOORS[k]}
+        if low:
+            print(f"fmbench: below the floor {FLOORS}: {low}", file=sys.stderr)
+            sys.exit(1)
+        print("fmbench: every scene above its floor")

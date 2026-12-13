@@ -1,0 +1,25 @@
+# The receiver's DSP for waveglass: algoglyph's dsp kernels and their streaming C ABI
+# (ag_dsp_*), built twice from one pinned revision: a native library the server loads through
+# ctypes (server/agdsp.py) and a wasm32 module the page runs. Nothing is implemented here.
+#
+#   scripts/native.sh   build both
+[package]
+name = "waveglass-dsp"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+# One revision of algoglyph (korczis/algoglyph#115); Cargo.lock pins it.
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "35ceb60c17abbf108f3281daa3d501c0320b8a54", default-features = false, features = ["dsp-abi"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

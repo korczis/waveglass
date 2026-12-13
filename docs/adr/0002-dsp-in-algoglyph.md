@@ -9,9 +9,15 @@
 - Synthetic stereo broadcast through the old chain (`server/fmbench.py`): clean SINAD 67.4 dB;
   with a station +20 dB at 1.9 MHz, **36.1 dB**. The one-stage boxcar decimator folds the
   neighbour into the channel.
-- Real IQ from the receiving station, the old chain against a reference (Kaiser polyphase straight
-  to 250 kS/s, same back end): the difference is -31 dB at 50 Hz-1 kHz, **-16 dB at 1-5 kHz and
-  -7 dB at 5-15 kHz** of the signal. The treble the owner hears is mostly folded neighbours.
+- Real IQ from the receiving station (one stereo broadcast, 8 MS/s): the audio SNR is about
+  **34 dB** (noise density read from the empty multiplex at 62-100 kHz, which rises as f^2, then
+  de-emphasised over 30 Hz-15 kHz): the station is noise-limited by the antenna (its channel is
+  only about 17 dB above the band's median at any gain). A first comparison of the old chain
+  against a `resample_poly` reference suggested folded neighbours in the treble; it was wrong:
+  that reference aliased at its own band edge, and against a long, proper reference both chains
+  differ alike, because a weak FM signal's noise passes each channel filter differently and the
+  discriminator turns it into treble. What the old chain did to neighbours is proved on the
+  synthetic scene above, not on this capture.
 - The "5.9 large phase steps per second" of the brief were the measuring decimator's start-up
   transient (all at the start of each capture, at zero amplitude), not drops or clicks: 184 reads,
   no errors, 99.9 % of instantaneous frequency under 42 kHz.
@@ -39,6 +45,14 @@
    (`waveglass.iq/1`: JSON header + int16 IQ) and a WAV sidecar carry data between waveglass,
    algoglyph and oscilla.
 
+## Result (2026-12-14, algoglyph#115 at 35ceb60c)
+
+`server/fmbench.py` on the algoglyph receiver: SINAD 69.3 dB with and without the +20 dB
+neighbour (was 36.1 with it), neighbour leakage -92.3 dB (was -47.9), pilot -82.5 dB (was
+-55.5), 14 kHz at 0.0 dB (was -3.0). On the air the limit is the 34 dB SNR above; what remains to
+do for listening is noise-adaptive treble cut (high blend) and, for stereo stations, stereo with
+blend, which would cost a 34 dB station about 20 dB more noise without it.
+
 ## Order
 
 1. algoglyph `dsp`, slice 1: NCO, Kaiser design, half-band/polyphase decimation, rational
@@ -47,7 +61,8 @@
 2. Stereo (pilot PLL, matrix, blend) and a pilot notch; audio at 48 kHz.
 3. The UI rebuilt for one screen: spectrum and waterfall over most of the viewport with direct
    tuning and draggable filter edges, a receiver strip, a settings panel, memories.
-4. RDS, squelch with hysteresis, IQ recording, scanner.
+4. Noise-adaptive treble cut (a noise estimate from the multiplex above 60 kHz drives a
+   variable low-pass), RDS, squelch with hysteresis, IQ recording, scanner.
 
 ## Consequences
 

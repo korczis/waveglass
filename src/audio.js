@@ -1,10 +1,10 @@
-// waveglass audio: plays a 50 kHz mono PCM stream through an AudioWorklet ring buffer.
+// waveglass audio: plays a 48 kHz mono PCM stream through an AudioWorklet ring buffer.
 // The server's clock and the sound card's clock drift apart; the buffer is held near a target
 // latency by dropping the oldest audio when it grows and playing silence when it runs dry, and
 // both events are counted and reported, never hidden.
 (function () {
   'use strict';
-  const RATE = 50000;
+  const RATE = 48000;
   const WORKLET = `
 class PcmPlayer extends AudioWorkletProcessor {
   constructor() {
@@ -72,7 +72,7 @@ registerProcessor('pcm-player', PcmPlayer);`;
 
   function makeContext() {
     try { return new AudioContext({ sampleRate: RATE, latencyHint: 'playback' }); }
-    catch (_) { return new AudioContext({ latencyHint: 'playback' }); } // browsers that refuse 50 kHz
+    catch (_) { return new AudioContext({ latencyHint: 'playback' }); } // a context that will not run at 48 kHz
   }
 
   // source: a URL to fetch PCM from, or a function(push, signal) that pushes Float32Arrays.

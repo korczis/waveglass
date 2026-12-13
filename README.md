@@ -13,7 +13,8 @@ page: invented stations, real DSP, real audio).
 ## What it does
 
 - **Listens.** Wideband FM (broadcast), narrowband FM (PMR446, 2 m, marine) and AM (airband).
-  Demodulated on the server from the very samples the spectrum shows, streamed as 50 kHz PCM, and
+  Demodulated from the very samples the spectrum shows by [algoglyph](https://github.com/korczis/algoglyph)'s
+  `dsp` kernels (Rust, the same code its plates explain), streamed as 48 kHz PCM, and
   played through an AudioWorklet (or scheduled audio buffers where a browser withholds it).
 - **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
@@ -22,7 +23,7 @@ page: invented stations, real DSP, real audio).
 - **Shows what is there.** Live spectrum with peak hold, a waterfall, the strongest carriers
   snapped to the channel grid, an S-meter (dB above the noise floor), squelch, and the channel you
   listen to shaded on the spectrum.
-- **Records what you hear.** `R` saves up to 10 s of the demodulated audio as a WAV (50 kHz,
+- **Records what you hear.** `R` saves up to 10 s of the demodulated audio as a WAV (48 kHz,
   16-bit mono, named by frequency and mode) and links to the
   [OSCILLA](https://korczis.github.io/oscilla/) analyser.
 - **Says what it measures.** Every frame carries its resolution bandwidth, averages and gains;
@@ -45,7 +46,7 @@ flowchart LR
   dev[HackRF / SoapySDR device] -->|IQ, up to 20 MS/s| radio[radio worker<br/>one per server]
   radio -->|FFT, Blackman-Harris,<br/>max-decimated to 1024 bins| sse[/api/stream<br/>frame/1 over SSE/]
   radio -->|channel at listen| demod[demodulator<br/>WFM / NFM / AM]
-  demod -->|50 kHz PCM| audio[/api/audio/]
+  demod -->|48 kHz PCM| audio[/api/audio/]
   sse --> page[browser: ECharts spectrum,<br/>canvas waterfall, S-meter]
   audio --> worklet[AudioWorklet ring buffer]
   tune[/api/tune/] --> radio
@@ -53,29 +54,34 @@ flowchart LR
   mcp --> sse
 ```
 
-The receiver chain, with state kept across blocks so the audio never clicks:
+The receiver is algoglyph's `dsp` (`crates/algoglyph-kernels/src/dsp`), pinned by revision in
+`native/Cargo.toml` and built by `scripts/native.sh` into the library the server loads
+(`server/agdsp.py`, ctypes) and the wasm module the page carries: one implementation, the C ABI
+`ag_dsp_*`. State is kept across blocks, so the audio never clicks:
 
 ```mermaid
 flowchart LR
-  iq[IQ at rate] --> mix[mix the channel<br/>to 0 Hz] --> cic[boxcar to 1 MS/s] --> fir[FIR 110 kHz, /4<br/>250 kS/s]
-  fir --> wfm[WFM: discriminator, 75 kHz<br/>de-emphasis 50/75 µs<br/>FIR 15 kHz, /5]
-  fir --> nfm[NFM: FIR 8 kHz, /5<br/>discriminator, 5 kHz<br/>FIR 3.5 kHz]
-  fir --> am[AM: FIR 5 kHz, /5<br/>envelope, DC block, AGC<br/>FIR 4.5 kHz]
-  wfm --> pcm[50 kHz mono PCM]
-  nfm --> pcm
-  am --> pcm
+  iq[IQ at 2-20 MS/s] --> nco[NCO: the channel to 0 Hz] --> stages[polyphase decimation in stages<br/>largest factor first, 90 dB each<br/>to 400 kS/s]
+  stages --> wch[WFM: channel FIR +/-110 kHz<br/>discriminator, de-emphasis 50/75 us]
+  stages --> nch[NFM / AM: to 80 kS/s<br/>channel FIR, discriminator or<br/>envelope over the carrier]
+  wch --> rs[rational resampler<br/>to 48 kHz, pilot below -60 dB]
+  nch --> rs
 ```
 
-Measured on a modest x86 server: the WFM chain takes 9 % of one core at 2 MS/s and 24 % at
-20 MS/s (measured once, 2026-12-13; `tests/test_fm.py` holds the accuracy).
+Why stages: a one-stage boxcar to 1 MS/s (the first prototype) folded a station 1.9 MHz away into
+the channel, SINAD 67 -> 36 dB; on real IQ the treble was mostly folded neighbours
+(`docs/adr/0002-dsp-in-algoglyph.md`). algoglyph's tests now hold the chain to: flat within 0.1 dB
+to 14 kHz, SINAD above 85 dB with a +20 dB neighbour at 1.9 MHz, any block size giving the same
+audio; an 8-bit ADC and the antenna, not the receiver, set what you hear.
 
 ## Run it next to your radio
 
 Needs Python 3.10+ with NumPy and SciPy, SoapySDR with its Python binding and the device's module
-(on Debian or Ubuntu: `python3-numpy python3-scipy python3-soapysdr soapysdr-module-hackrf`), and
-Node 22+ with Yarn to build the page.
+(on Debian or Ubuntu: `python3-numpy python3-scipy python3-soapysdr soapysdr-module-hackrf`), Rust
+with the `wasm32-unknown-unknown` target for the receiver, and Node 22+ with Yarn for the page.
 
 ```sh
+scripts/native.sh                               # algoglyph's receiver: server/native, src/wasm
 yarn install && node scripts/build.mjs          # dist/index.html: one self-contained page
 python3 server/waveglass.py                     # http://127.0.0.1:8073, the HackRF
 python3 server/waveglass.py --device driver=sim # no hardware: the seeded simulator
@@ -104,7 +110,7 @@ The API is described in [`server/openapi.json`](server/openapi.json) and served 
 ```sh
 curl -s localhost:8073/api/spectrum | jq '{freq, rbw, floor, peaks}'
 curl -s -X POST localhost:8073/api/tune -d '{"freq": 145000000, "mode": "nfm", "listen": 145500000}'
-curl -sN localhost:8073/api/audio | play -t raw -r 50000 -e signed -b 16 -c 1 -   # sox
+curl -sN localhost:8073/api/audio | play -t raw -r 48000 -e signed -b 16 -c 1 -   # sox
 ```
 
 `server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune`, `spectrum`,

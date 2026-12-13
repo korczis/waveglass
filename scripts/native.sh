@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Builds the receiver's DSP from algoglyph's pinned revision (native/Cargo.toml, Cargo.lock):
+#   server/native/libagdsp.so (or .dylib)  the server's, loaded by server/agdsp.py through ctypes
+#   src/wasm/agdsp.wasm                    the page's, inlined by scripts/build.mjs
+# Both are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/native/target}"
+cargo build --quiet --manifest-path native/Cargo.toml --release --locked
+mkdir -p server/native src/wasm
+for f in libwaveglass_dsp.so libwaveglass_dsp.dylib; do
+  [ -f "$CARGO_TARGET_DIR/release/$f" ] && cp "$CARGO_TARGET_DIR/release/$f" "server/native/libagdsp.${f##*.}"
+done
+cargo build --quiet --manifest-path native/Cargo.toml --release --locked --target wasm32-unknown-unknown
+cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_dsp.wasm" src/wasm/agdsp.wasm
+node -e '
+  const names = WebAssembly.Module.exports(new WebAssembly.Module(require("fs").readFileSync(process.argv[1]))).map((e) => e.name);
+  const need = ["ag_dsp_abi", "ag_dsp_wfm_new", "ag_dsp_chan_new", "ag_dsp_input", "ag_dsp_input_i16", "ag_dsp_run", "ag_dsp_run_i16", "ag_dsp_output", "ag_dsp_level", "ag_dsp_free"];
+  const missing = need.filter((n) => !names.includes(n));
+  if (missing.length) { console.error("native.sh: the wasm module lacks " + missing.join(", ")); process.exit(1); }
+' src/wasm/agdsp.wasm
+echo "native.sh: server/native/libagdsp.* and src/wasm/agdsp.wasm ($(wc -c < src/wasm/agdsp.wasm | tr -d ' ') bytes) from $(grep -o 'rev = "[0-9a-f]*"' native/Cargo.toml)"

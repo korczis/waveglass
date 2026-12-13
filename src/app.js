@@ -17,7 +17,7 @@
     { label: 'Wi-Fi 2.4 GHz', mhz: 2437.0, mode: 'wfm', step: 1000000 },
   ];
   const MODE = {
-    wfm: { label: 'WFM', bandwidth: 200000, step: 100000, guard: 150000 },
+    wfm: { label: 'WFM', bandwidth: 220000, step: 100000, guard: 150000 },
     nfm: { label: 'NFM', bandwidth: 12500, step: 12500, guard: 30000 },
     am: { label: 'AM', bandwidth: 10000, step: 25000, guard: 30000 },
   };

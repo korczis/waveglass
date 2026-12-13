@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const LIMITS = { rates: [2e6, 4e6, 8e6, 10e6, 16e6, 20e6], ffts: [1024, 2048, 4096, 8192, 16384],
-    freq: [1e6, 6e9], audio_rate: 50000, tunes_per_second: 5,
+    freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
     modes: { wfm: { bandwidth: 200e3 }, nfm: { bandwidth: 12.5e3 }, am: { bandwidth: 10e3 } } };
   const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm' };
   const BANDWIDTH = { wfm: 200e3, nfm: 12.5e3, am: 10e3 };
@@ -108,7 +108,7 @@
       // grows as the station weakens, and a garbled tone when the mode is wrong.
       audioSource() {
         return async (push, signal) => {
-          const rate = 50000; let t = 0; const g = rng(11);
+          const rate = 48000; let t = 0; const g = rng(11);
           listening = true;
           try {
             while (!signal.aborted) {

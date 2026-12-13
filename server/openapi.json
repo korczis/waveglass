@@ -141,7 +141,7 @@
     },
     "/api/audio": {
       "get": {
-        "summary": "Audio of the channel at `listen`, demodulated in `mode`: 50 kHz mono, signed 16-bit little-endian",
+        "summary": "Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz mono, signed 16-bit little-endian",
         "responses": {
           "200": {
             "description": "PCM stream",

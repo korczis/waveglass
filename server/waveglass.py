@@ -12,7 +12,7 @@ Receive only: no code path transmits.
   POST /api/tune          change tuning (validated; shared: last change wins; token if configured)
   GET  /api/spectrum      the latest frame (frame/1), for scripts and agents
   GET  /api/stream        Server-Sent Events, one frame/1 JSON per event, about 10 per second
-  GET  /api/audio         the channel at `listen`, demodulated in `mode`, 50 kHz mono PCM (audio/L16), while connected
+  GET  /api/audio         the channel at `listen`, demodulated in `mode`, 48 kHz mono PCM (audio/L16), while connected
   GET  /openapi.json      this API, described
 """
 

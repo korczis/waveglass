@@ -6,7 +6,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 
-from fm import AUDIO_RATE, Demod, FmDemod, to_pcm16  # noqa: E402
+from fm import AUDIO_RATE, Demod, to_pcm16  # noqa: E402
+import agdsp  # noqa: E402
 from sim import SimDevice  # noqa: E402
 
 
@@ -39,8 +40,9 @@ class FmTest(unittest.TestCase):
         self.assertAlmostEqual(dominant_hz(settled, AUDIO_RATE), 880, delta=5)
         self.assertGreater(float(np.sqrt(np.mean(settled ** 2))), 0.05)
 
-    def test_output_rate_is_50_khz(self):
+    def test_output_rate_is_48_khz(self):
         audio = demod_station(97.7, 660, rate=2_000_000, seconds=0.5)
+        self.assertEqual(AUDIO_RATE, 48_000)
         self.assertAlmostEqual(len(audio), AUDIO_RATE * 0.5, delta=10)
 
     def test_every_offered_rate_works(self):
@@ -85,9 +87,22 @@ class FmTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Demod(2_000_000, 0, "ssb")
 
-    def test_refuses_a_rate_that_is_not_a_megahertz_multiple(self):
+    def test_refuses_a_rate_that_is_not_a_multiple_of_400_khz(self):
         with self.assertRaises(ValueError):
-            FmDemod(2_500_000, 0)
+            Demod(2_500_000, 0)
+
+    def test_refuses_a_channel_outside_the_band(self):
+        # algoglyph refuses it (handle 0); the wrapper says so.
+        for mode in ("wfm", "nfm", "am"):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                Demod(2_000_000, 990_000, mode)
+
+    def test_the_kernel_is_algoglyphs(self):
+        self.assertEqual(agdsp.LIB.ag_dsp_abi(), agdsp.ABI_VERSION)
+        rx = Demod(2_000_000, 0, "wfm")
+        self.assertIsInstance(rx.block, agdsp.Block)
+        rx.block.close()
+        rx.block.close()  # twice is harmless
 
     def test_pcm16_is_little_endian_int16(self):
         pcm = to_pcm16(np.array([0.0, 1.0, -1.0], np.float32))

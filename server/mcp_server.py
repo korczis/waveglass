@@ -64,7 +64,7 @@ class Api:
             raise ToolError(json.loads(err.read() or b"{}").get("error", str(err))) from None
 
     def audio(self, seconds):
-        need = int(seconds * 50_000) * 2
+        need = int(seconds * 48_000) * 2
         raw = b""
         with urllib.request.urlopen(self.base + "/api/audio", timeout=seconds + 15) as res:
             while len(raw) < need:
@@ -79,7 +79,7 @@ class ToolError(Exception):
     pass
 
 
-def describe_audio(a, rate=50_000):
+def describe_audio(a, rate=48_000):
     if len(a) < rate // 10:
         raise ToolError("no audio arrived")
     a = a[rate // 10:]  # skip the filters settling

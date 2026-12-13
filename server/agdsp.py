@@ -1,0 +1,115 @@
+"""algoglyph's receiver kernels, loaded natively through ctypes.
+
+The library is built by scripts/native.sh from the algoglyph revision native/Cargo.toml pins: the
+same Rust the page runs as wasm, through the same C ABI (ag_dsp_*). Nothing here processes a
+sample; this module only moves blocks in and out.
+
+A receiver belongs to the thread that made it (the ABI keeps its handles per thread).
+"""
+import ctypes
+import os
+from pathlib import Path
+
+import numpy as np
+
+ABI_VERSION = 1
+AUDIO_RATE = 48_000
+COMPOSITE_RATE = 400_000
+
+
+def _find():
+    explicit = os.environ.get("WAVEGLASS_AGDSP")
+    if explicit:
+        return Path(explicit)
+    here = Path(__file__).resolve().parent / "native"
+    for name in ("libagdsp.so", "libagdsp.dylib"):
+        if (here / name).exists():
+            return here / name
+    raise FileNotFoundError(f"no libagdsp in {here}: run scripts/native.sh")
+
+
+def _load(path):
+    lib = ctypes.CDLL(str(path))
+    u32, f64, f32, size = ctypes.c_uint32, ctypes.c_double, ctypes.c_float, ctypes.c_size_t
+    sig = {
+        "ag_dsp_abi": ([], u32),
+        "ag_dsp_chan_new": ([u32, f64, f64, f64], u32),
+        "ag_dsp_wfm_new": ([u32, f64, f64, f64, f64], u32),
+        "ag_dsp_nfm_new": ([u32, f64, f64, f64, f64], u32),
+        "ag_dsp_am_new": ([u32, f64, f64], u32),
+        "ag_dsp_input": ([u32, size], ctypes.POINTER(f32)),
+        "ag_dsp_run": ([u32, size], u32),
+        "ag_dsp_output": ([u32], ctypes.POINTER(f32)),
+        "ag_dsp_level": ([u32], f32),
+        "ag_dsp_free": ([u32], None),
+    }
+    for name, (args, res) in sig.items():
+        fn = getattr(lib, name)
+        fn.argtypes, fn.restype = args, res
+    if lib.ag_dsp_abi() != ABI_VERSION:
+        raise RuntimeError(f"{path}: ABI {lib.ag_dsp_abi()}, waveglass speaks {ABI_VERSION}")
+    return lib
+
+
+LIB = _load(_find())
+
+
+class Block:
+    """One kernel block by handle: complex64 in, float32 out (audio, or IQ for a channelizer)."""
+
+    def __init__(self, handle, what):
+        if handle == 0:
+            raise ValueError(f"algoglyph refused the {what}")
+        self.h = handle
+
+    def process(self, iq):
+        iq = np.ascontiguousarray(iq, dtype=np.complex64)
+        n = len(iq)
+        dst = LIB.ag_dsp_input(self.h, n)
+        ctypes.memmove(dst, iq.ctypes.data, iq.nbytes)
+        out = LIB.ag_dsp_run(self.h, n)
+        return self._read(out)
+
+    def _read(self, n):
+        if n == 0:
+            return np.zeros(0, np.float32)
+        return np.ctypeslib.as_array(LIB.ag_dsp_output(self.h), shape=(n,)).copy()
+
+    @property
+    def level_db(self):
+        return round(float(LIB.ag_dsp_level(self.h)), 1)
+
+    def close(self):
+        if self.h:
+            LIB.ag_dsp_free(self.h)
+            self.h = 0
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:  # interpreter shutdown: the library may be gone
+            pass
+
+
+def wfm(rate, offset, deemphasis_us=50, channel_pass=110_000, channel_stop=170_000):
+    return Block(LIB.ag_dsp_wfm_new(rate, offset, deemphasis_us, channel_pass, channel_stop), "WFM receiver")
+
+
+def nfm(rate, offset, channel_pass=6_000, deviation=5_000, audio_cut=3_500):
+    return Block(LIB.ag_dsp_nfm_new(rate, offset, channel_pass, deviation, audio_cut), "NFM receiver")
+
+
+def am(rate, offset, bandwidth=10_000):
+    return Block(LIB.ag_dsp_am_new(rate, offset, bandwidth), "AM receiver")
+
+
+class Channelizer(Block):
+    """The channel at `offset` brought to COMPOSITE_RATE: complex64 out."""
+
+    def __init__(self, rate, offset, channel_pass=110_000, channel_stop=170_000):
+        super().__init__(LIB.ag_dsp_chan_new(rate, offset, channel_pass, channel_stop), "channelizer")
+
+    def _read(self, n):
+        if n == 0:
+            return np.zeros(0, np.complex64)
+        return np.ctypeslib.as_array(LIB.ag_dsp_output(self.h), shape=(2 * n,)).copy().view(np.complex64)
