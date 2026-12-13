@@ -10,6 +10,7 @@ Receive only. Protocol: JSON-RPC 2.0, one message per line (MCP stdio transport)
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -105,6 +106,20 @@ def describe_audio(a, rate=48_000):
             **({"stereo": stereo} if stereo else {})}
 
 
+def fresh_frame(api, wait=5.0):
+    """The newest frame of the current tuning: just after a retune the newest frame can still be
+    of the old band, so wait (up to `wait` seconds) for one whose centre and rate match."""
+    p = api.get("/api/status")["params"]
+    deadline = time.monotonic() + wait
+    while True:
+        f = api.get("/api/spectrum")
+        if "error" in f:
+            raise ToolError(f["error"])
+        if (f["freq"], f["rate"]) == (p["freq"], p["rate"]) or time.monotonic() > deadline:
+            return f
+        time.sleep(0.05)
+
+
 def call_tool(api, name, args):
     if name == "status":
         return api.get("/api/status")
@@ -121,9 +136,7 @@ def call_tool(api, name, args):
                 update[key] = args[key]
         return api.post("/api/tune", update)
     if name in ("spectrum", "peaks"):
-        f = api.get("/api/spectrum")
-        if "error" in f:
-            raise ToolError(f["error"])
+        f = fresh_frame(api)
         peaks = [{"mhz": round(p["hz"] / 1e6, 4), "dbfs": p["db"], "above_floor_db": round(p["db"] - f["floor"], 1)}
                  for p in f["peaks"]]
         if name == "peaks":

@@ -96,6 +96,25 @@ class McpTest(unittest.TestCase):
         self.assertEqual(json.loads(self.proc.stdout.readline())["error"]["code"], -32700)
 
 
+class FreshFrameTest(unittest.TestCase):
+    class Fake:
+        def __init__(self, frames):
+            self.frames = list(frames)
+
+        def get(self, path):
+            if path == "/api/status":
+                return {"params": {"freq": 98_000_000, "rate": 8_000_000}}
+            return self.frames.pop(0) if len(self.frames) > 1 else self.frames[0]
+
+    def test_waits_past_a_frame_of_the_old_tuning(self):
+        old, new = {"freq": 99_000_000, "rate": 8_000_000}, {"freq": 98_000_000, "rate": 8_000_000}
+        self.assertIs(mcp_server.fresh_frame(self.Fake([old, old, new])), new)
+        # a tuning that never shows up: after the wait, the newest frame, as it is
+        self.assertIs(mcp_server.fresh_frame(self.Fake([old]), wait=0.1), old)
+        with self.assertRaises(mcp_server.ToolError):
+            mcp_server.fresh_frame(self.Fake([{"error": "no device"}]))
+
+
 class DescribeAudioTest(unittest.TestCase):
     def test_too_little_audio_is_an_error(self):
         with self.assertRaises(mcp_server.ToolError):

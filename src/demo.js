@@ -85,7 +85,7 @@
       const st = stations.find((s) => params.listen && Math.abs(s.mhz * 1e6 - params.listen) < BANDWIDTH.wfm / 2);
       const pilot = st && st.pilot ? 0.09 : 0;
       const rds = st && st.rds ? { synced: true, pi: st.rds.pi, ps: st.rds.ps, rt: st.rds.rt || null, pty: st.rds.pty || 0,
-        tp: false, ta: false, music: true, clock: null, groups: 40, blocks: 160, block_errors: 0 } : null;
+        tp: false, ta: false, music: true, clock: null, groups: 40, blocks: 160, block_errors: 0, corrected: 3 } : null;
       return { pilot, separation: pilot && params.stereo !== false ? 1 : 0, rds };
     };
     const validate = (u) => {

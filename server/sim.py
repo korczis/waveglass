@@ -62,23 +62,56 @@ def rds_bits(cfg):
     return np.array(bits, np.uint8)
 
 
-def multiplex_extra(st, t):
-    """The station's pilot and RDS as instantaneous frequency (a fraction of 75 kHz) over `t`."""
-    out = np.zeros(len(t))
-    cycles = PILOT_HZ * t
-    turn = 2 * np.pi * (cycles % 1)  # reduced in float64 before any sine: cycles grow large
+def multiplex_extra(st, idx, rate):
+    """The station's pilot and RDS as instantaneous frequency (a fraction of 75 kHz) at the
+    integer sample indices `idx` (int64), exactly: phases are reduced in integers first."""
+    out = np.zeros(len(idx))
+    turn = 2 * np.pi * ((int(PILOT_HZ) * (idx % rate)) % rate) / rate  # the pilot's phase
     if st.get("pilot"):
         out += PILOT_LEVEL * np.sin(turn)
     if st.get("rds"):
-        bits = rds_bits(st["rds"])
-        pos = cycles / 16
-        k = np.floor(pos).astype(np.int64)
-        first = int(k[0])
-        sent = bits[np.arange(first, int(k[-1]) + 1) % len(bits)]
-        coded = np.bitwise_xor.accumulate(sent)  # differential: a 1 flips the level
-        level = coded[k - first].astype(np.float64) * 2 - 1
-        out += RDS_LEVEL * level * np.sin(2 * np.pi * (pos % 1)) * np.sin(3 * turn)
+        k, frac = rds_clock(idx, rate)
+        level = rds_levels(st["rds"])[k % len(rds_levels(st["rds"]))]
+        out += RDS_LEVEL * level * np.sin(2 * np.pi * frac) * np.sin(3 * turn)
     return out
+
+
+def rds_clock(idx, rate):
+    """The RDS bit (pilot / 16) at each sample index, and how far into it, 0..1."""
+    whole = int(PILOT_HZ) * idx
+    return whole // (16 * rate), (whole % (16 * rate)) / (16 * rate)
+
+
+def multiplex_phase(st, idx, rate):
+    """The phase (radians) that the pilot and RDS add to the carrier at sample indices `idx`:
+    the integral of `multiplex_extra` at 75 kHz full deviation, in closed form, so it needs no
+    running sum. Over a whole bit the RDS symbol, sin(2 pi u) sin(2 pi 48 u), integrates to zero,
+    so its phase returns to where it was at each bit boundary."""
+    out = np.zeros(len(idx))
+    full = 2 * np.pi * 75_000
+    if st.get("pilot"):
+        turn = 2 * np.pi * ((int(PILOT_HZ) * (idx % rate)) % rate) / rate
+        out -= full * PILOT_LEVEL * np.cos(turn) / (2 * np.pi * PILOT_HZ)
+    if st.get("rds"):
+        k, u = rds_clock(idx, rate)
+        level = rds_levels(st["rds"])[k % len(rds_levels(st["rds"]))]
+        # integral over u of sin(2 pi u) sin(96 pi u) = (cos(2 pi 47 u) - cos(2 pi 49 u)) / 2
+        shape = 0.5 * (np.sin(2 * np.pi * 47 * u) / (2 * np.pi * 47) - np.sin(2 * np.pi * 49 * u) / (2 * np.pi * 49))
+        out += full * RDS_LEVEL * level * shape * (16 / PILOT_HZ)
+    return out
+
+
+def rds_levels(cfg):
+    """The differentially coded levels (+1/-1) of the bits, twice round: after two rounds the
+    level is back where it began, so the sequence repeats exactly."""
+    key = json.dumps(cfg, sort_keys=True)
+    if key not in _LEVELS:
+        bits = np.tile(rds_bits(cfg), 2)
+        _LEVELS[key] = np.bitwise_xor.accumulate(bits).astype(np.float64) * 2 - 1
+    return _LEVELS[key]
+
+
+_LEVELS = {}
 
 
 class StreamResult:
@@ -86,6 +119,11 @@ class StreamResult:
         self.ret = ret
         self.flags = 0
         self.timeNs = 0
+
+
+def rich(st):
+    """A station with a stereo pilot or RDS, made as the samples go rather than from the table."""
+    return bool(st.get("pilot") or st.get("rds"))
 
 
 def load_stations(path=STATIONS_FILE):
@@ -106,7 +144,7 @@ class SimDevice:
         self.gain = {"LNA": 24, "VGA": 20, "AMP": 0}
         self.t = 0  # samples produced so far
         self._cache_key = self._cache = None
-        self._rich = {}  # (rate, station name) -> its baseband over PERIOD_CAP samples
+        self.n = 0  # samples produced since the start, for the stations made as they go
         self.active = False
         self.paced = paced
         self._clock = None
@@ -172,14 +210,48 @@ class SimDevice:
         small phase step, which a simulator can afford.
         """
         rate = int(self.rate)
-        if any(st.get("pilot") or st.get("rds") for st in self._in_band()):
-            return PERIOD_CAP  # 19 kHz and 1187.5 bit/s fit no short period: the longest one
         g = rate
         for st in self._in_band():
+            if rich(st):
+                continue  # made as it goes, not from the table
             g = math.gcd(g, int(round(st["mhz"] * 1e6 - self.freq)))
             if "tone_hz" in st:
                 g = math.gcd(g, int(st["tone_hz"]))
-        return min(rate // max(g, 1), PERIOD_CAP)
+        base = rate // max(g, 1)
+        # whole repeats of it, at least 64 Ki samples, so a block is copied in a few slices
+        return min(base * -(-65_536 // base), PERIOD_CAP)
+
+    def _rich_block(self, st, n):
+        """A station with a pilot or RDS over the next `n` samples, made as it goes: neither 19 kHz
+        nor 1187.5 bit/s nor the RDS group cycle fits a table's short period.
+
+        Its whole phase (the carrier's turn, the tone, the pilot, RDS) is worked out exactly, in
+        closed form, on a grid of about 400 kS/s and reduced there; between grid points it is a
+        straight line, run in float32 from each point's reduced phase, so only the line and the
+        final sine and cosine run at the full rate.
+        """
+        rate = int(self.rate)
+        step = max(d for d in range(1, max(2, rate // 400_000) + 1) if rate % d == 0)
+        n0 = self.n
+        first = n0 // step
+        j = np.arange(first, (n0 + n) // step + 2, dtype=np.int64) * step
+        dev, tone = st.get("deviation_hz", 75_000), int(st["tone_hz"])
+        off = int(round(st["mhz"] * 1e6 - self.freq))
+        turns = ((off * (j % rate)) % rate) / rate  # the carrier, exact in integers
+        phase = 2 * np.pi * turns + (dev / tone) * np.sin(2 * np.pi * ((tone * (j % rate)) % rate) / rate)
+        phase += multiplex_phase(st, j, rate)
+        # each grid interval's slope from the unreduced difference, its start reduced
+        slope = np.diff(phase) + 2 * np.pi * (off * step - np.diff(turns * rate)) / rate
+        start = np.remainder(phase[:-1], 2 * np.pi).astype(np.float32)
+        ramp = np.tile(np.arange(step, dtype=np.float32) / step, len(slope))
+        line = np.repeat(start, step) + np.repeat((slope).astype(np.float32), step) * ramp
+        skip = n0 - first * step
+        line = line[skip:skip + n]
+        amp = np.float32(self.gain_linear() * 10 ** (st["dbfs"] / 20))
+        out = np.empty(n, np.complex64)  # cosine and sine in float32: half the time of exp
+        np.multiply(np.cos(line), amp, out=out.real)
+        np.multiply(np.sin(line), amp, out=out.imag)
+        return out
 
     def _in_band(self):
         lo, hi = self.freq - self.rate / 2, self.freq + self.rate / 2
@@ -189,9 +261,8 @@ class SimDevice:
         """The deterministic part of the signal (stations and DC), one period long, cached.
 
         Each station is computed over its own period (rate / gcd(rate, offset, tone)), which
-        divides the table's, and tiled; a station with a pilot or RDS has no short period, so its
-        baseband is computed once per sample rate over the longest period and only turned to
-        its offset here.
+        divides the table's, and tiled. A station with a pilot or RDS is not here: it is made as
+        it goes (`_rich_block`).
         """
         key = (self.rate, self.freq, tuple(sorted(self.gain.items())))
         if self._cache_key == key:
@@ -201,38 +272,30 @@ class SimDevice:
         x = np.full(n, self.dc, np.complex64)
         g = self.gain_linear()
         for st in self._in_band():
+            if rich(st):
+                continue
             amp = np.float32(g * 10 ** (st["dbfs"] / 20))
             off = int(round(st["mhz"] * 1e6 - self.freq))
             short = min(n, rate // math.gcd(rate, off, int(st.get("tone_hz", 0))))
             carrier = np.resize(np.exp(2j * np.pi * off * np.arange(short) / rate).astype(np.complex64), n)
-            x += amp * carrier * self._baseband(st, n if (st.get("pilot") or st.get("rds")) else short, n)
+            x += amp * carrier * self._baseband(st, short, n)
         self._cache_key, self._cache = key, x
         return self._cache
 
     def _baseband(self, st, length, n):
         """The station's modulation at 0 Hz over `length` samples, tiled to `n` (complex64)."""
         kind = st["kind"]
-        rich = st.get("pilot") or st.get("rds")
-        if rich and (self.rate, st["name"]) in self._rich:
-            return self._rich[(self.rate, st["name"])]
         t = np.arange(length) / self.rate
         if kind in ("fm", "nfm"):
             dev = st.get("deviation_hz", 75_000 if kind == "fm" else 2_500)
             tone = st["tone_hz"]
             # a tone-modulated carrier's phase: (dev/tone) * sin(2*pi*tone*t)
-            phase = (dev / tone) * np.sin(2 * np.pi * ((tone * t) % 1))
-            if rich:
-                # the multiplex's other parts, integrated to phase at 75 kHz full deviation
-                phase += np.cumsum(multiplex_extra(st, t)) * (2 * np.pi * 75_000 / self.rate)
-            w = np.exp(1j * phase.astype(np.float32))
+            w = np.exp(1j * (dev / tone) * np.sin(2 * np.pi * ((tone * t) % 1)))
         elif kind == "am":
-            w = (1 + st.get("depth", 0.5) * np.sin(2 * np.pi * ((st["tone_hz"] * t) % 1))).astype(np.complex64)
+            w = 1 + st.get("depth", 0.5) * np.sin(2 * np.pi * ((st["tone_hz"] * t) % 1))
         else:  # cw: a steady carrier
-            w = np.ones(length, np.complex64)
-        w = np.resize(w.astype(np.complex64), n)
-        if rich:
-            self._rich = {(self.rate, st["name"]): w}  # one rate at a time: it is large
-        return w
+            w = np.ones(length)
+        return np.resize(w.astype(np.complex64), n)
 
     def generate(self, n):
         table = self._table()
@@ -246,6 +309,10 @@ class SimDevice:
             pos = (pos + take) % period
         self.t = pos
         # Fresh noise, interleaved I/Q from one stream, so any block size gives the same signal.
+        for st in self._in_band():
+            if rich(st):
+                out += self._rich_block(st, n)
+        self.n += n
         noise = self.rng.standard_normal(2 * n, dtype=np.float32).view(np.complex64)
         out += np.float32(self.noise / np.sqrt(2)) * noise
         # int8-like quantisation and clipping, like the HackRF's ADC path (in place, on I and Q)

@@ -543,7 +543,8 @@
     $('rds-pty').classList.toggle('hidden', !rds.pty);
     $('rds-pi').textContent = rds.pi ? `PI ${rds.pi}` : '';
     $('rds-rt').textContent = rds.rt || '';
-    $('quality-rds').textContent = rds.blocks ? `${rds.blocks - rds.block_errors} of ${rds.blocks}` : 'none';
+    $('quality-rds').textContent = rds.blocks
+      ? `${rds.blocks - rds.block_errors} of ${rds.blocks}${rds.corrected ? ` (${rds.corrected} corrected)` : ''}` : 'none';
   }
 
   function honesty(frame) {
@@ -580,15 +581,21 @@
     renderSignals(frame);
   }
 
-  // Detected peaks, snapped to the channel step and merged (a WFM station shows two lobes).
+  // Detected peaks as signals: a peak within half a channel of a stronger one is that station's
+  // own lobe or sideband (a WFM station is 200 kHz wide and its pilot and RDS sidebands reach
+  // past the next 100 kHz step), so it folds into it; then each is snapped to the channel step.
   function signals(frame) {
-    const byHz = new Map();
-    for (const p of frame.peaks) {
-      const hz = snap(p.hz, state.step);
-      const prev = byHz.get(hz);
-      if (!prev || prev.db < p.db) byHz.set(hz, { hz, db: p.db, snr: p.db - frame.floor });
+    const half = MODE[mode()].bandwidth / 2;
+    const kept = [];
+    for (const p of [...frame.peaks].sort((a, b) => b.db - a.db)) {
+      if (!kept.some((k) => Math.abs(k.at - p.hz) < half)) kept.push({ at: p.hz, db: p.db });
     }
-    return [...byHz.values()].sort((a, b) => b.db - a.db);
+    const byHz = new Map();
+    for (const k of kept) {
+      const hz = snap(k.at, state.step);
+      if (!byHz.has(hz)) byHz.set(hz, { hz, db: k.db, snr: k.db - frame.floor });
+    }
+    return [...byHz.values()];
   }
   function renderSignals(frame) {
     const list = signals(frame);

@@ -132,6 +132,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const hzs = await page.$$eval('#signals-list button[data-listen]', (b) => b.map((x) => parseInt(x.dataset.listen, 10)));
     for (const hz of hzs) assert.equal(hz % 100000, 0, `${hz} on the 100 kHz grid`);
     if (simulated) assert.ok(hzs.includes(99100000), `99.1 MHz in ${hzs}`);
+    // one station, one signal: its lobes and its pilot and RDS sidebands fold into it
+    const sorted = [...hzs].sort((x, y) => x - y);
+    for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i] - sorted[i - 1] > 110000, `${sorted[i - 1]} and ${sorted[i]} are one station`);
     assert.equal(await page.textContent('#signals-count'), String(hzs.length));
   });
 
@@ -218,7 +221,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await page.textContent('#rds-pty'), 'Pop music');
       await page.waitForFunction(() => document.getElementById('stereo-badge').textContent === 'STEREO', null, { timeout: 10000 });
       assert.match(await page.textContent('#quality-pilot'), /^\d+\.\d %$/);
-      assert.match(await page.textContent('#quality-rds'), /^\d+ of \d+$/);
+      assert.match(await page.textContent('#quality-rds'), /^\d+ of \d+( \(\d+ corrected\))?$/);
     } else {
       await page.waitForFunction(() => /^(MONO|STEREO)/.test(document.getElementById('stereo-badge').textContent), null, { timeout: 10000 });
     }

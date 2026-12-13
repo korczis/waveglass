@@ -22,10 +22,27 @@ def tuned(rate=8e6, freq=98e6, **gain):
 
 class SimTest(unittest.TestCase):
     def test_period_is_the_common_repeat_of_offsets_and_tones(self):
-        # 106 MHz: 103.9 MHz only (offset a multiple of 100 kHz, tone 1200 Hz)
-        self.assertEqual(tuned(freq=106e6)._period(), 8_000_000 // 400)
-        # around 98 MHz a station sends a pilot and RDS, which fit no short period
-        self.assertEqual(tuned()._period(), sim.PERIOD_CAP)
+        # 96.3..101.5 MHz around 98 MHz: offsets are multiples of 100 kHz, tones of 20 Hz (99.1 MHz,
+        # which sends a pilot and RDS, is made as the samples go and is not in the table)
+        self.assertEqual(tuned()._period(), 8_000_000 // 20)
+
+    def test_a_pilot_and_rds_station_runs_on_across_blocks(self):
+        # made as it goes: one block or two give the same samples, and it never repeats a table
+        a = tuned(freq=99.1e6).generate(60_000)
+        b = tuned(freq=99.1e6)
+        np.testing.assert_allclose(np.concatenate([b.generate(25_000), b.generate(35_000)]), a, atol=2 / 127)
+        # the closed-form multiplex phase is the running sum of its frequency
+        idx = np.arange(200_000, 260_000, dtype=np.int64)
+        st = {"pilot": True, "rds": {"pi": "1", "ps": "X"}}
+        summed = np.cumsum(sim.multiplex_extra(st, idx, 8_000_000)) * (2 * np.pi * 75_000 / 8_000_000)
+        closed = sim.multiplex_phase(st, idx, 8_000_000)
+        # (a running sum leads the integral by half a sample: 0.0027 rad of the pilot's 0.71)
+        np.testing.assert_allclose(closed - closed[0], summed - summed[0], atol=5e-3)
+        self.assertLess(abs((closed[-1] - closed[0]) - (summed[-1] - summed[0])), 1e-3)  # no drift
+        self.assertEqual(b.n, 60_000)
+        levels = sim.rds_levels({"pi": "1", "ps": "X"})
+        self.assertEqual(len(levels), 2 * 8 * 104)
+        self.assertEqual(set(levels), {-1.0, 1.0})
 
     def test_rds_is_encoded_as_the_standard_says(self):
         # a block's check word plus its offset: the remainder of the whole block is the offset
@@ -44,8 +61,7 @@ class SimTest(unittest.TestCase):
         self.assertEqual(len(sim.rds_groups({"pi": "1", "ps": "X"})), 8)  # no text: the name alone
 
     def test_the_multiplex_carries_the_pilot(self):
-        t = np.arange(400_000) / 400_000
-        m = sim.multiplex_extra({"pilot": True}, t)
+        m = sim.multiplex_extra({"pilot": True}, np.arange(400_000, dtype=np.int64), 400_000)
         spec = np.abs(np.fft.rfft(m))
         self.assertAlmostEqual(np.argmax(spec) * 400_000 / len(m), 19_000, delta=2)
         self.assertAlmostEqual(float(np.max(np.abs(m))), sim.PILOT_LEVEL, places=3)

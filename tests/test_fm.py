@@ -126,6 +126,7 @@ class FmTest(unittest.TestCase):
         self.assertAlmostEqual(q["pilot"], 0.09, delta=0.01)
         self.assertGreater(q["separation"], 0.9)
         self.assertEqual((q["rds"]["pi"], q["rds"]["ps"], q["rds"]["pty"]), ("C0DE", "SIM FM 3", 10))
+        self.assertIn("corrected", q["rds"])
         mono = Demod(2_000_000, 300_000, "nfm", stereo=True)
         self.assertEqual(mono.process(dev.generate(100_000)).ndim, 1)  # stereo is a WFM matter
         self.assertIsNone(mono.block.rds())

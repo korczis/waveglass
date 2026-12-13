@@ -359,7 +359,7 @@
                   "object",
                   "null"
                 ],
-                "description": "RDS (algoglyph dsp::rds): synced, pi (hex), ps (name), rt (RadioText), pty, tp, ta, music, clock {mjd, hour, minute, offset_half_hours}, groups, blocks, block_errors"
+                "description": "RDS (algoglyph dsp::rds): synced, pi (hex), ps (name), rt (RadioText), pty, tp, ta, music, clock {mjd, hour, minute, offset_half_hours}, groups, blocks, block_errors (failed their check word), corrected (read after correcting a burst of one or two bits)"
               }
             }
           }

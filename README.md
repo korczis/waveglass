@@ -24,7 +24,8 @@ page: invented stations, real DSP, real audio).
   mixes it in only as far as the audio SNR leaves room (L-R carries about 21 dB more noise than
   mono), so a weak stereo station fades to clean mono instead of hiss (`st=0` forces mono). It
   decodes RDS from 57 kHz, on mono stations too: the station's name, RadioText, programme type and
-  PI, shown under the frequency. The audio stream is 48 kHz stereo.
+  PI, shown under the frequency, correcting the one- and two-bit bursts a weak station makes and
+  counting them. The audio stream is 48 kHz stereo.
 - **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
   anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and

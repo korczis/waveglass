@@ -64,7 +64,12 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
    tracked by a decision-directed loop) decodes on mono stations too. The stereo share follows
    the measured SNR (`stereo_share`, L-R costing +20.7 dB of noise at 50 us). The simulator
    encodes RDS itself (`server/sim.py`), so the decoder is checked against an independent
-   encoder, in CI and in the browser tests.
+   encoder, in CI and in the browser tests. At 93fff5de the decoder corrects bursts of one or two
+   bits (a wrong channel bit is two wrong data bits after the differential code) and confirms
+   its sync with a second block; on the air block errors fell from 60 to 1, 172 to 40 and 22 to
+   0 of about 450, and two stations whose multiplex carries no RDS above the noise no longer
+   show a false sync. Stereo stays mostly mono on the air: at the measured 35-45 dB mono SNR,
+   full L-R would leave 15-25 dB, so the share follows the SNR as designed.
 3. The UI rebuilt for one screen: spectrum and waterfall over most of the viewport with direct
    tuning and draggable filter edges, a receiver strip, a settings panel, memories.
 4. Noise-adaptive treble cut (a noise estimate from the multiplex above 60 kHz drives a
