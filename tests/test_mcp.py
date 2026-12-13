@@ -60,9 +60,10 @@ class McpTest(unittest.TestCase):
         self.assertTrue(s["simulated"])
         self.assertEqual(self.tool("presets")[1][0]["label"], "FM broadcast")
         err, p = self.tool("tune", {"freq_mhz": 98.5, "span_mhz": 8, "lna": 16, "vga": 20, "amp": False,
-                                    "fft": 4096, "deemph": 50, "listen_mhz": 99.1})
+                                    "fft": 4096, "deemph": 50, "listen_mhz": 99.1, "blend": False})
         self.assertFalse(err)
         self.assertEqual((p["freq"], p["listen"], p["lna"]), (98_500_000, 99_100_000, 16))
+        self.assertIs(p["blend"], False)
         err, msg = self.tool("tune", {"freq_mhz": 0.001})
         self.assertTrue(err)
         self.assertIn("freq", msg)

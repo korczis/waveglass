@@ -211,6 +211,16 @@
                       <option value="50">50 µs (Europe, most of the world)</option>
                       <option value="75">75 µs (Americas, Korea)</option>
                     </select>
+                    <label class="inline-flex items-center gap-3 mt-3 cursor-pointer">
+                      <input id="in-blend" type="checkbox" class="sr-only peer" checked>
+                      <span class="relative w-9 h-5 bg-gray-200 rounded-full peer dark:bg-gray-700 peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></span>
+                      <span class="text-sm font-medium text-gray-900 dark:text-white">High blend</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.</p>
+                    <dl id="quality-row" class="hidden grid grid-cols-2 gap-2 mt-3 text-sm">
+                      <div><dt class="text-gray-500 dark:text-gray-400">Audio SNR</dt><dd id="quality-snr" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
+                      <div><dt class="text-gray-500 dark:text-gray-400">Treble to</dt><dd id="quality-cut" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
+                    </dl>
                   </div>
                   <dl class="grid grid-cols-3 gap-2 mt-4 text-sm">
                     <div><dt class="text-gray-500 dark:text-gray-400">Buffered</dt><dd id="audio-latency" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>

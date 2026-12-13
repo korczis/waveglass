@@ -136,6 +136,9 @@ class ServerTest(unittest.TestCase):
             # While someone listens, every frame carries the channel's S-meter reading.
             f = json.loads(call(self.base + "/api/spectrum")[2])
             self.assertEqual(f["channel"]["bandwidth"], 220_000)
+            # WFM: the receiver's audio SNR and the high blend's cutoff ride along
+            self.assertIsInstance(f["channel"]["snr"], float)
+            self.assertTrue(3_000 <= f["channel"]["cutoff"] <= 15_000)
             self.assertGreater(f["channel"]["db"], -60)
         a = np.frombuffer(raw[: len(raw) // 2 * 2], "<i2").astype(np.float32)[5000:]
         spec = np.abs(np.fft.rfft(a * np.hanning(len(a))))
@@ -170,6 +173,12 @@ class ListenParamsTest(unittest.TestCase):
         self.assertEqual(validate_params({"mode": "nfm"})["mode"], "nfm")
         with self.assertRaises(ParamError):
             validate_params({"mode": "usb"})
+
+    def test_blend_is_a_boolean_and_on_by_default(self):
+        self.assertIs(validate_params({})["blend"], True)
+        self.assertIs(validate_params({"blend": False})["blend"], False)
+        with self.assertRaises(ParamError):
+            validate_params({"blend": 1})
 
     def test_deemphasis_is_50_or_75(self):
         self.assertEqual(validate_params({"deemph": 75})["deemph"], 75)

@@ -15,7 +15,7 @@ cargo build --quiet --manifest-path native/Cargo.toml --release --locked --targe
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_dsp.wasm" src/wasm/agdsp.wasm
 node -e '
   const names = WebAssembly.Module.exports(new WebAssembly.Module(require("fs").readFileSync(process.argv[1]))).map((e) => e.name);
-  const need = ["ag_dsp_abi", "ag_dsp_wfm_new", "ag_dsp_chan_new", "ag_dsp_input", "ag_dsp_input_i16", "ag_dsp_run", "ag_dsp_run_i16", "ag_dsp_output", "ag_dsp_level", "ag_dsp_free"];
+  const need = ["ag_dsp_abi", "ag_dsp_wfm_new", "ag_dsp_nfm_new", "ag_dsp_am_new", "ag_dsp_chan_new", "ag_dsp_input", "ag_dsp_input_i16", "ag_dsp_run", "ag_dsp_run_i16", "ag_dsp_output", "ag_dsp_level", "ag_dsp_wfm_blend", "ag_dsp_snr", "ag_dsp_cutoff", "ag_dsp_free"];
   const missing = need.filter((n) => !names.includes(n));
   if (missing.length) { console.error("native.sh: the wasm module lacks " + missing.join(", ")); process.exit(1); }
 ' src/wasm/agdsp.wasm

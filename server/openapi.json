@@ -228,6 +228,10 @@
               "am"
             ],
             "description": "Demodulation of the listened channel: wideband FM, narrowband FM, AM"
+          },
+          "blend": {
+            "type": "boolean",
+            "description": "WFM high blend: when the audio SNR falls below 38 dB, cut the treble as far as the noise asks (algoglyph dsp::blend)"
           }
         }
       },
@@ -326,12 +330,18 @@
               "object",
               "null"
             ],
-            "description": "The listened channel while someone listens: power after the channel filter (S-meter), dBFS, and its bandwidth, Hz",
+            "description": "The listened channel while someone listens: power after the channel filter (S-meter), dBFS, its bandwidth, Hz, and for WFM the audio SNR the receiver reckons (dB) and where its high blend cuts (Hz; 15000 = not cutting)",
             "properties": {
               "db": {
                 "type": "number"
               },
               "bandwidth": {
+                "type": "integer"
+              },
+              "snr": {
+                "type": "number"
+              },
+              "cutoff": {
                 "type": "integer"
               }
             }

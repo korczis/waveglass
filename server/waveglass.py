@@ -42,7 +42,7 @@ SAMPLE_RATES = (2_000_000, 4_000_000, 8_000_000, 10_000_000, 16_000_000, 20_000_
 FFT_SIZES = (1024, 2048, 4096, 8192, 16384)
 FREQ_MIN, FREQ_MAX = 1_000_000, 6_000_000_000
 DEFAULTS = {"freq": 98_000_000, "rate": 8_000_000, "lna": 24, "vga": 20, "amp": False,
-            "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm"}
+            "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm", "blend": True}
 FRAME_INTERVAL = 0.1
 IDLE_RELEASE_S = 3.0
 TUNE_PER_SECOND = 20  # a knob turned by hand; the page coalesces to about 8 per second
@@ -65,9 +65,9 @@ def validate_params(update, current=None):
                 raise ParamError(f"mode must be one of {tuple(fm.MODES)}")
             out[key] = value
             continue
-        if key == "amp":
+        if key in ("amp", "blend"):
             if not isinstance(value, bool):
-                raise ParamError("amp must be true or false")
+                raise ParamError(f"{key} must be true or false")
             out[key] = value
             continue
         try:
@@ -229,10 +229,10 @@ class Radio:
                     continue
                 block = chunk[:sr.ret]
                 # FM: one shared demodulator for the listen channel, fed every sample
-                key = (p["rate"], p["listen"] - p["freq"], p["mode"], p["deemph"]) if p["listen"] else None
+                key = (p["rate"], p["listen"] - p["freq"], p["mode"], p["deemph"], p["blend"]) if p["listen"] else None
                 if len(self.audio) and key:
                     if key != demod_key:
-                        demod, demod_key = fm.Demod(p["rate"], key[1], p["mode"], p["deemph"]), key
+                        demod, demod_key = fm.Demod(*key), key
                     pcm = demod.process(block)
                     if len(pcm):
                         self.state["audio_seconds"] += len(pcm) / fm.AUDIO_RATE
@@ -253,7 +253,8 @@ class Radio:
                     "rbw": p["rate"] / p["fft"], "averages": int(blocks.shape[0]),
                     "gain": {"lna": p["lna"], "vga": p["vga"], "amp": p["amp"]},
                     "listen": p["listen"], "mode": p["mode"], "simulated": self.simulated,
-                    "channel": {"db": demod.level_db, "bandwidth": fm.MODES[p["mode"]]["bandwidth"]}
+                    "channel": {"db": demod.level_db, "bandwidth": fm.MODES[p["mode"]]["bandwidth"],
+                                **demod.quality()}
                     if demod is not None else None,
                     "floor": round(float(np.median(db)), 1),
                     "peaks": dsp.find_peaks(db, p["freq"], p["rate"]),

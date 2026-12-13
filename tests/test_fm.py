@@ -104,6 +104,15 @@ class FmTest(unittest.TestCase):
         rx.block.close()
         rx.block.close()  # twice is harmless
 
+    def test_wfm_reports_its_quality_and_the_blend_switches(self):
+        on = Demod(2_000_000, 0, "wfm")
+        self.assertEqual(set(on.quality()), {"snr", "cutoff"})
+        self.assertTrue(on.block.set_blend(False))
+        off = Demod(2_000_000, 0, "wfm", blend=False)
+        self.assertEqual(off.quality()["cutoff"], 15_000)  # not cutting while off
+        self.assertEqual(Demod(2_000_000, 0, "nfm").quality(), {})
+        self.assertFalse(Demod(2_000_000, 0, "am").block.set_blend(True))
+
     def test_pcm16_is_little_endian_int16(self):
         pcm = to_pcm16(np.array([0.0, 1.0, -1.0], np.float32))
         self.assertEqual(np.frombuffer(pcm, "<i2").tolist(), [0, 32767, -32767])

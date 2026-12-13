@@ -192,6 +192,21 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => Math.abs(window.__sdr.params.listen - (window.__sdr.params.freq + 1.5e6)) <= 100000);
   });
 
+  await step('WFM shows the receiver\'s audio SNR and its high blend, which the toggle switches', async () => {
+    await page.waitForFunction(() => { const c = window.__sdr.last.channel; return c && typeof c.snr === 'number'; }, null, { timeout: 10000 });
+    assert.equal(await page.isVisible('#quality-row'), true);
+    assert.match(await page.textContent('#quality-snr'), /^-?\d+\.\d dB$/);
+    assert.match(await page.textContent('#quality-cut'), /^(full 15 kHz|\d+\.\d kHz)$/);
+    assert.equal(await page.isChecked('#in-blend'), true, 'on by default');
+    await page.locator('#in-blend').scrollIntoViewIfNeeded();
+    await page.locator('label:has(#in-blend)').click();
+    await page.waitForFunction(() => window.__sdr.params.blend === false);
+    assert.match(page.url(), /[?&]hb=0/);
+    await page.locator('label:has(#in-blend)').click();
+    await page.waitForFunction(() => window.__sdr.params.blend === true);
+    assert.match(page.url(), /[?&]hb=1/);
+  });
+
   if (simulated) {
     await step('NFM: the PMR station plays its 1000 Hz tone', async () => {
       await page.fill('#goto', '446.05625');

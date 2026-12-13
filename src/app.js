@@ -111,6 +111,7 @@
     if (q.has('amp')) out.amp = q.get('amp') === '1';
     if (q.has('listen')) out.listen = Math.round(num('listen') * 1e6);
     if (q.has('de')) out.deemph = parseInt(q.get('de'), 10);
+    if (q.has('hb')) out.blend = q.get('hb') === '1';
     if (q.has('m') && MODE[q.get('m')]) out.mode = q.get('m');
     return {
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1',
@@ -131,6 +132,7 @@
       if (p.listen) q.set('listen', (p.listen / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')); else q.delete('listen');
       q.set('m', p.mode);
       q.set('de', String(p.deemph));
+      q.set('hb', p.blend === false ? '0' : '1');
     }
     q.set('step', String(state.step));
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
@@ -297,6 +299,7 @@
     $('in-vga').value = String(p.vga);
     $('in-amp').checked = !!p.amp;
     $('in-deemph').value = String(p.deemph);
+    $('in-blend').checked = p.blend !== false;
     $('out-lna').textContent = p.lna + ' dB';
     $('out-vga').textContent = p.vga + ' dB';
     $('kpi-center').textContent = mhz(p.freq);
@@ -509,6 +512,15 @@
     state.player.setVolume(v);
   }
 
+  // The receiver's own reading of the audio: SNR, and where the high blend cuts the treble.
+  function paintQuality(ch) {
+    const has = !!(ch && typeof ch.snr === 'number');
+    $('quality-row').classList.toggle('hidden', !has);
+    if (!has) return;
+    $('quality-snr').textContent = `${ch.snr.toFixed(1)} dB`;
+    $('quality-cut').textContent = ch.cutoff >= 15000 ? 'full 15 kHz' : `${(ch.cutoff / 1e3).toFixed(1)} kHz`;
+  }
+
   function honesty(frame) {
     const a = state.audio;
     const parts = [
@@ -517,6 +529,7 @@
       `floor ${frame.floor.toFixed(1)} dBFS (uncalibrated)`,
     ];
     if (frame.channel) parts.push(`channel ${frame.channel.db.toFixed(1)} dBFS in ${(frame.channel.bandwidth / 1e3).toFixed(1)} kHz`);
+    paintQuality(frame.channel);
     if (a && a.running) parts.push(`audio ${(a.buffered * 1000).toFixed(0)} ms buffered · ${a.underruns} underruns`);
     $('honesty').textContent = parts.join(' · ');
     $('sim-badge').classList.toggle('hidden', !frame.simulated);
@@ -729,6 +742,7 @@
     $('btn-record').addEventListener('click', toggleRecord);
     $('in-volume').addEventListener('input', applyVolume);
     $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
+    $('in-blend').addEventListener('change', (e) => tune({ blend: e.target.checked }));
     $('in-squelch').addEventListener('input', (e) => { state.squelch = parseInt(e.target.value, 10); applySquelch(); writeUrl(); });
     $('signals-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-listen]');

@@ -7,8 +7,8 @@
   const LIMITS = { rates: [2e6, 4e6, 8e6, 10e6, 16e6, 20e6], ffts: [1024, 2048, 4096, 8192, 16384],
     freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
     modes: { wfm: { bandwidth: 200e3 }, nfm: { bandwidth: 12.5e3 }, am: { bandwidth: 10e3 } } };
-  const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm' };
-  const BANDWIDTH = { wfm: 200e3, nfm: 12.5e3, am: 10e3 };
+  const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm', blend: true };
+  const BANDWIDTH = { wfm: 220e3, nfm: 12.5e3, am: 10e3 };
   const KIND = { fm: 'wfm', nfm: 'nfm', am: 'am' };
 
   // Seeded PRNG (mulberry32) and a Gaussian, so a demo run is reproducible.
@@ -76,7 +76,8 @@
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: 8, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
         listen: params.listen, mode: params.mode, simulated: true, floor, peaks, db,
-        channel: listening ? { db: -40, bandwidth: BANDWIDTH[params.mode] } : null };
+        channel: listening ? { db: -40, bandwidth: BANDWIDTH[params.mode],
+          ...(params.mode === 'wfm' ? { snr: 52, cutoff: 15000 } : {}) } : null };
     };
     const validate = (u) => {
       const p = { ...params, ...u };

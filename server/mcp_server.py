@@ -26,11 +26,12 @@ PRESETS = [
 TOOLS = [
     {"name": "status", "description": "Device, versions, worker state, current tuning and limits.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "tune", "description": "Change the shared tuning. Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), deemph (50 or 75).",
+    {"name": "tune", "description": "Change the shared tuning. Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss).",
      "inputSchema": {"type": "object", "properties": {
          "freq_mhz": {"type": "number"}, "span_mhz": {"type": "number"}, "fft": {"type": "integer"},
          "lna": {"type": "integer"}, "vga": {"type": "integer"}, "amp": {"type": "boolean"},
-         "listen_mhz": {"type": "number"}, "deemph": {"type": "integer", "enum": [50, 75]}}}},
+         "listen_mhz": {"type": "number"}, "deemph": {"type": "integer", "enum": [50, 75]},
+         "blend": {"type": "boolean"}}}},
     {"name": "spectrum", "description": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin downsampled to `points` values.",
      "inputSchema": {"type": "object", "properties": {"points": {"type": "integer", "minimum": 16, "maximum": 1024, "default": 128}}}},
     {"name": "peaks", "description": "The strongest signals in the tuned band, with level above the noise floor.",
@@ -105,7 +106,7 @@ def call_tool(api, name, args):
                                      "listen_mhz": ("listen", 1e6)}.items():
             if key in args:
                 update[target] = round(float(args[key]) * scale)
-        for key in ("fft", "lna", "vga", "amp", "deemph"):
+        for key in ("fft", "lna", "vga", "amp", "deemph", "blend"):
             if key in args:
                 update[key] = args[key]
         return api.post("/api/tune", update)

@@ -16,6 +16,10 @@ page: invented stations, real DSP, real audio).
   Demodulated from the very samples the spectrum shows by [algoglyph](https://github.com/korczis/algoglyph)'s
   `dsp` kernels (Rust, the same code its plates explain), streamed as 48 kHz PCM, and
   played through an AudioWorklet (or scheduled audio buffers where a browser withholds it).
+- **Keeps a weak station listenable.** In WFM the receiver reads the noise above the stereo
+  multiplex (64-96 kHz, where FM noise grows as f^2 and no programme lives), reckons the audio
+  SNR and, below 38 dB, cuts the treble just as far as the noise asks (high blend, on by default,
+  `hb=0` turns it off). The page shows both numbers.
 - **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
   anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
@@ -66,6 +70,8 @@ flowchart LR
   stages --> nch[NFM / AM: to 80 kS/s<br/>channel FIR, discriminator or<br/>envelope over the carrier]
   wch --> rs[rational resampler<br/>to 48 kHz, pilot below -60 dB]
   nch --> rs
+  wch -. noise at 64-96 kHz .-> hb[high blend<br/>2nd-order low-pass to 38 dB SNR]
+  rs --> hb
 ```
 
 Why stages: a one-stage boxcar to 1 MS/s (the first prototype) folded a station 1.9 MHz away into

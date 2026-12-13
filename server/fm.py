@@ -26,7 +26,7 @@ class Demod:
 
     audio_rate = AUDIO_RATE
 
-    def __init__(self, rate, offset_hz, mode="wfm", deemphasis_us=50):
+    def __init__(self, rate, offset_hz, mode="wfm", deemphasis_us=50, blend=True):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {tuple(MODES)}")
         if rate % COMPOSITE_RATE:
@@ -34,6 +34,7 @@ class Demod:
         self.mode = mode
         if mode == "wfm":
             self.block = agdsp.wfm(rate, float(offset_hz), deemphasis_us)
+            self.block.set_blend(blend)
         elif mode == "nfm":
             self.block = agdsp.nfm(rate, float(offset_hz))
         else:
@@ -42,6 +43,11 @@ class Demod:
     @property
     def level_db(self):
         return self.block.level_db
+
+    def quality(self):
+        """WFM only: the audio SNR the receiver reckons and where its high blend cuts, else {}."""
+        snr = self.block.snr_db
+        return {} if snr is None else {"snr": snr, "cutoff": self.block.cutoff_hz}
 
     def process(self, iq):
         """Complex IQ block in, float32 audio in [-1, 1] out (may be empty)."""

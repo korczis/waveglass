@@ -41,6 +41,9 @@ def _load(path):
         "ag_dsp_run": ([u32, size], u32),
         "ag_dsp_output": ([u32], ctypes.POINTER(f32)),
         "ag_dsp_level": ([u32], f32),
+        "ag_dsp_wfm_blend": ([u32, u32], u32),
+        "ag_dsp_snr": ([u32], f32),
+        "ag_dsp_cutoff": ([u32], f32),
         "ag_dsp_free": ([u32], None),
     }
     for name, (args, res) in sig.items():
@@ -78,6 +81,22 @@ class Block:
     @property
     def level_db(self):
         return round(float(LIB.ag_dsp_level(self.h)), 1)
+
+    def set_blend(self, on):
+        """A WFM receiver's high blend on or off; False for any other block."""
+        return LIB.ag_dsp_wfm_blend(self.h, 1 if on else 0) == 1
+
+    @property
+    def snr_db(self):
+        """The audio SNR a WFM receiver reckons, dB; None for any other block."""
+        v = float(LIB.ag_dsp_snr(self.h))
+        return None if v != v else round(v, 1)
+
+    @property
+    def cutoff_hz(self):
+        """Where its high blend cuts the treble, Hz (15000: not cutting); None if not WFM."""
+        v = float(LIB.ag_dsp_cutoff(self.h))
+        return None if v != v else round(v)
 
     def close(self):
         if self.h:
