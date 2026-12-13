@@ -217,6 +217,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     });
   }
 
+  await step('R records a WAV clip of what you hear, with a link to OSCILLA', async () => {
+    await page.locator('#receiver-title').click();
+    assert.equal(await page.isDisabled('#btn-record'), false, 'recording is possible while listening');
+    await page.keyboard.press('r');
+    await page.waitForFunction(() => window.__sdr.recording && /recording [1-9]/.test(document.getElementById('record-state').textContent), null, { timeout: 10000 });
+    assert.equal(await page.getAttribute('#btn-record', 'aria-pressed'), 'true');
+    await page.click('#btn-record');
+    await page.waitForSelector('#clip-link:not(.hidden)');
+    const wav = await page.evaluate(async () => {
+      const a = document.getElementById('clip-link');
+      const buf = await (await fetch(a.href)).arrayBuffer();
+      const v = new DataView(buf);
+      const tag = (o) => String.fromCharCode(...new Uint8Array(buf, o, 4));
+      let sum = 0; const n = (buf.byteLength - 44) / 2;
+      for (let i = 0; i < n; i++) { const x = v.getInt16(44 + 2 * i, true) / 32768; sum += x * x; }
+      return { riff: tag(0), wave: tag(8), rate: v.getUint32(24, true), bits: v.getUint16(34, true),
+        channels: v.getUint16(22, true), seconds: n / v.getUint32(24, true), rms: Math.sqrt(sum / n), name: a.download };
+    });
+    assert.equal(wav.riff + wav.wave, 'RIFFWAVE');
+    assert.deepEqual([wav.rate, wav.bits, wav.channels], [50000, 16, 1]);
+    assert.ok(wav.seconds > 0.5 && wav.seconds <= 10, `clip of ${wav.seconds} s`);
+    assert.ok(wav.rms > 0.01, `the clip carries the audio (rms ${wav.rms})`);
+    assert.match(wav.name, /^waveglass-\d+\.\d{4}MHz-(wfm|nfm|am)-\d{8}T\d{6}\.wav$/);
+    assert.equal(await page.getAttribute('#oscilla-link', 'href'), 'https://korczis.github.io/oscilla/#m=analyzer');
+    assert.equal(await page.isVisible('#oscilla-link'), true);
+  });
+
   await step('squelch opens and closes on the channel level', async () => {
     await page.locator('#in-squelch').fill('40');
     await page.waitForTimeout(400);

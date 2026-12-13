@@ -1,0 +1,588 @@
+[0m
+> build · deepseek-v4.1-flash-free
+[0m$ [0mls docs/consensus/2026-12-13/ 2>/dev/null | head -50; echo ---; ls
+brief.md
+review-codex.md
+review-deepseek.md
+---
+AGENTS.md
+CLAUDE.md
+deploy
+docs
+GEMINI.md
+LICENSE
+package.json
+README.md
+scripts
+server
+sim
+src
+styles
+test
+tests
+yarn.lock
+[0m$ [0mgit -C . log --oneline -5; echo ---; ls server 2>/dev/null; echo ---; wc -l server/*.py 2>/dev/null | tail -20
+87974b2 feat: waveglass, a software-defined radio in the browser
+---
+dsp.py
+fm.py
+fmbench.py
+mcp_server.py
+openapi.json
+sim.py
+waveglass.py
+---
+      68 server/dsp.py
+     166 server/fm.py
+     118 server/fmbench.py
+     179 server/mcp_server.py
+     169 server/sim.py
+     503 server/waveglass.py
+    1203 total
+> build · deepseek-v4.1-flash-free
+[0m$ [0mcat server/fm.py; echo =====; cat server/dsp.py
+"""Demodulation (wideband FM, narrowband FM, AM), block by block with state, for one shared
+listener channel.
+
+    IQ at `rate` -> mix the channel to 0 Hz -> CIC (boxcar) decimate to 1 MS/s
+    -> FIR low-pass 110 kHz, decimate by 4 to 250 kS/s -> the mode's chain (see Demod)
+    -> 50 kHz mono PCM
+
+Every stage keeps its state between blocks, so audio is continuous across reads. Every input
+rate waveglass offers (2, 4, 8, 10, 16, 20 MS/s) is an integer multiple of 1 MS/s.
+"""
+
+import numpy as np
+from scipy import signal
+
+MID_RATE = 1_000_000
+DEMOD_RATE = 250_000
+AUDIO_RATE = 50_000
+MAX_DEVIATION = 75_000
+
+
+class Decimator:
+    """FIR low-pass that computes only every `down`-th output; state kept between calls.
+
+    Output j (in input coordinates) is the dot product of the taps with the window of the last
+    len(taps) inputs ending at j, so only the outputs that are kept are ever computed.
+    """
+
+    def __init__(self, taps, down):
+        self.rev = np.ascontiguousarray(taps[::-1])
+        self.down = down
+        self.hist = None
+        self.phase = 0  # index, in the next block, of the next output sample to keep
+
+    def __call__(self, x):
+        taps = len(self.rev)
+        if self.hist is None:
+            self.hist = np.zeros(taps - 1, dtype=x.dtype)
+        buf = np.concatenate([self.hist, x])
+        windows = np.lib.stride_tricks.sliding_window_view(buf, taps)
+        out = windows[self.phase::self.down] @ self.rev.astype(buf.real.dtype)
+        self.hist = buf[len(buf) - (taps - 1):]
+        self.phase = (self.phase - len(x)) % self.down
+        return out
+
+
+class Cic:
+    """Boxcar average of `down` samples (a one-stage CIC), state kept between calls."""
+
+    def __init__(self, down):
+        self.down = down
+        self.rest = np.zeros(0, np.complex64)
+
+    def __call__(self, x):
+        x = np.concatenate([self.rest, x])
+        usable = (len(x) // self.down) * self.down
+        self.rest = x[usable:]
+        if usable == 0:
+            return np.zeros(0, np.complex64)
+        return x[:usable].reshape(-1, self.down).mean(axis=1)
+
+
+MODES = {
+    # mode: channel bandwidth (Hz) shown on the spectrum, and what the chain does after 250 kS/s
+    "wfm": {"bandwidth": 200_000, "label": "Wideband FM (broadcast)"},
+    "nfm": {"bandwidth": 12_500, "label": "Narrowband FM (PMR, 2 m, marine)"},
+    "am": {"bandwidth": 10_000, "label": "AM (airband, shortwave)"},
+}
+NFM_DEVIATION = 5_000
+
+
+class Demod:
+    """One receiver channel: IQ at `rate` in, 50 kHz mono audio out, for wfm, nfm or am.
+
+    Shared front end: mix the channel to 0 Hz -> boxcar to 1 MS/s -> FIR 110 kHz, /4 -> 250 kS/s.
+      wfm: discriminator (75 kHz deviation) -> de-emphasis -> FIR 15 kHz, /5
+      nfm: FIR 8 kHz, /5 -> discriminator (5 kHz deviation) -> FIR 3.5 kHz
+      am:  FIR 5 kHz, /5 -> envelope -> DC block -> AGC -> FIR 4.5 kHz
+    `level_db` is the mean power of the channel after its channel filter, in dBFS: the S-meter.
+    """
+
+    def __init__(self, rate, offset_hz, mode="wfm", deemphasis_us=50):
+        rate = int(rate)
+        if rate % MID_RATE:
+            raise ValueError(f"rate {rate} is not a multiple of {MID_RATE}")
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {tuple(MODES)}")
+        self.mode = mode
+        self.rate = rate
+        self.offset = float(offset_hz)
+        self.n = 0  # samples mixed so far (mod the NCO period), for a phase-continuous NCO
+        self.period = rate  # the NCO phase repeats every second for an integer-Hz offset
+        self.table = np.zeros(0, np.complex64)
+        self.cic = Cic(rate // MID_RATE) if rate > MID_RATE else None
+        self.mid = Decimator(signal.firwin(63, 110_000, fs=MID_RATE).astype(np.float32), 4)
+        self.last = np.complex64(1)
+        self.level_db = -120.0
+        if mode == "wfm":
+            a = np.exp(-1.0 / (DEMOD_RATE * deemphasis_us * 1e-6))
+            self.de_b, self.de_a = np.array([1 - a]), np.array([1, -a])
+            self.de_zi = np.zeros(1)
+            self.audio = Decimator(signal.firwin(101, 15_000, fs=DEMOD_RATE), 5)
+            self.scale = DEMOD_RATE / (2 * np.pi * MAX_DEVIATION)
+        else:
+            cut = 8_000 if mode == "nfm" else 5_000
+            self.channel = Decimator(signal.firwin(127, cut, fs=DEMOD_RATE).astype(np.float32), 5)
+            self.post = signal.firwin(63, 3_500 if mode == "nfm" else 4_500, fs=AUDIO_RATE)
+            self.post_zi = np.zeros(len(self.post) - 1)
+            self.scale = AUDIO_RATE / (2 * np.pi * NFM_DEVIATION)
+            self.dc = 0.0
+            self.agc = 1e-3
+
+    def _front(self, iq):
+        n = len(iq)
+        if len(self.table) < n:
+            self.table = np.exp(-2j * np.pi * self.offset / self.rate
+                                * np.arange(n, dtype=np.float64)).astype(np.complex64)
+        start = np.exp(-2j * np.pi * self.offset / self.rate * self.n)
+        self.n = (self.n + n) % self.period
+        mixed = iq * (self.table[:n] * np.complex64(start))
+        x = self.cic(mixed) if self.cic else mixed
+        return self.mid(x)
+
+    def _discriminate(self, x):
+        prev = np.concatenate([[self.last], x[:-1]])
+        self.last = x[-1]
+        return np.angle(x * np.conj(prev)) * self.scale
+
+    def _level(self, x):
+        p = float(np.mean(np.abs(x) ** 2)) if len(x) else 0.0
+        self.level_db = round(10 * np.log10(p + 1e-12), 1)
+
+    def process(self, iq):
+        """Complex IQ block in, float32 audio in [-1, 1] out (may be empty)."""
+        x = self._front(iq)
+        if len(x) == 0:
+            return np.zeros(0, np.float32)
+        if self.mode == "wfm":
+            self._level(x)
+            de, self.de_zi = signal.lfilter(self.de_b, self.de_a, self._discriminate(x), zi=self.de_zi)
+            out = self.audio(de)
+        else:
+            ch = self.channel(x)
+            if len(ch) == 0:
+                return np.zeros(0, np.float32)
+            self._level(ch)
+            if self.mode == "nfm":
+                raw = self._discriminate(ch)
+            else:
+                env = np.abs(ch).astype(np.float64)
+                # DC block: one-pole tracking of the carrier level, then AGC to a fixed loudness
+                dc = signal.lfilter([0.002], [1, -0.998], env, zi=[self.dc * 0.998])[0]
+                self.dc = float(dc[-1])
+                ac = env - dc
+                self.agc = 0.995 * self.agc + 0.005 * max(float(np.sqrt(np.mean(ac ** 2))), 1e-6)
+                raw = ac * (0.25 / self.agc)
+            out, self.post_zi = signal.lfilter(self.post, 1.0, raw, zi=self.post_zi)
+        return np.clip(out, -1.0, 1.0).astype(np.float32)
+
+
+def FmDemod(rate, offset_hz, deemphasis_us=50):
+    """Wideband FM receiver (the broadcast case), kept for callers that only need that."""
+    return Demod(rate, offset_hz, "wfm", deemphasis_us)
+
+
+def to_pcm16(audio):
+    return (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+=====
+"""Spectrum maths for sdr-web: pure functions over numpy arrays, no hardware."""
+
+import numpy as np
+
+DISPLAY_BINS = 1024
+
+
+def window(size):
+    """Blackman-Harris window, normalised to unit coherent gain."""
+    n = np.arange(size)
+    a0, a1, a2, a3 = 0.35875, 0.48829, 0.14128, 0.01168
+    w = (a0 - a1 * np.cos(2 * np.pi * n / (size - 1))
+         + a2 * np.cos(4 * np.pi * n / (size - 1))
+         - a3 * np.cos(6 * np.pi * n / (size - 1)))
+    return (w / w.sum()).astype(np.float32)
+
+
+def power_spectrum_db(blocks, win):
+    """Average power spectrum of complex blocks (rows), fft-shifted, in dBFS.
+
+    A full-scale complex tone (amplitude 1.0) reads 0 dBFS at its bin.
+    """
+    blocks = np.atleast_2d(blocks)
+    spec = np.fft.fft(blocks * win, axis=1)
+    power = np.mean(np.abs(spec) ** 2, axis=0)
+    return 10.0 * np.log10(np.fft.fftshift(power) + 1e-20)
+
+
+def decimate_bins(db, bins=DISPLAY_BINS):
+    """Reduce a spectrum to `bins` points by taking the maximum of each group (keeps peaks)."""
+    size = db.shape[0]
+    if size <= bins:
+        return db
+    if size % bins:
+        raise ValueError(f"spectrum size {size} is not a multiple of {bins}")
+    return db.reshape(bins, size // bins).max(axis=1)
+
+
+def bin_frequencies(center_hz, sample_rate, bins):
+    """Centre frequency of each fft-shifted bin, in Hz."""
+    step = sample_rate / bins
+    return center_hz - sample_rate / 2 + step * (np.arange(bins) + 0.5)
+
+
+def find_peaks(db, center_hz, sample_rate, count=5, min_separation=8, floor_margin_db=6.0):
+    """The strongest local maxima, at least `floor_margin_db` above the median noise floor.
+
+    Returns [{"hz": float, "db": float, "bin": int}], strongest first; peaks closer than
+    `min_separation` bins to a stronger one are dropped. The DC bin is skipped (HackRF DC spike).
+    """
+    bins = db.shape[0]
+    floor = float(np.median(db))
+    freqs = bin_frequencies(center_hz, sample_rate, bins)
+    dc = bins // 2
+    order = np.argsort(db)[::-1]
+    peaks = []
+    for idx in order:
+        if db[idx] < floor + floor_margin_db or len(peaks) >= count:
+            break
+        if abs(int(idx) - dc) <= 1:
+            continue
+        lo, hi = max(0, idx - 1), min(bins, idx + 2)
+        if db[idx] < db[lo:hi].max():
+            continue
+        if any(abs(int(idx) - p["bin"]) < min_separation for p in peaks):
+            continue
+        peaks.append({"hz": float(freqs[idx]), "db": round(float(db[idx]), 1), "bin": int(idx)})
+    return peaks
+[0m$ [0mwc -w docs/consensus/2026-12-13/*.md; echo ---; head -60 docs/consensus/2026-12-13/review-codex.md
+688 docs/consensus/2026-12-13/brief.md
+     703 docs/consensus/2026-12-13/review-codex.md
+    1203 docs/consensus/2026-12-13/review-deepseek.md
+    2594 total
+---
+## 1. Name
+
+**Choose `sdr-web`.** It’s short, searchable, and describes the browser interface without tying the project to HackRF or limiting it to a spectrum display. SoapySDR support is a stronger long-term story than HackRF-specific branding. Check the name’s availability before publishing; if it’s taken, use a similarly descriptive variant.
+
+## 2. FM demodulation
+
+**Demodulate on the server and share one PCM stream per tuner configuration.** Shipping IQ would consume substantially more bandwidth per listener and move resampling, demodulation, and device-specific behavior into every browser. Server-side DSP is easier to test against known input and output vectors.
+
+Decimate with proper anti-alias filtering before the quadrature discriminator; then apply de-emphasis and resample to 48 kHz. Start with mono. Add stereo and RDS only after validating their filtering, pilot handling, and CPU costs. Make de-emphasis selectable for 50 µs and 75 µs, and document the setting.
+
+Fan out audio from the shared worker rather than running a demodulator per viewer. A PCM stream feeding an AudioWorklet is a reasonable first design; include sequence numbers or timestamps and a bounded buffer so clients can handle underruns without unbounded latency. Define what happens when viewers request different frequencies or rates: they share one tuner, so tuning is shared state.
+
+## 3. Waterfall rendering
+
+Replace per-cell heatmap updates with a **single raster image**: keep a circular history buffer, colorize it in a worker, and give ECharts one image through a custom series. Let ECharts continue to own the axes, zoom, and tooltip; map the image to the chart’s coordinate system and clip it to the plot area.
+
+At 10 fps, 1024 bins is manageable as pixels. The expensive part is creating and managing thousands of chart data items on every update. Avoid rebuilding the chart or allocating a new large buffer per frame. Verify that ECharts’ image path works with the chosen renderer and zoom behavior.
+
+## 4. Simulated radio
+
+Model seeded noise, configurable tones, a DC spike, overload/clipping, and FM carriers with deterministic audio. Include cases for weak signals, overlapping peaks, and signals near the tuning edge; otherwise CI will miss important behavior.
+
+Use the same **scenario format and signal model** in Python and JavaScript because Pages must run without a server. Specify the seed and PRNG, then check in small Python-generated golden vectors—input IQ and expected spectrum/peak results, plus FM audio where useful. Test both implementations against those vectors with tolerances for floating-point differences. Don’t rely on a handful of screenshots as the parity check.
+
+## 5. MCP and OpenAPI
+
+Expose status and a spectrum snapshot as read-only operations, plus an explicit tune operation with the same validation as the HTTP API. Document whether spectrum is a snapshot or a live stream; don’t make agents infer that from implementation details.
+
+Tuning changes the shared physical receiver for every viewer. Require authentication, bound request rates, validate all parameters server-side, and make the shared effect clear to callers. Keep the hardware path receive-only: expose no transmit controls, and enforce RX-only behavior at the device integration boundary as well as in the API. Don’t expose the box directly to the public internet without an access-control plan.
+
+## 6. algoglyph and oscilla
+
+The split makes sense: algoglyph demonstrates the DSP on seeded simulated data; the SDR project owns hardware access and FM demodulation; oscilla consumes audio and provides audio-lab tools.
+
+Share a small **DSP and frame specification**—bin ordering, units, timestamps, peak fields, and FM PCM format—plus golden vectors. Don’t couple the projects through internal modules or require them to run together. For oscilla, define a narrow audio-input contract, such as a browser stream of timestamped PCM frames, and surface buffering or dropped audio honestly in its measurements.
+
+## 7. Extra mile and top risks
+
+Make the README figures reproducible from synthetic fixtures, and have CI fail if checked-in figures are stale. Keep the Pages demo simulation-only, and scrub screenshots, metadata, fixtures, and test logs for hostnames, serials, and real station frequencies. Treat the hardware box and Pages as separate deployment configurations built from the same trunk; verify each in its intended environment.
+
+Top risks: **waterfall performance and chart interaction; shared-tuner contention and audio latency; privacy or access-control mistakes that expose device details or let an unauthenticated caller retune the receiver.**
+> build · deepseek-v4.1-flash-free
+[0m$ [0msed -n 1,120p server/fmbench.py
+"""Objective WFM receiver quality: a synthetic stereo broadcast through a demodulator, measured.
+
+The signal is what a real FM broadcaster sends, built from known parts so the output can be
+judged against them:
+  L and R audio: tones spread over the audio band (different sets on each side), pre-emphasised
+  multiplex: (L+R) + 19 kHz pilot (9 %) + (L-R) on 38 kHz DSB-SC, 75 kHz peak deviation
+  a neighbour: a second, stronger station `neighbour_offset` Hz away, carrying other tones
+
+Measured on the receiver's mono output (L+R):
+  response_db: the level of each tone relative to the 1 kHz tone (a flat receiver reads 0)
+  sinad_db:    tone power against everything else in 50 Hz - 15 kHz (noise, distortion, leaks)
+  neighbour_db: power at the neighbour's tones relative to the wanted 1 kHz tone
+
+    python3 server/fmbench.py            print the report for the current demodulator
+"""
+import json
+import sys
+
+import numpy as np
+from scipy import signal
+
+RATE = 8_000_000
+MPX_RATE = 400_000  # the multiplex is built here, then interpolated to RATE
+DEVIATION = 75_000
+LEFT = (100, 1_000, 5_000, 12_000)
+RIGHT = (400, 3_000, 8_000, 14_000)
+NEIGHBOUR = (2_200, 6_600)
+
+
+def preemphasis(x, rate, tau=50e-6):
+    """The broadcaster's pre-emphasis: the inverse of the receiver's one-pole de-emphasis."""
+    a = np.exp(-1.0 / (rate * tau))
+    return signal.lfilter([1, -a], [1 - a], x)
+
+
+def tones(freqs, t, level):
+    return sum(level * np.sin(2 * np.pi * f * t + i) for i, f in enumerate(freqs))
+
+
+def station(seconds, left, right, stereo=True, tau=50e-6):
+    """A stereo FM multiplex at MPX_RATE, scaled to +/- 1 at full deviation."""
+    t = np.arange(int(seconds * MPX_RATE)) / MPX_RATE
+    l = preemphasis(tones(left, t, 0.08), MPX_RATE, tau)
+    r = preemphasis(tones(right, t, 0.08), MPX_RATE, tau)
+    mpx = 0.45 * (l + r)
+    if stereo:
+        mpx += 0.09 * np.sin(2 * np.pi * 19_000 * t)
+        mpx += 0.45 * (l - r) * np.sin(2 * np.pi * 38_000 * t)
+    return mpx / max(1.0, np.max(np.abs(mpx)))
+
+
+def fm_iq(mpx, offset, level_db):
+    """Frequency-modulate the multiplex onto a carrier `offset` Hz from the centre, at RATE."""
+    up = RATE // MPX_RATE
+    m = signal.resample_poly(mpx, up, 1)
+    phase = 2 * np.pi * np.cumsum(offset + DEVIATION * m) / RATE
+    return (10 ** (level_db / 20)) * np.exp(1j * phase)
+
+
+def scene(seconds=1.0, offset=300_000, neighbour_offset=1_900_000, neighbour_db=20, seed=7):
+    rng = np.random.default_rng(seed)
+    want = fm_iq(station(seconds, LEFT, RIGHT), offset, -30)
+    iq = want
+    if neighbour_offset is not None:
+        iq = iq + fm_iq(station(seconds, NEIGHBOUR, NEIGHBOUR), offset + neighbour_offset,
+                        -30 + neighbour_db)
+    n = len(iq)
+    iq = iq + 10 ** (-75 / 20) * (rng.standard_normal(n) + 1j * rng.standard_normal(n)) / np.sqrt(2)
+    return iq.astype(np.complex64)
+
+
+def tone_power(x, rate, f, width=3.0):
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
+    freqs = np.fft.rfftfreq(len(x), 1 / rate)
+    band = (freqs > f - width) & (freqs < f + width)
+    return spec[band].sum(), spec, freqs
+
+
+def measure(audio, rate):
+    x = audio[int(0.2 * rate):].astype(np.float64)  # let the filters settle
+    p1k, spec, freqs = tone_power(x, rate, 1_000)
+    response = {}
+    tone_mask = np.zeros_like(freqs, bool)
+    for f in sorted(LEFT + RIGHT):
+        p, _, _ = tone_power(x, rate, f)
+        response[f] = round(10 * np.log10(p / p1k), 1) if p > 0 else None
+        tone_mask |= (freqs > f - 3) & (freqs < f + 3)
+    audio_band = (freqs > 50) & (freqs < 15_000)
+    sig = spec[tone_mask & audio_band].sum()
+    rest = spec[~tone_mask & audio_band].sum()
+    nb = sum(tone_power(x, rate, f)[0] for f in NEIGHBOUR)
+    return {
+        "response_db": response,
+        "sinad_db": round(10 * np.log10(sig / max(rest, 1e-30)), 1),
+        "neighbour_db": round(10 * np.log10(max(nb, 1e-30) / p1k), 1),
+        "pilot_db": round(10 * np.log10(max(tone_power(x, rate, 19_000)[0], 1e-30) / p1k), 1)
+        if rate > 38_000 else None,
+    }
+
+
+def run(make_demod, seconds=1.0, block=65_536, **scene_args):
+    """Feed the scene in blocks, as the radio does, and measure what comes out."""
+    iq = scene(seconds, **scene_args)
+    demod = make_demod(RATE, scene_args.get("offset", 300_000))
+    out = [demod.process(iq[i:i + block]) for i in range(0, len(iq), block)]
+    audio = np.concatenate(out)
+    return measure(audio, getattr(demod, "audio_rate", 50_000))
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, __file__.rsplit("/", 1)[0])
+    import fm
+
+    report = {
+        "clean": run(lambda r, o: fm.Demod(r, o, "wfm"), neighbour_offset=None),
+        "neighbour +20 dB at 1.9 MHz": run(lambda r, o: fm.Demod(r, o, "wfm")),
+    }
+    print(json.dumps(report, indent=1))
+[0m$ [0mls ~/dev | head -40; echo ---; ls ~/dev/algoglyph 2>/dev/null | head; echo ---; ls ~/dev/algoglyph/crates 2>/dev/null
+_billing-reconstruction
+able
+able-imac
+AGENTS.md
+ai-artifacts-ci-fixes.patch
+aiad-provenance
+aiad-standard-library
+algoglyph
+algoglyph-prompts
+algoglyph-wt
+anonymous_sms
+articles
+astronautiste-flowbite-site
+astronomists
+astronomists-wt
+atlas-trideni
+atlas-trideni-wt
+backup
+backups
+Brewfile
+Brewfile.ai
+Brewfile.db
+Brewfile.dev
+Brewfile.osint
+Brewfile.osint.bak.20260828164341
+Brewfile.sdr
+catharsis-as-a-service
+catharsis-as-a-service-wt
+catharsis-as-service
+chat-archive
+chatgpt-export
+CLAUDE.md
+cluster-ops-TODO.md
+crisis_map
+crisis_map-wt
+crisis-map
+csv2psql
+csv2psql-wt
+data-atlas
+dog
+---
+AGENTS.md
+algorithms
+Cargo.lock
+Cargo.toml
+catalogue
+CLAUDE.md
+config
+crates
+dist
+docs
+---
+algoglyph-cli
+algoglyph-kernels
+algoglyph-lab
+algoglyph-runtime
+> build · deepseek-v4.1-flash-free
+[0m$ [0mcd ~/dev/waveglass; grep -n "audio\|AudioContext\|48000\|50000\|worklet" -i server/waveglass.py | head -40; echo ---; ls src; grep -rn "AudioWorklet\|sampleRate" src/*.js src/*.html 2>/dev/null | head -20
+15:  GET  /api/audio         the channel at `listen`, demodulated in `mode`, 50 kHz mono PCM (audio/L16), while connected
+152:        self.audio = Hub(64)
+158:                      "since": None, "audio_seconds": 0.0}
+172:        q = self.audio.add()
+207:                    busy = len(self.frames) + len(self.audio)
+233:                if len(self.audio) and key:
+238:                        self.state["audio_seconds"] += len(pcm) / fm.AUDIO_RATE
+239:                        self.audio.publish(fm.to_pcm16(pcm))
+279:                again = (len(self.frames) + len(self.audio)) > 0
+347:        "radio": dict(radio.state, viewers=len(radio.frames), listeners=len(radio.audio)),
+350:                   "audio_rate": fm.AUDIO_RATE, "tunes_per_second": TUNE_PER_SECOND,
+406:            elif path == "/api/audio":
+407:                self._audio()
+462:        def _audio(self):
+463:            self._stream_headers(f"audio/L16; rate={fm.AUDIO_RATE}; channels=1")
+475:                radio.audio.remove(q)
+---
+app.js
+audio.js
+demo.js
+index.html
+src/app.js:626:      $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : 'buffered';
+src/audio.js:1:// waveglass audio: plays a 50 kHz mono PCM stream through an AudioWorklet ring buffer.
+src/audio.js:9:class PcmPlayer extends AudioWorkletProcessor {
+src/audio.js:31:    if (++this.tick % 50 === 0) this.port.postMessage({ buffered: this.n / sampleRate, underruns: this.underruns, dropped: this.dropped / sampleRate });
+src/audio.js:47:  // Without AudioWorklet (a page served over plain HTTP from a non-local host is not a secure
+src/audio.js:48:  // context, and browsers withhold AudioWorklet there), chunks are scheduled back to back as
+src/audio.js:74:    try { return new AudioContext({ sampleRate: RATE, latencyHint: 'playback' }); }
+src/audio.js:87:    if (ctx.audioWorklet && ctx.sampleRate === RATE) {
+src/audio.js:91:      const node = new AudioWorkletNode(ctx, 'pcm-player', { outputChannelCount: [1] });
+[0m$ [0mcd ~/dev/algoglyph; ls catalogue | head; echo ---; ls algorithms | head; echo ---; ls crates/algoglyph-kernels/src | head -30; echo ---; grep -rl "one_euro\|one-euro" --include=*.rs --include=*.yaml --include=*.json . | head -20
+entries
+facets.yaml
+figures
+labs.yaml
+maturity.yaml
+relations.yaml
+schema
+sorting-sidecar.yaml
+sources
+sources.yaml
+---
+action-plan
+amplitude-arrows
+angular-momentum-coupling
+atmospheric-electricity
+avl-tree-sort
+bayes-update
+beam
+bellman-ford
+bin-packing
+binary-insertion-sort
+---
+contract.rs
+filter
+fluids.rs
+lib.rs
+maze
+pathfinding
+sorting
+wasm.rs
+workflow
+---
+./crates/algoglyph-runtime/src/one_euro.rs
+./crates/algoglyph-runtime/src/lib.rs
+./crates/algoglyph-runtime/src/rhai_host.rs
+./crates/algoglyph-kernels/target/wasm32-unknown-unknown/release/.fingerprint/algoglyph-kernels-9cb6ac94e5f89151/lib-algoglyph_kernels.json
+./crates/algoglyph-kernels/target/wasm32-unknown-unknown/release/.fingerprint/algoglyph-kernels-61d621f5fa8bcd65/lib-algoglyph_kernels.json
+./crates/algoglyph-kernels/target/release/.fingerprint/algoglyph-kernels-656b9343f27e7e09/build-script-build-script-build.json
+./crates/algoglyph-kernels/target/release/.fingerprint/algoglyph-kernels-c20f2c9e91f61952/build-script-build-script-build.json
+./crates/algoglyph-kernels/target/release/.fingerprint/algoglyph-kernels-b229aa9a163bee34/build-script-build-script-build.json
+./crates/algoglyph-kernels/fixtures/one-euro/reference.result.json
+./crates/algoglyph-kernels/src/lib.rs
+./crates/algoglyph-kernels/src/filter/mod.rs
+./crates/algoglyph-kernels/src/filter/capability.rs
+./crates/algoglyph-cli/tests/capabilities.rs
+./dist/capabilities.json
+./dist/.well-known/mcp.json
+./dist/mcp/tools/algoglyph_filter_one-euro.json
+./dist/mcp/server.json
+./dist/mcp/tools.json
+./dist/mcp/manifest.json
+./dist/catalogue.json
+> build · deepseek-v4.1-flash-free

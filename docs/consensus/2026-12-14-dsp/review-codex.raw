@@ -1,0 +1,848 @@
+Reading additional input from stdin...
+OpenAI Codex v0.177.4
+--------
+workdir: /Users/korczis/dev/waveglass
+model: gpt-6-luna
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a2714b-8a47-79e1-965d-7693dd7ca0ba
+--------
+user
+You are an independent reviewer in a quorum. Read the brief below and answer every numbered question concretely, with numbers, as Markdown under headings 1-8. Be critical; disagree where the premises are wrong. Under 1800 words.
+
+# Quorum brief: a serious radio, its DSP in algoglyph, used through WebMCP
+
+Round 2 of waveglass (round 1: `docs/consensus/2026-12-13/`). Reviewers: independent LLMs and the
+mesh peers. Answer each numbered question with a recommendation, its reason, and what you would
+measure to prove it. Disagree with the premises where they are wrong.
+
+## The owner's verdict on what exists (verbatim, Czech, with a translation)
+
+> "ten zvuk je bordel" (the sound is a mess) · "ted se to neda poslouchat" (it cannot be listened to)
+> · "ui je otresne" (the UI is awful) · "funkcionalita omezena" (functionality is limited)
+> · "napoj poradne algoglyph" (connect algoglyph properly) · "doprogramuj do algoglyph potrebne
+> algoritmy a ty pak pouzij - decoding, smoothing, dsp" (implement the needed algorithms in
+> algoglyph, then use them) · "vzdyt algoglyph ma webmcp, tohle by mohlo cele frcet pres to a
+> byt hezke tech demo vzajemne" (algoglyph has WebMCP; this could all run through it and be a
+> mutual tech demo) · "doimplementuj veskere filtry, syntezy, smoothingy, analyzy, IQ, SDR"
+> (implement all the filters, synthesis, smoothing, analyses, IQ, SDR) · "Flowbite application
+> shell", "ergonomie first", "seriozni sdr funkcni radio" (a serious, working SDR radio).
+
+## What exists
+
+- **waveglass** (public, MIT): a Python server (stdlib HTTP, NumPy, SciPy, SoapySDR) next to a
+  HackRF One. One shared radio worker: FFT frames over SSE (`frame/1`), demodulated 50 kHz mono
+  16-bit PCM over a chunked HTTP stream, `POST /api/tune`, OpenAPI, a stdio MCP server. Browser:
+  one self-contained page (Flowbite admin shell on Tailwind 4, ECharts spectrum, canvas waterfall,
+  AudioWorklet ring buffer with a scheduled-buffer fallback). A seeded simulator (Python and JS)
+  feeds CI and the public Pages demo. Tests: 52 unit/server tests, 23-step Playwright e2e.
+- **The receiver chain today:** NCO mix → one-stage boxcar (length rate/1 MS/s) to 1 MS/s → FIR
+  63 taps 110 kHz, /4 → 250 kS/s → quadrature discriminator (75 kHz) → one-pole de-emphasis
+  50/75 µs → FIR 101 taps 15 kHz, /5 → 50 kHz mono. NFM and AM chains alike, with an AGC on AM.
+  No stereo, no RDS, no noise reduction, no adaptive anything.
+- **algoglyph** (public): algorithm visualisation plates; Rust kernels compiled to one wasm32 lab
+  module that runs the native MCP server's own code in a Web Worker; every capability is one MCP
+  tool natively (stdio), over HTTP routes, and in the page over **WebMCP**
+  (`document.modelContext.registerTool`, Chrome origin trial). Each capability has a versioned
+  contract, a reference fixture byte-compared in tests, and a plate. Today one signal capability
+  exists (`algoglyph.filter.one-euro`) and a Fourier epicycles plate.
+- **oscilla** (public): an acoustic lab in one HTML file (Czech UI): synth, studio graph,
+  analyser, measurement with honest uncertainty. waveglass now records a WAV clip and links to
+  oscilla's analyser; oscilla cannot import a WAV yet.
+
+## Measured (2026-12-13/14)
+
+A synthetic stereo FM broadcast with known tones (`server/fmbench.py`: pre-emphasised L/R
+tones, 19 kHz pilot, 38 kHz L-R, 75 kHz deviation) through the current WFM chain:
+
+| scene | flatness 100 Hz-12 kHz | 14 kHz | SINAD | neighbour leak |
+|---|---|---|---|---|
+| clean | ±0.4 dB | -3.0 dB | 67.4 dB | -87.9 dB |
+| a station +20 dB at 1.9 MHz | ±0.4 dB | -3.1 dB | **36.1 dB** | **-47.9 dB** |
+
+The boxcar does not reject a strong neighbour: 1.9 MHz aliases to 100 kHz from the channel at
+about -25 dB, inside the channel filter. A real band is full of such neighbours.
+
+On the real antenna at the receiving station (one FM broadcast channel, 8 MS/s, 1 s per row):
+
+| LNA/VGA/AMP | IQ peak | clipped | channel PSD / median PSD | discriminator steps > 2.4 rad per s |
+|---|---|---|---|---|
+| 16/20/0 | 0.13 | 0 % | 16.6 dB | 5.9 |
+| 24/20/0 (default) | 0.30 | 0 % | 17.3 dB | 5.9 |
+| 32/30/0 | 1.43 | 0.24 % | 17.2 dB | 5.9 |
+| 40/30/0 | 1.43 | 31.9 % | 17.1 dB | 5.9 |
+
+The channel is only about 17 dB above the median of the 8 MHz band whatever the gain, so the
+limit is the antenna and band, not the gain; and the same 5.9 large phase steps per second at
+every gain suggests a deterministic cause (over-deviation beyond the 110 kHz channel filter,
+sample drops at 8 MS/s in Python, or the stereo multiplex), not noise. Unresolved.
+
+## Questions
+
+1. **Why the real station sounds bad.** Rank the causes above (aliasing of neighbours, channel
+   filter too narrow for over-deviating stations, the 5.9 steps/s, 8 MS/s sample drops, low
+   CNR, mono of a stereo multiplex, 50 kHz output resampled by the browser) and say what
+   measurement separates them.
+2. **The receiver chain to build.** Specify the WFM chain stage by stage (decimation stages and
+   filter types, e.g. CIC + compensator or cascaded half-bands or polyphase Kaiser FIR; channel
+   bandwidth; discriminator; pilot PLL; stereo matrix with blend on weak signals; de-emphasis;
+   audio rate 48 kHz to match the AudioContext; RDS) and the NFM/AM/SSB chains, with the numbers
+   each stage must meet (SINAD, alias rejection, stereo separation, latency, CPU at 2/8/20 MS/s).
+3. **Where the algorithms live and run.** Options:
+   (a) algoglyph owns the canonical algorithms as Rust kernels with contracts and fixtures;
+   waveglass's server reimplements in Python and must reproduce algoglyph's fixtures;
+   (b) waveglass's server is rewritten in Rust on algoglyph's kernels crate (native speed,
+   one implementation);
+   (c) the server only channelises (wideband spectrum + a narrowband IQ stream, e.g. 250 kS/s
+   int16 = 1 MB/s per listener) and the browser demodulates with algoglyph's wasm kernels, in an
+   AudioWorklet or Worker, the same code the algoglyph plates show;
+   (d) the page drives the chain through algoglyph's **WebMCP tools** (each block a tool call).
+   Which, and why? Is (d) a real-time path, or a demo/inspection path beside a real-time (c)?
+   What is the contract between the two repositories (crate, npm package of the wasm module,
+   versioned capability ids, fixtures)?
+4. **The algoglyph catalogue to add** ("all filters, synthesis, smoothing, analyses, IQ, SDR"):
+   propose the list, grouped, in dependency order, with the first slice that makes the radio
+   sound right. Which deserve plates (visual explanations) and which are kernels only?
+5. **The UI.** The owner calls it awful. Given a Flowbite admin shell, what layout makes a
+   serious radio (reference points: SDR++, SDR#, OpenWebRX, KiwiSDR)? Name the five changes that
+   matter most and what "ergonomics first" means here (one screen, no scroll? keyboard? touch?).
+6. **Functionality beyond listening.** Rank: stereo, RDS (PS/RT/PI), scanner and band activity,
+   memories/bookmarks, recording (audio and IQ), multiple VFOs, bandwidth/filter control, noise
+   reduction, squelch with hysteresis, ADS-B or other digital decoders, signal identification.
+7. **Mutual tech demo.** How do waveglass, algoglyph and oscilla show each other honestly
+   (waveglass uses algoglyph kernels and links each block to its plate; algoglyph's plates take a
+   recorded IQ clip from waveglass; oscilla analyses waveglass audio) without coupling their
+   release cycles?
+8. **Risks.** Licence (no GPL code copied into MIT), CPU and battery in the browser, WebMCP's
+   origin-trial status, test strategy (golden vectors across Rust, Python and JS), and anything
+   that makes this plan fail.
+2026-12-13T21:25:08.290612Z  WARN codex_mcp_startup: MCP server unavailable server_name="openaiDeveloperDocs" reason="startup still pending; omitted from this turn"
+codex
+I’ll ground the review in the repo’s governance and round‑1 notes, then verify the time-sensitive WebMCP point. I’ll answer each section with a recommendation, rationale, and concrete acceptance measurements.
+exec
+/bin/zsh -lc "pwd && rg --files -g 'README.md' -g 'AGENTS.md' -g '.ai/**' -g 'docs/consensus/2026-12-13/**' | head -200 && command -v majordomus" in /Users/korczis/dev/waveglass
+ succeeded in 330ms:
+/Users/korczis/dev/waveglass
+.ai/repo/deployments/README.md
+.ai/repo/profiles/deep-work.yaml
+.ai/repo/profiles/debugging.yaml
+.ai/repo/profiles/README.md
+.ai/repo/profiles/implementation.yaml
+.ai/repo/profiles/routine.yaml
+.ai/repo/skills/README.md
+.ai/repo/skills/fleet-flowbite-pro/SKILL.md
+.ai/repo/adrs/README.md
+.ai/repo/prompts/handover.md
+.ai/repo/prompts/review.md
+.ai/repo/prompts/README.md
+.ai/repo/prompts/continue.md
+.ai/repo/prompts/debug.md
+.ai/repo/rules/vendor/fleet/rules/ui-uses-flowbite-pro.v1.md
+.ai/repo/rules/vendor/fleet/rules/capability-exists-on-every-surface.v1.md
+.ai/repo/rules/vendor/fleet/rules/a-missing-or-cancelled-check-is-not-a-verdict.v1.md
+.ai/repo/rules/vendor/fleet/rules/done-means-deployed-and-verified.v1.md
+.ai/repo/rules/vendor/fleet/MANIFEST
+.ai/repo/rules/vendor/majordomus/rules/catalogue-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-06-depth-is-not-verbosity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/note-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/completion-gates.v1.md
+.ai/repo/rules/vendor/majordomus/rules/command-coverage.v1.md
+.ai/repo/rules/vendor/majordomus/rules/checkpoint-freshness.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-03-externalise-decisions.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-10-handovers-carry-state.v1.md
+.ai/repo/rules/vendor/majordomus/rules/profile-requirements.v1.md
+.ai/repo/rules/vendor/majordomus/rules/deployment-contract.v2.md
+.ai/repo/rules/vendor/majordomus/rules/task-on-the-mesh.v1.md
+.ai/repo/rules/vendor/majordomus/rules/session-lifecycle.v1.md
+.ai/repo/rules/vendor/majordomus/rules/prompt-continuity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-02-minimum-sufficient-context.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-08-verify-outcomes.v1.md
+.ai/repo/rules/vendor/majordomus/rules/enforcement-wiring.v1.md
+.ai/repo/rules/vendor/majordomus/rules/prompt-capture.v1.md
+.ai/repo/rules/vendor/majordomus/rules/skill-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-04-one-worker-one-scope.v1.md
+.ai/repo/rules/vendor/majordomus/rules/lifecycle-observed.v1.md
+.ai/repo/rules/vendor/majordomus/rules/ai-layout-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/projection-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/verification-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/project-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/knowledge-observed.v1.md
+.ai/repo/rules/vendor/majordomus/rules/blocker-resolution.v1.md
+.ai/repo/rules/vendor/majordomus/rules/command-surface.v1.md
+.ai/repo/rules/vendor/majordomus/rules/knowledge-graph.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-09-isolated-parallelism.v1.md
+.ai/repo/rules/vendor/majordomus/rules/dag-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/use-case-coverage.v1.md
+.ai/repo/rules/vendor/majordomus/rules/obligation-closure.v1.md
+.ai/repo/rules/vendor/majordomus/rules/policy-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/ledger-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/decision-threshold.v1.md
+.ai/repo/rules/vendor/majordomus/rules/layout-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/session-records.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-07-define-done-first.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-05-justified-escalation.v1.md
+.ai/repo/rules/vendor/majordomus/rules/candidates-reviewed.v1.md
+.ai/repo/rules/vendor/majordomus/rules/publication-currency.v1.md
+.ai/repo/rules/vendor/majordomus/rules/principle-01-sessions-are-workers.v1.md
+.ai/repo/rules/vendor/majordomus/rules/task-continuity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/policy-completeness.v1.md
+.ai/repo/rules/vendor/majordomus/rules/scope-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/questions-store-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/record-changed-files.v1.md
+.ai/repo/rules/vendor/majordomus/rules/schema-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/context-budget.v1.md
+.ai/repo/rules/vendor/majordomus/rules/prompt-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/state-consistency.v1.md
+.ai/repo/rules/vendor/majordomus/rules/retention-caps.v1.md
+.ai/repo/rules/vendor/majordomus/rules/context-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/bootstrap-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/knowledge-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/roadmap-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/decision-records.v1.md
+.ai/repo/rules/vendor/majordomus/rules/handover-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/doctrine-wiring-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/adr-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/rules/rule-package-integrity.v1.md
+.ai/repo/rules/vendor/majordomus/manifest.yaml
+.ai/repo/rules/project/README.md
+.ai/repo/rules/README.md
+.ai/repo/applications/README.md
+.ai/repo/knowledge/curated/README.md
+.ai/repo/knowledge/README.md
+.ai/repo/knowledge/sources.yaml
+.ai/repo/knowledge/candidates/README.md
+.ai/repo/sessions/README.md
+.ai/repo/use-cases/README.md
+.ai/repo/use-cases/taxonomy.yaml
+.ai/repo/project/README.md
+.ai/repo/README.md
+.ai/repo/workflows/use-cases.md
+.ai/repo/workflows/plan.md
+.ai/repo/workflows/README.md
+.ai/repo/workflows/continuity.md
+.ai/repo/workflows/task-lifecycle.md
+.ai/repo/scope.yaml
+.ai/repo/features/README.md
+.ai/repo/why/README.md
+.ai/repo/policy.yaml
+.ai/repo/mesh/README.md
+.ai/repo/mesh/mesh.yaml
+.ai/manifest.yaml
+.ai/local/state/decisions.md
+.ai/local/state/open-questions.md
+.ai/local/state/ledger.jsonl
+README.md
+.ai/README.md
+AGENTS.md
+docs/consensus/2026-12-13/brief.md
+docs/consensus/2026-12-13/review-deepseek.md
+docs/consensus/2026-12-13/review-codex.md
+.ai/local/cache/flat/be2395d5e89a1a3a/309-115-100-100-105-115-97-117-101-116-10-100-58-111-114-113-10
+.ai/local/cache/flat/be2395d5e89a1a3a/4016-35-96-32-116-107-100-32-109-35-120-42-116-116-105-39-10
+.ai/local/cache/flat/be2395d5e89a1a3a/99-110-100-101-116-114-32-32-97-102-32-44-97-100-105-98-10
+.ai/local/cache/flat/be2395d5e89a1a3a/287-115-105-114-116-108-101-116-101-104-101-58-116-34-44-110-10
+.ai/local/cache/flat/be2395d5e89a1a3a/260-115-49-115-105-32-112-100-32-112-46-115-111-105-101-32-10
+.ai/local/cache/flat/be2395d5e89a1a3a/2192-35-117-105-35-32-101-101-105-102-32-32-99-105-108-111-10
+.ai/local/cache/flat/be2395d5e89a1a3a/13888-35-102-107-116-101-114-101-100-101-110-119-110-116-58-101-10
+.ai/local/cache/flat/be2395d5e89a1a3a/323-115-58-120-115-112-102-97-105-116-111-99-112-114-99-117-10
+.ai/local/cache/flat/be2395d5e89a1a3a/410-115-101-58-111-109-107-105-97-114-111-116-101-32-58-110-10
+.ai/local/cache/flat/be2395d5e89a1a3a/1579-35-116-116-115-32-105-104-32-32-32-58-105-32-105-32-10
+.ai/local/cache/flat/be2395d5e89a1a3a/10902-35-111-104-99-101-32-53-49-100-51-32-51-97-58-101-10
+.ai/local/cache/flat/be2395d5e89a1a3a/345-115-32-105-116-100-111-100-111-32-111-111-116-118-32-116-10
+.ai/local/cache/flat/be2395d5e89a1a3a/2344-35-116-32-100-99-47-10-118-105-105-32-115-32-110-121-10
+.ai/local/cache/flat/be2395d5e89a1a3a/331-115-32-32-116-105-32-111-101-115-58-101-105-99-100-101-10
+.ai/local/cache/flat/be2395d5e89a1a3a/6972-35-32-101-10-32-32-111-32-104-112-115-116-115-32-32-10
+.ai/local/cache/flat/be2395d5e89a1a3a/322-115-58-105-101-84-114-104-32-108-101-32-99-114-117-105-10
+.ai/local/cache/flat/be2395d5e89a1a3a/290-115-105-103-110-32-32-114-98-114-115-115-98-34-44-110-10
+.ai/local/cache/flat/be2395d5e89a1a3a/307-115-100-107-83-114-101-101-101-104-32-115-58-32-97-111-10
+.ai/local/cache/flat/be2395d5e89a1a3a/285-115-10-97-116-110-32-115-116-32-32-32-114-93-32-58-10
+.ai/local/cache/flat/be2395d5e89a1a3a/16987-35-110-100-32-97-101-116-110-32-108-32-102-32-32-121-10
+.ai/local/cache/flat/be2395d5e89a1a3a/94-110-99-117-99-111-117-116-114-114-115-110-32-111-101-32-10
+.ai/local/cache/flat/be2395d5e89a1a3a/1569-35-101-65-101-105-109-114-101-121-116-32-97-58-116-109-10
+.ai/local/cache/flat/be2395d5e89a1a3a/13279-35-105-116-100-118-116-110-32-110-65-112-50-116-97-111-10
+.ai/local/cache/flat/be2395d5e89a1a3a/37132-35-32-101-97-101-10-115-104-110-121-104-109-32-108-32-10
+.ai/local/cache/flat/be2395d5e89a1a3a/575-110-45-100-101-111-114-32-116-99-97-116-108-32-115-116-10
+.ai/local/cache/flat/be2395d5e89a1a3a/264-115-49-105-116-100-109-114-32-101-100-10-114-100-103-32-10
+.ai/local/cache/flat/be2395d5e89a1a3a/259-115-49-107-101-111-104-99-111-119-46-99-118-105-101-32-10
+.ai/local/cache/flat/be2395d5e89a1a3a/676-110-116-32-32-109-110-99-97-101-116-32-116-115-108-114-10
+.ai/local/cache/flat/be2395d5e89a1a3a/84-110-32-118-101-116-32-99-99-117-110-114-100-32-99-116-10
+.ai/local/cache/flat/be2395d5e89a1a3a/387-115-46-120-10-101-111-101-103-108-116-32-10-98-105-111-10
+.ai/local/cache/flat/be2395d5e89a1a3a/591-110-32-32-116-111-32-32-32-105-32-32-115-99-108-101-10
+.ai/local/cache/flat/be2395d5e89a1a3a/377-115-46-116-79-32-116-105-114-105-109-108-116-114-101-111-10
+.ai/local/cache/flat/be2395d5e89a1a3a/258-115-49-119-101-100-72-111-101-32-10-99-118-105-101-32-10
+.ai/local/cache/flat/be2395d5e89a1a3a/632-110-111-105-111-104-114-58-32-111-32-10-116-99-110-97-10
+.ai/local/cache/flat/be2395d5e89a1a3a/612-115-118-111-110-101-101-117-115-32-110-119-116-114-45-111-10
+.ai/local/cache/flat/be2395d5e89a1a3a/398-115-114-116-99-106-32-114-32-105-32-110-118-115-100-112-10
+.ai/local/cache/flat/be2395d5e89a1a3a/266-115-49-112-116-101-104-108-108-101-105-101-114-100-103-32-10
+.ai/local/cache/flat/be2395d5e89a1a3a/336-115-32-111-121-104-32-116-109-10-114-117-111-104-116-91-10
+.ai/local/cache/flat/be2395d5e89a1a3a/298-115-105-111-116-114-108-116-32-105-104-116-58-32-109-105-10
+.ai/local/cache/flat/be2395d5e89a1a3a/100-110-114-100-112-114-116-114-105-97-104-109-111-32-105-111-10
+/Users/korczis/.local/bin/majordomus
+
+exec
+/bin/zsh -lc 'cat .ai/manifest.yaml .ai/repo/rules/project/README.md .ai/repo/rules/project/*.md .ai/repo/policy.yaml .ai/repo/profiles/implementation.yaml' in /Users/korczis/dev/waveglass
+ succeeded in 0ms:
+# The section registry of this repository's AI layer. Discovery reads this file; nothing
+# walks the directory. Paths are relative to .ai/. Unknown keys are errors.
+schema: ai-repository/v1
+
+repo:
+  path: repo
+
+local:
+  path: local
+  tracked: false
+  implicit_context: false
+  lifecycle: runtime
+  excludes: [canonical]
+
+sections:
+  policy: repo/policy.yaml
+  scope: repo/scope.yaml
+  profiles: repo/profiles
+  rules: repo/rules
+  prompts: repo/prompts
+  skills: repo/skills
+  workflows: repo/workflows
+  knowledge: repo/knowledge
+  adrs: repo/adrs
+  sessions: repo/sessions
+  project: repo/project
+  use-cases: repo/use-cases
+  applications: repo/applications
+  why: repo/why
+  features: repo/features
+  deployments: repo/deployments
+
+# The scoped context documents: file names that must carry the context contract wherever
+# they appear in the tree. The contract itself (schema: context/v1) identifies a document;
+# a name listed here that carries no contract is an error, not a plain file.
+context:
+  documents: [README.md]
+---
+schema: context/v1
+id: ai.repo.rules.project
+kind: context
+title: Project rules
+description: The rules this repository writes for itself, resolved together with the vendored baseline.
+status: active
+scope: subtree
+providers: ["*"]
+audience: [human, agent]
+composition: extend
+order: 100
+---
+
+# Project rules
+
+The rules this repository writes for itself. The format, the loading and the composition
+are the section's, in `../README.md`, and are not repeated here.
+
+A file here is `<slug>.v<version>.md`, and the file name is a convenience: identity is the
+`id` and `version` in the front matter. A project rule may add a constraint the vendored
+baseline does not carry. It may not reuse a vendored identity, weaken a vendored rule, or
+exist only to restate one — the effective set is additive and has no override mechanism,
+so a rule that contradicts its baseline is two rules in force at once.
+
+A rule with an `x-majordomus` block claims the tool enforces it, and that claim is checked
+in both directions. A rule without one is normative for whoever reads it and enforced by a
+reviewer; `class` still says what a violation means. Write the second kind when the tool
+cannot decide the question — a validator that always passes is worse than admitting a
+reviewer owns it.
+---
+schema: context/v1
+id: ai.repo.rules.project
+kind: context
+title: Project rules
+description: The rules this repository writes for itself, resolved together with the vendored baseline.
+status: active
+scope: subtree
+providers: ["*"]
+audience: [human, agent]
+composition: extend
+order: 100
+---
+
+# Project rules
+
+The rules this repository writes for itself. The format, the loading and the composition
+are the section's, in `../README.md`, and are not repeated here.
+
+A file here is `<slug>.v<version>.md`, and the file name is a convenience: identity is the
+`id` and `version` in the front matter. A project rule may add a constraint the vendored
+baseline does not carry. It may not reuse a vendored identity, weaken a vendored rule, or
+exist only to restate one — the effective set is additive and has no override mechanism,
+so a rule that contradicts its baseline is two rules in force at once.
+
+A rule with an `x-majordomus` block claims the tool enforces it, and that claim is checked
+in both directions. A rule without one is normative for whoever reads it and enforced by a
+reviewer; `class` still says what a violation means. Write the second kind when the tool
+cannot decide the question — a validator that always passes is worse than admitting a
+reviewer owns it.
+# Majordomus canonical policy. Provider-neutral. Edit this file, then run
+# `majordomus update` to regenerate the provider instruction files.
+version: 1
+
+context:
+  always_loaded_budget_lines: 150        # hard cap on the always-loaded projection
+  builder_budget_lines: 300              # hard cap on what `majordomus context` prints
+  recent_decisions: 5                    # decisions offered to a worker, newest first
+  max_list_items: 20                     # cap on any list inside the assembled context
+  strategy: minimum-sufficient
+  transcript_is_state: false
+
+profiles:
+  default: implementation
+  checkpoint_interval_default: 15m
+
+verification:
+  required_for_changes: true
+  finish_requires:
+    - scope_respected
+    - verification_ran
+    - state_updated
+    - no_open_blockers
+    - note_present
+  # A push whose tree is not the tree the branch's last finished task verified, as the
+  # pre-push `finish --check` finds it: off, info, warning (absent) or error, which refuses.
+  # A merge of the trunk after the verification changes the tree legitimately.
+  pushed_tree_unverified: warning
+
+checkpoint:
+  max_body_lines: 40                     # a checkpoint is a progress note, not a report
+  retention_max_files: 500
+
+# Whether a task is bound to the intent it serves before it starts (ADR 0111). Absent or
+# `off`, `start` behaves as it always did and asks only when given --issue, --intent or
+# --exempt. `advisory` reports a refused binding; `required` refuses to start on one.
+# Declare the exemption classes a worker may give with a reason before choosing `required`.
+intent:
+  binding: off
+  exemptions:
+    - id: maintenance
+      description: Upkeep no issue covers
+
+handover:
+  required_sections: [Objective, Current State, Next Action]
+  retention_max_files: 200
+
+ledger:
+  retention_max_lines: 5000
+
+# The prompt archive under .ai/local/prompts/. Nothing used to bound it: the ledger, the
+# handovers and the checkpoints each rotate under a cap because each restates state that is
+# still available elsewhere, and a prompt restates nothing — so the archive grew without
+# limit, 20 MB of raw prompts in this repository before anyone measured it.
+#
+# What is bounded is the *body*, never the record. Pruning replaces the prompt text with a
+# tombstone and keeps every other field, including how the record came to be linked to its
+# episode: the archive stays a complete index of what was asked and when, and only the bytes
+# nobody can be held responsible for keeping go. A record is still never deleted.
+#
+# Two bounds, because they fail differently. `retention_max_days` is about exposure — raw
+# prompts carry credentials and customer names, and age is the only thing that reliably
+# reduces what they are worth to someone who should not have them. `retention_max_bytes` is
+# about the disk, and prunes oldest-first until the archive's bodies fit. Either alone is a
+# bound; both is the usual configuration. `majordomus capture prune` applies them, doctor
+# reports an archive over either, and nothing prunes behind a person's back.
+prompts:
+  retention_max_days: 90                 # a prompt body older than this is pruned
+  retention_max_bytes: 8388608           # 8 MiB of bodies; the oldest are pruned first
+
+# The provider's episode events do four things beyond drawing the boundary. The start event
+# hands the worker a briefing on standard output, which the provider adds to the context it
+# is about to build; the compaction event records a derived checkpoint, because a compaction
+# discards the conversation while the work continues; the end event writes a derived
+# continuation record; and both of the latter derive what the episode learned into candidate
+# knowledge records, because the ledger lines it stamped are about to outlive the
+# conversation that produced them (ADR 0091).
+session:
+  briefing_on_start: true
+  # The sections a closed episode's record carries in its body. The front matter is what a
+  # machine can prove; these are what the episode was for and how it turned out, composed
+  # from the worker's own checkpoints and decisions where it left any and from git and the
+  # ledger where it did not. A section named here with no writer in lib/derive.sh is a
+  # configuration error reported by name, never a silently empty heading.
+  record_sections: [What Happened, Progress Notes, Decisions, Open Questions, Outcome]
+  # The lifecycle commits the record it writes. A record nobody committed reaches no
+  # surface — not the site, not the Rust index, not `session list` in another clone — so
+  # leaving it in the working tree is the same as not writing it.
+  commit_record_on_end: true
+  push_record_on_end: true
+  # The cap on the closed records the sessions section holds, and whether the oldest beyond
+  # it may be moved aside. A record is history and is never deleted: `majordomus session
+  # archive` moves the oldest over the cap into the section's archive/ directory, only when
+  # it is run, and refuses to overwrite a record already there. Over the cap, `doctor` fails
+  # and `watch` drifts, the way they do for checkpoints and handovers.
+  retention_max_files: 500
+  archive: true
+  briefing_budget_lines: 60              # cap on what the start event injects, per episode
+  checkpoint_on_compact: true            # also the checkpoint the close records, for the
+                                         # same reason: both are moments at which what the
+                                         # episode knows stops being reachable
+  handover_on_end: true
+  handover_on_fill: true                 # ask the worker for a handover while the context
+                                         # window still has room to write one (ADR 0123)
+  brief_on_interval: true                # keep the session briefed on what surrounds it, as
+                                         # its status line and on an interval (ADR 0136)
+  brief_interval_minutes: 20             # how often a session reports on itself unasked
+  edits_require_claim: false             # refuse an edit no claim covers (I2735); needs an enabled mesh
+  knowledge_on_end: true                 # the evidence the episode produced is about to stop
+                                         # being reachable; derive what it says as the
+                                         # episode closes, on every close path
+  knowledge_on_compact: true             # a compaction discards the conversation while the
+                                         # work goes on; the ledger lines it produced are
+                                         # derived now, whether or not the episode ever
+                                         # closes cleanly, and independently of the checkpoint
+  ensure_server_on_start: true           # the start event converges on a ready shared server
+  stranded_after: 12h                    # an open episode silent this long may be recovered
+  # How old a continuation record may be before it stops being current. Divergence
+  # (exact/advanced/diverged/different_context) is a fact about git topology and says
+  # nothing about age; a record can be `advanced` and six days dead at the same time, and
+  # that combination is what carried a finished instruction into every new episode for a
+  # week (ADR 0052). Declared once and read by every surface.
+  freshness:
+    fresh_minutes: 720                   # 12h: within a working day either side, current
+    stale_minutes: 2880                  # 48h: beyond this it is history, never current
+
+# A candidate is a knowledge record the deriver wrote and nobody has judged. The queue is
+# measured, never emptied by a machine: more candidates than the cap, or one waiting longer
+# than the age, is a doctor finding that names them, because a review queue that grows
+# without bound is a queue nobody reviews. Declared once here and read by every surface.
+knowledge:
+  candidates_max_files: 40               # more candidates than this awaiting review is a WARN
+  candidate_max_age_minutes: 20160       # 14d: a candidate this old was not reviewed, it was
+                                         # ignored; doctor names it
+
+# Rebuildable caches under .ai/local/cache/, which no commit carries. Each parsed YAML file
+# is kept under cache/flat/ and served only to a file with exactly the bytes it was parsed
+# from, so a command on unchanged files reads them instead of parsing them again. Past the
+# cap the oldest written go first; 0 is no cache.
+cache:
+  flatten_max_entries: 2000
+
+# `majordomus bench` samples every public command this many times after the warm-up runs;
+# `bench --check` refuses a regression larger than these fractions of the baseline's
+# p50, p95 and p99; doctor and watch report their own wall time against these budgets
+# (WARN, never the exit code). Measured, not guessed: change a budget with a run.
+benchmark:
+  samples: 10
+  warmup: 2
+  regression:
+    p50: 0.5
+    p95: 0.5
+    p99: 0.6
+  budget:
+    # doctor and watch report their own wall time against these, INFO under and WARN over,
+    # never as the exit code. These are the values a repository starts with, so they judge
+    # the corpus it starts with: the vendored rule baseline and whatever `init` seeded, and
+    # nothing of your own yet. Re-derive them once your own catalogue has grown — with a
+    # run, and write the run beside the number, as .ai/repo/policy.yaml of the Majordomus
+    # repository itself does.
+    #
+    # THE MEASUREMENT (2026-09-12). `majordomus bench doctor watch`, which is the instrument
+    # that moves these two keys: it runs each command in a disposable repository prepared by
+    # that command's fixture, which is exactly a repository that has just adopted Majordomus.
+    # Run b-20260912T095542Z-7502 at 3407ca2d4, Darwin arm64, bash 5.3.15, 10 warm samples
+    # after 2 warm-ups plus one cold run:
+    #
+    #   command  mode    n    min    p50    p90    max
+    #   doctor   warm   10  10948  13683  15668  15879
+    #   doctor   cold    1  14032  14032  14032  14032
+    #   watch    warm   10  10441  13740  15376  16830
+    #   watch    cold    1  14035  14035  14035  14035
+    #
+    # Each is the warm p90 times 1.5, to the nearest 10 s, and above the slowest run of its
+    # own sample. They come out equal because on a fresh corpus the two commands cost the
+    # same (p50 13683 against 13740): watch skips little when there is little to skip. On a
+    # grown repository they diverge — measured as pairs on one host, watch runs about 0.57
+    # of doctor — which is why the pair is declared per repository and not once here.
+    #
+    # These were 3000 from 2026-09-05 until 2026-09-12, which was never measured on any
+    # corpus. The consequence was not subtle: the first `majordomus doctor` a new adopter
+    # ever ran printed a WARN it could do nothing about, and so did every one after it.
+    doctor_ms: 20000
+    watch_ms: 20000
+    enter_ms: 750                        # a `cd` into a checkout whose runtime is already up
+    enter_cold_ms: 1000                  # the one that starts a server — and returns, never waits
+
+# Use-case coverage: which gaps `doctor` reports and which it fails on. A fresh repository
+# has no use cases yet, so nothing is required until it says so.
+use_cases:
+  coverage:
+    commands: advisory
+    claims: advisory
+    mcp_tools: advisory
+
+# Every entry here is reconciled by `majordomus doctor`: the path must resolve (on PATH,
+# repo-relative, or absolute in the hook line), be executable, and be invoked by the
+# artifact named in wired_by without its exit code being swallowed.
+enforcement:
+  - name: doctor-on-commit
+    path: majordomus
+    args: [doctor]
+    wired_by: git-hook:pre-commit
+  - name: finish-on-push
+    path: majordomus
+    args: [finish, --check]
+    wired_by: git-hook:pre-push
+
+# mode: file (the default) generates the whole target; mode: region generates only the
+# text between the <!-- majordomus:begin --> and <!-- majordomus:end --> markers and
+# leaves the rest of the file alone, which is how a repository that already has a
+# hand-written CLAUDE.md adopts Majordomus without losing it.
+projections:
+  - provider: agents
+    target: AGENTS.md
+    always_loaded: true
+  - provider: claude-code
+    target: CLAUDE.md
+  - provider: gemini
+    target: GEMINI.md
+
+# The user interface and the design kit it is built on (I4336). `kit` names the kit the UI
+# declares ("" is none, and the licence gate is then skipped). `visibility` is declared,
+# never fetched: a public tree never carries a licensed file of the kit, and a public tree
+# that declares a kit and has a UI fails closed when nothing could judge it.
+# MAJORDOMUS_VISIBILITY=public tightens a private declaration; nothing loosens one.
+# `publish` names the directories a deploy publishes (the upload-pages-artifact path), whose
+# untracked files the gate also hashes. `evidence` names the owner's kit-evidence/v1 files,
+# `~/`-relative and never absolute; CI reads MAJORDOMUS_KIT_EVIDENCE_<KIT> instead.
+# `exempt` (declared in the schema, absent here until the first one) lists the surfaces the
+# kit-use judge does not hold to the kit, each `- {path: <glob>, because: <why>}` with both
+# keys; the never-publish gate exempts nothing.
+ui:
+  kit: ""
+  visibility: public
+  publish: []
+  evidence: []
+name: implementation
+description: build a described feature or change within a known design
+capability: standard
+effort: medium
+verbosity: concise
+presentation: engineering
+context:
+  task: true
+  current_state: true
+  decisions: true
+  relevant_files: true
+  failing_output: false
+  recent_history_depth: 0
+  architecture_notes: false
+  knowledge: true
+  knowledge_max_items: 8
+verification:
+  verify_command_required: true
+  regression_test_required: false
+  decision_record_required: false
+checkpoint_interval: 15m
+output_contract: [outcome, changes, verification, blockers, next_action]
+
+web search: 
+web search: WebMCP document.modelContext.registerTool origin trial status 2026 Chrome ...
+codex
+## 1. Why the real station sounds bad
+
+**Recommendation:** Treat the known aliasing failure as a proven design defect, but don’t assume it explains all the real-station artifacts. Diagnose the live audio with a recorded-IQ replay before blaming CNR or the browser.
+
+**Reason:** The synthetic blocker already costs about **31 dB of SINAD** and raises neighbor leakage to −47.9 dB, so the boxcar decimator is inadequate in a crowded band. The 5.9 large discriminator steps per second are a separate unresolved clue. The **17 dB channel-PSD-to-band-median figure is not a calibrated CNR measurement**; band median includes other signals, and gain invariance alone does not establish an antenna limit. Mono reception of the stereo multiplex should sound like L+R audio, though it lacks stereo. A 50 kHz-to-48 kHz rate mismatch can cause artifacts if handled badly, but is unlikely to explain the whole mess.
+
+**Order to investigate:**
+
+1. **Neighbor aliasing:** already reproduced synthetically; likely serious in-band.
+2. **5.9 discriminator steps/s:** potentially severe, but cause unknown.
+3. **Channel-filter clipping of real deviation:** plausible; measure occupied bandwidth and discriminator output before and after the filter.
+4. **8 MS/s sample loss:** plausible at Python rates; count device overruns, sequence gaps, and block-duration jitter.
+5. **Low CNR:** possible, but the stated PSD statistic doesn’t prove it.
+6. **Browser resampling:** test with known 1 kHz PCM and queue-depth/underrun logs.
+7. **Mono:** a feature gap, not by itself a likely cause of generally bad sound.
+
+**Measure:** Capture timestamped raw IQ plus overrun counters; replay it through each stage while logging filter output, discriminator phase increments, and audio SINAD. Repeat with a strong blocker disabled, and compare server PCM with locally rendered PCM. A phase step present in replay implicates RF/DSP; one appearing only live points toward acquisition or dropped samples.
+
+## 2. Receiver chain to build
+
+**Recommendation:** Build around properly filtered multistage decimation and a 48 kHz output. Make filter passband/stopband specifications explicit; “110 kHz channel bandwidth” is ambiguous unless it says whether that is full or one-sided bandwidth.
+
+**WFM stages:** complex NCO → anti-alias decimator to a convenient rate → channel FIR with flat passband through at least ±60 kHz and strong rejection before the decimated Nyquist limit → quadrature discriminator with deviation calibration → optional 19 kHz pilot PLL and coherent stereo difference recovery → stereo blend controlled by measured pilot lock/SNR → 50/75 µs de-emphasis per channel → resample to 48 kHz. A polyphase Kaiser FIR or cascaded half-band stages are good initial choices; use CIC only with a measured compensator response. Add RDS as an independent 57 kHz subchannel after stereo MPX is stable.
+
+**Other modes:** NFM uses the same tuned/decimated IQ front end, configurable channel FIR (e.g. 12.5/25 kHz channel spacing), discriminator, selectable audio LPF/de-emphasis and squelch. AM uses channel FIR, envelope or synchronous detector, DC removal and slow AGC. SSB needs a narrow channel FIR, complex product detector with BFO, and audio filtering; don’t market it until tested.
+
+**Initial targets:** blocker alias rejection **≥70 dB** at the first decimation; passband ripple **≤0.5 dB**; clean synthetic WFM SINAD **≥60 dB**, blocker SINAD **≥55 dB** at a documented blocker level; stereo separation **≥30 dB** on calibrated tones; steady audio pipeline latency **<100 ms** with no multi-second queue growth. At 2/8/20 MS/s, measure CPU per core and dropped blocks on named reference hardware; don’t promise a universal CPU percentage before that benchmark exists.
+
+**Measure:** Publish swept frequency response, blocker tests, SINAD, stereo crosstalk, end-to-end latency percentiles, CPU, and overrun counts for each supported sample rate.
+
+## 3. Where algorithms live and run
+
+**Recommendation:** Choose **(b), with a staged migration**: make reusable DSP kernels canonical Rust crates in algoglyph, then have the native waveglass receiver call those kernels. Keep the existing Python server/device worker until profiling shows the Rust integration is ready. Option (a) creates two implementations to maintain; (c) makes every listener pay in bandwidth and browser CPU; (d) is not a streaming DSP architecture.
+
+**Reason:** A 250 kS/s complex int16 stream is about **1 MB/s per listener** before protocol overhead, while PCM is far smaller. Browser demodulation can be a later opt-in for local IQ inspection, but it should not be required for reliable listening. WebMCP tool calls are discrete page actions, not a bounded-latency per-block transport; use them for tune/status/analysis and algorithm inspection beside the real-time path.
+
+**Contract:** Versioned capability IDs and parameter/output schemas, published Rust crate versions, and fixed binary fixtures with hashes. Require native Rust and WASM kernels to match fixtures; keep Python only as an oracle during migration, not a permanent second DSP implementation. Publish explicit compatibility policy and license metadata.
+
+**Measure:** Compare Rust native and WASM outputs against fixtures; benchmark native CPU, browser CPU/battery, and per-listener network use. Verify audio deadline misses under sustained load.
+
+## 4. Algoglyph catalogue
+
+**Recommendation:** Add capabilities in dependency order and deliver alias-resistant WFM mono first.
+
+**Order:**
+
+1. Complex signal basics: NCO/mixer, FIR design/application, decimation/resampling, IQ formats.
+2. Receiver blocks: discriminator, AM envelope/synchronous detector, de-emphasis, AGC, squelch/hysteresis.
+3. Analysis: PSD/FFT, peak/floor estimation, SINAD, deviation and clipping metrics.
+4. WFM stereo: pilot PLL, 38 kHz recovery, matrix, blend; then RDS subcarrier/clock recovery, block sync and CRC.
+5. Later: noise reduction, adaptive filtering, scanners and digital decoders only when a specific use case justifies them.
+
+**Plates:** FIR/decimation aliasing, discriminator, FM multiplex/stereo, PLL lock, squelch hysteresis, and spectrum/noise-floor estimation. Basic gain conversions, window tables and utility resamplers can be kernels with concise docs and fixtures.
+
+**First slice:** Filtered decimation plus discriminator and de-emphasis with a blocker fixture. It directly addresses the measured defect.
+
+**Measure:** Each capability has a versioned fixture, numeric tolerances and a plate showing input, output and failure mode; verify the first slice restores the blocker SINAD target.
+
+## 5. UI
+
+**Recommendation:** Keep the Flowbite shell as framing, but give radio controls and evidence priority over admin-style cards.
+
+**Five changes:**
+
+1. Make frequency, mode, signal strength, squelch and audio state a persistent receiver strip.
+2. Give spectrum and waterfall most of the viewport, with linked tuning cursor and channel bandwidth overlay.
+3. Put mode-specific controls in a compact side panel; make gain, bandwidth and de-emphasis immediately reachable.
+4. Add a useful station/memory list with frequency, mode and lock/signal state.
+5. Show truthful diagnostics: simulated/live, sample rate, filter width, overload/underruns and audio latency.
+
+“Ergonomics first” means **one-screen operation at desktop sizes**, keyboard tuning and shortcuts, sensible focus order, and touch targets for tablets. It does not mean forbidding scroll on small screens; use responsive collapse there.
+
+**Measure:** Run timed novice tasks (tune, select mode, save memory, recover from overload), keyboard-only and touch checks, and track clicks/time/errors against SDR++/SDR# reference workflows.
+
+## 6. Functionality beyond listening
+
+**Recommendation:** Prioritize: **stereo → memories/bookmarks → bandwidth/filter control → RDS PI/PS/RT → audio recording → scanner/band activity → squelch hysteresis → IQ recording → multiple VFOs → noise reduction → signal identification → ADS-B/other digital decoders.**
+
+**Reason:** Stereo and RDS complete the broadcast FM experience; memories, filter controls and audio recording improve everyday radio use. IQ recording, multiple VFOs, and specialized decoders expand scope, resource use and testing burden. Squelch should move earlier if NFM operation is a primary use case; its hysteresis is a reliability feature.
+
+**Measure:** For each addition, define a user task and fixture: stereo separation; RDS decode rate/error rate; scanner detection/miss rate; recording playback fidelity and metadata; squelch chatter rate. Don’t count a feature as done merely because its controls exist.
+
+## 7. Mutual tech demo
+
+**Recommendation:** Integrate through versioned artifacts, not shared release timing. Waveglass uses released algoglyph kernels; algoglyph accepts exported IQ plus metadata; oscilla imports exported audio.
+
+**Reason:** The demo is honest when the same tested algorithm and captured data can be traced across projects. Avoid making a Pages demo or receiver depend on the other project being deployed live.
+
+**Contract:** Publish capability IDs, crate/WASM versions, fixture hashes and a small IQ/audio interchange format with sample rate, center frequency, scaling, timestamps and provenance. Waveglass can link DSP stages to plates; algoglyph can load a user-provided IQ clip; oscilla can accept a WAV export until it supports WAV import directly.
+
+**Measure:** Reprocess one captured IQ fixture through the released kernel and plate, then compare output hashes/tolerances; import the resulting audio into oscilla and verify sample rate, duration and analysis values. Test each project against pinned artifacts independently.
+
+## 8. Risks
+
+**Recommendation:** Treat WebMCP as an optional demo interface, keep conventional controls and HTTP/MCP working, and use only MIT-compatible DSP code with documented provenance.
+
+**Reason:** As of **13 December 2026**, WebMCP remains an experimental origin-trial feature in Chromium, with API changes in recent releases; it is not a dependable baseline for a radio UI or its real-time path. [Chrome’s WebMCP guide](https://developer.chrome.com/docs/modern-web-guidance/guides/webmcp/webmcp) describes it as early preview and experimental; the [API update log](https://developer.chrome.com/docs/ai/webmcp/updates) documents recent changes. Browser-side DSP also risks thermal load and battery drain, especially on mobile. Golden vectors are useful, but should include independent expected results and tolerances so Rust, Python and JS don’t merely agree on the same bug.
+
+**Measure:** Track browser compatibility and registration failure, CPU/battery and audio underruns on supported devices, license/SBOM review, and cross-language fixture agreement in CI. The plan fails if the radio still drops samples at target rates, the browser audio queue grows without bound, or no one owns the fixture/version compatibility policy.
+tokens used
+48.827
+## 1. Why the real station sounds bad
+
+**Recommendation:** Treat the known aliasing failure as a proven design defect, but don’t assume it explains all the real-station artifacts. Diagnose the live audio with a recorded-IQ replay before blaming CNR or the browser.
+
+**Reason:** The synthetic blocker already costs about **31 dB of SINAD** and raises neighbor leakage to −47.9 dB, so the boxcar decimator is inadequate in a crowded band. The 5.9 large discriminator steps per second are a separate unresolved clue. The **17 dB channel-PSD-to-band-median figure is not a calibrated CNR measurement**; band median includes other signals, and gain invariance alone does not establish an antenna limit. Mono reception of the stereo multiplex should sound like L+R audio, though it lacks stereo. A 50 kHz-to-48 kHz rate mismatch can cause artifacts if handled badly, but is unlikely to explain the whole mess.
+
+**Order to investigate:**
+
+1. **Neighbor aliasing:** already reproduced synthetically; likely serious in-band.
+2. **5.9 discriminator steps/s:** potentially severe, but cause unknown.
+3. **Channel-filter clipping of real deviation:** plausible; measure occupied bandwidth and discriminator output before and after the filter.
+4. **8 MS/s sample loss:** plausible at Python rates; count device overruns, sequence gaps, and block-duration jitter.
+5. **Low CNR:** possible, but the stated PSD statistic doesn’t prove it.
+6. **Browser resampling:** test with known 1 kHz PCM and queue-depth/underrun logs.
+7. **Mono:** a feature gap, not by itself a likely cause of generally bad sound.
+
+**Measure:** Capture timestamped raw IQ plus overrun counters; replay it through each stage while logging filter output, discriminator phase increments, and audio SINAD. Repeat with a strong blocker disabled, and compare server PCM with locally rendered PCM. A phase step present in replay implicates RF/DSP; one appearing only live points toward acquisition or dropped samples.
+
+## 2. Receiver chain to build
+
+**Recommendation:** Build around properly filtered multistage decimation and a 48 kHz output. Make filter passband/stopband specifications explicit; “110 kHz channel bandwidth” is ambiguous unless it says whether that is full or one-sided bandwidth.
+
+**WFM stages:** complex NCO → anti-alias decimator to a convenient rate → channel FIR with flat passband through at least ±60 kHz and strong rejection before the decimated Nyquist limit → quadrature discriminator with deviation calibration → optional 19 kHz pilot PLL and coherent stereo difference recovery → stereo blend controlled by measured pilot lock/SNR → 50/75 µs de-emphasis per channel → resample to 48 kHz. A polyphase Kaiser FIR or cascaded half-band stages are good initial choices; use CIC only with a measured compensator response. Add RDS as an independent 57 kHz subchannel after stereo MPX is stable.
+
+**Other modes:** NFM uses the same tuned/decimated IQ front end, configurable channel FIR (e.g. 12.5/25 kHz channel spacing), discriminator, selectable audio LPF/de-emphasis and squelch. AM uses channel FIR, envelope or synchronous detector, DC removal and slow AGC. SSB needs a narrow channel FIR, complex product detector with BFO, and audio filtering; don’t market it until tested.
+
+**Initial targets:** blocker alias rejection **≥70 dB** at the first decimation; passband ripple **≤0.5 dB**; clean synthetic WFM SINAD **≥60 dB**, blocker SINAD **≥55 dB** at a documented blocker level; stereo separation **≥30 dB** on calibrated tones; steady audio pipeline latency **<100 ms** with no multi-second queue growth. At 2/8/20 MS/s, measure CPU per core and dropped blocks on named reference hardware; don’t promise a universal CPU percentage before that benchmark exists.
+
+**Measure:** Publish swept frequency response, blocker tests, SINAD, stereo crosstalk, end-to-end latency percentiles, CPU, and overrun counts for each supported sample rate.
+
+## 3. Where algorithms live and run
+
+**Recommendation:** Choose **(b), with a staged migration**: make reusable DSP kernels canonical Rust crates in algoglyph, then have the native waveglass receiver call those kernels. Keep the existing Python server/device worker until profiling shows the Rust integration is ready. Option (a) creates two implementations to maintain; (c) makes every listener pay in bandwidth and browser CPU; (d) is not a streaming DSP architecture.
+
+**Reason:** A 250 kS/s complex int16 stream is about **1 MB/s per listener** before protocol overhead, while PCM is far smaller. Browser demodulation can be a later opt-in for local IQ inspection, but it should not be required for reliable listening. WebMCP tool calls are discrete page actions, not a bounded-latency per-block transport; use them for tune/status/analysis and algorithm inspection beside the real-time path.
+
+**Contract:** Versioned capability IDs and parameter/output schemas, published Rust crate versions, and fixed binary fixtures with hashes. Require native Rust and WASM kernels to match fixtures; keep Python only as an oracle during migration, not a permanent second DSP implementation. Publish explicit compatibility policy and license metadata.
+
+**Measure:** Compare Rust native and WASM outputs against fixtures; benchmark native CPU, browser CPU/battery, and per-listener network use. Verify audio deadline misses under sustained load.
+
+## 4. Algoglyph catalogue
+
+**Recommendation:** Add capabilities in dependency order and deliver alias-resistant WFM mono first.
+
+**Order:**
+
+1. Complex signal basics: NCO/mixer, FIR design/application, decimation/resampling, IQ formats.
+2. Receiver blocks: discriminator, AM envelope/synchronous detector, de-emphasis, AGC, squelch/hysteresis.
+3. Analysis: PSD/FFT, peak/floor estimation, SINAD, deviation and clipping metrics.
+4. WFM stereo: pilot PLL, 38 kHz recovery, matrix, blend; then RDS subcarrier/clock recovery, block sync and CRC.
+5. Later: noise reduction, adaptive filtering, scanners and digital decoders only when a specific use case justifies them.
+
+**Plates:** FIR/decimation aliasing, discriminator, FM multiplex/stereo, PLL lock, squelch hysteresis, and spectrum/noise-floor estimation. Basic gain conversions, window tables and utility resamplers can be kernels with concise docs and fixtures.
+
+**First slice:** Filtered decimation plus discriminator and de-emphasis with a blocker fixture. It directly addresses the measured defect.
+
+**Measure:** Each capability has a versioned fixture, numeric tolerances and a plate showing input, output and failure mode; verify the first slice restores the blocker SINAD target.
+
+## 5. UI
+
+**Recommendation:** Keep the Flowbite shell as framing, but give radio controls and evidence priority over admin-style cards.
+
+**Five changes:**
+
+1. Make frequency, mode, signal strength, squelch and audio state a persistent receiver strip.
+2. Give spectrum and waterfall most of the viewport, with linked tuning cursor and channel bandwidth overlay.
+3. Put mode-specific controls in a compact side panel; make gain, bandwidth and de-emphasis immediately reachable.
+4. Add a useful station/memory list with frequency, mode and lock/signal state.
+5. Show truthful diagnostics: simulated/live, sample rate, filter width, overload/underruns and audio latency.
+
+“Ergonomics first” means **one-screen operation at desktop sizes**, keyboard tuning and shortcuts, sensible focus order, and touch targets for tablets. It does not mean forbidding scroll on small screens; use responsive collapse there.
+
+**Measure:** Run timed novice tasks (tune, select mode, save memory, recover from overload), keyboard-only and touch checks, and track clicks/time/errors against SDR++/SDR# reference workflows.
+
+## 6. Functionality beyond listening
+
+**Recommendation:** Prioritize: **stereo → memories/bookmarks → bandwidth/filter control → RDS PI/PS/RT → audio recording → scanner/band activity → squelch hysteresis → IQ recording → multiple VFOs → noise reduction → signal identification → ADS-B/other digital decoders.**
+
+**Reason:** Stereo and RDS complete the broadcast FM experience; memories, filter controls and audio recording improve everyday radio use. IQ recording, multiple VFOs, and specialized decoders expand scope, resource use and testing burden. Squelch should move earlier if NFM operation is a primary use case; its hysteresis is a reliability feature.
+
+**Measure:** For each addition, define a user task and fixture: stereo separation; RDS decode rate/error rate; scanner detection/miss rate; recording playback fidelity and metadata; squelch chatter rate. Don’t count a feature as done merely because its controls exist.
+
+## 7. Mutual tech demo
+
+**Recommendation:** Integrate through versioned artifacts, not shared release timing. Waveglass uses released algoglyph kernels; algoglyph accepts exported IQ plus metadata; oscilla imports exported audio.
+
+**Reason:** The demo is honest when the same tested algorithm and captured data can be traced across projects. Avoid making a Pages demo or receiver depend on the other project being deployed live.
+
+**Contract:** Publish capability IDs, crate/WASM versions, fixture hashes and a small IQ/audio interchange format with sample rate, center frequency, scaling, timestamps and provenance. Waveglass can link DSP stages to plates; algoglyph can load a user-provided IQ clip; oscilla can accept a WAV export until it supports WAV import directly.
+
+**Measure:** Reprocess one captured IQ fixture through the released kernel and plate, then compare output hashes/tolerances; import the resulting audio into oscilla and verify sample rate, duration and analysis values. Test each project against pinned artifacts independently.
+
+## 8. Risks
+
+**Recommendation:** Treat WebMCP as an optional demo interface, keep conventional controls and HTTP/MCP working, and use only MIT-compatible DSP code with documented provenance.
+
+**Reason:** As of **13 December 2026**, WebMCP remains an experimental origin-trial feature in Chromium, with API changes in recent releases; it is not a dependable baseline for a radio UI or its real-time path. [Chrome’s WebMCP guide](https://developer.chrome.com/docs/modern-web-guidance/guides/webmcp/webmcp) describes it as early preview and experimental; the [API update log](https://developer.chrome.com/docs/ai/webmcp/updates) documents recent changes. Browser-side DSP also risks thermal load and battery drain, especially on mobile. Golden vectors are useful, but should include independent expected results and tolerances so Rust, Python and JS don’t merely agree on the same bug.
+
+**Measure:** Track browser compatibility and registration failure, CPU/battery and audio underruns on supported devices, license/SBOM review, and cross-language fixture agreement in CI. The plan fails if the radio still drops samples at target rates, the browser audio queue grows without bound, or no one owns the fixture/version compatibility policy.
+exit 0

@@ -22,6 +22,9 @@ page: invented stations, real DSP, real audio).
 - **Shows what is there.** Live spectrum with peak hold, a waterfall, the strongest carriers
   snapped to the channel grid, an S-meter (dB above the noise floor), squelch, and the channel you
   listen to shaded on the spectrum.
+- **Records what you hear.** `R` saves up to 10 s of the demodulated audio as a WAV (50 kHz,
+  16-bit mono, named by frequency and mode) and links to the
+  [OSCILLA](https://korczis.github.io/oscilla/) analyser.
 - **Says what it measures.** Every frame carries its resolution bandwidth, averages and gains;
   levels are labelled uncalibrated dBFS; a simulated source says SIMULATED, everywhere.
 - **Shares one radio.** The device opens when the first viewer or listener arrives and is released
@@ -120,6 +123,10 @@ claude mcp add waveglass -e WAVEGLASS_URL=http://127.0.0.1:8073 -- python3 serve
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
 | The same page with no server | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
+
+Receiver quality is measured, not judged by ear: `python3 server/fmbench.py` sends a synthetic
+stereo broadcast (pre-emphasised tones on L and R, 19 kHz pilot, 38 kHz L-R) with and without a
+strong neighbour through the WFM chain and reports flatness, SINAD and neighbour leakage.
 
 CI runs the first three on every push, deploys the page to GitHub Pages, then checks that
 production serves the pushed commit (`revision.txt`) and passes the browser test there.

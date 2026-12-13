@@ -98,7 +98,13 @@ registerProcessor('pcm-player', PcmPlayer);`;
       stats.engine = 'buffers';
     }
     const abort = new AbortController();
-    const push = (f32) => { stats.received += f32.length / RATE; deliver(f32); };
+    // Taps see every block before it is handed to the engine (which takes its buffer).
+    const taps = new Set();
+    const push = (f32) => {
+      stats.received += f32.length / RATE;
+      for (const t of taps) t(f32);
+      deliver(f32);
+    };
     (async () => {
       try {
         if (typeof source === 'function') { await source(push, abort.signal); return; }
@@ -123,9 +129,29 @@ registerProcessor('pcm-player', PcmPlayer);`;
     return {
       ctx, analyser, stats,
       setVolume(v) { gain.gain.setTargetAtTime(v, ctx.currentTime, 0.02); },
+      tap(fn) { taps.add(fn); return () => taps.delete(fn); },
       async stop() { abort.abort(); await ctx.close(); },
     };
   }
 
-  window.WaveglassAudio = { RATE, createPlayer, int16ToFloat };
+  // Mono 16-bit PCM WAV from float blocks in [-1, 1].
+  function encodeWav(blocks, rate) {
+    const n = blocks.reduce((a, b) => a + b.length, 0);
+    const buf = new ArrayBuffer(44 + n * 2);
+    const v = new DataView(buf);
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE');
+    str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+    let o = 44;
+    for (const b of blocks) {
+      for (let i = 0; i < b.length; i++, o += 2) {
+        v.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(b[i] * 32767))), true);
+      }
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  window.WaveglassAudio = { RATE, createPlayer, int16ToFloat, encodeWav };
 })();

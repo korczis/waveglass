@@ -220,6 +220,14 @@
                 </div>
               </div>
               <canvas id="scope" class="mt-6 w-full h-20 rounded-lg bg-gray-50 dark:bg-gray-900" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
+              <div class="flex flex-wrap items-center gap-3 mt-4">
+                <button id="btn-record" type="button" disabled aria-pressed="false" class="inline-flex items-center gap-2 text-gray-900 bg-white border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-gray-100 font-medium rounded-lg text-sm px-4 py-2 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-gray-800 dark:text-white dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+                  <span class="w-2.5 h-2.5 rounded-full bg-red-600" aria-hidden="true"></span><span id="record-label">Record a clip</span>
+                </button>
+                <span id="record-state" class="text-sm tabular-nums text-gray-500 dark:text-gray-400" role="status">Listen first; R records up to 10 s of what you hear.</span>
+                <a id="clip-link" class="hidden text-sm font-medium text-primary-700 hover:underline dark:text-primary-500" download>Save WAV</a>
+                <a id="oscilla-link" class="hidden text-sm font-medium text-primary-700 hover:underline dark:text-primary-500" href="https://korczis.github.io/oscilla/#m=analyzer" target="_blank" rel="noopener" title="OSCILLA, the acoustic laboratory: open the saved clip in its analyser">Analyse in OSCILLA ↗</a>
+              </div>
             </section>
 
             <section id="signals" aria-labelledby="signals-title" class="p-4 bg-white rounded-lg shadow sm:p-6 dark:bg-gray-800">

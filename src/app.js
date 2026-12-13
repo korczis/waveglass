@@ -634,6 +634,7 @@
       $('btn-listen').disabled = false;
       $('btn-play').disabled = false;
       paintPlay();
+      paintRecord();
     }
   }
   async function stopAudio() {
@@ -641,8 +642,58 @@
     const pl = state.player;
     state.player = null;
     paintPlay();
+    finishRecord();
+    paintRecord();
     await pl.stop();
     $('radio-state').textContent = 'stopped';
+  }
+  // ---- clips: record what you hear as a WAV, for OSCILLA or any audio tool ---------------------------
+  const CLIP_SECONDS = 10;
+  function paintRecord() {
+    const rec = state.recording;
+    $('btn-record').disabled = !state.player && !rec;
+    $('btn-record').setAttribute('aria-pressed', rec ? 'true' : 'false');
+    $('record-label').textContent = rec ? 'Stop recording' : 'Record a clip';
+  }
+  function toggleRecord() {
+    if (state.recording) return finishRecord();
+    if (!state.player) return;
+    const blocks = [];
+    let n = 0;
+    const rate = window.WaveglassAudio.RATE;
+    const rec = { blocks, freq: state.params.listen || state.dial, mode: mode(), started: new Date() };
+    rec.untap = state.player.tap((f32) => {
+      blocks.push(f32.slice());
+      n += f32.length;
+      $('record-state').textContent = `recording ${(n / rate).toFixed(1)} s of ${CLIP_SECONDS} s`;
+      if (n >= CLIP_SECONDS * rate) finishRecord();
+    });
+    state.recording = rec;
+    $('clip-link').classList.add('hidden');
+    $('oscilla-link').classList.add('hidden');
+    paintRecord();
+  }
+  function finishRecord() {
+    const rec = state.recording;
+    if (!rec) return;
+    state.recording = null;
+    rec.untap();
+    const rate = window.WaveglassAudio.RATE;
+    const n = rec.blocks.reduce((a, b) => a + b.length, 0);
+    paintRecord();
+    if (!n) { $('record-state').textContent = 'nothing was received; nothing saved'; return; }
+    const blob = window.WaveglassAudio.encodeWav(rec.blocks, rate);
+    const link = $('clip-link');
+    if (state.clipUrl) URL.revokeObjectURL(state.clipUrl);
+    state.clipUrl = URL.createObjectURL(blob);
+    const stamp = rec.started.toISOString().replace(/[-:]/g, '').replace(/\..*/, '');
+    link.href = state.clipUrl;
+    link.download = `waveglass-${(rec.freq / 1e6).toFixed(4)}MHz-${rec.mode}-${stamp}.wav`;
+    link.textContent = `Save WAV (${(n / rate).toFixed(1)} s, ${(blob.size / 1024).toFixed(0)} KiB)`;
+    link.classList.remove('hidden');
+    $('oscilla-link').classList.remove('hidden');
+    $('record-state').textContent = `${(n / rate).toFixed(1)} s at ${rate / 1000} kHz, mono, ${MODE[rec.mode].label} at ${(rec.freq / 1e6).toFixed(4)} MHz`;
+    state.clip = { seconds: n / rate, bytes: blob.size, name: link.download };
   }
   function toggleMute() {
     state.muted = !state.muted;
@@ -675,6 +726,7 @@
     $('btn-listen').addEventListener('click', togglePlay);
     $('btn-play').addEventListener('click', togglePlay);
     $('btn-mute').addEventListener('click', toggleMute);
+    $('btn-record').addEventListener('click', toggleRecord);
     $('in-volume').addEventListener('input', applyVolume);
     $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
     $('in-squelch').addEventListener('input', (e) => { state.squelch = parseInt(e.target.value, 10); applySquelch(); writeUrl(); });
@@ -693,6 +745,7 @@
     { keys: ['[', ']'], what: 'Previous or next signal', match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
     { keys: ['1', '2', '3'], what: 'WFM, NFM, AM', match: (e) => ['1', '2', '3'].includes(e.key), run: (e) => setMode(['wfm', 'nfm', 'am'][parseInt(e.key, 10) - 1]) },
     { keys: ['M'], what: 'Mute', run: () => toggleMute() },
+    { keys: ['R'], what: 'Record a clip of what you hear (WAV)', run: () => toggleRecord() },
     { keys: ['/'], what: 'Go to a frequency', run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
     { keys: ['F'], what: 'Spectrum full screen', run: () => setMax(!state.maximized) },
     { keys: ['P'], what: 'Pause the display', run: () => pause() },
