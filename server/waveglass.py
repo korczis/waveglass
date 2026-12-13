@@ -12,7 +12,7 @@ Receive only: no code path transmits.
   POST /api/tune          change tuning (validated; shared: last change wins; token if configured)
   GET  /api/spectrum      the latest frame (frame/1), for scripts and agents
   GET  /api/stream        Server-Sent Events, one frame/1 JSON per event, about 10 per second
-  GET  /api/audio         the channel at `listen`, demodulated in `mode`, 48 kHz mono PCM (audio/L16), while connected
+  GET  /api/audio         the channel at `listen`, demodulated in `mode`, 48 kHz stereo PCM (audio/L16, L then R), while connected
   GET  /openapi.json      this API, described
 """
 
@@ -42,7 +42,7 @@ SAMPLE_RATES = (2_000_000, 4_000_000, 8_000_000, 10_000_000, 16_000_000, 20_000_
 FFT_SIZES = (1024, 2048, 4096, 8192, 16384)
 FREQ_MIN, FREQ_MAX = 1_000_000, 6_000_000_000
 DEFAULTS = {"freq": 98_000_000, "rate": 8_000_000, "lna": 24, "vga": 20, "amp": False,
-            "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm", "blend": True}
+            "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm", "blend": True, "stereo": True}
 FRAME_INTERVAL = 0.1
 IDLE_RELEASE_S = 3.0
 TUNE_PER_SECOND = 20  # a knob turned by hand; the page coalesces to about 8 per second
@@ -65,7 +65,7 @@ def validate_params(update, current=None):
                 raise ParamError(f"mode must be one of {tuple(fm.MODES)}")
             out[key] = value
             continue
-        if key in ("amp", "blend"):
+        if key in ("amp", "blend", "stereo"):
             if not isinstance(value, bool):
                 raise ParamError(f"{key} must be true or false")
             out[key] = value
@@ -229,11 +229,11 @@ class Radio:
                     continue
                 block = chunk[:sr.ret]
                 # FM: one shared demodulator for the listen channel, fed every sample
-                key = (p["rate"], p["listen"] - p["freq"], p["mode"], p["deemph"], p["blend"]) if p["listen"] else None
+                key = (p["rate"], p["listen"] - p["freq"], p["mode"], p["deemph"], p["blend"], p["stereo"]) if p["listen"] else None
                 if len(self.audio) and key:
                     if key != demod_key:
                         demod, demod_key = fm.Demod(*key), key
-                    pcm = demod.process(block)
+                    pcm = fm.to_frames(demod.process(block))
                     if len(pcm):
                         self.state["audio_seconds"] += len(pcm) / fm.AUDIO_RATE
                         self.audio.publish(fm.to_pcm16(pcm))
@@ -348,7 +348,7 @@ def status(radio):
         "radio": dict(radio.state, viewers=len(radio.frames), listeners=len(radio.audio)),
         "params": radio.params,
         "limits": {"rates": SAMPLE_RATES, "ffts": FFT_SIZES, "freq": [FREQ_MIN, FREQ_MAX],
-                   "audio_rate": fm.AUDIO_RATE, "tunes_per_second": TUNE_PER_SECOND,
+                   "audio_rate": fm.AUDIO_RATE, "audio_channels": 2, "tunes_per_second": TUNE_PER_SECOND,
                    "modes": {k: dict(v) for k, v in fm.MODES.items()}},
         "tune_needs_token": bool(os.environ.get("WAVEGLASS_TOKEN")),
     }
@@ -461,7 +461,7 @@ def make_handler(radio, page_path):
                 radio.frames.remove(q)
 
         def _audio(self):
-            self._stream_headers(f"audio/L16; rate={fm.AUDIO_RATE}; channels=1")
+            self._stream_headers(f"audio/L16; rate={fm.AUDIO_RATE}; channels=2")
             q = radio.listen()
             try:
                 while True:

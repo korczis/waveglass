@@ -1,32 +1,39 @@
-// waveglass audio: plays a 48 kHz mono PCM stream through an AudioWorklet ring buffer.
-// The server's clock and the sound card's clock drift apart; the buffer is held near a target
-// latency by dropping the oldest audio when it grows and playing silence when it runs dry, and
-// both events are counted and reported, never hidden.
+// waveglass audio: plays a 48 kHz stereo PCM stream (left then right, interleaved) through an
+// AudioWorklet ring buffer. The server's clock and the sound card's clock drift apart; the buffer
+// is held near a target latency by dropping the oldest audio when it grows and playing silence
+// when it runs dry, and both events are counted and reported, never hidden.
 (function () {
   'use strict';
   const RATE = 48000;
+  const CHANNELS = 2;
   const WORKLET = `
 class PcmPlayer extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.cap = ${RATE} * 4; this.buf = new Float32Array(this.cap);
-    this.r = 0; this.n = 0; this.underruns = 0; this.dropped = 0; this.tick = 0;
+    this.cap = ${RATE} * 4; this.l = new Float32Array(this.cap); this.r = new Float32Array(this.cap);
+    this.at = 0; this.n = 0; this.underruns = 0; this.dropped = 0; this.tick = 0;
     this.high = ${RATE} * 0.8; this.target = ${RATE} * 0.3; this.primed = false;
     this.port.onmessage = (e) => this.push(e.data);
   }
   push(x) {
-    for (let i = 0; i < x.length; i++) {
-      if (this.n === this.cap) { this.r = (this.r + 1) % this.cap; this.n--; this.dropped++; }
-      this.buf[(this.r + this.n) % this.cap] = x[i]; this.n++;
+    for (let i = 0; i + 1 < x.length; i += 2) {
+      if (this.n === this.cap) { this.at = (this.at + 1) % this.cap; this.n--; this.dropped++; }
+      const w = (this.at + this.n) % this.cap;
+      this.l[w] = x[i]; this.r[w] = x[i + 1]; this.n++;
     }
-    if (this.n > this.high) { const d = this.n - this.target; this.r = (this.r + d) % this.cap; this.n -= d; this.dropped += d; }
+    if (this.n > this.high) { const d = this.n - this.target; this.at = (this.at + d) % this.cap; this.n -= d; this.dropped += d; }
     if (!this.primed && this.n >= ${RATE} * 0.15) this.primed = true;
   }
   process(_in, outputs) {
-    const out = outputs[0][0];
-    for (let i = 0; i < out.length; i++) {
-      if (this.primed && this.n > 0) { out[i] = this.buf[this.r]; this.r = (this.r + 1) % this.cap; this.n--; }
-      else { out[i] = 0; if (this.primed) { this.underruns++; this.primed = false; } }
+    const [ol, or] = outputs[0];
+    for (let i = 0; i < ol.length; i++) {
+      if (this.primed && this.n > 0) {
+        ol[i] = this.l[this.at]; if (or) or[i] = this.r[this.at];
+        this.at = (this.at + 1) % this.cap; this.n--;
+      } else {
+        ol[i] = 0; if (or) or[i] = 0;
+        if (this.primed) { this.underruns++; this.primed = false; }
+      }
     }
     if (++this.tick % 50 === 0) this.port.postMessage({ buffered: this.n / sampleRate, underruns: this.underruns, dropped: this.dropped / sampleRate });
     return true;
@@ -34,10 +41,13 @@ class PcmPlayer extends AudioWorkletProcessor {
 }
 registerProcessor('pcm-player', PcmPlayer);`;
 
-  function int16ToFloat(bytes, carry) {
+  // Little-endian 16-bit PCM to floats, whole frames only (`channels` samples each); the bytes
+  // of a split frame are carried to the next chunk.
+  function int16ToFloat(bytes, carry, channels = 1) {
     let data = bytes;
     if (carry) { data = new Uint8Array(carry.length + bytes.length); data.set(carry); data.set(bytes, carry.length); }
-    const even = data.length - (data.length % 2);
+    const frame = 2 * channels;
+    const even = data.length - (data.length % frame);
     const view = new DataView(data.buffer, data.byteOffset, even);
     const out = new Float32Array(even / 2);
     for (let i = 0; i < out.length; i++) out[i] = view.getInt16(i * 2, true) / 32768;
@@ -57,9 +67,14 @@ registerProcessor('pcm-player', PcmPlayer);`;
         if (next > 0) stats.underruns += 1;
         next = now + TARGET;
       }
-      if (next - now > HIGH) { stats.dropped += f32.length / RATE; if (onStats) onStats(stats); return; }
-      const buf = ctx.createBuffer(1, f32.length, RATE);
-      buf.copyToChannel(f32, 0);
+      const frames = f32.length / CHANNELS;
+      if (next - now > HIGH) { stats.dropped += frames / RATE; if (onStats) onStats(stats); return; }
+      const buf = ctx.createBuffer(CHANNELS, frames, RATE);
+      for (let c = 0; c < CHANNELS; c++) {
+        const ch = new Float32Array(frames);
+        for (let i = 0; i < frames; i++) ch[i] = f32[i * CHANNELS + c];
+        buf.copyToChannel(ch, c);
+      }
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(out);
@@ -88,7 +103,7 @@ registerProcessor('pcm-player', PcmPlayer);`;
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
       await ctx.audioWorklet.addModule(url);
       URL.revokeObjectURL(url);
-      const node = new AudioWorkletNode(ctx, 'pcm-player', { outputChannelCount: [1] });
+      const node = new AudioWorkletNode(ctx, 'pcm-player', { outputChannelCount: [CHANNELS] });
       node.connect(gain);
       node.port.onmessage = (e) => { Object.assign(stats, e.data); if (onStats) onStats(stats); };
       deliver = (f32) => node.port.postMessage(f32, [f32.buffer]);
@@ -101,7 +116,7 @@ registerProcessor('pcm-player', PcmPlayer);`;
     // Taps see every block before it is handed to the engine (which takes its buffer).
     const taps = new Set();
     const push = (f32) => {
-      stats.received += f32.length / RATE;
+      stats.received += f32.length / CHANNELS / RATE;
       for (const t of taps) t(f32);
       deliver(f32);
     };
@@ -114,7 +129,7 @@ registerProcessor('pcm-player', PcmPlayer);`;
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
-          const r = int16ToFloat(value, carry);
+          const r = int16ToFloat(value, carry, CHANNELS);
           carry = r.carry;
           if (r.samples.length) push(r.samples);
         }
@@ -134,15 +149,15 @@ registerProcessor('pcm-player', PcmPlayer);`;
     };
   }
 
-  // Mono 16-bit PCM WAV from float blocks in [-1, 1].
-  function encodeWav(blocks, rate) {
+  // 16-bit PCM WAV from float blocks in [-1, 1], `channels` interleaved.
+  function encodeWav(blocks, rate, channels = 1) {
     const n = blocks.reduce((a, b) => a + b.length, 0);
     const buf = new ArrayBuffer(44 + n * 2);
     const v = new DataView(buf);
     const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
     str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE');
-    str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true);
+    str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, channels, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2 * channels, true); v.setUint16(32, 2 * channels, true);
     v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
     let o = 44;
     for (const b of blocks) {
@@ -153,5 +168,5 @@ registerProcessor('pcm-player', PcmPlayer);`;
     return new Blob([buf], { type: 'audio/wav' });
   }
 
-  window.WaveglassAudio = { RATE, createPlayer, int16ToFloat, encodeWav };
+  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, int16ToFloat, encodeWav };
 })();

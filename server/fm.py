@@ -26,7 +26,7 @@ class Demod:
 
     audio_rate = AUDIO_RATE
 
-    def __init__(self, rate, offset_hz, mode="wfm", deemphasis_us=50, blend=True):
+    def __init__(self, rate, offset_hz, mode="wfm", deemphasis_us=50, blend=True, stereo=False):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {tuple(MODES)}")
         if rate % COMPOSITE_RATE:
@@ -35,23 +35,36 @@ class Demod:
         if mode == "wfm":
             self.block = agdsp.wfm(rate, float(offset_hz), deemphasis_us)
             self.block.set_blend(blend)
+            self.block.set_stereo(stereo)
         elif mode == "nfm":
             self.block = agdsp.nfm(rate, float(offset_hz))
         else:
             self.block = agdsp.am(rate, float(offset_hz))
+        self.stereo = stereo and mode == "wfm"
 
     @property
     def level_db(self):
         return self.block.level_db
 
     def quality(self):
-        """WFM only: the audio SNR the receiver reckons and where its high blend cuts, else {}."""
+        """WFM only: the audio SNR the receiver reckons, where its high blend cuts, the stereo
+        pilot, how much stereo it lets in, and the station's RDS; else {}."""
         snr = self.block.snr_db
-        return {} if snr is None else {"snr": snr, "cutoff": self.block.cutoff_hz}
+        if snr is None:
+            return {}
+        return {"snr": snr, "cutoff": self.block.cutoff_hz, "pilot": self.block.pilot,
+                "separation": self.block.separation, "rds": self.block.rds()}
 
     def process(self, iq):
-        """Complex IQ block in, float32 audio in [-1, 1] out (may be empty)."""
-        return np.clip(self.block.process(iq), -1.0, 1.0)
+        """Complex IQ block in, float32 audio in [-1, 1] out (may be empty): mono, or with
+        `stereo` (WFM) frames of left and right, shape (n, 2)."""
+        out = np.clip(self.block.process(iq), -1.0, 1.0)
+        return out.reshape(-1, 2) if self.stereo else out
+
+
+def to_frames(audio):
+    """Mono (n,) or stereo (n, 2) audio as (n, 2): the wire is always two channels."""
+    return audio if audio.ndim == 2 else np.repeat(audio[:, None], 2, axis=1)
 
 
 def to_pcm16(audio):

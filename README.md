@@ -20,6 +20,11 @@ page: invented stations, real DSP, real audio).
   multiplex (64-96 kHz, where FM noise grows as f^2 and no programme lives), reckons the audio
   SNR and, below 38 dB, cuts the treble just as far as the noise asks (high blend, on by default,
   `hb=0` turns it off). The page shows both numbers.
+- **Stereo and RDS.** The receiver locks a PLL to the 19 kHz pilot, takes L-R from 38 kHz and
+  mixes it in only as far as the audio SNR leaves room (L-R carries about 21 dB more noise than
+  mono), so a weak stereo station fades to clean mono instead of hiss (`st=0` forces mono). It
+  decodes RDS from 57 kHz, on mono stations too: the station's name, RadioText, programme type and
+  PI, shown under the frequency. The audio stream is 48 kHz stereo.
 - **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
   anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
@@ -71,7 +76,12 @@ flowchart LR
   wch --> rs[rational resampler<br/>to 48 kHz, pilot below -60 dB]
   nch --> rs
   wch -. noise at 64-96 kHz .-> hb[high blend<br/>2nd-order low-pass to 38 dB SNR]
+  wch -. 19 kHz .-> pll[pilot PLL]
+  pll -. 38 kHz .-> st[L-R, mixed in as far<br/>as the SNR allows]
+  pll -. 57 kHz, pilot/16 .-> rds[RDS: BPSK, biphase,<br/>syndrome sync, 0A/2A/4A]
   rs --> hb
+  st --> hb
+  hb --> lr[48 kHz L and R]
 ```
 
 Why stages: a one-stage boxcar to 1 MS/s (the first prototype) folded a station 1.9 MHz away into

@@ -128,10 +128,10 @@ class ServerTest(unittest.TestCase):
         code, _, body = call(self.base + "/api/tune", {"freq": 98.8e6, "rate": 2e6, "listen": 99.1e6})
         self.assertEqual(code, 200, body)
         with urllib.request.urlopen(self.base + "/api/audio", timeout=15) as res:
-            self.assertTrue(res.headers["Content-Type"].startswith("audio/L16"))
+            self.assertEqual(res.headers["Content-Type"], "audio/L16; rate=48000; channels=2")
             raw = b""
             deadline = time.time() + 12
-            while len(raw) < 2 * 40_000 and time.time() < deadline:
+            while len(raw) < 4 * 40_000 and time.time() < deadline:
                 raw += res.read1(65536)
             # While someone listens, every frame carries the channel's S-meter reading.
             f = json.loads(call(self.base + "/api/spectrum")[2])
@@ -140,7 +140,13 @@ class ServerTest(unittest.TestCase):
             self.assertIsInstance(f["channel"]["snr"], float)
             self.assertTrue(3_000 <= f["channel"]["cutoff"] <= 15_000)
             self.assertGreater(f["channel"]["db"], -60)
-        a = np.frombuffer(raw[: len(raw) // 2 * 2], "<i2").astype(np.float32)[5000:]
+            # 99.1 MHz sends a pilot and RDS: stereo locks, and the station's PI arrives
+            self.assertAlmostEqual(f["channel"]["pilot"], 0.09, delta=0.02)
+            self.assertIn("rds", f["channel"])
+        frames = np.frombuffer(raw[: len(raw) // 4 * 4], "<i2").astype(np.float32).reshape(-1, 2)
+        # the tone is the same in both channels (L = R): no L-R to separate
+        self.assertLess(float(np.abs(frames[5000:, 0] - frames[5000:, 1]).max()), 0.05 * 32768)
+        a = frames[:, 0][5000:]
         spec = np.abs(np.fft.rfft(a * np.hanning(len(a))))
         spec[:5] = 0
         self.assertAlmostEqual(np.argmax(spec) * 48_000 / len(a), 880, delta=15)

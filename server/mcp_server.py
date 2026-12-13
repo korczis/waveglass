@@ -26,12 +26,12 @@ PRESETS = [
 TOOLS = [
     {"name": "status", "description": "Device, versions, worker state, current tuning and limits.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "tune", "description": "Change the shared tuning. Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss).",
+    {"name": "tune", "description": "Change the shared tuning. Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows).",
      "inputSchema": {"type": "object", "properties": {
          "freq_mhz": {"type": "number"}, "span_mhz": {"type": "number"}, "fft": {"type": "integer"},
          "lna": {"type": "integer"}, "vga": {"type": "integer"}, "amp": {"type": "boolean"},
          "listen_mhz": {"type": "number"}, "deemph": {"type": "integer", "enum": [50, 75]},
-         "blend": {"type": "boolean"}}}},
+         "blend": {"type": "boolean"}, "stereo": {"type": "boolean"}}}},
     {"name": "spectrum", "description": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin downsampled to `points` values.",
      "inputSchema": {"type": "object", "properties": {"points": {"type": "integer", "minimum": 16, "maximum": 1024, "default": 128}}}},
     {"name": "peaks", "description": "The strongest signals in the tuned band, with level above the noise floor.",
@@ -65,7 +65,7 @@ class Api:
             raise ToolError(json.loads(err.read() or b"{}").get("error", str(err))) from None
 
     def audio(self, seconds):
-        need = int(seconds * 48_000) * 2
+        need = int(seconds * 48_000) * 4  # two channels of 16 bits
         raw = b""
         with urllib.request.urlopen(self.base + "/api/audio", timeout=seconds + 15) as res:
             while len(raw) < need:
@@ -73,7 +73,8 @@ class Api:
                 if not chunk:
                     break
                 raw += chunk
-        return np.frombuffer(raw[: len(raw) // 2 * 2], "<i2").astype(np.float32) / 32768
+        a = np.frombuffer(raw[: len(raw) // 4 * 4], "<i2").astype(np.float32) / 32768
+        return a.reshape(-1, 2)
 
 
 class ToolError(Exception):
@@ -81,6 +82,14 @@ class ToolError(Exception):
 
 
 def describe_audio(a, rate=48_000):
+    stereo = None
+    if a.ndim == 2:
+        l, r = a[rate // 10:, 0], a[rate // 10:, 1]
+        diff = float(np.sqrt(np.mean((l - r) ** 2))) if len(l) else 0.0
+        stereo = {"left_rms": round(float(np.sqrt(np.mean(l ** 2))), 4) if len(l) else 0.0,
+                  "right_rms": round(float(np.sqrt(np.mean(r ** 2))), 4) if len(r) else 0.0,
+                  "difference_rms": round(diff, 4)}
+        a = a.mean(axis=1)
     if len(a) < rate // 10:
         raise ToolError("no audio arrived")
     a = a[rate // 10:]  # skip the filters settling
@@ -92,7 +101,8 @@ def describe_audio(a, rate=48_000):
     return {"seconds": round(len(a) / rate, 2), "rms": round(float(np.sqrt(np.mean(a ** 2))), 4),
             "peak": round(float(np.max(np.abs(a))), 4), "dominant_hz": round(float(f[np.argmax(spec)]), 1),
             "energy_percent": {"30-300 Hz": band(30, 300), "300-3000 Hz": band(300, 3000),
-                               "3-8 kHz": band(3000, 8000), "8-15 kHz": band(8000, 15000)}}
+                               "3-8 kHz": band(3000, 8000), "8-15 kHz": band(8000, 15000)},
+            **({"stereo": stereo} if stereo else {})}
 
 
 def call_tool(api, name, args):
@@ -106,7 +116,7 @@ def call_tool(api, name, args):
                                      "listen_mhz": ("listen", 1e6)}.items():
             if key in args:
                 update[target] = round(float(args[key]) * scale)
-        for key in ("fft", "lna", "vga", "amp", "deemph", "blend"):
+        for key in ("fft", "lna", "vga", "amp", "deemph", "blend", "stereo"):
             if key in args:
                 update[key] = args[key]
         return api.post("/api/tune", update)

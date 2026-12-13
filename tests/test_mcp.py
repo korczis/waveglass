@@ -84,6 +84,7 @@ class McpTest(unittest.TestCase):
         self.assertFalse(err, a)
         self.assertAlmostEqual(a["dominant_hz"], 880, delta=15)
         self.assertEqual(a["listen_mhz"], 99.1)
+        self.assertLess(a["stereo"]["difference_rms"], 0.02)  # the same tone left and right
         self.tool("tune", {"listen_mhz": 0})
         err, msg = self.tool("listen", {})
         self.assertTrue(err)
@@ -99,6 +100,17 @@ class DescribeAudioTest(unittest.TestCase):
     def test_too_little_audio_is_an_error(self):
         with self.assertRaises(mcp_server.ToolError):
             mcp_server.describe_audio(mcp_server.np.zeros(100, mcp_server.np.float32))
+
+    def test_stereo_audio_reports_each_channel(self):
+        np = mcp_server.np
+        t = np.arange(48_000) / 48_000
+        a = np.stack([0.5 * np.sin(2 * np.pi * 440 * t), np.zeros_like(t)], axis=1).astype(np.float32)
+        d = mcp_server.describe_audio(a)
+        self.assertAlmostEqual(d["stereo"]["left_rms"], 0.354, delta=0.01)
+        self.assertEqual(d["stereo"]["right_rms"], 0.0)
+        self.assertAlmostEqual(d["stereo"]["difference_rms"], 0.354, delta=0.01)
+        self.assertAlmostEqual(d["dominant_hz"], 440, delta=2)
+        self.assertNotIn("stereo", mcp_server.describe_audio(a[:, 0]))
 
 
 if __name__ == "__main__":

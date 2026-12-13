@@ -7,6 +7,7 @@ sample; this module only moves blocks in and out.
 A receiver belongs to the thread that made it (the ABI keeps its handles per thread).
 """
 import ctypes
+import json
 import os
 from pathlib import Path
 
@@ -44,6 +45,11 @@ def _load(path):
         "ag_dsp_wfm_blend": ([u32, u32], u32),
         "ag_dsp_snr": ([u32], f32),
         "ag_dsp_cutoff": ([u32], f32),
+        "ag_dsp_wfm_stereo": ([u32, u32], u32),
+        "ag_dsp_pilot": ([u32], f32),
+        "ag_dsp_separation": ([u32], f32),
+        "ag_dsp_rds": ([u32], ctypes.c_void_p),
+        "ag_dsp_rds_len": ([u32], u32),
         "ag_dsp_free": ([u32], None),
     }
     for name, (args, res) in sig.items():
@@ -91,6 +97,28 @@ class Block:
         """The audio SNR a WFM receiver reckons, dB; None for any other block."""
         v = float(LIB.ag_dsp_snr(self.h))
         return None if v != v else round(v, 1)
+
+    def set_stereo(self, on):
+        """A WFM receiver's output: interleaved left and right, or mono; False if not WFM."""
+        return LIB.ag_dsp_wfm_stereo(self.h, 1 if on else 0) == 1
+
+    @property
+    def pilot(self):
+        """The stereo pilot's level when locked (a fraction of full deviation), 0.0 without one."""
+        v = float(LIB.ag_dsp_pilot(self.h))
+        return None if v != v else round(v, 3)
+
+    @property
+    def separation(self):
+        """How much of L-R is mixed in, 0 (mono) .. 1 (full stereo); None if not WFM."""
+        v = float(LIB.ag_dsp_separation(self.h))
+        return None if v != v else round(v, 2)
+
+    def rds(self):
+        """What the station's RDS has said (name, text, PI, PTY, clock, counts); None if not WFM."""
+        ptr = LIB.ag_dsp_rds(self.h)
+        n = LIB.ag_dsp_rds_len(self.h)
+        return json.loads(ctypes.string_at(ptr, n).decode()) if ptr and n else None
 
     @property
     def cutoff_hz(self):

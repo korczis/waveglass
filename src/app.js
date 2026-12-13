@@ -112,6 +112,7 @@
     if (q.has('listen')) out.listen = Math.round(num('listen') * 1e6);
     if (q.has('de')) out.deemph = parseInt(q.get('de'), 10);
     if (q.has('hb')) out.blend = q.get('hb') === '1';
+    if (q.has('st')) out.stereo = q.get('st') === '1';
     if (q.has('m') && MODE[q.get('m')]) out.mode = q.get('m');
     return {
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1',
@@ -133,6 +134,7 @@
       q.set('m', p.mode);
       q.set('de', String(p.deemph));
       q.set('hb', p.blend === false ? '0' : '1');
+      q.set('st', p.stereo === false ? '0' : '1');
     }
     q.set('step', String(state.step));
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
@@ -300,6 +302,7 @@
     $('in-amp').checked = !!p.amp;
     $('in-deemph').value = String(p.deemph);
     $('in-blend').checked = p.blend !== false;
+    $('in-stereo').checked = p.stereo !== false;
     $('out-lna').textContent = p.lna + ' dB';
     $('out-vga').textContent = p.vga + ' dB';
     $('kpi-center').textContent = mhz(p.freq);
@@ -513,12 +516,34 @@
   }
 
   // The receiver's own reading of the audio: SNR, and where the high blend cuts the treble.
+  // RDS programme types (EN 62106, the European table).
+  const PTY = ['', 'News', 'Current affairs', 'Information', 'Sport', 'Education', 'Drama', 'Culture',
+    'Science', 'Varied', 'Pop music', 'Rock music', 'Easy listening', 'Light classical', 'Serious classical',
+    'Other music', 'Weather', 'Finance', "Children's", 'Social affairs', 'Religion', 'Phone-in', 'Travel',
+    'Leisure', 'Jazz', 'Country', 'National music', 'Oldies', 'Folk', 'Documentary', 'Alarm test', 'Alarm'];
   function paintQuality(ch) {
     const has = !!(ch && typeof ch.snr === 'number');
     $('quality-row').classList.toggle('hidden', !has);
+    $('rds-row').classList.toggle('hidden', !has);
     if (!has) return;
     $('quality-snr').textContent = `${ch.snr.toFixed(1)} dB`;
     $('quality-cut').textContent = ch.cutoff >= 15000 ? 'full 15 kHz' : `${(ch.cutoff / 1e3).toFixed(1)} kHz`;
+    const pilot = ch.pilot || 0;
+    $('quality-pilot').textContent = pilot ? `${(pilot * 100).toFixed(1)} %` : 'none';
+    const sep = ch.separation || 0;
+    const badge = $('stereo-badge');
+    badge.textContent = !pilot ? 'MONO' : sep >= 0.95 ? 'STEREO' : sep > 0.05 ? `STEREO ${Math.round(sep * 100)} %` : 'MONO (weak)';
+    const on = pilot && sep > 0.05;
+    badge.className = `text-xs font-medium px-2.5 py-0.5 rounded-sm ${on
+      ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300'
+      : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'}`;
+    const rds = ch.rds || {};
+    $('rds-ps').textContent = rds.ps ? rds.ps.trim() : '';
+    $('rds-pty').textContent = rds.pty ? PTY[rds.pty] || `PTY ${rds.pty}` : '';
+    $('rds-pty').classList.toggle('hidden', !rds.pty);
+    $('rds-pi').textContent = rds.pi ? `PI ${rds.pi}` : '';
+    $('rds-rt').textContent = rds.rt || '';
+    $('quality-rds').textContent = rds.blocks ? `${rds.blocks - rds.block_errors} of ${rds.blocks}` : 'none';
   }
 
   function honesty(frame) {
@@ -673,11 +698,11 @@
     if (!state.player) return;
     const blocks = [];
     let n = 0;
-    const rate = window.WaveglassAudio.RATE;
+    const { RATE: rate, CHANNELS: channels } = window.WaveglassAudio;
     const rec = { blocks, freq: state.params.listen || state.dial, mode: mode(), started: new Date() };
     rec.untap = state.player.tap((f32) => {
       blocks.push(f32.slice());
-      n += f32.length;
+      n += f32.length / channels;
       $('record-state').textContent = `recording ${(n / rate).toFixed(1)} s of ${CLIP_SECONDS} s`;
       if (n >= CLIP_SECONDS * rate) finishRecord();
     });
@@ -691,11 +716,11 @@
     if (!rec) return;
     state.recording = null;
     rec.untap();
-    const rate = window.WaveglassAudio.RATE;
-    const n = rec.blocks.reduce((a, b) => a + b.length, 0);
+    const { RATE: rate, CHANNELS: channels } = window.WaveglassAudio;
+    const n = rec.blocks.reduce((a, b) => a + b.length, 0) / channels;
     paintRecord();
     if (!n) { $('record-state').textContent = 'nothing was received; nothing saved'; return; }
-    const blob = window.WaveglassAudio.encodeWav(rec.blocks, rate);
+    const blob = window.WaveglassAudio.encodeWav(rec.blocks, rate, channels);
     const link = $('clip-link');
     if (state.clipUrl) URL.revokeObjectURL(state.clipUrl);
     state.clipUrl = URL.createObjectURL(blob);
@@ -705,7 +730,7 @@
     link.textContent = `Save WAV (${(n / rate).toFixed(1)} s, ${(blob.size / 1024).toFixed(0)} KiB)`;
     link.classList.remove('hidden');
     $('oscilla-link').classList.remove('hidden');
-    $('record-state').textContent = `${(n / rate).toFixed(1)} s at ${rate / 1000} kHz, mono, ${MODE[rec.mode].label} at ${(rec.freq / 1e6).toFixed(4)} MHz`;
+    $('record-state').textContent = `${(n / rate).toFixed(1)} s at ${rate / 1000} kHz, stereo, ${MODE[rec.mode].label} at ${(rec.freq / 1e6).toFixed(4)} MHz`;
     state.clip = { seconds: n / rate, bytes: blob.size, name: link.download };
   }
   function toggleMute() {
@@ -743,6 +768,7 @@
     $('in-volume').addEventListener('input', applyVolume);
     $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
     $('in-blend').addEventListener('change', (e) => tune({ blend: e.target.checked }));
+    $('in-stereo').addEventListener('change', (e) => tune({ stereo: e.target.checked }));
     $('in-squelch').addEventListener('input', (e) => { state.squelch = parseInt(e.target.value, 10); applySquelch(); writeUrl(); });
     $('signals-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-listen]');

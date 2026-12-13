@@ -7,7 +7,7 @@
   const LIMITS = { rates: [2e6, 4e6, 8e6, 10e6, 16e6, 20e6], ffts: [1024, 2048, 4096, 8192, 16384],
     freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
     modes: { wfm: { bandwidth: 200e3 }, nfm: { bandwidth: 12.5e3 }, am: { bandwidth: 10e3 } } };
-  const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm', blend: true };
+  const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm', blend: true, stereo: true };
   const BANDWIDTH = { wfm: 220e3, nfm: 12.5e3, am: 10e3 };
   const KIND = { fm: 'wfm', nfm: 'nfm', am: 'am' };
 
@@ -77,7 +77,16 @@
         bins: 1024, rbw: params.rate / params.fft, averages: 8, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
         listen: params.listen, mode: params.mode, simulated: true, floor, peaks, db,
         channel: listening ? { db: -40, bandwidth: BANDWIDTH[params.mode],
-          ...(params.mode === 'wfm' ? { snr: 52, cutoff: 15000 } : {}) } : null };
+          ...(params.mode === 'wfm' ? { snr: 52, cutoff: 15000, ...multiplex() } : {}) } : null };
+    };
+    // What the server's receiver reports of the listened station's stereo multiplex: its pilot,
+    // the stereo share, and its RDS (as declared in stations.json, which the simulator encodes).
+    const multiplex = () => {
+      const st = stations.find((s) => params.listen && Math.abs(s.mhz * 1e6 - params.listen) < BANDWIDTH.wfm / 2);
+      const pilot = st && st.pilot ? 0.09 : 0;
+      const rds = st && st.rds ? { synced: true, pi: st.rds.pi, ps: st.rds.ps, rt: st.rds.rt || null, pty: st.rds.pty || 0,
+        tp: false, ta: false, music: true, clock: null, groups: 40, blocks: 160, block_errors: 0 } : null;
+      return { pilot, separation: pilot && params.stereo !== false ? 1 : 0, rds };
     };
     const validate = (u) => {
       const p = { ...params, ...u };
@@ -117,10 +126,10 @@
               const right = st && KIND[st.kind] === params.mode;
               const snr = st ? st.dbfs + gainDb(params) + 70 : 0;
               const noise = st ? Math.min(0.5, Math.pow(10, -snr / 20)) : 0.25;
-              const out = new Float32Array(5000);
-              for (let i = 0; i < out.length; i++, t++) {
+              const out = new Float32Array(2 * 5000); // left and right, interleaved
+              for (let i = 0; i < out.length; i += 2, t++) {
                 const tone = st ? Math.sin(2 * Math.PI * st.tone_hz * t / rate) : 0;
-                out[i] = (right ? 0.3 * tone : st ? 0.15 * Math.sign(tone) * g.u() : 0) + noise * g.g() * 0.3;
+                out[i] = out[i + 1] = (right ? 0.3 * tone : st ? 0.15 * Math.sign(tone) * g.u() : 0) + noise * g.g() * 0.3;
               }
               push(out);
               await new Promise((res) => setTimeout(res, 100));

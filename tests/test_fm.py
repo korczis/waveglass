@@ -106,12 +106,37 @@ class FmTest(unittest.TestCase):
 
     def test_wfm_reports_its_quality_and_the_blend_switches(self):
         on = Demod(2_000_000, 0, "wfm")
-        self.assertEqual(set(on.quality()), {"snr", "cutoff"})
+        self.assertEqual(set(on.quality()), {"snr", "cutoff", "pilot", "separation", "rds"})
         self.assertTrue(on.block.set_blend(False))
         off = Demod(2_000_000, 0, "wfm", blend=False)
         self.assertEqual(off.quality()["cutoff"], 15_000)  # not cutting while off
         self.assertEqual(Demod(2_000_000, 0, "nfm").quality(), {})
         self.assertFalse(Demod(2_000_000, 0, "am").block.set_blend(True))
+
+    def test_stereo_pilot_and_rds_from_the_simulator(self):
+        # 99.1 MHz sends a pilot and RDS, encoded by the simulator: the receiver decodes both
+        dev = SimDevice(seed=3)
+        dev.setSampleRate(None, 0, 2e6)
+        dev.setFrequency(None, 0, 99.1e6 - 300_000)
+        rx = Demod(2_000_000, 300_000, "wfm", stereo=True)
+        for _ in range(30):
+            a = rx.process(dev.generate(100_000))
+        self.assertEqual(a.shape[1], 2)
+        q = rx.quality()
+        self.assertAlmostEqual(q["pilot"], 0.09, delta=0.01)
+        self.assertGreater(q["separation"], 0.9)
+        self.assertEqual((q["rds"]["pi"], q["rds"]["ps"], q["rds"]["pty"]), ("C0DE", "SIM FM 3", 10))
+        mono = Demod(2_000_000, 300_000, "nfm", stereo=True)
+        self.assertEqual(mono.process(dev.generate(100_000)).ndim, 1)  # stereo is a WFM matter
+        self.assertIsNone(mono.block.rds())
+        self.assertIsNone(mono.block.pilot)
+        self.assertIsNone(mono.block.separation)
+        self.assertFalse(mono.block.set_stereo(True))
+
+    def test_to_frames_is_always_two_channels(self):
+        from fm import to_frames
+        self.assertEqual(to_frames(np.zeros(5, np.float32)).shape, (5, 2))
+        self.assertEqual(to_frames(np.zeros((5, 2), np.float32)).shape, (5, 2))
 
     def test_pcm16_is_little_endian_int16(self):
         pcm = to_pcm16(np.array([0.0, 1.0, -1.0], np.float32))

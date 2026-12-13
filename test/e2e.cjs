@@ -207,6 +207,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(page.url(), /[?&]hb=1/);
   });
 
+  await step('WFM decodes the station\'s stereo pilot and RDS, and the stereo toggle switches', async () => {
+    if (simulated) {
+      // 99.1 MHz sends a pilot and RDS, encoded by the simulator; the receiver decodes them
+      await page.fill('#goto', '99.1');
+      await page.press('#goto', 'Enter');
+      await page.waitForFunction(() => window.__sdr.params.listen === 99100000);
+      await page.waitForFunction(() => document.getElementById('rds-ps').textContent === 'SIM FM 3', null, { timeout: 20000 });
+      assert.equal(await page.textContent('#rds-pi'), 'PI C0DE');
+      assert.equal(await page.textContent('#rds-pty'), 'Pop music');
+      await page.waitForFunction(() => document.getElementById('stereo-badge').textContent === 'STEREO', null, { timeout: 10000 });
+      assert.match(await page.textContent('#quality-pilot'), /^\d+\.\d %$/);
+      assert.match(await page.textContent('#quality-rds'), /^\d+ of \d+$/);
+    } else {
+      await page.waitForFunction(() => /^(MONO|STEREO)/.test(document.getElementById('stereo-badge').textContent), null, { timeout: 10000 });
+    }
+    assert.equal(await page.isVisible('#rds-row'), true);
+    assert.equal(await page.isChecked('#in-stereo'), true, 'on by default');
+    await page.locator('#in-stereo').scrollIntoViewIfNeeded();
+    await page.locator('label:has(#in-stereo)').click();
+    await page.waitForFunction(() => window.__sdr.params.stereo === false);
+    assert.match(page.url(), /[?&]st=0/);
+    if (simulated) await page.waitForFunction(() => document.getElementById('stereo-badge').textContent.startsWith('MONO'), null, { timeout: 10000 });
+    await page.locator('label:has(#in-stereo)').click();
+    await page.waitForFunction(() => window.__sdr.params.stereo === true);
+    assert.match(page.url(), /[?&]st=1/);
+  });
+
   if (simulated) {
     await step('NFM: the PMR station plays its 1000 Hz tone', async () => {
       await page.fill('#goto', '446.05625');
@@ -248,10 +275,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
       let sum = 0; const n = (buf.byteLength - 44) / 2;
       for (let i = 0; i < n; i++) { const x = v.getInt16(44 + 2 * i, true) / 32768; sum += x * x; }
       return { riff: tag(0), wave: tag(8), rate: v.getUint32(24, true), bits: v.getUint16(34, true),
-        channels: v.getUint16(22, true), seconds: n / v.getUint32(24, true), rms: Math.sqrt(sum / n), name: a.download };
+        channels: v.getUint16(22, true), seconds: n / v.getUint16(22, true) / v.getUint32(24, true), rms: Math.sqrt(sum / n), name: a.download };
     });
     assert.equal(wav.riff + wav.wave, 'RIFFWAVE');
-    assert.deepEqual([wav.rate, wav.bits, wav.channels], [48000, 16, 1]);
+    assert.deepEqual([wav.rate, wav.bits, wav.channels], [48000, 16, 2]);
     assert.ok(wav.seconds > 0.5 && wav.seconds <= 10, `clip of ${wav.seconds} s`);
     assert.ok(wav.rms > 0.01, `the clip carries the audio (rms ${wav.rms})`);
     assert.match(wav.name, /^waveglass-\d+\.\d{4}MHz-(wfm|nfm|am)-\d{8}T\d{6}\.wav$/);

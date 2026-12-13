@@ -141,7 +141,7 @@
     },
     "/api/audio": {
       "get": {
-        "summary": "Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz mono, signed 16-bit little-endian",
+        "summary": "Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz stereo (left then right; mono modes send the same sample twice), signed 16-bit little-endian",
         "responses": {
           "200": {
             "description": "PCM stream",
@@ -232,6 +232,10 @@
           "blend": {
             "type": "boolean",
             "description": "WFM high blend: when the audio SNR falls below 38 dB, cut the treble as far as the noise asks (algoglyph dsp::blend)"
+          },
+          "stereo": {
+            "type": "boolean",
+            "description": "WFM stereo: L-R from the pilot, mixed in only as far as the audio SNR leaves room for its extra noise (algoglyph dsp::stereo)"
           }
         }
       },
@@ -330,7 +334,7 @@
               "object",
               "null"
             ],
-            "description": "The listened channel while someone listens: power after the channel filter (S-meter), dBFS, its bandwidth, Hz, and for WFM the audio SNR the receiver reckons (dB) and where its high blend cuts (Hz; 15000 = not cutting)",
+            "description": "The listened channel while someone listens: power after the channel filter (S-meter), dBFS, its bandwidth, Hz; for WFM also the audio SNR (dB), the high blend's cutoff (Hz; 15000 = not cutting), the stereo pilot's level when locked (fraction of full deviation, 0 = none), the stereo share mixed in (0..1) and the station's RDS",
             "properties": {
               "db": {
                 "type": "number"
@@ -343,6 +347,19 @@
               },
               "cutoff": {
                 "type": "integer"
+              },
+              "pilot": {
+                "type": "number"
+              },
+              "separation": {
+                "type": "number"
+              },
+              "rds": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "RDS (algoglyph dsp::rds): synced, pi (hex), ps (name), rt (RadioText), pty, tp, ta, music, clock {mjd, hour, minute, offset_half_hours}, groups, blocks, block_errors"
               }
             }
           }

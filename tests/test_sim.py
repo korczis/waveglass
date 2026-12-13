@@ -22,8 +22,33 @@ def tuned(rate=8e6, freq=98e6, **gain):
 
 class SimTest(unittest.TestCase):
     def test_period_is_the_common_repeat_of_offsets_and_tones(self):
-        # 96.3..101.5 MHz around 98 MHz: offsets are multiples of 100 kHz, tones of 20 Hz
-        self.assertEqual(tuned()._period(), 8_000_000 // 20)
+        # 106 MHz: 103.9 MHz only (offset a multiple of 100 kHz, tone 1200 Hz)
+        self.assertEqual(tuned(freq=106e6)._period(), 8_000_000 // 400)
+        # around 98 MHz a station sends a pilot and RDS, which fit no short period
+        self.assertEqual(tuned()._period(), sim.PERIOD_CAP)
+
+    def test_rds_is_encoded_as_the_standard_says(self):
+        # a block's check word plus its offset: the remainder of the whole block is the offset
+        for data in (0, 0x1234, 0xFFFF):
+            for offset in sim.RDS_OFFSETS:
+                word = data << 10
+                self.assertEqual(sim.rds_check(word | (sim.rds_check(word) ^ offset)), offset)
+        cfg = {"pi": "C0DE", "pty": 10, "ps": "SIM FM 3", "rt": "RDS by algoglyph"}
+        groups = sim.rds_groups(cfg)
+        # the name every other group, the text (17 bytes with its CR: 5 segments) between them
+        self.assertEqual(len(groups), 10)
+        self.assertEqual([g[1] & 3 for g in groups[0::2]], [0, 1, 2, 3, 0])
+        self.assertEqual([g[1] >> 12 for g in groups[1::2]], [2] * 5)
+        self.assertEqual(groups[0][3], ord("S") << 8 | ord("I"))
+        self.assertEqual(len(sim.rds_bits(cfg)), 10 * 104)
+        self.assertEqual(len(sim.rds_groups({"pi": "1", "ps": "X"})), 8)  # no text: the name alone
+
+    def test_the_multiplex_carries_the_pilot(self):
+        t = np.arange(400_000) / 400_000
+        m = sim.multiplex_extra({"pilot": True}, t)
+        spec = np.abs(np.fft.rfft(m))
+        self.assertAlmostEqual(np.argmax(spec) * 400_000 / len(m), 19_000, delta=2)
+        self.assertAlmostEqual(float(np.max(np.abs(m))), sim.PILOT_LEVEL, places=3)
 
     def test_period_is_capped(self):
         dev = tuned(freq=98_000_001)  # 1 Hz offsets: a one-second period, over the cap at 20 MS/s

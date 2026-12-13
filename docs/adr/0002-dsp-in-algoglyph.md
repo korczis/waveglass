@@ -58,14 +58,20 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
 1. algoglyph `dsp`, slice 1: NCO, Kaiser design, half-band/polyphase decimation, rational
    resampler, discriminator, de-emphasis, with fixtures and the blocker test (target: blocker
    SINAD >= 55 dB, alias rejection >= 80 dB). The radio is rebuilt on it, then measured again.
-2. Stereo (pilot PLL, matrix, blend) and a pilot notch; audio at 48 kHz.
+2. Stereo (pilot PLL, matrix, blend) and a pilot notch; audio at 48 kHz: done, algoglyph
+   `dsp::stereo` and `dsp::rds` at efbdd4c2. The PLL's detector is normalised by the pilot's
+   level and free-runs without one, so RDS (clocked by pilot/16, carrier 3x the pilot phase,
+   tracked by a decision-directed loop) decodes on mono stations too. The stereo share follows
+   the measured SNR (`stereo_share`, L-R costing +20.7 dB of noise at 50 us). The simulator
+   encodes RDS itself (`server/sim.py`), so the decoder is checked against an independent
+   encoder, in CI and in the browser tests.
 3. The UI rebuilt for one screen: spectrum and waterfall over most of the viewport with direct
    tuning and draggable filter edges, a receiver strip, a settings panel, memories.
 4. Noise-adaptive treble cut (a noise estimate from the multiplex above 60 kHz drives a
    variable low-pass): done, algoglyph `dsp::blend` at 7fc1f64b (cuts over 0.5 s, opens over 2 s, so a
    programme's loud and quiet passages do not pump it); on the real capture the
    multiplex density over f^2 is flat from 60 to 140 kHz, so the estimate reads noise there.
-   Then RDS, squelch with hysteresis, IQ recording, scanner.
+   Then squelch with hysteresis, IQ recording, scanner.
 
 ## Consequences
 

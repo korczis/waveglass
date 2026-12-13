@@ -166,6 +166,15 @@
                   <div id="freq-display" role="spinbutton" tabindex="0" aria-label="Listening frequency" aria-valuetext=""
                     class="select-none font-mono font-semibold tabular-nums leading-none text-4xl sm:text-6xl text-gray-900 dark:text-white focus:outline-none focus:ring-4 focus:ring-primary-300 dark:focus:ring-primary-800 rounded-lg px-2"></div>
                   <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">MHz · scroll over a digit to tune it · click the spectrum to jump</p>
+                  <div id="rds-row" class="hidden mt-3 flex flex-col items-center gap-1" aria-live="polite">
+                    <div class="flex flex-wrap items-center justify-center gap-2">
+                      <span id="stereo-badge" class="bg-gray-100 text-gray-800 text-xs font-medium px-2.5 py-0.5 rounded-sm dark:bg-gray-700 dark:text-gray-300" title="The 19 kHz stereo pilot, and how much L-R the receiver lets in">MONO</span>
+                      <span id="rds-ps" class="font-mono font-semibold text-lg tracking-widest text-gray-900 dark:text-white"></span>
+                      <span id="rds-pty" class="bg-primary-100 text-primary-800 text-xs font-medium px-2.5 py-0.5 rounded-sm dark:bg-primary-900 dark:text-primary-300"></span>
+                      <span id="rds-pi" class="text-xs font-mono text-gray-500 dark:text-gray-400" title="Programme identification"></span>
+                    </div>
+                    <p id="rds-rt" class="max-w-xl text-sm text-gray-700 dark:text-gray-300 truncate" title="RadioText"></p>
+                  </div>
                 </div>
                 <button id="tune-up" type="button" title="Tune up one step (Right arrow)" class="shrink-0 p-3 text-gray-900 bg-white rounded-full border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
                   <span class="sr-only">Tune up</span>
@@ -217,9 +226,17 @@
                       <span class="text-sm font-medium text-gray-900 dark:text-white">High blend</span>
                     </label>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.</p>
+                    <label class="inline-flex items-center gap-3 mt-3 cursor-pointer">
+                      <input id="in-stereo" type="checkbox" class="sr-only peer" checked>
+                      <span class="relative w-9 h-5 bg-gray-200 rounded-full peer dark:bg-gray-700 peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></span>
+                      <span class="text-sm font-medium text-gray-900 dark:text-white">Stereo</span>
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS (the station's name and text) is decoded from 57 kHz either way.</p>
                     <dl id="quality-row" class="hidden grid grid-cols-2 gap-2 mt-3 text-sm">
                       <div><dt class="text-gray-500 dark:text-gray-400">Audio SNR</dt><dd id="quality-snr" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
                       <div><dt class="text-gray-500 dark:text-gray-400">Treble to</dt><dd id="quality-cut" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
+                      <div><dt class="text-gray-500 dark:text-gray-400">Pilot</dt><dd id="quality-pilot" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
+                      <div><dt class="text-gray-500 dark:text-gray-400">RDS blocks</dt><dd id="quality-rds" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
                     </dl>
                   </div>
                   <dl class="grid grid-cols-3 gap-2 mt-4 text-sm">
