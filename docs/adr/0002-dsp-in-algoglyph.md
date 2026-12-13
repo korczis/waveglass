@@ -62,7 +62,8 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
 3. The UI rebuilt for one screen: spectrum and waterfall over most of the viewport with direct
    tuning and draggable filter edges, a receiver strip, a settings panel, memories.
 4. Noise-adaptive treble cut (a noise estimate from the multiplex above 60 kHz drives a
-   variable low-pass): done, algoglyph `dsp::blend` at 078a7869; on the real capture the
+   variable low-pass): done, algoglyph `dsp::blend` at 7fc1f64b (cuts over 0.5 s, opens over 2 s, so a
+   programme's loud and quiet passages do not pump it); on the real capture the
    multiplex density over f^2 is flat from 60 to 140 kHz, so the estimate reads noise there.
    Then RDS, squelch with hysteresis, IQ recording, scanner.
 
