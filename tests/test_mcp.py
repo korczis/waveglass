@@ -1,0 +1,104 @@
+"""The MCP server, as a client drives it: a real subprocess over stdio, against the sim server."""
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "server"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import mcp_server  # noqa: E402
+from test_server import start  # noqa: E402
+
+
+class McpTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server, cls.radio, cls.base = start()
+        cls.proc = subprocess.Popen([sys.executable, str(ROOT / "server" / "mcp_server.py")],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                    env={"WAVEGLASS_URL": cls.base, "PATH": "/usr/bin:/bin"})
+        cls.next_id = 0
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.stdin.close()
+        cls.proc.wait(timeout=10)
+        cls.server.shutdown()
+
+    def rpc(self, method, params=None, notify=False):
+        msg = {"jsonrpc": "2.0", "method": method, "params": params or {}}
+        if not notify:
+            McpTest.next_id += 1
+            msg["id"] = McpTest.next_id
+        self.proc.stdin.write(json.dumps(msg) + "\n")
+        self.proc.stdin.flush()
+        return None if notify else json.loads(self.proc.stdout.readline())
+
+    def tool(self, name, args=None):
+        res = self.rpc("tools/call", {"name": name, "arguments": args or {}})["result"]
+        return res["isError"], (json.loads(res["content"][0]["text"]) if not res["isError"] else res["content"][0]["text"])
+
+    def setUp(self):
+        self.radio.tunes = []
+
+    def test_handshake_and_tool_list(self):
+        init = self.rpc("initialize", {"protocolVersion": mcp_server.PROTOCOL, "capabilities": {}})
+        self.assertEqual(init["result"]["serverInfo"]["name"], "waveglass")
+        self.rpc("notifications/initialized", notify=True)
+        self.assertEqual(self.rpc("ping")["result"], {})
+        names = {t["name"] for t in self.rpc("tools/list")["result"]["tools"]}
+        self.assertEqual(names, {"status", "tune", "spectrum", "peaks", "presets", "listen"})
+        self.assertEqual(self.rpc("nope")["error"]["code"], -32601)
+
+    def test_status_presets_and_tune(self):
+        err, s = self.tool("status")
+        self.assertFalse(err)
+        self.assertTrue(s["simulated"])
+        self.assertEqual(self.tool("presets")[1][0]["label"], "FM broadcast")
+        err, p = self.tool("tune", {"freq_mhz": 98.5, "span_mhz": 8, "lna": 16, "vga": 20, "amp": False,
+                                    "fft": 4096, "deemph": 50, "listen_mhz": 99.1})
+        self.assertFalse(err)
+        self.assertEqual((p["freq"], p["listen"], p["lna"]), (98_500_000, 99_100_000, 16))
+        err, msg = self.tool("tune", {"freq_mhz": 0.001})
+        self.assertTrue(err)
+        self.assertIn("freq", msg)
+        self.assertTrue(self.tool("nonexistent")[0])
+
+    def test_spectrum_and_peaks(self):
+        self.tool("tune", {"freq_mhz": 98, "span_mhz": 8})
+        err, f = self.tool("spectrum", {"points": 128})
+        self.assertFalse(err)
+        self.assertEqual(len(f["db"]), 128)
+        self.assertEqual(f["span_mhz"], 8)
+        err, p = self.tool("peaks")
+        self.assertTrue(any(abs(x["mhz"] - 99.1) < 0.15 for x in p["peaks"]))
+
+    def test_listen_hears_the_station_tone(self):
+        self.tool("tune", {"freq_mhz": 98.8, "span_mhz": 2})
+        err, a = self.tool("listen", {"listen_mhz": 99.1, "seconds": 1.5})
+        self.assertFalse(err, a)
+        self.assertAlmostEqual(a["dominant_hz"], 880, delta=15)
+        self.assertEqual(a["listen_mhz"], 99.1)
+        self.tool("tune", {"listen_mhz": 0})
+        err, msg = self.tool("listen", {})
+        self.assertTrue(err)
+        self.assertIn("no channel", msg)
+
+    def test_parse_error_and_blank_lines(self):
+        self.proc.stdin.write("\nnot json\n")
+        self.proc.stdin.flush()
+        self.assertEqual(json.loads(self.proc.stdout.readline())["error"]["code"], -32700)
+
+
+class DescribeAudioTest(unittest.TestCase):
+    def test_too_little_audio_is_an_error(self):
+        with self.assertRaises(mcp_server.ToolError):
+            mcp_server.describe_audio(mcp_server.np.zeros(100, mcp_server.np.float32))
+
+
+if __name__ == "__main__":
+    unittest.main()

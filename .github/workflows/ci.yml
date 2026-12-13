@@ -1,0 +1,98 @@
+name: CI and Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit, build, browser (sim + demo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python dependencies
+        run: python -m pip install --quiet numpy scipy
+      - name: Unit and server tests (simulated radio)
+        run: python -m unittest discover -s tests -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Node dependencies
+        run: yarn install --frozen-lockfile
+      - name: Build the page
+        env:
+          WAVEGLASS_REVISION: ${{ github.sha }}
+        run: node scripts/build.mjs
+      - name: README figures are current
+        run: node scripts/figures.mjs --check
+      - name: Leak scan (generic)
+        run: scripts/leak-scan.sh
+      - name: Start the simulated server and a static server
+        run: |
+          WAVEGLASS_STATION=ci python server/waveglass.py --addr 127.0.0.1 --port 8075 --device driver=sim --page dist/index.html &
+          (cd dist && python -m http.server 8076 --bind 127.0.0.1) &
+          for i in $(seq 1 30); do curl -fsS 127.0.0.1:8075/healthz && curl -fsS -o /dev/null 127.0.0.1:8076/ && break; sleep 1; done
+      - name: Browser test, simulated server
+        run: node test/e2e.cjs --mode sim --engine worklet
+      - name: Browser test, static demo
+        run: node test/e2e.cjs --mode demo --engine worklet
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: test/.out/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy Pages
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify:
+    name: Verify production
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: yarn install --frozen-lockfile
+      - name: Production serves this commit
+        run: |
+          url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          for i in $(seq 1 30); do
+            served=$(curl -fsS "${url}revision.txt?nocache=$RANDOM" || true)
+            [ "$served" = "${{ github.sha }}" ] && echo "served $served" && exit 0
+            sleep 10
+          done
+          echo "production serves '$served', expected ${{ github.sha }}"; exit 1
+      - name: The production page works in a real browser
+        run: node test/e2e.cjs --mode demo --engine worklet --tag production --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"

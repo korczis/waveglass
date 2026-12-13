@@ -1,0 +1,15 @@
+{
+  "about": "Invented stations for the simulated radio (CI, public demo, development). Each station carries one audio tone (broadcast FM at 20 kHz deviation, so its energy sits at the carrier as music does) so a demodulator can be checked by frequency. Not a capture of any real place.",
+  "stations": [
+    { "name": "Sim FM 1", "kind": "fm", "mhz": 96.3, "dbfs": -32, "tone_hz": 440, "deviation_hz": 20000 },
+    { "name": "Sim FM 2", "kind": "fm", "mhz": 97.7, "dbfs": -26, "tone_hz": 660, "deviation_hz": 20000 },
+    { "name": "Sim FM 3", "kind": "fm", "mhz": 99.1, "dbfs": -22, "tone_hz": 880, "deviation_hz": 20000 },
+    { "name": "Sim FM 4", "kind": "fm", "mhz": 101.5, "dbfs": -38, "tone_hz": 1000, "deviation_hz": 20000 },
+    { "name": "Sim FM 5", "kind": "fm", "mhz": 103.9, "dbfs": -30, "tone_hz": 1200, "deviation_hz": 20000 },
+    { "name": "Sim airband", "kind": "am", "mhz": 124.45, "dbfs": -40, "tone_hz": 700, "depth": 0.6 },
+    { "name": "Sim 2 m beacon", "kind": "cw", "mhz": 144.8, "dbfs": -45 },
+    { "name": "Sim PMR", "kind": "nfm", "mhz": 446.05625, "dbfs": -40, "tone_hz": 1000, "deviation_hz": 2500 },
+    { "name": "Sim 433 sensor", "kind": "cw", "mhz": 433.92, "dbfs": -35 },
+    { "name": "Sim ADS-B", "kind": "cw", "mhz": 1090.0, "dbfs": -50 }
+  ]
+}

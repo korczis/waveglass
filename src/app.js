@@ -1,0 +1,819 @@
+// waveglass app: a software-defined radio in the browser. Flowbite Pro application shell, ECharts.
+// Data comes from the waveglass server (live) or, where there is none, from the in-page simulator
+// (demo); the page says which, everywhere.
+(function () {
+  'use strict';
+
+  // Bands: centre, the mode to listen in, and the channel step of that service.
+  const PRESETS = [
+    { label: 'FM broadcast', mhz: 98.0, mode: 'wfm', step: 100000 },
+    { label: 'Airband', mhz: 125.0, mode: 'am', step: 25000 },
+    { label: '2 m amateur', mhz: 145.0, mode: 'nfm', step: 12500 },
+    { label: 'Marine VHF', mhz: 156.8, mode: 'nfm', step: 25000 },
+    { label: '433 MHz ISM', mhz: 433.92, mode: 'nfm', step: 25000 },
+    { label: 'PMR446', mhz: 446.1, mode: 'nfm', step: 6250 },
+    { label: 'GSM 900', mhz: 947.0, mode: 'nfm', step: 200000 },
+    { label: 'ADS-B', mhz: 1090.0, mode: 'am', step: 100000 },
+    { label: 'Wi-Fi 2.4 GHz', mhz: 2437.0, mode: 'wfm', step: 1000000 },
+  ];
+  const MODE = {
+    wfm: { label: 'WFM', bandwidth: 200000, step: 100000, guard: 150000 },
+    nfm: { label: 'NFM', bandwidth: 12500, step: 12500, guard: 30000 },
+    am: { label: 'AM', bandwidth: 10000, step: 25000, guard: 30000 },
+  };
+  const RECENTRE = 300000; // a channel near the centre sits on the DC spike: move the centre away
+  const WATERFALL_ROWS = 160;
+  const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    params: null, limits: null, frames: 0, last: null, paused: false, close: null, src: null,
+    wfRows: 0, yMin: -100, yMax: -20, maximized: false, demo: false, player: null, audio: null,
+    fps: 0, dial: 0, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
+  };
+  window.__sdr = state; // read by the end-to-end test
+
+  const mhz = (hz) => (hz / 1e6).toFixed(3) + ' MHz';
+  const span = (hz) => (hz / 1e6).toFixed(0) + ' MHz';
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const mode = () => (state.params && state.params.mode) || 'wfm';
+  const snap = (hz, step) => Math.round(hz / step) * step;
+
+  // ---- sources: the live server, or the in-page simulator ----------------------------------------
+  async function api(path, body) {
+    const res = await fetch(path, body ? {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    } : { cache: 'no-store' });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || res.statusText);
+    return json;
+  }
+  const live = {
+    simulated: false,
+    status: () => api('api/status'),
+    tune: (u) => api('api/tune', u),
+    connect(onFrame, onState) {
+      const es = new EventSource('api/stream');
+      es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
+      es.onerror = () => onState('reconnecting');
+      return () => es.close();
+    },
+    audioSource: () => 'api/audio',
+  };
+  function demoSource() {
+    const stations = JSON.parse($('stations').textContent).stations;
+    return window.WaveglassDemo.createDemo(stations);
+  }
+
+  // ---- theme tokens -------------------------------------------------------------------------------
+  function tokens() {
+    const css = getComputedStyle(document.documentElement);
+    const v = (n) => css.getPropertyValue(n).trim();
+    const dark = document.documentElement.classList.contains('dark');
+    return {
+      ink: v('--viz-ink'), muted: v('--viz-muted'), grid: v('--viz-grid'),
+      series: dark ? '#3987e5' : '#2a78d6', accent: dark ? '#d95926' : '#eb6834', listen: dark ? '#199e70' : '#1baf7a',
+      ramp: dark ? ['#0b1220', '#1e3a8a', '#3987e5', '#199e70', '#c98500', '#fff3c4']
+        : ['#f8fafc', '#bfdbfe', '#2a78d6', '#1baf7a', '#eda100', '#7c2d12'],
+    };
+  }
+
+  // ---- the one door to ECharts --------------------------------------------------------------------
+  const charts = {};
+  function ecInit(id) {
+    const box = $(id);
+    if (!box || box.offsetWidth === 0 || box.offsetParent === null) {
+      throw new Error('ecInit: ' + id + ' is hidden or has no width');
+    }
+    const chart = echarts.init(box, null, { renderer: 'canvas' });
+    const setOption = chart.setOption.bind(chart);
+    chart.setOption = (opt, ...rest) => setOption(Object.assign({
+      // Live data: animation would lag the stream, so only the first draw animates.
+      animation: !REDUCED && !chart.__drawn, animationDuration: 850, animationEasing: 'cubicOut',
+      animationDurationUpdate: 0,
+      aria: { enabled: true, label: { description: box.getAttribute('aria-label') } },
+    }, opt), ...rest);
+    new ResizeObserver(() => chart.resize()).observe(box);
+    charts[id] = chart;
+    return chart;
+  }
+
+  // ---- URL state (merged, never rebuilt) ----------------------------------------------------------
+  function readUrl() {
+    const q = new URLSearchParams(location.search);
+    const out = {};
+    const num = (k) => parseFloat(q.get(k));
+    if (q.has('f')) out.freq = Math.round(num('f') * 1e6);
+    if (q.has('sr')) out.rate = Math.round(num('sr') * 1e6);
+    if (q.has('fft')) out.fft = parseInt(q.get('fft'), 10);
+    if (q.has('lna')) out.lna = parseInt(q.get('lna'), 10);
+    if (q.has('vga')) out.vga = parseInt(q.get('vga'), 10);
+    if (q.has('amp')) out.amp = q.get('amp') === '1';
+    if (q.has('listen')) out.listen = Math.round(num('listen') * 1e6);
+    if (q.has('de')) out.deemph = parseInt(q.get('de'), 10);
+    if (q.has('m') && MODE[q.get('m')]) out.mode = q.get('m');
+    return {
+      tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1',
+      step: q.has('step') ? parseInt(q.get('step'), 10) : null,
+      squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : 0,
+    };
+  }
+  function writeUrl() {
+    const q = new URLSearchParams(location.search);
+    const p = state.params;
+    if (p) {
+      q.set('f', (p.freq / 1e6).toFixed(3));
+      q.set('sr', String(p.rate / 1e6));
+      q.set('fft', String(p.fft));
+      q.set('lna', String(p.lna));
+      q.set('vga', String(p.vga));
+      q.set('amp', p.amp ? '1' : '0');
+      if (p.listen) q.set('listen', (p.listen / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')); else q.delete('listen');
+      q.set('m', p.mode);
+      q.set('de', String(p.deemph));
+    }
+    q.set('step', String(state.step));
+    if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
+    if (state.maximized) q.set('max', '1'); else q.delete('max');
+    history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
+  }
+
+  // ---- tuning ---------------------------------------------------------------------------------------
+  async function tune(update) {
+    const err = $('tune-error');
+    try {
+      const before = state.params;
+      const body = Object.assign({}, update);
+      delete body.__retried;
+      state.params = await state.src.tune(body);
+      err.classList.add('hidden');
+      if (!before || before.freq !== state.params.freq || before.rate !== state.params.rate) wf.rows = 0;
+      if (state.params.listen) state.dial = state.params.listen;
+      else if (!state.dial || 'freq' in update) state.dial = state.params.freq;
+      fillForm();
+      writeUrl();
+      return true;
+    } catch (e) {
+      if (/too many tunes/.test(e.message) && !update.__retried) {
+        // The server takes a bounded number of tunes per second: wait a moment and send the latest.
+        await new Promise((r) => setTimeout(r, 300));
+        return tune(Object.assign({}, update, pending || {}, { __retried: true }));
+      }
+      err.textContent = e.message;
+      err.classList.remove('hidden');
+      return false;
+    }
+  }
+  // Arrow keys and the wheel can fire faster than the server takes tunes: keep the newest only.
+  let pending = null;
+  let pendingTimer = null;
+  function tuneSoon(update) {
+    pending = Object.assign(pending || {}, update);
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(() => { const u = pending; pending = null; tune(u); }, 120);
+  }
+
+  // Where the centre must go so that `hz` is inside the band and off the DC spike.
+  function listenUpdate(hz) {
+    const p = state.params;
+    const centre = (pending && pending.freq) || p.freq;
+    const off = Math.abs(hz - centre);
+    if (off > p.rate * 0.45 || off < MODE[mode()].guard) {
+      return { freq: Math.round((hz - RECENTRE) / 1000) * 1000, listen: hz };
+    }
+    return { listen: hz };
+  }
+  function setDial(hz, now) {
+    const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
+    hz = Math.max(lo + RECENTRE, Math.min(hi, Math.round(hz)));
+    state.dial = hz;
+    renderDial();
+    const u = listenUpdate(hz);
+    if (now) return tune(u);
+    tuneSoon(u);
+    return Promise.resolve(true);
+  }
+
+  // ---- the frequency display ----------------------------------------------------------------------
+  function renderDial() {
+    const hz = state.dial || 0;
+    const mhzPart = Math.floor(hz / 1e6);
+    const rest = String(hz % 1e6).padStart(6, '0');
+    const digits = [];
+    const intStr = String(mhzPart);
+    for (let i = 0; i < intStr.length; i++) digits.push({ d: intStr[i], place: 6 + intStr.length - 1 - i });
+    const html = digits.map((x) => `<span data-place="${x.place}" class="cursor-ns-resize hover:text-primary-600 dark:hover:text-primary-400">${x.d}</span>`).join('') +
+      '<span class="text-gray-400">.</span>' +
+      rest.split('').map((d, i) => {
+        const place = 5 - i;
+        const small = place < 3 ? ' text-2xl sm:text-4xl text-gray-500 dark:text-gray-400' : '';
+        const gap = i === 3 ? '<span class="inline-block w-2"></span>' : '';
+        return `${gap}<span data-place="${place}" class="cursor-ns-resize hover:text-primary-600 dark:hover:text-primary-400${small}">${d}</span>`;
+      }).join('');
+    const box = $('freq-display');
+    box.innerHTML = html;
+    box.setAttribute('aria-valuetext', mhz(hz).replace('.000 ', ' '));
+    box.setAttribute('aria-valuenow', String(hz));
+  }
+  function initDial() {
+    const box = $('freq-display');
+    box.addEventListener('wheel', (ev) => {
+      const d = ev.target.closest('[data-place]');
+      ev.preventDefault();
+      const step = d ? 10 ** parseInt(d.dataset.place, 10) : state.step;
+      setDial(state.dial + (ev.deltaY < 0 ? step : -step));
+    }, { passive: false });
+    // A click on the upper half of a digit raises it, on the lower half lowers it.
+    box.addEventListener('click', (ev) => {
+      const d = ev.target.closest('[data-place]');
+      if (!d) return;
+      const r = d.getBoundingClientRect();
+      const step = 10 ** parseInt(d.dataset.place, 10);
+      setDial(state.dial + (ev.clientY < r.top + r.height / 2 ? step : -step));
+    });
+    box.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setDial(state.dial + (ev.key === 'ArrowUp' ? state.step : -state.step));
+      }
+    });
+    $('tune-down').addEventListener('click', () => setDial(snap(state.dial, state.step) - state.step));
+    $('tune-up').addEventListener('click', () => setDial(snap(state.dial, state.step) + state.step));
+    $('in-step').addEventListener('change', (e) => { state.step = parseInt(e.target.value, 10); writeUrl(); });
+    $('goto-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const hz = parseFrequency($('goto').value);
+      if (hz) { setDial(hz, true); $('goto').value = ''; $('goto').blur(); }
+    });
+  }
+  // "99.2", "99,2", "446.00625", "1090", "145500k", "2.437G", "98 MHz"
+  function parseFrequency(text) {
+    const m = String(text).trim().replace(',', '.').match(/^([\d.]+)\s*([kmg]?)(hz)?$/i);
+    if (!m) return 0;
+    const v = parseFloat(m[1]);
+    const unit = m[2].toLowerCase();
+    const hz = unit === 'k' ? v * 1e3 : unit === 'g' ? v * 1e9 : unit === 'm' ? v * 1e6 : v < 1e5 ? v * 1e6 : v;
+    return Number.isFinite(hz) && hz > 0 ? Math.round(hz) : 0;
+  }
+
+  // ---- mode -----------------------------------------------------------------------------------------
+  function paintModes() {
+    for (const b of document.querySelectorAll('#mode-group button')) {
+      const on = b.dataset.mode === mode();
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('bg-primary-700', on);
+      b.classList.toggle('text-white', on);
+      b.classList.toggle('border-primary-700', on);
+      b.classList.toggle('dark:bg-primary-600', on);
+      b.classList.toggle('bg-white', !on);
+      b.classList.toggle('text-gray-900', !on);
+      b.classList.toggle('border-gray-200', !on);
+      b.classList.toggle('hover:bg-gray-100', !on);
+      b.classList.toggle('dark:bg-gray-800', !on);
+      b.classList.toggle('dark:text-white', !on);
+      b.classList.toggle('dark:border-gray-600', !on);
+    }
+    $('deemph-row').classList.toggle('hidden', mode() !== 'wfm');
+  }
+  function setMode(m, step) {
+    if (!MODE[m]) return;
+    setStep(step || MODE[m].step);
+    tune({ mode: m });
+  }
+  function setStep(step) {
+    state.step = step;
+    $('in-step').value = String(step);
+    writeUrl();
+  }
+
+  // ---- form -----------------------------------------------------------------------------------------
+  function fillForm() {
+    const p = state.params;
+    $('in-freq').value = (p.freq / 1e6).toFixed(3);
+    $('in-rate').value = String(p.rate);
+    $('in-fft').value = String(p.fft);
+    $('in-lna').value = String(p.lna);
+    $('in-vga').value = String(p.vga);
+    $('in-amp').checked = !!p.amp;
+    $('in-deemph').value = String(p.deemph);
+    $('out-lna').textContent = p.lna + ' dB';
+    $('out-vga').textContent = p.vga + ' dB';
+    $('kpi-center').textContent = mhz(p.freq);
+    $('kpi-span').textContent = span(p.rate);
+    renderDial();
+    paintModes();
+    for (const b of document.querySelectorAll('#bands-list button')) {
+      const on = Math.abs(parseFloat(b.dataset.mhz) * 1e6 - p.freq) < p.rate * 0.45 && b.dataset.mode === p.mode;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('bg-gray-100', on);
+      b.classList.toggle('dark:bg-gray-700', on);
+    }
+  }
+  function buildForm(limits) {
+    $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${r}">${r / 1e6} MHz</option>`).join('');
+    $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${n}">${n}</option>`).join('');
+    $('bands-list').innerHTML = PRESETS.map((p) => `<li><button type="button" data-mhz="${p.mhz}" data-mode="${p.mode}" data-step="${p.step}"
+      class="flex items-center justify-between p-2 pl-11 w-full text-sm font-normal text-gray-900 rounded-lg transition duration-75 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700">
+      <span>${p.label}</span><span class="text-xs text-gray-500 dark:text-gray-400">${MODE[p.mode].label}</span></button></li>`).join('');
+    $('bands-list').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-mhz]');
+      if (!b) return;
+      setStep(parseInt(b.dataset.step, 10));
+      tune({ freq: Math.round(parseFloat(b.dataset.mhz) * 1e6), mode: b.dataset.mode, listen: 0 });
+    });
+    $('in-lna').addEventListener('input', (e) => { $('out-lna').textContent = e.target.value + ' dB'; });
+    $('in-vga').addEventListener('input', (e) => { $('out-vga').textContent = e.target.value + ' dB'; });
+    $('tune-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      tune({
+        freq: Math.round(parseFloat($('in-freq').value) * 1e6),
+        rate: parseInt($('in-rate').value, 10), fft: parseInt($('in-fft').value, 10),
+        lna: parseInt($('in-lna').value, 10), vga: parseInt($('in-vga').value, 10),
+        amp: $('in-amp').checked,
+      });
+    });
+    for (const b of document.querySelectorAll('#mode-group button')) {
+      b.addEventListener('click', () => setMode(b.dataset.mode));
+    }
+  }
+
+  // ---- charts ---------------------------------------------------------------------------------------
+  function spectrumBase() {
+    const t = tokens();
+    return {
+      backgroundColor: 'transparent',
+      grid: { left: 56, right: 40, top: 24, bottom: 36 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'line' },
+        formatter: (ps) => { const p = ps[0]; return p ? `${p.value[0].toFixed(4)} MHz<br>${p.value[1].toFixed(1)} dBFS` : ''; } },
+      xAxis: { type: 'value', name: 'MHz', nameLocation: 'end', nameGap: 4, axisLabel: { color: t.muted,
+        formatter: (v) => v.toFixed(2) }, axisLine: { lineStyle: { color: t.grid } }, splitLine: { lineStyle: { color: t.grid } } },
+      yAxis: { type: 'value', name: 'dBFS', axisLabel: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } } },
+      dataZoom: [{ type: 'inside', xAxisIndex: 0, zoomOnMouseWheel: 'ctrl', moveOnMouseWheel: false }],
+      series: [
+        { id: 'live', name: 'Power', type: 'line', showSymbol: false, sampling: 'lttb', lineStyle: { width: 1.2, color: t.series },
+          areaStyle: { color: t.series, opacity: 0.12, origin: 'start' }, data: [],
+          markArea: { silent: true, itemStyle: { color: t.listen, opacity: 0.18 }, data: [] },
+          markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 2 },
+            label: { color: t.listen, formatter: () => MODE[mode()].label } } },
+        { id: 'hold', name: 'Peak hold', type: 'line', showSymbol: false, lineStyle: { width: 1, color: t.accent, opacity: 0.6 }, data: [] },
+        { id: 'peaks', name: 'Signals', type: 'scatter', symbolSize: 9, itemStyle: { color: t.accent }, data: [] },
+      ],
+    };
+  }
+  function waterfallBase() {
+    const t = tokens();
+    return {
+      backgroundColor: 'transparent',
+      grid: { left: 56, right: 40, top: 8, bottom: 28 },
+      xAxis: { type: 'value', min: 0, max: 1, axisLabel: { color: t.muted, formatter: (v) => v.toFixed(2) },
+        axisLine: { lineStyle: { color: t.grid } }, splitLine: { show: false } },
+      yAxis: { type: 'value', min: 0, max: WATERFALL_ROWS, inverse: true, show: false },
+      series: [{ id: 'axis', type: 'line', data: [], silent: true,
+        markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 1.5, type: 'dashed' }, label: { show: false } } }],
+      graphic: [],
+    };
+  }
+  // Waterfall pixels live in an offscreen canvas (one row per frame, shifted down) that the
+  // waterfall chart shows as a graphic image inside its grid: cheap to update, ECharts keeps axes.
+  const wf = { canvas: document.createElement('canvas'), lut: null, rows: 0 };
+  function buildLut() {
+    const ramp = tokens().ramp.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+    const lut = new Uint8ClampedArray(256 * 3);
+    for (let i = 0; i < 256; i++) {
+      const x = (i / 255) * (ramp.length - 1);
+      const a = Math.floor(x); const b = Math.min(ramp.length - 1, a + 1); const f = x - a;
+      for (let c = 0; c < 3; c++) lut[i * 3 + c] = ramp[a][c] + (ramp[b][c] - ramp[a][c]) * f;
+    }
+    wf.lut = lut;
+  }
+  function waterfallRow(frame) {
+    const n = frame.bins;
+    const cv = wf.canvas;
+    if (cv.width !== n || cv.height !== WATERFALL_ROWS) { cv.width = n; cv.height = WATERFALL_ROWS; wf.rows = 0; }
+    const ctx = cv.getContext('2d');
+    if (wf.rows === 0) {
+      ctx.fillStyle = `rgb(${wf.lut[0]},${wf.lut[1]},${wf.lut[2]})`;
+      ctx.fillRect(0, 0, n, WATERFALL_ROWS);
+    }
+    ctx.drawImage(cv, 0, 0, n, WATERFALL_ROWS - 1, 0, 1, n, WATERFALL_ROWS - 1);
+    const img = ctx.createImageData(n, 1);
+    const lo = frame.floor - 3; const range = 48;
+    for (let i = 0; i < n; i++) {
+      const k = Math.max(0, Math.min(255, Math.round(((frame.db[i] - lo) / range) * 255)));
+      img.data[i * 4] = wf.lut[k * 3]; img.data[i * 4 + 1] = wf.lut[k * 3 + 1];
+      img.data[i * 4 + 2] = wf.lut[k * 3 + 2]; img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    wf.rows = Math.min(WATERFALL_ROWS, wf.rows + 1);
+    state.wfRows = wf.rows;
+  }
+  function drawWaterfall(start, end, dialMhz) {
+    const chart = charts['chart-waterfall'];
+    chart.setOption({ xAxis: { min: start, max: end },
+      series: [{ id: 'axis', markLine: { data: dialMhz ? [{ xAxis: dialMhz }] : [] } }] });
+    const [x0, y0] = chart.convertToPixel({ gridIndex: 0 }, [start, 0]);
+    const [x1, y1] = chart.convertToPixel({ gridIndex: 0 }, [end, WATERFALL_ROWS]);
+    chart.setOption({ graphic: [{ id: 'wf', type: 'image', silent: true, z: -1, x: x0, y: y0,
+      style: { image: wf.canvas, width: x1 - x0, height: y1 - y0 } }] });
+  }
+  // A click anywhere in either chart listens there, snapped to the tuning step.
+  function clickToListen(id) {
+    const chart = charts[id];
+    chart.getZr().on('click', (ev) => {
+      if (!chart.containPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY])) return;
+      const [x] = chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY]);
+      setDial(snap(x * 1e6, state.step), true);
+    });
+  }
+  function initCharts() {
+    ecInit('chart-spectrum').setOption(spectrumBase());
+    ecInit('chart-waterfall').setOption(waterfallBase());
+    buildLut();
+    clickToListen('chart-spectrum');
+    clickToListen('chart-waterfall');
+    for (const c of Object.values(charts)) c.__drawn = true;
+  }
+  function retheme() {
+    buildLut();
+    charts['chart-spectrum'].setOption(spectrumBase(), { replaceMerge: [] });
+    charts['chart-waterfall'].setOption(waterfallBase(), { replaceMerge: [] });
+    if (state.last) render(state.last, true);
+  }
+
+  // ---- frames ---------------------------------------------------------------------------------------
+  let hold = null;
+  function render(frame, force) {
+    const n = frame.bins;
+    const start = (frame.freq - frame.rate / 2) / 1e6;
+    const step = frame.rate / n / 1e6;
+    const pts = frame.db.map((v, i) => [start + step * (i + 0.5), v]);
+    if (!hold || hold.length !== n || hold.freq !== frame.freq) { hold = frame.db.slice(); hold.freq = frame.freq; }
+    else for (let i = 0; i < n; i++) hold[i] = Math.max(frame.db[i], hold[i] - 0.3);
+    const top = Math.max(...frame.db);
+    state.yMin += ((Math.floor(frame.floor - 15)) - state.yMin) * 0.2;
+    state.yMax += ((Math.max(top + 6, frame.floor + 35)) - state.yMax) * 0.2;
+    const dial = state.dial / 1e6;
+    const half = MODE[mode()].bandwidth / 2e6;
+    const inBand = state.dial && Math.abs(state.dial - frame.freq) < frame.rate / 2;
+    charts['chart-spectrum'].setOption({
+      xAxis: { min: start, max: start + frame.rate / 1e6 },
+      yAxis: { min: Math.round(state.yMin), max: Math.round(state.yMax) },
+      series: [
+        { id: 'live', data: pts,
+          markLine: { data: inBand ? [{ xAxis: dial }] : [] },
+          markArea: { data: inBand ? [[{ xAxis: dial - half }, { xAxis: dial + half }]] : [] } },
+        { id: 'hold', data: hold.map((v, i) => [start + step * (i + 0.5), v]) },
+        { id: 'peaks', data: frame.peaks.map((p) => [p.hz / 1e6, p.db]) },
+      ],
+    });
+    if (!force) waterfallRow(frame);
+    drawWaterfall(start, start + frame.rate / 1e6, inBand ? dial : 0);
+  }
+
+  // The S-meter: the strongest bin inside the channel, against the median noise floor.
+  function meter(frame) {
+    const bw = MODE[mode()].bandwidth;
+    const lo = frame.freq - frame.rate / 2;
+    const binHz = frame.rate / frame.bins;
+    const a = Math.floor((state.dial - bw / 2 - lo) / binHz);
+    const b = Math.ceil((state.dial + bw / 2 - lo) / binHz);
+    if (b < 0 || a >= frame.bins) {
+      $('smeter-text').textContent = 'outside the band';
+      $('smeter-bar').style.width = '0%';
+      state.snr = 0;
+    } else {
+      let level = -200;
+      for (let i = Math.max(0, a); i <= Math.min(frame.bins - 1, b); i++) level = Math.max(level, frame.db[i]);
+      const snr = Math.max(0, level - frame.floor);
+      state.snr = snr;
+      $('smeter-text').textContent = `${level.toFixed(1)} dBFS · ${snr.toFixed(1)} dB above noise`;
+      $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
+      $('smeter').setAttribute('aria-valuenow', snr.toFixed(1));
+    }
+    applySquelch();
+  }
+  function applySquelch() {
+    const open = !state.squelch || state.snr >= state.squelch;
+    state.sqOpen = open;
+    $('squelch-state').textContent = state.squelch ? (open ? 'open' : 'closed') : 'open';
+    $('out-squelch').textContent = state.squelch ? state.squelch + ' dB' : 'off';
+    const mark = $('squelch-mark');
+    mark.classList.toggle('hidden', !state.squelch);
+    mark.style.left = Math.min(100, (state.squelch / 50) * 100) + '%';
+    applyVolume();
+  }
+  function applyVolume() {
+    if (!state.player) return;
+    const v = state.muted || !state.sqOpen ? 0 : parseFloat($('in-volume').value);
+    state.player.setVolume(v);
+  }
+
+  function honesty(frame) {
+    const a = state.audio;
+    const parts = [
+      `RBW ${(frame.rbw / 1e3).toFixed(2)} kHz`, `${frame.averages} averages`,
+      `LNA ${frame.gain.lna} · VGA ${frame.gain.vga}${frame.gain.amp ? ' · AMP +14' : ''} dB`,
+      `floor ${frame.floor.toFixed(1)} dBFS (uncalibrated)`,
+    ];
+    if (frame.channel) parts.push(`channel ${frame.channel.db.toFixed(1)} dBFS in ${(frame.channel.bandwidth / 1e3).toFixed(1)} kHz`);
+    if (a && a.running) parts.push(`audio ${(a.buffered * 1000).toFixed(0)} ms buffered · ${a.underruns} underruns`);
+    $('honesty').textContent = parts.join(' · ');
+    $('sim-badge').classList.toggle('hidden', !frame.simulated);
+  }
+
+  function onFrame(frame) {
+    if (frame.error) { badge('error: ' + frame.error, 'red'); return; }
+    state.frames += 1;
+    state.last = frame;
+    const now = performance.now();
+    state.stamps = (state.stamps || []).filter((t) => now - t < 3000).concat(now);
+    if (state.stamps.length > 1) {
+      state.fps = (state.stamps.length - 1) / ((now - state.stamps[0]) / 1000);
+      $('kpi-fps').textContent = state.fps.toFixed(1);
+    }
+    badge(frame.simulated ? 'streaming' : 'live', 'green'); // the SIMULATED badge says the rest
+    $('kpi-frames').textContent = String(state.frames);
+    $('kpi-floor').textContent = frame.floor.toFixed(1) + ' dBFS';
+    honesty(frame);
+    if (state.params && (frame.freq !== state.params.freq || frame.rate !== state.params.rate)) return;
+    render(frame, false);
+    meter(frame);
+    renderSignals(frame);
+  }
+
+  // Detected peaks, snapped to the channel step and merged (a WFM station shows two lobes).
+  function signals(frame) {
+    const byHz = new Map();
+    for (const p of frame.peaks) {
+      const hz = snap(p.hz, state.step);
+      const prev = byHz.get(hz);
+      if (!prev || prev.db < p.db) byHz.set(hz, { hz, db: p.db, snr: p.db - frame.floor });
+    }
+    return [...byHz.values()].sort((a, b) => b.db - a.db);
+  }
+  function renderSignals(frame) {
+    const list = signals(frame);
+    state.signals = list;
+    $('signals-count').textContent = String(list.length);
+    if (!list.length) {
+      $('signals-list').innerHTML = '<li class="py-3 text-sm text-gray-500 dark:text-gray-400">No signal stands 6 dB above the noise floor in this band.</li>';
+      return;
+    }
+    $('signals-list').innerHTML = list.map((s) => {
+      const on = s.hz === state.dial;
+      const pct = Math.min(100, (s.snr / 50) * 100).toFixed(0);
+      return `<li class="py-2.5"><button type="button" data-listen="${s.hz}" aria-pressed="${on}"
+        class="flex items-center w-full gap-3 p-2 text-left rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 ${on ? 'bg-primary-50 dark:bg-gray-700 ring-1 ring-primary-500' : ''}">
+        <span class="w-28 font-mono font-semibold tabular-nums text-gray-900 dark:text-white">${(s.hz / 1e6).toFixed(3)}</span>
+        <span class="flex-1"><span class="block w-full h-1.5 bg-gray-200 rounded-full dark:bg-gray-600"><span class="block h-1.5 rounded-full bg-primary-600" style="width:${pct}%"></span></span></span>
+        <span class="w-16 text-right text-xs tabular-nums text-gray-500 dark:text-gray-400">+${s.snr.toFixed(0)} dB</span></button></li>`;
+    }).join('');
+  }
+  function stepSignal(dir) {
+    const list = (state.signals || []).map((s) => s.hz).sort((a, b) => a - b);
+    if (!list.length) return;
+    const next = dir > 0 ? list.find((hz) => hz > state.dial) : [...list].reverse().find((hz) => hz < state.dial);
+    setDial(next !== undefined ? next : (dir > 0 ? list[0] : list[list.length - 1]), true);
+  }
+
+  // ---- connection -----------------------------------------------------------------------------------
+  function badge(text, color) {
+    const b = $('conn-badge');
+    const cls = {
+      green: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
+      red: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300',
+      yellow: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
+      gray: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
+    }[color];
+    b.className = 'text-xs font-medium px-2.5 py-0.5 rounded-md ' + cls;
+    b.textContent = text;
+  }
+  function connect() {
+    if (state.close) state.close();
+    state.close = state.src.connect(onFrame, (s) => badge(s, 'gray'));
+  }
+  function pause() {
+    state.paused = !state.paused;
+    $('btn-pause').textContent = state.paused ? 'Resume' : 'Pause';
+    if (state.paused) { state.close(); state.close = null; badge('paused', 'gray'); } else connect();
+  }
+
+  // ---- audio ----------------------------------------------------------------------------------------
+  function paintPlay() {
+    const on = !!state.player;
+    $('btn-listen').textContent = on ? 'Stop' : 'Listen';
+    $('play-label').textContent = on ? 'Stop' : 'Listen';
+    $('play-icon').classList.toggle('hidden', on);
+    $('stop-icon').classList.toggle('hidden', !on);
+    $('btn-play').setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  async function togglePlay() {
+    if (state.player) return stopAudio();
+    if (!state.params.listen) await setDial(state.dial || state.params.freq, true);
+    return startAudio();
+  }
+  async function startAudio() {
+    $('btn-listen').disabled = true;
+    $('btn-play').disabled = true;
+    try {
+      state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), (s) => {
+        state.audio = s;
+        $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
+        $('audio-underruns').textContent = String(s.underruns || 0);
+        if (s.error) $('radio-state').textContent = 'audio stopped: ' + s.error;
+      });
+      $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : 'buffered';
+      applyVolume();
+      $('radio-state').textContent = `playing ${MODE[mode()].label}`;
+      drawScope();
+    } catch (e) {
+      state.player = null;
+      $('radio-state').textContent = 'audio failed: ' + e.message;
+    } finally {
+      $('btn-listen').disabled = false;
+      $('btn-play').disabled = false;
+      paintPlay();
+    }
+  }
+  async function stopAudio() {
+    if (!state.player) return;
+    const pl = state.player;
+    state.player = null;
+    paintPlay();
+    await pl.stop();
+    $('radio-state').textContent = 'stopped';
+  }
+  function toggleMute() {
+    state.muted = !state.muted;
+    $('btn-mute').setAttribute('aria-pressed', state.muted ? 'true' : 'false');
+    $('vol-waves').style.display = state.muted ? 'none' : '';
+    applyVolume();
+  }
+  // A small oscilloscope of what you hear, from the player's analyser.
+  function drawScope() {
+    const cv = $('scope');
+    const ctx = cv.getContext('2d');
+    const buf = new Float32Array(1024);
+    const step = () => {
+      if (!state.player) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
+      state.player.analyser.getFloatTimeDomainData(buf);
+      cv.width = cv.clientWidth; cv.height = cv.clientHeight;
+      ctx.strokeStyle = tokens().listen; ctx.lineWidth = 1.5; ctx.beginPath();
+      for (let i = 0; i < buf.length; i++) {
+        const x = (i / buf.length) * cv.width; const y = (0.5 - buf[i] * 0.9) * cv.height;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+      let rms = 0; for (const v of buf) rms += v * v;
+      state.audioRms = Math.sqrt(rms / buf.length);
+      setTimeout(step, 50);
+    };
+    step();
+  }
+  function initRadio() {
+    $('btn-listen').addEventListener('click', togglePlay);
+    $('btn-play').addEventListener('click', togglePlay);
+    $('btn-mute').addEventListener('click', toggleMute);
+    $('in-volume').addEventListener('input', applyVolume);
+    $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
+    $('in-squelch').addEventListener('input', (e) => { state.squelch = parseInt(e.target.value, 10); applySquelch(); writeUrl(); });
+    $('signals-list').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-listen]');
+      if (b) setDial(parseInt(b.dataset.listen, 10), true);
+    });
+  }
+
+  // ---- keyboard: one table drives both the handler and the shortcuts dialog -------------------------
+  const SHORTCUTS = [
+    { keys: ['Space'], what: 'Listen or stop', run: () => togglePlay() },
+    { keys: ['←', '→'], what: 'Tune one step down or up', match: (e) => e.key === 'ArrowLeft' || e.key === 'ArrowRight',
+      run: (e) => setDial(snap(state.dial, state.step) + (e.key === 'ArrowRight' ? 1 : -1) * state.step * (e.shiftKey ? 10 : 1)) },
+    { keys: ['Shift', '←/→'], what: 'Tune ten steps', match: () => false },
+    { keys: ['[', ']'], what: 'Previous or next signal', match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
+    { keys: ['1', '2', '3'], what: 'WFM, NFM, AM', match: (e) => ['1', '2', '3'].includes(e.key), run: (e) => setMode(['wfm', 'nfm', 'am'][parseInt(e.key, 10) - 1]) },
+    { keys: ['M'], what: 'Mute', run: () => toggleMute() },
+    { keys: ['/'], what: 'Go to a frequency', run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
+    { keys: ['F'], what: 'Spectrum full screen', run: () => setMax(!state.maximized) },
+    { keys: ['P'], what: 'Pause the display', run: () => pause() },
+    { keys: ['Esc'], what: 'Leave full screen', match: () => false },
+    { keys: ['?'], what: 'This list', run: () => $('btn-shortcuts').click() },
+  ];
+  const keyName = (e) => (e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key);
+  function initKeys() {
+    $('shortcuts-list').innerHTML = SHORTCUTS.map((s) => `<dt>${s.keys.map((k) =>
+      `<kbd class="px-2 py-1 text-xs font-semibold text-gray-800 bg-gray-100 border border-gray-200 rounded-lg dark:bg-gray-600 dark:text-gray-100 dark:border-gray-500">${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(s.what)}</dd>`).join('');
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.maximized) { setMax(false); return; }
+      const t = e.target;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (t.closest && t.closest('input, select, textarea, [contenteditable]')) return;
+      if (e.key === ' ' && t.closest && t.closest('button, a')) return; // Space presses the focused button
+      const hit = SHORTCUTS.find((s) => (s.match ? s.match(e) : s.keys.includes(keyName(e))));
+      if (!hit || !hit.run) return;
+      e.preventDefault();
+      hit.run(e);
+    });
+  }
+
+  // ---- maximize -------------------------------------------------------------------------------------
+  function setMax(on, fromUrl) {
+    state.maximized = on;
+    const frame = $('frame-spectrum');
+    frame.classList.toggle('viz-max', on);
+    $('btn-max').setAttribute('aria-pressed', on ? 'true' : 'false');
+    $('btn-max').textContent = on ? 'Restore' : 'Maximize';
+    for (const el of [document.querySelector('nav'), $('sidebar'), $('receiver'), $('signals'), $('settings'), $('station')]) el.inert = on;
+    if (!fromUrl) writeUrl();
+    if (!on) $('btn-max').focus();
+    setTimeout(() => Object.values(charts).forEach((c) => c.resize()), 30);
+  }
+
+  // ---- station --------------------------------------------------------------------------------------
+  async function refreshStatus() {
+    try {
+      const s = await state.src.status();
+      const dev = s.devices[0] || {};
+      const label = dev.label || dev.error || 'no device';
+      $('station-name').textContent = s.station;
+      $('page-title').textContent = `${state.demo ? 'Simulated radio' : label.replace(/ #\d+.*/, '')} on ${s.station}`;
+      $('foot-revision').textContent = s.revision;
+      const svc = Object.entries(s.services).map(([name, st]) =>
+        `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-md ${st === 'active'
+          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300'
+          : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300'}">${esc(name)}: ${esc(st)}</span>`).join('');
+      const rows = [
+        ['Device', label], ['Firmware', dev.version || '–'], ['libhackrf', s.versions.libhackrf || '–'],
+        ['Kernel', s.kernel], ['Served revision', s.revision],
+        ['Radio', `${s.radio.streaming ? 'streaming' : 'idle'} · ${s.radio.viewers} viewer(s) · ${s.radio.listeners} listener(s) · ${s.radio.overflows} overflow(s)`],
+        ['Tuning', s.tune_needs_token ? 'needs the bearer token' : 'open to everyone who can reach this page'],
+      ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-gray-500 dark:text-gray-400">${k}</dt><dd class="font-medium text-gray-900 dark:text-white text-right">${esc(v)}</dd></div>`);
+      $('station-list').innerHTML = rows.join('') +
+        (svc ? `<div class="py-2"><dt class="mb-1 text-gray-500 dark:text-gray-400">Services</dt><dd>${svc}</dd></div>` : '');
+      return s;
+    } catch (e) {
+      $('station-list').innerHTML = `<div class="py-2 text-red-600 dark:text-red-500">status unavailable: ${esc(e.message)}</div>`;
+      return null;
+    }
+  }
+
+  // ---- theme toggle (Pro dark-mode behaviour) -------------------------------------------------------
+  function initTheme() {
+    const dark = () => document.documentElement.classList.contains('dark');
+    const icons = () => {
+      $('theme-toggle-dark-icon').classList.toggle('hidden', dark());
+      $('theme-toggle-light-icon').classList.toggle('hidden', !dark());
+    };
+    icons();
+    $('theme-toggle').addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      localStorage.setItem('color-theme', dark() ? 'dark' : 'light');
+      icons();
+      retheme();
+    });
+  }
+
+  // ---- boot -----------------------------------------------------------------------------------------
+  async function pickSource(url) {
+    if (url.demo) return demoSource();
+    try {
+      const res = await fetch('api/status', { cache: 'no-store' });
+      if (res.ok && (res.headers.get('content-type') || '').includes('json')) return live;
+    } catch (_) { /* no server: the public page */ }
+    return demoSource();
+  }
+
+  async function boot() {
+    initTheme();
+    const url = readUrl();
+    state.src = await pickSource(url);
+    state.demo = state.src.simulated;
+    $('demo-banner').classList.toggle('hidden', !state.demo);
+    const s = await refreshStatus();
+    state.limits = s ? s.limits : window.WaveglassDemo.LIMITS;
+    buildForm(state.limits);
+    initRadio();
+    initDial();
+    initKeys();
+    state.params = s ? s.params : null;
+    state.squelch = url.squelch;
+    $('in-squelch').value = String(url.squelch);
+    const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
+    setStep(url.step || MODE[m].step);
+    if (Object.keys(url.tune).length) await tune(url.tune);
+    else if (state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
+    applySquelch();
+    paintPlay();
+    setTimeout(() => {
+      initCharts();
+      if (url.max) setMax(true, true);
+      connect();
+    }, 30);
+    $('btn-pause').addEventListener('click', pause);
+    $('btn-max').addEventListener('click', () => setMax(!state.maximized));
+    setInterval(refreshStatus, 5000);
+  }
+
+  window.WaveglassApp = { parseFrequency, snap, MODE, PRESETS };
+  document.addEventListener('DOMContentLoaded', boot);
+})();

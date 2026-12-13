@@ -1,0 +1,79 @@
+/* sdr-web: Tailwind 4 + Flowbite 4 (Pro admin shell), compiled by scripts/build.mjs and inlined
+   into the one page. No Play CDN. */
+@import 'tailwindcss' source(none);
+
+@source '../src';
+@source '../node_modules/flowbite/lib/esm/components';
+
+@plugin 'flowbite/plugin';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-primary-50: #eff6ff;
+  --color-primary-100: #dbeafe;
+  --color-primary-200: #bfdbfe;
+  --color-primary-300: #93c5fd;
+  --color-primary-400: #60a5fa;
+  --color-primary-500: #3b82f6;
+  --color-primary-600: #2563eb;
+  --color-primary-700: #1d4ed8;
+  --color-primary-800: #1e40af;
+  --color-primary-900: #1e3a8a;
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Chart tokens: the layer reads these, so charts follow the theme. */
+:root {
+  --viz-ink: #111827;
+  --viz-muted: #6b7280;
+  --viz-grid: #e5e7eb;
+  --viz-surface: #ffffff;
+}
+.dark {
+  --viz-ink: #f9fafb;
+  --viz-muted: #9ca3af;
+  --viz-grid: #374151;
+  --viz-surface: #1f2937;
+}
+
+@layer components {
+  /* The chart frame maximized to the viewport (Escape restores). */
+  .viz-max {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    overflow: auto;
+    border-radius: 0;
+  }
+  .viz-max .viz-grow-1 {
+    height: calc((100vh - 7rem) / 2);
+  }
+}
+
+@layer components {
+  /* Range thumbs in the primary colour, large enough to grab (Flowbite range, explicit thumb). */
+  input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 9999px;
+    background: var(--color-primary-600);
+    border: 2px solid #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    cursor: pointer;
+  }
+  input[type='range']::-moz-range-thumb {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 9999px;
+    background: var(--color-primary-600);
+    border: 2px solid #fff;
+    cursor: pointer;
+  }
+  input[type='range']:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px var(--color-primary-300);
+  }
+}

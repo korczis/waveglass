@@ -1,0 +1,22 @@
+[Unit]
+Description=waveglass: browser spectrum, waterfall and FM receiver for the local SDR
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=waveglass
+Group=plugdev
+WorkingDirectory=/opt/waveglass
+# Station-specific settings (listen addresses, token, station name) live outside the repository.
+EnvironmentFile=-/etc/waveglass.env
+Environment=WAVEGLASS_PAGE=/opt/waveglass/dist/index.html
+ExecStart=/usr/bin/python3 /opt/waveglass/server/waveglass.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

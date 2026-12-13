@@ -1,0 +1,208 @@
+"""The HTTP server, end to end over real sockets, with the simulated radio (driver=sim)."""
+
+import json
+import os
+import sys
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "server"))
+
+import waveglass  # noqa: E402
+from waveglass import ParamError, validate_params  # noqa: E402
+
+
+def start(token=""):
+    os.environ["WAVEGLASS_TOKEN"] = token
+    page = ROOT / "tests" / "fixture-page.html"
+    page.write_text("<!DOCTYPE html><title>fixture</title>")
+    radio = waveglass.Radio("driver=sim")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), waveglass.make_handler(radio, str(page)))
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, radio, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def call(url, body=None, headers=None):
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+                                 headers=headers or {}, method="POST" if body is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as res:
+            return res.status, res.headers, res.read()
+    except urllib.error.HTTPError as err:
+        return err.code, err.headers, err.read()
+
+
+class ServerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server, cls.radio, cls.base = start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def setUp(self):
+        self.radio.tunes = []
+        self.radio.params = dict(waveglass.DEFAULTS)
+
+    def test_page_health_and_404(self):
+        code, headers, body = call(self.base + "/")
+        self.assertEqual(code, 200)
+        self.assertIn(b"fixture", body)
+        self.assertEqual(json.loads(call(self.base + "/healthz")[2]), {"ok": True})
+        self.assertEqual(call(self.base + "/nope")[0], 404)
+        self.assertEqual(call(self.base + "/nope", {})[0], 404)
+
+    def test_status_describes_the_simulated_station(self):
+        code, _, body = call(self.base + "/api/status")
+        s = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertTrue(s["simulated"])
+        self.assertEqual(s["devices"][0]["driver"], "sim")
+        self.assertEqual(s["services"], {})
+        self.assertIn(8_000_000, s["limits"]["rates"])
+        self.assertEqual(s["limits"]["audio_rate"], 50_000)
+        self.assertFalse(s["tune_needs_token"])
+        self.assertTrue(s["revision"])
+
+    def test_openapi_describes_every_route(self):
+        spec = json.loads(call(self.base + "/openapi.json")[2])
+        for route in ("/healthz", "/readyz", "/api/status", "/api/params", "/api/tune",
+                      "/api/spectrum", "/api/stream", "/api/audio"):
+            self.assertIn(route, spec["paths"])
+        self.assertEqual(spec["components"]["schemas"]["Frame"]["properties"]["schema"]["const"],
+                         waveglass.SCHEMA)
+
+    def test_tune_validates_and_answers_the_tuning_in_force(self):
+        code, _, body = call(self.base + "/api/tune", {"freq": 99e6, "listen": 99.1e6})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["listen"], 99_100_000)
+        self.assertEqual(json.loads(call(self.base + "/api/params")[2])["freq"], 99_000_000)
+        code, _, body = call(self.base + "/api/tune", {"freq": 10})
+        self.assertEqual(code, 400)
+        self.assertIn("freq", json.loads(body)["error"])
+        self.assertEqual(call(self.base + "/api/tune", [1])[0], 400)
+        req = urllib.request.Request(self.base + "/api/tune", data=b"{", method="POST")
+        with self.assertRaises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(req, timeout=5)
+        self.assertEqual(err.exception.code, 400)
+
+    def test_tunes_are_rate_limited(self):
+        codes = [call(self.base + "/api/tune", {"lna": 8 * (i % 5)})[0] for i in range(waveglass.TUNE_PER_SECOND + 3)]
+        self.assertIn(429, codes)
+        self.assertEqual(codes[:waveglass.TUNE_PER_SECOND], [200] * waveglass.TUNE_PER_SECOND)
+
+    def test_spectrum_snapshot_is_a_frame(self):
+        code, _, body = call(self.base + "/api/spectrum")
+        f = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertEqual(f["schema"], "frame/1")
+        self.assertTrue(f["simulated"])
+        self.assertEqual(len(f["db"]), f["bins"])
+        self.assertAlmostEqual(f["rbw"], f["rate"] / f["fft"])
+        self.assertTrue(any(abs(p["hz"] - 99.1e6) < 150e3 for p in f["peaks"]))
+        code, _, body = call(self.base + "/readyz")
+        self.assertIn(code, (200, 503))
+
+    def test_stream_sends_frames_as_server_sent_events(self):
+        with urllib.request.urlopen(self.base + "/api/stream", timeout=15) as res:
+            self.assertEqual(res.headers["Content-Type"], "text/event-stream")
+            line = res.readline()
+            while not line.startswith(b"data: "):
+                line = res.readline()
+            self.assertEqual(json.loads(line[6:])["schema"], "frame/1")
+        code, _, body = call(self.base + "/readyz")
+        self.assertEqual(code, 200)
+        self.assertTrue(json.loads(body)["ok"])
+
+    def test_audio_streams_the_listened_station(self):
+        code, _, body = call(self.base + "/api/tune", {"freq": 98.8e6, "rate": 2e6, "listen": 99.1e6})
+        self.assertEqual(code, 200, body)
+        with urllib.request.urlopen(self.base + "/api/audio", timeout=15) as res:
+            self.assertTrue(res.headers["Content-Type"].startswith("audio/L16"))
+            raw = b""
+            deadline = time.time() + 12
+            while len(raw) < 2 * 40_000 and time.time() < deadline:
+                raw += res.read1(65536)
+            # While someone listens, every frame carries the channel's S-meter reading.
+            f = json.loads(call(self.base + "/api/spectrum")[2])
+            self.assertEqual(f["channel"]["bandwidth"], 200_000)
+            self.assertGreater(f["channel"]["db"], -60)
+        a = np.frombuffer(raw[: len(raw) // 2 * 2], "<i2").astype(np.float32)[5000:]
+        spec = np.abs(np.fft.rfft(a * np.hanning(len(a))))
+        spec[:5] = 0
+        self.assertAlmostEqual(np.argmax(spec) * 50_000 / len(a), 880, delta=15)
+
+
+class TokenTest(unittest.TestCase):
+    def test_tuning_needs_the_bearer_token_when_one_is_set(self):
+        server, _radio, base = start(token="t0ken")
+        try:
+            self.assertEqual(call(base + "/api/tune", {"lna": 8})[0], 401)
+            ok = call(base + "/api/tune", {"lna": 8}, {"Authorization": "Bearer t0ken"})
+            self.assertEqual(ok[0], 200)
+            self.assertTrue(json.loads(call(base + "/api/status")[2])["tune_needs_token"])
+        finally:
+            server.shutdown()
+            os.environ["WAVEGLASS_TOKEN"] = ""
+
+
+class ListenParamsTest(unittest.TestCase):
+    def test_listen_must_lie_inside_the_band(self):
+        self.assertEqual(validate_params({"listen": 99e6})["listen"], 99_000_000)
+        with self.assertRaises(ParamError):
+            validate_params({"listen": 110e6})
+
+    def test_a_retune_away_drops_the_channel(self):
+        p = validate_params({"listen": 99e6})
+        self.assertEqual(validate_params({"freq": 433.92e6}, p)["listen"], 0)
+
+    def test_mode_is_wfm_nfm_or_am(self):
+        self.assertEqual(validate_params({"mode": "nfm"})["mode"], "nfm")
+        with self.assertRaises(ParamError):
+            validate_params({"mode": "usb"})
+
+    def test_deemphasis_is_50_or_75(self):
+        self.assertEqual(validate_params({"deemph": 75})["deemph"], 75)
+        with self.assertRaises(ParamError):
+            validate_params({"deemph": 60})
+
+
+class DeviceErrorTest(unittest.TestCase):
+    def test_a_missing_radio_is_reported_to_viewers(self):
+        radio = waveglass.Radio("driver=sim")
+        radio.device_args = "driver=sim,broken"
+        orig = waveglass.open_device
+
+        def broken(_args):
+            raise RuntimeError("no device matches")
+
+        waveglass.open_device = broken
+        try:
+            q = radio.watch()
+            msg = json.loads(q.get(timeout=5))
+            self.assertIn("no device matches", msg["error"])
+            # still watched: the radio is tried again, and comes back when the device does
+            waveglass.open_device = orig
+            deadline = time.time() + waveglass.RETRY_S + 8
+            frame = {}
+            while time.time() < deadline and "db" not in frame:
+                frame = json.loads(q.get(timeout=10))
+            self.assertIn("db", frame)
+            self.assertEqual(radio.state["error"], None)
+            radio.frames.remove(q)
+        finally:
+            waveglass.open_device = orig
+
+
+if __name__ == "__main__":
+    unittest.main()

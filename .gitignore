@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test/.out/
+tests/fixture-page.html
+__pycache__/
+*.pyc
+.ai/local/
+.ai/repo/**/.tmp.*

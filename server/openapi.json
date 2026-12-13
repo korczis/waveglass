@@ -1,0 +1,343 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "waveglass",
+    "version": "1",
+    "summary": "A browser window onto a software-defined radio, and a WFM, NFM and AM receiver. Receive only.",
+    "description": "One radio is shared by every viewer, listener and agent: a tune changes it for all of them, and the last change wins. Tuning is rate-limited and, when the server sets WAVEGLASS_TOKEN, needs that bearer token."
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "summary": "The process answers",
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "summary": "The radio is present and, while streaming, delivering frames",
+        "responses": {
+          "200": {
+            "description": "ready"
+          },
+          "503": {
+            "description": "no radio, or frames stopped"
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "summary": "Device, services, versions, worker state, limits, served revision",
+        "responses": {
+          "200": {
+            "description": "status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/params": {
+      "get": {
+        "summary": "Current tuning",
+        "responses": {
+          "200": {
+            "description": "tuning",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Params"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tune": {
+      "post": {
+        "summary": "Change the shared tuning (validated, rate-limited)",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the tuning now in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Params"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "refused, with the reason"
+          },
+          "401": {
+            "description": "the server requires the bearer token"
+          },
+          "429": {
+            "description": "too many tunes per second"
+          }
+        }
+      }
+    },
+    "/api/spectrum": {
+      "get": {
+        "summary": "One fresh spectrum frame (starts the radio if it is idle)",
+        "responses": {
+          "200": {
+            "description": "a frame",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Frame"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no frame within 10 s"
+          }
+        }
+      }
+    },
+    "/api/stream": {
+      "get": {
+        "summary": "Server-Sent Events: one Frame per event, about 10 per second",
+        "responses": {
+          "200": {
+            "description": "event stream",
+            "content": {
+              "text/event-stream": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/audio": {
+      "get": {
+        "summary": "Audio of the channel at `listen`, demodulated in `mode`: 50 kHz mono, signed 16-bit little-endian",
+        "responses": {
+          "200": {
+            "description": "PCM stream",
+            "content": {
+              "audio/L16": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Params": {
+        "type": "object",
+        "properties": {
+          "freq": {
+            "type": "integer",
+            "minimum": 1000000,
+            "maximum": 6000000000,
+            "description": "Centre frequency, Hz"
+          },
+          "rate": {
+            "type": "integer",
+            "enum": [
+              2000000,
+              4000000,
+              8000000,
+              10000000,
+              16000000,
+              20000000
+            ],
+            "description": "Sample rate = span, S/s"
+          },
+          "fft": {
+            "type": "integer",
+            "enum": [
+              1024,
+              2048,
+              4096,
+              8192,
+              16384
+            ]
+          },
+          "lna": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 40,
+            "multipleOf": 8
+          },
+          "vga": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 62,
+            "multipleOf": 2
+          },
+          "amp": {
+            "type": "boolean",
+            "description": "RF amplifier, +14 dB"
+          },
+          "listen": {
+            "type": "integer",
+            "description": "FM channel to demodulate, Hz; 0 = off; within the centre \u00b1 45% of the span"
+          },
+          "deemph": {
+            "type": "integer",
+            "enum": [
+              50,
+              75
+            ],
+            "description": "FM de-emphasis, microseconds (50 Europe, 75 Americas)"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "wfm",
+              "nfm",
+              "am"
+            ],
+            "description": "Demodulation of the listened channel: wideband FM, narrowband FM, AM"
+          }
+        }
+      },
+      "TuneUpdate": {
+        "$ref": "#/components/schemas/Params",
+        "description": "Any subset of Params"
+      },
+      "Peak": {
+        "type": "object",
+        "properties": {
+          "hz": {
+            "type": "number"
+          },
+          "db": {
+            "type": "number"
+          },
+          "bin": {
+            "type": "integer"
+          }
+        }
+      },
+      "Frame": {
+        "type": "object",
+        "required": [
+          "schema",
+          "freq",
+          "rate",
+          "bins",
+          "db",
+          "floor",
+          "peaks"
+        ],
+        "properties": {
+          "schema": {
+            "const": "frame/1"
+          },
+          "t": {
+            "type": "number",
+            "description": "Unix time, s"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "freq": {
+            "type": "integer"
+          },
+          "rate": {
+            "type": "integer"
+          },
+          "fft": {
+            "type": "integer"
+          },
+          "bins": {
+            "type": "integer",
+            "description": "Length of db (max-decimated display bins)"
+          },
+          "rbw": {
+            "type": "number",
+            "description": "Resolution bandwidth of the FFT, Hz"
+          },
+          "averages": {
+            "type": "integer",
+            "description": "FFT blocks averaged into this frame"
+          },
+          "gain": {
+            "type": "object"
+          },
+          "listen": {
+            "type": "integer"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "floor": {
+            "type": "number",
+            "description": "Median of db, dBFS"
+          },
+          "peaks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Peak"
+            }
+          },
+          "db": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Power per bin, dBFS, lowest frequency first"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "channel": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The listened channel while someone listens: power after the channel filter (S-meter), dBFS, and its bandwidth, Hz",
+            "properties": {
+              "db": {
+                "type": "number"
+              },
+              "bandwidth": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

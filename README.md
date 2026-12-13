@@ -1,0 +1,140 @@
+# waveglass
+
+**A software-defined radio in your browser.** Spectrum, waterfall, and a WFM, NFM and AM receiver
+for a HackRF (or any SoapySDR device), served by one small Python process to every browser on
+your network, with an HTTP API and an MCP server, so people and agents tune the same radio.
+
+[![CI and Pages](https://github.com/korczis/waveglass/actions/workflows/ci.yml/badge.svg)](https://github.com/korczis/waveglass/actions/workflows/ci.yml)
+[**Try the live demo →**](https://korczis.github.io/waveglass/) (a seeded simulator runs in the
+page: invented stations, real DSP, real audio).
+
+![waveglass listening to a simulated FM station](docs/img/demo.png)
+
+## What it does
+
+- **Listens.** Wideband FM (broadcast), narrowband FM (PMR446, 2 m, marine) and AM (airband).
+  Demodulated on the server from the very samples the spectrum shows, streamed as 50 kHz PCM, and
+  played through an AudioWorklet (or scheduled audio buffers where a browser withholds it).
+- **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
+  tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
+  anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
+  stops. `?` lists every shortcut.
+- **Shows what is there.** Live spectrum with peak hold, a waterfall, the strongest carriers
+  snapped to the channel grid, an S-meter (dB above the noise floor), squelch, and the channel you
+  listen to shaded on the spectrum.
+- **Says what it measures.** Every frame carries its resolution bandwidth, averages and gains;
+  levels are labelled uncalibrated dBFS; a simulated source says SIMULATED, everywhere.
+- **Shares one radio.** The device opens when the first viewer or listener arrives and is released
+  a few seconds after the last one leaves, so other SDR software can use it in between.
+  **Receive only**: no code path transmits.
+
+| | |
+|---|---|
+| ![FM broadcast band](docs/figures/spectrum-fm.svg) | ![UHF around PMR446](docs/figures/spectrum-uhf.svg) |
+
+*Both figures are rendered at build time from this repository's simulator and stations
+(`node scripts/figures.mjs`); CI refuses a stale one (`--check`).*
+
+## How it works
+
+```mermaid
+flowchart LR
+  dev[HackRF / SoapySDR device] -->|IQ, up to 20 MS/s| radio[radio worker<br/>one per server]
+  radio -->|FFT, Blackman-Harris,<br/>max-decimated to 1024 bins| sse[/api/stream<br/>frame/1 over SSE/]
+  radio -->|channel at listen| demod[demodulator<br/>WFM / NFM / AM]
+  demod -->|50 kHz PCM| audio[/api/audio/]
+  sse --> page[browser: ECharts spectrum,<br/>canvas waterfall, S-meter]
+  audio --> worklet[AudioWorklet ring buffer]
+  tune[/api/tune/] --> radio
+  mcp[MCP server, stdio] --> tune
+  mcp --> sse
+```
+
+The receiver chain, with state kept across blocks so the audio never clicks:
+
+```mermaid
+flowchart LR
+  iq[IQ at rate] --> mix[mix the channel<br/>to 0 Hz] --> cic[boxcar to 1 MS/s] --> fir[FIR 110 kHz, /4<br/>250 kS/s]
+  fir --> wfm[WFM: discriminator, 75 kHz<br/>de-emphasis 50/75 µs<br/>FIR 15 kHz, /5]
+  fir --> nfm[NFM: FIR 8 kHz, /5<br/>discriminator, 5 kHz<br/>FIR 3.5 kHz]
+  fir --> am[AM: FIR 5 kHz, /5<br/>envelope, DC block, AGC<br/>FIR 4.5 kHz]
+  wfm --> pcm[50 kHz mono PCM]
+  nfm --> pcm
+  am --> pcm
+```
+
+Measured on a modest x86 server: the WFM chain takes 9 % of one core at 2 MS/s and 24 % at
+20 MS/s (measured once, 2026-12-13; `tests/test_fm.py` holds the accuracy).
+
+## Run it next to your radio
+
+Needs Python 3.10+ with NumPy and SciPy, SoapySDR with its Python binding and the device's module
+(on Debian or Ubuntu: `python3-numpy python3-scipy python3-soapysdr soapysdr-module-hackrf`), and
+Node 22+ with Yarn to build the page.
+
+```sh
+yarn install && node scripts/build.mjs          # dist/index.html: one self-contained page
+python3 server/waveglass.py                     # http://127.0.0.1:8073, the HackRF
+python3 server/waveglass.py --device driver=sim # no hardware: the seeded simulator
+```
+
+| Setting | Flag / environment | Default |
+|---|---|---|
+| Listen addresses (comma-separated) | `--addr` / `WAVEGLASS_ADDR` | `127.0.0.1` |
+| Port | `--port` / `WAVEGLASS_PORT` | `8073` |
+| Device (SoapySDR arguments, or `driver=sim`) | `--device` / `WAVEGLASS_DEVICE` | `driver=hackrf` |
+| Bearer token required to tune | `WAVEGLASS_TOKEN` | none: anyone who reaches the page tunes |
+| Name shown for the station | `WAVEGLASS_STATION` | the host name |
+| systemd units shown in the station card | `WAVEGLASS_SERVICES` | `waveglass` |
+
+`deploy/waveglass.service` runs it under systemd as an unprivileged user in the `plugdev` group,
+reading `/etc/waveglass.env`. Browsers grant AudioWorklet only to a secure origin (HTTPS, or
+localhost); on plain HTTP from another machine the page plays through scheduled audio buffers
+instead, which works but buffers more. A TLS proxy in front (for example `tailscale serve
+--https=8443 http://127.0.0.1:8073`) gives every browser the low-latency path.
+
+## For scripts and agents
+
+The API is described in [`server/openapi.json`](server/openapi.json) and served at
+`/openapi.json`:
+
+```sh
+curl -s localhost:8073/api/spectrum | jq '{freq, rbw, floor, peaks}'
+curl -s -X POST localhost:8073/api/tune -d '{"freq": 145000000, "mode": "nfm", "listen": 145500000}'
+curl -sN localhost:8073/api/audio | play -t raw -r 50000 -e signed -b 16 -c 1 -   # sox
+```
+
+`server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune`, `spectrum`,
+`peaks`, `presets` and `listen` (which demodulates a few seconds and describes the audio: level,
+dominant frequency, energy per band). For Claude Code:
+
+```sh
+claude mcp add waveglass -e WAVEGLASS_URL=http://127.0.0.1:8073 -- python3 server/mcp_server.py
+```
+
+## Tests
+
+| What | Command | Runs against |
+|---|---|---|
+| DSP, demodulators, simulator, HTTP server, MCP server | `python3 -m unittest discover -s tests` | the seeded simulator, real sockets |
+| The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
+| The same page with no server | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
+| The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
+
+CI runs the first three on every push, deploys the page to GitHub Pages, then checks that
+production serves the pushed commit (`revision.txt`) and passes the browser test there.
+
+## The simulator
+
+`sim/stations.json` declares invented stations (none is a recording of a real place): five FM
+broadcasters with one tone each, an AM airband station, a PMR446 channel, and carriers. The Python
+simulator (`server/sim.py`, the `driver=sim` device) and the browser simulator (`src/demo.js`, the
+public demo) both read it, so CI, the demo and the README figures show the same band.
+
+## Licence
+
+MIT. The page is built on Flowbite and Tailwind CSS, with ECharts for the charts.
+
+## AI agents
+
+This repository is supervised by Majordomus. An agent starts at [AGENTS.md](AGENTS.md).
