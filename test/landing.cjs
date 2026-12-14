@@ -44,7 +44,7 @@ async function step(name, fn) {
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('pageerror', (e) => consoleErrors.push(e.message));
-  const L = (expr) => page.evaluate(expr);
+  const L = (expr, arg) => page.evaluate(expr, arg);
   const hashParams = () => new URLSearchParams((new globalThis.URL(page.url()).hash.split('?')[1]) || '');
   const ready = () => page.waitForFunction(() => window.WaveglassLanding && window.WaveglassLanding.live.hold
     && echarts.getInstanceByDom(document.getElementById('live-spectrum')).getWidth() > 200, null, { timeout: 15000 });
@@ -141,11 +141,29 @@ async function step(name, fn) {
     });
     assert.match(target.href, /^app\/\?f=100\.000&m=wfm&listen=\d+$/);
     // the navigation is caught before it leaves, so this document's coverage stays readable
-    await page.route('**/app/**', (route) => route.abort('aborted'));
-    const box = await page.locator('#live-spectrum').boundingBox();
-    const [req] = await Promise.all([page.waitForRequest('**/app/**'), page.mouse.click(box.x + target.x, box.y + target.y)]);
-    assert.equal(req.url(), new globalThis.URL(target.href, URL).href);
-    await page.unroute('**/app/**');
+    const isApp = (u) => new globalThis.URL(u).pathname.endsWith('/app/');
+    await page.route(isApp, (route) => route.abort('aborted'));
+    try {
+      const box = await page.locator('#live-spectrum').boundingBox();
+      const at = { x: box.x + target.x, y: box.y + target.y };
+      await page.mouse.move(at.x, at.y);
+      const [req] = await Promise.all([
+        page.waitForRequest((r) => isApp(r.url()), { timeout: 5000 }).catch(async (e) => {
+          const seen = await L(({ x, y, px, py }) => {
+            const el = document.elementFromPoint(x, y);
+            const zr = echarts.getInstanceByDom(document.getElementById('live-spectrum')).getZr();
+            const hit = zr.handler.findHover(px, py);
+            return `${el && (el.id || el.tagName)} at ${x},${y}; zrender hit ${hit.target ? hit.target.type : 'nothing'}; `
+              + `scroll ${window.scrollY}; url ${location.href}`;
+          }, { ...at, px: target.x, py: target.y });
+          throw new Error(`no request to app/ after a click on the marked station: ${seen}: ${e.message.split('\n')[0]}`);
+        }),
+        page.mouse.click(at.x, at.y),
+      ]);
+      assert.equal(req.url(), new globalThis.URL(target.href, URL).href);
+    } finally {
+      await page.unroute(isApp);
+    }
     await page.click('#live-pause');
     assert.equal(await L(() => window.WaveglassLanding.live.running), true, 'the band runs again');
   });

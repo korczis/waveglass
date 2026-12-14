@@ -62,7 +62,7 @@
 
   <main id="main">
     <section id="top" class="pt-20 bg-white dark:bg-gray-900">
-      <div class="grid gap-8 px-4 py-8 mx-auto max-w-screen-xl lg:grid-cols-12 lg:gap-12 lg:py-16">
+      <div class="grid grid-cols-1 gap-8 px-4 py-8 mx-auto max-w-screen-xl lg:grid-cols-12 lg:gap-12 lg:py-16">
         <div class="place-self-center lg:col-span-5">
           <span class="inline-flex items-center mb-5 py-1 px-3 text-sm text-primary-800 bg-primary-100 rounded-full dark:bg-primary-900 dark:text-primary-300">Receive only · open source · MIT</span>
           <h1 class="mb-4 text-4xl font-extrabold tracking-tight leading-none text-gray-900 md:text-5xl xl:text-6xl dark:text-white">A software-defined radio in your browser</h1>
@@ -121,7 +121,7 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-gray-900 md:text-4xl dark:text-white">What it does</h2>
           <p class="text-gray-600 sm:text-xl dark:text-gray-300">The <span>{{features}}</span> capabilities of the feature registry, each with a link that opens it in the radio. The evidence that each one is tested, documented and served is in <a class="text-primary-700 hover:underline dark:text-primary-400" href="#matrix">the matrix</a> below.</p>
         </div>
-        <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3"><!--FEATURE_CARDS--></div>
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"><!--FEATURE_CARDS--></div>
       </div>
     </section>
 
@@ -167,7 +167,7 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-gray-900 md:text-4xl dark:text-white">The signal, explained</h2>
           <p class="text-gray-600 sm:text-xl dark:text-gray-300">Figures rendered at build time from the simulator, the stations and the API document, the same ones the README shows; CI refuses a stale one.</p>
         </div>
-        <div class="grid gap-6 lg:grid-cols-2"><!--FIGURES--></div>
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2"><!--FIGURES--></div>
       </div>
     </section>
 
@@ -188,7 +188,7 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-gray-900 md:text-4xl dark:text-white">For scripts and agents</h2>
           <p class="text-gray-600 sm:text-xl dark:text-gray-300">The same tools over stdio MCP and, in the page itself, WebMCP; the same routes in an <a class="text-primary-700 hover:underline dark:text-primary-400" href="openapi.json">OpenAPI document</a>. On this public page an agent tunes, reads RDS and listens with no server at all.</p>
         </div>
-        <div class="grid gap-6 lg:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div class="p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">
             <h3 class="mb-2 text-xl font-bold text-gray-900 dark:text-white">MCP tools</h3>
             <pre class="p-3 mb-2 overflow-x-auto text-sm text-gray-100 bg-gray-900 rounded-lg" tabindex="0" aria-label="Add the MCP server to Claude Code"><code>{{mcp_add}}</code></pre>
