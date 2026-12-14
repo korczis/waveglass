@@ -93,7 +93,9 @@ class McpTest(unittest.TestCase):
         self.assertFalse(err, a)
         self.assertAlmostEqual(a["dominant_hz"], 880, delta=15)
         self.assertEqual(a["listen_mhz"], 99.1)
-        self.assertLess(a["stereo"]["difference_rms"], 0.02)  # the same tone left and right
+        # the left-only stereo test: the tone on the left, the right quieter while the stereo
+        # share glides in (test_fm measures the settled separation)
+        self.assertLess(a["stereo"]["right_rms"], 0.5 * a["stereo"]["left_rms"])
         self.tool("tune", {"listen_mhz": 0})
         err, msg = self.tool("listen", {})
         self.assertTrue(err)

@@ -101,6 +101,25 @@ def multiplex_phase(st, idx, rate):
     return out
 
 
+def audio_phase(st, dev, tone, idx, rate):
+    """The phase (radians) the station's audio adds at sample indices `idx`, in closed form. Mono:
+    the tone, `dev` Hz deviation (as a cosine of frequency). Stereo (`pilot` and `right_tone_hz`):
+    (L+R)/2 plus (L-R)/2 on 38 kHz locked to the pilot (sin of twice its phase), L the tone and R
+    `right_tone_hz` (0: silent), each product split into its sum and difference tones."""
+    ang = lambda f: 2 * np.pi * ((int(f) * (idx % rate)) % rate) / rate
+    if not (st.get("pilot") and "right_tone_hz" in st):
+        return (dev / tone) * np.sin(ang(tone))
+    sub = 2 * int(PILOT_HZ)
+    out = np.zeros(len(idx))
+    for f, sign in ((tone, 1), (int(st["right_tone_hz"]), -1)):
+        if not f:
+            continue
+        # cos(A)/2 for L+R, and sign * cos(A) sin(C)/2 = sign (sin(C+A) + sin(C-A))/4 for L-R
+        out += 0.5 * dev * np.sin(ang(f)) / f
+        out -= sign * 0.25 * dev * (np.cos(ang(sub + f)) / (sub + f) + np.cos(ang(sub - f)) / (sub - f))
+    return out
+
+
 def rds_levels(cfg):
     """The differentially coded levels (+1/-1) of the bits, twice round: after two rounds the
     level is back where it began, so the sequence repeats exactly."""
@@ -238,7 +257,7 @@ class SimDevice:
         dev, tone = st.get("deviation_hz", 75_000), int(st["tone_hz"])
         off = int(round(st["mhz"] * 1e6 - self.freq))
         turns = ((off * (j % rate)) % rate) / rate  # the carrier, exact in integers
-        phase = 2 * np.pi * turns + (dev / tone) * np.sin(2 * np.pi * ((tone * (j % rate)) % rate) / rate)
+        phase = 2 * np.pi * turns + audio_phase(st, dev, tone, j, rate)
         phase += multiplex_phase(st, j, rate)
         # each grid interval's slope from the unreduced difference, its start reduced
         slope = np.diff(phase) + 2 * np.pi * (off * step - np.diff(turns * rate)) / rate

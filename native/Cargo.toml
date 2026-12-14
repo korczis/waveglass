@@ -16,7 +16,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # One revision of algoglyph (korczis/algoglyph#115); Cargo.lock pins it.
-algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "47d27f71384e6a3eafe0c0c3a43c92762efa98d8", default-features = false, features = ["dsp-abi"] }
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "ce0961f737249834d9695d784c0a258bff16063e", default-features = false, features = ["dsp-abi"] }
 
 [profile.release]
 opt-level = 3

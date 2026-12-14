@@ -27,7 +27,9 @@ consumer. The browser test measures it: at least 15 blocks in 2 s and no main-th
 
 1. A channel width the receiver takes as a parameter, the `tune` tool and the page with
    draggable channel edges (both reviewers' first listener feature).
-2. A right-channel tone per stereo station, so stereo is audible in the demo and the simulator.
+2. ~~A right-channel tone per stereo station~~ done: 99.1 MHz is the left-only stereo test in the
+   demo (algoglyph `Transmitter::stereo(0.0)`) and in the Python simulator (L+R and L-R in closed
+   form), measured at least 20 dB down on the right once the stereo share has settled.
 
 **Not taken:** deepseek reads the STEREO badge as a lie because `separation` is the share of L-R
 the receiver mixes in (from the SNR) and not a measured L/R difference. The badge follows what a

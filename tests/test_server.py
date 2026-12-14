@@ -144,8 +144,10 @@ class ServerTest(unittest.TestCase):
             self.assertAlmostEqual(f["channel"]["pilot"], 0.09, delta=0.02)
             self.assertIn("rds", f["channel"])
         frames = np.frombuffer(raw[: len(raw) // 4 * 4], "<i2").astype(np.float32).reshape(-1, 2)
-        # the tone is the same in both channels (L = R): no L-R to separate
-        self.assertLess(float(np.abs(frames[5000:, 0] - frames[5000:, 1]).max()), 0.05 * 32768)
+        # the left-only stereo test: the tone on the left, the right quieter while the stereo
+        # share glides in (test_fm measures the settled separation)
+        rms = np.sqrt(np.mean(frames[-10_000:] ** 2, axis=0))
+        self.assertLess(rms[1], 0.5 * rms[0])
         a = frames[:, 0][5000:]
         spec = np.abs(np.fft.rfft(a * np.hanning(len(a))))
         spec[:5] = 0

@@ -127,6 +127,10 @@ class FmTest(unittest.TestCase):
         self.assertGreater(q["separation"], 0.9)
         self.assertEqual((q["rds"]["pi"], q["rds"]["ps"], q["rds"]["pty"]), ("C0DE", "SIM FM 3", 10))
         self.assertIn("corrected", q["rds"])
+        # its tone is on the left only: stereo puts it there, with the right far down
+        left, right = np.sqrt(np.mean(a[len(a) // 2:] ** 2, axis=0))
+        self.assertGreater(left, 0.05)
+        self.assertLess(20 * np.log10(right / left), -20)
         mono = Demod(2_000_000, 300_000, "nfm", stereo=True)
         self.assertEqual(mono.process(dev.generate(100_000)).ndim, 1)  # stereo is a WFM matter
         self.assertIsNone(mono.block.rds())

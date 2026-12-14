@@ -128,7 +128,8 @@
               txs.push({ mode: KIND[st.kind] || 'nfm', offset: Math.round(st.mhz * 1e6 - params.listen),
                 level: st.dbfs + gainDb(params), tone: st.tone_hz || 0,
                 deviation: st.kind === 'am' ? (st.depth || 0.5) : st.tone_hz ? (st.deviation_hz || 75000) : 0,
-                right: st.pilot ? st.tone_hz : 0,
+                // a stereo station: its tone on the left, right_tone_hz on the right (0: silent)
+                stereo: !!st.pilot, right: st.right_tone_hz ?? st.tone_hz,
                 rds: st.rds ? { pi: parseInt(st.rds.pi, 16), pty: st.rds.pty || 0, ps: st.rds.ps, rt: st.rds.rt || '' } : null });
             }
             return { key: [params.listen, params.mode, params.deemph, params.rate, params.lna, params.vga, params.amp].join(),

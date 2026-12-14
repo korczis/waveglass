@@ -129,7 +129,7 @@ function air(self) {
     for (const t of p.txs) {
       const b = dsp.transmitter(x, t.mode, p.rate, t.offset, t.level, t.tone, t.deviation);
       txs.push(b);
-      if (t.right) b.setStereo(t.right);
+      if (t.stereo) b.setStereo(t.right);
       if (t.rds) b.setRds(t.rds.pi, t.rds.pty, t.rds.ps, t.rds.rt);
       if (t.noise != null) b.setNoise(t.noise, t.seed);
     }

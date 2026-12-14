@@ -187,6 +187,9 @@ demodulates them (`src/dsp.js`). Both run in a Web Worker the page builds from i
 block of DSP never stalls the page and a background tab keeps playing; the page only sends it the
 tuning and plays what comes back. The stereo badge, the station name, the RadioText, the SNR and the RDS block count
 the page shows are that receiver's own readings; the Station card names the pinned revision.
+99.1 MHz is the classic stereo test: its tone on the left only, so with headphones on you hear the
+stereo decoder work (switch Stereo off and it moves to the middle), in the demo and in the
+server's simulator alike, and the tests measure the right channel at least 20 dB down.
 
 ```mermaid
 flowchart LR

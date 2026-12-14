@@ -354,7 +354,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
     const heard = (await call('listen', { seconds: 1.5 })).value;
     assert.ok(heard.seconds > 1 && heard.rms > 0.01, JSON.stringify(heard));
-    if (simulated) assert.ok(Math.abs(heard.dominant_hz - 880) < 40, `listen: dominant ${heard.dominant_hz} Hz`);
+    if (simulated) {
+      assert.ok(Math.abs(heard.dominant_hz - 880) < 40, `listen: dominant ${heard.dominant_hz} Hz`);
+      // 99.1 MHz is the left-only stereo test: its tone on the left, the right far down
+      assert.ok(heard.stereo.right_rms < 0.1 * heard.stereo.left_rms, JSON.stringify(heard.stereo));
+    }
     const nfm = (await call('tune', { mode: 'nfm' })).value;
     assert.equal(nfm.mode, 'nfm');
     assert.equal(await page.inputValue('#in-step'), '12500', 'the mode brings its step');

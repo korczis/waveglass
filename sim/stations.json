@@ -1,9 +1,9 @@
 {
-  "about": "Invented stations for the simulated radio (CI, public demo, development). Each station carries one audio tone (broadcast FM at 20 kHz deviation, so its energy sits at the carrier as music does) so a demodulator can be checked by frequency. Not a capture of any real place. A station with `pilot` sends the 19 kHz stereo pilot; one with `rds` sends RDS (name, text) encoded by the simulator itself, so the receiver's decoder is checked against an independent encoder.",
+  "about": "Invented stations for the simulated radio (CI, public demo, development). Each station carries one audio tone (broadcast FM at 20 kHz deviation, so its energy sits at the carrier as music does) so a demodulator can be checked by frequency. Not a capture of any real place. A station with `pilot` sends the 19 kHz stereo pilot, and with `right_tone_hz` it is stereo: its tone on the left, that tone on the right (0: a silent right, the left-only stereo test, at twice the deviation so a mono set hears it as loud as the others); one with `rds` sends RDS (name, text) encoded by the simulator itself, so the receiver's decoder is checked against an independent encoder.",
   "stations": [
     { "name": "Sim FM 1", "kind": "fm", "mhz": 96.3, "dbfs": -32, "tone_hz": 440, "deviation_hz": 20000 },
     { "name": "Sim FM 2", "kind": "fm", "mhz": 97.7, "dbfs": -26, "tone_hz": 660, "deviation_hz": 20000 },
-    { "name": "Sim FM 3", "kind": "fm", "mhz": 99.1, "dbfs": -22, "tone_hz": 880, "deviation_hz": 20000, "pilot": true, "rds": { "pi": "C0DE", "pty": 10, "ps": "SIM FM 3", "rt": "RDS by algoglyph" } },
+    { "name": "Sim FM 3", "kind": "fm", "mhz": 99.1, "dbfs": -22, "tone_hz": 880, "right_tone_hz": 0, "deviation_hz": 40000, "pilot": true, "rds": { "pi": "C0DE", "pty": 10, "ps": "SIM FM 3", "rt": "RDS by algoglyph" } },
     { "name": "Sim FM 4", "kind": "fm", "mhz": 101.5, "dbfs": -38, "tone_hz": 1000, "deviation_hz": 20000 },
     { "name": "Sim FM 5", "kind": "fm", "mhz": 103.9, "dbfs": -30, "tone_hz": 1200, "deviation_hz": 20000 },
     { "name": "Sim airband", "kind": "am", "mhz": 124.45, "dbfs": -40, "tone_hz": 700, "depth": 0.6 },
