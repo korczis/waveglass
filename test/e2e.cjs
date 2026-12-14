@@ -168,8 +168,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
     if (count > 1) {
       await page.keyboard.press(']');
       await page.waitForFunction((b) => window.__sdr.params.listen !== b, before);
+      const up = await page.evaluate(() => window.__sdr.params.listen);
       await page.keyboard.press('[');
-      await page.waitForFunction((b) => window.__sdr.params.listen === b, before);
+      if (simulated) {
+        // the invented stations stay put: back to where it started
+        await page.waitForFunction((b) => window.__sdr.params.listen === b, before);
+      } else {
+        // on the air the list changes from frame to frame: down again (or round from the bottom)
+        await page.waitForFunction((u) => window.__sdr.params.listen !== u, up);
+        const down = { hz: await page.evaluate(() => window.__sdr.params.listen) };
+        assert.ok(up > before ? down.hz < up : down.hz > up, `] went to ${up}, [ to ${down.hz}`);
+      }
     }
   });
 
