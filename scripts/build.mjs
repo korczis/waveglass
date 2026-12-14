@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { current, renderChainHtml } from './plates.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
@@ -38,6 +39,11 @@ catch { throw new Error('src/wasm/agdsp.wasm is missing: run scripts/native.sh f
 // The bands and the agent tools, the same file the MCP server reads.
 const mcp = JSON.stringify(JSON.parse(readFileSync(join(root, 'server/mcp.json'), 'utf8')));
 const algoglyph = readFileSync(join(root, 'native/Cargo.toml'), 'utf8').match(/rev = "([0-9a-f]{40})"/)[1];
+// The DSP chain and the algoglyph plate of each stage (scripts/plates.mjs): the committed
+// snapshot, which must agree with the map; no network at build time.
+const plates = current(root);
+const chainHtml = renderChainHtml(plates.stages);
+const chainJson = JSON.stringify(plates);
 // The invented stations the in-page simulator plays: the same file the Python simulator reads.
 const stations = JSON.stringify(JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8')));
 // The commit this page is built from: CI passes it, a local build asks git, else 'dev'.
@@ -52,8 +58,11 @@ const html = inlineScripts(template, read)
   .replace('<!--STATIONS-->', () => stations.replace(/</g, '\\u003c'))
   .replace('<!--AGDSP_WASM-->', () => wasm)
   .replace('<!--ALGOGLYPH-->', () => algoglyph)
-  .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'));
-if (['<!--STATIONS-->', '<!--APP_CSS-->', '<!--REVISION-->', '<!--AGDSP_WASM-->', '<!--ALGOGLYPH-->', '<!--MCP-->'].some((m) => html.includes(m))) throw new Error('a placeholder was left');
+  .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
+  .replace('<!--DSP_CHAIN-->', () => chainHtml)
+  .replace('<!--DSP_CHAIN_JSON-->', () => chainJson.replace(/</g, '\\u003c'));
+if (['<!--STATIONS-->', '<!--APP_CSS-->', '<!--REVISION-->', '<!--AGDSP_WASM-->', '<!--ALGOGLYPH-->', '<!--MCP-->',
+  '<!--DSP_CHAIN-->', '<!--DSP_CHAIN_JSON-->'].some((m) => html.includes(m))) throw new Error('a placeholder was left');
 if (/data-inline-src=/.test(html)) throw new Error('an inline script was left unresolved');
 if (/cdn\.|unpkg|jsdelivr/i.test(html.replace(/<script>[\s\S]*?<\/script>/g, ''))) {
   throw new Error('the page refers to a CDN');

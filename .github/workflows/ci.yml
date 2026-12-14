@@ -53,6 +53,15 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV node scripts/build.mjs
       - name: README figures are current
         run: NODE_V8_COVERAGE=$NODECOV node scripts/figures.mjs --check
+      - name: The DSP chain's algoglyph plates are derived and checked as they must be
+        run: NODE_V8_COVERAGE=$NODECOV node test/plates.test.mjs
+      - name: Every DSP stage's link leads to a plate live in algoglyph's catalogue
+        # 1: a link would break, or the snapshot or README lags the map. 12: the catalogue could
+        # not be fetched; an outage is no evidence a link broke, and the committed snapshot stands.
+        run: |
+          rc=0; NODE_V8_COVERAGE=$NODECOV node scripts/plates.mjs --check || rc=$?
+          if [ "$rc" = 12 ]; then echo "::warning::algoglyph's catalogue could not be fetched: the plate links were not checked"; exit 0; fi
+          exit "$rc"
       - name: Leak scan (generic)
         run: scripts/leak-scan.sh
       - name: Start the simulated server and a static server

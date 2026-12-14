@@ -9,7 +9,7 @@
   // Reading tools change nothing; tune and listen move the shared dial, which anyone can move
   // back (receive only, so nothing they do is consequential). The receiver's RDS text comes off
   // the air: content no one here vouches for. listen returns measurements, not broadcast text.
-  const READ_ONLY = new Set(['status', 'presets', 'spectrum', 'peaks', 'receiver']);
+  const READ_ONLY = new Set(['status', 'presets', 'spectrum', 'peaks', 'receiver', 'dsp_chain']);
   const FROM_THE_AIR = new Set(['receiver']);
 
   const annotations = (name) => ({

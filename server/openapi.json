@@ -64,6 +64,30 @@
         }
       }
     },
+    "/api/dsp-chain": {
+      "get": {
+        "summary": "The receiver's DSP stages and the algoglyph plate that explains each (server/algoglyph-plates.json; also the MCP tool dsp_chain)",
+        "responses": {
+          "200": {
+            "description": "the stages, each with `plate.url` where the plate is live in algoglyph's catalogue, and the catalogue revision and date they were read from",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["schema", "revision", "fetched", "stages"],
+                  "properties": {
+                    "schema": {"const": "waveglass.algoglyph-plates/v1"},
+                    "revision": {"type": ["string", "null"]},
+                    "fetched": {"type": "string", "format": "date"},
+                    "stages": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tune": {
       "post": {
         "summary": "Change the shared tuning (validated, rate-limited)",

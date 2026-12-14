@@ -163,6 +163,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.notEqual((await page.textContent('#foot-revision')).trim(), '–');
   });
 
+  await step('every DSP stage links to its live algoglyph plate, in a new tab; a stage whose plate is not live has no link', async () => {
+    // server/algoglyph-plates.json: the snapshot of algoglyph's catalogue the page is built from
+    const snap = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
+    const live = new Set(Object.keys(snap.entries).filter((id) => snap.entries[id].status === 'live'));
+    const items = page.locator('#dsp-chain-list > li');
+    assert.equal(await items.count(), snap.stages.length);
+    let linked = 0;
+    for (const [i, s] of snap.stages.entries()) {
+      const li = items.nth(i);
+      assert.equal(await li.getAttribute('data-stage'), s.id);
+      const links = li.locator('a');
+      if (s.plate.id && live.has(s.plate.id)) {
+        linked += 1;
+        assert.equal(await links.count(), 1, `${s.id}: one link`);
+        assert.equal(await links.getAttribute('href'), `${snap.base}#/p/${s.plate.id}`);
+        assert.equal(await links.getAttribute('target'), '_blank');
+        assert.match(await links.getAttribute('rel'), /\bnoopener\b/);
+        const name = page.getByRole('link', { name: new RegExp(`^${s.name} \\(algoglyph plate: .*opens in a new tab\\)$`) });
+        assert.equal(await name.count(), 1, `${s.id}: the link's accessible name says it opens algoglyph in a new tab`);
+      } else {
+        assert.equal(await links.count(), 0, `${s.id}: ${s.plate.status}, so no link`);
+        assert.match(await li.textContent(), s.plate.status === 'planned' ? /planned in algoglyph/ : /no algoglyph plate yet/);
+      }
+    }
+    assert.ok(linked > 0 && linked === snap.stages.filter((s) => s.plate.url).length, `${linked} stages linked`);
+  });
+
   await step('signals in view list the stations, snapped to the step', async () => {
     await page.waitForFunction(() => document.querySelectorAll('#signals-list button[data-listen]').length > 0, null, { timeout: 10000 });
     const hzs = await page.$$eval('#signals-list button[data-listen]', (b) => b.map((x) => parseInt(x.dataset.listen, 10)));
@@ -344,13 +371,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'presets', 'spectrum', 'peaks', 'receiver'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'presets', 'spectrum', 'peaks', 'receiver', 'dsp_chain'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
       return { error: r.isError, value: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
     };
     assert.deepEqual((await call('presets')).value, spec.presets);
+    const chain = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
+    assert.deepEqual((await call('dsp_chain')).value, chain, 'dsp_chain answers the snapshot the page shows');
     const st = await call('status');
     assert.equal(st.value.simulated, simulated);
     const target = simulated ? 99.1 : (await page.evaluate(() => window.__sdr.params.listen)) / 1e6;

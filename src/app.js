@@ -8,6 +8,9 @@
   // server/mcp.json, which the MCP server reads too, inlined at build.
   const SPEC = JSON.parse(document.getElementById('mcp-spec').textContent);
   const PRESETS = SPEC.presets;
+  // The DSP stages and the algoglyph plate of each (server/algoglyph-plates.json, inlined at build):
+  // the sidebar's DSP chain is rendered from it, and the dsp_chain tool answers with it.
+  const DSP_CHAIN = JSON.parse(document.getElementById('dsp-chain-spec').textContent);
   // occupied: how wide a station of the mode is on the air (its lobes fold into one signal);
   // the receiver's filter width is another thing, from the server's limits.modes.
   const MODE = {
@@ -1195,6 +1198,7 @@
   const AGENT = {
     status: () => state.src.status(),
     presets: () => PRESETS,
+    dsp_chain: () => DSP_CHAIN,
     async tune(a) {
       const u = {};
       for (const [k, [to, scale]] of Object.entries({ freq_mhz: ['freq', 1e6], span_mhz: ['rate', 1e6], listen_mhz: ['listen', 1e6], width_khz: ['width', 1e3] })) {
