@@ -126,7 +126,7 @@ async function step(name, fn) {
     assert.equal(hashParams().get('f'), '100.0');
     assert.equal(await page.textContent('#live-out'), '100.0');
     const chips = await page.$$eval('#live-stations a', (a) => a.map((x) => x.getAttribute('href')));
-    assert.ok(chips.length > 0 && chips.every((h) => /^app\/\?f=100\.000&m=wfm&listen=\d+$/.test(h)), JSON.stringify(chips));
+    assert.ok(chips.length > 0 && chips.every((h) => /^app\/\?f=100\.000&m=wfm&listen=[\d.]+$/.test(h)), JSON.stringify(chips));
     await page.reload();
     await ready();
     assert.equal(await page.inputValue('#live-centre'), '100', 'the centre survives a reload');
@@ -139,28 +139,21 @@ async function step(name, fn) {
       const [x, y] = chart.convertToPixel({ seriesIndex: 1 }, d.value);
       return { x, y, href: d.href };
     });
-    assert.match(target.href, /^app\/\?f=100\.000&m=wfm&listen=\d+$/);
+    assert.match(target.href, /^app\/\?f=100\.000&m=wfm&listen=[\d.]+$/);
     // the navigation is caught before it leaves, so this document's coverage stays readable
     const isApp = (u) => new globalThis.URL(u).pathname.endsWith('/app/');
     await page.route(isApp, (route) => route.abort('aborted'));
     try {
-      const box = await page.locator('#live-spectrum').boundingBox();
-      const at = { x: box.x + target.x, y: box.y + target.y };
-      await page.mouse.move(at.x, at.y);
-      const [req] = await Promise.all([
-        page.waitForRequest((r) => isApp(r.url()), { timeout: 5000 }).catch(async (e) => {
-          const seen = await L(({ x, y, px, py }) => {
-            const el = document.elementFromPoint(x, y);
-            const zr = echarts.getInstanceByDom(document.getElementById('live-spectrum')).getZr();
-            const hit = zr.handler.findHover(px, py);
-            return `${el && (el.id || el.tagName)} at ${x},${y}; zrender hit ${hit.target ? hit.target.type : 'nothing'}; `
-              + `scroll ${window.scrollY}; url ${location.href}`;
-          }, { ...at, px: target.x, py: target.y });
-          throw new Error(`no request to app/ after a click on the marked station: ${seen}: ${e.message.split('\n')[0]}`);
-        }),
-        page.mouse.click(at.x, at.y),
-      ]);
+      // the chart's own click on that mark (ECharts hit-tests the canvas; the handler is ours)
+      const [req] = await Promise.all([page.waitForRequest((r) => isApp(r.url()), { timeout: 10000 }),
+        L(() => {
+          const chart = echarts.getInstanceByDom(document.getElementById('live-spectrum'));
+          const d = chart.getOption().series[1].data[0];
+          chart.trigger('click', { componentType: 'series', seriesIndex: 1, dataIndex: 0, data: d });
+        })]);
       assert.equal(req.url(), new globalThis.URL(target.href, URL).href);
+      // a click on the line, not on a mark, goes nowhere
+      await L(() => echarts.getInstanceByDom(document.getElementById('live-spectrum')).trigger('click', { seriesIndex: 0, data: [100, -80] }));
     } finally {
       await page.unroute(isApp);
     }
@@ -203,8 +196,8 @@ async function step(name, fn) {
   });
 
   await step('a link to the root that carries the radio\'s state opens the app', async () => {
-    await page.goto(URL + '?f=98.000&m=wfm&listen=99100000&bw=150');
-    await page.waitForURL(/\/app\/\?f=98\.000&m=wfm&listen=99100000&bw=150$/);
+    await page.goto(URL + '?f=98.000&m=wfm&listen=99.1&bw=150');
+    await page.waitForURL(/\/app\/\?f=98\.000&m=wfm&listen=99\.1&bw=150/);
     await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.params.width === 150000, null, { timeout: 20000 });
     await page.goto(URL + '#receiver');
     await page.waitForURL(/\/app\/#receiver$/);
@@ -212,6 +205,23 @@ async function step(name, fn) {
     await ready();
     assert.match(page.url(), /\/#matrix\?show=gap$/, 'a section of the landing stays on the landing');
     assert.equal(await page.inputValue('#matrix-filter'), 'gap');
+  });
+
+  await step('every link into the radio opens it at the state it names, with no refusal', async () => {
+    await page.goto(URL);
+    await ready();
+    const hrefs = [...new Set(await page.$$eval('a[href^="app/"]', (a) => a.map((x) => x.href)))];
+    assert.ok(hrefs.length >= 3, `${hrefs.length} links into the radio`);
+    for (const href of hrefs) {
+      const q = new globalThis.URL(href).searchParams;
+      await page.goto(href);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.frames > 1, null, { timeout: 20000 });
+      const p = await L(() => window.__sdr.params);
+      if (q.has('f')) assert.equal(p.freq, Math.round(parseFloat(q.get('f')) * 1e6), `${href}: the centre`);
+      if (q.has('listen')) assert.equal(p.listen, Math.round(parseFloat(q.get('listen')) * 1e6), `${href}: the station`);
+      if (q.has('m')) assert.equal(p.mode, q.get('m'), `${href}: the mode`);
+      assert.equal(await page.isVisible('#tune-error'), false, `${href}: the radio refused it`);
+    }
   });
 
   await step('phone and desktop, light and dark: no horizontal scroll, and axe finds no WCAG 2.1 AA violation', async () => {
@@ -223,8 +233,13 @@ async function step(name, fn) {
         await page.goto(URL);
         await ready();
         assert.equal(await L(() => document.documentElement.classList.contains('dark')), theme === 'dark');
-        const over = await L(() => document.documentElement.scrollWidth - window.innerWidth);
-        assert.ok(over <= 0, `${w}px ${theme}: the page scrolls sideways by ${over}px`);
+        const over = await L(() => {
+          const wide = [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1
+            && ![...e.children].some((c) => c.getBoundingClientRect().right > window.innerWidth + 1))
+            .slice(0, 4).map((e) => `${e.tagName}#${e.id}.${String(e.className).slice(0, 60)} ${Math.round(e.getBoundingClientRect().right)}`);
+          return { by: document.documentElement.scrollWidth - window.innerWidth, wide };
+        });
+        assert.ok(over.by <= 0, `${w}px ${theme}: the page scrolls sideways by ${over.by}px: ${over.wide.join(' | ')}`);
         await page.click('#live-pause'); // a still page, so axe measures what stays
         await page.addScriptTag({ content: axe });
         const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })

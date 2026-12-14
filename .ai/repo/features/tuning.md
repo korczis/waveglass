@@ -33,4 +33,4 @@ It does not scan or search the band on its own.
 - ui: freq-display
 - api: /api/tune
 - mcp: tune
-- opens: ?f=98.000&m=wfm&listen=99100000
+- opens: ?f=98.000&m=wfm&listen=99.1

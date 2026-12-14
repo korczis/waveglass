@@ -30,4 +30,4 @@ It does nothing in NFM or AM, whose audio is already band-limited.
 - ui: in-blend
 - api: /api/tune
 - mcp: receiver
-- opens: ?f=98.000&m=wfm&listen=99100000
+- opens: ?f=98.000&m=wfm&listen=99.1

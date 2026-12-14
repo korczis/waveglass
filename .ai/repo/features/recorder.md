@@ -29,4 +29,4 @@ It records no IQ and nothing longer than 10 s.
 - ui: btn-record
 - api: /api/audio
 - mcp: listen
-- opens: ?f=98.000&m=wfm&listen=99100000
+- opens: ?f=98.000&m=wfm&listen=99.1

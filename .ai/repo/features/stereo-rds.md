@@ -31,4 +31,4 @@ It decodes no RDS group beyond 0A, 2A and 4A, and no alternative-frequency list.
 - ui: in-stereo
 - api: /api/tune
 - mcp: receiver
-- opens: ?f=98.000&m=wfm&listen=99100000
+- opens: ?f=98.000&m=wfm&listen=99.1

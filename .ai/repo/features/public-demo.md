@@ -28,7 +28,7 @@ It plays no recording of a real place: every station is invented.
 - doc: The public demo has no radio
 - explained: No receiver is attached to this page
 - ui: demo-banner
-- opens: ?f=98.000&m=wfm&listen=99100000
+- opens: ?f=98.000&m=wfm&listen=99.1
 
 ## Existence
 

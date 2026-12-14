@@ -28,7 +28,7 @@ It does not share memories between browsers or send them to the server.
 - doc: **Remembers stations.**
 - explained: Keep this station in memories
 - ui: btn-remember
-- opens: ?f=98.000&m=wfm&listen=99100000
+- opens: ?f=98.000&m=wfm&listen=99.1
 
 ## Existence
 

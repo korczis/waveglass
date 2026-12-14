@@ -31,7 +31,7 @@ It does not move the spectrum: the server still computes the frames.
 - ui: rx-browser
 - api: /api/iq
 - mcp: receiver
-- opens: ?f=98.000&m=wfm&listen=99100000&rx=browser
+- opens: ?f=98.000&m=wfm&listen=99.1&rx=browser
 
 ## Existence
 

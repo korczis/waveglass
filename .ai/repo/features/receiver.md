@@ -34,4 +34,4 @@ It never transmits: no code path sends anything to the air.
 - ui: mode-group
 - api: /api/audio
 - mcp: listen
-- opens: ?f=98.000&m=wfm&listen=99100000
+- opens: ?f=98.000&m=wfm&listen=99.1
