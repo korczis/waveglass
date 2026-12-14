@@ -144,7 +144,8 @@
                 rds: st.rds ? { pi: parseInt(st.rds.pi, 16), pty: st.rds.pty || 0, ps: st.rds.ps, rt: st.rds.rt || '' } : null });
             }
             return { txKey: [params.listen, params.rate, params.lna, params.vga, params.amp].join(),
-              rxKey: [params.mode, params.deemph].join(),
+              // a retune builds another receiver, as the server's does: no RDS carried over
+              rxKey: [params.listen, params.mode, params.deemph].join(),
               mode: params.mode, rate: DSP_RATE, deemph: params.deemph, width: params.width, block: DSP_BLOCK, lead: 0.3,
               stereo: params.stereo !== false, blend: params.blend !== false, txs };
           };
