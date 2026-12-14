@@ -13,37 +13,15 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import numpy as np
 
 PROTOCOL = "2025-06-18"
-PRESETS = [
-    {"label": "FM broadcast", "mhz": 98.0}, {"label": "Airband", "mhz": 125.0},
-    {"label": "2 m", "mhz": 145.0}, {"label": "433 ISM", "mhz": 433.92},
-    {"label": "PMR446", "mhz": 446.1}, {"label": "GSM 900", "mhz": 947.0},
-    {"label": "ADS-B", "mhz": 1090.0}, {"label": "Wi-Fi 2.4", "mhz": 2437.0},
-]
-
-TOOLS = [
-    {"name": "status", "description": "Device, versions, worker state, current tuning and limits.",
-     "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "tune", "description": "Change the shared tuning. Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows).",
-     "inputSchema": {"type": "object", "properties": {
-         "freq_mhz": {"type": "number"}, "span_mhz": {"type": "number"}, "fft": {"type": "integer"},
-         "lna": {"type": "integer"}, "vga": {"type": "integer"}, "amp": {"type": "boolean"},
-         "listen_mhz": {"type": "number"}, "deemph": {"type": "integer", "enum": [50, 75]},
-         "blend": {"type": "boolean"}, "stereo": {"type": "boolean"}}}},
-    {"name": "spectrum", "description": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin downsampled to `points` values.",
-     "inputSchema": {"type": "object", "properties": {"points": {"type": "integer", "minimum": 16, "maximum": 1024, "default": 128}}}},
-    {"name": "peaks", "description": "The strongest signals in the tuned band, with level above the noise floor.",
-     "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "presets", "description": "Named bands the page offers, with their centre frequency.",
-     "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "listen", "description": "Demodulate the FM channel at `listen_mhz` (or the current one) for `seconds` and describe the audio: level, dominant frequency, how much is speech-band energy.",
-     "inputSchema": {"type": "object", "properties": {"listen_mhz": {"type": "number"},
-                                                      "seconds": {"type": "number", "minimum": 0.5, "maximum": 10, "default": 2}}}},
-]
-
+# The bands and the tools, from the one file the page reads too.
+SPEC = json.loads((Path(__file__).resolve().parent / "mcp.json").read_text())
+PRESETS = SPEC["presets"]
+TOOLS = SPEC["tools"]
 
 class Api:
     def __init__(self, base):
@@ -146,6 +124,11 @@ def call_tool(api, name, args):
         return {"centre_mhz": f["freq"] / 1e6, "span_mhz": f["rate"] / 1e6, "rbw_hz": f["rbw"], "averages": f["averages"],
                 "floor_dbfs": f["floor"], "simulated": f["simulated"], "peaks": peaks,
                 "db": [round(float(v), 1) for v in db]}
+    if name == "receiver":
+        f = fresh_frame(api)
+        if not f.get("channel"):
+            raise ToolError("no channel: tune listen_mhz and listen first; the receiver runs while someone listens")
+        return {"listen_mhz": f["listen"] / 1e6, "mode": f["mode"], "simulated": f["simulated"], **f["channel"]}
     if name == "listen":
         if "listen_mhz" in args:
             api.post("/api/tune", {"listen": round(float(args["listen_mhz"]) * 1e6)})

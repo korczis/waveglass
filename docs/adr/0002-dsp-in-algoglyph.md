@@ -71,12 +71,22 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
    show a false sync. Stereo stays mostly mono on the air: at the measured 35-45 dB mono SNR,
    full L-R would leave 15-25 dB, so the share follows the SNR as designed.
 3. The UI rebuilt for one screen: spectrum and waterfall over most of the viewport with direct
-   tuning and draggable filter edges, a receiver strip, a settings panel, memories.
+   tuning and draggable filter edges, a receiver strip, a settings panel, memories: done at
+   53fe651 except the draggable filter edges, which need a channel width the receiver takes as
+   a parameter (open). From 1024 px up the page does not scroll; the browser test holds it to
+   that at 1600x1000 and 1366x768.
 4. Noise-adaptive treble cut (a noise estimate from the multiplex above 60 kHz drives a
    variable low-pass): done, algoglyph `dsp::blend` at 7fc1f64b (cuts over 0.5 s, opens over 2 s, so a
    programme's loud and quiet passages do not pump it); on the real capture the
    multiplex density over f^2 is flat from 60 to 140 kHz, so the estimate reads noise there.
    Then squelch with hysteresis, IQ recording, scanner.
+5. The browser demodulates (decision 2), first on the public demo: algoglyph `synth::Transmitter`
+   at 7a3c61f7 streams a station as IQ (tone, pilot, L-R, RDS, noise) and its ABI
+   (`ag_dsp_tx_*`) puts it in the same wasm module as the receiver, so the demo's audio, stereo
+   badge and RDS are the receiver's own readings of a signal it had to demodulate, not values
+   the page declared. The page offers the stdio MCP server's tools over WebMCP (decision 4),
+   from one tool file (`server/mcp.json`). Next: the live page demodulating the server's 400 kS/s
+   channel in a worklet, so the server sends IQ and not audio.
 
 ## Consequences
 

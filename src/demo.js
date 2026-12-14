@@ -1,7 +1,9 @@
 // waveglass demo: a simulated radio in the browser, for the public page where no server exists.
 // It reads the same invented stations as the Python simulator (sim/stations.json, inlined at
-// build) and synthesises frame/1 spectra and the FM audio of the station you listen to.
-// Everything it shows is labelled SIMULATED.
+// build) and synthesises frame/1 spectra. What you hear is real signal processing: the stations
+// near the dial go on the air as IQ through algoglyph's transmitter, and algoglyph's receiver
+// (the server's very code, as wasm) demodulates them, decodes their pilot and RDS, and measures
+// them. Everything it shows is labelled SIMULATED.
 (function () {
   'use strict';
   const LIMITS = { rates: [2e6, 4e6, 8e6, 10e6, 16e6, 20e6], ffts: [1024, 2048, 4096, 8192, 16384],
@@ -10,6 +12,8 @@
   const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm', blend: true, stereo: true };
   const BANDWIDTH = { wfm: 220e3, nfm: 12.5e3, am: 10e3 };
   const KIND = { fm: 'wfm', nfm: 'nfm', am: 'am' };
+  const DSP_RATE = 400000; // the receiver's channel rate: algoglyph's COMPOSITE_RATE
+  const DSP_BLOCK = 40000; // 0.1 s
 
   // Seeded PRNG (mulberry32) and a Gaussian, so a demo run is reproducible.
   function rng(seed) {
@@ -76,18 +80,9 @@
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: 8, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
         listen: params.listen, mode: params.mode, simulated: true, floor, peaks, db,
-        channel: listening ? { db: -40, bandwidth: BANDWIDTH[params.mode],
-          ...(params.mode === 'wfm' ? { snr: 52, cutoff: 15000, ...multiplex() } : {}) } : null };
+        channel: listening && quality ? { bandwidth: BANDWIDTH[params.mode], ...quality } : null };
     };
-    // What the server's receiver reports of the listened station's stereo multiplex: its pilot,
-    // the stereo share, and its RDS (as declared in stations.json, which the simulator encodes).
-    const multiplex = () => {
-      const st = stations.find((s) => params.listen && Math.abs(s.mhz * 1e6 - params.listen) < BANDWIDTH.wfm / 2);
-      const pilot = st && st.pilot ? 0.09 : 0;
-      const rds = st && st.rds ? { synced: true, pi: st.rds.pi, ps: st.rds.ps, rt: st.rds.rt || null, pty: st.rds.pty || 0,
-        tp: false, ta: false, music: true, clock: null, groups: 40, blocks: 160, block_errors: 0, corrected: 3 } : null;
-      return { pilot, separation: pilot && params.stereo !== false ? 1 : 0, rds };
-    };
+    let quality = null; // the receiver's own reading, from the audio loop
     const validate = (u) => {
       const p = { ...params, ...u };
       if (!(p.freq >= LIMITS.freq[0] && p.freq <= LIMITS.freq[1])) throw new Error(`freq must be within ${LIMITS.freq[0]}..${LIMITS.freq[1]} Hz`);
@@ -114,28 +109,62 @@
         if (!timer) timer = setInterval(() => { const f = frame(); for (const s of subs) s(f); }, 100);
         return () => { subs.delete(onFrame); if (!subs.size) { clearInterval(timer); timer = null; } };
       },
-      // Audio of the listened station: its tone when the mode matches its modulation, noise that
-      // grows as the station weakens, and a garbled tone when the mode is wrong.
+      // Audio of the listened station, demodulated: the stations within the receiver's reach
+      // (its 400 kS/s channel) transmitted by algoglyph, plus the band's noise as the Python
+      // simulator makes it (-70 dBFS over the whole span), into the receiver of the mode chosen.
       audioSource() {
         return async (push, signal) => {
-          const rate = 48000; let t = 0; const g = rng(11);
+          const dsp = window.WaveglassDsp;
+          const x = await dsp.load();
+          let key = '';
+          let rx = null;
+          let txs = [];
+          const free = () => { for (const t of txs) t.free(); txs = []; if (rx) rx.free(); rx = null; };
+          const build = () => {
+            free();
+            rx = dsp.receiver(x, params.mode, DSP_RATE, 0, params.deemph);
+            const near = stations.filter((st) => params.listen && Math.abs(st.mhz * 1e6 - params.listen) < DSP_RATE * 0.4);
+            // the noise rides on a silent carrier, so it is there with or without a station
+            txs.push(dsp.transmitter(x, 'nfm', DSP_RATE, 0, -300, 0, 0)
+              .setNoise(-70 + 10 * Math.log10(DSP_RATE / params.rate), 11));
+            for (const st of near) {
+              const mode = KIND[st.kind] || 'nfm';
+              const dev = st.kind === 'am' ? (st.depth || 0.5) : st.tone_hz ? (st.deviation_hz || 75000) : 0;
+              const t = dsp.transmitter(x, mode, DSP_RATE, Math.round(st.mhz * 1e6 - params.listen),
+                st.dbfs + gainDb(params), st.tone_hz || 0, dev);
+              if (st.pilot) t.setStereo(st.tone_hz);
+              if (st.rds) t.setRds(parseInt(st.rds.pi, 16), st.rds.pty || 0, st.rds.ps, st.rds.rt || '');
+              txs.push(t);
+            }
+          };
           listening = true;
+          const started = performance.now();
+          let sent = 0;
           try {
             while (!signal.aborted) {
-              const st = stations.find((s) => params.listen && Math.abs(s.mhz * 1e6 - params.listen) < BANDWIDTH[params.mode] / 2 && s.tone_hz);
-              const right = st && KIND[st.kind] === params.mode;
-              const snr = st ? st.dbfs + gainDb(params) + 70 : 0;
-              const noise = st ? Math.min(0.5, Math.pow(10, -snr / 20)) : 0.25;
-              const out = new Float32Array(2 * 5000); // left and right, interleaved
-              for (let i = 0; i < out.length; i += 2, t++) {
-                const tone = st ? Math.sin(2 * Math.PI * st.tone_hz * t / rate) : 0;
-                out[i] = out[i + 1] = (right ? 0.3 * tone : st ? 0.15 * Math.sign(tone) * g.u() : 0) + noise * g.g() * 0.3;
+              const k = [params.listen, params.mode, params.deemph, params.rate, params.lna, params.vga, params.amp].join();
+              if (k !== key) { key = k; build(); }
+              rx.setStereo(params.stereo !== false);
+              rx.setBlend(params.blend !== false);
+              const iq = txs[0].make(DSP_BLOCK);
+              for (let i = 1; i < txs.length; i++) {
+                const s = txs[i].make(DSP_BLOCK);
+                for (let j = 0; j < iq.length; j++) iq[j] += s[j];
               }
-              push(out);
-              await new Promise((res) => setTimeout(res, 100));
+              push(rx.frames(iq));
+              const rds = params.mode === 'wfm' ? rx.rds() : null;
+              // mono out mixes no L-R in, whatever the stereo decoder would allow
+              quality = { db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
+                separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null };
+              sent += DSP_BLOCK / DSP_RATE;
+              // keep about 0.3 s ahead of the wall clock, as a radio's stream would
+              const ahead = sent - (performance.now() - started) / 1000;
+              await new Promise((res) => setTimeout(res, Math.max(0, (ahead - 0.3) * 1000)));
             }
           } finally {
             listening = false;
+            quality = null;
+            free();
           }
         };
       },

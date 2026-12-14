@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the receiver's DSP from algoglyph's pinned revision (native/Cargo.toml, Cargo.lock):
 #   server/native/libagdsp.so (or .dylib)  the server's, loaded by server/agdsp.py through ctypes
-#   src/wasm/agdsp.wasm                    the page's, inlined by scripts/build.mjs
+#   src/wasm/agdsp.wasm                    the page's, inlined by scripts/build.mjs (base64)
 # Both are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,7 +15,7 @@ cargo build --quiet --manifest-path native/Cargo.toml --release --locked --targe
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_dsp.wasm" src/wasm/agdsp.wasm
 node -e '
   const names = WebAssembly.Module.exports(new WebAssembly.Module(require("fs").readFileSync(process.argv[1]))).map((e) => e.name);
-  const need = ["ag_dsp_abi", "ag_dsp_wfm_new", "ag_dsp_nfm_new", "ag_dsp_am_new", "ag_dsp_chan_new", "ag_dsp_input", "ag_dsp_input_i16", "ag_dsp_run", "ag_dsp_run_i16", "ag_dsp_output", "ag_dsp_level", "ag_dsp_wfm_blend", "ag_dsp_snr", "ag_dsp_cutoff", "ag_dsp_wfm_stereo", "ag_dsp_pilot", "ag_dsp_separation", "ag_dsp_rds", "ag_dsp_rds_len", "ag_dsp_free"];
+  const need = ["ag_dsp_abi", "ag_dsp_wfm_new", "ag_dsp_nfm_new", "ag_dsp_am_new", "ag_dsp_chan_new", "ag_dsp_input", "ag_dsp_input_i16", "ag_dsp_run", "ag_dsp_run_i16", "ag_dsp_output", "ag_dsp_level", "ag_dsp_wfm_blend", "ag_dsp_snr", "ag_dsp_cutoff", "ag_dsp_wfm_stereo", "ag_dsp_pilot", "ag_dsp_separation", "ag_dsp_rds", "ag_dsp_rds_len", "ag_dsp_free", "ag_dsp_tx_new", "ag_dsp_tx_stereo", "ag_dsp_text", "ag_dsp_tx_rds", "ag_dsp_tx_noise", "memory"];
   const missing = need.filter((n) => !names.includes(n));
   if (missing.length) { console.error("native.sh: the wasm module lacks " + missing.join(", ")); process.exit(1); }
 ' src/wasm/agdsp.wasm

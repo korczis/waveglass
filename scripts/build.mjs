@@ -30,6 +30,14 @@ const css = readFileSync(cssOut, 'utf8');
 rmSync(cssOut);
 
 const template = readFileSync(join(root, 'src/index.html'), 'utf8');
+// algoglyph's DSP as wasm32 (scripts/native.sh builds it from the pinned revision): the page's
+// receiver and transmitter, inlined as base64 so the page stays one file.
+let wasm;
+try { wasm = readFileSync(join(root, 'src/wasm/agdsp.wasm')).toString('base64'); }
+catch { throw new Error('src/wasm/agdsp.wasm is missing: run scripts/native.sh first'); }
+// The bands and the agent tools, the same file the MCP server reads.
+const mcp = JSON.stringify(JSON.parse(readFileSync(join(root, 'server/mcp.json'), 'utf8')));
+const algoglyph = readFileSync(join(root, 'native/Cargo.toml'), 'utf8').match(/rev = "([0-9a-f]{40})"/)[1];
 // The invented stations the in-page simulator plays: the same file the Python simulator reads.
 const stations = JSON.stringify(JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8')));
 // The commit this page is built from: CI passes it, a local build asks git, else 'dev'.
@@ -41,8 +49,11 @@ if (!revision) {
 const html = inlineScripts(template, read)
   .replace('<!--APP_CSS-->', () => css)
   .replace('<!--REVISION-->', () => revision)
-  .replace('<!--STATIONS-->', () => stations.replace(/</g, '\\u003c'));
-if (['<!--STATIONS-->', '<!--APP_CSS-->', '<!--REVISION-->'].some((m) => html.includes(m))) throw new Error('a placeholder was left');
+  .replace('<!--STATIONS-->', () => stations.replace(/</g, '\\u003c'))
+  .replace('<!--AGDSP_WASM-->', () => wasm)
+  .replace('<!--ALGOGLYPH-->', () => algoglyph)
+  .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'));
+if (['<!--STATIONS-->', '<!--APP_CSS-->', '<!--REVISION-->', '<!--AGDSP_WASM-->', '<!--ALGOGLYPH-->', '<!--MCP-->'].some((m) => html.includes(m))) throw new Error('a placeholder was left');
 if (/data-inline-src=/.test(html)) throw new Error('an inline script was left unresolved');
 if (/cdn\.|unpkg|jsdelivr/i.test(html.replace(/<script>[\s\S]*?<\/script>/g, ''))) {
   throw new Error('the page refers to a CDN');
@@ -52,4 +63,4 @@ writeFileSync(join(root, 'dist/index.html'), html);
 copyFileSync(join(root, 'server/openapi.json'), join(root, 'dist/openapi.json'));
 // Production says which commit it serves; the deploy check reads it.
 writeFileSync(join(root, 'dist/revision.txt'), revision + '\n');
-console.log(`dist/index.html ${(html.length / 1024).toFixed(0)} KiB (css ${(css.length / 1024).toFixed(0)} KiB)`);
+console.log(`dist/index.html ${(html.length / 1024).toFixed(0)} KiB (css ${(css.length / 1024).toFixed(0)} KiB, dsp ${(wasm.length / 1024).toFixed(0)} KiB)`);

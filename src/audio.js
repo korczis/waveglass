@@ -43,6 +43,22 @@ registerProcessor('pcm-player', PcmPlayer);`;
 
   // Little-endian 16-bit PCM to floats, whole frames only (`channels` samples each); the bytes
   // of a split frame are carried to the next chunk.
+  // Feed `push` the source's audio (frames of CHANNELS floats, interleaved) until it ends or
+  // `signal` aborts: the server's 16-bit PCM stream at a URL, or the demo's generator function.
+  async function readSource(source, push, signal) {
+    if (typeof source === 'function') { await source(push, signal); return; }
+    const res = await fetch(source, { signal, cache: 'no-store' });
+    const reader = res.body.getReader();
+    let carry = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const r = int16ToFloat(value, carry, CHANNELS);
+      carry = r.carry;
+      if (r.samples.length) push(r.samples);
+    }
+  }
+
   function int16ToFloat(bytes, carry, channels = 1) {
     let data = bytes;
     if (carry) { data = new Uint8Array(carry.length + bytes.length); data.set(carry); data.set(bytes, carry.length); }
@@ -122,17 +138,7 @@ registerProcessor('pcm-player', PcmPlayer);`;
     };
     (async () => {
       try {
-        if (typeof source === 'function') { await source(push, abort.signal); return; }
-        const res = await fetch(source, { signal: abort.signal, cache: 'no-store' });
-        const reader = res.body.getReader();
-        let carry = null;
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          const r = int16ToFloat(value, carry, CHANNELS);
-          carry = r.carry;
-          if (r.samples.length) push(r.samples);
-        }
+        await readSource(source, push, abort.signal);
       } catch (e) {
         if (e.name !== 'AbortError') stats.error = e.message;
       } finally {
@@ -168,5 +174,5 @@ registerProcessor('pcm-player', PcmPlayer);`;
     return new Blob([buf], { type: 'audio/wav' });
   }
 
-  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, int16ToFloat, encodeWav };
+  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, readSource, int16ToFloat, encodeWav };
 })();

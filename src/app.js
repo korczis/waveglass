@@ -4,18 +4,10 @@
 (function () {
   'use strict';
 
-  // Bands: centre, the mode to listen in, and the channel step of that service.
-  const PRESETS = [
-    { label: 'FM broadcast', mhz: 98.0, mode: 'wfm', step: 100000 },
-    { label: 'Airband', mhz: 125.0, mode: 'am', step: 25000 },
-    { label: '2 m amateur', mhz: 145.0, mode: 'nfm', step: 12500 },
-    { label: 'Marine VHF', mhz: 156.8, mode: 'nfm', step: 25000 },
-    { label: '433 MHz ISM', mhz: 433.92, mode: 'nfm', step: 25000 },
-    { label: 'PMR446', mhz: 446.1, mode: 'nfm', step: 6250 },
-    { label: 'GSM 900', mhz: 947.0, mode: 'nfm', step: 200000 },
-    { label: 'ADS-B', mhz: 1090.0, mode: 'am', step: 100000 },
-    { label: 'Wi-Fi 2.4 GHz', mhz: 2437.0, mode: 'wfm', step: 1000000 },
-  ];
+  // Bands (centre, the mode to listen in, the channel step of that service) and the agent tools:
+  // server/mcp.json, which the MCP server reads too, inlined at build.
+  const SPEC = JSON.parse(document.getElementById('mcp-spec').textContent);
+  const PRESETS = SPEC.presets;
   const MODE = {
     wfm: { label: 'WFM', bandwidth: 220000, step: 100000, guard: 150000 },
     nfm: { label: 'NFM', bandwidth: 12500, step: 12500, guard: 30000 },
@@ -919,6 +911,8 @@
       const rows = [
         ['Device', label], ['Firmware', dev.version || '–'], ['libhackrf', s.versions.libhackrf || '–'],
         ['Kernel', s.kernel], ['Served revision', s.revision],
+        ['Receiver', `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
+          state.demo ? 'wasm in this page' : 'native, on the server'}`],
         ['Radio', `${s.radio.streaming ? 'streaming' : 'idle'} · ${s.radio.viewers} viewer(s) · ${s.radio.listeners} listener(s) · ${s.radio.overflows} overflow(s)`],
         ['Tuning', s.tune_needs_token ? 'needs the bearer token' : 'open to everyone who can reach this page'],
       ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-gray-500 dark:text-gray-400">${k}</dt><dd class="font-medium text-gray-900 dark:text-white text-right">${esc(v)}</dd></div>`);
@@ -945,6 +939,153 @@
       icons();
       retheme();
     });
+  }
+
+  // ---- agent tools: what the stdio MCP server answers, answered by this page (WebMCP) ------------
+  // A frame of the current tuning: just after a retune the newest can still be of the old band.
+  async function freshFrame(wait = 5000) {
+    const until = performance.now() + wait;
+    for (;;) {
+      const f = state.last;
+      const p = state.params;
+      if (f && p && f.freq === p.freq && f.rate === p.rate) return f;
+      if (performance.now() > until) throw new Error('no frame of the current tuning arrived');
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  // An in-place radix-2 FFT of re/im (length a power of two).
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const a = (-2 * Math.PI) / len;
+      for (let i = 0; i < n; i += len) {
+        for (let k = 0; k < len / 2; k++) {
+          const wr = Math.cos(a * k); const wi = Math.sin(a * k);
+          const xr = re[i + k + len / 2] * wr - im[i + k + len / 2] * wi;
+          const xi = re[i + k + len / 2] * wi + im[i + k + len / 2] * wr;
+          re[i + k + len / 2] = re[i + k] - xr; im[i + k + len / 2] = im[i + k] - xi;
+          re[i + k] += xr; im[i + k] += xi;
+        }
+      }
+    }
+  }
+  // The audio described as the stdio server's describe_audio does (server/mcp_server.py): level,
+  // dominant frequency, where the energy is, and each channel.
+  function describeAudio(frames, rate) {
+    const skip = rate / 10; // the filters settling
+    const n = frames.length / 2 - skip;
+    if (n < rate / 10) throw new Error('no audio arrived');
+    const mono = new Float64Array(n);
+    let ls = 0; let rs = 0; let ds = 0; let peak = 0; let ms = 0;
+    for (let i = 0; i < n; i++) {
+      const l = frames[2 * (i + skip)]; const r = frames[2 * (i + skip) + 1];
+      mono[i] = (l + r) / 2;
+      ls += l * l; rs += r * r; ds += (l - r) * (l - r); ms += mono[i] * mono[i];
+      peak = Math.max(peak, Math.abs(mono[i]));
+    }
+    const size = 2 ** Math.floor(Math.log2(n));
+    const re = new Float64Array(size); const im = new Float64Array(size);
+    for (let i = 0; i < size; i++) re[i] = mono[i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (size - 1)));
+    fft(re, im);
+    const power = []; let total = 0; let best = 0;
+    for (let k = 0; k <= size / 2; k++) {
+      const hz = (k * rate) / size;
+      const p = hz < 30 ? 0 : re[k] * re[k] + im[k] * im[k];
+      power.push([hz, p]); total += p;
+      if (p > power[best][1]) best = k;
+    }
+    const band = (lo, hi) => Math.round((1000 * power.filter(([hz]) => hz >= lo && hz < hi)
+      .reduce((a, [, p]) => a + p, 0)) / (total || 1)) / 10;
+    const r4 = (v) => Math.round(v * 1e4) / 1e4;
+    return { seconds: Math.round((n / rate) * 100) / 100, rms: r4(Math.sqrt(ms / n)), peak: r4(peak),
+      dominant_hz: Math.round(power[best][0] * 10) / 10,
+      energy_percent: { '30-300 Hz': band(30, 300), '300-3000 Hz': band(300, 3000), '3-8 kHz': band(3000, 8000),
+        '8-15 kHz': band(8000, 15000) },
+      stereo: { left_rms: r4(Math.sqrt(ls / n)), right_rms: r4(Math.sqrt(rs / n)), difference_rms: r4(Math.sqrt(ds / n)) } };
+  }
+  // `seconds` of what the receiver hears: from the player when it plays, else from the source.
+  async function capture(seconds) {
+    const { RATE: rate, CHANNELS: channels } = window.WaveglassAudio;
+    const need = Math.round(seconds * rate) * channels;
+    const blocks = []; let got = 0;
+    const abort = new AbortController();
+    await new Promise((resolve, reject) => {
+      const take = (f32) => {
+        if (got >= need) return;
+        blocks.push(f32.slice()); got += f32.length;
+        if (got >= need) resolve();
+      };
+      const timer = setTimeout(() => reject(new Error('no audio arrived')), (seconds + 15) * 1000);
+      const done = () => clearTimeout(timer);
+      if (state.player) {
+        const untap = state.player.tap(take);
+        abort.signal.addEventListener('abort', untap);
+      } else {
+        window.WaveglassAudio.readSource(state.src.audioSource(), take, abort.signal)
+          .catch((e) => { if (e.name !== 'AbortError') reject(e); });
+      }
+      abort.signal.addEventListener('abort', done);
+    }).finally(() => abort.abort());
+    const all = new Float32Array(got);
+    let at = 0;
+    for (const b of blocks) { all.set(b, at); at += b.length; }
+    return describeAudio(all.subarray(0, need), rate);
+  }
+  const peaksOf = (f) => f.peaks.map((p) => ({ mhz: Math.round(p.hz / 100) / 1e4, dbfs: p.db,
+    above_floor_db: Math.round((p.db - f.floor) * 10) / 10 }));
+  async function agentTune(update) {
+    if (!(await tune(update))) throw new Error($('tune-error').textContent);
+    return state.params;
+  }
+  const AGENT = {
+    status: () => state.src.status(),
+    presets: () => PRESETS,
+    async tune(a) {
+      const u = {};
+      for (const [k, [to, scale]] of Object.entries({ freq_mhz: ['freq', 1e6], span_mhz: ['rate', 1e6], listen_mhz: ['listen', 1e6] })) {
+        if (k in a) u[to] = Math.round(Number(a[k]) * scale);
+      }
+      for (const k of ['fft', 'lna', 'vga', 'amp', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      return agentTune(u);
+    },
+    async peaks() {
+      const f = await freshFrame();
+      return { centre_mhz: f.freq / 1e6, floor_dbfs: f.floor, peaks: peaksOf(f), simulated: f.simulated };
+    },
+    async spectrum(a) {
+      const f = await freshFrame();
+      const points = Math.max(16, Math.min(1024, parseInt(a.points || 128, 10)));
+      const per = f.bins % points === 0 ? f.bins / points : 1;
+      const db = [];
+      for (let i = 0; i < f.bins; i += per) db.push(Math.round(Math.max(...f.db.slice(i, i + per)) * 10) / 10);
+      return { centre_mhz: f.freq / 1e6, span_mhz: f.rate / 1e6, rbw_hz: f.rbw, averages: f.averages,
+        floor_dbfs: f.floor, simulated: f.simulated, peaks: peaksOf(f), db };
+    },
+    async receiver() {
+      const f = await freshFrame();
+      if (!f.channel) throw new Error('no channel: tune listen_mhz and listen first; the receiver runs while someone listens');
+      return { listen_mhz: f.listen / 1e6, mode: f.mode, simulated: f.simulated, ...f.channel };
+    },
+    async listen(a) {
+      if ('listen_mhz' in a) await agentTune(listenUpdate(Math.round(Number(a.listen_mhz) * 1e6)));
+      if (!state.params.listen) throw new Error('no channel: pass listen_mhz inside the tuned band');
+      const seconds = Math.max(0.5, Math.min(10, Number(a.seconds || 2)));
+      return Object.assign(await capture(seconds), { listen_mhz: state.params.listen / 1e6 });
+    },
+  };
+  async function initWebmcp() {
+    const out = await window.WaveglassWebmcp.register(SPEC.tools, AGENT);
+    state.webmcp = out;
+    $('webmcp-state').textContent = out.offered
+      ? `${out.names.length} tools registered for an agent in this browser: ${out.names.join(', ')}`
+      : 'this browser offers no WebMCP (Chrome with WebMCP on): the stdio MCP server answers the same tools';
+    $('webmcp-dot').className = `inline-block w-2 h-2 rounded-full ${out.offered ? 'bg-green-500' : 'bg-gray-400'}`;
   }
 
   // ---- boot -----------------------------------------------------------------------------------------
@@ -987,8 +1128,9 @@
     $('btn-pause').addEventListener('click', pause);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(refreshStatus, 5000);
+    initWebmcp().catch((e) => { $('webmcp-state').textContent = 'WebMCP failed: ' + e.message; });
   }
 
-  window.WaveglassApp = { parseFrequency, snap, MODE, PRESETS };
+  window.WaveglassApp = { parseFrequency, snap, MODE, PRESETS, describeAudio, AGENT };
   document.addEventListener('DOMContentLoaded', boot);
 })();

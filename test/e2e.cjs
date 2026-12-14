@@ -62,7 +62,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
-    args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+    args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
@@ -71,7 +71,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     if (r.url().includes('api/tune')) r.text().then((t) => tunes.push(`${r.status()} ${t.slice(0, 140)}`), () => {});
   });
   const simulated = MODE !== 'live';
-  const expected400s = MODE === 'demo' ? 0 : 2;
+  // with a server: the WebMCP agent's bad tune, the form's, and the direct POST each log one 400
+  const expected400s = MODE === 'demo' ? 0 : 3;
   const dialText = () => page.evaluate(() => document.getElementById('freq-display').textContent.replace(/\s/g, ''));
 
   async function listenAndHear(expectHz, label) {
@@ -141,6 +142,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const text = await page.textContent('#station-list');
     if (MODE === 'live') { assert.match(text, /HackRF One/); assert.match(text, /waveglass: active/); }
     else assert.match(text, /Simulated radio/);
+    assert.match(text, new RegExp(`algoglyph dsp [0-9a-f]{8} · ${MODE === 'demo' ? 'wasm in this page' : 'native, on the server'}`));
     assert.notEqual((await page.textContent('#foot-revision')).trim(), '–');
   });
 
@@ -288,6 +290,45 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.locator('label:has(#in-stereo)').click();
     await page.waitForFunction(() => window.__sdr.params.stereo === true);
     assert.match(page.url(), /[?&]st=1/);
+  });
+
+  await step('WebMCP: the page offers the MCP server\'s tools, and an agent tunes, reads the receiver and listens', async () => {
+    const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'mcp.json'), 'utf8'));
+    await page.waitForFunction((n) => (window.__sdr.webmcp || {}).names && window.__sdr.webmcp.names.length === n, spec.tools.length);
+    assert.match(await page.textContent('#webmcp-state'), new RegExp(`^${spec.tools.length} tools registered`));
+    const listed = await page.webmcp.tools();
+    assert.deepEqual(listed.map((t) => t.name).sort(), spec.tools.map((t) => t.name).sort());
+    for (const t of spec.tools) {
+      const l = listed.find((x) => x.name === t.name);
+      assert.equal(l.description, t.description, `${t.name}: the server's description`);
+      assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'presets', 'spectrum', 'peaks', 'receiver'].includes(t.name), `${t.name}: read-only`);
+    }
+    const call = async (name, input = {}) => {
+      const r = await page.webmcp.callTool(name, input);
+      return { error: r.isError, value: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
+    };
+    assert.deepEqual((await call('presets')).value, spec.presets);
+    const st = await call('status');
+    assert.equal(st.value.simulated, simulated);
+    const target = simulated ? 99.1 : (await page.evaluate(() => window.__sdr.params.listen)) / 1e6;
+    const tuned = await call('tune', { listen_mhz: target, stereo: true });
+    assert.equal(tuned.value.listen, Math.round(target * 1e6));
+    assert.ok((await call('tune', { freq_mhz: 0.001 })).error, 'a bad tune is an error');
+    const peaks = (await call('peaks')).value;
+    assert.ok(peaks.peaks.length > 0 && peaks.peaks.every((p) => p.above_floor_db >= 6));
+    const sp = (await call('spectrum', { points: 64 })).value;
+    assert.equal(sp.db.length, 64);
+    if (simulated) {
+      await page.waitForFunction(() => ((window.__sdr.last.channel || {}).rds || {}).ps === 'SIM FM 3', null, { timeout: 20000 });
+      const rx = (await call('receiver')).value;
+      assert.equal(rx.rds.ps, 'SIM FM 3');
+      assert.equal(rx.mode, 'wfm');
+      assert.ok(rx.pilot > 0.05 && rx.snr > 20, JSON.stringify(rx).slice(0, 200));
+    }
+    const heard = (await call('listen', { seconds: 1.5 })).value;
+    assert.ok(heard.seconds > 1 && heard.rms > 0.01, JSON.stringify(heard));
+    if (simulated) assert.ok(Math.abs(heard.dominant_hz - 880) < 40, `listen: dominant ${heard.dominant_hz} Hz`);
   });
 
   if (simulated) {
@@ -452,6 +493,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(OUT, `${TAG}-dark.png`) });
     await page.click('#theme-toggle');
+  });
+
+  await step('without WebMCP the page says so, and the receiver tool says it needs a listener', async () => {
+    const plain = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+    try {
+      const p = await plain.newPage();
+      await p.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await p.waitForFunction(() => window.__sdr && window.__sdr.webmcp && window.__sdr.frames > 2, null, { timeout: 20000 });
+      assert.match(await p.textContent('#webmcp-state'), /offers no WebMCP/);
+      if (MODE !== 'live') {
+        const msg = await p.evaluate(() => window.WaveglassApp.AGENT.receiver().then(() => 'answered', (e) => e.message));
+        assert.match(msg, /no channel/);
+      }
+    } finally {
+      await plain.close();
+    }
   });
 
   await step('no console errors', async () => {

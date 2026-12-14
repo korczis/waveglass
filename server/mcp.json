@@ -1,0 +1,169 @@
+{
+  "about": "The tools waveglass offers an agent and the bands it offers everyone: read by the MCP server (server/mcp_server.py), by the page's WebMCP tools and its band list (inlined by scripts/build.mjs), so all three say the same.",
+  "presets": [
+    {
+      "label": "FM broadcast",
+      "mhz": 98.0,
+      "mode": "wfm",
+      "step": 100000
+    },
+    {
+      "label": "Airband",
+      "mhz": 125.0,
+      "mode": "am",
+      "step": 25000
+    },
+    {
+      "label": "2 m amateur",
+      "mhz": 145.0,
+      "mode": "nfm",
+      "step": 12500
+    },
+    {
+      "label": "Marine VHF",
+      "mhz": 156.8,
+      "mode": "nfm",
+      "step": 25000
+    },
+    {
+      "label": "433 MHz ISM",
+      "mhz": 433.92,
+      "mode": "nfm",
+      "step": 25000
+    },
+    {
+      "label": "PMR446",
+      "mhz": 446.1,
+      "mode": "nfm",
+      "step": 6250
+    },
+    {
+      "label": "GSM 900",
+      "mhz": 947.0,
+      "mode": "nfm",
+      "step": 200000
+    },
+    {
+      "label": "ADS-B",
+      "mhz": 1090.0,
+      "mode": "am",
+      "step": 100000
+    },
+    {
+      "label": "Wi-Fi 2.4 GHz",
+      "mhz": 2437.0,
+      "mode": "wfm",
+      "step": 1000000
+    }
+  ],
+  "tools": [
+    {
+      "name": "status",
+      "description": "Device, versions, worker state, current tuning and limits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "tune",
+      "description": "Change the shared tuning. Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "freq_mhz": {
+            "type": "number"
+          },
+          "span_mhz": {
+            "type": "number"
+          },
+          "fft": {
+            "type": "integer"
+          },
+          "lna": {
+            "type": "integer"
+          },
+          "vga": {
+            "type": "integer"
+          },
+          "amp": {
+            "type": "boolean"
+          },
+          "listen_mhz": {
+            "type": "number"
+          },
+          "deemph": {
+            "type": "integer",
+            "enum": [
+              50,
+              75
+            ]
+          },
+          "blend": {
+            "type": "boolean"
+          },
+          "stereo": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "spectrum",
+      "description": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin downsampled to `points` values.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 1024,
+            "default": 128
+          }
+        }
+      }
+    },
+    {
+      "name": "peaks",
+      "description": "The strongest signals in the tuned band, with level above the noise floor.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "presets",
+      "description": "Named bands the page offers, with their centre frequency.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "receiver",
+      "description": "What the receiver reads of the channel it listens to: level, and in WFM the audio SNR, where the high blend cuts, the stereo pilot, how much stereo it mixes in, and the station's RDS (name, RadioText, programme type, PI, block counts).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "listen",
+      "description": "Demodulate the FM channel at `listen_mhz` (or the current one) for `seconds` and describe the audio: level, dominant frequency, how much is speech-band energy.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "listen_mhz": {
+            "type": "number"
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 10,
+            "default": 2
+          }
+        }
+      }
+    }
+  ]
+}

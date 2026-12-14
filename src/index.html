@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>waveglass · software-defined radio in the browser</title>
   <meta name="waveglass-revision" content="<!--REVISION-->">
+  <meta name="waveglass-algoglyph" content="<!--ALGOGLYPH-->">
   <meta name="description" content="Spectrum, waterfall and a WFM, NFM and AM receiver for a software-defined radio, in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2.5'%3E%3Cpath d='M2 12h3l2-6 3 12 3-9 2 3h7'/%3E%3C/svg%3E">
   <script>
@@ -177,6 +178,10 @@
             <a href="https://github.com/korczis/waveglass" class="flex items-center p-2 text-sm text-gray-900 rounded-lg hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
               <svg class="flex-shrink-0 w-5 h-5 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 015 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0012 2z"/></svg>
               <span class="ml-3">Source and MCP server</span></a>
+            <div id="webmcp" class="px-2 py-1 text-xs text-gray-500 dark:text-gray-400">
+              <p class="flex items-center gap-1.5 font-semibold text-gray-900 dark:text-white"><span id="webmcp-dot" class="inline-block w-2 h-2 rounded-full bg-gray-400" aria-hidden="true"></span>WebMCP</p>
+              <p id="webmcp-state">checking…</p>
+            </div>
             <p class="px-2 text-xs text-gray-500 dark:text-gray-400">waveglass <span id="foot-revision" class="tabular-nums">–</span> · spectrum <code>/api/stream</code>, audio <code>/api/audio</code>, tuning <code>/api/tune</code></p>
           </div>
         </div>
@@ -186,7 +191,7 @@
     <div id="main-content" class="relative flex flex-col gap-3 p-3 w-full min-w-0 bg-gray-50 lg:ml-72 lg:h-[calc(100vh-4rem)] lg:overflow-hidden dark:bg-gray-900">
       <div id="demo-banner" class="hidden flex items-center gap-2 px-3 py-2 text-xs text-yellow-800 rounded-lg bg-yellow-50 dark:bg-gray-800 dark:text-yellow-300" role="status">
         <svg class="shrink-0 w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/></svg>
-        <p class="truncate" title="No receiver is attached to this page: the spectrum, the stations and their audio come from a seeded simulator in your browser. Run the waveglass server next to a HackRF to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations from a seeded simulator in your browser. Run the server next to a HackRF for the real band.</p>
+        <p class="truncate" title="No receiver is attached to this page: the spectrum and the stations are simulated in your browser; algoglyph's transmitter puts the stations near the dial on the air as IQ and algoglyph's receiver, the server's own code compiled to wasm, demodulates them and decodes their stereo pilot and RDS. Run the waveglass server next to a HackRF to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations, transmitted and received by algoglyph's DSP (wasm) in your browser. Run the server next to a HackRF for the real band.</p>
       </div>
 
       <section id="receiver" aria-labelledby="receiver-title" class="shrink-0 p-3 bg-white rounded-lg shadow-sm dark:bg-gray-800">
@@ -333,10 +338,14 @@
   </div>
 
   <script id="stations" type="application/json"><!--STATIONS--></script>
+  <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>
+  <script id="mcp-spec" type="application/json"><!--MCP--></script>
   <script data-inline-src="flowbite/dist/flowbite.min.js"></script>
   <script data-inline-src="echarts/dist/echarts.min.js"></script>
   <script data-inline-src="./audio.js"></script>
+  <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./demo.js"></script>
+  <script data-inline-src="./webmcp.js"></script>
   <script data-inline-src="./app.js"></script>
 </body>
 </html>

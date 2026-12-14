@@ -3,6 +3,8 @@
 import json
 import subprocess
 import sys
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -51,7 +53,7 @@ class McpTest(unittest.TestCase):
         self.rpc("notifications/initialized", notify=True)
         self.assertEqual(self.rpc("ping")["result"], {})
         names = {t["name"] for t in self.rpc("tools/list")["result"]["tools"]}
-        self.assertEqual(names, {"status", "tune", "spectrum", "peaks", "presets", "listen"})
+        self.assertEqual(names, {"status", "tune", "spectrum", "peaks", "presets", "receiver", "listen"})
         self.assertEqual(self.rpc("nope")["error"]["code"], -32601)
 
     def test_status_presets_and_tune(self):
@@ -89,6 +91,34 @@ class McpTest(unittest.TestCase):
         err, msg = self.tool("listen", {})
         self.assertTrue(err)
         self.assertIn("no channel", msg)
+
+    def test_receiver_reads_the_channel_while_someone_listens(self):
+        self.tool("tune", {"freq_mhz": 98.5, "span_mhz": 8, "listen_mhz": 99.1, "stereo": True})
+        err, msg = self.tool("receiver")
+        self.assertTrue(err)
+        self.assertIn("no channel", msg)
+        api = mcp_server.Api(self.base)
+        heard = threading.Thread(target=api.audio, args=(6.0,))
+        heard.start()
+        try:
+            deadline = time.monotonic() + 6
+            while True:
+                err, r = self.tool("receiver")
+                if not err and (r.get("rds") or {}).get("ps") or time.monotonic() > deadline:
+                    break
+                time.sleep(0.3)
+        finally:
+            heard.join()
+        self.assertFalse(err, r)
+        self.assertEqual((r["listen_mhz"], r["mode"]), (99.1, "wfm"))
+        self.assertEqual(r["rds"]["ps"].strip(), "SIM FM 3")
+        self.assertGreater(r["pilot"], 0.05)
+        self.assertGreater(r["snr"], 20)
+
+    def test_presets_are_the_pages_bands(self):
+        spec = json.loads((ROOT / "server" / "mcp.json").read_text())
+        self.assertEqual(self.tool("presets")[1], spec["presets"])
+        self.assertTrue(all({"label", "mhz", "mode", "step"} <= set(p) for p in spec["presets"]))
 
     def test_parse_error_and_blank_lines(self):
         self.proc.stdin.write("\nnot json\n")

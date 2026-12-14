@@ -5,8 +5,9 @@ for a HackRF (or any SoapySDR device), served by one small Python process to eve
 your network, with an HTTP API and an MCP server, so people and agents tune the same radio.
 
 [![CI and Pages](https://github.com/korczis/waveglass/actions/workflows/ci.yml/badge.svg)](https://github.com/korczis/waveglass/actions/workflows/ci.yml)
-[**Try the live demo →**](https://korczis.github.io/waveglass/) (a seeded simulator runs in the
-page: invented stations, real DSP, real audio).
+[**Try the live demo →**](https://korczis.github.io/waveglass/) (invented stations, and real DSP:
+algoglyph's transmitter puts them on the air as IQ in your browser and algoglyph's receiver, the
+server's own code compiled to wasm, demodulates them, locks to their pilot and decodes their RDS).
 
 ![waveglass listening to a simulated FM station](docs/img/demo.png#gh-light-mode-only)
 ![waveglass listening to a simulated FM station](docs/img/demo-dark.png#gh-dark-mode-only)
@@ -135,16 +136,25 @@ The API is described in [`server/openapi.json`](server/openapi.json) and served 
 ```sh
 curl -s localhost:8073/api/spectrum | jq '{freq, rbw, floor, peaks}'
 curl -s -X POST localhost:8073/api/tune -d '{"freq": 145000000, "mode": "nfm", "listen": 145500000}'
-curl -sN localhost:8073/api/audio | play -t raw -r 48000 -e signed -b 16 -c 1 -   # sox
+curl -sN localhost:8073/api/audio | play -t raw -r 48000 -e signed -b 16 -c 2 -   # sox
 ```
 
 `server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune`, `spectrum`,
-`peaks`, `presets` and `listen` (which demodulates a few seconds and describes the audio: level,
-dominant frequency, energy per band). For Claude Code:
+`peaks`, `presets`, `receiver` (the channel's level, and in WFM the audio SNR, the high blend, the
+pilot, the stereo share and the station's RDS) and `listen` (which demodulates a few seconds and
+describes the audio: level, dominant frequency, energy per band, each channel). For Claude Code:
 
 ```sh
 claude mcp add waveglass -e WAVEGLASS_URL=http://127.0.0.1:8073 -- python3 server/mcp_server.py
 ```
+
+**WebMCP.** The page offers the same tools to an agent in the browser: it registers them on
+`document.modelContext` (Chrome's WebMCP; elsewhere `--enable-features=WebMCP`) with the stdio
+server's names, descriptions and schemas, read from the one file both use (`server/mcp.json`, which
+also holds the bands the sidebar lists), and answers them from the radio it shows, so on the public
+demo an agent tunes, reads RDS and listens to algoglyph's receiver with no server at all. Reading
+tools say they are read-only; `receiver` and `listen` say their content comes off the air. The
+sidebar shows whether this browser registered them.
 
 ## Tests
 
@@ -152,7 +162,7 @@ claude mcp add waveglass -e WAVEGLASS_URL=http://127.0.0.1:8073 -- python3 serve
 |---|---|---|
 | DSP, demodulators, simulator, HTTP server, MCP server | `python3 -m unittest discover -s tests` | the seeded simulator, real sockets |
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
-| The same page with no server | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
+| The same page with no server: algoglyph's transmitter and receiver as wasm, and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
 
 Receiver quality is measured, not judged by ear: `python3 server/fmbench.py` sends a synthetic
@@ -168,6 +178,21 @@ production serves the pushed commit (`revision.txt`) and passes the browser test
 broadcasters with one tone each, an AM airband station, a PMR446 channel, and carriers. The Python
 simulator (`server/sim.py`, the `driver=sim` device) and the browser simulator (`src/demo.js`, the
 public demo) both read it, so CI, the demo and the README figures show the same band.
+
+The public demo has no radio, but its audio is no recording either. When you listen, the stations
+within the receiver's reach go on the air as 400 kS/s IQ through algoglyph's transmitter
+(`synth::Transmitter`: the tone, the 19 kHz pilot, L-R on 38 kHz, RDS on 57 kHz, the band's noise),
+and algoglyph's receiver, the same wasm module and ABI the server calls natively, demodulates them
+(`src/dsp.js`). The stereo badge, the station name, the RadioText, the SNR and the RDS block count
+the page shows are that receiver's own readings; the Station card names the pinned revision.
+
+```mermaid
+flowchart LR
+  st[sim/stations.json] --> tx[algoglyph transmitter<br/>wasm, 400 kS/s IQ]
+  tx --> rx[algoglyph receiver<br/>wasm: WFM, NFM, AM,<br/>pilot PLL, RDS]
+  rx -->|48 kHz stereo| player[AudioWorklet]
+  rx -->|SNR, pilot, separation, RDS| ui[receiver strip]
+```
 
 ## Licence
 
