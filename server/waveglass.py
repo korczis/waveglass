@@ -13,6 +13,7 @@ Receive only: no code path transmits.
   GET  /api/spectrum      the latest frame (frame/1), for scripts and agents
   GET  /api/stream        Server-Sent Events, one frame/1 JSON per event, about 10 per second
   GET  /api/audio         the channel at `listen`, demodulated in `mode`, 48 kHz stereo PCM (audio/L16, L then R), while connected
+  GET  /api/iq            the channel at `listen` itself, 400 kS/s little-endian 16-bit I and Q, for a receiver in the browser
   GET  /openapi.json      this API, described
 """
 
@@ -48,6 +49,8 @@ FRAME_INTERVAL = 0.1
 IDLE_RELEASE_S = 3.0
 TUNE_PER_SECOND = 20  # a knob turned by hand; the page coalesces to about 8 per second
 RETRY_S = 2.0
+IQ_BLOCK = fm.IQ_RATE // 50 * 4  # 20 ms of the channel's IQ, in bytes
+IQ_STALL_S = 10  # no IQ for this long ends /api/iq (opening the device takes about 1 s)
 SERVICES = tuple(s for s in os.environ.get("WAVEGLASS_SERVICES", "waveglass").split(",") if s)
 
 
@@ -159,12 +162,13 @@ class Radio:
         self.lock = threading.Lock()
         self.frames = Hub(4)
         self.audio = Hub(64)
+        self.iq = Hub(128)  # 20 ms blocks: 2.5 s before a slow reader loses its oldest
         self.thread = None
         self.dirty = set()
         self.last_frame = None
         self.tunes = []
         self.state = {"streaming": False, "frames": 0, "overflows": 0, "error": None,
-                      "since": None, "audio_seconds": 0.0}
+                      "since": None, "audio_seconds": 0.0, "iq_seconds": 0.0}
 
     def _ensure_running(self):
         with self.lock:
@@ -179,6 +183,11 @@ class Radio:
 
     def listen(self):
         q = self.audio.add()
+        self._ensure_running()
+        return q
+
+    def take_iq(self):
+        q = self.iq.add()
         self._ensure_running()
         return q
 
@@ -199,6 +208,8 @@ class Radio:
         idle_since = None
         demod = None
         demod_key = None
+        chan = chan_key = None
+        held = b""  # the channel's IQ not yet sent: less than one block of IQ_BLOCK bytes
         try:
             dev, RX, CF32 = open_device(self.device_args)
             with self.lock:
@@ -213,7 +224,7 @@ class Radio:
             next_frame = time.monotonic()
             while True:
                 with self.lock:
-                    busy = len(self.frames) + len(self.audio)
+                    busy = len(self.frames) + len(self.audio) + len(self.iq)
                     dirty, self.dirty = self.dirty, set()
                     p = dict(self.params)
                 if busy == 0:
@@ -252,6 +263,21 @@ class Radio:
                         self.audio.publish(fm.to_pcm16(pcm))
                 else:
                     demod = demod_key = None
+                # the channel itself, for receivers in browsers; a retune starts another
+                ckey = (p["rate"], p["listen"] - p["freq"]) if p["listen"] else None
+                if len(self.iq) and ckey:
+                    if ckey != chan_key:
+                        chan, chan_key, held = fm.Channel(*ckey), ckey, b""
+                    held += chan.process(block)
+                    # whole 20 ms blocks, whatever the radio's read size: the queue's length
+                    # is then its age, and a slow reader loses the oldest 20 ms at a time
+                    while len(held) >= IQ_BLOCK:
+                        self.state["iq_seconds"] += IQ_BLOCK / 4 / fm.IQ_RATE
+                        self.iq.publish(held[:IQ_BLOCK])
+                        held = held[IQ_BLOCK:]
+                else:
+                    chan = chan_key = None
+                    held = b""
                 now = time.monotonic()
                 if now < next_frame or sr.ret < p["fft"]:
                     continue
@@ -290,7 +316,7 @@ class Radio:
             self.state.update(streaming=False)
             with self.lock:
                 self.thread = None
-                again = (len(self.frames) + len(self.audio)) > 0
+                again = (len(self.frames) + len(self.audio) + len(self.iq)) > 0
             if again and self.state["error"] is None:
                 self._ensure_running()
             elif again:  # the radio failed: try again while someone still watches or listens
@@ -358,10 +384,12 @@ def status(radio):
         if not radio.simulated else {},
         "versions": {"libhackrf": next((line.split(":", 1)[1].strip() for line in libhackrf
                                         if line.startswith("libhackrf")), "")},
-        "radio": dict(radio.state, viewers=len(radio.frames), listeners=len(radio.audio)),
+        "radio": dict(radio.state, viewers=len(radio.frames), listeners=len(radio.audio),
+                      iq_listeners=len(radio.iq)),
         "params": radio.params,
         "limits": {"rates": SAMPLE_RATES, "ffts": FFT_SIZES, "freq": [FREQ_MIN, FREQ_MAX],
-                   "audio_rate": fm.AUDIO_RATE, "audio_channels": 2, "tunes_per_second": TUNE_PER_SECOND,
+                   "audio_rate": fm.AUDIO_RATE, "audio_channels": 2, "iq_rate": fm.IQ_RATE,
+                   "tunes_per_second": TUNE_PER_SECOND,
                    "modes": {k: dict(v) for k, v in fm.MODES.items()}},
         "tune_needs_token": bool(os.environ.get("WAVEGLASS_TOKEN")),
     }
@@ -419,6 +447,8 @@ def make_handler(radio, page_path):
                 self._events()
             elif path == "/api/audio":
                 self._audio()
+            elif path == "/api/iq":
+                self._iq()
             else:
                 self._json(404, {"error": "not found"})
 
@@ -487,6 +517,20 @@ def make_handler(radio, page_path):
                 pass
             finally:
                 radio.audio.remove(q)
+
+        def _iq(self):
+            self._stream_headers("application/octet-stream")
+            q = radio.take_iq()
+            try:
+                # no keepalive: zeros would be demodulated as signal. A radio that delivers no
+                # IQ for IQ_STALL_S ends the stream, and the page says the stream ended.
+                while True:
+                    self.wfile.write(q.get(timeout=IQ_STALL_S))
+                    self.wfile.flush()
+            except (OSError, queue.Empty):
+                pass
+            finally:
+                radio.iq.remove(q)
 
     return Handler
 

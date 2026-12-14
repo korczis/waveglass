@@ -133,7 +133,8 @@ def call_tool(api, name, args):
         f = fresh_frame(api)
         if not f.get("channel"):
             raise ToolError("no channel: tune listen_mhz and listen first; the receiver runs while someone listens")
-        return {"listen_mhz": f["listen"] / 1e6, "mode": f["mode"], "simulated": f["simulated"], **f["channel"]}
+        return {"listen_mhz": f["listen"] / 1e6, "mode": f["mode"], "simulated": f["simulated"],
+                "demodulated_in": "server", **f["channel"]}
     if name == "listen":
         if "listen_mhz" in args:
             api.post("/api/tune", {"listen": round(float(args["listen_mhz"]) * 1e6)})

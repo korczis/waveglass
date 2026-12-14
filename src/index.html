@@ -105,6 +105,18 @@
 
           <section id="audio" aria-labelledby="audio-title" class="pt-4 px-2">
             <h2 id="audio-title" class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Audio</h2>
+            <fieldset id="rx-where-row" class="mb-3">
+              <legend class="mb-1 text-sm font-medium text-gray-900 dark:text-white">Demodulate in</legend>
+              <div class="flex items-center mb-1">
+                <input id="rx-server" type="radio" name="rx-where" value="server" checked class="w-4 h-4 text-primary-600 bg-gray-100 border-gray-300 focus:ring-primary-500 dark:focus:ring-primary-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600">
+                <label for="rx-server" class="ms-2 text-sm text-gray-900 dark:text-gray-300">the server <span class="text-xs text-gray-500 dark:text-gray-400">(audio, 0.2 MB/s)</span></label>
+              </div>
+              <div class="flex items-center">
+                <input id="rx-browser" type="radio" name="rx-where" value="browser" class="w-4 h-4 text-primary-600 bg-gray-100 border-gray-300 focus:ring-primary-500 dark:focus:ring-primary-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600">
+                <label for="rx-browser" class="ms-2 text-sm text-gray-900 dark:text-gray-300">this browser <span class="text-xs text-gray-500 dark:text-gray-400">(the channel's IQ, 1.6 MB/s)</span></label>
+              </div>
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Both run the same algoglyph receiver. In this browser, the server sends the channel itself at 400 kS/s and the receiver, compiled to wasm, demodulates it in a Worker on your machine: the stereo, RDS and SNR under the frequency are then your browser's own readings.</p>
+            </fieldset>
             <p id="width-explained" class="mb-3 text-xs text-gray-500 dark:text-gray-400"><span class="font-medium text-gray-900 dark:text-white">Channel width.</span> The shaded channel is as wide as the receiver's filter: drag its edges, use the Width slider or <kbd class="px-1 font-semibold">−</kbd> <kbd class="px-1 font-semibold">+</kbd>. Narrower rejects a close neighbour and its hiss; wider keeps a strong station whole. Narrower than the station's own deviation, the audio distorts and stereo fades: the audio SNR and the STEREO share show it.</p>
             <div id="deemph-row">
               <label for="in-deemph" class="block mb-1 text-sm font-medium text-gray-900 dark:text-white">De-emphasis</label>

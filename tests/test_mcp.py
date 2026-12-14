@@ -126,7 +126,7 @@ class McpTest(unittest.TestCase):
         finally:
             heard.join()
         self.assertFalse(err, r)
-        self.assertEqual((r["listen_mhz"], r["mode"]), (99.1, "wfm"))
+        self.assertEqual((r["listen_mhz"], r["mode"], r["demodulated_in"]), (99.1, "wfm", "server"))
         self.assertEqual(r["rds"]["ps"].strip(), "SIM FM 3")
         self.assertGreater(r["pilot"], 0.05)
         self.assertGreater(r["snr"], 20)

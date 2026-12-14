@@ -16,6 +16,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 
+import fm  # noqa: E402
 import waveglass  # noqa: E402
 from waveglass import ParamError, validate_params  # noqa: E402
 
@@ -77,7 +78,7 @@ class ServerTest(unittest.TestCase):
     def test_openapi_describes_every_route(self):
         spec = json.loads(call(self.base + "/openapi.json")[2])
         for route in ("/healthz", "/readyz", "/api/status", "/api/params", "/api/tune",
-                      "/api/spectrum", "/api/stream", "/api/audio"):
+                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq"):
             self.assertIn(route, spec["paths"])
         self.assertEqual(spec["components"]["schemas"]["Frame"]["properties"]["schema"]["const"],
                          waveglass.SCHEMA)
@@ -152,6 +153,56 @@ class ServerTest(unittest.TestCase):
         spec = np.abs(np.fft.rfft(a * np.hanning(len(a))))
         spec[:5] = 0
         self.assertAlmostEqual(np.argmax(spec) * 48_000 / len(a), 880, delta=15)
+
+
+    def test_iq_streams_the_listened_channel_for_a_receiver_in_the_browser(self):
+        code, _, body = call(self.base + "/api/tune", {"freq": 98.8e6, "rate": 2e6, "listen": 99.1e6})
+        self.assertEqual(code, 200, body)
+        with urllib.request.urlopen(self.base + "/api/iq", timeout=15) as res:
+            self.assertEqual(res.headers["Content-Type"], "application/octet-stream")
+            raw = b""
+            started = time.time()
+            while len(raw) < 4 * 800_000 and time.time() < started + 12:
+                raw += res.read1(1 << 16)
+            took = time.time() - started
+            status = json.loads(call(self.base + "/api/status")[2])
+            self.assertEqual(status["radio"]["iq_listeners"], 1)
+            self.assertGreater(status["radio"]["iq_seconds"], 1.0)
+            # whole 20 ms blocks, though a 2 MS/s read makes more than one
+            q = self.radio.iq.add()
+            try:
+                sizes = {len(q.get(timeout=5)) for _ in range(10)}
+            finally:
+                self.radio.iq.remove(q)
+            self.assertEqual(sizes, {waveglass.IQ_BLOCK})
+            self.assertEqual(status["limits"]["iq_rate"], 400_000)
+            # while only a browser demodulates, the server runs no receiver of its own
+            self.assertIsNone(json.loads(call(self.base + "/api/spectrum")[2])["channel"])
+        # two seconds of the channel, in about two seconds: real time
+        self.assertGreaterEqual(len(raw), 4 * 800_000)
+        self.assertLess(took, 4.0)
+        iq = np.frombuffer(raw[: len(raw) // 4 * 4], "<i2").astype(np.float32) / 32768
+        rx = fm.Demod(400_000, 0, "wfm")
+        c = iq.view(np.complex64)
+        # in the blocks a browser takes (50 ms), as the page's Worker does
+        a = np.concatenate([rx.process(c[i:i + 20_000]) for i in range(0, len(c), 20_000)])[20_000:]
+        spec = np.abs(np.fft.rfft(a * np.hanning(len(a))))
+        spec[:5] = 0
+        self.assertAlmostEqual(np.argmax(spec) * 48_000 / len(a), 880, delta=15)
+        self.assertEqual(rx.quality()["rds"]["ps"], "SIM FM 3")
+
+
+    def test_iq_ends_when_the_radio_delivers_none(self):
+        # nothing listened to: no channel, no IQ; the stream ends rather than sending zeros
+        self.assertEqual(call(self.base + "/api/tune", {"listen": 0})[0], 200)
+        stall, waveglass.IQ_STALL_S = waveglass.IQ_STALL_S, 0.5
+        try:
+            with urllib.request.urlopen(self.base + "/api/iq", timeout=15) as res:
+                started = time.time()
+                self.assertEqual(res.read(), b"")
+                self.assertLess(time.time() - started, 5)
+        finally:
+            waveglass.IQ_STALL_S = stall
 
 
 class TokenTest(unittest.TestCase):

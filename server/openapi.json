@@ -139,6 +139,19 @@
         }
       }
     },
+    "/api/iq": {
+      "get": {
+        "summary": "The channel at `listen` itself, for a receiver in the browser: brought to 400 kS/s by algoglyph's channelizer (passing 130 kHz either side, so every mode and width fits), little-endian signed 16-bit I then Q, full scale 32767, about 1.6 MB/s while connected; it ends if the radio delivers nothing for 10 s",
+        "responses": {
+          "200": {
+            "description": "IQ stream",
+            "content": {
+              "application/octet-stream": {}
+            }
+          }
+        }
+      }
+    },
     "/api/audio": {
       "get": {
         "summary": "Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz stereo (left then right; mono modes send the same sample twice), signed 16-bit little-endian",

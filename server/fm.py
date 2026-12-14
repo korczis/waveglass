@@ -89,6 +89,28 @@ class Demod:
         return out.reshape(-1, 2) if self.stereo else out
 
 
+# The channel a browser demodulates itself: the listened channel at COMPOSITE_RATE, filtered as
+# wide as the widest WFM channel the receiver takes, so any width and mode works in the browser.
+IQ_RATE = COMPOSITE_RATE
+IQ_PASS = MODES["wfm"]["max"] / 2
+IQ_STOP = IQ_PASS + WFM_TRANSITION
+
+
+class Channel:
+    """The channel `offset_hz` from the centre of IQ at `rate`, brought to IQ_RATE by algoglyph's
+    channelizer, as little-endian 16-bit I and Q (full scale 32767): 1.6 MB/s."""
+
+    def __init__(self, rate, offset_hz):
+        if rate % COMPOSITE_RATE:
+            raise ValueError(f"rate {rate} is not a multiple of {COMPOSITE_RATE}")
+        self.block = agdsp.Channelizer(rate, float(offset_hz), IQ_PASS, IQ_STOP)
+
+    def process(self, iq):
+        """Complex IQ at `rate` in, the channel as cs16 bytes out (may be empty)."""
+        c = self.block.process(iq).view(np.float32)
+        return (np.clip(c, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+
+
 def to_frames(audio):
     """Mono (n,) or stereo (n, 2) audio as (n, 2): the wire is always two channels."""
     return audio if audio.ndim == 2 else np.repeat(audio[:, None], 2, axis=1)

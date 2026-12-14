@@ -79,8 +79,11 @@ flowchart LR
   radio -->|FFT, Blackman-Harris,<br/>max-decimated to 1024 bins| sse[/api/stream<br/>frame/1 over SSE/]
   radio -->|channel at listen| demod[demodulator<br/>WFM / NFM / AM]
   demod -->|48 kHz PCM| audio[/api/audio/]
+  radio -->|channel at listen,<br/>400 kS/s 16-bit IQ| iq[/api/iq/]
+  iq --> worker[Web Worker: algoglyph<br/>receiver as wasm]
   sse --> page[browser: ECharts spectrum,<br/>canvas waterfall, S-meter]
   audio --> worklet[AudioWorklet ring buffer]
+  worker --> worklet
   tune[/api/tune/] --> radio
   mcp[MCP server, stdio] --> tune
   mcp --> sse
@@ -150,7 +153,21 @@ The API is described in [`server/openapi.json`](server/openapi.json) and served 
 curl -s localhost:8073/api/spectrum | jq '{freq, rbw, floor, peaks}'
 curl -s -X POST localhost:8073/api/tune -d '{"freq": 145000000, "mode": "nfm", "listen": 145500000}'
 curl -sN localhost:8073/api/audio | play -t raw -r 48000 -e signed -b 16 -c 2 -   # sox
+curl -sN localhost:8073/api/iq -o channel.cs16   # the channel itself: 400 kS/s, 16-bit I then Q
 ```
+
+### Demodulate in the browser
+
+The receiver strip's **Demodulate in** switch (`rx=browser` in the address) moves the receiver
+from the server into the page. The server then sends the listened channel itself (`/api/iq`:
+brought to 400 kS/s by algoglyph's channelizer, passing 130 kHz either side so every mode and
+width fits, 16-bit I and Q, 1.6 MB/s) and runs no receiver for that listener; a Web Worker runs
+algoglyph's receiver, the same wasm module as the demo, through its 16-bit entry
+(`ag_dsp_run_i16`), and the page plays what it returns. Mode, width, stereo and blend change the
+Worker's receiver without touching the radio, and the stereo badge, RDS, SNR and pilot under the
+frequency are then your browser's own readings. The Station card says where the receiver runs.
+The browser test switches to it on the simulated radio and on the HackRF, hears the station,
+reads its RDS, narrows the channel without losing RDS, and switches back.
 
 `server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune` (frequency,
 span, gains, mode, de-emphasis, blend, stereo and the channel width), `spectrum`,

@@ -6,7 +6,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 
-from fm import AUDIO_RATE, Demod, to_pcm16  # noqa: E402
+from fm import AUDIO_RATE, Channel, Demod, to_pcm16  # noqa: E402
 import agdsp  # noqa: E402
 from sim import SimDevice  # noqa: E402
 
@@ -134,6 +134,19 @@ class FmTest(unittest.TestCase):
             with self.subTest(mode=mode, width=w), self.assertRaises(ValueError):
                 Demod(2_000_000, 0, mode, width=w)
         self.assertEqual(Demod(2_000_000, 0, "nfm").width, 12_000)
+
+    def test_the_channel_a_browser_takes_is_the_station_at_400_ks_as_16_bit_iq(self):
+        dev = SimDevice(seed=5)
+        dev.setSampleRate(None, 0, 2e6)
+        dev.setFrequency(None, 0, 99.1e6 - 300_000)
+        ch = Channel(2_000_000, 300_000)
+        raw = b"".join(ch.process(dev.generate(200_000)) for _ in range(5))
+        self.assertEqual(len(raw), 4 * 200_000)  # 0.5 s at 400 kS/s, I and Q 2 bytes each
+        iq = (np.frombuffer(raw, "<i2").astype(np.float32) / 32768).view(np.complex64)
+        audio = Demod(400_000, 0, "wfm").process(iq)
+        self.assertAlmostEqual(dominant_hz(audio[10_000:], AUDIO_RATE), 880, delta=15)
+        with self.assertRaises(ValueError):
+            Channel(2_500_000, 0)
 
     def test_refuses_an_unknown_mode(self):
         with self.assertRaises(ValueError):

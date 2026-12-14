@@ -43,11 +43,19 @@ function factory(root) {
       this.h = h;
     }
     view(ptr, n) { return new Float32Array(this.x.memory.buffer, ptr, n); }
-    // Complex samples in (I, Q interleaved), what came out: audio, or IQ for a transmitter.
+    // Complex samples in (I, Q interleaved; floats, or 16-bit integers with full scale 32768),
+    // what came out: audio, or IQ for a channelizer.
     process(iq) {
       const n = iq.length / 2;
-      this.view(this.x.ag_dsp_input(this.h, n), iq.length).set(iq);
-      const k = this.x.ag_dsp_run(this.h, n);
+      let k;
+      if (iq instanceof Int16Array) {
+        const at = this.x.ag_dsp_input_i16(this.h, n); // may grow the memory: its buffer after
+        new Int16Array(this.x.memory.buffer, at, iq.length).set(iq);
+        k = this.x.ag_dsp_run_i16(this.h, n);
+      } else {
+        this.view(this.x.ag_dsp_input(this.h, n), iq.length).set(iq);
+        k = this.x.ag_dsp_run(this.h, n);
+      }
       return this.view(this.x.ag_dsp_output(this.h), k).slice();
     }
     get level() { return num(this.x.ag_dsp_level(this.h)); }
@@ -115,11 +123,12 @@ function factory(root) {
   root.WaveglassDsp = { module, load, receiver, transmitter, ABI };
 }
 
-// The Worker's side of the air. A plan says what is on the air and what listens: the receiver's
-// mode, rate and de-emphasis, and each transmitter (offset, level, tone, deviation, stereo, RDS,
-// noise). The Worker rebuilds when the plan's key changes, otherwise only switches stereo and
-// blend, and answers each block with its audio (transferred) and the receiver's readings, keeping
-// `lead` seconds ahead of its own clock as a radio's stream would.
+// The Worker's side. A plan says what the receiver listens to and how: its mode, rate,
+// de-emphasis, width, stereo and blend, and where its IQ comes from: `txs`, the demo's
+// transmitters (offset, level, tone, deviation, stereo, RDS, noise), made here and paced `lead`
+// seconds ahead of the Worker's clock as a radio's stream would be; or `url`, the server's
+// channel (/api/iq: 16-bit I and Q at the plan's rate), paced by the network. Each block is
+// answered with its audio (transferred) and the receiver's readings.
 function air(self) {
   const dsp = self.WaveglassDsp;
   let x = null;
@@ -146,29 +155,56 @@ function air(self) {
       if (t.noise != null) b.setNoise(t.noise, t.seed);
     }
   };
+  const fail = (e) => self.postMessage({ error: String((e && e.message) || e) });
+  // One block of IQ through the receiver the plan asks for: floats, or 16-bit integers.
+  const receive = (iq) => {
+    if (plan.rxKey !== rxKey) { rxKey = plan.rxKey; buildRx(plan); }
+    else if (plan.width !== rx.width) rx.setWidth(plan.width); // a new width keeps the receiver
+    rx.setStereo(plan.stereo);
+    rx.setBlend(plan.blend);
+    const frames = rx.frames(iq);
+    const rds = plan.mode === 'wfm' ? rx.rds() : null;
+    // mono out mixes no L-R in, whatever the stereo decoder would allow
+    const quality = { db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
+      separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null };
+    self.postMessage({ frames, quality }, [frames.buffer]);
+  };
   const step = () => {
     try {
       if (plan.txKey !== txKey) { txKey = plan.txKey; buildTx(plan); }
-      if (plan.rxKey !== rxKey) { rxKey = plan.rxKey; buildRx(plan); }
-      else if (plan.width !== rx.width) rx.setWidth(plan.width); // a new width keeps the receiver
-      rx.setStereo(plan.stereo);
-      rx.setBlend(plan.blend);
       const iq = txs[0].make(plan.block);
       for (let i = 1; i < txs.length; i++) {
         const s = txs[i].make(plan.block);
         for (let j = 0; j < iq.length; j++) iq[j] += s[j];
       }
-      const frames = rx.frames(iq);
-      const rds = plan.mode === 'wfm' ? rx.rds() : null;
-      // mono out mixes no L-R in, whatever the stereo decoder would allow
-      const quality = { db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
-        separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null };
-      self.postMessage({ frames, quality }, [frames.buffer]);
+      receive(iq);
       sent += plan.block / plan.rate;
       const ahead = sent - (performance.now() - started) / 1000;
       setTimeout(step, Math.max(0, (ahead - plan.lead) * 1000));
     } catch (e) {
-      self.postMessage({ error: String(e && e.message || e) });
+      fail(e);
+    }
+  };
+  // The server's channel: whole blocks of I and Q (4 bytes a sample) as the network brings them.
+  const net = async () => {
+    try {
+      const res = await fetch(plan.url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`${plan.url}: HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const size = plan.block * 4;
+      let held = new Uint8Array(0);
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error('the server ended the IQ stream');
+        const all = new Uint8Array(held.length + value.length);
+        all.set(held);
+        all.set(value, held.length);
+        let at = 0;
+        for (; at + size <= all.length; at += size) receive(new Int16Array(all.slice(at, at + size).buffer));
+        held = all.slice(at);
+      }
+    } catch (e) {
+      fail(e);
     }
   };
   self.onmessage = async (e) => {
@@ -177,9 +213,10 @@ function air(self) {
     try {
       x = await dsp.load(e.data.module);
     } catch (err) {
-      self.postMessage({ error: String(err && err.message || err) });
+      fail(err);
       return;
     }
+    if (plan.url) { net(); return; }
     started = performance.now();
     step();
   };
@@ -189,4 +226,33 @@ function air(self) {
   // A Worker running this file's factory and its air, from source: the page is one file.
   window.WaveglassDsp.air = () => new Worker(URL.createObjectURL(new Blob(
     [`'use strict';(${factory})(self);(${air})(self);`], { type: 'text/javascript' })));
+  // An audio source for the player (audio.js): a Worker given the page's compiled module and
+  // `plan()`, sent again whenever it changes, pushing the audio it makes; `onBlock` sees each
+  // block's readings. It ends when the player stops (`signal`) or the Worker fails.
+  window.WaveglassDsp.receive = (plan, onBlock) => async (push, signal) => {
+    const dsp = window.WaveglassDsp;
+    const worker = dsp.air();
+    let poll = 0;
+    try {
+      await new Promise((resolve, reject) => {
+        if (signal.aborted) { resolve(); return; }
+        signal.addEventListener('abort', resolve, { once: true });
+        worker.onerror = (e) => reject(new Error(e.message || 'the DSP worker failed'));
+        worker.onmessage = (e) => {
+          if (e.data.error) { reject(new Error(e.data.error)); return; }
+          onBlock(e.data.quality);
+          push(e.data.frames);
+        };
+        let sent = JSON.stringify(plan());
+        dsp.module().then((module) => worker.postMessage({ module, plan: JSON.parse(sent) }), reject);
+        poll = setInterval(() => {
+          const now = JSON.stringify(plan());
+          if (now !== sent) { sent = now; worker.postMessage({ plan: JSON.parse(now) }); }
+        }, 50);
+      });
+    } finally {
+      clearInterval(poll);
+      worker.terminate();
+    }
+  };
 })();

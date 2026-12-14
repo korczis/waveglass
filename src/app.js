@@ -24,6 +24,7 @@
     params: null, limits: null, frames: 0, last: null, paused: false, close: null, src: null,
     wfRows: 0, yMin: -100, yMax: -20, maximized: false, demo: false, player: null, audio: null,
     fps: 0, dial: 0, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
+    rxWhere: 'server', local: null, localBlocks: 0,
   };
   window.__sdr = state; // read by the end-to-end test
 
@@ -58,8 +59,20 @@
       es.onerror = () => onState('reconnecting');
       return () => es.close();
     },
-    audioSource: () => 'api/audio',
+    // the server's receiver sends audio; or it sends the channel and this page's receiver,
+    // algoglyph as wasm in a Worker, demodulates it (rx=browser)
+    audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : 'api/audio'),
   };
+  const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
+  function browserReceiver() {
+    return window.WaveglassDsp.receive(() => {
+      const p = state.params;
+      return { url: new URL('api/iq', location.href).href, rate: state.limits.iq_rate, block: IQ_BLOCK,
+        // a retune builds another receiver, as the server's does: no state, no RDS carried over
+        rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
+        stereo: p.stereo !== false, blend: p.blend !== false };
+    }, (q) => { state.local = q; state.localBlocks += 1; });
+  }
   function demoSource() {
     const stations = JSON.parse($('stations').textContent).stations;
     return window.WaveglassDemo.createDemo(stations);
@@ -119,6 +132,7 @@
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
       squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : 0,
+      rxWhere: q.get('rx') === 'browser' ? 'browser' : 'server',
     };
   }
   function writeUrl() {
@@ -140,6 +154,7 @@
     }
     q.set('step', String(state.step));
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
+    if (state.rxWhere === 'browser' && !state.demo) q.set('rx', 'browser'); else q.delete('rx');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
   }
@@ -648,6 +663,8 @@
     badge(frame.simulated ? 'streaming' : 'live', 'green'); // the SIMULATED badge says the rest
     $('kpi-frames').textContent = String(state.frames);
     $('kpi-floor').textContent = frame.floor.toFixed(1) + ' dBFS';
+    // while this page demodulates, what it shows of the channel is its own receiver's reading
+    if (browserListening() && state.local) frame.channel = { bandwidth: state.params.width, ...state.local };
     honesty(frame);
     if (state.params && (frame.freq !== state.params.freq || frame.rate !== state.params.rate)) return;
     render(frame, false);
@@ -797,6 +814,19 @@
     $('stop-icon').classList.toggle('hidden', !on);
     $('btn-play').setAttribute('aria-pressed', on ? 'true' : 'false');
   }
+  // ---- where the receiver runs: the server, or this browser ---------------------------------------
+  const browserListening = () => !state.demo && state.rxWhere === 'browser' && !!state.player;
+  function paintRxWhere() {
+    $('rx-where-row').classList.toggle('hidden', state.demo);
+    $('rx-' + state.rxWhere).checked = true;
+  }
+  async function setRxWhere(where) {
+    state.rxWhere = where;
+    paintRxWhere();
+    writeUrl();
+    refreshStatus();
+    if (state.player) { await stopAudio(); await startAudio(); } // the listener hears the other receiver
+  }
   async function togglePlay() {
     if (state.player) return stopAudio();
     if (!state.params.listen) await setDial(state.dial || state.params.freq, true);
@@ -834,6 +864,7 @@
     finishRecord();
     paintRecord();
     await pl.stop();
+    state.local = null;
     $('radio-state').textContent = 'stopped';
   }
   // ---- clips: record what you hear as a WAV, for OSCILLA or any audio tool ---------------------------
@@ -918,6 +949,7 @@
     $('btn-record').addEventListener('click', toggleRecord);
     $('in-volume').addEventListener('input', applyVolume);
     $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
+    for (const r of document.querySelectorAll('input[name="rx-where"]')) r.addEventListener('change', () => setRxWhere(r.value));
     $('in-blend').addEventListener('change', (e) => tune({ blend: e.target.checked }));
     $('in-stereo').addEventListener('change', (e) => tune({ stereo: e.target.checked }));
     // one tune per gesture: preview while the slider moves, send the width on release
@@ -996,8 +1028,9 @@
         ['Device', label], ['Firmware', dev.version || '–'], ['libhackrf', s.versions.libhackrf || '–'],
         ['Kernel', s.kernel], ['Served revision', s.revision],
         ['Receiver', `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
-          state.demo ? 'wasm in a Worker' : 'native, on the server'}`],
-        ['Radio', `${s.radio.streaming ? 'streaming' : 'idle'} · ${s.radio.viewers} viewer(s) · ${s.radio.listeners} listener(s) · ${s.radio.overflows} overflow(s)`],
+          state.demo || state.rxWhere === 'browser' ? 'wasm in a Worker, in this browser' : 'native, on the server'}`],
+        ['Radio', `${s.radio.streaming ? 'streaming' : 'idle'} · ${s.radio.viewers} viewer(s) · ${s.radio.listeners} listener(s)${
+          s.radio.iq_listeners ? ` · ${s.radio.iq_listeners} receiver(s) in a browser` : ''} · ${s.radio.overflows} overflow(s)`],
         ['Tuning', s.tune_needs_token ? 'needs the bearer token' : 'open to everyone who can reach this page'],
       ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-gray-500 dark:text-gray-400">${k}</dt><dd class="font-medium text-gray-900 dark:text-white text-right">${esc(v)}</dd></div>`);
       $('station-list').innerHTML = rows.join('') +
@@ -1160,7 +1193,8 @@
     async receiver() {
       const f = await freshFrame();
       if (!f.channel) throw new Error('no channel: tune listen_mhz and listen first; the receiver runs while someone listens');
-      return { listen_mhz: f.listen / 1e6, mode: f.mode, simulated: f.simulated, ...f.channel };
+      return { listen_mhz: f.listen / 1e6, mode: f.mode, simulated: f.simulated,
+        demodulated_in: browserListening() ? 'browser' : 'server', ...f.channel };
     },
     async listen(a) {
       if ('listen_mhz' in a) await agentTune(listenUpdate(Math.round(Number(a.listen_mhz) * 1e6)));
@@ -1191,6 +1225,7 @@
   async function boot() {
     initTheme();
     const url = readUrl();
+    state.rxWhere = url.rxWhere;
     state.src = await pickSource(url);
     state.demo = state.src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo);
@@ -1202,6 +1237,7 @@
     initKeys();
     initMemories();
     state.params = s ? s.params : null;
+    paintRxWhere();
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';

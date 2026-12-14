@@ -148,28 +148,10 @@
               mode: params.mode, rate: DSP_RATE, deemph: params.deemph, width: params.width, block: DSP_BLOCK, lead: 0.3,
               stereo: params.stereo !== false, blend: params.blend !== false, txs };
           };
-          const worker = dsp.air();
-          let seen = params;
-          let poll = 0;
           listening = true;
           try {
-            await new Promise((resolve, reject) => {
-              if (signal.aborted) { resolve(); return; }
-              signal.addEventListener('abort', resolve, { once: true });
-              worker.onerror = (e) => reject(new Error(e.message || 'the DSP worker failed'));
-              worker.onmessage = (e) => {
-                if (e.data.error) { reject(new Error(e.data.error)); return; }
-                quality = e.data.quality;
-                airBlocks++;
-                push(e.data.frames);
-              };
-              dsp.module().then((module) => worker.postMessage({ module, plan: plan() }), reject);
-              // params is replaced, never changed in place, by every tune
-              poll = setInterval(() => { if (params !== seen) { seen = params; worker.postMessage({ plan: plan() }); } }, 50);
-            });
+            await dsp.receive(plan, (q) => { quality = q; airBlocks++; })(push, signal);
           } finally {
-            clearInterval(poll);
-            worker.terminate();
             listening = false;
             quality = null;
           }

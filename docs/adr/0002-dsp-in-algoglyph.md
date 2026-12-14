@@ -90,6 +90,9 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
    what follows: the demo's DSP into a Worker (done), then a channel width with draggable edges
    (done, reviewed in [its own round](../consensus/2026-12-14-channel-width/decision.md)), then
    audible stereo (done); the live page keeps the server's demodulation until the Worker path is proven.
+   Then the live page too ([its round](../consensus/2026-12-14-browser-receiver/decision.md)):
+   `/api/iq` sends the listened channel at 400 kS/s as 16-bit IQ, and a switch puts the receiver
+   in the page's Worker; the server's demodulation stays the default.
 
 ## Consequences
 

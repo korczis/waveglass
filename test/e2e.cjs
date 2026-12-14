@@ -304,6 +304,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   if (MODE === 'demo') {
     await step('demo: the air runs in a Worker, and the page stays free while it plays', async () => {
+      assert.equal(await page.isVisible('#rx-where-row'), false, 'the demo has no server to demodulate');
       const before = await page.evaluate(() => window.__sdr.src.airBlocks);
       // the longest task the page's main thread runs while two seconds of audio are made
       const longest = await page.evaluate(() => new Promise((resolve) => {
@@ -359,6 +360,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => ((window.__sdr.last.channel || {}).rds || {}).ps === 'SIM FM 3', null, { timeout: 20000 });
       const rx = (await call('receiver')).value;
       assert.equal(rx.rds.ps, 'SIM FM 3');
+      assert.equal(rx.demodulated_in, 'server');
       assert.equal(rx.mode, 'wfm');
       assert.ok(rx.pilot > 0.05 && rx.snr > 20, JSON.stringify(rx).slice(0, 200));
     }
@@ -492,6 +494,62 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(said, 'took 150000, the receiver refused a width of 1000000000 Hz');
     }
   });
+
+  if (MODE !== 'demo') {
+    await step('this browser demodulates the server\'s channel: algoglyph wasm in a Worker, then back to the server', async () => {
+      const status = () => page.evaluate(() => window.__sdr.src.status());
+      assert.equal(await page.isVisible('#rx-where-row'), true);
+      assert.equal(await page.isChecked('#rx-server'), true, 'the server by default');
+      if (!(await page.evaluate(() => !!window.__sdr.player))) {
+        await page.locator('#receiver-title').click();
+        await page.keyboard.press('Space');
+      }
+      await page.waitForFunction(() => window.__sdr.player);
+      const before = await page.evaluate(() => window.__sdr.localBlocks);
+      await page.locator('#rx-browser').scrollIntoViewIfNeeded();
+      await page.check('#rx-browser');
+      assert.match(page.url(), /[?&]rx=browser(&|$)/);
+      // the player starts again on the other receiver, fed by the Worker
+      await page.waitForFunction((n) => window.__sdr.player && window.__sdr.localBlocks > n + 20, before, { timeout: 20000 });
+      const st = await status();
+      assert.equal(st.radio.iq_listeners, 1, JSON.stringify(st.radio));
+      assert.equal(st.radio.listeners, 0, 'the server runs no receiver for this page now');
+      await page.waitForFunction(() => /wasm in a Worker, in this browser/.test(document.getElementById('station-list').textContent), null, { timeout: 10000 });
+      if (simulated) {
+        // the readings under the frequency are the browser's: the station's RDS, stereo, its tone
+        await page.waitForFunction(() => ((window.__sdr.local || {}).rds || {}).ps === 'SIM FM 3', null, { timeout: 20000 });
+        await page.waitForFunction(() => document.getElementById('rds-ps').textContent === 'SIM FM 3');
+        await page.waitForFunction(() => document.getElementById('stereo-badge').textContent === 'STEREO', null, { timeout: 10000 });
+        await listenAndHear(880, 'WFM in the browser');
+        // an agent asking the page (WebMCP) is told which receiver read the channel
+        const rx = await page.evaluate(() => window.WaveglassApp.AGENT.receiver());
+        assert.equal(rx.demodulated_in, 'browser');
+        assert.equal(rx.rds.ps, 'SIM FM 3');
+        // a new width reaches the Worker's receiver, which keeps its RDS going
+        const blocks = await page.evaluate(() => window.__sdr.local.rds.blocks);
+        await page.locator('#receiver-title').click();
+        await page.keyboard.press('-');
+        await page.waitForFunction(() => window.__sdr.params.width === 210000 && window.__sdr.last.channel.bandwidth === 210000);
+        await page.waitForTimeout(1000);
+        const after = await page.evaluate(() => window.__sdr.local.rds.blocks);
+        assert.ok(after >= blocks + 20, `RDS blocks ${blocks}, then ${after}`);
+        await page.click('#btn-width-reset');
+        await page.waitForFunction(() => window.__sdr.params.width === 220000);
+        // a retune builds another receiver: the station before's RDS does not linger
+        await page.evaluate(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 97.7 }));
+        await page.waitForFunction(() => window.__sdr.local && !window.__sdr.local.rds && window.__sdr.local.pilot === 0, null, { timeout: 10000 });
+        await listenAndHear(660, 'the next station, in the browser');
+        await page.evaluate(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 99.1 }));
+        await page.waitForFunction(() => ((window.__sdr.local || {}).rds || {}).ps === 'SIM FM 3', null, { timeout: 20000 });
+      } else {
+        await listenAndHear(0, 'live, in the browser');
+      }
+      await page.check('#rx-server');
+      assert.doesNotMatch(page.url(), /[?&]rx=/);
+      await page.waitForFunction(() => window.__sdr.player && !window.__sdr.local);
+      await page.waitForFunction(async () => (await window.__sdr.src.status()).radio.listeners === 1, null, { timeout: 10000, polling: 500 });
+    });
+  }
 
   if (simulated) {
     await step('NFM: the PMR station plays its 1000 Hz tone', async () => {
