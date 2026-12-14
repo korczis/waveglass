@@ -72,8 +72,8 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
    full L-R would leave 15-25 dB, so the share follows the SNR as designed.
 3. The UI rebuilt for one screen: spectrum and waterfall over most of the viewport with direct
    tuning and draggable filter edges, a receiver strip, a settings panel, memories: done at
-   53fe651 except the draggable filter edges, which need a channel width the receiver takes as
-   a parameter (open). From 1024 px up the page does not scroll; the browser test holds it to
+   53fe651; the draggable filter edges followed once the receiver took a channel width
+   (`width`, the `tune` tool's `width_khz`). From 1024 px up the page does not scroll; the browser test holds it to
    that at 1600x1000 and 1366x768.
 4. Noise-adaptive treble cut (a noise estimate from the multiplex above 60 kHz drives a
    variable low-pass): done, algoglyph `dsp::blend` at 7fc1f64b (cuts over 0.5 s, opens over 2 s, so a
@@ -87,8 +87,9 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
    the page declared. The page offers the stdio MCP server's tools over WebMCP (decision 4),
    from one tool file (`server/mcp.json`). A review round
    ([docs/consensus/2026-12-14-browser-dsp](../consensus/2026-12-14-browser-dsp/decision.md)) set
-   what follows: the demo's DSP into a Worker (done), then a channel width with draggable edges,
-   then audible stereo; the live page keeps the server's demodulation until the Worker path is proven.
+   what follows: the demo's DSP into a Worker (done), then a channel width with draggable edges
+   (done, reviewed in [its own round](../consensus/2026-12-14-channel-width/decision.md)), then
+   audible stereo (done); the live page keeps the server's demodulation until the Worker path is proven.
 
 ## Consequences
 

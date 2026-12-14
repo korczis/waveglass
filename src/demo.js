@@ -8,9 +8,12 @@
   'use strict';
   const LIMITS = { rates: [2e6, 4e6, 8e6, 10e6, 16e6, 20e6], ffts: [1024, 2048, 4096, 8192, 16384],
     freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
-    modes: { wfm: { bandwidth: 220e3 }, nfm: { bandwidth: 12.5e3 }, am: { bandwidth: 10e3 } } };
-  const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm', blend: true, stereo: true };
-  const BANDWIDTH = { wfm: 220e3, nfm: 12.5e3, am: 10e3 };
+    // the channel filter's width per mode, Hz: default, range, step (server/fm.py MODES)
+    modes: { wfm: { bandwidth: 220e3, min: 100e3, max: 260e3, step: 10e3 },
+      nfm: { bandwidth: 12e3, min: 4e3, max: 16e3, step: 500 },
+      am: { bandwidth: 10e3, min: 2e3, max: 16e3, step: 500 } } };
+  const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm',
+    blend: true, stereo: true, width: 220e3 };
   const KIND = { fm: 'wfm', nfm: 'nfm', am: 'am' };
   const DSP_RATE = 400000; // the receiver's channel rate: algoglyph's COMPOSITE_RATE
   const DSP_BLOCK = 40000; // 0.1 s
@@ -80,15 +83,23 @@
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: 8, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
         listen: params.listen, mode: params.mode, simulated: true, floor, peaks, db,
-        channel: listening && quality ? { bandwidth: BANDWIDTH[params.mode], ...quality } : null };
+        channel: listening && quality ? { bandwidth: params.width, ...quality } : null };
     };
     let quality = null; // the receiver's own reading, from the audio loop
     let airBlocks = 0; // blocks of audio the DSP Worker has sent
     const validate = (u) => {
       const p = { ...params, ...u };
+      const unknown = Object.keys(u).filter((k) => !(k in DEFAULTS));
+      if (unknown.length) throw new Error(`unknown parameter: ${unknown[0]}`);
+      const m = LIMITS.modes[p.mode];
+      if (!m) throw new Error('mode must be one of wfm, nfm, am');
+      // another mode's width means nothing here: start from the new mode's own
+      if ('mode' in u && u.mode !== params.mode && !('width' in u)) p.width = m.bandwidth;
+      p.width = Number(p.width);
+      if (!(p.width >= m.min && p.width <= m.max)) throw new Error(`width for ${p.mode} must be ${m.min}..${m.max} Hz`);
+      p.width = Math.round(p.width / m.step) * m.step; // on the mode's step, as the server keeps it
       if (!(p.freq >= LIMITS.freq[0] && p.freq <= LIMITS.freq[1])) throw new Error(`freq must be within ${LIMITS.freq[0]}..${LIMITS.freq[1]} Hz`);
       if (!LIMITS.rates.includes(p.rate)) throw new Error('rate must be one of ' + LIMITS.rates.join(', '));
-      if (!BANDWIDTH[p.mode]) throw new Error('mode must be one of wfm, nfm, am');
       if (p.listen && Math.abs(p.listen - p.freq) > p.rate * 0.45) {
         if ('listen' in u) throw new Error('listen must lie inside the tuned band (centre ± 45% of the span)');
         p.listen = 0;
@@ -132,8 +143,9 @@
                 stereo: !!st.pilot, right: st.right_tone_hz ?? st.tone_hz,
                 rds: st.rds ? { pi: parseInt(st.rds.pi, 16), pty: st.rds.pty || 0, ps: st.rds.ps, rt: st.rds.rt || '' } : null });
             }
-            return { key: [params.listen, params.mode, params.deemph, params.rate, params.lna, params.vga, params.amp].join(),
-              mode: params.mode, rate: DSP_RATE, deemph: params.deemph, block: DSP_BLOCK, lead: 0.3,
+            return { txKey: [params.listen, params.rate, params.lna, params.vga, params.amp].join(),
+              rxKey: [params.mode, params.deemph, params.width].join(),
+              mode: params.mode, rate: DSP_RATE, deemph: params.deemph, width: params.width, block: DSP_BLOCK, lead: 0.3,
               stereo: params.stereo !== false, blend: params.blend !== false, txs };
           };
           const worker = dsp.air();

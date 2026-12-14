@@ -83,6 +83,32 @@ class FmTest(unittest.TestCase):
         empty.process(strong.generate(200_000))
         self.assertGreater(dev_strong.level_db, empty.level_db + 15)
 
+    def test_the_channel_width_decides_what_a_close_neighbour_leaves_in_the_channel(self):
+        # a carrier just past the narrow filter's stopband and inside the wide one's passband
+        rate, n = 2_000_000, 200_000
+        for mode, near, narrow, wide in (("nfm", 7_000, 4_000, 16_000), ("am", 7_000, 2_000, 16_000),
+                                         ("wfm", 120_000, 100_000, 260_000)):
+            with self.subTest(mode=mode):
+                t = np.arange(n) / rate
+                levels, wanted = {}, {}
+                for at, out in ((near, levels), (0, wanted)):
+                    iq = (0.1 * np.exp(2j * np.pi * (300_000 + at) * t)).astype(np.complex64)
+                    for w in (narrow, wide):
+                        rx = Demod(rate, 300_000, mode, width=w)
+                        self.assertEqual(rx.width, w)
+                        rx.process(iq)
+                        out[w] = rx.level_db
+                self.assertGreater(levels[wide], -25)
+                self.assertGreater(levels[wide], levels[narrow] + 40)
+                # and the station itself passes the narrowest filter as it passes the widest
+                self.assertAlmostEqual(wanted[narrow], wanted[wide], delta=1.0)
+
+    def test_refuses_a_width_outside_the_modes_range(self):
+        for mode, w in (("wfm", 90_000), ("wfm", 270_000), ("nfm", 3_000), ("am", 17_000)):
+            with self.subTest(mode=mode, width=w), self.assertRaises(ValueError):
+                Demod(2_000_000, 0, mode, width=w)
+        self.assertEqual(Demod(2_000_000, 0, "nfm").width, 12_000)
+
     def test_refuses_an_unknown_mode(self):
         with self.assertRaises(ValueError):
             Demod(2_000_000, 0, "ssb")

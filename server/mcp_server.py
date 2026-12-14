@@ -106,8 +106,9 @@ def call_tool(api, name, args):
         return PRESETS
     if name == "tune":
         update = {}
-        for key, (target, scale) in {"freq_mhz": ("freq", 1e6), "span_mhz": ("rate", 1e6),
-                                     "listen_mhz": ("listen", 1e6)}.items():
+        scaled = {"freq_mhz": ("freq", 1e6), "span_mhz": ("rate", 1e6),
+                  "listen_mhz": ("listen", 1e6), "width_khz": ("width", 1e3)}
+        for key, (target, scale) in scaled.items():
             if key in args:
                 update[target] = round(float(args[key]) * scale)
         unknown = set(args) - set(TUNE_ARGS)

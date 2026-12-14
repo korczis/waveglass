@@ -236,6 +236,12 @@
           "stereo": {
             "type": "boolean",
             "description": "WFM stereo: L-R from the pilot, mixed in only as far as the audio SNR leaves room for its extra noise (algoglyph dsp::stereo)"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 260000,
+            "description": "The channel filter's whole width, Hz, within the mode's range (status limits.modes: WFM 100000..260000, NFM 4000..16000, AM 2000..16000); rounded to the mode's step (10000 WFM, 500 NFM and AM); a change of mode without width starts from that mode's default"
           }
         }
       },

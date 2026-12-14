@@ -39,7 +39,9 @@ async function step(name, fn) {
   try { await fn(); results.push(`ok   ${name}`); }
   catch (e) {
     failures += 1;
-    results.push(`FAIL ${name}: ${e.message.split('\n')[0]}\n     last tunes: ${tunes.slice(-3).join(' | ')}`);
+    // an assertion's first line says only that values differ: keep the values too
+    const msg = e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ');
+    results.push(`FAIL ${name}: ${msg}\n     last tunes: ${tunes.slice(-3).join(' | ')}`);
   }
 }
 
@@ -71,8 +73,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     if (r.url().includes('api/tune')) r.text().then((t) => tunes.push(`${r.status()} ${t.slice(0, 140)}`), () => {});
   });
   const simulated = MODE !== 'live';
-  // with a server: the WebMCP agent's bad tune, the form's, and the direct POST each log one 400
-  const expected400s = MODE === 'demo' ? 0 : 3;
+  // with a server: the WebMCP agent's two bad tunes (a frequency, a width), the form's, and the
+  // direct POST each log one 400
+  const expected400s = MODE === 'demo' ? 0 : 4;
   const dialText = () => page.evaluate(() => document.getElementById('freq-display').textContent.replace(/\s/g, ''));
 
   async function listenAndHear(expectHz, label) {
@@ -82,8 +85,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
     await page.waitForFunction(() => window.__sdr.player && window.__sdr.audio && window.__sdr.audio.received > 1.0, null, { timeout: 20000 });
     await page.waitForFunction(() => (window.__sdr.audioRms || 0) > 0.02, null, { timeout: 10000 });
-    await page.waitForTimeout(700); // the channel filters settle after a retune
-    const p = await audioProbe(page);
+    // after a retune the player still holds up to half a second of the old channel and the filters
+    // settle: wait for the tone, within a deadline, rather than for a fixed time
+    let p = await audioProbe(page);
+    for (const until = Date.now() + 6000; expectHz && Math.abs(p.hz - expectHz) >= 40 && Date.now() < until;) {
+      p = await audioProbe(page);
+    }
     if (expectHz) assert.ok(Math.abs(p.hz - expectHz) < 40, `${label}: dominant ${p.hz.toFixed(0)} Hz, expected ${expectHz}`);
     return p;
   }
@@ -352,6 +359,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(rx.mode, 'wfm');
       assert.ok(rx.pilot > 0.05 && rx.snr > 20, JSON.stringify(rx).slice(0, 200));
     }
+    // the stereo share glides in over about a second: measure the channels once it has settled
+    if (simulated) await page.waitForFunction(() => ((window.__sdr.last.channel || {}).separation || 0) >= 0.95, null, { timeout: 10000 });
     const heard = (await call('listen', { seconds: 1.5 })).value;
     assert.ok(heard.seconds > 1 && heard.rms > 0.01, JSON.stringify(heard));
     if (simulated) {
@@ -363,6 +372,101 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(nfm.mode, 'nfm');
     assert.equal(await page.inputValue('#in-step'), '12500', 'the mode brings its step');
     assert.equal((await call('tune', { mode: 'wfm' })).value.mode, 'wfm');
+  });
+
+  await step('the channel width: the range, - and +, and a drag of the spectrum\'s edge set the filter the receiver runs', async () => {
+    const sdr = () => page.evaluate(() => ({ width: window.__sdr.params.width, listen: window.__sdr.params.listen,
+      bw: (window.__sdr.last.channel || {}).bandwidth }));
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm' && (window.__sdr.last.channel || {}).bandwidth === 220000, null, { timeout: 10000 });
+    assert.equal(await page.textContent('#out-width'), '220 kHz');
+    assert.match(await page.textContent('#width-explained'), /^Channel width\. The shaded channel is as wide as the receiver's filter/);
+    assert.deepEqual(await page.evaluate(() => { const r = document.getElementById('in-width'); return [r.min, r.max, r.step]; }), ['100000', '260000', '10000']);
+    // the range
+    await page.locator('#in-width').scrollIntoViewIfNeeded();
+    await page.locator('#in-width').fill('150000');
+    await page.waitForFunction(() => window.__sdr.params.width === 150000);
+    assert.match(page.url(), /[?&]bw=150(&|$)/);
+    assert.equal(await page.textContent('#out-width'), '150 kHz');
+    await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 150000, null, { timeout: 10000 });
+    assert.match(await page.textContent('#honesty'), /channel -?\d+\.\d dBFS in 150\.0 kHz/);
+    // the keys
+    await page.locator('#receiver-title').click();
+    await page.keyboard.press('-');
+    await page.waitForFunction(() => window.__sdr.params.width === 140000);
+    await page.keyboard.press('=');
+    await page.keyboard.press('+');
+    await page.waitForFunction(() => window.__sdr.params.width === 160000);
+    // the edge: take the right one and pull it 20 kHz out; the shaded channel follows, the dial stays
+    await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chart-spectrum').boundingBox();
+    const px = (hz) => page.evaluate((h) => {
+      const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+      return c.convertToPixel({ gridIndex: 0 }, [h / 1e6, -60]);
+    }, hz);
+    const { listen } = await sdr();
+    const [x0, y0] = await px(listen + 80000);
+    const [x1] = await px(listen + 100000);
+    await page.mouse.move(box.x + x0, box.y + y0);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#chart-spectrum canvas')).cursor), 'ew-resize');
+    await page.mouse.down();
+    await page.mouse.move(box.x + (x0 + x1) / 2, box.y + y0, { steps: 3 });
+    await page.mouse.move(box.x + x1, box.y + y0, { steps: 3 });
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__sdr.params.width === 200000);
+    assert.equal((await sdr()).listen, listen, 'a drag of the edge does not retune');
+    const area = await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
+      .getOption().series[0].markArea.data[0].map((d) => d.xAxis));
+    assert.ok(Math.abs((area[1] - area[0]) * 1e6 - 200000) < 1, `the shaded channel: ${area}`);
+    await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 200000, null, { timeout: 10000 });
+    // the left edge pulled right across the dial narrows the channel to the least the mode takes
+    const [l0] = await px(listen - 100000);
+    const [l1] = await px(listen + 60000);
+    await page.mouse.move(box.x + l0, box.y + y0);
+    await page.mouse.down();
+    for (const f of [0.25, 0.5, 0.75, 1]) await page.mouse.move(box.x + l0 + (l1 - l0) * f, box.y + y0, { steps: 2 });
+    assert.equal(await page.evaluate(() => window.__sdr.params.width), 200000, 'nothing is sent until the drag ends');
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__sdr.params.width === 100000);
+    assert.equal((await sdr()).listen, listen);
+    // the slider previews while it moves and sends the width on release
+    await page.evaluate(() => { const r = document.getElementById('in-width'); r.value = '180000'; r.dispatchEvent(new Event('input')); });
+    assert.equal(await page.textContent('#out-width'), '180 kHz');
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__sdr.params.width), 100000, 'a preview is not sent');
+    await page.evaluate(() => document.getElementById('in-width').dispatchEvent(new Event('change')));
+    await page.waitForFunction(() => window.__sdr.params.width === 180000);
+    // the number resets the mode's default
+    await page.click('#btn-width-reset');
+    await page.waitForFunction(() => window.__sdr.params.width === 220000);
+    // a new mode right after a width: the old mode's width is dropped, not sent to the new one
+    await page.locator('#receiver-title').click();
+    await page.keyboard.press('-');
+    await page.keyboard.press('2');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && window.__sdr.params.width === 12000);
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => window.__sdr.params.width), 12000);
+    assert.equal(await page.isVisible('#tune-error'), false, await page.textContent('#tune-error'));
+    assert.equal(await page.textContent('#out-width'), '12 kHz');
+    await page.keyboard.press('1');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm' && window.__sdr.params.width === 220000);
+    // an agent sets it too, within the mode's range
+    const r = await page.webmcp.callTool('tune', { width_khz: 180 });
+    assert.equal(JSON.parse(r.content[0].text).width, 180000);
+    const bad = await page.webmcp.callTool('tune', { width_khz: 50 });
+    assert.ok(bad.isError && /width for wfm must be 100000\.\.260000 Hz/.test(bad.content[0].text), bad.content[0].text);
+    // a new mode starts from its own width, and the range takes its limits
+    await page.webmcp.callTool('tune', { mode: 'nfm' });
+    await page.waitForFunction(() => window.__sdr.params.width === 12000 && document.getElementById('out-width').textContent === '12 kHz');
+    assert.deepEqual(await page.evaluate(() => { const e = document.getElementById('in-width'); return [e.min, e.max, e.step]; }), ['4000', '16000', '500']);
+    await page.locator('#receiver-title').click();
+    await page.keyboard.press('-');
+    await page.waitForFunction(() => window.__sdr.params.width === 11500 && document.getElementById('out-width').textContent === '11.5 kHz');
+    await page.webmcp.callTool('tune', { mode: 'wfm' });
+    await page.waitForFunction(() => window.__sdr.params.width === 220000);
+    if (MODE === 'demo') {
+      const refused = await page.evaluate(() => window.__sdr.src.tune({ bogus: 1 }).then(() => '', (e) => e.message));
+      assert.equal(refused, 'unknown parameter: bogus');
+    }
   });
 
   if (simulated) {
@@ -447,10 +551,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('the URL survives a reload', async () => {
+    await page.locator('#in-width').fill('6000');
+    await page.waitForFunction(() => window.__sdr.params.width === 6000);
+    assert.match(page.url(), /[?&]bw=6(&|$)/);
     await page.reload();
     await page.waitForFunction(() => document.getElementById('in-freq').value === '1090.000');
     assert.equal(await page.evaluate(() => window.__sdr.params.mode), 'am');
     assert.equal(await page.inputValue('#in-step'), '100000');
+    await page.waitForFunction(() => window.__sdr.params.width === 6000 && document.getElementById('out-width').textContent === '6 kHz');
   });
 
   await step('memories survive a reload and recall their mode; the cross forgets one', async () => {
@@ -483,6 +591,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.goto(URL + '?f=1090.000&sr=8&m=am&max=1');
     await page.waitForFunction(() => document.getElementById('frame-spectrum').classList.contains('viz-max'));
     await page.keyboard.press('Escape');
+  });
+
+  await step('a link with a width outside its mode\'s range opens at the nearest width the mode takes', async () => {
+    await page.goto(URL + '?f=446.000&sr=8&m=nfm&bw=150');
+    await page.waitForFunction(() => window.__sdr.params && window.__sdr.params.mode === 'nfm' && window.__sdr.params.width === 16000);
+    assert.equal(await page.isVisible('#tune-error'), false);
+    assert.equal(await page.textContent('#out-width'), '16 kHz');
+    assert.match(page.url(), /[?&]bw=16(&|$)/);
   });
 
   await step('a bad tune is refused and the form shows the reason', async () => {

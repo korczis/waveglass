@@ -94,11 +94,13 @@ function factory(root) {
     }
   }
 
-  // The receivers, with the server's own parameters (server/agdsp.py).
-  function receiver(x, mode, rate, offset, deemphUs) {
-    if (mode === 'wfm') return new Receiver(x, x.ag_dsp_wfm_new(rate, offset, deemphUs, 110000, 170000), 'WFM receiver');
-    if (mode === 'nfm') return new Receiver(x, x.ag_dsp_nfm_new(rate, offset, 6000, 5000, 3500), 'NFM receiver');
-    if (mode === 'am') return new Receiver(x, x.ag_dsp_am_new(rate, offset, 10000), 'AM receiver');
+  // The receivers, with the server's own parameters (server/fm.py): a channel filter `width` Hz
+  // wide in all; WFM passes half of it either side and stops 60 kHz further.
+  function receiver(x, mode, rate, offset, deemphUs, width) {
+    const half = width / 2;
+    if (mode === 'wfm') return new Receiver(x, x.ag_dsp_wfm_new(rate, offset, deemphUs, half, half + 60000), 'WFM receiver');
+    if (mode === 'nfm') return new Receiver(x, x.ag_dsp_nfm_new(rate, offset, half, 5000, 3500), 'NFM receiver');
+    if (mode === 'am') return new Receiver(x, x.ag_dsp_am_new(rate, offset, width), 'AM receiver');
     throw new Error(`no receiver for ${mode}`);
   }
   function transmitter(x, mode, rate, offset, levelDb, toneHz, deviation) {
@@ -117,15 +119,19 @@ function air(self) {
   const dsp = self.WaveglassDsp;
   let x = null;
   let plan = null;
-  let key = null;
+  let txKey = null;
+  let rxKey = null;
   let rx = null;
   let txs = [];
   let started = 0;
   let sent = 0;
-  const free = () => { for (const t of txs) t.free(); txs = []; if (rx) rx.free(); rx = null; };
-  const build = (p) => {
-    free();
-    rx = dsp.receiver(x, p.mode, p.rate, 0, p.deemph);
+  // The stations on the air and the receiver are rebuilt apart: a new width or mode keeps the
+  // transmitters (their phase, their noise) and a retune keeps the receiver.
+  const freeTx = () => { for (const t of txs) t.free(); txs = []; };
+  const freeRx = () => { if (rx) rx.free(); rx = null; };
+  const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.mode, p.rate, 0, p.deemph, p.width); };
+  const buildTx = (p) => {
+    freeTx();
     for (const t of p.txs) {
       const b = dsp.transmitter(x, t.mode, p.rate, t.offset, t.level, t.tone, t.deviation);
       txs.push(b);
@@ -136,7 +142,8 @@ function air(self) {
   };
   const step = () => {
     try {
-      if (plan.key !== key) { key = plan.key; build(plan); }
+      if (plan.txKey !== txKey) { txKey = plan.txKey; buildTx(plan); }
+      if (plan.rxKey !== rxKey) { rxKey = plan.rxKey; buildRx(plan); }
       rx.setStereo(plan.stereo);
       rx.setBlend(plan.blend);
       const iq = txs[0].make(plan.block);

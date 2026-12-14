@@ -193,6 +193,27 @@ class ListenParamsTest(unittest.TestCase):
         with self.assertRaises(ParamError):
             validate_params({"deemph": 60})
 
+    def test_width_is_within_the_modes_range_and_a_new_mode_starts_from_its_own(self):
+        p = validate_params({})
+        self.assertEqual(p["width"], 220_000)
+        self.assertEqual(validate_params({"width": 150_000}, p)["width"], 150_000)
+        with self.assertRaises(ParamError) as e:
+            validate_params({"width": 50_000}, p)
+        self.assertIn("width for wfm must be 100000..260000 Hz", str(e.exception))
+        narrow = validate_params({"width": 150_000}, p)
+        self.assertEqual(validate_params({"lna": 16}, narrow)["width"], 150_000)
+        nfm = validate_params({"mode": "nfm"}, narrow)
+        self.assertEqual(nfm["width"], 12_000)
+        self.assertEqual(validate_params({"mode": "nfm"}, nfm)["width"], 12_000)
+        self.assertEqual(validate_params({"mode": "am", "width": 6_000}, nfm)["width"], 6_000)
+        with self.assertRaises(ParamError):
+            validate_params({"mode": "am", "width": 20_000})
+        with self.assertRaises(ParamError):
+            validate_params({"mode": "nfm", "width": 150_000})
+        # kept on the mode's step, so the page's slider and its label agree
+        self.assertEqual(validate_params({"width": 153_000})["width"], 150_000)
+        self.assertEqual(validate_params({"mode": "nfm", "width": 8_300})["width"], 8_500)
+
 
 class DeviceErrorTest(unittest.TestCase):
     def test_a_missing_radio_is_reported_to_viewers(self):

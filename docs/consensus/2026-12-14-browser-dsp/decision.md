@@ -25,8 +25,14 @@ consumer. The browser test measures it: at least 15 blocks in 2 s and no main-th
 
 **Next, in this order:**
 
-1. A channel width the receiver takes as a parameter, the `tune` tool and the page with
-   draggable channel edges (both reviewers' first listener feature).
+1. ~~A channel width the receiver takes as a parameter, the `tune` tool and the page with
+   draggable channel edges~~ done: `width` (Hz, the whole channel) in the API, `width_khz` in
+   `tune`, `bw=` in the link; the page drags the shaded channel's edges (ECharts graphic handles,
+   so the library owns the cursor and the spectrum neither pans nor tunes during a drag), a
+   slider and `-`/`+` set it too. algoglyph already took the filter (`WfmReceiver::with_channel`,
+   `NfmReceiver` `channel_pass`, `AmReceiver` `bandwidth`); WFM passes half the width either side
+   and stops 60 kHz further. A test measures a carrier just past the narrow filter at least 40 dB
+   below what the wide one lets through, in each mode.
 2. ~~A right-channel tone per stereo station~~ done: 99.1 MHz is the left-only stereo test in the
    demo (algoglyph `Transmitter::stereo(0.0)`) and in the Python simulator (L+R and L-R in closed
    form), measured at least 20 dB down on the right once the stereo share has settled.

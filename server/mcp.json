@@ -67,7 +67,7 @@
     },
     {
       "name": "tune",
-      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), mode (wfm, nfm or am: how the channel is demodulated), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows). An unknown argument is refused.",
+      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), mode (wfm, nfm or am: how the channel is demodulated), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width: WFM 100-260, NFM 4-16, AM 2-16; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the mode's step: WFM 10, NFM and AM 0.5; a new mode starts from its own default). An unknown argument is refused.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -112,6 +112,11 @@
           },
           "stereo": {
             "type": "boolean"
+          },
+          "width_khz": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 260
           }
         },
         "additionalProperties": false

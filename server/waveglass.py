@@ -42,7 +42,8 @@ SAMPLE_RATES = (2_000_000, 4_000_000, 8_000_000, 10_000_000, 16_000_000, 20_000_
 FFT_SIZES = (1024, 2048, 4096, 8192, 16384)
 FREQ_MIN, FREQ_MAX = 1_000_000, 6_000_000_000
 DEFAULTS = {"freq": 98_000_000, "rate": 8_000_000, "lna": 24, "vga": 20, "amp": False,
-            "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm", "blend": True, "stereo": True}
+            "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm", "blend": True, "stereo": True,
+            "width": fm.MODES["wfm"]["bandwidth"]}
 FRAME_INTERVAL = 0.1
 IDLE_RELEASE_S = 3.0
 TUNE_PER_SECOND = 20  # a knob turned by hand; the page coalesces to about 8 per second
@@ -57,7 +58,11 @@ class ParamError(ValueError):
 def validate_params(update, current=None):
     """Merge `update` into `current` (or DEFAULTS) and return the validated result."""
     out = dict(current or DEFAULTS)
-    for key, value in (update or {}).items():
+    update = update or {}
+    if "mode" in update and update["mode"] != out["mode"] and "width" not in update:
+        # another mode's width means nothing here: start from the new mode's own
+        out["width"] = fm.MODES.get(update["mode"], {}).get("bandwidth", out["width"])
+    for key, value in update.items():
         if key not in DEFAULTS:
             raise ParamError(f"unknown parameter: {key}")
         if key == "mode":
@@ -87,10 +92,14 @@ def validate_params(update, current=None):
         if key == "deemph" and num not in (50, 75):
             raise ParamError("deemph must be 50 (Europe) or 75 (Americas) microseconds")
         out[key] = num
+    try:
+        out["width"] = fm.check_width(out["mode"], out["width"])
+    except ValueError as e:
+        raise ParamError(str(e)) from None
     if out["listen"]:
         half = out["rate"] / 2 * 0.9
         if abs(out["listen"] - out["freq"]) > half:
-            if "listen" in (update or {}):
+            if "listen" in update:
                 raise ParamError("listen must lie inside the tuned band (centre ± 45% of the span)")
             out["listen"] = 0  # a retune left the channel behind: stop listening
     return out
@@ -229,7 +238,8 @@ class Radio:
                     continue
                 block = chunk[:sr.ret]
                 # FM: one shared demodulator for the listen channel, fed every sample
-                key = (p["rate"], p["listen"] - p["freq"], p["mode"], p["deemph"], p["blend"], p["stereo"]) if p["listen"] else None
+                key = (p["rate"], p["listen"] - p["freq"], p["mode"], p["deemph"], p["blend"], p["stereo"],
+                       p["width"]) if p["listen"] else None
                 if len(self.audio) and key:
                     if key != demod_key:
                         demod, demod_key = fm.Demod(*key), key
@@ -253,7 +263,7 @@ class Radio:
                     "rbw": p["rate"] / p["fft"], "averages": int(blocks.shape[0]),
                     "gain": {"lna": p["lna"], "vga": p["vga"], "amp": p["amp"]},
                     "listen": p["listen"], "mode": p["mode"], "simulated": self.simulated,
-                    "channel": {"db": demod.level_db, "bandwidth": fm.MODES[p["mode"]]["bandwidth"],
+                    "channel": {"db": demod.level_db, "bandwidth": demod.width,
                                 **demod.quality()}
                     if demod is not None else None,
                     "floor": round(float(np.median(db)), 1),

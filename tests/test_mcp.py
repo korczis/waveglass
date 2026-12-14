@@ -74,8 +74,15 @@ class McpTest(unittest.TestCase):
         self.assertTrue(err)
         self.assertIn("unknown argument(s): frequency", msg)
         err, p = self.tool("tune", {"mode": "nfm"})
-        self.assertEqual(p["mode"], "nfm")
-        self.assertEqual(self.tool("tune", {"mode": "wfm"})[1]["mode"], "wfm")
+        self.assertEqual((p["mode"], p["width"]), ("nfm", 12_000))
+        err, p = self.tool("tune", {"width_khz": 8.5})
+        self.assertFalse(err)
+        self.assertEqual(p["width"], 8_500)
+        err, msg = self.tool("tune", {"width_khz": 100})
+        self.assertTrue(err)
+        self.assertIn("width for nfm must be 4000..16000 Hz", msg)
+        p = self.tool("tune", {"mode": "wfm"})[1]
+        self.assertEqual((p["mode"], p["width"]), ("wfm", 220_000))
 
     def test_spectrum_and_peaks(self):
         self.tool("tune", {"freq_mhz": 98, "span_mhz": 8})

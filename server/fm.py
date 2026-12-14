@@ -1,6 +1,6 @@
 """The receiver: a channel of wideband IQ to audio, by algoglyph's kernels (server/agdsp.py).
 
-    Demod(rate, offset_hz, mode, deemphasis_us).process(iq) -> float32 audio at AUDIO_RATE
+    Demod(rate, offset_hz, mode, deemphasis_us, width=...).process(iq) -> float32 audio at AUDIO_RATE
 
 The chain for each mode (decimation planned for the rate, filters, detector, 48 kHz) lives in
 algoglyph's `dsp` (crates/algoglyph-kernels/src/dsp), where its tests hold it to its numbers;
@@ -14,32 +14,51 @@ AUDIO_RATE = agdsp.AUDIO_RATE
 COMPOSITE_RATE = agdsp.COMPOSITE_RATE
 
 MODES = {
-    # mode: the channel bandwidth (Hz) shown on the spectrum, and its name
-    "wfm": {"bandwidth": 220_000, "label": "Wideband FM (broadcast)"},
-    "nfm": {"bandwidth": 12_500, "label": "Narrowband FM (PMR, 2 m, marine)"},
-    "am": {"bandwidth": 10_000, "label": "AM (airband, shortwave)"},
+    # mode: the channel filter's width (Hz, the whole channel): its default, the range the
+    # receiver builds, the step a listener moves it by; and the mode's name
+    "wfm": {"bandwidth": 220_000, "min": 100_000, "max": 260_000, "step": 10_000,
+            "label": "Wideband FM (broadcast)"},
+    "nfm": {"bandwidth": 12_000, "min": 4_000, "max": 16_000, "step": 500,
+            "label": "Narrowband FM (PMR, 2 m, marine)"},
+    "am": {"bandwidth": 10_000, "min": 2_000, "max": 16_000, "step": 500,
+           "label": "AM (airband, shortwave)"},
 }
+# WFM: the filter passes half the width either side of the carrier and stops this much further.
+WFM_TRANSITION = 60_000
+
+
+def check_width(mode, width):
+    """`width` Hz for `mode`, on the mode's step, or a ValueError that says the range."""
+    m = MODES[mode]
+    if not m["min"] <= width <= m["max"]:
+        raise ValueError(f"width for {mode} must be {m['min']}..{m['max']} Hz")
+    return int(round(width / m["step"]) * m["step"])
 
 
 class Demod:
-    """The channel `offset_hz` from the centre of IQ at `rate`, demodulated in `mode`."""
+    """The channel `offset_hz` from the centre of IQ at `rate`, demodulated in `mode` through a
+    channel filter `width` Hz wide (the mode's default when None): narrower rejects a close
+    neighbour and its hiss, wider keeps a strong station's whole multiplex."""
 
     audio_rate = AUDIO_RATE
 
-    def __init__(self, rate, offset_hz, mode="wfm", deemphasis_us=50, blend=True, stereo=False):
+    def __init__(self, rate, offset_hz, mode="wfm", deemphasis_us=50, blend=True, stereo=False,
+                 width=None):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {tuple(MODES)}")
         if rate % COMPOSITE_RATE:
             raise ValueError(f"rate {rate} is not a multiple of {COMPOSITE_RATE}")
         self.mode = mode
+        self.width = check_width(mode, MODES[mode]["bandwidth"] if width is None else width)
+        half = self.width / 2
         if mode == "wfm":
-            self.block = agdsp.wfm(rate, float(offset_hz), deemphasis_us)
+            self.block = agdsp.wfm(rate, float(offset_hz), deemphasis_us, half, half + WFM_TRANSITION)
             self.block.set_blend(blend)
             self.block.set_stereo(stereo)
         elif mode == "nfm":
-            self.block = agdsp.nfm(rate, float(offset_hz))
+            self.block = agdsp.nfm(rate, float(offset_hz), channel_pass=half)
         else:
-            self.block = agdsp.am(rate, float(offset_hz))
+            self.block = agdsp.am(rate, float(offset_hz), bandwidth=float(self.width))
         self.stereo = stereo and mode == "wfm"
 
     @property

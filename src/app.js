@@ -8,10 +8,12 @@
   // server/mcp.json, which the MCP server reads too, inlined at build.
   const SPEC = JSON.parse(document.getElementById('mcp-spec').textContent);
   const PRESETS = SPEC.presets;
+  // occupied: how wide a station of the mode is on the air (its lobes fold into one signal);
+  // the receiver's filter width is another thing, from the server's limits.modes.
   const MODE = {
-    wfm: { label: 'WFM', bandwidth: 220000, step: 100000, guard: 150000 },
-    nfm: { label: 'NFM', bandwidth: 12500, step: 12500, guard: 30000 },
-    am: { label: 'AM', bandwidth: 10000, step: 25000, guard: 30000 },
+    wfm: { label: 'WFM', occupied: 220000, step: 100000, guard: 150000 },
+    nfm: { label: 'NFM', occupied: 12500, step: 12500, guard: 30000 },
+    am: { label: 'AM', occupied: 10000, step: 25000, guard: 30000 },
   };
   const RECENTRE = 300000; // a channel near the centre sits on the DC spike: move the centre away
   const WATERFALL_ROWS = 240;
@@ -29,6 +31,12 @@
   const span = (hz) => (hz / 1e6).toFixed(0) + ' MHz';
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const mode = () => (state.params && state.params.mode) || 'wfm';
+  // The channel filter: the mode's range for it (status limits.modes), and its width: a gesture's
+  // preview first, then a width on its way to the receiver, then the receiver's.
+  const widthLimits = (m = mode()) => state.limits.modes[m];
+  const committedWidth = () => (pending && pending.width) || (state.params && state.params.width) || widthLimits().bandwidth;
+  const width = () => state.preview || committedWidth();
+  const khz = (hz) => (hz / 1e3).toFixed(hz % 1000 ? 1 : 0) + ' kHz';
   const snap = (hz, step) => Math.round(hz / step) * step;
 
   // ---- sources: the live server, or the in-page simulator ----------------------------------------
@@ -106,6 +114,7 @@
     if (q.has('hb')) out.blend = q.get('hb') === '1';
     if (q.has('st')) out.stereo = q.get('st') === '1';
     if (q.has('m') && MODE[q.get('m')]) out.mode = q.get('m');
+    if (q.has('bw')) out.width = Math.round(num('bw') * 1e3);
     return {
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
@@ -127,6 +136,7 @@
       q.set('de', String(p.deemph));
       q.set('hb', p.blend === false ? '0' : '1');
       q.set('st', p.stereo === false ? '0' : '1');
+      q.set('bw', String(p.width / 1e3));
     }
     q.set('step', String(state.step));
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
@@ -137,6 +147,8 @@
   // ---- tuning ---------------------------------------------------------------------------------------
   async function tune(update) {
     const err = $('tune-error');
+    if ('mode' in update && pending) delete pending.width; // the old mode's width means nothing now
+    if ('mode' in update) state.preview = null;
     try {
       const before = state.params;
       const body = Object.assign({}, update);
@@ -157,6 +169,7 @@
       }
       err.textContent = e.message;
       err.classList.remove('hidden');
+      if (state.params) { paintWidth(); if (state.last) render(state.last, true); } // show what is in force
       return false;
     }
   }
@@ -285,6 +298,68 @@
     writeUrl();
   }
 
+  // ---- channel width: the range, the - and + keys and the spectrum's edges all come here ----------
+  // `commit` false: a gesture in progress, shown but not sent (each width rebuilds the receiver).
+  const clampWidth = (hz, m = widthLimits()) => Math.max(m.min, Math.min(m.max, Math.round(hz / m.step) * m.step));
+  function setWidth(hz, commit = true) {
+    hz = clampWidth(hz);
+    if (commit) {
+      state.preview = null;
+      if (hz !== committedWidth()) tuneSoon({ width: hz });
+    } else state.preview = hz;
+    paintWidth(hz);
+    if (state.last) render(state.last, true);
+  }
+  function paintWidth(hz = width()) {
+    const m = widthLimits();
+    const r = $('in-width');
+    r.min = String(m.min); r.max = String(m.max); r.step = String(m.step); r.value = String(hz);
+    r.setAttribute('aria-valuetext', khz(hz));
+    $('out-width').textContent = khz(hz);
+    $('btn-width-reset').title = `Back to ${MODE[mode()].label}'s default, ${khz(m.bandwidth)}`;
+  }
+  // A channel edge in the spectrum: a dashed line, and over it an invisible handle the pointer
+  // takes hold of (an ECharts graphic: the library gives it the resize cursor and keeps the
+  // spectrum from panning or tuning while it is dragged).
+  const edge = (x) => ({ xAxis: x, lineStyle: { type: 'dashed', width: 1.5 }, label: { show: false } });
+  const HANDLE = 12; // px, at most: two close edges share the room between them
+  let grip = 0; // where in the handle the pointer took hold, px from its middle
+  let handle = HANDLE;
+  let edgesDrawn = '';
+  function paintEdges(xs) {
+    const chart = charts['chart-spectrum'];
+    const px = (x, y) => chart.convertToPixel({ gridIndex: 0 }, [x, y]);
+    const top = px(0, Math.round(state.yMax))[1];
+    const bottom = px(0, Math.round(state.yMin))[1];
+    const at = xs.map((x) => px(x, 0)[0]);
+    handle = at.length ? Math.max(4, Math.min(HANDLE, at[1] - at[0])) : HANDLE;
+    const drawn = [at, top, bottom, handle].join();
+    if (drawn === edgesDrawn) return; // ten frames a second: touch the graphic only when it moves
+    edgesDrawn = drawn;
+    chart.setOption({ graphic: [0, 1].map((i) => {
+      const x = at.length ? at[i] : 0;
+      return { id: `edge-${i}`, type: 'rect', x: x - handle / 2, y: top, z: 50, cursor: 'ew-resize',
+        draggable: 'horizontal', ignore: !at.length || !chart.containPixel({ gridIndex: 0 }, [x, top + 1]),
+        shape: { x: 0, y: 0, width: handle, height: bottom - top }, style: { fill: 'rgba(0,0,0,0)' },
+        // the pointer, not the handle, decides: a redraw puts the handle back on the step
+        ondragstart: (ev) => { grip = ev.offsetX - (ev.target.x + handle / 2); },
+        // each edge moves its own way: the left one past the dial only narrows the channel
+        ondrag: (ev) => setWidth(edgeWidth(chart, i, ev.offsetX - grip, top), false),
+        ondragend: (ev) => { edgesDrawn = ''; setWidth(edgeWidth(chart, i, ev.offsetX - grip, top)); } };
+    }) });
+  }
+  function edgeWidth(chart, i, x, y) {
+    const hz = chart.convertFromPixel({ gridIndex: 0 }, [x, y])[0] * 1e6;
+    return 2 * Math.max(0, i ? hz - state.dial : state.dial - hz);
+  }
+  // Within a handle of an edge: a click there is the start of a drag, not a tune.
+  function nearEdge(chart, ev) {
+    if (chart !== charts['chart-spectrum'] || !state.dial) return false;
+    const half = width() / 2e6;
+    return [state.dial / 1e6 - half, state.dial / 1e6 + half].some((x) =>
+      Math.abs(chart.convertToPixel({ gridIndex: 0 }, [x, 0])[0] - ev.offsetX) <= handle / 2);
+  }
+
   // ---- form -----------------------------------------------------------------------------------------
   function fillForm() {
     const p = state.params;
@@ -297,6 +372,7 @@
     $('in-deemph').value = String(p.deemph);
     $('in-blend').checked = p.blend !== false;
     $('in-stereo').checked = p.stereo !== false;
+    paintWidth();
     $('out-lna').textContent = p.lna + ' dB';
     $('out-vga').textContent = p.vga + ' dB';
     $('kpi-center').textContent = mhz(p.freq);
@@ -421,6 +497,7 @@
   function clickToListen(id) {
     const chart = charts[id];
     chart.getZr().on('click', (ev) => {
+      if (nearEdge(chart, ev)) return;
       if (!chart.containPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY])) return;
       const [x] = chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY]);
       setDial(snap(x * 1e6, state.step), true);
@@ -454,26 +531,27 @@
     state.yMin += ((Math.floor(frame.floor - 15)) - state.yMin) * 0.2;
     state.yMax += ((Math.max(top + 6, frame.floor + 35)) - state.yMax) * 0.2;
     const dial = state.dial / 1e6;
-    const half = MODE[mode()].bandwidth / 2e6;
+    const half = width() / 2e6;
     const inBand = state.dial && Math.abs(state.dial - frame.freq) < frame.rate / 2;
     charts['chart-spectrum'].setOption({
       xAxis: { min: start, max: start + frame.rate / 1e6 },
       yAxis: { min: Math.round(state.yMin), max: Math.round(state.yMax) },
       series: [
         { id: 'live', data: pts,
-          markLine: { data: inBand ? [{ xAxis: dial }] : [] },
+          markLine: { data: inBand ? [{ xAxis: dial }, edge(dial - half), edge(dial + half)] : [] },
           markArea: { data: inBand ? [[{ xAxis: dial - half }, { xAxis: dial + half }]] : [] } },
         { id: 'hold', data: hold.map((v, i) => [start + step * (i + 0.5), v]) },
         { id: 'peaks', data: frame.peaks.map((p) => [p.hz / 1e6, p.db]) },
       ],
     });
+    paintEdges(inBand ? [dial - half, dial + half] : []);
     if (!force) waterfallRow(frame);
     drawWaterfall(start, start + frame.rate / 1e6, inBand ? dial : 0);
   }
 
   // The S-meter: the strongest bin inside the channel, against the median noise floor.
   function meter(frame) {
-    const bw = MODE[mode()].bandwidth;
+    const bw = width();
     const lo = frame.freq - frame.rate / 2;
     const binHz = frame.rate / frame.bins;
     const a = Math.floor((state.dial - bw / 2 - lo) / binHz);
@@ -581,7 +659,7 @@
   // own lobe or sideband (a WFM station is 200 kHz wide and its pilot and RDS sidebands reach
   // past the next 100 kHz step), so it folds into it; then each is snapped to the channel step.
   function signals(frame) {
-    const half = MODE[mode()].bandwidth / 2;
+    const half = MODE[mode()].occupied / 2;
     const kept = [];
     for (const p of [...frame.peaks].sort((a, b) => b.db - a.db)) {
       const hz = snap(p.hz, state.step);
@@ -842,6 +920,10 @@
     $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
     $('in-blend').addEventListener('change', (e) => tune({ blend: e.target.checked }));
     $('in-stereo').addEventListener('change', (e) => tune({ stereo: e.target.checked }));
+    // the receiver is rebuilt for a new width: preview while the slider moves, send it on release
+    $('in-width').addEventListener('input', (e) => setWidth(parseInt(e.target.value, 10), false));
+    $('in-width').addEventListener('change', (e) => setWidth(parseInt(e.target.value, 10)));
+    $('btn-width-reset').addEventListener('click', () => setWidth(widthLimits().bandwidth));
     $('in-squelch').addEventListener('input', (e) => { state.squelch = parseInt(e.target.value, 10); applySquelch(); writeUrl(); });
     $('signals-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-listen]');
@@ -856,6 +938,8 @@
       run: (e) => setDial(snap(state.dial, state.step) + (e.key === 'ArrowRight' ? 1 : -1) * state.step * (e.shiftKey ? 10 : 1)) },
     { keys: ['Shift', '←/→'], what: 'Tune ten steps', match: () => false },
     { keys: ['[', ']'], what: 'Previous or next signal', match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
+    { keys: ['−', '+'], what: 'Narrow or widen the channel filter', match: (e) => ['-', '+', '='].includes(e.key),
+      run: (e) => setWidth(width() + (e.key === '-' ? -1 : 1) * widthLimits().step) },
     { keys: ['1', '2', '3'], what: 'WFM, NFM, AM', match: (e) => ['1', '2', '3'].includes(e.key), run: (e) => setMode(['wfm', 'nfm', 'am'][parseInt(e.key, 10) - 1]) },
     { keys: ['M'], what: 'Mute', run: () => toggleMute() },
     { keys: ['S'], what: 'Keep the station in memories, or forget it', run: () => toggleRemember() },
@@ -1048,7 +1132,7 @@
     presets: () => PRESETS,
     async tune(a) {
       const u = {};
-      for (const [k, [to, scale]] of Object.entries({ freq_mhz: ['freq', 1e6], span_mhz: ['rate', 1e6], listen_mhz: ['listen', 1e6] })) {
+      for (const [k, [to, scale]] of Object.entries({ freq_mhz: ['freq', 1e6], span_mhz: ['rate', 1e6], listen_mhz: ['listen', 1e6], width_khz: ['width', 1e3] })) {
         if (k in a) u[to] = Math.round(Number(a[k]) * scale);
       }
       const known = SPEC.tools.find((t) => t.name === 'tune').inputSchema.properties;
@@ -1122,6 +1206,7 @@
     $('in-squelch').value = String(url.squelch);
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
     setStep(url.step || MODE[m].step);
+    if ('width' in url.tune) url.tune.width = clampWidth(url.tune.width, widthLimits(m)); // an old or edited link
     if (Object.keys(url.tune).length) await tune(url.tune);
     else if (state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
     applySquelch();

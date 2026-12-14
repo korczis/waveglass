@@ -28,6 +28,18 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   decodes RDS from 57 kHz, on mono stations too: the station's name, RadioText, programme type and
   PI, shown next to the frequency, correcting the one- and two-bit bursts a weak station makes and
   counting them. The audio stream is 48 kHz stereo.
+- **A channel filter you set.** The shaded channel on the spectrum is as wide as the receiver's
+  filter: drag either edge, move the Width slider under the dial, or press `-` and `+` (WFM
+  100-260 kHz in 10 kHz steps, NFM 4-16 kHz and AM 2-16 kHz in 0.5 kHz). Narrower rejects a close
+  neighbour and its hiss; wider keeps a strong station's multiplex whole. Narrower than the
+  station's own deviation, the audio distorts and stereo fades, and the receiver's readings show it
+  (the simulated 99.1 MHz, 40 kHz deviation: 63 dB audio SNR from 140 to 260 kHz, 57 dB and 80 %
+  stereo at 100 kHz). AM's audio stops at 4.5 kHz, so past 9 kHz a wider AM filter only lets
+  more in; under about 10 kHz an NFM filter clips a 5 kHz-deviation station. A slider or a drag
+  previews and sends the width when you let go (each width rebuilds the receiver). A new mode
+  starts from its own
+  default; the width is in the link (`bw=` kHz), the API (`width`, Hz) and the `tune` tool
+  (`width_khz`).
 - **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
   anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
@@ -139,7 +151,8 @@ curl -s -X POST localhost:8073/api/tune -d '{"freq": 145000000, "mode": "nfm", "
 curl -sN localhost:8073/api/audio | play -t raw -r 48000 -e signed -b 16 -c 2 -   # sox
 ```
 
-`server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune`, `spectrum`,
+`server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune` (frequency,
+span, gains, mode, de-emphasis, blend, stereo and the channel width), `spectrum`,
 `peaks`, `presets`, `receiver` (the channel's level, and in WFM the audio SNR, the high blend, the
 pilot, the stereo share and the station's RDS) and `listen` (which demodulates a few seconds and
 describes the audio: level, dominant frequency, energy per band, each channel). For Claude Code:
