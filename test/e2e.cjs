@@ -67,6 +67,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  // a HackRF over WebUSB, modelled (test/fake-hackrf.js): the browser cannot be handed a real one
+  if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
   // WG_COVERAGE=<file>: the page's and its Workers' coverage of src/*.js, for scripts/coverage.mjs
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
@@ -761,6 +763,166 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.screenshot({ path: path.join(OUT, `${TAG}-dark.png`) });
     await page.click('#theme-toggle');
   });
+
+  if (MODE !== 'live') {
+    const usbLog = () => page.evaluate(() => window.__fakeHackrf.log.filter((e) => e.dir));
+    const usbState = (re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById('usb-state').textContent),
+      re.source, { timeout: 15000 }).catch(async (e) => {
+      throw new Error(`usb-state reads "${await page.textContent('#usb-state')}", expected ${re}: ${e.message.split('\n')[0]}`);
+    });
+    const le = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24];
+    const tuneForm = (fill) => page.evaluate((f) => {
+      for (const [id, v] of Object.entries(f)) {
+        const el = document.getElementById(id);
+        if (el.type === 'checkbox') el.checked = v; else el.value = String(v);
+      }
+      document.getElementById('tune-form').requestSubmit();
+    }, fill);
+
+    await step('a HackRF over WebUSB: opened by a click, tuned with libhackrf\'s requests, its spectrum drawn here', async () => {
+      if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
+      await page.evaluate(() => { window.__fakeHackrf.log.length = 0; });
+      await page.click('#btn-usb');
+      await usbState(/^HackRF One · firmware 2024\.02\.1 \(fake\)$/);
+      assert.match(await page.textContent('#page-title'), /^HackRF One \(USB\) on this computer$/);
+      assert.equal(await page.isHidden('#demo-banner'), true, 'a real radio is no simulation');
+      assert.equal(await page.isHidden('#rx-where-row'), true, 'the receiver runs here');
+      assert.equal(await page.textContent('#btn-usb'), 'Disconnect the HackRF');
+      let log = await usbLog();
+      // board and firmware, the radio stopped, then rate, filter (after the rate), frequency, gains
+      assert.deepEqual(log.slice(0, 9).map((e) => e.request), [14, 15, 1, 6, 7, 16, 19, 20, 17]);
+      assert.equal(log[2].value, 0);
+      assert.deepEqual(log[3].data, [...le(8e6), ...le(1)], '8 MS/s, divider 1');
+      assert.equal(log[4].value | (log[4].index << 16), 6e6, 'the widest filter within 75 % of the rate');
+      await page.waitForFunction(() => window.__fakeHackrf.radio.mode === 1, null, { timeout: 5000 });
+      // a centre near the station, at a rate the test machine keeps up with
+      await tuneForm({ 'in-freq': '99.000', 'in-rate': 2000000, 'in-fft': 2048 });
+      await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.source === 'usb' && window.__sdr.last.freq === 99e6
+        && window.__sdr.last.rate === 2e6 && window.__sdr.last.fft === 2048, null, { timeout: 15000 });
+      log = await usbLog();
+      const has = (r, test) => log.some((e) => e.request === r && test(e));
+      assert.ok(has(16, (e) => e.data.join() === [...le(99), ...le(0)].join()), 'SET_FREQ 99 MHz + 0 Hz');
+      assert.ok(has(6, (e) => e.data.join() === [...le(2e6), ...le(1)].join()), 'SAMPLE_RATE_SET 2 MS/s');
+      assert.ok(has(7, (e) => (e.value | (e.index << 16)) === 1750000), 'the narrowest filter: none fits 1.5 MHz');
+      const last = await page.evaluate(() => window.__sdr.last);
+      // a WFM station's strongest lines lie within its deviation, not on the carrier
+      assert.ok(last.peaks.some((p) => Math.abs(p.hz - 99.5e6) < 60e3), `the station at 99.5 MHz: ${JSON.stringify(last.peaks.map((p) => p.hz))}`);
+      assert.ok(last.db.length === 1024 && last.averages >= 1);
+      // receive only: never the transceiver's transmit mode, never a request outside the receiver's
+      assert.ok(log.every((e) => [1, 6, 7, 14, 15, 16, 17, 19, 20].includes(e.request) && !(e.request === 1 && e.value > 1)));
+    });
+
+    await step('the HackRF\'s station is demodulated in this browser: its tone, SNR and cost', async () => {
+      await page.click('#mode-group button[data-mode="wfm"]'); // an earlier step left another mode
+      await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+      await page.fill('#goto', '99.5');
+      await page.press('#goto', 'Enter');
+      await page.waitForFunction(() => window.__sdr.params.listen === 99.5e6);
+      await listenAndHear(1000, 'USB WFM');
+      await page.waitForFunction(() => /^this browser · \d+ % · \d+\.\d\d MB\/s from USB · \d+ dropped$/.test(document.getElementById('rx-cost').textContent),
+        null, { timeout: 10000 }).catch(async () => { throw new Error(`rx-cost reads "${await page.textContent('#rx-cost')}"`); });
+      const mbs = parseFloat((await page.textContent('#rx-cost')).split('·')[2]);
+      assert.ok(mbs > 3 && mbs < 5, `2 MS/s of 8-bit IQ is 4 MB/s, read ${mbs}`);
+      await page.waitForFunction(() => /dB$/.test(document.getElementById('quality-snr').textContent), null, { timeout: 10000 })
+        .catch(async () => { throw new Error(`quality-snr reads "${await page.textContent('#quality-snr')}", local ${JSON.stringify(await page.evaluate(() => [window.__sdr.local, window.__sdr.params]))}`); });
+      const snr = await page.evaluate(() => window.__sdr.snr);
+      assert.ok(snr > 20, `a clean station: SNR ${snr}`);
+      const rx = await page.evaluate(() => window.WaveglassApp.AGENT.receiver());
+      assert.equal(rx.demodulated_in, 'browser');
+      assert.match(await page.textContent('#station-list'), /wasm in a Worker, in this browser/);
+      assert.match(await page.textContent('#station-list'), /webusb|HackRF One \(USB\)/);
+      // gains and the amplifier, on the chips' steps
+      await tuneForm({ 'in-lna': 16, 'in-vga': 30, 'in-amp': true });
+      await page.waitForFunction(() => window.__fakeHackrf.radio.lna === 16 && window.__fakeHackrf.radio.vga === 30
+        && window.__fakeHackrf.radio.amp === 1, null, { timeout: 5000 });
+      // the tuning is checked as the server checks it: a listen outside the band is refused, and a
+      // centre that leaves the station outside ends the listening
+      const refusal = await page.evaluate(() => window.__sdr.src.tune({ listen: 50e6 }).then(() => 'accepted', (e) => e.message));
+      assert.match(refusal, /^listen must lie inside the tuned band/);
+      await tuneForm({ 'in-freq': '105.000' });
+      await page.waitForFunction(() => window.__sdr.params.freq === 105e6 && window.__sdr.params.listen === 0, null, { timeout: 5000 });
+      if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play'); // stop listening
+    });
+
+    await step('disconnecting stops the radio and gives the page its own source back', async () => {
+      const before = (await usbLog()).length;
+      await page.click('#btn-usb');
+      await usbState(/^disconnected$/);
+      const log = (await usbLog()).slice(before);
+      assert.ok(log.some((e) => e.request === 1 && e.value === 0), 'the transceiver is switched off');
+      assert.equal(await page.evaluate(() => window.__fakeHackrf.radio.mode), 0);
+      assert.equal(await page.textContent('#btn-usb'), 'Connect a HackRF');
+      assert.equal(await page.isHidden('#btn-usb-forget'), true);
+      assert.doesNotMatch(await page.textContent('#page-title'), /USB/);
+      await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.source !== 'usb', null, { timeout: 10000 });
+    });
+
+    await step('the paths a radio takes rarely: no choice, another board, a refusal, a stall, unplugged, forgotten', async () => {
+      const fake = (k) => page.evaluate((x) => window.__fakeHackrf.set(x), k);
+      const reset = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false };
+      const refused = async (k, re) => {
+        await fake(k);
+        await page.click('#btn-usb');
+        await usbState(re);
+        await fake(reset);
+        assert.equal(await page.textContent('#btn-usb'), 'Connect a HackRF', `${re}: the page keeps its source`);
+      };
+      await refused({ cancel: true }, /^no radio chosen: No device selected\.$/);
+      await refused({ board: 7 }, /^could not open the radio: board id 7 is not a HackRF One/);
+      await refused({ noBulk: true }, /no bulk IN endpoint/);
+      await refused({ fail: 14 }, /request 14 answered stall/);
+      await refused({ fail: 16 }, /request 16 answered stall/);
+      await refused({ refuseGain: true }, /the radio refused a gain of \d+ dB/);
+      // a stream that stalls: the page says the radio stopped
+      await page.click('#btn-usb');
+      await usbState(/^HackRF One/);
+      await fake({ stall: true });
+      await page.waitForFunction(() => /^the radio stopped: the stream answered stall$/.test(document.getElementById('conn-badge').textContent),
+        null, { timeout: 10000 });
+      await fake(reset);
+      await page.click('#btn-usb');
+      await usbState(/^disconnected$/);
+      // more IQ than the receiver takes: blocks are dropped, and counted, rather than queued
+      await page.click('#btn-usb');
+      await usbState(/^HackRF One/);
+      await tuneForm({ 'in-freq': '99.000', 'in-rate': 10000000 });
+      await page.fill('#goto', '99.5');
+      await page.press('#goto', 'Enter');
+      await page.waitForFunction(() => window.__sdr.params.listen === 99.5e6);
+      await page.locator('#receiver-title').click();
+      await page.keyboard.press('Space');
+      // a slow machine: the receiver falls behind the radio
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 40 });
+      await fake({ burst: true });
+      await page.waitForFunction(() => / [1-9]\d* dropped$/.test(document.getElementById('rx-cost').textContent), null, { timeout: 30000 })
+        .catch(async () => { throw new Error(`rx-cost reads "${await page.textContent('#rx-cost')}": no block was dropped`); })
+        .finally(() => cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }));
+      await fake(reset);
+      // unplugged while it plays
+      await page.evaluate(() => window.__fakeHackrf.unplug());
+      await usbState(/^the HackRF was unplugged$/);
+      assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'the radio\'s audio stopped with it');
+      // forgotten: the browser asks again next time
+      await page.click('#btn-usb');
+      await usbState(/^HackRF One/);
+      await page.click('#btn-usb-forget');
+      await usbState(/^forgotten: the browser asks again next time$/);
+      assert.ok(await page.evaluate(() => window.__fakeHackrf.log.some((e) => e.forget)));
+    });
+
+    await step('a browser without WebUSB says so, and its button does nothing', async () => {
+      await page.evaluate(() => sessionStorage.setItem('fake-usb', 'absent'));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
+      assert.equal(await page.isDisabled('#btn-usb'), true);
+      assert.match(await page.textContent('#usb-state'), /^this browser has no WebUSB: Chrome or Edge, on a secure page, has it$/);
+      await page.evaluate(() => sessionStorage.removeItem('fake-usb'));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
+      assert.equal(await page.isDisabled('#btn-usb'), false);
+    });
+  }
 
   await step('without WebMCP the page says so, and the receiver tool says it needs a listener', async () => {
     const plain = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });

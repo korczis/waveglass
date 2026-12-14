@@ -69,6 +69,29 @@
     return { peaks, floor };
   }
 
+  // A tuning request `u` applied to `params`, checked as the server checks it: the result, or an
+  // error saying what is wrong. Another receiver of this page (the HackRF over USB) uses it with
+  // its own limits.
+  function validate(params, u, limits = LIMITS) {
+    const p = { ...params, ...u };
+    const unknown = Object.keys(u).filter((k) => !(k in DEFAULTS));
+    if (unknown.length) throw new Error(`unknown parameter: ${unknown[0]}`);
+    const m = limits.modes[p.mode];
+    if (!m) throw new Error('mode must be one of wfm, nfm, am');
+    // another mode's width means nothing here: start from the new mode's own
+    if ('mode' in u && u.mode !== params.mode && !('width' in u)) p.width = m.bandwidth;
+    p.width = Number(p.width);
+    if (!(p.width >= m.min && p.width <= m.max)) throw new Error(`width for ${p.mode} must be ${m.min}..${m.max} Hz`);
+    p.width = Math.round(p.width / m.step) * m.step; // on the mode's step, as the server keeps it
+    if (!(p.freq >= limits.freq[0] && p.freq <= limits.freq[1])) throw new Error(`freq must be within ${limits.freq[0]}..${limits.freq[1]} Hz`);
+    if (!limits.rates.includes(p.rate)) throw new Error('rate must be one of ' + limits.rates.join(', '));
+    if (p.listen && Math.abs(p.listen - p.freq) > p.rate * 0.45) {
+      if ('listen' in u) throw new Error('listen must lie inside the tuned band (centre ± 45% of the span)');
+      p.listen = 0;
+    }
+    return p;
+  }
+
   function createDemo(stations) {
     let params = { ...DEFAULTS };
     let seq = 0;
@@ -87,25 +110,6 @@
     };
     let quality = null; // the receiver's own reading, from the audio loop
     let airBlocks = 0; // blocks of audio the DSP Worker has sent
-    const validate = (u) => {
-      const p = { ...params, ...u };
-      const unknown = Object.keys(u).filter((k) => !(k in DEFAULTS));
-      if (unknown.length) throw new Error(`unknown parameter: ${unknown[0]}`);
-      const m = LIMITS.modes[p.mode];
-      if (!m) throw new Error('mode must be one of wfm, nfm, am');
-      // another mode's width means nothing here: start from the new mode's own
-      if ('mode' in u && u.mode !== params.mode && !('width' in u)) p.width = m.bandwidth;
-      p.width = Number(p.width);
-      if (!(p.width >= m.min && p.width <= m.max)) throw new Error(`width for ${p.mode} must be ${m.min}..${m.max} Hz`);
-      p.width = Math.round(p.width / m.step) * m.step; // on the mode's step, as the server keeps it
-      if (!(p.freq >= LIMITS.freq[0] && p.freq <= LIMITS.freq[1])) throw new Error(`freq must be within ${LIMITS.freq[0]}..${LIMITS.freq[1]} Hz`);
-      if (!LIMITS.rates.includes(p.rate)) throw new Error('rate must be one of ' + LIMITS.rates.join(', '));
-      if (p.listen && Math.abs(p.listen - p.freq) > p.rate * 0.45) {
-        if ('listen' in u) throw new Error('listen must lie inside the tuned band (centre ± 45% of the span)');
-        p.listen = 0;
-      }
-      return p;
-    };
     return {
       simulated: true,
       get airBlocks() { return airBlocks; },
@@ -116,7 +120,7 @@
           versions: { libhackrf: '' }, radio: { streaming: subs.size > 0, viewers: subs.size, listeners: 0, overflows: 0 },
           params, limits: LIMITS, tune_needs_token: false };
       },
-      async tune(u) { params = validate(u); return { ...params }; },
+      async tune(u) { params = validate(params, u); return { ...params }; },
       connect(onFrame) {
         subs.add(onFrame);
         if (!timer) timer = setInterval(() => { const f = frame(); for (const s of subs) s(f); }, 100);
@@ -161,5 +165,5 @@
     };
   }
 
-  window.WaveglassDemo = { createDemo, synthSpectrum, findPeaks, rng, DEFAULTS, LIMITS };
+  window.WaveglassDemo = { createDemo, synthSpectrum, findPeaks, rng, validate, DEFAULTS, LIMITS };
 })();

@@ -78,10 +78,11 @@
   // 100 % the machine cannot keep up) and the network's IQ rate.
   function paintReceiverCost() {
     const p = state.perf;
-    let text = state.demo ? 'this browser' : 'server';
+    let text = state.demo || state.src.usb ? 'this browser' : 'server';
     if (browserListening() && p) {
       // the rate is measured over a second: until then, it is not yet known
       text = `this browser · ${(p.load * 100).toFixed(0)} % · ${p.bps ? (p.bps / 1e6).toFixed(2) : '…'} MB/s`;
+      if (state.src.usb) text += ` from USB · ${state.src.drops} dropped`;
       if (p.reconnects) text += ` · ${p.reconnects} reconnect${p.reconnects > 1 ? 's' : ''}`;
     }
     $('rx-cost').textContent = text;
@@ -168,7 +169,7 @@
     }
     q.set('step', String(state.step));
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
-    if (state.rxWhere === 'browser' && !state.demo) q.set('rx', 'browser'); else q.delete('rx');
+    if (state.rxWhere === 'browser' && !state.demo && !state.src.usb) q.set('rx', 'browser'); else q.delete('rx');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
   }
@@ -415,9 +416,13 @@
       b.classList.toggle('dark:bg-gray-700', on);
     }
   }
-  function buildForm(limits) {
+  // The choices the source allows: another source (a radio over USB) allows others.
+  function paintLimits(limits) {
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${r}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${n}">${n}</option>`).join('');
+  }
+  function buildForm(limits) {
+    paintLimits(limits);
     $('bands-list').innerHTML = PRESETS.map((p) => `<li><button type="button" data-mhz="${p.mhz}" data-mode="${p.mode}" data-step="${p.step}"
       class="flex items-center justify-between px-2 py-1.5 w-full text-sm font-normal text-gray-900 rounded-lg transition duration-75 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700">
       <span>${p.label}</span><span class="text-xs text-gray-500 dark:text-gray-400">${MODE[p.mode].label}</span></button></li>`).join('');
@@ -829,9 +834,10 @@
     $('btn-play').setAttribute('aria-pressed', on ? 'true' : 'false');
   }
   // ---- where the receiver runs: the server, or this browser ---------------------------------------
-  const browserListening = () => !state.demo && state.rxWhere === 'browser' && !!state.player;
+  // the server's channel demodulated here, or the radio on this computer's USB
+  const browserListening = () => !state.demo && (state.src.usb || state.rxWhere === 'browser') && !!state.player;
   function paintRxWhere() {
-    $('rx-where-row').classList.toggle('hidden', state.demo);
+    $('rx-where-row').classList.toggle('hidden', state.demo || !!state.src.usb);
     $('rx-' + state.rxWhere).checked = true;
   }
   async function setRxWhere(where, restart = false) {
@@ -864,7 +870,7 @@
         $('audio-underruns').textContent = String(s.underruns || 0);
         if (s.error) $('radio-state').textContent = 'audio stopped: ' + s.error;
         // the browser's receiver lost the server's channel for good: back to the server's
-        if (s.error && !s.running && state.rxWhere === 'browser' && !state.demo && state.player) fallBack(s.error);
+        if (s.error && !s.running && state.rxWhere === 'browser' && !state.demo && !state.src.usb && state.player) fallBack(s.error);
       });
       $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : 'buffered';
       applyVolume();
@@ -1054,7 +1060,7 @@
         ['Device', label], ['Firmware', dev.version || '–'], ['libhackrf', s.versions.libhackrf || '–'],
         ['Kernel', s.kernel], ['Served revision', s.revision],
         ['Receiver', `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
-          state.demo || state.rxWhere === 'browser' ? 'wasm in a Worker, in this browser' : 'native, on the server'}`],
+          state.demo || state.src.usb || state.rxWhere === 'browser' ? 'wasm in a Worker, in this browser' : 'native, on the server'}`],
         ['Radio', `${s.radio.streaming ? 'streaming' : 'idle'} · ${s.radio.viewers} viewer(s) · ${s.radio.listeners} listener(s)${
           s.radio.iq_listeners ? ` · ${s.radio.iq_listeners} receiver(s) in a browser` : ''} · ${s.radio.overflows} overflow(s)`],
         ['Tuning', s.tune_needs_token ? 'needs the bearer token' : 'open to everyone who can reach this page'],
@@ -1238,6 +1244,83 @@
     $('webmcp-dot').className = `inline-block w-2 h-2 rounded-full ${out.offered ? 'bg-green-500' : 'bg-gray-400'}`;
   }
 
+  // ---- a radio on this computer: a HackRF over WebUSB (src/usb.js) ---------------------------------
+  // Connecting it makes it the page's source in place of the server or the simulator; the
+  // receiver then always runs here. It is opened by a click only, and closed by one.
+  async function useSource(src) {
+    await stopAudio();
+    if (state.close) { state.close(); state.close = null; }
+    state.src = src;
+    state.demo = src.simulated;
+    $('demo-banner').classList.toggle('hidden', !state.demo);
+    const s = await refreshStatus();
+    if (s) { state.limits = s.limits; state.params = s.params; }
+    paintLimits(state.limits);
+    paintRxWhere();
+    paintReceiverCost();
+    fillForm();
+    writeUrl();
+    if (!state.paused) connect();
+  }
+  function paintUsb(text, error = false) {
+    const on = !!state.src.usb;
+    $('btn-usb').textContent = on ? 'Disconnect the HackRF' : 'Connect a HackRF';
+    $('btn-usb-forget').classList.toggle('hidden', !on);
+    $('usb-state').textContent = text;
+    $('usb-state').classList.toggle('text-red-600', error);
+  }
+  async function connectUsb() {
+    const usb = window.WaveglassUsb;
+    let device;
+    try {
+      device = await usb.request();
+    } catch (e) {
+      paintUsb(`no radio chosen: ${e.message}`, true);
+      return;
+    }
+    try {
+      paintUsb('opening…');
+      const radio = await usb.createUsbRadio(device, state.params || {});
+      // its receiver's readings stand for the channel, as this browser's receiver's do (rx=browser)
+      radio.onBlock = (q, perf) => { state.local = q; state.perf = perf; paintReceiverCost(); };
+      state.before = state.src;
+      state.usbDevice = device;
+      await useSource(radio);
+      paintUsb(`${radio.board} · firmware ${(await radio.status()).devices[0].version || '?'}`);
+    } catch (e) {
+      // the usual causes: another program holds the radio, or (Windows) it has no WinUSB driver
+      paintUsb(`could not open the radio: ${e.message}`, true);
+    }
+  }
+  async function disconnectUsb(why) {
+    const radio = state.src;
+    await useSource(state.before);
+    state.before = null;
+    await radio.close();
+    paintUsb(why || 'disconnected');
+  }
+  function initUsb() {
+    const usb = window.WaveglassUsb;
+    if (!usb.supported()) {
+      $('btn-usb').disabled = true;
+      paintUsb('this browser has no WebUSB: Chrome or Edge, on a secure page, has it', true);
+      return;
+    }
+    $('btn-usb').addEventListener('click', () => (state.src.usb ? disconnectUsb() : connectUsb()));
+    // the browser keeps its permission for this site; forgetting it is one click
+    $('btn-usb-forget').addEventListener('click', async () => {
+      const device = state.usbDevice;
+      await disconnectUsb('forgotten: the browser asks again next time');
+      if (device.forget) await device.forget();
+    });
+    navigator.usb.addEventListener('disconnect', (e) => {
+      if (state.src.usb && e.device === state.usbDevice) disconnectUsb('the HackRF was unplugged');
+    });
+    // best effort: a closing page may not finish this, and then the radio receives until replugged
+    window.addEventListener('pagehide', () => { if (state.src.usb) state.src.close(); });
+    paintUsb('');
+  }
+
   // ---- boot -----------------------------------------------------------------------------------------
   async function pickSource(url) {
     if (url.demo) return demoSource();
@@ -1262,6 +1345,7 @@
     initDial();
     initKeys();
     initMemories();
+    initUsb();
     state.params = s ? s.params : null;
     paintRxWhere();
     paintReceiverCost();
