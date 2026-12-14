@@ -288,6 +288,7 @@ sidebar shows whether this browser registered them.
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
+| Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --python …` | the readings below |
 
 Receiver quality is measured, not judged by ear: `python3 server/fmbench.py` sends a synthetic
@@ -306,6 +307,14 @@ refuses what it must.
 CI runs the unit suite and both browser tests with coverage, then the gate, on every push;
 deploys the page to GitHub Pages only when all of it passed; then checks that production serves
 the pushed commit (`revision.txt`) and passes the browser test there.
+
+**Done means merged, deployed and verified, and `finish` asks.** `node scripts/done.mjs` answers 0
+only when the head is on `main`, the build GitHub Pages serves contains it, and that build's
+Verify production job passed (10 not yet, 12 could not tell). It is the `at-finish` gate of
+`.ai/repo/ci/gates.yaml`, and the policy requires `publication_current`, so `majordomus finish
+--outcome completed` refuses work that has not reached production (rule
+`fleet.done-means-deployed-and-verified`). With `WAVEGLASS_LIVE_URL` set it judges the radio
+host's receiver the same way. `test/done.test.mjs` replays every reading it can give.
 
 ## The simulator
 

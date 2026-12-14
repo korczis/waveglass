@@ -22,6 +22,9 @@ verification:
     - state_updated
     - no_open_blockers
     - note_present
+    # Done is on main, served by Pages and verified there (rule
+    # fleet.done-means-deployed-and-verified): the at-finish gate done in .ai/repo/ci/gates.yaml.
+    - publication_current
   # A push whose tree is not the tree the branch's last finished task verified, as the
   # pre-push `finish --check` finds it: off, info, warning (absent) or error, which refuses.
   # A merge of the trunk after the verification changes the tree legitimately.

@@ -60,6 +60,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-sim.json node test/e2e.cjs --mode sim --engine worklet
       - name: Browser test, static demo
         run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
+      - name: The done gate answers every reading (rule fleet.done-means-deployed-and-verified)
+        run: NODE_V8_COVERAGE=$NODECOV node test/done.test.mjs
       - name: The coverage gate refuses what it must
         run: NODE_V8_COVERAGE=$NODECOV node test/coverage-gate.test.mjs
       - name: Every changed line ran under the tests (rule project.new-code-tested)
