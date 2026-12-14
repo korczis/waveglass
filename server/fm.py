@@ -61,6 +61,14 @@ class Demod:
             self.block = agdsp.am(rate, float(offset_hz), bandwidth=float(self.width))
         self.stereo = stereo and mode == "wfm"
 
+    def set_width(self, width):
+        """The channel filter `width` Hz wide from now on, keeping everything after it: the
+        pilot's lock, the stereo share, what RDS has read. ValueError outside the mode's range."""
+        width = check_width(self.mode, width)
+        if not self.block.set_width(width):
+            raise ValueError(f"the {self.mode} receiver refused a width of {width} Hz")
+        self.width = width
+
     @property
     def level_db(self):
         return self.block.level_db

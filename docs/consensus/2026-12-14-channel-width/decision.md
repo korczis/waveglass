@@ -46,7 +46,11 @@ the defaults rebuild the receiver the page had before (220, 12 and 10 kHz).
   stops at 4.5 kHz, so past 9 kHz a wider filter only lets more in. Under about 10 kHz an NFM
   filter clips a 5 kHz-deviation station. A drifting carrier still has a use for the room.
 
-**Next:** a receiver that changes its channel filter in place, without a rebuild, so its pilot
-lock, RDS and resampler state survive a width change: an algoglyph `set_channel` on the WFM,
-NFM and AM receivers and an ABI call for it. Then the live page demodulates the server's IQ in a
-Worker.
+**Then, done:** the receiver changes its channel filter in place. algoglyph 4193b1f2 gives the
+WFM, NFM and AM receivers `set_width` (and the channelizer `set_channel`), which replace only the
+channel filters, and the ABI `ag_dsp_set_width`. The server and the demo call it for a new width
+and build a new receiver only for a new mode, rate, channel or de-emphasis. The tests hold the
+pilot's lock, the stereo share and the RDS name and count across a new width: algoglyph in Rust,
+the server's receiver in Python, and both pages in the browser.
+
+**Next:** the live page demodulates the server's IQ in a Worker.

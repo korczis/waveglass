@@ -42,6 +42,7 @@ def _load(path):
         "ag_dsp_run": ([u32, size], u32),
         "ag_dsp_output": ([u32], ctypes.POINTER(f32)),
         "ag_dsp_level": ([u32], f32),
+        "ag_dsp_set_width": ([u32, f64], u32),
         "ag_dsp_wfm_blend": ([u32, u32], u32),
         "ag_dsp_snr": ([u32], f32),
         "ag_dsp_cutoff": ([u32], f32),
@@ -97,6 +98,11 @@ class Block:
         """The audio SNR a WFM receiver reckons, dB; None for any other block."""
         v = float(LIB.ag_dsp_snr(self.h))
         return None if v != v else round(v, 1)
+
+    def set_width(self, width):
+        """The channel filter `width` Hz wide from now on, the rest of the receiver kept (its
+        pilot lock, stereo share, RDS); False, and nothing changes, if refused."""
+        return LIB.ag_dsp_set_width(self.h, float(width)) == 1
 
     def set_stereo(self, on):
         """A WFM receiver's output: interleaved left and right, or mono; False if not WFM."""

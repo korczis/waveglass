@@ -299,7 +299,7 @@
   }
 
   // ---- channel width: the range, the - and + keys and the spectrum's edges all come here ----------
-  // `commit` false: a gesture in progress, shown but not sent (each width rebuilds the receiver).
+  // `commit` false: a gesture in progress, shown but not sent (one tune per gesture, not per pixel).
   const clampWidth = (hz, m = widthLimits()) => Math.max(m.min, Math.min(m.max, Math.round(hz / m.step) * m.step));
   function setWidth(hz, commit = true) {
     hz = clampWidth(hz);
@@ -920,7 +920,7 @@
     $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
     $('in-blend').addEventListener('change', (e) => tune({ blend: e.target.checked }));
     $('in-stereo').addEventListener('change', (e) => tune({ stereo: e.target.checked }));
-    // the receiver is rebuilt for a new width: preview while the slider moves, send it on release
+    // one tune per gesture: preview while the slider moves, send the width on release
     $('in-width').addEventListener('input', (e) => setWidth(parseInt(e.target.value, 10), false));
     $('in-width').addEventListener('change', (e) => setWidth(parseInt(e.target.value, 10)));
     $('btn-width-reset').addEventListener('click', () => setWidth(widthLimits().bandwidth));

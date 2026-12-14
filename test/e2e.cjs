@@ -389,10 +389,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await page.textContent('#out-width'), '150 kHz');
     await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 150000, null, { timeout: 10000 });
     assert.match(await page.textContent('#honesty'), /channel -?\d+\.\d dBFS in 150\.0 kHz/);
+    // a new width changes the receiver's filter and nothing after it: RDS keeps counting
+    if (simulated) {
+      await page.waitForFunction(() => (((window.__sdr.last.channel || {}).rds || {}).blocks || 0) > 60, null, { timeout: 15000 });
+    }
+    const rdsBlocks = () => page.evaluate(() => (((window.__sdr.last.channel || {}).rds || {}).blocks || 0));
+    const blocksBefore = await rdsBlocks();
     // the keys
     await page.locator('#receiver-title').click();
     await page.keyboard.press('-');
     await page.waitForFunction(() => window.__sdr.params.width === 140000);
+    if (simulated) {
+      await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 140000, null, { timeout: 10000 });
+      await page.waitForTimeout(1000);
+      const after = await rdsBlocks();
+      assert.ok(after >= blocksBefore + 20, `RDS blocks ${blocksBefore} before the new width, ${after} a second after`);
+    }
     await page.keyboard.press('=');
     await page.keyboard.press('+');
     await page.waitForFunction(() => window.__sdr.params.width === 160000);
@@ -466,6 +478,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
     if (MODE === 'demo') {
       const refused = await page.evaluate(() => window.__sdr.src.tune({ bogus: 1 }).then(() => '', (e) => e.message));
       assert.equal(refused, 'unknown parameter: bogus');
+      // the page's own copy of the receiver takes a width, and says when it refuses one
+      const said = await page.evaluate(async () => {
+        const d = window.WaveglassDsp;
+        const rx = d.receiver(await d.load(await d.module()), 'wfm', 400000, 0, 50, 220000);
+        rx.setWidth(150000);
+        const took = rx.width;
+        try { rx.setWidth(1e9); return `took ${took}, refused nothing`; } catch (e) { return `took ${took}, ${e.message}`; } finally { rx.free(); }
+      });
+      assert.equal(said, 'took 150000, the receiver refused a width of 1000000000 Hz');
     }
   });
 

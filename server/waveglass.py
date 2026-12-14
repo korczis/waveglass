@@ -238,11 +238,14 @@ class Radio:
                     continue
                 block = chunk[:sr.ret]
                 # FM: one shared demodulator for the listen channel, fed every sample
-                key = (p["rate"], p["listen"] - p["freq"], p["mode"], p["deemph"], p["blend"], p["stereo"],
-                       p["width"]) if p["listen"] else None
+                # a new width goes to the running receiver; anything else builds another
+                key = (p["rate"], p["listen"] - p["freq"], p["mode"], p["deemph"], p["blend"],
+                       p["stereo"]) if p["listen"] else None
                 if len(self.audio) and key:
                     if key != demod_key:
-                        demod, demod_key = fm.Demod(*key), key
+                        demod, demod_key = fm.Demod(*key, width=p["width"]), key
+                    elif demod.width != p["width"]:
+                        demod.set_width(p["width"])
                     pcm = fm.to_frames(demod.process(block))
                     if len(pcm):
                         self.state["audio_seconds"] += len(pcm) / fm.AUDIO_RATE

@@ -58,6 +58,11 @@ function factory(root) {
     // WFM's output is left and right interleaved while stereo is on; mono otherwise.
     setStereo(on) { this.stereo = !!this.x.ag_dsp_wfm_stereo(this.h, on ? 1 : 0) && on; }
     setBlend(on) { this.x.ag_dsp_wfm_blend(this.h, on ? 1 : 0); }
+    // The channel filter, the rest of the receiver kept (its pilot lock, stereo share, RDS).
+    setWidth(hz) {
+      if (!this.x.ag_dsp_set_width(this.h, hz)) throw new Error(`the receiver refused a width of ${hz} Hz`);
+      this.width = hz;
+    }
     get snr() { return num(this.x.ag_dsp_snr(this.h)); }
     get cutoff() { return num(this.x.ag_dsp_cutoff(this.h)); }
     get pilot() { return num(this.x.ag_dsp_pilot(this.h)); }
@@ -125,11 +130,12 @@ function air(self) {
   let txs = [];
   let started = 0;
   let sent = 0;
-  // The stations on the air and the receiver are rebuilt apart: a new width or mode keeps the
-  // transmitters (their phase, their noise) and a retune keeps the receiver.
+  // The stations on the air and the receiver are rebuilt apart: a new mode keeps the
+  // transmitters (their phase, their noise), a retune keeps the receiver, and a new width
+  // changes only the receiver's filter.
   const freeTx = () => { for (const t of txs) t.free(); txs = []; };
   const freeRx = () => { if (rx) rx.free(); rx = null; };
-  const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.mode, p.rate, 0, p.deemph, p.width); };
+  const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.mode, p.rate, 0, p.deemph, p.width); rx.width = p.width; };
   const buildTx = (p) => {
     freeTx();
     for (const t of p.txs) {
@@ -144,6 +150,7 @@ function air(self) {
     try {
       if (plan.txKey !== txKey) { txKey = plan.txKey; buildTx(plan); }
       if (plan.rxKey !== rxKey) { rxKey = plan.rxKey; buildRx(plan); }
+      else if (plan.width !== rx.width) rx.setWidth(plan.width); // a new width keeps the receiver
       rx.setStereo(plan.stereo);
       rx.setBlend(plan.blend);
       const iq = txs[0].make(plan.block);

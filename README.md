@@ -35,8 +35,9 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   station's own deviation, the audio distorts and stereo fades, and the receiver's readings show it
   (the simulated 99.1 MHz, 40 kHz deviation: 63 dB audio SNR from 140 to 260 kHz, 57 dB and 80 %
   stereo at 100 kHz). AM's audio stops at 4.5 kHz, so past 9 kHz a wider AM filter only lets
-  more in; under about 10 kHz an NFM filter clips a 5 kHz-deviation station. A slider or a drag
-  previews and sends the width when you let go (each width rebuilds the receiver). A new mode
+  more in; under about 10 kHz an NFM filter clips a 5 kHz-deviation station. A new width changes only
+  the receiver's filter (algoglyph `set_width`): the pilot's lock, the stereo share and what RDS
+  has read carry on. A slider or a drag previews and sends the width when you let go. A new mode
   starts from its own
   default; the width is in the link (`bw=` kHz), the API (`width`, Hz) and the `tune` tool
   (`width_khz`).

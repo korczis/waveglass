@@ -103,6 +103,32 @@ class FmTest(unittest.TestCase):
                 # and the station itself passes the narrowest filter as it passes the widest
                 self.assertAlmostEqual(wanted[narrow], wanted[wide], delta=1.0)
 
+    def test_a_new_width_keeps_the_pilot_lock_the_stereo_and_rds(self):
+        dev = SimDevice(seed=3)
+        dev.setSampleRate(None, 0, 2e6)
+        dev.setFrequency(None, 0, 99.1e6 - 300_000)
+        rx = Demod(2_000_000, 300_000, "wfm", stereo=True)
+        for _ in range(15):
+            rx.process(dev.generate(200_000))
+        before = rx.quality()
+        self.assertEqual(before["rds"]["ps"].strip(), "SIM FM 3")
+        rx.set_width(160_000)
+        self.assertEqual(rx.width, 160_000)
+        for _ in range(10):
+            rx.process(dev.generate(200_000))
+        after = rx.quality()
+        # a rebuilt receiver would count RDS blocks from nothing and lose its name for a while
+        self.assertEqual(after["rds"]["ps"].strip(), "SIM FM 3")
+        self.assertGreaterEqual(after["rds"]["blocks"], before["rds"]["blocks"] + 30)
+        self.assertGreater(after["pilot"], 0.05)
+        self.assertGreater(after["separation"], 0.9)
+        with self.assertRaises(ValueError):
+            rx.set_width(50_000)
+        self.assertEqual(rx.width, 160_000)
+        rx.block.set_width = lambda w: False  # a receiver that refuses says so
+        with self.assertRaises(ValueError):
+            rx.set_width(150_000)
+
     def test_refuses_a_width_outside_the_modes_range(self):
         for mode, w in (("wfm", 90_000), ("wfm", 270_000), ("nfm", 3_000), ("am", 17_000)):
             with self.subTest(mode=mode, width=w), self.assertRaises(ValueError):
