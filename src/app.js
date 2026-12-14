@@ -588,14 +588,12 @@
     const half = MODE[mode()].bandwidth / 2;
     const kept = [];
     for (const p of [...frame.peaks].sort((a, b) => b.db - a.db)) {
-      if (!kept.some((k) => Math.abs(k.at - p.hz) < half)) kept.push({ at: p.hz, db: p.db });
+      const hz = snap(p.hz, state.step);
+      // near a stronger peak, or on a step next to it (for WFM the 100 kHz steps either side)
+      const near = (k) => Math.abs(k.at - p.hz) < half || Math.abs(k.hz - hz) < half;
+      if (!kept.some(near)) kept.push({ at: p.hz, hz, db: p.db });
     }
-    const byHz = new Map();
-    for (const k of kept) {
-      const hz = snap(k.at, state.step);
-      if (!byHz.has(hz)) byHz.set(hz, { hz, db: k.db, snr: k.db - frame.floor });
-    }
-    return [...byHz.values()];
+    return kept.map((k) => ({ hz: k.hz, db: k.db, snr: k.db - frame.floor }));
   }
   function renderSignals(frame) {
     const list = signals(frame);
