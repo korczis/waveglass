@@ -1,18 +1,29 @@
 # waveglass
 
-**A software-defined radio in your browser.** Spectrum, waterfall, and a WFM, NFM and AM receiver
-for a HackRF (or any SoapySDR device), served by one small Python process to every browser on
-your network, with an HTTP API and an MCP server, so people and agents tune the same radio.
+**A software-defined radio in your browser: spectrum, waterfall, and a WFM, NFM and AM receiver
+with stereo and RDS, shared by every browser, script and agent on your network.**
 
 [![CI and Pages](https://github.com/korczis/waveglass/actions/workflows/ci.yml/badge.svg)](https://github.com/korczis/waveglass/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/live%20demo-GitHub%20Pages-2a78d6)](https://korczis.github.io/waveglass/)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-6b7280)](LICENSE)
+
+![The simulated FM band: spectrum and waterfall](docs/figures/hero.svg)
+
+*The simulated FM band as the page shows it: spectrum with the strongest carriers marked, the
+channel being listened to shaded, and a waterfall of seeded frames. Rendered by
+`node scripts/figures.mjs` from `src/demo.js` and `sim/stations.json`, not a screenshot.*
+
+A HackRF (or any SoapySDR device) is served by one small Python process to every browser on your
+network, with an HTTP API and an MCP server, so people and agents tune the same radio.
+
 [**Try the live demo →**](https://korczis.github.io/waveglass/) (invented stations, and real DSP:
 algoglyph's transmitter puts them on the air as IQ in your browser and algoglyph's receiver, the
 server's own code compiled to wasm, demodulates them, locks to their pilot and decodes their RDS).
 
+## What it does
+
 ![waveglass listening to a simulated FM station](docs/img/demo.png#gh-light-mode-only)
 ![waveglass listening to a simulated FM station](docs/img/demo-dark.png#gh-dark-mode-only)
-
-## What it does
 
 - **Listens.** Wideband FM (broadcast), narrowband FM (PMR446, 2 m, marine) and AM (airband).
   Demodulated from the very samples the spectrum shows by [algoglyph](https://github.com/korczis/algoglyph)'s
@@ -69,7 +80,7 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
 | ![FM broadcast band](docs/figures/spectrum-fm.svg) | ![UHF around PMR446](docs/figures/spectrum-uhf.svg) |
 
 *Both figures are rendered at build time from this repository's simulator and stations
-(`node scripts/figures.mjs`); CI refuses a stale one (`--check`).*
+(`node scripts/figures.mjs`); CI refuses a stale one (`--check`), as it does every figure here.*
 
 ## How it works
 
@@ -96,18 +107,32 @@ The receiver is algoglyph's `dsp` (`crates/algoglyph-kernels/src/dsp`), pinned b
 
 ```mermaid
 flowchart LR
-  iq[IQ at 2-20 MS/s] --> nco[NCO: the channel to 0 Hz] --> stages[polyphase decimation in stages<br/>largest factor first, 90 dB each<br/>to 400 kS/s]
-  stages --> wch[WFM: channel FIR +/-110 kHz<br/>discriminator, de-emphasis 50/75 us]
-  stages --> nch[NFM / AM: to 80 kS/s<br/>channel FIR, discriminator or<br/>envelope over the carrier]
-  wch --> rs[rational resampler<br/>to 48 kHz, pilot below -60 dB]
-  nch --> rs
-  wch -. noise at 64-96 kHz .-> hb[high blend<br/>2nd-order low-pass to 38 dB SNR]
-  wch -. 19 kHz .-> pll[pilot PLL]
-  pll -. 38 kHz .-> st[L-R, mixed in as far<br/>as the SNR allows]
-  pll -. 57 kHz, pilot/16 .-> rds[RDS: BPSK, biphase,<br/>syndrome sync, 0A/2A/4A]
-  rs --> hb
-  st --> hb
-  hb --> lr[48 kHz L and R]
+  subgraph server["server: algoglyph dsp as a native library (server/agdsp.py, ctypes)"]
+    direction LR
+    iq[IQ at 2-20 MS/s] --> nco[NCO: the channel to 0 Hz] --> stages[polyphase decimation in stages<br/>largest factor first, 90 dB each<br/>to 400 kS/s]
+    stages --> wch[WFM: channel FIR +/-110 kHz<br/>discriminator, de-emphasis 50/75 us]
+    stages --> nch[NFM / AM: to 80 kS/s<br/>channel FIR, discriminator or<br/>envelope over the carrier]
+    wch --> rs[rational resampler<br/>to 48 kHz, pilot below -60 dB]
+    nch --> rs
+    wch -. noise at 64-96 kHz .-> hb[high blend<br/>2nd-order low-pass to 38 dB SNR]
+    wch -. 19 kHz .-> pll[pilot PLL]
+    pll -. 38 kHz .-> st[L-R, mixed in as far<br/>as the SNR allows]
+    pll -. 57 kHz, pilot/16 .-> rds[RDS: BPSK, biphase,<br/>syndrome sync, 0A/2A/4A]
+    rs --> hb
+    st --> hb
+    hb --> lr[48 kHz L and R]
+  end
+  stages -. "rx=browser: /api/iq,<br/>16-bit I and Q" .-> worker["page: the same receiver as wasm<br/>in a Web Worker (ag_dsp_run_i16)"]
+  worker --> play[AudioWorklet]
+  lr --> api[/api/audio/]
+  classDef io fill:#eff6ff,stroke:#2a78d6,color:#111827
+  classDef dsp fill:#ffffff,stroke:#6b7280,color:#111827
+  classDef side fill:#fff7ed,stroke:#eb6834,color:#111827
+  classDef out fill:#ecfdf5,stroke:#1baf7a,color:#111827
+  class iq,stages io
+  class nco,wch,nch,rs dsp
+  class hb,pll,st,rds side
+  class lr,api,worker,play out
 ```
 
 Why stages: a one-stage boxcar to 1 MS/s (the first prototype) folded a station 1.9 MHz away into
@@ -115,6 +140,48 @@ the channel, SINAD 67 -> 36 dB; on real IQ the treble was mostly folded neighbou
 (`docs/adr/0002-dsp-in-algoglyph.md`). algoglyph's tests now hold the chain to: flat within 0.1 dB
 to 14 kHz, SINAD above 85 dB with a +20 dB neighbour at 1.9 MHz, any block size giving the same
 audio; an 8-bit ADC and the antenna, not the receiver, set what you hear.
+
+## The signal, explained
+
+What the receiver takes apart, drawn from the same numbers the simulator and the receiver use.
+
+![The FM multiplex of the simulated stereo test station](docs/figures/fm-multiplex.svg)
+
+*The baseband of the simulated 99.1 MHz station after an FM discriminator: synthesised from its
+entry in `sim/stations.json` with the pilot and RDS levels of `server/sim.py`, then a
+Blackman-Harris window and an FFT (`node scripts/figures.mjs`).*
+
+A stereo FM station sends one composite signal. Mono listeners hear L+R below 15 kHz. The 19 kHz
+pilot tells a stereo receiver to look for L-R, sent as two sidebands around 38 kHz, twice the
+pilot; RDS sits at 57 kHz, three times the pilot. With the tone on the left only, L+R and L-R
+carry the same tone, which is why the line at the bottom of the band and the pair around 38 kHz
+stand equally tall. The dashed line is the noise of a weak station: an FM discriminator's noise
+rises with frequency, so L-R, high up, is the noisy part, and the receiver measures that noise
+above the multiplex, where no programme lives, to set the high blend.
+
+![De-emphasis response and the noise L-R adds over mono](docs/figures/deemphasis.svg)
+
+*The two de-emphasis choices of the API (`deemph` in `server/openapi.json`), and the noise L-R
+adds over mono in the audio band, integrated from the f² noise in closed form
+(`node scripts/figures.mjs`).*
+
+Broadcasters boost the treble before transmission and the receiver cuts it again (de-emphasis),
+which also cuts the treble-heavy noise. It cuts mono's noise more than L-R's, because L-R's noise
+comes from around 38 kHz, where the f² curve is already high across the whole audio band. That
+difference is why a weak station is better heard in mono, and why the receiver mixes L-R in only
+as far as the audio SNR leaves room.
+
+![One RDS group of the simulated station](docs/figures/rds-group.svg)
+
+*One group 0A of the simulated station's RDS, encoded as `server/sim.py` encodes it: the data
+from `sim/stations.json`, the check words from its generator and offset words
+(`node scripts/figures.mjs`).*
+
+RDS sends groups of four 26-bit blocks. Each block is 16 bits of data and a 10-bit check word
+with the block's offset word added; the receiver slides a window over the bits until the
+syndrome names an offset, which is how it finds where a block begins and corrects the short
+error bursts a weak station makes. Groups 0A carry the station's name two characters at a time;
+groups 2A carry the RadioText.
 
 ## Run it next to your radio
 
