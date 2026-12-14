@@ -80,7 +80,8 @@
     const p = state.perf;
     let text = state.demo ? 'this browser' : 'server';
     if (browserListening() && p) {
-      text = `this browser · ${(p.load * 100).toFixed(0)} % · ${(p.bps / 1e6).toFixed(2)} MB/s`;
+      // the rate is measured over a second: until then, it is not yet known
+      text = `this browser · ${(p.load * 100).toFixed(0)} % · ${p.bps ? (p.bps / 1e6).toFixed(2) : '…'} MB/s`;
       if (p.reconnects) text += ` · ${p.reconnects} reconnect${p.reconnects > 1 ? 's' : ''}`;
     }
     $('rx-cost').textContent = text;

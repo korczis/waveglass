@@ -546,7 +546,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await listenAndHear(0, 'live, in the browser');
       }
       // under the spectrum: where the receiver runs, its share of real time and the network's rate
-      await page.waitForFunction(() => /^this browser · \d+ % · [\d.]+ MB\/s/.test(document.getElementById('rx-cost').textContent), null, { timeout: 5000 });
+      // the rate is not known before a second has been measured
+      await page.waitForFunction(() => /^this browser · \d+ % · (…|[\d.]+) MB\/s/.test(document.getElementById('rx-cost').textContent), null, { timeout: 5000 });
+      await page.waitForFunction(() => window.__sdr.perf.bps > 0, null, { timeout: 5000 });
+      await page.waitForFunction(() => /^this browser · \d+ % · \d\.\d\d MB\/s/.test(document.getElementById('rx-cost').textContent));
       const perf = await page.evaluate(() => window.__sdr.perf);
       assert.ok(perf.load > 0 && perf.load < 1, `the receiver keeps up: ${JSON.stringify(perf)}`);
       assert.ok(perf.bps > 1.2e6 && perf.bps < 2.2e6, `about 1.6 MB/s of IQ: ${JSON.stringify(perf)}`);
