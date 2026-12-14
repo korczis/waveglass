@@ -114,4 +114,6 @@ assert.match(verify, /^ {4}name: Verify production$/m, 'the job is named Verify 
 assert.doesNotMatch(verify.split(/\n {2}\S/)[0], /^ {4}if:/m, 'Verify production has no job-level if');
 assert.match(verify, /node test\/e2e\.cjs --mode demo .*--tag production --url/, 'it opens the deployed page');
 assert.match(ci, /node test\/done\.test\.mjs/, 'CI runs this test');
+assert.match(ci, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/,
+  'a push to main never cancels the previous build\'s deploy or Verify production');
 console.log(`done gate: ${cases.length} readings and the wiring hold`);
