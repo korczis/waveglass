@@ -17,10 +17,10 @@
   </script>
   <style><!--APP_CSS--></style>
 </head>
-<body class="bg-gray-50 dark:bg-gray-800">
+<body class="bg-gray-50 dark:bg-gray-900">
   <nav class="fixed z-30 w-full bg-white border-b border-gray-200 dark:bg-gray-800 dark:border-gray-700">
-    <div class="py-3 px-3 lg:px-5 lg:pl-3">
-      <div class="flex justify-between items-center">
+    <div class="flex items-center h-16 px-3 lg:px-5 lg:pl-3">
+      <div class="flex justify-between items-center w-full">
         <div class="flex justify-start items-center">
           <button id="toggleSidebarMobile" type="button" aria-controls="sidebar" aria-expanded="false"
             data-drawer-target="sidebar" data-drawer-toggle="sidebar"
@@ -34,12 +34,12 @@
           </a>
           <form id="goto-form" class="hidden md:block lg:pl-2" role="search">
             <label for="goto" class="sr-only">Go to frequency</label>
-            <div class="relative mt-1 md:w-72 xl:w-96">
+            <div class="relative md:w-72 xl:w-96">
               <div class="flex absolute inset-y-0 left-0 items-center pl-3 pointer-events-none">
                 <svg class="w-5 h-5 text-gray-500 dark:text-gray-400" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"></path></svg>
               </div>
               <input id="goto" type="text" inputmode="decimal" autocomplete="off" placeholder="Go to frequency in MHz, press /"
-                class="bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full pl-10 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500">
+                class="bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full pl-10 p-2 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500">
             </div>
           </form>
         </div>
@@ -70,275 +70,250 @@
     </div>
   </nav>
 
-  <div class="flex overflow-hidden pt-16 bg-gray-50 dark:bg-gray-900">
-    <aside id="sidebar" class="fixed top-0 left-0 z-20 flex flex-col flex-shrink-0 pt-16 w-64 h-full transition-transform -translate-x-full lg:translate-x-0" aria-label="Sidebar">
-      <div class="flex relative flex-col flex-1 pt-0 min-h-0 bg-white border-r border-gray-200 dark:bg-gray-800 dark:border-gray-700">
-        <div class="flex overflow-y-auto flex-col flex-1 pt-5 pb-4">
-          <div class="flex-1 px-3 space-y-1 bg-white divide-y divide-gray-200 dark:bg-gray-800 dark:divide-gray-700">
-            <ul class="pb-2 space-y-2" id="nav-sections">
-              <li><a href="#receiver" class="flex items-center p-2 text-base font-normal text-gray-900 rounded-lg hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
-                <svg class="flex-shrink-0 w-6 h-6 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10h18v10H3zM7 10l10-6"/><circle cx="8" cy="15" r="2"/><path d="M14 14h4M14 17h4"/></svg>
-                <span class="flex-1 ml-3 whitespace-nowrap">Receiver</span></a></li>
-              <li><a href="#frame-spectrum" class="flex items-center p-2 text-base font-normal text-gray-900 rounded-lg hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
-                <svg class="flex-shrink-0 w-6 h-6 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h3l2-6 3 12 3-9 2 3h7"/></svg>
-                <span class="flex-1 ml-3 whitespace-nowrap">Spectrum</span></a></li>
-              <li><a href="#signals" class="flex items-center p-2 text-base font-normal text-gray-900 rounded-lg hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
-                <svg class="flex-shrink-0 w-6 h-6 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-                <span class="flex-1 ml-3 whitespace-nowrap">Signals</span>
-                <span id="signals-count" class="inline-flex justify-center items-center p-1 ml-3 w-5 h-5 text-sm font-medium rounded-full text-primary-800 bg-primary-100 dark:bg-primary-900 dark:text-primary-300">0</span></a></li>
-              <li>
-                <button type="button" aria-controls="bands-list" data-collapse-toggle="bands-list" aria-expanded="true"
-                  class="flex items-center p-2 w-full text-base font-normal text-gray-900 rounded-lg transition duration-75 group hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700">
-                  <svg class="flex-shrink-0 w-6 h-6 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-                  <span class="flex-1 ml-3 text-left whitespace-nowrap">Bands</span>
-                  <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
-                </button>
-                <ul id="bands-list" class="py-2 space-y-1"></ul>
-              </li>
-              <li><a href="#settings" class="flex items-center p-2 text-base font-normal text-gray-900 rounded-lg hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
-                <svg class="flex-shrink-0 w-6 h-6 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
-                <span class="flex-1 ml-3 whitespace-nowrap">Receiver settings</span></a></li>
-              <li><a href="#station" class="flex items-center p-2 text-base font-normal text-gray-900 rounded-lg hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
-                <svg class="flex-shrink-0 w-6 h-6 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-                <span class="flex-1 ml-3 whitespace-nowrap">Station</span></a></li>
-            </ul>
-            <div class="pt-2 space-y-2">
-              <a href="openapi.json" class="flex items-center p-2 text-base font-normal text-gray-900 rounded-lg transition duration-75 hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
-                <svg class="flex-shrink-0 w-6 h-6 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 4H6a2 2 0 00-2 2v4l-2 2 2 2v4a2 2 0 002 2h2M16 4h2a2 2 0 012 2v4l2 2-2 2v4a2 2 0 01-2 2h-2"/></svg>
-                <span class="ml-3">API (OpenAPI)</span></a>
-              <a href="https://github.com/korczis/waveglass" class="flex items-center p-2 text-base font-normal text-gray-900 rounded-lg transition duration-75 hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
-                <svg class="flex-shrink-0 w-6 h-6 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 015 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0012 2z"/></svg>
-                <span class="ml-3">Source and MCP server</span></a>
+  <div class="flex pt-16 bg-gray-50 dark:bg-gray-900">
+    <aside id="sidebar" class="fixed top-0 left-0 z-20 flex flex-col flex-shrink-0 pt-16 w-72 h-full transition-transform -translate-x-full lg:translate-x-0" aria-label="Sidebar">
+      <div class="flex relative flex-col flex-1 min-h-0 bg-white border-r border-gray-200 dark:bg-gray-800 dark:border-gray-700">
+        <div id="sidebar-scroll" class="flex overflow-y-auto flex-col flex-1 px-3 pt-4 pb-4 space-y-4 divide-y divide-gray-200 dark:divide-gray-700">
+
+          <section id="signals" aria-labelledby="signals-title">
+            <div class="flex items-center justify-between px-2 mb-1">
+              <h2 id="signals-title" class="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Signals in view
+                <span id="signals-count" class="inline-flex justify-center items-center ml-1 w-5 h-5 text-xs font-medium rounded-full text-primary-800 bg-primary-100 dark:bg-primary-900 dark:text-primary-300">0</span></h2>
+              <span class="text-xs text-gray-400 dark:text-gray-500" title="Previous or next signal"><kbd>[</kbd> <kbd>]</kbd></span>
             </div>
+            <p class="px-2 mb-1 text-xs text-gray-500 dark:text-gray-400">Carriers 6 dB above the noise floor, snapped to the step. Click one to listen.</p>
+            <ul id="signals-list" class="space-y-0.5">
+              <li class="px-2 py-2 text-sm text-gray-500 dark:text-gray-400">Waiting for the first frame…</li>
+            </ul>
+          </section>
+
+          <section id="memories" aria-labelledby="memories-title" class="pt-4">
+            <h2 id="memories-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Memories</h2>
+            <ul id="memories-list" class="space-y-0.5"></ul>
+            <p id="memories-empty" class="px-2 text-xs text-gray-500 dark:text-gray-400">Press <kbd class="px-1 font-semibold">S</kbd> or the star next to the frequency to keep the station you hear. Memories stay in this browser.</p>
+          </section>
+
+          <section aria-labelledby="bands-title" class="pt-4">
+            <button id="bands-title" type="button" aria-controls="bands-list" data-collapse-toggle="bands-list" aria-expanded="true"
+              class="flex items-center justify-between w-full px-2 mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase rounded-lg hover:text-gray-900 dark:text-gray-400 dark:hover:text-white">
+              <span>Bands</span>
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+            </button>
+            <ul id="bands-list" class="space-y-0.5"></ul>
+          </section>
+
+          <section id="audio" aria-labelledby="audio-title" class="pt-4 px-2">
+            <h2 id="audio-title" class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Audio</h2>
+            <div id="deemph-row">
+              <label for="in-deemph" class="block mb-1 text-sm font-medium text-gray-900 dark:text-white">De-emphasis</label>
+              <select id="in-deemph" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+                <option value="50">50 µs (Europe, most of the world)</option>
+                <option value="75">75 µs (Americas, Korea)</option>
+              </select>
+              <label class="inline-flex items-center gap-3 mt-3 cursor-pointer">
+                <input id="in-blend" type="checkbox" class="sr-only peer" checked>
+                <span class="relative w-9 h-5 bg-gray-200 rounded-full peer dark:bg-gray-700 peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></span>
+                <span class="text-sm font-medium text-gray-900 dark:text-white">High blend</span>
+              </label>
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.</p>
+              <label class="inline-flex items-center gap-3 mt-3 cursor-pointer">
+                <input id="in-stereo" type="checkbox" class="sr-only peer" checked>
+                <span class="relative w-9 h-5 bg-gray-200 rounded-full peer dark:bg-gray-700 peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></span>
+                <span class="text-sm font-medium text-gray-900 dark:text-white">Stereo</span>
+              </label>
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.</p>
+            </div>
+            <p id="deemph-none" class="hidden text-xs text-gray-500 dark:text-gray-400">NFM and AM have no de-emphasis, stereo or RDS: the receiver filters the channel and limits the audio to speech bandwidth.</p>
+          </section>
+
+          <section id="settings" aria-labelledby="settings-title" class="pt-4 px-2">
+            <h2 id="settings-title" class="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Radio front end</h2>
+            <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">The band the radio captures. Raise the gain until weak signals show; lower it if strong ones spread into their neighbours.</p>
+            <form id="tune-form" class="space-y-3" novalidate>
+              <div>
+                <label for="in-freq" class="block mb-1 text-sm font-medium text-gray-900 dark:text-white">Centre frequency (MHz)</label>
+                <input id="in-freq" name="freq" type="number" step="0.001" min="1" max="6000" required
+                  class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500">
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="in-rate" class="block mb-1 text-sm font-medium text-gray-900 dark:text-white">Span</label>
+                  <select id="in-rate" name="rate" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2 dark:bg-gray-700 dark:border-gray-600 dark:text-white"></select>
+                </div>
+                <div>
+                  <label for="in-fft" class="block mb-1 text-sm font-medium text-gray-900 dark:text-white">FFT size</label>
+                  <select id="in-fft" name="fft" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2 dark:bg-gray-700 dark:border-gray-600 dark:text-white"></select>
+                </div>
+              </div>
+              <div>
+                <label for="in-lna" class="flex justify-between mb-1 text-sm font-medium text-gray-900 dark:text-white">LNA gain <span id="out-lna" class="tabular-nums text-gray-500 dark:text-gray-400"></span></label>
+                <input id="in-lna" name="lna" type="range" min="0" max="40" step="8" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700">
+              </div>
+              <div>
+                <label for="in-vga" class="flex justify-between mb-1 text-sm font-medium text-gray-900 dark:text-white">VGA gain <span id="out-vga" class="tabular-nums text-gray-500 dark:text-gray-400"></span></label>
+                <input id="in-vga" name="vga" type="range" min="0" max="62" step="2" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700">
+              </div>
+              <label class="inline-flex items-center cursor-pointer">
+                <input id="in-amp" name="amp" type="checkbox" class="sr-only peer">
+                <span class="relative w-9 h-5 bg-gray-200 rounded-full peer dark:bg-gray-700 peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></span>
+                <span class="ms-3 text-sm font-medium text-gray-900 dark:text-gray-300">RF amplifier (+14 dB)</span>
+              </label>
+              <button type="submit" class="w-full text-white bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 font-medium rounded-lg text-sm px-4 py-2 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">Apply</button>
+              <p id="tune-error" class="hidden p-3 text-sm text-red-800 rounded-lg bg-red-50 dark:bg-gray-900 dark:text-red-400" role="alert"></p>
+            </form>
+          </section>
+
+          <section id="station" aria-labelledby="page-title" class="pt-4 px-2">
+            <h2 class="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Station</h2>
+            <p id="page-title" class="text-sm font-semibold text-gray-900 dark:text-white">Radio</p>
+            <p class="mb-2 text-xs text-gray-500 dark:text-gray-400">One shared receiver: everyone sees and hears the same tuning, and the last change wins. Receive only.</p>
+            <dl id="station-list" class="divide-y divide-gray-200 dark:divide-gray-700 text-xs"></dl>
+          </section>
+
+          <div class="pt-4 space-y-1">
+            <a href="openapi.json" class="flex items-center p-2 text-sm text-gray-900 rounded-lg hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
+              <svg class="flex-shrink-0 w-5 h-5 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 4H6a2 2 0 00-2 2v4l-2 2 2 2v4a2 2 0 002 2h2M16 4h2a2 2 0 012 2v4l2 2-2 2v4a2 2 0 01-2 2h-2"/></svg>
+              <span class="ml-3">API (OpenAPI)</span></a>
+            <a href="https://github.com/korczis/waveglass" class="flex items-center p-2 text-sm text-gray-900 rounded-lg hover:bg-gray-100 group dark:text-gray-200 dark:hover:bg-gray-700">
+              <svg class="flex-shrink-0 w-5 h-5 text-gray-500 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 015 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0012 2z"/></svg>
+              <span class="ml-3">Source and MCP server</span></a>
+            <p class="px-2 text-xs text-gray-500 dark:text-gray-400">waveglass <span id="foot-revision" class="tabular-nums">–</span> · spectrum <code>/api/stream</code>, audio <code>/api/audio</code>, tuning <code>/api/tune</code></p>
           </div>
         </div>
       </div>
     </aside>
 
-    <div id="main-content" class="overflow-y-auto relative w-full h-full bg-gray-50 lg:ml-64 dark:bg-gray-900">
-      <main>
-        <div class="p-4 bg-white block sm:flex items-center justify-between border-b border-gray-200 lg:mt-1.5 dark:bg-gray-800 dark:border-gray-700">
-          <div class="w-full">
-            <nav class="flex mb-3" aria-label="Breadcrumb">
-              <ol class="inline-flex items-center space-x-1 md:space-x-2">
-                <li class="inline-flex items-center"><span id="station-name" class="inline-flex items-center text-gray-700 dark:text-gray-300">station</span></li>
-                <li><div class="flex items-center"><svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"></path></svg><span class="ml-1 text-sm font-medium text-gray-400 md:ml-2 dark:text-gray-500" aria-current="page">Radio</span></div></li>
-              </ol>
-            </nav>
-            <h1 id="page-title" class="text-xl font-semibold text-gray-900 sm:text-2xl dark:text-white">Radio</h1>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">One shared receiver: everyone sees and hears the same tuning, and the last change wins. Receive only.</p>
-            <div id="demo-banner" class="hidden flex items-start p-4 mt-4 text-sm text-yellow-800 rounded-lg bg-yellow-50 dark:bg-gray-900 dark:text-yellow-300" role="status">
-              <svg class="shrink-0 inline w-4 h-4 me-3 mt-0.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/></svg>
-              <div><span class="font-medium">Simulated radio.</span> No receiver is attached to this page: the spectrum, the stations and the audio come from a seeded simulator in your browser, with invented stations that each carry one tone. Run the waveglass server next to a HackRF to see and hear the real band.</div>
+    <div id="main-content" class="relative flex flex-col gap-3 p-3 w-full min-w-0 bg-gray-50 lg:ml-72 lg:h-[calc(100vh-4rem)] lg:overflow-hidden dark:bg-gray-900">
+      <div id="demo-banner" class="hidden flex items-center gap-2 px-3 py-2 text-xs text-yellow-800 rounded-lg bg-yellow-50 dark:bg-gray-800 dark:text-yellow-300" role="status">
+        <svg class="shrink-0 w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/></svg>
+        <p class="truncate" title="No receiver is attached to this page: the spectrum, the stations and their audio come from a seeded simulator in your browser. Run the waveglass server next to a HackRF to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations from a seeded simulator in your browser. Run the server next to a HackRF for the real band.</p>
+      </div>
+
+      <section id="receiver" aria-labelledby="receiver-title" class="shrink-0 p-3 bg-white rounded-lg shadow-sm dark:bg-gray-800">
+        <div class="grid grid-cols-1 gap-4 xl:grid-cols-[auto_minmax(0,1fr)_22rem] items-center">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 id="receiver-title" class="mr-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Receiver</h2>
+              <div id="mode-group" class="inline-flex rounded-lg shadow-xs" role="group" aria-label="Demodulation mode">
+                <button type="button" data-mode="wfm" title="Wideband FM: broadcast radio (1)" class="px-3 py-1.5 text-xs font-medium border rounded-s-lg focus:z-10 focus:ring-2 focus:ring-primary-500">WFM</button>
+                <button type="button" data-mode="nfm" title="Narrowband FM: PMR446, 2 m, marine (2)" class="px-3 py-1.5 text-xs font-medium border-t border-b focus:z-10 focus:ring-2 focus:ring-primary-500">NFM</button>
+                <button type="button" data-mode="am" title="AM: airband, shortwave (3)" class="px-3 py-1.5 text-xs font-medium border rounded-e-lg focus:z-10 focus:ring-2 focus:ring-primary-500">AM</button>
+              </div>
+              <label for="in-step" class="sr-only">Tuning step</label>
+              <select id="in-step" title="Tuning step for the arrows and the +/- buttons" class="pe-8 bg-gray-50 border border-gray-300 text-gray-900 text-xs rounded-lg focus:ring-primary-500 focus:border-primary-500 block py-1.5 px-2 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+                <option value="1000">step 1 kHz</option><option value="5000">step 5 kHz</option>
+                <option value="6250">step 6.25 kHz</option><option value="8333">step 8.33 kHz</option>
+                <option value="10000">step 10 kHz</option><option value="12500">step 12.5 kHz</option>
+                <option value="25000">step 25 kHz</option><option value="50000">step 50 kHz</option>
+                <option value="100000">step 100 kHz</option><option value="200000">step 200 kHz</option>
+                <option value="1000000">step 1 MHz</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2 mt-2">
+              <button id="tune-down" type="button" title="Tune down one step (Left arrow)" class="shrink-0 p-2 text-gray-900 bg-white rounded-full border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+                <span class="sr-only">Tune down</span>
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M12.7 5.3a1 1 0 010 1.4L9.42 10l3.3 3.3a1 1 0 01-1.42 1.4l-4-4a1 1 0 010-1.4l4-4a1 1 0 011.42 0z" clip-rule="evenodd"/></svg>
+              </button>
+              <div id="freq-display" role="spinbutton" tabindex="0" aria-label="Listening frequency in MHz: scroll over a digit to tune it, click the spectrum to jump" aria-valuetext=""
+                title="MHz · scroll over a digit, or click its upper or lower half, to tune it"
+                class="select-none font-mono font-semibold tabular-nums leading-none text-4xl sm:text-5xl text-gray-900 dark:text-white focus:outline-none focus:ring-4 focus:ring-primary-300 dark:focus:ring-primary-800 rounded-lg px-1"></div>
+              <button id="tune-up" type="button" title="Tune up one step (Right arrow)" class="shrink-0 p-2 text-gray-900 bg-white rounded-full border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+                <span class="sr-only">Tune up</span>
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M7.3 14.7a1 1 0 010-1.4L10.58 10 7.3 6.7a1 1 0 011.42-1.4l4 4a1 1 0 010 1.4l-4 4a1 1 0 01-1.42 0z" clip-rule="evenodd"/></svg>
+              </button>
+              <button id="btn-remember" type="button" aria-pressed="false" title="Keep this station in memories (S)" class="shrink-0 p-2 text-gray-400 rounded-lg hover:text-yellow-500 hover:bg-gray-100 aria-pressed:text-yellow-400 dark:hover:bg-gray-700">
+                <span class="sr-only">Keep this station in memories</span>
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="min-w-0">
+            <div id="rds-row" class="hidden" aria-live="polite">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="stereo-badge" class="bg-gray-100 text-gray-800 text-xs font-medium px-2.5 py-0.5 rounded-sm dark:bg-gray-700 dark:text-gray-300" title="The 19 kHz stereo pilot, and how much L-R the receiver lets in">MONO</span>
+                <span id="rds-ps" class="font-mono font-semibold text-2xl tracking-widest text-gray-900 dark:text-white"></span>
+                <span id="rds-pty" class="bg-primary-100 text-primary-800 text-xs font-medium px-2.5 py-0.5 rounded-sm dark:bg-primary-900 dark:text-primary-300"></span>
+                <span id="rds-pi" class="text-xs font-mono text-gray-500 dark:text-gray-400" title="Programme identification"></span>
+              </div>
+              <p id="rds-rt" class="mt-1 text-sm text-gray-700 dark:text-gray-300 truncate" title="RadioText"></p>
+            </div>
+            <p id="rds-empty" class="text-sm text-gray-500 dark:text-gray-400">Listen to a WFM station: its name, its RadioText and its stereo pilot show here.</p>
+            <dl id="quality-row" class="hidden flex flex-wrap gap-x-5 gap-y-1 mt-2 text-xs">
+              <div class="flex gap-1"><dt class="text-gray-500 dark:text-gray-400">Audio SNR</dt><dd id="quality-snr" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
+              <div class="flex gap-1"><dt class="text-gray-500 dark:text-gray-400">Treble to</dt><dd id="quality-cut" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
+              <div class="flex gap-1"><dt class="text-gray-500 dark:text-gray-400">Pilot</dt><dd id="quality-pilot" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
+              <div class="flex gap-1"><dt class="text-gray-500 dark:text-gray-400">RDS blocks</dt><dd id="quality-rds" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
+            </dl>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center gap-2">
+              <button id="btn-listen" type="button" class="inline-flex items-center justify-center w-20 text-white bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 font-medium rounded-lg text-sm px-3 py-1.5 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">Listen</button>
+              <button id="btn-mute" type="button" aria-pressed="false" title="Mute (M)" class="p-1.5 text-gray-500 rounded-lg hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700">
+                <span class="sr-only">Mute</span>
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path id="vol-waves" d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg>
+              </button>
+              <label for="in-volume" class="sr-only">Volume</label>
+              <input id="in-volume" type="range" min="0" max="1.5" step="0.05" value="0.8" class="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700">
+              <span id="radio-state" class="w-24 text-xs text-right text-gray-500 truncate dark:text-gray-400" role="status">stopped</span>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs">
+                <span class="font-medium text-gray-900 dark:text-white">Signal</span>
+                <span id="smeter-text" class="tabular-nums text-gray-500 dark:text-gray-400">–</span>
+              </div>
+              <div id="smeter" class="relative w-full h-2 mt-1 bg-gray-200 rounded-full dark:bg-gray-700" role="meter" aria-label="Signal above the noise floor, dB" aria-valuemin="0" aria-valuemax="50" aria-valuenow="0">
+                <div id="smeter-bar" class="h-2 rounded-full bg-green-500 transition-[width] duration-150" style="width:0%"></div>
+                <div id="squelch-mark" class="absolute -top-1 h-4 w-0.5 bg-red-500 hidden" style="left:0%"></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <label for="in-squelch" class="font-medium text-gray-900 dark:text-white">Squelch</label>
+              <input id="in-squelch" type="range" min="0" max="40" step="1" value="0" class="flex-1 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700">
+              <span class="w-20 text-right tabular-nums text-gray-500 dark:text-gray-400"><span id="out-squelch">off</span> · <span id="squelch-state">open</span></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <canvas id="scope" class="flex-1 min-w-0 h-8 rounded-md bg-gray-50 dark:bg-gray-900" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
+              <button id="btn-record" type="button" disabled aria-pressed="false" title="Record up to 10 s of what you hear (R)" class="inline-flex items-center gap-1.5 text-gray-900 bg-white border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-gray-100 font-medium rounded-lg text-xs px-2.5 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-gray-800 dark:text-white dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+                <span class="w-2 h-2 rounded-full bg-red-600" aria-hidden="true"></span><span id="record-label">Record a clip</span>
+              </button>
+            </div>
+            <div class="flex items-center gap-3 text-xs min-w-0">
+              <span id="record-state" class="truncate tabular-nums text-gray-500 dark:text-gray-400" role="status">Listen first; R records up to 10 s of what you hear.</span>
+              <a id="clip-link" class="hidden shrink-0 font-medium text-primary-700 hover:underline dark:text-primary-500" download>Save WAV</a>
+              <a id="oscilla-link" class="hidden shrink-0 font-medium text-primary-700 hover:underline dark:text-primary-500" href="https://korczis.github.io/oscilla/#m=analyzer" target="_blank" rel="noopener" title="OSCILLA, the acoustic laboratory: open the saved clip in its analyser">OSCILLA ↗</a>
             </div>
           </div>
         </div>
+      </section>
 
-        <div class="px-4 pt-4">
-          <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
-            <section id="receiver" aria-labelledby="receiver-title" class="p-4 bg-white rounded-lg shadow sm:p-6 dark:bg-gray-800 xl:col-span-2">
-              <div class="flex flex-wrap justify-between items-center gap-3">
-                <h2 id="receiver-title" class="text-xl font-bold leading-none text-gray-900 dark:text-white">Receiver</h2>
-                <div class="flex flex-wrap items-center gap-3">
-                  <div id="mode-group" class="inline-flex rounded-lg shadow-sm" role="group" aria-label="Demodulation mode">
-                    <button type="button" data-mode="wfm" title="Wideband FM: broadcast radio (1)" class="px-4 py-2 text-sm font-medium border rounded-s-lg focus:z-10 focus:ring-2 focus:ring-primary-500">WFM</button>
-                    <button type="button" data-mode="nfm" title="Narrowband FM: PMR446, 2 m, marine (2)" class="px-4 py-2 text-sm font-medium border-t border-b focus:z-10 focus:ring-2 focus:ring-primary-500">NFM</button>
-                    <button type="button" data-mode="am" title="AM: airband, shortwave (3)" class="px-4 py-2 text-sm font-medium border rounded-e-lg focus:z-10 focus:ring-2 focus:ring-primary-500">AM</button>
-                  </div>
-                  <label for="in-step" class="sr-only">Tuning step</label>
-                  <select id="in-step" title="Tuning step for the arrows and the +/- buttons" class="pe-9 bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
-                    <option value="1000">step 1 kHz</option><option value="5000">step 5 kHz</option>
-                    <option value="6250">step 6.25 kHz</option><option value="8333">step 8.33 kHz</option>
-                    <option value="10000">step 10 kHz</option><option value="12500">step 12.5 kHz</option>
-                    <option value="25000">step 25 kHz</option><option value="50000">step 50 kHz</option>
-                    <option value="100000">step 100 kHz</option><option value="200000">step 200 kHz</option>
-                    <option value="1000000">step 1 MHz</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="flex items-center justify-center gap-2 sm:gap-4 my-6">
-                <button id="tune-down" type="button" title="Tune down one step (Left arrow)" class="shrink-0 p-3 text-gray-900 bg-white rounded-full border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
-                  <span class="sr-only">Tune down</span>
-                  <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M12.7 5.3a1 1 0 010 1.4L9.42 10l3.3 3.3a1 1 0 01-1.42 1.4l-4-4a1 1 0 010-1.4l4-4a1 1 0 011.42 0z" clip-rule="evenodd"/></svg>
-                </button>
-                <div class="text-center">
-                  <div id="freq-display" role="spinbutton" tabindex="0" aria-label="Listening frequency" aria-valuetext=""
-                    class="select-none font-mono font-semibold tabular-nums leading-none text-4xl sm:text-6xl text-gray-900 dark:text-white focus:outline-none focus:ring-4 focus:ring-primary-300 dark:focus:ring-primary-800 rounded-lg px-2"></div>
-                  <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">MHz · scroll over a digit to tune it · click the spectrum to jump</p>
-                  <div id="rds-row" class="hidden mt-3 flex flex-col items-center gap-1" aria-live="polite">
-                    <div class="flex flex-wrap items-center justify-center gap-2">
-                      <span id="stereo-badge" class="bg-gray-100 text-gray-800 text-xs font-medium px-2.5 py-0.5 rounded-sm dark:bg-gray-700 dark:text-gray-300" title="The 19 kHz stereo pilot, and how much L-R the receiver lets in">MONO</span>
-                      <span id="rds-ps" class="font-mono font-semibold text-lg tracking-widest text-gray-900 dark:text-white"></span>
-                      <span id="rds-pty" class="bg-primary-100 text-primary-800 text-xs font-medium px-2.5 py-0.5 rounded-sm dark:bg-primary-900 dark:text-primary-300"></span>
-                      <span id="rds-pi" class="text-xs font-mono text-gray-500 dark:text-gray-400" title="Programme identification"></span>
-                    </div>
-                    <p id="rds-rt" class="max-w-xl text-sm text-gray-700 dark:text-gray-300 truncate" title="RadioText"></p>
-                  </div>
-                </div>
-                <button id="tune-up" type="button" title="Tune up one step (Right arrow)" class="shrink-0 p-3 text-gray-900 bg-white rounded-full border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
-                  <span class="sr-only">Tune up</span>
-                  <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M7.3 14.7a1 1 0 010-1.4L10.58 10 7.3 6.7a1 1 0 011.42-1.4l4 4a1 1 0 010 1.4l-4 4a1 1 0 01-1.42 0z" clip-rule="evenodd"/></svg>
-                </button>
-              </div>
-
-              <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <div>
-                  <div class="flex justify-between mb-1 text-sm">
-                    <span class="font-medium text-gray-900 dark:text-white">Signal</span>
-                    <span id="smeter-text" class="tabular-nums text-gray-500 dark:text-gray-400">–</span>
-                  </div>
-                  <div id="smeter" class="relative w-full h-3 bg-gray-200 rounded-full dark:bg-gray-700" role="meter" aria-label="Signal above the noise floor, dB" aria-valuemin="0" aria-valuemax="50" aria-valuenow="0">
-                    <div id="smeter-bar" class="h-3 rounded-full bg-green-500 transition-[width] duration-150" style="width:0%"></div>
-                    <div id="squelch-mark" class="absolute -top-1 h-5 w-0.5 bg-red-500 hidden" style="left:0%"></div>
-                  </div>
-                  <div class="flex justify-between mt-1 text-xs text-gray-400 tabular-nums" aria-hidden="true"><span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50 dB</span></div>
-                  <div class="mt-4">
-                    <div class="flex justify-between mb-1 text-sm">
-                      <label for="in-squelch" class="font-medium text-gray-900 dark:text-white">Squelch</label>
-                      <span class="tabular-nums text-gray-500 dark:text-gray-400"><span id="out-squelch">off</span> · <span id="squelch-state">open</span></span>
-                    </div>
-                    <input id="in-squelch" type="range" min="0" max="40" step="1" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700">
-                  </div>
-                </div>
-                <div>
-                  <div class="flex items-center gap-3">
-                    <button id="btn-listen" type="button" class="inline-flex items-center justify-center w-28 text-white bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 font-medium rounded-lg text-sm px-5 py-2.5 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">Listen</button>
-                    <span id="radio-state" class="text-sm text-gray-500 dark:text-gray-400" role="status">stopped</span>
-                  </div>
-                  <div class="flex items-center gap-3 mt-4">
-                    <button id="btn-mute" type="button" aria-pressed="false" title="Mute (M)" class="p-2 text-gray-500 rounded-lg hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700">
-                      <span class="sr-only">Mute</span>
-                      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path id="vol-waves" d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg>
-                    </button>
-                    <label for="in-volume" class="sr-only">Volume</label>
-                    <input id="in-volume" type="range" min="0" max="1.5" step="0.05" value="0.8" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700">
-                  </div>
-                  <div id="deemph-row" class="mt-4">
-                    <label for="in-deemph" class="block mb-1 text-sm font-medium text-gray-900 dark:text-white">De-emphasis</label>
-                    <select id="in-deemph" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
-                      <option value="50">50 µs (Europe, most of the world)</option>
-                      <option value="75">75 µs (Americas, Korea)</option>
-                    </select>
-                    <label class="inline-flex items-center gap-3 mt-3 cursor-pointer">
-                      <input id="in-blend" type="checkbox" class="sr-only peer" checked>
-                      <span class="relative w-9 h-5 bg-gray-200 rounded-full peer dark:bg-gray-700 peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></span>
-                      <span class="text-sm font-medium text-gray-900 dark:text-white">High blend</span>
-                    </label>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.</p>
-                    <label class="inline-flex items-center gap-3 mt-3 cursor-pointer">
-                      <input id="in-stereo" type="checkbox" class="sr-only peer" checked>
-                      <span class="relative w-9 h-5 bg-gray-200 rounded-full peer dark:bg-gray-700 peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></span>
-                      <span class="text-sm font-medium text-gray-900 dark:text-white">Stereo</span>
-                    </label>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS (the station's name and text) is decoded from 57 kHz either way.</p>
-                    <dl id="quality-row" class="hidden grid grid-cols-2 gap-2 mt-3 text-sm">
-                      <div><dt class="text-gray-500 dark:text-gray-400">Audio SNR</dt><dd id="quality-snr" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
-                      <div><dt class="text-gray-500 dark:text-gray-400">Treble to</dt><dd id="quality-cut" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
-                      <div><dt class="text-gray-500 dark:text-gray-400">Pilot</dt><dd id="quality-pilot" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
-                      <div><dt class="text-gray-500 dark:text-gray-400">RDS blocks</dt><dd id="quality-rds" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
-                    </dl>
-                  </div>
-                  <dl class="grid grid-cols-3 gap-2 mt-4 text-sm">
-                    <div><dt class="text-gray-500 dark:text-gray-400">Buffered</dt><dd id="audio-latency" class="font-medium tabular-nums text-gray-900 dark:text-white">–</dd></div>
-                    <div><dt class="text-gray-500 dark:text-gray-400">Underruns</dt><dd id="audio-underruns" class="font-medium tabular-nums text-gray-900 dark:text-white">0</dd></div>
-                    <div><dt class="text-gray-500 dark:text-gray-400">Engine</dt><dd id="audio-engine" class="font-medium text-gray-900 dark:text-white">–</dd></div>
-                  </dl>
-                </div>
-              </div>
-              <canvas id="scope" class="mt-6 w-full h-20 rounded-lg bg-gray-50 dark:bg-gray-900" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
-              <div class="flex flex-wrap items-center gap-3 mt-4">
-                <button id="btn-record" type="button" disabled aria-pressed="false" class="inline-flex items-center gap-2 text-gray-900 bg-white border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-gray-100 font-medium rounded-lg text-sm px-4 py-2 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-gray-800 dark:text-white dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
-                  <span class="w-2.5 h-2.5 rounded-full bg-red-600" aria-hidden="true"></span><span id="record-label">Record a clip</span>
-                </button>
-                <span id="record-state" class="text-sm tabular-nums text-gray-500 dark:text-gray-400" role="status">Listen first; R records up to 10 s of what you hear.</span>
-                <a id="clip-link" class="hidden text-sm font-medium text-primary-700 hover:underline dark:text-primary-500" download>Save WAV</a>
-                <a id="oscilla-link" class="hidden text-sm font-medium text-primary-700 hover:underline dark:text-primary-500" href="https://korczis.github.io/oscilla/#m=analyzer" target="_blank" rel="noopener" title="OSCILLA, the acoustic laboratory: open the saved clip in its analyser">Analyse in OSCILLA ↗</a>
-              </div>
-            </section>
-
-            <section id="signals" aria-labelledby="signals-title" class="p-4 bg-white rounded-lg shadow sm:p-6 dark:bg-gray-800">
-              <div class="flex justify-between items-center mb-2">
-                <h2 id="signals-title" class="text-xl font-bold leading-none text-gray-900 dark:text-white">Signals in view</h2>
-                <span class="text-xs text-gray-500 dark:text-gray-400">[ and ] step through</span>
-              </div>
-              <p class="mb-2 text-sm text-gray-500 dark:text-gray-400">The strongest carriers at least 6 dB above the noise floor, snapped to the tuning step.</p>
-              <ul id="signals-list" class="divide-y divide-gray-200 dark:divide-gray-700">
-                <li class="py-3 text-sm text-gray-500 dark:text-gray-400">Waiting for the first frame…</li>
-              </ul>
-            </section>
+      <section id="frame-spectrum" aria-labelledby="spectrum-title" class="flex flex-col p-3 bg-white rounded-lg shadow-sm lg:flex-1 lg:min-h-0 dark:bg-gray-800">
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
+          <div class="flex flex-wrap items-baseline gap-x-3">
+            <h2 id="spectrum-title" class="text-sm font-semibold text-gray-900 dark:text-white">Spectrum and waterfall</h2>
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+              <span id="kpi-center" class="tabular-nums">–</span>, span <span id="kpi-span" class="tabular-nums">–</span> ·
+              <span id="kpi-fps" class="tabular-nums">–</span> fps · <span id="kpi-frames" class="tabular-nums">0</span> frames ·
+              floor <span id="kpi-floor" class="tabular-nums">–</span> · click to listen, Ctrl+wheel to zoom
+            </p>
           </div>
-
-          <section id="frame-spectrum" aria-labelledby="spectrum-title" class="p-4 my-4 bg-white rounded-lg shadow sm:p-6 dark:bg-gray-800 flex flex-col">
-            <div class="flex flex-wrap justify-between items-start gap-3 mb-2">
-              <div>
-                <h2 id="spectrum-title" class="text-xl font-bold leading-none text-gray-900 dark:text-white">Spectrum and waterfall</h2>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  <span id="kpi-center" class="tabular-nums">–</span>, span <span id="kpi-span" class="tabular-nums">–</span> ·
-                  <span id="kpi-fps" class="tabular-nums">–</span> fps · <span id="kpi-frames" class="tabular-nums">0</span> frames ·
-                  floor <span id="kpi-floor" class="tabular-nums">–</span> · click to listen, Ctrl+wheel to zoom
-                </p>
-              </div>
-              <div class="flex gap-2">
-                <button id="btn-pause" type="button" title="Pause the display (P)" class="inline-flex items-center py-2 px-3 text-sm font-medium text-gray-900 bg-white rounded-lg border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700">Pause</button>
-                <button id="btn-max" type="button" aria-pressed="false" title="Fill the screen (F), Escape restores" class="inline-flex items-center py-2 px-3 text-sm font-medium text-gray-900 bg-white rounded-lg border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700">Maximize</button>
-              </div>
-            </div>
-            <div id="chart-spectrum" class="w-full h-80 viz-grow-1 cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to"></div>
-            <div id="chart-waterfall" class="w-full h-64 viz-grow-1 cursor-crosshair" role="img" aria-label="Waterfall: power over frequency and the last frames, newest at the top"></div>
-            <p id="honesty" class="mt-2 text-xs tabular-nums text-gray-500 dark:text-gray-400">–</p>
-          </section>
-
-          <div class="grid grid-cols-1 gap-4 mb-4 xl:grid-cols-2">
-            <section id="settings" aria-labelledby="settings-title" class="p-4 bg-white rounded-lg shadow sm:p-6 dark:bg-gray-800">
-              <h2 id="settings-title" class="mb-1 text-xl font-bold leading-none text-gray-900 dark:text-white">Receiver settings</h2>
-              <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">The band the radio captures. Raise the gain until weak signals show; lower it if strong ones spread into their neighbours.</p>
-              <form id="tune-form" class="grid grid-cols-1 gap-4 sm:grid-cols-2" novalidate>
-                <div>
-                  <label for="in-freq" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Centre frequency (MHz)</label>
-                  <input id="in-freq" name="freq" type="number" step="0.001" min="1" max="6000" required
-                    class="bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500">
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label for="in-rate" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Span</label>
-                    <select id="in-rate" name="rate" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white"></select>
-                  </div>
-                  <div>
-                    <label for="in-fft" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">FFT size</label>
-                    <select id="in-fft" name="fft" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white"></select>
-                  </div>
-                </div>
-                <div>
-                  <label for="in-lna" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">LNA gain <span id="out-lna" class="tabular-nums text-gray-500 dark:text-gray-400"></span></label>
-                  <input id="in-lna" name="lna" type="range" min="0" max="40" step="8" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700">
-                </div>
-                <div>
-                  <label for="in-vga" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">VGA gain <span id="out-vga" class="tabular-nums text-gray-500 dark:text-gray-400"></span></label>
-                  <input id="in-vga" name="vga" type="range" min="0" max="62" step="2" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700">
-                </div>
-                <label class="inline-flex items-center cursor-pointer">
-                  <input id="in-amp" name="amp" type="checkbox" class="sr-only peer">
-                  <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></div>
-                  <span class="ms-3 text-sm font-medium text-gray-900 dark:text-gray-300">RF amplifier (+14 dB)</span>
-                </label>
-                <div class="sm:text-right">
-                  <button type="submit" class="w-full sm:w-auto text-white bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 font-medium rounded-lg text-sm px-5 py-2.5 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">Apply</button>
-                </div>
-                <p id="tune-error" class="hidden sm:col-span-2 p-3 text-sm text-red-800 rounded-lg bg-red-50 dark:bg-gray-900 dark:text-red-400" role="alert"></p>
-              </form>
-            </section>
-            <section id="station" aria-labelledby="station-title" class="p-4 bg-white rounded-lg shadow sm:p-6 dark:bg-gray-800">
-              <h2 id="station-title" class="mb-4 text-xl font-bold leading-none text-gray-900 dark:text-white">Station</h2>
-              <dl id="station-list" class="divide-y divide-gray-200 dark:divide-gray-700 text-sm"></dl>
-            </section>
+          <div class="flex gap-2">
+            <button id="btn-pause" type="button" title="Pause the display (P)" class="py-1.5 px-3 text-xs font-medium text-gray-900 bg-white rounded-lg border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700">Pause</button>
+            <button id="btn-max" type="button" aria-pressed="false" title="Fill the screen (F), Escape restores" class="py-1.5 px-3 text-xs font-medium text-gray-900 bg-white rounded-lg border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700">Maximize</button>
           </div>
         </div>
-      </main>
-      <footer class="p-4 my-6 mx-4 bg-white rounded-lg shadow md:flex md:items-center md:justify-between md:p-6 xl:p-8 dark:bg-gray-800">
-        <p class="text-sm text-gray-500 dark:text-gray-400">waveglass <span id="foot-revision" class="tabular-nums">–</span> · spectrum <code>/api/stream</code>, audio <code>/api/audio</code>, tuning <code>/api/tune</code>, described in <a href="openapi.json" class="text-primary-700 hover:underline dark:text-primary-500">openapi.json</a></p>
-        <a href="https://github.com/korczis/waveglass" class="mt-2 md:mt-0 text-sm text-primary-700 hover:underline dark:text-primary-500">Source on GitHub</a>
-      </footer>
+        <div id="chart-spectrum" class="w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to"></div>
+        <div id="chart-waterfall" class="w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Waterfall: power over frequency and the last frames, newest at the top"></div>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
+          <p id="honesty" class="min-w-0 flex-1 truncate">–</p>
+          <dl class="flex gap-3">
+            <div class="flex gap-1"><dt>Buffered</dt><dd id="audio-latency" class="font-medium text-gray-900 dark:text-white">–</dd></div>
+            <div class="flex gap-1"><dt>Underruns</dt><dd id="audio-underruns" class="font-medium text-gray-900 dark:text-white">0</dd></div>
+            <div class="flex gap-1"><dt>Engine</dt><dd id="audio-engine" class="font-medium text-gray-900 dark:text-white">–</dd></div>
+          </dl>
+        </div>
+      </section>
     </div>
   </div>
 

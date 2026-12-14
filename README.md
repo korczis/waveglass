@@ -8,7 +8,8 @@ your network, with an HTTP API and an MCP server, so people and agents tune the 
 [**Try the live demo →**](https://korczis.github.io/waveglass/) (a seeded simulator runs in the
 page: invented stations, real DSP, real audio).
 
-![waveglass listening to a simulated FM station](docs/img/demo.png)
+![waveglass listening to a simulated FM station](docs/img/demo.png#gh-light-mode-only)
+![waveglass listening to a simulated FM station](docs/img/demo-dark.png#gh-dark-mode-only)
 
 ## What it does
 
@@ -24,17 +25,24 @@ page: invented stations, real DSP, real audio).
   mixes it in only as far as the audio SNR leaves room (L-R carries about 21 dB more noise than
   mono), so a weak stereo station fades to clean mono instead of hiss (`st=0` forces mono). It
   decodes RDS from 57 kHz, on mono stations too: the station's name, RadioText, programme type and
-  PI, shown under the frequency, correcting the one- and two-bit bursts a weak station makes and
+  PI, shown next to the frequency, correcting the one- and two-bit bursts a weak station makes and
   counting them. The audio stream is 48 kHz stereo.
 - **Tunes like a radio.** A large frequency display you tune digit by digit with the wheel, a
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
   anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
   stops. `?` lists every shortcut.
+- **Fits one screen.** From a laptop screen up (1024 px wide and more), the page does not scroll: the
+  receiver strip on top (dial, RDS, audio, S-meter, squelch, recorder), spectrum and waterfall
+  sharing the rest, and a sidebar with the signals in view, your memories, the bands, the audio
+  options and the radio's front end. `F` gives the charts the whole viewport.
+- **Remembers stations.** `S` or the star keeps the station you hear, with its mode and its RDS
+  name, in your browser; a click recalls it (mode and step included), the cross forgets it, and
+  the signals in view show a kept station's name.
 - **Shows what is there.** Live spectrum with peak hold, a waterfall, the strongest carriers
   snapped to the channel grid, an S-meter (dB above the noise floor), squelch, and the channel you
   listen to shaded on the spectrum.
 - **Records what you hear.** `R` saves up to 10 s of the demodulated audio as a WAV (48 kHz,
-  16-bit mono, named by frequency and mode) and links to the
+  16-bit stereo, named by frequency and mode) and links to the
   [OSCILLA](https://korczis.github.io/oscilla/) analyser.
 - **Says what it measures.** Every frame carries its resolution bandwidth, averages and gains;
   levels are labelled uncalibrated dBFS; a simulated source says SIMULATED, everywhere.

@@ -119,6 +119,23 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(await page.evaluate(() => window.__sdr.wfRows) >= 10, 'waterfall rows');
   });
 
+  await step('the radio fits one screen: no page scroll, the charts take most of it', async () => {
+    for (const [w, h] of [[1600, 1000], [1366, 768]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForFunction((cw) => echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getWidth() < cw, w - 288);
+      const m = await page.evaluate(() => {
+        const r = (id) => document.getElementById(id).getBoundingClientRect();
+        const main = document.getElementById('main-content');
+        return { page: document.documentElement.scrollHeight, inner: innerHeight, over: main.scrollHeight - main.clientHeight,
+          charts: r('chart-spectrum').height + r('chart-waterfall').height, waterfall: r('chart-waterfall').bottom };
+      });
+      assert.ok(m.page <= m.inner, `${w}x${h}: the page scrolls (${m.page} > ${m.inner})`);
+      assert.ok(m.over <= 1 && m.waterfall <= m.inner, `${w}x${h}: the main area overflows by ${m.over} px`);
+      assert.ok(m.charts >= 0.45 * m.inner, `${w}x${h}: the charts get ${m.charts} of ${m.inner} px`);
+    }
+    await page.setViewportSize({ width: 1600, height: 1000 });
+  });
+
   await step('station card names the device and the served revision', async () => {
     await page.waitForFunction(() => /Device/.test(document.getElementById('station-list').textContent));
     const text = await page.textContent('#station-list');
@@ -190,6 +207,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction((b) => window.__sdr.params.listen === b + 100000, before);
     await page.mouse.wheel(0, 100);
     await page.waitForFunction((b) => window.__sdr.params.listen === b, before);
+  });
+
+  await step('S keeps the station in memories with its RDS name, a memory recalls it, the star forgets it', async () => {
+    const dial = await page.evaluate(() => window.__sdr.dial);
+    const sel = `#memories-list button[data-recall="${dial}"]`;
+    assert.ok(await page.isVisible('#memories-empty'));
+    if (simulated) await page.waitForFunction(() => document.getElementById('rds-ps').textContent === 'SIM FM 3', null, { timeout: 15000 });
+    await page.locator('#receiver-title').click();
+    await page.keyboard.press('s');
+    await page.waitForSelector(sel);
+    assert.equal(await page.getAttribute('#btn-remember', 'aria-pressed'), 'true');
+    assert.ok(!(await page.isVisible('#memories-empty')));
+    if (simulated) {
+      assert.match(await page.textContent(sel), /SIM FM 3/);
+      await page.waitForFunction((d) => /SIM FM 3/.test(document.querySelector(`#signals-list button[data-listen="${d}"]`).textContent), dial);
+    }
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction((d) => window.__sdr.params.listen === d + 100000, dial);
+    assert.equal(await page.getAttribute('#btn-remember', 'aria-pressed'), 'false');
+    await page.click(sel);
+    await page.waitForFunction((d) => window.__sdr.params.listen === d, dial);
+    assert.equal(await page.getAttribute('#btn-remember', 'aria-pressed'), 'true');
+    await page.click('#btn-remember');
+    await page.waitForSelector(sel, { state: 'detached' });
+    assert.ok(await page.isVisible('#memories-empty'));
+    await page.click('#btn-remember'); // kept again: the reload below must find it
+    await page.waitForSelector(sel);
   });
 
   await step('a click on the spectrum listens there', async () => {
@@ -323,6 +367,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(page.url(), /[?&]m=am/);
     assert.doesNotMatch(page.url(), /[?&]listen=/);
     assert.equal(await page.getAttribute('#bands-list button[data-mhz="1090"]', 'aria-pressed'), 'true');
+    assert.ok(await page.isVisible('#deemph-none'));
+    assert.ok(!(await page.isVisible('#deemph-row')));
   });
 
   await step('the URL survives a reload', async () => {
@@ -330,6 +376,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => document.getElementById('in-freq').value === '1090.000');
     assert.equal(await page.evaluate(() => window.__sdr.params.mode), 'am');
     assert.equal(await page.inputValue('#in-step'), '100000');
+  });
+
+  await step('memories survive a reload and recall their mode; the cross forgets one', async () => {
+    const mem = await page.$eval('#memories-list button[data-recall]', (b) => ({ hz: parseInt(b.dataset.recall, 10), mode: b.dataset.mode }));
+    assert.equal(mem.mode, 'wfm');
+    await page.click(`#memories-list button[data-recall="${mem.hz}"]`);
+    await page.waitForFunction((hz) => window.__sdr.params.mode === 'wfm' && window.__sdr.params.listen === hz, mem.hz, { timeout: 15000 });
+    assert.equal(await page.inputValue('#in-step'), '100000');
+    assert.ok(await page.isVisible('#deemph-row'));
+    await page.click(`#memories-list button[data-forget="${mem.hz}"]`);
+    await page.waitForSelector('#memories-list button[data-recall]', { state: 'detached' });
+    assert.ok(await page.isVisible('#memories-empty'));
   });
 
   await step('maximize fills the viewport, Escape restores and returns focus', async () => {

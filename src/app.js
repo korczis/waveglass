@@ -22,7 +22,7 @@
     am: { label: 'AM', bandwidth: 10000, step: 25000, guard: 30000 },
   };
   const RECENTRE = 300000; // a channel near the centre sits on the DC spike: move the centre away
-  const WATERFALL_ROWS = 160;
+  const WATERFALL_ROWS = 240;
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (id) => document.getElementById(id);
 
@@ -210,7 +210,7 @@
       '<span class="text-gray-400">.</span>' +
       rest.split('').map((d, i) => {
         const place = 5 - i;
-        const small = place < 3 ? ' text-2xl sm:text-4xl text-gray-500 dark:text-gray-400' : '';
+        const small = place < 3 ? ' text-2xl sm:text-3xl text-gray-500 dark:text-gray-400' : '';
         const gap = i === 3 ? '<span class="inline-block w-2"></span>' : '';
         return `${gap}<span data-place="${place}" class="cursor-ns-resize hover:text-primary-600 dark:hover:text-primary-400${small}">${d}</span>`;
       }).join('');
@@ -218,6 +218,7 @@
     box.innerHTML = html;
     box.setAttribute('aria-valuetext', mhz(hz).replace('.000 ', ' '));
     box.setAttribute('aria-valuenow', String(hz));
+    paintRemember();
   }
   function initDial() {
     const box = $('freq-display');
@@ -279,6 +280,7 @@
       b.classList.toggle('dark:border-gray-600', !on);
     }
     $('deemph-row').classList.toggle('hidden', mode() !== 'wfm');
+    $('deemph-none').classList.toggle('hidden', mode() === 'wfm');
   }
   function setMode(m, step) {
     if (!MODE[m]) return;
@@ -320,7 +322,7 @@
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${r}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${n}">${n}</option>`).join('');
     $('bands-list').innerHTML = PRESETS.map((p) => `<li><button type="button" data-mhz="${p.mhz}" data-mode="${p.mode}" data-step="${p.step}"
-      class="flex items-center justify-between p-2 pl-11 w-full text-sm font-normal text-gray-900 rounded-lg transition duration-75 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700">
+      class="flex items-center justify-between px-2 py-1.5 w-full text-sm font-normal text-gray-900 rounded-lg transition duration-75 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700">
       <span>${p.label}</span><span class="text-xs text-gray-500 dark:text-gray-400">${MODE[p.mode].label}</span></button></li>`).join('');
     $('bands-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-mhz]');
@@ -349,12 +351,12 @@
     const t = tokens();
     return {
       backgroundColor: 'transparent',
-      grid: { left: 56, right: 40, top: 24, bottom: 36 },
+      grid: { left: 56, right: 40, top: 26, bottom: 24 },
       tooltip: { trigger: 'axis', axisPointer: { type: 'line' },
         formatter: (ps) => { const p = ps[0]; return p ? `${p.value[0].toFixed(4)} MHz<br>${p.value[1].toFixed(1)} dBFS` : ''; } },
-      xAxis: { type: 'value', name: 'MHz', nameLocation: 'end', nameGap: 4, axisLabel: { color: t.muted,
+      xAxis: { type: 'value', name: 'MHz', nameLocation: 'start', nameGap: 8, nameTextStyle: { color: t.muted, align: 'right', verticalAlign: 'top', padding: [6, 0, 0, 0] }, axisLabel: { color: t.muted,
         formatter: (v) => v.toFixed(2) }, axisLine: { lineStyle: { color: t.grid } }, splitLine: { lineStyle: { color: t.grid } } },
-      yAxis: { type: 'value', name: 'dBFS', axisLabel: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } } },
+      yAxis: { type: 'value', name: 'dBFS', splitNumber: 4, axisLabel: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } } },
       dataZoom: [{ type: 'inside', xAxisIndex: 0, zoomOnMouseWheel: 'ctrl', moveOnMouseWheel: false }],
       series: [
         { id: 'live', name: 'Power', type: 'line', showSymbol: false, sampling: 'lttb', lineStyle: { width: 1.2, color: t.series },
@@ -371,9 +373,9 @@
     const t = tokens();
     return {
       backgroundColor: 'transparent',
-      grid: { left: 56, right: 40, top: 8, bottom: 28 },
-      xAxis: { type: 'value', min: 0, max: 1, axisLabel: { color: t.muted, formatter: (v) => v.toFixed(2) },
-        axisLine: { lineStyle: { color: t.grid } }, splitLine: { show: false } },
+      grid: { left: 56, right: 40, top: 6, bottom: 2 },
+      xAxis: { type: 'value', min: 0, max: 1, axisLabel: { show: false }, axisTick: { show: false },
+        axisLine: { show: false }, splitLine: { show: false } },
       yAxis: { type: 'value', min: 0, max: WATERFALL_ROWS, inverse: true, show: false },
       series: [{ id: 'axis', type: 'line', data: [], silent: true,
         markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 1.5, type: 'dashed' }, label: { show: false } } }],
@@ -525,6 +527,7 @@
     const has = !!(ch && typeof ch.snr === 'number');
     $('quality-row').classList.toggle('hidden', !has);
     $('rds-row').classList.toggle('hidden', !has);
+    $('rds-empty').classList.toggle('hidden', has);
     if (!has) return;
     $('quality-snr').textContent = `${ch.snr.toFixed(1)} dB`;
     $('quality-cut').textContent = ch.cutoff >= 15000 ? 'full 15 kHz' : `${(ch.cutoff / 1e3).toFixed(1)} kHz`;
@@ -543,6 +546,7 @@
     $('rds-pty').classList.toggle('hidden', !rds.pty);
     $('rds-pi').textContent = rds.pi ? `PI ${rds.pi}` : '';
     $('rds-rt').textContent = rds.rt || '';
+    if (rds.ps && rds.ps.trim()) nameMemory(state.dial, rds.ps.trim());
     $('quality-rds').textContent = rds.blocks
       ? `${rds.blocks - rds.block_errors} of ${rds.blocks}${rds.corrected ? ` (${rds.corrected} corrected)` : ''}` : 'none';
   }
@@ -603,14 +607,17 @@
       $('signals-list').innerHTML = '<li class="py-3 text-sm text-gray-500 dark:text-gray-400">No signal stands 6 dB above the noise floor in this band.</li>';
       return;
     }
+    const names = new Map(loadMemories().filter((m) => m.name).map((m) => [m.hz, m.name]));
     $('signals-list').innerHTML = list.map((s) => {
       const on = s.hz === state.dial;
       const pct = Math.min(100, (s.snr / 50) * 100).toFixed(0);
-      return `<li class="py-2.5"><button type="button" data-listen="${s.hz}" aria-pressed="${on}"
-        class="flex items-center w-full gap-3 p-2 text-left rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 ${on ? 'bg-primary-50 dark:bg-gray-700 ring-1 ring-primary-500' : ''}">
-        <span class="w-28 font-mono font-semibold tabular-nums text-gray-900 dark:text-white">${(s.hz / 1e6).toFixed(3)}</span>
-        <span class="flex-1"><span class="block w-full h-1.5 bg-gray-200 rounded-full dark:bg-gray-600"><span class="block h-1.5 rounded-full bg-primary-600" style="width:${pct}%"></span></span></span>
-        <span class="w-16 text-right text-xs tabular-nums text-gray-500 dark:text-gray-400">+${s.snr.toFixed(0)} dB</span></button></li>`;
+      const name = names.get(s.hz) || '';
+      return `<li><button type="button" data-listen="${s.hz}" aria-pressed="${on}"
+        class="flex items-center w-full gap-2 px-2 py-1.5 text-left rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 ${on ? 'bg-primary-50 dark:bg-gray-700 ring-1 ring-primary-500' : ''}">
+        <span class="w-16 font-mono text-sm font-semibold tabular-nums text-gray-900 dark:text-white">${(s.hz / 1e6).toFixed(3)}</span>
+        <span class="flex-1 min-w-0"><span class="block text-xs truncate text-gray-600 dark:text-gray-300">${esc(name)}</span>
+          <span class="block w-full h-1 bg-gray-200 rounded-full dark:bg-gray-600"><span class="block h-1 rounded-full bg-primary-600" style="width:${pct}%"></span></span></span>
+        <span class="w-12 text-right text-xs tabular-nums text-gray-500 dark:text-gray-400">+${s.snr.toFixed(0)} dB</span></button></li>`;
     }).join('');
   }
   function stepSignal(dir) {
@@ -618,6 +625,75 @@
     if (!list.length) return;
     const next = dir > 0 ? list.find((hz) => hz > state.dial) : [...list].reverse().find((hz) => hz < state.dial);
     setDial(next !== undefined ? next : (dir > 0 ? list[0] : list[list.length - 1]), true);
+  }
+
+  // ---- memories: stations kept in this browser, recalled with their mode ---------------------------
+  const MEMORY_KEY = 'waveglass.memories';
+  function loadMemories() {
+    try {
+      const list = JSON.parse(localStorage.getItem(MEMORY_KEY) || '[]');
+      return Array.isArray(list) ? list.filter((m) => Number.isFinite(m.hz) && MODE[m.mode]) : [];
+    } catch (_) { return []; }
+  }
+  function storeMemories(list) {
+    localStorage.setItem(MEMORY_KEY, JSON.stringify(list.sort((a, b) => a.hz - b.hz)));
+    renderMemories();
+    paintRemember();
+  }
+  const remembered = (hz) => loadMemories().some((m) => m.hz === hz && m.mode === mode());
+  // The star keeps the station you hear, named by its RDS programme service when it sends one;
+  // on a kept station it forgets it.
+  function toggleRemember() {
+    const hz = state.dial;
+    if (!hz) return;
+    const rest = loadMemories().filter((m) => !(m.hz === hz && m.mode === mode()));
+    if (rest.length === loadMemories().length) {
+      const rds = state.last && state.last.channel && state.last.channel.rds;
+      rest.push({ hz, mode: mode(), name: rds && rds.ps ? rds.ps.trim() : '' });
+    }
+    storeMemories(rest);
+  }
+  // A station kept before its RDS name arrived takes the name when it does.
+  function nameMemory(hz, name) {
+    const list = loadMemories();
+    const m = list.find((x) => x.hz === hz && x.mode === mode() && !x.name);
+    if (m) { m.name = name; storeMemories(list); }
+  }
+  function paintRemember() {
+    const on = remembered(state.dial);
+    const b = $('btn-remember');
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.title = on ? 'Forget this station (S)' : 'Keep this station in memories (S)';
+  }
+  function renderMemories() {
+    const list = loadMemories();
+    $('memories-empty').classList.toggle('hidden', list.length > 0);
+    $('memories-list').innerHTML = list.map((m) => `<li class="flex items-center gap-1">
+      <button type="button" data-recall="${m.hz}" data-mode="${m.mode}"
+        class="flex flex-1 items-center gap-2 px-2 py-1.5 min-w-0 text-left rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
+        <span class="w-16 font-mono text-sm font-semibold tabular-nums text-gray-900 dark:text-white">${(m.hz / 1e6).toFixed(3)}</span>
+        <span class="flex-1 text-xs truncate text-gray-600 dark:text-gray-300">${esc(m.name || '')}</span>
+        <span class="text-xs text-gray-500 dark:text-gray-400">${MODE[m.mode].label}</span></button>
+      <button type="button" data-forget="${m.hz}" data-mode="${m.mode}" title="Forget ${(m.hz / 1e6).toFixed(3)} MHz"
+        class="p-1 text-gray-400 rounded-lg hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700">
+        <span class="sr-only">Forget ${(m.hz / 1e6).toFixed(3)} MHz</span>
+        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M4.3 4.3a1 1 0 011.4 0L10 8.6l4.3-4.3a1 1 0 111.4 1.4L11.4 10l4.3 4.3a1 1 0 01-1.4 1.4L10 11.4l-4.3 4.3a1 1 0 01-1.4-1.4L8.6 10 4.3 5.7a1 1 0 010-1.4z" clip-rule="evenodd"/></svg></button></li>`).join('');
+  }
+  function recall(hz, m) {
+    if (m !== mode()) setStep(MODE[m].step);
+    state.dial = hz;
+    renderDial();
+    return tune(Object.assign(listenUpdate(hz), { mode: m }));
+  }
+  function initMemories() {
+    renderMemories();
+    $('btn-remember').addEventListener('click', toggleRemember);
+    $('memories-list').addEventListener('click', (ev) => {
+      const r = ev.target.closest('button[data-recall]');
+      if (r) { recall(parseInt(r.dataset.recall, 10), r.dataset.mode); return; }
+      const f = ev.target.closest('button[data-forget]');
+      if (f) storeMemories(loadMemories().filter((m) => !(m.hz === parseInt(f.dataset.forget, 10) && m.mode === f.dataset.mode)));
+    });
   }
 
   // ---- connection -----------------------------------------------------------------------------------
@@ -790,6 +866,7 @@
     { keys: ['[', ']'], what: 'Previous or next signal', match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
     { keys: ['1', '2', '3'], what: 'WFM, NFM, AM', match: (e) => ['1', '2', '3'].includes(e.key), run: (e) => setMode(['wfm', 'nfm', 'am'][parseInt(e.key, 10) - 1]) },
     { keys: ['M'], what: 'Mute', run: () => toggleMute() },
+    { keys: ['S'], what: 'Keep the station in memories, or forget it', run: () => toggleRemember() },
     { keys: ['R'], what: 'Record a clip of what you hear (WAV)', run: () => toggleRecord() },
     { keys: ['/'], what: 'Go to a frequency', run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
     { keys: ['F'], what: 'Spectrum full screen', run: () => setMax(!state.maximized) },
@@ -821,7 +898,7 @@
     frame.classList.toggle('viz-max', on);
     $('btn-max').setAttribute('aria-pressed', on ? 'true' : 'false');
     $('btn-max').textContent = on ? 'Restore' : 'Maximize';
-    for (const el of [document.querySelector('nav'), $('sidebar'), $('receiver'), $('signals'), $('settings'), $('station')]) el.inert = on;
+    for (const el of [document.querySelector('nav'), $('sidebar'), $('receiver'), $('demo-banner')]) el.inert = on;
     if (!fromUrl) writeUrl();
     if (!on) $('btn-max').focus();
     setTimeout(() => Object.values(charts).forEach((c) => c.resize()), 30);
@@ -833,7 +910,6 @@
       const s = await state.src.status();
       const dev = s.devices[0] || {};
       const label = dev.label || dev.error || 'no device';
-      $('station-name').textContent = s.station;
       $('page-title').textContent = `${state.demo ? 'Simulated radio' : label.replace(/ #\d+.*/, '')} on ${s.station}`;
       $('foot-revision').textContent = s.revision;
       const svc = Object.entries(s.services).map(([name, st]) =>
@@ -893,6 +969,7 @@
     initRadio();
     initDial();
     initKeys();
+    initMemories();
     state.params = s ? s.params : null;
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);

@@ -39,19 +39,18 @@
   --viz-surface: #1f2937;
 }
 
-@layer components {
-  /* The chart frame maximized to the viewport (Escape restores). */
-  .viz-max {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    overflow: auto;
-    border-radius: 0;
-  }
-  .viz-max .viz-grow-1 {
-    height: calc((100vh - 7rem) / 2);
-  }
+/* Unlayered, so these win over the utilities they override. One screen from lg up: the spectrum
+   and the waterfall share what the receiver strip leaves, half each. Maximized, the viewport. */
+@media (min-width: 1024px) {
+  .viz-grow { flex: 1 1 0; min-height: 0; }
 }
+.viz-max {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  border-radius: 0;
+}
+.viz-max .viz-grow { flex: 1 1 0; height: auto; min-height: 0; }
 
 @layer components {
   /* Range thumbs in the primary colour, large enough to grab (Flowbite range, explicit thumb). */
