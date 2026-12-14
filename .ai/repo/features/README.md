@@ -48,3 +48,18 @@ majordomus product validate     # schema, references with the nearest candidate,
 ```
 
 An empty section is a valid one. This section starts empty on purpose.
+
+## Noted, not yet declared
+
+No feature file is declared yet, and no rule for interlinking is vendored here (the fleet's
+`everything-interlinked` and `every-entity-has-a-page` are not in `rules/vendor/fleet`). Until
+they are, what a feature file would hold is noted here:
+
+- **The DSP chain, explained by algoglyph.** Every DSP stage the page shows links to the
+  algoglyph plate that explains it, or says the plate is planned or absent. Map:
+  `server/dsp-chain.json`; snapshot of algoglyph's catalogue: `server/algoglyph-plates.json`,
+  derived and checked by `scripts/plates.mjs` (`--check` in CI: 1 a link would break, 12 could
+  not tell). Surfaces: the sidebar's DSP chain (`src/index.html`, rendered at build), the README
+  table, `GET /api/dsp-chain` (`server/openapi.json`), the MCP tool `dsp_chain` (stdio and
+  WebMCP, `server/mcp.json`). Tests: `test/plates.test.mjs`, `test/e2e.cjs` (every href against
+  the snapshot's live ids), `tests/test_mcp.py`, `tests/test_server.py`.
