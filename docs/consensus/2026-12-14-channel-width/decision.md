@@ -53,4 +53,8 @@ and build a new receiver only for a new mode, rate, channel or de-emphasis. The 
 pilot's lock, the stereo share and the RDS name and count across a new width: algoglyph in Rust,
 the server's receiver in Python, and both pages in the browser.
 
+Found on the way: the demo's browser test once read Pop music as Rock music, one bit of block
+B that a burst correction got wrong. algoglyph 59b0d209 takes PI and PTY, as receivers do, when
+two groups in a row agree.
+
 **Next:** the live page demodulates the server's IQ in a Worker.

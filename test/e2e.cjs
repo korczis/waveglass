@@ -128,6 +128,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('the radio fits one screen: no page scroll, the charts take most of it', async () => {
+    try {
     for (const [w, h] of [[1600, 1000], [1366, 768]]) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForFunction((cw) => echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getWidth() < cw, w - 288);
@@ -141,7 +142,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.ok(m.over <= 1 && m.waterfall <= m.inner, `${w}x${h}: the main area overflows by ${m.over} px`);
       assert.ok(m.charts >= 0.45 * m.inner, `${w}x${h}: the charts get ${m.charts} of ${m.inner} px`);
     }
-    await page.setViewportSize({ width: 1600, height: 1000 });
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 }); // the steps after it run at full size
+    }
   });
 
   await step('station card names the device and the served revision', async () => {

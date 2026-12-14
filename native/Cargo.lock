@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "algoglyph-kernels"
 version = "0.1.0"
-source = "git+https://github.com/korczis/algoglyph?rev=4193b1f29ddae22a77bc7eeca510fb7cad7aefc4#4193b1f29ddae22a77bc7eeca510fb7cad7aefc4"
+source = "git+https://github.com/korczis/algoglyph?rev=59b0d20929286fec436f568b97ecdfeefd2e2d24#59b0d20929286fec436f568b97ecdfeefd2e2d24"
 
 [[package]]
 name = "waveglass-dsp"
