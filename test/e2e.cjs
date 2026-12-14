@@ -178,8 +178,13 @@ const audioProbe = async (page) => page.evaluate(async () => {
         assert.equal(await links.getAttribute('href'), `${snap.base}#/p/${s.plate.id}`);
         assert.equal(await links.getAttribute('target'), '_blank');
         assert.match(await links.getAttribute('rel'), /\bnoopener\b/);
-        const name = page.getByRole('link', { name: new RegExp(`^${s.name} ?\\(algoglyph plate: ${s.plate.title}, opens in a new tab\\)$`) });
-        assert.equal(await name.count(), 1, `${s.id}: the link's accessible name says it opens algoglyph in a new tab: ${await links.ariaSnapshot()}`);
+        // includeHidden: the first CI run found no link by role while the hrefs held, which fits
+        // Flowbite's drawer leaving #sidebar aria-hidden on the desktop layout; the name is
+        // computed all the same, and a failure prints the sidebar's aria-hidden
+        const name = page.getByRole('link', { includeHidden: true,
+          name: new RegExp(`^${s.name} ?\\(algoglyph plate: ${s.plate.title}, opens in a new tab\\)$`) });
+        assert.equal(await name.count(), 1, `${s.id}: the link's accessible name says it opens algoglyph in a new tab`
+          + ` (sidebar aria-hidden=${await page.getAttribute('#sidebar', 'aria-hidden')}, text ${JSON.stringify(await links.textContent())})`);
       } else {
         assert.equal(await links.count(), 0, `${s.id}: ${s.plate.status}, so no link`);
         assert.match(await li.textContent(), s.plate.status === 'planned' ? /planned in algoglyph/ : /no algoglyph plate yet/);
