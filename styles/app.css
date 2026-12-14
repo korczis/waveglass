@@ -3,6 +3,7 @@
 @import 'tailwindcss' source(none);
 
 @source '../src';
+@source '../scripts/plates.mjs'; /* the DSP chain's markup, rendered at build */
 @source '../node_modules/flowbite/lib/esm/components';
 
 @plugin 'flowbite/plugin';

@@ -9,6 +9,7 @@ Receive only: no code path transmits.
   GET  /readyz            the radio is present (and, while streaming, delivering frames)
   GET  /api/status        device, services, versions, worker state, limits, revision
   GET  /api/params        current tuning
+  GET  /api/dsp-chain     the receiver's DSP stages and the algoglyph plate explaining each
   POST /api/tune          change tuning (validated; shared: last change wins; token if configured)
   GET  /api/spectrum      the latest frame (frame/1), for scripts and agents
   GET  /api/stream        Server-Sent Events, one frame/1 JSON per event, about 10 per second
@@ -443,6 +444,8 @@ def make_handler(radio, page_path):
                 self._spectrum()
             elif path == "/openapi.json":
                 self._json(200, openapi())
+            elif path == "/api/dsp-chain":
+                self._json(200, json.loads((HERE / "algoglyph-plates.json").read_text()))
             elif path == "/api/stream":
                 self._events()
             elif path == "/api/audio":

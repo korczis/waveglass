@@ -1,0 +1,238 @@
+{
+  "schema": "waveglass.algoglyph-plates/v1",
+  "source": "https://korczis.github.io/algoglyph/catalogue.json",
+  "base": "https://korczis.github.io/algoglyph/",
+  "revision": "e45ff4717d0524ebe6541e764cb3b610c948f363",
+  "last_modified": "2026-12-13T08:06:17.000Z",
+  "fetched": "2026-12-14",
+  "catalogue": {
+    "entries": 2220,
+    "live": 447
+  },
+  "entries": {
+    "window-leakage": {
+      "status": "live",
+      "title": "Windows and spectral leakage"
+    },
+    "fft-butterfly": {
+      "status": "live",
+      "title": "Fast Fourier transform"
+    },
+    "stft-spectrogram": {
+      "status": "live",
+      "title": "Spectrogram"
+    },
+    "direct-digital-synthesis": {
+      "status": "planned",
+      "title": "Direct digital synthesis"
+    },
+    "polyphase-resampler": {
+      "status": "planned",
+      "title": "Polyphase rational resampling"
+    },
+    "window-method-fir": {
+      "status": "planned",
+      "title": "Window-method FIR design"
+    },
+    "fm-quadrature-demodulation": {
+      "status": "planned",
+      "title": "FM quadrature demodulation"
+    },
+    "am-envelope-detector": {
+      "status": "planned",
+      "title": "AM envelope detection"
+    },
+    "digital-pll": {
+      "status": "planned",
+      "title": "Digital phase-locked loop"
+    },
+    "biquad-filters": {
+      "status": "live",
+      "title": "Biquad filters, poles and zeros"
+    }
+  },
+  "stages": [
+    {
+      "id": "window",
+      "name": "Blackman-Harris window",
+      "part": "spectrum",
+      "modes": null,
+      "does": "Tapers each block before the FFT, so a strong carrier leaks no sidelobe above -92 dB into its neighbours.",
+      "plate": {
+        "id": "window-leakage",
+        "title": "Windows and spectral leakage",
+        "status": "live",
+        "url": "https://korczis.github.io/algoglyph/#/p/window-leakage"
+      }
+    },
+    {
+      "id": "fft",
+      "name": "FFT",
+      "part": "spectrum",
+      "modes": null,
+      "does": "Turns each windowed block into power per frequency bin: the spectrum.",
+      "plate": {
+        "id": "fft-butterfly",
+        "title": "Fast Fourier transform",
+        "status": "live",
+        "url": "https://korczis.github.io/algoglyph/#/p/fft-butterfly"
+      }
+    },
+    {
+      "id": "waterfall",
+      "name": "Waterfall",
+      "part": "spectrum",
+      "modes": null,
+      "does": "Stacks the spectra over time, newest on top: a spectrogram (short-time Fourier transform).",
+      "plate": {
+        "id": "stft-spectrogram",
+        "title": "Spectrogram",
+        "status": "live",
+        "url": "https://korczis.github.io/algoglyph/#/p/stft-spectrogram"
+      }
+    },
+    {
+      "id": "nco",
+      "name": "NCO",
+      "part": "receiver",
+      "modes": null,
+      "does": "A numerically controlled oscillator mixes the channel you listen to down to 0 Hz.",
+      "plate": {
+        "id": "direct-digital-synthesis",
+        "title": "Direct digital synthesis",
+        "status": "planned",
+        "url": null
+      }
+    },
+    {
+      "id": "decimation",
+      "name": "Polyphase decimation",
+      "part": "receiver",
+      "modes": null,
+      "does": "Brings the sample rate down in stages to 400 kS/s, each stage rejecting by 90 dB what would fold into the channel.",
+      "plate": {
+        "id": "polyphase-resampler",
+        "title": "Polyphase rational resampling",
+        "status": "planned",
+        "url": null
+      }
+    },
+    {
+      "id": "channel-filter",
+      "name": "Channel filter",
+      "part": "receiver",
+      "modes": null,
+      "does": "A linear-phase FIR designed by the window method (Kaiser), as wide as the Width you set.",
+      "plate": {
+        "id": "window-method-fir",
+        "title": "Window-method FIR design",
+        "status": "planned",
+        "url": null
+      }
+    },
+    {
+      "id": "fm-discriminator",
+      "name": "FM discriminator",
+      "part": "receiver",
+      "modes": [
+        "wfm",
+        "nfm"
+      ],
+      "does": "Reads the frequency deviation from the phase step between successive IQ samples.",
+      "plate": {
+        "id": "fm-quadrature-demodulation",
+        "title": "FM quadrature demodulation",
+        "status": "planned",
+        "url": null
+      }
+    },
+    {
+      "id": "am-envelope",
+      "name": "AM envelope detector",
+      "part": "receiver",
+      "modes": [
+        "am"
+      ],
+      "does": "The magnitude of the IQ, normalised by the carrier: the modulation, whatever the signal's level.",
+      "plate": {
+        "id": "am-envelope-detector",
+        "title": "AM envelope detection",
+        "status": "planned",
+        "url": null
+      }
+    },
+    {
+      "id": "de-emphasis",
+      "name": "De-emphasis",
+      "part": "receiver",
+      "modes": [
+        "wfm"
+      ],
+      "does": "A one-pole low-pass (50 or 75 µs) that undoes the broadcaster's treble boost and cuts the hiss with it.",
+      "plate": {
+        "id": null,
+        "title": null,
+        "status": "none",
+        "url": null
+      }
+    },
+    {
+      "id": "pilot-pll",
+      "name": "Stereo pilot PLL",
+      "part": "receiver",
+      "modes": [
+        "wfm"
+      ],
+      "does": "A phase-locked loop on the 19 kHz pilot gives the 38 kHz carrier of L-R and the 57 kHz carrier of RDS.",
+      "plate": {
+        "id": "digital-pll",
+        "title": "Digital phase-locked loop",
+        "status": "planned",
+        "url": null
+      }
+    },
+    {
+      "id": "rds",
+      "name": "RDS decoder",
+      "part": "receiver",
+      "modes": [
+        "wfm"
+      ],
+      "does": "BPSK at 57 kHz, biphase symbols, block sync by the syndrome: the station's name and RadioText.",
+      "plate": {
+        "id": null,
+        "title": null,
+        "status": "none",
+        "url": null
+      }
+    },
+    {
+      "id": "high-blend",
+      "name": "High blend",
+      "part": "receiver",
+      "modes": [
+        "wfm"
+      ],
+      "does": "A second-order Butterworth low-pass (a biquad) that cuts a weak station's treble until the audio reaches 38 dB SNR.",
+      "plate": {
+        "id": "biquad-filters",
+        "title": "Biquad filters, poles and zeros",
+        "status": "live",
+        "url": "https://korczis.github.io/algoglyph/#/p/biquad-filters"
+      }
+    },
+    {
+      "id": "resampler",
+      "name": "Rational resampler",
+      "part": "receiver",
+      "modes": null,
+      "does": "Up by L, filter, down by M: from the channel's rate to the 48 kHz you hear.",
+      "plate": {
+        "id": "polyphase-resampler",
+        "title": "Polyphase rational resampling",
+        "status": "planned",
+        "url": null
+      }
+    }
+  ]
+}

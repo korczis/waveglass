@@ -150,6 +150,14 @@
             <p id="deemph-none" class="hidden text-xs text-gray-500 dark:text-gray-400">NFM and AM have no de-emphasis, stereo or RDS: the receiver filters the channel and limits the audio to speech bandwidth.</p>
           </section>
 
+          <section id="dsp-chain" aria-labelledby="dsp-chain-title" class="pt-4 px-2">
+            <h2 id="dsp-chain-title" class="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">DSP chain</h2>
+            <p class="mb-1 text-xs text-gray-500 dark:text-gray-400">Every stage a sample meets, in order: the spectrum's, then the receiver's (algoglyph's dsp). A linked stage opens the algoglyph plate that explains it, in a new tab.</p>
+            <ol id="dsp-chain-list" class="divide-y divide-gray-200 dark:divide-gray-700">
+<!--DSP_CHAIN-->
+            </ol>
+          </section>
+
           <section id="settings" aria-labelledby="settings-title" class="pt-4 px-2">
             <h2 id="settings-title" class="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Radio front end</h2>
             <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">The band the radio captures. Raise the gain until weak signals show; lower it if strong ones spread into their neighbours.</p>
@@ -370,6 +378,7 @@
   <script id="stations" type="application/json"><!--STATIONS--></script>
   <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>
   <script id="mcp-spec" type="application/json"><!--MCP--></script>
+  <script id="dsp-chain-spec" type="application/json"><!--DSP_CHAIN_JSON--></script>
   <script data-inline-src="flowbite/dist/flowbite.min.js"></script>
   <script data-inline-src="echarts/dist/echarts.min.js"></script>
   <script data-inline-src="./audio.js"></script>

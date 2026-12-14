@@ -179,6 +179,14 @@
         },
         "additionalProperties": false
       }
+    },
+    {
+      "name": "dsp_chain",
+      "description": "The receiver's DSP stages in the order a sample meets them (window, FFT, waterfall, NCO, decimation, channel filter, detectors, de-emphasis, pilot PLL, RDS, high blend, resampler), what each does and in which modes, and the algoglyph plate that explains each: `plate.url` where algoglyph lists the plate as live, else `plate.status` (planned, none). From algoglyph's catalogue as of `fetched` and `revision`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
     }
   ]
 }
