@@ -85,8 +85,10 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
    (`ag_dsp_tx_*`) puts it in the same wasm module as the receiver, so the demo's audio, stereo
    badge and RDS are the receiver's own readings of a signal it had to demodulate, not values
    the page declared. The page offers the stdio MCP server's tools over WebMCP (decision 4),
-   from one tool file (`server/mcp.json`). Next: the live page demodulating the server's 400 kS/s
-   channel in a worklet, so the server sends IQ and not audio.
+   from one tool file (`server/mcp.json`). A review round
+   ([docs/consensus/2026-12-14-browser-dsp](../consensus/2026-12-14-browser-dsp/decision.md)) set
+   what follows: the demo's DSP into a Worker, then a channel width with draggable edges, then
+   audible stereo; the live page keeps the server's demodulation until the Worker path is proven.
 
 ## Consequences
 

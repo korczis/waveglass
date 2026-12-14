@@ -7,10 +7,10 @@
   'use strict';
 
   // Reading tools change nothing; tune and listen move the shared dial, which anyone can move
-  // back (receive only, so nothing they do is consequential). The receiver's RDS text, like a
-  // status that names a station, comes off the air: content no one here vouches for.
+  // back (receive only, so nothing they do is consequential). The receiver's RDS text comes off
+  // the air: content no one here vouches for. listen returns measurements, not broadcast text.
   const READ_ONLY = new Set(['status', 'presets', 'spectrum', 'peaks', 'receiver']);
-  const FROM_THE_AIR = new Set(['receiver', 'listen']);
+  const FROM_THE_AIR = new Set(['receiver']);
 
   const annotations = (name) => ({
     readOnlyHint: READ_ONLY.has(name),

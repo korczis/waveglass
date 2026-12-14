@@ -319,6 +319,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(peaks.peaks.length > 0 && peaks.peaks.every((p) => p.above_floor_db >= 6));
     const sp = (await call('spectrum', { points: 64 })).value;
     assert.equal(sp.db.length, 64);
+    assert.equal((await call('spectrum', { points: 100 })).value.db.length, 100, 'exactly the points asked for');
+    const unknown = await call('tune', { frequency: 99.1 });
+    assert.ok(unknown.error && /unknown argument\(s\): frequency/.test(unknown.value), unknown.value);
     if (simulated) {
       await page.waitForFunction(() => ((window.__sdr.last.channel || {}).rds || {}).ps === 'SIM FM 3', null, { timeout: 20000 });
       const rx = (await call('receiver')).value;
@@ -329,6 +332,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const heard = (await call('listen', { seconds: 1.5 })).value;
     assert.ok(heard.seconds > 1 && heard.rms > 0.01, JSON.stringify(heard));
     if (simulated) assert.ok(Math.abs(heard.dominant_hz - 880) < 40, `listen: dominant ${heard.dominant_hz} Hz`);
+    const nfm = (await call('tune', { mode: 'nfm' })).value;
+    assert.equal(nfm.mode, 'nfm');
+    assert.equal(await page.inputValue('#in-step'), '12500', 'the mode brings its step');
+    assert.equal((await call('tune', { mode: 'wfm' })).value.mode, 'wfm');
   });
 
   if (simulated) {

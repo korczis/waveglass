@@ -70,6 +70,12 @@ class McpTest(unittest.TestCase):
         self.assertTrue(err)
         self.assertIn("freq", msg)
         self.assertTrue(self.tool("nonexistent")[0])
+        err, msg = self.tool("tune", {"frequency": 99.1})
+        self.assertTrue(err)
+        self.assertIn("unknown argument(s): frequency", msg)
+        err, p = self.tool("tune", {"mode": "nfm"})
+        self.assertEqual(p["mode"], "nfm")
+        self.assertEqual(self.tool("tune", {"mode": "wfm"})[1]["mode"], "wfm")
 
     def test_spectrum_and_peaks(self):
         self.tool("tune", {"freq_mhz": 98, "span_mhz": 8})
@@ -77,6 +83,7 @@ class McpTest(unittest.TestCase):
         self.assertFalse(err)
         self.assertEqual(len(f["db"]), 128)
         self.assertEqual(f["span_mhz"], 8)
+        self.assertEqual(len(self.tool("spectrum", {"points": 100})[1]["db"]), 100)
         err, p = self.tool("peaks")
         self.assertTrue(any(abs(x["mhz"] - 99.1) < 0.15 for x in p["peaks"]))
 

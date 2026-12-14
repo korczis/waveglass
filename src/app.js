@@ -1051,7 +1051,11 @@
       for (const [k, [to, scale]] of Object.entries({ freq_mhz: ['freq', 1e6], span_mhz: ['rate', 1e6], listen_mhz: ['listen', 1e6] })) {
         if (k in a) u[to] = Math.round(Number(a[k]) * scale);
       }
-      for (const k of ['fft', 'lna', 'vga', 'amp', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      const known = SPEC.tools.find((t) => t.name === 'tune').inputSchema.properties;
+      const unknown = Object.keys(a).filter((k) => !(k in known)).sort();
+      if (unknown.length) throw new Error(`unknown argument(s): ${unknown.join(', ')}`);
+      for (const k of ['fft', 'lna', 'vga', 'amp', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      if (u.mode && MODE[u.mode]) setStep(MODE[u.mode].step);
       return agentTune(u);
     },
     async peaks() {
@@ -1061,9 +1065,11 @@
     async spectrum(a) {
       const f = await freshFrame();
       const points = Math.max(16, Math.min(1024, parseInt(a.points || 128, 10)));
-      const per = f.bins % points === 0 ? f.bins / points : 1;
       const db = [];
-      for (let i = 0; i < f.bins; i += per) db.push(Math.round(Math.max(...f.db.slice(i, i + per)) * 10) / 10);
+      for (let i = 0; i < points; i++) {
+        const lo = Math.floor((i * f.bins) / points); const hi = Math.floor(((i + 1) * f.bins) / points);
+        db.push(Math.round(Math.max(...f.db.slice(lo, Math.max(hi, lo + 1))) * 10) / 10);
+      }
       return { centre_mhz: f.freq / 1e6, span_mhz: f.rate / 1e6, rbw_hz: f.rbw, averages: f.averages,
         floor_dbfs: f.floor, simulated: f.simulated, peaks: peaksOf(f), db };
     },

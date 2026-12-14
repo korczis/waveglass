@@ -2,7 +2,7 @@
 
     WAVEGLASS_URL=http://127.0.0.1:8073 python3 server/mcp_server.py
 
-Tools: status, tune, spectrum, peaks, presets, listen. Every tool reads or changes the one shared
+Tools (server/mcp.json): status, tune, spectrum, peaks, presets, receiver, listen. Every tool reads or changes the one shared
 radio through the same endpoints the page uses, so an agent and a person see the same thing.
 Receive only. Protocol: JSON-RPC 2.0, one message per line (MCP stdio transport).
 """
@@ -22,6 +22,7 @@ PROTOCOL = "2025-06-18"
 SPEC = json.loads((Path(__file__).resolve().parent / "mcp.json").read_text())
 PRESETS = SPEC["presets"]
 TOOLS = SPEC["tools"]
+TUNE_ARGS = next(t for t in TOOLS if t["name"] == "tune")["inputSchema"]["properties"]
 
 class Api:
     def __init__(self, base):
@@ -109,7 +110,10 @@ def call_tool(api, name, args):
                                      "listen_mhz": ("listen", 1e6)}.items():
             if key in args:
                 update[target] = round(float(args[key]) * scale)
-        for key in ("fft", "lna", "vga", "amp", "deemph", "blend", "stereo"):
+        unknown = set(args) - set(TUNE_ARGS)
+        if unknown:
+            raise ToolError(f"unknown argument(s): {', '.join(sorted(unknown))}")
+        for key in ("fft", "lna", "vga", "amp", "mode", "deemph", "blend", "stereo"):
             if key in args:
                 update[key] = args[key]
         return api.post("/api/tune", update)
@@ -119,8 +123,8 @@ def call_tool(api, name, args):
                  for p in f["peaks"]]
         if name == "peaks":
             return {"centre_mhz": f["freq"] / 1e6, "floor_dbfs": f["floor"], "peaks": peaks, "simulated": f["simulated"]}
-        points = int(args.get("points", 128))
-        db = np.asarray(f["db"]).reshape(points, -1).max(axis=1) if f["bins"] % points == 0 else np.asarray(f["db"])
+        points = max(16, min(1024, int(args.get("points", 128))))
+        db = np.maximum.reduceat(np.asarray(f["db"]), (np.arange(points) * f["bins"]) // points)
         return {"centre_mhz": f["freq"] / 1e6, "span_mhz": f["rate"] / 1e6, "rbw_hz": f["rbw"], "averages": f["averages"],
                 "floor_dbfs": f["floor"], "simulated": f["simulated"], "peaks": peaks,
                 "db": [round(float(v), 1) for v in db]}

@@ -67,7 +67,7 @@
     },
     {
       "name": "tune",
-      "description": "Change the shared tuning. Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows).",
+      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), mode (wfm, nfm or am: how the channel is demodulated), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows). An unknown argument is refused.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -92,6 +92,14 @@
           "listen_mhz": {
             "type": "number"
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "wfm",
+              "nfm",
+              "am"
+            ]
+          },
           "deemph": {
             "type": "integer",
             "enum": [
@@ -105,12 +113,13 @@
           "stereo": {
             "type": "boolean"
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     {
       "name": "spectrum",
-      "description": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin downsampled to `points` values.",
+      "description": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin reduced to exactly `points` values (the strongest bin of each group).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -149,7 +158,7 @@
     },
     {
       "name": "listen",
-      "description": "Demodulate the FM channel at `listen_mhz` (or the current one) for `seconds` and describe the audio: level, dominant frequency, how much is speech-band energy.",
+      "description": "Demodulate the channel at `listen_mhz` (or the current one) in the current mode for `seconds` and describe the audio: level, dominant frequency, how much is speech-band energy, each channel.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -162,7 +171,8 @@
             "maximum": 10,
             "default": 2
           }
-        }
+        },
+        "additionalProperties": false
       }
     }
   ]
