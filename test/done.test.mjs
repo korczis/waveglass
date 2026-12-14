@@ -18,6 +18,20 @@ const LIVE = 'c'.repeat(40);
 const ok = (stdout = '') => ({ status: 0, stdout });
 const no = { status: 1, stdout: '' };
 const lost = { status: 128, stdout: '' };
+// GitHub's answers are recorded as the API's JSON, and the fake gh applies the very --jq filter
+// done.mjs passes with the real jq: a filter that dropped its select() or read only .status would
+// change a verdict below, not pass unseen.
+const api = (json) => ({ status: 0, json });
+const job = (name, status, conclusion = null) => ({ name, status, conclusion });
+const jobsOf = (...jobs) => api({ jobs });
+function gh(argv, answer) {
+  if (answer.status !== 0 || !('json' in answer)) return answer;
+  const filter = argv[argv.indexOf('--jq') + 1];
+  assert.ok(argv.includes('--jq') && filter, `gh api without --jq: ${argv.join(' ')}`);
+  const r = spawnSync('jq', ['-r', filter], { input: JSON.stringify(answer.json), encoding: 'utf8' });
+  assert.equal(r.status, 0, `jq ${filter}: ${r.stderr}`);
+  return ok(r.stdout);
+}
 
 // A world where everything holds; each case overrides one reading.
 function world(over = {}) {
@@ -27,9 +41,12 @@ function world(over = {}) {
     merged: ok(),
     page: ok(`${SERVED}\n`),
     has: ok(),
-    runs: ok('11\n12\n'),
-    jobs11: ok('failure\n'),
-    jobs12: ok('success\n'),
+    runs: api({ workflow_runs: [{ id: 11 }, { id: 12 }] }),
+    // run 11: the build passed and its Verify production failed; run 12, a rerun, verified it
+    jobs11: jobsOf(job('Unit, build, browser (sim + demo)', 'completed', 'success'),
+      job('Deploy Pages', 'completed', 'success'), job('Verify production', 'completed', 'failure')),
+    jobs12: jobsOf(job('Unit, build, browser (sim + demo)', 'completed', 'success'),
+      job('Verify production', 'completed', 'success')),
     live: ok(`${LIVE}\n`),
     holds: ok(),
     ...over,
@@ -45,9 +62,9 @@ function world(over = {}) {
     if (a.startsWith('curl -fsS -m 30 https://radio.example/revision.txt?nocache=')) return facts.live;
     if (a === `git merge-base --is-ancestor ${HEAD} ${SERVED}`) return facts.has;
     if (a === `git merge-base --is-ancestor ${HEAD} ${LIVE}`) return facts.holds;
-    if (a.startsWith(`gh api repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${SERVED}`)) return facts.runs;
-    if (a.startsWith(`gh api repos/${REPO}/actions/runs/11/jobs`)) return facts.jobs11;
-    if (a.startsWith(`gh api repos/${REPO}/actions/runs/12/jobs`)) return facts.jobs12;
+    if (a.startsWith(`gh api repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${SERVED} `)) return gh(argv, facts.runs);
+    if (a.startsWith(`gh api repos/${REPO}/actions/runs/11/jobs `)) return gh(argv, facts.jobs11);
+    if (a.startsWith(`gh api repos/${REPO}/actions/runs/12/jobs `)) return gh(argv, facts.jobs12);
     throw new Error(`unexpected question: ${a}`);
   };
   return { run, asked };
@@ -64,8 +81,14 @@ const cases = [
   ['served older', { has: no }, '', 10, /does not contain/],
   ['runs unlisted', { runs: no }, '', 12, /did not list the CI runs/],
   ['jobs unlisted', { jobs11: no }, '', 12, /jobs of run 11/],
-  ['verify red', { jobs12: ok('in_progress\n') }, '', 10, /is failure, in_progress/],
-  ['verify missing', { runs: ok('') }, '', 10, /is missing/],
+  ['verify running', { jobs12: jobsOf(job('Verify production', 'in_progress')) }, '', 10,
+    /is failure, in_progress/],
+  ['verify red, build green', { runs: api({ workflow_runs: [{ id: 11 }] }) }, '', 10, /is failure$/],
+  ['verify cancelled', { jobs12: jobsOf(job('Verify production', 'completed', 'cancelled')) }, '', 10,
+    /is failure, cancelled/],
+  ['verify skipped', { jobs12: jobsOf(job('Unit, build, browser (sim + demo)', 'completed', 'success'),
+    job('Verify production', 'completed', 'skipped')) }, '', 10, /is failure, skipped/],
+  ['verify missing', { runs: api({ workflow_runs: [] }) }, '', 10, /is missing/],
   ['done, radio not judged', {}, '', 0, /done: .*not judged/],
   ['radio silent', { live: no }, 'https://radio.example', 12, /radio host gave no commit/],
   ['radio unknown', { holds: lost }, 'https://radio.example/', 12, /radio host's .* is unknown/],
@@ -103,7 +126,10 @@ try {
 // The wiring, read from the files themselves.
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 const gates = read('.ai/repo/ci/gates.yaml');
-const gate = gates.slice(gates.indexOf('- id: done'));
+// the gate done alone: from its own id line to the next gate (done-lib is another gate)
+const gateAt = gates.search(/^ *- id: done$/m);
+assert.ok(gateAt >= 0, 'the gate done exists');
+const gate = gates.slice(gateAt).split(/\n(?= *- id: )/)[0];
 assert.match(gate, /^\s*at-finish: true$/m, 'the gate done runs at finish');
 assert.match(gate, /^\s*runs: node scripts\/done\.mjs$/m, 'the gate done runs scripts/done.mjs');
 assert.match(read('.ai/repo/policy.yaml'), /finish_requires:\n(?: {4}.*\n)*? {4}- publication_current\n/,

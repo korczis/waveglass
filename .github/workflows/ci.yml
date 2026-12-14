@@ -11,9 +11,10 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A pull request's newer push supersedes its older run. On main every pushed build is deployed and
-  # verified in turn: a cancelled Verify production is no verdict (rule
-  # fleet.a-missing-or-cancelled-check-is-not-a-verdict), and cancelling one mid-deploy is worse.
+  # A pull request's newer push supersedes its older run. On main a running build is never cancelled:
+  # a cancelled Verify production is no verdict (rule fleet.a-missing-or-cancelled-check-is-not-a-verdict),
+  # and cancelling one mid-deploy is worse. GitHub still drops a run that is only pending when a newer
+  # one queues; the newer build contains its commits, so scripts/done.mjs judges them by containment.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
