@@ -437,9 +437,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.mouse.up();
     await page.waitForFunction(() => window.__sdr.params.width === 200000);
     assert.equal((await sdr()).listen, listen, 'a drag of the edge does not retune');
-    const area = await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
+    // The shaded channel follows on the chart's next paint, not with the parameter: wait for the
+    // value the assertion reads (a CI run read 160 kHz here, the width before the drag).
+    const shaded = () => page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
       .getOption().series[0].markArea.data[0].map((d) => d.xAxis));
-    assert.ok(Math.abs((area[1] - area[0]) * 1e6 - 200000) < 1, `the shaded channel: ${area}`);
+    const spans = await page.waitForFunction(() => {
+      const a = echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
+        .getOption().series[0].markArea.data[0].map((d) => d.xAxis);
+      return Math.abs((a[1] - a[0]) * 1e6 - 200000) < 1;
+    }, null, { timeout: 10000 }).then(() => true, () => false);
+    assert.ok(spans, `the shaded channel: ${await shaded()}`);
     await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 200000, null, { timeout: 10000 });
     // the left edge pulled right across the dial narrows the channel to the least the mode takes
     const [l0] = await px(listen - 100000);
@@ -895,7 +902,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 40 });
       await fake({ burst: true });
-      await page.waitForFunction(() => / [1-9]\d* dropped$/.test(document.getElementById('rx-cost').textContent), null, { timeout: 30000 })
+      // Polled by a timer: under a 40x throttle the page's animation frames starve, and a frame-polled
+      // wait timed out on a build host while the counter already read "8 dropped".
+      await page.waitForFunction(() => / [1-9]\d* dropped$/.test(document.getElementById('rx-cost').textContent), null, { timeout: 30000, polling: 250 })
         .catch(async () => { throw new Error(`rx-cost reads "${await page.textContent('#rx-cost')}": no block was dropped`); })
         .finally(() => cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }));
       await fake(reset);
