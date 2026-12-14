@@ -47,7 +47,7 @@ function world(over = {}) {
       job('Deploy Pages', 'completed', 'success'), job('Verify production', 'completed', 'failure')),
     jobs12: jobsOf(job('Unit, build, browser (sim + demo)', 'completed', 'success'),
       job('Verify production', 'completed', 'success')),
-    live: ok(`${LIVE}\n`),
+    live: ok(JSON.stringify({ device: 'HackRF One', revision: LIVE })),
     holds: ok(),
     ...over,
   };
@@ -59,7 +59,7 @@ function world(over = {}) {
     if (a === 'git rev-parse --verify HEAD^{commit}') return facts.rev;
     if (a === `git merge-base --is-ancestor ${HEAD} origin/main`) return facts.merged;
     if (a.startsWith(`curl -fsS -m 30 ${SITE}revision.txt?nocache=`)) return facts.page;
-    if (a.startsWith('curl -fsS -m 30 https://radio.example/revision.txt?nocache=')) return facts.live;
+    if (a === 'curl -fsS -m 30 https://radio.example/api/status') return facts.live;
     if (a === `git merge-base --is-ancestor ${HEAD} ${SERVED}`) return facts.has;
     if (a === `git merge-base --is-ancestor ${HEAD} ${LIVE}`) return facts.holds;
     if (a.startsWith(`gh api repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${SERVED} `)) return gh(argv, facts.runs);
@@ -91,6 +91,9 @@ const cases = [
   ['verify missing', { runs: api({ workflow_runs: [] }) }, '', 10, /is missing/],
   ['done, radio not judged', {}, '', 0, /done: .*not judged/],
   ['radio silent', { live: no }, 'https://radio.example', 12, /radio host gave no commit/],
+  ['radio answers no JSON', { live: ok('<html>') }, 'https://radio.example', 12, /radio host gave no commit/],
+  ['radio not built from git', { live: ok('{"revision":"dev"}') }, 'https://radio.example', 12,
+    /radio host gave no commit/],
   ['radio unknown', { holds: lost }, 'https://radio.example/', 12, /radio host's .* is unknown/],
   ['radio older', { holds: no }, 'https://radio.example', 10, /radio host serves .* does not contain/],
   ['done everywhere', {}, 'https://radio.example/', 0, /radio host serves cccccccc$/],

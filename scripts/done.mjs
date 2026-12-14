@@ -8,7 +8,8 @@
 // A later landing that contains the head counts: containment is asked, not equality.
 // A second production, the receiver on a radio host, is judged the same way when
 // WAVEGLASS_LIVE_URL names it (the host's name is private, so it never sits in this file);
-// unset, the line says it was not judged.
+// unset, the line says it was not judged. Its server answers its commit in api/status
+// ("revision"), the file it reads from /opt/waveglass/REVISION; it serves no revision.txt.
 //
 // usage: node scripts/done.mjs                  exit 0 done, 10 not yet, 12 could not tell
 //        node scripts/done.mjs --head <commit>  ask about another commit than HEAD
@@ -30,6 +31,12 @@ export function judge(run, head, live = '') {
     const page = run(['curl', '-fsS', '-m', '30', `${url}revision.txt?nocache=${Date.now()}`]);
     const served = page.stdout.trim();
     return page.status === 0 && SHA.test(served) ? served : null;
+  };
+  const runningOn = (url) => {
+    const status = run(['curl', '-fsS', '-m', '30', `${url}api/status`]);
+    let revision = '';
+    try { revision = String(JSON.parse(status.stdout).revision || ''); } catch { revision = ''; }
+    return status.status === 0 && SHA.test(revision) ? revision : null;
   };
   if (run(['git', 'fetch', '--quiet', 'origin', 'main']).status !== 0) {
     return answer(12, 'could not tell: git fetch failed');
@@ -67,7 +74,7 @@ export function judge(run, head, live = '') {
   }
   let receiver = 'the radio host was not judged (WAVEGLASS_LIVE_URL unset)';
   if (live) {
-    const there = servedBy(live.endsWith('/') ? live : `${live}/`);
+    const there = runningOn(live.endsWith('/') ? live : `${live}/`);
     if (!there) return answer(12, 'could not tell: the radio host gave no commit');
     const holds = contains(sha, there);
     if (holds !== 0 && holds !== 1) {
