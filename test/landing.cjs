@@ -236,6 +236,7 @@ async function step(name, fn) {
         const over = await L(() => {
           const wide = [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1
             && ![...e.children].some((c) => c.getBoundingClientRect().right > window.innerWidth + 1))
+            .filter((e) => !(e.parentElement && e.parentElement.closest('.overflow-x-auto')))
             .slice(0, 4).map((e) => `${e.tagName}#${e.id}.${String(e.className).slice(0, 60)} ${Math.round(e.getBoundingClientRect().right)}`);
           return { by: document.documentElement.scrollWidth - window.innerWidth, wide };
         });

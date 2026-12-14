@@ -173,12 +173,12 @@
 
     <section id="run" class="bg-gray-50 dark:bg-gray-800">
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6 lg:grid lg:grid-cols-2 lg:gap-12">
-        <div class="mb-6">
+        <div class="mb-6 min-w-0">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-gray-900 md:text-4xl dark:text-white">Run it next to your radio</h2>
           <p class="mb-4 text-gray-600 dark:text-gray-300"><!--RUN_PROSE--></p>
           <p class="text-gray-600 dark:text-gray-300">The device opens when the first viewer or listener arrives and is released a few seconds after the last one leaves, so other SDR software can use it in between.</p>
         </div>
-        <pre class="p-4 overflow-x-auto text-sm text-gray-100 bg-gray-900 rounded-lg dark:bg-gray-950" tabindex="0" aria-label="Commands to run waveglass"><code><!--RUN_CODE--></code></pre>
+        <pre class="min-w-0 p-4 overflow-x-auto text-sm text-gray-100 bg-gray-900 rounded-lg dark:bg-gray-950" tabindex="0" aria-label="Commands to run waveglass"><code><!--RUN_CODE--></code></pre>
       </div>
     </section>
 
@@ -189,12 +189,12 @@
           <p class="text-gray-600 sm:text-xl dark:text-gray-300">The same tools over stdio MCP and, in the page itself, WebMCP; the same routes in an <a class="text-primary-700 hover:underline dark:text-primary-400" href="openapi.json">OpenAPI document</a>. On this public page an agent tunes, reads RDS and listens with no server at all.</p>
         </div>
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div class="p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">
+          <div class="min-w-0 p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">
             <h3 class="mb-2 text-xl font-bold text-gray-900 dark:text-white">MCP tools</h3>
             <pre class="p-3 mb-2 overflow-x-auto text-sm text-gray-100 bg-gray-900 rounded-lg" tabindex="0" aria-label="Add the MCP server to Claude Code"><code>{{mcp_add}}</code></pre>
             <ul class="divide-y divide-gray-200 dark:divide-gray-700"><!--MCP_TOOLS--></ul>
           </div>
-          <div class="p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">
+          <div class="min-w-0 p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">
             <h3 class="mb-2 text-xl font-bold text-gray-900 dark:text-white">HTTP API</h3>
             <ul class="divide-y divide-gray-200 dark:divide-gray-700"><!--API_ROUTES--></ul>
           </div>
