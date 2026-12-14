@@ -4,8 +4,19 @@
 with stereo and RDS, shared by every browser, script and agent on your network.**
 
 [![CI and Pages](https://github.com/korczis/waveglass/actions/workflows/ci.yml/badge.svg)](https://github.com/korczis/waveglass/actions/workflows/ci.yml)
-[![Live demo](https://img.shields.io/badge/live%20demo-GitHub%20Pages-2a78d6)](https://korczis.github.io/waveglass/)
+[![Project page](https://img.shields.io/badge/project%20page-GitHub%20Pages-2a78d6)](https://korczis.github.io/waveglass/)
+[![Live demo](https://img.shields.io/badge/live%20demo-the%20radio-1baf7a)](https://korczis.github.io/waveglass/app/)
+[![Existence matrix](https://img.shields.io/badge/existence-derived%20%26%20gated-eb6834)](#the-landing-and-the-existence-matrix)
+[![OpenAPI](https://img.shields.io/badge/API-OpenAPI%203-6250d6)](server/openapi.json)
+[![MCP](https://img.shields.io/badge/agents-MCP%20%2B%20WebMCP-6250d6)](#for-scripts-and-agents)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-6b7280)](LICENSE)
+
+**[Project page](https://korczis.github.io/waveglass/)** ·
+**[Live demo](https://korczis.github.io/waveglass/app/)** ·
+[What it does](#what-it-does) · [How it works](#how-it-works) ·
+[The signal](#the-signal-explained) · [Run it](#run-it-next-to-your-radio) ·
+[Agents](#for-scripts-and-agents) · [Tests](#tests) ·
+[Existence matrix](#the-landing-and-the-existence-matrix)
 
 ![The simulated FM band: spectrum and waterfall](docs/figures/hero.svg)
 
@@ -16,7 +27,7 @@ channel being listened to shaded, and a waterfall of seeded frames. Rendered by
 A HackRF (or any SoapySDR device) is served by one small Python process to every browser on your
 network, with an HTTP API and an MCP server, so people and agents tune the same radio.
 
-[**Try the live demo →**](https://korczis.github.io/waveglass/) (invented stations, and real DSP:
+[**Try the live demo →**](https://korczis.github.io/waveglass/app/) (invented stations, and real DSP:
 algoglyph's transmitter puts them on the air as IQ in your browser and algoglyph's receiver, the
 server's own code compiled to wasm, demodulates them, locks to their pilot and decodes their RDS).
 
@@ -191,7 +202,7 @@ with the `wasm32-unknown-unknown` target for the receiver, and Node 22+ with Yar
 
 ```sh
 scripts/native.sh                               # algoglyph's receiver: server/native, src/wasm
-yarn install && node scripts/build.mjs          # dist/index.html: one self-contained page
+yarn install && node scripts/build.mjs          # dist/: the landing and the radio (dist/app/)
 python3 server/waveglass.py                     # http://127.0.0.1:8073, the HackRF
 python3 server/waveglass.py --device driver=sim # no hardware: the seeded simulator
 ```
@@ -288,6 +299,8 @@ sidebar shows whether this browser registered them.
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
+| The landing in Chrome at 375 and 1440 px, light and dark: axe AA, every link resolves, the live band, maximize and Escape, the matrix drawn from `existence.json`, a root link with the radio's state forwarded to `app/` | `node test/landing.cjs` | the static site (`dist/`) |
+| The existence matrix: every anchor resolves, no gap outside the baseline; the gate refuses a planted gap | `node scripts/existence.mjs`, `node test/existence.test.mjs` | the tree |
 | Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --python …` | the readings below |
 
 Receiver quality is measured, not judged by ear: `python3 server/fmbench.py` sends a synthetic
@@ -303,9 +316,35 @@ then refuses any changed line none of them ran, by file and line, unless the lin
 cannot run (`// untested: <reason>`, listed in every run). `test/coverage-gate.test.mjs` proves it
 refuses what it must.
 
-CI runs the unit suite and both browser tests with coverage, then the gate, on every push;
-deploys the page to GitHub Pages only when all of it passed; then checks that production serves
-the pushed commit (`revision.txt`) and passes the browser test there.
+CI runs the unit suite, the existence gate and the three browser tests with coverage, then the
+coverage gate, on every push; deploys the site to GitHub Pages only when all of it passed; then
+checks that production serves the pushed commit (`revision.txt`) and passes the radio's and the
+landing's browser tests there.
+
+## The landing and the existence matrix
+
+[The project page](https://korczis.github.io/waveglass/) is the site's root, and the radio is at
+[`app/`](https://korczis.github.io/waveglass/app/). A link to the root that carries the radio's
+state (`?f=…&bw=…`, or a hash that names no section of the landing) still opens the radio: the
+landing forwards it to `app/` with its query and hash. Nothing on the landing is typed:
+`scripts/build.mjs` renders it through `scripts/landing.mjs` from the feature registry
+(`.ai/repo/features/*.md`), the stations, `server/openapi.json`, `server/mcp.json`, the tests and
+this README (its figures, their captions, the run block), and draws a live band with the demo's
+own simulator; the hero's centre, the matrix's filter and a maximized view live in the address.
+
+A feature exists when it is tested, documented, enforced, on the landing, deployed, explained
+where it is used, in the UI, and reachable by API and MCP (fleet rule
+`fleet.capability-exists-on-every-surface`). Each feature names its evidence anchors (a test step,
+a README phrase, an element id a test drives, an API path, an MCP tool) and `scripts/existence.mjs`
+resolves them against the tree: a renamed step or a removed control fails the gate. A column that
+does not apply carries its reason in the feature's record; a gap must be listed in
+`scripts/existence-baseline.json`, which only shrinks (rule `project.landing-is-derived`). The
+table below is regenerated by `node scripts/figures.mjs`, and `--check` refuses a stale one; on the
+landing every cell links to its evidence at the served commit, and `existence.json` serves the
+same data to a program.
+
+<!-- existence:begin -->
+<!-- existence:end -->
 
 ## The simulator
 

@@ -2,7 +2,7 @@
 //
 //   node test/e2e.cjs --mode sim  [--url http://127.0.0.1:8075/]   server with driver=sim
 //   node test/e2e.cjs --mode live [--url http://127.0.0.1:8073/]   server with the real radio
-//   node test/e2e.cjs --mode demo [--url http://127.0.0.1:8076/]   the static page, no server
+//   node test/e2e.cjs --mode demo [--url http://127.0.0.1:8076/app/] the static page, no server
 //   [--engine worklet|buffered]  the audio engine the page must pick (buffered: a plain-HTTP
 //                                origin that is not localhost, where AudioWorklet is withheld)
 //   [--chrome /usr/bin/google-chrome] [--out test/.out]
@@ -23,7 +23,7 @@ const { chromium } = require('playwright-core');
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const MODE = flag('--mode', 'sim');
-const URL = flag('--url', { sim: 'http://127.0.0.1:8075/', live: 'http://127.0.0.1:8073/', demo: 'http://127.0.0.1:8076/' }[MODE]);
+const URL = flag('--url', { sim: 'http://127.0.0.1:8075/', live: 'http://127.0.0.1:8073/', demo: 'http://127.0.0.1:8076/app/' }[MODE]);
 const ENGINE = flag('--engine', '');
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));

@@ -1,0 +1,4 @@
+{
+  "description": "The gaps of the existence matrix that scripts/existence.mjs tolerates, feature: [columns]. It only shrinks: pay a gap and run node scripts/existence.mjs --shrink; never add one by hand.",
+  "gaps": {}
+}

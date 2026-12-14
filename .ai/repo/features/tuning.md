@@ -1,0 +1,36 @@
+---
+schema: feature/v1
+id: tuning
+kind: feature
+title: Tune like a radio by digits, wheel, arrows, a click on the spectrum, a typed frequency
+short_title: Tunes like a radio
+headline: Tune by the digit, by the step, by the signal or by a click, with the keyboard or the mouse.
+summary: A large frequency display tuned digit by digit with the wheel, a step per service, arrow keys, [ and ] through the signals in view, a click anywhere on the spectrum or waterfall, / to type a frequency and ? for every shortcut.
+status: stable
+weight: 50
+rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]
+docs: [README.md]
+tags: [ui]
+---
+
+## What it does
+
+It tunes the shared receiver from any of those inputs and keeps the tuning in the address, so a link reopens the same station.
+
+## What it does not do
+
+It does not scan or search the band on its own.
+
+## Evidence
+
+- test: arrow keys tune by the step
+- test: the wheel over a digit tunes that digit
+- test: a click on the spectrum listens there
+- test: ? opens the shortcuts dialog
+- test: test_tune_validates_and_answers_the_tuning_in_force
+- doc: **Tunes like a radio.**
+- explained: scroll over a digit, or click its upper or lower half
+- ui: freq-display
+- api: /api/tune
+- mcp: tune
+- opens: ?f=98.000&m=wfm&listen=99100000

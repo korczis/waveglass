@@ -4,6 +4,11 @@
   "private": true,
   "description": "Spectrum, waterfall and an FM receiver for a software-defined radio, in the browser.",
   "license": "MIT",
+  "homepage": "https://korczis.github.io/waveglass/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/korczis/waveglass"
+  },
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -15,6 +20,7 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.3",
+    "axe-core": "4.11.0",
     "echarts": "6.1.0",
     "flowbite": "4.0.2",
     "playwright-core": "1.65.0",

@@ -1,0 +1,238 @@
+// End-to-end test of the landing (src/landing.html, built by scripts/build.mjs into dist/index.html)
+// in a real browser (Chrome via playwright-core), against the static site.
+//
+//   node test/landing.cjs [--url http://127.0.0.1:8076/] [--chrome <path>] [--out test/.out]
+//                         [--external]   also open every link to another site (production)
+//   WG_COVERAGE=<file>  also record which lines of src/*.js ran (scripts/coverage.mjs)
+//
+// The sections and the live band, every link and image resolving, the matrix drawn from
+// existence.json and its filter in the address, the hero's centre and maximize round-tripping
+// through a reload, Escape restoring, a root link with the radio's state forwarded to app/, the
+// theme, reduced motion, and axe (WCAG 2.1 A and AA) with no horizontal scroll at 375 and 1440 px
+// in both themes. Exit 0 pass, 1 fail, 4 disk guard.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright-core');
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const URL = flag('--url', 'http://127.0.0.1:8076/');
+const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
+const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
+const EXTERNAL = argv.includes('--external');
+const MIN_FREE = Number(process.env.MIN_FREE_GIB || 2);
+const freeGiB = () => { const s = fs.statfsSync(__dirname); return (s.bavail * s.bsize) / 2 ** 30; };
+if (freeGiB() < MIN_FREE) { console.error(`landing: ${freeGiB().toFixed(1)} GiB free, under ${MIN_FREE}`); process.exit(4); }
+
+const results = [];
+let failures = 0;
+async function step(name, fn) {
+  try { await fn(); results.push(`ok   ${name}`); }
+  catch (e) {
+    failures += 1;
+    results.push(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
+  }
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
+  const consoleErrors = [];
+  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+  page.on('pageerror', (e) => consoleErrors.push(e.message));
+  const L = (expr) => page.evaluate(expr);
+  const hashParams = () => new URLSearchParams((new globalThis.URL(page.url()).hash.split('?')[1]) || '');
+  const ready = () => page.waitForFunction(() => window.WaveglassLanding && window.WaveglassLanding.live.hold
+    && echarts.getInstanceByDom(document.getElementById('live-spectrum')).getWidth() > 200, null, { timeout: 15000 });
+
+  await step('the landing loads with its sections, and the live band runs', async () => {
+    await page.goto(URL);
+    await ready();
+    for (const id of ['top', 'live', 'features', 'how', 'figures', 'run', 'agents', 'matrix']) {
+      assert.ok(await page.isVisible(`#${id}`), `section #${id}`);
+    }
+    const data = await (await page.request.get(new globalThis.URL('existence.json', URL).href)).json();
+    assert.equal(await page.locator('#features article[id^="feature-"]').count(), data.rows.length, 'a card per feature');
+    const before = await L(() => window.WaveglassLanding.live.hold.join());
+    await page.waitForFunction((b) => window.WaveglassLanding.live.hold.join() !== b, before, { timeout: 5000 });
+    const lit = await L(() => {
+      const c = document.getElementById('live-waterfall');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, 4).data;
+      return d.some((v, i) => i % 4 !== 3 && v > 40);
+    });
+    assert.ok(lit, 'the waterfall paints rows');
+    assert.equal(await page.getAttribute('meta[name="waveglass-revision"]', 'content'), (await (await page.request.get(new globalThis.URL('revision.txt', URL).href)).text()).trim());
+    await page.screenshot({ path: path.join(OUT, 'landing.png'), fullPage: true });
+  });
+
+  await step('every link of the landing resolves', async () => {
+    const links = await page.$$eval('a[href], img[src]', (els) => els.map((e) => e.href || e.src));
+    const base = new globalThis.URL(URL);
+    const checked = new Map();
+    for (const href of links) {
+      const u = new globalThis.URL(href);
+      if (u.origin === base.origin && u.pathname === base.pathname && u.hash && !u.search) {
+        const id = decodeURIComponent(u.hash.slice(1).split('?')[0]);
+        assert.ok(await page.$(`[id="${id}"]`), `${href}: no element #${id}`);
+        continue;
+      }
+      const key = u.origin + u.pathname + u.search;
+      if (checked.has(key) || (u.origin !== base.origin && !EXTERNAL)) continue;
+      const r = await page.request.get(key, { maxRedirects: 5, timeout: 20000 });
+      checked.set(key, r.status());
+      assert.ok(r.status() < 400, `${key}: ${r.status()}`);
+    }
+    assert.ok([...checked.keys()].some((k) => /\/app\/\?/.test(k)), 'a link opens the radio');
+    assert.ok(checked.size >= 10, `${checked.size} links checked`);
+    if (EXTERNAL) assert.ok([...checked.keys()].some((k) => k.startsWith('https://github.com/')), 'the evidence links were opened');
+  });
+
+  await step('the matrix renders from existence.json, and its filter lives in the address', async () => {
+    const data = await (await page.request.get(new globalThis.URL('existence.json', URL).href)).json();
+    assert.equal(await page.locator('#matrix-body tr').count(), data.rows.length);
+    assert.equal(await page.locator('#matrix-head th').count(), data.columns.length + 1);
+    const cells = await page.$$eval('#matrix-body td', (tds) => tds.map((td) => ({ state: td.dataset.state, href: td.querySelector('a').getAttribute('href') })));
+    assert.equal(cells.length, data.rows.length * data.columns.length);
+    data.rows.forEach((r, i) => data.columns.forEach((c, j) => {
+      const cell = cells[i * data.columns.length + j];
+      const want = r.cells[c];
+      assert.equal(cell.state, want.state, `${r.id} ${c}`);
+      assert.equal(cell.href, want.state === 'yes' ? want.evidence[0].href : r.record, `${r.id} ${c}: its evidence`);
+    }));
+    for (const show of ['na', 'gap']) {
+      await page.selectOption('#matrix-filter', show);
+      const want = data.rows.filter((r) => data.columns.some((c) => r.cells[c].state === show)).length;
+      assert.equal(await page.locator('#matrix-body tr').count(), want, `show=${show}`);
+      assert.equal(hashParams().get('show'), show);
+    }
+    await page.reload();
+    await ready();
+    assert.equal(await page.inputValue('#matrix-filter'), 'gap', 'the filter survives a reload');
+    await page.selectOption('#matrix-filter', 'all');
+    assert.equal(hashParams().get('show'), null);
+    assert.equal(await page.locator('#matrix-body tr').count(), data.rows.length);
+  });
+
+  await step('the live band: the centre and the stations in view, and a marked station opens the radio', async () => {
+    await page.evaluate(() => {
+      const r = document.getElementById('live-centre');
+      r.value = '100.0';
+      r.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    assert.equal(hashParams().get('f'), '100.0');
+    assert.equal(await page.textContent('#live-out'), '100.0');
+    const chips = await page.$$eval('#live-stations a', (a) => a.map((x) => x.getAttribute('href')));
+    assert.ok(chips.length > 0 && chips.every((h) => /^app\/\?f=100\.000&m=wfm&listen=\d+$/.test(h)), JSON.stringify(chips));
+    await page.reload();
+    await ready();
+    assert.equal(await page.inputValue('#live-centre'), '100', 'the centre survives a reload');
+    // freeze the band, then click the first marked station on the canvas
+    await page.click('#live-pause');
+    assert.equal(await L(() => window.WaveglassLanding.live.running), false);
+    const target = await L(() => {
+      const chart = echarts.getInstanceByDom(document.getElementById('live-spectrum'));
+      const d = chart.getOption().series[1].data[0];
+      const [x, y] = chart.convertToPixel({ seriesIndex: 1 }, d.value);
+      return { x, y, href: d.href };
+    });
+    assert.match(target.href, /^app\/\?f=100\.000&m=wfm&listen=\d+$/);
+    // the navigation is caught before it leaves, so this document's coverage stays readable
+    await page.route('**/app/**', (route) => route.abort('aborted'));
+    const box = await page.locator('#live-spectrum').boundingBox();
+    const [req] = await Promise.all([page.waitForRequest('**/app/**'), page.mouse.click(box.x + target.x, box.y + target.y)]);
+    assert.equal(req.url(), new globalThis.URL(target.href, URL).href);
+    await page.unroute('**/app/**');
+    await page.click('#live-pause');
+    assert.equal(await L(() => window.WaveglassLanding.live.running), true, 'the band runs again');
+  });
+
+  await step('maximize fills the viewport, survives a reload, and Escape restores and returns focus', async () => {
+    for (const id of await page.$$eval('[data-max]', (b) => b.map((x) => x.dataset.max))) {
+      await page.click(`[data-max="${id}"]`);
+      assert.equal(hashParams().get('max'), id);
+      const box = await page.locator(`#${id}`).boundingBox();
+      assert.ok(box.width >= 1430 && box.height >= 890, `${id}: ${box.width}x${box.height}`);
+      await page.reload();
+      await ready();
+      assert.ok(await L((x) => document.getElementById(x).classList.contains('viz-max'), id), `${id}: a deep link opens maximized`);
+      await page.keyboard.press('Escape');
+      assert.equal(await L((x) => document.getElementById(x).classList.contains('viz-max'), id), false);
+      assert.equal(await L(() => document.activeElement.dataset.max), id, 'focus returns to the button');
+      assert.equal(hashParams().get('max'), null);
+    }
+  });
+
+  await step('the theme toggle switches the page and the band, and is remembered', async () => {
+    const was = await L(() => document.documentElement.classList.contains('dark'));
+    await page.click('#theme-toggle');
+    assert.equal(await L(() => document.documentElement.classList.contains('dark')), !was);
+    assert.equal(await L(() => localStorage.getItem('color-theme')), was ? 'light' : 'dark');
+    await page.click('#theme-toggle');
+  });
+
+  await step('reduced motion: one still band with its waterfall, and the button runs it', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await ready();
+    assert.equal(await L(() => window.WaveglassLanding.live.running), false);
+    await page.click('#live-pause');
+    assert.equal(await L(() => window.WaveglassLanding.live.running), true);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+  });
+
+  await step('a link to the root that carries the radio\'s state opens the app', async () => {
+    await page.goto(URL + '?f=98.000&m=wfm&listen=99100000&bw=150');
+    await page.waitForURL(/\/app\/\?f=98\.000&m=wfm&listen=99100000&bw=150$/);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.params.width === 150000, null, { timeout: 20000 });
+    await page.goto(URL + '#receiver');
+    await page.waitForURL(/\/app\/#receiver$/);
+    await page.goto(URL + '#matrix?show=gap');
+    await ready();
+    assert.match(page.url(), /\/#matrix\?show=gap$/, 'a section of the landing stays on the landing');
+    assert.equal(await page.inputValue('#matrix-filter'), 'gap');
+  });
+
+  await step('phone and desktop, light and dark: no horizontal scroll, and axe finds no WCAG 2.1 AA violation', async () => {
+    const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+    for (const [w, h] of [[375, 812], [1440, 900]]) {
+      for (const theme of ['light', 'dark']) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.evaluate((t) => localStorage.setItem('color-theme', t), theme);
+        await page.goto(URL);
+        await ready();
+        assert.equal(await L(() => document.documentElement.classList.contains('dark')), theme === 'dark');
+        const over = await L(() => document.documentElement.scrollWidth - window.innerWidth);
+        assert.ok(over <= 0, `${w}px ${theme}: the page scrolls sideways by ${over}px`);
+        await page.click('#live-pause'); // a still page, so axe measures what stays
+        await page.addScriptTag({ content: axe });
+        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })
+          .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
+        assert.deepEqual(v, [], `${w}px ${theme}`);
+        await page.screenshot({ path: path.join(OUT, `landing-${w}-${theme}.png`) });
+      }
+    }
+    await page.evaluate(() => localStorage.removeItem('color-theme'));
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  await step('no console errors', async () => {
+    // the radio, opened by a forwarded link, asks the static server for api/status first; the
+    // navigation the test catches is reported as aborted
+    const left = consoleErrors.filter((m) => !/status of 404|ERR_ABORTED/.test(m));
+    assert.deepEqual(left, [], JSON.stringify(left).slice(0, 400));
+  });
+
+  if (coverage) {
+    const reading = await coverage.stop();
+    fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(reading));
+    console.log(`coverage: ${Object.keys(reading).join(', ')} -> ${process.env.WG_COVERAGE}`);
+  }
+  await browser.close();
+  console.log(results.join('\n'));
+  console.log(failures ? `landing: ${failures} failed` : `landing: all ${results.length} passed`);
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
