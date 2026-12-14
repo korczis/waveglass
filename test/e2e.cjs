@@ -957,11 +957,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 40 });
       await fake({ burst: true });
-      // Polled by a timer: under a 40x throttle the page's animation frames starve, and a frame-polled
-      // wait timed out on a build host while the counter already read "8 dropped".
-      await page.waitForFunction(() => / [1-9]\d* dropped$/.test(document.getElementById('rx-cost').textContent), null, { timeout: 30000, polling: 250 })
-        .catch(async () => { throw new Error(`rx-cost reads "${await page.textContent('#rx-cost')}": no block was dropped`); })
+      // The drops are counted by the USB source as blocks arrive; rx-cost repaints only when the
+      // Worker hands back a block, which a 40x throttle slows to a crawl (CI read "8 dropped" only
+      // after a text wait of 30 s ran out). So: wait for the source's count, polled by a timer since
+      // frames starve, lift the throttle, then the label must show that count.
+      const dropped = await page.waitForFunction(() => window.__sdr.src.drops > 0, null, { timeout: 30000, polling: 250 })
+        .then(() => page.evaluate(() => window.__sdr.src.drops), () => 0)
         .finally(() => cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }));
+      assert.ok(dropped > 0, `the USB source dropped no block (rx-cost reads "${await page.textContent('#rx-cost')}")`);
+      await page.waitForFunction(() => / [1-9]\d* dropped$/.test(document.getElementById('rx-cost').textContent), null, { timeout: 10000 })
+        .catch(async () => { throw new Error(`rx-cost reads "${await page.textContent('#rx-cost')}": the drops are not shown`); });
       await fake(reset);
       // unplugged while it plays
       await page.evaluate(() => window.__fakeHackrf.unplug());
