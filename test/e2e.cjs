@@ -79,8 +79,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
   const simulated = MODE !== 'live';
   // with a server: the WebMCP agent's two bad tunes (a frequency, a width), the form's, and the
-  // direct POST each log one 400
-  const expected400s = MODE === 'demo' ? 0 : 4;
+  // direct POST each log one 400. Counted where each is provoked, so a step cut short by a failure
+  // does not shift the count a later step checks.
+  let expected400s = 0;
+  const provoked400 = () => { if (MODE !== 'demo') expected400s += 1; };
   const dialText = () => page.evaluate(() => document.getElementById('freq-display').textContent.replace(/\s/g, ''));
 
   async function listenAndHear(expectHz, label) {
@@ -355,6 +357,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const tuned = await call('tune', { listen_mhz: target, stereo: true });
     assert.equal(tuned.value.listen, Math.round(target * 1e6));
     assert.ok((await call('tune', { freq_mhz: 0.001 })).error, 'a bad tune is an error');
+    provoked400();
     const peaks = (await call('peaks')).value;
     assert.ok(peaks.peaks.length > 0 && peaks.peaks.every((p) => p.above_floor_db >= 6));
     const sp = (await call('spectrum', { points: 64 })).value;
@@ -483,6 +486,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const r = await page.webmcp.callTool('tune', { width_khz: 180 });
     assert.equal(JSON.parse(r.content[0].text).width, 180000);
     const bad = await page.webmcp.callTool('tune', { width_khz: 50 });
+    provoked400();
     assert.ok(bad.isError && /width for wfm must be 100000\.\.260000 Hz/.test(bad.content[0].text), bad.content[0].text);
     // a new mode starts from its own width, and the range takes its limits
     await page.webmcp.callTool('tune', { mode: 'nfm' });
@@ -513,6 +517,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const status = () => page.evaluate(() => window.__sdr.src.status());
       assert.equal(await page.isVisible('#rx-where-row'), true);
       assert.equal(await page.isChecked('#rx-server'), true, 'the server by default');
+      // the mode's own width, whatever an earlier step left (this step presses - and + from it)
+      await page.click('#btn-width-reset');
+      await page.waitForFunction(() => window.__sdr.params.width === 220000);
       if (!(await page.evaluate(() => !!window.__sdr.player))) {
         await page.locator('#receiver-title').click();
         await page.keyboard.press('Space');
@@ -576,6 +583,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (simulated) {
     if (MODE === 'sim') await step('a broken IQ stream is opened again; one that cannot be gives the listener the server\'s receiver', async () => {
       const ctx = page.context();
+      try {
+      // from the server's receiver, so the switch below opens a fresh stream
+      if (await page.isChecked('#rx-browser')) {
+        await page.check('#rx-server');
+        await page.waitForFunction(() => window.__sdr.player && !window.__sdr.local);
+      }
       let opened = 0;
       // the first request fails; the next go through to the server
       await ctx.route('**/api/iq', (route) => (++opened === 1 ? route.abort() : route.continue()));
@@ -594,7 +607,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await page.isChecked('#rx-server'), true);
       assert.doesNotMatch(page.url(), /[?&]rx=/);
       await page.waitForFunction(() => window.__sdr.player && window.__sdr.audio && window.__sdr.audio.running, null, { timeout: 10000 });
-      await ctx.unroute('**/api/iq');
+      } finally {
+        await ctx.unroute('**/api/iq');
+      }
     });
     await step('NFM: the PMR station plays its 1000 Hz tone', async () => {
       await page.fill('#goto', '446.05625');
@@ -728,21 +743,27 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('a bad tune is refused and the form shows the reason', async () => {
-    if (MODE !== 'demo') {
-      const res = await page.evaluate(async () => {
-        const r = await fetch('api/tune', { method: 'POST', body: JSON.stringify({ freq: 10 }) });
-        return { status: r.status, body: await r.json() };
-      });
-      assert.equal(res.status, 400);
-      assert.match(res.body.error, /freq/);
+    try {
+      if (MODE !== 'demo') {
+        const res = await page.evaluate(async () => {
+          const r = await fetch('api/tune', { method: 'POST', body: JSON.stringify({ freq: 10 }) });
+          return { status: r.status, body: await r.json() };
+        });
+        provoked400();
+        assert.equal(res.status, 400);
+        assert.match(res.body.error, /freq/);
+      }
+      await page.fill('#in-freq', '9000');
+      await page.click('#tune-form button[type="submit"]');
+      await page.waitForSelector('#tune-error:not(.hidden)');
+      provoked400();
+      assert.match(await page.textContent('#tune-error'), /freq must be within/);
+      const seen = consoleErrors.filter((m) => /status of 400/.test(m));
+      assert.equal(seen.length, expected400s, `expected ${expected400s} logged 400s, saw ${seen.length}`);
+    } finally {
+      // the provoked 400s are this step's to judge; "no console errors" never counts them twice
+      for (const m of consoleErrors.filter((e) => /status of 400/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
     }
-    await page.fill('#in-freq', '9000');
-    await page.click('#tune-form button[type="submit"]');
-    await page.waitForSelector('#tune-error:not(.hidden)');
-    assert.match(await page.textContent('#tune-error'), /freq must be within/);
-    const seen = consoleErrors.filter((m) => /status of 400/.test(m));
-    assert.equal(seen.length, expected400s, `expected ${expected400s} logged 400s, saw ${seen.length}`);
-    for (const m of seen) consoleErrors.splice(consoleErrors.indexOf(m), 1);
   });
 
   await step('pause stops frames, resume restarts them', async () => {
