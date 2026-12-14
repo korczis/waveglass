@@ -241,6 +241,27 @@ reads its RDS, narrows the channel without losing RDS, retunes, and switches bac
 simulated radio it also breaks the stream once (the page opens it again) and then for good (the
 server's receiver takes over).
 
+### A HackRF on this computer (WebUSB)
+
+**Radio on this computer → Connect a HackRF** drives a HackRF One plugged into your computer from
+the page itself, over WebUSB (Chrome or Edge): no server, so it works on the public page too.
+`src/usb.js` speaks libhackrf's own vendor requests (receive only; no request that transmits is
+ever sent): it reads the board and firmware, opens the radio at 8 MS/s (2, 4, 8 or 10 offered),
+sets the baseband filter libhackrf would choose after the rate, and keeps the gains on the chips'
+steps. The page draws the spectrum from the 8-bit IQ, and posts each transfer to the Worker, where
+algoglyph's receiver demodulates the station `listen - centre` Hz away; at most 8 blocks wait for
+it, and more are dropped and counted under the spectrum (**Receiver**: its share of real time,
+the USB rate, the drops). The radio opens only when you click (the permission belongs to the site,
+which other pages of korczis.github.io share), Disconnect switches it off and releases it, and
+Forget makes the browser ask again. Closing the tab switches it off as far as the browser allows;
+after a crash it keeps receiving until replugged. Linux needs a udev rule for 1d50:6089, Windows
+the WinUSB driver; a program that holds the radio (this server, an SDR app) must let it go first.
+The browser test drives a model of the radio (`test/fake-hackrf.js`: the firmware's answers, a
+station as complex IQ, real-time pacing, a stall for anything else) through every path: the
+requests and their bytes, the spectrum, the station's tone and SNR, the gains, a refused board,
+request and gain, a stalled stream, a receiver that falls behind, an unplug and Forget. Decision
+and reviews: `docs/adr/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
+
 `server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune` (frequency,
 span, gains, mode, de-emphasis, blend, stereo and the channel width), `spectrum`,
 `peaks`, `presets`, `receiver` (the channel's level, and in WFM the audio SNR, the high blend, the

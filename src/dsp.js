@@ -127,8 +127,10 @@ function factory(root) {
 // de-emphasis, width, stereo and blend, and where its IQ comes from: `txs`, the demo's
 // transmitters (offset, level, tone, deviation, stereo, RDS, noise), made here and paced `lead`
 // seconds ahead of the Worker's clock as a radio's stream would be; or `url`, the server's
-// channel (/api/iq: 16-bit I and Q at the plan's rate), paced by the network. Each block is
-// answered with its audio (transferred) and the receiver's readings.
+// channel (/api/iq: 16-bit I and Q at the plan's rate), paced by the network; or `feed`, the
+// page's own radio (a HackRF over USB, src/usb.js): 8-bit I and Q at the radio's rate, the station
+// `offset` Hz from its centre, posted by the page as it arrives. Each block is answered with its
+// audio (transferred) and the receiver's readings.
 function air(self) {
   // The Worker's state, made once as it starts: before the browser test's profiler can attach
   // (Playwright lets the Worker run first), so its coverage cannot see these lines run.
@@ -148,13 +150,14 @@ function air(self) {
   let bytes = 0;
   let since = 0;
   const fail = (e) => self.postMessage({ error: String((e && e.message) || e) });
+  const waiting = []; // the page's radio's blocks that come before the module is ready
   // untested-end
   // The stations on the air and the receiver are rebuilt apart: a new mode keeps the
   // transmitters (their phase, their noise), a retune keeps the receiver, and a new width
   // changes only the receiver's filter.
   const freeTx = () => { for (const t of txs) t.free(); txs = []; };
   const freeRx = () => { if (rx) rx.free(); rx = null; };
-  const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.mode, p.rate, 0, p.deemph, p.width); rx.width = p.width; };
+  const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.mode, p.rate, p.offset || 0, p.deemph, p.width); rx.width = p.width; };
   const buildTx = (p) => {
     freeTx();
     for (const t of p.txs) {
@@ -241,7 +244,16 @@ function air(self) {
       }
     }
   };
+  // The page's radio: 8-bit samples, full scale 128, as the receiver's 16-bit ones; blocks that
+  // come before the module is ready wait for it (`waiting`).
+  const feed = (i8) => {
+    bytes += i8.length;
+    const iq = new Int16Array(i8.length);
+    for (let i = 0; i < i8.length; i++) iq[i] = i8[i] << 8;
+    receive(iq);
+  };
   self.onmessage = async (e) => {
+    if (e.data.iq) { if (x) feed(e.data.iq); else waiting.push(e.data.iq); return; }
     if (e.data.plan) plan = e.data.plan;
     if (!e.data.module) return;
     try {
@@ -252,6 +264,7 @@ function air(self) {
       return;
     }
     if (plan.url) { net(); return; }
+    if (plan.feed) { for (const i8 of waiting.splice(0)) feed(i8); return; }
     started = performance.now();
     step();
   };
@@ -263,10 +276,12 @@ function air(self) {
     [`'use strict';(${factory})(self);(${air})(self);`], { type: 'text/javascript' })));
   // An audio source for the player (audio.js): a Worker given the page's compiled module and
   // `plan()`, sent again whenever it changes, pushing the audio it makes; `onBlock` sees each
-  // block's readings. It ends when the player stops (`signal`) or the Worker fails.
-  window.WaveglassDsp.receive = (plan, onBlock, onNote) => async (push, signal) => {
+  // block's readings. It ends when the player stops (`signal`) or the Worker fails. `onWorker` is
+  // handed the Worker as it starts and null as it ends: a plan with `feed` gets its IQ from there.
+  window.WaveglassDsp.receive = (plan, onBlock, onNote, onWorker) => async (push, signal) => {
     const dsp = window.WaveglassDsp;
     const worker = dsp.air();
+    if (onWorker) onWorker(worker);
     let poll = 0;
     try {
       await new Promise((resolve, reject) => {
@@ -288,6 +303,7 @@ function air(self) {
       });
     } finally {
       clearInterval(poll);
+      if (onWorker) onWorker(null);
       worker.terminate();
     }
   };

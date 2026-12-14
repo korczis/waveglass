@@ -103,6 +103,16 @@
             <ul id="bands-list" class="space-y-0.5"></ul>
           </section>
 
+          <section id="usb" aria-labelledby="usb-title" class="pt-4 px-2">
+            <h2 id="usb-title" class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Radio on this computer</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-usb" type="button" class="px-3 py-2 text-xs font-medium text-center text-white rounded-lg bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:outline-none focus:ring-primary-300 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">Connect a HackRF</button>
+              <button id="btn-usb-forget" type="button" class="hidden px-3 py-2 text-xs font-medium text-gray-900 bg-white border border-gray-200 rounded-lg hover:bg-gray-100 hover:text-primary-700 focus:ring-4 focus:outline-none focus:ring-gray-100 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700">Forget</button>
+            </div>
+            <p id="usb-state" role="status" class="mt-1 text-xs font-medium text-gray-900 dark:text-white"></p>
+            <p class="mt-1 mb-1 text-xs text-gray-500 dark:text-gray-400">A HackRF One plugged into this computer, driven by this page over WebUSB (Chrome or Edge): the spectrum is computed here and algoglyph's receiver, as wasm in a Worker, demodulates the station. Receive only; no request that transmits is ever sent. The page opens the radio only when you click, and the browser keeps the permission for this site until you Forget it. Linux needs a udev rule for 1d50:6089, Windows the WinUSB driver; another program that holds the radio (a server, an SDR app) must let it go first.</p>
+          </section>
+
           <section id="audio" aria-labelledby="audio-title" class="pt-4 px-2">
             <h2 id="audio-title" class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Audio</h2>
             <fieldset id="rx-where-row" class="mb-3">
@@ -365,6 +375,7 @@
   <script data-inline-src="./audio.js"></script>
   <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./demo.js"></script>
+  <script data-inline-src="./usb.js"></script>
   <script data-inline-src="./webmcp.js"></script>
   <script data-inline-src="./app.js"></script>
 </body>
