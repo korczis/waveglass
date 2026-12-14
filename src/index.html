@@ -115,7 +115,7 @@
                 <input id="rx-browser" type="radio" name="rx-where" value="browser" class="w-4 h-4 text-primary-600 bg-gray-100 border-gray-300 focus:ring-primary-500 dark:focus:ring-primary-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600">
                 <label for="rx-browser" class="ms-2 text-sm text-gray-900 dark:text-gray-300">this browser <span class="text-xs text-gray-500 dark:text-gray-400">(the channel's IQ, 1.6 MB/s)</span></label>
               </div>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Both run the same algoglyph receiver. In this browser, the server sends the channel itself at 400 kS/s and the receiver, compiled to wasm, demodulates it in a Worker on your machine: the stereo, RDS and SNR under the frequency are then your browser's own readings.</p>
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Both run the same algoglyph receiver. In this browser, the server sends the channel itself at 400 kS/s and the receiver, compiled to wasm, demodulates it in a Worker on your machine: the stereo, RDS and SNR under the frequency are then your browser's own readings. Under the spectrum, Receiver shows its share of real time and the network's rate; a stream that breaks is opened again, and after three failures in a row the server's receiver takes over.</p>
             </fieldset>
             <p id="width-explained" class="mb-3 text-xs text-gray-500 dark:text-gray-400"><span class="font-medium text-gray-900 dark:text-white">Channel width.</span> The shaded channel is as wide as the receiver's filter: drag its edges, use the Width slider or <kbd class="px-1 font-semibold">−</kbd> <kbd class="px-1 font-semibold">+</kbd>. Narrower rejects a close neighbour and its hiss; wider keeps a strong station whole. Narrower than the station's own deviation, the audio distorts and stereo fades: the audio SNR and the STEREO share show it.</p>
             <div id="deemph-row">
@@ -334,6 +334,7 @@
           <dl class="flex gap-3">
             <div class="flex gap-1"><dt>Buffered</dt><dd id="audio-latency" class="font-medium text-gray-900 dark:text-white">–</dd></div>
             <div class="flex gap-1"><dt>Underruns</dt><dd id="audio-underruns" class="font-medium text-gray-900 dark:text-white">0</dd></div>
+            <div class="flex gap-1"><dt>Receiver</dt><dd id="rx-cost" class="font-medium text-gray-900 dark:text-white" title="Where the receiver runs; in this browser, its share of real time (above 100 % the machine cannot keep up), the IQ the network brings, and how often the stream was opened again">server</dd></div>
             <div class="flex gap-1"><dt>Engine</dt><dd id="audio-engine" class="font-medium text-gray-900 dark:text-white">–</dd></div>
           </dl>
         </div>

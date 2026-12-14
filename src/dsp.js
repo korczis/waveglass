@@ -156,8 +156,14 @@ function air(self) {
     }
   };
   const fail = (e) => self.postMessage({ error: String((e && e.message) || e) });
+  // What the receiver costs: its time over the audio's time (1 = the machine only just keeps
+  // up), smoothed over about a second, and the bytes of IQ a second the network brought.
+  const perf = { load: 0, bps: 0, reconnects: 0 };
+  let bytes = 0;
+  let since = 0;
   // One block of IQ through the receiver the plan asks for: floats, or 16-bit integers.
   const receive = (iq) => {
+    const t0 = performance.now();
     if (plan.rxKey !== rxKey) { rxKey = plan.rxKey; buildRx(plan); }
     else if (plan.width !== rx.width) rx.setWidth(plan.width); // a new width keeps the receiver
     rx.setStereo(plan.stereo);
@@ -167,7 +173,15 @@ function air(self) {
     // mono out mixes no L-R in, whatever the stereo decoder would allow
     const quality = { db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
       separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null };
-    self.postMessage({ frames, quality }, [frames.buffer]);
+    const now = performance.now();
+    const k = Math.min(1, iq.length / 2 / plan.rate); // a block's share of a second
+    perf.load += k * ((now - t0) / 1000 / (iq.length / 2 / plan.rate) - perf.load);
+    if (now - since >= 1000) {
+      if (since) perf.bps = (bytes * 1000) / (now - since);
+      bytes = 0;
+      since = now;
+    }
+    self.postMessage({ frames, quality, perf }, [frames.buffer]);
   };
   const step = () => {
     try {
@@ -186,25 +200,40 @@ function air(self) {
     }
   };
   // The server's channel: whole blocks of I and Q (4 bytes a sample) as the network brings them.
+  // A stream that ends or fails is opened again, `plan.retries` times in a row at most (a stream
+  // that brought a block counts as a success); then the Worker reports the last failure.
   const net = async () => {
-    try {
-      const res = await fetch(plan.url, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`${plan.url}: HTTP ${res.status}`);
-      const reader = res.body.getReader();
-      const size = plan.block * 4;
-      let held = new Uint8Array(0);
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) throw new Error('the server ended the IQ stream');
-        const all = new Uint8Array(held.length + value.length);
-        all.set(held);
-        all.set(value, held.length);
-        let at = 0;
-        for (; at + size <= all.length; at += size) receive(new Int16Array(all.slice(at, at + size).buffer));
-        held = all.slice(at);
+    let failures = 0;
+    for (;;) {
+      let brought = false;
+      try {
+        const res = await fetch(plan.url, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`${plan.url}: HTTP ${res.status}`);
+        const reader = res.body.getReader();
+        const size = plan.block * 4;
+        let held = new Uint8Array(0);
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) throw new Error('the server ended the IQ stream');
+          bytes += value.length;
+          const all = new Uint8Array(held.length + value.length);
+          all.set(held);
+          all.set(value, held.length);
+          let at = 0;
+          for (; at + size <= all.length; at += size) {
+            receive(new Int16Array(all.slice(at, at + size).buffer));
+            brought = true;
+            failures = 0;
+          }
+          held = all.slice(at);
+        }
+      } catch (e) {
+        if (!brought) failures += 1;
+        if (failures > (plan.retries ?? 3)) { fail(e); return; }
+        perf.reconnects += 1;
+        self.postMessage({ note: `reconnecting: ${(e && e.message) || e}`, perf });
+        await new Promise((r) => setTimeout(r, plan.retryMs ?? 1000));
       }
-    } catch (e) {
-      fail(e);
     }
   };
   self.onmessage = async (e) => {
@@ -229,7 +258,7 @@ function air(self) {
   // An audio source for the player (audio.js): a Worker given the page's compiled module and
   // `plan()`, sent again whenever it changes, pushing the audio it makes; `onBlock` sees each
   // block's readings. It ends when the player stops (`signal`) or the Worker fails.
-  window.WaveglassDsp.receive = (plan, onBlock) => async (push, signal) => {
+  window.WaveglassDsp.receive = (plan, onBlock, onNote) => async (push, signal) => {
     const dsp = window.WaveglassDsp;
     const worker = dsp.air();
     let poll = 0;
@@ -240,7 +269,8 @@ function air(self) {
         worker.onerror = (e) => reject(new Error(e.message || 'the DSP worker failed'));
         worker.onmessage = (e) => {
           if (e.data.error) { reject(new Error(e.data.error)); return; }
-          onBlock(e.data.quality);
+          if (e.data.note) { if (onNote) onNote(e.data.note, e.data.perf); return; }
+          onBlock(e.data.quality, e.data.perf);
           push(e.data.frames);
         };
         let sent = JSON.stringify(plan());

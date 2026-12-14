@@ -165,9 +165,14 @@ width fits, 16-bit I and Q, 1.6 MB/s) and runs no receiver for that listener; a 
 algoglyph's receiver, the same wasm module as the demo, through its 16-bit entry
 (`ag_dsp_run_i16`), and the page plays what it returns. Mode, width, stereo and blend change the
 Worker's receiver without touching the radio, and the stereo badge, RDS, SNR and pilot under the
-frequency are then your browser's own readings. The Station card says where the receiver runs.
+frequency are then your browser's own readings. The Station card says where the receiver runs, and under the spectrum **Receiver** shows its
+share of real time (above 100 % the machine cannot keep up) and the IQ rate the network brings. A
+stream that breaks is opened again; after three failures in a row the server's receiver takes
+over and the page says why.
 The browser test switches to it on the simulated radio and on the HackRF, hears the station,
-reads its RDS, narrows the channel without losing RDS, and switches back.
+reads its RDS, narrows the channel without losing RDS, retunes, and switches back; on the
+simulated radio it also breaks the stream once (the page opens it again) and then for good (the
+server's receiver takes over).
 
 `server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune` (frequency,
 span, gains, mode, de-emphasis, blend, stereo and the channel width), `spectrum`,

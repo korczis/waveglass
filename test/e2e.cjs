@@ -305,6 +305,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (MODE === 'demo') {
     await step('demo: the air runs in a Worker, and the page stays free while it plays', async () => {
       assert.equal(await page.isVisible('#rx-where-row'), false, 'the demo has no server to demodulate');
+      assert.equal(await page.textContent('#rx-cost'), 'this browser');
       const before = await page.evaluate(() => window.__sdr.src.airBlocks);
       // the longest task the page's main thread runs while two seconds of audio are made
       const longest = await page.evaluate(() => new Promise((resolve) => {
@@ -544,14 +545,42 @@ const audioProbe = async (page) => page.evaluate(async () => {
       } else {
         await listenAndHear(0, 'live, in the browser');
       }
+      // under the spectrum: where the receiver runs, its share of real time and the network's rate
+      await page.waitForFunction(() => /^this browser · \d+ % · [\d.]+ MB\/s/.test(document.getElementById('rx-cost').textContent), null, { timeout: 5000 });
+      const perf = await page.evaluate(() => window.__sdr.perf);
+      assert.ok(perf.load > 0 && perf.load < 1, `the receiver keeps up: ${JSON.stringify(perf)}`);
+      assert.ok(perf.bps > 1.2e6 && perf.bps < 2.2e6, `about 1.6 MB/s of IQ: ${JSON.stringify(perf)}`);
       await page.check('#rx-server');
       assert.doesNotMatch(page.url(), /[?&]rx=/);
+      await page.waitForFunction(() => document.getElementById('rx-cost').textContent === 'server');
       await page.waitForFunction(() => window.__sdr.player && !window.__sdr.local);
       await page.waitForFunction(async () => (await window.__sdr.src.status()).radio.listeners === 1, null, { timeout: 10000, polling: 500 });
     });
   }
 
   if (simulated) {
+    if (MODE === 'sim') await step('a broken IQ stream is opened again; one that cannot be gives the listener the server\'s receiver', async () => {
+      const ctx = page.context();
+      let opened = 0;
+      // the first request fails; the next go through to the server
+      await ctx.route('**/api/iq', (route) => (++opened === 1 ? route.abort() : route.continue()));
+      await page.check('#rx-browser');
+      await page.waitForFunction(() => window.__sdr.player && window.__sdr.perf && window.__sdr.perf.reconnects === 1 && window.__sdr.localBlocks > 0, null, { timeout: 20000 });
+      await page.waitForFunction(() => / · 1 reconnect$/.test(document.getElementById('rx-cost').textContent));
+      assert.equal(await page.isChecked('#rx-browser'), true, 'one failure: still in this browser');
+      await ctx.unroute('**/api/iq');
+      // every request fails: after three failures in a row the server's receiver takes over
+      await page.check('#rx-server');
+      await page.waitForFunction(() => window.__sdr.player && !window.__sdr.local);
+      await ctx.route('**/api/iq', (route) => route.abort());
+      await page.check('#rx-browser');
+      await page.waitForFunction(() => window.__sdr.rxWhere === 'server' && window.__sdr.fellBack, null, { timeout: 20000 });
+      await page.waitForFunction(() => /^back on the server's receiver/.test(document.getElementById('radio-state').textContent));
+      assert.equal(await page.isChecked('#rx-server'), true);
+      assert.doesNotMatch(page.url(), /[?&]rx=/);
+      await page.waitForFunction(() => window.__sdr.player && window.__sdr.audio && window.__sdr.audio.running, null, { timeout: 10000 });
+      await ctx.unroute('**/api/iq');
+    });
     await step('NFM: the PMR station plays its 1000 Hz tone', async () => {
       await page.fill('#goto', '446.05625');
       await page.press('#goto', 'Enter');

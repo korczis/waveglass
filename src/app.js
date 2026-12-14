@@ -24,7 +24,7 @@
     params: null, limits: null, frames: 0, last: null, paused: false, close: null, src: null,
     wfRows: 0, yMin: -100, yMax: -20, maximized: false, demo: false, player: null, audio: null,
     fps: 0, dial: 0, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
-    rxWhere: 'server', local: null, localBlocks: 0,
+    rxWhere: 'server', local: null, localBlocks: 0, perf: null, fellBack: null,
   };
   window.__sdr = state; // read by the end-to-end test
 
@@ -71,7 +71,20 @@
         // a retune builds another receiver, as the server's does: no state, no RDS carried over
         rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
         stereo: p.stereo !== false, blend: p.blend !== false };
-    }, (q) => { state.local = q; state.localBlocks += 1; });
+    }, (q, perf) => { state.local = q; state.localBlocks += 1; state.perf = perf; paintReceiverCost(); },
+    (note, perf) => { state.perf = perf; $('radio-state').textContent = note; paintReceiverCost(); });
+  }
+  // Where the receiver runs, and in this browser what it costs: its share of real time (above
+  // 100 % the machine cannot keep up) and the network's IQ rate.
+  function paintReceiverCost() {
+    const p = state.perf;
+    let text = state.demo ? 'this browser' : 'server';
+    if (browserListening() && p) {
+      text = `this browser · ${(p.load * 100).toFixed(0)} % · ${(p.bps / 1e6).toFixed(2)} MB/s`;
+      if (p.reconnects) text += ` · ${p.reconnects} reconnect${p.reconnects > 1 ? 's' : ''}`;
+    }
+    $('rx-cost').textContent = text;
+    $('rx-cost').classList.toggle('text-red-600', !!(p && browserListening() && p.load > 0.8));
   }
   function demoSource() {
     const stations = JSON.parse($('stations').textContent).stations;
@@ -820,12 +833,20 @@
     $('rx-where-row').classList.toggle('hidden', state.demo);
     $('rx-' + state.rxWhere).checked = true;
   }
-  async function setRxWhere(where) {
+  async function setRxWhere(where, restart = false) {
     state.rxWhere = where;
+    if (where === 'browser') state.fellBack = null;
     paintRxWhere();
     writeUrl();
     refreshStatus();
-    if (state.player) { await stopAudio(); await startAudio(); } // the listener hears the other receiver
+    paintReceiverCost();
+    // the listener hears the other receiver
+    if (state.player || restart) { await stopAudio(); await startAudio(); }
+  }
+  async function fallBack(why) {
+    state.fellBack = why;
+    await setRxWhere('server', true);
+    $('radio-state').textContent = `back on the server's receiver: ${why}`;
   }
   async function togglePlay() {
     if (state.player) return stopAudio();
@@ -841,6 +862,8 @@
         $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
         $('audio-underruns').textContent = String(s.underruns || 0);
         if (s.error) $('radio-state').textContent = 'audio stopped: ' + s.error;
+        // the browser's receiver lost the server's channel for good: back to the server's
+        if (s.error && !s.running && state.rxWhere === 'browser' && !state.demo && state.player) fallBack(s.error);
       });
       $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : 'buffered';
       applyVolume();
@@ -865,6 +888,8 @@
     paintRecord();
     await pl.stop();
     state.local = null;
+    state.perf = null;
+    paintReceiverCost();
     $('radio-state').textContent = 'stopped';
   }
   // ---- clips: record what you hear as a WAV, for OSCILLA or any audio tool ---------------------------
@@ -1238,6 +1263,7 @@
     initMemories();
     state.params = s ? s.params : null;
     paintRxWhere();
+    paintReceiverCost();
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
