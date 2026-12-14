@@ -142,7 +142,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const text = await page.textContent('#station-list');
     if (MODE === 'live') { assert.match(text, /HackRF One/); assert.match(text, /waveglass: active/); }
     else assert.match(text, /Simulated radio/);
-    assert.match(text, new RegExp(`algoglyph dsp [0-9a-f]{8} · ${MODE === 'demo' ? 'wasm in this page' : 'native, on the server'}`));
+    assert.match(text, new RegExp(`algoglyph dsp [0-9a-f]{8} · ${MODE === 'demo' ? 'wasm in a Worker' : 'native, on the server'}`));
     assert.notEqual((await page.textContent('#foot-revision')).trim(), '–');
   });
 
@@ -291,6 +291,29 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.params.stereo === true);
     assert.match(page.url(), /[?&]st=1/);
   });
+
+  if (MODE === 'demo') {
+    await step('demo: the air runs in a Worker, and the page stays free while it plays', async () => {
+      const before = await page.evaluate(() => window.__sdr.src.airBlocks);
+      // the longest task the page's main thread runs while two seconds of audio are made
+      const longest = await page.evaluate(() => new Promise((resolve) => {
+        let max = 0;
+        const obs = new PerformanceObserver((l) => { for (const e of l.getEntries()) max = Math.max(max, e.duration); });
+        obs.observe({ type: 'longtask' });
+        setTimeout(() => { obs.disconnect(); resolve(max); }, 2000);
+      }));
+      const blocks = (await page.evaluate(() => window.__sdr.src.airBlocks)) - before;
+      assert.ok(blocks >= 15, `the Worker sent ${blocks} blocks of 0.1 s in 2 s`);
+      assert.ok(longest < 100, `the main thread ran a ${longest} ms task`);
+      // a Worker handed a module that is not algoglyph's says why, instead of going quiet
+      const why = await page.evaluate(() => new Promise((resolve) => {
+        const w = window.WaveglassDsp.air();
+        w.onmessage = (e) => { w.terminate(); resolve(e.data.error); };
+        WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])).then((module) => w.postMessage({ module }));
+      }));
+      assert.match(why, /ag_dsp_abi/);
+    });
+  }
 
   await step('WebMCP: the page offers the MCP server\'s tools, and an agent tunes, reads the receiver and listens', async () => {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'mcp.json'), 'utf8'));

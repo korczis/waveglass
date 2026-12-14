@@ -2,19 +2,32 @@
 // native/Cargo.toml pins, inlined by scripts/build.mjs. The same ag_dsp_* ABI the server calls
 // through ctypes (server/agdsp.py): receivers (WFM with stereo and RDS, NFM, AM) and the
 // transmitter the public demo runs its invented stations through.
+//
+// The page compiles the module once; the demo's air (its transmitters and the receiver) runs in a
+// Worker made of this very file's code, so a busy block never stalls the page and a hidden tab
+// does not throttle the timer that paces it.
 (function () {
   'use strict';
 
+function factory(root) {
   const ABI = 1;
   const MODULATION = { wfm: 0, nfm: 1, am: 2 };
   let exports = null;
+  let compiled = null;
 
-  async function load() {
+  // The module, compiled from the page's inlined bytes (in the page only).
+  async function module() {
+    if (!compiled) {
+      const b64 = root.document.getElementById('agdsp-wasm').textContent.trim();
+      compiled = await WebAssembly.compile(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    }
+    return compiled;
+  }
+
+  // An instance: of `mod` where given (a Worker is handed the page's), else of the page's module.
+  async function load(mod) {
     if (exports) return exports;
-    const b64 = document.getElementById('agdsp-wasm').textContent.trim();
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    const x = instance.exports;
+    const x = (await WebAssembly.instantiate(mod || (await module()), {})).exports;
     if (x.ag_dsp_abi() !== ABI) throw new Error(`agdsp ABI ${x.ag_dsp_abi()}, expected ${ABI}`);
     exports = x;
     return x;
@@ -92,5 +105,74 @@
     return new Transmitter(x, x.ag_dsp_tx_new(rate, MODULATION[mode], offset, levelDb, toneHz, deviation), 'transmitter');
   }
 
-  window.WaveglassDsp = { load, receiver, transmitter, ABI };
+  root.WaveglassDsp = { module, load, receiver, transmitter, ABI };
+}
+
+// The Worker's side of the air. A plan says what is on the air and what listens: the receiver's
+// mode, rate and de-emphasis, and each transmitter (offset, level, tone, deviation, stereo, RDS,
+// noise). The Worker rebuilds when the plan's key changes, otherwise only switches stereo and
+// blend, and answers each block with its audio (transferred) and the receiver's readings, keeping
+// `lead` seconds ahead of its own clock as a radio's stream would.
+function air(self) {
+  const dsp = self.WaveglassDsp;
+  let x = null;
+  let plan = null;
+  let key = null;
+  let rx = null;
+  let txs = [];
+  let started = 0;
+  let sent = 0;
+  const free = () => { for (const t of txs) t.free(); txs = []; if (rx) rx.free(); rx = null; };
+  const build = (p) => {
+    free();
+    rx = dsp.receiver(x, p.mode, p.rate, 0, p.deemph);
+    for (const t of p.txs) {
+      const b = dsp.transmitter(x, t.mode, p.rate, t.offset, t.level, t.tone, t.deviation);
+      txs.push(b);
+      if (t.right) b.setStereo(t.right);
+      if (t.rds) b.setRds(t.rds.pi, t.rds.pty, t.rds.ps, t.rds.rt);
+      if (t.noise != null) b.setNoise(t.noise, t.seed);
+    }
+  };
+  const step = () => {
+    try {
+      if (plan.key !== key) { key = plan.key; build(plan); }
+      rx.setStereo(plan.stereo);
+      rx.setBlend(plan.blend);
+      const iq = txs[0].make(plan.block);
+      for (let i = 1; i < txs.length; i++) {
+        const s = txs[i].make(plan.block);
+        for (let j = 0; j < iq.length; j++) iq[j] += s[j];
+      }
+      const frames = rx.frames(iq);
+      const rds = plan.mode === 'wfm' ? rx.rds() : null;
+      // mono out mixes no L-R in, whatever the stereo decoder would allow
+      const quality = { db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
+        separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null };
+      self.postMessage({ frames, quality }, [frames.buffer]);
+      sent += plan.block / plan.rate;
+      const ahead = sent - (performance.now() - started) / 1000;
+      setTimeout(step, Math.max(0, (ahead - plan.lead) * 1000));
+    } catch (e) {
+      self.postMessage({ error: String(e && e.message || e) });
+    }
+  };
+  self.onmessage = async (e) => {
+    if (e.data.plan) plan = e.data.plan;
+    if (!e.data.module) return;
+    try {
+      x = await dsp.load(e.data.module);
+    } catch (err) {
+      self.postMessage({ error: String(err && err.message || err) });
+      return;
+    }
+    started = performance.now();
+    step();
+  };
+}
+
+  factory(window);
+  // A Worker running this file's factory and its air, from source: the page is one file.
+  window.WaveglassDsp.air = () => new Worker(URL.createObjectURL(new Blob(
+    [`'use strict';(${factory})(self);(${air})(self);`], { type: 'text/javascript' })));
 })();

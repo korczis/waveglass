@@ -2,8 +2,8 @@
 // It reads the same invented stations as the Python simulator (sim/stations.json, inlined at
 // build) and synthesises frame/1 spectra. What you hear is real signal processing: the stations
 // near the dial go on the air as IQ through algoglyph's transmitter, and algoglyph's receiver
-// (the server's very code, as wasm) demodulates them, decodes their pilot and RDS, and measures
-// them. Everything it shows is labelled SIMULATED.
+// (the server's very code, as wasm, in a Worker) demodulates them, decodes their pilot and RDS,
+// and measures them. Everything it shows is labelled SIMULATED.
 (function () {
   'use strict';
   const LIMITS = { rates: [2e6, 4e6, 8e6, 10e6, 16e6, 20e6], ffts: [1024, 2048, 4096, 8192, 16384],
@@ -83,6 +83,7 @@
         channel: listening && quality ? { bandwidth: BANDWIDTH[params.mode], ...quality } : null };
     };
     let quality = null; // the receiver's own reading, from the audio loop
+    let airBlocks = 0; // blocks of audio the DSP Worker has sent
     const validate = (u) => {
       const p = { ...params, ...u };
       if (!(p.freq >= LIMITS.freq[0] && p.freq <= LIMITS.freq[1])) throw new Error(`freq must be within ${LIMITS.freq[0]}..${LIMITS.freq[1]} Hz`);
@@ -96,6 +97,7 @@
     };
     return {
       simulated: true,
+      get airBlocks() { return airBlocks; },
       async status() {
         const meta = document.querySelector('meta[name="waveglass-revision"]');
         return { name: 'waveglass', revision: meta ? meta.content : 'dev', station: 'demo', kernel: 'browser', simulated: true,
@@ -112,59 +114,51 @@
       // Audio of the listened station, demodulated: the stations within the receiver's reach
       // (its 400 kS/s channel) transmitted by algoglyph, plus the band's noise as the Python
       // simulator makes it (-70 dBFS over the whole span), into the receiver of the mode chosen.
+      // All of it runs in a Worker (dsp.js `air`); the page sends it the plan when the tuning
+      // changes and plays what comes back.
       audioSource() {
         return async (push, signal) => {
           const dsp = window.WaveglassDsp;
-          const x = await dsp.load();
-          let key = '';
-          let rx = null;
-          let txs = [];
-          const free = () => { for (const t of txs) t.free(); txs = []; if (rx) rx.free(); rx = null; };
-          const build = () => {
-            free();
-            rx = dsp.receiver(x, params.mode, DSP_RATE, 0, params.deemph);
+          const plan = () => {
             const near = stations.filter((st) => params.listen && Math.abs(st.mhz * 1e6 - params.listen) < DSP_RATE * 0.4);
             // the noise rides on a silent carrier, so it is there with or without a station
-            txs.push(dsp.transmitter(x, 'nfm', DSP_RATE, 0, -300, 0, 0)
-              .setNoise(-70 + 10 * Math.log10(DSP_RATE / params.rate), 11));
+            const txs = [{ mode: 'nfm', offset: 0, level: -300, tone: 0, deviation: 0,
+              noise: -70 + 10 * Math.log10(DSP_RATE / params.rate), seed: 11 }];
             for (const st of near) {
-              const mode = KIND[st.kind] || 'nfm';
-              const dev = st.kind === 'am' ? (st.depth || 0.5) : st.tone_hz ? (st.deviation_hz || 75000) : 0;
-              const t = dsp.transmitter(x, mode, DSP_RATE, Math.round(st.mhz * 1e6 - params.listen),
-                st.dbfs + gainDb(params), st.tone_hz || 0, dev);
-              if (st.pilot) t.setStereo(st.tone_hz);
-              if (st.rds) t.setRds(parseInt(st.rds.pi, 16), st.rds.pty || 0, st.rds.ps, st.rds.rt || '');
-              txs.push(t);
+              txs.push({ mode: KIND[st.kind] || 'nfm', offset: Math.round(st.mhz * 1e6 - params.listen),
+                level: st.dbfs + gainDb(params), tone: st.tone_hz || 0,
+                deviation: st.kind === 'am' ? (st.depth || 0.5) : st.tone_hz ? (st.deviation_hz || 75000) : 0,
+                right: st.pilot ? st.tone_hz : 0,
+                rds: st.rds ? { pi: parseInt(st.rds.pi, 16), pty: st.rds.pty || 0, ps: st.rds.ps, rt: st.rds.rt || '' } : null });
             }
+            return { key: [params.listen, params.mode, params.deemph, params.rate, params.lna, params.vga, params.amp].join(),
+              mode: params.mode, rate: DSP_RATE, deemph: params.deemph, block: DSP_BLOCK, lead: 0.3,
+              stereo: params.stereo !== false, blend: params.blend !== false, txs };
           };
+          const worker = dsp.air();
+          let seen = params;
+          let poll = 0;
           listening = true;
-          const started = performance.now();
-          let sent = 0;
           try {
-            while (!signal.aborted) {
-              const k = [params.listen, params.mode, params.deemph, params.rate, params.lna, params.vga, params.amp].join();
-              if (k !== key) { key = k; build(); }
-              rx.setStereo(params.stereo !== false);
-              rx.setBlend(params.blend !== false);
-              const iq = txs[0].make(DSP_BLOCK);
-              for (let i = 1; i < txs.length; i++) {
-                const s = txs[i].make(DSP_BLOCK);
-                for (let j = 0; j < iq.length; j++) iq[j] += s[j];
-              }
-              push(rx.frames(iq));
-              const rds = params.mode === 'wfm' ? rx.rds() : null;
-              // mono out mixes no L-R in, whatever the stereo decoder would allow
-              quality = { db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
-                separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null };
-              sent += DSP_BLOCK / DSP_RATE;
-              // keep about 0.3 s ahead of the wall clock, as a radio's stream would
-              const ahead = sent - (performance.now() - started) / 1000;
-              await new Promise((res) => setTimeout(res, Math.max(0, (ahead - 0.3) * 1000)));
-            }
+            await new Promise((resolve, reject) => {
+              if (signal.aborted) { resolve(); return; }
+              signal.addEventListener('abort', resolve, { once: true });
+              worker.onerror = (e) => reject(new Error(e.message || 'the DSP worker failed'));
+              worker.onmessage = (e) => {
+                if (e.data.error) { reject(new Error(e.data.error)); return; }
+                quality = e.data.quality;
+                airBlocks++;
+                push(e.data.frames);
+              };
+              dsp.module().then((module) => worker.postMessage({ module, plan: plan() }), reject);
+              // params is replaced, never changed in place, by every tune
+              poll = setInterval(() => { if (params !== seen) { seen = params; worker.postMessage({ plan: plan() }); } }, 50);
+            });
           } finally {
+            clearInterval(poll);
+            worker.terminate();
             listening = false;
             quality = null;
-            free();
           }
         };
       },

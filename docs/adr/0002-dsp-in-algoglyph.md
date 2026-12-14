@@ -87,8 +87,8 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
    the page declared. The page offers the stdio MCP server's tools over WebMCP (decision 4),
    from one tool file (`server/mcp.json`). A review round
    ([docs/consensus/2026-12-14-browser-dsp](../consensus/2026-12-14-browser-dsp/decision.md)) set
-   what follows: the demo's DSP into a Worker, then a channel width with draggable edges, then
-   audible stereo; the live page keeps the server's demodulation until the Worker path is proven.
+   what follows: the demo's DSP into a Worker (done), then a channel width with draggable edges,
+   then audible stereo; the live page keeps the server's demodulation until the Worker path is proven.
 
 ## Consequences
 

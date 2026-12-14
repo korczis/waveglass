@@ -162,7 +162,7 @@ sidebar shows whether this browser registered them.
 |---|---|---|
 | DSP, demodulators, simulator, HTTP server, MCP server | `python3 -m unittest discover -s tests` | the seeded simulator, real sockets |
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
-| The same page with no server: algoglyph's transmitter and receiver as wasm, and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
+| The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
 
 Receiver quality is measured, not judged by ear: `python3 server/fmbench.py` sends a synthetic
@@ -181,15 +181,19 @@ public demo) both read it, so CI, the demo and the README figures show the same 
 
 The public demo has no radio, but its audio is no recording either. When you listen, the stations
 within the receiver's reach go on the air as 400 kS/s IQ through algoglyph's transmitter
-(`synth::Transmitter`: the tone, the 19 kHz pilot, L-R on 38 kHz, RDS on 57 kHz, the band's noise),
-and algoglyph's receiver, the same wasm module and ABI the server calls natively, demodulates them
-(`src/dsp.js`). The stereo badge, the station name, the RadioText, the SNR and the RDS block count
+(`synth::Transmitter`: the tone, pre-emphasised, the 19 kHz pilot, L-R on 38 kHz, RDS on 57 kHz,
+the band's noise), and algoglyph's receiver, the same wasm module and ABI the server calls natively,
+demodulates them (`src/dsp.js`). Both run in a Web Worker the page builds from its own code, so a
+block of DSP never stalls the page and a background tab keeps playing; the page only sends it the
+tuning and plays what comes back. The stereo badge, the station name, the RadioText, the SNR and the RDS block count
 the page shows are that receiver's own readings; the Station card names the pinned revision.
 
 ```mermaid
 flowchart LR
-  st[sim/stations.json] --> tx[algoglyph transmitter<br/>wasm, 400 kS/s IQ]
-  tx --> rx[algoglyph receiver<br/>wasm: WFM, NFM, AM,<br/>pilot PLL, RDS]
+  st[sim/stations.json] -->|plan, on every tune| w
+  subgraph w[Web Worker]
+    tx[algoglyph transmitter<br/>wasm, 400 kS/s IQ] --> rx[algoglyph receiver<br/>wasm: WFM, NFM, AM,<br/>pilot PLL, RDS]
+  end
   rx -->|48 kHz stereo| player[AudioWorklet]
   rx -->|SNR, pilot, separation, RDS| ui[receiver strip]
 ```

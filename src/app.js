@@ -912,7 +912,7 @@
         ['Device', label], ['Firmware', dev.version || '–'], ['libhackrf', s.versions.libhackrf || '–'],
         ['Kernel', s.kernel], ['Served revision', s.revision],
         ['Receiver', `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
-          state.demo ? 'wasm in this page' : 'native, on the server'}`],
+          state.demo ? 'wasm in a Worker' : 'native, on the server'}`],
         ['Radio', `${s.radio.streaming ? 'streaming' : 'idle'} · ${s.radio.viewers} viewer(s) · ${s.radio.listeners} listener(s) · ${s.radio.overflows} overflow(s)`],
         ['Tuning', s.tune_needs_token ? 'needs the bearer token' : 'open to everyone who can reach this page'],
       ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-gray-500 dark:text-gray-400">${k}</dt><dd class="font-medium text-gray-900 dark:text-white text-right">${esc(v)}</dd></div>`);
