@@ -39,7 +39,7 @@ export function cardsHtml(features) {
   return features.map((f) => {
     const opens = (f.sections.Evidence || []).find(([k]) => k === 'opens');
     const link = opens ? `<a href="${esc(opensHref(opens[1]))}" class="inline-flex items-center mt-3 text-sm font-medium `
-      + 'text-primary-700 hover:underline dark:text-primary-400">'
+      + 'text-primary-700 underline hover:no-underline dark:text-primary-400">'
       + `${opens[1].startsWith('#') ? 'See it here' : 'Open it in the radio'}<span class="sr-only">: ${esc(f.meta.short_title || f.meta.title)}</span>`
       + '<svg class="w-4 h-4 ms-1" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" '
       + 'd="M10.3 3.3a1 1 0 0 1 1.4 0l6 6a1 1 0 0 1 0 1.4l-6 6a1 1 0 0 1-1.4-1.4L14.6 11H3a1 1 0 1 1 0-2h11.6l-4.3-4.3a1 1 0 0 1 0-1.4z" clip-rule="evenodd"/></svg></a>' : '';
@@ -55,7 +55,7 @@ export function cardsHtml(features) {
 
 /** Markdown's inline code and links, as HTML (captions and run notes from README.md). */
 const inline = (md) => esc(md).replace(/`([^`]+)`/g, '<code class="text-sm">$1</code>')
-  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a class="text-primary-700 hover:underline dark:text-primary-400" href="$2">$1</a>');
+  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a class="text-primary-700 underline hover:no-underline dark:text-primary-400" href="$2">$1</a>');
 
 /** Every figure README.md shows from docs/figures, with the caption below it. */
 export function figures(readme) {

@@ -119,7 +119,7 @@
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-8 max-w-screen-md lg:mb-12">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-gray-900 md:text-4xl dark:text-white">What it does</h2>
-          <p class="text-gray-600 sm:text-xl dark:text-gray-300">The <span>{{features}}</span> capabilities of the feature registry, each with a link that opens it in the radio. The evidence that each one is tested, documented and served is in <a class="text-primary-700 hover:underline dark:text-primary-400" href="#matrix">the matrix</a> below.</p>
+          <p class="text-gray-600 sm:text-xl dark:text-gray-300">The <span>{{features}}</span> capabilities of the feature registry, each with a link that opens it in the radio. The evidence that each one is tested, documented and served is in <a class="text-primary-700 underline hover:no-underline dark:text-primary-400" href="#matrix">the matrix</a> below.</p>
         </div>
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"><!--FEATURE_CARDS--></div>
       </div>
@@ -129,7 +129,7 @@
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-8 max-w-screen-md lg:mb-12">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-gray-900 md:text-4xl dark:text-white">How it works</h2>
-          <p class="text-gray-600 sm:text-xl dark:text-gray-300">One receiver, written once: <a class="text-primary-700 hover:underline dark:text-primary-400" href="https://github.com/korczis/algoglyph/tree/{{algoglyph}}/crates/algoglyph-kernels/src/dsp">algoglyph's <code>dsp</code> kernels</a> at the pinned revision <code>{{algoglyph_short}}</code>, loaded natively by the server and compiled to wasm for the page. State is kept across blocks, so the audio never clicks.</p>
+          <p class="text-gray-600 sm:text-xl dark:text-gray-300">One receiver, written once: <a class="text-primary-700 underline hover:no-underline dark:text-primary-400" href="https://github.com/korczis/algoglyph/tree/{{algoglyph}}/crates/algoglyph-kernels/src/dsp">algoglyph's <code>dsp</code> kernels</a> at the pinned revision <code>{{algoglyph_short}}</code>, loaded natively by the server and compiled to wasm for the page. State is kept across blocks, so the audio never clicks.</p>
         </div>
         <ol class="relative border-s border-gray-200 dark:border-gray-700 ms-3">
           <li class="mb-8 ms-6">
@@ -186,7 +186,7 @@
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-8 max-w-screen-md lg:mb-12">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-gray-900 md:text-4xl dark:text-white">For scripts and agents</h2>
-          <p class="text-gray-600 sm:text-xl dark:text-gray-300">The same tools over stdio MCP and, in the page itself, WebMCP; the same routes in an <a class="text-primary-700 hover:underline dark:text-primary-400" href="openapi.json">OpenAPI document</a>. On this public page an agent tunes, reads RDS and listens with no server at all.</p>
+          <p class="text-gray-600 sm:text-xl dark:text-gray-300">The same tools over stdio MCP and, in the page itself, WebMCP; the same routes in an <a class="text-primary-700 underline hover:no-underline dark:text-primary-400" href="openapi.json">OpenAPI document</a>. On this public page an agent tunes, reads RDS and listens with no server at all.</p>
         </div>
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div class="min-w-0 p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">
@@ -224,14 +224,14 @@
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
             </button>
           </div>
-          <div class="overflow-x-auto viz-grow" tabindex="0" role="region" aria-labelledby="matrix-caption">
+          <div class="relative overflow-x-auto viz-grow" tabindex="0" role="region" aria-labelledby="matrix-caption">
             <table class="w-full text-sm text-left text-gray-600 dark:text-gray-300">
               <caption id="matrix-caption" class="sr-only">The existence matrix: a row per feature, a column per surface</caption>
               <thead id="matrix-head" class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-300"></thead>
               <tbody id="matrix-body"></tbody>
             </table>
           </div>
-          <p class="mt-3 text-xs text-gray-600 dark:text-gray-300">The same data, for a program: <a class="text-primary-700 hover:underline dark:text-primary-400" href="existence.json">existence.json</a>.</p>
+          <p class="mt-3 text-xs text-gray-600 dark:text-gray-300">The same data, for a program: <a class="text-primary-700 underline hover:no-underline dark:text-primary-400" href="existence.json">existence.json</a>.</p>
         </div>
       </div>
     </section>
