@@ -130,6 +130,9 @@ function factory(root) {
 // channel (/api/iq: 16-bit I and Q at the plan's rate), paced by the network. Each block is
 // answered with its audio (transferred) and the receiver's readings.
 function air(self) {
+  // The Worker's state, made once as it starts: before the browser test's profiler can attach
+  // (Playwright lets the Worker run first), so its coverage cannot see these lines run.
+  // untested-begin: runs as the Worker starts, before a profiler can attach
   const dsp = self.WaveglassDsp;
   let x = null;
   let plan = null;
@@ -139,6 +142,13 @@ function air(self) {
   let txs = [];
   let started = 0;
   let sent = 0;
+  // What the receiver costs: its time over the audio's time (1 = the machine only just keeps
+  // up), smoothed over about a second, and the bytes of IQ a second the network brought.
+  const perf = { load: 0, bps: 0, reconnects: 0 };
+  let bytes = 0;
+  let since = 0;
+  const fail = (e) => self.postMessage({ error: String((e && e.message) || e) });
+  // untested-end
   // The stations on the air and the receiver are rebuilt apart: a new mode keeps the
   // transmitters (their phase, their noise), a retune keeps the receiver, and a new width
   // changes only the receiver's filter.
@@ -155,12 +165,6 @@ function air(self) {
       if (t.noise != null) b.setNoise(t.noise, t.seed);
     }
   };
-  const fail = (e) => self.postMessage({ error: String((e && e.message) || e) });
-  // What the receiver costs: its time over the audio's time (1 = the machine only just keeps
-  // up), smoothed over about a second, and the bytes of IQ a second the network brought.
-  const perf = { load: 0, bps: 0, reconnects: 0 };
-  let bytes = 0;
-  let since = 0;
   // One block of IQ through the receiver the plan asks for: floats, or 16-bit integers.
   const receive = (iq) => {
     const t0 = performance.now();
@@ -196,6 +200,7 @@ function air(self) {
       const ahead = sent - (performance.now() - started) / 1000;
       setTimeout(step, Math.max(0, (ahead - plan.lead) * 1000));
     } catch (e) {
+      // untested: the demo's air throws on no plan the page makes (errors: see the IQ stream's)
       fail(e);
     }
   };
@@ -242,6 +247,7 @@ function air(self) {
     try {
       x = await dsp.load(e.data.module);
     } catch (err) {
+      // untested: fails only for a module of another ABI, which scripts/native.sh refuses
       fail(err);
       return;
     }

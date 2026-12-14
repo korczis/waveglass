@@ -1,6 +1,7 @@
 """The MCP server, as a client drives it: a real subprocess over stdio, against the sim server."""
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -20,9 +21,13 @@ class McpTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server, cls.radio, cls.base = start()
-        cls.proc = subprocess.Popen([sys.executable, str(ROOT / "server" / "mcp_server.py")],
-                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                    env={"WAVEGLASS_URL": cls.base, "PATH": "/usr/bin:/bin"})
+        cmd = [sys.executable, str(ROOT / "server" / "mcp_server.py")]
+        env = {"WAVEGLASS_URL": cls.base, "PATH": "/usr/bin:/bin"}
+        if os.environ.get("WAVEGLASS_PYCOV_DIR"):  # test/pycov.py records the server's lines too
+            cmd.insert(1, str(ROOT / "test" / "pycov_child.py"))
+            env["WAVEGLASS_PYCOV_DIR"] = os.environ["WAVEGLASS_PYCOV_DIR"]
+        cls.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                    env=env)
         cls.next_id = 0
 
     @classmethod

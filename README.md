@@ -200,13 +200,24 @@ sidebar shows whether this browser registered them.
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
+| Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --python …` | the readings below |
 
 Receiver quality is measured, not judged by ear: `python3 server/fmbench.py` sends a synthetic
 stereo broadcast (pre-emphasised tones on L and R, 19 kHz pilot, 38 kHz L-R) with and without a
 strong neighbour through the WFM chain and reports flatness, SINAD and neighbour leakage.
 
-CI runs the first three on every push, deploys the page to GitHub Pages, then checks that
-production serves the pushed commit (`revision.txt`) and passes the browser test there.
+**New code is tested, and a gate says so.** Every line a change adds or modifies must run under
+the tests (rule `project.new-code-tested`). The browser test records which lines of `src/*.js` ran,
+in the page and in every Worker it starts (`WG_COVERAGE=<file>`: V8 block coverage, the Workers
+attached over CDP and mapped back to `src/dsp.js`); `test/pycov.py` records `server/*.py` over the
+unit suite, the MCP server's subprocess included; Node records `scripts/`. `scripts/coverage.mjs`
+then refuses any changed line none of them ran, by file and line, unless the line says why it
+cannot run (`// untested: <reason>`, listed in every run). `test/coverage-gate.test.mjs` proves it
+refuses what it must.
+
+CI runs the unit suite and both browser tests with coverage, then the gate, on every push;
+deploys the page to GitHub Pages only when all of it passed; then checks that production serves
+the pushed commit (`revision.txt`) and passes the browser test there.
 
 ## The simulator
 

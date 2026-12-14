@@ -1,0 +1,109 @@
+// The page's own code as it ran in the browser test (rule project.new-code-tested): V8 block
+// coverage of the page, and of every Worker it starts, mapped back to src/*.js.
+//
+// The build inlines each src/*.js verbatim (scripts/build.mjs inlineScripts), so an inline script
+// is the file whose text it is. A Worker is built from `factory` and `air` in src/dsp.js by their
+// own source text (Function.prototype.toString), so its script maps into dsp.js where that text
+// stands. Workers are reached over CDP: auto-attached paused, coverage started, then let run, and
+// read every 200 ms until they end (a Worker's last 200 ms may be lost; any other run of the same
+// line counts). A document's coverage is read before each page.goto and page.reload, since a
+// navigation takes the old document's with it.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const v8lines = require('./v8lines.cjs');
+
+const ROOT = path.join(__dirname, '..');
+const SRC = fs.readdirSync(path.join(ROOT, 'src')).filter((n) => n.endsWith('.js'))
+  .map((n) => ({ file: `src/${n}`, text: fs.readFileSync(path.join(ROOT, 'src', n), 'utf8') }));
+
+/** file -> painting (Int8Array over the file's text), merged across every script mapped into it. */
+function absorb(paintings, source, functions) {
+  // a whole file inlined as it is
+  for (const s of SRC) {
+    if (source === s.text.replace(/<\/script/gi, '<\\/script')) {
+      const p = v8lines.paint(source, functions);
+      paintings.set(s.file, paintings.has(s.file) ? v8lines.merge(paintings.get(s.file), p) : p);
+      return;
+    }
+  }
+  // a Worker made of functions taken from a file: map each piece of it that stands in a file
+  const painted = v8lines.paint(source, functions);
+  for (const s of SRC) {
+    for (const m of source.matchAll(/\((function [\s\S]*?\n\})\)\(self\);/g)) {
+      const at = s.text.indexOf(m[1]);
+      if (at < 0) continue;
+      const into = paintings.get(s.file) || new Int8Array(s.text.length).fill(-1);
+      const from = m.index + 1;
+      for (let i = 0; i < m[1].length; i++) if (painted[from + i] > into[at + i]) into[at + i] = painted[from + i];
+      paintings.set(s.file, into);
+    }
+  }
+}
+
+/** Start recording `page` and its Workers; `stop()` returns { 'src/x.js': {covered, uncovered} }. */
+async function record(page) {
+  const paintings = new Map();
+  await page.coverage.startJSCoverage({ resetOnNavigation: false, reportAnonymousScripts: true });
+  const cdp = await page.context().newCDPSession(page);
+  const workers = new Map(); // sessionId -> source
+  let id = 0;
+  const pending = new Map();
+  const send = (sessionId, method, params = {}) => new Promise((resolve) => {
+    const n = ++id;
+    pending.set(n, resolve);
+    cdp.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: n, method, params }) }).catch(() => resolve(null));
+  });
+  const take = async (sessionId) => {
+    const r = await send(sessionId, 'Profiler.takePreciseCoverage');
+    for (const sc of (r && r.result && r.result.result) || []) {
+      if (!sc.url.startsWith('blob:')) continue;
+      if (!workers.get(sessionId)) {
+        const src = await send(sessionId, 'Debugger.getScriptSource', { scriptId: sc.scriptId });
+        workers.set(sessionId, (src && src.result && src.result.scriptSource) || '');
+      }
+      absorb(paintings, workers.get(sessionId), sc.functions);
+    }
+  };
+  cdp.on('Target.receivedMessageFromTarget', (e) => {
+    const msg = JSON.parse(e.message);
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+  });
+  cdp.on('Target.attachedToTarget', async (e) => {
+    if (e.targetInfo.type !== 'worker') return;
+    workers.set(e.sessionId, '');
+    await send(e.sessionId, 'Debugger.enable');
+    await send(e.sessionId, 'Profiler.enable');
+    await send(e.sessionId, 'Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+    await send(e.sessionId, 'Runtime.runIfWaitingForDebugger');
+  });
+  cdp.on('Target.detachedFromTarget', (e) => workers.delete(e.sessionId));
+  await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: false });
+  const poll = setInterval(() => { for (const s of workers.keys()) take(s); }, 200);
+  // A document left behind takes its coverage with it: read it before every navigation.
+  const flush = async () => {
+    await Promise.all([...workers.keys()].map(take));
+    for (const e of await page.coverage.stopJSCoverage()) if (e.source) absorb(paintings, e.source, e.functions);
+  };
+  for (const name of ['goto', 'reload']) {
+    const orig = page[name].bind(page);
+    page[name] = async (...a) => {
+      await flush();
+      await page.coverage.startJSCoverage({ resetOnNavigation: false, reportAnonymousScripts: true });
+      return orig(...a);
+    };
+  }
+  return {
+    async stop() {
+      clearInterval(poll);
+      await flush();
+      const out = {};
+      for (const s of SRC) {
+        if (paintings.has(s.file)) out[s.file] = v8lines.lines(s.text, paintings.get(s.file));
+      }
+      return out;
+    },
+  };
+}
+
+module.exports = { record, absorb };

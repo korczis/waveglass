@@ -6,6 +6,7 @@
 //   [--engine worklet|buffered]  the audio engine the page must pick (buffered: a plain-HTTP
 //                                origin that is not localhost, where AudioWorklet is withheld)
 //   [--chrome /usr/bin/google-chrome] [--out test/.out]
+//   WG_COVERAGE=<file>  also record which lines of src/*.js ran, in the page and its Workers
 //
 // Every mode: frames arrive, both charts render at full width, the waterfall fills, the signals
 // list fills, a click and the keyboard tune the receiver, Space plays measurable audio, a band
@@ -66,6 +67,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  // WG_COVERAGE=<file>: the page's and its Workers' coverage of src/*.js, for scripts/coverage.mjs
+  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('pageerror', (e) => consoleErrors.push(e.message));
@@ -783,6 +786,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   if (MODE !== 'demo') {
     await page.evaluate(() => fetch('api/tune', { method: 'POST', body: JSON.stringify({ freq: 98e6, rate: 8e6, listen: 0, mode: 'wfm' }) }));
+  }
+  if (coverage) {
+    const reading = await coverage.stop();
+    fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(reading));
+    console.log(`coverage: ${Object.keys(reading).join(', ')} -> ${process.env.WG_COVERAGE}`);
   }
   await browser.close();
   console.log(results.join('\n'));
