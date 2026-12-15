@@ -202,8 +202,8 @@ function measure(within) {
         await page.waitForSelector(menu, { state: 'visible' });
         assert.equal(await page.getAttribute(button, 'aria-expanded'), 'true', `${what}: the button says it is open`);
         // what the open menu offers a thumb: the radio's whole sidebar, scrolled through
-        const open = await L(measure, menu);
-        assert.deepEqual(open.small, [], `${what}: targets under 44 px in the open menu`);
+        const inMenu = await L(measure, menu);
+        assert.deepEqual(inMenu.small, [], `${what}: targets under 44 px in the open menu`);
         await page.click(button);
         await page.waitForSelector(menu, { state: 'hidden' });
         await page.addScriptTag({ content: axe });
