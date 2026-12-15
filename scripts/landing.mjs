@@ -6,7 +6,9 @@
 // and server/openapi.json, and the existence matrix (scripts/existence.mjs) as data.
 //
 // scripts/build.mjs calls renderLanding(); scripts/existence.mjs calls cardsHtml() to judge the
-// landing column from the very markup the page carries.
+// landing column from the very markup the page carries. Every mention of an entity (a feature, an
+// MCP tool, an API operation, every kind and entity of the section "Everything it holds") links to
+// its page through the one link function of scripts/routes.mjs.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -34,8 +36,9 @@ const icon = (tags) => {
 /** Where a feature's `opens` anchor leads: an app query, or an anchor of the landing. */
 export const opensHref = (opens) => (opens.startsWith('#') ? opens : `app/${opens}`);
 
-/** One card per stable feature, in weight order (Flowbite Pro feature section, icon list). */
-export function cardsHtml(features) {
+/** One card per stable feature, in weight order (Flowbite Pro feature section, icon list); with
+ * `title(f)`, the card's title is that (a link to the feature's page). */
+export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.meta.title)) {
   return features.map((f) => {
     const opens = (f.sections.Evidence || []).find(([k]) => k === 'opens');
     const link = opens ? `<a href="${esc(opensHref(opens[1]))}" class="inline-flex items-center mt-3 text-sm font-medium `
@@ -46,7 +49,7 @@ export function cardsHtml(features) {
     return `<article id="feature-${esc(f.meta.id)}" class="flex flex-col p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">`
       + '<div class="flex justify-center items-center mb-4 w-10 h-10 rounded-full bg-primary-100 lg:h-12 lg:w-12 dark:bg-primary-900">'
       + `${icon(f.meta.tags)}</div>`
-      + `<h3 class="mb-2 text-xl font-bold text-gray-900 dark:text-white">${esc(f.meta.short_title || f.meta.title)}</h3>`
+      + `<h3 class="mb-2 text-xl font-bold text-gray-900 dark:text-white">${title(f)}</h3>`
       + `<p class="text-gray-600 dark:text-gray-300">${esc(f.meta.headline)}</p>`
       + `<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">${esc(f.meta.summary)}</p>`
       + `<div class="mt-auto pt-1">${link}</div></article>`;
@@ -76,7 +79,10 @@ export function readmeSection(readme, heading) {
 }
 
 /** Every derived block of the landing, keyed by its placeholder in src/landing.html. */
-export function renderLanding({ root, features, matrix, steps, pyTests, revision, repo }) {
+export function renderLanding({ root, features, matrix, steps, pyTests, revision, repo, entities }) {
+  const { r, link } = entities;
+  const to = (key, label, cls) => link(r, key, '', { label, ...(cls ? { cls } : {}) });
+  const plain = 'hover:underline';
   const readme = readFileSync(join(root, 'README.md'), 'utf8');
   const stations = JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8')).stations;
   const openapi = JSON.parse(readFileSync(join(root, 'server/openapi.json'), 'utf8'));
@@ -104,12 +110,20 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     + `<figcaption class="mt-3 text-sm text-gray-600 dark:text-gray-300">${inline(f.caption)}</figcaption></figure>`).join('\n');
   const run = readmeSection(readme, 'Run it next to your radio');
   const tools = mcp.tools.map((t) => '<li class="py-3"><code class="font-semibold text-gray-900 dark:text-white">'
-    + `${esc(t.name)}</code><p class="text-sm text-gray-600 dark:text-gray-300">${esc(t.description.split(/(?<=\.)\s/)[0])}</p></li>`).join('');
+    + `${to(`tool:${r.entities.find((e) => e.kind === 'tool' && e.data.name === t.name).id}`, t.name, plain)}</code><p class="text-sm text-gray-600 dark:text-gray-300">${esc(t.description.split(/(?<=\.)\s/)[0])}</p></li>`).join('');
   const routes = Object.entries(openapi.paths).flatMap(([p, ops]) => Object.entries(ops)
     .filter(([, op]) => op && op.summary).map(([method, op]) => '<li class="py-3">'
       + '<span class="me-2 bg-primary-100 text-primary-800 text-xs font-medium px-2 py-0.5 rounded-sm dark:bg-primary-900 dark:text-primary-300">'
-      + `${method.toUpperCase()}</span><code class="font-semibold text-gray-900 dark:text-white">${esc(p)}</code>`
+      + `${method.toUpperCase()}</span><code class="font-semibold text-gray-900 dark:text-white">`
+      + `${to(`operation:${r.entities.find((e) => e.kind === 'operation' && e.data.method === method && e.data.path === p).id}`, p, plain)}</code>`
       + `<p class="text-sm text-gray-600 dark:text-gray-300">${inline(op.summary)}</p></li>`)).join('');
+  // Everything the data holds: a card per kind, every entity a linked badge (scripts/routes.mjs).
+  const badge = 'inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-md bg-gray-100 text-gray-800 hover:bg-primary-100 '
+    + 'hover:text-primary-800 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-primary-900 dark:hover:text-primary-200';
+  const kindsHtml = r.kinds.map((k) => '<div class="p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">'
+    + `<h3 class="mb-1 text-xl font-bold text-gray-900 dark:text-white">${to(k.key, `${k.title} (${k.count})`, plain)}</h3>`
+    + `<p class="mb-3 text-sm text-gray-600 dark:text-gray-300">${esc(k.about)}</p><ul class="flex flex-wrap gap-2">`
+    + k.entities.map((e) => `<li>${to(e.key, e.title, badge)}</li>`).join('') + '</ul></div>').join('');
   // The matrix as data, each evidence with the link a reader follows.
   const data = { revision, columns: matrix.columns, labels: matrix.labels, rows: matrix.rows.map((r) => ({
     id: r.id, short: r.short, record: blob(r.path),
@@ -125,9 +139,11 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
       audio_rate_k: String(Number(/audio_rate: (\d+)/.exec(demo)[1]) / 1000),
       pilot_k: String(Number(/^PILOT_HZ = ([\d_.]+)/m.exec(simPy)[1].replace(/_/g, '')) / 1000),
       stations: String(stations.length),
+      entities: String(r.entities.length), entity_kinds: String(r.kinds.length),
     },
     blocks: {
-      '<!--FEATURE_CARDS-->': cardsHtml(features),
+      '<!--FEATURE_CARDS-->': cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain)),
+      '<!--ENTITY_KINDS-->': kindsHtml,
       '<!--STATS-->': statHtml,
       '<!--FIGURES-->': figHtml,
       '<!--RUN_PROSE-->': inline(run.prose.split('\n\n')[0].replace(/\n/g, ' ')),

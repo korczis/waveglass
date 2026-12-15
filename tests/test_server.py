@@ -78,7 +78,7 @@ class ServerTest(unittest.TestCase):
     def test_openapi_describes_every_route(self):
         spec = json.loads(call(self.base + "/openapi.json")[2])
         for route in ("/healthz", "/readyz", "/api/status", "/api/params", "/api/tune",
-                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain"):
+                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities"):
             self.assertIn(route, spec["paths"])
         self.assertEqual(spec["components"]["schemas"]["Frame"]["properties"]["schema"]["const"],
                          waveglass.SCHEMA)
@@ -87,6 +87,11 @@ class ServerTest(unittest.TestCase):
         code, _, body = call(self.base + "/api/dsp-chain")
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "algoglyph-plates.json").read_text()))
+
+    def test_entities_serves_every_entity_with_its_page(self):
+        code, _, body = call(self.base + "/api/entities")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "entities.json").read_text()))
 
     def test_tune_validates_and_answers_the_tuning_in_force(self):
         code, _, body = call(self.base + "/api/tune", {"freq": 99e6, "listen": 99.1e6})

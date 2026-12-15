@@ -12,6 +12,10 @@ gates:
     job: test
     runs: node test/done.test.mjs
     summary: the done gate answers 0, 10 and 12 from the readings that cause them, and its wiring holds
+  - id: entity-pages
+    job: test
+    runs: node scripts/build.mjs && node scripts/routes.mjs --check && node test/entities.test.mjs
+    summary: one page per entity of each source, every internal link and anchor of dist/ resolves, server/entities.json current (rule project.every-entity-has-a-page)
   # Asked by `majordomus finish`, not by CI: before a push there is nothing served to judge.
   - id: done
     job: verify

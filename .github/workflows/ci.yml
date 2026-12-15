@@ -59,6 +59,10 @@ jobs:
         run: |
           NODE_V8_COVERAGE=$NODECOV node test/existence.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/existence.mjs
+      - name: Every entity has its own page, and every link of dist/ resolves (rule project.every-entity-has-a-page)
+        run: |
+          NODE_V8_COVERAGE=$NODECOV node scripts/routes.mjs --check
+          NODE_V8_COVERAGE=$NODECOV node test/entities.test.mjs
       - name: The DSP chain's algoglyph plates are derived and checked as they must be
         run: NODE_V8_COVERAGE=$NODECOV node test/plates.test.mjs
       - name: Every DSP stage's link leads to a plate live in algoglyph's catalogue
@@ -81,6 +85,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
       - name: Browser test, the landing
         run: WG_COVERAGE=test/.out/cov-landing.json node test/landing.cjs
+      - name: The entity pages in a real browser, every route (rule project.every-entity-has-a-page)
+        run: WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
       - name: The done gate answers every reading (rule fleet.done-means-deployed-and-verified)
         run: NODE_V8_COVERAGE=$NODECOV node test/done.test.mjs
       - name: The coverage gate refuses what it must
@@ -90,7 +96,7 @@ jobs:
           COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
-          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-landing.json --python test/.out/cov-python.json --node $NODECOV"
+          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --python test/.out/cov-python.json --node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
       - uses: actions/upload-artifact@v4
@@ -142,3 +148,5 @@ jobs:
         run: node test/e2e.cjs --mode demo --engine worklet --tag production --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/app/"
       - name: The production landing works in a real browser, every link opened
         run: node test/landing.cjs --external --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - name: The production entity pages in a real browser, a sample of every kind
+        run: node test/entities.cjs --sample 2 --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"

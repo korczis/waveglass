@@ -1,0 +1,164 @@
+// The entity pages (rule project.every-entity-has-a-page): the routes yield exactly one page per
+// entity of each source, the build wrote exactly those pages, and every internal link and anchor
+// of every page of dist/ resolves; the link function, the clash checks, the link check itself, the
+// static API's OpenAPI document, the README region and server/entities.json are proven here.
+// Run after scripts/build.mjs.
+//
+//   NODE_V8_COVERAGE=<dir> node test/entities.test.mjs   exit 0 every case held, 1 not
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { COMPONENTS, render } from '../scripts/components.mjs';
+import { brokenLinks, openapi } from '../scripts/pages.mjs';
+import { ENTITIES, KINDS, entitiesJson, href, link, load, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = join(ROOT, 'dist');
+let failures = 0;
+const cases = [];
+const check = (name, fn) => cases.push([name, fn]);
+const json = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
+const r = routes(ROOT);
+
+check('one page per entity of each source', () => {
+  // each source read on its own, not through the routes module
+  const openapiDoc = json('server/openapi.json');
+  const want = {
+    stations: json('sim/stations.json').stations.length,
+    bands: json('server/mcp.json').presets.length,
+    modes: (readFileSync(join(ROOT, 'server/fm.py'), 'utf8').match(/^ {4}"\w+": \{"bandwidth"/gm) || []).length,
+    stages: json('server/dsp-chain.json').stages.length,
+    features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
+      .filter((n) => /^status: stable$/m.test(readFileSync(join(ROOT, '.ai/repo/features', n), 'utf8'))).length,
+    tools: json('server/mcp.json').tools.length,
+    operations: Object.values(openapiDoc.paths).reduce((a, ops) => a + Object.keys(ops).length, 0),
+  };
+  assert.deepEqual(Object.fromEntries(r.kinds.map((k) => [k.plural, k.count])), want);
+  assert.equal(r.entities.length, Object.values(want).reduce((a, b) => a + b, 0));
+  assert.equal(new Set(r.entities.map((e) => e.path)).size, r.entities.length, 'one path each');
+  for (const k of r.kinds) {
+    k.entities.forEach((e, i) => {
+      assert.equal(e.prev, i ? k.entities[i - 1].key : null, `${e.key}: previous`);
+      assert.equal(e.next, i < k.count - 1 ? k.entities[i + 1].key : null, `${e.key}: next`);
+      assert.deepEqual(e.breadcrumbs.map((b) => b.path), ['', k.path, e.path]);
+      assert.deepEqual(e.search, { t: e.title, k: e.kind, s: e.summary, p: e.path });
+    });
+  }
+});
+
+check('the build wrote exactly one page and one API file per entity, and the sitemap lists them', () => {
+  assert.ok(existsSync(join(DIST, 'index.html')), 'dist/ is built (node scripts/build.mjs)');
+  for (const k of r.kinds) {
+    const dirs = readdirSync(join(DIST, k.plural), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    assert.deepEqual(dirs, k.entities.map((e) => e.id).sort(), `${k.plural}: the pages built`);
+    assert.ok(existsSync(join(DIST, k.path, 'index.html')), `${k.plural}: the catalogue`);
+    const files = readdirSync(join(DIST, 'api', k.plural)).sort();
+    assert.deepEqual(files, k.entities.map((e) => `${e.id}.json`).sort(), `${k.plural}: the API files`);
+    assert.equal(JSON.parse(readFileSync(join(DIST, `api/${k.plural}.json`), 'utf8')).items.length, k.count);
+  }
+  const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.deepEqual(locs.sort(), ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])]
+    .map((p) => r.site + p).sort());
+  assert.match(readFileSync(join(DIST, 'robots.txt'), 'utf8'), new RegExp(`Sitemap: ${r.site}sitemap.xml`));
+  const search = JSON.parse(readFileSync(join(DIST, 'search.json'), 'utf8'));
+  assert.equal(search.length, r.entities.length + r.kinds.length);
+  const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
+  for (const e of r.entities) assert.ok(llms.includes(`(${r.site}${e.path})`), `llms.txt: ${e.key}`);
+  // the radio's own API document is still served where it was
+  assert.deepEqual(JSON.parse(readFileSync(join(DIST, 'openapi.json'), 'utf8')), json('server/openapi.json'));
+  assert.deepEqual(JSON.parse(readFileSync(join(DIST, 'app/openapi.json'), 'utf8')), json('server/openapi.json'));
+});
+
+check('every internal link and anchor of every page of dist/ resolves', () => {
+  const { broken, pages, checked } = brokenLinks(DIST);
+  assert.deepEqual(broken, []);
+  assert.equal(pages, r.entities.length + r.kinds.length + 2, 'the landing, the radio, the catalogues and the pages');
+  assert.ok(checked > r.entities.length * 10, `${checked} links checked`);
+});
+
+check('the link check refuses a missing page and a missing anchor', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-links-'));
+  mkdirSync(join(dir, 'a'));
+  writeFileSync(join(dir, 'a/index.html'), '<p id="here">a</p>');
+  writeFileSync(join(dir, 'x.svg'), '<svg/>');
+  writeFileSync(join(dir, 'index.html'), '<a href="a/">ok</a><a href="a/#here">ok</a><a href="a">ok</a><a href="#top">self</a>'
+    + '<a href="">self</a><a href="https://example.test/">out</a><img src="x.svg"><span id="top"></span>'
+    + '<a href="a/#gone">bad anchor</a><a href="b/">no page</a><a href="../outside.html">outside</a>'
+    + '<script>var s = \'<a href="nowhere/">\';</script>');
+  const { broken, pages } = brokenLinks(dir);
+  assert.equal(pages, 2);
+  assert.deepEqual(broken, [['index.html', 'a/#gone'], ['index.html', 'b/'], ['index.html', '../outside.html']]);
+});
+
+check('the link function: relative from any page, absolute on the site, refused for no entity', () => {
+  const e = r.byKey.get('station:99-1-mhz');
+  assert.equal(href(r, e.path, ''), 'stations/99-1-mhz/');
+  assert.equal(href(r, e.path, 'stations/'), '../stations/99-1-mhz/');
+  assert.equal(href(r, '', 'stations/99-1-mhz/'), '../../');
+  assert.equal(href(r, '', ''), './');
+  assert.equal(href(r, e.path, null), `${r.site}stations/99-1-mhz/`);
+  assert.equal(link(r, 'mode:wfm', 'stations/', { label: 'W<FM', cls: 'c', hash: '#x' }), '<a class="c" href="../modes/wfm/#x">W&lt;FM</a>');
+  assert.match(link(r, 'stations', ''), /href="stations\/">Stations</);
+  assert.throws(() => link(r, 'station:nowhere', ''), /no entity or catalogue station:nowhere/);
+});
+
+check('a path two entities share, or a relation to nothing, is refused', () => {
+  const data = load(ROOT);
+  assert.throws(() => routes(ROOT, { ...data, stations: [...data.stations, { ...data.stations[0], name: 'Twin' }] }),
+    /two entities have the path stations\/96-3-mhz\//);
+  assert.throws(() => routes(ROOT, { ...data, bands: [{ label: 'Odd', mhz: 1, mode: 'ssb', step: 1 }] }),
+    /band:odd relates to mode:ssb, which is no entity/);
+  assert.equal(KINDS.length, r.kinds.length);
+});
+
+check('components: every kind renders, and a spec no component knows is refused', () => {
+  const ctx = { repo: 'https://example.test/r', revision: 'a'.repeat(40) };
+  assert.deepEqual(COMPONENTS.sort(), ['chart', 'facts', 'prose', 'related', 'stats', 'table']);
+  assert.match(render({ type: 'stats', title: 'S', items: [{ value: 1, label: 'one' }] }, ctx), /sm:grid-cols-1/);
+  assert.match(render({ type: 'facts', id: 'f', title: 'F', items: [['k', 'v']] }, ctx), /<dt[^>]*>k<\/dt>/);
+  assert.throws(() => render({ type: 'carousel' }, ctx), /no component carousel/);
+});
+
+check('the static API\'s OpenAPI document has a list and an item path per kind', () => {
+  const doc = openapi(r);
+  assert.equal(doc.servers[0].url, r.site.replace(/\/$/, ''));
+  for (const k of r.kinds) {
+    assert.ok(doc.paths[`/api/${k.plural}.json`], k.plural);
+    assert.deepEqual(doc.paths[`/api/${k.plural}/{id}.json`].get.parameters[0].schema.enum, k.entities.map((e) => e.id));
+  }
+  assert.deepEqual(JSON.parse(readFileSync(join(DIST, 'api/openapi.json'), 'utf8')), doc);
+});
+
+check('README.md lists every kind and entity through the link function', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  const region = /<!-- entities:begin -->\n([\s\S]*?)\n<!-- entities:end -->/.exec(readme)[1];
+  assert.equal(region, markdownIndex(r));
+  for (const e of r.entities) assert.ok(region.includes(`](${r.site}${e.path})`), e.key);
+});
+
+check('server/entities.json is current, and --check refuses a stale one', () => {
+  assert.equal(readFileSync(join(ROOT, ENTITIES), 'utf8'), serialise(r));
+  assert.equal(entitiesJson(r).entities.length, r.entities.length);
+  const dir = mkdtempSync(join(tmpdir(), 'wg-routes-'));
+  for (const p of ['package.json', 'README.md', 'src', 'server', 'sim', 'test', 'tests', '.ai/repo', '.github']) {
+    cpSync(join(ROOT, p), join(dir, p), { recursive: true });
+  }
+  const run = (...a) => spawnSync(process.execPath, [join(ROOT, 'scripts/routes.mjs'), '--root', dir, ...a], { encoding: 'utf8' });
+  writeFileSync(join(dir, ENTITIES), '{}\n');
+  const stale = run('--check');
+  assert.equal(stale.status, 1, stale.stdout + stale.stderr);
+  assert.match(stale.stderr, /stale: server\/entities.json/);
+  assert.equal(run().status, 0);
+  const now = run('--check');
+  assert.equal(now.status, 0, now.stdout + now.stderr);
+  assert.match(now.stdout, /is current/);
+});
+
+for (const [name, fn] of cases) {
+  try { await fn(); console.log(`ok   ${name}`); } catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message}`); }
+}
+console.log(failures ? `entities: ${failures} failed` : `entities: all ${cases.length} passed`);
+process.exit(failures ? 1 : 0);

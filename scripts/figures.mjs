@@ -13,12 +13,14 @@
 //   rds-group.svg      one RDS group of that station, check words from server/sim.py's generator
 //   deemphasis.svg     the de-emphasis choices in server/openapi.json, their response and the
 //                      noise L-R adds over mono, from the f^2 noise of an FM discriminator
-//   README.md          the existence matrix (scripts/existence.mjs) between its markers
+//   README.md          the existence matrix (scripts/existence.mjs) and every entity page
+//                      (scripts/routes.mjs, through its link function), each between its markers
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as echarts from 'echarts';
 import { markdownTable, matrix } from './existence.mjs';
+import { markdownIndex, routes } from './routes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'docs/figures');
@@ -550,7 +552,10 @@ const pages = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).homep
 // The markers may hold nothing yet: the table and its newline go between them either way.
 const between = /(<!-- existence:begin -->\n)[\s\S]*?(<!-- existence:end -->)/;
 if (!between.test(readme)) throw new Error('README.md has no <!-- existence:begin --> ... end --> markers');
-const fresh = readme.replace(between, (_, a, b) => `${a}${markdownTable(matrix(root), pages)}\n${b}`);
-if (check && fresh !== readme) { console.error('stale: the existence table of README.md (run: node scripts/figures.mjs)'); stale += 1; }
+const entities = /(<!-- entities:begin -->\n)[\s\S]*?(<!-- entities:end -->)/;
+if (!entities.test(readme)) throw new Error('README.md has no <!-- entities:begin --> ... end --> markers');
+const fresh = readme.replace(between, (_, a, b) => `${a}${markdownTable(matrix(root), pages)}\n${b}`)
+  .replace(entities, (_, a, b) => `${a}${markdownIndex(routes(root))}\n${b}`);
+if (check && fresh !== readme) { console.error('stale: the existence table or the entity index of README.md (run: node scripts/figures.mjs)'); stale += 1; }
 if (!check) writeFileSync(readmeFile, fresh);
 process.exit(stale ? 1 : 0);

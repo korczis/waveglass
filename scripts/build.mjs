@@ -6,6 +6,10 @@
 //                          state is forwarded here by the landing
 //   dist/existence.json    the existence matrix (scripts/existence.mjs) the landing draws
 //   dist/figures/*.svg     the README's figures, shown on the landing
+//   dist/<kind>/, dist/<kind>/<id>/   a catalogue per kind and a page per entity (scripts/routes.mjs,
+//                          scripts/pages.mjs), with dist/assets/ the pages share
+//   dist/api/              the entities as static JSON, described by dist/api/openapi.json
+//   dist/sitemap.xml, dist/robots.txt, dist/llms.txt, dist/search.json
 //   dist/openapi.json, dist/app/openapi.json, dist/revision.txt
 //
 //   node scripts/build.mjs        exit 0 built, 1 failed
@@ -15,7 +19,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps } from './existence.mjs';
 import { esc, renderLanding } from './landing.mjs';
+import { writeSite } from './pages.mjs';
 import { current, renderChainHtml } from './plates.mjs';
+import { entitiesJson, href, link, load, routes } from './routes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
@@ -66,6 +72,10 @@ const chainHtml = renderChainHtml(plates.stages);
 const chainJson = JSON.stringify(plates);
 // The invented stations the in-page simulator plays: the same file the Python simulator reads.
 const stations = JSON.stringify(JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8'))).replace(/</g, '\\u003c');
+// Every entity, one route each (scripts/routes.mjs); the radio's WebMCP tool `entity` answers from it.
+const data = load(root);
+const r = routes(root, data);
+const entities = JSON.stringify(entitiesJson(r)).replace(/</g, '\\u003c');
 // The commit this page is built from: CI passes it, a local build asks git, else 'dev'.
 let revision = process.env.WAVEGLASS_REVISION || '';
 if (!revision) {
@@ -82,6 +92,7 @@ const app = checked(inlineScripts(readFileSync(join(root, 'src/index.html'), 'ut
   .replace('<!--ALGOGLYPH-->', () => algoglyph)
   .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
   .replace('<!--DSP_CHAIN-->', () => chainHtml)
+  .replace('<!--ENTITIES-->', () => entities)
   .replace('<!--DSP_CHAIN_JSON-->', () => chainJson.replace(/</g, '\\u003c')), 'src/index.html');
 writeFileSync(join(dist, 'app/index.html'), app);
 
@@ -94,7 +105,7 @@ const steps = readdirSync(join(root, 'test')).filter((n) => n.endsWith('.cjs')).
 const pyTests = readdirSync(join(root, 'tests')).filter((n) => /^test_.*\.py$/.test(n))
   .reduce((a, n) => a + (readFileSync(join(root, 'tests', n), 'utf8').match(/^\s*def test_\w+/gm) || []).length, 0);
 const m = existence(root);
-const landing = renderLanding({ root, features: stable, matrix: m, steps, pyTests, revision, repo });
+const landing = renderLanding({ root, features: stable, matrix: m, steps, pyTests, revision, repo, entities: { r, href, link } });
 const values = { ...landing.values, pages: pkg.homepage, mcp_add: readme.match(/^claude mcp add .*$/m)[0] };
 let page = inlineScripts(readFileSync(join(root, 'src/landing.html'), 'utf8'), read)
   .replace('<!--APP_CSS-->', () => css)
@@ -113,6 +124,9 @@ copyFileSync(join(root, 'server/openapi.json'), join(dist, 'openapi.json'));
 copyFileSync(join(root, 'server/openapi.json'), join(dist, 'app/openapi.json'));
 // Production says which commit it serves; the deploy check reads it.
 writeFileSync(join(dist, 'revision.txt'), `${revision}\n`);
+// A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
+const routed = writeSite({ root, dist, r, data, css, revision, repo, nm });
 console.log(`dist/app/index.html ${(app.length / 1024).toFixed(0)} KiB (css ${(css.length / 1024).toFixed(0)} KiB, `
   + `dsp ${(wasm.length / 1024).toFixed(0)} KiB), dist/index.html ${(page.length / 1024).toFixed(0)} KiB `
-  + `(${stable.length} features, ${landing.figures.length} figures)`);
+  + `(${stable.length} features, ${landing.figures.length} figures), ${routed.length} routes in the sitemap `
+  + `(${r.kinds.map((k) => `${k.count} ${k.plural}`).join(', ')})`);
