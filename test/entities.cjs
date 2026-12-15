@@ -10,7 +10,7 @@
 // OpenGraph and JSON-LD, and no console error; the links of a page of each kind resolve; a chart's
 // bar, a table's filter and sort, maximize and the search work and keep their state in the
 // address; the theme; a newer build is announced; every link into the radio opens it at the state
-// it names; axe (WCAG 2.1 A and AA) and no sideways scroll at 375 and 1440 px, light and dark.
+// it names; axe (WCAG 2.2 A and AA) and no sideways scroll at 390 and 1280 px, light and dark.
 // Exit 0 pass, 1 fail, 4 disk guard.
 'use strict';
 const fs = require('node:fs');
@@ -229,9 +229,13 @@ async function step(name, fn) {
     await page.goto(at('bands/'));
     await ready();
     const was = await L(() => document.documentElement.classList.contains('dark'));
+    const bar = () => L(() => echarts.getInstanceByDom(document.getElementById('band-centres')).getOption().series[0].itemStyle.color);
+    const before = await bar();
     await page.click('#theme-toggle');
     assert.equal(await L(() => document.documentElement.classList.contains('dark')), !was);
     assert.equal(await L(() => localStorage.getItem('color-theme')), was ? 'light' : 'dark');
+    assert.equal(await L(() => Alpine.store('theme').dark), !was, 'the Alpine store follows');
+    assert.notEqual(await bar(), before, 'the chart redrew in the other palette');
     await page.click('#theme-toggle');
     await page.evaluate(() => localStorage.removeItem('color-theme'));
   });
@@ -272,10 +276,10 @@ async function step(name, fn) {
     }
   });
 
-  await step('phone and desktop, light and dark: no sideways scroll, and axe finds no WCAG 2.1 AA violation', async () => {
+  await step('phone and desktop, light and dark: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
     const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
     const sample = [...byKind.keys()].map((k) => `${k}/`).concat(firstOfKind);
-    for (const [w, h, theme] of [[1440, 900, 'light'], [375, 812, 'dark']]) {
+    for (const [w, h, theme] of [[1280, 900, 'light'], [1280, 900, 'dark'], [390, 844, 'light'], [390, 844, 'dark']]) {
       await page.setViewportSize({ width: w, height: h });
       await page.emulateMedia({ reducedMotion: 'reduce' });
       for (const route of sample) {
@@ -286,7 +290,7 @@ async function step(name, fn) {
         const over = await L(() => document.documentElement.scrollWidth - window.innerWidth);
         assert.ok(over <= 0, `${route} ${w}px ${theme}: the page scrolls sideways by ${over}px`);
         await page.addScriptTag({ content: axe });
-        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })
+        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
           .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
         assert.deepEqual(v, [], `${route} ${w}px ${theme}`);
       }
@@ -298,9 +302,9 @@ async function step(name, fn) {
   });
 
   await step('no console errors', async () => {
-    // the radio, opened by a link, asks the static server for api/status first; a navigation the
-    // test catches is reported as aborted
-    const left = consoleErrors.filter((m) => !/status of 404|ERR_ABORTED|ERR_FAILED/.test(m));
+    // the radio, opened by a link, asks api/status, which the static site answers (no 404); a
+    // navigation the test catches is reported as aborted
+    const left = consoleErrors.filter((m) => !/ERR_ABORTED|ERR_FAILED/.test(m));
     assert.deepEqual(left, [], JSON.stringify(left).slice(0, 600));
   });
 

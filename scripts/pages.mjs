@@ -5,15 +5,19 @@
 // writeSite(); brokenLinks() is the link check test/entities.test.mjs runs over dist/.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
-import { LINK, badgeClass, page, repoUrl } from './components.mjs';
+import { CELL_LINK, LINK, badgeClass, page, repoUrl } from './components.mjs';
+import { writeCards } from './og.mjs';
 import { esc, href, link, STATION_MODE } from './routes.mjs';
+import { notFound } from './shell.mjs';
 
 const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced', landing: 'Landing',
   deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
 const mhz = (v) => `${v} MHz`;
 const khz = (hz) => `${hz / 1000} kHz`;
 const code = (s) => `<code>${esc(s)}</code>`;
-const ext = (url, text) => `<a class="${LINK}" href="${esc(url)}">${esc(text)}</a>`;
+const ext = (url, text, cls = LINK) => `<a class="${cls}" href="${esc(url)}">${esc(text)}</a>`;
+/** An entity's link that stands alone (a cell, a fact): a 44 px target. */
+const alone = (ctx, key, from) => link(ctx.r, key, from, { cls: CELL_LINK });
 const cell = (html, sort = html) => ({ html, sort: String(sort).replace(/<[^>]+>/g, '') });
 
 /** A related group: the entities of `kind` named by `ids`, as linked badges. */
@@ -67,7 +71,7 @@ const SPECS = {
     const s = e.data;
     const mode = STATION_MODE[s.kind];
     const items = [['Name', esc(s.name)], ['Frequency', mhz(s.mhz)],
-      ['Demodulated as', mode ? link(ctx.r, `mode:${mode}`, e.path) : 'nothing: an unmodulated carrier'],
+      ['Demodulated as', mode ? alone(ctx, `mode:${mode}`, e.path) : 'nothing: an unmodulated carrier'],
       ['Level', `${s.dbfs} dBFS`]];
     if (s.tone_hz) items.push(['Tone', `${s.tone_hz} Hz${s.right_tone_hz === 0 ? ' on the left only (the stereo test)' : ''}`]);
     if (s.deviation_hz) items.push(['Deviation', khz(s.deviation_hz)]);
@@ -80,7 +84,7 @@ const SPECS = {
   band(e, ctx) {
     const b = e.data;
     return [{ type: 'facts', id: 'facts', title: 'The band', source: 'server/mcp.json', items: [
-      ['Centre', mhz(b.mhz)], ['Demodulated as', link(ctx.r, `mode:${b.mode}`, e.path)], ['Tuning step', khz(b.step)],
+      ['Centre', mhz(b.mhz)], ['Demodulated as', alone(ctx, `mode:${b.mode}`, e.path)], ['Tuning step', khz(b.step)],
       ['What the radio opens', `${ctx.data.span / 1e6} MHz around the centre`]] },
     ...related(ctx, e, { ...TITLES, station: 'Stations in view' }), bandChart(ctx, e.path, e)];
   },
@@ -94,13 +98,13 @@ const SPECS = {
       { value: e.relations.station.length, label: 'invented stations' }, { value: e.relations.band.length, label: 'bands' }] },
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
       columns: ['Stage', 'Part', 'What it does'],
-      rows: stages.map((s) => [cell(link(ctx.r, s.key, e.path)), cell(esc(s.data.part)), cell(esc(s.data.does))]) },
+      rows: stages.map((s) => [cell(alone(ctx, s.key, e.path)), cell(esc(s.data.part)), cell(esc(s.data.does))]) },
     ...related(ctx, { ...e, relations: { station: e.relations.station, band: e.relations.band } }, TITLES)];
   },
   stage(e, ctx) {
     const s = e.data;
     const all = ctx.r.kinds.find((k) => k.kind === 'stage').entities;
-    const plate = s.plate.url ? ext(s.plate.url, s.plate.title)
+    const plate = s.plate.url ? ext(s.plate.url, s.plate.title, CELL_LINK)
       : s.plate.id ? `${esc(s.plate.title)} (${code(s.plate.id)}), ${esc(s.plate.status)} in algoglyph` : 'no algoglyph plate yet';
     return [{ type: 'facts', id: 'facts', title: 'The stage', source: 'server/dsp-chain.json', items: [
       ['Order', `${all.indexOf(e) + 1} of ${all.length}`], ['Part', esc(s.part)],
@@ -120,9 +124,9 @@ const SPECS = {
     { type: 'table', id: 'feature-evidence', wide: true, title: 'Its row of the existence matrix', source: 'scripts/existence.mjs',
       columns: ['Surface', 'State', 'Evidence'],
       rows: cells.map(([c, x]) => [cell(LABELS[c]), cell(x.state),
-        cell(x.state === 'na' ? esc(`not applicable: ${x.reason}`) : x.evidence.map((v) => (v.file === 'index.html'
-          ? ext(`${href(ctx.r, '', e.path)}${v.text}`, v.text)
-          : ext(repoUrl(ctx, v.file, v.line), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`))).join('<br>') || 'none')]) },
+        cell(x.state === 'na' ? esc(`not applicable: ${x.reason}`) : `<ul class="space-y-1">${x.evidence.map((v) => `<li>${v.file === 'index.html'
+          ? ext(`${href(ctx.r, '', e.path)}${v.text}`, v.text, CELL_LINK)
+          : ext(repoUrl(ctx, v.file, v.line), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`, CELL_LINK)}</li>`).join('')}</ul>`)]) },
     ...related(ctx, e, TITLES)];
   },
   tool(e, ctx) {
@@ -172,7 +176,7 @@ function catalogueSpecs(k, ctx) {
     + `<a class="${LINK}" href="${esc(href(ctx.r, `api/${k.plural}.json`, k.path))}">api/${esc(k.plural)}.json</a>.</p>` },
   { type: 'table', id: `${k.plural}-table`, wide: true, title: `Every one of the ${k.title.toLowerCase()}`, source: k.source,
     columns: ['Name', ...cols.map((c) => c.replace(/_/g, ' '))],
-    rows: k.entities.map((e) => [cell(link(ctx.r, e.key, k.path), e.title),
+    rows: k.entities.map((e) => [cell(alone(ctx, e.key, k.path), e.title),
       ...cols.map((c) => cell(esc(e.row[c] === null ? '' : String(e.row[c])), e.row[c] === null ? '' : e.row[c]))]) }];
   const chart = { station: stationChart, band: bandChart, feature: featureChart }[k.kind];
   if (chart) specs.push(chart(ctx, k.path, null));
@@ -217,11 +221,13 @@ const write = (file, text) => { mkdirSync(dirname(file), { recursive: true }); w
 const jsonText = (v) => `${JSON.stringify(v, null, 1)}\n`;
 
 /** Write every entity page, every catalogue and every derived file into `dist`. */
-export function writeSite({ root, dist, r, data, css, revision, repo, nm }) {
-  const ctx = { r, data, href, link, revision, repo };
+export function writeSite({ root, dist, r, data, css, revision, repo, nm, ext }) {
+  const ctx = { r, data, href, link, revision, repo, ext };
   write(join(dist, 'assets/site.css'), css);
   copyFileSync(join(nm, 'echarts/dist/echarts.min.js'), join(dist, 'assets/echarts.min.js'));
   copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
+  copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
+  copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));
   copyFileSync(join(root, 'src/entity.js'), join(dist, 'assets/entity.js'));
   for (const k of r.kinds) {
     write(join(dist, k.path, 'index.html'), page({ ...k, id: k.plural, ldType: 'CollectionPage', kindTitle: 'waveglass',
@@ -244,6 +250,12 @@ export function writeSite({ root, dist, r, data, css, revision, repo, nm }) {
   write(join(dist, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + pages.map((p) => `  <url><loc>${esc(href(r, p, null))}</loc></url>`).join('\n') + '\n</urlset>\n');
   write(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${r.site}sitemap.xml\n`);
+  // The page GitHub Pages serves for a missing path, and a card per page (scripts/og.mjs).
+  write(join(dist, '404.html'), notFound({ r, repo, revision, ext }));
+  writeCards([...r.kinds.map((k) => ({ path: k.path, title: k.title, kind: 'Catalogue', description: k.about })),
+    ...r.entities.map((e) => ({ path: e.path, title: e.title, kind: r.byKey.get(e.plural).title.replace(/s$/, ''), description: e.summary })),
+    { path: '404.html', title: 'This page is not here', kind: 'Not found', description: 'Every station, band, mode, DSP stage, feature, tool and API operation has its own page.' }],
+  { dir: join(dist, 'og'), site: r.site, revision, ext });
   write(join(dist, 'search.json'), `${JSON.stringify([...r.kinds.map((k) => ({ t: k.title, k: 'catalogue', s: k.about, p: k.path })),
     ...r.entities.map((e) => e.search)])}\n`);
   write(join(dist, 'llms.txt'), `# waveglass\n\n> A software-defined radio in the browser: spectrum, waterfall and a WFM, NFM and AM receiver `
@@ -254,8 +266,11 @@ export function writeSite({ root, dist, r, data, css, revision, repo, nm }) {
   return pages;
 }
 
-/** Every internal link and asset of every page under `dist` that leads nowhere: [page, href]. */
-export function brokenLinks(dist) {
+/**
+ * Every internal link and asset of every page under `dist` that leads nowhere: [page, href]. A
+ * root-relative link (the 404 page's) resolves under `base`, the site's own path ('/waveglass/').
+ */
+export function brokenLinks(dist, base = null) {
   const html = [];
   const walk = (dir) => {
     for (const d of readdirSync(dir, { withFileTypes: true })) {
@@ -279,7 +294,9 @@ export function brokenLinks(dist) {
       checked += 1;
       const [pathPart, hash = ''] = raw.split('#');
       const clean = pathPart.split('?')[0];
-      let target = clean ? normalize(join(dirname(file), clean)) : file;
+      const rooted = clean.startsWith('/');
+      if (rooted && !(base && clean.startsWith(base))) { out.push([relative(dist, file), m[1]]); continue; }
+      let target = rooted ? join(dist, clean.slice(base.length)) : clean ? normalize(join(dirname(file), clean)) : file;
       if (clean.endsWith('/') || (clean && existsSync(target) && !target.endsWith('.html') && !/\.[a-z0-9]+$/i.test(target))) target = join(target, 'index.html');
       const id = decodeURIComponent(hash.split('?')[0]);
       if (relative(dist, target).startsWith('..') || !existsSync(target)) out.push([relative(dist, file), m[1]]);

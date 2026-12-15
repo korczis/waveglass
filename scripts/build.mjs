@@ -9,7 +9,9 @@
 //   dist/<kind>/, dist/<kind>/<id>/   a catalogue per kind and a page per entity (scripts/routes.mjs,
 //                          scripts/pages.mjs), with dist/assets/ the pages share
 //   dist/api/              the entities as static JSON, described by dist/api/openapi.json
-//   dist/sitemap.xml, dist/robots.txt, dist/llms.txt, dist/search.json
+//   dist/sitemap.xml, dist/robots.txt, dist/llms.txt, dist/search.json, dist/404.html
+//   dist/og/<page>.png     a card per page (scripts/og.mjs), named by every head (scripts/shell.mjs)
+//   dist/app/api/status    the static site's answer where a radio server answers api/status
 //   dist/openapi.json, dist/app/openapi.json, dist/revision.txt
 //
 //   node scripts/build.mjs        exit 0 built, 1 failed
@@ -18,10 +20,12 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps } from './existence.mjs';
-import { esc, renderLanding } from './landing.mjs';
+import { DESCRIPTION, esc, renderLanding } from './landing.mjs';
+import { format, writeCards } from './og.mjs';
 import { writeSite } from './pages.mjs';
 import { current, renderChainHtml } from './plates.mjs';
 import { entitiesJson, href, link, load, routes } from './routes.mjs';
+import { RADIO, THEME_TOGGLE, radioFooter, radioHead } from './shell.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
@@ -83,8 +87,18 @@ if (!revision) {
   catch { revision = 'dev'; }
 }
 
+// The cards are PNG where rsvg-convert runs (CI, so Pages), else SVG; every head names its own.
+const ext = format();
+if (ext !== 'png') console.warn('build: rsvg-convert is missing, so the cards are SVG (install librsvg for PNG)');
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const repo = pkg.repository.url;
+
 // The radio.
 const app = checked(inlineScripts(readFileSync(join(root, 'src/index.html'), 'utf8'), read)
+  .replace('<!--SEO_HEAD-->', () => radioHead({ r, ext }))
+  .replace('<!--RADIO_FOOTER-->', () => radioFooter({ r, repo }))
+  .replace('<!--SITE-->', () => r.site)
+  .replace('<!--THEME_TOGGLE-->', () => THEME_TOGGLE)
   .replace('<!--APP_CSS-->', () => css)
   .replace('<!--REVISION-->', () => revision)
   .replace('<!--STATIONS-->', () => stations)
@@ -97,15 +111,13 @@ const app = checked(inlineScripts(readFileSync(join(root, 'src/index.html'), 'ut
 writeFileSync(join(dist, 'app/index.html'), app);
 
 // The landing, every fact of it derived (scripts/landing.mjs).
-const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const repo = pkg.repository.url;
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
 const stable = registry(root).filter((f) => f.meta.status === 'stable');
 const steps = readdirSync(join(root, 'test')).filter((n) => n.endsWith('.cjs')).flatMap((n) => parseSteps(root, `test/${n}`));
 const pyTests = readdirSync(join(root, 'tests')).filter((n) => /^test_.*\.py$/.test(n))
   .reduce((a, n) => a + (readFileSync(join(root, 'tests', n), 'utf8').match(/^\s*def test_\w+/gm) || []).length, 0);
 const m = existence(root);
-const landing = renderLanding({ root, features: stable, matrix: m, steps, pyTests, revision, repo, entities: { r, href, link } });
+const landing = renderLanding({ root, features: stable, matrix: m, steps, pyTests, revision, repo, entities: { r, href, link }, ext });
 const values = { ...landing.values, pages: pkg.homepage, mcp_add: readme.match(/^claude mcp add .*$/m)[0] };
 let page = inlineScripts(readFileSync(join(root, 'src/landing.html'), 'utf8'), read)
   .replace('<!--APP_CSS-->', () => css)
@@ -124,8 +136,16 @@ copyFileSync(join(root, 'server/openapi.json'), join(dist, 'openapi.json'));
 copyFileSync(join(root, 'server/openapi.json'), join(dist, 'app/openapi.json'));
 // Production says which commit it serves; the deploy check reads it.
 writeFileSync(join(dist, 'revision.txt'), `${revision}\n`);
+// The radio asks api/status whether a server stands behind it. A radio server answers JSON; this
+// static site answers this file (not JSON), so the page runs its own simulator without a 404.
+mkdirSync(join(dist, 'app/api'), { recursive: true });
+writeFileSync(join(dist, 'app/api/status'), 'waveglass: a static site, with no radio server behind it; the page runs its own simulator.\n');
+// The landing's card and the radio's.
+writeCards([{ path: '', title: 'A software-defined radio in your browser', kind: 'waveglass', description: DESCRIPTION },
+  { path: RADIO.path, title: 'The radio', kind: 'Live demo', description: RADIO.description }],
+{ dir: join(dist, 'og'), site: r.site, revision, ext });
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
-const routed = writeSite({ root, dist, r, data, css, revision, repo, nm });
+const routed = writeSite({ root, dist, r, data, css, revision, repo, nm, ext });
 console.log(`dist/app/index.html ${(app.length / 1024).toFixed(0)} KiB (css ${(css.length / 1024).toFixed(0)} KiB, `
   + `dsp ${(wasm.length / 1024).toFixed(0)} KiB), dist/index.html ${(page.length / 1024).toFixed(0)} KiB `
   + `(${stable.length} features, ${landing.figures.length} figures), ${routed.length} routes in the sitemap `

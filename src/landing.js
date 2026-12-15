@@ -1,6 +1,6 @@
 // waveglass landing: the live band in the hero (the demo's own simulator, src/demo.js, over the
 // stations of sim/stations.json), the existence matrix drawn from its data (scripts/existence.mjs,
-// inlined by scripts/build.mjs), maximize for both, and the theme. The view's state lives in the
+// inlined by scripts/build.mjs), maximize for both, and both redrawn when the theme changes. The view's state lives in the
 // address after the hash (`#<section>?f=98.4&max=live&show=gap`), so a configured view is a link.
 (function () {
   'use strict';
@@ -95,9 +95,9 @@
     live.timer = setTimeout(loop, 120);
   }
   function chips() {
-    $('live-stations').innerHTML = inView().map((st) => '<li><a class="inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-md '
-      + 'bg-gray-100 text-gray-800 hover:bg-primary-100 hover:text-primary-800 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-primary-900 '
-      + `dark:hover:text-primary-200" href="${listenHref(st)}">${st.mhz} MHz${st.rds ? ` · ${st.rds.ps.trim()}` : ''}</a></li>`).join('');
+    $('live-stations').innerHTML = inView().map((st) => '<li><a class="inline-flex min-h-11 items-center px-3 text-sm font-medium rounded-base '
+      + 'border border-default-medium bg-neutral-secondary-medium text-heading hover:border-brand-subtle hover:bg-brand-softer hover:text-fg-brand-strong" '
+      + `href="${listenHref(st)}">${st.mhz} MHz${st.rds ? ` · ${st.rds.ps.trim()}` : ''}</a></li>`).join('');
   }
   function retune(f, write) {
     $('live-centre').value = String(f);
@@ -146,9 +146,9 @@
 
   // ---- the existence matrix, from its data
   const BADGE = {
-    yes: ['yes', 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'],
-    na: ['n/a', 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'],
-    gap: ['gap', 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'],
+    yes: ['yes', 'border-success-subtle bg-success-soft text-fg-success-strong'],
+    na: ['n/a', 'border-default-medium bg-neutral-secondary-medium text-heading'],
+    gap: ['gap', 'border-danger-subtle bg-danger-soft text-fg-danger-strong'],
   };
   const escape = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   function cellHtml(row, col) {
@@ -157,16 +157,16 @@
     const href = c.state === 'yes' ? c.evidence[0].href : row.record;
     const title = c.state === 'yes' ? c.evidence.map((e) => `${e.where}: ${e.text}`).join('\n')
       : c.state === 'na' ? `not applicable: ${c.reason}` : 'no evidence yet: a gap the baseline tolerates';
-    return `<td class="px-3 py-2 text-center" data-state="${c.state}"><a href="${escape(href)}" title="${escape(title)}" `
-      + `class="inline-block px-2 py-0.5 text-xs font-medium rounded-md hover:underline ${cls}">${label}`
+    return `<td class="px-2 py-1 text-center" data-state="${c.state}"><a href="${escape(href)}" title="${escape(title)}" `
+      + `class="inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-xs font-medium rounded-base border hover:underline ${cls}">${label}`
       + `<span class="sr-only">: ${escape(row.short)}, ${escape(data.labels[col])}</span></a></td>`;
   }
   function renderMatrix(show) {
-    $('matrix-head').innerHTML = `<tr><th scope="col" class="px-3 py-3">Feature</th>${data.columns
-      .map((c) => `<th scope="col" class="px-3 py-3 text-center">${escape(data.labels[c])}</th>`).join('')}</tr>`;
+    $('matrix-head').innerHTML = `<tr><th scope="col" class="px-3 py-3 font-medium">Feature</th>${data.columns
+      .map((c) => `<th scope="col" class="px-2 py-3 text-center font-medium">${escape(data.labels[c])}</th>`).join('')}</tr>`;
     const rows = data.rows.filter((r) => show === 'all' || data.columns.some((c) => r.cells[c].state === show));
-    $('matrix-body').innerHTML = rows.map((r) => '<tr class="bg-white border-b border-gray-200 dark:bg-gray-800 dark:border-gray-700">'
-      + `<th scope="row" class="px-3 py-2 font-medium text-gray-900 whitespace-nowrap dark:text-white"><a class="hover:underline" `
+    $('matrix-body').innerHTML = rows.map((r) => '<tr class="bg-neutral-primary-soft border-b border-default last:border-b-0">'
+      + `<th scope="row" class="px-3 py-1 font-medium text-heading whitespace-nowrap"><a class="inline-flex min-h-11 items-center hover:underline" `
       + `href="#feature-${escape(r.id)}">${escape(r.short)}</a></th>${data.columns.map((c) => cellHtml(r, c)).join('')}</tr>`).join('');
     const n = (s) => data.rows.reduce((a, r) => a + data.columns.filter((c) => r.cells[c].state === s).length, 0);
     $('matrix-summary').textContent = `${rows.length} of ${data.rows.length} features shown · ${n('yes')} cells hold, `
@@ -177,24 +177,14 @@
     setParam('show', e.target.value === 'all' ? null : e.target.value);
   });
 
-  // ---- theme
-  function themeIcons() {
-    $('theme-toggle-dark-icon').classList.toggle('hidden', dark());
-    $('theme-toggle-light-icon').classList.toggle('hidden', !dark());
-  }
-  $('theme-toggle').addEventListener('click', () => {
-    document.documentElement.classList.toggle('dark');
-    localStorage.setItem('color-theme', dark() ? 'dark' : 'light');
-    themeIcons();
-    if (live.hold) paint(live.hold);
-  });
+  // ---- theme: the Alpine toggle ($store.theme, src/theme.js) announces it; the band repaints
+  document.addEventListener('dark-mode', () => paint(live.hold));
 
   // ---- the view the address carries
   const start = hashState().q;
   const show = ['gap', 'na'].includes(start.get('show')) ? start.get('show') : 'all';
   $('matrix-filter').value = show;
   renderMatrix(show);
-  themeIcons();
   const f = parseFloat(start.get('f'));
   retune(f >= 88 && f <= 108 ? f : 98, false);
   // Reduced motion: one still band, its waterfall filled at once, and the run button to start it.

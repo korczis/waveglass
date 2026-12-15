@@ -1088,8 +1088,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('no console errors', async () => {
-    // The static demo server answers api/status with a 404 page before the page falls back.
-    const left = consoleErrors.filter((m) => !(MODE === 'demo' && /status of 404/.test(m)));
+    // The static demo site answers api/status with a file that is no JSON: no 404, and the page
+    // runs its own simulator.
+    const left = consoleErrors;
     assert.deepEqual(left, [], JSON.stringify(left).slice(0, 400));
   });
 

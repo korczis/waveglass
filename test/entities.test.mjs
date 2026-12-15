@@ -12,8 +12,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPONENTS, pageTitle, render } from '../scripts/components.mjs';
+import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
-import { ENTITIES, KINDS, entitiesJson, href, link, load, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
+import { ENTITIES, KINDS, description, entitiesJson, href, link, load, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
+import { ogName } from '../scripts/shell.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -85,9 +87,9 @@ check('the build wrote exactly one page and one API file per entity, and the sit
 });
 
 check('every internal link and anchor of every page of dist/ resolves', () => {
-  const { broken, pages, checked } = brokenLinks(DIST);
+  const { broken, pages, checked } = brokenLinks(DIST, new URL(r.site).pathname);
   assert.deepEqual(broken, []);
-  assert.equal(pages, r.entities.length + r.kinds.length + 2, 'the landing, the radio, the catalogues and the pages');
+  assert.equal(pages, r.entities.length + r.kinds.length + 3, 'the landing, the radio, the 404 page, the catalogues and the pages');
   assert.ok(checked > r.entities.length * 10, `${checked} links checked`);
 });
 
@@ -99,10 +101,68 @@ check('the link check refuses a missing page and a missing anchor', () => {
   writeFileSync(join(dir, 'index.html'), '<a href="a/">ok</a><a href="a/#here">ok</a><a href="a">ok</a><a href="#top">self</a>'
     + '<a href="">self</a><a href="https://example.test/">out</a><img src="x.svg"><span id="top"></span>'
     + '<a href="a/#gone">bad anchor</a><a href="b/">no page</a><a href="../outside.html">outside</a>'
+    + '<a href="/site/a/#here">rooted</a><a href="/site/c/">rooted, no page</a><a href="/elsewhere/">another site</a>'
     + '<script>var s = \'<a href="nowhere/">\';</script>');
-  const { broken, pages } = brokenLinks(dir);
+  const { broken, pages } = brokenLinks(dir, '/site/');
   assert.equal(pages, 2);
-  assert.deepEqual(broken, [['index.html', 'a/#gone'], ['index.html', 'b/'], ['index.html', '../outside.html']]);
+  assert.deepEqual(broken, [['index.html', 'a/#gone'], ['index.html', 'b/'], ['index.html', '../outside.html'],
+    ['index.html', '/site/c/'], ['index.html', '/elsewhere/']]);
+  assert.deepEqual(brokenLinks(dir).broken.filter(([, h]) => h.startsWith('/')).length, 3, 'without a base no rooted link resolves');
+});
+
+check('every page has a description of 50 to 170 characters, its own card, and a head that names it', () => {
+  assert.equal(description('Short.', 'What it is, said once more to reach the length a search engine shows.'),
+    'Short. What it is, said once more to reach the length a search engine shows.');
+  assert.equal(description('Current `tuning`', 'An operation of the HTTP API, with its own page on the site.'),
+    'Current tuning. An operation of the HTTP API, with its own page on the site.');
+  const long = description('word '.repeat(60), 'unused');
+  assert.ok(long.length <= 170 && long.endsWith('word…'), long);
+  const pages = ['', 'app/', '404.html', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  for (const e of [...r.entities, ...r.kinds]) assert.ok(e.description.length >= 50 && e.description.length <= 170, `${e.key}: ${e.description}`);
+  const ext = existsSync(join(DIST, 'og/index.png')) ? 'png' : 'svg';
+  // CI renders PNG (librsvg); a build without rsvg-convert writes SVG, never on Pages
+  if (process.env.CI) assert.equal(ext, 'png', 'CI builds the PNG cards');
+  for (const path of pages) {
+    const file = join(DIST, `og/${ogName(path)}.${ext}`);
+    assert.ok(existsSync(file), `${path}: its card ${file}`);
+    if (ext === 'png') assert.deepEqual(pngSize(readFileSync(file)), { width: 1200, height: 630 }, `${path}: a 1200x630 PNG`);
+    const html = readFileSync(join(DIST, path.endsWith('.html') ? path : `${path}index.html`), 'utf8');
+    assert.match(html, new RegExp(`<meta property="og:image" content="${r.site}og/${ogName(path)}\\.${ext}">`), `${path}: og:image`);
+    assert.match(html, /<meta name="twitter:card" content="summary_large_image">/, `${path}: twitter:card`);
+    const d = /<meta name="description" content="([^"]+)">/.exec(html)[1].replace(/&[a-z]+;|&#\d+;/g, 'x');
+    assert.ok(d.length >= 50 && d.length <= 170, `${path}: description of ${d.length}`);
+    const ld = JSON.parse(/<script type="application\/ld\+json">([^<]+)<\/script>/.exec(html)[1]);
+    assert.equal(ld['@context'], 'https://schema.org', `${path}: JSON-LD`);
+    if (path && path !== '404.html') assert.ok(ld['@graph'].some((x) => x['@type'] === 'BreadcrumbList'), `${path}: breadcrumbs`);
+    if (path === '404.html') assert.match(html, /<meta name="robots" content="noindex">/);
+    else assert.match(html, new RegExp(`<link rel="canonical" href="${r.site}${path}">`), `${path}: canonical`);
+  }
+  // the 404 page leads home from any depth: every link of it is absolute or under the site's path
+  const notFound = readFileSync(join(DIST, '404.html'), 'utf8');
+  const rel = [...notFound.matchAll(/\s(?:href|src)="([^"#][^"]*)"/g)].map((m) => m[1]).filter((h) => !/^(?:[a-z]+:|\/)/.test(h));
+  assert.deepEqual(rel, [], 'no relative link on the 404 page');
+  assert.match(notFound, new RegExp(`href="${new URL(r.site).pathname}"`), 'it links home');
+  // the radio asks api/status; the static site answers with no JSON, so the page simulates, without a 404
+  assert.ok(!/^\s*[{[]/.test(readFileSync(join(DIST, 'app/api/status'), 'utf8')), 'app/api/status is no JSON');
+});
+
+check('a card wraps between words, cuts what does not fit, and renders as PNG or, without librsvg, SVG', () => {
+  assert.deepEqual(wrap('one two three four', 9, 2), ['one two', 'three…']);
+  assert.deepEqual(wrap('a supercalifragilistic word', 8, 3), ['a', 'superca…', 'word']);
+  assert.deepEqual(wrap('fits', 10, 1), ['fits']);
+  const svg = card({ path: 'stations/x/', title: 'A & B', kind: 'Station', description: 'd <x>' }, r.site, 'abcdef0123');
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1200" height="630"/);
+  assert.match(svg, /A &amp; B/);
+  assert.match(svg, /d &lt;x&gt;/);
+  assert.match(svg, /commit abcdef0/);
+  assert.equal(pngSize(Buffer.from('not a png at all, not at all')), null);
+  assert.equal(format('/nonexistent/rsvg-convert'), 'svg', 'no renderer: SVG');
+  const dir = mkdtempSync(join(tmpdir(), 'wg-og-'));
+  const p = [{ path: 'x/', title: 'X', kind: 'K', description: 'D' }];
+  assert.deepEqual(writeCards(p, { dir, site: r.site, revision: 'a'.repeat(40), ext: 'svg' }), ['x']);
+  assert.match(readFileSync(join(dir, 'x.svg'), 'utf8'), /^<svg/);
+  assert.throws(() => writeCards(p, { dir, site: r.site, revision: 'a'.repeat(40), ext: 'png', bin: '/usr/bin/false' }),
+    /og: \/usr\/bin\/false refused the card of 'x\/'/);
 });
 
 check('the link function: relative from any page, absolute on the site, refused for no entity', () => {
@@ -112,6 +172,7 @@ check('the link function: relative from any page, absolute on the site, refused 
   assert.equal(href(r, '', 'stations/99-1-mhz/'), '../../');
   assert.equal(href(r, '', ''), './');
   assert.equal(href(r, e.path, null), `${r.site}stations/99-1-mhz/`);
+  assert.equal(href(r, e.path, '/waveglass/'), '/waveglass/stations/99-1-mhz/', 'root-relative, for the 404 page');
   assert.equal(link(r, 'mode:wfm', 'stations/', { label: 'W<FM', cls: 'c', hash: '#x' }), '<a class="c" href="../modes/wfm/#x">W&lt;FM</a>');
   assert.match(link(r, 'stations', ''), /href="stations\/">Stations</);
   assert.throws(() => link(r, 'station:nowhere', ''), /no entity or catalogue station:nowhere/);

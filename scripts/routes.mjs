@@ -37,7 +37,21 @@ export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').r
 const mhzSlug = (mhz) => `${String(mhz).replace('.', '-')}-mhz`;
 const firstSentence = (s) => String(s).split(/(?<=\.)\s/)[0];
 const khz = (hz) => `${hz / 1000} kHz`;
+// A kind's name inside a sentence: 'Stations' as 'stations', 'MCP tools' and 'DSP stages' as they are.
+const inSentence = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const read = (root, p) => readFileSync(join(root, p), 'utf8');
+
+/**
+ * A page's meta description, 50 to 170 characters: its summary, followed by what it is when the
+ * summary is short, and cut between words when it is long. Markdown code marks are dropped.
+ */
+export function description(summary, about) {
+  const plain = String(summary).replace(/`/g, '').replace(/\s+/g, ' ').trim();
+  const full = plain.length >= 50 ? plain : `${plain.replace(/[.:]?$/, '.')} ${about}`;
+  if (full.length <= 170) return full;
+  const cut = full.slice(0, 169);
+  return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,.;:]+$/, '')}…`;
+}
 
 // A station's kind in the receiver's terms: the mode that demodulates it (a carrier has none).
 export const STATION_MODE = { fm: 'wfm', nfm: 'nfm', am: 'am' };
@@ -196,13 +210,14 @@ export function routes(root = ROOT, data = load(root)) {
   const home = { title: 'waveglass', path: '' };
   for (const k of KINDS) {
     const catalogue = { kind: k.kind, plural: k.plural, title: k.name, about: k.about, source: k.source,
-      path: `${k.plural}/`, key: k.plural, entities: [] };
+      path: `${k.plural}/`, key: k.plural, entities: [], description: description(k.about, `Every one of the ${inSentence(k.name)} of waveglass.`) };
     const items = k.items(data);
     items.forEach((item) => {
       const id = k.id(item);
       const e = { kind: k.kind, plural: k.plural, id, key: `${k.kind}:${id}`, path: `${k.plural}/${id}/`,
         title: k.title(item), summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
         app: k.app(item, data), source: k.source, data: item };
+      e.description = description(e.summary, `${e.title}: one of the ${inSentence(k.name)} of waveglass, with its own page.`);
       e.breadcrumbs = [home, { title: k.name, path: catalogue.path }, { title: e.title, path: e.path }];
       e.search = { t: e.title, k: k.kind, s: e.summary, p: e.path };
       if (byPath.has(e.path)) throw new Error(`routes: two entities have the path ${e.path}`);
@@ -231,15 +246,19 @@ export function routes(root = ROOT, data = load(root)) {
   return { kinds, entities, byKey, site: JSON.parse(read(root, 'package.json')).homepage };
 }
 
-/** The address of `path` as seen from the page at `from` ('' the root; null: absolute, on the site). */
+/**
+ * The address of `path` as seen from the page at `from` ('' the root; null: absolute, on the site;
+ * a path starting with '/': root-relative under it, for the 404 page, which is served at any depth).
+ */
 export function href(r, path, from) {
   if (from === null) return r.site + path;
+  if (from.startsWith('/')) return from + path;
   const up = '../'.repeat(from.split('/').filter(Boolean).length);
   return up + path || './';
 }
 
 /** The one link function: an anchor to the entity or catalogue `key`, from the page at `from`. */
-export function link(r, key, from, { label, cls = 'font-medium text-primary-700 underline hover:no-underline dark:text-primary-400', hash = '' } = {}) {
+export function link(r, key, from, { label, cls = 'font-medium text-fg-brand underline hover:no-underline', hash = '' } = {}) {
   const target = r.byKey.get(key);
   if (!target) throw new Error(`link: no entity or catalogue ${key}`);
   return `<a class="${cls}" href="${esc(href(r, target.path, from) + hash)}">${esc(label || target.title)}</a>`;
