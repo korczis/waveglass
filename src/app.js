@@ -1047,6 +1047,26 @@
     setTimeout(() => Object.values(charts).forEach((c) => c.resize()), 30);
   }
 
+  // ---- sidebar --------------------------------------------------------------------------------------
+  // As in the Pro admin shell: from lg (1024 px) up a column CSS alone shows, below it a drawer the
+  // menu button and the backdrop open and close. A closed drawer is display:none, so assistive tech
+  // reads what is on screen at every width (Flowbite's Drawer left the column aria-hidden).
+  function initSidebar() {
+    const btn = $('toggleSidebarMobile');
+    const open = (on) => {
+      $('sidebar').classList.toggle('hidden', !on);
+      $('sidebar').classList.toggle('flex', on);
+      $('sidebarBackdrop').classList.toggle('hidden', !on);
+      $('toggleSidebarMobileHamburger').classList.toggle('hidden', on);
+      $('toggleSidebarMobileClose').classList.toggle('hidden', !on);
+      btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    };
+    btn.addEventListener('click', () => open(btn.getAttribute('aria-expanded') !== 'true'));
+    $('sidebarBackdrop').addEventListener('click', () => open(false));
+    // past the breakpoint the column shows anyway: drop the drawer, so back below it is closed
+    window.matchMedia('(min-width: 1024px)').addEventListener('change', (e) => { if (e.matches) open(false); });
+  }
+
   // ---- station --------------------------------------------------------------------------------------
   async function refreshStatus() {
     try {
@@ -1337,6 +1357,7 @@
 
   async function boot() {
     initTheme();
+    initSidebar();
     const url = readUrl();
     state.rxWhere = url.rxWhere;
     state.src = await pickSource(url);

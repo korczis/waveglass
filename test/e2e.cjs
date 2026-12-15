@@ -180,10 +180,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         assert.equal(await links.getAttribute('href'), `${snap.base}#/p/${s.plate.id}`);
         assert.equal(await links.getAttribute('target'), '_blank');
         assert.match(await links.getAttribute('rel'), /\bnoopener\b/);
-        // includeHidden: the first CI run found no link by role while the hrefs held, which fits
-        // Flowbite's drawer leaving #sidebar aria-hidden on the desktop layout; the name is
-        // computed all the same, and a failure prints the sidebar's aria-hidden
-        const name = page.getByRole('link', { includeHidden: true,
+        const name = page.getByRole('link', {
           name: new RegExp(`^${s.name} ?\\(algoglyph plate: ${s.plate.title}, opens in a new tab\\)$`) });
         assert.equal(await name.count(), 1, `${s.id}: the link's accessible name says it opens algoglyph in a new tab`
           + ` (sidebar aria-hidden=${await page.getAttribute('#sidebar', 'aria-hidden')}, text ${JSON.stringify(await links.textContent())})`);
@@ -193,6 +190,76 @@ const audioProbe = async (page) => page.evaluate(async () => {
       }
     }
     assert.ok(linked > 0 && linked === snap.stages.filter((s) => s.plate.url).length, `${linked} stages linked`);
+  });
+
+  // The sidebar is a fixed column from lg (1024 px) up and a drawer below it: assistive tech must
+  // read what the eye sees at every width, and across the breakpoint.
+  const sidebarAria = () => page.evaluate(() => {
+    const s = document.getElementById('sidebar');
+    return { ariaHidden: s.getAttribute('aria-hidden'), ariaModal: s.getAttribute('aria-modal'),
+      role: s.getAttribute('role'), inert: !!s.closest('[inert]') };
+  });
+  const sidebarLinks = () => page.locator('#sidebar').getByRole('link').count();
+  const expanded = () => page.getAttribute('#toggleSidebarMobile', 'aria-expanded');
+  const assertColumn = async (label) => {
+    assert.deepEqual(await sidebarAria(), { ariaHidden: null, ariaModal: null, role: null, inert: false },
+      `${label}: the sidebar shown as a column is hidden from assistive tech or made a dialog`);
+    assert.ok(await sidebarLinks() > 0, `${label}: no link in the sidebar by role`);
+  };
+  const assertDrawer = async (open, label) => {
+    assert.equal(await expanded(), open ? 'true' : 'false', `${label}: the menu button's aria-expanded`);
+    assert.equal(await page.isVisible('#sidebar'), open, `${label}: the drawer's visibility`);
+    assert.equal(await page.isVisible('#sidebarBackdrop'), open, `${label}: the backdrop's visibility`);
+    if (open) {
+      const a = await sidebarAria();
+      assert.ok(a.ariaHidden === null && !a.inert, `${label}: the open drawer is hidden from assistive tech`);
+      assert.ok(await sidebarLinks() > 0, `${label}: no link in the open drawer by role`);
+    } else assert.equal(await sidebarLinks(), 0, `${label}: the closed drawer is read by assistive tech`);
+  };
+
+  await step('at 1440x900 the sidebar is no drawer: assistive tech finds its links, a plate link by role', async () => {
+    try {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await assertColumn('1440');
+      assert.ok(await page.getByRole('link', { name: /\(algoglyph plate: .+, opens in a new tab\)$/ }).count() > 0,
+        'no algoglyph plate link by role');
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 });
+    }
+  });
+
+  await step('at 375 the sidebar is a drawer: closed it is hidden, the menu button and the backdrop open and close it', async () => {
+    try {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await assertDrawer(false, '375, closed');
+      await page.click('#toggleSidebarMobile');
+      await assertDrawer(true, '375, opened by the button');
+      await page.click('#toggleSidebarMobile');
+      await assertDrawer(false, '375, closed by the button');
+      await page.click('#toggleSidebarMobile');
+      await page.mouse.click(350, 500); // the backdrop, right of the 288 px drawer
+      await assertDrawer(false, '375, closed by the backdrop');
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 });
+    }
+  });
+
+  await step('across the breakpoint the sidebar follows the width: an open drawer becomes the column, and closes', async () => {
+    try {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.click('#toggleSidebarMobile');
+      await assertDrawer(true, '375, opened');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForFunction(() => document.getElementById('toggleSidebarMobile').getAttribute('aria-expanded') === 'false');
+      await assertColumn('375 opened, then 1440');
+      assert.equal(await page.isVisible('#sidebarBackdrop'), false, '1440: the backdrop covers the page');
+      await page.setViewportSize({ width: 375, height: 800 });
+      await assertDrawer(false, '1440, then 375');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await assertColumn('375 closed, then 1440');
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 });
+    }
   });
 
   await step('signals in view list the stations, snapped to the step', async () => {
