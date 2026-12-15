@@ -206,7 +206,7 @@
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-6 max-w-screen-md">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-gray-900 md:text-4xl dark:text-white">The evidence: does each feature exist?</h2>
-          <p class="text-gray-600 sm:text-xl dark:text-gray-300">A feature exists when it is tested, documented, enforced, on this page, deployed, explained where it is used, in the UI, and reachable by API and MCP. Each cell links to its evidence, derived from the tree at this commit by <code>scripts/existence.mjs</code>; a gap the baseline does not list fails CI.</p>
+          <p class="text-gray-600 sm:text-xl dark:text-gray-300">A feature exists when it is tested, documented, enforced, on this page, deployed, explained where it is used, in the UI, and reachable by API and MCP. Each cell links to its evidence, derived from the tree at this commit by <code>scripts/existence.mjs</code>; a gap the baseline does not list fails CI. A change is done only when it is on main, this site serves it, and its production check passed here (<code>scripts/done.mjs</code>).</p>
         </div>
         <div id="matrix-frame" class="flex flex-col p-4 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-900 dark:border-gray-700">
           <div class="flex flex-wrap items-end justify-between gap-3 mb-3">

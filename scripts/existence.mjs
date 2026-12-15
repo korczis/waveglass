@@ -9,7 +9,8 @@
 // query or landing anchor>`), and its rules in the front matter. Every anchor must resolve, so a
 // renamed step or a removed control fails the gate rather than leaving a stale claim. The rest is
 // read from the tree:
-//   tested      an anchor names a step of test/*.cjs or a test_ function of tests/*.py
+//   tested      an anchor names a step of test/*.cjs, a check of test/*.test.mjs or such a file
+//               itself (test/<name>.test.mjs), or a test_ function of tests/*.py
 //   documented  an anchor is a phrase of README.md, and every `docs:` file exists
 //   enforced    a blocking rule the feature names is named by .github/workflows/ci.yml, and one
 //               of its tests runs in a CI job before the deploy
@@ -112,6 +113,16 @@ export function parseSteps(root, file) {
   return out;
 }
 
+/** The Node unit tests: every `check('<name>', ...)` of test/*.test.mjs, and each file itself. */
+export function parseChecks(root, file) {
+  const out = [{ file, line: 1, name: file, kind: 'node', modes: [], whole: true }];
+  lines(read(root, file)).forEach((text, i) => {
+    const c = /\bcheck\((['`])((?:\\.|(?!\1).)*)\1/.exec(text);
+    if (c) out.push({ file, line: i + 1, name: c[2].replace(/\\(.)/g, '$1'), kind: 'node', modes: [] });
+  });
+  return out;
+}
+
 /** The workflow's jobs: which test scripts each runs, in which mode, and what it names. */
 export function parseCi(root, file = '.github/workflows/ci.yml') {
   const jobs = [];
@@ -124,7 +135,7 @@ export function parseCi(root, file = '.github/workflows/ci.yml') {
     if (!job) return;
     const n = /^ {4}name:\s*(.+)$/.exec(t);
     if (n) job.name = n[1].trim();
-    const run = /node (test\/[\w.-]+\.cjs)\b(.*)$/.exec(t);
+    const run = /node (test\/[\w.-]+\.[cm]js)\b(.*)$/.exec(t);
     if (run) job.runs.push({ file: run[1], mode: (/--mode (\w+)/.exec(run[2]) || [])[1] || '*', line: i + 1 });
     if (/test\/pycov\.py|unittest discover/.test(t)) job.runs.push({ file: 'tests', mode: '*', line: i + 1 });
   });
@@ -169,6 +180,7 @@ export function features(root = ROOT) {
 /** The matrix: one row per stable feature, a cell per column, each with its evidence. */
 export function matrix(root = ROOT) {
   const steps = list(root, 'test', /\.cjs$/).flatMap((f) => parseSteps(root, f));
+  const checks = list(root, 'test', /\.test\.mjs$/).flatMap((f) => parseChecks(root, f));
   const pyTests = list(root, 'tests', /^test_.*\.py$/).flatMap((f) => lines(read(root, f))
     .map((t, i) => [t, i]).filter(([t]) => /^\s*def test_\w+/.test(t))
     .map(([t, i]) => ({ file: f, line: i + 1, name: /def (test_\w+)/.exec(t)[1], modes: [] })));
@@ -197,8 +209,9 @@ export function matrix(root = ROOT) {
       return e;
     }).filter(Boolean);
     // tested
-    const named = resolve('test', (a) => steps.find((s) => s.name.includes(a)) || pyTests.find((t) => t.name === a),
-      'names no step of test/*.cjs and no test_ function of tests/*.py');
+    const named = resolve('test', (a) => steps.find((s) => s.name.includes(a)) || pyTests.find((t) => t.name === a)
+      || checks.find((c) => (c.whole ? c.name === a : c.name.includes(a))),
+      'names no step of test/*.cjs, no check or file of test/*.test.mjs and no test_ function of tests/*.py');
     cells.tested = { evidence: named.map(({ file, line, name }) => ({ file, line, text: name })) };
     // documented
     const docs = resolve('doc', (a) => find(root, 'README.md', a), 'is no phrase of README.md');
@@ -211,10 +224,13 @@ export function matrix(root = ROOT) {
       return r && r.blocking ? { id, ...r } : null;
     }).filter(Boolean);
     const inCi = named_rules.map((r) => find(root, ci.file, r.id)).filter(Boolean);
+    // a browser step runs where a job runs its file in its mode, a Node check where its file runs,
+    // a Python test where the unit suite runs
+    const runner = (s) => (s.modes.length ? s.file : s.kind === 'node' ? s.file : 'tests');
     const ciRun = named.map((s) => {
-      const job = before.find((j) => (s.modes.length ? runsIn(j, s) : j.runs.some((r) => r.file === 'tests')));
+      const job = before.find((j) => (s.modes.length ? runsIn(j, s) : j.runs.some((r) => r.file === runner(s))));
       if (!job) return null;
-      const run = job.runs.find((r) => (s.modes.length ? r.file === s.file : r.file === 'tests'));
+      const run = job.runs.find((r) => r.file === runner(s));
       return { file: ci.file, line: run.line, text: `${job.name}: ${s.name}` };
     }).filter(Boolean);
     cells.enforced = { evidence: inCi.length && ciRun.length ? [inCi[0], ciRun[0]] : [] };

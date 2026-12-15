@@ -23,9 +23,10 @@ this rule names how waveglass meets it.
 # Required behaviour
 
 - **One registry.** A capability is a file `.ai/repo/features/<id>.md` (`schema: feature/v1`).
-  Its `## Evidence` names anchors: `test:` (a step of `test/*.cjs` or a `test_` function of
-  `tests/*.py`), `doc:` (a phrase of README.md), `explained:` (text of `src/*.html|js`), `ui:`
-  (an element id a browser test drives), `api:` (a path of `server/openapi.json`), `mcp:` (a
+  Its `## Evidence` names anchors: `test:` (a step of `test/*.cjs`, a `check` of
+  `test/*.test.mjs` or such a file by its path, or a `test_` function of `tests/*.py`), `doc:`
+  (a phrase of README.md), `explained:` (text of `src/*.html|js`), `ui:` (an element id a
+  browser test drives), `api:` (a path of `server/openapi.json`), `mcp:` (a
   tool of `server/mcp.json`), `opens:` (an app query or a landing anchor). Its `rules:` name the
   rules that govern it. A column that does not apply says why under `## Existence`.
 - **Derived cells.** `scripts/existence.mjs` computes each cell from those anchors and the tree

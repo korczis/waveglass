@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BASELINE, ROOT, baseBaseline, gapsOf, judge, markdownTable, matrix, parseCi, parseFeature,
+import { BASELINE, ROOT, baseBaseline, gapsOf, judge, markdownTable, matrix, parseChecks, parseCi, parseFeature,
   parseSteps, readBaseline } from '../scripts/existence.mjs';
 
 const GATE = join(ROOT, 'scripts', 'existence.mjs');
@@ -194,6 +194,28 @@ check('a test the CI never runs enforces nothing', () => {
     .replace('node test/e2e.cjs --mode sim', 'echo'), '.ai/repo/features/beta.md': FEATURE('beta',
     FULL('beta').map((e) => e.replace('test: beta plays', 'test: delta plays'))) });
   assert.ok(findings(root).some((f) => /beta\.md: enforced: a new gap/.test(f)));
+});
+
+check('a Node unit test is evidence by its check or its file, and enforces only where CI runs it', () => {
+  const unit = "check('beta unit holds', () => {});\ncheck(`beta's other case`, () => {});\n";
+  const ci = `${CI}      - run: node test/unit.test.mjs\n`.replace('  verify:', '      - run: node test/unit.test.mjs\n  verify:');
+  const nodeOnly = FEATURE('beta', FULL('beta').map((e) => e.replace('test: beta plays', 'test: beta unit holds')
+    .replace('test: test_beta', 'test: test/unit.test.mjs')));
+  const root = fixture({ 'test/unit.test.mjs': unit, '.github/workflows/ci.yml': ci, '.ai/repo/features/beta.md': nodeOnly });
+  assert.deepEqual(parseChecks(root, 'test/unit.test.mjs').map((c) => c.name),
+    ['test/unit.test.mjs', 'beta unit holds', "beta's other case"]);
+  const beta = matrix(root).rows.find((r) => r.id === 'beta');
+  assert.deepEqual(beta.cells.tested.evidence.map((e) => e.text), ['beta unit holds', 'test/unit.test.mjs']);
+  assert.equal(beta.cells.enforced.state, 'yes');
+  assert.match(beta.cells.enforced.evidence[1].text, /^Unit and browser: beta unit holds$/);
+  assert.equal(beta.cells.deployed.state, 'gap', 'a unit test is no production check');
+  // the file is an anchor only by its whole path; a check matches by part of its name
+  const partial = fixture({ 'test/unit.test.mjs': unit, '.ai/repo/features/beta.md': nodeOnly
+    .replace('test: test/unit.test.mjs', 'test: unit.test') });
+  assert.ok(findings(partial).some((f) => /beta\.md: test: "unit\.test" names no step/.test(f)));
+  // not run by CI: tested still, enforced no longer
+  const unrun = fixture({ 'test/unit.test.mjs': unit, '.ai/repo/features/beta.md': nodeOnly });
+  assert.equal(matrix(unrun).rows.find((r) => r.id === 'beta').cells.enforced.state, 'gap');
 });
 
 check('--init writes the first baseline and refuses a second', () => {

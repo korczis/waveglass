@@ -547,9 +547,10 @@ for (const [name, { option, width, height }] of Object.entries(FIGURES)) {
 const readmeFile = join(root, 'README.md');
 const readme = readFileSync(readmeFile, 'utf8');
 const pages = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).homepage;
-const fresh = readme.replace(/(<!-- existence:begin -->\n)[\s\S]*?(\n<!-- existence:end -->)/,
-  (_, a, b) => `${a}${markdownTable(matrix(root), pages)}${b}`);
-if (!readme.includes('<!-- existence:begin -->')) throw new Error('README.md has no <!-- existence:begin --> marker');
+// The markers may hold nothing yet: the table and its newline go between them either way.
+const between = /(<!-- existence:begin -->\n)[\s\S]*?(<!-- existence:end -->)/;
+if (!between.test(readme)) throw new Error('README.md has no <!-- existence:begin --> ... end --> markers');
+const fresh = readme.replace(between, (_, a, b) => `${a}${markdownTable(matrix(root), pages)}\n${b}`);
 if (check && fresh !== readme) { console.error('stale: the existence table of README.md (run: node scripts/figures.mjs)'); stale += 1; }
 if (!check) writeFileSync(readmeFile, fresh);
 process.exit(stale ? 1 : 0);
