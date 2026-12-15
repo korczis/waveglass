@@ -260,6 +260,15 @@ function measure(within) {
     await L(() => localStorage.removeItem('color-theme'));
   });
 
+  await step('the radio says so when no signal stands out in a band (Wi-Fi, where no station is on the air)', async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open('app/?f=2437.000&m=wfm');
+    await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.freq === 2437e6, null, { timeout: 15000 });
+    await page.waitForFunction(() => /No signal stands 6 dB above the noise floor/.test(document.getElementById('signals-list').textContent),
+      null, { timeout: 15000 });
+    assert.equal(await page.textContent('#signals-count'), '0');
+  });
+
   await step('no console errors', async () => {
     // the 404 page itself is a 404 response, which Chrome logs as a failed load; nothing else may
     const left = consoleErrors.filter((m) => !/\/(no\/such\/page|deep\/er\/still)\/: Failed to load resource: the server responded with a status of 404/.test(m));
