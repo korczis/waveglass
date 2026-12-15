@@ -1,0 +1,59 @@
+---
+schema: knowledge/v1
+id: landing-through-ci
+kind: knowledge
+class: lesson
+title: "Landing through this repository's CI: a 429 is no verdict, a failed step must not fail the next, a rewritten merge needs proof to finish, a page move needs its unit"
+description: "Before changing test/e2e.cjs, test/landing.cjs, the CI workflow, the deploy to the radio host, or finishing a task whose PR was squash- or rebase-merged."
+status: verified
+epistemics: observed
+date: 2026-12-15
+tags:
+  - ci
+  - testing
+  - deploy
+  - majordomus
+about: ".github/workflows/ci.yml"
+route: project
+provenance:
+  origin: authored
+---
+
+# Landing through this repository's CI
+
+Observed while landing PRs #3 to #12 (main 20ce973 to 5c014f1), 2026-12-14/15.
+
+**A 429 is no verdict.** Verify production of aee45c0 failed twice on one github.com blob link
+answering 429 while every page check passed. `scripts/links.mjs` waits a 429 or 5xx out as
+Retry-After asks (three tries, at most 30 s), then proves a GitHub blob link through
+raw.githubusercontent.com at the same commit; a link still unread is `unknown` and fails. It is
+used by `test/landing.cjs` and answered case by case in `test/links.test.mjs`.
+
+**One failed step must not fail the steps after it.** Five failures of one CI run (49340619810)
+were one cause: the steps after a failed one started from the width, receiver and `/api/iq` route
+it left, and the expected count of logged 400s assumed its provocation. Each step of
+`test/e2e.cjs` sets up the state it needs and cleans up in `finally`; the 400s are counted where
+they are provoked. A value the chart paints on its next frame, or a label the Worker repaints
+only with a block, is waited for itself (the source's count first, then the label), never read
+right after the parameter that causes it.
+
+**A failure message carries the decisive part.** `assert` cuts the input it shows at 10 000
+characters; the coverage gate's self-test failed once on CI with the file it looked for sorting
+after the cut. It now prints what it asked, the gate's summary line and the tail of its stderr.
+
+**A rewritten merge needs proof before `finish`.** PRs land by rebase or squash, which changes
+every sha, so the done gate (`scripts/done.mjs`) answers 10 for a worktree still at the branch tip.
+Prove the content is on main (`git cherry origin/main HEAD` all `-`, or the squash commit's tree
+equal to the branch head's tree with the same parent), `git reset --hard origin/main` in that
+worktree, then `majordomus finish` with a note carrying `# Objective`, `# Current State` and
+`# Next Action`. The mesh is enabled: `majordomus serve ensure` before `start`, or `finish --check`
+fails its claim. A deleted worktree takes its open tasks with it.
+
+**A page move needs its unit.** Since PR #6 `dist/index.html` is the landing and the radio is
+`dist/app/index.html`. The radio host's service reads `WAVEGLASS_PAGE`; the deploy installs
+`deploy/waveglass.service` with the code, or the host serves the landing as the radio. The radio
+host reports its commit as `revision` in `api/status`; it serves no `revision.txt`.
+
+**The mesh declaration is public.** `.ai/repo/mesh/mesh.yaml` lives in a public repository: keys
+only, no address and no host name (45a9283). The leak scan with the private denylist runs before
+every push.
