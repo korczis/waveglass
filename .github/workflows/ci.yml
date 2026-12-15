@@ -83,6 +83,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-landing.json node test/landing.cjs
       - name: The done gate answers every reading (rule fleet.done-means-deployed-and-verified)
         run: NODE_V8_COVERAGE=$NODECOV node test/done.test.mjs
+      - name: A link a site rate-limits is waited out or proven raw, never passed unread
+        run: NODE_V8_COVERAGE=$NODECOV node test/links.test.mjs
       - name: The coverage gate refuses what it must
         run: NODE_V8_COVERAGE=$NODECOV node test/coverage-gate.test.mjs
       - name: Every changed line ran under the tests (rule project.new-code-tested)
