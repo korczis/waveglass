@@ -298,5 +298,31 @@ class DeviceErrorTest(unittest.TestCase):
             waveglass.open_device = orig
 
 
+class Main(unittest.TestCase):
+    def test_page_serves_the_app_by_default(self):
+        """The root serves the radio (dist/app/index.html); dist/index.html is the landing."""
+        seen = {}
+
+        class Stop(Exception):
+            pass
+
+        def handler(radio, page):
+            seen["page"] = page
+            raise Stop
+
+        saved = (sys.argv, os.environ.pop("WAVEGLASS_PAGE", None), waveglass.Radio, waveglass.make_handler)
+        sys.argv = ["waveglass.py", "--device", "driver=sim"]
+        waveglass.Radio = lambda device: device
+        waveglass.make_handler = handler
+        try:
+            with self.assertRaises(Stop):
+                waveglass.main()
+        finally:
+            sys.argv, page, waveglass.Radio, waveglass.make_handler = saved
+            if page is not None:
+                os.environ["WAVEGLASS_PAGE"] = page
+        self.assertEqual(Path(seen["page"]), ROOT / "dist" / "app" / "index.html")
+
+
 if __name__ == "__main__":
     unittest.main()

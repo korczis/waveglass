@@ -13,10 +13,12 @@
 //   rds-group.svg      one RDS group of that station, check words from server/sim.py's generator
 //   deemphasis.svg     the de-emphasis choices in server/openapi.json, their response and the
 //                      noise L-R adds over mono, from the f^2 noise of an FM discriminator
+//   README.md          the existence matrix (scripts/existence.mjs) between its markers
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as echarts from 'echarts';
+import { markdownTable, matrix } from './existence.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'docs/figures');
@@ -541,4 +543,14 @@ for (const [name, { option, width, height }] of Object.entries(FIGURES)) {
     console.log(`docs/figures/${name} ${(svg.length / 1024).toFixed(0)} KiB`);
   }
 }
+// The README's existence table, between its markers.
+const readmeFile = join(root, 'README.md');
+const readme = readFileSync(readmeFile, 'utf8');
+const pages = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).homepage;
+// The markers may hold nothing yet: the table and its newline go between them either way.
+const between = /(<!-- existence:begin -->\n)[\s\S]*?(<!-- existence:end -->)/;
+if (!between.test(readme)) throw new Error('README.md has no <!-- existence:begin --> ... end --> markers');
+const fresh = readme.replace(between, (_, a, b) => `${a}${markdownTable(matrix(root), pages)}\n${b}`);
+if (check && fresh !== readme) { console.error('stale: the existence table of README.md (run: node scripts/figures.mjs)'); stale += 1; }
+if (!check) writeFileSync(readmeFile, fresh);
 process.exit(stale ? 1 : 0);

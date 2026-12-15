@@ -1,0 +1,142 @@
+// The landing page's derived parts (rule project.landing-is-derived): every block of
+// src/landing.html that states a fact about the product is rendered here from the repository at
+// build time, never typed: the feature cards from the registry (.ai/repo/features/*.md), the
+// numbers from the stations, the API document, the MCP tools and the tests, the figures and their
+// captions from README.md, the run block from README.md, the agent surface from server/mcp.json
+// and server/openapi.json, and the existence matrix (scripts/existence.mjs) as data.
+//
+// scripts/build.mjs calls renderLanding(); scripts/existence.mjs calls cardsHtml() to judge the
+// landing column from the very markup the page carries.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
+// Inline icons by a feature's first tag (24x24, stroked, the app's own drawing style).
+const ICONS = {
+  dsp: 'M2 12h3l2-6 3 12 3-9 2 3h7',
+  receiver: 'M4 10a8 8 0 0 1 16 0M7 13a5 5 0 0 1 10 0M12 16v5',
+  ui: 'M4 5h16v11H4zM8 20h8M12 16v4',
+  agents: 'M9 4h6v4H9zM5 8h14v10H5zM9 13h.01M15 13h.01M9 18v2M15 18v2',
+  usb: 'M12 3v14M8 7l4-4 4 4M7 11v3h10v-3M12 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
+  storage: 'M5 4h14v16l-7-4-7 4z',
+  record: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',
+  server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
+  quality: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+};
+const icon = (tags) => {
+  const d = ICONS[(tags || []).find((t) => ICONS[t])] || ICONS.dsp;
+  return `<svg class="w-5 h-5 text-primary-700 lg:w-6 lg:h-6 dark:text-primary-300" viewBox="0 0 24 24" fill="none" `
+    + `stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+};
+
+/** Where a feature's `opens` anchor leads: an app query, or an anchor of the landing. */
+export const opensHref = (opens) => (opens.startsWith('#') ? opens : `app/${opens}`);
+
+/** One card per stable feature, in weight order (Flowbite Pro feature section, icon list). */
+export function cardsHtml(features) {
+  return features.map((f) => {
+    const opens = (f.sections.Evidence || []).find(([k]) => k === 'opens');
+    const link = opens ? `<a href="${esc(opensHref(opens[1]))}" class="inline-flex items-center mt-3 text-sm font-medium `
+      + 'text-primary-700 underline hover:no-underline dark:text-primary-400">'
+      + `${opens[1].startsWith('#') ? 'See it here' : 'Open it in the radio'}<span class="sr-only">: ${esc(f.meta.short_title || f.meta.title)}</span>`
+      + '<svg class="w-4 h-4 ms-1" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" '
+      + 'd="M10.3 3.3a1 1 0 0 1 1.4 0l6 6a1 1 0 0 1 0 1.4l-6 6a1 1 0 0 1-1.4-1.4L14.6 11H3a1 1 0 1 1 0-2h11.6l-4.3-4.3a1 1 0 0 1 0-1.4z" clip-rule="evenodd"/></svg></a>' : '';
+    return `<article id="feature-${esc(f.meta.id)}" class="flex flex-col p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">`
+      + '<div class="flex justify-center items-center mb-4 w-10 h-10 rounded-full bg-primary-100 lg:h-12 lg:w-12 dark:bg-primary-900">'
+      + `${icon(f.meta.tags)}</div>`
+      + `<h3 class="mb-2 text-xl font-bold text-gray-900 dark:text-white">${esc(f.meta.short_title || f.meta.title)}</h3>`
+      + `<p class="text-gray-600 dark:text-gray-300">${esc(f.meta.headline)}</p>`
+      + `<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">${esc(f.meta.summary)}</p>`
+      + `<div class="mt-auto pt-1">${link}</div></article>`;
+  }).join('\n');
+}
+
+/** Markdown's inline code and links, as HTML (captions and run notes from README.md). */
+const inline = (md) => esc(md).replace(/`([^`]+)`/g, '<code class="text-sm">$1</code>')
+  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a class="text-primary-700 underline hover:no-underline dark:text-primary-400" href="$2">$1</a>');
+
+/** Every figure README.md shows from docs/figures, with the caption below it. */
+export function figures(readme) {
+  const out = [];
+  for (const m of readme.matchAll(/!\[([^\]]*)\]\(docs\/figures\/([\w.-]+\.svg)\)/g)) {
+    const cap = /\n\*([^*]+)\*/.exec(readme.slice(m.index));
+    out.push({ file: m[2], alt: m[1], caption: cap ? cap[1].replace(/\s+/g, ' ').trim() : '' });
+  }
+  return out;
+}
+
+/** A section of README.md by its heading: its first ```sh block and the prose before it. */
+export function readmeSection(readme, heading) {
+  const at = readme.indexOf(`\n## ${heading}\n`);
+  const body = readme.slice(at + heading.length + 5).split(/\n## /)[0];
+  const code = /```sh\n([\s\S]*?)```/.exec(body);
+  return { prose: body.slice(0, code ? code.index : body.length).trim(), code: code ? code[1] : '' };
+}
+
+/** Every derived block of the landing, keyed by its placeholder in src/landing.html. */
+export function renderLanding({ root, features, matrix, steps, pyTests, revision, repo }) {
+  const readme = readFileSync(join(root, 'README.md'), 'utf8');
+  const stations = JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8')).stations;
+  const openapi = JSON.parse(readFileSync(join(root, 'server/openapi.json'), 'utf8'));
+  const mcp = JSON.parse(readFileSync(join(root, 'server/mcp.json'), 'utf8'));
+  const demo = readFileSync(join(root, 'src/demo.js'), 'utf8');
+  const simPy = readFileSync(join(root, 'server/sim.py'), 'utf8');
+  const algoglyph = /rev = "([0-9a-f]{40})"/.exec(readFileSync(join(root, 'native/Cargo.toml'), 'utf8'))[1];
+  const modes = [...demo.matchAll(/(\w+): \{ bandwidth:/g)].map((m) => m[1]);
+  const count = (s) => matrix.rows.reduce((a, r) => a + matrix.columns.filter((c) => r.cells[c].state === s).length, 0);
+  const stats = [
+    [stations.length, 'invented stations on the simulated band', 'sim/stations.json'],
+    [modes.length, `receiver modes (${modes.map((x) => x.toUpperCase()).join(', ')})`, 'src/demo.js'],
+    [Object.keys(openapi.paths).length, 'HTTP routes in the API document', 'server/openapi.json'],
+    [mcp.tools.length, 'MCP tools, stdio and WebMCP', 'server/mcp.json'],
+    [steps.length, 'browser test steps in Chrome', 'test/e2e.cjs'],
+    [pyTests, 'unit and server tests', 'tests'],
+  ];
+  const blob = (file, line) => `${repo}/blob/${revision}/${file}${line ? `#L${line}` : ''}`;
+  const statHtml = stats.map(([n, label, file]) => '<div class="flex flex-col items-center justify-center">'
+    + `<dt class="mb-2 text-3xl font-extrabold text-gray-900 md:text-4xl dark:text-white">${n}</dt>`
+    + `<dd class="text-center text-gray-600 dark:text-gray-300"><a class="hover:underline" href="${esc(blob(file))}">${esc(label)}</a></dd></div>`).join('');
+  const figs = figures(readme).filter((f) => f.file !== 'hero.svg');
+  const figHtml = figs.map((f) => '<figure class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">'
+    + `<a href="figures/${esc(f.file)}"><img class="w-full h-auto rounded-md" loading="lazy" src="figures/${esc(f.file)}" alt="${esc(f.alt)}"></a>`
+    + `<figcaption class="mt-3 text-sm text-gray-600 dark:text-gray-300">${inline(f.caption)}</figcaption></figure>`).join('\n');
+  const run = readmeSection(readme, 'Run it next to your radio');
+  const tools = mcp.tools.map((t) => '<li class="py-3"><code class="font-semibold text-gray-900 dark:text-white">'
+    + `${esc(t.name)}</code><p class="text-sm text-gray-600 dark:text-gray-300">${esc(t.description.split(/(?<=\.)\s/)[0])}</p></li>`).join('');
+  const routes = Object.entries(openapi.paths).flatMap(([p, ops]) => Object.entries(ops)
+    .filter(([, op]) => op && op.summary).map(([method, op]) => '<li class="py-3">'
+      + '<span class="me-2 bg-primary-100 text-primary-800 text-xs font-medium px-2 py-0.5 rounded-sm dark:bg-primary-900 dark:text-primary-300">'
+      + `${method.toUpperCase()}</span><code class="font-semibold text-gray-900 dark:text-white">${esc(p)}</code>`
+      + `<p class="text-sm text-gray-600 dark:text-gray-300">${inline(op.summary)}</p></li>`)).join('');
+  // The matrix as data, each evidence with the link a reader follows.
+  const data = { revision, columns: matrix.columns, labels: matrix.labels, rows: matrix.rows.map((r) => ({
+    id: r.id, short: r.short, record: blob(r.path),
+    cells: Object.fromEntries(matrix.columns.map((c) => [c, { state: r.cells[c].state, reason: r.cells[c].reason || '',
+      evidence: r.cells[c].evidence.map((e) => ({ text: e.text, where: e.file === 'index.html' ? 'this page' : `${e.file}${e.line ? `:${e.line}` : ''}`,
+        href: e.file === 'index.html' ? e.text : blob(e.file, e.line) })) }])) })) };
+  return {
+    values: {
+      features: String(features.length), cells_hold: String(count('yes')), cells_na: String(count('na')),
+      cells_gap: String(count('gap')), revision, revision_short: revision.slice(0, 7), repo,
+      algoglyph, algoglyph_short: algoglyph.slice(0, 8),
+      dsp_rate_ks: String(Number(/const DSP_RATE = (\d+)/.exec(demo)[1]) / 1000),
+      audio_rate_k: String(Number(/audio_rate: (\d+)/.exec(demo)[1]) / 1000),
+      pilot_k: String(Number(/^PILOT_HZ = ([\d_.]+)/m.exec(simPy)[1].replace(/_/g, '')) / 1000),
+      stations: String(stations.length),
+    },
+    blocks: {
+      '<!--FEATURE_CARDS-->': cardsHtml(features),
+      '<!--STATS-->': statHtml,
+      '<!--FIGURES-->': figHtml,
+      '<!--RUN_PROSE-->': inline(run.prose.split('\n\n')[0].replace(/\n/g, ' ')),
+      '<!--RUN_CODE-->': esc(run.code),
+      '<!--MCP_TOOLS-->': tools,
+      '<!--API_ROUTES-->': routes,
+      '<!--EXISTENCE-->': JSON.stringify(data).replace(/</g, '\\u003c'),
+    },
+    figures: figs.map((f) => f.file),
+    existence: data,
+  };
+}

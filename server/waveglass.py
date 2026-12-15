@@ -543,7 +543,8 @@ def main():
     ap.add_argument("--addr", default=os.environ.get("WAVEGLASS_ADDR", "127.0.0.1"),
                     help="address to listen on; several separated by commas")
     ap.add_argument("--port", type=int, default=int(os.environ.get("WAVEGLASS_PORT", "8073")))
-    ap.add_argument("--page", default=os.environ.get("WAVEGLASS_PAGE", str(HERE.parent / "dist" / "index.html")))
+    ap.add_argument("--page", default=os.environ.get("WAVEGLASS_PAGE", str(HERE.parent / "dist" / "app" / "index.html")),
+                    help="the page served at /: the radio (dist/app/index.html), not the landing")
     ap.add_argument("--device", default=os.environ.get("WAVEGLASS_DEVICE", "driver=hackrf"),
                     help="SoapySDR device arguments, or driver=sim for the simulated radio")
     args = ap.parse_args()

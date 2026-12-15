@@ -47,19 +47,29 @@ From then on, adding a file is the whole act: `majordomus product list` shows it
 majordomus product validate     # schema, references with the nearest candidate, floors
 ```
 
-An empty section is a valid one. This section starts empty on purpose.
+## waveglass: evidence, the existence matrix and the landing
 
-## Noted, not yet declared
+Every stable feature here is a row of the existence matrix and a card on the landing (rule
+`project.landing-is-derived`, fleet rule `fleet.capability-exists-on-every-surface`). Beyond the
+schema's front matter, its body carries what no tool can infer:
 
-No feature file is declared yet, and no rule for interlinking is vendored here (the fleet's
-`everything-interlinked` and `every-entity-has-a-page` are not in `rules/vendor/fleet`). Until
-they are, what a feature file would hold is noted here:
+- `## What it does` and `## What it does not do`: the narrative.
+- `## Evidence`: one anchor per line, each of which must resolve or the gate refuses it:
+  `- test:` a step name (or part of one) of `test/*.cjs`, a `check` name of `test/*.test.mjs` or
+  such a file by its path (`test/done.test.mjs`), or a `test_` function of `tests/*.py`;
+  `- doc:` a phrase of README.md; `- explained:` text of `src/*.html|js`; `- ui:` an element id of
+  `src/*.html` that a test in `test/` drives (`#id`); `- api:` a path of `server/openapi.json`;
+  `- mcp:` a tool of `server/mcp.json`; `- opens:` the app query (`?f=…`) or landing anchor
+  (`#…`) the landing's card links to.
+- `## Existence`: a column that does not apply, `- <column>: not applicable, <reason>`.
 
-- **The DSP chain, explained by algoglyph.** Every DSP stage the page shows links to the
-  algoglyph plate that explains it, or says the plate is planned or absent. Map:
-  `server/dsp-chain.json`; snapshot of algoglyph's catalogue: `server/algoglyph-plates.json`,
-  derived and checked by `scripts/plates.mjs` (`--check` in CI: 1 a link would break, 12 could
-  not tell). Surfaces: the sidebar's DSP chain (`src/index.html`, rendered at build), the README
-  table, `GET /api/dsp-chain` (`server/openapi.json`), the MCP tool `dsp_chain` (stdio and
-  WebMCP, `server/mcp.json`). Tests: `test/plates.test.mjs`, `test/e2e.cjs` (every href against
-  the snapshot's live ids), `tests/test_mcp.py`, `tests/test_server.py`.
+The columns (`tested`, `documented`, `enforced`, `landing`, `deployed`, `explained`, `ui`,
+`api_mcp`) are derived by `scripts/existence.mjs` from those anchors, the front matter's
+`rules:` and the CI workflow; see its header for each column's evidence. After a change here:
+
+```bash
+node scripts/existence.mjs           # the gate: exit 0 holds, 1 refused, each finding named
+node scripts/existence.mjs --shrink  # after paying a gap: the baseline only shrinks
+node scripts/figures.mjs             # the README's existence table
+node scripts/build.mjs               # the landing, dist/existence.json
+```

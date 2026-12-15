@@ -1,0 +1,205 @@
+// waveglass landing: the live band in the hero (the demo's own simulator, src/demo.js, over the
+// stations of sim/stations.json), the existence matrix drawn from its data (scripts/existence.mjs,
+// inlined by scripts/build.mjs), maximize for both, and the theme. The view's state lives in the
+// address after the hash (`#<section>?f=98.4&max=live&show=gap`), so a configured view is a link.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const D = window.WaveglassDemo;
+  const stations = JSON.parse($('stations').textContent).stations;
+  const data = JSON.parse($('existence').textContent);
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MODE = { fm: 'wfm', nfm: 'nfm', am: 'am' };
+
+  // ---- the address: `#anchor?key=value`, merged, never rebuilt
+  function hashState() {
+    const [anchor, query] = location.hash.slice(1).split('?');
+    return { anchor: anchor || '', q: new URLSearchParams(query || '') };
+  }
+  function setParam(key, value) {
+    const s = hashState();
+    if (value === null) s.q.delete(key); else s.q.set(key, value);
+    const qs = s.q.toString();
+    history.replaceState(null, '', location.pathname + location.search + (s.anchor || qs ? `#${s.anchor}${qs ? `?${qs}` : ''}` : ''));
+  }
+
+  // ---- the one door to ECharts: a visible box, its aria label, a resize observer
+  function ecInit(id) {
+    const box = $(id);
+    const chart = echarts.init(box, null, { renderer: 'canvas' });
+    new ResizeObserver(() => chart.resize()).observe(box);
+    return chart;
+  }
+  const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const dark = () => document.documentElement.classList.contains('dark');
+
+  // ---- the live band
+  const live = { chart: ecInit('live-spectrum'), rng: D.rng(7), hold: null, running: !reduce, visible: true, timer: 0 };
+  const centre = () => parseFloat($('live-centre').value) * 1e6;
+  const params = () => ({ ...D.DEFAULTS, freq: centre(), rate: 8e6 });
+  const listenHref = (st) => `app/?f=${(centre() / 1e6).toFixed(3)}&m=${MODE[st.kind]}&listen=${st.mhz}`;
+  const inView = () => stations.filter((s) => Math.abs(s.mhz * 1e6 - centre()) < 3.9e6);
+  const PALETTE = [[11, 16, 32], [30, 58, 138], [42, 120, 214], [27, 175, 122], [235, 104, 52], [255, 255, 255]];
+  function colour(v) {
+    const x = Math.max(0, Math.min(0.999, v)) * (PALETTE.length - 1);
+    const i = Math.floor(x);
+    const t = x - i;
+    return PALETTE[i].map((c, k) => Math.round(c + (PALETTE[i + 1][k] - c) * t));
+  }
+  function waterfallRow(db) {
+    const cv = $('live-waterfall');
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(cv, 0, 1);
+    const row = ctx.createImageData(cv.width, 1);
+    for (let x = 0; x < cv.width; x++) {
+      const rgb = colour((db[Math.floor((x * db.length) / cv.width)] + 80) / 60);
+      row.data.set([...rgb, 255], x * 4);
+    }
+    ctx.putImageData(row, 0, 0);
+  }
+  function paint(db) {
+    const p = params();
+    const lo = (p.freq - p.rate / 2) / 1e6;
+    const step = p.rate / db.length / 1e6;
+    const near = inView();
+    const marks = D.findPeaks(live.hold, p.freq, p.rate, 8).peaks
+      .map((q) => ({ q, st: near.find((s) => Math.abs(s.mhz * 1e6 - q.hz) < 150e3) })).filter((x) => x.st);
+    const ink = token('--viz-ink');
+    const muted = token('--viz-muted');
+    const grid = token('--viz-grid');
+    live.chart.setOption({
+      animation: false,
+      grid: { left: 44, right: 12, top: 18, bottom: 28 },
+      xAxis: { type: 'value', min: lo, max: lo + p.rate / 1e6, axisLabel: { color: muted, formatter: (v) => v.toFixed(1) },
+        axisLine: { lineStyle: { color: grid } }, splitLine: { lineStyle: { color: grid } } },
+      yAxis: { type: 'value', min: -90, max: -10, interval: 20, axisLabel: { color: muted }, splitLine: { lineStyle: { color: grid } } },
+      series: [
+        { type: 'line', showSymbol: false, silent: true, data: db.map((v, i) => [lo + step * (i + 0.5), v]),
+          lineStyle: { width: 1, color: dark() ? '#3987e5' : '#2a78d6' }, areaStyle: { opacity: 0.12, origin: 'start' } },
+        { type: 'scatter', symbolSize: 10, cursor: 'pointer', itemStyle: { color: dark() ? '#d95926' : '#eb6834' },
+          label: { show: true, position: 'top', color: ink, fontSize: 11, formatter: (x) => `${x.data.mhz} MHz` },
+          data: marks.map(({ q, st }) => ({ value: [q.hz / 1e6, q.db], mhz: st.mhz, href: listenHref(st) })) },
+      ],
+    }, { replaceMerge: ['series'] });
+  }
+  function frame() {
+    const db = D.synthSpectrum(stations, params(), 1024, live.rng);
+    live.hold = live.hold ? live.hold.map((v, i) => Math.max(v - 0.6, db[i])) : db;
+    paint(db);
+    waterfallRow(db);
+  }
+  function loop() {
+    clearTimeout(live.timer);
+    if (!live.running || !live.visible || document.hidden) return;
+    frame();
+    live.timer = setTimeout(loop, 120);
+  }
+  function chips() {
+    $('live-stations').innerHTML = inView().map((st) => '<li><a class="inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-md '
+      + 'bg-gray-100 text-gray-800 hover:bg-primary-100 hover:text-primary-800 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-primary-900 '
+      + `dark:hover:text-primary-200" href="${listenHref(st)}">${st.mhz} MHz${st.rds ? ` · ${st.rds.ps.trim()}` : ''}</a></li>`).join('');
+  }
+  function retune(f, write) {
+    $('live-centre').value = String(f);
+    $('live-out').textContent = Number(f).toFixed(1);
+    live.hold = null;
+    chips();
+    frame();
+    if (write) setParam('f', Number(f).toFixed(1));
+  }
+  /** A click on a marked station opens it in the radio. */
+  function openPeak(e) {
+    if (e.data && e.data.href) location.href = e.data.href;
+  }
+  live.chart.on('click', openPeak);
+  $('live-centre').addEventListener('input', (e) => retune(e.target.value, true));
+  $('live-pause').addEventListener('click', () => {
+    live.running = !live.running;
+    $('live-pause').setAttribute('aria-pressed', String(!live.running));
+    loop();
+  });
+  new IntersectionObserver((entries) => {
+    live.visible = entries.some((x) => x.isIntersecting);
+    loop();
+  }).observe($('live'));
+  document.addEventListener('visibilitychange', loop);
+
+  // ---- maximize: any [data-max] button fills the viewport with its frame; Escape restores
+  let maxed = null;
+  function maximize(id, on) {
+    const frameEl = $(id);
+    const button = document.querySelector(`[data-max="${id}"]`);
+    frameEl.classList.toggle('viz-max', on);
+    frameEl.classList.toggle('overflow-auto', on);
+    document.body.classList.toggle('overflow-hidden', on);
+    maxed = on ? id : null;
+    setParam('max', on ? id : null);
+    if (!on) button.focus();
+    live.chart.resize();
+  }
+  for (const b of document.querySelectorAll('[data-max]')) {
+    b.addEventListener('click', () => maximize(b.dataset.max, maxed !== b.dataset.max));
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && maxed) maximize(maxed, false);
+  });
+
+  // ---- the existence matrix, from its data
+  const BADGE = {
+    yes: ['yes', 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'],
+    na: ['n/a', 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'],
+    gap: ['gap', 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'],
+  };
+  const escape = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  function cellHtml(row, col) {
+    const c = row.cells[col];
+    const [label, cls] = BADGE[c.state];
+    const href = c.state === 'yes' ? c.evidence[0].href : row.record;
+    const title = c.state === 'yes' ? c.evidence.map((e) => `${e.where}: ${e.text}`).join('\n')
+      : c.state === 'na' ? `not applicable: ${c.reason}` : 'no evidence yet: a gap the baseline tolerates';
+    return `<td class="px-3 py-2 text-center" data-state="${c.state}"><a href="${escape(href)}" title="${escape(title)}" `
+      + `class="inline-block px-2 py-0.5 text-xs font-medium rounded-md hover:underline ${cls}">${label}`
+      + `<span class="sr-only">: ${escape(row.short)}, ${escape(data.labels[col])}</span></a></td>`;
+  }
+  function renderMatrix(show) {
+    $('matrix-head').innerHTML = `<tr><th scope="col" class="px-3 py-3">Feature</th>${data.columns
+      .map((c) => `<th scope="col" class="px-3 py-3 text-center">${escape(data.labels[c])}</th>`).join('')}</tr>`;
+    const rows = data.rows.filter((r) => show === 'all' || data.columns.some((c) => r.cells[c].state === show));
+    $('matrix-body').innerHTML = rows.map((r) => '<tr class="bg-white border-b border-gray-200 dark:bg-gray-800 dark:border-gray-700">'
+      + `<th scope="row" class="px-3 py-2 font-medium text-gray-900 whitespace-nowrap dark:text-white"><a class="hover:underline" `
+      + `href="#feature-${escape(r.id)}">${escape(r.short)}</a></th>${data.columns.map((c) => cellHtml(r, c)).join('')}</tr>`).join('');
+    const n = (s) => data.rows.reduce((a, r) => a + data.columns.filter((c) => r.cells[c].state === s).length, 0);
+    $('matrix-summary').textContent = `${rows.length} of ${data.rows.length} features shown · ${n('yes')} cells hold, `
+      + `${n('na')} do not apply, ${n('gap')} gaps`;
+  }
+  $('matrix-filter').addEventListener('change', (e) => {
+    renderMatrix(e.target.value);
+    setParam('show', e.target.value === 'all' ? null : e.target.value);
+  });
+
+  // ---- theme
+  function themeIcons() {
+    $('theme-toggle-dark-icon').classList.toggle('hidden', dark());
+    $('theme-toggle-light-icon').classList.toggle('hidden', !dark());
+  }
+  $('theme-toggle').addEventListener('click', () => {
+    document.documentElement.classList.toggle('dark');
+    localStorage.setItem('color-theme', dark() ? 'dark' : 'light');
+    themeIcons();
+    if (live.hold) paint(live.hold);
+  });
+
+  // ---- the view the address carries
+  const start = hashState().q;
+  const show = ['gap', 'na'].includes(start.get('show')) ? start.get('show') : 'all';
+  $('matrix-filter').value = show;
+  renderMatrix(show);
+  themeIcons();
+  const f = parseFloat(start.get('f'));
+  retune(f >= 88 && f <= 108 ? f : 98, false);
+  // Reduced motion: one still band, its waterfall filled at once, and the run button to start it.
+  if (reduce) for (let i = 0; i < 40; i++) frame();
+  if (start.get('max') && $(start.get('max')) && document.querySelector(`[data-max="${start.get('max')}"]`)) maximize(start.get('max'), true);
+  loop();
+  window.WaveglassLanding = { live, data, retune, renderMatrix, maximize };
+})();
