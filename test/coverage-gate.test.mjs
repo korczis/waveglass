@@ -72,7 +72,12 @@ check('a changed server line the Python reading did not see run is refused, by f
   writeFileSync(reading, JSON.stringify({ 'server/fm.py': { executable: lines, executed: [] } }));
   const r = gate(from, '--browser', none, '--python', reading);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /missing server\/fm\.py:\d+: never ran under the tests: /);
+  // CI (run 49535571971, attempt 1) once found no server/fm.py line in a long stderr, and
+  // assert cuts its input at 10 000 characters, so say what was asked and what came back.
+  assert.match(r.stderr, /missing server\/fm\.py:\d+: never ran under the tests: /,
+    `asked ${lines.length} fm.py line(s) since ${from.slice(0, 12)} (${server.slice(0, 12)}); `
+    + `the gate said: ${r.stdout.trim()}; its stderr names fm.py ${(r.stderr.match(/server\/fm\.py/g) || []).length} `
+    + `time(s), ends: ${r.stderr.slice(-600)}`);
 });
 
 check('the change is read from git, line by line', () => {
