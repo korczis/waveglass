@@ -70,6 +70,7 @@ async function step(name, fn) {
   });
 
   await step('every link of the landing resolves', async () => {
+    const { resolveLink } = await import('../scripts/links.mjs');
     const links = await page.$$eval('a[href], img[src]', (els) => els.map((e) => e.href || e.src));
     const base = new globalThis.URL(URL);
     const checked = new Map();
@@ -82,9 +83,15 @@ async function step(name, fn) {
       }
       const key = u.origin + u.pathname + u.search;
       if (checked.has(key) || (u.origin !== base.origin && !EXTERNAL)) continue;
-      const r = await page.request.get(key, { maxRedirects: 5, timeout: 20000 });
-      checked.set(key, r.status());
-      assert.ok(r.status() < 400, `${key}: ${r.status()}`);
+      // A 429 from a site that limits its callers is no verdict (Verify production of aee45c0 once
+      // failed on one from github.com): scripts/links.mjs waits it out or proves the file raw.
+      const res = await resolveLink(async (k) => {
+        const r = await page.request.get(k, { maxRedirects: 5, timeout: 20000 });
+        return { status: r.status(), retryAfter: r.headers()['retry-after'] };
+      }, key, { sleep: (ms) => page.waitForTimeout(ms) });
+      checked.set(key, res.status);
+      assert.equal(res.verdict, 'ok', `${key}: ${res.verdict}, ${res.status}${res.via ? ` via ${res.via}` : ''}`);
+      if (u.hostname === 'github.com') await page.waitForTimeout(250); // spaced, not a burst
     }
     assert.ok([...checked.keys()].some((k) => /\/app\/\?/.test(k)), 'a link opens the radio');
     assert.ok(checked.size >= 10, `${checked.size} links checked`);
