@@ -58,7 +58,8 @@ class McpTest(unittest.TestCase):
         self.rpc("notifications/initialized", notify=True)
         self.assertEqual(self.rpc("ping")["result"], {})
         names = {t["name"] for t in self.rpc("tools/list")["result"]["tools"]}
-        self.assertEqual(names, {"status", "tune", "spectrum", "peaks", "presets", "receiver", "listen"})
+        self.assertEqual(names, {"status", "tune", "spectrum", "peaks", "presets", "receiver", "listen",
+                                 "dsp_chain"})
         self.assertEqual(self.rpc("nope")["error"]["code"], -32601)
 
     def test_status_presets_and_tune(self):
@@ -140,6 +141,18 @@ class McpTest(unittest.TestCase):
         spec = json.loads((ROOT / "server" / "mcp.json").read_text())
         self.assertEqual(self.tool("presets")[1], spec["presets"])
         self.assertTrue(all({"label", "mhz", "mode", "step"} <= set(p) for p in spec["presets"]))
+
+    def test_dsp_chain_is_the_snapshot_the_page_is_built_from(self):
+        snap = json.loads((ROOT / "server" / "algoglyph-plates.json").read_text())
+        err, chain = self.tool("dsp_chain")
+        self.assertFalse(err)
+        self.assertEqual(chain, snap)
+        live = {i for i, e in snap["entries"].items() if e["status"] == "live"}
+        for s in chain["stages"]:
+            linked = s["plate"]["id"] in live
+            self.assertEqual(s["plate"]["url"] is not None, linked, s["id"])
+            if linked:
+                self.assertEqual(s["plate"]["url"], snap["base"] + "#/p/" + s["plate"]["id"])
 
     def test_parse_error_and_blank_lines(self):
         self.proc.stdin.write("\nnot json\n")

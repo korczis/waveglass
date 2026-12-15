@@ -8,6 +8,9 @@
   // server/mcp.json, which the MCP server reads too, inlined at build.
   const SPEC = JSON.parse(document.getElementById('mcp-spec').textContent);
   const PRESETS = SPEC.presets;
+  // The DSP stages and the algoglyph plate of each (server/algoglyph-plates.json, inlined at build):
+  // the sidebar's DSP chain is rendered from it, and the dsp_chain tool answers with it.
+  const DSP_CHAIN = JSON.parse(document.getElementById('dsp-chain-spec').textContent);
   // occupied: how wide a station of the mode is on the air (its lobes fold into one signal);
   // the receiver's filter width is another thing, from the server's limits.modes.
   const MODE = {
@@ -1044,6 +1047,26 @@
     setTimeout(() => Object.values(charts).forEach((c) => c.resize()), 30);
   }
 
+  // ---- sidebar --------------------------------------------------------------------------------------
+  // As in the Pro admin shell: from lg (1024 px) up a column CSS alone shows, below it a drawer the
+  // menu button and the backdrop open and close. A closed drawer is display:none, so assistive tech
+  // reads what is on screen at every width (Flowbite's Drawer left the column aria-hidden).
+  function initSidebar() {
+    const btn = $('toggleSidebarMobile');
+    const open = (on) => {
+      $('sidebar').classList.toggle('hidden', !on);
+      $('sidebar').classList.toggle('flex', on);
+      $('sidebarBackdrop').classList.toggle('hidden', !on);
+      $('toggleSidebarMobileHamburger').classList.toggle('hidden', on);
+      $('toggleSidebarMobileClose').classList.toggle('hidden', !on);
+      btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    };
+    btn.addEventListener('click', () => open(btn.getAttribute('aria-expanded') !== 'true'));
+    $('sidebarBackdrop').addEventListener('click', () => open(false));
+    // past the breakpoint the column shows anyway: drop the drawer, so back below it is closed
+    window.matchMedia('(min-width: 1024px)').addEventListener('change', (e) => { if (e.matches) open(false); });
+  }
+
   // ---- station --------------------------------------------------------------------------------------
   async function refreshStatus() {
     try {
@@ -1195,6 +1218,7 @@
   const AGENT = {
     status: () => state.src.status(),
     presets: () => PRESETS,
+    dsp_chain: () => DSP_CHAIN,
     async tune(a) {
       const u = {};
       for (const [k, [to, scale]] of Object.entries({ freq_mhz: ['freq', 1e6], span_mhz: ['rate', 1e6], listen_mhz: ['listen', 1e6], width_khz: ['width', 1e3] })) {
@@ -1333,6 +1357,7 @@
 
   async function boot() {
     initTheme();
+    initSidebar();
     const url = readUrl();
     state.rxWhere = url.rxWhere;
     state.src = await pickSource(url);

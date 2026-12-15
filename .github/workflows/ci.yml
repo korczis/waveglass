@@ -11,7 +11,11 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A pull request's newer push supersedes its older run. On main a running build is never cancelled:
+  # a cancelled Verify production is no verdict (rule fleet.a-missing-or-cancelled-check-is-not-a-verdict),
+  # and cancelling one mid-deploy is worse. GitHub still drops a run that is only pending when a newer
+  # one queues; the newer build contains its commits, so scripts/done.mjs judges them by containment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -49,6 +53,15 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV node scripts/build.mjs
       - name: README figures are current
         run: NODE_V8_COVERAGE=$NODECOV node scripts/figures.mjs --check
+      - name: The DSP chain's algoglyph plates are derived and checked as they must be
+        run: NODE_V8_COVERAGE=$NODECOV node test/plates.test.mjs
+      - name: Every DSP stage's link leads to a plate live in algoglyph's catalogue
+        # 1: a link would break, or the snapshot or README lags the map. 12: the catalogue could
+        # not be fetched; an outage is no evidence a link broke, and the committed snapshot stands.
+        run: |
+          rc=0; NODE_V8_COVERAGE=$NODECOV node scripts/plates.mjs --check || rc=$?
+          if [ "$rc" = 12 ]; then echo "::warning::algoglyph's catalogue could not be fetched: the plate links were not checked"; exit 0; fi
+          exit "$rc"
       - name: Leak scan (generic)
         run: scripts/leak-scan.sh
       - name: Start the simulated server and a static server
@@ -60,6 +73,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-sim.json node test/e2e.cjs --mode sim --engine worklet
       - name: Browser test, static demo
         run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
+      - name: The done gate answers every reading (rule fleet.done-means-deployed-and-verified)
+        run: NODE_V8_COVERAGE=$NODECOV node test/done.test.mjs
       - name: The coverage gate refuses what it must
         run: NODE_V8_COVERAGE=$NODECOV node test/coverage-gate.test.mjs
       - name: Every changed line ran under the tests (rule project.new-code-tested)

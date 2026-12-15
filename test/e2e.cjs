@@ -79,8 +79,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
   const simulated = MODE !== 'live';
   // with a server: the WebMCP agent's two bad tunes (a frequency, a width), the form's, and the
-  // direct POST each log one 400
-  const expected400s = MODE === 'demo' ? 0 : 4;
+  // direct POST each log one 400. Counted where each is provoked, so a step cut short by a failure
+  // does not shift the count a later step checks.
+  let expected400s = 0;
+  const provoked400 = () => { if (MODE !== 'demo') expected400s += 1; };
   const dialText = () => page.evaluate(() => document.getElementById('freq-display').textContent.replace(/\s/g, ''));
 
   async function listenAndHear(expectHz, label) {
@@ -159,6 +161,105 @@ const audioProbe = async (page) => page.evaluate(async () => {
     else assert.match(text, /Simulated radio/);
     assert.match(text, new RegExp(`algoglyph dsp [0-9a-f]{8} · ${MODE === 'demo' ? 'wasm in a Worker' : 'native, on the server'}`));
     assert.notEqual((await page.textContent('#foot-revision')).trim(), '–');
+  });
+
+  await step('every DSP stage links to its live algoglyph plate, in a new tab; a stage whose plate is not live has no link', async () => {
+    // server/algoglyph-plates.json: the snapshot of algoglyph's catalogue the page is built from
+    const snap = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
+    const live = new Set(Object.keys(snap.entries).filter((id) => snap.entries[id].status === 'live'));
+    const items = page.locator('#dsp-chain-list > li');
+    assert.equal(await items.count(), snap.stages.length);
+    let linked = 0;
+    for (const [i, s] of snap.stages.entries()) {
+      const li = items.nth(i);
+      assert.equal(await li.getAttribute('data-stage'), s.id);
+      const links = li.locator('a');
+      if (s.plate.id && live.has(s.plate.id)) {
+        linked += 1;
+        assert.equal(await links.count(), 1, `${s.id}: one link`);
+        assert.equal(await links.getAttribute('href'), `${snap.base}#/p/${s.plate.id}`);
+        assert.equal(await links.getAttribute('target'), '_blank');
+        assert.match(await links.getAttribute('rel'), /\bnoopener\b/);
+        const name = page.getByRole('link', {
+          name: new RegExp(`^${s.name} ?\\(algoglyph plate: ${s.plate.title}, opens in a new tab\\)$`) });
+        assert.equal(await name.count(), 1, `${s.id}: the link's accessible name says it opens algoglyph in a new tab`
+          + ` (sidebar aria-hidden=${await page.getAttribute('#sidebar', 'aria-hidden')}, text ${JSON.stringify(await links.textContent())})`);
+      } else {
+        assert.equal(await links.count(), 0, `${s.id}: ${s.plate.status}, so no link`);
+        assert.match(await li.textContent(), s.plate.status === 'planned' ? /planned in algoglyph/ : /no algoglyph plate yet/);
+      }
+    }
+    assert.ok(linked > 0 && linked === snap.stages.filter((s) => s.plate.url).length, `${linked} stages linked`);
+  });
+
+  // The sidebar is a fixed column from lg (1024 px) up and a drawer below it: assistive tech must
+  // read what the eye sees at every width, and across the breakpoint.
+  const sidebarAria = () => page.evaluate(() => {
+    const s = document.getElementById('sidebar');
+    return { ariaHidden: s.getAttribute('aria-hidden'), ariaModal: s.getAttribute('aria-modal'),
+      role: s.getAttribute('role'), inert: !!s.closest('[inert]') };
+  });
+  const sidebarLinks = () => page.locator('#sidebar').getByRole('link').count();
+  const expanded = () => page.getAttribute('#toggleSidebarMobile', 'aria-expanded');
+  const assertColumn = async (label) => {
+    assert.deepEqual(await sidebarAria(), { ariaHidden: null, ariaModal: null, role: null, inert: false },
+      `${label}: the sidebar shown as a column is hidden from assistive tech or made a dialog`);
+    assert.ok(await sidebarLinks() > 0, `${label}: no link in the sidebar by role`);
+  };
+  const assertDrawer = async (open, label) => {
+    assert.equal(await expanded(), open ? 'true' : 'false', `${label}: the menu button's aria-expanded`);
+    assert.equal(await page.isVisible('#sidebar'), open, `${label}: the drawer's visibility`);
+    assert.equal(await page.isVisible('#sidebarBackdrop'), open, `${label}: the backdrop's visibility`);
+    if (open) {
+      const a = await sidebarAria();
+      assert.ok(a.ariaHidden === null && !a.inert, `${label}: the open drawer is hidden from assistive tech`);
+      assert.ok(await sidebarLinks() > 0, `${label}: no link in the open drawer by role`);
+    } else assert.equal(await sidebarLinks(), 0, `${label}: the closed drawer is read by assistive tech`);
+  };
+
+  await step('at 1440x900 the sidebar is no drawer: assistive tech finds its links, a plate link by role', async () => {
+    try {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await assertColumn('1440');
+      assert.ok(await page.getByRole('link', { name: /\(algoglyph plate: .+, opens in a new tab\)$/ }).count() > 0,
+        'no algoglyph plate link by role');
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 });
+    }
+  });
+
+  await step('at 375 the sidebar is a drawer: closed it is hidden, the menu button and the backdrop open and close it', async () => {
+    try {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await assertDrawer(false, '375, closed');
+      await page.click('#toggleSidebarMobile');
+      await assertDrawer(true, '375, opened by the button');
+      await page.click('#toggleSidebarMobile');
+      await assertDrawer(false, '375, closed by the button');
+      await page.click('#toggleSidebarMobile');
+      await page.mouse.click(350, 500); // the backdrop, right of the 288 px drawer
+      await assertDrawer(false, '375, closed by the backdrop');
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 });
+    }
+  });
+
+  await step('across the breakpoint the sidebar follows the width: an open drawer becomes the column, and closes', async () => {
+    try {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.click('#toggleSidebarMobile');
+      await assertDrawer(true, '375, opened');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForFunction(() => document.getElementById('toggleSidebarMobile').getAttribute('aria-expanded') === 'false');
+      await assertColumn('375 opened, then 1440');
+      assert.equal(await page.isVisible('#sidebarBackdrop'), false, '1440: the backdrop covers the page');
+      await page.setViewportSize({ width: 375, height: 800 });
+      await assertDrawer(false, '1440, then 375');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await assertColumn('375 closed, then 1440');
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 });
+    }
   });
 
   await step('signals in view list the stations, snapped to the step', async () => {
@@ -342,19 +443,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'presets', 'spectrum', 'peaks', 'receiver'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'presets', 'spectrum', 'peaks', 'receiver', 'dsp_chain'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
       return { error: r.isError, value: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
     };
     assert.deepEqual((await call('presets')).value, spec.presets);
+    const chain = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
+    assert.deepEqual((await call('dsp_chain')).value, chain, 'dsp_chain answers the snapshot the page shows');
     const st = await call('status');
     assert.equal(st.value.simulated, simulated);
     const target = simulated ? 99.1 : (await page.evaluate(() => window.__sdr.params.listen)) / 1e6;
     const tuned = await call('tune', { listen_mhz: target, stereo: true });
     assert.equal(tuned.value.listen, Math.round(target * 1e6));
     assert.ok((await call('tune', { freq_mhz: 0.001 })).error, 'a bad tune is an error');
+    provoked400();
     const peaks = (await call('peaks')).value;
     assert.ok(peaks.peaks.length > 0 && peaks.peaks.every((p) => p.above_floor_db >= 6));
     const sp = (await call('spectrum', { points: 64 })).value;
@@ -437,9 +541,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.mouse.up();
     await page.waitForFunction(() => window.__sdr.params.width === 200000);
     assert.equal((await sdr()).listen, listen, 'a drag of the edge does not retune');
-    const area = await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
+    // The shaded channel follows on the chart's next paint, not with the parameter: wait for the
+    // value the assertion reads (a CI run read 160 kHz here, the width before the drag).
+    const shaded = () => page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
       .getOption().series[0].markArea.data[0].map((d) => d.xAxis));
-    assert.ok(Math.abs((area[1] - area[0]) * 1e6 - 200000) < 1, `the shaded channel: ${area}`);
+    const spans = await page.waitForFunction(() => {
+      const a = echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
+        .getOption().series[0].markArea.data[0].map((d) => d.xAxis);
+      return Math.abs((a[1] - a[0]) * 1e6 - 200000) < 1;
+    }, null, { timeout: 10000 }).then(() => true, () => false);
+    assert.ok(spans, `the shaded channel: ${await shaded()}`);
     await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 200000, null, { timeout: 10000 });
     // the left edge pulled right across the dial narrows the channel to the least the mode takes
     const [l0] = await px(listen - 100000);
@@ -476,6 +587,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const r = await page.webmcp.callTool('tune', { width_khz: 180 });
     assert.equal(JSON.parse(r.content[0].text).width, 180000);
     const bad = await page.webmcp.callTool('tune', { width_khz: 50 });
+    provoked400();
     assert.ok(bad.isError && /width for wfm must be 100000\.\.260000 Hz/.test(bad.content[0].text), bad.content[0].text);
     // a new mode starts from its own width, and the range takes its limits
     await page.webmcp.callTool('tune', { mode: 'nfm' });
@@ -506,6 +618,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const status = () => page.evaluate(() => window.__sdr.src.status());
       assert.equal(await page.isVisible('#rx-where-row'), true);
       assert.equal(await page.isChecked('#rx-server'), true, 'the server by default');
+      // the mode's own width, whatever an earlier step left (this step presses - and + from it)
+      await page.click('#btn-width-reset');
+      await page.waitForFunction(() => window.__sdr.params.width === 220000);
       if (!(await page.evaluate(() => !!window.__sdr.player))) {
         await page.locator('#receiver-title').click();
         await page.keyboard.press('Space');
@@ -569,6 +684,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (simulated) {
     if (MODE === 'sim') await step('a broken IQ stream is opened again; one that cannot be gives the listener the server\'s receiver', async () => {
       const ctx = page.context();
+      try {
+      // from the server's receiver, so the switch below opens a fresh stream
+      if (await page.isChecked('#rx-browser')) {
+        await page.check('#rx-server');
+        await page.waitForFunction(() => window.__sdr.player && !window.__sdr.local);
+      }
       let opened = 0;
       // the first request fails; the next go through to the server
       await ctx.route('**/api/iq', (route) => (++opened === 1 ? route.abort() : route.continue()));
@@ -587,7 +708,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await page.isChecked('#rx-server'), true);
       assert.doesNotMatch(page.url(), /[?&]rx=/);
       await page.waitForFunction(() => window.__sdr.player && window.__sdr.audio && window.__sdr.audio.running, null, { timeout: 10000 });
-      await ctx.unroute('**/api/iq');
+      } finally {
+        await ctx.unroute('**/api/iq');
+      }
     });
     await step('NFM: the PMR station plays its 1000 Hz tone', async () => {
       await page.fill('#goto', '446.05625');
@@ -721,21 +844,27 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('a bad tune is refused and the form shows the reason', async () => {
-    if (MODE !== 'demo') {
-      const res = await page.evaluate(async () => {
-        const r = await fetch('api/tune', { method: 'POST', body: JSON.stringify({ freq: 10 }) });
-        return { status: r.status, body: await r.json() };
-      });
-      assert.equal(res.status, 400);
-      assert.match(res.body.error, /freq/);
+    try {
+      if (MODE !== 'demo') {
+        const res = await page.evaluate(async () => {
+          const r = await fetch('api/tune', { method: 'POST', body: JSON.stringify({ freq: 10 }) });
+          return { status: r.status, body: await r.json() };
+        });
+        provoked400();
+        assert.equal(res.status, 400);
+        assert.match(res.body.error, /freq/);
+      }
+      await page.fill('#in-freq', '9000');
+      await page.click('#tune-form button[type="submit"]');
+      await page.waitForSelector('#tune-error:not(.hidden)');
+      provoked400();
+      assert.match(await page.textContent('#tune-error'), /freq must be within/);
+      const seen = consoleErrors.filter((m) => /status of 400/.test(m));
+      assert.equal(seen.length, expected400s, `expected ${expected400s} logged 400s, saw ${seen.length}`);
+    } finally {
+      // the provoked 400s are this step's to judge; "no console errors" never counts them twice
+      for (const m of consoleErrors.filter((e) => /status of 400/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
     }
-    await page.fill('#in-freq', '9000');
-    await page.click('#tune-form button[type="submit"]');
-    await page.waitForSelector('#tune-error:not(.hidden)');
-    assert.match(await page.textContent('#tune-error'), /freq must be within/);
-    const seen = consoleErrors.filter((m) => /status of 400/.test(m));
-    assert.equal(seen.length, expected400s, `expected ${expected400s} logged 400s, saw ${seen.length}`);
-    for (const m of seen) consoleErrors.splice(consoleErrors.indexOf(m), 1);
   });
 
   await step('pause stops frames, resume restarts them', async () => {
@@ -895,9 +1024,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 40 });
       await fake({ burst: true });
-      await page.waitForFunction(() => / [1-9]\d* dropped$/.test(document.getElementById('rx-cost').textContent), null, { timeout: 30000 })
-        .catch(async () => { throw new Error(`rx-cost reads "${await page.textContent('#rx-cost')}": no block was dropped`); })
+      // The drops are counted by the USB source as blocks arrive; rx-cost repaints only when the
+      // Worker hands back a block, which a 40x throttle slows to a crawl (CI read "8 dropped" only
+      // after a text wait of 30 s ran out). So: wait for the source's count, polled by a timer since
+      // frames starve, lift the throttle, then the label must show that count.
+      const dropped = await page.waitForFunction(() => window.__sdr.src.drops > 0, null, { timeout: 30000, polling: 250 })
+        .then(() => page.evaluate(() => window.__sdr.src.drops), () => 0)
         .finally(() => cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }));
+      assert.ok(dropped > 0, `the USB source dropped no block (rx-cost reads "${await page.textContent('#rx-cost')}")`);
+      await page.waitForFunction(() => / [1-9]\d* dropped$/.test(document.getElementById('rx-cost').textContent), null, { timeout: 10000 })
+        .catch(async () => { throw new Error(`rx-cost reads "${await page.textContent('#rx-cost')}": the drops are not shown`); });
       await fake(reset);
       // unplugged while it plays
       await page.evaluate(() => window.__fakeHackrf.unplug());
