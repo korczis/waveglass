@@ -111,7 +111,7 @@ export const SECTIONS = [['How it works', 'how'], ['For agents', 'agents'], ['Ev
  * the radio, a Browse menu of every catalogue, the landing's sections, the search where the page
  * has one, the theme toggle and the radio's button; under lg its menu folds behind a button.
  */
-export function navbar({ r, from, search = '' }) {
+export function navbar({ r, from, search = '', bare = false }) {
   const to = (path) => esc(href(r, path, from));
   const home = from === '' ? '#top' : to('');
   const browse = r.kinds.map((k) => `<li>${link(r, k.key, from, { label: `${k.title} (${k.count})`,
@@ -122,8 +122,19 @@ export function navbar({ r, from, search = '' }) {
       + `<div id="browse-menu" class="z-50 hidden w-60 rounded-base border border-default-medium bg-neutral-primary-medium shadow-lg"><ul class="py-2" aria-labelledby="browse-button">${browse}</ul></div></li>`,
     ...SECTIONS.map(([label, id]) => `<li><a href="${from === '' ? `#${id}` : `${to('')}#${id}`}" class="${NAV_ITEM}">${label}</a></li>`),
   ].join('\n            ');
-  return `<header>
-    <nav class="fixed start-0 top-0 z-40 w-full border-b border-default bg-neutral-primary/90 backdrop-blur-md" aria-label="Main">
+  const inner = navbarInner({ home, to, items, search });
+  // bare: only what the <nav> holds, for a page that writes the element itself (src/landing.html)
+  return bare ? inner : `<header>
+    ${NAV_TAG}${inner}</nav>
+  </header>`;
+}
+
+/** The navbar's own element: src/landing.html writes it literally, around <!--NAVBAR-->. */
+export const NAV_TAG = '<nav class="fixed start-0 top-0 z-40 w-full border-b border-default bg-neutral-primary/90 backdrop-blur-md" aria-label="Main">';
+
+/** What the navbar holds: the home link, the actions and the menu. */
+export function navbarInner({ home, to, items, search }) {
+  return `
       <div class="mx-auto flex max-w-screen-xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 lg:px-6">
         <a href="${home}" class="flex min-h-11 items-center gap-2 rounded-base focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-medium">${ICON}<span class="text-xl font-bold tracking-tight text-heading">${NAME}</span></a>
         <div class="flex items-center gap-1 lg:order-2">
@@ -139,8 +150,7 @@ export function navbar({ r, from, search = '' }) {
           </ul>${search}
         </div>
       </div>
-    </nav>
-  </header>`;
+    `;
 }
 
 /** The search over every page (search.json), for src/entity.js: inside the navbar's menu. */
@@ -166,14 +176,26 @@ export function footerColumns(r, repo) {
   ];
 }
 
-/** The Pro sitemap footer of the page at `from`: the brand, four link columns, the build. */
-export function footer({ r, from, repo, revision }) {
+/**
+ * The Pro sitemap footer of the page at `from`: the brand, four link columns, the build (bare:
+ * only what the <footer> holds, as for the navbar).
+ */
+export function footer({ r, from, repo, revision, bare = false }) {
   const to = (p, external) => esc(external ? p : p.startsWith('#') ? `${from === '' ? '' : href(r, '', from)}${p}` : href(r, p, from));
   const cols = footerColumns(r, repo).map(([title, links]) => `<div>
           <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-heading">${esc(title)}</h2>
           <ul class="space-y-1 text-sm">${links.map(([label, p, ext]) => `<li><a class="${FOOT_LINK}" href="${to(p, ext)}">${esc(label)}</a></li>`).join('')}</ul>
         </div>`).join('\n        ');
-  return `<footer class="border-t border-default bg-neutral-secondary-soft">
+  const inner = footerInner({ r, from, repo, revision, cols });
+  return bare ? inner : `${FOOTER_TAG}${inner}</footer>`;
+}
+
+/** The footer's own element: src/landing.html writes it literally, around <!--FOOTER-->. */
+export const FOOTER_TAG = '<footer class="border-t border-default bg-neutral-secondary-soft">';
+
+/** What the footer holds: the brand, the link columns, the build. */
+function footerInner({ r, from, repo, revision, cols }) {
+  return `
     <div class="mx-auto max-w-screen-xl px-4 py-10 lg:px-6 lg:py-14">
       <div class="grid grid-cols-1 gap-10 lg:grid-cols-4">
         <div class="max-w-sm">
@@ -190,7 +212,7 @@ export function footer({ r, from, repo, revision }) {
         <p>The demo's stations are invented; no recording of a real place.</p>
       </div>
     </div>
-  </footer>`;
+  `;
 }
 
 /** The Pro breadcrumb of a page below the landing, the visible twin of its BreadcrumbList. */

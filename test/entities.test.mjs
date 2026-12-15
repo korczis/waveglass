@@ -15,7 +15,7 @@ import { COMPONENTS, pageTitle, render } from '../scripts/components.mjs';
 import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, href, link, load, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
-import { ogName } from '../scripts/shell.mjs';
+import { FOOTER_TAG, NAV_TAG, navbar, ogName } from '../scripts/shell.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -144,6 +144,16 @@ check('every page has a description of 50 to 170 characters, its own card, and a
   assert.match(notFound, new RegExp(`href="${new URL(r.site).pathname}"`), 'it links home');
   // the radio asks api/status; the static site answers with no JSON, so the page simulates, without a 404
   assert.ok(!/^\s*[{[]/.test(readFileSync(join(DIST, 'app/api/status'), 'utf8')), 'app/api/status is no JSON');
+});
+
+check('the landing writes the navbar\'s and the footer\'s own elements as the shell does, and both hold the same', () => {
+  const landing = readFileSync(join(ROOT, 'src/landing.html'), 'utf8');
+  assert.ok(landing.includes(`${NAV_TAG}<!--NAVBAR--></nav>`), 'src/landing.html: the shell\'s <nav>');
+  assert.ok(landing.includes(`${FOOTER_TAG}<!--FOOTER--></footer>`), 'src/landing.html: the shell\'s <footer>');
+  const whole = navbar({ r, from: '' });
+  assert.ok(whole.includes(`${NAV_TAG}${navbar({ r, from: '', bare: true })}</nav>`), 'bare is what the whole holds');
+  const built = readFileSync(join(DIST, 'index.html'), 'utf8');
+  assert.ok(built.includes(`${NAV_TAG}${navbar({ r, from: '', bare: true })}</nav>`), 'dist/index.html: the navbar');
 });
 
 check('a card wraps between words, cuts what does not fit, and renders as PNG or, without librsvg, SVG', () => {
