@@ -8,8 +8,9 @@
 // The sections and the live band, every link and image resolving, the matrix drawn from
 // existence.json and its filter in the address, the hero's centre and maximize round-tripping
 // through a reload, Escape restoring, a root link with the radio's state forwarded to app/, the
-// theme, reduced motion, and axe (WCAG 2.1 A and AA) with no horizontal scroll at 375 and 1440 px
-// in both themes. Exit 0 pass, 1 fail, 4 disk guard.
+// theme (the Alpine toggle), reduced motion, the live band and the matrix taking their height on a
+// desktop, and axe (WCAG 2.2 A and AA) with no horizontal scroll at 390 and 1280 px in both themes.
+// Exit 0 pass, 1 fail, 4 disk guard.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -186,10 +187,30 @@ async function step(name, fn) {
 
   await step('the theme toggle switches the page and the band, and is remembered', async () => {
     const was = await L(() => document.documentElement.classList.contains('dark'));
+    const painted = await L(() => window.WaveglassLanding.live.chart.getOption().series[0].lineStyle.color);
+    await page.click('#live-pause'); // a still band, so the repaint is the theme's
     await page.click('#theme-toggle');
     assert.equal(await L(() => document.documentElement.classList.contains('dark')), !was);
     assert.equal(await L(() => localStorage.getItem('color-theme')), was ? 'light' : 'dark');
+    assert.equal(await L(() => Alpine.store('theme').dark), !was, 'the Alpine store follows');
+    assert.equal(await page.getAttribute('#theme-toggle', 'aria-pressed'), String(!was));
+    assert.notEqual(await L(() => window.WaveglassLanding.live.chart.getOption().series[0].lineStyle.color), painted, 'the band repainted');
     await page.click('#theme-toggle');
+    await page.click('#live-pause');
+  });
+
+  await step('on a desktop the live band and the matrix take their height, and the navbar shows its links', async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(URL);
+    await ready();
+    const h = await L(() => ({ band: document.getElementById('live-spectrum').getBoundingClientRect().height,
+      matrix: document.querySelector('#matrix-frame [role="region"]').getBoundingClientRect().height,
+      rows: document.querySelectorAll('#matrix-body tr').length }));
+    assert.ok(h.band >= 150, `the live band is ${h.band} px high`);
+    assert.ok(h.matrix >= h.rows * 40, `the matrix is ${h.matrix} px high for ${h.rows} rows`);
+    assert.ok(await page.isVisible('#site-menu'), 'the menu is a row of links');
+    assert.equal(await page.isVisible('[data-collapse-toggle="site-menu"]'), false, 'no menu button');
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   await step('reduced motion: one still band with its waterfall, and the button runs it', async () => {
@@ -231,9 +252,9 @@ async function step(name, fn) {
     }
   });
 
-  await step('phone and desktop, light and dark: no horizontal scroll, and axe finds no WCAG 2.1 AA violation', async () => {
+  await step('phone and desktop, light and dark: no horizontal scroll, and axe finds no WCAG 2.2 AA violation', async () => {
     const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-    for (const [w, h] of [[375, 812], [1440, 900]]) {
+    for (const [w, h] of [[390, 844], [1280, 900]]) {
       for (const theme of ['light', 'dark']) {
         await page.setViewportSize({ width: w, height: h });
         await page.evaluate((t) => localStorage.setItem('color-theme', t), theme);
@@ -250,7 +271,7 @@ async function step(name, fn) {
         assert.ok(over.by <= 0, `${w}px ${theme}: the page scrolls sideways by ${over.by}px: ${over.wide.join(' | ')}`);
         await page.click('#live-pause'); // a still page, so axe measures what stays
         await page.addScriptTag({ content: axe });
-        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })
+        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
           .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
         assert.deepEqual(v, [], `${w}px ${theme}`);
         await page.screenshot({ path: path.join(OUT, `landing-${w}-${theme}.png`) });
@@ -261,9 +282,9 @@ async function step(name, fn) {
   });
 
   await step('no console errors', async () => {
-    // the radio, opened by a forwarded link, asks the static server for api/status first; the
-    // navigation the test catches is reported as aborted
-    const left = consoleErrors.filter((m) => !/status of 404|ERR_ABORTED/.test(m));
+    // the radio asks api/status, which the static site answers (no 404); the navigation the test
+    // catches is reported as aborted
+    const left = consoleErrors.filter((m) => !/ERR_ABORTED/.test(m));
     assert.deepEqual(left, [], JSON.stringify(left).slice(0, 400));
   });
 

@@ -48,7 +48,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 19,
+   "count": 20,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -1263,6 +1263,24 @@
     "status": "stable",
     "holds": 5,
     "not_applicable": 3
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "site-bar",
+   "title": "The site bar",
+   "summary": "Every page has its own card, canonical address and breadcrumbs, folds its menu on a phone, and follows your theme.",
+   "page": "https://korczis.github.io/waveglass/features/site-bar/",
+   "api": "https://korczis.github.io/waveglass/api/features/site-bar.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 6,
+    "not_applicable": 2
    },
    "relations": {
     "tool": [],

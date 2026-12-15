@@ -1,8 +1,9 @@
 // waveglass entity pages: what a page mounts on its static markup (scripts/components.mjs renders
 // every fact; this adds the interaction). The charts from their props through one door to ECharts,
 // each bar a link to its page; a table's filter and sort; maximize and Escape; the search over
-// every page (search.json); the theme; and a notice when the site serves a newer build than this
-// page. The view's state lives in the address after the hash (`#?q=…&sort=…&max=…`).
+// every page (search.json); the charts redrawn with the theme; and a notice when the site serves a
+// newer build than this page. The view's state lives in the address after the hash
+// (`#?q=…&sort=…&max=…`).
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -140,26 +141,17 @@
     if (!index) index = await (await fetch(`${root}search.json`)).json();
     const q = text.trim().toLowerCase();
     const hits = q ? index.filter((x) => `${x.t} ${x.k} ${x.s}`.toLowerCase().includes(q)).slice(0, 8) : [];
-    results.innerHTML = hits.length ? hits.map((x) => '<li><a class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 '
-      + `dark:text-gray-200 dark:hover:bg-gray-600" href="${escape(root + x.p)}"><span class="font-medium">${escape(x.t)}</span> `
-      + `<span class="text-xs text-gray-600 dark:text-gray-300">${escape(x.k)}</span></a></li>`).join('')
-      : `<li class="px-4 py-2 text-sm text-gray-600 dark:text-gray-300">${q ? 'Nothing matches' : 'Type to search'}</li>`;
+    results.innerHTML = hits.length ? hits.map((x) => '<li><a class="flex min-h-11 items-center gap-2 px-4 text-sm text-heading '
+      + `hover:bg-neutral-tertiary-medium" href="${escape(root + x.p)}"><span class="font-medium">${escape(x.t)}</span> `
+      + `<span class="text-xs text-body">${escape(x.k)}</span></a></li>`).join('')
+      : `<li class="px-4 py-2 text-sm text-body">${q ? 'Nothing matches' : 'Type to search'}</li>`;
     results.classList.toggle('hidden', !q);
     return hits;
   }
   search.addEventListener('input', () => find(search.value));
 
-  // ---- theme
-  function themeIcons() {
-    $('theme-toggle-dark-icon').classList.toggle('hidden', dark());
-    $('theme-toggle-light-icon').classList.toggle('hidden', !dark());
-  }
-  $('theme-toggle').addEventListener('click', () => {
-    document.documentElement.classList.toggle('dark');
-    localStorage.setItem('color-theme', dark() ? 'dark' : 'light');
-    themeIcons();
-    drawAll();
-  });
+  // ---- theme: the Alpine toggle ($store.theme, src/theme.js) announces it; the charts redraw
+  document.addEventListener('dark-mode', drawAll);
 
   // ---- a newer build: the served revision.txt names another commit than this page's
   async function checkRevision() {
@@ -172,7 +164,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRevision(); });
 
   // ---- the view the address carries
-  themeIcons();
   drawAll();
   const start = state();
   const firstTable = document.querySelector('[data-table-search]');

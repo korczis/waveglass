@@ -334,10 +334,12 @@ sidebar shows whether this browser registered them.
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |
-| The landing in Chrome at 375 and 1440 px, light and dark: axe AA, every link resolves, the live band, maximize and Escape, the matrix drawn from `existence.json`, a root link with the radio's state forwarded to `app/` | `node test/landing.cjs` | the static site (`dist/`) |
+| The landing in Chrome at 390 and 1280 px, light and dark: axe WCAG 2.2 AA, every link resolves, the live band, maximize and Escape, the matrix drawn from `existence.json`, a root link with the radio's state forwarded to `app/` | `node test/landing.cjs` | the static site (`dist/`) |
 | The existence matrix: every anchor resolves, no gap outside the baseline; the gate refuses a planted gap | `node scripts/existence.mjs`, `node test/existence.test.mjs` | the tree |
 | Every entity has its own page: one page per entity of each source, every internal link and anchor of `dist/` resolves, `server/entities.json` current | `node test/entities.test.mjs`, `node scripts/routes.mjs --check` | the tree and `dist/` |
-| Every entity page in Chrome: loads and mounts its components, canonical, OpenGraph, JSON-LD, filter, sort, maximize, search, theme, a newer build announced, every link into the radio, axe AA at 375 and 1440 px | `node test/entities.cjs [--sample n]` | the static site (`dist/`) |
+| Every entity page in Chrome: loads and mounts its components, canonical, OpenGraph, JSON-LD, filter, sort, maximize, search, theme, a newer build announced, every link into the radio, axe WCAG 2.2 AA at 390 and 1280 px | `node test/entities.cjs [--sample n]` | the static site (`dist/`) |
+| The site bar on every type of page (the landing, a catalogue, an entity page, the radio, the 404 page) at 390 and 1280 px, light and dark: the head and its card, 44 px targets, 16 px text, no sideways scroll, Flowbite 4 tokens and no raw gray, the menu, the footer, the Alpine theme toggle, axe WCAG 2.2 AA, no console error | `node test/site.cjs` | `dist/` served as Pages serves it |
+| Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --python …` | the readings below |
 
@@ -354,10 +356,10 @@ then refuses any changed line none of them ran, by file and line, unless the lin
 cannot run (`// untested: <reason>`, listed in every run). `test/coverage-gate.test.mjs` proves it
 refuses what it must.
 
-CI runs the unit suite, the existence gate and the three browser tests with coverage, then the
-coverage gate, on every push; deploys the site to GitHub Pages only when all of it passed; then
-checks that production serves the pushed commit (`revision.txt`) and passes the radio's and the
-landing's browser tests there.
+CI runs the unit suite, the existence gate and the browser tests (the radio in both legs, the
+landing, the entity pages and the site bar) with coverage, then the coverage gate, on every push;
+deploys the site to GitHub Pages only when all of it passed; then checks that production serves
+the pushed commit (`revision.txt`) and passes the radio's and the landing's browser tests there.
 
 **Done means merged, deployed and verified, and `finish` asks.** `node scripts/done.mjs` answers 0
 only when the head is on `main`, the build GitHub Pages serves contains it, and that build's
@@ -411,6 +413,7 @@ same data to a program.
 | [Landing and existence matrix](.ai/repo/features/landing-matrix.md) | [yes](test/landing.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-landing-matrix) | [yes](test/landing.cjs) | [yes](src/landing.html) | [yes](src/landing.html) | n/a |
 | [Entity pages](.ai/repo/features/entity-pages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-entity-pages) | [yes](test/entities.cjs) | [yes](src/landing.html) | [yes](src/landing.html) | [yes](server/openapi.json) |
 | [Done means deployed and verified](.ai/repo/features/done-gate.md) | [yes](test/done.test.mjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-done-gate) | n/a | [yes](src/landing.html) | n/a | n/a |
+| [The site bar](.ai/repo/features/site-bar.md) | [yes](test/site.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-site-bar) | [yes](test/landing.cjs) | [yes](src/landing.html) | n/a | n/a |
 <!-- existence:end -->
 
 ## Every entity has its own page
@@ -440,20 +443,54 @@ stale one), answered by the MCP tool `entity` (stdio and WebMCP) and by `GET /ap
 radio's server. Left out, each with its reason: algoglyph's plates have their own pages on
 algoglyph's site (a stage links to its plate), the API's schemas are shown on the operations that
 use them, and the tests, rules and figures are evidence about the product, linked from the
-feature pages. The radio's own sidebar does not link to these pages, because the radio is also
-served by `server/waveglass.py`, where they do not exist.
+feature pages. The radio's sidebar links to them by their address on the site, because the radio
+is also served by `server/waveglass.py`, where they do not exist.
 
 Gated by rule `project.every-entity-has-a-page`: `node test/entities.test.mjs` holds the routes to
 one page per entity of each source and walks `dist/` for every internal link and anchor, and
 `node test/entities.cjs` loads every route in Chrome, checks each mounts its components, drives the
-interactions, opens the radio from every link into it, and runs axe at 375 and 1440 px.
+interactions, opens the radio from every link into it, and runs axe at 390 and 1280 px.
+
+## The site bar
+
+Every page the build writes meets the owner's site bar, and the same shell gives it to each:
+`scripts/shell.mjs` renders the head (title, a description of 50 to 170 characters, canonical,
+OpenGraph and Twitter with the page's own card, schema.org JSON-LD with its breadcrumbs, the theme
+before the first paint), the Flowbite Pro marketing navbar (fixed, its menu folded behind a button
+under `lg`), the Pro sitemap footer and the breadcrumb, for the landing, every catalogue and entity
+page and the 404 page; the radio keeps its Pro admin shell and takes its head and its sidebar
+footer from the same module. The markup is written in Flowbite 4's semantic tokens
+(`bg-neutral-primary*`, `text-heading`, `text-body`, `border-default`, `rounded-base`, `bg-brand`,
+`text-fg-brand`; `styles/app.css` imports `flowbite/src/themes/default`), never raw `gray-*`.
+
+- **Mobile first.** Every link, button and input a finger uses is at least 44x44 px, and on a
+  phone no text is under 16 px: below `sm` the small steps of the type scale are the base size.
+- **Alpine.** Self-hosted (`alpinejs` from `node_modules`, inlined or served as
+  `assets/alpine.min.js`); the dark-mode toggle is `$store.theme` (`src/theme.js`), kept in
+  `localStorage` under Flowbite's key, and every chart redraws on its `dark-mode` event.
+- **A card per page.** `scripts/og.mjs` draws each page's 1200x630 card from its route and renders
+  it to PNG with librsvg (`og/<page>.png`); a build without `rsvg-convert` writes SVG and says so.
+- **Site files.** `404.html` leads home from any depth (root-relative links), next to the sitemap,
+  `robots.txt` and `llms.txt` the routes already give. The radio asks `api/status` whether a server
+  stands behind it; the static site answers that with a file that is no JSON, so the public demo
+  runs its simulator with no failed request.
+- **Public packages only.** `test/lockfiles.test.mjs` refuses a `yarn.lock` entry outside
+  `registry.yarnpkg.com` and `registry.npmjs.org`; install with
+  `yarn add <pkg> --registry https://registry.yarnpkg.com`.
+
+`node test/site.cjs` serves `dist/` the way GitHub Pages does (under `/waveglass/`, with
+`404.html` for a missing path) and checks every type of page in Chrome at 390 and 1280 px, light
+and dark; Verify production fetches the 404 page and the cards from production. The owner's
+`site-audit` skill judges the whole site from outside:
+`node ~/.claude/skills/site-audit/site-audit.cjs http://127.0.0.1:<port>/waveglass/ --site-url
+https://korczis.github.io/waveglass/ --axe` exits 0 on a local build served under `/waveglass/`.
 
 <!-- entities:begin -->
 - **[Stations](https://korczis.github.io/waveglass/stations/)** (10, from `sim/stations.json`): [Sim FM 1, 96.3 MHz](https://korczis.github.io/waveglass/stations/96-3-mhz/), [Sim FM 2, 97.7 MHz](https://korczis.github.io/waveglass/stations/97-7-mhz/), [Sim FM 3, 99.1 MHz](https://korczis.github.io/waveglass/stations/99-1-mhz/), [Sim FM 4, 101.5 MHz](https://korczis.github.io/waveglass/stations/101-5-mhz/), [Sim FM 5, 103.9 MHz](https://korczis.github.io/waveglass/stations/103-9-mhz/), [Sim airband, 124.45 MHz](https://korczis.github.io/waveglass/stations/124-45-mhz/), [Sim 2 m beacon, 144.8 MHz](https://korczis.github.io/waveglass/stations/144-8-mhz/), [Sim 433 sensor, 433.92 MHz](https://korczis.github.io/waveglass/stations/433-92-mhz/), [Sim PMR, 446.05625 MHz](https://korczis.github.io/waveglass/stations/446-05625-mhz/), [Sim ADS-B, 1090 MHz](https://korczis.github.io/waveglass/stations/1090-mhz/)
 - **[Bands](https://korczis.github.io/waveglass/bands/)** (9, from `server/mcp.json`): [FM broadcast](https://korczis.github.io/waveglass/bands/fm-broadcast/), [Airband](https://korczis.github.io/waveglass/bands/airband/), [2 m amateur](https://korczis.github.io/waveglass/bands/2-m-amateur/), [Marine VHF](https://korczis.github.io/waveglass/bands/marine-vhf/), [433 MHz ISM](https://korczis.github.io/waveglass/bands/433-mhz-ism/), [PMR446](https://korczis.github.io/waveglass/bands/pmr446/), [GSM 900](https://korczis.github.io/waveglass/bands/gsm-900/), [ADS-B](https://korczis.github.io/waveglass/bands/ads-b/), [Wi-Fi 2.4 GHz](https://korczis.github.io/waveglass/bands/wi-fi-2-4-ghz/)
 - **[Modes](https://korczis.github.io/waveglass/modes/)** (3, from `server/fm.py`): [WFM](https://korczis.github.io/waveglass/modes/wfm/), [NFM](https://korczis.github.io/waveglass/modes/nfm/), [AM](https://korczis.github.io/waveglass/modes/am/)
 - **[DSP stages](https://korczis.github.io/waveglass/stages/)** (13, from `server/dsp-chain.json`): [Blackman-Harris window](https://korczis.github.io/waveglass/stages/window/), [FFT](https://korczis.github.io/waveglass/stages/fft/), [Waterfall](https://korczis.github.io/waveglass/stages/waterfall/), [NCO](https://korczis.github.io/waveglass/stages/nco/), [Polyphase decimation](https://korczis.github.io/waveglass/stages/decimation/), [Channel filter](https://korczis.github.io/waveglass/stages/channel-filter/), [FM discriminator](https://korczis.github.io/waveglass/stages/fm-discriminator/), [AM envelope detector](https://korczis.github.io/waveglass/stages/am-envelope/), [De-emphasis](https://korczis.github.io/waveglass/stages/de-emphasis/), [Stereo pilot PLL](https://korczis.github.io/waveglass/stages/pilot-pll/), [RDS decoder](https://korczis.github.io/waveglass/stages/rds/), [High blend](https://korczis.github.io/waveglass/stages/high-blend/), [Rational resampler](https://korczis.github.io/waveglass/stages/resampler/)
-- **[Features](https://korczis.github.io/waveglass/features/)** (19, from `.ai/repo/features`): [Spectrum and waterfall](https://korczis.github.io/waveglass/features/spectrum-waterfall/), [WFM, NFM and AM receiver](https://korczis.github.io/waveglass/features/receiver/), [Stereo and RDS](https://korczis.github.io/waveglass/features/stereo-rds/), [High blend for weak stations](https://korczis.github.io/waveglass/features/high-blend/), [Channel width](https://korczis.github.io/waveglass/features/channel-width/), [Tunes like a radio](https://korczis.github.io/waveglass/features/tuning/), [Memories](https://korczis.github.io/waveglass/features/memories/), [Recorder](https://korczis.github.io/waveglass/features/recorder/), [One screen, deep links](https://korczis.github.io/waveglass/features/one-screen/), [Sidebar for every reader](https://korczis.github.io/waveglass/features/sidebar-a11y/), [Demodulate in the browser](https://korczis.github.io/waveglass/features/browser-receiver/), [HackRF over WebUSB](https://korczis.github.io/waveglass/features/webusb-hackrf/), [DSP chain, explained by algoglyph](https://korczis.github.io/waveglass/features/dsp-chain-plates/), [Agents, MCP and WebMCP](https://korczis.github.io/waveglass/features/agents/), [The public demo](https://korczis.github.io/waveglass/features/public-demo/), [One radio, shared](https://korczis.github.io/waveglass/features/shared-server/), [Landing and existence matrix](https://korczis.github.io/waveglass/features/landing-matrix/), [Entity pages](https://korczis.github.io/waveglass/features/entity-pages/), [Done means deployed and verified](https://korczis.github.io/waveglass/features/done-gate/)
+- **[Features](https://korczis.github.io/waveglass/features/)** (20, from `.ai/repo/features`): [Spectrum and waterfall](https://korczis.github.io/waveglass/features/spectrum-waterfall/), [WFM, NFM and AM receiver](https://korczis.github.io/waveglass/features/receiver/), [Stereo and RDS](https://korczis.github.io/waveglass/features/stereo-rds/), [High blend for weak stations](https://korczis.github.io/waveglass/features/high-blend/), [Channel width](https://korczis.github.io/waveglass/features/channel-width/), [Tunes like a radio](https://korczis.github.io/waveglass/features/tuning/), [Memories](https://korczis.github.io/waveglass/features/memories/), [Recorder](https://korczis.github.io/waveglass/features/recorder/), [One screen, deep links](https://korczis.github.io/waveglass/features/one-screen/), [Sidebar for every reader](https://korczis.github.io/waveglass/features/sidebar-a11y/), [Demodulate in the browser](https://korczis.github.io/waveglass/features/browser-receiver/), [HackRF over WebUSB](https://korczis.github.io/waveglass/features/webusb-hackrf/), [DSP chain, explained by algoglyph](https://korczis.github.io/waveglass/features/dsp-chain-plates/), [Agents, MCP and WebMCP](https://korczis.github.io/waveglass/features/agents/), [The public demo](https://korczis.github.io/waveglass/features/public-demo/), [One radio, shared](https://korczis.github.io/waveglass/features/shared-server/), [Landing and existence matrix](https://korczis.github.io/waveglass/features/landing-matrix/), [Entity pages](https://korczis.github.io/waveglass/features/entity-pages/), [Done means deployed and verified](https://korczis.github.io/waveglass/features/done-gate/), [The site bar](https://korczis.github.io/waveglass/features/site-bar/)
 - **[MCP tools](https://korczis.github.io/waveglass/tools/)** (9, from `server/mcp.json`): [status](https://korczis.github.io/waveglass/tools/status/), [tune](https://korczis.github.io/waveglass/tools/tune/), [spectrum](https://korczis.github.io/waveglass/tools/spectrum/), [peaks](https://korczis.github.io/waveglass/tools/peaks/), [presets](https://korczis.github.io/waveglass/tools/presets/), [receiver](https://korczis.github.io/waveglass/tools/receiver/), [listen](https://korczis.github.io/waveglass/tools/listen/), [dsp_chain](https://korczis.github.io/waveglass/tools/dsp-chain/), [entity](https://korczis.github.io/waveglass/tools/entity/)
 - **[HTTP API operations](https://korczis.github.io/waveglass/operations/)** (11, from `server/openapi.json`): [GET /healthz](https://korczis.github.io/waveglass/operations/get-healthz/), [GET /readyz](https://korczis.github.io/waveglass/operations/get-readyz/), [GET /api/status](https://korczis.github.io/waveglass/operations/get-api-status/), [GET /api/params](https://korczis.github.io/waveglass/operations/get-api-params/), [GET /api/dsp-chain](https://korczis.github.io/waveglass/operations/get-api-dsp-chain/), [GET /api/entities](https://korczis.github.io/waveglass/operations/get-api-entities/), [POST /api/tune](https://korczis.github.io/waveglass/operations/post-api-tune/), [GET /api/spectrum](https://korczis.github.io/waveglass/operations/get-api-spectrum/), [GET /api/stream](https://korczis.github.io/waveglass/operations/get-api-stream/), [GET /api/iq](https://korczis.github.io/waveglass/operations/get-api-iq/), [GET /api/audio](https://korczis.github.io/waveglass/operations/get-api-audio/)
 <!-- entities:end -->

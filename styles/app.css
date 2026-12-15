@@ -1,38 +1,64 @@
-/* sdr-web: Tailwind 4 + Flowbite 4 (Pro admin shell), compiled by scripts/build.mjs and inlined
-   into the one page. No Play CDN. */
+/* waveglass: Tailwind 4 + Flowbite 4, compiled by scripts/build.mjs. The landing and the radio inline
+   it; the catalogues, the entity pages and the 404 page share it as assets/site.css. No Play CDN.
+   Markup is written in Flowbite 4's semantic tokens (bg-neutral-primary*, text-heading, text-body,
+   border-default, rounded-base, bg-brand, text-fg-brand), never raw gray-*. */
 @import 'tailwindcss' source(none);
 
+/* Flowbite v4's semantic design tokens, each with its dark value under .dark */
+@import 'flowbite/src/themes/default';
+
 @source '../src';
+@source '../scripts/shell.mjs'; /* the navbar, footer, breadcrumb and 404 page of every page */
 @source '../scripts/landing.mjs'; /* the landing's derived markup */
 @source '../scripts/plates.mjs'; /* the DSP chain's markup, rendered at build */
-@source '../scripts/components.mjs'; /* the entity pages' components and shell */
+@source '../scripts/components.mjs'; /* the entity pages' components */
 @source '../scripts/pages.mjs'; /* the entity pages' specs */
 @source '../node_modules/flowbite/lib/esm/components';
 
 @plugin 'flowbite/plugin';
 
+/* Dark mode follows the `dark` class on <html>, set before the first paint (scripts/shell.mjs) */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-200: #bfdbfe;
-  --color-primary-300: #93c5fd;
-  --color-primary-400: #60a5fa;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
-  --color-primary-800: #1e40af;
-  --color-primary-900: #1e3a8a;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-body: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Tailwind v3 grays, whose contrast on the light and dark surfaces is measured (WCAG AA, axe) */
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f3f4f6;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #4b5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1f2937;
+  --color-gray-900: #111827;
+  --color-gray-950: #030712;
+}
+
+/* Brand text and subtle text on the dark surfaces keep WCAG AA (blue-400, gray-400) */
+.dark {
+  --color-fg-brand: var(--color-blue-400);
+  --color-body-subtle: var(--color-gray-400);
+}
+
+/* Mobile first: under sm a phone reads no text under 16 px. The radio's dense small steps (xs, sm)
+   start at sm; below it they are the base size, so a page never asks a phone to zoom. */
+@media (width < 40rem) {
+  :root {
+    --text-xs: 1rem;
+    --text-xs--line-height: 1.5;
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.5;
+  }
 }
 
 /* Chart tokens: the layer reads these, so charts follow the theme. */
 :root {
   --viz-ink: #111827;
-  --viz-muted: #6b7280;
+  --viz-muted: #4b5563;
   --viz-grid: #e5e7eb;
   --viz-surface: #ffffff;
 }
@@ -40,7 +66,39 @@
   --viz-ink: #f9fafb;
   --viz-muted: #9ca3af;
   --viz-grid: #374151;
-  --viz-surface: #1f2937;
+  --viz-surface: #111827;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* an anchor's target is not hidden under the fixed navbar */
+    scroll-padding-top: 4.5rem;
+  }
+
+  /* A long path or identifier wraps rather than widening a phone's page */
+  body {
+    overflow-wrap: break-word;
+  }
+
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-default, currentcolor);
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Alpine: an element it has not set up yet is hidden, so nothing flashes */
+[x-cloak] {
+  display: none !important;
 }
 
 /* Unlayered, so these win over the utilities they override. One screen from lg up: the spectrum
@@ -55,30 +113,47 @@
   border-radius: 0;
 }
 .viz-max .viz-grow { flex: 1 1 0; height: auto; min-height: 0; }
-/* The entity pages' charts keep their height in the page and fill the viewport maximized. */
+/* The landing's live band and matrix and the entity pages' charts keep their height in the page
+   and fill the viewport maximized (viz-grow is the radio's, which is one screen from lg up). */
 .viz-max .viz-fill { flex: 1 1 0; height: auto; min-height: 0; }
 
 @layer components {
-  /* Range thumbs in the primary colour, large enough to grab (Flowbite range, explicit thumb). */
+  /* A range is a target a finger hits (its box: h-11, or h-6 in the radio's strip from lg up), with
+     a thin track drawn inside it and a brand thumb large enough to grab. */
+  input[type='range'] {
+    appearance: none;
+    background: transparent;
+  }
+  input[type='range']::-webkit-slider-runnable-track {
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--color-neutral-quaternary);
+  }
+  input[type='range']::-moz-range-track {
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--color-neutral-quaternary);
+  }
   input[type='range']::-webkit-slider-thumb {
     appearance: none;
-    width: 1.1rem;
-    height: 1.1rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: -0.375rem;
     border-radius: 9999px;
-    background: var(--color-primary-600);
+    background: var(--color-brand);
     border: 2px solid #fff;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
     cursor: pointer;
   }
   input[type='range']::-moz-range-thumb {
-    width: 1rem;
-    height: 1rem;
+    width: 1.1rem;
+    height: 1.1rem;
     border-radius: 9999px;
-    background: var(--color-primary-600);
+    background: var(--color-brand);
     border: 2px solid #fff;
     cursor: pointer;
   }
   input[type='range']:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 4px var(--color-primary-300);
+    box-shadow: 0 0 0 4px var(--color-brand-medium);
   }
 }

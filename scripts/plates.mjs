@@ -106,12 +106,12 @@ const modeText = (s) => (s.modes ? s.modes.map((m) => MODE_LABEL[m]).join(', ') 
 export function renderChainHtml(stages) {
   return stages.map((s) => {
     const head = s.plate.url
-      ? `<a href="${esc(s.plate.url)}" target="_blank" rel="noopener" class="font-medium text-primary-600 hover:underline dark:text-primary-500">${esc(s.name)}<span class="sr-only"> (algoglyph plate: ${esc(s.plate.title)}, opens in a new tab)</span>`
+      ? `<a href="${esc(s.plate.url)}" target="_blank" rel="noopener" class="font-medium text-fg-brand hover:underline">${esc(s.name)}<span class="sr-only"> (algoglyph plate: ${esc(s.plate.title)}, opens in a new tab)</span>`
         + '<svg class="inline w-3 h-3 ms-1 align-baseline" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg></a>'
-      : `<span class="font-medium text-gray-900 dark:text-white">${esc(s.name)}</span> <span class="bg-gray-100 text-gray-800 text-xs font-medium px-1.5 py-0.5 rounded-sm dark:bg-gray-700 dark:text-gray-300">${esc(note(s.plate))}</span>`;
+      : `<span class="font-medium text-heading">${esc(s.name)}</span> <span class="bg-neutral-tertiary-medium text-heading text-xs font-medium px-1.5 py-0.5 rounded-sm">${esc(note(s.plate))}</span>`;
     return `<li class="py-1.5" data-stage="${esc(s.id)}" data-plate="${esc(s.plate.id || '')}" data-plate-status="${esc(s.plate.status)}">`
-      + `<p class="text-sm">${head} <span class="text-xs text-gray-500 dark:text-gray-400">${esc(modeText(s))}</span></p>`
-      + `<p class="text-xs text-gray-500 dark:text-gray-400">${esc(s.does)}</p></li>`;
+      + `<p class="text-sm">${head} <span class="text-xs text-body">${esc(modeText(s))}</span></p>`
+      + `<p class="text-xs text-body">${esc(s.does)}</p></li>`;
   }).join('\n');
 }
 

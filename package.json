@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.3",
+    "alpinejs": "3.17.6",
     "axe-core": "4.11.0",
     "echarts": "6.1.0",
     "flowbite": "4.0.2",

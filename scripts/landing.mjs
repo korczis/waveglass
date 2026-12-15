@@ -11,6 +11,7 @@
 // its page through the one link function of scripts/routes.mjs.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { NAME, UI, footer, head, navbar, website } from './shell.mjs';
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
@@ -29,7 +30,7 @@ const ICONS = {
 };
 const icon = (tags) => {
   const d = ICONS[(tags || []).find((t) => ICONS[t])] || ICONS.dsp;
-  return `<svg class="w-5 h-5 text-primary-700 lg:w-6 lg:h-6 dark:text-primary-300" viewBox="0 0 24 24" fill="none" `
+  return `<svg class="w-5 h-5 text-fg-brand lg:w-6 lg:h-6" viewBox="0 0 24 24" fill="none" `
     + `stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 };
 
@@ -41,24 +42,24 @@ export const opensHref = (opens) => (opens.startsWith('#') ? opens : `app/${open
 export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.meta.title)) {
   return features.map((f) => {
     const opens = (f.sections.Evidence || []).find(([k]) => k === 'opens');
-    const link = opens ? `<a href="${esc(opensHref(opens[1]))}" class="inline-flex items-center mt-3 text-sm font-medium `
-      + 'text-primary-700 underline hover:no-underline dark:text-primary-400">'
+    const link = opens ? `<a href="${esc(opensHref(opens[1]))}" class="inline-flex min-h-11 items-center mt-1 text-sm font-medium `
+      + 'text-fg-brand underline hover:no-underline">'
       + `${opens[1].startsWith('#') ? 'See it here' : 'Open it in the radio'}<span class="sr-only">: ${esc(f.meta.short_title || f.meta.title)}</span>`
       + '<svg class="w-4 h-4 ms-1" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" '
       + 'd="M10.3 3.3a1 1 0 0 1 1.4 0l6 6a1 1 0 0 1 0 1.4l-6 6a1 1 0 0 1-1.4-1.4L14.6 11H3a1 1 0 1 1 0-2h11.6l-4.3-4.3a1 1 0 0 1 0-1.4z" clip-rule="evenodd"/></svg></a>' : '';
-    return `<article id="feature-${esc(f.meta.id)}" class="flex flex-col p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">`
-      + '<div class="flex justify-center items-center mb-4 w-10 h-10 rounded-full bg-primary-100 lg:h-12 lg:w-12 dark:bg-primary-900">'
+    return `<article id="feature-${esc(f.meta.id)}" class="flex flex-col p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">`
+      + '<div class="flex justify-center items-center mb-4 w-10 h-10 rounded-full bg-brand-softer lg:h-12 lg:w-12">'
       + `${icon(f.meta.tags)}</div>`
-      + `<h3 class="mb-2 text-xl font-bold text-gray-900 dark:text-white">${title(f)}</h3>`
-      + `<p class="text-gray-600 dark:text-gray-300">${esc(f.meta.headline)}</p>`
-      + `<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">${esc(f.meta.summary)}</p>`
+      + `<h3 class="mb-2 text-xl font-bold text-heading">${title(f)}</h3>`
+      + `<p class="text-body">${esc(f.meta.headline)}</p>`
+      + `<p class="mt-2 text-sm text-body">${esc(f.meta.summary)}</p>`
       + `<div class="mt-auto pt-1">${link}</div></article>`;
   }).join('\n');
 }
 
 /** Markdown's inline code and links, as HTML (captions and run notes from README.md). */
 const inline = (md) => esc(md).replace(/`([^`]+)`/g, '<code class="text-sm">$1</code>')
-  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a class="text-primary-700 underline hover:no-underline dark:text-primary-400" href="$2">$1</a>');
+  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, `<a class="${UI.link}" href="$2">$1</a>`);
 
 /** Every figure README.md shows from docs/figures, with the caption below it. */
 export function figures(readme) {
@@ -78,11 +79,17 @@ export function readmeSection(readme, heading) {
   return { prose: body.slice(0, code ? code.index : body.length).trim(), code: code ? code[1] : '' };
 }
 
+/** The landing's tab title and description, the same in its head, its card and its JSON-LD. */
+export const TITLE = 'waveglass · a software-defined radio in your browser';
+export const DESCRIPTION = 'Spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, in the browser: shared by every browser, '
+  + 'script and agent on your network. Try the live demo.';
+
 /** Every derived block of the landing, keyed by its placeholder in src/landing.html. */
-export function renderLanding({ root, features, matrix, steps, pyTests, revision, repo, entities }) {
+export function renderLanding({ root, features, matrix, steps, pyTests, revision, repo, entities, ext }) {
   const { r, link } = entities;
   const to = (key, label, cls) => link(r, key, '', { label, ...(cls ? { cls } : {}) });
-  const plain = 'hover:underline';
+  // a link that stands alone (a card's title, a tool's name): a 44 px target
+  const plain = 'inline-flex min-h-11 min-w-11 items-center hover:underline';
   const readme = readFileSync(join(root, 'README.md'), 'utf8');
   const stations = JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8')).stations;
   const openapi = JSON.parse(readFileSync(join(root, 'server/openapi.json'), 'utf8'));
@@ -102,27 +109,26 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
   ];
   const blob = (file, line) => `${repo}/blob/${revision}/${file}${line ? `#L${line}` : ''}`;
   const statHtml = stats.map(([n, label, file]) => '<div class="flex flex-col items-center justify-center">'
-    + `<dt class="mb-2 text-3xl font-extrabold text-gray-900 md:text-4xl dark:text-white">${n}</dt>`
-    + `<dd class="text-center text-gray-600 dark:text-gray-300"><a class="hover:underline" href="${esc(blob(file))}">${esc(label)}</a></dd></div>`).join('');
+    + `<dt class="mb-1 text-3xl font-extrabold text-heading md:text-4xl">${n}</dt>`
+    + `<dd class="text-center text-body"><a class="inline-flex min-h-11 items-center hover:underline" href="${esc(blob(file))}">${esc(label)}</a></dd></div>`).join('');
   const figs = figures(readme).filter((f) => f.file !== 'hero.svg');
-  const figHtml = figs.map((f) => '<figure class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">'
-    + `<a href="figures/${esc(f.file)}"><img class="w-full h-auto rounded-md" loading="lazy" src="figures/${esc(f.file)}" alt="${esc(f.alt)}"></a>`
-    + `<figcaption class="mt-3 text-sm text-gray-600 dark:text-gray-300">${inline(f.caption)}</figcaption></figure>`).join('\n');
+  const figHtml = figs.map((f) => '<figure class="p-4 rounded-base border border-default bg-neutral-primary-soft shadow-xs">'
+    + `<a href="figures/${esc(f.file)}"><img class="w-full h-auto rounded-base" loading="lazy" src="figures/${esc(f.file)}" alt="${esc(f.alt)}"></a>`
+    + `<figcaption class="mt-3 text-sm text-body">${inline(f.caption)}</figcaption></figure>`).join('\n');
   const run = readmeSection(readme, 'Run it next to your radio');
-  const tools = mcp.tools.map((t) => '<li class="py-3"><code class="font-semibold text-gray-900 dark:text-white">'
-    + `${to(`tool:${r.entities.find((e) => e.kind === 'tool' && e.data.name === t.name).id}`, t.name, plain)}</code><p class="text-sm text-gray-600 dark:text-gray-300">${esc(t.description.split(/(?<=\.)\s/)[0])}</p></li>`).join('');
+  const tools = mcp.tools.map((t) => '<li class="py-2"><code class="font-semibold text-heading">'
+    + `${to(`tool:${r.entities.find((e) => e.kind === 'tool' && e.data.name === t.name).id}`, t.name, plain)}</code><p class="text-sm text-body">${esc(t.description.split(/(?<=\.)\s/)[0])}</p></li>`).join('');
   const routes = Object.entries(openapi.paths).flatMap(([p, ops]) => Object.entries(ops)
-    .filter(([, op]) => op && op.summary).map(([method, op]) => '<li class="py-3">'
-      + '<span class="me-2 bg-primary-100 text-primary-800 text-xs font-medium px-2 py-0.5 rounded-sm dark:bg-primary-900 dark:text-primary-300">'
-      + `${method.toUpperCase()}</span><code class="font-semibold text-gray-900 dark:text-white">`
+    .filter(([, op]) => op && op.summary).map(([method, op]) => '<li class="py-2">'
+      + `<span class="me-2 ${UI.pill}">`
+      + `${method.toUpperCase()}</span><code class="font-semibold text-heading">`
       + `${to(`operation:${r.entities.find((e) => e.kind === 'operation' && e.data.method === method && e.data.path === p).id}`, p, plain)}</code>`
-      + `<p class="text-sm text-gray-600 dark:text-gray-300">${inline(op.summary)}</p></li>`)).join('');
+      + `<p class="text-sm text-body">${inline(op.summary)}</p></li>`)).join('');
   // Everything the data holds: a card per kind, every entity a linked badge (scripts/routes.mjs).
-  const badge = 'inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-md bg-gray-100 text-gray-800 hover:bg-primary-100 '
-    + 'hover:text-primary-800 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-primary-900 dark:hover:text-primary-200';
-  const kindsHtml = r.kinds.map((k) => '<div class="p-6 bg-white border border-gray-200 rounded-lg shadow-sm dark:bg-gray-800 dark:border-gray-700">'
-    + `<h3 class="mb-1 text-xl font-bold text-gray-900 dark:text-white">${to(k.key, `${k.title} (${k.count})`, plain)}</h3>`
-    + `<p class="mb-3 text-sm text-gray-600 dark:text-gray-300">${esc(k.about)}</p><ul class="flex flex-wrap gap-2">`
+  const badge = UI.badge;
+  const kindsHtml = r.kinds.map((k) => '<div class="p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">'
+    + `<h3 class="mb-1 text-xl font-bold text-heading">${to(k.key, `${k.title} (${k.count})`, plain)}</h3>`
+    + `<p class="mb-3 text-sm text-body">${esc(k.about)}</p><ul class="flex flex-wrap gap-2">`
     + k.entities.map((e) => `<li>${to(e.key, e.title, badge)}</li>`).join('') + '</ul></div>').join('');
   // The matrix as data, each evidence with the link a reader follows.
   const data = { revision, columns: matrix.columns, labels: matrix.labels, rows: matrix.rows.map((r) => ({
@@ -142,6 +148,12 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
       entities: String(r.entities.length), entity_kinds: String(r.kinds.length),
     },
     blocks: {
+      '<!--SEO_HEAD-->': head({ r, path: '', title: TITLE, description: DESCRIPTION, ext, ld: { '@context': 'https://schema.org', '@graph': [website(r),
+        { '@type': 'SoftwareApplication', '@id': `${r.site}#app`, name: NAME, description: DESCRIPTION, url: `${r.site}app/`, sameAs: repo,
+          applicationCategory: 'MultimediaApplication', operatingSystem: 'Any browser; the server on Linux or macOS', license: 'https://opensource.org/licenses/MIT',
+          isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' } }] } }),
+      '<!--NAVBAR-->': navbar({ r, from: '', bare: true }),
+      '<!--FOOTER-->': footer({ r, from: '', repo, revision, bare: true }),
       '<!--FEATURE_CARDS-->': cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain)),
       '<!--ENTITY_KINDS-->': kindsHtml,
       '<!--STATS-->': statHtml,

@@ -34,6 +34,15 @@
   window.__sdr = state; // read by the end-to-end test
 
   const mhz = (hz) => (hz / 1e6).toFixed(3) + ' MHz';
+  // A reading in the danger colour, or back in the heading's (the token that would win otherwise)
+  const danger = (el, on) => { el.classList.toggle('text-fg-danger', on); el.classList.toggle('text-heading', !on); };
+  // Status badges in Flowbite 4's semantic tokens: success, danger, warning and neutral
+  const TONE = {
+    green: 'border border-success-subtle bg-success-soft text-fg-success-strong',
+    red: 'border border-danger-subtle bg-danger-soft text-fg-danger-strong',
+    yellow: 'border border-warning-subtle bg-warning-soft text-fg-warning',
+    gray: 'border border-default-medium bg-neutral-secondary-medium text-heading',
+  };
   const span = (hz) => (hz / 1e6).toFixed(0) + ' MHz';
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const mode = () => (state.params && state.params.mode) || 'wfm';
@@ -91,7 +100,7 @@
       if (p.reconnects) text += ` · ${p.reconnects} reconnect${p.reconnects > 1 ? 's' : ''}`;
     }
     $('rx-cost').textContent = text;
-    $('rx-cost').classList.toggle('text-red-600', !!(p && browserListening() && p.load > 0.8));
+    danger($('rx-cost'), !!(p && browserListening() && p.load > 0.8));
   }
   function demoSource() {
     const stations = JSON.parse($('stations').textContent).stations;
@@ -246,13 +255,13 @@
     const digits = [];
     const intStr = String(mhzPart);
     for (let i = 0; i < intStr.length; i++) digits.push({ d: intStr[i], place: 6 + intStr.length - 1 - i });
-    const html = digits.map((x) => `<span data-place="${x.place}" class="cursor-ns-resize hover:text-primary-600 dark:hover:text-primary-400">${x.d}</span>`).join('') +
-      '<span class="text-gray-400">.</span>' +
+    const html = digits.map((x) => `<span data-place="${x.place}" class="cursor-ns-resize hover:text-fg-brand">${x.d}</span>`).join('') +
+      '<span class="text-body-subtle">.</span>' +
       rest.split('').map((d, i) => {
         const place = 5 - i;
-        const small = place < 3 ? ' text-2xl sm:text-3xl text-gray-500 dark:text-gray-400' : '';
+        const small = place < 3 ? ' text-2xl sm:text-3xl text-body' : '';
         const gap = i === 3 ? '<span class="inline-block w-2"></span>' : '';
-        return `${gap}<span data-place="${place}" class="cursor-ns-resize hover:text-primary-600 dark:hover:text-primary-400${small}">${d}</span>`;
+        return `${gap}<span data-place="${place}" class="cursor-ns-resize hover:text-fg-brand${small}">${d}</span>`;
       }).join('');
     const box = $('freq-display');
     box.innerHTML = html;
@@ -303,21 +312,14 @@
   }
 
   // ---- mode -----------------------------------------------------------------------------------------
+  const MODE_ON = ['bg-brand', 'text-white', 'border-brand'];
+  const MODE_OFF = ['bg-neutral-primary-soft', 'text-heading', 'border-default-medium', 'hover:bg-neutral-tertiary-medium'];
   function paintModes() {
     for (const b of document.querySelectorAll('#mode-group button')) {
       const on = b.dataset.mode === mode();
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.classList.toggle('bg-primary-700', on);
-      b.classList.toggle('text-white', on);
-      b.classList.toggle('border-primary-700', on);
-      b.classList.toggle('dark:bg-primary-600', on);
-      b.classList.toggle('bg-white', !on);
-      b.classList.toggle('text-gray-900', !on);
-      b.classList.toggle('border-gray-200', !on);
-      b.classList.toggle('hover:bg-gray-100', !on);
-      b.classList.toggle('dark:bg-gray-800', !on);
-      b.classList.toggle('dark:text-white', !on);
-      b.classList.toggle('dark:border-gray-600', !on);
+      for (const c of MODE_ON) b.classList.toggle(c, on);
+      for (const c of MODE_OFF) b.classList.toggle(c, !on);
     }
     $('deemph-row').classList.toggle('hidden', mode() !== 'wfm');
     $('deemph-none').classList.toggle('hidden', mode() === 'wfm');
@@ -417,8 +419,7 @@
     for (const b of document.querySelectorAll('#bands-list button')) {
       const on = Math.abs(parseFloat(b.dataset.mhz) * 1e6 - p.freq) < p.rate * 0.45 && b.dataset.mode === p.mode;
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.classList.toggle('bg-gray-100', on);
-      b.classList.toggle('dark:bg-gray-700', on);
+      b.classList.toggle('bg-neutral-tertiary', on);
     }
   }
   // The choices the source allows: another source (a radio over USB) allows others.
@@ -429,8 +430,8 @@
   function buildForm(limits) {
     paintLimits(limits);
     $('bands-list').innerHTML = PRESETS.map((p) => `<li><button type="button" data-mhz="${p.mhz}" data-mode="${p.mode}" data-step="${p.step}"
-      class="flex items-center justify-between px-2 py-1.5 w-full text-sm font-normal text-gray-900 rounded-lg transition duration-75 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700">
-      <span>${p.label}</span><span class="text-xs text-gray-500 dark:text-gray-400">${MODE[p.mode].label}</span></button></li>`).join('');
+      class="flex min-h-11 items-center justify-between px-2 w-full text-sm font-normal text-heading rounded-base transition duration-75 hover:bg-neutral-tertiary-medium lg:min-h-9">
+      <span>${p.label}</span><span class="text-xs text-body">${MODE[p.mode].label}</span></button></li>`).join('');
     $('bands-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-mhz]');
       if (!b) return;
@@ -646,9 +647,7 @@
     const badge = $('stereo-badge');
     badge.textContent = !pilot ? 'MONO' : sep >= 0.95 ? 'STEREO' : sep > 0.05 ? `STEREO ${Math.round(sep * 100)} %` : 'MONO (weak)';
     const on = pilot && sep > 0.05;
-    badge.className = `text-xs font-medium px-2.5 py-0.5 rounded-sm ${on
-      ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300'
-      : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'}`;
+    badge.className = `text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[on ? 'green' : 'gray']}`;
     const rds = ch.rds || {};
     $('rds-ps').textContent = rds.ps ? rds.ps.trim() : '';
     $('rds-pty').textContent = rds.pty ? PTY[rds.pty] || `PTY ${rds.pty}` : '';
@@ -715,7 +714,7 @@
     state.signals = list;
     $('signals-count').textContent = String(list.length);
     if (!list.length) {
-      $('signals-list').innerHTML = '<li class="py-3 text-sm text-gray-500 dark:text-gray-400">No signal stands 6 dB above the noise floor in this band.</li>';
+      $('signals-list').innerHTML = '<li class="py-3 text-sm text-body">No signal stands 6 dB above the noise floor in this band.</li>';
       return;
     }
     const names = new Map(loadMemories().filter((m) => m.name).map((m) => [m.hz, m.name]));
@@ -724,11 +723,11 @@
       const pct = Math.min(100, (s.snr / 50) * 100).toFixed(0);
       const name = names.get(s.hz) || '';
       return `<li><button type="button" data-listen="${s.hz}" aria-pressed="${on}"
-        class="flex items-center w-full gap-2 px-2 py-1.5 text-left rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 ${on ? 'bg-primary-50 dark:bg-gray-700 ring-1 ring-primary-500' : ''}">
-        <span class="w-16 font-mono text-sm font-semibold tabular-nums text-gray-900 dark:text-white">${(s.hz / 1e6).toFixed(3)}</span>
-        <span class="flex-1 min-w-0"><span class="block text-xs truncate text-gray-600 dark:text-gray-300">${esc(name)}</span>
-          <span class="block w-full h-1 bg-gray-200 rounded-full dark:bg-gray-600"><span class="block h-1 rounded-full bg-primary-600" style="width:${pct}%"></span></span></span>
-        <span class="w-12 text-right text-xs tabular-nums text-gray-500 dark:text-gray-400">+${s.snr.toFixed(0)} dB</span></button></li>`;
+        class="flex min-h-11 items-center w-full gap-2 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium ${on ? 'bg-brand-softer ring-1 ring-brand' : ''}">
+        <span class="w-16 font-mono text-sm font-semibold tabular-nums text-heading">${(s.hz / 1e6).toFixed(3)}</span>
+        <span class="flex-1 min-w-0"><span class="block text-xs truncate text-body">${esc(name)}</span>
+          <span class="block w-full h-1 bg-neutral-quaternary rounded-full"><span class="block h-1 rounded-full bg-brand" style="width:${pct}%"></span></span></span>
+        <span class="w-14 text-right text-xs tabular-nums text-body">+${s.snr.toFixed(0)} dB</span></button></li>`;
     }).join('');
   }
   function stepSignal(dir) {
@@ -781,12 +780,12 @@
     $('memories-empty').classList.toggle('hidden', list.length > 0);
     $('memories-list').innerHTML = list.map((m) => `<li class="flex items-center gap-1">
       <button type="button" data-recall="${m.hz}" data-mode="${m.mode}"
-        class="flex flex-1 items-center gap-2 px-2 py-1.5 min-w-0 text-left rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
-        <span class="w-16 font-mono text-sm font-semibold tabular-nums text-gray-900 dark:text-white">${(m.hz / 1e6).toFixed(3)}</span>
-        <span class="flex-1 text-xs truncate text-gray-600 dark:text-gray-300">${esc(m.name || '')}</span>
-        <span class="text-xs text-gray-500 dark:text-gray-400">${MODE[m.mode].label}</span></button>
+        class="flex flex-1 min-h-11 items-center gap-2 px-2 min-w-0 text-left rounded-base hover:bg-neutral-tertiary-medium lg:min-h-9">
+        <span class="w-16 font-mono text-sm font-semibold tabular-nums text-heading">${(m.hz / 1e6).toFixed(3)}</span>
+        <span class="flex-1 text-xs truncate text-body">${esc(m.name || '')}</span>
+        <span class="text-xs text-body">${MODE[m.mode].label}</span></button>
       <button type="button" data-forget="${m.hz}" data-mode="${m.mode}" title="Forget ${(m.hz / 1e6).toFixed(3)} MHz"
-        class="p-1 text-gray-400 rounded-lg hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700">
+        class="inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-fg-danger hover:bg-neutral-tertiary-medium lg:h-9 lg:w-9">
         <span class="sr-only">Forget ${(m.hz / 1e6).toFixed(3)} MHz</span>
         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M4.3 4.3a1 1 0 011.4 0L10 8.6l4.3-4.3a1 1 0 111.4 1.4L11.4 10l4.3 4.3a1 1 0 01-1.4 1.4L10 11.4l-4.3 4.3a1 1 0 01-1.4-1.4L8.6 10 4.3 5.7a1 1 0 010-1.4z" clip-rule="evenodd"/></svg></button></li>`).join('');
   }
@@ -810,13 +809,7 @@
   // ---- connection -----------------------------------------------------------------------------------
   function badge(text, color) {
     const b = $('conn-badge');
-    const cls = {
-      green: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
-      red: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300',
-      yellow: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
-      gray: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
-    }[color];
-    b.className = 'text-xs font-medium px-2.5 py-0.5 rounded-md ' + cls;
+    b.className = 'text-xs font-medium px-2 py-0.5 rounded-sm ' + TONE[color];
     b.textContent = text;
   }
   function connect() {
@@ -1022,7 +1015,7 @@
   const keyName = (e) => (e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key);
   function initKeys() {
     $('shortcuts-list').innerHTML = SHORTCUTS.map((s) => `<dt>${s.keys.map((k) =>
-      `<kbd class="px-2 py-1 text-xs font-semibold text-gray-800 bg-gray-100 border border-gray-200 rounded-lg dark:bg-gray-600 dark:text-gray-100 dark:border-gray-500">${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(s.what)}</dd>`).join('');
+      `<kbd class="px-2 py-1 text-xs font-semibold text-heading bg-neutral-tertiary-medium border border-default-medium rounded-base">${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(s.what)}</dd>`).join('');
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.maximized) { setMax(false); return; }
       const t = e.target;
@@ -1078,9 +1071,7 @@
       $('page-title').textContent = `${state.demo ? 'Simulated radio' : label.replace(/ #\d+.*/, '')} on ${s.station}`;
       $('foot-revision').textContent = s.revision;
       const svc = Object.entries(s.services).map(([name, st]) =>
-        `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-md ${st === 'active'
-          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300'
-          : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300'}">${esc(name)}: ${esc(st)}</span>`).join('');
+        `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[st === 'active' ? 'green' : 'red']}">${esc(name)}: ${esc(st)}</span>`).join('');
       const rows = [
         ['Device', label], ['Firmware', dev.version || '–'], ['libhackrf', s.versions.libhackrf || '–'],
         ['Kernel', s.kernel], ['Served revision', s.revision],
@@ -1089,9 +1080,9 @@
         ['Radio', `${s.radio.streaming ? 'streaming' : 'idle'} · ${s.radio.viewers} viewer(s) · ${s.radio.listeners} listener(s)${
           s.radio.iq_listeners ? ` · ${s.radio.iq_listeners} receiver(s) in a browser` : ''} · ${s.radio.overflows} overflow(s)`],
         ['Tuning', s.tune_needs_token ? 'needs the bearer token' : 'open to everyone who can reach this page'],
-      ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-gray-500 dark:text-gray-400">${k}</dt><dd class="font-medium text-gray-900 dark:text-white text-right">${esc(v)}</dd></div>`);
+      ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-body">${k}</dt><dd class="font-medium text-heading text-right">${esc(v)}</dd></div>`);
       $('station-list').innerHTML = rows.join('') +
-        (svc ? `<div class="py-2"><dt class="mb-1 text-gray-500 dark:text-gray-400">Services</dt><dd>${svc}</dd></div>` : '');
+        (svc ? `<div class="py-2"><dt class="mb-1 text-body">Services</dt><dd>${svc}</dd></div>` : '');
       return s;
     } catch (e) {
       $('station-list').innerHTML = `<div class="py-2 text-red-600 dark:text-red-500">status unavailable: ${esc(e.message)}</div>`;
@@ -1099,20 +1090,9 @@
     }
   }
 
-  // ---- theme toggle (Pro dark-mode behaviour) -------------------------------------------------------
+  // ---- theme: the Alpine toggle ($store.theme, src/theme.js) announces it; the charts re-theme ----
   function initTheme() {
-    const dark = () => document.documentElement.classList.contains('dark');
-    const icons = () => {
-      $('theme-toggle-dark-icon').classList.toggle('hidden', dark());
-      $('theme-toggle-light-icon').classList.toggle('hidden', !dark());
-    };
-    icons();
-    $('theme-toggle').addEventListener('click', () => {
-      document.documentElement.classList.toggle('dark');
-      localStorage.setItem('color-theme', dark() ? 'dark' : 'light');
-      icons();
-      retheme();
-    });
+    document.addEventListener('dark-mode', retheme);
   }
 
   // ---- agent tools: what the stdio MCP server answers, answered by this page (WebMCP) ------------
@@ -1278,7 +1258,7 @@
     $('webmcp-state').textContent = out.offered
       ? `${out.names.length} tools registered for an agent in this browser: ${out.names.join(', ')}`
       : 'this browser offers no WebMCP (Chrome with WebMCP on): the stdio MCP server answers the same tools';
-    $('webmcp-dot').className = `inline-block w-2 h-2 rounded-full ${out.offered ? 'bg-green-500' : 'bg-gray-400'}`;
+    $('webmcp-dot').className = `inline-block w-2 h-2 rounded-full ${out.offered ? 'bg-success' : 'bg-body-subtle'}`;
   }
 
   // ---- a radio on this computer: a HackRF over WebUSB (src/usb.js) ---------------------------------
@@ -1304,7 +1284,7 @@
     $('btn-usb').textContent = on ? 'Disconnect the HackRF' : 'Connect a HackRF';
     $('btn-usb-forget').classList.toggle('hidden', !on);
     $('usb-state').textContent = text;
-    $('usb-state').classList.toggle('text-red-600', error);
+    danger($('usb-state'), error);
   }
   async function connectUsb() {
     const usb = window.WaveglassUsb;

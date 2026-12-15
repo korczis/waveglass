@@ -1,0 +1,288 @@
+// The owner's site bar in a real browser (Chrome via playwright-core), against dist/ served the way
+// GitHub Pages serves it: under the site's own path (package.json homepage, /waveglass/), with
+// 404.html for a missing path at any depth. A page of every type (the landing, a catalogue, an
+// entity page, the radio, the 404 page), at 390 and 1280 px, light and dark:
+//   - the head: canonical, OpenGraph and Twitter with a card that loads (a 1200x630 PNG where
+//     librsvg built it, as in CI), JSON-LD that parses, with breadcrumbs below the landing;
+//   - the navbar: a link home; under lg a menu button that opens its menu and closes it (the
+//     radio's opens its sidebar); at 1280 no button and the links in view;
+//   - the footer: link columns side by side at 1280;
+//   - mobile first at 390: every visible link, button and input at least 44x44 px (a link inside a
+//     sentence excepted, as WCAG 2.5.5 does), the text that dominates at least 16 px, no sideways
+//     scroll; and no raw gray-* class, Flowbite 4's tokens instead;
+//   - Alpine running; its theme toggle flips html.dark, keeps it across a reload, and back;
+//   - axe-core WCAG 2.2 A and AA finds nothing; no console error at all.
+//
+//   node test/site.cjs [--chrome <path>] [--out test/.out]
+//   WG_COVERAGE=<file>  also record which lines of src/*.js ran (scripts/coverage.mjs)
+// Exit 0 pass, 1 fail, 4 disk guard.
+'use strict';
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright-core');
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
+const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
+const DIST = path.join(__dirname, '..', 'dist');
+const SITE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).homepage;
+const BASE_PATH = new URL(SITE).pathname;
+const MIN_FREE = Number(process.env.MIN_FREE_GIB || 2);
+const freeGiB = () => { const s = fs.statfsSync(__dirname); return (s.bavail * s.bsize) / 2 ** 30; };
+if (freeGiB() < MIN_FREE) { console.error(`site: ${freeGiB().toFixed(1)} GiB free, under ${MIN_FREE}`); process.exit(4); }
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.xml': 'application/xml' };
+/** dist/ under the site's path, as Pages serves it: a directory's index.html, else 404.html with 404. */
+function serve() {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    let file = null;
+    if (url.pathname.startsWith(BASE_PATH)) {
+      const rel = decodeURIComponent(url.pathname.slice(BASE_PATH.length));
+      const p = path.join(DIST, rel);
+      if (p.startsWith(DIST) && fs.existsSync(p)) file = fs.statSync(p).isDirectory() ? path.join(p, 'index.html') : p;
+      if (file && !fs.existsSync(file)) file = null;
+    }
+    const status = file ? 200 : 404;
+    const f = file || path.join(DIST, '404.html');
+    res.writeHead(status, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
+    res.end(fs.readFileSync(f));
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+const results = [];
+let failures = 0;
+async function step(name, fn) {
+  try { await fn(); results.push(`ok   ${name}`); }
+  catch (e) {
+    failures += 1;
+    results.push(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
+  }
+}
+
+/**
+ * In the page: the facts the bar judges, measured as the site-audit skill measures them, and also
+ * the labels that toggle a checkbox or a radio (a switch hides its input). `within`: only targets
+ * inside that element (the radio's open sidebar).
+ */
+function measure(within) {
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.right <= 0 || r.left >= document.documentElement.clientWidth) return false;
+    if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+    for (let a = el; a && a !== document.body; a = a.parentElement) {
+      const c = getComputedStyle(a);
+      if (/^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(c.clip) || c.clipPath === 'inset(50%)') return false;
+    }
+    return true;
+  };
+  const describe = (el) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} "${(el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30)}"`;
+  const blockOf = (el) => { let p = el.parentElement; while (p && getComputedStyle(p).display.startsWith('inline')) p = p.parentElement; return p; };
+  const small = [];
+  const scope = within ? document.querySelector(within) : document;
+  const targets = 'a[href], button, input:not([type="hidden"]), label:has(input[type="checkbox"]), label:has(input[type="radio"])';
+  for (const el of scope.querySelectorAll(targets)) {
+    if (!visible(el)) continue;
+    let r = el.getBoundingClientRect();
+    if (el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type) && el.labels && el.labels[0]) {
+      const l = el.labels[0].getBoundingClientRect();
+      r = { width: Math.max(r.width, l.width), height: Math.max(r.height, l.height) };
+    }
+    if (r.width >= 43.5 && r.height >= 43.5) continue;
+    if (el.tagName === 'A' && getComputedStyle(el).display === 'inline') {
+      const b = blockOf(el);
+      if (b && b.textContent.replace(/\s+/g, ' ').trim().length > el.textContent.replace(/\s+/g, ' ').trim().length + 3) continue;
+    }
+    small.push(`${describe(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+  }
+  const bySize = new Map();
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const t = n.nodeValue.trim();
+    const el = n.parentElement;
+    if (!t || !el || el.closest('script,style,noscript,svg,code,pre,textarea') || !visible(el)) continue;
+    const size = Math.round(parseFloat(getComputedStyle(el).fontSize) * 10) / 10;
+    bySize.set(size, (bySize.get(size) || 0) + t.length);
+  }
+  const dominant = [...bySize].sort((a, b) => b[1] - a[1])[0][0];
+  const gray = [...new Set([...document.querySelectorAll('[class]')].flatMap((e) => String(e.className.baseVal ?? e.className).split(/\s+/))
+    .filter((c) => /(^|:)(bg|text|border|divide|ring|placeholder)-gray-\d/.test(c)))];
+  const tokens = document.querySelectorAll('.text-heading, .text-body, .bg-neutral-primary-soft, .border-default, .rounded-base').length;
+  const footerLists = [...document.querySelectorAll('footer ul')].filter((u) => u.querySelectorAll('a[href]').length >= 2 && visible(u));
+  return { small, dominant, body: parseFloat(getComputedStyle(document.body).fontSize), gray, tokens,
+    over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    footerColumns: new Set(footerLists.map((u) => Math.round(u.getBoundingClientRect().left))).size,
+    alpine: !!(window.Alpine && window.Alpine.store('theme')) && document.querySelectorAll('[x-data]').length };
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}${BASE_PATH}`;
+  const local = (u) => (u.startsWith(SITE) ? base + u.slice(SITE.length) : u);
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
+  const consoleErrors = [];
+  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${page.url()}: ${m.text()}`); });
+  page.on('pageerror', (e) => consoleErrors.push(`${page.url()}: ${e.message}`));
+  const L = (expr, arg) => page.evaluate(expr, arg);
+  // a page is ready when Alpine runs and, on the radio, the first frames are drawn
+  const open = async (route) => {
+    const res = await page.goto(base + route);
+    await page.waitForFunction(() => window.Alpine && document.readyState === 'complete');
+    if (route === 'app/') await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
+    return res;
+  };
+  const PAGES = [['', 'the landing'], ['stations/', 'a catalogue'], ['stations/99-1-mhz/', 'an entity page'],
+    ['app/', 'the radio'], ['no/such/page/', 'the 404 page']];
+
+  await step('every type of page has its head: canonical, OpenGraph and Twitter with a card that loads, JSON-LD', async () => {
+    for (const [route, what] of PAGES) {
+      const res = await open(route);
+      assert.equal(res.status(), route.startsWith('no/') ? 404 : 200, `${what}: status`);
+      const h = await L(() => {
+        const meta = (sel) => (document.querySelector(sel) || {}).content || null;
+        return { canonical: (document.querySelector('link[rel="canonical"]') || {}).href || null, robots: meta('meta[name="robots"]'),
+          title: meta('meta[property="og:title"]'), url: meta('meta[property="og:url"]'), image: meta('meta[property="og:image"]'),
+          card: meta('meta[name="twitter:card"]'), description: meta('meta[name="description"]'), h1: document.querySelectorAll('h1').length,
+          ld: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent)) };
+      });
+      assert.equal(h.h1, 1, `${what}: one h1`);
+      assert.ok(h.description.length >= 50 && h.description.length <= 170, `${what}: a description of ${h.description.length}`);
+      if (route.startsWith('no/')) assert.equal(h.robots, 'noindex', `${what}: not indexed`);
+      else assert.equal(h.canonical, SITE + route, `${what}: canonical`);
+      assert.ok(h.title && h.url && h.card === 'summary_large_image', `${what}: OpenGraph and Twitter`);
+      const img = await page.request.get(local(h.image));
+      assert.equal(img.status(), 200, `${what}: ${h.image}`);
+      assert.match(img.headers()['content-type'], /^image\//, `${what}: the card is an image`);
+      const bytes = await img.body();
+      if (h.image.endsWith('.png')) assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1200, 630], `${what}: 1200x630`);
+      assert.equal(h.ld[0]['@context'], 'https://schema.org', `${what}: JSON-LD`);
+      const types = h.ld[0]['@graph'].map((x) => x['@type']);
+      if (route && !route.startsWith('no/')) assert.ok(types.includes('BreadcrumbList'), `${what}: breadcrumbs, of ${types}`);
+    }
+  });
+
+  await step('the 404 page leads home from any depth, with the site\'s shell and stylesheet', async () => {
+    await open('deep/er/still/');
+    const home = await page.$$eval('header a[href], main a[href]', (a) => a.map((x) => x.getAttribute('href')));
+    assert.ok(home.includes(BASE_PATH), `a link home: ${home.slice(0, 4)}`);
+    assert.ok(await L(() => getComputedStyle(document.querySelector('nav')).position === 'fixed'), 'the stylesheet applies');
+    await page.click(`main a[href="${BASE_PATH}"]`);
+    await page.waitForFunction(() => window.WaveglassLanding);
+    assert.equal(page.url(), base, 'it opened the landing');
+  });
+
+  for (const theme of ['light', 'dark']) {
+    await step(`phone, ${theme}: 44 px targets, 16 px text, no sideways scroll, tokens not gray, the menu opens and closes, axe`, async () => {
+      const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const [route, what] of PAGES) {
+        await L((t) => localStorage.setItem('color-theme', t), theme);
+        await open(route);
+        assert.equal(await L(() => document.documentElement.classList.contains('dark')), theme === 'dark', `${what}: the theme`);
+        const m = await L(measure);
+        assert.deepEqual(m.small, [], `${what}: targets under 44 px`);
+        assert.ok(m.body >= 16 && m.dominant >= 16, `${what}: body ${m.body} px, dominant text ${m.dominant} px`);
+        assert.ok(m.over <= 0, `${what}: scrolls sideways by ${m.over} px`);
+        assert.deepEqual(m.gray, [], `${what}: raw gray classes`);
+        assert.ok(m.tokens > 5, `${what}: ${m.tokens} Flowbite 4 token classes`);
+        assert.ok(m.alpine, `${what}: Alpine with $store.theme and x-data`);
+        // the menu: the radio's opens its sidebar; every other page its collapsed menu
+        const [button, menu] = route === 'app/' ? ['#toggleSidebarMobile', '#sidebar'] : ['[data-collapse-toggle="site-menu"]', '#site-menu'];
+        assert.equal(await page.isVisible(menu), false, `${what}: the menu starts closed`);
+        await page.click(button);
+        await page.waitForSelector(menu, { state: 'visible' });
+        assert.equal(await page.getAttribute(button, 'aria-expanded'), 'true', `${what}: the button says it is open`);
+        // what the open menu offers a thumb: the radio's whole sidebar, scrolled through
+        const inMenu = await L(measure, menu);
+        assert.deepEqual(inMenu.small, [], `${what}: targets under 44 px in the open menu`);
+        await page.click(button);
+        await page.waitForSelector(menu, { state: 'hidden' });
+        await page.addScriptTag({ content: axe });
+        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+          .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
+        assert.deepEqual(v, [], `${what} 390 ${theme}`);
+        if (route === '') await page.screenshot({ path: path.join(OUT, `site-390-${theme}.png`) });
+      }
+    });
+
+    await step(`desktop, ${theme}: no menu button, the links and the footer's columns in view, axe`, async () => {
+      const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+      await page.setViewportSize({ width: 1280, height: 900 });
+      for (const [route, what] of PAGES) {
+        await L((t) => localStorage.setItem('color-theme', t), theme);
+        await open(route);
+        const m = await L(measure);
+        assert.ok(m.over <= 0, `${what}: scrolls sideways by ${m.over} px`);
+        assert.ok(m.footerColumns >= 2, `${what}: ${m.footerColumns} footer columns side by side`);
+        const home = await page.$$eval('header a[href], nav[aria-label="Main"] a[href]', (a) => a.map((x) => x.href));
+        assert.ok(home.some((h) => h === SITE || h === base || h.endsWith('#top')), `${what}: a link home`);
+        if (route === 'app/') {
+          assert.equal(await page.isVisible('#toggleSidebarMobile'), false, `${what}: no menu button`);
+          assert.ok(await page.isVisible('#sidebar'), `${what}: the sidebar in view`);
+        } else {
+          assert.equal(await page.isVisible('[data-collapse-toggle="site-menu"]'), false, `${what}: no menu button`);
+          assert.ok((await page.$$eval('#site-menu a[href]', (a) => a.filter((x) => x.offsetParent).length)) >= 4, `${what}: the links in view`);
+        }
+        await page.addScriptTag({ content: axe });
+        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+          .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
+        assert.deepEqual(v, [], `${what} 1280 ${theme}`);
+        if (route === 'stations/99-1-mhz/') await page.screenshot({ path: path.join(OUT, `site-1280-${theme}.png`) });
+      }
+      await L(() => localStorage.removeItem('color-theme'));
+    });
+  }
+
+  await step('the theme toggle is Alpine: it flips html.dark on every type of page, keeps it across a reload, and back', async () => {
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+    for (const [route, what] of PAGES) {
+      await L(() => localStorage.removeItem('color-theme'));
+      await open(route);
+      assert.equal(await L(() => document.documentElement.classList.contains('dark')), false, `${what}: the system's light`);
+      await page.click('#theme-toggle');
+      assert.equal(await L(() => [document.documentElement.classList.contains('dark'), localStorage.getItem('color-theme'),
+        Alpine.store('theme').dark].join()), 'true,dark,true', `${what}: dark`);
+      await open(route);
+      assert.equal(await L(() => document.documentElement.classList.contains('dark')), true, `${what}: dark after a reload`);
+      assert.equal(await page.getAttribute('#theme-toggle', 'aria-pressed'), 'true', `${what}: the toggle says so`);
+      await page.click('#theme-toggle');
+      assert.equal(await L(() => localStorage.getItem('color-theme')), 'light', `${what}: back to light`);
+    }
+    await L(() => localStorage.removeItem('color-theme'));
+  });
+
+  await step('the radio says so when no signal stands out in a band (Wi-Fi, where no station is on the air)', async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open('app/?f=2437.000&m=wfm');
+    await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.freq === 2437e6, null, { timeout: 15000 });
+    await page.waitForFunction(() => /No signal stands 6 dB above the noise floor/.test(document.getElementById('signals-list').textContent),
+      null, { timeout: 15000 });
+    assert.equal(await page.textContent('#signals-count'), '0');
+  });
+
+  await step('no console errors', async () => {
+    // the 404 page itself is a 404 response, which Chrome logs as a failed load; nothing else may
+    const left = consoleErrors.filter((m) => !/\/(no\/such\/page|deep\/er\/still)\/: Failed to load resource: the server responded with a status of 404/.test(m));
+    assert.deepEqual(left, [], JSON.stringify(left).slice(0, 600));
+  });
+
+  if (coverage) {
+    const reading = await coverage.stop();
+    fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(reading));
+    console.log(`coverage: ${Object.keys(reading).join(', ')} -> ${process.env.WG_COVERAGE}`);
+  }
+  await browser.close();
+  server.close();
+  console.log(results.join('\n'));
+  console.log(failures ? `site: ${failures} failed` : `site: all ${results.length} passed`);
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

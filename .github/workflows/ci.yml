@@ -47,6 +47,10 @@ jobs:
         run: mkdir -p test/.out && python test/pycov.py test/.out/cov-python.json
       - name: Node dependencies
         run: yarn install --frozen-lockfile
+      - name: Every package resolves from a public registry
+        run: node test/lockfiles.test.mjs
+      - name: librsvg, which renders each page's card as PNG (scripts/og.mjs)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends librsvg2-bin
       - name: Build the page
         env:
           WAVEGLASS_REVISION: ${{ github.sha }}
@@ -87,6 +91,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-landing.json node test/landing.cjs
       - name: The entity pages in a real browser, every route (rule project.every-entity-has-a-page)
         run: WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
+      - name: The site bar in a real browser, every type of page at 390 and 1280 px, light and dark
+        run: WG_COVERAGE=test/.out/cov-site.json node test/site.cjs
       - name: The done gate answers every reading (rule fleet.done-means-deployed-and-verified)
         run: NODE_V8_COVERAGE=$NODECOV node test/done.test.mjs
       - name: A link a site rate-limits is waited out or proven raw, never passed unread
@@ -98,7 +104,7 @@ jobs:
           COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
-          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --python test/.out/cov-python.json --node $NODECOV"
+          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json --python test/.out/cov-python.json --node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
       - uses: actions/upload-artifact@v4
@@ -152,3 +158,11 @@ jobs:
         run: node test/landing.cjs --external --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
       - name: The production entity pages in a real browser, a sample of every kind
         run: node test/entities.cjs --sample 2 --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - name: Production serves the 404 page and every page's card
+        run: |
+          site="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          code=$(curl -s -o /tmp/404.html -w '%{http_code}' "${site}no/such/page/")
+          [ "$code" = 404 ] && grep -q 'This page is not here' /tmp/404.html || { echo "the 404 page: $code"; exit 1; }
+          for card in index app stations-99-1-mhz; do
+            curl -fsS -o /dev/null -w "${card}: %{http_code} %{content_type}\n" "${site}og/${card}.png" | grep -q 'image/png' || { echo "card ${card}"; exit 1; }
+          done
