@@ -64,6 +64,20 @@ check('a repository with no base to diff against is refused, never judged agains
   assert.match(r.stderr, /no base to measure the change from/);
 });
 
+check('every line reaches a reader that takes its time: the gate drains its output before it exits', () => {
+  // CI runs 49582510764 and 49535571971 lost the tail of a 2,600-line refusal: process.exit()
+  // dropped what the pipe still held. A reader that waits a second before reading must get it all.
+  const server = git('log', '-1', '--format=%H', '--', 'server/fm.py');
+  const from = git('rev-parse', `${server}^`);
+  const run = (sink) => spawnSync('sh', ['-c', `"${process.execPath}" "${GATE}" --browser "${none}" --python "${python}" 2>&1 >/dev/null ${sink}`],
+    { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, COVERAGE_BASE: from } }).stdout;
+  const direct = run('');
+  const slow = run('| (sleep 1; cat)');
+  assert.ok(direct.split('\n').length > 1000, `a long refusal: ${direct.split('\n').length} lines`);
+  assert.equal(slow.split('\n').length, direct.split('\n').length, 'a slow reader got every line');
+  assert.match(slow, /no coverage reading for python \(server\/fm\.py is not in the reading\)/);
+});
+
 check('a changed server line the Python reading did not see run is refused, by file and line', () => {
   const server = git('log', '-1', '--format=%H', '--', 'server/fm.py');
   const from = git('rev-parse', `${server}^`);
