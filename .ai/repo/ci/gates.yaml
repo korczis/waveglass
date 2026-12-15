@@ -1,0 +1,25 @@
+# The CI model of this repository, read by majordomus (doctor, evidence, finish): which gates
+# exist and which job of .github/workflows/ci.yml runs each. Every push and pull request runs
+# the whole job, so the one class below matches every path and escalates to the full plan.
+version: 1
+gates:
+  # Each `runs` is executable as written from the repository root.
+  - id: commits-and-tree
+    job: test
+    runs: majordomus doctor
+    summary: the .ai/ layer, its rules and the hooks are consistent
+  - id: done-lib
+    job: test
+    runs: node test/done.test.mjs
+    summary: the done gate answers 0, 10 and 12 from the readings that cause them, and its wiring holds
+  # Asked by `majordomus finish`, not by CI: before a push there is nothing served to judge.
+  - id: done
+    job: verify
+    at-finish: true
+    network: true
+    runs: node scripts/done.mjs
+    summary: the head is on main, the build Pages serves contains it, and Verify production passed on that build
+classes:
+  - id: everything
+    paths: ['**']
+    gates: full

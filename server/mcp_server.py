@@ -2,8 +2,9 @@
 
     WAVEGLASS_URL=http://127.0.0.1:8073 python3 server/mcp_server.py
 
-Tools (server/mcp.json): status, tune, spectrum, peaks, presets, receiver, listen. Every tool reads or changes the one shared
-radio through the same endpoints the page uses, so an agent and a person see the same thing.
+Tools (server/mcp.json): status, tune, spectrum, peaks, presets, receiver, listen, dsp_chain. Every tool reads or changes the
+one shared radio through the same endpoints the page uses, so an agent and a person see the same thing; dsp_chain answers
+from server/algoglyph-plates.json (scripts/plates.mjs), the file the page's DSP chain is built from.
 Receive only. Protocol: JSON-RPC 2.0, one message per line (MCP stdio transport).
 """
 
@@ -22,6 +23,8 @@ PROTOCOL = "2025-06-18"
 SPEC = json.loads((Path(__file__).resolve().parent / "mcp.json").read_text())
 PRESETS = SPEC["presets"]
 TOOLS = SPEC["tools"]
+# The DSP stages and the algoglyph plate of each, the snapshot the page is built from.
+PLATES = Path(__file__).resolve().parent / "algoglyph-plates.json"
 TUNE_ARGS = next(t for t in TOOLS if t["name"] == "tune")["inputSchema"]["properties"]
 
 class Api:
@@ -104,6 +107,8 @@ def call_tool(api, name, args):
         return api.get("/api/status")
     if name == "presets":
         return PRESETS
+    if name == "dsp_chain":
+        return json.loads(PLATES.read_text())
     if name == "tune":
         update = {}
         scaled = {"freq_mhz": ("freq", 1e6), "span_mhz": ("rate", 1e6),
