@@ -176,7 +176,8 @@ function main() {
   const from = base();
   if (!from) {
     console.error('coverage: no base to measure the change from (no origin/main, no parent)');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   // Every reading named must be there: a mode that wrote none is no reading, never a union
   // without it (its lines would be refused, or worse, judged by the other mode alone).
@@ -230,7 +231,9 @@ function main() {
   for (const m of missing) console.error(`missing ${m}`);
   console.log(`coverage: ${total} changed line(s) since ${from.slice(0, 12)}, ${judged} not run by the tests: ` +
     `${listed.length} exempt with a reason, ${missing.length} problem(s)`);
-  process.exit(missing.length ? 1 : 0);
+  // exitCode, never exit(): exit() drops what a slow reader has not yet taken from the pipe,
+  // and a loaded CI runner lost the tail of this list (the server/ lines, which sort last).
+  process.exitCode = missing.length ? 1 : 0;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
