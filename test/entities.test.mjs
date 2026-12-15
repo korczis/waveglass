@@ -11,7 +11,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMPONENTS, render } from '../scripts/components.mjs';
+import { COMPONENTS, pageTitle, render } from '../scripts/components.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
 import { ENTITIES, KINDS, entitiesJson, href, link, load, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
 
@@ -49,6 +49,12 @@ check('one page per entity of each source', () => {
   }
 });
 
+check('a tab title names the page, its kind and the product, each once', () => {
+  assert.equal(pageTitle('Stations', 'waveglass', 'waveglass'), 'Stations · waveglass');
+  assert.equal(pageTitle('Sim FM 3, 99.1 MHz', 'Stations', 'waveglass'), 'Sim FM 3, 99.1 MHz · Stations · waveglass');
+  assert.equal(pageTitle('', undefined, 'waveglass'), 'waveglass');
+});
+
 check('the build wrote exactly one page and one API file per entity, and the sitemap lists them', () => {
   assert.ok(existsSync(join(DIST, 'index.html')), 'dist/ is built (node scripts/build.mjs)');
   for (const k of r.kinds) {
@@ -58,6 +64,12 @@ check('the build wrote exactly one page and one API file per entity, and the sit
     const files = readdirSync(join(DIST, 'api', k.plural)).sort();
     assert.deepEqual(files, k.entities.map((e) => `${e.id}.json`).sort(), `${k.plural}: the API files`);
     assert.equal(JSON.parse(readFileSync(join(DIST, `api/${k.plural}.json`), 'utf8')).items.length, k.count);
+  }
+  // every tab title names each part once: production read "Stations · waveglass · waveglass"
+  for (const path of r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])) {
+    const t = readFileSync(join(DIST, path, 'index.html'), 'utf8').match(/<title>([^<]*)<\/title>/)[1].split(' · ');
+    assert.equal(new Set(t).size, t.length, `${path}: the title repeats a part: ${t.join(' · ')}`);
+    assert.equal(t[t.length - 1], 'waveglass', `${path}: the title ends with the product`);
   }
   const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   assert.deepEqual(locs.sort(), ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])]

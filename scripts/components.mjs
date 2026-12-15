@@ -96,6 +96,9 @@ const SECONDARY = `${BUTTON} text-gray-900 bg-white border border-gray-300 hover
  * A whole page: the shell (navbar with the catalogues and the search, breadcrumb, header with the
  * actions, the components, previous and next, footer) and its head (canonical, OpenGraph, JSON-LD).
  */
+/** The tab title: the page, its kind, the product, each once (a catalogue's kind is the product). */
+export const pageTitle = (...parts) => [...new Set(parts.filter(Boolean))].join(' · ');
+
 export function page(p, ctx) {
   const { r, href, link } = ctx;
   const from = p.path;
@@ -126,7 +129,7 @@ export function page(p, ctx) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${esc(p.title)} · ${esc(p.kindTitle)} · waveglass</title>
+  <title>${esc(pageTitle(p.title, p.kindTitle, 'waveglass'))}</title>
   <meta name="description" content="${esc(p.summary)}">
   <meta name="waveglass-revision" content="${esc(ctx.revision)}">
   <meta name="waveglass-root" content="${esc(up)}">
