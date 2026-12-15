@@ -88,6 +88,29 @@
         }
       }
     },
+    "/api/entities": {
+      "get": {
+        "summary": "Every entity the site has a page for: stations, bands, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
+        "responses": {
+          "200": {
+            "description": "the kinds with their counts, and every entity with its page, its file of the static API and, where the radio can act on it, the link that tunes the radio to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["site", "kinds", "entities"],
+                  "properties": {
+                    "site": {"type": "string", "format": "uri"},
+                    "kinds": {"type": "array", "items": {"type": "object"}},
+                    "entities": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tune": {
       "post": {
         "summary": "Change the shared tuning (validated, rate-limited)",

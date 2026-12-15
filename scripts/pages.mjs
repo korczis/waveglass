@@ -1,0 +1,290 @@
+// The entity pages and what is derived with them (rule project.every-entity-has-a-page): one static
+// page per entity of scripts/routes.mjs and one catalogue per kind, each a list of component specs
+// (scripts/components.mjs); then sitemap.xml, robots.txt, llms.txt, the search index, and the
+// static JSON API with its OpenAPI document, all from the same routes. scripts/build.mjs calls
+// writeSite(); brokenLinks() is the link check test/entities.test.mjs runs over dist/.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, normalize, relative } from 'node:path';
+import { LINK, badgeClass, page, repoUrl } from './components.mjs';
+import { esc, href, link, STATION_MODE } from './routes.mjs';
+
+const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced', landing: 'Landing',
+  deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
+const mhz = (v) => `${v} MHz`;
+const khz = (hz) => `${hz / 1000} kHz`;
+const code = (s) => `<code>${esc(s)}</code>`;
+const ext = (url, text) => `<a class="${LINK}" href="${esc(url)}">${esc(text)}</a>`;
+const cell = (html, sort = html) => ({ html, sort: String(sort).replace(/<[^>]+>/g, '') });
+
+/** A related group: the entities of `kind` named by `ids`, as linked badges. */
+function group(ctx, from, title, kind, ids) {
+  return { title, links: ids.map((id) => link(ctx.r, `${kind}:${id}`, from, { cls: badgeClass })) };
+}
+function related(ctx, e, titles) {
+  const groups = Object.entries(e.relations).filter(([, ids]) => ids.length)
+    .map(([kind, ids]) => group(ctx, e.path, titles[kind], kind, ids));
+  return groups.length ? [{ type: 'related', id: 'related', title: 'Connected to', groups }] : [];
+}
+const TITLES = { station: 'Stations', band: 'Bands', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
+  tool: 'MCP tools', operation: 'HTTP API operations' };
+
+/** The chart of every station's level, the one in focus highlighted; every bar links to its page. */
+function stationChart(ctx, from, focus) {
+  const st = ctx.r.kinds.find((k) => k.kind === 'station').entities;
+  return { type: 'chart', id: 'station-levels', wide: true, title: 'Every station\'s level',
+    label: `Bar chart: the level in dBFS of each of the ${st.length} invented stations, by frequency`,
+    caption: 'Level above full scale of each invented station, in frequency order; a bar opens its page.',
+    source: 'sim/stations.json',
+    props: { categories: st.map((e) => mhz(e.data.mhz)), yName: 'dBFS', hrefs: st.map((e) => href(ctx.r, e.path, from)),
+      highlight: focus ? st.indexOf(focus) : null, series: [{ name: 'Level', values: st.map((e) => e.data.dbfs) }] } };
+}
+function bandChart(ctx, from, focus) {
+  const bands = ctx.r.kinds.find((k) => k.kind === 'band').entities;
+  return { type: 'chart', id: 'band-centres', wide: true, title: 'Where each band sits',
+    label: `Bar chart on a logarithmic axis: the centre frequency of each of the ${bands.length} bands`,
+    caption: 'Centre frequency of each band on a logarithmic axis; a bar opens its page.', source: 'server/mcp.json',
+    props: { categories: bands.map((e) => e.title), yName: 'MHz', log: true, hrefs: bands.map((e) => href(ctx.r, e.path, from)),
+      highlight: focus ? bands.indexOf(focus) : null, series: [{ name: 'Centre', values: bands.map((e) => e.data.mhz) }] } };
+}
+function featureChart(ctx, from) {
+  const fs = ctx.r.kinds.find((k) => k.kind === 'feature').entities;
+  const cols = Object.keys(LABELS);
+  const n = (c, state) => fs.filter((e) => e.data.row.cells[c].state === state).length;
+  return { type: 'chart', id: 'feature-existence', wide: true, title: 'The existence matrix, by surface',
+    label: `Stacked bar chart: for each of the ${cols.length} surfaces, how many of the ${fs.length} features hold, do not apply, or have a gap`,
+    caption: 'How many features hold each surface, declare it not applicable, or leave a gap; a bar opens the matrix.',
+    source: 'scripts/existence.mjs',
+    props: { categories: cols.map((c) => LABELS[c]), yName: 'features', stack: true,
+      hrefs: cols.map(() => `${href(ctx.r, '', from)}#matrix`),
+      // status colours, each named in the legend: holds green, not applicable blue, a gap red
+      series: [['yes', 'Holds', 2], ['na', 'Not applicable', 0], ['gap', 'Gap', 7]]
+        .map(([s, name, slot]) => ({ name, slot, values: cols.map((c) => n(c, s)) })) } };
+}
+
+// What each kind's page says, as component specs.
+const SPECS = {
+  station(e, ctx) {
+    const s = e.data;
+    const mode = STATION_MODE[s.kind];
+    const items = [['Name', esc(s.name)], ['Frequency', mhz(s.mhz)],
+      ['Demodulated as', mode ? link(ctx.r, `mode:${mode}`, e.path) : 'nothing: an unmodulated carrier'],
+      ['Level', `${s.dbfs} dBFS`]];
+    if (s.tone_hz) items.push(['Tone', `${s.tone_hz} Hz${s.right_tone_hz === 0 ? ' on the left only (the stereo test)' : ''}`]);
+    if (s.deviation_hz) items.push(['Deviation', khz(s.deviation_hz)]);
+    if (s.depth) items.push(['Modulation depth', `${Math.round(s.depth * 100)} %`]);
+    items.push(['Stereo pilot', s.pilot ? 'yes, 19 kHz' : 'no']);
+    if (s.rds) items.push(['RDS', `name ${code(s.rds.ps)}, RadioText ${code(s.rds.rt)}, PI ${code(s.rds.pi)}, programme type ${s.rds.pty}`]);
+    return [{ type: 'facts', id: 'facts', title: 'The station', items, source: 'sim/stations.json' },
+      ...related(ctx, e, TITLES), stationChart(ctx, e.path, e)];
+  },
+  band(e, ctx) {
+    const b = e.data;
+    return [{ type: 'facts', id: 'facts', title: 'The band', source: 'server/mcp.json', items: [
+      ['Centre', mhz(b.mhz)], ['Demodulated as', link(ctx.r, `mode:${b.mode}`, e.path)], ['Tuning step', khz(b.step)],
+      ['What the radio opens', `${ctx.data.span / 1e6} MHz around the centre`]] },
+    ...related(ctx, e, { ...TITLES, station: 'Stations in view' }), bandChart(ctx, e.path, e)];
+  },
+  mode(e, ctx) {
+    const m = e.data;
+    const stages = ctx.r.kinds.find((k) => k.kind === 'stage').entities.filter((s) => e.relations.stage.includes(s.id));
+    return [{ type: 'facts', id: 'facts', title: 'The demodulator', source: 'server/fm.py', items: [
+      ['Name', esc(m.label)], ['Default channel width', khz(m.bandwidth)], ['Width range', `${khz(m.min)} to ${khz(m.max)}`],
+      ['Width step', khz(m.step)], ['In the address', `${code(`m=${m.id}`)}, the width as ${code('bw=')} kHz`]] },
+    { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },
+      { value: e.relations.station.length, label: 'invented stations' }, { value: e.relations.band.length, label: 'bands' }] },
+    { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
+      columns: ['Stage', 'Part', 'What it does'],
+      rows: stages.map((s) => [cell(link(ctx.r, s.key, e.path)), cell(esc(s.data.part)), cell(esc(s.data.does))]) },
+    ...related(ctx, { ...e, relations: { station: e.relations.station, band: e.relations.band } }, TITLES)];
+  },
+  stage(e, ctx) {
+    const s = e.data;
+    const all = ctx.r.kinds.find((k) => k.kind === 'stage').entities;
+    const plate = s.plate.url ? ext(s.plate.url, s.plate.title)
+      : s.plate.id ? `${esc(s.plate.title)} (${code(s.plate.id)}), ${esc(s.plate.status)} in algoglyph` : 'no algoglyph plate yet';
+    return [{ type: 'facts', id: 'facts', title: 'The stage', source: 'server/dsp-chain.json', items: [
+      ['Order', `${all.indexOf(e) + 1} of ${all.length}`], ['Part', esc(s.part)],
+      ['Modes', s.modes ? s.modes.map((m) => link(ctx.r, `mode:${m}`, e.path)).join(', ') : 'every mode'],
+      ['What it does', esc(s.does)], ['algoglyph plate', plate]] },
+    ...related(ctx, e, TITLES)];
+  },
+  feature(e, ctx) {
+    const f = e.data;
+    const sec = (name) => (new RegExp(`\\n## ${name}\\n\\n([\\s\\S]*?)(?=\\n## |$)`).exec(f.body) || [, ''])[1].trim();
+    const cells = Object.entries(f.row.cells);
+    return [{ type: 'facts', id: 'facts', title: 'The feature', source: f.path, items: [
+      ['Title', esc(f.meta.title)], ['Headline', esc(f.meta.headline)], ['Summary', esc(f.meta.summary)],
+      ['Status', esc(f.meta.status)], ['Governed by', (f.meta.rules || []).map(code).join(', ')]] },
+    { type: 'prose', id: 'what', title: 'What it does, and what it does not',
+      html: `<p>${esc(sec('What it does'))}</p><p>${esc(sec('What it does not do'))}</p>` },
+    { type: 'table', id: 'feature-evidence', wide: true, title: 'Its row of the existence matrix', source: 'scripts/existence.mjs',
+      columns: ['Surface', 'State', 'Evidence'],
+      rows: cells.map(([c, x]) => [cell(LABELS[c]), cell(x.state),
+        cell(x.state === 'na' ? esc(`not applicable: ${x.reason}`) : x.evidence.map((v) => (v.file === 'index.html'
+          ? ext(`${href(ctx.r, '', e.path)}${v.text}`, v.text)
+          : ext(repoUrl(ctx, v.file, v.line), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`))).join('<br>') || 'none')]) },
+    ...related(ctx, e, TITLES)];
+  },
+  tool(e, ctx) {
+    const t = e.data;
+    const props = Object.entries(t.inputSchema.properties || {});
+    const range = (p) => [p.enum ? `one of ${p.enum.join(', ')}` : '', p.minimum !== undefined ? `from ${p.minimum}` : '',
+      p.maximum !== undefined ? `to ${p.maximum}` : '', p.default !== undefined ? `default ${p.default}` : ''].filter(Boolean).join(', ');
+    return [{ type: 'facts', id: 'facts', title: 'The tool', source: 'server/mcp.json', items: [
+      ['Name', code(t.name)], ['What it does', esc(t.description)],
+      ['Where', `the stdio MCP server (${code('server/mcp_server.py')}) and, in the radio's page, WebMCP`]] },
+    { type: 'table', id: 'tool-arguments', wide: true, title: props.length ? 'Its arguments' : 'Its arguments: none',
+      source: 'server/mcp.json', columns: ['Argument', 'Type', 'Range'],
+      rows: props.map(([n, p]) => [cell(code(n), n), cell(esc(p.type || '')), cell(esc(range(p)))]) },
+    ...related(ctx, e, TITLES)];
+  },
+  operation(e, ctx) {
+    const o = e.data;
+    const body = o.requestBody ? Object.keys(o.requestBody.content || {}).join(', ') : 'none';
+    return [{ type: 'facts', id: 'facts', title: 'The operation', source: 'server/openapi.json', items: [
+      ['Method', code(o.method.toUpperCase())], ['Path', code(o.path)], ['What it does', esc(o.summary)],
+      ['Request body', esc(body)], ['Needs a token', o.security && o.security.length ? 'when the server sets WAVEGLASS_TOKEN' : 'no']] },
+    { type: 'table', id: 'operation-responses', wide: true, title: 'Its responses', source: 'server/openapi.json',
+      columns: ['Status', 'Description', 'Content'],
+      rows: Object.entries(o.responses || {}).map(([s, r]) => [cell(esc(s)), cell(esc(r.description || '')),
+        cell(esc(Object.keys(r.content || {}).join(', ')))]) },
+    ...related(ctx, e, TITLES)];
+  },
+};
+
+// The actions of an entity page: into the radio with its own query, and the entity's API file.
+function actions(e, ctx) {
+  const out = [];
+  if (e.app) out.push({ href: href(ctx.r, e.app, e.path), label: e.kind === 'station' && e.relations.mode.length ? 'Listen in the radio' : 'Open it in the radio' });
+  if (e.kind === 'stage' && e.data.plate.url) out.push({ href: e.data.plate.url, label: 'The algoglyph plate' });
+  if (e.kind === 'feature' && !e.app) out.push({ href: `${href(ctx.r, '', e.path)}#matrix`, label: 'See it in the matrix' });
+  out.push({ href: href(ctx.r, `api/${e.plural}/${e.id}.json`, e.path), label: 'As JSON' });
+  return out;
+}
+
+/** A catalogue's table: the title linked, then the kind's row. */
+function catalogueSpecs(k, ctx) {
+  const cols = Object.keys(k.entities[0].row);
+  const specs = [{ type: 'stats', title: 'In numbers', items: [{ value: k.count, label: k.title.toLowerCase() },
+    { value: k.entities.filter((e) => e.app).length, label: 'open in the radio' }] },
+  { type: 'prose', id: 'about', title: 'Where they come from', html: `<p>${esc(k.about)}</p><p>Derived at build time from `
+    + `${ext(repoUrl(ctx, k.source), k.source)}; each has its own page, and the same data is served as `
+    + `<a class="${LINK}" href="${esc(href(ctx.r, `api/${k.plural}.json`, k.path))}">api/${esc(k.plural)}.json</a>.</p>` },
+  { type: 'table', id: `${k.plural}-table`, wide: true, title: `Every one of the ${k.title.toLowerCase()}`, source: k.source,
+    columns: ['Name', ...cols.map((c) => c.replace(/_/g, ' '))],
+    rows: k.entities.map((e) => [cell(link(ctx.r, e.key, k.path), e.title),
+      ...cols.map((c) => cell(esc(e.row[c] === null ? '' : String(e.row[c])), e.row[c] === null ? '' : e.row[c]))]) }];
+  const chart = { station: stationChart, band: bandChart, feature: featureChart }[k.kind];
+  if (chart) specs.push(chart(ctx, k.path, null));
+  return specs;
+}
+
+/** The entity as the JSON API serves it. */
+function record(e, r) {
+  const data = e.kind === 'feature'
+    ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])) }
+    : e.data;
+  return { kind: e.kind, id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
+    app: e.app ? r.site + e.app : null, source: e.source, facts: e.row, data,
+    relations: Object.fromEntries(Object.entries(e.relations).map(([k, ids]) => [k, ids.map((id) => {
+      const t = r.byKey.get(`${k}:${id}`);
+      return { id, title: t.title, page: href(r, t.path, null), api: `${r.site}api/${t.plural}/${t.id}.json` };
+    })])),
+    prev: e.prev, next: e.next };
+}
+
+/** The static API, described. */
+export function openapi(r) {
+  const entity = { type: 'object', required: ['kind', 'id', 'title', 'summary', 'page', 'facts', 'relations'],
+    properties: { kind: { type: 'string' }, id: { type: 'string' }, title: { type: 'string' }, summary: { type: 'string' },
+      page: { type: 'string', format: 'uri' }, app: { type: ['string', 'null'], format: 'uri' }, source: { type: 'string' },
+      facts: { type: 'object' }, data: { type: 'object' }, relations: { type: 'object' } } };
+  const paths = { '/api/index.json': { get: { operationId: 'kinds', summary: 'Every kind of entity, with its count and its files',
+    responses: { 200: { description: 'the kinds', content: { 'application/json': { schema: { type: 'object' } } } } } } } };
+  for (const k of r.kinds) {
+    paths[`/api/${k.plural}.json`] = { get: { operationId: `list_${k.plural}`, summary: `Every one of the ${k.title.toLowerCase()} (from ${k.source})`,
+      responses: { 200: { description: `the ${k.count} ${k.title.toLowerCase()}`, content: { 'application/json': { schema: { type: 'object' } } } } } } };
+    paths[`/api/${k.plural}/{id}.json`] = { get: { operationId: `get_${k.kind}`, summary: `One of the ${k.title.toLowerCase()}`,
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', enum: k.entities.map((e) => e.id) } }],
+      responses: { 200: { description: 'the entity', content: { 'application/json': { schema: { $ref: '#/components/schemas/Entity' } } } } } } };
+  }
+  return { openapi: '3.1.0', info: { title: 'waveglass entities', version: '1',
+    summary: 'Every entity waveglass\'s data holds, as static JSON files on GitHub Pages: the same data as the entity pages and the MCP tool entity.' },
+  servers: [{ url: r.site.replace(/\/$/, '') }], paths, components: { schemas: { Entity: entity } } };
+}
+
+const write = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+const jsonText = (v) => `${JSON.stringify(v, null, 1)}\n`;
+
+/** Write every entity page, every catalogue and every derived file into `dist`. */
+export function writeSite({ root, dist, r, data, css, revision, repo, nm }) {
+  const ctx = { r, data, href, link, revision, repo };
+  write(join(dist, 'assets/site.css'), css);
+  copyFileSync(join(nm, 'echarts/dist/echarts.min.js'), join(dist, 'assets/echarts.min.js'));
+  copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
+  copyFileSync(join(root, 'src/entity.js'), join(dist, 'assets/entity.js'));
+  for (const k of r.kinds) {
+    write(join(dist, k.path, 'index.html'), page({ ...k, id: k.plural, ldType: 'CollectionPage', kindTitle: 'waveglass',
+      badge: `${k.count} ${k.title.toLowerCase()}`, summary: k.about, specs: catalogueSpecs(k, ctx),
+      actions: [{ href: href(r, `api/${k.plural}.json`, k.path), label: 'As JSON' }] }, ctx));
+    write(join(dist, `api/${k.plural}.json`), jsonText({ kind: k.kind, title: k.title, about: k.about, source: k.source,
+      count: k.count, page: href(r, k.path, null),
+      items: k.entities.map((e) => ({ id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
+        api: `${r.site}api/${e.plural}/${e.id}.json`, ...e.row })) }));
+    for (const e of k.entities) {
+      write(join(dist, e.path, 'index.html'), page({ ...e, ldType: 'DefinedTerm', kindTitle: k.title, badge: k.title,
+        specs: SPECS[e.kind](e, ctx), actions: actions(e, ctx) }, ctx));
+      write(join(dist, `api/${e.plural}/${e.id}.json`), jsonText(record(e, r)));
+    }
+  }
+  write(join(dist, 'api/index.json'), jsonText({ site: r.site, openapi: `${r.site}api/openapi.json`,
+    kinds: r.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, page: href(r, k.path, null), api: `${r.site}api/${k.plural}.json` })) }));
+  write(join(dist, 'api/openapi.json'), jsonText(openapi(r)));
+  const pages = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  write(join(dist, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + pages.map((p) => `  <url><loc>${esc(href(r, p, null))}</loc></url>`).join('\n') + '\n</urlset>\n');
+  write(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${r.site}sitemap.xml\n`);
+  write(join(dist, 'search.json'), `${JSON.stringify([...r.kinds.map((k) => ({ t: k.title, k: 'catalogue', s: k.about, p: k.path })),
+    ...r.entities.map((e) => e.search)])}\n`);
+  write(join(dist, 'llms.txt'), `# waveglass\n\n> A software-defined radio in the browser: spectrum, waterfall and a WFM, NFM and AM receiver `
+    + `with stereo and RDS. Every entity its data holds has a page and a JSON file; the radio is at ${r.site}app/.\n\n`
+    + `- [JSON API](${r.site}api/index.json): every kind and entity, described by [OpenAPI](${r.site}api/openapi.json)\n`
+    + `- [The radio's own HTTP API](${r.site}openapi.json), and the MCP tool \`entity\` over the same data\n\n`
+    + r.kinds.map((k) => `## ${k.title}\n\n${k.about}\n\n${k.entities.map((e) => `- [${e.title}](${href(r, e.path, null)}): ${e.summary}`).join('\n')}\n`).join('\n'));
+  return pages;
+}
+
+/** Every internal link and asset of every page under `dist` that leads nowhere: [page, href]. */
+export function brokenLinks(dist) {
+  const html = [];
+  const walk = (dir) => {
+    for (const d of readdirSync(dir, { withFileTypes: true })) {
+      if (d.isDirectory()) walk(join(dir, d.name));
+      else if (d.name.endsWith('.html')) html.push(join(dir, d.name));
+    }
+  };
+  walk(dist);
+  const ids = new Map();
+  const idsOf = (file) => {
+    if (!ids.has(file)) ids.set(file, new Set([...readFileSync(file, 'utf8').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
+    return ids.get(file);
+  };
+  const out = [];
+  let checked = 0;
+  for (const file of html) {
+    const text = readFileSync(file, 'utf8').replace(/<script>[\s\S]*?<\/script>/g, '');
+    for (const m of text.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
+      const raw = m[1].replace(/&amp;/g, '&');
+      if (/^(?:[a-z]+:|\/\/)/i.test(raw)) continue;
+      checked += 1;
+      const [pathPart, hash = ''] = raw.split('#');
+      const clean = pathPart.split('?')[0];
+      let target = clean ? normalize(join(dirname(file), clean)) : file;
+      if (clean.endsWith('/') || (clean && existsSync(target) && !target.endsWith('.html') && !/\.[a-z0-9]+$/i.test(target))) target = join(target, 'index.html');
+      const id = decodeURIComponent(hash.split('?')[0]);
+      if (relative(dist, target).startsWith('..') || !existsSync(target)) out.push([relative(dist, file), m[1]]);
+      else if (id && target.endsWith('.html') && !idsOf(target).has(id)) out.push([relative(dist, file), m[1]]);
+    }
+  }
+  return { broken: out, pages: html.length, checked };
+}

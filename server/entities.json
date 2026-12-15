@@ -1,0 +1,1633 @@
+{
+ "about": "Every entity waveglass's data holds, each with its page and its file of the static API; derived by node scripts/routes.mjs, do not edit.",
+ "site": "https://korczis.github.io/waveglass/",
+ "kinds": [
+  {
+   "kind": "station",
+   "plural": "stations",
+   "title": "Stations",
+   "about": "The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.",
+   "source": "sim/stations.json",
+   "count": 10,
+   "page": "https://korczis.github.io/waveglass/stations/",
+   "api": "https://korczis.github.io/waveglass/api/stations.json"
+  },
+  {
+   "kind": "band",
+   "plural": "bands",
+   "title": "Bands",
+   "about": "The bands the radio's sidebar lists and the MCP tool presets answers: a centre, a mode and a tuning step.",
+   "source": "server/mcp.json",
+   "count": 9,
+   "page": "https://korczis.github.io/waveglass/bands/",
+   "api": "https://korczis.github.io/waveglass/api/bands.json"
+  },
+  {
+   "kind": "mode",
+   "plural": "modes",
+   "title": "Modes",
+   "about": "The demodulators of the receiver, each with the range of channel widths it builds.",
+   "source": "server/fm.py",
+   "count": 3,
+   "page": "https://korczis.github.io/waveglass/modes/",
+   "api": "https://korczis.github.io/waveglass/api/modes.json"
+  },
+  {
+   "kind": "stage",
+   "plural": "stages",
+   "title": "DSP stages",
+   "about": "The receiver's DSP stages in the order a sample meets them, each with the algoglyph plate that explains it.",
+   "source": "server/dsp-chain.json",
+   "count": 13,
+   "page": "https://korczis.github.io/waveglass/stages/",
+   "api": "https://korczis.github.io/waveglass/api/stages.json"
+  },
+  {
+   "kind": "feature",
+   "plural": "features",
+   "title": "Features",
+   "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
+   "source": ".ai/repo/features",
+   "count": 19,
+   "page": "https://korczis.github.io/waveglass/features/",
+   "api": "https://korczis.github.io/waveglass/api/features.json"
+  },
+  {
+   "kind": "tool",
+   "plural": "tools",
+   "title": "MCP tools",
+   "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
+   "source": "server/mcp.json",
+   "count": 9,
+   "page": "https://korczis.github.io/waveglass/tools/",
+   "api": "https://korczis.github.io/waveglass/api/tools.json"
+  },
+  {
+   "kind": "operation",
+   "plural": "operations",
+   "title": "HTTP API operations",
+   "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
+   "source": "server/openapi.json",
+   "count": 11,
+   "page": "https://korczis.github.io/waveglass/operations/",
+   "api": "https://korczis.github.io/waveglass/api/operations.json"
+  }
+ ],
+ "entities": [
+  {
+   "kind": "station",
+   "id": "96-3-mhz",
+   "title": "Sim FM 1, 96.3 MHz",
+   "summary": "A simulated wideband FM broadcast station at 96.3 MHz, -32 dBFS, carrying a 440 Hz tone.",
+   "page": "https://korczis.github.io/waveglass/stations/96-3-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/96-3-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=95.800&m=wfm&listen=96.3",
+   "facts": {
+    "frequency_mhz": 96.3,
+    "kind": "fm",
+    "level_dbfs": -32,
+    "tone_hz": 440
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ],
+    "band": [
+     "fm-broadcast"
+    ]
+   }
+  },
+  {
+   "kind": "station",
+   "id": "97-7-mhz",
+   "title": "Sim FM 2, 97.7 MHz",
+   "summary": "A simulated wideband FM broadcast station at 97.7 MHz, -26 dBFS, carrying a 660 Hz tone.",
+   "page": "https://korczis.github.io/waveglass/stations/97-7-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/97-7-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=97.200&m=wfm&listen=97.7",
+   "facts": {
+    "frequency_mhz": 97.7,
+    "kind": "fm",
+    "level_dbfs": -26,
+    "tone_hz": 660
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ],
+    "band": [
+     "fm-broadcast"
+    ]
+   }
+  },
+  {
+   "kind": "station",
+   "id": "99-1-mhz",
+   "title": "Sim FM 3, 99.1 MHz",
+   "summary": "A simulated wideband FM broadcast station at 99.1 MHz, -22 dBFS, carrying a 880 Hz tone, stereo pilot, RDS \"SIM FM 3\".",
+   "page": "https://korczis.github.io/waveglass/stations/99-1-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/99-1-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.600&m=wfm&listen=99.1",
+   "facts": {
+    "frequency_mhz": 99.1,
+    "kind": "fm",
+    "level_dbfs": -22,
+    "tone_hz": 880
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ],
+    "band": [
+     "fm-broadcast"
+    ]
+   }
+  },
+  {
+   "kind": "station",
+   "id": "101-5-mhz",
+   "title": "Sim FM 4, 101.5 MHz",
+   "summary": "A simulated wideband FM broadcast station at 101.5 MHz, -38 dBFS, carrying a 1000 Hz tone.",
+   "page": "https://korczis.github.io/waveglass/stations/101-5-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/101-5-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=101.000&m=wfm&listen=101.5",
+   "facts": {
+    "frequency_mhz": 101.5,
+    "kind": "fm",
+    "level_dbfs": -38,
+    "tone_hz": 1000
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ],
+    "band": [
+     "fm-broadcast"
+    ]
+   }
+  },
+  {
+   "kind": "station",
+   "id": "103-9-mhz",
+   "title": "Sim FM 5, 103.9 MHz",
+   "summary": "A simulated wideband FM broadcast station at 103.9 MHz, -30 dBFS, carrying a 1200 Hz tone.",
+   "page": "https://korczis.github.io/waveglass/stations/103-9-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/103-9-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=103.400&m=wfm&listen=103.9",
+   "facts": {
+    "frequency_mhz": 103.9,
+    "kind": "fm",
+    "level_dbfs": -30,
+    "tone_hz": 1200
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ],
+    "band": []
+   }
+  },
+  {
+   "kind": "station",
+   "id": "124-45-mhz",
+   "title": "Sim airband, 124.45 MHz",
+   "summary": "A simulated AM station at 124.45 MHz, -40 dBFS, carrying a 700 Hz tone.",
+   "page": "https://korczis.github.io/waveglass/stations/124-45-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/124-45-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=123.950&m=am&listen=124.45",
+   "facts": {
+    "frequency_mhz": 124.45,
+    "kind": "am",
+    "level_dbfs": -40,
+    "tone_hz": 700
+   },
+   "relations": {
+    "mode": [
+     "am"
+    ],
+    "band": [
+     "airband"
+    ]
+   }
+  },
+  {
+   "kind": "station",
+   "id": "144-8-mhz",
+   "title": "Sim 2 m beacon, 144.8 MHz",
+   "summary": "A simulated unmodulated carrier station at 144.8 MHz, -45 dBFS.",
+   "page": "https://korczis.github.io/waveglass/stations/144-8-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/144-8-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=144.300",
+   "facts": {
+    "frequency_mhz": 144.8,
+    "kind": "cw",
+    "level_dbfs": -45,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [],
+    "band": [
+     "2-m-amateur"
+    ]
+   }
+  },
+  {
+   "kind": "station",
+   "id": "433-92-mhz",
+   "title": "Sim 433 sensor, 433.92 MHz",
+   "summary": "A simulated unmodulated carrier station at 433.92 MHz, -35 dBFS.",
+   "page": "https://korczis.github.io/waveglass/stations/433-92-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/433-92-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=433.420",
+   "facts": {
+    "frequency_mhz": 433.92,
+    "kind": "cw",
+    "level_dbfs": -35,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [],
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "station",
+   "id": "446-05625-mhz",
+   "title": "Sim PMR, 446.05625 MHz",
+   "summary": "A simulated narrowband FM station at 446.05625 MHz, -40 dBFS, carrying a 1000 Hz tone.",
+   "page": "https://korczis.github.io/waveglass/stations/446-05625-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/446-05625-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=445.556&m=nfm&listen=446.05625",
+   "facts": {
+    "frequency_mhz": 446.05625,
+    "kind": "nfm",
+    "level_dbfs": -40,
+    "tone_hz": 1000
+   },
+   "relations": {
+    "mode": [
+     "nfm"
+    ],
+    "band": [
+     "pmr446"
+    ]
+   }
+  },
+  {
+   "kind": "station",
+   "id": "1090-mhz",
+   "title": "Sim ADS-B, 1090 MHz",
+   "summary": "A simulated unmodulated carrier station at 1090 MHz, -50 dBFS.",
+   "page": "https://korczis.github.io/waveglass/stations/1090-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/1090-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=1089.500",
+   "facts": {
+    "frequency_mhz": 1090,
+    "kind": "cw",
+    "level_dbfs": -50,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [],
+    "band": [
+     "ads-b"
+    ]
+   }
+  },
+  {
+   "kind": "band",
+   "id": "fm-broadcast",
+   "title": "FM broadcast",
+   "summary": "FM broadcast: centred on 98 MHz, demodulated as WFM, tuned in steps of 100 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/fm-broadcast/",
+   "api": "https://korczis.github.io/waveglass/api/bands/fm-broadcast.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&step=100000",
+   "facts": {
+    "centre_mhz": 98,
+    "mode": "wfm",
+    "step_hz": 100000
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ],
+    "station": [
+     "96-3-mhz",
+     "97-7-mhz",
+     "99-1-mhz",
+     "101-5-mhz"
+    ]
+   }
+  },
+  {
+   "kind": "band",
+   "id": "airband",
+   "title": "Airband",
+   "summary": "Airband: centred on 125 MHz, demodulated as AM, tuned in steps of 25 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/airband/",
+   "api": "https://korczis.github.io/waveglass/api/bands/airband.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=125.000&m=am&step=25000",
+   "facts": {
+    "centre_mhz": 125,
+    "mode": "am",
+    "step_hz": 25000
+   },
+   "relations": {
+    "mode": [
+     "am"
+    ],
+    "station": [
+     "124-45-mhz"
+    ]
+   }
+  },
+  {
+   "kind": "band",
+   "id": "2-m-amateur",
+   "title": "2 m amateur",
+   "summary": "2 m amateur: centred on 145 MHz, demodulated as NFM, tuned in steps of 12.5 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/2-m-amateur/",
+   "api": "https://korczis.github.io/waveglass/api/bands/2-m-amateur.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=145.000&m=nfm&step=12500",
+   "facts": {
+    "centre_mhz": 145,
+    "mode": "nfm",
+    "step_hz": 12500
+   },
+   "relations": {
+    "mode": [
+     "nfm"
+    ],
+    "station": [
+     "144-8-mhz"
+    ]
+   }
+  },
+  {
+   "kind": "band",
+   "id": "marine-vhf",
+   "title": "Marine VHF",
+   "summary": "Marine VHF: centred on 156.8 MHz, demodulated as NFM, tuned in steps of 25 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/marine-vhf/",
+   "api": "https://korczis.github.io/waveglass/api/bands/marine-vhf.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=156.800&m=nfm&step=25000",
+   "facts": {
+    "centre_mhz": 156.8,
+    "mode": "nfm",
+    "step_hz": 25000
+   },
+   "relations": {
+    "mode": [
+     "nfm"
+    ],
+    "station": []
+   }
+  },
+  {
+   "kind": "band",
+   "id": "433-mhz-ism",
+   "title": "433 MHz ISM",
+   "summary": "433 MHz ISM: centred on 433.92 MHz, demodulated as NFM, tuned in steps of 25 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/433-mhz-ism/",
+   "api": "https://korczis.github.io/waveglass/api/bands/433-mhz-ism.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=433.920&m=nfm&step=25000",
+   "facts": {
+    "centre_mhz": 433.92,
+    "mode": "nfm",
+    "step_hz": 25000
+   },
+   "relations": {
+    "mode": [
+     "nfm"
+    ],
+    "station": [
+     "433-92-mhz"
+    ]
+   }
+  },
+  {
+   "kind": "band",
+   "id": "pmr446",
+   "title": "PMR446",
+   "summary": "PMR446: centred on 446.1 MHz, demodulated as NFM, tuned in steps of 6.25 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/pmr446/",
+   "api": "https://korczis.github.io/waveglass/api/bands/pmr446.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.100&m=nfm&step=6250",
+   "facts": {
+    "centre_mhz": 446.1,
+    "mode": "nfm",
+    "step_hz": 6250
+   },
+   "relations": {
+    "mode": [
+     "nfm"
+    ],
+    "station": [
+     "446-05625-mhz"
+    ]
+   }
+  },
+  {
+   "kind": "band",
+   "id": "gsm-900",
+   "title": "GSM 900",
+   "summary": "GSM 900: centred on 947 MHz, demodulated as NFM, tuned in steps of 200 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/gsm-900/",
+   "api": "https://korczis.github.io/waveglass/api/bands/gsm-900.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=947.000&m=nfm&step=200000",
+   "facts": {
+    "centre_mhz": 947,
+    "mode": "nfm",
+    "step_hz": 200000
+   },
+   "relations": {
+    "mode": [
+     "nfm"
+    ],
+    "station": []
+   }
+  },
+  {
+   "kind": "band",
+   "id": "ads-b",
+   "title": "ADS-B",
+   "summary": "ADS-B: centred on 1090 MHz, demodulated as AM, tuned in steps of 100 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/ads-b/",
+   "api": "https://korczis.github.io/waveglass/api/bands/ads-b.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=1090.000&m=am&step=100000",
+   "facts": {
+    "centre_mhz": 1090,
+    "mode": "am",
+    "step_hz": 100000
+   },
+   "relations": {
+    "mode": [
+     "am"
+    ],
+    "station": [
+     "1090-mhz"
+    ]
+   }
+  },
+  {
+   "kind": "band",
+   "id": "wi-fi-2-4-ghz",
+   "title": "Wi-Fi 2.4 GHz",
+   "summary": "Wi-Fi 2.4 GHz: centred on 2437 MHz, demodulated as WFM, tuned in steps of 1000 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/wi-fi-2-4-ghz/",
+   "api": "https://korczis.github.io/waveglass/api/bands/wi-fi-2-4-ghz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=2437.000&m=wfm&step=1000000",
+   "facts": {
+    "centre_mhz": 2437,
+    "mode": "wfm",
+    "step_hz": 1000000
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ],
+    "station": []
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "wfm",
+   "title": "WFM",
+   "summary": "Wideband FM (broadcast): a channel filter of 100 kHz to 260 kHz in steps of 10 kHz, 220 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/wfm/",
+   "api": "https://korczis.github.io/waveglass/api/modes/wfm.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=95.800&m=wfm&listen=96.3&bw=220",
+   "facts": {
+    "default_hz": 220000,
+    "min_hz": 100000,
+    "max_hz": 260000,
+    "step_hz": 10000
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "fm-discriminator",
+     "de-emphasis",
+     "pilot-pll",
+     "rds",
+     "high-blend",
+     "resampler"
+    ],
+    "station": [
+     "96-3-mhz",
+     "97-7-mhz",
+     "99-1-mhz",
+     "101-5-mhz",
+     "103-9-mhz"
+    ],
+    "band": [
+     "fm-broadcast",
+     "wi-fi-2-4-ghz"
+    ]
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "nfm",
+   "title": "NFM",
+   "summary": "Narrowband FM (PMR, 2 m, marine): a channel filter of 4 kHz to 16 kHz in steps of 0.5 kHz, 12 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/nfm/",
+   "api": "https://korczis.github.io/waveglass/api/modes/nfm.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=445.556&m=nfm&listen=446.05625&bw=12",
+   "facts": {
+    "default_hz": 12000,
+    "min_hz": 4000,
+    "max_hz": 16000,
+    "step_hz": 500
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "fm-discriminator",
+     "resampler"
+    ],
+    "station": [
+     "446-05625-mhz"
+    ],
+    "band": [
+     "2-m-amateur",
+     "marine-vhf",
+     "433-mhz-ism",
+     "pmr446",
+     "gsm-900"
+    ]
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "am",
+   "title": "AM",
+   "summary": "AM (airband, shortwave): a channel filter of 2 kHz to 16 kHz in steps of 0.5 kHz, 10 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/am/",
+   "api": "https://korczis.github.io/waveglass/api/modes/am.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=123.950&m=am&listen=124.45&bw=10",
+   "facts": {
+    "default_hz": 10000,
+    "min_hz": 2000,
+    "max_hz": 16000,
+    "step_hz": 500
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "am-envelope",
+     "resampler"
+    ],
+    "station": [
+     "124-45-mhz"
+    ],
+    "band": [
+     "airband",
+     "ads-b"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "window",
+   "title": "Blackman-Harris window",
+   "summary": "Tapers each block before the FFT, so a strong carrier leaks no sidelobe above -92 dB into its neighbours.",
+   "page": "https://korczis.github.io/waveglass/stages/window/",
+   "api": "https://korczis.github.io/waveglass/api/stages/window.json",
+   "app": null,
+   "facts": {
+    "part": "spectrum",
+    "modes": "every mode",
+    "plate": "live"
+   },
+   "relations": {
+    "mode": [
+     "wfm",
+     "nfm",
+     "am"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "fft",
+   "title": "FFT",
+   "summary": "Turns each windowed block into power per frequency bin: the spectrum.",
+   "page": "https://korczis.github.io/waveglass/stages/fft/",
+   "api": "https://korczis.github.io/waveglass/api/stages/fft.json",
+   "app": null,
+   "facts": {
+    "part": "spectrum",
+    "modes": "every mode",
+    "plate": "live"
+   },
+   "relations": {
+    "mode": [
+     "wfm",
+     "nfm",
+     "am"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "waterfall",
+   "title": "Waterfall",
+   "summary": "Stacks the spectra over time, newest on top: a spectrogram (short-time Fourier transform).",
+   "page": "https://korczis.github.io/waveglass/stages/waterfall/",
+   "api": "https://korczis.github.io/waveglass/api/stages/waterfall.json",
+   "app": null,
+   "facts": {
+    "part": "spectrum",
+    "modes": "every mode",
+    "plate": "live"
+   },
+   "relations": {
+    "mode": [
+     "wfm",
+     "nfm",
+     "am"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "nco",
+   "title": "NCO",
+   "summary": "A numerically controlled oscillator mixes the channel you listen to down to 0 Hz.",
+   "page": "https://korczis.github.io/waveglass/stages/nco/",
+   "api": "https://korczis.github.io/waveglass/api/stages/nco.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": "every mode",
+    "plate": "planned"
+   },
+   "relations": {
+    "mode": [
+     "wfm",
+     "nfm",
+     "am"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "decimation",
+   "title": "Polyphase decimation",
+   "summary": "Brings the sample rate down in stages to 400 kS/s, each stage rejecting by 90 dB what would fold into the channel.",
+   "page": "https://korczis.github.io/waveglass/stages/decimation/",
+   "api": "https://korczis.github.io/waveglass/api/stages/decimation.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": "every mode",
+    "plate": "planned"
+   },
+   "relations": {
+    "mode": [
+     "wfm",
+     "nfm",
+     "am"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "channel-filter",
+   "title": "Channel filter",
+   "summary": "A linear-phase FIR designed by the window method (Kaiser), as wide as the Width you set.",
+   "page": "https://korczis.github.io/waveglass/stages/channel-filter/",
+   "api": "https://korczis.github.io/waveglass/api/stages/channel-filter.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": "every mode",
+    "plate": "planned"
+   },
+   "relations": {
+    "mode": [
+     "wfm",
+     "nfm",
+     "am"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "fm-discriminator",
+   "title": "FM discriminator",
+   "summary": "Reads the frequency deviation from the phase step between successive IQ samples.",
+   "page": "https://korczis.github.io/waveglass/stages/fm-discriminator/",
+   "api": "https://korczis.github.io/waveglass/api/stages/fm-discriminator.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm",
+     "nfm"
+    ],
+    "plate": "planned"
+   },
+   "relations": {
+    "mode": [
+     "wfm",
+     "nfm"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "am-envelope",
+   "title": "AM envelope detector",
+   "summary": "The magnitude of the IQ, normalised by the carrier: the modulation, whatever the signal's level.",
+   "page": "https://korczis.github.io/waveglass/stages/am-envelope/",
+   "api": "https://korczis.github.io/waveglass/api/stages/am-envelope.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "am"
+    ],
+    "plate": "planned"
+   },
+   "relations": {
+    "mode": [
+     "am"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "de-emphasis",
+   "title": "De-emphasis",
+   "summary": "A one-pole low-pass (50 or 75 µs) that undoes the broadcaster's treble boost and cuts the hiss with it.",
+   "page": "https://korczis.github.io/waveglass/stages/de-emphasis/",
+   "api": "https://korczis.github.io/waveglass/api/stages/de-emphasis.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm"
+    ],
+    "plate": "none"
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "pilot-pll",
+   "title": "Stereo pilot PLL",
+   "summary": "A phase-locked loop on the 19 kHz pilot gives the 38 kHz carrier of L-R and the 57 kHz carrier of RDS.",
+   "page": "https://korczis.github.io/waveglass/stages/pilot-pll/",
+   "api": "https://korczis.github.io/waveglass/api/stages/pilot-pll.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm"
+    ],
+    "plate": "planned"
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "rds",
+   "title": "RDS decoder",
+   "summary": "BPSK at 57 kHz, biphase symbols, block sync by the syndrome: the station's name and RadioText.",
+   "page": "https://korczis.github.io/waveglass/stages/rds/",
+   "api": "https://korczis.github.io/waveglass/api/stages/rds.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm"
+    ],
+    "plate": "none"
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "high-blend",
+   "title": "High blend",
+   "summary": "A second-order Butterworth low-pass (a biquad) that cuts a weak station's treble until the audio reaches 38 dB SNR.",
+   "page": "https://korczis.github.io/waveglass/stages/high-blend/",
+   "api": "https://korczis.github.io/waveglass/api/stages/high-blend.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": [
+     "wfm"
+    ],
+    "plate": "live"
+   },
+   "relations": {
+    "mode": [
+     "wfm"
+    ]
+   }
+  },
+  {
+   "kind": "stage",
+   "id": "resampler",
+   "title": "Rational resampler",
+   "summary": "Up by L, filter, down by M: from the channel's rate to the 48 kHz you hear.",
+   "page": "https://korczis.github.io/waveglass/stages/resampler/",
+   "api": "https://korczis.github.io/waveglass/api/stages/resampler.json",
+   "app": null,
+   "facts": {
+    "part": "receiver",
+    "modes": "every mode",
+    "plate": "planned"
+   },
+   "relations": {
+    "mode": [
+     "wfm",
+     "nfm",
+     "am"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "spectrum-waterfall",
+   "title": "Spectrum and waterfall",
+   "summary": "See what is on the air around the frequency you tune, as it happens.",
+   "page": "https://korczis.github.io/waveglass/features/spectrum-waterfall/",
+   "api": "https://korczis.github.io/waveglass/api/features/spectrum-waterfall.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "spectrum"
+    ],
+    "operation": [
+     "get-api-stream"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "receiver",
+   "title": "WFM, NFM and AM receiver",
+   "summary": "Hear broadcast FM, PMR and airband from the very samples the spectrum shows.",
+   "page": "https://korczis.github.io/waveglass/features/receiver/",
+   "api": "https://korczis.github.io/waveglass/api/features/receiver.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "listen"
+    ],
+    "operation": [
+     "get-api-audio"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "stereo-rds",
+   "title": "Stereo and RDS",
+   "summary": "Hear a strong station in stereo and read its name and RadioText next to the frequency.",
+   "page": "https://korczis.github.io/waveglass/features/stereo-rds/",
+   "api": "https://korczis.github.io/waveglass/api/features/stereo-rds.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "receiver"
+    ],
+    "operation": [
+     "post-api-tune"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "high-blend",
+   "title": "High blend for weak stations",
+   "summary": "A weak station sounds clean rather than hissy, without you touching a tone control.",
+   "page": "https://korczis.github.io/waveglass/features/high-blend/",
+   "api": "https://korczis.github.io/waveglass/api/features/high-blend.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "receiver"
+    ],
+    "operation": [
+     "post-api-tune"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "channel-width",
+   "title": "Channel width",
+   "summary": "Make the receiver's channel as wide or as narrow as the station next to yours allows.",
+   "page": "https://korczis.github.io/waveglass/features/channel-width/",
+   "api": "https://korczis.github.io/waveglass/api/features/channel-width.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1&bw=150",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "tune"
+    ],
+    "operation": [
+     "post-api-tune"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "tuning",
+   "title": "Tunes like a radio",
+   "summary": "Tune by the digit, by the step, by the signal or by a click, with the keyboard or the mouse.",
+   "page": "https://korczis.github.io/waveglass/features/tuning/",
+   "api": "https://korczis.github.io/waveglass/api/features/tuning.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "tune"
+    ],
+    "operation": [
+     "post-api-tune"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "memories",
+   "title": "Memories",
+   "summary": "Keep a station with one key and come back to it with one click.",
+   "page": "https://korczis.github.io/waveglass/features/memories/",
+   "api": "https://korczis.github.io/waveglass/api/features/memories.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "recorder",
+   "title": "Recorder",
+   "summary": "Save the last seconds of a station as a WAV file with one key.",
+   "page": "https://korczis.github.io/waveglass/features/recorder/",
+   "api": "https://korczis.github.io/waveglass/api/features/recorder.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "listen"
+    ],
+    "operation": [
+     "get-api-audio"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "one-screen",
+   "title": "One screen, deep links",
+   "summary": "Everything on one screen, the charts full screen on F, and every view a link.",
+   "page": "https://korczis.github.io/waveglass/features/one-screen/",
+   "api": "https://korczis.github.io/waveglass/api/features/one-screen.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&max=1",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "sidebar-a11y",
+   "title": "Sidebar for every reader",
+   "summary": "A screen reader finds the sidebar's links on the desktop, and a closed drawer on a phone stays out of its way.",
+   "page": "https://korczis.github.io/waveglass/features/sidebar-a11y/",
+   "api": "https://korczis.github.io/waveglass/api/features/sidebar-a11y.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "browser-receiver",
+   "title": "Demodulate in the browser",
+   "summary": "Let your own browser demodulate the station while the server only sends the channel.",
+   "page": "https://korczis.github.io/waveglass/features/browser-receiver/",
+   "api": "https://korczis.github.io/waveglass/api/features/browser-receiver.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1&rx=browser",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [
+     "receiver"
+    ],
+    "operation": [
+     "get-api-iq"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "webusb-hackrf",
+   "title": "HackRF over WebUSB",
+   "summary": "Plug a HackRF into your computer and listen from the public page, with no server.",
+   "page": "https://korczis.github.io/waveglass/features/webusb-hackrf/",
+   "api": "https://korczis.github.io/waveglass/api/features/webusb-hackrf.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=99.000&m=wfm",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "dsp-chain-plates",
+   "title": "DSP chain, explained by algoglyph",
+   "summary": "See every stage a sample meets, in order, and open the algoglyph plate that explains each one.",
+   "page": "https://korczis.github.io/waveglass/features/dsp-chain-plates/",
+   "api": "https://korczis.github.io/waveglass/api/features/dsp-chain-plates.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "dsp-chain"
+    ],
+    "operation": [
+     "get-api-dsp-chain"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "agents",
+   "title": "Agents, MCP and WebMCP",
+   "summary": "Let an agent tune the radio, read RDS and listen, with the same tools everywhere.",
+   "page": "https://korczis.github.io/waveglass/features/agents/",
+   "api": "https://korczis.github.io/waveglass/api/features/agents.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "status"
+    ],
+    "operation": [
+     "get-api-status"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "public-demo",
+   "title": "The public demo",
+   "summary": "Try the whole radio on the public page, with real signal processing and no hardware.",
+   "page": "https://korczis.github.io/waveglass/features/public-demo/",
+   "api": "https://korczis.github.io/waveglass/api/features/public-demo.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "shared-server",
+   "title": "One radio, shared",
+   "summary": "Run one server next to your HackRF and everyone on your network tunes the same radio.",
+   "page": "https://korczis.github.io/waveglass/features/shared-server/",
+   "api": "https://korczis.github.io/waveglass/api/features/shared-server.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "status"
+    ],
+    "operation": [
+     "get-api-status"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "landing-matrix",
+   "title": "Landing and existence matrix",
+   "summary": "See what waveglass does, and the evidence that each part of it is tested, documented and served.",
+   "page": "https://korczis.github.io/waveglass/features/landing-matrix/",
+   "api": "https://korczis.github.io/waveglass/api/features/landing-matrix.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "entity-pages",
+   "title": "Entity pages",
+   "summary": "Open any thing the radio's data holds on its own page, linked to everything it relates to, and from there in the radio.",
+   "page": "https://korczis.github.io/waveglass/features/entity-pages/",
+   "api": "https://korczis.github.io/waveglass/api/features/entity-pages.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "entity"
+    ],
+    "operation": [
+     "get-api-entities"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "done-gate",
+   "title": "Done means deployed and verified",
+   "summary": "A change counts as done only when this site serves it and its production check passed.",
+   "page": "https://korczis.github.io/waveglass/features/done-gate/",
+   "api": "https://korczis.github.io/waveglass/api/features/done-gate.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 5,
+    "not_applicable": 3
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "status",
+   "title": "status",
+   "summary": "Device, versions, worker state, current tuning and limits.",
+   "page": "https://korczis.github.io/waveglass/tools/status/",
+   "api": "https://korczis.github.io/waveglass/api/tools/status.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": [
+     "agents",
+     "shared-server"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "tune",
+   "title": "tune",
+   "summary": "Change the tuning every viewer shares (receive only; anyone can change it back).",
+   "page": "https://korczis.github.io/waveglass/tools/tune/",
+   "api": "https://korczis.github.io/waveglass/api/tools/tune.json",
+   "app": null,
+   "facts": {
+    "arguments": 12
+   },
+   "relations": {
+    "feature": [
+     "channel-width",
+     "tuning"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "spectrum",
+   "title": "spectrum",
+   "summary": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin reduced to exactly `points` values (the strongest bin of each group).",
+   "page": "https://korczis.github.io/waveglass/tools/spectrum/",
+   "api": "https://korczis.github.io/waveglass/api/tools/spectrum.json",
+   "app": null,
+   "facts": {
+    "arguments": 1
+   },
+   "relations": {
+    "feature": [
+     "spectrum-waterfall"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "peaks",
+   "title": "peaks",
+   "summary": "The strongest signals in the tuned band, with level above the noise floor.",
+   "page": "https://korczis.github.io/waveglass/tools/peaks/",
+   "api": "https://korczis.github.io/waveglass/api/tools/peaks.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "presets",
+   "title": "presets",
+   "summary": "Named bands the page offers, with their centre frequency.",
+   "page": "https://korczis.github.io/waveglass/tools/presets/",
+   "api": "https://korczis.github.io/waveglass/api/tools/presets.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "receiver",
+   "title": "receiver",
+   "summary": "What the receiver reads of the channel it listens to: level, and in WFM the audio SNR, where the high blend cuts, the stereo pilot, how much stereo it mixes in, and the station's RDS (name, RadioText, programme type, PI, block counts); `demodulated_in` says which receiver read it: the server's, or (on the page, with Demodulate in: this browser) the page's own.",
+   "page": "https://korczis.github.io/waveglass/tools/receiver/",
+   "api": "https://korczis.github.io/waveglass/api/tools/receiver.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": [
+     "stereo-rds",
+     "high-blend",
+     "browser-receiver"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "listen",
+   "title": "listen",
+   "summary": "Demodulate the channel at `listen_mhz` (or the current one) in the current mode for `seconds` and describe the audio: level, dominant frequency, how much is speech-band energy, each channel.",
+   "page": "https://korczis.github.io/waveglass/tools/listen/",
+   "api": "https://korczis.github.io/waveglass/api/tools/listen.json",
+   "app": null,
+   "facts": {
+    "arguments": 2
+   },
+   "relations": {
+    "feature": [
+     "receiver",
+     "recorder"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "dsp-chain",
+   "title": "dsp_chain",
+   "summary": "The receiver's DSP stages in the order a sample meets them (window, FFT, waterfall, NCO, decimation, channel filter, detectors, de-emphasis, pilot PLL, RDS, high blend, resampler), what each does and in which modes, and the algoglyph plate that explains each: `plate.url` where algoglyph lists the plate as live, else `plate.status` (planned, none).",
+   "page": "https://korczis.github.io/waveglass/tools/dsp-chain/",
+   "api": "https://korczis.github.io/waveglass/api/tools/dsp-chain.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": [
+     "dsp-chain-plates"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "entity",
+   "title": "entity",
+   "summary": "The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the invented stations, the bands, the demodulator modes, the DSP stages, the features, these MCP tools and the HTTP API's operations.",
+   "page": "https://korczis.github.io/waveglass/tools/entity/",
+   "api": "https://korczis.github.io/waveglass/api/tools/entity.json",
+   "app": null,
+   "facts": {
+    "arguments": 2
+   },
+   "relations": {
+    "feature": [
+     "entity-pages"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-healthz",
+   "title": "GET /healthz",
+   "summary": "The process answers",
+   "page": "https://korczis.github.io/waveglass/operations/get-healthz/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-healthz.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/healthz",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-readyz",
+   "title": "GET /readyz",
+   "summary": "The radio is present and, while streaming, delivering frames",
+   "page": "https://korczis.github.io/waveglass/operations/get-readyz/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-readyz.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/readyz",
+    "responses": "200 503"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-status",
+   "title": "GET /api/status",
+   "summary": "Device, services, versions, worker state, limits, served revision",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-status/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-status.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/status",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "agents",
+     "shared-server"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-params",
+   "title": "GET /api/params",
+   "summary": "Current tuning",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-params/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-params.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/params",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-dsp-chain",
+   "title": "GET /api/dsp-chain",
+   "summary": "The receiver's DSP stages and the algoglyph plate that explains each (server/algoglyph-plates.json; also the MCP tool dsp_chain)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-dsp-chain/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-dsp-chain.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/dsp-chain",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "dsp-chain-plates"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-entities",
+   "title": "GET /api/entities",
+   "summary": "Every entity the site has a page for: stations, bands, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-entities/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-entities.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/entities",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "entity-pages"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "post-api-tune",
+   "title": "POST /api/tune",
+   "summary": "Change the shared tuning (validated, rate-limited)",
+   "page": "https://korczis.github.io/waveglass/operations/post-api-tune/",
+   "api": "https://korczis.github.io/waveglass/api/operations/post-api-tune.json",
+   "app": null,
+   "facts": {
+    "method": "POST",
+    "path": "/api/tune",
+    "responses": "200 400 401 429"
+   },
+   "relations": {
+    "feature": [
+     "stereo-rds",
+     "high-blend",
+     "channel-width",
+     "tuning"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-spectrum",
+   "title": "GET /api/spectrum",
+   "summary": "One fresh spectrum frame (starts the radio if it is idle)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-spectrum/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-spectrum.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/spectrum",
+    "responses": "200 503"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-stream",
+   "title": "GET /api/stream",
+   "summary": "Server-Sent Events: one Frame per event, about 10 per second",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-stream/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-stream.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/stream",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "spectrum-waterfall"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-iq",
+   "title": "GET /api/iq",
+   "summary": "The channel at `listen` itself, for a receiver in the browser: brought to 400 kS/s by algoglyph's channelizer (passing 130 kHz either side, so every mode and width fits), little-endian signed 16-bit I then Q, full scale 32767, about 1.6 MB/s while connected; it ends if the radio delivers nothing for 10 s",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-iq/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-iq.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/iq",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "browser-receiver"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-audio",
+   "title": "GET /api/audio",
+   "summary": "Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz stereo (left then right; mono modes send the same sample twice), signed 16-bit little-endian",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-audio/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-audio.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/audio",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "receiver",
+     "recorder"
+    ]
+   }
+  }
+ ]
+}

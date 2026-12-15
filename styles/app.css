@@ -5,6 +5,8 @@
 @source '../src';
 @source '../scripts/landing.mjs'; /* the landing's derived markup */
 @source '../scripts/plates.mjs'; /* the DSP chain's markup, rendered at build */
+@source '../scripts/components.mjs'; /* the entity pages' components and shell */
+@source '../scripts/pages.mjs'; /* the entity pages' specs */
 @source '../node_modules/flowbite/lib/esm/components';
 
 @plugin 'flowbite/plugin';
@@ -53,6 +55,8 @@
   border-radius: 0;
 }
 .viz-max .viz-grow { flex: 1 1 0; height: auto; min-height: 0; }
+/* The entity pages' charts keep their height in the page and fill the viewport maximized. */
+.viz-max .viz-fill { flex: 1 1 0; height: auto; min-height: 0; }
 
 @layer components {
   /* Range thumbs in the primary colour, large enough to grab (Flowbite range, explicit thumb). */

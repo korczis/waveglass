@@ -1,0 +1,288 @@
+// Every entity waveglass's data holds, one route each (rule project.every-entity-has-a-page, fleet
+// rule fleet.every-entity-has-a-page). This module is the one place that lists pages: it reads the
+// data and yields, for each entity, its kind, id, path, title, summary, breadcrumbs, previous and
+// next, catalogue row, search entry, relations and the radio state that opens it. A new kind of
+// thing is one new entry of KINDS; nothing else names a page.
+//
+// The kinds, and where each comes from:
+//   stations     sim/stations.json             the invented stations the simulators put on the air
+//   bands        server/mcp.json presets       the bands the radio, the MCP server and WebMCP offer
+//   modes        server/fm.py MODES            the demodulators and their channel width ranges
+//   stages       server/algoglyph-plates.json  the DSP stages (server/dsp-chain.json) and their plates
+//   features     .ai/repo/features/*.md        the stable capabilities of the existence matrix
+//   tools        server/mcp.json tools         the MCP tools, stdio and WebMCP
+//   operations   server/openapi.json paths     the HTTP API's operations
+// Left out, each with its reason: algoglyph's plates are algoglyph's entities with their own pages
+// on its site (a stage links to its plate); the API's schemas are the shapes of the operations'
+// bodies (shown on the operation's page); the tests, rules and figures are evidence about the
+// product, linked from the feature pages and the landing, not things the radio holds.
+//
+// The one link function is `link()` (and `href()` under it): every mention of an entity on the
+// landing, the catalogues, the entity pages and the README goes through it.
+//
+//   node scripts/routes.mjs [--root <dir>]          write server/entities.json (the MCP server, the
+//                                                   live API and WebMCP answer from it)
+//   node scripts/routes.mjs [--root <dir>] --check  exit 1 when the committed file is stale
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { features as registry, matrix } from './existence.mjs';
+
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const ENTITIES = 'server/entities.json';
+
+export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const mhzSlug = (mhz) => `${String(mhz).replace('.', '-')}-mhz`;
+const firstSentence = (s) => String(s).split(/(?<=\.)\s/)[0];
+const khz = (hz) => `${hz / 1000} kHz`;
+const read = (root, p) => readFileSync(join(root, p), 'utf8');
+
+// A station's kind in the receiver's terms: the mode that demodulates it (a carrier has none).
+export const STATION_MODE = { fm: 'wfm', nfm: 'nfm', am: 'am' };
+const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'AM', cw: 'unmodulated carrier' };
+
+/** The data every kind reads, from the tree. */
+export function load(root = ROOT) {
+  const demo = read(root, 'src/demo.js');
+  const fm = read(root, 'server/fm.py');
+  const modes = [...fm.matchAll(/"(\w+)": \{"bandwidth": ([\d_]+), "min": ([\d_]+), "max": ([\d_]+), "step": ([\d_]+),\s*"label": "([^"]+)"\}/g)]
+    .map((m) => ({ id: m[1], bandwidth: Number(m[2].replace(/_/g, '')), min: Number(m[3].replace(/_/g, '')),
+      max: Number(m[4].replace(/_/g, '')), step: Number(m[5].replace(/_/g, '')), label: m[6] }));
+  const mcp = JSON.parse(read(root, 'server/mcp.json'));
+  const openapi = JSON.parse(read(root, 'server/openapi.json'));
+  const all = registry(root);
+  const m = matrix(root);
+  return {
+    stations: JSON.parse(read(root, 'sim/stations.json')).stations,
+    bands: mcp.presets,
+    modes,
+    // the span the radio opens a band with: what a band shows of the stations around its centre
+    span: Number(/DEFAULTS = \{ freq: [\d.e]+, rate: ([\d.e]+)/.exec(demo)[1]),
+    stages: JSON.parse(read(root, 'server/algoglyph-plates.json')).stages,
+    features: all.filter((f) => f.meta.status === 'stable')
+      .map((f) => ({ ...f, body: read(root, f.path), row: m.rows.find((r) => r.id === f.meta.id) })),
+    tools: mcp.tools,
+    operations: Object.entries(openapi.paths).flatMap(([path, ops]) => Object.entries(ops)
+      .map(([method, op]) => ({ method, path, ...op }))),
+  };
+}
+
+const stationMode = (s) => STATION_MODE[s.kind] || null;
+// The centre the radio opens a station with: half a megahertz below it, clear of the DC spike the
+// radio moves a channel away from (src/app.js RECENTRE).
+const centreFor = (s) => (s.mhz - 0.5).toFixed(3);
+
+/** The radio state a link opens: the app's own query (src/app.js readUrl). */
+export const appQuery = (q) => `app/?${Object.entries(q).map(([k, v]) => `${k}=${v}`).join('&')}`;
+
+// One entry per kind: where it comes from, how its entities are named, and what each relates to.
+export const KINDS = [
+  {
+    kind: 'station', plural: 'stations', name: 'Stations', source: 'sim/stations.json',
+    about: 'The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.',
+    items: (d) => [...d.stations].sort((a, b) => a.mhz - b.mhz),
+    id: (s) => mhzSlug(s.mhz),
+    title: (s) => `${s.name}, ${s.mhz} MHz`,
+    summary: (s) => `A simulated ${STATION_KIND[s.kind]} station at ${s.mhz} MHz, ${s.dbfs} dBFS`
+      + `${s.tone_hz ? `, carrying a ${s.tone_hz} Hz tone` : ''}${s.pilot ? ', stereo pilot' : ''}`
+      + `${s.rds ? `, RDS "${s.rds.ps.trim()}"` : ''}.`,
+    row: (s) => ({ frequency_mhz: s.mhz, kind: s.kind, level_dbfs: s.dbfs, tone_hz: s.tone_hz || null }),
+    relations: (s, d) => ({
+      mode: stationMode(s) ? [stationMode(s)] : [],
+      band: d.bands.filter((b) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((b) => slug(b.label)),
+    }),
+    app: (s) => (stationMode(s)
+      ? appQuery({ f: centreFor(s), m: stationMode(s), listen: s.mhz })
+      : appQuery({ f: centreFor(s) })),
+  },
+  {
+    kind: 'band', plural: 'bands', name: 'Bands', source: 'server/mcp.json',
+    about: 'The bands the radio\'s sidebar lists and the MCP tool presets answers: a centre, a mode and a tuning step.',
+    items: (d) => [...d.bands].sort((a, b) => a.mhz - b.mhz),
+    id: (b) => slug(b.label),
+    title: (b) => b.label,
+    summary: (b) => `${b.label}: centred on ${b.mhz} MHz, demodulated as ${b.mode.toUpperCase()}, tuned in steps of ${khz(b.step)}.`,
+    row: (b) => ({ centre_mhz: b.mhz, mode: b.mode, step_hz: b.step }),
+    relations: (b, d) => ({
+      mode: [b.mode],
+      station: d.stations.filter((s) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((s) => mhzSlug(s.mhz)),
+    }),
+    app: (b) => appQuery({ f: b.mhz.toFixed(3), m: b.mode, step: b.step }),
+  },
+  {
+    kind: 'mode', plural: 'modes', name: 'Modes', source: 'server/fm.py',
+    about: 'The demodulators of the receiver, each with the range of channel widths it builds.',
+    items: (d) => d.modes,
+    id: (m) => m.id,
+    title: (m) => m.id.toUpperCase(),
+    summary: (m) => `${m.label}: a channel filter of ${khz(m.min)} to ${khz(m.max)} in steps of ${khz(m.step)}, ${khz(m.bandwidth)} by default.`,
+    row: (m) => ({ default_hz: m.bandwidth, min_hz: m.min, max_hz: m.max, step_hz: m.step }),
+    relations: (m, d) => ({
+      stage: d.stages.filter((s) => !s.modes || s.modes.includes(m.id)).map((s) => s.id),
+      station: d.stations.filter((s) => stationMode(s) === m.id).map((s) => mhzSlug(s.mhz)),
+      band: d.bands.filter((b) => b.mode === m.id).map((b) => slug(b.label)),
+    }),
+    app: (m, d) => {
+      const st = d.stations.find((s) => stationMode(s) === m.id);
+      return appQuery({ f: centreFor(st), m: m.id, listen: st.mhz, bw: m.bandwidth / 1000 });
+    },
+  },
+  {
+    kind: 'stage', plural: 'stages', name: 'DSP stages', source: 'server/dsp-chain.json',
+    about: 'The receiver\'s DSP stages in the order a sample meets them, each with the algoglyph plate that explains it.',
+    items: (d) => d.stages,
+    id: (s) => s.id,
+    title: (s) => s.name,
+    summary: (s) => s.does,
+    row: (s) => ({ part: s.part, modes: s.modes || 'every mode', plate: s.plate.status }),
+    relations: (s, d) => ({ mode: d.modes.filter((m) => !s.modes || s.modes.includes(m.id)).map((m) => m.id) }),
+    app: () => null,
+  },
+  {
+    kind: 'feature', plural: 'features', name: 'Features', source: '.ai/repo/features',
+    about: 'The capabilities of the feature registry, each with its evidence in the existence matrix.',
+    items: (d) => d.features,
+    id: (f) => f.meta.id,
+    title: (f) => f.meta.short_title || f.meta.title,
+    summary: (f) => f.meta.headline,
+    row: (f) => ({ status: f.meta.status, holds: Object.values(f.row.cells).filter((c) => c.state === 'yes').length,
+      not_applicable: Object.values(f.row.cells).filter((c) => c.state === 'na').length }),
+    relations: (f, d) => {
+      const ev = (k) => (f.sections.Evidence || []).filter(([key]) => key === k).map(([, v]) => v);
+      return {
+        tool: ev('mcp').filter((n) => d.tools.some((t) => t.name === n)).map(slug),
+        operation: d.operations.filter((o) => ev('api').includes(o.path)).map((o) => slug(`${o.method} ${o.path}`)),
+      };
+    },
+    app: (f) => {
+      const opens = (f.sections.Evidence || []).find(([k]) => k === 'opens');
+      return opens && !opens[1].startsWith('#') ? `app/${opens[1]}` : null;
+    },
+  },
+  {
+    kind: 'tool', plural: 'tools', name: 'MCP tools', source: 'server/mcp.json',
+    about: 'The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.',
+    items: (d) => d.tools,
+    id: (t) => slug(t.name),
+    title: (t) => t.name,
+    summary: (t) => firstSentence(t.description),
+    row: (t) => ({ arguments: Object.keys(t.inputSchema.properties || {}).length }),
+    relations: (t, d) => ({ feature: d.features.filter((f) => (f.sections.Evidence || [])
+      .some(([k, v]) => k === 'mcp' && v === t.name)).map((f) => f.meta.id) }),
+    app: () => null,
+  },
+  {
+    kind: 'operation', plural: 'operations', name: 'HTTP API operations', source: 'server/openapi.json',
+    about: 'The operations of the radio server\'s HTTP API, as server/openapi.json describes them.',
+    items: (d) => d.operations,
+    id: (o) => slug(`${o.method} ${o.path}`),
+    title: (o) => `${o.method.toUpperCase()} ${o.path}`,
+    summary: (o) => o.summary,
+    row: (o) => ({ method: o.method.toUpperCase(), path: o.path, responses: Object.keys(o.responses || {}).join(' ') }),
+    relations: (o, d) => ({ feature: d.features.filter((f) => (f.sections.Evidence || [])
+      .some(([k, v]) => k === 'api' && v === o.path)).map((f) => f.meta.id) }),
+    app: () => null,
+  },
+];
+
+/** Every route: the catalogue of each kind and every entity, or an error naming a clash. */
+export function routes(root = ROOT, data = load(root)) {
+  const kinds = [];
+  const entities = [];
+  const byKey = new Map();
+  const byPath = new Map();
+  const home = { title: 'waveglass', path: '' };
+  for (const k of KINDS) {
+    const catalogue = { kind: k.kind, plural: k.plural, title: k.name, about: k.about, source: k.source,
+      path: `${k.plural}/`, key: k.plural, entities: [] };
+    const items = k.items(data);
+    items.forEach((item) => {
+      const id = k.id(item);
+      const e = { kind: k.kind, plural: k.plural, id, key: `${k.kind}:${id}`, path: `${k.plural}/${id}/`,
+        title: k.title(item), summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
+        app: k.app(item, data), source: k.source, data: item };
+      e.breadcrumbs = [home, { title: k.name, path: catalogue.path }, { title: e.title, path: e.path }];
+      e.search = { t: e.title, k: k.kind, s: e.summary, p: e.path };
+      if (byPath.has(e.path)) throw new Error(`routes: two entities have the path ${e.path}`);
+      byPath.set(e.path, e);
+      byKey.set(e.key, e);
+      catalogue.entities.push(e);
+      entities.push(e);
+    });
+    catalogue.entities.forEach((e, i, all) => {
+      e.prev = i > 0 ? all[i - 1].key : null;
+      e.next = i < all.length - 1 ? all[i + 1].key : null;
+    });
+    catalogue.breadcrumbs = [home, { title: k.name, path: catalogue.path }];
+    catalogue.count = catalogue.entities.length;
+    kinds.push(catalogue);
+    byKey.set(catalogue.key, catalogue);
+  }
+  // every relation names an entity that exists
+  for (const e of entities) {
+    for (const [kind, ids] of Object.entries(e.relations)) {
+      for (const id of ids) {
+        if (!byKey.has(`${kind}:${id}`)) throw new Error(`routes: ${e.key} relates to ${kind}:${id}, which is no entity`);
+      }
+    }
+  }
+  return { kinds, entities, byKey, site: JSON.parse(read(root, 'package.json')).homepage };
+}
+
+/** The address of `path` as seen from the page at `from` ('' the root; null: absolute, on the site). */
+export function href(r, path, from) {
+  if (from === null) return r.site + path;
+  const up = '../'.repeat(from.split('/').filter(Boolean).length);
+  return up + path || './';
+}
+
+/** The one link function: an anchor to the entity or catalogue `key`, from the page at `from`. */
+export function link(r, key, from, { label, cls = 'font-medium text-primary-700 underline hover:no-underline dark:text-primary-400', hash = '' } = {}) {
+  const target = r.byKey.get(key);
+  if (!target) throw new Error(`link: no entity or catalogue ${key}`);
+  return `<a class="${cls}" href="${esc(href(r, target.path, from) + hash)}">${esc(label || target.title)}</a>`;
+}
+
+/** The README's region: every kind and every entity, linked on the site. */
+export function markdownIndex(r) {
+  return r.kinds.map((k) => `- **[${k.title}](${href(r, k.path, null)})** (${k.count}, from \`${k.source}\`): `
+    + k.entities.map((e) => `[${e.title}](${href(r, e.path, null)})`).join(', ')).join('\n');
+}
+
+/** The index the MCP server, the live API and WebMCP answer from (server/entities.json). */
+export function entitiesJson(r) {
+  return {
+    about: 'Every entity waveglass\'s data holds, each with its page and its file of the static API; derived by node scripts/routes.mjs, do not edit.',
+    site: r.site,
+    kinds: r.kinds.map((k) => ({ kind: k.kind, plural: k.plural, title: k.title, about: k.about, source: k.source,
+      count: k.count, page: href(r, k.path, null), api: `${r.site}api/${k.plural}.json` })),
+    entities: r.entities.map((e) => ({ kind: e.kind, id: e.id, title: e.title, summary: e.summary,
+      page: href(r, e.path, null), api: `${r.site}api/${e.plural}/${e.id}.json`, app: e.app ? r.site + e.app : null,
+      facts: e.row, relations: e.relations })),
+  };
+}
+
+export const serialise = (r) => `${JSON.stringify(entitiesJson(r), null, 1)}\n`;
+
+export function main(argv) {
+  const at = argv.indexOf('--root');
+  const root = at >= 0 ? argv[at + 1] : ROOT;
+  const fresh = serialise(routes(root));
+  const file = join(root, ENTITIES);
+  if (argv.includes('--check')) {
+    const was = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    if (was !== fresh) {
+      console.error(`stale: ${ENTITIES} (run: node scripts/routes.mjs)`);
+      return 1;
+    }
+    console.log(`routes: ${ENTITIES} is current`);
+    return 0;
+  }
+  writeFileSync(file, fresh);
+  console.log(`routes: wrote ${ENTITIES}`);
+  return 0;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main(process.argv.slice(2)));

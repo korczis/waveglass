@@ -443,7 +443,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'presets', 'spectrum', 'peaks', 'receiver', 'dsp_chain'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'presets', 'spectrum', 'peaks', 'receiver', 'dsp_chain', 'entity'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
@@ -452,6 +452,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual((await call('presets')).value, spec.presets);
     const chain = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
     assert.deepEqual((await call('dsp_chain')).value, chain, 'dsp_chain answers the snapshot the page shows');
+    // entity answers as the stdio server does, from the index the entity pages are built from
+    const index = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'entities.json'), 'utf8'));
+    assert.deepEqual((await call('entity')).value, { site: index.site, kinds: index.kinds });
+    const modes = (await call('entity', { kind: 'modes' })).value;
+    assert.deepEqual(modes.entities.map((e) => e.id), index.entities.filter((e) => e.kind === 'mode').map((e) => e.id));
+    assert.deepEqual((await call('entity', { kind: 'station', id: '99-1-mhz' })).value,
+      index.entities.find((e) => e.kind === 'station' && e.id === '99-1-mhz'));
+    const noKind = await call('entity', { kind: 'planet' });
+    assert.ok(noKind.error && /^unknown kind: planet \(one of stations, bands/.test(noKind.value), noKind.value);
+    const noId = await call('entity', { kind: 'mode', id: 'ssb' });
+    assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am)', noId.value);
     const st = await call('status');
     assert.equal(st.value.simulated, simulated);
     const target = simulated ? 99.1 : (await page.evaluate(() => window.__sdr.params.listen)) / 1e6;

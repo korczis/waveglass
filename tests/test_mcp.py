@@ -59,7 +59,7 @@ class McpTest(unittest.TestCase):
         self.assertEqual(self.rpc("ping")["result"], {})
         names = {t["name"] for t in self.rpc("tools/list")["result"]["tools"]}
         self.assertEqual(names, {"status", "tune", "spectrum", "peaks", "presets", "receiver", "listen",
-                                 "dsp_chain"})
+                                 "dsp_chain", "entity"})
         self.assertEqual(self.rpc("nope")["error"]["code"], -32601)
 
     def test_status_presets_and_tune(self):
@@ -153,6 +153,32 @@ class McpTest(unittest.TestCase):
             self.assertEqual(s["plate"]["url"] is not None, linked, s["id"])
             if linked:
                 self.assertEqual(s["plate"]["url"], snap["base"] + "#/p/" + s["plate"]["id"])
+
+    def test_entity_answers_the_index_the_pages_are_built_from(self):
+        index = json.loads((ROOT / "server" / "entities.json").read_text())
+        err, kinds = self.tool("entity")
+        self.assertFalse(err)
+        self.assertEqual(kinds, {"site": index["site"], "kinds": index["kinds"]})
+        self.assertIn("stations", {k["plural"] for k in kinds["kinds"]})
+        # a kind by its singular or its plural: every entity of it, each with its page
+        err, stations = self.tool("entity", {"kind": "station"})
+        self.assertFalse(err)
+        self.assertEqual(stations, self.tool("entity", {"kind": "stations"})[1])
+        self.assertEqual(len(stations["entities"]), stations["count"])
+        self.assertTrue(all(e["page"].startswith(index["site"] + "stations/") for e in stations["entities"]))
+        # one entity: its facts, relations, page and the link that tunes the radio to it
+        err, st = self.tool("entity", {"kind": "station", "id": "99-1-mhz"})
+        self.assertFalse(err)
+        self.assertEqual(st["facts"]["frequency_mhz"], 99.1)
+        self.assertEqual(st["relations"]["mode"], ["wfm"])
+        self.assertIn("listen=99.1", st["app"])
+        self.assertEqual(st, next(e for e in index["entities"] if e["kind"] == "station" and e["id"] == "99-1-mhz"))
+        err, msg = self.tool("entity", {"kind": "planet"})
+        self.assertTrue(err)
+        self.assertIn("unknown kind: planet (one of stations, bands", msg)
+        err, msg = self.tool("entity", {"kind": "mode", "id": "ssb"})
+        self.assertTrue(err)
+        self.assertEqual(msg, "no mode ssb (one of wfm, nfm, am)")
 
     def test_parse_error_and_blank_lines(self):
         self.proc.stdin.write("\nnot json\n")

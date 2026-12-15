@@ -2,9 +2,10 @@
 
     WAVEGLASS_URL=http://127.0.0.1:8073 python3 server/mcp_server.py
 
-Tools (server/mcp.json): status, tune, spectrum, peaks, presets, receiver, listen, dsp_chain. Every tool reads or changes the
-one shared radio through the same endpoints the page uses, so an agent and a person see the same thing; dsp_chain answers
-from server/algoglyph-plates.json (scripts/plates.mjs), the file the page's DSP chain is built from.
+Tools (server/mcp.json): status, tune, spectrum, peaks, presets, receiver, listen, dsp_chain, entity. Every tool reads or
+changes the one shared radio through the same endpoints the page uses, so an agent and a person see the same thing; dsp_chain
+answers from server/algoglyph-plates.json (scripts/plates.mjs), the file the page's DSP chain is built from, and entity from
+server/entities.json (scripts/routes.mjs), the routes the site's entity pages are built from.
 Receive only. Protocol: JSON-RPC 2.0, one message per line (MCP stdio transport).
 """
 
@@ -25,6 +26,8 @@ PRESETS = SPEC["presets"]
 TOOLS = SPEC["tools"]
 # The DSP stages and the algoglyph plate of each, the snapshot the page is built from.
 PLATES = Path(__file__).resolve().parent / "algoglyph-plates.json"
+# Every entity of the site, each with its page (scripts/routes.mjs derives it).
+ENTITIES = Path(__file__).resolve().parent / "entities.json"
 TUNE_ARGS = next(t for t in TOOLS if t["name"] == "tune")["inputSchema"]["properties"]
 
 class Api:
@@ -102,6 +105,23 @@ def fresh_frame(api, wait=5.0):
         time.sleep(0.05)
 
 
+def entity(args):
+    """The kinds, one kind's entities, or one entity, as the page's WebMCP tool answers too."""
+    data = json.loads(ENTITIES.read_text())
+    if not args.get("kind"):
+        return {"site": data["site"], "kinds": data["kinds"]}
+    kind = next((k for k in data["kinds"] if args["kind"] in (k["kind"], k["plural"])), None)
+    if kind is None:
+        raise ToolError(f"unknown kind: {args['kind']} (one of {', '.join(k['plural'] for k in data['kinds'])})")
+    every = [e for e in data["entities"] if e["kind"] == kind["kind"]]
+    if not args.get("id"):
+        return {**kind, "entities": [{k: e[k] for k in ("id", "title", "summary", "page")} for e in every]}
+    found = next((e for e in every if e["id"] == args["id"]), None)
+    if found is None:
+        raise ToolError(f"no {kind['kind']} {args['id']} (one of {', '.join(e['id'] for e in every)})")
+    return found
+
+
 def call_tool(api, name, args):
     if name == "status":
         return api.get("/api/status")
@@ -109,6 +129,8 @@ def call_tool(api, name, args):
         return PRESETS
     if name == "dsp_chain":
         return json.loads(PLATES.read_text())
+    if name == "entity":
+        return entity(args)
     if name == "tune":
         update = {}
         scaled = {"freq_mhz": ("freq", 1e6), "span_mhz": ("rate", 1e6),

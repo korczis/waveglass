@@ -11,6 +11,8 @@
   // The DSP stages and the algoglyph plate of each (server/algoglyph-plates.json, inlined at build):
   // the sidebar's DSP chain is rendered from it, and the dsp_chain tool answers with it.
   const DSP_CHAIN = JSON.parse(document.getElementById('dsp-chain-spec').textContent);
+  // Every entity of the site, each with its page (server/entities.json, scripts/routes.mjs).
+  const ENTITIES = JSON.parse(document.getElementById('entities-spec').textContent);
   // occupied: how wide a station of the mode is on the air (its lobes fold into one signal);
   // the receiver's filter width is another thing, from the server's limits.modes.
   const MODE = {
@@ -1219,6 +1221,17 @@
     status: () => state.src.status(),
     presets: () => PRESETS,
     dsp_chain: () => DSP_CHAIN,
+    // as server/mcp_server.py answers it: the kinds, one kind's entities, or one entity
+    entity(a) {
+      if (!a.kind) return { site: ENTITIES.site, kinds: ENTITIES.kinds };
+      const k = ENTITIES.kinds.find((x) => a.kind === x.kind || a.kind === x.plural);
+      if (!k) throw new Error(`unknown kind: ${a.kind} (one of ${ENTITIES.kinds.map((x) => x.plural).join(', ')})`);
+      const all = ENTITIES.entities.filter((e) => e.kind === k.kind);
+      if (!a.id) return { ...k, entities: all.map(({ id, title, summary, page }) => ({ id, title, summary, page })) };
+      const e = all.find((x) => x.id === a.id);
+      if (!e) throw new Error(`no ${k.kind} ${a.id} (one of ${all.map((x) => x.id).join(', ')})`);
+      return e;
+    },
     async tune(a) {
       const u = {};
       for (const [k, [to, scale]] of Object.entries({ freq_mhz: ['freq', 1e6], span_mhz: ['rate', 1e6], listen_mhz: ['listen', 1e6], width_khz: ['width', 1e3] })) {
