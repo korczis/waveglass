@@ -1,6 +1,6 @@
 ---
 id: architecture
-title: The architecture: processes, modules and data flow
+title: The architecture: processes and data flow
 summary: How waveglass is built: the processes, the one receiver written once in algoglyph and run natively and as wasm, the data flow stage by stage, every module, the build that derives the site, and the gates CI holds it to.
 audience: [integrate, learn]
 order: 3
