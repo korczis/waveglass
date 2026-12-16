@@ -11,7 +11,8 @@
 // Every mode: frames arrive, both charts render at full width, the waterfall fills, the signals
 // list fills, a click and the keyboard tune the receiver, Space plays measurable audio, a band
 // retunes the radio and the URL, the URL survives a reload, maximize and Escape, a bad tune is
-// refused with its reason, pause and resume, dark mode, the shortcuts dialog. sim and demo also
+// refused with its reason, pause and resume, dark mode, the shortcuts dialog, the explain view with
+// the mode's signal chain, and every entity on screen linking to its page. sim and demo also
 // check every mode by ear: the invented stations carry 880 Hz (WFM, 99.1 MHz), 1000 Hz (NFM,
 // 446.05625 MHz) and 700 Hz (AM, 124.45 MHz). Exit 0 pass, 1 fail, 4 disk guard.
 'use strict';
@@ -84,6 +85,45 @@ const audioProbe = async (page) => page.evaluate(async () => {
   let expected400s = 0;
   const provoked400 = () => { if (MODE !== 'demo') expected400s += 1; };
   const dialText = () => page.evaluate(() => document.getElementById('freq-display').textContent.replace(/\s/g, ''));
+
+  // The radio links every entity on screen to its page by its address on the site (server/entities.json).
+  // Off production those addresses are answered from dist/, the build the site deploys; on production
+  // (Verify production runs this test there) by the site itself.
+  const ENTITIES = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'entities.json'), 'utf8'));
+  const SITE = ENTITIES.site;
+  const DIST = path.join(__dirname, '..', 'dist');
+  const onSite = URL.startsWith(SITE);
+  const distFile = (href) => path.join(DIST, decodeURIComponent(href.slice(SITE.length)), 'index.html');
+  if (!onSite) {
+    await page.context().route(`${SITE}**`, (route) => {
+      let f = path.join(DIST, decodeURIComponent(new globalThis.URL(route.request().url()).pathname.slice(new globalThis.URL(SITE).pathname.length)));
+      if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+      return f.startsWith(DIST) && fs.existsSync(f) ? route.fulfill({ path: f }) : route.fulfill({ status: 404, body: 'not in dist/' });
+    });
+  }
+  const pageOf = (key) => ENTITIES.entities.find((e) => `${e.kind}:${e.id}` === key);
+  // A link to an entity: the page entities.json names for it, one dist/ holds, opened in a new tab.
+  async function assertEntityLink(link, key) {
+    const e = pageOf(key);
+    assert.ok(e, `${key} is an entity`);
+    assert.equal(await link.getAttribute('href'), e.page, `${key}: its page`);
+    if (!onSite) assert.ok(fs.existsSync(distFile(e.page)), `${e.page} is a page of dist/`);
+    assert.equal(await link.getAttribute('target'), '_blank', `${key}: a new tab, so the radio keeps playing`);
+    assert.match(await link.getAttribute('rel'), /\bnoopener\b/);
+    return e;
+  }
+  // A real click on it opens the entity's own page.
+  async function followEntityLink(link, key) {
+    const e = await assertEntityLink(link, key);
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), link.click()]);
+    try {
+      await tab.waitForLoadState('domcontentloaded');
+      assert.equal(tab.url(), e.page, `${key}: the tab opened`);
+      assert.equal((await tab.textContent('h1')).trim(), e.title, `${key}: the page is the entity's`);
+    } finally {
+      await tab.close();
+    }
+  }
 
   async function listenAndHear(expectHz, label) {
     if (!(await page.evaluate(() => !!window.__sdr.player))) {
@@ -262,6 +302,25 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('the drawer is Flowbite\'s Drawer: the menu button targets it, and Escape closes it', async () => {
+    try {
+      const button = '#toggleSidebarMobile[data-drawer-target="sidebar"][data-drawer-toggle="sidebar"][aria-controls="sidebar"]';
+      assert.equal(await page.locator(button).count(), 1, 'the menu button targets and toggles the sidebar');
+      assert.equal(await page.evaluate(() => !!window.FlowbiteInstances.getInstance('Drawer', 'sidebar')), true, 'Flowbite set it up');
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.click('#toggleSidebarMobile');
+      await assertDrawer(true, '375, opened');
+      assert.equal(await page.evaluate(() => window.FlowbiteInstances.getInstance('Drawer', 'sidebar').isVisible()), true);
+      await page.keyboard.press('Escape');
+      await assertDrawer(false, '375, closed by Escape');
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 });
+    }
+    // the width's change reaches the page at its next frame
+    await page.waitForFunction(() => !document.getElementById('sidebar').hasAttribute('aria-hidden'));
+    await assertColumn('1600, after the drawer');
+  });
+
   await step('signals in view list the stations, snapped to the step', async () => {
     await page.waitForFunction(() => document.querySelectorAll('#signals-list button[data-listen]').length > 0, null, { timeout: 10000 });
     const hzs = await page.$$eval('#signals-list button[data-listen]', (b) => b.map((x) => parseInt(x.dataset.listen, 10)));
@@ -406,6 +465,114 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.locator('label:has(#in-stereo)').click();
     await page.waitForFunction(() => window.__sdr.params.stereo === true);
     assert.match(page.url(), /[?&]st=1/);
+  });
+
+  await step('the radio explains itself: Explain and E open the view, the mode\'s signal chain with live readings, each stage and part linked to its page', async () => {
+    const snap = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
+    const chainOf = (m) => snap.stages.filter((s) => !s.modes || s.modes.includes(m)).map((s) => `stage:${s.id}`);
+    const chain = () => page.$$eval('#explain-chain a[data-entity]', (a) => a.map((x) => x.dataset.entity));
+    const reading = (id) => page.textContent(`#explain-chain a[data-entity="stage:${id}"] [data-reading]`);
+    await page.click('#btn-explain');
+    assert.equal(await page.getAttribute('#btn-explain', 'aria-expanded'), 'true');
+    assert.ok(await page.isVisible('#explain'));
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'explain-close');
+    assert.match(page.url(), /[?&]explain=1/);
+    assert.equal(await page.textContent('#explain-mode'), 'WFM');
+    assert.deepEqual(await chain(), chainOf('wfm'));
+    const links = page.locator('#explain-chain a[data-entity]');
+    for (let i = 0; i < await links.count(); i++) await assertEntityLink(links.nth(i), await links.nth(i).getAttribute('data-entity'));
+    // the receiver's own figures, at the stage that makes them
+    if (simulated) {
+      await page.waitForFunction(() => /STEREO/.test(document.querySelector('#explain-chain a[data-entity="stage:pilot-pll"] [data-reading]').textContent), null, { timeout: 10000 });
+      assert.match(await reading('pilot-pll'), /^pilot \d+\.\d % · STEREO/);
+      assert.match(await reading('rds'), /^\d+ of \d+( \(\d+ corrected\))? blocks$/);
+    }
+    assert.match(await reading('fm-discriminator'), /^audio SNR \d+\.\d dB$/);
+    assert.match(await reading('channel-filter'), /^\d+ kHz · -?\d+\.\d dBFS$/);
+    assert.match(await reading('nco'), /^\d+\.\d{3} MHz$/);
+    assert.match(await reading('fft'), /^RBW \d+\.\d\d kHz$/);
+    assert.match(await reading('waterfall'), /^\d+ rows$/);
+    assert.match(await reading('de-emphasis'), /^(50|75) µs$/);
+    assert.match(await reading('high-blend'), /^treble (full 15 kHz|\d+\.\d kHz)$/);
+    assert.equal(await reading('resampler'), '48 kHz');
+    // what each part of the screen shows, each linked to the stage or mode that makes it
+    const parts = await page.$$eval('#explain-parts > div', (d) => d.map((x) => ({
+      name: x.querySelector('dt').textContent.trim(), links: [...x.querySelectorAll('a[data-entity]')].map((a) => a.dataset.entity) })));
+    assert.deepEqual(parts.map((p) => p.name), ['Spectrum', 'Waterfall', 'Signal', 'Squelch', 'Width', 'Stereo and pilot', 'RDS', 'Audio SNR and treble']);
+    for (const p of parts) assert.ok(p.links.length > 0 && p.links.every((k) => pageOf(k)), `${p.name}: ${p.links}`);
+    assert.ok(parts.find((p) => p.name === 'Squelch').links.includes('mode:wfm'), 'squelch: the mode in force');
+    for (const a of await page.locator('#explain-parts a[data-entity]').all()) await assertEntityLink(a, await a.getAttribute('data-entity'));
+    // Escape closes it and gives the focus back; E opens it again
+    await page.keyboard.press('Escape');
+    assert.equal(await page.isVisible('#explain'), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-explain');
+    assert.doesNotMatch(page.url(), /[?&]explain=1/);
+    await page.locator('#receiver-title').click();
+    await page.keyboard.press('e');
+    await page.waitForSelector('#explain', { state: 'visible' });
+    // another mode, another chain: AM's envelope detector, and no stereo pilot
+    await page.locator('#receiver-title').click();
+    await page.keyboard.press('3');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'am');
+    await page.waitForFunction(() => document.getElementById('explain-mode').textContent === 'AM');
+    assert.deepEqual(await chain(), chainOf('am'));
+    assert.match(await page.textContent('#explain-parts > div:nth-child(6) dt'), /\(WFM only\)/);
+    assert.ok((await page.$$eval('#explain-parts a[data-entity]', (a) => a.map((x) => x.dataset.entity))).includes('mode:am'));
+    await page.waitForFunction((n) => window.__sdr.frames > n + 3, await page.evaluate(() => window.__sdr.frames), { timeout: 15000 });
+    assert.match(await reading('channel-filter'), / kHz/);
+    await page.keyboard.press('1');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+    await page.waitForFunction(() => document.getElementById('explain-mode').textContent === 'WFM');
+    assert.deepEqual(await chain(), chainOf('wfm'));
+    await page.click('#explain-close');
+    assert.equal(await page.getAttribute('#btn-explain', 'aria-expanded'), 'false');
+    assert.equal(await page.isVisible('#explain'), false);
+    // the shortcuts dialog lists it, from the same table
+    assert.match(await page.textContent('#shortcuts-list'), /Explain what is on screen/);
+  });
+
+  await step('every entity on screen links to its page: the breadcrumb, the mode, the bands, a signal, a memory and a stage open theirs', async () => {
+    const band = await assertEntityLink(page.locator('#crumb-band a'), 'band:fm-broadcast');
+    assert.equal((await page.textContent('#crumb-band a')).replace(/\s*\(its page.*$/, ''), band.title);
+    assert.equal(await page.getAttribute('#crumbs li[aria-current="page"]', 'aria-current'), 'page');
+    assert.equal(await page.getAttribute('#crumb-home', 'href'), SITE);
+    await assertEntityLink(page.locator('#now-mode'), 'mode:wfm');
+    // every band of the sidebar links to its page
+    const bands = page.locator('#bands-list a[data-entity]');
+    assert.equal(await bands.count(), await page.locator('#bands-list button[data-mhz]').count());
+    for (const b of await bands.all()) assert.match(await b.getAttribute('data-entity'), /^band:/);
+    await followEntityLink(page.locator('#now-mode'), 'mode:wfm');
+    await followEntityLink(page.locator('#crumb-band a'), 'band:fm-broadcast');
+    await followEntityLink(page.locator('#bands-list a[data-entity="band:airband"]'), 'band:airband');
+    await page.click('#btn-pause'); // still rows: a click lands on the row it aims at
+    try {
+      if (simulated) {
+        const station = 'station:99-1-mhz';
+        assert.equal((await page.textContent('#crumb-station a')).replace(/\s*\(its page.*$/, ''), pageOf(station).title);
+        await followEntityLink(page.locator('#crumb-station a'), station);
+        await followEntityLink(page.locator(`#signals-list a[data-entity="${station}"]`), station);
+        await followEntityLink(page.locator(`#memories-list a[data-entity="${station}"]`), station);
+      } else {
+        // a real band carries no invented station: the signals and the breadcrumb name none
+        assert.equal(await page.locator('#signals-list a[data-entity^="station:"]').count(), 0);
+        assert.equal(await page.isVisible('#crumb-station'), false);
+      }
+      await page.click('#btn-explain');
+      await followEntityLink(page.locator('#explain-chain a[data-entity="stage:rds"]'), 'stage:rds');
+      await followEntityLink(page.locator('#explain-parts a[data-entity="stage:waterfall"]'), 'stage:waterfall');
+      await page.click('#explain-close');
+    } finally {
+      await page.click('#btn-pause');
+    }
+    // tuned off the station: the breadcrumb names no station, and names it again back on it
+    await page.fill('#goto', '99.2');
+    await page.press('#goto', 'Enter');
+    await page.waitForFunction(() => window.__sdr.params.listen === 99200000);
+    assert.equal(await page.isVisible('#crumb-station'), false);
+    await page.fill('#goto', '99.1');
+    await page.press('#goto', 'Enter');
+    await page.waitForFunction(() => window.__sdr.params.listen === 99100000);
+    if (simulated) await page.waitForSelector('#crumb-station a[data-entity="station:99-1-mhz"]');
   });
 
   if (MODE === 'demo') {
@@ -1090,6 +1257,63 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await page.isDisabled('#btn-usb'), false);
     });
   }
+
+  await step('the explain view leaves the dial in view: one screen at 1280x800, a sheet under the dial at 390 with 44 px targets and 16 px text, axe light and dark, and a deep link opens it', async () => {
+    const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+    const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const rects = () => page.evaluate(() => Object.fromEntries(['explain', 'freq-display', 'smeter', 'chart-spectrum', 'receiver']
+      .map((id) => [id, JSON.parse(JSON.stringify(document.getElementById(id).getBoundingClientRect()))])));
+    const runAxe = async (label) => {
+      if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ content: axe });
+      const v = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+        .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
+      assert.deepEqual(v, [], label);
+    };
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1&explain=1');
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 2, null, { timeout: 20000 });
+    assert.equal(await page.getAttribute('#btn-explain', 'aria-expanded'), 'true', 'the deep link opens it');
+    assert.ok(await page.isVisible('#explain'));
+    try {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.waitForFunction(() => echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getWidth() < 1000);
+      const m = await page.evaluate(() => ({ page: document.documentElement.scrollHeight, inner: innerHeight,
+        over: document.getElementById('main-content').scrollHeight - document.getElementById('main-content').clientHeight }));
+      assert.ok(m.page <= m.inner && m.over <= 1, `1280x800: the page scrolls (${m.page} > ${m.inner}) or the main area overflows by ${m.over}`);
+      let r = await rects();
+      for (const id of ['freq-display', 'smeter', 'chart-spectrum']) assert.ok(!overlap(r.explain, r[id]), `1280: the view covers #${id}`);
+      await page.screenshot({ path: path.join(OUT, `${TAG}-explain-1280.png`) });
+      for (const theme of ['light', 'dark']) {
+        if (theme === 'dark') await page.click('#theme-toggle');
+        await page.waitForTimeout(400); // the colours' transitions end before axe measures them
+        await runAxe(`1280 ${theme}`);
+      }
+      await page.click('#theme-toggle');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForFunction(() => echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getWidth() < 390);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      r = await rects();
+      assert.ok(!overlap(r.explain, r['freq-display']), `390: the sheet covers the dial (${r.explain.top} < ${r['freq-display'].bottom})`);
+      assert.ok(r.explain.bottom <= 844 && r.explain.top >= 844 * 0.55, `390: a sheet at the bottom, from ${r.explain.top}`);
+      const fit = await page.evaluate(() => {
+        const small = [...document.querySelectorAll('#explain a[href], #explain button, #crumbs a[href]')]
+          .filter((el) => el.offsetParent).map((el) => el.getBoundingClientRect()).filter((b) => b.width < 43.5 || b.height < 43.5).length;
+        const sizes = [...document.querySelectorAll('#explain p, #explain dd, #explain dt, #explain a span')].map((el) => parseFloat(getComputedStyle(el).fontSize));
+        return { small, min: Math.min(...sizes), over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      });
+      assert.deepEqual(fit, { small: 0, min: 16, over: 0 }, '390: 44 px targets, 16 px text, no sideways scroll');
+      await page.screenshot({ path: path.join(OUT, `${TAG}-explain-390.png`) });
+      for (const theme of ['light', 'dark']) {
+        if (theme === 'dark') await page.click('#theme-toggle');
+        await page.waitForTimeout(400); // the colours' transitions end before axe measures them
+        await runAxe(`390 ${theme}`);
+      }
+      await page.click('#theme-toggle');
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 });
+    }
+    await page.click('#explain-close');
+    assert.doesNotMatch(page.url(), /[?&]explain=1/);
+  });
 
   await step('without WebMCP the page says so, and the receiver tool says it needs a listener', async () => {
     const plain = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
