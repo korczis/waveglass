@@ -542,6 +542,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
       return c.convertToPixel({ gridIndex: 0 }, [h / 1e6, -60]);
     }, hz);
     const { listen } = await sdr();
+    // A reader zooms in to set an edge: across the live radio's 8 MHz span 20 kHz is 2 px, and a
+    // drag that lands a pixel off sets 170 kHz for 200 (live run of beea38f). Zoom to the station
+    // (Ctrl+wheel does the same) when 20 kHz is under 8 px; the step resets the zoom when it ends.
+    if ((await px(listen + 100000))[0] - (await px(listen + 80000))[0] < 8) {
+      await page.evaluate((l) => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
+        .dispatchAction({ type: 'dataZoom', startValue: (l - 400000) / 1e6, endValue: (l + 400000) / 1e6 }), listen);
+      // the edge handles are placed when a frame paints: hover them after two more frames
+      const f = await page.evaluate(() => window.__sdr.frames);
+      await page.waitForFunction((n) => window.__sdr.frames >= n + 2, f, { timeout: 10000 });
+    }
     const [x0, y0] = await px(listen + 80000);
     const [x1] = await px(listen + 100000);
     await page.mouse.move(box.x + x0, box.y + y0);
@@ -622,6 +632,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       });
       assert.equal(said, 'took 150000, the receiver refused a width of 1000000000 Hz');
     }
+    await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
+      .dispatchAction({ type: 'dataZoom', start: 0, end: 100 }));
   });
 
   if (MODE !== 'demo') {
