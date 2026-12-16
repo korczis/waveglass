@@ -1,0 +1,8 @@
+#!/bin/sh
+# Majordomus supervision (policy enforcement finish-on-push), then the surface gates whose stage
+# names pre-push in .ai/repo/ci/gates.yaml (rule fleet.public-surfaces-stay-modern): the site
+# audit on a fresh build and the Markdown gate, when the pushed commits change their sources.
+# Wired by `git config core.hooksPath .githooks`. Never `--no-verify`.
+refs=$(cat)
+majordomus finish --check </dev/null || exit $?
+printf '%s\n' "$refs" | node "$(git rev-parse --show-toplevel)/scripts/surface-hook.mjs" pre-push "${1:-origin}" || exit $?
