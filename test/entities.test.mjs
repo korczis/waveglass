@@ -1,7 +1,8 @@
 // The entity pages (rule project.every-entity-has-a-page): the routes yield exactly one page per
 // entity of each source, the build wrote exactly those pages, and every internal link and anchor
 // of every page of dist/ resolves; the link function, the clash checks, the link check itself, the
-// static API's OpenAPI document, the README region and server/entities.json are proven here.
+// static API's OpenAPI document, the README regions and server/entities.json are proven here; and
+// the guides: their facts, tables and links derived, and every malformed one refused.
 // Run after scripts/build.mjs.
 //
 //   NODE_V8_COVERAGE=<dir> node test/entities.test.mjs   exit 0 every case held, 1 not
@@ -12,9 +13,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPONENTS, pageTitle, render } from '../scripts/components.mjs';
+import { blocks, guideSpecs, inline } from '../scripts/guide-render.mjs';
+import { facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
 import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
-import { ENTITIES, KINDS, description, entitiesJson, href, link, load, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
+import { ENTITIES, KINDS, description, entitiesJson, esc, href, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
 import { FOOTER_TAG, NAV_TAG, navbar, ogName } from '../scripts/shell.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,6 +32,7 @@ check('one page per entity of each source', () => {
   // each source read on its own, not through the routes module
   const openapiDoc = json('server/openapi.json');
   const want = {
+    guides: readdirSync(join(ROOT, 'docs/guides')).filter((n) => n.endsWith('.md')).length,
     stations: json('sim/stations.json').stations.length,
     bands: json('server/mcp.json').presets.length,
     modes: (readFileSync(join(ROOT, 'server/fm.py'), 'utf8').match(/^ {4}"\w+": \{"bandwidth"/gm) || []).length,
@@ -192,14 +196,14 @@ check('a path two entities share, or a relation to nothing, is refused', () => {
   const data = load(ROOT);
   assert.throws(() => routes(ROOT, { ...data, stations: [...data.stations, { ...data.stations[0], name: 'Twin' }] }),
     /two entities have the path stations\/96-3-mhz\//);
-  assert.throws(() => routes(ROOT, { ...data, bands: [{ label: 'Odd', mhz: 1, mode: 'ssb', step: 1 }] }),
+  assert.throws(() => routes(ROOT, { ...data, bands: [...data.bands, { label: 'Odd', mhz: 1, mode: 'ssb', step: 1 }] }),
     /band:odd relates to mode:ssb, which is no entity/);
   assert.equal(KINDS.length, r.kinds.length);
 });
 
 check('components: every kind renders, and a spec no component knows is refused', () => {
   const ctx = { repo: 'https://example.test/r', revision: 'a'.repeat(40) };
-  assert.deepEqual(COMPONENTS.sort(), ['chart', 'facts', 'prose', 'related', 'stats', 'table']);
+  assert.deepEqual(COMPONENTS.sort(), ['chart', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
   assert.match(render({ type: 'stats', title: 'S', items: [{ value: 1, label: 'one' }] }, ctx), /sm:grid-cols-1/);
   assert.match(render({ type: 'facts', id: 'f', title: 'F', items: [['k', 'v']] }, ctx), /<dt[^>]*>k<\/dt>/);
   assert.throws(() => render({ type: 'carousel' }, ctx), /no component carousel/);
@@ -222,11 +226,108 @@ check('README.md lists every kind and entity through the link function', () => {
   for (const e of r.entities) assert.ok(region.includes(`](${r.site}${e.path})`), e.key);
 });
 
+check('a guide\'s numbers, tables and links are derived, and a bad one fails the build', () => {
+  const guides = r.kinds.find((k) => k.kind === 'guide').entities;
+  const v = facts(ROOT);
+  // a fact read from the code, not typed: the resolution bandwidth at the defaults
+  const server = readFileSync(join(ROOT, 'server/waveglass.py'), 'utf8');
+  const rate = Number(/"rate": ([\d_]+)/.exec(server)[1].replace(/_/g, ''));
+  assert.equal(v.default_rbw_khz, (rate / Number(/"fft": (\d+)/.exec(server)[1]) / 1e3).toFixed(2));
+  assert.ok(readFileSync(join(DIST, 'guides/principle/index.html'), 'utf8').includes(`${v.default_rbw_khz} kHz`), 'the page states it');
+  for (const g of guides) {
+    const html = readFileSync(join(DIST, g.path, 'index.html'), 'utf8');
+    assert.ok(!html.includes('{{'), `${g.key}: every fact filled in`);
+    assert.match(html, /"@type":"TechArticle"/, `${g.key}: a TechArticle`);
+    assert.equal(html.match(/data-figure="/g).length, 1, `${g.key}: one figure`);
+    // its relations are exactly the entities it links (and the guides that link it), each naming it back
+    const own = Object.entries(g.relations).flatMap(([k, ids]) => ids.map((id) => `${k}:${id}`));
+    assert.deepEqual(own.filter((k) => !k.startsWith('guide:')).sort(), g.data.mentions.filter((k) => !k.startsWith('guide:')).sort(), g.key);
+    for (const key of g.data.mentions) {
+      assert.ok(r.byKey.get(key).relations.guide.includes(g.id), `${key} is explained in ${g.key}`);
+      const back = readFileSync(join(DIST, r.byKey.get(key).path, 'index.html'), 'utf8');
+      const heading = key.startsWith('guide:') ? 'The other guides' : 'Explained in';
+      assert.ok(back.includes(heading) && back.includes(`guides/${g.id}/`), `${key}: links ${g.key} back under ${heading}`);
+    }
+    const api = JSON.parse(readFileSync(join(DIST, `api/guides/${g.id}.json`), 'utf8'));
+    assert.ok(!api.data.markdown.includes('{{') && api.data.sections.length === g.data.sections.length, `${g.key}: its API record`);
+  }
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  assert.equal(/<!-- guides:begin -->\n([\s\S]*?)\n<!-- guides:end -->/.exec(readme)[1], markdownGuides(r));
+  // the headline of a module: a docstring, comment lines, a sentence too long to show whole
+  assert.equal(headline('"""A server. It serves."""\n'), 'A server.');
+  assert.equal(headline('#!/bin/sh\n# Builds it\n# twice.\n\nnot this'), 'Builds it twice.');
+  assert.match(headline(`// ${'word '.repeat(60)}`), /^word( word)*…$/);
+
+  // every malformed guide, figure and link is refused, by name
+  const meta = 'id: x\ntitle: X\nsummary: S\naudience: [listen]\norder: 1\nfigure: fm';
+  assert.throws(() => parseGuide('no front matter', 'x.md'), /x.md: no front matter/);
+  assert.throws(() => parseGuide(`---\n${meta.replace('figure: fm', '')}\n---\n`, 'x.md'), /x.md: front matter has no figure/);
+  assert.throws(() => parseGuide(`---\n${meta.replace('[listen]', 'listen')}\n---\n`, 'x.md'), /audience is a list/);
+  assert.throws(() => fill('{{nothing_like_it}}', v, 'x.md'), /x.md: \{\{nothing_like_it\}\} is no fact/);
+  const tctx = { r, link, href, esc, cls: 'c', repoUrl: (f) => `https://example.test/${f}`, root: ROOT };
+  assert.equal(resolveTarget('https://example.test/', 'web', tctx, '', 'x'), '<a class="c" href="https://example.test/">web</a>');
+  assert.equal(resolveTarget('file:README.md', '`README.md`', tctx, '', 'x'), '<a class="c" href="https://example.test/README.md"><code>README.md</code></a>');
+  assert.equal(resolveTarget('site:app/', 'the radio', tctx, 'guides/x/', 'x'), '<a class="c" href="../../app/">the radio</a>');
+  assert.equal(resolveTarget('catalogue:tools', 'the tools', tctx, 'guides/x/', 'x'), '<a class="c" href="../../tools/">the tools</a>');
+  assert.throws(() => resolveTarget('catalogue:planets', 'n', tctx, '', 'x.md'), /x.md: a link to catalogue:planets, which is no entity/);
+  assert.throws(() => resolveTarget('file:nowhere.md', 'n', tctx, '', 'x.md'), /x.md: a link to nowhere.md, which is no file/);
+  assert.throws(() => resolveTarget('station:nowhere', 'n', tctx, '', 'x.md'), /x.md: a link to station:nowhere, which is no entity/);
+  const res = (t, l) => resolveTarget(t, l, tctx, 'guides/x/', 'x.md');
+  assert.equal(inline('a **b** `c<` [d](mode:wfm)', res),
+    'a <strong class="font-semibold text-heading">b</strong> <code>c&lt;</code> <a class="c" href="../../modes/wfm/">d</a>');
+  const bctx = { r, root: ROOT };
+  const html = blocks(['### Head', '', '| A | B |', '|---|---|', '| 1 | `2` |', '', '1. one', '   more', '2. two', '',
+    '```sh', 'echo <hi>', '```', '```', 'x', '```', '![A figure](../figures/hero.svg)'], res, 'x.md', 'guides/x/', bctx);
+  assert.match(html, /<h3[^>]*>Head<\/h3>/);
+  assert.match(html, /<th scope="col"[^>]*>A<\/th>.*<th scope="row"[^>]*>1<\/th><td[^>]*><code>2<\/code><\/td>/);
+  assert.match(html, /<ol class="[^"]*list-decimal"><li>one more<\/li><li>two<\/li><\/ol>/);
+  assert.match(html, /aria-label="Commands"><code>echo &lt;hi&gt;<\/code>.*aria-label="Code"><code>x<\/code>/);
+  assert.match(html, /<img [^>]*width="960" height="\d+" src="\.\.\/\.\.\/figures\/hero.svg" alt="A figure">/);
+  assert.throws(() => blocks(['```', 'never closed'], res, 'x.md', '', bctx), /x.md: a code block that never ends/);
+  assert.throws(() => blocks(['![x](../figures/none.svg)'], res, 'x.md', '', bctx), /x.md: an image that is no figure/);
+  const sctx = { root: ROOT, r, data: load(ROOT), values: v, repo: 'https://example.test/r', revision: 'a'.repeat(40) };
+  const guide = (body, figure = 'fm') => ({ path: 'guides/x/', data: parseGuide(`---\n${meta.replace('fm', figure)}\n---\n${body}`, 'x.md') });
+  assert.equal(guideSpecs(guide('## One\n\ntext\n\n<!-- spec:figure -->\n\n<!-- spec:connections -->\n'), sctx).length, 3);
+  assert.throws(() => guideSpecs(guide('stray\n## One\n'), sctx), /x.md: text outside a section: stray/);
+  assert.throws(() => guideSpecs(guide('## One\n<!-- spec:carousel -->\n'), sctx), /x.md: no derived component carousel/);
+  assert.throws(() => guideSpecs(guide('## One\ntext\n'), sctx), /x.md: a guide places its figure once/);
+  const data = load(ROOT);
+  const opens = { ...data.guides[0], meta: { ...data.guides[0].meta, opens: 'station:nowhere' } };
+  assert.throws(() => routes(ROOT, { ...data, guides: [opens, ...data.guides.slice(1)] }), /opens station:nowhere, which is no entity/);
+
+  // a tree with broken guides, topology, sources or README
+  const dir = mkdtempSync(join(tmpdir(), 'wg-guides-'));
+  mkdirSync(join(dir, 'docs/guides'), { recursive: true });
+  cpSync(join(ROOT, 'docs/guides/audiences.json'), join(dir, 'docs/guides/audiences.json'));
+  const write = (n, text) => writeFileSync(join(dir, 'docs/guides', n), text);
+  write('a.md', `---\n${meta}\n---\n`);
+  assert.throws(() => loadGuides(dir), /docs\/guides\/a.md: its id is x, not its file name/);
+  write('a.md', `---\n${meta.replace('id: x', 'id: a').replace('listen', 'nobody')}\n---\n`);
+  assert.throws(() => loadGuides(dir), /docs\/guides\/a.md: audience nobody is none of listen/);
+  write('a.md', `---\n${meta.replace('id: x', 'id: a')}\n---\n`);
+  assert.throws(() => loadGuides(dir), /guides: no guide is written for connect/);
+  const t = JSON.parse(readFileSync(join(ROOT, 'docs/guides/topology.json'), 'utf8'));
+  const bad = (edit, re) => { write('topology.json', JSON.stringify(edit(structuredClone(t)))); assert.throws(() => topology(dir), re); };
+  bad((x) => { x.edges[0].to = 'nowhere'; return x; }, /an edge from or to nowhere, which is no node/);
+  bad((x) => { x.edges[0].modes = ['nowhere']; return x; }, /an edge in nowhere, which is no mode/);
+  bad((x) => { delete x.edges[0].protocol; return x; }, /names no protocol/);
+  write('topology.json', JSON.stringify({ ...t, nodes: t.nodes.map((n, i) => (i ? n : { ...n, link: 'station:nowhere' })) }));
+  assert.throws(() => guideSpecs(guide('## One\n<!-- spec:figure -->\n', 'topology'), { ...sctx, root: dir }),
+    /a figure links station:nowhere, which is no entity/);
+  for (const f of ['server/waveglass.py', 'server/sim.py', 'src/demo.js', 'src/usb.js', 'deploy/waveglass.service']) {
+    mkdirSync(join(dir, dirname(f)), { recursive: true });
+    writeFileSync(join(dir, f), '');
+  }
+  assert.throws(() => facts(dir), /guides: cannot read SAMPLE_RATES/);
+  writeFileSync(join(dir, 'README.md'), '# nothing\n');
+  assert.throws(() => readmeTable(dir, 'Run it next to your radio'), /README.md has no section Run it next to your radio/);
+});
+
 check('server/entities.json is current, and --check refuses a stale one', () => {
   assert.equal(readFileSync(join(ROOT, ENTITIES), 'utf8'), serialise(r));
   assert.equal(entitiesJson(r).entities.length, r.entities.length);
   const dir = mkdtempSync(join(tmpdir(), 'wg-routes-'));
-  for (const p of ['package.json', 'README.md', 'src', 'server', 'sim', 'test', 'tests', '.ai/repo', '.github']) {
+  for (const p of ['package.json', 'README.md', 'docs', 'src', 'server', 'sim', 'test', 'tests', '.ai/repo', '.github']) {
     cpSync(join(ROOT, p), join(dir, p), { recursive: true });
   }
   const run = (...a) => spawnSync(process.execPath, [join(ROOT, 'scripts/routes.mjs'), '--root', dir, ...a], { encoding: 'utf8' });
