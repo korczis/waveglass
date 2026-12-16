@@ -1,0 +1,23 @@
+{
+  "description": "The failing checks scripts/site-audit.mjs tolerates (rule fleet.public-surfaces-stay-modern), by check and finding, each with its reason and the issue that fixes it. It only shrinks: a fixed finding leaves in the change that fixes it; a new one is fixed, never added.",
+  "entries": [
+    {
+      "check": "flowbite.verify-mjs",
+      "finding": "S5 src/index.html: aside[aria-label=\"Sidebar\"]#sidebar is not targeted by data-drawer-target and data-drawer-toggle",
+      "reason": "the radio page has a sidebar but no Flowbite drawer wiring and no breadcrumb yet; the app-page work in progress adds both",
+      "issue": "https://github.com/korczis/waveglass/issues/20"
+    },
+    {
+      "check": "flowbite.verify-mjs",
+      "finding": "S5 src/index.html: no app page has nav[aria-label=\"Breadcrumb\"] (interim: checked across all 2 markup files)",
+      "reason": "the radio page has a sidebar but no Flowbite drawer wiring and no breadcrumb yet; the app-page work in progress adds both",
+      "issue": "https://github.com/korczis/waveglass/issues/20"
+    },
+    {
+      "check": "flowbite.verify-mjs",
+      "finding": "S5 src/landing.html: no aside[aria-label=\"Sidebar\"]",
+      "reason": "S5 asks every root layout for the admin sidebar; the landing is a marketing page with a navbar and a footer and no sidebar belongs there: a design_kit exemption holds it to the marketing form",
+      "issue": "https://github.com/korczis/waveglass/issues/21"
+    }
+  ]
+}
