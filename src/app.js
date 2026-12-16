@@ -158,7 +158,7 @@
     if (q.has('m') && MODE[q.get('m')]) out.mode = q.get('m');
     if (q.has('bw')) out.width = Math.round(num('bw') * 1e3);
     return {
-      tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1',
+      tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
       squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : 0,
       rxWhere: q.get('rx') === 'browser' ? 'browser' : 'server',
@@ -185,6 +185,7 @@
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
     if (state.rxWhere === 'browser' && !state.demo && !state.src.usb) q.set('rx', 'browser'); else q.delete('rx');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
+    if (state.explain) q.set('explain', '1'); else q.delete('explain');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
   }
 
@@ -417,11 +418,15 @@
     renderDial();
     paintModes();
     for (const b of document.querySelectorAll('#bands-list button')) {
-      const on = Math.abs(parseFloat(b.dataset.mhz) * 1e6 - p.freq) < p.rate * 0.45 && b.dataset.mode === p.mode;
+      const on = inView({ mhz: parseFloat(b.dataset.mhz), mode: b.dataset.mode });
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       b.classList.toggle('bg-neutral-tertiary', on);
     }
+    paintNow();
   }
+  // A band is the one in view when its centre is inside the tuned span and its mode is the mode.
+  const inView = (preset) => Math.abs(preset.mhz * 1e6 - state.params.freq) < state.params.rate * 0.45
+    && preset.mode === state.params.mode;
   // The choices the source allows: another source (a radio over USB) allows others.
   function paintLimits(limits) {
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${r}">${r / 1e6} MHz</option>`).join('');
@@ -429,9 +434,9 @@
   }
   function buildForm(limits) {
     paintLimits(limits);
-    $('bands-list').innerHTML = PRESETS.map((p) => `<li><button type="button" data-mhz="${p.mhz}" data-mode="${p.mode}" data-step="${p.step}"
-      class="flex min-h-11 items-center justify-between px-2 w-full text-sm font-normal text-heading rounded-base transition duration-75 hover:bg-neutral-tertiary-medium lg:min-h-9">
-      <span>${p.label}</span><span class="text-xs text-body">${MODE[p.mode].label}</span></button></li>`).join('');
+    $('bands-list').innerHTML = PRESETS.map((p) => `<li class="flex items-center gap-1"><button type="button" data-mhz="${p.mhz}" data-mode="${p.mode}" data-step="${p.step}"
+      class="flex flex-1 min-w-0 min-h-11 items-center justify-between px-2 text-sm font-normal text-heading rounded-base transition duration-75 hover:bg-neutral-tertiary-medium lg:min-h-9">
+      <span>${p.label}</span><span class="text-xs text-body">${MODE[p.mode].label}</span></button>${pageIcon(bandOf(p))}</li>`).join('');
     $('bands-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-mhz]');
       if (!b) return;
@@ -633,21 +638,35 @@
     'Science', 'Varied', 'Pop music', 'Rock music', 'Easy listening', 'Light classical', 'Serious classical',
     'Other music', 'Weather', 'Finance', "Children's", 'Social affairs', 'Religion', 'Phone-in', 'Travel',
     'Leisure', 'Jazz', 'Country', 'National music', 'Oldies', 'Folk', 'Documentary', 'Alarm test', 'Alarm'];
+  // The receiver's readings as the page words them: the receiver row and the explain view's chain.
+  const hasQuality = (ch) => !!(ch && typeof ch.snr === 'number');
+  function qualityText(ch) {
+    const pilot = ch.pilot || 0;
+    const sep = ch.separation || 0;
+    const rds = ch.rds || {};
+    return {
+      snr: `${ch.snr.toFixed(1)} dB`,
+      cut: ch.cutoff >= 15000 ? 'full 15 kHz' : `${(ch.cutoff / 1e3).toFixed(1)} kHz`,
+      pilot: pilot ? `${(pilot * 100).toFixed(1)} %` : 'none',
+      stereo: !pilot ? 'MONO' : sep >= 0.95 ? 'STEREO' : sep > 0.05 ? `STEREO ${Math.round(sep * 100)} %` : 'MONO (weak)',
+      on: !!(pilot && sep > 0.05),
+      rds: rds.blocks
+        ? `${rds.blocks - rds.block_errors} of ${rds.blocks}${rds.corrected ? ` (${rds.corrected} corrected)` : ''}` : 'none',
+    };
+  }
   function paintQuality(ch) {
-    const has = !!(ch && typeof ch.snr === 'number');
+    const has = hasQuality(ch);
     $('quality-row').classList.toggle('hidden', !has);
     $('rds-row').classList.toggle('hidden', !has);
     $('rds-empty').classList.toggle('hidden', has);
     if (!has) return;
-    $('quality-snr').textContent = `${ch.snr.toFixed(1)} dB`;
-    $('quality-cut').textContent = ch.cutoff >= 15000 ? 'full 15 kHz' : `${(ch.cutoff / 1e3).toFixed(1)} kHz`;
-    const pilot = ch.pilot || 0;
-    $('quality-pilot').textContent = pilot ? `${(pilot * 100).toFixed(1)} %` : 'none';
-    const sep = ch.separation || 0;
+    const q = qualityText(ch);
+    $('quality-snr').textContent = q.snr;
+    $('quality-cut').textContent = q.cut;
+    $('quality-pilot').textContent = q.pilot;
     const badge = $('stereo-badge');
-    badge.textContent = !pilot ? 'MONO' : sep >= 0.95 ? 'STEREO' : sep > 0.05 ? `STEREO ${Math.round(sep * 100)} %` : 'MONO (weak)';
-    const on = pilot && sep > 0.05;
-    badge.className = `text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[on ? 'green' : 'gray']}`;
+    badge.textContent = q.stereo;
+    badge.className = `text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[q.on ? 'green' : 'gray']}`;
     const rds = ch.rds || {};
     $('rds-ps').textContent = rds.ps ? rds.ps.trim() : '';
     $('rds-pty').textContent = rds.pty ? PTY[rds.pty] || `PTY ${rds.pty}` : '';
@@ -655,8 +674,7 @@
     $('rds-pi').textContent = rds.pi ? `PI ${rds.pi}` : '';
     $('rds-rt').textContent = rds.rt || '';
     if (rds.ps && rds.ps.trim()) nameMemory(state.dial, rds.ps.trim());
-    $('quality-rds').textContent = rds.blocks
-      ? `${rds.blocks - rds.block_errors} of ${rds.blocks}${rds.corrected ? ` (${rds.corrected} corrected)` : ''}` : 'none';
+    $('quality-rds').textContent = q.rds;
   }
 
   function honesty(frame) {
@@ -689,6 +707,9 @@
     // while this page demodulates, what it shows of the channel is its own receiver's reading
     if (browserListening() && state.local) frame.channel = { bandwidth: state.params.width, ...state.local };
     honesty(frame);
+    // the invented stations have pages; a real band's do not: links follow what is on the air
+    if (frame.simulated !== state.airSim) { state.airSim = frame.simulated; renderMemories(); paintNow(); }
+    if (state.explain) paintReadings();
     if (state.params && (frame.freq !== state.params.freq || frame.rate !== state.params.rate)) return;
     render(frame, false);
     meter(frame);
@@ -722,12 +743,12 @@
       const on = s.hz === state.dial;
       const pct = Math.min(100, (s.snr / 50) * 100).toFixed(0);
       const name = names.get(s.hz) || '';
-      return `<li><button type="button" data-listen="${s.hz}" aria-pressed="${on}"
-        class="flex min-h-11 items-center w-full gap-2 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium ${on ? 'bg-brand-softer ring-1 ring-brand' : ''}">
+      return `<li class="flex items-center gap-1"><button type="button" data-listen="${s.hz}" aria-pressed="${on}"
+        class="flex flex-1 min-w-0 min-h-11 items-center gap-2 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium ${on ? 'bg-brand-softer ring-1 ring-brand' : ''}">
         <span class="w-16 font-mono text-sm font-semibold tabular-nums text-heading">${(s.hz / 1e6).toFixed(3)}</span>
         <span class="flex-1 min-w-0"><span class="block text-xs truncate text-body">${esc(name)}</span>
           <span class="block w-full h-1 bg-neutral-quaternary rounded-full"><span class="block h-1 rounded-full bg-brand" style="width:${pct}%"></span></span></span>
-        <span class="w-14 text-right text-xs tabular-nums text-body">+${s.snr.toFixed(0)} dB</span></button></li>`;
+        <span class="w-14 text-right text-xs tabular-nums text-body">+${s.snr.toFixed(0)} dB</span></button>${pageIcon(stationAt(s.hz))}</li>`;
     }).join('');
   }
   function stepSignal(dir) {
@@ -783,7 +804,7 @@
         class="flex flex-1 min-h-11 items-center gap-2 px-2 min-w-0 text-left rounded-base hover:bg-neutral-tertiary-medium lg:min-h-9">
         <span class="w-16 font-mono text-sm font-semibold tabular-nums text-heading">${(m.hz / 1e6).toFixed(3)}</span>
         <span class="flex-1 text-xs truncate text-body">${esc(m.name || '')}</span>
-        <span class="text-xs text-body">${MODE[m.mode].label}</span></button>
+        <span class="text-xs text-body">${MODE[m.mode].label}</span></button>${pageIcon(stationAt(m.hz, m.mode))}
       <button type="button" data-forget="${m.hz}" data-mode="${m.mode}" title="Forget ${(m.hz / 1e6).toFixed(3)} MHz"
         class="inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-fg-danger hover:bg-neutral-tertiary-medium lg:h-9 lg:w-9">
         <span class="sr-only">Forget ${(m.hz / 1e6).toFixed(3)} MHz</span>
@@ -1010,6 +1031,7 @@
     { keys: ['F'], what: 'Spectrum full screen', run: () => setMax(!state.maximized) },
     { keys: ['P'], what: 'Pause the display', run: () => pause() },
     { keys: ['Esc'], what: 'Leave full screen', match: () => false },
+    { keys: ['E'], what: 'Explain what is on screen, with the signal chain', run: () => setExplain(!state.explain) },
     { keys: ['?'], what: 'This list', run: () => $('btn-shortcuts').click() },
   ];
   const keyName = (e) => (e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key);
@@ -1018,6 +1040,7 @@
       `<kbd class="px-2 py-1 text-xs font-semibold text-heading bg-neutral-tertiary-medium border border-default-medium rounded-base">${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(s.what)}</dd>`).join('');
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.maximized) { setMax(false); return; }
+      if (e.key === 'Escape' && state.explain) { setExplain(false); return; }
       const t = e.target;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (t.closest && t.closest('input, select, textarea, [contenteditable]')) return;
@@ -1044,11 +1067,13 @@
 
   // ---- sidebar --------------------------------------------------------------------------------------
   // As in the Pro admin shell: from lg (1024 px) up a column CSS alone shows, below it a drawer the
-  // menu button and the backdrop open and close. A closed drawer is display:none, so assistive tech
-  // reads what is on screen at every width (Flowbite's Drawer left the column aria-hidden).
+  // menu button (data-drawer-target, data-drawer-toggle) and the backdrop open and close through
+  // Flowbite's Drawer, which sets itself up on load. A closed drawer is display:none, so assistive
+  // tech reads what is on screen at every width; the Drawer marks a closed one aria-hidden, which the
+  // column is not.
   function initSidebar() {
     const btn = $('toggleSidebarMobile');
-    const open = (on) => {
+    const paint = (on) => {
       $('sidebar').classList.toggle('hidden', !on);
       $('sidebar').classList.toggle('flex', on);
       $('sidebarBackdrop').classList.toggle('hidden', !on);
@@ -1056,10 +1081,138 @@
       $('toggleSidebarMobileClose').classList.toggle('hidden', !on);
       btn.setAttribute('aria-expanded', on ? 'true' : 'false');
     };
-    btn.addEventListener('click', () => open(btn.getAttribute('aria-expanded') !== 'true'));
-    $('sidebarBackdrop').addEventListener('click', () => open(false));
-    // past the breakpoint the column shows anyway: drop the drawer, so back below it is closed
-    window.matchMedia('(min-width: 1024px)').addEventListener('change', (e) => { if (e.matches) open(false); });
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const column = () => { if (wide.matches) $('sidebar').removeAttribute('aria-hidden'); };
+    window.addEventListener('load', () => {
+      const drawer = window.FlowbiteInstances.getInstance('Drawer', 'sidebar');
+      drawer.updateOnShow(() => paint(true));
+      drawer.updateOnHide(() => { paint(false); column(); });
+      $('sidebarBackdrop').addEventListener('click', () => drawer.hide());
+      // past the breakpoint the column shows anyway: drop the drawer, so back below it is closed
+      wide.addEventListener('change', () => (drawer.isVisible() ? drawer.hide() : column()));
+      column();
+    });
+  }
+
+  // ---- every entity on screen links to its page (server/entities.json, inlined at build) ----------
+  // By its address on the site, in a new tab: the radio is also served by server/waveglass.py, where
+  // the pages do not exist, and a radio that is playing keeps playing.
+  const PAGES = new Map(ENTITIES.entities.map((e) => [`${e.kind}:${e.id}`, e]));
+  const entity = (kind, id) => PAGES.get(`${kind}:${id}`);
+  const NEW_TAB = '<span class="sr-only"> (its page, opens in a new tab)</span>';
+  const pageAttrs = (e) => `href="${esc(e.page)}" target="_blank" rel="noopener" data-entity="${esc(e.kind)}:${esc(e.id)}"`;
+  // The band of a preset: the same centre and mode.
+  const bandOf = (p) => ENTITIES.entities.find((e) => e.kind === 'band' && e.facts.centre_mhz === p.mhz && e.facts.mode === p.mode);
+  // The invented station on `hz` (in `m`, when given), only while the air is simulated: a real band
+  // that happens to carry a station on the same frequency is not that station.
+  const stationAt = (hz, m) => (state.airSim && ENTITIES.entities.find((e) => e.kind === 'station'
+    && Math.round(e.facts.frequency_mhz * 1e6) === hz && (!m || e.relations.mode.includes(m)))) || null;
+  // A 44 px icon beside a row of the sidebar that opens the row's page; nothing for no page.
+  const pageIcon = (e) => (e ? `<a ${pageAttrs(e)} title="${esc(e.title)}: its page"
+    class="inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-fg-brand hover:bg-neutral-tertiary-medium lg:h-9 lg:w-9">
+    <span class="sr-only">${esc(e.title)}${NEW_TAB}</span>
+    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></a>` : '');
+  // The breadcrumb (the site, the radio, the band in view, the station you hear) and the mode.
+  function paintNow() {
+    const preset = PRESETS.find(inView);
+    crumb('crumb-band', preset && bandOf(preset));
+    crumb('crumb-station', stationAt(state.dial, state.params.mode));
+    const m = entity('mode', state.params.mode);
+    $('now-mode').href = m.page;
+    $('now-mode').title = `${m.title}: the mode's page`;
+    $('now-mode-name').textContent = m.title;
+    if (state.explain) paintExplain();
+  }
+  function crumb(id, e) {
+    const li = $(id);
+    const a = li.querySelector('a');
+    li.classList.toggle('hidden', !e);
+    li.classList.toggle('inline-flex', !!e);
+    if (e) a.href = e.page; else a.removeAttribute('href');
+    a.dataset.entity = e ? `${e.kind}:${e.id}` : '';
+    a.innerHTML = e ? `${esc(e.title)}${NEW_TAB}` : '';
+  }
+
+  // ---- explain: what each part of the screen shows, and the mode's signal chain, live ------------
+  // Each part links to the DSP stage (server/dsp-chain.json) or the mode page that makes it; a part
+  // whose stages the mode does not run says which mode does.
+  const PARTS = [
+    { name: 'Spectrum', links: [['stage', 'window'], ['stage', 'fft']],
+      text: 'Power per frequency across the span the radio captures, in dBFS (uncalibrated): each block is windowed and turned into power per bin by the FFT. The shaded band is the channel you listen to; a click listens there.' },
+    { name: 'Waterfall', links: [['stage', 'waterfall']],
+      text: 'The spectra over time, newest on top: a spectrogram. The dashed line is the frequency you listen to.' },
+    { name: 'Signal', links: [['stage', 'channel-filter']],
+      text: 'The strongest bin inside the channel against the median noise floor, in dB; the bar is full at 50 dB above it.' },
+    { name: 'Squelch', links: [['mode']],
+      text: 'Mutes the audio while the signal stands less than this many dB above the noise floor; its red mark on the meter is the level, and 0 is off.' },
+    { name: 'Width', links: [['stage', 'channel-filter'], ['mode']],
+      text: 'The channel filter, as wide as the shaded band: narrower rejects a close neighbour and its hiss, wider keeps a strong station whole. Each mode has its own range.' },
+    { name: 'Stereo and pilot', links: [['stage', 'pilot-pll']],
+      text: 'The badge reads the 19 kHz stereo pilot the PLL locks to, and how much L−R the receiver lets in: STEREO, a share, or MONO.' },
+    { name: 'RDS', links: [['stage', 'rds']],
+      text: 'The station\'s name, programme type, PI and RadioText, decoded from 57 kHz; RDS blocks counts those received without error.' },
+    { name: 'Audio SNR and treble', links: [['stage', 'high-blend']],
+      text: 'The receiver\'s own reading of the audio; below 38 dB SNR the high blend cuts the treble as far as the noise asks.' },
+  ];
+  // What the receiver reads at a stage, for the chain: the frame's and the channel's own figures.
+  const READINGS = {
+    fft: (f) => (f ? `RBW ${(f.rbw / 1e3).toFixed(2)} kHz` : ''),
+    waterfall: () => `${state.wfRows} rows`,
+    nco: () => mhz(state.dial),
+    'channel-filter': (f, ch) => khz(width()) + (ch && typeof ch.db === 'number' ? ` · ${ch.db.toFixed(1)} dBFS` : ''),
+    'fm-discriminator': (f, ch) => (hasQuality(ch) ? `audio SNR ${qualityText(ch).snr}` : ''),
+    'am-envelope': (f, ch) => (hasQuality(ch) ? `audio SNR ${qualityText(ch).snr}` : ''),
+    'de-emphasis': () => `${state.params.deemph} µs`,
+    'pilot-pll': (f, ch) => (hasQuality(ch) ? `pilot ${qualityText(ch).pilot} · ${qualityText(ch).stereo}` : ''),
+    rds: (f, ch) => (hasQuality(ch) && ch.rds && ch.rds.blocks ? `${qualityText(ch).rds} blocks` : hasQuality(ch) ? 'no blocks yet' : ''),
+    'high-blend': (f, ch) => (state.params.blend === false ? 'off' : hasQuality(ch) ? `treble ${qualityText(ch).cut}` : ''),
+    resampler: () => `${window.WaveglassAudio.RATE / 1000} kHz`,
+  };
+  const runs = (s, m) => !s.modes || s.modes.includes(m);
+  // The chain and the parts are built when the mode changes; the readings follow every frame.
+  function paintExplain() {
+    const m = mode();
+    if (state.explained === m) return paintReadings();
+    state.explained = m;
+    $('explain-mode').textContent = MODE[m].label;
+    const arrow = '<svg class="w-3 h-3 text-body" fill="none" viewBox="0 0 6 10" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 9 4-4-4-4"/></svg>';
+    $('explain-chain').innerHTML = DSP_CHAIN.stages.filter((s) => runs(s, m)).map((s, i) => `<li class="inline-flex items-center gap-1">${i ? arrow : ''}
+      <a ${pageAttrs(entity('stage', s.id))} class="inline-flex flex-col justify-center min-h-11 px-2 py-0.5 rounded-base border border-default-medium bg-neutral-secondary-medium hover:bg-neutral-tertiary-medium">
+      <span class="font-medium text-heading">${esc(s.name)}</span><span data-reading class="tabular-nums text-fg-brand-strong"></span>${NEW_TAB}</a></li>`).join('');
+    const stages = new Map(DSP_CHAIN.stages.map((s) => [s.id, s]));
+    $('explain-parts').innerHTML = PARTS.map((p) => {
+      const targets = p.links.map(([kind, id]) => (kind === 'mode' ? entity('mode', m) : entity(kind, id)));
+      // a part made by stages the mode does not run: the modes that run them
+      const only = p.links.filter(([kind]) => kind === 'stage').map(([, id]) => stages.get(id))
+        .filter((s) => !runs(s, m)).flatMap((s) => s.modes);
+      const note = only.length ? ` <span class="text-body">(${[...new Set(only)].map((x) => MODE[x].label).join(', ')} only)</span>` : '';
+      return `<div class="py-2"><dt class="font-semibold text-heading">${esc(p.name)}${note}</dt><dd>${esc(p.text)}
+        <span class="flex flex-wrap gap-x-3">${targets.map((e) => `<a ${pageAttrs(e)} class="inline-flex min-h-11 min-w-11 items-center font-medium text-fg-brand hover:underline lg:min-h-6 lg:min-w-0">${esc(e.title)}${NEW_TAB}</a>`).join('')}</span></dd></div>`;
+    }).join('');
+    return paintReadings();
+  }
+  function paintReadings() {
+    const f = state.last;
+    const ch = f && f.channel;
+    for (const a of document.querySelectorAll('#explain-chain a[data-entity]')) {
+      const read = READINGS[a.dataset.entity.slice('stage:'.length)];
+      a.querySelector('[data-reading]').textContent = read ? read(f, ch) : '';
+    }
+  }
+  function setExplain(on, fromUrl) {
+    state.explain = on;
+    $('explain').classList.toggle('hidden', !on);
+    $('explain').classList.toggle('flex', on);
+    $('btn-explain').setAttribute('aria-expanded', on ? 'true' : 'false');
+    // on a phone the sheet takes the lower 40 % of the screen: the page can scroll all of itself above it
+    $('main-content').classList.toggle('max-lg:pb-[40vh]', on);
+    if (on) paintExplain();
+    if (!fromUrl) { writeUrl(); $(on ? 'explain-close' : 'btn-explain').focus(); }
+  }
+  function initExplain() {
+    $('crumb-home').href = ENTITIES.site;
+    $('btn-explain').addEventListener('click', () => setExplain(!state.explain));
+    $('explain-close').addEventListener('click', () => setExplain(false));
   }
 
   // ---- station --------------------------------------------------------------------------------------
@@ -1364,6 +1517,7 @@
     initKeys();
     initMemories();
     initUsb();
+    initExplain();
     state.params = s ? s.params : null;
     paintRxWhere();
     paintReceiverCost();
@@ -1376,6 +1530,7 @@
     else if (state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
     applySquelch();
     paintPlay();
+    if (url.explain) setExplain(true, true);
     setTimeout(() => {
       initCharts();
       if (url.max) setMax(true, true);
