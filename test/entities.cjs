@@ -10,7 +10,9 @@
 // OpenGraph and JSON-LD, and no console error; the links of a page of each kind resolve; a chart's
 // bar, a table's filter and sort, maximize and the search work and keep their state in the
 // address; the theme; a newer build is announced; every link into the radio opens it at the state
-// it names; axe (WCAG 2.2 A and AA) and no sideways scroll at 390 and 1280 px, light and dark.
+// it names; axe (WCAG 2.2 A and AA) and no sideways scroll at 390 and 1280 px, light and dark;
+// each guide's figure loaded only near the view, driven (a slider, a mode, a node clicked,
+// maximize, Escape, a reload restoring it from the address, the theme), and axe with it drawn.
 // Exit 0 pass, 1 fail, 4 disk guard.
 'use strict';
 const fs = require('node:fs');
@@ -274,6 +276,154 @@ async function step(name, fn) {
       if (q.has('f')) assert.equal(p.freq, Math.round(parseFloat(q.get('f')) * 1e6), `${href}: the centre`);
       assert.equal(await page.isVisible('#tune-error'), false, `${href}: the radio refused it`);
     }
+  });
+
+  await step('every guide\'s figure loads on use and is driven, its state in the address', async () => {
+    const guides = all.filter((p) => p.startsWith('guides/') && p !== 'guides/');
+    assert.equal(guides.length, (await (await page.request.get(at('api/guides.json'))).json()).items.length, 'every guide');
+    const drawn = (id) => L((x) => Number(document.getElementById(x).dataset.drawn || 0), id);
+    const redrawn = (id, n) => page.waitForFunction(([x, k]) => Number(document.getElementById(x).dataset.drawn || 0) > k, [id, n], { timeout: 15000 });
+    const out = async () => Object.fromEntries(await page.$$eval('[data-fig-out]', (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
+    const props = (id) => L((x) => JSON.parse(document.getElementById(`${x}-props`).textContent), id);
+    let far = 0;
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const route of guides) {
+      await page.goto(at(route));
+      await ready();
+      const id = await page.getAttribute('[data-figure]', 'id');
+      const kind = await page.getAttribute('[data-figure]', 'data-figure');
+      // ECharts loads only when the figure comes near the view
+      if (await L((x) => document.getElementById(`${x}-frame`).getBoundingClientRect().top > innerHeight + 200, id)) {
+        far += 1;
+        assert.equal(await L(() => typeof window.echarts), 'undefined', `${route}: no ECharts before the figure is near`);
+        assert.equal(await drawn(id), 0, `${route}: not drawn yet`);
+      }
+      await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+      await redrawn(id, 0);
+      assert.ok(await L((x) => echarts.getInstanceByDom(document.getElementById(x)).getWidth() > 300, id), `${route}: drawn across the width`);
+      let n = await drawn(id);
+      const p = await props(id);
+      if (kind === 'fm') {
+        const was = await out();
+        await page.focus('[data-fig-control="dev"]');
+        await page.keyboard.press('ArrowRight');
+        await redrawn(id, n);
+        const dev = Number(await page.inputValue('[data-fig-control="dev"]'));
+        const tone = Number(await page.inputValue('[data-fig-control="tone"]'));
+        assert.equal(hashParams().get('dev'), String(dev));
+        assert.equal((await out()).carson, `${((2 * (dev * 1000 + tone)) / 1000).toFixed(1)} kHz`, 'Carson\'s rule');
+        assert.notEqual((await out()).beta, was.beta);
+        assert.equal(await page.textContent('[data-fig-val="dev"]'), `${dev} kHz`);
+      } else if (kind === 'topology') {
+        await page.click('label:has(input[data-fig-control="mode"][value="pages"])');
+        await redrawn(id, n);
+        assert.equal(hashParams().get('mode'), 'pages');
+        assert.equal((await out()).edges, String(p.edges.filter((e) => e.modes.includes('pages')).length));
+      } else if (kind === 'dag') {
+        await page.click('label:has(input[data-fig-control="path"][value="nfm"])');
+        await redrawn(id, n);
+        assert.equal(hashParams().get('path'), 'nfm');
+        const path = (await out()).path;
+        assert.match(path, /FM discriminator/);
+        assert.doesNotMatch(path, /AM envelope/);
+      } else if (kind === 'gain') {
+        const fast = String(Math.max(...p.sources.server.rates));
+        await page.selectOption('[data-fig-control="rate"]', fast);
+        await redrawn(id, n);
+        n = await drawn(id);
+        assert.equal(hashParams().get('rate'), fast);
+        await page.click('label:has(input[data-fig-control="src"][value="usb"])');
+        await redrawn(id, n);
+        n = await drawn(id);
+        assert.equal(await page.inputValue('[data-fig-control="rate"]'), String(p.rate), 'WebUSB has no such rate: back to the default');
+        assert.equal(hashParams().get('rate'), String(p.rate));
+        assert.ok(await page.$eval(`[data-fig-control="rate"] option[value="${fast}"]`, (o) => o.disabled));
+        const fft = String(Math.max(...p.ffts));
+        await page.selectOption('[data-fig-control="fft"]', fft);
+        await redrawn(id, n);
+        n = await drawn(id);
+        await page.focus('[data-fig-control="lna"]');
+        await page.keyboard.press('ArrowRight');
+        await redrawn(id, n);
+        n = await drawn(id);
+        await page.click('label:has(input[data-fig-control="amp"])');
+        await redrawn(id, n);
+        const lna = Number(await page.inputValue('[data-fig-control="lna"]'));
+        assert.equal(lna, p.lna.value + p.lna.step, 'one step up');
+        assert.equal(hashParams().get('amp'), '1');
+        assert.equal((await out()).total, `${lna + p.vga.value + p.amp_db} dB`);
+        assert.equal((await out()).rbw, `${(p.rate / Number(fft) / 1e3).toFixed(2)} kHz`);
+      }
+      // maximize, a reload restores every control, Escape restores the page
+      const state = await out();
+      await page.click(`[data-max="${id}-frame"]`);
+      assert.equal(hashParams().get('max'), `${id}-frame`);
+      const tall = await page.locator(`#${id}`).boundingBox();
+      assert.ok(tall.height >= 500, `${route}: the figure fills the screen, ${tall.height} px high`);
+      await page.reload();
+      await ready();
+      await redrawn(id, 0);
+      assert.deepEqual(await out(), state, `${route}: the address restores the figure`);
+      assert.ok(await L((x) => document.getElementById(`${x}-frame`).classList.contains('viz-max'), id));
+      await page.keyboard.press('Escape');
+      assert.equal(await L((x) => document.getElementById(`${x}-frame`).classList.contains('viz-max'), id), false);
+      assert.equal(hashParams().get('max'), null);
+      // the theme redraws a drawn figure in the other palette
+      n = await drawn(id);
+      await page.click('#theme-toggle');
+      await redrawn(id, n);
+      await page.click('#theme-toggle');
+      await page.evaluate(() => localStorage.removeItem('color-theme'));
+      if (kind === 'topology') {
+        // a node opens its page: a real click on the radio host
+        await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+        const at2 = await L((x) => {
+          const c = echarts.getInstanceByDom(document.getElementById(x));
+          const d = c.getOption().series[0].data.find((y) => y.id === 'server');
+          const [px, py] = c.convertToPixel({ seriesIndex: 0 }, [d.x, d.y]);
+          const box = document.getElementById(x).getBoundingClientRect();
+          return { x: box.left + px, y: box.top + py, href: new URL(d.href, location.href).href };
+        }, id);
+        // caught before it leaves, last on this page, as the chart's bar is above
+        const isTarget = (u) => u.href === at2.href;
+        await page.route(isTarget, (r) => r.abort('aborted'));
+        try {
+          const [req] = await Promise.all([page.waitForRequest((q) => q.url() === at2.href, { timeout: 10000 }), page.mouse.click(at2.x, at2.y)]);
+          assert.equal(req.url(), at2.href);
+        } finally {
+          await page.unroute(isTarget);
+        }
+      }
+    }
+    assert.ok(far >= 1, 'a figure far down the page loads only when it comes near');
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  await step('every guide at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
+    const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+    const guides = all.filter((p) => p.startsWith('guides/') && p !== 'guides/');
+    for (const [w, h, theme] of [[1280, 900, 'light'], [1280, 900, 'dark'], [390, 844, 'light'], [390, 844, 'dark']]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const route of guides) {
+        await page.evaluate((t) => localStorage.setItem('color-theme', t), theme);
+        await page.goto(at(route));
+        await ready();
+        const id = await page.getAttribute('[data-figure]', 'id');
+        await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+        await page.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, id, { timeout: 15000 });
+        const over = await L(() => document.documentElement.scrollWidth - window.innerWidth);
+        assert.ok(over <= 0, `${route} ${w}px ${theme}: the page scrolls sideways by ${over}px`);
+        await page.addScriptTag({ content: axe });
+        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+          .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
+        assert.deepEqual(v, [], `${route} ${w}px ${theme}`);
+        await page.screenshot({ path: path.join(OUT, `guide-${route.split('/')[1]}-${w}-${theme}.png`), fullPage: true });
+      }
+    }
+    await page.evaluate(() => localStorage.removeItem('color-theme'));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   await step('phone and desktop, light and dark: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {

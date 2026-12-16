@@ -10,7 +10,10 @@
 //   table    { id, title, columns, rows: [[{ html, sort }]], source }   searchable and sortable
 //   chart    { id, title, label, props, source }            ECharts bars, mounted from props
 //   related  { title, groups: [{ title, links: [html] }] }  badges, each a link to an entity
-//   prose    { title, html }                                text
+//   prose    { id, title, html, anchor }                    text (anchor: the section is a link target)
+//   figure   { id, kind, title, label, controls, readouts, props, caption, source }   a model the
+//            reader drives (a guide's): its controls and readouts in the markup, drawn by
+//            src/entity.js with ECharts loaded on use; controls are range, select, checkbox, radio
 import { esc } from './routes.mjs';
 import { NAME, SEARCH, UI, breadcrumb, breadcrumbList, footer, head, navbar, shellScripts, website } from './shell.mjs';
 
@@ -25,6 +28,35 @@ const MAX_ICON = '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="c
   + '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 const COLS = { 1: 'sm:grid-cols-1', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4' };
 const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+const FIELD = 'block mb-1 text-sm font-medium text-heading';
+// a choice a finger hits: the whole label is the 44 px target, the checked one in the brand's colour
+const CHOICE = 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-base border border-default-medium '
+  + 'bg-neutral-secondary-medium px-3 text-sm font-medium text-heading has-checked:border-brand has-checked:bg-brand-softer '
+  + 'has-checked:text-fg-brand-strong';
+
+/** One control of a figure; its value is read by src/entity.js through data-fig-control. */
+function control(fid, c) {
+  const id = `${fid}-${c.name}`;
+  if (c.type === 'range') {
+    return `<div><label for="${id}" class="${FIELD}">${esc(c.label)}: <output for="${id}" data-fig-val="${c.name}" `
+      + `data-unit="${esc(c.unit)}" class="tabular-nums">${esc(c.value)}${esc(c.unit)}</output></label>`
+      + `<input id="${id}" type="range" data-fig-control="${c.name}" min="${c.min}" max="${c.max}" step="${c.step}" `
+      + `value="${esc(c.value)}" class="w-full h-11 cursor-pointer"></div>`;
+  }
+  if (c.type === 'select') {
+    return `<div><label for="${id}" class="${FIELD}">${esc(c.label)}</label><select id="${id}" data-fig-control="${c.name}" class="${UI.input}">`
+      + c.options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(c.value) ? ' selected' : ''}>${esc(l)}</option>`).join('')
+      + '</select></div>';
+  }
+  if (c.type === 'checkbox') {
+    return `<div class="flex items-end"><label class="${CHOICE}"><input type="checkbox" data-fig-control="${c.name}"`
+      + `${c.value ? ' checked' : ''} class="h-4 w-4"> ${esc(c.label)}</label></div>`;
+  }
+  return `<fieldset class="sm:col-span-2 lg:col-span-3"><legend class="${FIELD}">${esc(c.label)}</legend><div class="flex flex-wrap gap-2">`
+    + c.options.map(([v, l]) => `<label class="${CHOICE}"><input type="radio" name="${id}" value="${esc(v)}" data-fig-control="${c.name}"`
+      + `${v === c.value ? ' checked' : ''} class="h-4 w-4"> ${esc(l)}</label>`).join('')
+    + '</div></fieldset>';
+}
 
 /** A file (or a directory) of the repository at the commit the page was built from. */
 export const repoUrl = (ctx, file, line) => `${ctx.repo}/${/\.\w+$/.test(file) ? 'blob' : 'tree'}/${ctx.revision}/${file}${line ? `#L${line}` : ''}`;
@@ -70,8 +102,20 @@ const RENDER = {
     + s.groups.map((g) => `<h3 class="mt-3 mb-2 text-sm font-semibold text-heading">${esc(g.title)}</h3>`
       + `<ul class="flex flex-wrap gap-2">${g.links.map((l) => `<li>${l}</li>`).join('')}</ul>`).join('')
     + '</section>',
-  prose: (s) => `<section class="${CARD}" aria-labelledby="${s.id}-title"><h2 id="${s.id}-title" class="${H2}">${esc(s.title)}</h2>`
-    + `<div class="space-y-2 text-body">${s.html}</div></section>`,
+  prose: (s) => `<section${s.anchor ? ` id="${s.id}"` : ''} class="${CARD}" aria-labelledby="${s.id}-title"><h2 id="${s.id}-title" class="${H2}">${esc(s.title)}</h2>`
+    + `<div class="space-y-3 text-body">${s.html}</div></section>`,
+  figure: (s, ctx) => `<section id="${s.id}-frame" class="flex flex-col ${CARD}" aria-labelledby="${s.id}-title">`
+    + `<div class="flex items-center justify-between gap-2 mb-2"><h2 id="${s.id}-title" class="${H2} mb-0">${esc(s.title)}</h2>`
+    + `<button type="button" data-max="${s.id}-frame" class="${UI.icon}" title="Fill the screen, Escape restores">`
+    + `<span class="sr-only">Fill the screen with ${esc(s.title)}</span>${MAX_ICON}</button></div>`
+    + `<div class="grid grid-cols-1 gap-x-4 gap-y-2 mb-3 sm:grid-cols-2 lg:grid-cols-3" role="group" aria-label="${esc(`The controls of ${s.title}`)}">`
+    + `${s.controls.map((c) => control(s.id, c)).join('')}</div>`
+    + `<div id="${s.id}" data-figure="${s.kind}" class="w-full ${s.height} viz-fill viz-figure" role="img" aria-label="${esc(s.label)}"></div>`
+    + '<dl class="grid grid-cols-2 gap-3 mt-3 sm:grid-cols-3">'
+    + s.readouts.map((x) => `<div class="flex flex-col${x.wide ? ' col-span-2 sm:col-span-3' : ''}"><dt class="order-2 ${MUTED}">${esc(x.label)}</dt>`
+      + `<dd class="order-1 text-lg font-semibold text-heading tabular-nums"><output data-fig-out="${x.name}">${esc(x.value)}</output></dd></div>`).join('')
+    + `</dl><script type="application/json" id="${s.id}-props">${json(s.props)}</script>`
+    + `<p class="mt-2 ${MUTED}">${s.caption}</p>${sourceLine(s.source, ctx)}</section>`,
 };
 export const COMPONENTS = Object.keys(RENDER);
 export const badgeClass = BADGE;
@@ -99,7 +143,7 @@ export function page(p, ctx) {
   const title = pageTitle(p.title, p.kindTitle, NAME);
   const ld = { '@context': 'https://schema.org', '@graph': [
     { '@type': p.ldType, '@id': url, name: p.title, description: p.summary, url,
-      ...(p.ldType === 'DefinedTerm' ? { termCode: p.id, inDefinedTermSet: href(r, `${p.plural}/`, null) } : {}),
+      ...(p.ldType === 'DefinedTerm' ? { termCode: p.id, inDefinedTermSet: href(r, `${p.plural}/`, null) } : {}), ...p.ld,
       isPartOf: { '@id': `${r.site}#website` } },
     breadcrumbList(r, p.breadcrumbs),
     website(r),

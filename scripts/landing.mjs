@@ -8,9 +8,11 @@
 // scripts/build.mjs calls renderLanding(); scripts/existence.mjs calls cardsHtml() to judge the
 // landing column from the very markup the page carries. Every mention of an entity (a feature, an
 // MCP tool, an API operation, every kind and entity of the section "Everything it holds") links to
-// its page through the one link function of scripts/routes.mjs.
+// its page through the one link function of scripts/routes.mjs. "Start here" routes each kind of
+// reader (docs/guides/audiences.json) to the guides whose `audience` names them, and on.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { audiences, resolveTarget } from './guides.mjs';
 import { NAME, UI, footer, head, navbar, website } from './shell.mjs';
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -27,6 +29,7 @@ const ICONS = {
   record: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',
   server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   quality: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  guide: 'M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z',
 };
 const icon = (tags) => {
   const d = ICONS[(tags || []).find((t) => ICONS[t])] || ICONS.dsp;
@@ -130,6 +133,18 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     + `<h3 class="mb-1 text-xl font-bold text-heading">${to(k.key, `${k.title} (${k.count})`, plain)}</h3>`
     + `<p class="mb-3 text-sm text-body">${esc(k.about)}</p><ul class="flex flex-wrap gap-2">`
     + k.entities.map((e) => `<li>${to(e.key, e.title, badge)}</li>`).join('') + '</ul></div>').join('');
+  // Start here: a card per kind of reader, the guides written for them, then where to go next.
+  const guides = r.kinds.find((k) => k.kind === 'guide').entities;
+  const target = { r, link, href: entities.href, esc, cls: UI.target, repoUrl: blob, root };
+  const forWho = (id) => guides.filter((g) => g.data.meta.audience.includes(id));
+  const startHtml = audiences(root).map((a) => `<article id="start-${esc(a.id)}" class="flex flex-col p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">`
+    + `<h3 class="mb-2 text-xl font-bold text-heading">${esc(a.title)}</h3><p class="mb-4 text-body">${esc(a.who)}</p>`
+    + `<h4 class="mb-1 text-sm font-semibold uppercase tracking-wide text-heading">Read</h4><ul class="mb-4 space-y-3">${forWho(a.id)
+      .map((g) => `<li>${to(g.key, g.title, UI.target)}<p class="text-sm text-body">${esc(g.summary)}</p></li>`).join('')}</ul>`
+    + '<div class="mt-auto"><h4 class="mb-1 text-sm font-semibold uppercase tracking-wide text-heading">Then</h4><ul>'
+    + a.links.map((x) => `<li>${resolveTarget(x.to, x.label, target, '', 'docs/guides/audiences.json')}</li>`).join('') + '</ul></div></article>').join('');
+  // the guides for a section's readers, after its own words
+  const inDepth = (id, what) => `<p class="mt-8 max-w-screen-md text-body">${what}: ${forWho(id).map((g) => to(g.key, g.title)).join(', ')}.</p>`;
   // The matrix as data, each evidence with the link a reader follows.
   const data = { revision, columns: matrix.columns, labels: matrix.labels, rows: matrix.rows.map((r) => ({
     id: r.id, short: r.short, record: blob(r.path),
@@ -145,7 +160,7 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
       audio_rate_k: String(Number(/audio_rate: (\d+)/.exec(demo)[1]) / 1000),
       pilot_k: String(Number(/^PILOT_HZ = ([\d_.]+)/m.exec(simPy)[1].replace(/_/g, '')) / 1000),
       stations: String(stations.length),
-      entities: String(r.entities.length), entity_kinds: String(r.kinds.length),
+      entities: String(r.entities.length), entity_kinds: String(r.kinds.length), guides: String(guides.length),
     },
     blocks: {
       '<!--SEO_HEAD-->': head({ r, path: '', title: TITLE, description: DESCRIPTION, ext, ld: { '@context': 'https://schema.org', '@graph': [website(r),
@@ -156,6 +171,9 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
       '<!--FOOTER-->': footer({ r, from: '', repo, revision, bare: true }),
       '<!--FEATURE_CARDS-->': cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain)),
       '<!--ENTITY_KINDS-->': kindsHtml,
+      '<!--START_HERE-->': startHtml,
+      '<!--HOW_GUIDES-->': inDepth('learn', 'Step by step, with a figure you drive'),
+      '<!--RUN_GUIDES-->': inDepth('connect', 'Explained in the guides'),
       '<!--STATS-->': statHtml,
       '<!--FIGURES-->': figHtml,
       '<!--RUN_PROSE-->': inline(run.prose.split('\n\n')[0].replace(/\n/g, ' ')),

@@ -6,6 +6,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { CELL_LINK, LINK, badgeClass, page, repoUrl } from './components.mjs';
+import { guideMarkdown, guideSpecs } from './guide-render.mjs';
+import { audiences } from './guides.mjs';
 import { writeCards } from './og.mjs';
 import { esc, href, link, STATION_MODE } from './routes.mjs';
 import { notFound } from './shell.mjs';
@@ -29,7 +31,7 @@ function related(ctx, e, titles) {
     .map(([kind, ids]) => group(ctx, e.path, titles[kind], kind, ids));
   return groups.length ? [{ type: 'related', id: 'related', title: 'Connected to', groups }] : [];
 }
-const TITLES = { station: 'Stations', band: 'Bands', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
+const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
   tool: 'MCP tools', operation: 'HTTP API operations' };
 
 /** The chart of every station's level, the one in focus highlighted; every bar links to its page. */
@@ -67,6 +69,18 @@ function featureChart(ctx, from) {
 
 // What each kind's page says, as component specs.
 const SPECS = {
+  guide(e, ctx) {
+    const g = e.data;
+    const specs = guideSpecs(e, ctx);
+    const who = audiences(ctx.root);
+    const landing = href(ctx.r, '', e.path);
+    const target = (s) => `#${s.type === 'figure' ? `${s.id}-frame` : s.anchor ? s.id : `${s.id}-title`}`;
+    return [{ type: 'facts', id: 'facts', title: 'This guide', source: g.path, items: [
+      ['Written for', g.meta.audience.map((a) => `<a class="${CELL_LINK}" href="${esc(`${landing}#start-${a}`)}">${esc(who.find((x) => x.id === a).title)}</a>`).join(' ')],
+      ['In it', `<ol class="list-decimal ps-5">${specs.map((s) => `<li><a class="${CELL_LINK}" href="${esc(target(s))}">${esc(s.title)}</a></li>`).join('')}</ol>`],
+      ['It explains', `${Object.values(e.relations).flat().length} pages of this site, each linked where the text names it and listed below`]] },
+    ...specs, ...related(ctx, e, { ...TITLES, guide: 'The other guides' })];
+  },
   station(e, ctx) {
     const s = e.data;
     const mode = STATION_MODE[s.kind];
@@ -99,7 +113,7 @@ const SPECS = {
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
       columns: ['Stage', 'Part', 'What it does'],
       rows: stages.map((s) => [cell(alone(ctx, s.key, e.path)), cell(esc(s.data.part)), cell(esc(s.data.does))]) },
-    ...related(ctx, { ...e, relations: { station: e.relations.station, band: e.relations.band } }, TITLES)];
+    ...related(ctx, { ...e, relations: { station: e.relations.station, band: e.relations.band, guide: e.relations.guide || [] } }, TITLES)];
   },
   stage(e, ctx) {
     const s = e.data;
@@ -183,11 +197,11 @@ function catalogueSpecs(k, ctx) {
   return specs;
 }
 
-/** The entity as the JSON API serves it. */
-function record(e, r) {
+/** The entity as the JSON API serves it: a feature's record and matrix row, a guide's Markdown filled in. */
+function record(e, r, ctx) {
   const data = e.kind === 'feature'
     ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])) }
-    : e.data;
+    : e.kind === 'guide' ? { meta: e.data.meta, sections: e.data.sections, markdown: guideMarkdown(e.data, ctx) } : e.data;
   return { kind: e.kind, id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
     app: e.app ? r.site + e.app : null, source: e.source, facts: e.row, data,
     relations: Object.fromEntries(Object.entries(e.relations).map(([k, ids]) => [k, ids.map((id) => {
@@ -195,6 +209,14 @@ function record(e, r) {
       return { id, title: t.title, page: href(r, t.path, null), api: `${r.site}api/${t.plural}/${t.id}.json` };
     })])),
     prev: e.prev, next: e.next };
+}
+
+/** An entity's schema.org type: a guide is a TechArticle for its readers, every other entity a DefinedTerm. */
+function ld(e, ctx) {
+  if (e.kind !== 'guide') return { ldType: 'DefinedTerm' };
+  const who = audiences(ctx.root);
+  return { ldType: 'TechArticle', ld: { headline: e.title, inLanguage: 'en', articleSection: e.data.sections,
+    audience: { '@type': 'Audience', audienceType: e.data.meta.audience.map((a) => who.find((x) => x.id === a).title).join(', ') } } };
 }
 
 /** The static API, described. */
@@ -222,7 +244,7 @@ const jsonText = (v) => `${JSON.stringify(v, null, 1)}\n`;
 
 /** Write every entity page, every catalogue and every derived file into `dist`. */
 export function writeSite({ root, dist, r, data, css, revision, repo, nm, ext }) {
-  const ctx = { r, data, href, link, revision, repo, ext };
+  const ctx = { root, r, data, href, link, revision, repo, ext };
   write(join(dist, 'assets/site.css'), css);
   copyFileSync(join(nm, 'echarts/dist/echarts.min.js'), join(dist, 'assets/echarts.min.js'));
   copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
@@ -238,9 +260,11 @@ export function writeSite({ root, dist, r, data, css, revision, repo, nm, ext })
       items: k.entities.map((e) => ({ id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
         api: `${r.site}api/${e.plural}/${e.id}.json`, ...e.row })) }));
     for (const e of k.entities) {
-      write(join(dist, e.path, 'index.html'), page({ ...e, ldType: 'DefinedTerm', kindTitle: k.title, badge: k.title,
+      write(join(dist, e.path, 'index.html'), page({ ...e, ...ld(e, ctx), kindTitle: k.title, badge: k.title,
         specs: SPECS[e.kind](e, ctx), actions: actions(e, ctx) }, ctx));
-      write(join(dist, `api/${e.plural}/${e.id}.json`), jsonText(record(e, r)));
+      write(join(dist, `api/${e.plural}/${e.id}.json`), jsonText(record(e, r, ctx)));
+      // the README's figures a guide shows
+      for (const f of e.kind === 'guide' ? e.data.images : []) copyFileSync(join(root, 'docs/figures', f), join(dist, 'figures', f));
     }
   }
   write(join(dist, 'api/index.json'), jsonText({ site: r.site, openapi: `${r.site}api/openapi.json`,

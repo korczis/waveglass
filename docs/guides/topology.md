@@ -1,0 +1,87 @@
+---
+id: topology
+title: The topology: who connects to what
+summary: The four ways to run waveglass (a radio host, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
+audience: [connect, integrate]
+order: 2
+figure: topology
+---
+
+## Four ways to run it
+
+The same page runs in four arrangements. What changes is where the IQ comes from and where the
+receiver runs; the page, its controls and its tools stay the same, and it always says which
+source it is on (a simulated one says SIMULATED, everywhere). Pick an arrangement in the figure:
+the roles and connections it uses light up, and a node opens its page. The roles are roles, not
+machines: one computer can play several.
+
+<!-- spec:figure -->
+
+## A radio host
+
+A machine next to the radio runs `server/waveglass.py` (how to set it up is in
+[the hardware guide](guide:hardware)). One radio worker in it owns the device: it opens the radio
+when the first viewer or listener arrives and releases it {{idle_release_s}} s after the last one
+leaves, so other SDR software can use it in between. Everyone shares that one radio, which is the
+point of the [shared server](feature:shared-server).
+
+- **Browsers** load the page from the host and get the spectrum frames as Server-Sent Events
+  ([the stream](operation:get-api-stream)), the audio as 48 kHz PCM
+  ([the audio stream](operation:get-api-audio)), and tune with
+  [a tuning request](operation:post-api-tune): the last change wins, and when the host sets
+  `WAVEGLASS_TOKEN` a tuning request must carry it.
+- **Demodulate in the browser** (`rx=browser`) moves the receiver into the page: the host sends
+  the channel itself ([the IQ stream](operation:get-api-iq): {{dsp_rate_ks}} kS/s, 16-bit I and Q,
+  {{iq_mbps}} MB/s) and a Web Worker demodulates it with algoglyph's receiver as wasm; after three
+  failed streams in a row the host's receiver takes over again ([the feature](feature:browser-receiver)).
+- **Scripts** call [the HTTP API](catalogue:operations) with any HTTP client; the API describes itself as
+  OpenAPI at `/openapi.json`.
+- **Agents** run the MCP server `server/mcp_server.py` over stdio; it reaches the host through the
+  same HTTP API at `WAVEGLASS_URL`, and offers [the MCP tools](catalogue:tools), from
+  [the radio's status](tool:status) to [listening](tool:listen).
+- **A TLS proxy** in front gives browsers a secure origin, which they require before they grant an
+  AudioWorklet; on plain HTTP from another machine the page plays through scheduled audio buffers
+  instead, which works but buffers more.
+
+The host listens on its loopback by default (port {{port}}); `--addr` names the addresses to
+listen on, so the proxy, or the network, reaches it only where you say.
+
+## The simulated radio
+
+`--device driver=sim` starts the same server on the seeded simulator instead of a device: it
+answers the server's SoapySDR calls with [the invented stations](catalogue:stations), so every browser,
+script and agent sees exactly what it would see with a radio, and CI runs the whole page against
+it in a real browser. Nothing else in the topology changes.
+
+## The public demo on GitHub Pages
+
+[The public demo](feature:public-demo) has no server at all. GitHub Pages serves the static site;
+the page asks for `app/api/status`, which the static site answers with a file that is not JSON, so
+the page knows no radio host stands behind it and runs its own simulator. When you listen, the
+stations within the receiver's reach go on the air as {{dsp_rate_ks}} kS/s IQ through algoglyph's
+transmitter, and algoglyph's receiver demodulates them: both as wasm in a Web Worker of your
+browser, so a block of DSP never stalls the page.
+
+## A HackRF over WebUSB
+
+[A HackRF over WebUSB](feature:webusb-hackrf) puts a HackRF plugged into the browser's own
+computer behind the same public page, in Chrome or Edge: no server. The page speaks libhackrf's
+vendor requests itself (receive only), draws the spectrum from the radio's 8-bit IQ and posts each
+transfer to the Worker, where the receiver demodulates the station you listen to; at most
+{{usb_queue}} blocks wait for it, and more are dropped and counted. The radio opens only when you
+click, and Disconnect releases it. A program that holds the radio, the radio host's server
+included, must let it go first.
+
+## Agents everywhere: WebMCP
+
+In every arrangement the page also offers its tools to an agent in the same browser, over
+WebMCP (`document.modelContext`): the same names, descriptions and schemas as the stdio server,
+answered from the radio the page shows. On the public demo an agent tunes, reads RDS and listens
+with no server at all. [Every entity](tool:entity) of this site is one of those tools too.
+
+## Which protocol on which connection
+
+Every connection of the figure, with the arrangements it belongs to; an operation of the HTTP
+API opens its page, with its parameters and responses.
+
+<!-- spec:connections -->
