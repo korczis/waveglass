@@ -14,6 +14,7 @@
       <div class="flex justify-between items-center w-full">
         <div class="flex justify-start items-center">
           <button id="toggleSidebarMobile" type="button" aria-controls="sidebar" aria-expanded="false"
+            data-drawer-target="sidebar" data-drawer-toggle="sidebar" data-drawer-backdrop="false"
             class="inline-flex h-11 w-11 items-center justify-center me-1 text-body rounded-base cursor-pointer lg:hidden hover:text-heading hover:bg-neutral-tertiary-medium focus:bg-neutral-tertiary-medium focus:ring-2 focus:ring-neutral-tertiary">
             <span class="sr-only">Open sidebar</span>
             <svg id="toggleSidebarMobileHamburger" class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 10a1 1 0 011-1h6a1 1 0 110 2H4a1 1 0 01-1-1zM3 15a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clip-rule="evenodd"></path></svg>
@@ -48,6 +49,11 @@
             <span class="sr-only">Keyboard shortcuts</span>
             <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
           </button>
+          <button id="btn-explain" type="button" aria-expanded="false" aria-controls="explain" title="What each part of the screen shows, and the signal chain (E)"
+            class="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-sm font-medium text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-neutral-tertiary aria-expanded:text-fg-brand aria-expanded:bg-brand-softer">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17h.01"/></svg>
+            <span class="sr-only lg:not-sr-only">Explain</span>
+          </button>
           <div id="tooltip-shortcuts" role="tooltip" class="inline-block absolute invisible z-10 py-2 px-3 text-sm font-medium text-white bg-dark rounded-base shadow-sm opacity-0 transition-opacity duration-300 tooltip">Keyboard shortcuts (?)<div class="tooltip-arrow" data-popper-arrow></div></div>
           <!--THEME_TOGGLE-->
         </div>
@@ -56,7 +62,7 @@
   </nav>
 
   <div class="flex pt-16 bg-neutral-secondary">
-    <aside id="sidebar" class="fixed top-0 left-0 z-20 hidden lg:flex flex-col flex-shrink-0 pt-16 w-72 h-full" aria-label="Sidebar">
+    <aside id="sidebar" class="fixed top-0 left-0 z-20 hidden lg:flex lg:translate-x-0 flex-col flex-shrink-0 pt-16 w-72 h-full" aria-label="Sidebar">
       <div class="flex relative flex-col flex-1 min-h-0 bg-neutral-primary-soft border-r border-default">
         <div id="sidebar-scroll" class="flex overflow-y-auto flex-col flex-1 px-3 pt-4 pb-4 space-y-4 divide-y divide-default">
 
@@ -209,6 +215,26 @@
       <section id="receiver" aria-labelledby="receiver-title" class="shrink-0 p-3 bg-neutral-primary-soft rounded-base shadow-sm">
         <div class="grid grid-cols-1 gap-4 xl:grid-cols-[auto_minmax(0,1fr)_22rem] items-center">
           <div>
+            <nav id="crumbs" class="w-0 min-w-full mb-1 text-sm lg:text-xs" aria-label="Breadcrumb">
+              <ol class="inline-flex flex-wrap items-center gap-x-1">
+                <li class="inline-flex items-center">
+                  <a id="crumb-home" class="inline-flex min-h-11 items-center gap-1 font-medium text-body hover:text-fg-brand lg:min-h-6">
+                    <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="m19.707 9.293-2-2-7-7a1 1 0 0 0-1.414 0l-7 7-2 2a1 1 0 0 0 1.414 1.414L2 10.414V18a2 2 0 0 0 2 2h3a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1h3a2 2 0 0 0 2-2v-7.586l.293.293a1 1 0 0 0 1.414-1.414Z"/></svg>waveglass</a>
+                </li>
+                <li class="inline-flex items-center" aria-current="page">
+                  <svg class="w-3 h-3 mx-1 text-body" fill="none" viewBox="0 0 6 10" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 9 4-4-4-4"/></svg>
+                  <span class="font-medium text-heading">Radio</span>
+                </li>
+                <li id="crumb-band" class="hidden items-center">
+                  <svg class="w-3 h-3 mx-1 text-body" fill="none" viewBox="0 0 6 10" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 9 4-4-4-4"/></svg>
+                  <a class="inline-flex min-h-11 min-w-11 items-center font-medium text-fg-brand hover:underline lg:min-h-6 lg:min-w-0" target="_blank" rel="noopener"></a>
+                </li>
+                <li id="crumb-station" class="hidden items-center">
+                  <svg class="w-3 h-3 mx-1 text-body" fill="none" viewBox="0 0 6 10" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 9 4-4-4-4"/></svg>
+                  <a class="inline-flex min-h-11 min-w-11 items-center font-medium text-fg-brand hover:underline lg:min-h-6 lg:min-w-0" target="_blank" rel="noopener"></a>
+                </li>
+              </ol>
+            </nav>
             <div class="flex flex-wrap items-center gap-2">
               <h2 id="receiver-title" class="mr-1 text-xs font-semibold tracking-wide text-body uppercase">Receiver</h2>
               <div id="mode-group" class="inline-flex rounded-base shadow-xs" role="group" aria-label="Demodulation mode">
@@ -225,6 +251,10 @@
                 <option value="100000">step 100 kHz</option><option value="200000">step 200 kHz</option>
                 <option value="1000000">step 1 MHz</option>
               </select>
+              <a id="now-mode" target="_blank" rel="noopener" class="inline-flex shrink-0 h-11 w-11 items-center justify-center text-body rounded-base hover:text-fg-brand hover:bg-neutral-tertiary-medium lg:h-8 lg:w-8">
+                <span class="sr-only"><span id="now-mode-name"></span> mode (its page, opens in a new tab)</span>
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+              </a>
             </div>
             <div class="flex items-center gap-2 mt-2">
               <button id="tune-down" type="button" title="Tune down one step (Left arrow)" class="inline-flex shrink-0 h-11 w-11 items-center justify-center text-heading bg-neutral-primary-soft rounded-full border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-brand-medium lg:h-9 lg:w-9">
@@ -355,6 +385,29 @@
       </div>
     </div>
   </div>
+
+  <!-- The explain view: a sheet under the dial on a phone, over the sidebar's column from lg, so
+       the dial, the meters and the spectrum it explains stay in view. -->
+  <aside id="explain" aria-labelledby="explain-title" class="hidden fixed inset-x-0 bottom-0 z-40 flex-col max-h-[40vh] bg-neutral-primary-soft border-t border-default shadow-lg lg:top-16 lg:right-auto lg:w-72 lg:max-h-none lg:border-t-0 lg:border-r">
+    <div class="flex items-center justify-between gap-2 px-4 py-1 border-b border-default">
+      <h2 id="explain-title" class="text-sm font-semibold text-heading">What you see, and how it is made</h2>
+      <button id="explain-close" type="button" title="Close (Escape)" class="inline-flex shrink-0 h-11 w-11 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium lg:h-9 lg:w-9">
+        <span class="sr-only">Close the explanation</span>
+        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+      </button>
+    </div>
+    <div class="overflow-y-auto px-4 pb-4 space-y-4 text-xs text-body">
+      <section aria-labelledby="explain-chain-title">
+        <h3 id="explain-chain-title" class="mt-3 mb-1 text-xs font-semibold tracking-wide uppercase text-body">Signal chain, <span id="explain-mode"></span></h3>
+        <p class="mb-2">Every stage a sample meets in this mode, in order, with what the receiver reads there while you listen. Each stage opens its own page, in a new tab, so the radio keeps playing.</p>
+        <ol id="explain-chain" class="flex flex-wrap items-center gap-1"></ol>
+      </section>
+      <section aria-labelledby="explain-parts-title">
+        <h3 id="explain-parts-title" class="mb-1 text-xs font-semibold tracking-wide uppercase text-body">On the screen</h3>
+        <dl id="explain-parts" class="divide-y divide-default"></dl>
+      </section>
+    </div>
+  </aside>
 
   <script id="stations" type="application/json"><!--STATIONS--></script>
   <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>

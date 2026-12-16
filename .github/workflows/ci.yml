@@ -21,7 +21,7 @@ jobs:
   test:
     name: Unit, build, browser (sim + demo)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25  # the site audit adds about two minutes
     env:
       NODECOV: ${{ github.workspace }}/../nodecov  # Node's coverage of scripts/, for the gate
     steps:
@@ -57,6 +57,10 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV node scripts/build.mjs
       - name: README figures are current
         run: NODE_V8_COVERAGE=$NODECOV node scripts/figures.mjs --check
+      - name: Published Markdown, no broken relative link or anchor and no skipped heading level, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
+        env:
+          SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: NODE_V8_COVERAGE=$NODECOV node scripts/markdown.mjs
       - name: Existence matrix, and its gate refuses a planted gap (rule project.landing-is-derived)
         env:
           EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -93,6 +97,12 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
       - name: The site bar in a real browser, every type of page at 390 and 1280 px, light and dark
         run: WG_COVERAGE=test/.out/cov-site.json node test/site.cjs
+      - name: The owner's site audit on this build, served under /waveglass/, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
+        env:
+          SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: NODE_V8_COVERAGE=$NODECOV node scripts/site-audit.mjs --out test/.out/site-audit
+      - name: The surface gates refuse what they must, the vendored audit is the skill's, the hooks select what gates.yaml declares
+        run: NODE_V8_COVERAGE=$NODECOV node test/surface-gates.test.mjs
       - name: The done gate answers every reading (rule fleet.done-means-deployed-and-verified)
         run: NODE_V8_COVERAGE=$NODECOV node test/done.test.mjs
       - name: A link a site rate-limits is waited out or proven raw, never passed unread
@@ -166,3 +176,10 @@ jobs:
           for card in index app stations-99-1-mhz; do
             curl -fsS -o /dev/null -w "${card}: %{http_code} %{content_type}\n" "${site}og/${card}.png" | grep -q 'image/png' || { echo "card ${card}"; exit 1; }
           done
+      - name: The owner's site audit on production, from GitHub's host, against the same baseline (rule fleet.public-surfaces-stay-modern)
+        run: node scripts/site-audit.mjs --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" --out test/.out/site-audit-production
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site-audit-production
+          path: test/.out/
