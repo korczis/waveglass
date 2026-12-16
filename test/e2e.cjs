@@ -695,7 +695,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => /^this browser · \d+ % · \d\.\d\d MB\/s/.test(document.getElementById('rx-cost').textContent));
       const perf = await page.evaluate(() => window.__sdr.perf);
       assert.ok(perf.load > 0 && perf.load < 1, `the receiver keeps up: ${JSON.stringify(perf)}`);
-      assert.ok(perf.bps > 1.2e6 && perf.bps < 2.2e6, `about 1.6 MB/s of IQ: ${JSON.stringify(perf)}`);
+      // One second of a network is bursty: a block held back by a busy host arrives with the
+      // next one (2.25 MB/s live). The rate is the median of five one-second readings.
+      const rates = [perf.bps];
+      while (rates.length < 5) {
+        await page.waitForFunction((b) => window.__sdr.perf.bps !== b, rates[rates.length - 1], { timeout: 5000 });
+        rates.push(await page.evaluate(() => window.__sdr.perf.bps));
+      }
+      const rate = rates.sort((a, b) => a - b)[2];
+      assert.ok(rate > 1.2e6 && rate < 2.2e6, `about 1.6 MB/s of IQ: ${JSON.stringify({ ...perf, rates })}`);
       await page.check('#rx-server');
       assert.doesNotMatch(page.url(), /[?&]rx=/);
       await page.waitForFunction(() => document.getElementById('rx-cost').textContent === 'server');
