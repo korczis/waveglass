@@ -1,0 +1,220 @@
+// The guides' data (rule project.every-entity-has-a-page): the explainers of docs/guides/*.md, read
+// and checked, and every fact they state that the repository can give, derived rather than typed.
+// scripts/routes.mjs yields a page per guide (the kind `guide`); scripts/guide-render.mjs renders
+// each from its Markdown; scripts/landing.mjs routes each kind of reader to the guides written for
+// them (the audiences of docs/guides/audiences.json). This module reads files and imports nothing
+// of the site, so every other module may use it.
+//
+// A guide is Markdown with front matter (id, title, summary, audience: [..], order, figure, and
+// optionally opens: <kind>:<id>, the entity whose radio state its page opens). In its body:
+//   [label](<kind>:<id>)   an entity, linked through the one link function; the guide's relations
+//                          are exactly the entities it links, and each of them says "Explained in"
+//   [label](catalogue:<plural>)  a catalogue
+//   [label](file:<path>)   a file of the repository, at the commit the page is built from
+//   [label](site:<path>)   a page of the site (the radio, a section of the landing, a JSON file)
+//   ![alt](../figures/<f>) a figure of docs/figures, which GitHub shows too
+//   {{name}}               a fact of facts() below; a name it does not give fails the build
+//   <!-- spec:<name> -->   a derived component between two sections (scripts/guide-render.mjs)
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const GUIDES = 'docs/guides';
+const read = (root, p) => readFileSync(join(root, p), 'utf8');
+const num = (s) => Number(String(s).replace(/_/g, ''));
+
+/** One match of `re` in `text`, or an error naming what was looked for and where. */
+function pick(text, re, what) {
+  const m = re.exec(text);
+  if (!m) throw new Error(`guides: cannot read ${what}`);
+  return m;
+}
+
+/** A guide's front matter and body, or an error naming what is missing. */
+export function parseGuide(text, path) {
+  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+  if (!m) throw new Error(`${path}: no front matter`);
+  const meta = {};
+  for (const line of m[1].split('\n')) {
+    const kv = /^([a-z_]+):\s*(.*)$/.exec(line);
+    if (kv) meta[kv[1]] = kv[2].startsWith('[') ? kv[2].slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean) : kv[2].trim();
+  }
+  for (const k of ['id', 'title', 'summary', 'audience', 'order', 'figure']) {
+    if (!meta[k] || !meta[k].length) throw new Error(`${path}: front matter has no ${k}`);
+  }
+  if (!Array.isArray(meta.audience)) throw new Error(`${path}: audience is a list, [listen, learn]`);
+  const body = m[2];
+  return { path, meta: { ...meta, order: Number(meta.order) }, body,
+    // every entity it links, in the order it first does
+    mentions: [...new Set([...body.matchAll(/\]\(([a-z]+:[a-z0-9-]+)\)/g)].map((x) => x[1])
+      .filter((k) => !/^(file|site|catalogue|https?):/.test(k)))],
+    sections: [...body.matchAll(/^## (.+)$/gm)].map((x) => x[1].trim()),
+    images: [...body.matchAll(/!\[[^\]]*\]\(\.\.\/figures\/([\w.-]+)\)/g)].map((x) => x[1]) };
+}
+
+/** The audiences a guide is written for, in the order the landing shows them. */
+export function audiences(root) {
+  return JSON.parse(read(root, `${GUIDES}/audiences.json`)).audiences;
+}
+
+/** Every guide, in its order; each names only audiences that exist, and every audience has one. */
+export function loadGuides(root) {
+  const who = audiences(root).map((a) => a.id);
+  const guides = readdirSync(join(root, GUIDES)).filter((n) => n.endsWith('.md')).sort()
+    .map((n) => parseGuide(read(root, `${GUIDES}/${n}`), `${GUIDES}/${n}`));
+  for (const g of guides) {
+    if (`${GUIDES}/${g.meta.id}.md` !== g.path) throw new Error(`${g.path}: its id is ${g.meta.id}, not its file name`);
+    const odd = g.meta.audience.filter((a) => !who.includes(a));
+    if (odd.length) throw new Error(`${g.path}: audience ${odd.join(', ')} is none of ${who.join(', ')}`);
+  }
+  for (const a of who) if (!guides.some((g) => g.meta.audience.includes(a))) throw new Error(`guides: no guide is written for ${a}`);
+  return guides.sort((a, b) => a.meta.order - b.meta.order);
+}
+
+/** `{{name}}` replaced by its fact; a name facts() does not give is an error. */
+export function fill(text, values, path) {
+  return text.replace(/\{\{([a-z_]+)\}\}/g, (_, k) => {
+    if (!(k in values)) throw new Error(`${path}: {{${k}}} is no fact of scripts/guides.mjs`);
+    return values[k];
+  });
+}
+
+const list = (xs) => xs.join(', ');
+const mega = (hz) => String(hz / 1e6);
+
+/**
+ * Every fact a guide states that the repository gives: the radio's limits and defaults from the
+ * server, the page's from src/, the multiplex from the simulator, the gains from the code that
+ * sets them, the pinned revision, the CI's jobs, the systemd unit's user and group.
+ */
+export function facts(root) {
+  const server = read(root, 'server/waveglass.py');
+  const demo = read(root, 'src/demo.js');
+  const usb = read(root, 'src/usb.js');
+  const sim = read(root, 'server/sim.py');
+  const unit = read(root, 'deploy/waveglass.service');
+  const rates = pick(server, /^SAMPLE_RATES = \(([^)]+)\)/m, 'SAMPLE_RATES')[1].split(',').map(num);
+  const ffts = pick(server, /^FFT_SIZES = \(([^)]+)\)/m, 'FFT_SIZES')[1].split(',').map(num);
+  const [, fmin, fmax] = pick(server, /^FREQ_MIN, FREQ_MAX = ([\d_]+), ([\d_]+)/m, 'FREQ_MIN, FREQ_MAX');
+  const def = pick(server, /^DEFAULTS = \{"freq": [\d_]+, "rate": ([\d_]+), "lna": (\d+), "vga": (\d+)/m, 'DEFAULTS');
+  const fft = Number(pick(server, /"fft": (\d+)/, 'the default FFT size')[1]);
+  const lna = pick(server, /num not in range\(0, (\d+), (\d+)\)/, 'the LNA steps');
+  const vga = pick(server, /"vga" and num not in range\(0, (\d+), (\d+)\)/, 'the VGA steps');
+  const amp = Number(pick(server, /"AMP", (\d+) if p\["amp"\]/, 'the amplifier gain')[1]);
+  const bandwidth = Number(pick(server, /setBandwidth\(rx, 0, p\["rate"\] \* ([\d.]+)\)/, 'the baseband filter')[1]);
+  const listen = Number(pick(server, /half = out\["rate"\] \/ 2 \* ([\d.]+)/, 'where a channel may lie')[1]) / 2;
+  const pilot = num(pick(sim, /^PILOT_HZ = ([\d_.]+)/m, 'PILOT_HZ')[1]);
+  const dspRate = Number(pick(demo, /const DSP_RATE = (\d+)/, 'DSP_RATE')[1]);
+  const usbRates = pick(usb, /const RATES = \[([^\]]+)\]/, 'the WebUSB rates')[1].split(',').map(Number);
+  const filters = pick(usb, /const FILTERS = \[([\d,\s]+)\]/, 'the MAX2837 filters')[1].split(',').map(Number);
+  const vid = pick(usb, /const VENDOR_ID = 0x([0-9a-f]+)/, 'VENDOR_ID')[1];
+  const pid = pick(usb, /const PRODUCT_ID = 0x([0-9a-f]+)/, 'PRODUCT_ID')[1];
+  const queue = Number(pick(usb, /const QUEUE = (\d+)/, 'the receiver queue')[1]);
+  const stations = JSON.parse(read(root, 'sim/stations.json')).stations;
+  const test = stations.find((s) => s.pilot && s.rds && 'right_tone_hz' in s);
+  const algoglyph = pick(read(root, 'native/Cargo.toml'), /rev = "([0-9a-f]{40})"/, 'the algoglyph revision')[1];
+  const deemphs = JSON.parse(read(root, 'server/openapi.json')).components.schemas.Params.properties.deemph.enum;
+  const jobs = [...read(root, '.github/workflows/ci.yml').matchAll(/^ {4}name: (.+)$/gm)].map((x) => x[1]);
+  const v = {
+    server_rates: list(rates.map(mega)), usb_rates: list(usbRates.map(mega)), fft_sizes: list(ffts),
+    freq_min_mhz: mega(num(fmin)), freq_max_ghz: String(num(fmax) / 1e9),
+    default_rate_ms: mega(num(def[1])), default_fft: String(fft), default_rbw_khz: (num(def[1]) / fft / 1e3).toFixed(2),
+    lna_max: lna[1] - 1, lna_step: lna[2], vga_max: vga[1] - 1, vga_step: vga[2], amp_db: amp,
+    lna_default: def[2], vga_default: def[3], baseband_pct: Math.round(bandwidth * 100), listen_pct: Math.round(listen * 100),
+    display_bins: pick(read(root, 'server/dsp.py'), /^DISPLAY_BINS = (\d+)/m, 'DISPLAY_BINS')[1],
+    frame_hz: String(Math.round(1 / Number(pick(server, /^FRAME_INTERVAL = ([\d.]+)/m, 'FRAME_INTERVAL')[1]))),
+    idle_release_s: String(Number(pick(server, /^IDLE_RELEASE_S = ([\d.]+)/m, 'IDLE_RELEASE_S')[1])),
+    port: pick(server, /WAVEGLASS_PORT", "(\d+)"/, 'the default port')[1],
+    dsp_rate_ks: String(dspRate / 1000), iq_mbps: String((dspRate * 4) / 1e6),
+    audio_rate_khz: String(Number(pick(demo, /audio_rate: (\d+)/, 'the audio rate')[1]) / 1000),
+    pilot_khz: String(pilot / 1000), stereo_khz: String((2 * pilot) / 1000), rds_khz: String((3 * pilot) / 1000),
+    rds_bps: String(pilot / 16), deemph: deemphs.join(' or '),
+    full_deviation_khz: String(Number(pick(demo, /deviation_hz \|\| (\d+)/, 'the full deviation')[1]) / 1000),
+    audio_band_khz: pick(read(root, 'scripts/figures.mjs'), /^const AUDIO_BAND = (\d+)e3;/m, 'the audio band')[1],
+    test_deviation_khz: String(test.deviation_hz / 1000), test_tone_hz: String(test.tone_hz), test_mhz: String(test.mhz),
+    usb_id: `${vid}:${pid}`, usb_queue: String(queue),
+    service_user: pick(unit, /^User=(\S+)$/m, 'the unit\'s user')[1], service_group: pick(unit, /^Group=(\S+)$/m, 'the unit\'s group')[1],
+    env_file: pick(unit, /^EnvironmentFile=-?(\S+)$/m, 'the unit\'s environment file')[1],
+    algoglyph_short: algoglyph.slice(0, 8), ci_jobs: jobs.map((j) => `"${j}"`).join(', then '),
+  };
+  // the figures' parameters, the same numbers the text states
+  v.gain = { lna: { max: v.lna_max, step: Number(v.lna_step), value: Number(def[2]) },
+    vga: { max: v.vga_max, step: Number(v.vga_step), value: Number(def[3]) }, amp_db: amp,
+    sources: { server: { rates, bandwidth }, usb: { rates: usbRates, filters } },
+    ffts, fft, rate: num(def[1]), bins: Number(v.display_bins), listen, channel: dspRate };
+  v.fm = { fs: dspRate, n: 2048, deviation: test.deviation_hz / 1000, tone: test.tone_hz, snr: 40,
+    max_deviation: Number(v.full_deviation_khz), max_tone: Number(v.audio_band_khz) * 1000 };
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'number' ? String(x) : x]));
+}
+
+/** The first sentence of a file's header comment (a docstring, `//` or `#` lines). */
+export function headline(text) {
+  const doc = /^"""([\s\S]*?)(?:\n\n|""")/.exec(text);
+  const lines = doc ? doc[1].split('\n')
+    : text.split('\n').filter((l) => !l.startsWith('#!')).map((l) => l.trim()).filter((l, i, all) => i === 0 || all[i - 1].length)
+      .filter((l) => /^(\/\/|#)/.test(l)).map((l) => l.replace(/^(\/\/|#)\s?/, ''));
+  const prose = lines.join(' ').replace(/\s+/g, ' ').trim();
+  const first = (/^(.*?[.?!])(\s|$)/.exec(prose) || [, prose])[1];
+  return first.length <= 200 ? first : `${first.slice(0, first.lastIndexOf(' ', 199))}…`;
+}
+
+/** Every module of the server, the page and the build, with the first sentence it says of itself. */
+export function modules(root) {
+  const layers = [['server', /\.py$/, 'server (Python)'], ['src', /\.js$/, 'page (browser)'], ['scripts', /\.(mjs|sh)$/, 'build and gates (Node, shell)']];
+  return layers.flatMap(([dir, re, layer]) => readdirSync(join(root, dir)).filter((n) => re.test(n)).sort()
+    .map((n) => ({ file: `${dir}/${n}`, layer, says: headline(read(root, `${dir}/${n}`)) })));
+}
+
+/** Who connects to what in each way of running waveglass (docs/guides/topology.json). */
+export function topology(root) {
+  const t = JSON.parse(read(root, `${GUIDES}/topology.json`));
+  const ids = new Set(t.nodes.map((n) => n.id));
+  const modes = new Set(t.modes.map((m) => m.id));
+  for (const e of t.edges) {
+    for (const end of [e.from, e.to]) if (!ids.has(end)) throw new Error(`${GUIDES}/topology.json: an edge from or to ${end}, which is no node`);
+    for (const m of e.modes) if (!modes.has(m)) throw new Error(`${GUIDES}/topology.json: an edge in ${m}, which is no mode`);
+    if (!e.protocol) throw new Error(`${GUIDES}/topology.json: the edge from ${e.from} to ${e.to} names no protocol`);
+  }
+  return t;
+}
+
+/** A table of README.md, the first under its `## heading`: its columns and rows, as Markdown. */
+export function readmeTable(root, heading) {
+  const readme = read(root, 'README.md');
+  const at = readme.indexOf(`\n## ${heading}\n`);
+  if (at < 0) throw new Error(`README.md has no section ${heading}`);
+  const rows = readme.slice(at).split(/\n## /)[1].split('\n').filter((l) => l.startsWith('|'))
+    .map((l) => l.slice(1, -1).split('|').map((c) => c.trim()));
+  return { columns: rows[0], rows: rows.slice(2) };
+}
+
+/** The first ```sh block of a README.md section. */
+export function readmeCode(root, heading) {
+  const readme = read(root, 'README.md');
+  const body = readme.slice(readme.indexOf(`\n## ${heading}\n`)).split(/\n## /)[1];
+  return /```sh\n([\s\S]*?)```/.exec(body)[1];
+}
+
+/**
+ * Where a guide's or an audience's link leads, as an anchor: an entity or a catalogue (through
+ * ctx.link, the one link function), a file of the repository at the built commit, a page of the
+ * site, or the web; anything else is an error naming `where`. ctx: { r, link, href, esc, cls,
+ * repoUrl, root }; `from` is the page the link is on.
+ */
+export function resolveTarget(target, label, ctx, from, where) {
+  const code = /^`[^`]+`$/.test(label);
+  const text = code ? label.slice(1, -1) : label;
+  const inner = code ? `<code>${ctx.esc(text)}</code>` : ctx.esc(text);
+  const a = (url, html) => `<a class="${ctx.cls}" href="${ctx.esc(url)}">${html}</a>`;
+  if (/^https?:\/\//.test(target)) return a(target, inner);
+  if (target.startsWith('file:')) {
+    const f = target.slice(5);
+    if (!existsSync(join(ctx.root, f))) throw new Error(`${where}: a link to ${f}, which is no file of the repository`);
+    return a(ctx.repoUrl(f), inner || `<code>${ctx.esc(f)}</code>`);
+  }
+  if (target.startsWith('site:')) return a(ctx.href(ctx.r, target.slice(5), from), inner);
+  if (target.startsWith('catalogue:') && ctx.r.byKey.has(target.slice(10))) {
+    return ctx.link(ctx.r, target.slice(10), from, { cls: ctx.cls, label: text });
+  }
+  if (ctx.r.byKey.has(target)) return ctx.link(ctx.r, target, from, { cls: ctx.cls, ...(text ? { label: text } : {}) });
+  throw new Error(`${where}: a link to ${target}, which is no entity, catalogue, file, page of the site or web address`);
+}

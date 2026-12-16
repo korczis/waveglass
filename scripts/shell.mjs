@@ -104,7 +104,7 @@ const NAV_ITEM = 'flex min-h-11 items-center rounded-base px-3 text-base font-me
   + 'lg:text-sm lg:text-body lg:hover:bg-transparent lg:hover:text-fg-brand';
 
 /** The landing's sections the navbar names, as [label, anchor]. */
-export const SECTIONS = [['How it works', 'how'], ['For agents', 'agents'], ['Evidence', 'matrix']];
+export const SECTIONS = [['Start here', 'start-here'], ['How it works', 'how'], ['For agents', 'agents'], ['Evidence', 'matrix']];
 
 /**
  * The Pro marketing navbar of the page at `from` ('' the landing, null absolute): the home link,

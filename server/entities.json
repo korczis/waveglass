@@ -3,6 +3,16 @@
  "site": "https://korczis.github.io/waveglass/",
  "kinds": [
   {
+   "kind": "guide",
+   "plural": "guides",
+   "title": "Guides",
+   "about": "How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture and the hardware.",
+   "source": "docs/guides",
+   "count": 4,
+   "page": "https://korczis.github.io/waveglass/guides/",
+   "api": "https://korczis.github.io/waveglass/api/guides.json"
+  },
+  {
    "kind": "station",
    "plural": "stations",
    "title": "Stations",
@@ -48,7 +58,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 20,
+   "count": 21,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -74,6 +84,164 @@
   }
  ],
  "entities": [
+  {
+   "kind": "guide",
+   "id": "principle",
+   "title": "The principle: from radio waves to sound",
+   "summary": "What a software-defined radio samples and what waveglass does with the samples: IQ, the FFT behind the spectrum and the waterfall, the channel, FM and AM, stereo, de-emphasis and RDS.",
+   "page": "https://korczis.github.io/waveglass/guides/principle/",
+   "api": "https://korczis.github.io/waveglass/api/guides/principle.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.600&m=wfm&listen=99.1",
+   "facts": {
+    "audience": "listen, learn",
+    "sections": 8,
+    "cites": 27
+   },
+   "relations": {
+    "guide": [
+     "hardware",
+     "topology",
+     "architecture"
+    ],
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "fm-discriminator",
+     "pilot-pll",
+     "rds",
+     "de-emphasis",
+     "high-blend",
+     "am-envelope",
+     "resampler"
+    ],
+    "operation": [
+     "get-api-stream",
+     "get-api-audio"
+    ],
+    "mode": [
+     "wfm",
+     "nfm",
+     "am"
+    ],
+    "station": [
+     "99-1-mhz"
+    ],
+    "feature": [
+     "stereo-rds",
+     "high-blend"
+    ],
+    "band": [
+     "pmr446",
+     "2-m-amateur",
+     "airband"
+    ]
+   }
+  },
+  {
+   "kind": "guide",
+   "id": "topology",
+   "title": "The topology: who connects to what",
+   "summary": "The four ways to run waveglass (a radio host, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.",
+   "page": "https://korczis.github.io/waveglass/guides/topology/",
+   "api": "https://korczis.github.io/waveglass/api/guides/topology.json",
+   "app": null,
+   "facts": {
+    "audience": "connect, integrate",
+    "sections": 7,
+    "cites": 12
+   },
+   "relations": {
+    "guide": [
+     "hardware",
+     "principle",
+     "architecture"
+    ],
+    "feature": [
+     "shared-server",
+     "browser-receiver",
+     "public-demo",
+     "webusb-hackrf"
+    ],
+    "operation": [
+     "get-api-stream",
+     "get-api-audio",
+     "post-api-tune",
+     "get-api-iq"
+    ],
+    "tool": [
+     "status",
+     "listen",
+     "entity"
+    ]
+   }
+  },
+  {
+   "kind": "guide",
+   "id": "architecture",
+   "title": "The architecture: processes, modules and data flow",
+   "summary": "How waveglass is built: the processes, the one receiver written once in algoglyph and run natively and as wasm, the data flow stage by stage, every module, the build that derives the site, and the gates CI holds it to.",
+   "page": "https://korczis.github.io/waveglass/guides/architecture/",
+   "api": "https://korczis.github.io/waveglass/api/guides/architecture.json",
+   "app": null,
+   "facts": {
+    "audience": "integrate, learn",
+    "sections": 6,
+    "cites": 9
+   },
+   "relations": {
+    "guide": [
+     "topology",
+     "principle"
+    ],
+    "feature": [
+     "dsp-chain-plates",
+     "entity-pages",
+     "landing-matrix",
+     "site-bar",
+     "done-gate"
+    ],
+    "tool": [
+     "dsp-chain"
+    ],
+    "operation": [
+     "get-api-dsp-chain",
+     "get-api-entities"
+    ]
+   }
+  },
+  {
+   "kind": "guide",
+   "id": "hardware",
+   "title": "The hardware: connecting a HackRF",
+   "summary": "How to put a HackRF, or another SoapySDR device, behind waveglass: the packages, the systemd unit and its settings, HTTPS for the audio, the front end's gains and the sample rate, and the WebUSB path with no server.",
+   "page": "https://korczis.github.io/waveglass/guides/hardware/",
+   "api": "https://korczis.github.io/waveglass/api/guides/hardware.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&step=100000",
+   "facts": {
+    "audience": "connect",
+    "sections": 7,
+    "cites": 4
+   },
+   "relations": {
+    "guide": [
+     "topology",
+     "principle"
+    ],
+    "operation": [
+     "post-api-tune"
+    ],
+    "band": [
+     "fm-broadcast"
+    ],
+    "feature": [
+     "webusb-hackrf"
+    ]
+   }
+  },
   {
    "kind": "station",
    "id": "96-3-mhz",
@@ -140,6 +308,9 @@
     ],
     "band": [
      "fm-broadcast"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -318,6 +489,9 @@
      "97-7-mhz",
      "99-1-mhz",
      "101-5-mhz"
+    ],
+    "guide": [
+     "hardware"
     ]
    }
   },
@@ -340,6 +514,9 @@
     ],
     "station": [
      "124-45-mhz"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -362,6 +539,9 @@
     ],
     "station": [
      "144-8-mhz"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -426,6 +606,9 @@
     ],
     "station": [
      "446-05625-mhz"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -530,6 +713,9 @@
     "band": [
      "fm-broadcast",
      "wi-fi-2-4-ghz"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -567,6 +753,9 @@
      "433-mhz-ism",
      "pmr446",
      "gsm-900"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -601,6 +790,9 @@
     "band": [
      "airband",
      "ads-b"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -622,6 +814,9 @@
      "wfm",
      "nfm",
      "am"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -643,6 +838,9 @@
      "wfm",
      "nfm",
      "am"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -664,6 +862,9 @@
      "wfm",
      "nfm",
      "am"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -685,6 +886,9 @@
      "wfm",
      "nfm",
      "am"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -706,6 +910,9 @@
      "wfm",
      "nfm",
      "am"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -727,6 +934,9 @@
      "wfm",
      "nfm",
      "am"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -750,6 +960,9 @@
     "mode": [
      "wfm",
      "nfm"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -771,6 +984,9 @@
    "relations": {
     "mode": [
      "am"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -792,6 +1008,9 @@
    "relations": {
     "mode": [
      "wfm"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -813,6 +1032,9 @@
    "relations": {
     "mode": [
      "wfm"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -834,6 +1056,9 @@
    "relations": {
     "mode": [
      "wfm"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -855,6 +1080,9 @@
    "relations": {
     "mode": [
      "wfm"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -876,6 +1104,9 @@
      "wfm",
      "nfm",
      "am"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -942,6 +1173,9 @@
     ],
     "operation": [
      "post-api-tune"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -964,6 +1198,9 @@
     ],
     "operation": [
      "post-api-tune"
+    ],
+    "guide": [
+     "principle"
     ]
    }
   },
@@ -1106,6 +1343,9 @@
     ],
     "operation": [
      "get-api-iq"
+    ],
+    "guide": [
+     "topology"
     ]
    }
   },
@@ -1124,7 +1364,11 @@
    },
    "relations": {
     "tool": [],
-    "operation": []
+    "operation": [],
+    "guide": [
+     "topology",
+     "hardware"
+    ]
    }
   },
   {
@@ -1146,6 +1390,9 @@
     ],
     "operation": [
      "get-api-dsp-chain"
+    ],
+    "guide": [
+     "architecture"
     ]
    }
   },
@@ -1186,7 +1433,10 @@
    },
    "relations": {
     "tool": [],
-    "operation": []
+    "operation": [],
+    "guide": [
+     "topology"
+    ]
    }
   },
   {
@@ -1208,6 +1458,9 @@
     ],
     "operation": [
      "get-api-status"
+    ],
+    "guide": [
+     "topology"
     ]
    }
   },
@@ -1226,7 +1479,10 @@
    },
    "relations": {
     "tool": [],
-    "operation": []
+    "operation": [],
+    "guide": [
+     "architecture"
+    ]
    }
   },
   {
@@ -1236,6 +1492,31 @@
    "summary": "Open any thing the radio's data holds on its own page, linked to everything it relates to, and from there in the radio.",
    "page": "https://korczis.github.io/waveglass/features/entity-pages/",
    "api": "https://korczis.github.io/waveglass/api/features/entity-pages.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "entity"
+    ],
+    "operation": [
+     "get-api-entities"
+    ],
+    "guide": [
+     "architecture"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "guides",
+   "title": "Guides",
+   "summary": "Learn how the radio works, how its parts connect and how to put a HackRF behind it, in a guide written for you, with a figure you drive.",
+   "page": "https://korczis.github.io/waveglass/features/guides/",
+   "api": "https://korczis.github.io/waveglass/api/features/guides.json",
    "app": null,
    "facts": {
     "status": "stable",
@@ -1266,7 +1547,10 @@
    },
    "relations": {
     "tool": [],
-    "operation": []
+    "operation": [],
+    "guide": [
+     "architecture"
+    ]
    }
   },
   {
@@ -1284,7 +1568,10 @@
    },
    "relations": {
     "tool": [],
-    "operation": []
+    "operation": [],
+    "guide": [
+     "architecture"
+    ]
    }
   },
   {
@@ -1302,6 +1589,9 @@
     "feature": [
      "agents",
      "shared-server"
+    ],
+    "guide": [
+     "topology"
     ]
    }
   },
@@ -1404,6 +1694,9 @@
     "feature": [
      "receiver",
      "recorder"
+    ],
+    "guide": [
+     "topology"
     ]
    }
   },
@@ -1421,6 +1714,9 @@
    "relations": {
     "feature": [
      "dsp-chain-plates"
+    ],
+    "guide": [
+     "architecture"
     ]
    }
   },
@@ -1428,7 +1724,7 @@
    "kind": "tool",
    "id": "entity",
    "title": "entity",
-   "summary": "The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the invented stations, the bands, the demodulator modes, the DSP stages, the features, these MCP tools and the HTTP API's operations.",
+   "summary": "The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the guides that explain it, the invented stations, the bands, the demodulator modes, the DSP stages, the features, these MCP tools and the HTTP API's operations.",
    "page": "https://korczis.github.io/waveglass/tools/entity/",
    "api": "https://korczis.github.io/waveglass/api/tools/entity.json",
    "app": null,
@@ -1437,7 +1733,11 @@
    },
    "relations": {
     "feature": [
-     "entity-pages"
+     "entity-pages",
+     "guides"
+    ],
+    "guide": [
+     "topology"
     ]
    }
   },
@@ -1528,6 +1828,9 @@
    "relations": {
     "feature": [
      "dsp-chain-plates"
+    ],
+    "guide": [
+     "architecture"
     ]
    }
   },
@@ -1535,7 +1838,7 @@
    "kind": "operation",
    "id": "get-api-entities",
    "title": "GET /api/entities",
-   "summary": "Every entity the site has a page for: stations, bands, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
+   "summary": "Every entity the site has a page for: guides, stations, bands, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
    "page": "https://korczis.github.io/waveglass/operations/get-api-entities/",
    "api": "https://korczis.github.io/waveglass/api/operations/get-api-entities.json",
    "app": null,
@@ -1546,7 +1849,11 @@
    },
    "relations": {
     "feature": [
-     "entity-pages"
+     "entity-pages",
+     "guides"
+    ],
+    "guide": [
+     "architecture"
     ]
    }
   },
@@ -1569,6 +1876,10 @@
      "high-blend",
      "channel-width",
      "tuning"
+    ],
+    "guide": [
+     "topology",
+     "hardware"
     ]
    }
   },
@@ -1605,6 +1916,10 @@
    "relations": {
     "feature": [
      "spectrum-waterfall"
+    ],
+    "guide": [
+     "principle",
+     "topology"
     ]
    }
   },
@@ -1624,6 +1939,9 @@
    "relations": {
     "feature": [
      "browser-receiver"
+    ],
+    "guide": [
+     "topology"
     ]
    }
   },
@@ -1644,6 +1962,10 @@
     "feature": [
      "receiver",
      "recorder"
+    ],
+    "guide": [
+     "principle",
+     "topology"
     ]
    }
   }

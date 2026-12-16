@@ -1,0 +1,282 @@
+// A guide's page (rule project.every-entity-has-a-page): a guide of docs/guides/ (read by
+// scripts/guides.mjs) as the component specs of scripts/components.mjs. A section per `## `
+// heading, its Markdown with every fact filled in and every link resolved (an entity through the
+// one link function); and, where the guide writes `<!-- spec:<name> -->`, a component derived from
+// the repository: its figure (a model the reader drives, drawn by src/entity.js with ECharts loaded
+// on use), the DSP stages, the topology's connections, the modules, the ADRs, the README's settings
+// and commands. scripts/pages.mjs calls guideSpecs() for each guide.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { CELL_LINK, LINK, repoUrl } from './components.mjs';
+import { facts, fill, modules, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
+import { esc, href, link, slug } from './routes.mjs';
+
+const cell = (html, sort = html) => ({ html, sort: String(sort).replace(/<[^>]+>/g, '') });
+const strong = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-heading">$1</strong>');
+const PRE = 'p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
+
+/** The facts of this build, read once. */
+const valuesOf = (ctx) => ctx.values || Object.assign(ctx, { values: facts(ctx.root) }).values;
+
+/** Markdown's inline links, code and bold, as HTML; `res` resolves a link. */
+export function inline(md, res) {
+  return md.split(/(\[[^\]]*\]\([^)\s]+\))/).map((part) => {
+    const m = /^\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part);
+    if (m) return res(m[2], m[1]);
+    return part.split(/(`[^`]+`)/).map((t) => (/^`[^`]+`$/.test(t) ? `<code>${esc(t.slice(1, -1))}</code>` : strong(esc(t)))).join('');
+  }).join('');
+}
+
+/** A Markdown table (its head and rows of cells) as a scrollable region. */
+function mdTable(head, rows, res) {
+  return `<div class="relative overflow-x-auto rounded-base border border-default" tabindex="0" role="region" aria-label="${esc(head.join(', ').replace(/`/g, ''))}">`
+    + '<table class="w-full text-sm text-left text-body"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>'
+    + head.map((c) => `<th scope="col" class="px-3 py-2 font-medium">${inline(c, res)}</th>`).join('') + '</tr></thead><tbody>'
+    + rows.map((row) => '<tr class="bg-neutral-primary-soft border-b border-default last:border-b-0">'
+      + row.map((c, i) => `<${i ? 'td' : 'th scope="row"'} class="px-3 py-2${i ? '' : ' font-medium text-heading'}">${inline(c, res)}</${i ? 'td' : 'th'}>`).join('')
+      + '</tr>').join('')
+    + '</tbody></table></div>';
+}
+
+/** The blocks of a section's Markdown: paragraphs, ### headings, lists, tables, code, figures. */
+export function blocks(lines, res, where, from, ctx) {
+  const out = [];
+  const starts = (l) => /^(```|### |!\[|\||- |\d+\. )/.test(l);
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) {
+      i += 1;
+    } else if (l.startsWith('```')) {
+      const end = lines.indexOf('```', i + 1);
+      if (end < 0) throw new Error(`${where}: a code block that never ends`);
+      out.push(`<pre class="${PRE}" tabindex="0" aria-label="${l.slice(3).trim() === 'sh' ? 'Commands' : 'Code'}"><code>${esc(lines.slice(i + 1, end).join('\n'))}</code></pre>`);
+      i = end + 1;
+    } else if (l.startsWith('### ')) {
+      out.push(`<h3 class="pt-2 text-lg font-semibold text-heading">${inline(l.slice(4), res)}</h3>`);
+      i += 1;
+    } else if (l.startsWith('![')) {
+      const m = /^!\[([^\]]+)\]\(\.\.\/figures\/([\w.-]+)\)$/.exec(l);
+      if (!m || !existsSync(join(ctx.root, 'docs/figures', m[2]))) throw new Error(`${where}: an image that is no figure of docs/figures: ${l}`);
+      // its own size, so the page keeps its place before the image loads
+      const [, w, h] = /<svg width="(\d+)" height="(\d+)"/.exec(readFileSync(join(ctx.root, 'docs/figures', m[2]), 'utf8'));
+      out.push(`<figure><a class="block" href="${esc(href(ctx.r, `figures/${m[2]}`, from))}"><img class="w-full h-auto rounded-base border border-default" loading="lazy" `
+        + `width="${w}" height="${h}" src="${esc(href(ctx.r, `figures/${m[2]}`, from))}" alt="${esc(m[1])}"></a></figure>`);
+      i += 1;
+    } else if (l.startsWith('|')) {
+      const rows = [];
+      while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++].slice(1, -1).split('|').map((c) => c.trim()));
+      out.push(mdTable(rows[0], rows.slice(2), res));
+    } else if (/^(- |\d+\. )/.test(l)) {
+      const tag = /^\d/.test(l) ? 'ol' : 'ul';
+      const items = [];
+      for (; i < lines.length && /^(- |\d+\. | {2,}\S)/.test(lines[i]); i += 1) {
+        if (/^ /.test(lines[i])) items[items.length - 1] += ` ${lines[i].trim()}`;
+        else items.push(lines[i].replace(/^(- |\d+\. )/, ''));
+      }
+      out.push(`<${tag} class="space-y-1 ps-5 ${tag === 'ol' ? 'list-decimal' : 'list-disc'}">${items.map((x) => `<li>${inline(x, res)}</li>`).join('')}</${tag}>`);
+    } else {
+      const para = [];
+      while (i < lines.length && lines[i].trim() && !starts(lines[i])) para.push(lines[i++].trim());
+      out.push(`<p>${inline(para.join(' '), res)}</p>`);
+    }
+  }
+  return out.join('');
+}
+
+/** The address a figure's node opens: an entity, a catalogue or a page of the site. */
+function hrefOf(target, ctx, from) {
+  if (target.startsWith('site:')) return href(ctx.r, target.slice(5), from);
+  const t = ctx.r.byKey.get(target);
+  if (!t) throw new Error(`docs/guides: a figure links ${target}, which is no entity, catalogue or page of the site`);
+  return href(ctx.r, t.path, from);
+}
+
+// The figures' readouts at their start, so the page states them before any script runs; src/entity.js
+// computes the same from the controls (test/entities.cjs holds the two to each other).
+const fmReadouts = (p) => ({ beta: ((p.deviation * 1000) / p.tone).toFixed(2),
+  carson: `${((2 * (p.deviation * 1000 + p.tone)) / 1000).toFixed(1)} kHz`, rbw: `${Math.round(p.fs / p.n)} Hz` });
+function gainReadouts(g) {
+  const total = g.lna.value + g.vga.value;
+  return { total: `${total} dB`, rbw: `${(g.rate / g.fft / 1e3).toFixed(2)} kHz`, merged: `${Math.max(1, g.fft / g.bins)} FFT bins`,
+    filter: `${(g.rate * g.sources.server.bandwidth / 1e6).toFixed(2)} MHz`, listen: `±${(g.rate * g.listen / 1e6).toFixed(2)} MHz`,
+    decimation: `${g.rate / g.channel}x` };
+}
+
+/** The receiver's DSP chain as a graph: a node per stage, an edge to the next stage per mode. */
+function chain(ctx, from) {
+  const all = ctx.data.modes.map((m) => m.id);
+  const stages = ctx.r.kinds.find((k) => k.kind === 'stage').entities;
+  const modesOf = (s) => s.data.modes || all;
+  const nodes = [{ id: 'iq', label: 'IQ from the radio', part: 'source', modes: all, href: hrefOf('guide:hardware', ctx, from) },
+    ...stages.map((s) => ({ id: s.id, label: s.title, part: s.data.part, modes: modesOf(s), href: href(ctx.r, s.path, from) })),
+    { id: 'frame', label: 'Spectrum frames', part: 'spectrum', modes: all, href: hrefOf('operation:get-api-stream', ctx, from) },
+    { id: 'audio', label: 'Audio at 48 kHz', part: 'receiver', modes: all, href: hrefOf('operation:get-api-audio', ctx, from) }];
+  const edges = new Map();
+  for (const [part, sink] of [['spectrum', 'frame'], ['receiver', 'audio']]) {
+    const line = nodes.filter((n) => n.part === part && n.id !== sink);
+    for (const a of [nodes[0], ...line]) {
+      for (const m of a.modes) {
+        const next = line.slice(line.indexOf(a) + 1).find((b) => b.modes.includes(m)) || nodes.find((n) => n.id === sink);
+        const key = `${a.id}>${next.id}`;
+        edges.set(key, { from: a.id, to: next.id, modes: [...new Set([...(edges.get(key) || { modes: [] }).modes, m])] });
+      }
+    }
+  }
+  // a node's column is its longest path from the radio; its row, its place among its column's
+  const depth = { iq: 0 };
+  for (const e of edges.values()) depth[e.to] = Math.max(depth[e.to] || 0, depth[e.from] + 1);
+  const rows = {};
+  for (const n of nodes) {
+    n.x = depth[n.id];
+    n.y = n.part === 'spectrum' ? -1 : n.part === 'source' ? 0 : (rows[n.x] = (rows[n.x] ?? -1) + 1);
+  }
+  return { nodes, edges: [...edges.values()], modes: ctx.data.modes.map((m) => [m.id, m.id.toUpperCase()]) };
+}
+
+const FIGURES = {
+  fm: (e, ctx, v) => ({ type: 'figure', id: 'fm', kind: 'fm', wide: true, height: 'h-[32rem]',
+    title: 'Drive an FM signal through a discriminator',
+    label: 'A synthetic FM signal at the receiver\'s channel rate: its IQ samples on the plane, the frequency the discriminator reads '
+      + 'over the one sent, and its spectrum with the Carson bandwidth shaded',
+    controls: [
+      { type: 'range', name: 'dev', label: 'Deviation', min: 1, max: v.fm.max_deviation, step: 1, value: v.fm.deviation, unit: ' kHz' },
+      { type: 'range', name: 'tone', label: 'Tone', min: 100, max: v.fm.max_tone, step: 10, value: v.fm.tone, unit: ' Hz' },
+      { type: 'range', name: 'snr', label: 'Signal to noise', min: 0, max: 60, step: 1, value: v.fm.snr, unit: ' dB' }],
+    readouts: Object.entries(fmReadouts(v.fm)).map(([name, value]) => ({ name, value,
+      label: { beta: 'modulation index: the deviation over the tone', carson: 'Carson\'s bandwidth: twice the deviation plus the tone',
+        rbw: 'one FFT bin: the rate over the block' }[name] })),
+    props: v.fm, source: 'src/entity.js',
+    caption: `Computed in your browser at the receiver's channel rate (${esc(v.dsp_rate_ks)} kS/s), ${v.fm.n} samples, as the `
+      + `${link(ctx.r, 'stage:fm-discriminator', e.path)} and the ${link(ctx.r, 'stage:fft', e.path)} do it; it opens on the `
+      + `${link(ctx.r, `station:${slug(v.test_mhz)}-mhz`, e.path)} stereo test station's deviation and tone. The settings live in the address.` }),
+  topology: (e, ctx) => {
+    const t = topology(ctx.root);
+    const title = (via) => (ctx.r.byKey.has(via) ? ctx.r.byKey.get(via).title : via);
+    const seen = new Map();
+    const edges = t.edges.map((x) => {
+      const k = [x.from, x.to].sort().join();
+      const i = seen.get(k) || 0;
+      seen.set(k, i + 1);
+      // parallel connections fan out; a reversed one bends the other way, so it keeps its own side
+      const side = (i % 2 ? 1 : -1) * (x.from < x.to ? 1 : -1);
+      return { from: x.from, to: x.to, protocol: x.protocol, label: `${x.protocol}: ${title(x.via)}`, modes: x.modes, curve: Math.ceil(i / 2) * 0.25 * side };
+    });
+    const first = t.modes[0];
+    return { type: 'figure', id: 'topology', kind: 'topology', wide: true, height: 'h-[34rem]',
+      title: 'Who talks to whom, in each way of running it',
+      label: 'A graph of the roles (radio, radio host, browsers, the Web Worker, scripts and agents, GitHub Pages) and the protocol of each connection, the ones of the chosen way of running it highlighted',
+      controls: [{ type: 'radio', name: 'mode', label: 'The way you run it', options: t.modes.map((m) => [m.id, m.label]), value: first.id }],
+      readouts: [{ name: 'about', label: 'what runs where', value: first.about, wide: true },
+        { name: 'edges', label: 'connections in use', value: String(edges.filter((x) => x.modes.includes(first.id)).length) }],
+      props: { modes: t.modes, edges, nodes: t.nodes.map((n) => ({ id: n.id, label: n.label, x: n.x, y: n.y, href: hrefOf(n.link, ctx, e.path) })) },
+      source: 'docs/guides/topology.json',
+      caption: 'Roles, never machines: no address or host name. Each connection is labelled with its protocol; hover or tap it for what it carries. A node opens its page; the same connections are listed in the table below.' };
+  },
+  dag: (e, ctx) => {
+    const g = chain(ctx, e.path);
+    return { type: 'figure', id: 'chain', kind: 'dag', wide: true, height: 'h-[32rem]',
+      title: 'The data flow, stage by stage',
+      label: 'A graph of the DSP stages from the radio\'s IQ to the spectrum frames and the audio, the path of the chosen mode highlighted',
+      controls: [{ type: 'radio', name: 'path', label: 'Follow a mode', options: [['all', 'Every mode'], ...g.modes], value: 'all' }],
+      readouts: [{ name: 'stages', label: 'stages on the path', value: String(g.nodes.length - 3) },
+        { name: 'path', label: 'the receiver\'s path', value: 'choose a mode to follow its path', wide: true }],
+      props: g, source: 'server/dsp-chain.json',
+      caption: `Drawn from ${link(ctx.r, 'stages', e.path, { label: 'the DSP stages' })} in the order a sample meets them (`
+        + '<code>server/dsp-chain.json</code>): an edge leads to the next stage that runs in a mode. A stage opens its page, and its page the algoglyph plate that explains it.' };
+  },
+  gain: (e, ctx, v) => {
+    const g = v.gain;
+    const r = (x) => `${x / 1e6} MS/s`;
+    return { type: 'figure', id: 'gain', kind: 'gain', wide: true, height: 'h-96',
+      title: 'Gains, span and resolution, as the code sets them',
+      label: 'Two bar charts: the gain of each stage of the front end, and the widths that follow from the sample rate (the span, the baseband filter, where a channel may lie, the receiver\'s channel)',
+      controls: [
+        { type: 'radio', name: 'src', label: 'Who drives the radio', options: [['server', 'The server, through SoapySDR'], ['usb', 'This page, over WebUSB']], value: 'server' },
+        { type: 'select', name: 'rate', label: 'Sample rate', options: g.sources.server.rates.map((x) => [x, r(x)]), value: g.rate },
+        { type: 'select', name: 'fft', label: 'FFT size', options: g.ffts.map((x) => [x, String(x)]), value: g.fft },
+        { type: 'range', name: 'lna', label: 'LNA', min: 0, max: g.lna.max, step: g.lna.step, value: g.lna.value, unit: ' dB' },
+        { type: 'range', name: 'vga', label: 'VGA', min: 0, max: g.vga.max, step: g.vga.step, value: g.vga.value, unit: ' dB' },
+        { type: 'checkbox', name: 'amp', label: `RF amplifier, ${g.amp_db} dB`, value: false }],
+      readouts: Object.entries(gainReadouts(g)).map(([name, value]) => ({ name, value,
+        label: { total: 'gain before the converter', rbw: 'resolution bandwidth: the rate over the FFT size',
+          merged: 'FFT bins in a displayed bin (the strongest kept)', filter: 'the baseband filter', listen: 'where a channel may lie, around the centre',
+          decimation: 'decimation to the receiver\'s channel' }[name] })),
+      props: g, source: 'server/waveglass.py',
+      caption: 'The steps and ranges are the ones the server checks (<code>server/waveglass.py</code>) and the page rounds to (<code>src/usb.js</code>): '
+        + 'a value between steps is refused by the server and rounded by WebUSB. Over WebUSB the rates are fewer and the filter is the MAX2837\'s widest not above the rate.' };
+  },
+};
+
+/** The derived components a guide places with `<!-- spec:<name> -->`. */
+const DERIVED = {
+  figure: (e, ctx) => FIGURES[e.data.meta.figure](e, ctx, valuesOf(ctx)),
+  stages: (e, ctx) => ({ type: 'table', id: 'guide-stages', wide: true, title: 'Every stage, in the order a sample meets it', source: 'server/dsp-chain.json',
+    columns: ['Stage', 'Part', 'Modes', 'What it does'],
+    rows: ctx.r.kinds.find((k) => k.kind === 'stage').entities.map((s) => [cell(link(ctx.r, s.key, e.path, { cls: CELL_LINK }), s.title),
+      cell(esc(s.data.part)), cell(esc((s.data.modes || ['every mode']).join(', ').toUpperCase())), cell(esc(s.data.does))]) }),
+  connections: (e, ctx) => {
+    const t = topology(ctx.root);
+    const label = (id) => t.nodes.find((n) => n.id === id).label;
+    return { type: 'table', id: 'connections', wide: true, title: 'Every connection, by the way you run it', source: 'docs/guides/topology.json',
+      columns: ['From', 'To', 'Protocol', 'What', 'When'],
+      rows: t.edges.map((x) => [cell(esc(label(x.from))), cell(esc(label(x.to))), cell(esc(x.protocol)),
+        cell(ctx.r.byKey.has(x.via) ? link(ctx.r, x.via, e.path, { cls: CELL_LINK }) : esc(x.via), ctx.r.byKey.has(x.via) ? ctx.r.byKey.get(x.via).title : x.via),
+        cell(esc(x.modes.map((m) => t.modes.find((y) => y.id === m).label).join(', ')))]) };
+  },
+  modules: (e, ctx) => ({ type: 'table', id: 'modules', wide: true, title: 'Every module, in its own words', source: 'scripts/guides.mjs',
+    columns: ['Module', 'Runs in', 'What its header says'],
+    rows: modules(ctx.root).map((m) => [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, m.file))}"><code>${esc(m.file)}</code></a>`, m.file),
+      cell(esc(m.layer)), cell(esc(m.says))]) }),
+  adrs: (e, ctx) => ({ type: 'table', id: 'adrs', wide: true, title: 'The decisions behind it', source: 'docs/adr',
+    columns: ['Decision', 'Status'],
+    rows: readdirSync(join(ctx.root, 'docs/adr')).filter((n) => n.endsWith('.md')).sort().map((n) => {
+      const text = readFileSync(join(ctx.root, 'docs/adr', n), 'utf8');
+      const title = /^# (.+)$/m.exec(text)[1];
+      return [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, `docs/adr/${n}`))}">${esc(title)}</a>`, title),
+        cell(esc(/^-? ?Status: (.+)$/m.exec(text)[1]))];
+    }) }),
+  settings: (e, ctx, res) => {
+    const t = readmeTable(ctx.root, 'Run it next to your radio');
+    return { type: 'table', id: 'settings', wide: true, title: 'Every setting, its flag and its default', source: 'README.md',
+      columns: t.columns, rows: t.rows.map((row) => row.map((c) => cell(inline(c, res), c.replace(/`/g, '')))) };
+  },
+  run: (e, ctx) => ({ type: 'prose', id: 'run-commands', anchor: true, wide: true, title: 'The commands, from the README',
+    html: `<pre class="${PRE}" tabindex="0" aria-label="Commands to run waveglass"><code>${esc(readmeCode(ctx.root, 'Run it next to your radio'))}</code></pre>` }),
+};
+
+/** A guide's page as component specs: its sections and the derived components it places. */
+export function guideSpecs(e, ctx) {
+  const g = e.data;
+  const values = valuesOf(ctx);
+  const res = (target, label) => resolveTarget(target, label, { r: ctx.r, link, href, esc, cls: LINK,
+    repoUrl: (f) => repoUrl(ctx, f), root: ctx.root }, e.path, g.path);
+  const specs = [];
+  let cur = null;
+  const flush = () => {
+    if (cur) specs.push({ type: 'prose', id: slug(cur.title), anchor: true, wide: true, title: cur.title, html: blocks(cur.lines, res, g.path, e.path, ctx) });
+    cur = null;
+  };
+  for (const line of fill(g.body, values, g.path).split('\n')) {
+    const h = /^## (.+)$/.exec(line);
+    const spec = /^<!-- spec:([a-z-]+) -->$/.exec(line);
+    if (h) {
+      flush();
+      cur = { title: h[1].trim(), lines: [] };
+    } else if (spec) {
+      flush();
+      if (!DERIVED[spec[1]]) throw new Error(`${g.path}: no derived component ${spec[1]} (one of ${Object.keys(DERIVED).join(', ')})`);
+      specs.push(DERIVED[spec[1]](e, ctx, res));
+    } else if (cur) {
+      cur.lines.push(line);
+    } else if (line.trim()) {
+      throw new Error(`${g.path}: text outside a section: ${line}`);
+    }
+  }
+  flush();
+  if (specs.filter((s) => s.type === 'figure').length !== 1) throw new Error(`${g.path}: a guide places its figure once (<!-- spec:figure -->)`);
+  return specs;
+}
+
+/** The facts of a guide's page, filled in: its Markdown as served by the JSON API. */
+export const guideMarkdown = (g, ctx) => fill(g.body, valuesOf(ctx), g.path);
