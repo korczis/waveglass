@@ -48,7 +48,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 20,
+   "count": 21,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -1253,6 +1253,28 @@
   },
   {
    "kind": "feature",
+   "id": "app-explained",
+   "title": "The radio explains itself",
+   "summary": "Open Explain and read what the spectrum, waterfall, meters, stereo and RDS show, follow the signal chain of the mode with the receiver's readings at each stage, and open any station, band, mode or stage on its own page.",
+   "page": "https://korczis.github.io/waveglass/features/app-explained/",
+   "api": "https://korczis.github.io/waveglass/api/features/app-explained.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1&explain=1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "entity"
+    ],
+    "operation": [
+     "get-api-entities"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "done-gate",
    "title": "Done means deployed and verified",
    "summary": "A change counts as done only when this site serves it and its production check passed.",
@@ -1437,7 +1459,8 @@
    },
    "relations": {
     "feature": [
-     "entity-pages"
+     "entity-pages",
+     "app-explained"
     ]
    }
   },
@@ -1546,7 +1569,8 @@
    },
    "relations": {
     "feature": [
-     "entity-pages"
+     "entity-pages",
+     "app-explained"
     ]
    }
   },
