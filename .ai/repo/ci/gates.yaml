@@ -16,6 +16,34 @@ gates:
     job: test
     runs: node scripts/build.mjs && node scripts/routes.mjs --check && node test/entities.test.mjs
     summary: one page per entity of each source, every internal link and anchor of dist/ resolves, server/entities.json current (rule project.every-entity-has-a-page)
+  # Rule fleet.public-surfaces-stay-modern: the owner's site-audit (vendored in
+  # scripts/vendor/site-audit/) on the exact build CI deploys, served under /waveglass/, before
+  # the deploy, and on production after it; the Markdown gate over README.md and docs/; each
+  # judged against its baseline, which only shrinks (scripts/surface-baseline.mjs). The hooks
+  # (.githooks/, scripts/surface-hook.mjs) run a gate whose `stage` names them when the change
+  # touches a path of a class below that names the gate.
+  - id: markdown
+    job: test
+    stage: [pre-commit, pre-push]
+    runs: node scripts/markdown.mjs && node scripts/figures.mjs --check
+    summary: README.md and docs/ have no relative link to a missing file, no anchor no heading defines, no skipped heading level outside scripts/markdown-baseline.json, and the README's figures and regions are current
+  - id: site-audit
+    job: test
+    stage: [pre-push]
+    runs: node scripts/build.mjs && node scripts/site-audit.mjs
+    summary: the owner's site-audit (with axe and flowbite-pro verify.mjs on this checkout) passes on dist/ served under /waveglass/, but for the findings scripts/site-audit-baseline.json lists
+  - id: surface-gates-lib
+    job: test
+    runs: node test/surface-gates.test.mjs
+    summary: the surface gates refuse an unlisted failure, a stale entry and a grown baseline, the vendored audit is the skill's file, and the hooks select the gates gates.yaml declares
+  # Production after each deploy, from GitHub's host: a failure is the deploy's failure. Never
+  # planned for a change (on-demand): before the deploy, production serves the previous build.
+  - id: site-audit-production
+    job: verify
+    on-demand: true
+    network: true
+    runs: node scripts/site-audit.mjs --url https://korczis.github.io/waveglass/ --out test/.out/site-audit-production
+    summary: the same audit and baseline on https://korczis.github.io/waveglass/ after the deploy
   # Asked by `majordomus finish`, not by CI: before a push there is nothing served to judge.
   - id: done
     job: verify
@@ -27,3 +55,10 @@ classes:
   - id: everything
     paths: ['**']
     gates: full
+  # What the hooks select by (scripts/surface-hook.mjs); in CI the class above runs everything.
+  - id: published-markdown
+    paths: ['README.md', 'docs/**', 'scripts/markdown.mjs', 'scripts/markdown-baseline.json', 'scripts/surface-baseline.mjs', 'scripts/figures.mjs']
+    gates: [markdown]
+  - id: site-sources
+    paths: ['src/**', 'styles/**', 'scripts/**', 'server/**', 'sim/**', 'native/**', '.ai/repo/features/**', 'README.md', 'docs/**', 'package.json', 'yarn.lock']
+    gates: [site-audit]

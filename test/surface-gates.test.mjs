@@ -1,0 +1,420 @@
+// The surface gates refuse what they must (rule fleet.public-surfaces-stay-modern): the baseline
+// refuses an unlisted failure, a stale entry and a grown baseline; the site gate judges what the
+// audit measured, on a fixture audit and once on the real vendored audit in Chrome; the Markdown
+// gate finds a broken link, anchor and heading level; the hooks select the gates gates.yaml
+// declares; the vendored files are the skill's.
+//
+//   NODE_V8_COVERAGE=<dir> node test/surface-gates.test.mjs   exit 0 every case held, 1 not
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { atBase, baseCommit, judge, parseBaseline, readBaseline, report } from '../scripts/surface-baseline.mjs';
+import * as site from '../scripts/site-audit.mjs';
+import * as md from '../scripts/markdown.mjs';
+import * as hook from '../scripts/surface-hook.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = mkdtempSync(join(tmpdir(), 'wg-surface-'));
+let failures = 0;
+const check = async (name, fn) => {
+  try { await fn(); console.log(`ok   ${name}`); } catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.stack}`); }
+};
+const quiet = async (fn) => {
+  const { log, error } = console;
+  const lines = [];
+  console.log = (...a) => lines.push(a.join(' '));
+  console.error = (...a) => lines.push(a.join(' '));
+  try { return { value: await fn(), lines }; } finally { Object.assign(console, { log, error }); }
+};
+let n = 0;
+const fixture = (files) => {
+  const dir = join(tmp, `f${++n}`);
+  for (const [f, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    writeFileSync(join(dir, f), text);
+  }
+  return dir;
+};
+const git = (dir, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t',
+  '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: dir, encoding: 'utf8' }).trim();
+const repo = (files) => {
+  const dir = fixture(files);
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'base');
+  return dir;
+};
+const entry = (check, finding, more = {}) => ({ check, ...(finding ? { finding } : {}), reason: 'r', issue: 'i', ...more });
+const baseline = (entries) => `${JSON.stringify({ description: 'd', entries }, null, 2)}\n`;
+
+// ---------------------------------------------------------------------------------------------
+// The baseline
+
+await check('a malformed baseline is refused, entry by entry', () => {
+  assert.match(parseBaseline('{', 'b.json').errors[0], /b\.json is not JSON/);
+  assert.match(parseBaseline('{}', 'b.json').errors[0], /no "entries" list/);
+  const { errors, entries } = parseBaseline(JSON.stringify({ entries: [
+    {}, { check: 'a', finding: ' ', reason: 'r', issue: 'i' }, { check: 'b' },
+    entry('c', 'x'), entry('c', 'x')] }), 'b.json');
+  assert.equal(entries.length, 4);
+  assert.deepEqual(errors.map((e) => e.replace(/^b\.json entry \d+ /, '')), [
+    'names no check', '(a): an empty finding', '(b (every finding)): no reason',
+    '(b (every finding)): no issue that will fix it', '(c: x): listed twice']);
+});
+
+await check('a missing baseline refuses every failing check', () => {
+  const dir = fixture({ 'b.json': baseline([entry('a', 'x')]) });
+  assert.match(readBaseline(dir, 'none.json').errors[0], /none\.json is missing/);
+  assert.deepEqual(readBaseline(dir, 'b.json'), { entries: [entry('a', 'x')], errors: [] });
+});
+
+await check('an unlisted failure, a stale entry and a grown baseline are refused', () => {
+  const findings = [{ check: 'a', finding: 'x' }, { check: 'a', finding: 'y' }, { check: 'b', finding: 'z' }];
+  const judged = new Set(['a', 'b', 'c']);
+  const v = judge({ findings, judged, entries: [entry('a', 'x'), entry('c', 'gone')], before: [entry('a', 'x')],
+    sourceAtBase: "'a' 'b' 'c'", file: 'b.json' });
+  assert.deepEqual(v.refusals, [
+    'unlisted: a: y (fix it: b.json only shrinks)',
+    'unlisted: b: z (fix it: b.json only shrinks)',
+    'stale: c: gone no longer fails: remove the entry from b.json',
+    'grown: c: gone is not in b.json at the base: the baseline only shrinks']);
+  assert.deepEqual(v.tolerated, [{ check: 'a', finding: 'x', issue: 'i' }]);
+  const gone = judge({ findings: [], judged: new Set(), known: new Set(['s']), entries: [entry('s'), entry('v', 'x')], file: 'b.json' });
+  assert.deepEqual(gone.refusals, ['stale: v: x: this run has no check v: remove the entry from b.json']);
+  assert.deepEqual(gone.unjudged, [entry('s')]);
+});
+
+await check('a whole-check entry, a skipped check, a new check and a seeding change hold', () => {
+  const findings = [{ check: 'a', finding: 'x' }, { check: 'a', finding: 'y' }, { check: 'n', finding: 'q' }];
+  const entries = [entry('a'), entry('s', 'skipped'), entry('n', 'q')];
+  const known = new Set(['a', 'n', 's']);
+  const v = judge({ findings, judged: new Set(['a', 'n']), known, entries, before: [entry('a'), entry('s', 'skipped')],
+    sourceAtBase: "'a' 's'", file: 'b.json' });
+  assert.deepEqual(v.refusals, []);
+  assert.deepEqual(v.unjudged, [entry('s', 'skipped')]);
+  assert.equal(judge({ findings, judged: new Set(['a', 'n']), known, entries, file: 'b.json' }).refusals.length, 0);
+});
+
+await check('the report prints every verdict and exits 1 on a refusal', async () => {
+  const pass = await quiet(() => report('g', { refusals: [], tolerated: [{ check: 'a', finding: 'x', issue: 'i' }],
+    unjudged: [entry('s')] }, 'seeded'));
+  assert.equal(pass.value, 0);
+  assert.deepEqual(pass.lines, ['g: tolerated a: x [i]', 'g: not judged by this run s (every finding)', 'g: seeded',
+    'g: 1 finding(s) in the baseline, 0 refusal(s)']);
+  const fail = await quiet(() => report('g', { refusals: ['r'], tolerated: [], unjudged: [] }));
+  assert.equal(fail.value, 1);
+  assert.deepEqual(fail.lines, ['g: refused r', 'g: 0 finding(s) in the baseline, 1 refusal(s)']);
+});
+
+await check('the base commit is read from the environment, else the merge base, else none', () => {
+  const dir = repo({ 'gate.js': "'a'\n" });
+  const first = git(dir, 'rev-parse', 'HEAD');
+  assert.equal(baseCommit(dir, { SURFACE_BASE: first }), first);
+  assert.equal(baseCommit(dir, { SURFACE_BASE: '0'.repeat(40), COVERAGE_BASE: first }), first);
+  assert.equal(baseCommit(dir, {}), null); // no origin/main in this clone
+  git(dir, 'update-ref', 'refs/remotes/origin/main', first);
+  assert.equal(baseCommit(dir, {}), first);
+  const seeded = atBase(dir, 'b.json', 'gate.js', { SURFACE_BASE: first });
+  assert.deepEqual([seeded.entries, seeded.source], [null, "'a'\n"]);
+  assert.match(seeded.note, /no b\.json at the base [0-9a-f]{12}: this change seeds it/);
+  writeFileSync(join(dir, 'b.json'), baseline([entry('a', 'x')]));
+  git(dir, 'add', 'b.json');
+  git(dir, 'commit', '-q', '-m', 'baseline');
+  const head = git(dir, 'rev-parse', 'HEAD');
+  const read = atBase(dir, 'b.json', 'gate.js', { SURFACE_BASE: head });
+  assert.deepEqual(read.entries, [entry('a', 'x')]);
+  assert.match(read.note, /growth judged against/);
+  assert.match(atBase(fixture({}), 'b.json', 'gate.js', {}).note, /no base commit readable/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The site gate
+
+await check('dist/ is served as GitHub Pages serves it', async () => {
+  const dist = join(fixture({ 'd/index.html': 'home', 'd/a/index.html': 'a', 'd/b/x.txt': 'x', 'd/404.html': 'nf',
+    'd/s.css': 'css', 'd/f.bin': 'bin' }), 'd');
+  const server = await site.serve(dist, '/p/');
+  const at = (p) => fetch(`http://127.0.0.1:${server.address().port}${p}`, { redirect: 'manual' });
+  try {
+    const got = async (p) => { const r = await at(p); return [r.status, r.headers.get('content-type'), r.headers.get('location'), await r.text()]; };
+    assert.deepEqual(await got('/p/'), [200, 'text/html; charset=utf-8', null, 'home']);
+    assert.deepEqual(await got('/p/a/'), [200, 'text/html; charset=utf-8', null, 'a']);
+    assert.deepEqual(await got('/p/a?q=1'), [301, null, '/p/a/?q=1', '']);
+    assert.deepEqual(await got('/p/b/'), [404, 'text/html; charset=utf-8', null, 'nf']);
+    assert.deepEqual(await got('/p/s.css'), [200, 'text/css', null, 'css']);
+    assert.deepEqual(await got('/p/f.bin'), [200, 'application/octet-stream', null, 'bin']);
+    assert.deepEqual(await got('/p/none/'), [404, 'text/html; charset=utf-8', null, 'nf']);
+    assert.deepEqual(await got('/other/'), [404, 'text/html; charset=utf-8', null, 'nf']);
+  } finally {
+    server.close();
+  }
+});
+
+await check("the audit's JSON becomes findings: evidence, a summary, cut evidence, a cut run", () => {
+  const m = site.measured({ summary: { incomplete: true, budgetCut: ['crawl'] }, checks: [
+    { id: 'p', status: 'PASS' }, { id: 's', status: 'SKIP' }, { id: 'i', status: 'INFO', evidence: ['e'] },
+    { id: 'f', status: 'FAIL', evidence: ['a', 'a', 'b'], evidenceTotal: 5 },
+    { id: 'e', status: 'ERROR', summary: 'broke', evidence: [] }] });
+  assert.deepEqual([...m.judged], ['p', 'f', 'e']);
+  assert.deepEqual([...m.known], ['p', 's', 'i', 'f', 'e']);
+  assert.deepEqual(m.findings.map((f) => `${f.check}: ${f.finding}`), ['f: a', 'f: b',
+    'f: 2 more finding(s) the audit did not print', 'e: ERROR: broke', 'site-audit.complete: the run was cut short: crawl']);
+  assert.deepEqual(site.measured({ summary: {}, checks: [{ id: 'f', status: 'FAIL', summary: 's' }] }).findings,
+    [{ check: 'f', finding: 'FAIL: s' }]);
+});
+
+// A stand-in for the audit: records how it was called, writes the JSON the case asks for.
+const FAKE = join(tmp, 'fake-audit.cjs');
+writeFileSync(FAKE, `const fs = require('node:fs');
+const a = process.argv.slice(2);
+const at = (n) => a[a.indexOf(n) + 1];
+const verify = fs.existsSync(process.env.HOME + '/.claude/skills/flowbite-pro/verify.mjs');
+fs.writeFileSync(process.env.FAKE_ARGS, JSON.stringify({ args: a, verify }));
+const go = async () => {
+  if (a[0].startsWith('http://127.0.0.1')) fs.appendFileSync(process.env.FAKE_ARGS, '\\n' + (await fetch(a[0])).status);
+  if (process.env.FAKE_JSON) fs.writeFileSync(at('--json'), process.env.FAKE_JSON);
+  process.exit(Number(process.env.FAKE_EXIT || 0));
+};
+go();
+`);
+const siteRoot = (entries) => fixture({ 'package.json': JSON.stringify({ homepage: 'https://example.org/fx/' }),
+  'dist/index.html': '<!doctype html><title>fx</title>', 'dist/404.html': 'nf',
+  'scripts/site-audit-baseline.json': baseline(entries) });
+const audit = (checks) => JSON.stringify({ summary: {}, checks });
+const runSite = (root, extra, env) => quiet(() => site.main(['--root', root, '--audit', FAKE, '--chrome', '/c',
+  '--out', join(root, 'out/a'), ...extra], { FAKE_ARGS: join(root, 'args'), ...env }));
+
+await check('the site gate passes the baseline, refuses outside it, and says why it could not run', async () => {
+  const root = siteRoot([entry('f', 'x')]);
+  const ok = await runSite(root, [], { FAKE_EXIT: '1', FAKE_JSON: audit([{ id: 'f', status: 'FAIL', evidence: ['x'] }]) });
+  assert.equal(ok.value, 0, ok.lines.join('\n'));
+  const [called, status] = readFileSync(join(root, 'args'), 'utf8').split('\n');
+  const { args, verify } = JSON.parse(called);
+  assert.equal(status, '200'); // the gate's own server answered the audit
+  assert.equal(verify, true); // the vendored verify.mjs, where the audit looks for it
+  assert.match(args[0], /^http:\/\/127\.0\.0\.1:\d+\/fx\/$/);
+  assert.deepEqual(args.slice(1, 4), ['--site-url', 'https://example.org/fx/', '--axe']);
+  assert.ok(args.includes('--repo') && args.includes('--chromium') && !args.includes('--denylist'));
+  assert.ok(ok.lines.includes('site-audit: no base commit readable: growth is not judged'));
+
+  const refused = await runSite(root, [], { FAKE_EXIT: '1', FAKE_JSON: audit([{ id: 'f', status: 'PASS' },
+    { id: 'g', status: 'FAIL', evidence: ['y'] }]),
+    WAVEGLASS_DENYLIST: '/d' });
+  assert.equal(refused.value, 1);
+  assert.ok(refused.lines.includes('site-audit: refused unlisted: g: y (fix it: scripts/site-audit-baseline.json only shrinks)'));
+  assert.ok(refused.lines.includes('site-audit: refused stale: f: x no longer fails: remove the entry from scripts/site-audit-baseline.json'));
+  assert.ok(JSON.parse(readFileSync(join(root, 'args'), 'utf8').split('\n')[0]).args.join(' ').endsWith('--denylist /d'));
+
+  const prod = await runSite(root, ['--url', 'https://example.org/fx/'], { FAKE_JSON: audit([{ id: 'f', status: 'FAIL', evidence: ['x'] }]) });
+  assert.equal(prod.value, 0);
+  assert.equal(JSON.parse(readFileSync(join(root, 'args'), 'utf8')).args[0], 'https://example.org/fx/');
+
+  const env = await runSite(root, [], { FAKE_EXIT: '2' });
+  assert.equal(env.value, 2);
+  assert.ok(env.lines.includes('site-audit: the audit could not run (exit 2); see its message above'));
+  const nojson = await runSite(root, [], { FAKE_EXIT: '1' });
+  assert.equal(nojson.value, 2);
+
+  const nodist = await runSite(root, ['--dist', 'none'], {});
+  assert.equal(nodist.value, 2);
+  assert.match(nodist.lines[0], /no .*none\/index\.html: build it first/);
+});
+
+await check('the real vendored audit in Chrome refuses a planted regression (a page without a canonical)', async () => {
+  const chrome = process.env.CHROME || { darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }[process.platform]
+    || '/usr/bin/google-chrome';
+  const root = siteRoot([]);
+  symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'));
+  writeFileSync(join(root, 'dist/index.html'), '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width"><title>A planted page</title></head>'
+    + '<body><h1>Planted</h1></body></html>');
+  const r = spawnSync(process.execPath, [join(ROOT, 'scripts/site-audit.mjs'), '--root', root, '--chrome', chrome,
+    '--out', join(root, 'out/real')], { encoding: 'utf8', env: { ...process.env, SURFACE_BASE: '' } });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /site-audit: refused unlisted: seo\.canonical: /);
+  const json = JSON.parse(readFileSync(join(root, 'out/real.json'), 'utf8'));
+  assert.equal(json.checks.find((c) => c.id === 'seo.h1').status, 'PASS');
+});
+
+// ---------------------------------------------------------------------------------------------
+// The vendored audit
+
+await check('the vendored files are the skill\'s, byte for byte above their trailer', () => {
+  for (const f of ['site-audit.cjs', 'verify.mjs']) {
+    const text = readFileSync(join(ROOT, 'scripts/vendor/site-audit', f), 'utf8');
+    const at = text.lastIndexOf('// vendored-begin\n');
+    assert.ok(at > 0 && text.endsWith('// vendored-end\n'), `${f}: no trailer`);
+    const field = (k) => (new RegExp(`^// ${k}: (.+)$`, 'm').exec(text.slice(at)) || [])[1];
+    const body = createHash('sha256').update(text.slice(0, at)).digest('hex');
+    assert.equal(body, field('body-sha256'), `${f}: the body was edited`);
+    assert.match(field('upstream-sha256'), /^[0-9a-f]{64}$/);
+    if (!field('patch')) assert.equal(field('body-sha256'), field('upstream-sha256'), `${f}: unpatched, yet not upstream`);
+    assert.match(field('skill'), /copied \d{4}-\d{2}-\d{2}$/);
+  }
+  const audit = readFileSync(join(ROOT, site.AUDIT), 'utf8');
+  const version = /^const VERSION = '([\d.]+)';$/m.exec(audit)[1];
+  assert.match(audit, new RegExp(`^// skill: site-audit ${version.replace(/\./g, '\\.')} `, 'm'));
+});
+
+// ---------------------------------------------------------------------------------------------
+// The Markdown gate
+
+await check('anchors follow GitHub: text, lower case, no punctuation, repeats numbered, ids', () => {
+  assert.equal(md.slug('The `site` bar: [Flowbite](x) _4_, *now* — snake_case!'), 'the-site-bar-flowbite-4-now--snake_case');
+  assert.equal(md.slug('![logo](l.png) Über'), 'logo-über');
+  const a = md.anchors('# A\n## A\n```\n# Not\n```\n<!--\n# Hidden\n-->\n### <a id="x"></a>B ##\n<span name=\'y\'>\n#\n');
+  assert.deepEqual([...a], ['a', 'a-1', 'b', '', 'x', 'y']);
+});
+
+await check('links are read outside code and comments: inline, images, references, HTML', () => {
+  const text = 'See [a](a.md) and ![i](<i m.png> "t") and [[n]](n.md#x) `[c](c.md)`\n'
+    + '[r]: r.md\n<a href="h.md">h</a> <img src=\'g.svg\'>\n~~~\n[f](f.md)\n~~~\n<!-- [x](x.md) -->\n[e]()\n';
+  assert.deepEqual(md.links(text).map((l) => `${l.line}:${l.dest}`), ['1:a.md', '1:i m.png', '1:n.md#x', '2:r.md', '3:h.md', '3:g.svg']);
+});
+
+await check('a broken link, a missing anchor and a skipped level are found; the rest holds', () => {
+  const files = {
+    'README.md': '# T\n### Skipped\n## Back\n[ok](docs/a.md#b-c) [dir](docs) [dir2](docs/) [root](/docs/a.md) [q](docs/a.md?x=1)\n'
+      + '[self](#back) [ext](https://example.org/x) [mail](mailto:someone) [proto](//example.org) [py](s.py#L1)\n'
+      + '[gone](gone.md) [up](../out.md) [noanchor](docs/a.md#zz) [selfbad](#nope) [dot](.)\n',
+    'docs/a.md': '# A\n## B c\n', 's.py': '', 'notes.md': '[broken](none.md)\n#### skip\n',
+  };
+  const found = md.findings(Object.keys(files), (f) => files[f]);
+  assert.deepEqual(found.map((f) => `${f.where} ${f.check} ${f.finding}`), [
+    'README.md:2 markdown.heading README.md: "### Skipped" follows a level-1 heading',
+    'README.md:6 markdown.link README.md: (gone.md) leads to no file of the repository',
+    'README.md:6 markdown.link README.md: (../out.md) leads to no file of the repository',
+    'README.md:6 markdown.anchor README.md: (docs/a.md#zz) no heading or id of docs/a.md is #zz',
+    'README.md:6 markdown.anchor README.md: (#nope) no heading or id of README.md is #nope']);
+});
+
+await check('the Markdown gate judges the tree against its baseline and the base', async () => {
+  const dir = repo({ 'README.md': '# T\n[x](gone.md)\n', 'scripts/markdown-baseline.json': baseline([entry('markdown.link',
+    'README.md: (gone.md) leads to no file of the repository')]), 'scripts/markdown.mjs': "'markdown.link' 'markdown.heading'\n" });
+  const first = git(dir, 'rev-parse', 'HEAD');
+  const run = () => quiet(() => md.main(['--root', dir], { SURFACE_BASE: first }));
+  const pass = await run();
+  assert.equal(pass.value, 0, pass.lines.join('\n'));
+  assert.ok(pass.lines.includes('markdown: README.md:2: markdown.link (gone.md) leads to no file of the repository'));
+  assert.ok(pass.lines.includes('markdown: 1 published file(s)'));
+  writeFileSync(join(dir, 'docs.md'), 'not published');
+  mkdirSync(join(dir, 'docs'));
+  writeFileSync(join(dir, 'docs/new.md'), '# N\n[y](../README.md#nope)\n');
+  writeFileSync(join(dir, 'scripts/markdown-baseline.json'), baseline([entry('markdown.link', 'README.md: (gone.md) '
+    + 'leads to no file of the repository'), entry('markdown.heading', 'README.md: gone')]));
+  const fail = await run();
+  assert.equal(fail.value, 1);
+  assert.deepEqual(fail.lines.filter((l) => l.includes('refused')), [
+    'markdown: refused unlisted: markdown.anchor: docs/new.md: (../README.md#nope) no heading or id of README.md is #nope '
+      + '(fix it: scripts/markdown-baseline.json only shrinks)',
+    'markdown: refused stale: markdown.heading: README.md: gone no longer fails: remove the entry from scripts/markdown-baseline.json',
+    'markdown: refused grown: markdown.heading: README.md: gone is not in scripts/markdown-baseline.json at the base: the baseline only shrinks']);
+});
+
+await check("the repository's own Markdown holds against its baseline", () => {
+  const r = spawnSync(process.execPath, [join(ROOT, 'scripts/markdown.mjs')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The hooks and the CI model
+
+await check('gates.yaml declares the surface gates, their stages and classes, and CI runs them', () => {
+  const model = hook.readModel(readFileSync(join(ROOT, '.ai/repo/ci/gates.yaml'), 'utf8'));
+  const gate = (id) => model.gates.find((g) => g.id === id);
+  assert.deepEqual(gate('markdown').stage, ['pre-commit', 'pre-push']);
+  assert.deepEqual(gate('site-audit').stage, ['pre-push']);
+  assert.equal(gate('site-audit-production').job, 'verify');
+  for (const g of model.gates.filter((x) => x.stage)) {
+    assert.ok(model.classes.some((c) => [].concat(c.gates).includes(g.id)), `${g.id}: no class selects it`);
+  }
+  const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  const test = ci.slice(ci.indexOf('\n  test:\n'), ci.indexOf('\n  deploy:\n'));
+  const verify = ci.slice(ci.indexOf('\n  verify:\n'));
+  assert.match(test, /node scripts\/site-audit\.mjs/);
+  assert.match(test, /node scripts\/markdown\.mjs/);
+  assert.match(test, /node test\/surface-gates\.test\.mjs/);
+  assert.match(verify, /node scripts\/site-audit\.mjs --url "https:\/\//);
+  assert.match(ci.slice(ci.indexOf('\n  deploy:\n'), ci.indexOf('\n  verify:\n')), /needs: test/);
+  for (const h of ['pre-commit', 'pre-push']) {
+    assert.match(readFileSync(join(ROOT, '.githooks', h), 'utf8'), new RegExp(`scripts/surface-hook\\.mjs" ${h}`));
+  }
+});
+
+await check('globs and stages select the gates a change needs', () => {
+  assert.ok(hook.glob('docs/**').test('docs/a/b.md'));
+  assert.ok(hook.glob('**').test('x'));
+  assert.ok(hook.glob('src/*.js').test('src/a.js') && !hook.glob('src/*.js').test('src/a/b.js'));
+  assert.ok(!hook.glob('README.md').test('READMExmd'));
+  const model = hook.readModel('version: 1\ngates:\n  # c\n  - id: a\n    stage: [pre-commit]\n    runs: run a  # note\n'
+    + '  - id: b\n    stage: [pre-push, "pre-commit"]\n    runs: run b\n  - id: c\n    runs: run c\nclasses:\n'
+    + "  - id: k\n    paths: ['x/**']\n    gates: [a, b, c]\n  - id: all\n    paths: ['**']\n    gates: full\n");
+  assert.deepEqual(model.gates.map((g) => g.runs), ['run a', 'run b', 'run c']);
+  assert.deepEqual(hook.selected(model, 'pre-commit', ['x/1']).map((g) => g.id), ['a', 'b']);
+  assert.deepEqual(hook.selected(model, 'pre-push', ['x/1']).map((g) => g.id), ['b']);
+  assert.deepEqual(hook.selected(model, 'pre-commit', ['y']).map((g) => g.id), []);
+});
+
+await check('the pushed paths are the commits a push sends', () => {
+  const dir = repo({ 'a.txt': 'a' });
+  const first = git(dir, 'rev-parse', 'HEAD');
+  writeFileSync(join(dir, 'b.txt'), 'b');
+  git(dir, 'add', 'b.txt');
+  git(dir, 'commit', '-q', '-m', 'b');
+  const head = git(dir, 'rev-parse', 'HEAD');
+  const zero = '0'.repeat(40);
+  assert.deepEqual(hook.pushedPaths(dir, `refs/heads/x ${head} refs/heads/x ${first}\n`, 'origin'), ['b.txt']);
+  assert.deepEqual(hook.pushedPaths(dir, `refs/heads/x ${head} refs/heads/x ${zero}\n`, 'origin').sort(), ['a.txt', 'b.txt']);
+  assert.deepEqual(hook.pushedPaths(dir, `(delete) ${zero} refs/heads/x ${head}\n`, 'origin'), []);
+  assert.deepEqual(hook.pushedPaths(dir, `refs/heads/x ${head} refs/heads/x ${'1'.repeat(40)}\n`, 'origin').sort(), ['a.txt', 'b.txt']);
+});
+
+await check('the hooks rewrite stale figures, run the selected gates and refuse on a failure', async () => {
+  const dir = repo({ '.ai/repo/ci/gates.yaml': 'gates:\n  - id: m\n    stage: [pre-commit, pre-push]\n    runs: gate m\n'
+    + "classes:\n  - id: k\n    paths: ['docs/**']\n    gates: [m]\n", 'docs/a.md': '# A\n' });
+  const calls = [];
+  const runner = (codes) => (root, command) => { calls.push(command); return codes[command] || 0; };
+  const usage = await quiet(() => hook.main(['pre-merge'], { root: dir }));
+  assert.equal(usage.value, 2);
+  const stale = await quiet(() => hook.main(['pre-commit'], { root: dir, run: runner({ 'node scripts/figures.mjs --check': 1 }) }));
+  assert.equal(stale.value, 1);
+  assert.deepEqual(calls.splice(0), ['node scripts/figures.mjs --check', 'node scripts/figures.mjs']);
+  assert.match(stale.lines.join('\n'), /stale and are rewritten now: review them, stage them and commit again/);
+  writeFileSync(join(dir, 'docs/a.md'), '# B\n');
+  git(dir, 'add', 'docs/a.md');
+  const refused = await quiet(() => hook.main(['pre-commit'], { root: dir, run: runner({ 'gate m': 1 }) }));
+  assert.equal(refused.value, 1);
+  assert.deepEqual(calls.splice(0), ['node scripts/figures.mjs --check', 'gate m']);
+  assert.deepEqual(refused.lines, ['surface-hook: pre-commit, 1 path(s): m', 'surface-hook: gate m: gate m',
+    'surface-hook: gate m refused the commit']);
+  const head = git(dir, 'rev-parse', 'HEAD');
+  const pushed = await quiet(() => hook.main(['pre-push', 'origin'], { root: dir, run: runner({}),
+    stdin: `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n` }));
+  assert.equal(pushed.value, 0);
+  assert.deepEqual(calls.splice(0), ['gate m']);
+  const none = await quiet(() => hook.main(['pre-push'], { root: dir, run: runner({}), stdin: '' }));
+  assert.deepEqual([none.value, none.lines[0]], [0, 'surface-hook: pre-push, 0 path(s): no surface gate selected']);
+});
+
+await check('the hook runs from the command line, on this repository', () => {
+  const push = spawnSync(process.execPath, [join(ROOT, 'scripts/surface-hook.mjs'), 'pre-push', 'origin'],
+    { encoding: 'utf8', input: `(delete) ${'0'.repeat(40)} refs/heads/x ${'0'.repeat(40)}\n` });
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+  assert.match(push.stdout, /pre-push, 0 path\(s\): no surface gate selected/);
+  // With nothing staged in a clean checkout of this repository: the figures are current, no gate.
+  const dirty = execFileSync('git', ['diff', '--cached', '--name-only'], { cwd: ROOT, encoding: 'utf8' }).trim();
+  if (!dirty) {
+    const commit = spawnSync(process.execPath, [join(ROOT, 'scripts/surface-hook.mjs'), 'pre-commit'], { encoding: 'utf8' });
+    assert.equal(commit.status, 0, commit.stdout + commit.stderr);
+    assert.match(commit.stdout, /pre-commit, 0 path\(s\): no surface gate selected/);
+  }
+});
+
+rmSync(tmp, { recursive: true, force: true });
+if (existsSync(tmp)) failures += 1;
+console.log(failures ? `surface-gates: ${failures} failed` : 'surface-gates: every case held');
+process.exit(failures ? 1 : 0);

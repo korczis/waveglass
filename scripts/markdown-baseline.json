@@ -1,0 +1,89 @@
+{
+  "description": "The failing checks scripts/markdown.mjs tolerates (rule fleet.public-surfaces-stay-modern), by check and finding, each with its reason and the issue that fixes it. It only shrinks: a fixed finding leaves in the change that fixes it; a new one is fixed, never added.",
+  "entries": [
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (algoglyph/crates/algoglyph-kernels/src/dsp/synth.rs:10) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (algoglyph/crates/algoglyph-kernels/src/dsp/synth.rs:291) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (algoglyph/crates/algoglyph-kernels/src/dsp/synth.rs:308) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (algoglyph/crates/algoglyph-kernels/src/dsp/synth.rs:324) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (src/demo.js:149) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (src/demo.js:150) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (src/dsp.js:38) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (src/demo.js:160) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (src/audio.js:122) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (src/webmcp.js:12) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (src/app.js:1075) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (src/app.js:1064) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-dsp/review-codex.md: (server/mcp.json:69) leads to no file of the repository",
+      "reason": "a reviewer path:line reference, relative to its working directory and not to the record; GitHub finds no such file",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    },
+    {
+      "check": "markdown.link",
+      "finding": "docs/consensus/2026-12-14-browser-receiver/brief.md: (../2026-12-13-browser-dsp/decision.md) leads to no file of the repository",
+      "reason": "links a decision directory by a date it does not have (the record is under 2026-12-14-browser-dsp)",
+      "issue": "https://github.com/korczis/waveglass/issues/22"
+    }
+  ]
+}

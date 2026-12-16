@@ -1,0 +1,7 @@
+#!/bin/sh
+# Majordomus supervision (policy enforcement doctor-on-commit), then the surface gates whose
+# stage names pre-commit in .ai/repo/ci/gates.yaml (rule fleet.public-surfaces-stay-modern):
+# the derived figures rewritten when stale, the Markdown gate when published Markdown is staged.
+# Wired by `git config core.hooksPath .githooks`. Never `--no-verify`.
+MAJORDOMUS_DOCTOR_CONTEXT=commit majordomus doctor || exit $?
+node "$(git rev-parse --show-toplevel)/scripts/surface-hook.mjs" pre-commit || exit $?
