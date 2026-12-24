@@ -123,15 +123,9 @@ function chain(ctx, from) {
       }
     }
   }
-  // a node's column is its longest path from the radio; its row, its place among its column's
-  const depth = { iq: 0 };
-  for (const e of edges.values()) depth[e.to] = Math.max(depth[e.to] || 0, depth[e.from] + 1);
-  const rows = {};
-  for (const n of nodes) {
-    n.x = depth[n.id];
-    n.y = n.part === 'spectrum' ? -1 : n.part === 'source' ? 0 : (rows[n.x] = (rows[n.x] ?? -1) + 1);
-  }
-  return { nodes, edges: [...edges.values()], modes: ctx.data.modes.map((m) => [m.id, m.id.toUpperCase()]) };
+  const names = new Map(nodes.map((n) => [n.id, n.label]));
+  return { nodes, edges: [...edges.values()].map((e) => ({ id: `${e.from}-${e.to}`, ...e,
+    says: `${names.get(e.from)} → ${names.get(e.to)}` })), modes: ctx.data.modes.map((m) => [m.id, m.id.toUpperCase()]) };
 }
 
 const FIGURES = {
@@ -153,29 +147,21 @@ const FIGURES = {
   topology: (e, ctx) => {
     const t = topology(ctx.root);
     const title = (via) => (ctx.r.byKey.has(via) ? ctx.r.byKey.get(via).title : via);
-    const seen = new Map();
-    const edges = t.edges.map((x) => {
-      const k = [x.from, x.to].sort().join();
-      const i = seen.get(k) || 0;
-      seen.set(k, i + 1);
-      // parallel connections fan out; a reversed one bends the other way, so it keeps its own side
-      const side = (i % 2 ? 1 : -1) * (x.from < x.to ? 1 : -1);
-      return { from: x.from, to: x.to, protocol: x.protocol, label: `${x.protocol}: ${title(x.via)}`, modes: x.modes, curve: Math.ceil(i / 2) * 0.25 * side };
-    });
+    const edges = t.edges.map((x, i) => ({ id: `e${i}`, from: x.from, to: x.to, label: x.protocol, says: `${x.protocol}: ${title(x.via)}`, modes: x.modes }));
     const first = t.modes[0];
-    return { type: 'figure', id: 'topology', kind: 'topology', wide: true, height: 'h-[34rem]',
+    return { type: 'figure', id: 'topology', kind: 'topology', graph: true, wide: true, height: 'h-96', modeNames: Object.fromEntries(t.modes.map((m) => [m.id, m.label])),
       title: 'Who talks to whom, in each way of running it',
-      label: 'A graph of the roles (radio, radio host, browsers, the Web Worker, scripts and agents, GitHub Pages) and the protocol of each connection, the ones of the chosen way of running it highlighted',
+      label: 'A graph of the roles (radio, radio host, browsers, the Web Worker, scripts and agents, GitHub Pages) and the protocol of each connection, for the chosen way of running it',
       controls: [{ type: 'radio', name: 'mode', label: 'The way you run it', options: t.modes.map((m) => [m.id, m.label]), value: first.id }],
       readouts: [{ name: 'about', label: 'what runs where', value: first.about, wide: true },
         { name: 'edges', label: 'connections in use', value: String(edges.filter((x) => x.modes.includes(first.id)).length) }],
-      props: { modes: t.modes, edges, nodes: t.nodes.map((n) => ({ id: n.id, label: n.label, x: n.x, y: n.y, href: hrefOf(n.link, ctx, e.path) })) },
+      props: { modes: t.modes, edges, nodes: t.nodes.map((n) => ({ id: n.id, label: n.label, href: hrefOf(n.link, ctx, e.path) })) },
       source: 'docs/guides/topology.json',
-      caption: 'Roles, never machines: no address or host name. Each connection is labelled with its protocol; hover or tap it for what it carries. A node opens its page; the same connections are listed in the table below.' };
+      caption: 'Roles, never machines: no address or host name. Each connection is labelled with its protocol; hover or tap it for what it carries. A card opens its page.' };
   },
   dag: (e, ctx) => {
     const g = chain(ctx, e.path);
-    return { type: 'figure', id: 'chain', kind: 'dag', wide: true, height: 'h-[32rem]',
+    return { type: 'figure', id: 'chain', kind: 'dag', graph: true, wide: true, height: 'h-96', modeNames: Object.fromEntries(g.modes),
       title: 'The data flow, stage by stage',
       label: 'A graph of the DSP stages from the radio\'s IQ to the spectrum frames and the audio, the path of the chosen mode highlighted',
       controls: [{ type: 'radio', name: 'path', label: 'Follow a mode', options: [['all', 'Every mode'], ...g.modes], value: 'all' }],

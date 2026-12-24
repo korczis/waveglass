@@ -34,6 +34,23 @@ const CHOICE = 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-b
   + 'bg-neutral-secondary-medium px-3 text-sm font-medium text-heading has-checked:border-brand has-checked:bg-brand-softer '
   + 'has-checked:text-fg-brand-strong';
 
+/** A node graph's box (src/graph.js draws in it), its buttons, what the pointer is on, and the same
+ * graph as text, from the same props: every node a link, every connection a line. */
+function graphBox(s) {
+  const names = new Map(s.props.nodes.map((n) => [n.id, n.label]));
+  const button = (act, label, icon) => `<button type="button" data-graph-act="${act}" class="${UI.icon}" title="${label}"><span class="sr-only">${label}: ${esc(s.title)}</span>`
+    + `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${icon}"/></svg></button>`;
+  const line = (e) => `<li>→ ${esc(names.get(e.to))}${e.label ? `: ${esc(e.says)}` : ''} (${esc(e.modes.map((m) => s.modeNames[m]).join(', '))})</li>`;
+  return `<div class="flex justify-end gap-1 mb-1">${button('out', 'Zoom out', 'M5 12h14')}${button('in', 'Zoom in', 'M5 12h14M12 5v14')}${button('fit', 'Fit the drawing', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z')}</div>`
+    + `<div id="${s.id}" data-figure="${s.kind}" tabindex="0" role="application" aria-roledescription="graph" aria-label="${esc(s.label)}. The same connections are listed below as text." `
+    + `class="w-full ${s.height} viz-fill viz-figure overflow-hidden rounded-base border border-default cursor-grab focus:outline-none focus:ring-4 focus:ring-brand-medium"></div>`
+    + `<p class="mt-2 min-h-10 ${MUTED}" data-graph-says>A card opens its page. Drag to move the drawing; Ctrl or ⌘ and the wheel, two fingers, or + and − zoom it.</p>`
+    + `<div class="hidden mt-2 text-sm text-heading" role="alert" data-graph-failed>The drawing could not be made: <span></span>. <button type="button" class="${UI.target}">Try again</button></div>`
+    + `<details class="mt-2"><summary class="${UI.target} cursor-pointer text-sm">The same graph as text</summary>`
+    + `<ul class="space-y-2 text-sm text-body">${s.props.nodes.map((n) => `<li><a class="${UI.target}" href="${esc(n.href)}">${esc(n.label)}</a>`
+      + `<ul class="pl-4 space-y-1">${s.props.edges.filter((e) => e.from === n.id).map(line).join('')}</ul></li>`).join('')}</ul></details>`;
+}
+
 /** One control of a figure; its value is read by src/entity.js through data-fig-control. */
 function control(fid, c) {
   const id = `${fid}-${c.name}`;
@@ -110,7 +127,7 @@ const RENDER = {
     + `<span class="sr-only">Fill the screen with ${esc(s.title)}</span>${MAX_ICON}</button></div>`
     + `<div class="grid grid-cols-1 gap-x-4 gap-y-2 mb-3 sm:grid-cols-2 lg:grid-cols-3" role="group" aria-label="${esc(`The controls of ${s.title}`)}">`
     + `${s.controls.map((c) => control(s.id, c)).join('')}</div>`
-    + `<div id="${s.id}" data-figure="${s.kind}" class="w-full ${s.height} viz-fill viz-figure" role="img" aria-label="${esc(s.label)}"></div>`
+    + (s.graph ? graphBox(s) : `<div id="${s.id}" data-figure="${s.kind}" class="w-full ${s.height} viz-fill viz-figure" role="img" aria-label="${esc(s.label)}"></div>`)
     + '<dl class="grid grid-cols-2 gap-3 mt-3 sm:grid-cols-3">'
     + s.readouts.map((x) => `<div class="flex flex-col${x.wide ? ' col-span-2 sm:col-span-3' : ''}"><dt class="order-2 ${MUTED}">${esc(x.label)}</dt>`
       + `<dd class="order-1 text-lg font-semibold text-heading tabular-nums"><output data-fig-out="${x.name}">${esc(x.value)}</output></dd></div>`).join('')

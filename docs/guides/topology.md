@@ -12,7 +12,7 @@ figure: topology
 The same page runs in four arrangements. What changes is where the IQ comes from and where the
 receiver runs; the page, its controls and its tools stay the same, and it always says which
 source it is on (a simulated one says SIMULATED, everywhere). Pick an arrangement in the figure:
-the roles and connections it uses light up, and a node opens its page. The roles are roles, not
+it draws the roles and connections that arrangement uses, and a card opens its page. The roles are roles, not
 machines: one computer can play several.
 
 <!-- spec:figure -->

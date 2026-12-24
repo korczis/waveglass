@@ -41,7 +41,7 @@ searched for or found by a search engine. This rule says how waveglass meets the
   surface); the other kinds are facts, tables and relations.
 - **Data-driven components.** A page is a list of specs rendered by `scripts/components.mjs`
   (facts, stats, tables, charts, related, prose, and a guide's figure: a model the reader drives,
-  its controls in the address, ECharts loaded on use), in the Flowbite Pro shell the landing uses, with
+  its controls in the address, its library loaded on use: ECharts, or for a node graph Cytoscape.js laid out by ELK, `src/graph.js`), in the Flowbite Pro shell the landing uses, with
   dark mode, from 375 px up. `src/entity.js` mounts the charts through one door to ECharts (each
   bar a link to its page), the tables' filter and sort, maximize and Escape, the search over
   `search.json`, the theme, and a notice when `revision.txt` names a newer build; the view's

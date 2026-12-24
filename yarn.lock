@@ -452,6 +452,11 @@ braces@^3.0.3:
   dependencies:
     fill-range "^7.1.1"
 
+cytoscape@3.35.1:
+  version "3.35.1"
+  resolved "https://registry.yarnpkg.com/cytoscape/-/cytoscape-3.35.1.tgz#aabfb2325534e8141087406f95f653d21b886ef8"
+  integrity sha512-Eq7vF+RzjDVmUrfm/FpgVHHhnHKEjHLhbLlvbLfsUnDYgQHZ3WoQzMUWPz5F5OCDSBmoobMmL5xGqvrPOmzcAg==
+
 deepmerge@^4.2.2:
   version "4.3.1"
   resolved "https://registry.yarnpkg.com/deepmerge/-/deepmerge-4.3.1.tgz#44b5f2147cd3b00d4b56137685966f26fd25dd4a"
@@ -474,6 +479,11 @@ echarts@6.1.0:
   dependencies:
     tslib "2.3.0"
     zrender "6.1.0"
+
+elkjs@0.12.2:
+  version "0.12.2"
+  resolved "https://registry.yarnpkg.com/elkjs/-/elkjs-0.12.2.tgz#24552b630295075e71ab7f64d2a50537e8b41cd3"
+  integrity sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==
 
 enhanced-resolve@^5.24.1, enhanced-resolve@^5.24.5:
   version "5.27.2"

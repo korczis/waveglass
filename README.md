@@ -551,7 +551,8 @@ flowchart LR
 
 ## Licence
 
-MIT. The page is built on Flowbite and Tailwind CSS, with ECharts for the charts.
+MIT. The page is built on Flowbite and Tailwind CSS, with ECharts for the charts,
+and Cytoscape.js (MIT) and ELK's elkjs (EPL-2.0) for the guides' node graphs.
 
 ## AI agents
 

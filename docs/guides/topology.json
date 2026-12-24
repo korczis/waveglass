@@ -1,5 +1,5 @@
 {
-  "about": "Who connects to what in each way of running waveglass, and over what: the topology guide's figure and table (scripts/guide-render.mjs). Roles only, never a machine: no address, host name or person. A node's link and an edge's via name an entity or a catalogue of scripts/routes.mjs, or a page of the site (site:<path>); an unknown one fails the build. x and y place a node in the figure; protocol names what each connection speaks, short enough to label it.",
+  "about": "Who connects to what in each way of running waveglass, and over what: the topology guide's figure and table (scripts/guide-render.mjs). Roles only, never a machine: no address, host name or person. A node's link and an edge's via name an entity or a catalogue of scripts/routes.mjs, or a page of the site (site:<path>); an unknown one fails the build. The figure's layout is computed (ELK). protocol names what each connection speaks, short enough to label it.",
   "modes": [
     {
       "id": "radio-host",
@@ -26,85 +26,61 @@
     {
       "id": "hackrf",
       "label": "HackRF or another SoapySDR device",
-      "x": 0,
-      "y": 0,
       "link": "guide:hardware"
     },
     {
       "id": "sim",
       "label": "The seeded simulator (driver=sim)",
-      "x": 0,
-      "y": 1.4,
       "link": "stations"
     },
     {
       "id": "server",
       "label": "Radio host: server/waveglass.py",
-      "x": 1.6,
-      "y": 0.7,
       "link": "operations"
     },
     {
       "id": "proxy",
       "label": "TLS proxy",
-      "x": 3.2,
-      "y": -0.5,
       "link": "site:#run"
     },
     {
       "id": "script",
       "label": "A script (curl, sox)",
-      "x": 3.2,
-      "y": 1.9,
       "link": "site:#agents"
     },
     {
       "id": "mcp",
       "label": "MCP server: server/mcp_server.py",
-      "x": 1.6,
-      "y": 2.9,
       "link": "tools"
     },
     {
       "id": "agent",
       "label": "An agent (an MCP client)",
-      "x": 0,
-      "y": 2.9,
       "link": "feature:agents"
     },
     {
       "id": "browser",
       "label": "A browser: the radio page",
-      "x": 4.8,
-      "y": 0.7,
       "link": "site:app/"
     },
     {
       "id": "worker",
       "label": "Web Worker: algoglyph's receiver as wasm",
-      "x": 6.4,
-      "y": 1.9,
       "link": "feature:browser-receiver"
     },
     {
       "id": "webmcp",
       "label": "An agent in the browser (WebMCP)",
-      "x": 6.4,
-      "y": -0.5,
       "link": "tool:entity"
     },
     {
       "id": "pages",
       "label": "GitHub Pages: the static site",
-      "x": 3.2,
-      "y": 3.4,
       "link": "feature:public-demo"
     },
     {
       "id": "usb",
       "label": "A HackRF on the browser's computer",
-      "x": 6.4,
-      "y": 3.4,
       "link": "feature:webusb-hackrf"
     }
   ],
