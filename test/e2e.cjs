@@ -436,7 +436,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // the receiver's last readings are the station before's: no frame of the new frequency shows them
     if (simulated) assert.equal(await page.evaluate(() => new Promise((done) => {
       let carried = 0;
-      const look = setInterval(() => { const f = window.__sdr.last; if (f.listen === 98500000 && f.channel && f.channel.rds) carried += 1; }, 20);
+      const look = setInterval(() => { const f = window.__sdr.last; if (f.listen === 98500000 && f.channel && f.channel.rds && f.channel.rds.pi) carried += 1; }, 20);
       setTimeout(() => { clearInterval(look); done(carried); }, 1500);
     })), 0, 'the last station\'s RDS on another frequency');
     const row = '#signals-list button[data-listen="99100000"]';
