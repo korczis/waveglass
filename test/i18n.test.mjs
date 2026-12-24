@@ -49,6 +49,9 @@ check('the build refuses a message without a translation, and a translation noth
   assert.deepEqual(tr.messages(['Used', 'Nothing']), { Used: 'Použité', Nothing: 'Nothing' });
   assert.throws(() => complete(tr), (e) => /5 finding\(s\)/.test(e.message) && ['no translation: As JSON', 'no translation: commit', 'no translation: Nothing',
     'nothing says: Stale', 'nothing says: SoapySDR'].every((l) => e.message.includes(l)));
+  const caps = cs({});
+  assert.deepEqual(['SIMULATED', 'STEREO', 'ADS-B', 'HTTPS'].map(caps.t).length, 4);
+  assert.deepEqual([...caps.missing], ['SIMULATED', 'STEREO'], 'a long word in capitals is a word, an abbreviation is none');
   const lost = cs({ 'Take `x` of {1}': { few: 'Vezměte `x` z {1}', other: 'Vezměte z {1}' } });
   lost.t('Take `x` of 5');
   assert.throws(() => complete(lost), /1 finding\(s\)\s+keeps other marks \(\{1\}, not `x` \{1\}\): Take `x` of \{1\}/);
