@@ -525,8 +525,9 @@ from the one catalogue, `i18n/cs.json`: whole sentences, with a number as `{1}` 
 may change, in the text, the attributes a screen reader says and the data the page's scripts draw
 (`src/i18n.js`). The build refuses a sentence without a translation and a translation nothing says,
 so a page is never half in English; an element marked `translate="no"` (a name, a quoted source) is
-left alone. `node test/i18n.test.mjs` proves it, and every browser suite reads both languages. The
-radio itself is in English.
+left alone. `node test/i18n.test.mjs` proves it, and every browser suite reads both languages. The radio is translated the same way (`dist/cs/app/`): its controls, its readings and what its server and
+Workers answer; a radio host serves it at `/?lang=cs`, and its switch keeps the tuning. An agent is
+answered in English in both.
 
 <!-- entities:begin -->
 - **[Guides](https://korczis.github.io/waveglass/guides/)** (4, from `docs/guides`): [The principle: from radio waves to sound](https://korczis.github.io/waveglass/guides/principle/), [The topology: who connects to what](https://korczis.github.io/waveglass/guides/topology/), [The architecture: processes and data flow](https://korczis.github.io/waveglass/guides/architecture/), [The hardware: connecting a HackRF](https://korczis.github.io/waveglass/guides/hardware/)

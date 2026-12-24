@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -304,6 +305,16 @@ class DeviceErrorTest(unittest.TestCase):
 
 
 class Main(unittest.TestCase):
+    def test_the_page_in_the_language_the_address_asks_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            page, czech = Path(tmp) / "app" / "index.html", Path(tmp) / "cs" / "app" / "index.html"
+            for p in (page, czech):
+                p.parent.mkdir(parents=True)
+                p.write_text(str(p))
+            self.assertEqual(waveglass.page_in(page, "/?f=98&lang=cs"), czech)
+            for url in ("/", "/?lang=en", "/?lang=de", "/?lang=../cs", "/?lang="):
+                self.assertEqual(waveglass.page_in(page, url), page, url)
+
     def test_page_serves_the_app_by_default(self):
         """The root serves the radio (dist/app/index.html); dist/index.html is the landing."""
         seen = {}

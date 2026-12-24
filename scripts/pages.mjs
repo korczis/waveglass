@@ -284,10 +284,10 @@ export function writeSite(ctx, { dist, css, nm }) {
   write(join(dist, 'api/index.json'), jsonText({ site: r.site, openapi: `${r.site}api/openapi.json`,
     kinds: r.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, page: href(r, k.path, null), api: `${r.site}api/${k.plural}.json` })) }));
   write(join(dist, 'api/openapi.json'), jsonText(openapi(r)));
-  // every page of every language, each naming its twins; the radio speaks to all from one address
-  const own = ['', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  // every page of every language, each naming its twins
+  const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
   const twins = (p) => alternates(r, p).map((l) => `<xhtml:link rel="alternate" hreflang="${l.hreflang}" href="${esc(l.href)}"/>`).join('');
-  const urls = [...ctx.langs.flatMap((l) => own.map((p) => [prefix(l.lang) + p, twins(p)])), ['app/', '']];
+  const urls = [...ctx.langs.flatMap((l) => own.map((p) => [prefix(l.lang) + p, twins(p)]))];
   write(join(dist, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
     + urls.map(([p, alt]) => `  <url><loc>${esc(r.site + p)}</loc>${alt}</url>`).join('\n') + '\n</urlset>\n');
   write(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${r.site}sitemap.xml\n`);

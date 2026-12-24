@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<!--LANG-->">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -55,6 +55,7 @@
             <span class="sr-only lg:not-sr-only">Explain</span>
           </button>
           <div id="tooltip-shortcuts" role="tooltip" class="inline-block absolute invisible z-10 py-2 px-3 text-sm font-medium text-white bg-dark rounded-base shadow-sm opacity-0 transition-opacity duration-300 tooltip">Keyboard shortcuts (?)<div class="tooltip-arrow" data-popper-arrow></div></div>
+          <!--LANG_SWITCH-->
           <!--THEME_TOGGLE-->
         </div>
       </div>
@@ -324,7 +325,7 @@
             <div class="flex items-center gap-2 text-xs">
               <label for="in-squelch" class="font-medium text-heading">Squelch</label>
               <input id="in-squelch" type="range" min="0" max="40" step="1" value="0" class="flex-1 min-w-0 h-11 cursor-pointer lg:h-6">
-              <span class="w-20 text-right tabular-nums text-body"><span id="out-squelch">off</span> · <span id="squelch-state">open</span></span>
+              <span class="w-28 text-right tabular-nums whitespace-nowrap text-body"><span id="out-squelch">off</span> · <span id="squelch-state">open</span></span>
             </div>
             <div class="flex items-center gap-2">
               <canvas id="scope" class="flex-1 min-w-0 h-8 rounded-md bg-neutral-secondary" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
@@ -415,12 +416,13 @@
     </div>
   </aside>
 
-  <script id="stations" type="application/json"><!--STATIONS--></script>
+  <script id="stations" type="application/json" translate="no"><!--STATIONS--></script>
   <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>
-  <script id="mcp-spec" type="application/json"><!--MCP--></script>
-  <script id="dsp-chain-spec" type="application/json"><!--DSP_CHAIN_JSON--></script>
-  <script id="entities-spec" type="application/json"><!--ENTITIES--></script>
-  <script id="arrangements-spec" type="application/json"><!--ARRANGEMENTS--></script>
+  <script id="mcp-spec" type="application/json" translate="no"><!--MCP--></script>
+  <script id="dsp-chain-spec" type="application/json" translate="no"><!--DSP_CHAIN_JSON--></script>
+  <script id="entities-spec" type="application/json" translate="no"><!--ENTITIES--></script>
+  <script id="arrangements-spec" type="application/json" translate="no"><!--ARRANGEMENTS--></script>
+  <!--MESSAGES--><script data-inline-src="./i18n.js"></script>
   <script data-inline-src="flowbite/dist/flowbite.min.js"></script>
   <script data-inline-src="./theme.js"></script>
   <script data-inline-src="alpinejs/dist/cdn.min.js"></script>

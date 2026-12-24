@@ -25,6 +25,10 @@
   const WATERFALL_ROWS = 240;
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (id) => document.getElementById(id);
+  // The reader's language (src/i18n.js): say() words this page's own texts, word() a name from its
+  // data, heard() what the server or the receiver answered. An agent is answered in English.
+  const { say, word, heard } = window.WaveglassI18n;
+  const LANG = document.documentElement.lang;
 
   const state = {
     params: null, limits: null, frames: 0, last: null, paused: false, close: null, src: null,
@@ -87,18 +91,18 @@
         rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
         stereo: p.stereo !== false, blend: p.blend !== false };
     }, (q, perf) => { state.local = q; state.localBlocks += 1; state.perf = perf; paintReceiverCost(); },
-    (note, perf) => { state.perf = perf; $('radio-state').textContent = note; paintReceiverCost(); });
+    (note, perf) => { state.perf = perf; $('radio-state').textContent = heard(note); paintReceiverCost(); });
   }
   // Where the receiver runs, and in this browser what it costs: its share of real time (above
   // 100 % the machine cannot keep up) and the network's IQ rate.
   function paintReceiverCost() {
     const p = state.perf;
-    let text = state.demo || state.src.usb ? 'this browser' : 'server';
+    let text = state.demo || state.src.usb ? say('this browser') : say('server');
     if (browserListening() && p) {
       // the rate is measured over a second: until then, it is not yet known
-      text = `this browser · ${(p.load * 100).toFixed(0)} % · ${p.bps ? (p.bps / 1e6).toFixed(2) : '…'} MB/s`;
-      if (state.src.usb) text += ` from USB · ${state.src.drops} dropped`;
-      if (p.reconnects) text += ` · ${p.reconnects} reconnect${p.reconnects > 1 ? 's' : ''}`;
+      text = `${say('this browser')} · ${(p.load * 100).toFixed(0)} % · ${p.bps ? (p.bps / 1e6).toFixed(2) : '…'} MB/s`;
+      if (state.src.usb) text += ` ${say('from USB · {1} dropped', state.src.drops)}`;
+      if (p.reconnects) text += ` · ${p.reconnects > 1 ? say('{1} reconnects', p.reconnects) : say('{1} reconnect', 1)}`;
     }
     $('rx-cost').textContent = text;
     danger($('rx-cost'), !!(p && browserListening() && p.load > 0.8));
@@ -188,11 +192,23 @@
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     if (state.explain) q.set('explain', '1'); else q.delete('explain');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
+    paintSwitch(q);
+  }
+
+  // The same radio in the other language, as it is tuned now: on the site its twin page, on a radio
+  // host, which serves the one address, the page ?lang= asks for.
+  const TWIN = $('lang-switch').getAttribute('href');
+  function paintSwitch(q) {
+    const to = new URLSearchParams(q);
+    const site = location.pathname.endsWith('/app/');
+    if (!site) { if ($('lang-switch').hreflang === 'en') to.delete('lang'); else to.set('lang', $('lang-switch').hreflang); }
+    $('lang-switch').href = `${site ? TWIN : ''}?${to}`;
   }
 
   // ---- tuning ---------------------------------------------------------------------------------------
   async function tune(update) {
     const err = $('tune-error');
+    state.refused = '';
     if ('mode' in update && pending) delete pending.width; // the old mode's width means nothing now
     if ('mode' in update) state.preview = null;
     try {
@@ -213,7 +229,8 @@
         await new Promise((r) => setTimeout(r, 300));
         return tune(Object.assign({}, update, pending || {}, { __retried: true }));
       }
-      err.textContent = e.message;
+      state.refused = e.message;
+      err.textContent = heard(e.message);
       err.classList.remove('hidden');
       if (state.params) { paintWidth(); if (state.last) render(state.last, true); } // show what is in force
       return false;
@@ -355,7 +372,7 @@
     r.min = String(m.min); r.max = String(m.max); r.step = String(m.step); r.value = String(hz);
     r.setAttribute('aria-valuetext', khz(hz));
     $('out-width').textContent = khz(hz);
-    $('btn-width-reset').title = `Back to ${MODE[mode()].label}'s default, ${khz(m.bandwidth)}`;
+    $('btn-width-reset').title = say('Back to {1}\'s default, {2}', MODE[mode()].label, khz(m.bandwidth));
   }
   // A channel edge in the spectrum: a dashed line, and over it an invisible handle the pointer
   // takes hold of (an ECharts graphic: the library gives it the resize cursor and keeps the
@@ -437,7 +454,7 @@
     paintLimits(limits);
     $('bands-list').innerHTML = PRESETS.map((p) => `<li class="flex items-center gap-1"><button type="button" data-mhz="${p.mhz}" data-mode="${p.mode}" data-step="${p.step}"
       class="flex flex-1 min-w-0 min-h-11 items-center justify-between px-2 text-sm font-normal text-heading rounded-base transition duration-75 hover:bg-neutral-tertiary-medium lg:min-h-9">
-      <span>${p.label}</span><span class="text-xs text-body">${MODE[p.mode].label}</span></button>${pageIcon(bandOf(p))}</li>`).join('');
+      <span>${esc(word(p.label))}</span><span class="text-xs text-body">${MODE[p.mode].label}</span></button>${pageIcon(bandOf(p))}</li>`).join('');
     $('bands-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-mhz]');
       if (!b) return;
@@ -473,13 +490,13 @@
       yAxis: { type: 'value', name: 'dBFS', splitNumber: 4, axisLabel: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } } },
       dataZoom: [{ type: 'inside', xAxisIndex: 0, zoomOnMouseWheel: 'ctrl', moveOnMouseWheel: false }],
       series: [
-        { id: 'live', name: 'Power', type: 'line', showSymbol: false, sampling: 'lttb', lineStyle: { width: 1.2, color: t.series },
+        { id: 'live', name: say('Power'), type: 'line', showSymbol: false, sampling: 'lttb', lineStyle: { width: 1.2, color: t.series },
           areaStyle: { color: t.series, opacity: 0.12, origin: 'start' }, data: [],
           markArea: { silent: true, itemStyle: { color: t.listen, opacity: 0.18 }, data: [] },
           markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 2 },
             label: { color: t.listen, formatter: () => MODE[mode()].label } } },
-        { id: 'hold', name: 'Peak hold', type: 'line', showSymbol: false, lineStyle: { width: 1, color: t.accent, opacity: 0.6 }, data: [] },
-        { id: 'peaks', name: 'Signals', type: 'scatter', symbolSize: 9, itemStyle: { color: t.accent }, data: [] },
+        { id: 'hold', name: say('Peak hold'), type: 'line', showSymbol: false, lineStyle: { width: 1, color: t.accent, opacity: 0.6 }, data: [] },
+        { id: 'peaks', name: say('Signals'), type: 'scatter', symbolSize: 9, itemStyle: { color: t.accent }, data: [] },
       ],
     };
   }
@@ -603,7 +620,7 @@
     const a = Math.floor((state.dial - bw / 2 - lo) / binHz);
     const b = Math.ceil((state.dial + bw / 2 - lo) / binHz);
     if (b < 0 || a >= frame.bins) {
-      $('smeter-text').textContent = 'outside the band';
+      $('smeter-text').textContent = say('outside the band');
       $('smeter-bar').style.width = '0%';
       state.snr = 0;
     } else {
@@ -611,7 +628,7 @@
       for (let i = Math.max(0, a); i <= Math.min(frame.bins - 1, b); i++) level = Math.max(level, frame.db[i]);
       const snr = Math.max(0, level - frame.floor);
       state.snr = snr;
-      $('smeter-text').textContent = `${level.toFixed(1)} dBFS · ${snr.toFixed(1)} dB above noise`;
+      $('smeter-text').textContent = say('{1} dBFS · {2} dB above noise', level.toFixed(1), snr.toFixed(1));
       $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
       $('smeter').setAttribute('aria-valuenow', snr.toFixed(1));
     }
@@ -620,8 +637,8 @@
   function applySquelch() {
     const open = !state.squelch || state.snr >= state.squelch;
     state.sqOpen = open;
-    $('squelch-state').textContent = state.squelch ? (open ? 'open' : 'closed') : 'open';
-    $('out-squelch').textContent = state.squelch ? state.squelch + ' dB' : 'off';
+    $('squelch-state').textContent = open ? say('open') : say('closed');
+    $('out-squelch').textContent = state.squelch ? state.squelch + ' dB' : say('off');
     const mark = $('squelch-mark');
     mark.classList.toggle('hidden', !state.squelch);
     mark.style.left = Math.min(100, (state.squelch / 50) * 100) + '%';
@@ -635,10 +652,10 @@
 
   // The receiver's own reading of the audio: SNR, and where the high blend cuts the treble.
   // RDS programme types (EN 62106, the European table).
-  const PTY = ['', 'News', 'Current affairs', 'Information', 'Sport', 'Education', 'Drama', 'Culture',
-    'Science', 'Varied', 'Pop music', 'Rock music', 'Easy listening', 'Light classical', 'Serious classical',
-    'Other music', 'Weather', 'Finance', "Children's", 'Social affairs', 'Religion', 'Phone-in', 'Travel',
-    'Leisure', 'Jazz', 'Country', 'National music', 'Oldies', 'Folk', 'Documentary', 'Alarm test', 'Alarm'];
+  const PTY = ['', say('News'), say('Current affairs'), say('Information'), say('Sport'), say('Education'), say('Drama'), say('Culture'),
+    say('Science'), say('Varied'), say('Pop music'), say('Rock music'), say('Easy listening'), say('Light classical'), say('Serious classical'),
+    say('Other music'), say('Weather'), say('Finance'), say('Children\'s'), say('Social affairs'), say('Religion'), say('Phone-in'), say('Travel'),
+    say('Leisure'), say('Jazz'), say('Country'), say('National music'), say('Oldies'), say('Folk'), say('Documentary'), say('Alarm test'), say('Alarm')];
   // The receiver's readings as the page words them: the receiver row and the explain view's chain.
   const hasQuality = (ch) => !!(ch && typeof ch.snr === 'number');
   function qualityText(ch) {
@@ -647,12 +664,12 @@
     const rds = ch.rds || {};
     return {
       snr: `${ch.snr.toFixed(1)} dB`,
-      cut: ch.cutoff >= 15000 ? 'full 15 kHz' : `${(ch.cutoff / 1e3).toFixed(1)} kHz`,
-      pilot: pilot ? `${(pilot * 100).toFixed(1)} %` : 'none',
-      stereo: !pilot ? 'MONO' : sep >= 0.95 ? 'STEREO' : sep > 0.05 ? `STEREO ${Math.round(sep * 100)} %` : 'MONO (weak)',
+      cut: ch.cutoff >= 15000 ? say('full 15 kHz') : `${(ch.cutoff / 1e3).toFixed(1)} kHz`,
+      pilot: pilot ? `${(pilot * 100).toFixed(1)} %` : say('none'),
+      stereo: !pilot ? 'MONO' : sep >= 0.95 ? 'STEREO' : sep > 0.05 ? `STEREO ${Math.round(sep * 100)} %` : say('MONO (weak)'),
       on: !!(pilot && sep > 0.05),
       rds: rds.blocks
-        ? `${rds.blocks - rds.block_errors} of ${rds.blocks}${rds.corrected ? ` (${rds.corrected} corrected)` : ''}` : 'none',
+        ? say('{1} of {2}', rds.blocks - rds.block_errors, rds.blocks) + (rds.corrected ? ` (${say('{1} corrected', rds.corrected)})` : '') : say('none'),
     };
   }
   function paintQuality(ch) {
@@ -681,19 +698,19 @@
   function honesty(frame) {
     const a = state.audio;
     const parts = [
-      `RBW ${(frame.rbw / 1e3).toFixed(2)} kHz`, `${frame.averages} averages`,
+      `RBW ${(frame.rbw / 1e3).toFixed(2)} kHz`, say('{1} averages', frame.averages),
       `LNA ${frame.gain.lna} · VGA ${frame.gain.vga}${frame.gain.amp ? ' · AMP +14' : ''} dB`,
-      `floor ${frame.floor.toFixed(1)} dBFS (uncalibrated)`,
+      say('floor {1} dBFS (uncalibrated)', frame.floor.toFixed(1)),
     ];
-    if (frame.channel) parts.push(`channel ${frame.channel.db.toFixed(1)} dBFS in ${(frame.channel.bandwidth / 1e3).toFixed(1)} kHz`);
+    if (frame.channel) parts.push(say('channel {1} dBFS in {2} kHz', frame.channel.db.toFixed(1), (frame.channel.bandwidth / 1e3).toFixed(1)));
     paintQuality(frame.channel);
-    if (a && a.running) parts.push(`audio ${(a.buffered * 1000).toFixed(0)} ms buffered · ${a.underruns} underruns`);
+    if (a && a.running) parts.push(say('audio {1} ms buffered · {2} underruns', (a.buffered * 1000).toFixed(0), a.underruns));
     $('honesty').textContent = parts.join(' · ');
     $('sim-badge').classList.toggle('hidden', !frame.simulated);
   }
 
   function onFrame(frame) {
-    if (frame.error) { badge('error: ' + frame.error, 'red'); return; }
+    if (frame.error) { badge(say('error: {1}', heard(frame.error)), 'red'); return; }
     state.frames += 1;
     state.last = frame;
     const now = performance.now();
@@ -702,7 +719,7 @@
       state.fps = (state.stamps.length - 1) / ((now - state.stamps[0]) / 1000);
       $('kpi-fps').textContent = state.fps.toFixed(1);
     }
-    badge(frame.simulated ? 'streaming' : 'live', 'green'); // the SIMULATED badge says the rest
+    badge(frame.simulated ? say('streaming') : say('live'), 'green'); // the SIMULATED badge says the rest
     $('kpi-frames').textContent = String(state.frames);
     $('kpi-floor').textContent = frame.floor.toFixed(1) + ' dBFS';
     // while this page demodulates, what it shows of the channel is its own receiver's reading
@@ -736,7 +753,7 @@
     state.signals = list;
     $('signals-count').textContent = String(list.length);
     if (!list.length) {
-      $('signals-list').innerHTML = '<li class="py-3 text-sm text-body">No signal stands 6 dB above the noise floor in this band.</li>';
+      $('signals-list').innerHTML = '<li class="py-3 text-sm text-body">' + say('No signal stands 6 dB above the noise floor in this band.') + '</li>';
       return;
     }
     const names = new Map(loadMemories().filter((m) => m.name).map((m) => [m.hz, m.name]));
@@ -795,7 +812,7 @@
     const on = remembered(state.dial);
     const b = $('btn-remember');
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    b.title = on ? 'Forget this station (S)' : 'Keep this station in memories (S)';
+    b.title = on ? say('Forget this station (S)') : say('Keep this station in memories (S)');
   }
   function renderMemories() {
     const list = loadMemories();
@@ -806,9 +823,9 @@
         <span class="w-16 font-mono text-sm font-semibold tabular-nums text-heading">${(m.hz / 1e6).toFixed(3)}</span>
         <span class="flex-1 text-xs truncate text-body">${esc(m.name || '')}</span>
         <span class="text-xs text-body">${MODE[m.mode].label}</span></button>${pageIcon(stationAt(m.hz, m.mode))}
-      <button type="button" data-forget="${m.hz}" data-mode="${m.mode}" title="Forget ${(m.hz / 1e6).toFixed(3)} MHz"
+      <button type="button" data-forget="${m.hz}" data-mode="${m.mode}" title="${say('Forget {1} MHz', (m.hz / 1e6).toFixed(3))}"
         class="inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-fg-danger hover:bg-neutral-tertiary-medium lg:h-9 lg:w-9">
-        <span class="sr-only">Forget ${(m.hz / 1e6).toFixed(3)} MHz</span>
+        <span class="sr-only">${say('Forget {1} MHz', (m.hz / 1e6).toFixed(3))}</span>
         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M4.3 4.3a1 1 0 011.4 0L10 8.6l4.3-4.3a1 1 0 111.4 1.4L11.4 10l4.3 4.3a1 1 0 01-1.4 1.4L10 11.4l-4.3 4.3a1 1 0 01-1.4-1.4L8.6 10 4.3 5.7a1 1 0 010-1.4z" clip-rule="evenodd"/></svg></button></li>`).join('');
   }
   function recall(hz, m) {
@@ -836,19 +853,19 @@
   }
   function connect() {
     if (state.close) state.close();
-    state.close = state.src.connect(onFrame, (s) => badge(s, 'gray'));
+    state.close = state.src.connect(onFrame, (s) => badge(heard(s), 'gray'));
   }
   function pause() {
     state.paused = !state.paused;
-    $('btn-pause').textContent = state.paused ? 'Resume' : 'Pause';
-    if (state.paused) { state.close(); state.close = null; badge('paused', 'gray'); } else connect();
+    $('btn-pause').textContent = state.paused ? say('Resume') : say('Pause');
+    if (state.paused) { state.close(); state.close = null; badge(say('paused'), 'gray'); } else connect();
   }
 
   // ---- audio ----------------------------------------------------------------------------------------
   function paintPlay() {
     const on = !!state.player;
-    $('btn-listen').textContent = on ? 'Stop' : 'Listen';
-    $('play-label').textContent = on ? 'Stop' : 'Listen';
+    $('btn-listen').textContent = on ? say('Stop') : say('Listen');
+    $('play-label').textContent = on ? say('Stop') : say('Listen');
     $('play-icon').classList.toggle('hidden', on);
     $('stop-icon').classList.toggle('hidden', !on);
     $('btn-play').setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -873,7 +890,7 @@
   async function fallBack(why) {
     state.fellBack = why;
     await setRxWhere('server', true);
-    $('radio-state').textContent = `back on the server's receiver: ${why}`;
+    $('radio-state').textContent = say('back on the server\'s receiver: {1}', heard(why));
   }
   async function togglePlay() {
     if (state.player) return stopAudio();
@@ -888,17 +905,17 @@
         state.audio = s;
         $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
         $('audio-underruns').textContent = String(s.underruns || 0);
-        if (s.error) $('radio-state').textContent = 'audio stopped: ' + s.error;
+        if (s.error) $('radio-state').textContent = say('audio stopped: {1}', heard(s.error));
         // the browser's receiver lost the server's channel for good: back to the server's
         if (s.error && !s.running && state.rxWhere === 'browser' && !state.demo && !state.src.usb && state.player) fallBack(s.error);
       });
-      $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : 'buffered';
+      $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : say('buffered');
       applyVolume();
-      $('radio-state').textContent = `playing ${MODE[mode()].label}`;
+      $('radio-state').textContent = say('playing {1}', MODE[mode()].label);
       drawScope();
     } catch (e) {
       state.player = null;
-      $('radio-state').textContent = 'audio failed: ' + e.message;
+      $('radio-state').textContent = say('audio failed: {1}', heard(e.message));
     } finally {
       $('btn-listen').disabled = false;
       $('btn-play').disabled = false;
@@ -917,15 +934,16 @@
     state.local = null;
     state.perf = null;
     paintReceiverCost();
-    $('radio-state').textContent = 'stopped';
+    $('radio-state').textContent = say('stopped');
   }
   // ---- clips: record what you hear as a WAV, for OSCILLA or any audio tool ---------------------------
   const CLIP_SECONDS = 10;
   function paintRecord() {
     const rec = state.recording;
     $('btn-record').disabled = !state.player && !rec;
+    if (!rec && !state.clip) $('record-state').textContent = state.player ? say('R records up to {1} s of what you hear.', CLIP_SECONDS) : say('Listen first; R records up to {1} s of what you hear.', CLIP_SECONDS);
     $('btn-record').setAttribute('aria-pressed', rec ? 'true' : 'false');
-    $('record-label').textContent = rec ? 'Stop recording' : 'Record a clip';
+    $('record-label').textContent = rec ? say('Stop recording') : say('Record a clip');
   }
   function toggleRecord() {
     if (state.recording) return finishRecord();
@@ -937,7 +955,7 @@
     rec.untap = state.player.tap((f32) => {
       blocks.push(f32.slice());
       n += f32.length / channels;
-      $('record-state').textContent = `recording ${(n / rate).toFixed(1)} s of ${CLIP_SECONDS} s`;
+      $('record-state').textContent = say('recording {1} s of {2} s', (n / rate).toFixed(1), CLIP_SECONDS);
       if (n >= CLIP_SECONDS * rate) finishRecord();
     });
     state.recording = rec;
@@ -953,7 +971,7 @@
     const { RATE: rate, CHANNELS: channels } = window.WaveglassAudio;
     const n = rec.blocks.reduce((a, b) => a + b.length, 0) / channels;
     paintRecord();
-    if (!n) { $('record-state').textContent = 'nothing was received; nothing saved'; return; }
+    if (!n) { $('record-state').textContent = say('nothing was received; nothing saved'); return; }
     const blob = window.WaveglassAudio.encodeWav(rec.blocks, rate, channels);
     const link = $('clip-link');
     if (state.clipUrl) URL.revokeObjectURL(state.clipUrl);
@@ -961,10 +979,10 @@
     const stamp = rec.started.toISOString().replace(/[-:]/g, '').replace(/\..*/, '');
     link.href = state.clipUrl;
     link.download = `waveglass-${(rec.freq / 1e6).toFixed(4)}MHz-${rec.mode}-${stamp}.wav`;
-    link.textContent = `Save WAV (${(n / rate).toFixed(1)} s, ${(blob.size / 1024).toFixed(0)} KiB)`;
+    link.textContent = say('Save WAV ({1} s, {2} KiB)', (n / rate).toFixed(1), (blob.size / 1024).toFixed(0));
     link.classList.remove('hidden');
     $('oscilla-link').classList.remove('hidden');
-    $('record-state').textContent = `${(n / rate).toFixed(1)} s at ${rate / 1000} kHz, stereo, ${MODE[rec.mode].label} at ${(rec.freq / 1e6).toFixed(4)} MHz`;
+    $('record-state').textContent = say('{1} s at {2} kHz, stereo, {3} at {4} MHz', (n / rate).toFixed(1), rate / 1000, MODE[rec.mode].label, (rec.freq / 1e6).toFixed(4));
     state.clip = { seconds: n / rate, bytes: blob.size, name: link.download };
   }
   function toggleMute() {
@@ -1017,23 +1035,23 @@
 
   // ---- keyboard: one table drives both the handler and the shortcuts dialog -------------------------
   const SHORTCUTS = [
-    { keys: ['Space'], what: 'Listen or stop', run: () => togglePlay() },
-    { keys: ['←', '→'], what: 'Tune one step down or up', match: (e) => e.key === 'ArrowLeft' || e.key === 'ArrowRight',
+    { keys: ['Space'], what: say('Listen or stop'), run: () => togglePlay() },
+    { keys: ['←', '→'], what: say('Tune one step down or up'), match: (e) => e.key === 'ArrowLeft' || e.key === 'ArrowRight',
       run: (e) => setDial(snap(state.dial, state.step) + (e.key === 'ArrowRight' ? 1 : -1) * state.step * (e.shiftKey ? 10 : 1)) },
-    { keys: ['Shift', '←/→'], what: 'Tune ten steps', match: () => false },
-    { keys: ['[', ']'], what: 'Previous or next signal', match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
-    { keys: ['−', '+'], what: 'Narrow or widen the channel filter', match: (e) => ['-', '+', '='].includes(e.key),
+    { keys: ['Shift', '←/→'], what: say('Tune ten steps'), match: () => false },
+    { keys: ['[', ']'], what: say('Previous or next signal'), match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
+    { keys: ['−', '+'], what: say('Narrow or widen the channel filter'), match: (e) => ['-', '+', '='].includes(e.key),
       run: (e) => setWidth(width() + (e.key === '-' ? -1 : 1) * widthLimits().step) },
-    { keys: ['1', '2', '3'], what: 'WFM, NFM, AM', match: (e) => ['1', '2', '3'].includes(e.key), run: (e) => setMode(['wfm', 'nfm', 'am'][parseInt(e.key, 10) - 1]) },
-    { keys: ['M'], what: 'Mute', run: () => toggleMute() },
-    { keys: ['S'], what: 'Keep the station in memories, or forget it', run: () => toggleRemember() },
-    { keys: ['R'], what: 'Record a clip of what you hear (WAV)', run: () => toggleRecord() },
-    { keys: ['/'], what: 'Go to a frequency', run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
-    { keys: ['F'], what: 'Spectrum full screen', run: () => setMax(!state.maximized) },
-    { keys: ['P'], what: 'Pause the display', run: () => pause() },
-    { keys: ['Esc'], what: 'Leave full screen', match: () => false },
-    { keys: ['E'], what: 'Explain what is on screen, with the signal chain', run: () => setExplain(!state.explain) },
-    { keys: ['?'], what: 'This list', run: () => $('btn-shortcuts').click() },
+    { keys: ['1', '2', '3'], what: say('WFM, NFM, AM'), match: (e) => ['1', '2', '3'].includes(e.key), run: (e) => setMode(['wfm', 'nfm', 'am'][parseInt(e.key, 10) - 1]) },
+    { keys: ['M'], what: say('Mute'), run: () => toggleMute() },
+    { keys: ['S'], what: say('Keep the station in memories, or forget it'), run: () => toggleRemember() },
+    { keys: ['R'], what: say('Record a clip of what you hear (WAV)'), run: () => toggleRecord() },
+    { keys: ['/'], what: say('Go to a frequency'), run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
+    { keys: ['F'], what: say('Spectrum full screen'), run: () => setMax(!state.maximized) },
+    { keys: ['P'], what: say('Pause the display'), run: () => pause() },
+    { keys: ['Esc'], what: say('Leave full screen'), match: () => false },
+    { keys: ['E'], what: say('Explain what is on screen, with the signal chain'), run: () => setExplain(!state.explain) },
+    { keys: ['?'], what: say('This list'), run: () => $('btn-shortcuts').click() },
   ];
   const keyName = (e) => (e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key);
   function initKeys() {
@@ -1059,7 +1077,7 @@
     const frame = $('frame-spectrum');
     frame.classList.toggle('viz-max', on);
     $('btn-max').setAttribute('aria-pressed', on ? 'true' : 'false');
-    $('btn-max').textContent = on ? 'Restore' : 'Maximize';
+    $('btn-max').textContent = on ? say('Restore') : say('Maximize');
     for (const el of [document.querySelector('nav'), $('sidebar'), $('receiver'), $('demo-banner')]) el.inert = on;
     if (!fromUrl) writeUrl();
     if (!on) $('btn-max').focus();
@@ -1100,8 +1118,10 @@
   // the pages do not exist, and a radio that is playing keeps playing.
   const PAGES = new Map(ENTITIES.entities.map((e) => [`${e.kind}:${e.id}`, e]));
   const entity = (kind, id) => PAGES.get(`${kind}:${id}`);
-  const NEW_TAB = '<span class="sr-only"> (its page, opens in a new tab)</span>';
-  const pageAttrs = (e) => `href="${esc(e.page)}" target="_blank" rel="noopener" data-entity="${esc(e.kind)}:${esc(e.id)}"`;
+  const NEW_TAB = `<span class="sr-only"> (${say('its page, opens in a new tab')})</span>`;
+  // the entity's page in the reader's language, which stands under its code on the site
+  const pageOf = (e) => (LANG === 'en' ? e.page : e.page.replace(ENTITIES.site, `${ENTITIES.site}${LANG}/`));
+  const pageAttrs = (e) => `href="${esc(pageOf(e))}" target="_blank" rel="noopener" data-entity="${esc(e.kind)}:${esc(e.id)}"`;
   // The band of a preset: the same centre and mode.
   const bandOf = (p) => ENTITIES.entities.find((e) => e.kind === 'band' && e.facts.centre_mhz === p.mhz && e.facts.mode === p.mode);
   // The invented station on `hz` (in `m`, when given), only while the air is simulated: a real band
@@ -1109,9 +1129,9 @@
   const stationAt = (hz, m) => (state.airSim && ENTITIES.entities.find((e) => e.kind === 'station'
     && Math.round(e.facts.frequency_mhz * 1e6) === hz && (!m || e.relations.mode.includes(m)))) || null;
   // A 44 px icon beside a row of the sidebar that opens the row's page; nothing for no page.
-  const pageIcon = (e) => (e ? `<a ${pageAttrs(e)} title="${esc(e.title)}: its page"
+  const pageIcon = (e) => (e ? `<a ${pageAttrs(e)} title="${esc(say('{1}: its page', word(e.title)))}"
     class="inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-fg-brand hover:bg-neutral-tertiary-medium lg:h-9 lg:w-9">
-    <span class="sr-only">${esc(e.title)}${NEW_TAB}</span>
+    <span class="sr-only">${esc(word(e.title))}${NEW_TAB}</span>
     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></a>` : '');
   // The breadcrumb (the site, the radio, the band in view, the station you hear) and the mode.
   function paintNow() {
@@ -1119,9 +1139,9 @@
     crumb('crumb-band', preset && bandOf(preset));
     crumb('crumb-station', stationAt(state.dial, state.params.mode));
     const m = entity('mode', state.params.mode);
-    $('now-mode').href = m.page;
-    $('now-mode').title = `${m.title}: the mode's page`;
-    $('now-mode-name').textContent = m.title;
+    $('now-mode').href = pageOf(m);
+    $('now-mode').title = say('{1}: the mode\'s page', word(m.title));
+    $('now-mode-name').textContent = word(m.title);
     if (state.explain) paintExplain();
   }
   function crumb(id, e) {
@@ -1129,44 +1149,44 @@
     const a = li.querySelector('a');
     li.classList.toggle('hidden', !e);
     li.classList.toggle('inline-flex', !!e);
-    if (e) a.href = e.page; else a.removeAttribute('href');
+    if (e) a.href = pageOf(e); else a.removeAttribute('href');
     a.dataset.entity = e ? `${e.kind}:${e.id}` : '';
-    a.innerHTML = e ? `${esc(e.title)}${NEW_TAB}` : '';
+    a.innerHTML = e ? `${esc(word(e.title))}${NEW_TAB}` : '';
   }
 
   // ---- explain: what each part of the screen shows, and the mode's signal chain, live ------------
   // Each part links to the DSP stage (server/dsp-chain.json) or the mode page that makes it; a part
   // whose stages the mode does not run says which mode does.
   const PARTS = [
-    { name: 'Spectrum', links: [['stage', 'window'], ['stage', 'fft']],
-      text: 'Power per frequency across the span the radio captures, in dBFS (uncalibrated): each block is windowed and turned into power per bin by the FFT. The shaded band is the channel you listen to; a click listens there.' },
-    { name: 'Waterfall', links: [['stage', 'waterfall']],
-      text: 'The spectra over time, newest on top: a spectrogram. The dashed line is the frequency you listen to.' },
-    { name: 'Signal', links: [['stage', 'channel-filter']],
-      text: 'The strongest bin inside the channel against the median noise floor, in dB; the bar is full at 50 dB above it.' },
-    { name: 'Squelch', links: [['mode']],
-      text: 'Mutes the audio while the signal stands less than this many dB above the noise floor; its red mark on the meter is the level, and 0 is off.' },
-    { name: 'Width', links: [['stage', 'channel-filter'], ['mode']],
-      text: 'The channel filter, as wide as the shaded band: narrower rejects a close neighbour and its hiss, wider keeps a strong station whole. Each mode has its own range.' },
-    { name: 'Stereo and pilot', links: [['stage', 'pilot-pll']],
-      text: 'The badge reads the 19 kHz stereo pilot the PLL locks to, and how much L−R the receiver lets in: STEREO, a share, or MONO.' },
-    { name: 'RDS', links: [['stage', 'rds']],
-      text: 'The station\'s name, programme type, PI and RadioText, decoded from 57 kHz; RDS blocks counts those received without error.' },
-    { name: 'Audio SNR and treble', links: [['stage', 'high-blend']],
-      text: 'The receiver\'s own reading of the audio; below 38 dB SNR the high blend cuts the treble as far as the noise asks.' },
+    { name: say('Spectrum'), links: [['stage', 'window'], ['stage', 'fft']],
+      text: say('Power per frequency across the span the radio captures, in dBFS (uncalibrated): each block is windowed and turned into power per bin by the FFT. The shaded band is the channel you listen to; a click listens there.') },
+    { name: say('Waterfall'), links: [['stage', 'waterfall']],
+      text: say('The spectra over time, newest on top: a spectrogram. The dashed line is the frequency you listen to.') },
+    { name: say('Signal'), links: [['stage', 'channel-filter']],
+      text: say('The strongest bin inside the channel against the median noise floor, in dB; the bar is full at 50 dB above it.') },
+    { name: say('Squelch'), links: [['mode']],
+      text: say('Mutes the audio while the signal stands less than this many dB above the noise floor; its red mark on the meter is the level, and 0 is off.') },
+    { name: say('Width'), links: [['stage', 'channel-filter'], ['mode']],
+      text: say('The channel filter, as wide as the shaded band: narrower rejects a close neighbour and its hiss, wider keeps a strong station whole. Each mode has its own range.') },
+    { name: say('Stereo and pilot'), links: [['stage', 'pilot-pll']],
+      text: say('The badge reads the 19 kHz stereo pilot the PLL locks to, and how much L−R the receiver lets in: STEREO, a share, or MONO.') },
+    { name: say('RDS'), links: [['stage', 'rds']],
+      text: say('The station\'s name, programme type, PI and RadioText, decoded from 57 kHz; RDS blocks counts those received without error.') },
+    { name: say('Audio SNR and treble'), links: [['stage', 'high-blend']],
+      text: say('The receiver\'s own reading of the audio; below 38 dB SNR the high blend cuts the treble as far as the noise asks.') },
   ];
   // What the receiver reads at a stage, for the chain: the frame's and the channel's own figures.
   const READINGS = {
     fft: (f) => (f ? `RBW ${(f.rbw / 1e3).toFixed(2)} kHz` : ''),
-    waterfall: () => `${state.wfRows} rows`,
+    waterfall: () => say('{1} rows', state.wfRows),
     nco: () => mhz(state.dial),
     'channel-filter': (f, ch) => khz(width()) + (ch && typeof ch.db === 'number' ? ` · ${ch.db.toFixed(1)} dBFS` : ''),
-    'fm-discriminator': (f, ch) => (hasQuality(ch) ? `audio SNR ${qualityText(ch).snr}` : ''),
-    'am-envelope': (f, ch) => (hasQuality(ch) ? `audio SNR ${qualityText(ch).snr}` : ''),
+    'fm-discriminator': (f, ch) => (hasQuality(ch) ? say('audio SNR {1}', qualityText(ch).snr) : ''),
+    'am-envelope': (f, ch) => (hasQuality(ch) ? say('audio SNR {1}', qualityText(ch).snr) : ''),
     'de-emphasis': () => `${state.params.deemph} µs`,
-    'pilot-pll': (f, ch) => (hasQuality(ch) ? `pilot ${qualityText(ch).pilot} · ${qualityText(ch).stereo}` : ''),
-    rds: (f, ch) => (hasQuality(ch) && ch.rds && ch.rds.blocks ? `${qualityText(ch).rds} blocks` : hasQuality(ch) ? 'no blocks yet' : ''),
-    'high-blend': (f, ch) => (state.params.blend === false ? 'off' : hasQuality(ch) ? `treble ${qualityText(ch).cut}` : ''),
+    'pilot-pll': (f, ch) => (hasQuality(ch) ? `${say('pilot {1}', qualityText(ch).pilot)} · ${qualityText(ch).stereo}` : ''),
+    rds: (f, ch) => (hasQuality(ch) && ch.rds && ch.rds.blocks ? say('{1} blocks', qualityText(ch).rds) : hasQuality(ch) ? say('no blocks yet') : ''),
+    'high-blend': (f, ch) => (state.params.blend === false ? say('off') : hasQuality(ch) ? say('treble {1}', qualityText(ch).cut) : ''),
     resampler: () => `${window.WaveglassAudio.RATE / 1000} kHz`,
   };
   // Which of the topology guide's arrangements (docs/guides/topology.json) this page is in.
@@ -1175,8 +1195,8 @@
   // What a guide's figure opens on, from the radio as it is now: the figure's own controls, which
   // it reads from its address (src/entity.js), and the same in words.
   const GUIDE_STATE = {
-    topology: () => [{ mode: arrangement().id }, arrangement().label],
-    architecture: () => [{ path: mode() }, `the ${MODE[mode()].label} path`],
+    topology: () => [{ mode: arrangement().id }, word(arrangement().label)],
+    architecture: () => [{ path: mode() }, say('the {1} path', MODE[mode()].label)],
     hardware: () => {
       const p = state.params;
       return [{ src: state.src.usb ? 'usb' : 'server', rate: p.rate, fft: p.fft, lna: p.lna, vga: p.vga, amp: p.amp ? 1 : 0 },
@@ -1193,19 +1213,19 @@
     const arrow = '<svg class="w-3 h-3 text-body" fill="none" viewBox="0 0 6 10" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 9 4-4-4-4"/></svg>';
     $('explain-chain').innerHTML = DSP_CHAIN.stages.filter((s) => runs(s, m)).map((s, i) => `<li class="inline-flex items-center gap-1">${i ? arrow : ''}
       <a ${pageAttrs(entity('stage', s.id))} class="inline-flex flex-col justify-center min-h-11 px-2 py-0.5 rounded-base border border-default-medium bg-neutral-secondary-medium hover:bg-neutral-tertiary-medium">
-      <span class="font-medium text-heading">${esc(s.name)}</span><span data-reading class="tabular-nums text-fg-brand-strong"></span>${NEW_TAB}</a></li>`).join('');
+      <span class="font-medium text-heading">${esc(word(s.name))}</span><span data-reading class="tabular-nums text-fg-brand-strong"></span>${NEW_TAB}</a></li>`).join('');
     const stages = new Map(DSP_CHAIN.stages.map((s) => [s.id, s]));
     $('explain-parts').innerHTML = PARTS.map((p) => {
       const targets = p.links.map(([kind, id]) => (kind === 'mode' ? entity('mode', m) : entity(kind, id)));
       // a part made by stages the mode does not run: the modes that run them
       const only = p.links.filter(([kind]) => kind === 'stage').map(([, id]) => stages.get(id))
         .filter((s) => !runs(s, m)).flatMap((s) => s.modes);
-      const note = only.length ? ` <span class="text-body">(${[...new Set(only)].map((x) => MODE[x].label).join(', ')} only)</span>` : '';
+      const note = only.length ? ` <span class="text-body">(${say('{1} only', [...new Set(only)].map((x) => MODE[x].label).join(', '))})</span>` : '';
       return `<div class="py-2"><dt class="font-semibold text-heading">${esc(p.name)}${note}</dt><dd>${esc(p.text)}
-        <span class="flex flex-wrap gap-x-3">${targets.map((e) => `<a ${pageAttrs(e)} class="inline-flex min-h-11 min-w-11 items-center font-medium text-fg-brand hover:underline lg:min-h-6 lg:min-w-0">${esc(e.title)}${NEW_TAB}</a>`).join('')}</span></dd></div>`;
+        <span class="flex flex-wrap gap-x-3">${targets.map((e) => `<a ${pageAttrs(e)} class="inline-flex min-h-11 min-w-11 items-center font-medium text-fg-brand hover:underline lg:min-h-6 lg:min-w-0">${esc(word(e.title))}${NEW_TAB}</a>`).join('')}</span></dd></div>`;
     }).join('');
     $('explain-guides').innerHTML = ENTITIES.entities.filter((e) => e.kind === 'guide').map((e) => `<li>
-      <a ${pageAttrs(e)} class="flex min-h-11 flex-col justify-center py-1 font-medium text-fg-brand hover:underline"><span>${esc(e.title)}</span>
+      <a ${pageAttrs(e)} class="flex min-h-11 flex-col justify-center py-1 font-medium text-fg-brand hover:underline"><span>${esc(word(e.title))}</span>
       <span data-reading class="font-normal text-body"></span>${NEW_TAB}</a></li>`).join('');
     return paintReadings();
   }
@@ -1216,13 +1236,13 @@
       const read = READINGS[a.dataset.entity.slice('stage:'.length)];
       a.querySelector('[data-reading]').textContent = read ? read(f, ch) : '';
     }
-    $('explain-where').textContent = `${arrangement().label}.`;
-    $('explain-where-about').textContent = arrangement().about;
+    $('explain-where').textContent = `${word(arrangement().label)}.`;
+    $('explain-where-about').textContent = word(arrangement().about);
     for (const a of document.querySelectorAll('#explain-guides a[data-entity]')) {
       const e = PAGES.get(a.dataset.entity);
       const [q, words] = GUIDE_STATE[e.id] ? GUIDE_STATE[e.id]() : [null, ''];
-      a.href = q ? `${e.page}#?${new URLSearchParams(q)}` : e.page;
-      a.querySelector('[data-reading]').textContent = words && `opens on ${words}`;
+      a.href = q ? `${pageOf(e)}#?${new URLSearchParams(q)}` : pageOf(e);
+      a.querySelector('[data-reading]').textContent = words && say('opens on {1}', words);
     }
   }
   function setExplain(on, fromUrl) {
@@ -1236,7 +1256,7 @@
     if (!fromUrl) { writeUrl(); $(on ? 'explain-close' : 'btn-explain').focus(); }
   }
   function initExplain() {
-    $('crumb-home').href = ENTITIES.site;
+    $('crumb-home').href = pageOf({ page: ENTITIES.site });
     $('btn-explain').addEventListener('click', () => setExplain(!state.explain));
     $('explain-close').addEventListener('click', () => setExplain(false));
   }
@@ -1246,25 +1266,25 @@
     try {
       const s = await state.src.status();
       const dev = s.devices[0] || {};
-      const label = dev.label || dev.error || 'no device';
-      $('page-title').textContent = `${state.demo ? 'Simulated radio' : label.replace(/ #\d+.*/, '')} on ${s.station}`;
+      const label = word(dev.label || dev.error || say('no device'));
+      $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision;
       const svc = Object.entries(s.services).map(([name, st]) =>
         `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[st === 'active' ? 'green' : 'red']}">${esc(name)}: ${esc(st)}</span>`).join('');
       const rows = [
-        ['Device', label], ['Firmware', dev.version || '–'], ['libhackrf', s.versions.libhackrf || '–'],
-        ['Kernel', s.kernel], ['Served revision', s.revision],
-        ['Receiver', `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
-          state.demo || state.src.usb || state.rxWhere === 'browser' ? 'wasm in a Worker, in this browser' : 'native, on the server'}`],
-        ['Radio', `${s.radio.streaming ? 'streaming' : 'idle'} · ${s.radio.viewers} viewer(s) · ${s.radio.listeners} listener(s)${
-          s.radio.iq_listeners ? ` · ${s.radio.iq_listeners} receiver(s) in a browser` : ''} · ${s.radio.overflows} overflow(s)`],
-        ['Tuning', s.tune_needs_token ? 'needs the bearer token' : 'open to everyone who can reach this page'],
+        [say('Device'), label], [say('Firmware'), dev.version || '–'], ['libhackrf', s.versions.libhackrf || '–'],
+        [say('Kernel'), s.kernel], [say('Served revision'), s.revision],
+        [say('Receiver'), `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
+          state.demo || state.src.usb || state.rxWhere === 'browser' ? say('wasm in a Worker, in this browser') : say('native, on the server')}`],
+        [say('Radio'), `${s.radio.streaming ? say('streaming') : say('idle')} · ${say('{1} viewer(s)', s.radio.viewers)} · ${say('{1} listener(s)', s.radio.listeners)}${
+          s.radio.iq_listeners ? ` · ${say('{1} receiver(s) in a browser', s.radio.iq_listeners)}` : ''} · ${say('{1} overflow(s)', s.radio.overflows)}`],
+        [say('Tuning'), s.tune_needs_token ? say('needs the bearer token') : say('open to everyone who can reach this page')],
       ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-body">${k}</dt><dd class="font-medium text-heading text-right">${esc(v)}</dd></div>`);
       $('station-list').innerHTML = rows.join('') +
-        (svc ? `<div class="py-2"><dt class="mb-1 text-body">Services</dt><dd>${svc}</dd></div>` : '');
+        (svc ? `<div class="py-2"><dt class="mb-1 text-body">${say('Services')}</dt><dd>${svc}</dd></div>` : '');
       return s;
     } catch (e) {
-      $('station-list').innerHTML = `<div class="py-2 text-red-600 dark:text-red-500">status unavailable: ${esc(e.message)}</div>`;
+      $('station-list').innerHTML = `<div class="py-2 text-red-600 dark:text-red-500">${esc(say('status unavailable: {1}', heard(e.message)))}</div>`;
       return null;
     }
   }
@@ -1373,7 +1393,7 @@
   const peaksOf = (f) => f.peaks.map((p) => ({ mhz: Math.round(p.hz / 100) / 1e4, dbfs: p.db,
     above_floor_db: Math.round((p.db - f.floor) * 10) / 10 }));
   async function agentTune(update) {
-    if (!(await tune(update))) throw new Error($('tune-error').textContent);
+    if (!(await tune(update))) throw new Error(state.refused);
     return state.params;
   }
   const AGENT = {
@@ -1435,8 +1455,8 @@
     const out = await window.WaveglassWebmcp.register(SPEC.tools, AGENT);
     state.webmcp = out;
     $('webmcp-state').textContent = out.offered
-      ? `${out.names.length} tools registered for an agent in this browser: ${out.names.join(', ')}`
-      : 'this browser offers no WebMCP (Chrome with WebMCP on): the stdio MCP server answers the same tools';
+      ? say('{1} tools registered for an agent in this browser: {2}', out.names.length, out.names.join(', '))
+      : say('this browser offers no WebMCP (Chrome with WebMCP on): the stdio MCP server answers the same tools');
     $('webmcp-dot').className = `inline-block w-2 h-2 rounded-full ${out.offered ? 'bg-success' : 'bg-body-subtle'}`;
   }
 
@@ -1460,7 +1480,7 @@
   }
   function paintUsb(text, error = false) {
     const on = !!state.src.usb;
-    $('btn-usb').textContent = on ? 'Disconnect the HackRF' : 'Connect a HackRF';
+    $('btn-usb').textContent = on ? say('Disconnect the HackRF') : say('Connect a HackRF');
     $('btn-usb-forget').classList.toggle('hidden', !on);
     $('usb-state').textContent = text;
     danger($('usb-state'), error);
@@ -1471,21 +1491,21 @@
     try {
       device = await usb.request();
     } catch (e) {
-      paintUsb(`no radio chosen: ${e.message}`, true);
+      paintUsb(say('no radio chosen: {1}', heard(e.message)), true);
       return;
     }
     try {
-      paintUsb('opening…');
+      paintUsb(say('opening…'));
       const radio = await usb.createUsbRadio(device, state.params || {});
       // its receiver's readings stand for the channel, as this browser's receiver's do (rx=browser)
       radio.onBlock = (q, perf) => { state.local = q; state.perf = perf; paintReceiverCost(); };
       state.before = state.src;
       state.usbDevice = device;
       await useSource(radio);
-      paintUsb(`${radio.board} · firmware ${(await radio.status()).devices[0].version || '?'}`);
+      paintUsb(say('{1} · firmware {2}', radio.board, (await radio.status()).devices[0].version || '?'));
     } catch (e) {
       // the usual causes: another program holds the radio, or (Windows) it has no WinUSB driver
-      paintUsb(`could not open the radio: ${e.message}`, true);
+      paintUsb(say('could not open the radio: {1}', heard(e.message)), true);
     }
   }
   async function disconnectUsb(why) {
@@ -1493,24 +1513,24 @@
     await useSource(state.before);
     state.before = null;
     await radio.close();
-    paintUsb(why || 'disconnected');
+    paintUsb(why || say('disconnected'));
   }
   function initUsb() {
     const usb = window.WaveglassUsb;
     if (!usb.supported()) {
       $('btn-usb').disabled = true;
-      paintUsb('this browser has no WebUSB: Chrome or Edge, on a secure page, has it', true);
+      paintUsb(say('this browser has no WebUSB: Chrome or Edge, on a secure page, has it'), true);
       return;
     }
     $('btn-usb').addEventListener('click', () => (state.src.usb ? disconnectUsb() : connectUsb()));
     // the browser keeps its permission for this site; forgetting it is one click
     $('btn-usb-forget').addEventListener('click', async () => {
       const device = state.usbDevice;
-      await disconnectUsb('forgotten: the browser asks again next time');
+      await disconnectUsb(say('forgotten: the browser asks again next time'));
       if (device.forget) await device.forget();
     });
     navigator.usb.addEventListener('disconnect', (e) => {
-      if (state.src.usb && e.device === state.usbDevice) disconnectUsb('the HackRF was unplugged');
+      if (state.src.usb && e.device === state.usbDevice) disconnectUsb(say('the HackRF was unplugged'));
     });
     // best effort: a closing page may not finish this, and then the radio receives until replugged
     window.addEventListener('pagehide', () => { if (state.src.usb) state.src.close(); });
@@ -1565,7 +1585,7 @@
     $('btn-pause').addEventListener('click', pause);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(refreshStatus, 5000);
-    initWebmcp().catch((e) => { $('webmcp-state').textContent = 'WebMCP failed: ' + e.message; });
+    initWebmcp().catch((e) => { $('webmcp-state').textContent = say('WebMCP failed: {1}', e.message); });
   }
 
   window.WaveglassApp = { parseFrequency, snap, MODE, PRESETS, describeAudio, AGENT };

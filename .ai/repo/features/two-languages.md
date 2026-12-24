@@ -15,15 +15,16 @@ tags: [guide]
 
 ## What it does
 
-It gives the landing, the guides, every catalogue and every entity a Czech page at the same path under cs/, with its own card, description, search and address, each naming its twin for search engines; the switch in the navbar opens the same page in the other language with its filter, figure and settings kept.
+It gives the landing, the radio, the guides, every catalogue and every entity a Czech page at the same path under cs/, with its own card, description, search and address, each naming its twin for search engines; the switch in the navbar opens the same page in the other language with its filter, figure, settings and tuning kept. A radio host serves the Czech radio at ?lang=cs.
 
 ## What it does not do
 
-It translates no name, code, address or API field, and quotes the repository's own files in the language they are written in. The radio itself is in English.
+It translates no name, code, address or API field, and quotes the repository's own files in the language they are written in. On the Czech radio an agent is still answered in English, as the MCP server answers it.
 
 ## Evidence
 
 - test: in Czech the page is Czech where its scripts speak too
+- test: the radio in Czech
 - test: every page names its twin in the other language, and speaks its own
 - test: test/i18n.test.mjs
 - doc: ## Two languages

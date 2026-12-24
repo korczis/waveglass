@@ -16,6 +16,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
 
 const argv = process.argv.slice(2);
@@ -41,7 +42,7 @@ async function step(name, fn) {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = patient(await browser.newPage({ viewport: { width: 1440, height: 900 } }));
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });

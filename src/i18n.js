@@ -19,5 +19,22 @@
     }
     return fill(messages[message] || message, values, document.documentElement.lang);
   }
-  g.WaveglassI18n = { fill, say };
+  /** A name or a sentence of the page's data, whole: as it stands when the language has no other. */
+  const word = (text) => say(String(text));
+  // What else can be told apart in a text said elsewhere: every message with a value in it, the one
+  // with the most words of its own first.
+  let shapes = null;
+  /** What a server or a Worker said in English, in the reader's language; its values are heard too. */
+  function heard(text) {
+    const whole = word(text);
+    if (whole !== String(text)) return whole;
+    shapes = shapes || Object.keys(messages).filter((k) => /\{\d+\}/.test(k)).sort((a, b) => b.length - a.length).map((k) => [k,
+      new RegExp(`^${k.split(/\{\d+\}/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`)]);
+    for (const [k, re] of shapes) {
+      const m = re.exec(text);
+      if (m) return say(k, ...m.slice(1).map(heard));
+    }
+    return text;
+  }
+  g.WaveglassI18n = { fill, say, word, heard };
 })(globalThis);

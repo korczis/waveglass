@@ -40,7 +40,7 @@
   const live = { chart: ecInit('live-spectrum'), rng: D.rng(7), hold: null, running: !reduce, visible: true, timer: 0 };
   const centre = () => parseFloat($('live-centre').value) * 1e6;
   const params = () => ({ ...D.DEFAULTS, freq: centre(), rate: 8e6 });
-  const listenHref = (st) => `${root}app/?f=${(centre() / 1e6).toFixed(3)}&m=${MODE[st.kind]}&listen=${st.mhz}`;
+  const listenHref = (st) => `app/?f=${(centre() / 1e6).toFixed(3)}&m=${MODE[st.kind]}&listen=${st.mhz}`;
   const inView = () => stations.filter((s) => Math.abs(s.mhz * 1e6 - centre()) < 3.9e6);
   const PALETTE = [[11, 16, 32], [30, 58, 138], [42, 120, 214], [27, 175, 122], [235, 104, 52], [255, 255, 255]];
   function colour(v) {

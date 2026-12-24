@@ -137,6 +137,9 @@ export const alternates = (r, path) => [...LANGS.map((l) => ({ hreflang: l.id, h
 export const switches = (r, path) => LANGS.filter((l) => l.id !== r.lang).map((l) => ({ id: l.id, name: l.name,
   href: '../'.repeat((prefix(r.lang) + path).split('/').filter(Boolean).length) + prefix(l.id) + path || './' }));
 
+/** The radio's own switch: its page in the other language; src/app.js adds the tuning in force. */
+export const radioSwitch = (r) => switches(r, RADIO.path).map((l) => `<a id="lang-switch" href="${l.href}" hreflang="${l.id}" lang="${l.id}" translate="no" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-base px-2 text-sm font-medium text-body hover:text-heading hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-neutral-tertiary">${l.name}</a>`).join('');
+
 /** What every page's model holds beside its own content: the head, the navbar, the footer and where the page stands. */
 export function shellModel({ r, from, repo, head: h, t }) {
   const page = !h.robots;
@@ -165,16 +168,18 @@ export const RADIO = { path: 'app/', title: 'The radio · waveglass',
     + 'or your own radio behind the server.' };
 
 /** The radio's head: its card, and JSON-LD naming it a web application below the landing. */
-export function radioHead({ r, ext }) {
+export function radioHead({ r, ext, t }) {
+  const title = t(RADIO.title.split(' · ')[0]);
+  const description = t(RADIO.description);
   const url = href(r, RADIO.path, null);
   const ld = { '@context': 'https://schema.org', '@graph': [
-    { '@type': 'WebApplication', '@id': url, name: 'The waveglass radio', description: RADIO.description, url,
-      applicationCategory: 'MultimediaApplication', operatingSystem: 'Any browser', isAccessibleForFree: true,
+    { '@type': 'WebApplication', '@id': url, name: t('The waveglass radio'), description, url, inLanguage: r.lang,
+      applicationCategory: 'MultimediaApplication', operatingSystem: t('Any browser'), isAccessibleForFree: true,
       isPartOf: { '@id': `${r.site}#website` } },
-    breadcrumbList(r, [{ title: NAME, path: '' }, { title: 'The radio', path: RADIO.path }]),
+    breadcrumbList(r, [{ title: NAME, path: '' }, { title, path: RADIO.path }]),
     website(r),
   ] };
-  return head({ r, path: RADIO.path, title: RADIO.title, description: RADIO.description, ld, ext });
+  return head({ r, t, path: RADIO.path, title: `${title} · ${NAME}`, description, ld, ext, alternates: alternates(r, RADIO.path) });
 }
 
 /**
@@ -185,7 +190,7 @@ export function radioFooter({ r, repo }) {
   const a = (label, url) => `<li><a class="flex min-h-11 items-center rounded-base px-2 text-sm text-body hover:bg-neutral-tertiary-medium hover:text-heading lg:min-h-9" href="${esc(url)}">${esc(label)}</a></li>`;
   return `<footer class="grid grid-cols-2 gap-x-2 pt-4" aria-label="The project">
             <div><h2 class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">The project</h2><ul>${[
-    a('Home', r.site), a('How it works', `${r.site}#how`), a('Stations', href(r, 'stations/', null)), a('Bands', href(r, 'bands/', null)),
+    a('Home', href(r, '', null)), a('How it works', `${href(r, '', null)}#how`), a('Stations', href(r, 'stations/', null)), a('Bands', href(r, 'bands/', null)),
     a('Every page', href(r, 'sitemap.xml', null))].join('')}</ul></div>
             <div><h2 class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">This radio</h2><ul>${[
     a('API (OpenAPI)', 'openapi.json'), a('MCP tools', href(r, 'tools/', null)), a('Source and MCP server', repo),

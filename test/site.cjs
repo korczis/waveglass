@@ -21,6 +21,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
 
 const argv = process.argv.slice(2);
@@ -126,7 +127,7 @@ function measure(within) {
   const base = `http://127.0.0.1:${server.address().port}${BASE_PATH}`;
   const local = (u) => (u.startsWith(SITE) ? base + u.slice(SITE.length) : u);
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = patient(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${page.url()}: ${m.text()}`); });
@@ -136,11 +137,11 @@ function measure(within) {
   const open = async (route) => {
     const res = await page.goto(base + route);
     await page.waitForFunction(() => window.Alpine && document.readyState === 'complete');
-    if (route === 'app/') await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
+    if (route.endsWith('app/')) await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
     return res;
   };
   const PAGES = [['', 'the landing'], ['stations/', 'a catalogue'], ['stations/99-1-mhz/', 'an entity page'], ['guides/principle/', 'a guide'],
-    ['cs/', 'the landing in Czech'], ['cs/guides/hardware/', 'a guide in Czech'], ['app/', 'the radio'], ['no/such/page/', 'the 404 page']];
+    ['cs/', 'the landing in Czech'], ['cs/guides/hardware/', 'a guide in Czech'], ['app/', 'the radio'], ['cs/app/', 'the radio in Czech'], ['no/such/page/', 'the 404 page']];
 
   await step('every type of page has its head: canonical, OpenGraph and Twitter with a card that loads, JSON-LD', async () => {
     for (const [route, what] of PAGES) {
@@ -170,7 +171,7 @@ function measure(within) {
   });
 
   await step('every page names its twin in the other language, and speaks its own', async () => {
-    for (const p of ['', 'stations/99-1-mhz/', 'guides/topology/']) {
+    for (const p of ['', 'stations/99-1-mhz/', 'guides/topology/', 'app/']) {
       for (const [lang, route, other] of [['en', p, `cs/${p}`], ['cs', `cs/${p}`, p]]) {
         await open(route);
         const got = await L(() => ({ lang: document.documentElement.lang, locale: document.querySelector('meta[property="og:locale"]').content,
@@ -179,7 +180,7 @@ function measure(within) {
         assert.deepEqual(got.twins, { en: SITE + p, cs: `${SITE}cs/${p}`, 'x-default': SITE + p }, `${route}: hreflang`);
         assert.equal(got.lang, lang, `${route}: lang`);
         assert.equal(got.locale, lang === 'cs' ? 'cs_CZ' : 'en_US', `${route}: og:locale`);
-        assert.equal(got.to, base + other, `${route}: the switch`);
+        assert.equal(got.to.split('?')[0], base + other, `${route}: the switch`);
       }
     }
     // the matrix, drawn by the landing's script
@@ -188,7 +189,7 @@ function measure(within) {
     assert.match(await page.textContent('#matrix-head'), /Funkce.*Otestováno/);
     // an old link that carries the radio's state opens the radio from here too
     await page.goto(`${base}cs/?f=99.100`);
-    await page.waitForURL(`${base}app/?f=99.100**`);
+    await page.waitForURL(`${base}cs/app/?f=99.100**`);
   });
 
   await step('the navbar is one row in both languages at 1024 and 1280 px, with room to type a search', async () => {
@@ -233,7 +234,7 @@ function measure(within) {
         assert.ok(m.tokens > 5, `${what}: ${m.tokens} Flowbite 4 token classes`);
         assert.ok(m.alpine, `${what}: Alpine with $store.theme and x-data`);
         // the menu: the radio's opens its sidebar; every other page its collapsed menu
-        const [button, menu] = route === 'app/' ? ['#toggleSidebarMobile', '#sidebar'] : ['[data-collapse-toggle="site-menu"]', '#site-menu'];
+        const [button, menu] = route.endsWith('app/') ? ['#toggleSidebarMobile', '#sidebar'] : ['[data-collapse-toggle="site-menu"]', '#site-menu'];
         assert.equal(await page.isVisible(menu), false, `${what}: the menu starts closed`);
         await page.click(button);
         await page.waitForSelector(menu, { state: 'visible' });
@@ -260,9 +261,9 @@ function measure(within) {
         const m = await L(measure);
         assert.ok(m.over <= 0, `${what}: scrolls sideways by ${m.over} px`);
         assert.ok(m.footerColumns >= 2, `${what}: ${m.footerColumns} footer columns side by side`);
-        const home = await page.$$eval('header a[href], nav[aria-label="Main"] a[href]', (a) => a.map((x) => x.href));
-        assert.ok(home.some((h) => h === SITE || h === base || h === `${base}cs/` || h.endsWith('#top')), `${what}: a link home`);
-        if (route === 'app/') {
+        const home = await page.$$eval('header a[href], nav.fixed a[href]', (a) => a.map((x) => x.href));
+        assert.ok(home.some((h) => h === SITE || h === base || h === `${base}cs/` || h === `${SITE}cs/` || h.endsWith('#top')), `${what}: a link home`);
+        if (route.endsWith('app/')) {
           assert.equal(await page.isVisible('#toggleSidebarMobile'), false, `${what}: no menu button`);
           assert.ok(await page.isVisible('#sidebar'), `${what}: the sidebar in view`);
         } else {

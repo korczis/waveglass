@@ -24,7 +24,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 
-const VERSION = '2.1.2';
+const VERSION = '2.1.3';
 const HOME = os.homedir();
 const CLI = require.main === module;
 const DEFAULT_NODE_MODULES = '/Users/korczis/dev/sonic-playground/node_modules';
@@ -280,10 +280,15 @@ function languageHome(base, href, lang) {
 }
 
 // Both spellings of a localized home: `/cs/` and `/cs` name one page (a server that serves a
-// language's home without the trailing slash links it that way).
-function languageHomes(base, href, lang) {
+// language's home without the trailing slash links it that way). With `siteUrl`, the same home there
+// too: a build audited on loopback may link its production address, as the root's home does.
+function languageHomes(base, href, lang, siteUrl) {
   const home = languageHome(base, href, lang);
-  return home ? [home, home.slice(0, -1)] : [];
+  if (!home) return [];
+  const root = (u) => (u.endsWith('/') ? u : `${u}/`);
+  const all = [home];
+  if (siteUrl && root(siteUrl) !== root(base)) all.push(root(siteUrl) + home.slice(root(base).length));
+  return all.flatMap((h) => [h, h.slice(0, -1)]);
 }
 
 // The helpers every page of every context gets before its own scripts run.
@@ -409,7 +414,7 @@ function staticFacts({ html, url }) {
 function renderedFacts({ base, siteUrl }) {
   const S = window.__siteAudit;
   const homes = new Set([S.norm(base), S.norm(siteUrl)]);
-  S.languageHomes(base, location.href, document.documentElement.lang)
+  S.languageHomes(base, location.href, document.documentElement.lang, siteUrl)
     .forEach((h) => homes.add(S.norm(h)));
   // An SVG <a> has an SVGAnimatedString href, not a string: resolve its attribute instead.
   const hrefOf = (a) => {
@@ -2485,7 +2490,7 @@ if (CLI) {
 // A trailer, not a header: the audit's usage text is lines 3-21 of this file. Never edit
 // above it: a /evolve run copies the skill's file over the body and rewrites these lines;
 // test/surface-gates.test.mjs proves the body (all above this trailer) by body-sha256.
-// skill: site-audit 2.1.2 (the skill's site-audit.cjs, VERSION), copied 2026-12-24
-// upstream-sha256: de41f8862dd1997b2f31ed0f5434a8097991188f84f7ed3cb36bfec1702903ee
-// body-sha256: de41f8862dd1997b2f31ed0f5434a8097991188f84f7ed3cb36bfec1702903ee
+// skill: site-audit 2.1.3 (the skill's site-audit.cjs, VERSION), copied 2026-12-24
+// upstream-sha256: 41843c3305a329ba79fee1a2ee83ac42056293e8798dba38912902258e7269b6
+// body-sha256: 41843c3305a329ba79fee1a2ee83ac42056293e8798dba38912902258e7269b6
 // vendored-end

@@ -3,7 +3,7 @@
 // every <script data-inline-src> inlined, because a radio host serves it alone. No page uses a CDN.
 //
 //   dist/index.html        the landing (site/templates/index.html), its facts derived by scripts/landing.mjs
-//   dist/app/index.html    the radio (src/index.html); a link to the root that carries the radio's
+//   dist/app/index.html    the radio (src/index.html), and dist/cs/app/ in Czech; a link to the root that carries the radio's
 //                          state is forwarded here by the landing
 //   dist/existence.json    the existence matrix (scripts/existence.mjs) the landing draws
 //   dist/cs/               the same landing, catalogues and pages in Czech (i18n/cs.json, scripts/i18n.mjs)
@@ -24,13 +24,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps } from './existence.mjs';
 import { topology } from './guides.mjs';
-import { LANGS, complete, prefix, said, translatePage, translator } from './i18n.mjs';
+import { LANGS, complete, prefix, raised, said, translatePage, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
 import { format, writeCards } from './og.mjs';
 import { siteModels, writeSite } from './pages.mjs';
 import { current, renderChainHtml } from './plates.mjs';
 import { entitiesJson, href, inLanguage, link, load, routes } from './routes.mjs';
-import { RADIO, THEME_TOGGLE, radioFooter, radioHead, siteModel } from './shell.mjs';
+import { RADIO, THEME_TOGGLE, radioFooter, radioHead, radioSwitch, siteModel } from './shell.mjs';
 import { renderSite } from './zola.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,24 +98,6 @@ if (ext !== 'png') console.warn('build: rsvg-convert is missing, so the cards ar
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const repo = pkg.repository.url;
 
-// The radio.
-const app = checked(inlineScripts(readFileSync(join(root, 'src/index.html'), 'utf8'), read)
-  .replace('<!--SEO_HEAD-->', () => radioHead({ r, ext }))
-  .replace('<!--RADIO_FOOTER-->', () => radioFooter({ r, repo }))
-  .replace('<!--SITE-->', () => r.site)
-  .replace('<!--THEME_TOGGLE-->', () => THEME_TOGGLE)
-  .replace('<!--APP_CSS-->', () => css)
-  .replace('<!--REVISION-->', () => revision)
-  .replace('<!--STATIONS-->', () => stations)
-  .replace('<!--AGDSP_WASM-->', () => wasm)
-  .replace('<!--ALGOGLYPH-->', () => algoglyph)
-  .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
-  .replace('<!--DSP_CHAIN-->', () => chainHtml)
-  .replace('<!--ENTITIES-->', () => entities)
-  // the ways to run it, as the topology guide tells them: the explain view names the one in force
-  .replace('<!--ARRANGEMENTS-->', () => JSON.stringify(topology(root).modes).replace(/</g, '\\u003c'))
-  .replace('<!--DSP_CHAIN_JSON-->', () => chainJson.replace(/</g, '\\u003c')), 'src/index.html');
-
 // The landing, every fact of it derived (scripts/landing.mjs).
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
 const stable = registry(root).filter((f) => f.meta.status === 'stable');
@@ -128,6 +110,39 @@ const m = existence(root);
 const langs = LANGS.map((l) => translator(root, l.id));
 const inLang = ({ lang, t }) => ({ root, r: inLanguage(r, lang), data, href, link, revision, repo, ext, t });
 const ctx = { ...inLang(langs[0]), langs };
+// The radio in each language, one file with everything in it: a radio host serves it alone. The data
+// its tools answer an agent with stays in English; what the page shows of it is in the messages.
+const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'server/waveglass.py', 'server/fm.py']);
+const radioSays = [...said(root, ['src/app.js']), ...answers.filter((s) => /\{\d+\}/.test(s))];
+const radioData = [...answers.filter((s) => !/\{\d+\}/.test(s)), ...JSON.parse(mcp).presets.map((p) => p.label), ...plates.stages.map((s) => s.name),
+  ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title)];
+function radio(tr) {
+  const { r: own, t } = inLang(tr);
+  const messages = tr.messages(radioSays);
+  if (messages) for (const text of radioData) messages[text] = t(text);
+  const html = checked(inlineScripts(readFileSync(join(root, 'src/index.html'), 'utf8'), read)
+    .replace('<!--LANG-->', () => tr.lang)
+    .replace('<!--SEO_HEAD-->', () => radioHead({ r: own, ext, t }))
+    .replace('<!--RADIO_FOOTER-->', () => radioFooter({ r: own, repo }))
+    .replace('<!--SITE-->', () => href(own, '', null))
+    .replace('<!--LANG_SWITCH-->', () => radioSwitch(own))
+    .replace('<!--THEME_TOGGLE-->', () => THEME_TOGGLE)
+    .replace('<!--MESSAGES-->', () => (messages ? `<script id="messages" type="application/json" translate="no">${JSON.stringify(messages).replace(/</g, '\\u003c')}</script>\n  ` : ''))
+    .replace('<!--APP_CSS-->', () => css)
+    .replace('<!--REVISION-->', () => revision)
+    .replace('<!--STATIONS-->', () => stations)
+    .replace('<!--AGDSP_WASM-->', () => wasm)
+    .replace('<!--ALGOGLYPH-->', () => algoglyph)
+    .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
+    .replace('<!--DSP_CHAIN-->', () => chainHtml)
+    .replace('<!--ENTITIES-->', () => entities)
+    // the ways to run it, as the topology guide tells them: the explain view names the one in force
+    .replace('<!--ARRANGEMENTS-->', () => JSON.stringify(topology(root).modes).replace(/</g, '\\u003c'))
+    .replace('<!--DSP_CHAIN_JSON-->', () => chainJson.replace(/</g, '\\u003c')), 'src/index.html');
+  return tr.lang === 'en' ? html : translatePage(html, t);
+}
+const radios = langs.map(radio);
+const app = radios[0];
 const scripts = said(root, ['src/entity.js', 'src/graph-figure.js', 'src/landing.js']);
 const landings = langs.map((tr) => {
   const c = inLang(tr);
@@ -145,9 +160,7 @@ for (const tr of langs.slice(1)) {
   }
 }
 const landing = landings[0];
-mkdirSync(join(dist, 'app'), { recursive: true });
 mkdirSync(join(dist, 'figures'), { recursive: true });
-writeFileSync(join(dist, 'app/index.html'), app);
 // The sections and cards the landing has: a hash that names none of them belongs to the radio.
 let page = '';
 for (const { lang } of langs.toReversed()) {
@@ -162,16 +175,20 @@ for (const f of landing.figures) copyFileSync(join(root, 'docs/figures', f), joi
 
 // The API description travels with the page, so the public demo documents the live API too.
 copyFileSync(join(root, 'server/openapi.json'), join(dist, 'openapi.json'));
-copyFileSync(join(root, 'server/openapi.json'), join(dist, 'app/openapi.json'));
 // Production says which commit it serves; the deploy check reads it.
 writeFileSync(join(dist, 'revision.txt'), `${revision}\n`);
 // The radio asks api/status whether a server stands behind it. A radio server answers JSON; this
 // static site answers this file (not JSON), so the page runs its own simulator without a 404.
-mkdirSync(join(dist, 'app/api'), { recursive: true });
-writeFileSync(join(dist, 'app/api/status'), 'waveglass: a static site, with no radio server behind it; the page runs its own simulator.\n');
+langs.forEach(({ lang }, i) => {
+  const dir = join(dist, prefix(lang), 'app');
+  mkdirSync(join(dir, 'api'), { recursive: true });
+  writeFileSync(join(dir, 'index.html'), radios[i]);
+  copyFileSync(join(root, 'server/openapi.json'), join(dir, 'openapi.json'));
+  writeFileSync(join(dir, 'api/status'), 'waveglass: a static site, with no radio server behind it; the page runs its own simulator.\n');
+});
 // The landing's card and the radio's.
 writeCards([...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A software-defined radio in your browser'), kind: 'waveglass', description: t(DESCRIPTION) })),
-  { path: RADIO.path, title: 'The radio', kind: 'Live demo', description: RADIO.description }],
+  ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))],
 { dir: join(dist, 'og'), site: r.site, revision, ext });
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
 const routed = writeSite(ctx, { dist, css, nm });

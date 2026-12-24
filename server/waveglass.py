@@ -24,12 +24,14 @@ import json
 import os
 import platform
 import queue
+import re
 import subprocess
 import threading
 import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 
@@ -401,6 +403,15 @@ def openapi():
     return json.loads((HERE / "openapi.json").read_text())
 
 
+def page_in(page_path, url):
+    """The radio's page in the language `url` asks for: ?lang=cs is dist/cs/app/index.html beside
+    dist/app/index.html, where the build wrote it; any other language, or none, is the page itself."""
+    page = Path(page_path)
+    lang = parse_qs(urlsplit(url).query).get("lang", [""])[0]
+    other = page.parent.parent / lang / page.parent.name / page.name
+    return other if re.fullmatch(r"[a-z]{2}", lang) and other.is_file() else page
+
+
 def make_handler(radio, page_path):
     token = os.environ.get("WAVEGLASS_TOKEN", "")
 
@@ -427,7 +438,7 @@ def make_handler(radio, page_path):
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
-                self._send(200, Path(page_path).read_bytes(), "text/html; charset=utf-8")
+                self._send(200, page_in(page_path, self.path).read_bytes(), "text/html; charset=utf-8")
             elif path == "/healthz":
                 self._json(200, {"ok": True})
             elif path == "/readyz":
