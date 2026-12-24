@@ -328,8 +328,8 @@ the WinUSB driver; a program that holds the radio (this server, an SDR app) must
 The browser test drives a model of the radio (`test/fake-hackrf.js`: the firmware's answers, a
 station as complex IQ, real-time pacing, a stall for anything else) through every path: the
 requests and their bytes, the spectrum, the station's tone and SNR, the gains, a refused board,
-request and gain, a stalled stream, a receiver that falls behind, an unplug and Forget. Decision
-and reviews: `docs/adr/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
+request and gain, a stalled stream, a receiver that falls behind, an unplug and Forget. No run with
+a real HackRF is recorded yet. Decision and reviews: `docs/adr/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
 
 `server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune` (frequency,
 span, gains, mode, de-emphasis, blend, stereo and the channel width), `spectrum`,
@@ -365,6 +365,7 @@ sidebar shows whether this browser registered them.
 | The owner's site audit on the build, under the path Pages serves it from, against a baseline that only shrinks (now empty); the landing is held to the marketing form by `scripts/site-audit-exempt.yaml` | `node scripts/site-audit.mjs` | `dist/` |
 | Every published Markdown file: links, anchors, heading levels, against a baseline that only shrinks (now empty) | `node scripts/markdown.mjs` | the tree |
 | Both gates refuse what they must, and the hooks select what `gates.yaml` declares | `node test/surface-gates.test.mjs` | fixtures and Chrome |
+| A release's notes say what the feature registry says, limits included | `node test/release-notes.test.mjs` | fixtures and the tree |
 | Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --python …` | the readings below |
@@ -394,6 +395,11 @@ Verify production job passed (10 not yet, 12 could not tell). It is the `at-fini
 --outcome completed` refuses work that has not reached production (rule
 `fleet.done-means-deployed-and-verified`). With `WAVEGLASS_LIVE_URL` set it judges the radio
 host's receiver the same way. `test/done.test.mjs` replays every reading it can give.
+
+**A release is a commit production already serves.** Its notes are derived from the feature registry,
+each feature's limits included, so they claim nothing its page does not say:
+`node scripts/release-notes.mjs`. The releases are on
+[GitHub](https://github.com/korczis/waveglass/releases).
 
 ## The landing and the existence matrix
 
