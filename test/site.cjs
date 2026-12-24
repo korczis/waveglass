@@ -191,6 +191,21 @@ function measure(within) {
     await page.waitForURL(`${base}app/?f=99.100**`);
   });
 
+  await step('the navbar is one row in both languages at 1024 and 1280 px, with room to type a search', async () => {
+    for (const width of [1024, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const route of ['', 'cs/', 'stations/', 'cs/stations/', 'guides/hardware/', 'cs/guides/hardware/']) {
+        await open(route);
+        const n = await L(() => ({ height: document.querySelector('header nav').offsetHeight,
+          wrapped: [...document.querySelectorAll('#site-menu > ul > li > :is(a, button)')].filter((a) => a.offsetHeight > 46).map((a) => a.textContent),
+          over: document.documentElement.scrollWidth - innerWidth, search: (document.getElementById('entity-search') || {}).offsetWidth }));
+        assert.ok(n.height <= 64 && !n.wrapped.length && n.over <= 0, `${route} ${width}px: ${JSON.stringify(n)}`);
+        if (n.search !== undefined) assert.ok(n.search >= 160, `${route} ${width}px: a search field of ${n.search}px`);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  });
+
   await step('the 404 page leads home from any depth, with the site\'s shell and stylesheet', async () => {
     await open('deep/er/still/');
     const home = await page.$$eval('header a[href], main a[href]', (a) => a.map((x) => x.getAttribute('href')));
