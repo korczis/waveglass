@@ -147,7 +147,8 @@ def call_tool(api, name, args):
         return api.post("/api/tune", update)
     if name in ("spectrum", "peaks"):
         f = fresh_frame(api)
-        peaks = [{"mhz": round(p["hz"] / 1e6, 4), "dbfs": p["db"], "above_floor_db": round(p["db"] - f["floor"], 1)}
+        peaks = [{"mhz": round(p["hz"] / 1e6, 4), "dbfs": p["db"], "above_floor_db": round(p["db"] - f["floor"], 1),
+                  "station": p.get("name")}
                  for p in f["peaks"]]
         if name == "peaks":
             return {"centre_mhz": f["freq"] / 1e6, "floor_dbfs": f["floor"], "peaks": peaks, "simulated": f["simulated"]}

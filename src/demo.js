@@ -53,7 +53,7 @@
   }
 
   // A port of dsp.find_peaks.
-  function findPeaks(db, freq, rate, count = 5, minSep = 8, margin = 6) {
+  function findPeaks(db, freq, rate, count = 16, minSep = 8, margin = 6) {
     const bins = db.length;
     const sorted = db.slice().sort((a, b) => a - b);
     const floor = sorted[Math.floor(bins / 2)];

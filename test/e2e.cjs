@@ -429,6 +429,69 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForSelector(sel);
   });
 
+  await step('stations by name: the list, the spectrum and the card read one name, the server learns it with nobody listening, and a row keeps the focus', async () => {
+    await page.fill('#goto', '98.5'); // no station: nobody listens to the one that sends RDS
+    await page.press('#goto', 'Enter');
+    await page.waitForFunction(() => window.__sdr.params.listen === 98500000 && window.__sdr.last.listen === 98500000);
+    const row = '#signals-list button[data-listen="99100000"]';
+    if (simulated) {
+      const server = MODE === 'sim';
+      // read by the scout; the demo has none: heard by this page before, or the invented station's own
+      await page.waitForFunction(([r, exact]) => (exact ? /^SIM FM 3$/ : /^SIM FM 3$/i).test(document.querySelector(`${r} [data-first]`)?.textContent),
+        [row, server], { timeout: 30000 });
+      const name = await page.textContent(`${row} [data-first]`);
+      assert.match(await page.textContent(`${row} [data-second]`), server ? /^99\.100 MHz · Pop music · RDS by algoglyph$/ : /^99\.100 MHz/);
+      const labels = await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().series.find((s) => s.id === 'peaks').data.map((d) => d.name));
+      assert.ok(labels.includes(name), labels.join());
+      if (server) {
+        const s = await page.evaluate(() => window.__sdr.last.stations.find((x) => x.hz === 99100000));
+        assert.deepEqual([s.name, s.pi, s.rt], ['SIM FM 3', 'C0DE', 'RDS by algoglyph']);
+      }
+      const order = await page.$$eval('#signals-list button', (b) => b.map((x) => Number(x.dataset.listen)));
+      assert.deepEqual(order, [...order].sort((a, b) => a - b), 'from the lowest frequency up, as the spectrum');
+    }
+    const any = simulated ? row : '#signals-list button >> nth=0';
+    await page.focus(any);
+    const from = await page.evaluate(() => { window.__row = document.activeElement; return window.__sdr.frames; });
+    await page.waitForFunction((n) => window.__sdr.frames > n + 8, from);
+    assert.ok(await page.evaluate(() => window.__row === document.activeElement && window.__row.isConnected), 'eight frames later the same row has the focus');
+    await page.keyboard.press('Enter');
+    if (simulated) {
+      await page.waitForFunction(() => window.__sdr.params.listen === 99100000 && document.getElementById('rds-ps').textContent.toUpperCase() === 'SIM FM 3');
+      assert.equal(await page.getAttribute(row, 'aria-pressed'), 'true');
+    }
+  });
+
+  await step('nothing jumps or flickers: five seconds of listening shift no layout, move no row and change the words at most twice a second, at 1280 and 390', async () => {
+    const size = page.viewportSize();
+    try { for (const [width, height] of [[1280, 800], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(1500); // the charts take their new width, the last retune's words arrive
+      const seen = await page.evaluate(() => new Promise((done) => {
+        const out = { shifts: [], rows: 0, words: 0, scales: new Set() };
+        const layout = new PerformanceObserver((l) => {
+          for (const e of l.getEntries()) if (!e.hadRecentInput) out.shifts.push(e.sources.map((s) => (s.node && (s.node.id || s.node.outerHTML || s.node.textContent) || '').slice(0, 80)));
+        });
+        layout.observe({ type: 'layout-shift' });
+        const rows = new MutationObserver((l) => { out.rows += l.length; });
+        rows.observe(document.getElementById('signals-list'), { childList: true });
+        const words = new MutationObserver((l) => { out.words += l.length; });
+        words.observe(document.getElementById('smeter-text'), { childList: true, characterData: true, subtree: true });
+        const spectrum = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+        const axis = setInterval(() => { const y = spectrum.getOption().yAxis[0]; out.scales.add(`${y.min}..${y.max}`); }, 200);
+        setTimeout(() => {
+          for (const o of [layout, rows, words]) o.disconnect();
+          clearInterval(axis);
+          done({ ...out, scales: [...out.scales] });
+        }, 5000);
+      }));
+      assert.equal(seen.shifts.length, 0, `${width}: the layout moved: ${JSON.stringify(seen.shifts.slice(0, 3))}`);
+      if (simulated) assert.equal(seen.rows, 0, `${width}: rows came or went`);
+      assert.ok(seen.words > 0 && seen.words <= 22, `${width}: ${seen.words} changes of the level's words in 5 s`);
+      assert.equal(seen.scales.length, 1, `${width}: the level axis moved: ${seen.scales}`);
+    } } finally { await page.setViewportSize(size); }
+  });
+
   await step('a click on the spectrum listens there', async () => {
     await page.locator('#chart-spectrum').scrollIntoViewIfNeeded(); // the mouse clicks where the eye sees
     const chart = await page.locator('#chart-spectrum').boundingBox();
@@ -443,7 +506,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   await step('WFM shows the receiver\'s audio SNR and its high blend, which the toggle switches', async () => {
     await page.waitForFunction(() => { const c = window.__sdr.last.channel; return c && typeof c.snr === 'number'; }, null, { timeout: 10000 });
-    assert.equal(await page.isVisible('#quality-row'), true);
+    await page.waitForSelector('#quality-row', { state: 'visible' }); // the new frequency's first frame
     assert.match(await page.textContent('#quality-snr'), /^-?\d+\.\d dB$/);
     assert.match(await page.textContent('#quality-cut'), /^(full 15 kHz|\d+\.\d kHz)$/);
     assert.equal(await page.isChecked('#in-blend'), true, 'on by default');
@@ -717,7 +780,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(page.url(), /[?&]bw=150(&|$)/);
     assert.equal(await page.textContent('#out-width'), '150 kHz');
     await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 150000, null, { timeout: 10000 });
-    assert.match(await page.textContent('#honesty'), /channel -?\d+\.\d dBFS in 150\.0 kHz/);
+    await page.waitForFunction(() => /channel -?\d+\.\d dBFS in 150\.0 kHz/.test(document.getElementById('honesty').textContent), null, { timeout: 5000 });
     // a new width changes the receiver's filter and nothing after it: RDS keeps counting
     if (simulated) {
       await page.waitForFunction(() => (((window.__sdr.last.channel || {}).rds || {}).blocks || 0) > 60, null, { timeout: 15000 });

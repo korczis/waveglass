@@ -322,7 +322,7 @@ function measure(within) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await open('app/?f=2437.000&m=wfm');
     await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.freq === 2437e6, null, { timeout: 15000 });
-    await page.waitForFunction(() => /No signal stands 6 dB above the noise floor/.test(document.getElementById('signals-list').textContent),
+    await page.waitForFunction(() => /No signal stands 8 dB above the noise floor/.test(document.getElementById('signals-list').textContent),
       null, { timeout: 15000 });
     assert.equal(await page.textContent('#signals-count'), '0');
   });

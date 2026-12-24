@@ -139,7 +139,7 @@
     },
     {
       "name": "peaks",
-      "description": "The strongest signals in the tuned band, with level above the noise floor.",
+      "description": "The strongest signals in the tuned band, with level above the noise floor, and the station's name where RDS gave one.",
       "inputSchema": {
         "type": "object",
         "properties": {}

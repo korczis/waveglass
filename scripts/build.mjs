@@ -113,8 +113,10 @@ const inLang = ({ lang, t }) => ({ root, r: inLanguage(r, lang), data, href, lin
 const ctx = { ...inLang(langs[0]), langs };
 // The radio in each language, one file with everything in it: a radio host serves it alone. The data
 // its tools answer an agent with stays in English; what the page shows of it is in the messages.
+// the page's own scripts, as src/index.html loads them: each file's texts are translated
+const radioScripts = [...readFileSync(join(root, 'src/index.html'), 'utf8').matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
 const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'server/waveglass.py', 'server/fm.py']);
-const radioSays = [...said(root, ['src/app.js']), ...answers.filter((s) => /\{\d+\}/.test(s))];
+const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\}/.test(s))];
 const radioData = [...answers.filter((s) => !/\{\d+\}/.test(s)), ...JSON.parse(mcp).presets.map((p) => p.label), ...plates.stages.map((s) => s.name),
   ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title)];
 function radio(tr) {

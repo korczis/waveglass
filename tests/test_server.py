@@ -364,6 +364,42 @@ class DeviceErrorTest(unittest.TestCase):
                 sys.modules["SoapySDR"] = module
 
 
+class RetuneTest(unittest.TestCase):
+    def test_a_retune_at_the_same_offset_starts_a_new_receiver(self):
+        """Seen on a real radio: with only the offset in its key, the receiver outlived the retune
+        and named the new frequency after the last station."""
+        built = []
+
+        class Demod(waveglass.fm.Demod):
+            def __init__(self, rate, offset, *a, **k):
+                built.append(offset)
+                super().__init__(rate, offset, *a, **k)
+
+        radio = waveglass.Radio("driver=sim")
+        radio.scout = None
+        kept, waveglass.fm.Demod = waveglass.fm.Demod, Demod
+        frames, audio = radio.watch(), radio.listen()
+
+        def until(hz):
+            deadline = time.time() + 10
+            while time.time() < deadline:
+                f = json.loads(frames.get(timeout=10))
+                if f.get("listen") == hz and f["channel"]:
+                    return f
+            raise AssertionError(f"no frame of {hz}")
+
+        try:
+            radio.tune({"freq": 98_100_000, "listen": 99_100_000, "rate": 4_000_000, "mode": "wfm"})
+            until(99_100_000)
+            radio.tune({"freq": 96_700_000, "listen": 97_700_000})
+            until(97_700_000)
+            self.assertEqual(built[-2:], [1e6, 1e6])
+        finally:
+            waveglass.fm.Demod = kept
+            radio.frames.remove(frames)
+            radio.audio.remove(audio)
+
+
 class Main(unittest.TestCase):
     def test_the_page_in_the_language_the_address_asks_for(self):
         with tempfile.TemporaryDirectory() as tmp:
