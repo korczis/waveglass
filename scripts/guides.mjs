@@ -111,6 +111,7 @@ export function facts(root) {
   const dspRate = Number(pick(demo, /const DSP_RATE = (\d+)/, 'DSP_RATE')[1]);
   const usbRates = pick(usb, /const RATES = \[([^\]]+)\]/, 'the WebUSB rates')[1].split(',').map(Number);
   const filters = pick(usb, /const FILTERS = \[([\d,\s]+)\]/, 'the MAX2837 filters')[1].split(',').map(Number);
+  const usbShare = Number(pick(usb, /filterFor\(hz \* ([\d.]+)\)/, 'the WebUSB filter\'s share of the rate')[1]);
   const vid = pick(usb, /const VENDOR_ID = 0x([0-9a-f]+)/, 'VENDOR_ID')[1];
   const pid = pick(usb, /const PRODUCT_ID = 0x([0-9a-f]+)/, 'PRODUCT_ID')[1];
   const queue = Number(pick(usb, /const QUEUE = (\d+)/, 'the receiver queue')[1]);
@@ -125,6 +126,7 @@ export function facts(root) {
     default_rate_ms: mega(num(def[1])), default_fft: String(fft), default_rbw_khz: (num(def[1]) / fft / 1e3).toFixed(2),
     lna_max: lna[1] - 1, lna_step: lna[2], vga_max: vga[1] - 1, vga_step: vga[2], amp_db: amp,
     lna_default: def[2], vga_default: def[3], baseband_pct: Math.round(bandwidth * 100), listen_pct: Math.round(listen * 100),
+    filter_edge_pct: String(bandwidth * 50), usb_filter_pct: String(usbShare * 100),
     display_bins: pick(read(root, 'server/dsp.py'), /^DISPLAY_BINS = (\d+)/m, 'DISPLAY_BINS')[1],
     frame_hz: String(Math.round(1 / Number(pick(server, /^FRAME_INTERVAL = ([\d.]+)/m, 'FRAME_INTERVAL')[1]))),
     idle_release_s: String(Number(pick(server, /^IDLE_RELEASE_S = ([\d.]+)/m, 'IDLE_RELEASE_S')[1])),
@@ -144,7 +146,7 @@ export function facts(root) {
   // the figures' parameters, the same numbers the text states
   v.gain = { lna: { max: v.lna_max, step: Number(v.lna_step), value: Number(def[2]) },
     vga: { max: v.vga_max, step: Number(v.vga_step), value: Number(def[3]) }, amp_db: amp,
-    sources: { server: { rates, bandwidth }, usb: { rates: usbRates, filters } },
+    sources: { server: { rates, bandwidth }, usb: { rates: usbRates, filters, bandwidth: usbShare } },
     ffts, fft, rate: num(def[1]), bins: Number(v.display_bins), listen, channel: dspRate };
   v.fm = { fs: dspRate, n: 2048, deviation: test.deviation_hz / 1000, tone: test.tone_hz, snr: 40,
     max_deviation: Number(v.full_deviation_khz), max_tone: Number(v.audio_band_khz) * 1000 };

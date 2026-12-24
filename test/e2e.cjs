@@ -160,7 +160,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('the page says what it measures, and whether it is simulated', async () => {
-    assert.match(await page.textContent('#honesty'), /RBW 1\.95 kHz · 8 averages · LNA 24 · VGA 20 dB/);
+    assert.match(await page.textContent('#honesty'), MODE === 'demo' ? /RBW 1\.95 kHz · drawn by the demo · LNA 24 · VGA 20 dB/ : /RBW 1\.95 kHz · 8 averages · LNA 24 · VGA 20 dB/);
     assert.equal(await page.isVisible('#sim-badge'), simulated);
     assert.equal(await page.isVisible('#demo-banner'), MODE === 'demo');
   });
@@ -506,6 +506,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(await reading('fm-discriminator'), /^audio SNR \d+\.\d dB$/);
     assert.match(await reading('channel-filter'), /^\d+ kHz · -?\d+\.\d dBFS$/);
     assert.match(await reading('nco'), /^\d+\.\d{3} MHz$/);
+    assert.equal(await reading('window'), MODE === 'demo' ? 'drawn by the demo' : '');
     assert.match(await reading('fft'), /^RBW \d+\.\d\d kHz$/);
     assert.match(await reading('waterfall'), /^\d+ rows$/);
     assert.match(await reading('de-emphasis'), /^(50|75) µs$/);
@@ -1015,12 +1016,40 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await page.textContent('#btn-listen'), 'Listen');
   });
 
+  await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
+    const windows = () => page.evaluate(() => {
+      const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+      const at = (x) => c.convertFromPixel({ gridIndex: 0 }, [x, 40])[0];
+      return { above: [at(56), at(c.getWidth() - 40)], below: window.__sdr.wfWindow };
+    });
+    const width = (w) => w[1] - w[0];
+    const full = await windows();
+    await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chart-spectrum').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.keyboard.down('Control');
+    try {
+      for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -200);
+      await page.waitForFunction((w) => window.__sdr.wfWindow[1] - window.__sdr.wfWindow[0] < w * 0.9, width(full.below));
+      const now = await windows();
+      for (const i of [0, 1]) assert.ok(Math.abs(now.above[i] - now.below[i]) < width(full.below) / 200, JSON.stringify(now));
+      for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 200);
+      await page.waitForFunction((w) => window.__sdr.wfWindow[1] - window.__sdr.wfWindow[0] > w * 0.99, width(full.below));
+    } finally {
+      await page.keyboard.up('Control');
+    }
+  });
+
   await step('a band retunes the radio, its mode and step, and the URL', async () => {
+    if (!(await page.evaluate(() => !!window.__sdr.player))) await page.click('#btn-play');
+    await page.waitForFunction(() => !!window.__sdr.player);
     await page.click('#bands-list button[data-mhz="1090"]');
     await page.waitForFunction(() => window.__sdr.params.freq === 1090e6 && window.__sdr.last.freq === 1090e6, null, { timeout: 15000 });
     assert.match(page.url(), /[?&]f=1090\.000/);
     assert.match(page.url(), /[?&]m=am/);
     assert.doesNotMatch(page.url(), /[?&]listen=/);
+    // a band is looked at, not listened to: the player stops rather than play silence
+    await page.waitForFunction(() => !window.__sdr.player && document.getElementById('play-label').textContent === 'Listen');
     assert.equal(await page.getAttribute('#bands-list button[data-mhz="1090"]', 'aria-pressed'), 'true');
     assert.ok(await page.isVisible('#deemph-none'));
     assert.ok(!(await page.isVisible('#deemph-row')));
@@ -1037,7 +1066,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.params.width === 6000 && document.getElementById('out-width').textContent === '6 kHz');
   });
 
-  await step('memories survive a reload and recall their mode; the cross forgets one', async () => {
+  await step('memories survive a reload and recall their mode and step; the cross forgets one', async () => {
+    // the step it was kept with, and for a memory from before steps were kept its mode's own
+    for (const [step, shown] of [[50000, '50000'], [undefined, '100000']]) {
+      await page.evaluate((s) => {
+        const list = JSON.parse(localStorage.getItem('waveglass.memories'));
+        list[0].step = s;
+        localStorage.setItem('waveglass.memories', JSON.stringify(list));
+      }, step);
+      await page.click('#memories-list button[data-recall]');
+      await page.waitForFunction((v) => window.__sdr.params.mode === 'wfm' && document.getElementById('in-step').value === v, shown);
+    }
     const mem = await page.$eval('#memories-list button[data-recall]', (b) => ({ hz: parseInt(b.dataset.recall, 10), mode: b.dataset.mode }));
     assert.equal(mem.mode, 'wfm');
     await page.click(`#memories-list button[data-recall="${mem.hz}"]`);
@@ -1392,6 +1431,65 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.doesNotMatch(p.url(), /lang=/);
     } finally {
       await p.close();
+    }
+  });
+
+  if (MODE === 'sim') await step('one radio for all: a page follows what another viewer tunes, and stops playing when nothing is listened to', async () => {
+    const [a, b] = [await browser.newPage(), await browser.newPage()];
+    try {
+      await a.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
+      await a.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      await a.click('#btn-play');
+      await a.waitForFunction(() => /WFM/.test(document.getElementById('radio-state').textContent) && !!window.__sdr.player);
+      await b.goto(URL);
+      await b.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      const tune = (u) => b.evaluate((x) => fetch('api/tune', { method: 'POST', body: JSON.stringify(x) }).then((r) => r.json()), u);
+      await tune({ freq: 124.5e6, listen: 124.75e6, mode: 'am' });
+      for (const p of [a, b]) {
+        await p.waitForFunction(() => window.__sdr.params.freq === 124.5e6 && window.__sdr.dial === 124.75e6 && window.__sdr.wfRows > 3, null, { timeout: 8000 });
+        assert.match(p.url(), /[?&]f=124\.500.*listen=124\.75/);
+      }
+      assert.match(await a.textContent('#radio-state'), /playing AM/);
+      await tune({ freq: 98e6, listen: 0, mode: 'wfm' });
+      await a.waitForFunction(() => window.__sdr.params.freq === 98e6 && !window.__sdr.player, null, { timeout: 8000 });
+    } finally {
+      await a.close();
+      await b.close();
+    }
+  });
+
+  if (MODE === 'sim') await step('a radio with an access token: refused without it, the dial says what is in force; kept, it tunes; an empty field forgets it', async () => {
+    const p = page; // the page whose coverage is read
+    try {
+      // the server's own answers with WAVEGLASS_TOKEN set (server/waveglass.py, its test in tests/)
+      await p.route('**/api/status', async (route) => {
+        const res = await route.fetch();
+        await route.fulfill({ response: res, json: { ...(await res.json()), tune_needs_token: true } });
+      });
+      await p.route('**/api/tune', (route) => (route.request().headers().authorization === 'Bearer opensesame' ? route.continue()
+        : route.fulfill({ status: 401, json: { error: 'tuning needs the bearer token' } })));
+      await p.goto(URL + '?f=98.000&m=wfm');
+      await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.dial);
+      const before = await p.evaluate(() => ({ dial: window.__sdr.dial, listen: window.__sdr.params.listen }));
+      assert.equal(before.listen, 0);
+      assert.match(await p.textContent('#station-list'), /needs the access token/);
+      await p.click('#btn-play');
+      await p.waitForFunction(() => /needs the bearer token/.test(document.getElementById('radio-state').textContent));
+      assert.deepEqual(await p.evaluate(() => [window.__sdr.dial, !!window.__sdr.player]), [before.dial, false]);
+      await p.fill('#in-token', 'opensesame');
+      await p.click('#token-form button');
+      await p.waitForFunction(() => /with the access token kept here/.test(document.getElementById('station-list').textContent));
+      await p.click('#btn-play');
+      await p.waitForFunction(() => !!window.__sdr.player && window.__sdr.params.listen > 0);
+      await p.fill('#in-token', '');
+      await p.click('#token-form button');
+      await p.waitForFunction(() => /needs the access token/.test(document.getElementById('station-list').textContent));
+      assert.equal(await p.evaluate(() => localStorage.getItem('waveglass.token')), null);
+    } finally {
+      await p.unroute('**/api/status');
+      await p.unroute('**/api/tune');
+      // the refusals asked for here are this step's own
+      for (const m of consoleErrors.filter((e) => /status of 401/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
     }
   });
 

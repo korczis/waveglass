@@ -4,7 +4,7 @@ id: recorder
 kind: feature
 title: Record what you hear as a WAV, and open it in OSCILLA
 short_title: Recorder
-headline: Save the last seconds of a station as a WAV file with one key.
+headline: Record up to 10 seconds of a station as a WAV file with one key.
 summary: R saves up to 10 s of the demodulated audio as a 48 kHz, 16-bit stereo WAV named by frequency and mode, and links to the OSCILLA analyser.
 status: stable
 weight: 70

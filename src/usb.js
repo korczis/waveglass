@@ -140,12 +140,16 @@
       }
     }
   }
-  // Power spectra of 8-bit IQ, Hann-windowed, summed into `acc` with 0 Hz in the middle, in units
+  // Power spectra of 8-bit IQ, through the server's Blackman-Harris window (server/dsp.py), summed into `acc` with 0 Hz in the middle, in units
   // where a full-scale tone reads 0 dBFS; returns how many were added.
   function addSpectra(i8, n, acc, most) {
     const w = new Float64Array(n);
     let sum = 0;
-    for (let i = 0; i < n; i++) { w[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n); sum += w[i]; }
+    for (let i = 0; i < n; i++) {
+      const x = (2 * Math.PI * i) / (n - 1);
+      w[i] = 0.35875 - 0.48829 * Math.cos(x) + 0.14128 * Math.cos(2 * x) - 0.01168 * Math.cos(3 * x);
+      sum += w[i];
+    }
     const re = new Float64Array(n);
     const im = new Float64Array(n);
     let added = 0;
