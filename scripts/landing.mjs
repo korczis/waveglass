@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { prepare } from './components.mjs';
-import { topologyFigure } from './guide-render.mjs';
+import { figureSize, topologyFigure } from './guide-render.mjs';
 import { audiences, resolveTarget } from './guides.mjs';
 import { NAME, UI, shellModel, website } from './shell.mjs';
 import { LANGS } from './i18n.mjs';
@@ -57,7 +57,7 @@ export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.m
     return `<article id="feature-${esc(f.meta.id)}" class="flex flex-col p-4 rounded-base border border-default bg-neutral-primary-soft shadow-xs">`
       + '<div class="flex items-center gap-3 mb-1"><span class="flex shrink-0 justify-center items-center w-10 h-10 rounded-full bg-brand-softer">'
       + `${icon(f.meta.tags)}</span><h3 class="text-lg font-bold text-heading">${title(f)}</h3></div>`
-      + `<p class="text-body">${esc(f.meta.headline)}</p>`
+      + `<p class="text-body max-md:line-clamp-4">${esc(f.meta.headline)}</p>`
       + `<div class="mt-auto pt-1">${link}</div></article>`;
   }).join('\n');
 }
@@ -65,6 +65,9 @@ export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.m
 /** Markdown's inline code and links, as HTML (captions and run notes from README.md). */
 const inline = (md) => esc(md).replace(/`([^`]+)`/g, '<code class="text-sm">$1</code>')
   .replace(/\[([^\]]+)\]\(([^)]+)\)/g, `<a class="${UI.link}" href="$2">$1</a>`);
+
+/** How many members of a kind its card shows on a phone; the catalogue has them all. */
+const ON_PHONE = 6;
 
 /** Every figure README.md shows from docs/figures, with the caption below it. */
 export function figures(readme) {
@@ -120,11 +123,11 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     + `<dd class="text-center text-body"><a class="inline-flex min-h-11 items-center hover:underline" href="${esc(blob(file))}">${esc(label)}</a></dd></div>`).join('');
   const figs = figures(readme).filter((f) => f.file !== 'hero.svg');
   const figHtml = figs.map((f) => '<figure class="p-4 rounded-base border border-default bg-neutral-primary-soft shadow-xs">'
-    + `<a href="${up}figures/${esc(f.file)}"><img class="w-full h-auto rounded-base" loading="lazy" src="${up}figures/${esc(f.file)}" alt="${esc(f.alt)}"></a>`
+    + `<a href="${up}figures/${esc(f.file)}"><img class="w-full h-auto rounded-base" loading="lazy" ${figureSize(root, f.file)} src="${up}figures/${esc(f.file)}" alt="${esc(f.alt)}"></a>`
     + `<figcaption class="mt-3 text-sm text-body">${inline(f.caption)}</figcaption></figure>`).join('\n');
   const run = readmeSection(readme, 'Run it next to your radio');
   const tools = mcp.tools.map((t) => '<li class="py-2"><code class="font-semibold text-heading">'
-    + `${to(`tool:${r.entities.find((e) => e.kind === 'tool' && e.data.name === t.name).id}`, t.name, plain)}</code><p class="text-sm text-body">${esc(t.description.split(/(?<=\.)\s/)[0])}</p></li>`).join('');
+    + `${to(`tool:${r.entities.find((e) => e.kind === 'tool' && e.data.name === t.name).id}`, t.name, plain)}</code><p class="text-sm text-body">${inline(t.description.split(/(?<=\.)\s/)[0])}</p></li>`).join('');
   const routes = Object.entries(openapi.paths).flatMap(([p, ops]) => Object.entries(ops)
     .filter(([, op]) => op && op.summary).map(([method, op]) => '<li class="py-2">'
       + `<span class="me-2 ${UI.pill}">`
@@ -133,10 +136,12 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
       + `<p class="text-sm text-body">${inline(op.summary)}</p></li>`)).join('');
   // Everything the data holds: a card per kind, every entity a linked badge (scripts/routes.mjs).
   const badge = UI.badge;
+  // on a phone a kind shows its first members and leads to its catalogue for the rest
   const kindsHtml = r.kinds.map((k) => '<div class="p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">'
     + `<h3 class="mb-1 text-xl font-bold text-heading">${to(k.key, `${k.title} (${k.count})`, plain)}</h3>`
     + `<p class="mb-3 text-sm text-body">${esc(k.about)}</p><ul class="flex flex-wrap gap-2">`
-    + k.entities.map((e) => `<li>${to(e.key, e.title, badge)}</li>`).join('') + '</ul></div>').join('');
+    + k.entities.map((e, i) => `<li${i < ON_PHONE ? '' : ' class="max-md:hidden"'}>${to(e.key, e.title, badge)}</li>`).join('')
+    + (k.count > ON_PHONE ? `<li class="md:hidden">${to(k.key, `All ${k.count}`, UI.target)}</li>` : '') + '</ul></div>').join('');
   // Start here: a card per kind of reader, the guides written for them, then where to go next.
   const guides = r.kinds.find((k) => k.kind === 'guide').entities;
   const target = { r, link, href: entities.href, esc, cls: UI.target, repoUrl: blob, root };

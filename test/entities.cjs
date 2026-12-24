@@ -101,7 +101,10 @@ async function step(name, fn) {
   await step('the landing links every kind and every entity to its page', async () => {
     const index = await (await page.request.get(at('api/index.json'))).json();
     await page.goto(URL);
-    const hrefs = await page.$$eval('#entity-kinds a', (a) => a.map((x) => x.href));
+    // on a phone a long kind shows its first members and one more link, to its catalogue
+    const phone = await page.$$eval('#entity-kinds li.md\\:hidden a', (a) => a.map((x) => x.href));
+    const hrefs = await page.$$eval('#entity-kinds :not(.md\\:hidden) > a', (a) => a.map((x) => x.href));
+    assert.ok(phone.length && phone.every((h) => index.kinds.some((k) => h.endsWith(`/${k.api.split('/').pop().replace('.json', '')}/`))), `catalogues: ${phone}`);
     const total = index.kinds.reduce((n, k) => n + k.count, 0);
     assert.equal(hrefs.length, total + index.kinds.length, 'a link per catalogue and per entity');
     assert.deepEqual([...hrefs].sort(), all.map((p) => at(p)).sort(), 'the very routes the sitemap lists');

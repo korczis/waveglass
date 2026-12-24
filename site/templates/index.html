@@ -91,7 +91,7 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">What it does</h2>
           <p class="text-body sm:text-xl">The <span>{{ m.values.features }}</span> capabilities of the feature registry, each with its page and a link that opens it in the radio. The evidence that each one is tested, documented and served is in <a class="font-medium text-fg-brand underline hover:no-underline" href="#matrix">the matrix</a> below.</p>
         </div>
-        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">{{ m.blocks.feature_cards | safe }}</div>
+        <div data-row class="relative grid gap-4 md:gap-6 max-md:-mx-4 max-md:px-4 max-md:pb-2 max-md:scroll-px-4 max-md:grid-flow-col max-md:auto-cols-[85%] max-md:overflow-x-auto max-md:snap-x max-md:*:snap-start max-md:grid-rows-3 md:grid-cols-2 lg:grid-cols-3">{{ m.blocks.feature_cards | safe }}</div>
       </div>
     </section>
 
@@ -138,7 +138,7 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">The signal, explained</h2>
           <p class="text-body sm:text-xl">Figures rendered at build time from the simulator, the stations and the API document, the same ones the README shows; CI refuses a stale one.</p>
         </div>
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">{{ m.blocks.figures | safe }}</div>
+        <div data-row class="relative grid gap-4 md:gap-6 max-md:-mx-4 max-md:px-4 max-md:pb-2 max-md:scroll-px-4 max-md:grid-flow-col max-md:auto-cols-[85%] max-md:overflow-x-auto max-md:snap-x max-md:*:snap-start lg:grid-cols-2">{{ m.blocks.figures | safe }}</div>
       </div>
     </section>
 
@@ -160,7 +160,7 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">For scripts and agents</h2>
           <p class="text-body sm:text-xl">The same tools over stdio MCP and, in the page itself, WebMCP; the same routes in an <a class="font-medium text-fg-brand underline hover:no-underline" href="{{ c.root }}openapi.json">OpenAPI document</a>. On this public page an agent tunes, reads RDS and listens with no server at all.</p>
         </div>
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div data-row class="relative grid gap-4 md:gap-6 max-md:-mx-4 max-md:px-4 max-md:pb-2 max-md:scroll-px-4 max-md:grid-flow-col max-md:auto-cols-[85%] max-md:overflow-x-auto max-md:snap-x max-md:*:snap-start lg:grid-cols-2">
           <div class="min-w-0 p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">
             <h3 class="mb-2 text-xl font-bold text-heading">MCP tools</h3>
             <pre class="p-3 mb-2 overflow-x-auto text-sm text-white bg-dark rounded-base" tabindex="0" aria-label="Add the MCP server to Claude Code"><code>{{ m.values.mcp_add }}</code></pre>
@@ -180,7 +180,7 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">Everything it holds, a page each</h2>
           <p class="text-body sm:text-xl">Every thing the radio's data holds has its own page: the <span>{{ m.values.entities }}</span> stations, bands, modes, DSP stages, features, MCP tools and API operations, in <span>{{ m.values.entity_kinds }}</span> kinds. Each page is derived from the file it names, links to everything it relates to, opens the radio where the radio can act on it, and is served as JSON too (<a class="font-medium text-fg-brand underline hover:no-underline" href="{{ c.root }}api/index.json">the static API</a>, <a class="font-medium text-fg-brand underline hover:no-underline" href="{{ c.root }}api/openapi.json">its OpenAPI document</a>, <a class="font-medium text-fg-brand underline hover:no-underline" href="{{ c.root }}llms.txt">llms.txt</a>) and to an agent through the MCP tool <code>entity</code>.</p>
         </div>
-        <div id="entity-kinds" class="grid grid-cols-1 gap-6 md:grid-cols-2">{{ m.blocks.entity_kinds | safe }}</div>
+        <div id="entity-kinds" data-row class="relative grid gap-4 md:gap-6 max-md:-mx-4 max-md:px-4 max-md:pb-2 max-md:scroll-px-4 max-md:grid-flow-col max-md:auto-cols-[85%] max-md:overflow-x-auto max-md:snap-x max-md:*:snap-start md:grid-cols-2">{{ m.blocks.entity_kinds | safe }}</div>
         <p class="mt-8 max-w-screen-md text-body">Every page is in English and Czech, at the same address with cs/ before it, and is built to one bar: its own card, canonical address and breadcrumbs for search engines and shared links, a menu that folds behind one button on a phone, targets a thumb can hit and text a phone need not zoom, and your light or dark theme, kept from page to page.</p>
       </div>
     </section>

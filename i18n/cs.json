@@ -568,6 +568,7 @@
   "A simulated band in the browser, where algoglyph's transmitter puts invented stations on the air": "Simulované pásmo v prohlížeči, kde vysílač algoglyphu pouští do éteru vymyšlené stanice",
   "The stations of sim/stations.json go on the air as IQ through algoglyph's transmitter and algoglyph's receiver demodulates them, both as wasm in a Web Worker, so the page stays free and a background tab keeps playing.": "Stanice ze sim/stations.json jdou do éteru jako IQ přes vysílač algoglyphu a jeho přijímač je demoduluje, obojí jako wasm ve Web Workeru, takže stránka zůstává svižná a karta na pozadí hraje dál.",
   "SIMULATED": "SIMULOVÁNO",
+  "All {1}": "Všech {1}",
   "It runs the page with no server, labelled SIMULATED everywhere, from the same stations the Python simulator and CI use.": "Spouští stránku bez serveru, všude s označením SIMULOVÁNO, se stejnými stanicemi, jaké používá simulátor v Pythonu a CI.",
   "It plays no recording of a real place: every station is invented.": "Nepřehrává nahrávku skutečného místa: každá stanice je vymyšlená.",
   "Listen in wideband FM, narrowband FM and AM, demodulated by algoglyph": "Poslech v širokopásmovém FM, úzkopásmovém FM a AM, demodulace algoglyphem",
