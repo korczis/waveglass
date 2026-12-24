@@ -15,7 +15,7 @@ tags: [guide]
 
 ## What it does
 
-It gives the landing, the radio, the guides, every catalogue and every entity a Czech page at the same path under cs/, with its own card, description, search and address, each naming its twin for search engines; the switch in the navbar opens the same page in the other language with its filter, figure, settings and tuning kept. A radio host serves the Czech radio at ?lang=cs.
+It gives the landing, the radio, the guides, every catalogue and every entity a Czech page at the same path under cs/, with its own card, description, search and address, each naming its twin for search engines; the switch in the navbar opens the same page in the other language with its filter, figure, settings and tuning kept. A radio host serves the Czech radio at ?lang=cs. The static figures are Czech too, the words in each drawing translated by the build.
 
 ## What it does not do
 
@@ -26,6 +26,7 @@ It translates no name, code, address or API field, and quotes the repository's o
 - test: in Czech the page is Czech where its scripts speak too
 - test: the radio in Czech
 - test: every page names its twin in the other language, and speaks its own
+- test: every static figure is in the page's language
 - test: test/i18n.test.mjs
 - doc: ## Two languages
 - explained: Every page is in English and Czech

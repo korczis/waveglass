@@ -123,7 +123,7 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     + `<dd class="text-center text-body"><a class="inline-flex min-h-11 items-center hover:underline" href="${esc(blob(file))}">${esc(label)}</a></dd></div>`).join('');
   const figs = figures(readme).filter((f) => f.file !== 'hero.svg');
   const figHtml = figs.map((f) => '<figure class="p-4 rounded-base border border-default bg-neutral-primary-soft shadow-xs">'
-    + `<a href="${up}figures/${esc(f.file)}"><img class="w-full h-auto rounded-base" loading="lazy" ${figureSize(root, f.file)} src="${up}figures/${esc(f.file)}" alt="${esc(f.alt)}"></a>`
+    + `<a href="${esc(href(r, `figures/${f.file}`, ''))}"><img class="w-full h-auto rounded-base" loading="lazy" ${figureSize(root, f.file)} src="${esc(href(r, `figures/${f.file}`, ''))}" alt="${esc(f.alt)}"></a>`
     + `<figcaption class="mt-3 text-sm text-body">${inline(f.caption)}</figcaption></figure>`).join('\n');
   const run = readmeSection(readme, 'Run it next to your radio');
   const tools = mcp.tools.map((t) => '<li class="py-2"><code class="font-semibold text-heading">'
