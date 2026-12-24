@@ -377,6 +377,30 @@ async function step(name, fn) {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
+  await step('on a phone the page is short: rows a finger moves, every card within reach', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(URL);
+    await ready();
+    const tall = await L(() => document.documentElement.scrollHeight);
+    assert.ok(tall < 20 * 844, `${tall} px is more than 20 screens`);
+    const rows = await L(() => [...document.querySelectorAll('[data-row]')].map((r) => {
+      const last = r.lastElementChild;
+      last.scrollIntoView({ block: 'center', inline: 'nearest' });
+      const b = last.getBoundingClientRect();
+      return { moves: r.scrollWidth > r.clientWidth, left: Math.round(b.left), right: Math.round(b.right) };
+    }));
+    assert.equal(rows.length, 4);
+    for (const r of rows) assert.ok(r.moves && r.left >= 0 && r.right <= 390, JSON.stringify(rows));
+    assert.equal(await L(() => window.scrollX), 0, 'the page itself stays');
+    const all = page.locator('#entity-kinds li.md\\:hidden a').first();
+    assert.ok(await all.isVisible(), 'a long kind leads to its catalogue');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-row]')].every((r) => r.scrollWidth <= r.clientWidth));
+    assert.equal(await all.isVisible(), false);
+    // each figure holds its place before it loads
+    assert.ok(await L(() => [...document.querySelectorAll('#figures img')].every((i) => i.getAttribute('width') && i.getAttribute('height'))));
+  });
+
   await step('no console errors', async () => {
     // the radio asks api/status, which the static site answers (no 404); the navigation the test
     // catches is reported as aborted

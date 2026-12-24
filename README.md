@@ -412,6 +412,8 @@ landing forwards it to `app/` with its query and hash. Nothing on the landing is
 (`.ai/repo/features/*.md`), the stations, `server/openapi.json`, `server/mcp.json`, the tests and
 this README (its figures, their captions, the run block), and draws a live band with the demo's
 own simulator; the hero's centre, the matrix's filter and a maximized view live in the address.
+On a phone its long lists are rows a finger moves, and a kind of page shows its first members with a
+link to all of them; `test/landing.cjs` keeps the page under 20 phone screens.
 
 A feature exists when it is tested, documented, enforced, on the landing, deployed, explained
 where it is used, in the UI, and reachable by API and MCP (fleet rule

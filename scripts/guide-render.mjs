@@ -20,6 +20,12 @@ const strong = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibol
 const PRE = 'p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
 
 /** The facts of this build, read once. */
+/** A figure's own size as attributes, so a page keeps its place before the image loads. */
+export function figureSize(root, file) {
+  const [, w, h] = /<svg width="(\d+)" height="(\d+)"/.exec(readFileSync(join(root, 'docs/figures', file), 'utf8'));
+  return `width="${w}" height="${h}"`;
+}
+
 const valuesOf = (ctx) => ctx.values || Object.assign(ctx, { values: facts(ctx.root) }).values;
 
 /** Markdown's inline links, code and bold, as HTML; `res` resolves a link. */
@@ -62,10 +68,8 @@ export function blocks(lines, res, where, from, ctx) {
     } else if (l.startsWith('![')) {
       const m = /^!\[([^\]]+)\]\(\.\.\/figures\/([\w.-]+)\)$/.exec(l);
       if (!m || !existsSync(join(ctx.root, 'docs/figures', m[2]))) throw new Error(`${where}: an image that is no figure of docs/figures: ${l}`);
-      // its own size, so the page keeps its place before the image loads
-      const [, w, h] = /<svg width="(\d+)" height="(\d+)"/.exec(readFileSync(join(ctx.root, 'docs/figures', m[2]), 'utf8'));
       out.push(`<figure><a class="block" href="${esc(href(ctx.r, `figures/${m[2]}`, from))}"><img class="w-full h-auto rounded-base border border-default" loading="lazy" `
-        + `width="${w}" height="${h}" src="${esc(href(ctx.r, `figures/${m[2]}`, from))}" alt="${esc(m[1])}"></a></figure>`);
+        + `${figureSize(ctx.root, m[2])} src="${esc(href(ctx.r, `figures/${m[2]}`, from))}" alt="${esc(m[1])}"></a></figure>`);
       i += 1;
     } else if (l.startsWith('|')) {
       const rows = [];
