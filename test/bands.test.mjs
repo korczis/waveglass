@@ -1,0 +1,78 @@
+// The bands: the interpreter, the contract and the conventions (src/bands.js), and the build that
+// writes server/bands.json (scripts/bands.mjs), which must refuse a script that breaks any of them.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import '../src/bands.js';
+
+const root = resolve(fileURLToPath(import.meta.url), '../..');
+const { interpreter, check, complete } = globalThis.WaveglassBands;
+const schema = JSON.parse(readFileSync(join(root, 'server/band.schema.json'), 'utf8'));
+const rhai = await interpreter(readFileSync(join(root, 'src/wasm/rhai.wasm')));
+let failed = 0;
+let held = 0;
+const test = (name, fn) => {
+  try { fn(); held += 1; console.log('ok  ', name); } catch (e) { failed += 1; console.log('FAIL', name, e.message.slice(0, 600)); }
+};
+const run = (at, ...args) => spawnSync(process.execPath, [join(root, 'scripts/bands.mjs'), ...args, '--root', at], { encoding: 'utf8' });
+
+test('server/bands.json is what the scripts say, one band for each', () => {
+  const r = run(root, '--check');
+  assert.equal(r.status, 0, r.stderr);
+  const { bands } = JSON.parse(readFileSync(join(root, 'server/bands.json'), 'utf8'));
+  assert.deepEqual(bands.map((b) => `${b.id}.rhai`).sort(), readdirSync(join(root, 'bands')).filter((f) => f.endsWith('.rhai')).sort());
+  const panels = readdirSync(join(root, 'src/panels')).map((f) => f.slice(0, -3)).filter((f) => f !== 'kit').sort();
+  assert.deepEqual([...schema.properties.panels.items.enum].sort(), panels, 'the contract names every panel there is');
+});
+test('the shortest band works: conventions fill the rest', () => {
+  const { ok } = rhai('#{ label: "CB radio", mhz: 27.205, mode: "am" }');
+  assert.deepEqual(check(ok, schema), []);
+  assert.deepEqual(complete('cb-radio', ok), { id: 'cb-radio', label: 'CB radio', about: '', mhz: 27.205, mode: 'am', step: 25000,
+    rate: 8000000, width: 10000, plan: [], parts: [], panels: ['activity', 'log'] });
+  assert.deepEqual(complete('x', { ...ok, mode: 'wfm' }).panels, ['stations']);
+  assert.deepEqual(complete('x', { ...ok, plan: [{ name: '1', mhz: 27 }], order: 3 }).panels, ['channels', 'activity', 'log']);
+});
+test('a script that does not run says where, and one that runs away is stopped', () => {
+  assert.equal(rhai('#{\n label: }').error.line, 2);
+  assert.ok(rhai('loop {}').error.message);
+  assert.ok(rhai('import "fs" as fs; 1').error.message, 'no modules');
+});
+test('the contract says in one sentence what is wrong', () => {
+  const wrong = (o) => check({ label: 'X', mhz: 100, mode: 'am', ...o }, schema).join(' | ');
+  assert.match(check({}, schema).join(' | '), /label is missing/);
+  assert.match(wrong({ mode: 'lsb' }), /mode is one of wfm, nfm, am, not "lsb"/);
+  assert.match(wrong({ mhz: '100' }), /mhz is a number, not "100"/);
+  assert.match(wrong({ mhz: -1 }), /mhz lies between/);
+  assert.match(wrong({ label: '' }), /label has \d+ to \d+ characters/);
+  assert.match(wrong({ colour: 'red' }), /colour is not a key the contract knows/);
+  assert.match(wrong({ panels: ['log', 'log'] }), /panels names an item twice/);
+  assert.match(wrong({ panels: [] }), /panels has 1 to/);
+  assert.match(wrong({ plan: [{ name: '1' }] }), /plan\[0\]\.mhz is missing/);
+  assert.match(wrong({ step: 12.5 }), /step is an integer/);
+  assert.match(wrong({ about: null }), /not null/);
+  assert.throws(() => check('x', { pattern: 'y' }), /nothing checks/);
+});
+test('the build refuses a stale file, a broken script, a broken contract and a misnamed file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bands-'));
+  try {
+    cpSync(join(root, 'bands'), join(dir, 'bands'), { recursive: true });
+    mkdirSync(join(dir, 'server'));
+    assert.equal(run(dir).status, 0);
+    assert.equal(readFileSync(join(dir, 'server/bands.json'), 'utf8'), readFileSync(join(root, 'server/bands.json'), 'utf8'));
+    writeFileSync(join(dir, 'bands/cb-radio.rhai'), '#{ label: "CB radio", mhz: 27.205, mode: "am" }');
+    assert.equal(run(dir, '--check').status, 1, 'a new band that was not written');
+    writeFileSync(join(dir, 'bands/other.rhai'), '#{ label: "CB radio 2", mhz: 27.205, mode: "am" }');
+    writeFileSync(join(dir, 'bands/broken.rhai'), '#{');
+    writeFileSync(join(dir, 'bands/short.rhai'), '#{ label: "Short" }');
+    const r = run(dir);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /bands\/other\.rhai: the band "CB radio 2" stands in cb-radio-2\.rhai/);
+    assert.match(r.stderr, /bands\/broken\.rhai:\d+:\d+: /);
+    assert.match(r.stderr, /bands\/short\.rhai: mhz is missing/);
+  } finally { rmSync(dir, { recursive: true }); }
+});
+console.log(failed ? `bands: ${failed} failed` : `bands: ${held} cases held`);
+process.exitCode = failed ? 1 : 0;

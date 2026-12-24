@@ -1,0 +1,69 @@
+// Edit this view: the script of the band in view, evaluated by the interpreter the build runs
+// (native/rhai, as wasm, loaded when the editor opens), checked by the same contract, and kept in
+// this browser. A script computes data in a sandbox; it reaches no page, no network and no radio.
+(function () {
+  const KEY = 'waveglass.bands';
+
+  window.WaveglassBandEditor = ({ $, say, scripts, schema, wasm, onChange }) => {
+    const { interpreter, check, complete } = window.WaveglassBands;
+    let rhai = null;
+    let id = null;
+    const kept = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; } };
+    const store = (all) => localStorage.setItem(KEY, JSON.stringify(all));
+    const load = async () => { rhai = rhai || await interpreter(await wasm()); return rhai; };
+
+    /** A script's band, or what is wrong with it. */
+    async function run(bandId, source) {
+      const { ok, error } = (await load())(source);
+      if (error) return { wrong: [error.line ? say('Line {1}: {2}', error.line, error.message) : error.message] };
+      const wrong = check(ok, schema);
+      return wrong.length ? { wrong } : { band: complete(bandId, ok) };
+    }
+    /** The bands changed in this browser, by id: one that no longer runs is left out. */
+    async function own() {
+      const out = {};
+      for (const [k, source] of Object.entries(kept())) {
+        if (scripts[k] === undefined) continue;
+        const { band } = await run(k, source);
+        if (band) out[k] = band;
+      }
+      return out;
+    }
+    function says(lines, good) {
+      $('band-errors').innerHTML = '';
+      for (const l of lines) { const li = document.createElement('li'); li.textContent = l; $('band-errors').append(li); }
+      $('band-errors').className = `space-y-1 text-sm min-h-10 ${good ? 'text-fg-success-strong' : 'text-fg-danger-strong'}`;
+    }
+    async function apply() {
+      const source = $('band-script').value;
+      const { band, wrong } = await run(id, source);
+      if (wrong) { says(wrong); return; }
+      store({ ...kept(), [id]: source });
+      says([say('The view runs your version. It stays in this browser.')], true);
+      onChange(id, band);
+    }
+    async function reset() {
+      const { [id]: _, ...rest } = kept();
+      store(rest);
+      $('band-script').value = scripts[id];
+      says([say('The original is back.')], true);
+      onChange(id, (await run(id, scripts[id])).band);
+    }
+    function open(bandId) {
+      id = bandId;
+      $('band-script').value = kept()[id] || scripts[id];
+      says([]);
+      $('band-file').textContent = `bands/${id}.rhai`;
+      load().catch((e) => says([say('The interpreter did not load: {1}', e.message)]));
+      $('band-dialog').showModal();
+    }
+    $('band-apply').addEventListener('click', apply);
+    $('band-reset').addEventListener('click', reset);
+    $('band-close').addEventListener('click', () => $('band-dialog').close());
+    $('band-dialog').addEventListener('keydown', (e) => {
+      e.stopPropagation(); // the page's shortcuts are not for text
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); }
+    });
+    return { open, own, has: (bandId) => scripts[bandId] !== undefined };
+  };
+})();

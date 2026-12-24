@@ -37,7 +37,7 @@ check('one page per entity of each source', () => {
   const want = {
     guides: readdirSync(join(ROOT, 'docs/guides')).filter((n) => n.endsWith('.md')).length,
     stations: json('sim/stations.json').stations.length,
-    bands: json('server/mcp.json').presets.length,
+    bands: readdirSync(join(ROOT, 'bands')).filter((n) => n.endsWith('.rhai')).length,
     modes: (readFileSync(join(ROOT, 'server/fm.py'), 'utf8').match(/^ {4}"\w+": \{"bandwidth"/gm) || []).length,
     stages: json('server/dsp-chain.json').stages.length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))

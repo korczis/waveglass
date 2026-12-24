@@ -14,6 +14,7 @@
       $('rds-row').classList.toggle('hidden', !known);
       $('rds-empty').classList.toggle('hidden', known);
       $('quality-row').classList.toggle('invisible', !m.quality); // its place stays: the card keeps its height
+      $('quality-row').classList.toggle('hidden', !known);
       $('stereo-badge').classList.toggle('hidden', !m.quality);
       if (!known) return;
       set('rds-ps', m.name || '');

@@ -1,0 +1,39 @@
+# Bands
+
+One file is one band: `bands/<id>.rhai`. Its last expression is a map that says what the band is and
+what its view shows. `node scripts/bands.mjs` evaluates every file, checks it against
+[`server/band.schema.json`](../server/band.schema.json) and writes `server/bands.json`, which the
+radio, the MCP server, the site and the tests read. Nothing else lists the bands.
+
+The shortest band that works:
+
+```rhai
+#{ label: "CB radio", mhz: 27.205, mode: "am" }
+```
+
+Everything left out follows a convention:
+
+| Key | What it is | Left out |
+| --- | --- | --- |
+| `label` | the name in the list | required |
+| `mhz` | the centre the radio tunes to | required |
+| `mode` | `wfm`, `nfm` or `am` | required |
+| `about` | one or two sentences for the view | none |
+| `step` | the tuning step, Hz | the mode's: 100 kHz, 12.5 kHz, 25 kHz |
+| `rate` | the span to open, Hz | 8 MHz |
+| `width` | how wide one signal is, Hz | the mode's: 220 kHz, 12.5 kHz, 10 kHz |
+| `plan` | the band's channels, `[#{ name, mhz, about? }]` | none: what is heard makes its own |
+| `parts` | named parts of the band, drawn over the spectrum | none |
+| `panels` | the panels of the view, first one open | `stations` for `wfm`; with a plan `channels`, `activity`, `log`; else `activity`, `log` |
+| `order` | the place in the list | after the others, by frequency |
+
+A script has the whole of [Rhai](https://rhai.rs) and three helpers: `channels(#{ from, to, step,
+first, prefix })` for a raster, `channel(name, mhz)` and `segment(from, to, name)`. It has no files,
+no network and no clock, and it ends after a million operations.
+
+The panels are components, each in a file of its own under `src/panels/`, and any band may use any
+of them: `stations`, `channels`, `activity`, `log`, `occupancy`, `density`.
+
+To try a change without a build, open the band in the radio and press **Edit this view**: the same
+interpreter runs in the page, says what is wrong and on which line, and keeps your version in your
+browser until you reset it.

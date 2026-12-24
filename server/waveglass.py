@@ -469,6 +469,8 @@ def make_handler(radio, page_path):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 self._send(200, page_in(page_path, self.path).read_bytes(), "text/html; charset=utf-8")
+            elif path == "/rhai.wasm" and (Path(page_path).parent / "rhai.wasm").is_file():
+                self._send(200, (Path(page_path).parent / "rhai.wasm").read_bytes(), "application/wasm")
             elif path == "/healthz":
                 self._json(200, {"ok": True})
             elif path == "/readyz":
@@ -488,6 +490,8 @@ def make_handler(radio, page_path):
                 self._json(200, openapi())
             elif path == "/api/dsp-chain":
                 self._json(200, json.loads((HERE / "algoglyph-plates.json").read_text()))
+            elif path == "/api/bands":
+                self._json(200, json.loads((HERE / "bands.json").read_text()))
             elif path == "/api/entities":
                 self._json(200, json.loads((HERE / "entities.json").read_text()))
             elif path == "/api/stream":

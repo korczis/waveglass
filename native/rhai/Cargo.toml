@@ -1,0 +1,26 @@
+# The scripting host of the band views (bands/*.rhai, ADR 0006): Rhai in a sandbox behind a JSON
+# ABI. One wasm module evaluates the scripts for the build (scripts/bands.mjs) and, loaded on use,
+# in the page, where a view can be changed and tried.
+#
+#   scripts/native.sh   builds it with the DSP
+[package]
+name = "waveglass-rhai"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The release algoglyph pins for its own scripts: one language in both projects.
+rhai = { version = "=1.27.0", default-features = false, features = ["std", "serde", "no_time"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

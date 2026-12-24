@@ -79,7 +79,7 @@ class ServerTest(unittest.TestCase):
     def test_openapi_describes_every_route(self):
         spec = json.loads(call(self.base + "/openapi.json")[2])
         for route in ("/healthz", "/readyz", "/api/status", "/api/params", "/api/tune",
-                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities"):
+                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities", "/api/bands"):
             self.assertIn(route, spec["paths"])
         self.assertEqual(spec["components"]["schemas"]["Frame"]["properties"]["schema"]["const"],
                          waveglass.SCHEMA)
@@ -88,6 +88,23 @@ class ServerTest(unittest.TestCase):
         code, _, body = call(self.base + "/api/dsp-chain")
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "algoglyph-plates.json").read_text()))
+
+    def test_bands_and_the_interpreter_beside_the_page(self):
+        code, _, body = call(self.base + "/api/bands")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "bands.json").read_text()))
+        self.assertEqual(call(self.base + "/rhai.wasm")[0], 404, "a page without the module beside it")
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "index.html").write_text("page")
+            (Path(tmp) / "rhai.wasm").write_bytes(b"\0asm")
+            server = ThreadingHTTPServer(("127.0.0.1", 0), waveglass.make_handler(self.radio, str(Path(tmp) / "index.html")))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                code, headers, body = call(f"http://127.0.0.1:{server.server_address[1]}/rhai.wasm")
+            finally:
+                server.shutdown()
+                server.server_close()
+        self.assertEqual((code, headers["Content-Type"], body), (200, "application/wasm", b"\0asm"))
 
     def test_entities_serves_every_entity_with_its_page(self):
         code, _, body = call(self.base + "/api/entities")

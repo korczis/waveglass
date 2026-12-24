@@ -715,7 +715,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const r = await page.webmcp.callTool(name, input);
       return { error: r.isError, value: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
     };
-    assert.deepEqual((await call('presets')).value, spec.presets);
+    assert.deepEqual((await call('presets')).value, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'bands.json'), 'utf8')).bands.map(({ label, mhz, mode, step }) => ({ label, mhz, mode, step })));
     const chain = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
     assert.deepEqual((await call('dsp_chain')).value, chain, 'dsp_chain answers the snapshot the page shows');
     // entity answers as the stdio server does, from the index the entity pages are built from
@@ -1101,6 +1101,105 @@ const audioProbe = async (page) => page.evaluate(async () => {
     } finally {
       await page.keyboard.up('Control');
     }
+  });
+
+  await step('every band has its own view: its panels open from the tabs, by mouse and by arrow keys', async () => {
+    const bands = JSON.parse(await page.textContent('#bands-data'));
+    for (const b of bands) {
+      await page.click(`#bands-list button[data-band="${b.id}"]`);
+      await page.waitForFunction((x) => window.__sdr.last.freq === x.mhz * 1e6 && window.__sdr.last.rate === x.rate && document.getElementById('band-title').textContent === x.label, b, { timeout: 15000 });
+      assert.deepEqual(await page.$$eval('#band-tabs [role="tab"]', (l) => l.map((t) => t.dataset.panel)), b.panels);
+      for (const kind of b.panels) {
+        await page.click(`#tab-${kind}`);
+        assert.ok(await page.isVisible(`#panel-${kind}`), `${b.id}: ${kind}`);
+        await page.waitForFunction((k) => document.getElementById(`panel-${k}`).innerText.trim() || document.querySelector(`#panel-${k} canvas`), kind);
+      }
+      assert.equal(await page.locator('#band-panels > :not(.hidden)').count(), 1, `${b.id}: one panel at a time`);
+      await page.keyboard.press('ArrowRight'); // from the last tab to the first
+      assert.equal(await page.getAttribute(`#tab-${b.panels[0]}`, 'aria-selected'), 'true');
+      assert.equal(await page.evaluate(() => document.activeElement.id), `tab-${b.panels[0]}`);
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await page.evaluate(() => window.__sdr.params.freq), b.mhz * 1e6, 'the arrows of the tabs do not move the dial');
+    }
+  });
+
+  if (simulated) await step('the panels show what is on the air: a burst in the log, a lit channel, a busy carrier, a timeline, a trace', async () => {
+    const open = async (id, kind) => { await page.click(`#bands-list button[data-band="${id}"]`); await page.waitForFunction((i) => window.__sdr.last.freq === JSON.parse(document.getElementById('bands-data').textContent).find((b) => b.id === i).mhz * 1e6, id, { timeout: 15000 }); await page.click(`#tab-${kind}`); };
+    await open('433-mhz-ism', 'log');
+    await page.waitForFunction(() => [...document.querySelectorAll('#panel-log li')].some((l) => /433\.9\d\d/.test(l.innerText) && /\d s/.test(l.innerText)), null, { timeout: 15000 });
+    await open('pmr446', 'channels');
+    await page.waitForSelector('#panel-channels button[data-open="true"]');
+    assert.match(await page.innerText('#panel-channels button[data-open="true"]'), /^5\s+on air\s+446\.056/);
+    await page.click('#panel-channels button[data-open="true"]');
+    await page.waitForFunction(() => window.__sdr.params.listen === 446056250 && document.querySelector('#panel-channels button[aria-pressed="true"]'));
+    await page.click('#tab-activity');
+    await page.waitForFunction(() => /% on air/.test(document.getElementById('panel-activity').innerText));
+    await page.click('#panel-activity li button');
+    await page.click('#tab-log');
+    await page.click('#panel-log li button');
+    await page.waitForFunction(() => window.__sdr.params.listen === 446056250);
+    await open('gsm-900', 'occupancy');
+    await page.waitForFunction(() => /^[1-9]/.test(document.querySelector('#panel-occupancy p').textContent), null, { timeout: 15000 });
+    const bar = await page.evaluate(() => {
+      const c = echarts.getInstanceByDom(document.querySelector('#panel-occupancy [role="img"]'));
+      const o = c.getOption();
+      const i = o.series[0].data.findIndex((v) => v > 90);
+      const r = c.getDom().getBoundingClientRect();
+      const [x, y] = c.convertToPixel({ gridIndex: 0 }, [i, 40]);
+      return { x: r.x + x, y: r.y + y, label: o.xAxis[0].data[i] };
+    });
+    assert.equal(bar.label, '942.4');
+    await page.mouse.move(bar.x, bar.y);
+    await page.waitForFunction(() => /942\.400 MHz/.test(document.querySelector('#panel-occupancy [role="img"]').innerText));
+    await page.mouse.click(bar.x, bar.y);
+    await page.waitForFunction(() => window.__sdr.params.listen === 942400000);
+    await open('ads-b', 'density');
+    await page.waitForFunction(() => { const c = document.querySelector('#panel-density canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 60); });
+    const box = await page.locator('#panel-density canvas').boundingBox();
+    await page.mouse.click(box.x + box.width * 0.25, box.y + 10);
+    await page.waitForFunction(() => Math.abs(window.__sdr.params.listen - 1088e6) < 2e5);
+    await open('fm-broadcast', 'stations');
+    await page.click('#panel-stations li:nth-child(2) button');
+    await page.waitForFunction(() => window.__sdr.params.listen === 97700000);
+    // the theme repaints a panel's chart too
+    await open('gsm-900', 'occupancy');
+    const ink = () => page.evaluate(() => echarts.getInstanceByDom(document.querySelector('#panel-occupancy [role="img"]')).getOption().series[0].itemStyle.color);
+    const before = await ink();
+    await page.click('#theme-toggle');
+    await page.waitForFunction((c) => echarts.getInstanceByDom(document.querySelector('#panel-occupancy [role="img"]')).getOption().series[0].itemStyle.color !== c, before);
+    await page.click('#theme-toggle');
+  });
+
+  await step('a band\'s script is changed in the page: an error names its line, the change holds over a reload, and the original comes back', async () => {
+    await page.click('#bands-list button[data-band="pmr446"]');
+    await page.waitForFunction(() => window.__sdr.last.freq === 446100000, null, { timeout: 15000 });
+    await page.click('#btn-band-edit');
+    assert.equal(await page.textContent('#band-file'), 'bands/pmr446.rhai');
+    const original = await page.inputValue('#band-script');
+    await page.fill('#band-script', '#{\n label: }');
+    await page.click('#band-apply');
+    await page.waitForFunction(() => /^Line 2: /.test(document.getElementById('band-errors').textContent), null, { timeout: 15000 });
+    await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "lsb" }');
+    await page.press('#band-script', 'Control+Enter');
+    await page.waitForFunction(() => /mode is one of/.test(document.getElementById('band-errors').textContent));
+    await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "nfm", rate: 2e6, panels: ["density"] }');
+    await page.click('#band-apply');
+    await page.waitForSelector('#panel-density');
+    await page.click('#band-close');
+    await page.reload();
+    await page.waitForSelector('#panel-density', { state: 'visible', timeout: 15000 });
+    await page.click('#btn-band-edit');
+    await page.click('#band-reset');
+    await page.waitForSelector('#tab-channels', { state: 'attached' });
+    assert.equal(await page.inputValue('#band-script'), original);
+    await page.click('#band-close');
+    // a frequency outside every band has a view and no script
+    await page.fill('#in-freq', '300');
+    await page.press('#in-freq', 'Enter');
+    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'Outside the bands', null, { timeout: 15000 });
+    assert.equal(await page.isVisible('#btn-band-edit'), false);
+    await page.click('#bands-list button[data-band="fm-broadcast"]');
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6, null, { timeout: 15000 });
   });
 
   await step('a band retunes the radio, its mode and step, and the URL', async () => {

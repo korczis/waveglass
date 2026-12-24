@@ -1,0 +1,51 @@
+---
+schema: adr/v1
+id: adr-0006
+kind: adr
+title: A band is a Rhai script, and its view is composed of shared panels
+status: accepted
+date: 2026-12-25
+tags:
+  - ui
+  - bands
+provenance:
+  origin: authored
+---
+
+# ADR 0006: a band is a Rhai script, and its view is composed of shared panels
+
+- Inputs: the owner's orders of 2026-12-24: every band has its own view, "poskladany z generickych
+  reusable component", because each needs a different visualisation; and "rhai, configurable,
+  extensible, data driven, componentized, design by contract, convention over configuration".
+
+## Context
+
+The bands were nine rows in `server/mcp.json`: a name, a frequency, a mode and a step. Every band
+opened the same page, although broadcast FM is a board of stations, marine VHF a board of numbered
+channels, airband a timeline of short calls and 433 MHz a log of bursts.
+
+## Decision
+
+- **One file is one band:** `bands/<id>.rhai` answers a map. Adding a file adds the band to the
+  radio, the site, the API and the MCP server. Nothing else lists the bands.
+- **Rhai, at the release algoglyph pins.** A channel plan is a rule ("every 25 kHz from here to
+  there"), which a script says and a data file can only repeat. Rhai runs in a sandbox: no files,
+  no network, no clock, a bound on operations.
+- **One interpreter.** `native/rhai` compiled to wasm evaluates the scripts for the build and, in
+  the page, for the editor, so a script cannot behave differently in the two.
+- **A contract** (`server/band.schema.json`) judges every answer, in the build and in the editor,
+  and the build refuses a script that breaks it.
+- **Conventions** fill what a script leaves out (`src/bands.js`); a name, a frequency and a mode
+  are a whole band.
+- **Panels are components** (`src/panels/<kind>.js`), one function each, painted from one derived
+  reading of the spectrum (`src/activity.js`). They do not know which band they serve.
+
+## Consequences
+
+- The radio and the MCP server read the evaluated `server/bands.json`; the server runs no script.
+- The interpreter is 2.4 MB, so the page loads it only when the editor opens or this browser keeps
+  a changed band.
+- A changed script stays in the browser that changed it. It is never read from an address, so a
+  link cannot carry a script.
+- The panels see what the frames show, ten looks a second. A burst between two looks is missed, so
+  the ADS-B and 433 MHz views show a sample of the traffic and not a count of it.

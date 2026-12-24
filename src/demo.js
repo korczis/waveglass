@@ -29,7 +29,7 @@
   const gainDb = (p) => p.lna + p.vga + (p.amp ? 14 : 0) - 44;
 
   // Power of each display bin, in dBFS: noise floor, stations, DC spike. Mirrors server/sim.py.
-  function synthSpectrum(stations, p, bins, r) {
+  function synthSpectrum(stations, p, bins, r, t = 0) {
     const lo = p.freq - p.rate / 2;
     const step = p.rate / bins;
     const noiseDb = -70 - 10 * Math.log10(p.fft / 4096) + 4; // max-decimation lifts the floor
@@ -37,7 +37,7 @@
     for (let i = 0; i < bins; i++) lin[i] = Math.pow(10, (noiseDb + 2.2 * r.g()) / 10);
     for (const st of stations) {
       const f = st.mhz * 1e6;
-      if (f <= lo || f >= lo + p.rate) continue;
+      if (f <= lo || f >= lo + p.rate || (st.burst && t % st.burst.every_s >= st.burst.on_s)) continue;
       const level = st.dbfs + gainDb(p);
       const width = st.kind === 'fm' ? 2 * ((st.deviation_hz || 75000) + st.tone_hz) : 4 * step;
       const c = (f - lo) / step - 0.5;
@@ -101,7 +101,7 @@
     let listening = false;
     const frame = () => {
       seq += 1;
-      const db = synthSpectrum(stations, params, 1024, r);
+      const db = synthSpectrum(stations, params, 1024, r, performance.now() / 1000);
       const { peaks, floor } = findPeaks(db, params.freq, params.rate);
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: 8, gain: { lna: params.lna, vga: params.vga, amp: params.amp },

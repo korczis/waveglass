@@ -9,7 +9,7 @@
 //                                              (scripts/guides.mjs); every entity a guide links
 //                                              says so ("Explained in"), the inverse derived here
 //   stations     sim/stations.json             the invented stations the simulators put on the air
-//   bands        server/mcp.json presets       the bands the radio, the MCP server and WebMCP offer
+//   bands        bands/*.rhai                  the bands and their views (server/bands.json)
 //   modes        server/fm.py MODES            the demodulators and their channel width ranges
 //   stages       server/algoglyph-plates.json  the DSP stages (server/dsp-chain.json) and their plates
 //   features     .ai/repo/features/*.md        the stable capabilities of the existence matrix
@@ -76,7 +76,7 @@ export function load(root = ROOT) {
   return {
     guides: loadGuides(root),
     stations: JSON.parse(read(root, 'sim/stations.json')).stations,
-    bands: mcp.presets,
+    bands: JSON.parse(read(root, 'server/bands.json')).bands,
     modes,
     // the span the radio opens a band with: what a band shows of the stations around its centre
     span: Number(/DEFAULTS = \{ freq: [\d.e]+, rate: ([\d.e]+)/.exec(demo)[1]),
@@ -143,18 +143,18 @@ export const KINDS = [
       : appQuery({ f: centreFor(s) })),
   },
   {
-    kind: 'band', plural: 'bands', name: 'Bands', source: 'server/mcp.json',
-    about: 'The bands the radio\'s sidebar lists and the MCP tool presets answers: a centre, a mode and a tuning step.',
+    kind: 'band', plural: 'bands', name: 'Bands', source: 'bands',
+    about: 'The bands the radio\'s sidebar lists and the MCP tool presets answers: a centre, a mode, a tuning step, and a view of its own made of shared panels.',
     items: (d) => [...d.bands].sort((a, b) => a.mhz - b.mhz),
     id: (b) => slug(b.label),
     title: (b) => b.label,
     summary: (b) => `${b.label}: centred on ${b.mhz} MHz, demodulated as ${b.mode.toUpperCase()}, tuned in steps of ${khz(b.step)}.`,
-    row: (b) => ({ centre_mhz: b.mhz, mode: b.mode, step_hz: b.step }),
+    row: (b) => ({ centre_mhz: b.mhz, mode: b.mode, step_hz: b.step, span_mhz: b.rate / 1e6, channels: b.plan.length, panels: b.panels.join(', ') }),
     relations: (b, d) => ({
       mode: [b.mode],
       station: d.stations.filter((s) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((s) => mhzSlug(s.mhz)),
     }),
-    app: (b) => appQuery({ f: b.mhz.toFixed(3), m: b.mode, step: b.step }),
+    app: (b) => appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: b.mode, step: b.step }),
   },
   {
     kind: 'mode', plural: 'modes', name: 'Modes', source: 'server/fm.py',
