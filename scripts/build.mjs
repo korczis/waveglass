@@ -7,7 +7,7 @@
 //                          state is forwarded here by the landing
 //   dist/existence.json    the existence matrix (scripts/existence.mjs) the landing draws
 //   dist/cs/               the same landing, catalogues and pages in Czech (i18n/cs.json, scripts/i18n.mjs)
-//   dist/figures/*.svg     the README's figures, shown on the landing
+//   dist/figures/*.svg     the README's figures the landing and the guides show (dist/cs/figures: in Czech)
 //   dist/<kind>/, dist/<kind>/<id>/   a catalogue per kind and a page per entity (scripts/routes.mjs,
 //                          scripts/pages.mjs), with dist/assets/ the pages share
 //   dist/api/              the entities as static JSON, described by dist/api/openapi.json
@@ -24,7 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps } from './existence.mjs';
 import { topology } from './guides.mjs';
-import { LANGS, complete, prefix, raised, said, translatePage, translator } from './i18n.mjs';
+import { LANGS, complete, prefix, raised, said, translatePage, translateSvg, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
 import { format, writeCards } from './og.mjs';
 import { siteModels, writeSite } from './pages.mjs';
@@ -163,7 +163,16 @@ for (const tr of langs.slice(1)) {
   }
 }
 const landing = landings[0];
-mkdirSync(join(dist, 'figures'), { recursive: true });
+// The README's figures the pages show, in each language: the same drawing, its words translated.
+const figures = [...new Set([...landing.figures, ...data.guides.flatMap((g) => g.images)])];
+for (const { lang, t } of langs) {
+  const dir = join(dist, prefix(lang), 'figures');
+  mkdirSync(dir, { recursive: true });
+  for (const f of figures) {
+    const svg = readFileSync(join(root, 'docs/figures', f), 'utf8');
+    writeFileSync(join(dir, f), lang === 'en' ? svg : translateSvg(svg, t));
+  }
+}
 // The sections and cards the landing has: a hash that names none of them belongs to the radio.
 let page = '';
 for (const { lang } of langs.toReversed()) {
@@ -174,7 +183,6 @@ for (const { lang } of langs.toReversed()) {
   writeFileSync(file, page);
 }
 writeFileSync(join(dist, 'existence.json'), `${JSON.stringify(landing.existence, null, 1)}\n`);
-for (const f of landing.figures) copyFileSync(join(root, 'docs/figures', f), join(dist, 'figures', f));
 
 // The API description travels with the page, so the public demo documents the live API too.
 copyFileSync(join(root, 'server/openapi.json'), join(dist, 'openapi.json'));

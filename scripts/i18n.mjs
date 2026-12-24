@@ -23,9 +23,10 @@ export const prefix = (lang) => (lang === 'en' ? '' : `${lang}/`);
 const NUMBER = /(?<![\w.,{])\d+(?:[.,]\d+)*(?![\w}])/g;
 const UNITS = /\b(?:[kMG]?Hz|dBFS|dB|[kM]S\/s|[kM]bit\/s|ms|µs|MIT)\b/g;
 /** Has it a word to translate? Numbers, units, abbreviations (at most five capitals), code and names
-    of files have none; a longer word in capitals (a badge) is a word. */
+    of files have none; a longer word in capitals (a badge), or two such as EVERY MODE,
+    is words. */
 const HASH = /^[0-9a-f]{7,40}$/;
-const wordy = (s) => /[a-z]{2,}|\b[A-Z][a-z]\b|\b[A-Z]{6,}\b/.test(s.replace(/`[^`]*`|<\/?\d+\/?>|https?:\S+/g, ' ').replace(UNITS, ' ')
+const wordy = (s) => /[a-z]{2,}|\b[A-Z][a-z]\b|\b[A-Z]{6,}\b|\b[A-Z]{5,} [A-Z]{4,}\b/.test(s.replace(/`[^`]*`|<\/?\d+\/?>|https?:\S+/g, ' ').replace(UNITS, ' ')
   .split(/\s+/).filter((w) => !HASH.test(w) && !/^[\w.]*[/#][\w./-]+$/.test(w)).join(' '));
 
 /** The message and its numbers: "10 stations" is "{1} stations" with ["10"]. */
@@ -217,6 +218,9 @@ export function translatePage(html, t) {
   const end = html.lastIndexOf('</body>');
   return html.slice(0, at) + translateHtml(html.slice(at, end) + '</body>', t) + html.slice(end + 7);
 }
+
+/** A drawing with its words in the translator's language: its shapes and places stay. */
+export const translateSvg = (svg, t) => svg.replace(/(<text\b[^>]*>)([^<]+)(?=<\/text>)/g, (_, open, words) => open + esc(t(unesc(words))));
 
 /** The marks of a message its translation must keep: code, elements, numbers. */
 const marks = (s) => [...new Set(s.match(/`[^`]*`|<\d+\/?>|\{(?:\d+|\*)\}/g) || [])].sort().join(' ');

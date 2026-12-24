@@ -380,6 +380,34 @@ async function step(name, fn) {
     }
   });
 
+  await step('every static figure is in the page\'s language, its words inside the drawing and clear of each other', async () => {
+    const files = new Set();
+    for (const route of ['', ...all.filter((p) => p.startsWith('guides/') && p !== 'guides/')]) {
+      await page.goto(at(`cs/${route}`));
+      for (const src of await page.$$eval('img[src$=".svg"]', (a) => a.map((x) => x.src))) {
+        assert.ok(src.startsWith(at('cs/figures/')), `${route}: ${src}`);
+        files.add(src.split('/').pop());
+      }
+    }
+    assert.ok(files.size >= 5, [...files].join());
+    const drawing = await page.context().newPage(); // a blank page asks for nothing beside the drawing
+    for (const f of files) {
+      const [en, cs] = await Promise.all(['', 'cs/'].map(async (l) => (await page.request.get(at(`${l}figures/${f}`))).text()));
+      assert.notEqual(en, cs, `${f}: the Czech drawing says what the English one does`);
+      for (const svg of [en, cs]) {
+        await drawing.setContent(`<body style="margin:0">${svg}`);
+        assert.deepEqual(await L(() => {
+          const box = document.querySelector('svg').getBoundingClientRect();
+          const words = [...document.querySelectorAll('text')].filter((e) => e.textContent.trim()).map((e) => ({ s: e.textContent, r: e.getBoundingClientRect() }));
+          return words.flatMap((a, i) => [
+            ...(a.r.left < box.left - 1 || a.r.right > box.right + 1 ? [`outside: ${a.s}`] : []),
+            ...words.slice(i + 1).filter((b) => Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 2
+              && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 3).map((b) => `${a.s} over ${b.s}`)]);
+        }), [], f);
+      }
+    }
+  });
+
   await step('every guide\'s figure loads on use and is driven, its state in the address', async () => {
     const guides = all.filter((p) => p.startsWith('guides/') && p !== 'guides/');
     assert.equal(guides.length, (await (await page.request.get(at('api/guides.json'))).json()).items.length, 'every guide');

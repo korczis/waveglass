@@ -536,7 +536,8 @@ derived; Zola renders each page for each language, and `scripts/i18n.mjs` puts t
 from the one catalogue, `i18n/cs.json`: whole sentences, with a number as `{1}` so a derived figure
 may change, in the text, the attributes a screen reader says and the data the page's scripts draw
 (`src/i18n.js`). The build refuses a sentence without a translation and a translation nothing says,
-so a page is never half in English; an element marked `translate="no"` (a name, a quoted source) is
+so a page is never half in English. The figures of `docs/figures` are drawn once; the build
+translates the words in them (`dist/cs/figures/`), by the same catalogue. An element marked `translate="no"` (a name, a quoted source) is
 left alone. `node test/i18n.test.mjs` proves it, and every browser suite reads both languages. The radio is translated the same way (`dist/cs/app/`): its controls, its readings and what its server and
 Workers answer; a radio host serves it at `/?lang=cs`, and its switch keeps the tuning. An agent is
 answered in English in both.

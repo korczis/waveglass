@@ -228,7 +228,7 @@ const DERIVED = {
   stages: (e, ctx) => ({ type: 'table', id: 'guide-stages', wide: true, title: 'Every stage, in the order a sample meets it', source: 'server/dsp-chain.json',
     columns: ['Stage', 'Part', 'Modes', 'What it does'],
     rows: ctx.r.kinds.find((k) => k.kind === 'stage').entities.map((s) => [cell(link(ctx.r, s.key, e.path, { cls: CELL_LINK }), s.title),
-      cell(esc(s.data.part)), cell(esc((s.data.modes || ['every mode']).join(', ').toUpperCase())), cell(esc(s.data.does))]) }),
+      cell(esc(s.data.part)), cell(esc(s.data.modes ? s.data.modes.join(', ').toUpperCase() : 'every mode')), cell(esc(s.data.does))]) }),
   connections: (e, ctx) => {
     const t = topology(ctx.root);
     const label = (id) => t.nodes.find((n) => n.id === id).label;

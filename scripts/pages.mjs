@@ -76,11 +76,11 @@ const SPECS = {
     const who = audiences(ctx.root);
     const landing = href(ctx.r, '', e.path);
     const target = (s) => `#${s.type === 'figure' ? `${s.id}-frame` : s.anchor ? s.id : `${s.id}-title`}`;
-    return [{ type: 'facts', id: 'facts', title: 'This guide', source: g.path, items: [
-      ['Written for', g.meta.audience.map((a) => `<a class="${CELL_LINK}" href="${esc(`${landing}#start-${a}`)}">${esc(who.find((x) => x.id === a).title)}</a>`).join(' ')],
-      ['In it', `<ol class="list-decimal ps-5">${specs.map((s) => `<li><a class="${CELL_LINK}" href="${esc(target(s))}">${esc(s.title)}</a></li>`).join('')}</ol>`],
+    return [{ type: 'facts', id: 'facts', title: 'This guide', wide: true, source: g.path, items: [
+      ['Written for', `<span class="flex flex-wrap gap-x-6">${g.meta.audience.map((a) => `<a class="${CELL_LINK}" href="${esc(`${landing}#start-${a}`)}">${esc(who.find((x) => x.id === a).title)}</a>`).join(' ')}</span>`],
+      ['In it', `<ol class="list-decimal ps-5 lg:columns-2">${specs.map((s) => `<li><a class="${CELL_LINK}" href="${esc(target(s))}">${esc(s.title)}</a></li>`).join('')}</ol>`],
       ['It explains', `${Object.values(e.relations).flat().length} pages of this site, each linked where the text names it and listed below`]] },
-    ...specs, ...related(ctx, e, { ...TITLES, guide: 'The other guides' })];
+    ...specs, ...related(ctx, e, { ...TITLES, guide: 'The other guides' }).map((s) => ({ ...s, wide: true }))];
   },
   station(e, ctx) {
     const s = e.data;
@@ -277,8 +277,6 @@ export function writeSite(ctx, { dist, css, nm }) {
         api: `${r.site}api/${e.plural}/${e.id}.json`, ...e.row })) }));
     for (const e of k.entities) {
       write(join(dist, `api/${e.plural}/${e.id}.json`), jsonText(record(e, r, ctx)));
-      // the README's figures a guide shows
-      for (const f of e.kind === 'guide' ? e.data.images : []) copyFileSync(join(root, 'docs/figures', f), join(dist, 'figures', f));
     }
   }
   write(join(dist, 'api/index.json'), jsonText({ site: r.site, openapi: `${r.site}api/openapi.json`,

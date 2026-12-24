@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { complete, numbered, parse, raised, said, translateHtml, translatePage, translator } from '../scripts/i18n.mjs';
+import { complete, numbered, parse, raised, said, translateHtml, translatePage, translateSvg, translator } from '../scripts/i18n.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { fill, say } = globalThis.WaveglassI18n;
@@ -50,11 +50,16 @@ check('the build refuses a message without a translation, and a translation noth
   assert.throws(() => complete(tr), (e) => /5 finding\(s\)/.test(e.message) && ['no translation: As JSON', 'no translation: commit', 'no translation: Nothing',
     'nothing says: Stale', 'nothing says: SoapySDR'].every((l) => e.message.includes(l)));
   const caps = cs({});
-  assert.deepEqual(['SIMULATED', 'STEREO', 'ADS-B', 'HTTPS'].map(caps.t).length, 4);
-  assert.deepEqual([...caps.missing], ['SIMULATED', 'STEREO'], 'a long word in capitals is a word, an abbreviation is none');
+  assert.deepEqual(['SIMULATED', 'STEREO', 'ADS-B', 'HTTPS', 'HTTP POST', 'EVERY MODE'].map(caps.t).length, 6);
+  assert.deepEqual([...caps.missing], ['SIMULATED', 'STEREO', 'EVERY MODE'], 'a long word in capitals is a word, an abbreviation is none');
   const lost = cs({ 'Take `x` of {1}': { few: 'Vezměte `x` z {1}', other: 'Vezměte z {1}' } });
   lost.t('Take `x` of 5');
   assert.throws(() => complete(lost), /1 finding\(s\)\s+keeps other marks \(\{1\}, not `x` \{1\}\): Take `x` of \{1\}/);
+  // a drawing keeps its shapes; its words are translated, a missing one is named as a page's is
+  const drawing = cs({ 'noise & {1} dB': 'šum & {1} dB' });
+  assert.equal(translateSvg('<svg><path d="M0 0"/><text x="1">noise &amp; 3 dB</text><text>-20</text><text>pilot</text></svg>', drawing.t),
+    '<svg><path d="M0 0"/><text x="1">šum &amp; 3 dB</text><text>-20</text><text>pilot</text></svg>');
+  assert.deepEqual([...drawing.missing], ['pilot']);
   const en = translator(ROOT, 'en');
   assert.equal(en.t('Used'), 'Used');
   assert.equal(en.messages(['Used']), null);
