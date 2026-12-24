@@ -247,10 +247,10 @@ export function writeSite({ root, dist, r, data, css, revision, repo, nm, ext })
   const ctx = { root, r, data, href, link, revision, repo, ext };
   write(join(dist, 'assets/site.css'), css);
   copyFileSync(join(nm, 'echarts/dist/echarts.min.js'), join(dist, 'assets/echarts.min.js'));
-  // the node graphs' libraries and their component, which src/entity.js loads on use
+  // the node graphs' libraries and their component, which src/graph-figure.js loads on use
   copyFileSync(join(nm, 'cytoscape/dist/cytoscape.min.js'), join(dist, 'assets/cytoscape.min.js'));
   for (const f of ['elk-api.js', 'elk-worker.min.js']) copyFileSync(join(nm, 'elkjs/lib', f), join(dist, 'assets', f));
-  copyFileSync(join(root, 'src/graph.js'), join(dist, 'assets/graph.js'));
+  for (const f of ['graph.js', 'graph-figure.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
   copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));

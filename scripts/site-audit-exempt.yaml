@@ -1,0 +1,7 @@
+# The layouts flowbite-pro's verify.mjs holds to the marketing form (a navbar and a footer) instead
+# of the admin shell. scripts/site-audit.mjs hands this file to the audit as its exempt.yaml, because
+# majordomus doctor refuses a design_kit key in .ai/repo/policy.yaml; once it declares the key, the
+# entry moves there. An exempted finding is printed with its reason in every run, never dropped.
+waveglass:
+  - path: src/landing.html
+    because: public landing page, built from the Pro marketing blocks (navbar, hero, sections, footer)

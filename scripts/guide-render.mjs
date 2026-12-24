@@ -128,6 +128,23 @@ function chain(ctx, from) {
     says: `${names.get(e.from)} → ${names.get(e.to)}` })), modes: ctx.data.modes.map((m) => [m.id, m.id.toUpperCase()]) };
 }
 
+/** Who talks to whom, the figure of the topology guide and of the landing, with links from `from`. */
+export function topologyFigure(ctx, from) {
+  const t = topology(ctx.root);
+  const title = (via) => (ctx.r.byKey.has(via) ? ctx.r.byKey.get(via).title : via);
+  const edges = t.edges.map((x, i) => ({ id: `e${i}`, from: x.from, to: x.to, label: x.protocol, says: `${x.protocol}: ${title(x.via)}`, modes: x.modes }));
+  const first = t.modes[0];
+  return { type: 'figure', id: 'topology', kind: 'topology', graph: true, wide: true, height: 'h-96', modeNames: Object.fromEntries(t.modes.map((m) => [m.id, m.label])),
+    title: 'Who talks to whom, in each way of running it',
+    label: 'A graph of the roles (radio, radio host, browsers, the Web Worker, scripts and agents, GitHub Pages) and the protocol of each connection, for the chosen way of running it',
+    controls: [{ type: 'radio', name: 'mode', label: 'The way you run it', options: t.modes.map((m) => [m.id, m.label]), value: first.id }],
+    readouts: [{ name: 'about', label: 'what runs where', value: first.about, wide: true },
+      { name: 'edges', label: 'connections in use', value: String(edges.filter((x) => x.modes.includes(first.id)).length) }],
+    props: { modes: t.modes, edges, nodes: t.nodes.map((n) => ({ id: n.id, label: n.label, href: hrefOf(n.link, ctx, from) })) },
+    source: 'docs/guides/topology.json',
+    caption: 'Roles, never machines: no address or host name. Each connection is labelled with its protocol; hover or tap it for what it carries. A card opens its page.' };
+}
+
 const FIGURES = {
   fm: (e, ctx, v) => ({ type: 'figure', id: 'fm', kind: 'fm', wide: true, height: 'h-[32rem]',
     title: 'Drive an FM signal through a discriminator',
@@ -144,21 +161,7 @@ const FIGURES = {
     caption: `Computed in your browser at the receiver's channel rate (${esc(v.dsp_rate_ks)} kS/s), ${v.fm.n} samples, as the `
       + `${link(ctx.r, 'stage:fm-discriminator', e.path)} and the ${link(ctx.r, 'stage:fft', e.path)} do it; it opens on the `
       + `${link(ctx.r, `station:${slug(v.test_mhz)}-mhz`, e.path)} stereo test station's deviation and tone. The settings live in the address.` }),
-  topology: (e, ctx) => {
-    const t = topology(ctx.root);
-    const title = (via) => (ctx.r.byKey.has(via) ? ctx.r.byKey.get(via).title : via);
-    const edges = t.edges.map((x, i) => ({ id: `e${i}`, from: x.from, to: x.to, label: x.protocol, says: `${x.protocol}: ${title(x.via)}`, modes: x.modes }));
-    const first = t.modes[0];
-    return { type: 'figure', id: 'topology', kind: 'topology', graph: true, wide: true, height: 'h-96', modeNames: Object.fromEntries(t.modes.map((m) => [m.id, m.label])),
-      title: 'Who talks to whom, in each way of running it',
-      label: 'A graph of the roles (radio, radio host, browsers, the Web Worker, scripts and agents, GitHub Pages) and the protocol of each connection, for the chosen way of running it',
-      controls: [{ type: 'radio', name: 'mode', label: 'The way you run it', options: t.modes.map((m) => [m.id, m.label]), value: first.id }],
-      readouts: [{ name: 'about', label: 'what runs where', value: first.about, wide: true },
-        { name: 'edges', label: 'connections in use', value: String(edges.filter((x) => x.modes.includes(first.id)).length) }],
-      props: { modes: t.modes, edges, nodes: t.nodes.map((n) => ({ id: n.id, label: n.label, href: hrefOf(n.link, ctx, e.path) })) },
-      source: 'docs/guides/topology.json',
-      caption: 'Roles, never machines: no address or host name. Each connection is labelled with its protocol; hover or tap it for what it carries. A card opens its page.' };
-  },
+  topology: (e, ctx) => topologyFigure(ctx, e.path),
   dag: (e, ctx) => {
     const g = chain(ctx, e.path);
     return { type: 'figure', id: 'chain', kind: 'dag', graph: true, wide: true, height: 'h-96', modeNames: Object.fromEntries(g.modes),

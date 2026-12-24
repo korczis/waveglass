@@ -12,6 +12,8 @@
 // reader (docs/guides/audiences.json) to the guides whose `audience` names them, and on.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { render } from './components.mjs';
+import { topologyFigure } from './guide-render.mjs';
 import { audiences, resolveTarget } from './guides.mjs';
 import { NAME, UI, footer, head, navbar, website } from './shell.mjs';
 
@@ -50,12 +52,10 @@ export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.m
       + `${opens[1].startsWith('#') ? 'See it here' : 'Open it in the radio'}<span class="sr-only">: ${esc(f.meta.short_title || f.meta.title)}</span>`
       + '<svg class="w-4 h-4 ms-1" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" '
       + 'd="M10.3 3.3a1 1 0 0 1 1.4 0l6 6a1 1 0 0 1 0 1.4l-6 6a1 1 0 0 1-1.4-1.4L14.6 11H3a1 1 0 1 1 0-2h11.6l-4.3-4.3a1 1 0 0 1 0-1.4z" clip-rule="evenodd"/></svg></a>' : '';
-    return `<article id="feature-${esc(f.meta.id)}" class="flex flex-col p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">`
-      + '<div class="flex justify-center items-center mb-4 w-10 h-10 rounded-full bg-brand-softer lg:h-12 lg:w-12">'
-      + `${icon(f.meta.tags)}</div>`
-      + `<h3 class="mb-2 text-xl font-bold text-heading">${title(f)}</h3>`
+    return `<article id="feature-${esc(f.meta.id)}" class="flex flex-col p-4 rounded-base border border-default bg-neutral-primary-soft shadow-xs">`
+      + '<div class="flex items-center gap-3 mb-1"><span class="flex shrink-0 justify-center items-center w-10 h-10 rounded-full bg-brand-softer">'
+      + `${icon(f.meta.tags)}</span><h3 class="text-lg font-bold text-heading">${title(f)}</h3></div>`
       + `<p class="text-body">${esc(f.meta.headline)}</p>`
-      + `<p class="mt-2 text-sm text-body">${esc(f.meta.summary)}</p>`
       + `<div class="mt-auto pt-1">${link}</div></article>`;
   }).join('\n');
 }
@@ -140,7 +140,7 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
   const startHtml = audiences(root).map((a) => `<article id="start-${esc(a.id)}" class="flex flex-col p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">`
     + `<h3 class="mb-2 text-xl font-bold text-heading">${esc(a.title)}</h3><p class="mb-4 text-body">${esc(a.who)}</p>`
     + `<h4 class="mb-1 text-sm font-semibold uppercase tracking-wide text-heading">Read</h4><ul class="mb-4 space-y-3">${forWho(a.id)
-      .map((g) => `<li>${to(g.key, g.title, UI.target)}<p class="text-sm text-body">${esc(g.summary)}</p></li>`).join('')}</ul>`
+      .map((g) => `<li>${to(g.key, g.title, UI.target)}<p class="hidden text-sm text-body sm:block">${esc(g.summary)}</p></li>`).join('')}</ul>`
     + '<div class="mt-auto"><h4 class="mb-1 text-sm font-semibold uppercase tracking-wide text-heading">Then</h4><ul>'
     + a.links.map((x) => `<li>${resolveTarget(x.to, x.label, target, '', 'docs/guides/audiences.json')}</li>`).join('') + '</ul></div></article>').join('');
   // the guides for a section's readers, after its own words
@@ -172,7 +172,9 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
       '<!--FEATURE_CARDS-->': cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain)),
       '<!--ENTITY_KINDS-->': kindsHtml,
       '<!--START_HERE-->': startHtml,
+      '<!--TOPOLOGY-->': render(topologyFigure({ root, ...entities, revision, repo }, ''), { root, ...entities, revision, repo }),
       '<!--HOW_GUIDES-->': inDepth('learn', 'Step by step, with a figure you drive'),
+      '<!--CONNECT_GUIDES-->': inDepth('integrate', 'In depth'),
       '<!--RUN_GUIDES-->': inDepth('connect', 'Explained in the guides'),
       '<!--STATS-->': statHtml,
       '<!--FIGURES-->': figHtml,

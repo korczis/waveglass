@@ -54,7 +54,7 @@ async function step(name, fn) {
   await step('the landing loads with its sections, and the live band runs', async () => {
     await page.goto(URL);
     await ready();
-    for (const id of ['top', 'start-here', 'live', 'features', 'how', 'figures', 'run', 'agents', 'matrix']) {
+    for (const id of ['top', 'start-here', 'live', 'connect', 'features', 'how', 'figures', 'run', 'agents', 'matrix']) {
       assert.ok(await page.isVisible(`#${id}`), `section #${id}`);
     }
     const data = await (await page.request.get(new globalThis.URL('existence.json', URL).href)).json();
@@ -152,6 +152,72 @@ async function step(name, fn) {
     assert.ok(await page.isVisible(`#start-${cards[0]}`));
     // How it works and Run it name the guides too
     for (const s of ['how', 'run']) assert.ok(await page.locator(`#${s} a[href^="guides/"]`).count() >= 1, `#${s} links a guide`);
+  });
+
+  await step('the landing draws who talks to whom when it comes near, for the way the reader picks, and a link keeps it', async () => {
+    const topo = (fn, arg) => page.evaluate(([src, x]) => new Function('f', 'x', `return (${src})(f, x)`)(window.WaveglassLanding.topology, x), [String(fn), arg]);
+    const drawn = (n) => page.waitForFunction((k) => Number(document.getElementById('topology').dataset.drawn || 0) >= k, n, { timeout: 15000 });
+    const asked = [];
+    page.on('request', (r) => { if (/cytoscape|elk-/.test(r.url())) asked.push(r.url()); });
+    await page.goto(URL);
+    await ready();
+    assert.deepEqual(asked, [], 'a graph library loads only when the figure comes near');
+    await page.locator('#topology').scrollIntoViewIfNeeded();
+    await drawn(1);
+    assert.ok(asked.length >= 2, asked.join());
+    const modes = await topo((f) => f.props.modes.map((m) => m.id));
+    for (const m of modes) {
+      const n = await topo((f) => Number(f.box.dataset.drawn));
+      if (m !== modes[0]) {
+        await page.locator(`#topology-frame input[value="${m}"]`).check({ force: true });
+        await drawn(n + 1);
+        assert.equal(hashParams().get('mode'), m);
+      }
+      const want = await topo((f, x) => f.props.edges.filter((e) => e.modes.includes(x)).length, m);
+      assert.equal(await topo((f) => f.graph.cy.edges().length), want, m);
+      assert.equal(await page.textContent('#topology-frame [data-fig-out="edges"]'), String(want));
+      assert.equal(await page.textContent('#topology-frame [data-fig-out="about"]'), await topo((f, x) => f.props.modes.find((y) => y.id === x).about, m));
+    }
+    // a card breaks its label at a space or after a path's / or _, never inside a word
+    const broken = () => topo((f) => {
+      const parts = (text) => text.split(/[\s\u200b]+|(?<=[/_])/).filter(Boolean);
+      return f.graph.cy.nodes('.card').map((n) => [n.data('label'), n._private.rscratch.labelWrapCachedText])
+        .filter(([label, drawnAs]) => parts(drawnAs).join('|') !== parts(label).join('|'));
+    });
+    assert.deepEqual(await broken(), []);
+    // maximized before its first drawing is done, it is drawn at the size it ends with
+    await page.goto('about:blank');
+    await page.goto(`${URL}#connect?max=topology-frame`);
+    await ready();
+    await drawn(1);
+    await page.waitForFunction(() => window.WaveglassLanding.topology.graph.width === document.getElementById('topology').clientWidth);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.WaveglassLanding.topology.graph.width === document.getElementById('topology').clientWidth);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => window.WaveglassLanding.topology.graph.width < 390);
+    assert.deepEqual(await broken(), [], 'on a phone too');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${URL}#?mode=${modes[modes.length - 1]}`);
+    await page.reload();
+    const last = modes[modes.length - 1];
+    await page.reload();
+    await ready();
+    assert.ok(await page.isChecked(`#topology-frame input[value="${last}"]`), 'the way survives a reload');
+    // a card of the graph leads to its page
+    const hrefs = await topo((f) => f.props.nodes.map((n) => n.href));
+    for (const h of new Set(hrefs)) assert.equal((await page.request.get(new globalThis.URL(h, URL).href)).status(), 200, h);
+    await page.goto(URL);
+    await ready();
+  });
+
+  await step('each station is marked once on the live band', async () => {
+    for (const c of ['98', '100', '104']) {
+      const mhz = await L((v) => { window.WaveglassLanding.retune(v, false);
+        return window.WaveglassLanding.live.chart.getOption().series[1].data.map((d) => d.mhz); }, c);
+      assert.ok(mhz.length > 0, c);
+      assert.equal(new Set(mhz).size, mhz.length, `${c}: ${mhz.join()}`);
+    }
+    await L(() => window.WaveglassLanding.retune('98', false));
   });
 
   await step('the live band: the centre and the stations in view, and a marked station opens the radio', async () => {

@@ -120,7 +120,7 @@ const steps = readdirSync(join(root, 'test')).filter((n) => n.endsWith('.cjs')).
 const pyTests = readdirSync(join(root, 'tests')).filter((n) => /^test_.*\.py$/.test(n))
   .reduce((a, n) => a + (readFileSync(join(root, 'tests', n), 'utf8').match(/^\s*def test_\w+/gm) || []).length, 0);
 const m = existence(root);
-const landing = renderLanding({ root, features: stable, matrix: m, steps, pyTests, revision, repo, entities: { r, href, link }, ext });
+const landing = renderLanding({ root, features: stable, matrix: m, steps, pyTests, revision, repo, entities: { r, data, href, link }, ext });
 const values = { ...landing.values, pages: pkg.homepage, mcp_add: readme.match(/^claude mcp add .*$/m)[0] };
 let page = inlineScripts(readFileSync(join(root, 'src/landing.html'), 'utf8'), read)
   .replace('<!--APP_CSS-->', () => css)
