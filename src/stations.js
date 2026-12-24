@@ -90,7 +90,7 @@
         const beside = s.seen !== t && kept.some((k) => Math.abs(k.hz - hz) < half); // one station, not two
         if (beside || (s.seen !== t && !s.in) || (!named && t - s.seen > LINGER_MS)) shown.delete(hz);
       }
-      return [...shown.values()].filter((s) => s.in || at(s.hz)).sort((a, b) => a.hz - b.hz)
+      return [...shown.values()].filter((s) => s.in || (at(s.hz) || {}).name).sort((a, b) => a.hz - b.hz)
         .map((s) => ({ ...s, live: t - s.seen < 1000, station: at(s.hz) }));
     }
     return { hear, at, signals };
