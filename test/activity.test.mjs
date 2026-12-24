@@ -5,7 +5,7 @@ import '../src/activity.js';
 const { create, density, HANG_MS, KEPT } = globalThis.WaveglassActivity;
 let failed = 0;
 let held = 0;
-const test = (name, fn) => {
+const check = (name, fn) => {
   try { fn(); held += 1; console.log('ok  ', name); } catch (e) { failed += 1; console.log('FAIL', name, e.message.slice(0, 600)); }
 };
 const PMR = { id: 'pmr446', width: 12500, step: 12500, plan: [{ name: '1', mhz: 446.00625, about: 'calling' }, { name: '5', mhz: 446.05625 }, { name: 'far', mhz: 470 }] };
@@ -25,7 +25,7 @@ function watched(band) {
   return w;
 }
 
-test('a planned channel opens, lasts and closes; a pause in speech does not cut it', () => {
+check('a planned channel opens, lasts and closes; a pause in speech does not cut it', () => {
   const w = watched(PMR);
   w.see([], 5);
   assert.deepEqual(w.act.channels().map((c) => [c.name, c.open]), [['1', false], ['5', false]], 'only what the span holds');
@@ -40,7 +40,7 @@ test('a planned channel opens, lasts and closes; a pause in speech does not cut 
   assert.equal(w.act.channels()[1].open, false);
   assert.ok(Math.abs(w.act.channels()[1].duty - 0.55) < 0.05, `duty ${w.act.channels()[1].duty}`);
 });
-test('a burst seen in one look is written down, and a weak peak is not', () => {
+check('a burst seen in one look is written down, and a weak peak is not', () => {
   const w = watched(FREE);
   w.see([[446200000, 9]], 3);
   assert.equal(w.act.log().length, 0);
@@ -51,12 +51,12 @@ test('a burst seen in one look is written down, and a weak peak is not', () => {
   assert.deepEqual(w.act.log().map((e) => e.hz), [446200000, 446200000]);
   assert.equal(w.act.channels().length, 1);
 });
-test('the radio\'s own spike at the centre is no channel', () => {
+check('the radio\'s own spike at the centre is no channel', () => {
   const w = watched({ ...PMR, plan: [{ name: 'c', mhz: 446 }] });
   w.see([[446000500, 40]], 5);
   assert.equal(w.act.log().length, 0);
 });
-test('a retune starts again, and the log and the channels are bounded', () => {
+check('a retune starts again, and the log and the channels are bounded', () => {
   const w = watched(FREE);
   for (let i = 0; i < KEPT + 50; i++) { w.see([[446200000, 25]]); w.see([], 6); }
   assert.equal(w.act.log().length, KEPT);
@@ -67,7 +67,7 @@ test('a retune starts again, and the log and the channels are bounded', () => {
   assert.equal(w.act.log().length, 0);
   assert.ok(w.act.since() > before);
 });
-test('the density darkens where a level stays and fades where it left', () => {
+check('the density darkens where a level stays and fades where it left', () => {
   const d = density({ columns: 10, rows: 10 });
   const top = () => Math.max(...d.cells.slice(0, 50).map((_, i) => d.share(i)));
   for (let i = 0; i < 50; i++) d.read(frame([[446200000, 40]]));

@@ -27,7 +27,7 @@
       if (!m.quality) return;
       const badge = $('stereo-badge');
       set('stereo-badge', m.quality.stereo);
-      badge.className = `ml-auto shrink-0 text-xs font-medium px-2.5 py-0.5 rounded-sm ${tones[m.quality.on ? 'green' : 'gray']}`;
+      badge.className = `ml-auto shrink-0 w-32 whitespace-nowrap text-center text-xs font-medium px-2.5 py-0.5 rounded-sm ${tones[m.quality.on ? 'green' : 'gray']}`;
       set('quality-snr', m.quality.snr);
       set('quality-cut', m.quality.cut);
       set('quality-pilot', m.quality.pilot);

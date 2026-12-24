@@ -239,7 +239,7 @@ check('a path two entities share, or a relation to nothing, is refused', () => {
   const data = load(ROOT);
   assert.throws(() => routes(ROOT, { ...data, stations: [...data.stations, { ...data.stations[0], name: 'Twin' }] }),
     /two entities have the path stations\/96-3-mhz\//);
-  assert.throws(() => routes(ROOT, { ...data, bands: [...data.bands, { label: 'Odd', mhz: 1, mode: 'ssb', step: 1 }] }),
+  assert.throws(() => routes(ROOT, { ...data, bands: [...data.bands, { label: 'Odd', mhz: 1, mode: 'ssb', step: 1, rate: 8e6, plan: [], panels: [] }] }),
     /band:odd relates to mode:ssb, which is no entity/);
   assert.equal(KINDS.length, r.kinds.length);
 });

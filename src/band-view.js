@@ -8,6 +8,7 @@
     const tabs = $('band-tabs');
     const body = $('band-panels');
     let band = null;
+    let shown = '';
     let open = null;       // the kind of the open panel
     let made = new Map();  // kind -> { root, panel }
     let painted = 0;
@@ -32,7 +33,9 @@
       made.set(kind, { root, panel: window.WaveglassPanels[kind].make({ root, say, word, ...tools }) });
     }
     function show(next) {
-      if (band && JSON.stringify(band) === JSON.stringify(next)) return;
+      const text = JSON.stringify(next); // the editor changes a band in place, so its text is compared
+      if (text === shown) return;
+      shown = text;
       const keep = band && next.panels.includes(open) && band.id === next.id;
       band = next;
       $('band-title').textContent = word(band.label);

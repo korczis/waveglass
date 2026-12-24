@@ -29,7 +29,7 @@ It decodes no aircraft position, no Wi-Fi and no phone call: the panels show who
 - test: a burst seen in one look is written down, and a weak peak is not
 - doc: **A view for every band.**
 - explained: Change it and apply; the view follows at once
-- ui: band-view
+- ui: band-panels
 - api: /api/bands
 - mcp: presets
 - opens: ?f=446.100&sr=2&m=nfm
