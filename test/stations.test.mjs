@@ -55,6 +55,18 @@ check('a sideband folds into its station, and a peak that wanders keeps its row'
   assert.deepEqual(hzs(see([[99.21e6, -20], [96.3e6, -50]], ENTER)), [96300000, 99200000], 'one station, not two');
   assert.deepEqual(see([], 1, { freq: 100e6 }), [], 'another band starts empty');
 });
+check('a first reading that lies a step off does not name the channel: its average does', () => {
+  const NFM = { step: 25000, occupied: 12000 };
+  const w = watched();
+  const see = (hz) => { w.t += 100; return w.air.signals(frame({ freq: 159e6, peaks: [{ hz, db: -20 }] }), NFM); };
+  // a carrier at 156.800 whose flat top puts the peak up to two display bins to either side
+  let out;
+  for (let i = 0; i < 30; i++) out = see(156.8e6 + [-15600, 7800, -7800, 15600, 0][i % 5]);
+  assert.deepEqual(hzs(out), [156800000]);
+  // a transmitter that moves to the next channel takes its row along, once
+  for (let i = 0; i < 40; i++) out = see(156.8e6 + 17000);
+  assert.deepEqual(hzs(out), [156825000]);
+});
 check('a flicker gets no row, and a signal that fades keeps its own for a while', () => {
   const w = watched();
   w.see([[99.1e6, -20]], ENTER);
