@@ -22,9 +22,10 @@ export const prefix = (lang) => (lang === 'en' ? '' : `${lang}/`);
 
 const NUMBER = /(?<![\w.,{])\d+(?:[.,]\d+)*(?![\w}])/g;
 const UNITS = /\b(?:[kMG]?Hz|dBFS|dB|[kM]S\/s|[kM]bit\/s|ms|µs|MIT)\b/g;
-/** Has it a word to translate? Numbers, units, abbreviations, code and names of files have none. */
+/** Has it a word to translate? Numbers, units, abbreviations (at most five capitals), code and names
+    of files have none; a longer word in capitals (a badge) is a word. */
 const HASH = /^[0-9a-f]{7,40}$/;
-const wordy = (s) => /[a-z]{2,}|\b[A-Z][a-z]\b/.test(s.replace(/`[^`]*`|<\/?\d+\/?>|https?:\S+/g, ' ').replace(UNITS, ' ')
+const wordy = (s) => /[a-z]{2,}|\b[A-Z][a-z]\b|\b[A-Z]{6,}\b/.test(s.replace(/`[^`]*`|<\/?\d+\/?>|https?:\S+/g, ' ').replace(UNITS, ' ')
   .split(/\s+/).filter((w) => !HASH.test(w) && !/^[\w.]*[/#][\w./-]+$/.test(w)).join(' '));
 
 /** The message and its numbers: "10 stations" is "{1} stations" with ["10"]. */

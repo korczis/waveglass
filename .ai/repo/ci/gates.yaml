@@ -12,6 +12,10 @@ gates:
     job: test
     runs: node test/done.test.mjs
     summary: the done gate answers 0, 10 and 12 from the readings that cause them, and its wiring holds
+  - id: release-notes
+    job: test
+    runs: node test/release-notes.test.mjs
+    summary: a release's notes are derived from .ai/repo/features, each feature's limits included, and list no draft
   - id: entity-pages
     job: test
     runs: node scripts/build.mjs && node scripts/routes.mjs --check && node test/entities.test.mjs

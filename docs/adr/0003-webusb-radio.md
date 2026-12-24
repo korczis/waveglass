@@ -24,5 +24,5 @@ The radio opens only on a click and closes on one; the permission can be forgott
   Chromium browser; no server is needed.
 - The radio and the server exclude each other: one program holds the device.
 - The browser test cannot attach a real device; it drives a device model (`test/fake-hackrf.js`)
-  and the coverage gate counts its lines like any other. A proof with the real radio is recorded
-  separately.
+  and the coverage gate counts its lines like any other. No run with a real radio is recorded
+  yet; the feature's page says so until one is.

@@ -19,7 +19,7 @@ It opens, tunes, receives from and releases a HackRF One over WebUSB, and says w
 
 ## What it does not do
 
-It sends no request that transmits, and it does not drive any other SDR.
+It sends no request that transmits, and it does not drive any other SDR. Its browser test drives a model of the radio; a run with a real HackRF is not recorded yet.
 
 ## Evidence
 
