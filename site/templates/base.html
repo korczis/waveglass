@@ -18,7 +18,7 @@
   {% set item = "flex min-h-11 items-center whitespace-nowrap rounded-base px-3 text-base font-medium text-heading hover:bg-neutral-tertiary-medium lg:px-2 lg:text-sm lg:text-body lg:hover:bg-transparent xl:px-3 lg:hover:text-fg-brand" %}<header>
     <nav class="fixed start-0 top-0 z-40 w-full border-b border-default bg-neutral-primary/90 backdrop-blur-md" aria-label="Main">
       <div class="mx-auto flex max-w-screen-xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 lg:flex-nowrap lg:px-6">
-        <a href="{{ m.nav.home }}" class="flex min-h-11 items-center gap-2 rounded-base focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-medium">{{<Brand c={c} />}}</a>
+        <a href="{{ m.nav.home }}" class="flex min-h-11 min-w-11 items-center gap-2 rounded-base focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-medium{% if m.search %} lg:max-xl:[&>span]:sr-only{% endif %}">{{<Brand c={c} />}}</a>
         <div class="flex items-center gap-1 lg:order-2">
           {{ c.toggle | safe }}
           {% for l in m.langs %}<a href="{{ l.href }}" hreflang="{{ l.id }}" lang="{{ l.id }}" translate="no" id="lang-switch" x-data @click="$el.hash = location.hash" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-base px-2 text-sm font-medium text-body hover:bg-neutral-tertiary-medium hover:text-heading focus:outline-none focus:ring-4 focus:ring-neutral-tertiary">{{ l.name }}</a>{% endfor %}
