@@ -53,6 +53,7 @@ FRAME_INTERVAL = 0.1
 IDLE_RELEASE_S = 3.0
 TUNE_PER_SECOND = 20  # a knob turned by hand; the page coalesces to about 8 per second
 RETRY_S = 2.0
+SILENT_S = 3.0  # a radio that sends no sample for this long is gone (unplugged): reported, then retried
 IQ_BLOCK = fm.IQ_RATE // 50 * 4  # 20 ms of the channel's IQ, in bytes
 IQ_STALL_S = 10  # no IQ for this long ends /api/iq (opening the device takes about 1 s)
 SERVICES = tuple(s for s in os.environ.get("WAVEGLASS_SERVICES", "waveglass").split(",") if s)
@@ -225,7 +226,7 @@ class Radio:
             self.state.update(streaming=True, error=None, since=time.time(), frames=0, overflows=0, retries=0)
             win = dsp.window(p["fft"])
             chunk = np.empty(p["fft"] * 8, np.complex64)
-            next_frame = time.monotonic()
+            next_frame = heard = time.monotonic()
             while True:
                 with self.lock:
                     busy = len(self.frames) + len(self.audio) + len(self.iq)
@@ -250,7 +251,10 @@ class Radio:
                 if sr.ret <= 0:
                     if sr.ret < 0:
                         self.state["overflows"] += 1
+                    if time.monotonic() - heard > SILENT_S:
+                        raise RuntimeError("the radio stopped sending samples")
                     continue
+                heard = time.monotonic()
                 block = chunk[:sr.ret]
                 # FM: one shared demodulator for the listen channel, fed every sample
                 # a new width goes to the running receiver; anything else builds another
@@ -351,22 +355,34 @@ def _run_cmd(args):
         return ""
 
 
-_DEVICES = {"at": 0.0, "list": []}
+_DEVICES = {"at": 0.0, "list": [], "looking": None}
+_DEVICES_LOCK = threading.Lock()
 
 
-def devices(radio):
+def _look_for_devices(device_args):
+    try:
+        import SoapySDR
+        found = SoapySDR.Device.enumerate(device_args)
+        _DEVICES["list"] = [{k: str(d[k]) for k in ("driver", "label", "serial", "version") if k in d}
+                            for d in found]
+    except Exception as exc:
+        _DEVICES["list"] = [{"error": str(exc)}]
+    _DEVICES["at"] = time.time()
+
+
+def devices(radio, wait=0.3):
+    """The devices last seen. Looking takes SoapySDR seconds while the radio is missing, so one
+    thread looks, at most every 10 s, and a caller waits `wait` seconds for it, not to its end."""
     if radio.simulated:
         return [{"driver": "sim", "label": "Simulated radio (sim/stations.json)"}]
-    now = time.time()
-    if now - _DEVICES["at"] > 10:
-        try:
-            import SoapySDR
-            found = SoapySDR.Device.enumerate(radio.device_args)
-            _DEVICES["list"] = [{k: str(d[k]) for k in ("driver", "label", "serial", "version") if k in d}
-                                for d in found]
-        except Exception as exc:
-            _DEVICES["list"] = [{"error": str(exc)}]
-        _DEVICES["at"] = now
+    with _DEVICES_LOCK:
+        look = _DEVICES["looking"]
+        if time.time() - _DEVICES["at"] > 10 and not (look and look.is_alive()):
+            look = _DEVICES["looking"] = threading.Thread(
+                target=_look_for_devices, args=(radio.device_args,), daemon=True)
+            look.start()
+    if look:
+        look.join(wait)
     return _DEVICES["list"]
 
 
@@ -442,7 +458,7 @@ def make_handler(radio, page_path):
             elif path == "/healthz":
                 self._json(200, {"ok": True})
             elif path == "/readyz":
-                devs = devices(radio)
+                devs = devices(radio, wait=20)
                 fresh = (radio.last_frame is not None and time.time() - radio.last_frame["t"] < 5)
                 present = bool(devs) and "error" not in devs[0]
                 ok = fresh if radio.state["streaming"] else present

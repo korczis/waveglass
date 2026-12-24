@@ -1493,6 +1493,34 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  if (MODE === 'sim') await step('a missing radio: the page says so, with the cause and what to check, and shows the spectrum by itself when the radio is back', async () => {
+    try {
+      // the server's own words without a device (server/waveglass.py, DeviceErrorTest)
+      await page.route('**/api/stream', (route) => route.fulfill({ contentType: 'text/event-stream',
+        body: 'retry: 500\ndata: {"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}\n\n' }));
+      await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await page.waitForSelector('#no-radio:not(.hidden)');
+      assert.equal(await page.textContent('#no-radio-why'), 'the computer with the server sees no hackrf');
+      assert.equal(await page.evaluate(() => window.__sdr.frames), 0);
+      for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        const box = await page.evaluate(() => { const r = document.getElementById('no-radio').getBoundingClientRect(); return [r.left, r.right, window.innerWidth]; });
+        assert.ok(box[0] >= 0 && box[1] <= box[2], `${width}: ${box}`);
+      }
+      assert.equal(await page.getAttribute('#no-radio-demo', 'href'), '?demo=1');
+      await page.goto(URL + '?lang=cs');
+      await page.waitForSelector('#no-radio:not(.hidden)');
+      assert.equal(await page.textContent('#no-radio-why'), 'počítač se serverem nevidí žádné zařízení hackrf');
+      assert.equal(await page.getAttribute('#no-radio-demo', 'href'), '?demo=1&lang=cs');
+      await page.waitForFunction(() => document.getElementById('conn-badge').textContent === 'připojuji se znovu');
+      await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await page.waitForSelector('#no-radio:not(.hidden)');
+    } finally {
+      await page.unroute('**/api/stream');
+    }
+    await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
+  });
+
   await step('no console errors', async () => {
     // The static demo site answers api/status with a file that is no JSON: no 404, and the page
     // runs its own simulator.

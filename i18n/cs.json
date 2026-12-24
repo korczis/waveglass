@@ -581,7 +581,7 @@
   "It records no IQ and nothing longer than {1} s.": "Nenahrává IQ ani nic delšího než {1} s.",
   "One small Python process shares the radio with every browser, script and agent": "Jeden malý proces v Pythonu sdílí rádio s každým prohlížečem, skriptem i agentem",
   "server/waveglass.py opens the device when the first viewer or listener arrives, streams frames, audio and IQ, validates and rate-limits tuning, asks for a bearer token when one is set, and releases the device a few seconds after the last one leaves.": "server/waveglass.py otevře zařízení, když přijde první divák nebo posluchač, posílá snímky, zvuk a IQ, ověřuje a omezuje četnost ladění, vyžádá si bearer token, když je nastavený, a zařízení uvolní pár sekund po odchodu posledního.",
-  "It serves the page, the HTTP API and its OpenAPI document, and the station card says which device and revision it runs. When another viewer or an agent retunes the radio, every open page follows; when the server sets an access token, the page asks for it and keeps it in that browser.": "Nabízí stránku, HTTP API a jeho dokument OpenAPI a karta stanice říká, které zařízení a jakou revizi používá. Když rádio přeladí jiný divák nebo agent, každá otevřená stránka to sleduje; když server nastaví přístupový token, stránka si o něj řekne a uloží ho v daném prohlížeči.",
+  "It serves the page, the HTTP API and its OpenAPI document, and the station card says which device and revision it runs. When another viewer or an agent retunes the radio, every open page follows; when the server sets an access token, the page asks for it and keeps it in that browser. When the radio is missing or its cable is pulled, every open page says so with the cause and what to check, the server tries again every two seconds, and the spectrum returns without a reload.": "Nabízí stránku, HTTP API a jeho dokument OpenAPI a karta stanice říká, které zařízení a jakou revizi používá. Když rádio přeladí jiný divák nebo agent, každá otevřená stránka to sleduje; když server nastaví přístupový token, stránka si o něj řekne a uloží ho v daném prohlížeči. Když rádio chybí nebo někdo vytáhne kabel, každá otevřená stránka to řekne i s příčinou a s tím, co zkontrolovat, server to zkouší znovu každé dvě sekundy a spektrum se vrátí bez obnovení stránky.",
   "It does not transmit, and it does not record anything to disk.": "Nevysílá a nic nezapisuje na disk.",
   "The sidebar reads to assistive tech as it looks, a column on the desktop and a drawer on a phone": "Postranní panel se asistivním technologiím čte tak, jak vypadá: na počítači sloupec, na telefonu výsuvný panel",
   "From {1} px up the sidebar is a plain column with no dialog role and nothing hidden; below it the menu button opens and closes a drawer, src/app.js keeps aria-expanded, the backdrop and the drawer's visibility in step across the breakpoint.": "Od {1} px je postranní panel obyčejný sloupec bez role dialogu a nic v něm není skryté; pod touto šířkou tlačítko nabídky otevírá a zavírá výsuvný panel a src/app.js drží aria-expanded, pozadí i viditelnost panelu v souladu na obou stranách zlomu.",
@@ -1003,6 +1003,7 @@
   "{1} refused": "{1} odmítnuto",
   "the receiver refused a width of {1} Hz": "přijímač odmítl šířku {1} Hz",
   "no receiver for {1}": "pro {1} není přijímač",
+  "reconnecting": "připojuji se znovu",
   "reconnecting: {1}": "připojuji se znovu: {1}",
   "mode must be one of {1}": "režim musí být jeden z {1}",
   "{1} must be true or false": "{1} musí být true nebo false",
@@ -1173,7 +1174,14 @@
   "with the access token kept here": "s přístupovým tokenem uloženým zde",
   "Access token": "Přístupový token",
   "This radio takes a tune only with its token. It stays in this browser; an empty field forgets it.": "Toto rádio se dá ladit jen s jeho tokenem. Zůstane v tomto prohlížeči; prázdné pole ho zapomene.",
-  "Keep the token": "Uložit token"
+  "Keep the token": "Uložit token",
+  "The server runs, but its radio does not answer": "Server běží, ale jeho rádio neodpovídá",
+  "Is the HackRF plugged into the server's computer, with its 3V3 light on?": "Je HackRF zapojené do počítače se serverem a svítí na něm kontrolka 3V3?",
+  "Use a data cable, straight into the computer: a charging cable or a weak hub hides the radio.": "Použijte datový kabel přímo do počítače: s nabíjecím kabelem nebo slabým rozbočovačem počítač rádio neuvidí.",
+  "Close any other program that holds the radio.": "Zavřete jiný program, který rádio používá.",
+  "The server keeps trying, and the spectrum appears here by itself. <1>Open the simulated radio meanwhile</1>": "Server to zkouší dál a spektrum se tu objeví samo. <1>Zatím otevřít simulované rádio</1>",
+  "the computer with the server sees no {1}": "počítač se serverem nevidí žádné zařízení {1}",
+  "the radio stopped sending samples": "rádio přestalo posílat vzorky"
  },
  "same": [
   "OSCILLA ↗",
