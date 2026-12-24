@@ -1,7 +1,8 @@
-// Build the site into dist/: compile Tailwind 4 + Flowbite, inline the CSS and every
-// <script data-inline-src>, so each page is one self-contained file with no CDN.
+// Build the site into dist/ (ADR 0004): derive the model of every page, let Zola render them
+// (scripts/zola.mjs, site/templates/), and build the radio, one self-contained file with its CSS and
+// every <script data-inline-src> inlined, because a radio host serves it alone. No page uses a CDN.
 //
-//   dist/index.html        the landing (src/landing.html), its facts derived by scripts/landing.mjs
+//   dist/index.html        the landing (site/templates/index.html), its facts derived by scripts/landing.mjs
 //   dist/app/index.html    the radio (src/index.html); a link to the root that carries the radio's
 //                          state is forwarded here by the landing
 //   dist/existence.json    the existence matrix (scripts/existence.mjs) the landing draws
@@ -16,17 +17,19 @@
 //
 //   node scripts/build.mjs        exit 0 built, 1 failed
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps } from './existence.mjs';
 import { topology } from './guides.mjs';
-import { DESCRIPTION, esc, renderLanding } from './landing.mjs';
+import { DESCRIPTION, renderLanding } from './landing.mjs';
 import { format, writeCards } from './og.mjs';
-import { writeSite } from './pages.mjs';
+import { siteModels, writeSite } from './pages.mjs';
 import { current, renderChainHtml } from './plates.mjs';
 import { entitiesJson, href, link, load, routes } from './routes.mjs';
-import { RADIO, THEME_TOGGLE, radioFooter, radioHead } from './shell.mjs';
+import { RADIO, THEME_TOGGLE, radioFooter, radioHead, siteModel } from './shell.mjs';
+import { messages, renderSite } from './zola.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
@@ -54,13 +57,12 @@ function checked(html, name) {
   return html;
 }
 
-mkdirSync(join(dist, 'app'), { recursive: true });
-mkdirSync(join(dist, 'figures'), { recursive: true });
-const cssOut = join(dist, '.app.css');
+const tmp = mkdtempSync(join(tmpdir(), 'waveglass-'));
+const cssOut = join(tmp, 'app.css');
 execFileSync(join(nm, '.bin/tailwindcss'), ['--input', join(root, 'styles/app.css'), '--output', cssOut, '--minify'],
   { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
 const css = readFileSync(cssOut, 'utf8');
-rmSync(cssOut);
+rmSync(tmp, { recursive: true });
 
 // algoglyph's DSP as wasm32 (scripts/native.sh builds it from the pinned revision): the page's
 // receiver and transmitter, inlined as base64 so the page stays one file.
@@ -111,7 +113,6 @@ const app = checked(inlineScripts(readFileSync(join(root, 'src/index.html'), 'ut
   // the ways to run it, as the topology guide tells them: the explain view names the one in force
   .replace('<!--ARRANGEMENTS-->', () => JSON.stringify(topology(root).modes).replace(/</g, '\\u003c'))
   .replace('<!--DSP_CHAIN_JSON-->', () => chainJson.replace(/</g, '\\u003c')), 'src/index.html');
-writeFileSync(join(dist, 'app/index.html'), app);
 
 // The landing, every fact of it derived (scripts/landing.mjs).
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
@@ -120,16 +121,21 @@ const steps = readdirSync(join(root, 'test')).filter((n) => n.endsWith('.cjs')).
 const pyTests = readdirSync(join(root, 'tests')).filter((n) => /^test_.*\.py$/.test(n))
   .reduce((a, n) => a + (readFileSync(join(root, 'tests', n), 'utf8').match(/^\s*def test_\w+/gm) || []).length, 0);
 const m = existence(root);
+const ctx = { root, r, data, href, link, revision, repo, ext };
 const landing = renderLanding({ root, features: stable, matrix: m, steps, pyTests, revision, repo, entities: { r, data, href, link }, ext });
-const values = { ...landing.values, pages: pkg.homepage, mcp_add: readme.match(/^claude mcp add .*$/m)[0] };
-let page = inlineScripts(readFileSync(join(root, 'src/landing.html'), 'utf8'), read)
-  .replace('<!--APP_CSS-->', () => css)
-  .replace('<!--STATIONS-->', () => stations);
-for (const [k, v] of Object.entries(landing.blocks)) page = page.replace(k, () => v);
-page = page.replace(/\{\{([a-z_]+)\}\}/g, (all, k) => (k in values ? esc(values[k]) : all));
-// The sections and cards this page has: a hash that names none of them belongs to the radio.
+Object.assign(landing.values, { pages: pkg.homepage, mcp_add: readme.match(/^claude mcp add .*$/m)[0] });
+landing.blocks.stations = stations;
+
+// Every page but the radio, rendered by Zola into an emptied dist/.
+renderSite({ root, out: dist, site: siteModel({ repo, revision, t: Object.fromEntries(messages(root).map((x) => [x, x])) }),
+  pages: [{ path: '', section: true, template: 'index.html', model: landing }, ...siteModels(ctx)] });
+mkdirSync(join(dist, 'app'), { recursive: true });
+mkdirSync(join(dist, 'figures'), { recursive: true });
+writeFileSync(join(dist, 'app/index.html'), app);
+// The sections and cards the landing has: a hash that names none of them belongs to the radio.
+let page = readFileSync(join(dist, 'index.html'), 'utf8');
 const ids = [...new Set([...page.matchAll(/\sid="([^"]+)"/g)].map((x) => x[1]))];
-page = checked(page.replace('<!--LANDING_IDS-->', () => JSON.stringify(ids)), 'src/landing.html');
+page = page.replace('/*LANDING_IDS*/[]', () => JSON.stringify(ids));
 writeFileSync(join(dist, 'index.html'), page);
 writeFileSync(join(dist, 'existence.json'), `${JSON.stringify(landing.existence, null, 1)}\n`);
 for (const f of landing.figures) copyFileSync(join(root, 'docs/figures', f), join(dist, 'figures', f));
@@ -148,7 +154,7 @@ writeCards([{ path: '', title: 'A software-defined radio in your browser', kind:
   { path: RADIO.path, title: 'The radio', kind: 'Live demo', description: RADIO.description }],
 { dir: join(dist, 'og'), site: r.site, revision, ext });
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
-const routed = writeSite({ root, dist, r, data, css, revision, repo, nm, ext });
+const routed = writeSite(ctx, { dist, css, nm });
 console.log(`dist/app/index.html ${(app.length / 1024).toFixed(0)} KiB (css ${(css.length / 1024).toFixed(0)} KiB, `
   + `dsp ${(wasm.length / 1024).toFixed(0)} KiB), dist/index.html ${(page.length / 1024).toFixed(0)} KiB `
   + `(${stable.length} features, ${landing.figures.length} figures), ${routed.length} routes in the sitemap `

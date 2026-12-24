@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{# A catalogue's or an entity's page, from its model (scripts/components.mjs pageModel). #}
+{% block surface %}bg-neutral-secondary{% endblock surface %}
+{% block main %}<main id="main" class="px-4 pt-20 pb-10 mx-auto max-w-screen-xl lg:px-6">
+    {{<Breadcrumb trail={m.trail} c={c} />}}
+    <div id="entity-newer" class="hidden items-center p-4 mb-4 text-sm rounded-base border border-brand-subtle bg-brand-softer text-fg-brand-strong" role="status">
+      <span>{{ c.t["A newer build of this site is served."] }}</span><a class="ms-2 {{ c.ui.link }}" href="" id="entity-newer-reload">{{ c.t["Reload the page"] }}</a>
+    </div>
+    <div class="mb-6">
+      <span class="{{ c.ui.pill }} mb-2">{{ m.badge }}</span>
+      <h1 class="mb-2 text-3xl font-extrabold tracking-tight text-heading sm:text-4xl">{{ m.title }}</h1>
+      <p class="max-w-screen-md mb-4 text-base text-body sm:text-lg">{{ m.summary }}</p>
+      <div class="flex flex-wrap gap-3">{% for a in m.actions %}<a class="{% if loop.first %}{{ c.ui.primary }}{% else %}{{ c.ui.secondary }}{% endif %}" href="{{ a.href }}">{{ a.label }}</a>{% endfor %}</div>
+    </div>
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+{% for s in m.specs %}      <div class="min-w-0{% if s.wide %} lg:col-span-2{% endif %}" data-component="{{ s.type }}">{{<Spec s={s} c={c} />}}</div>
+{% endfor %}    </div>
+    {% if m.prev or m.next %}<nav class="flex flex-col justify-between gap-3 mt-6 sm:flex-row" aria-label="{{ c.t["Previous and next"] }}">{% if m.prev %}<a class="{{ c.ui.secondary }} max-w-full" href="{{ m.prev.href }}">{{ c.t["Previous"] }}: {{ m.prev.title }}</a>{% else %}<span></span>{% endif %}{% if m.next %}<a class="{{ c.ui.secondary }} max-w-full" href="{{ m.next.href }}">{{ c.t["Next"] }}: {{ m.next.title }}</a>{% else %}<span></span>{% endif %}</nav>{% endif %}
+  </main>{% endblock main %}
+{% block scripts %}{% if m.charts %}<script src="{{ c.root }}assets/echarts.min.js"></script>
+  {% endif %}<script src="{{ c.root }}assets/graph-figure.js"></script>
+  <script src="{{ c.root }}assets/entity.js"></script>{% endblock scripts %}

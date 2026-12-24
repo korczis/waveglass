@@ -1,0 +1,29 @@
+# ADR 0004: the site is rendered by Zola, in English and Czech
+
+- Status: accepted, 2026-12-24
+- Inputs: the owner's order of 2026-12-24 ("bilungual zola - cz + eng"), issue #27, a pilot in Zola 0.23.6.
+
+## Context
+
+`scripts/build.mjs` rendered every page of the site itself, in English only: the markup lived in
+JavaScript strings beside the code that derives the facts, and a second language had no place to go.
+
+## Decision
+
+- **Node derives, Zola renders.** The scripts keep reading the tree (routes, facts, tables,
+  relations, the existence matrix) and write one page model per page and language. Zola, pinned in
+  `.zola-version` for the local build and CI alike, renders the models with Tera templates that
+  carry the Flowbite markup.
+- **English keeps its addresses, Czech is under `/cs/`.** No existing link breaks. A page names its
+  twin (`hreflang`), and the language switch keeps the page and the state in its address.
+- **One catalogue of translations**, keyed by the English message. The build refuses a message
+  without Czech, and a Czech entry that nothing uses. Names, identifiers, units and API schemas
+  are not translated.
+- **The radio stays one self-contained file**, because a radio host serves it without the site.
+  It is not rendered by Zola; it takes its words from the same catalogue.
+
+## Consequences
+
+- Building the site needs Zola as well as Node.
+- A change to an English text fails the build until its Czech follows in the same change.
+- The browser suites, the site audit and axe run over both languages.

@@ -53,8 +53,11 @@ cannot drift from the code.
 
 ## The build: one route layer, everything derived
 
-[scripts/build.mjs](file:scripts/build.mjs) compiles Tailwind 4 with Flowbite's tokens and
-inlines the CSS and every script, so the radio and the landing are each one file with no CDN.
+[scripts/build.mjs](file:scripts/build.mjs) compiles Tailwind 4 with Flowbite's tokens
+and derives a model of every page, which Zola renders with the templates of
+[site/templates](file:site/templates) ([scripts/zola.mjs](file:scripts/zola.mjs)); the pages share
+their CSS and scripts. The radio stays one file with everything inlined, because a radio host
+serves it alone. Nothing comes from a CDN.
 [scripts/routes.mjs](file:scripts/routes.mjs) is the one place that lists pages: it reads the
 data and yields a route per entity, these guides included, and its `link()` writes every link to
 one ([entity pages](feature:entity-pages)). The pages, the sitemap, `llms.txt`, the search index,

@@ -39,7 +39,7 @@ searched for or found by a search engine. This rule says how waveglass meets the
   exist; the entity pages link into the radio instead. Charts are drawn where the data has a
   shape across entities (the stations' levels, the bands' centres, the features' existence per
   surface); the other kinds are facts, tables and relations.
-- **Data-driven components.** A page is a list of specs rendered by `scripts/components.mjs`
+- **Data-driven components.** A page is a list of specs rendered by `site/templates/components.html`
   (facts, stats, tables, charts, related, prose, and a guide's figure: a model the reader drives,
   its controls in the address, its library loaded on use: ECharts, or for a node graph Cytoscape.js laid out by ELK, `src/graph.js`), in the Flowbite Pro shell the landing uses, with
   dark mode, from 375 px up. `src/entity.js` mounts the charts through one door to ECharts (each

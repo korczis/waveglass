@@ -1,0 +1,7 @@
+# The site Zola renders (ADR 0004). scripts/build.mjs writes the page models (data/), the content
+# that names them (content/) and the output; the addresses come from scripts/routes.mjs.
+base_url = "https://korczis.github.io/waveglass"
+default_language = "en"
+generate_sitemap = false  # scripts/pages.mjs writes sitemap.xml and robots.txt from the routes
+generate_robots_txt = false
+compile_sass = false

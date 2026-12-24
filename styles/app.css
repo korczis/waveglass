@@ -8,10 +8,11 @@
 @import 'flowbite/src/themes/default';
 
 @source '../src';
-@source '../scripts/shell.mjs'; /* the navbar, footer, breadcrumb and 404 page of every page */
+@source '../site/templates'; /* every page Zola renders */
+@source '../scripts/shell.mjs'; /* the classes the pages share, the radio's footer */
 @source '../scripts/landing.mjs'; /* the landing's derived markup */
 @source '../scripts/plates.mjs'; /* the DSP chain's markup, rendered at build */
-@source '../scripts/components.mjs'; /* the entity pages' components */
+@source '../scripts/components.mjs'; /* the stat cards' columns */
 @source '../scripts/pages.mjs'; /* the entity pages' specs */
 @source '../scripts/guide-render.mjs'; /* the guides' pages: their Markdown and figures */
 @source '../node_modules/flowbite/lib/esm/components';

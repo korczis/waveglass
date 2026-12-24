@@ -1,5 +1,5 @@
 // The landing page's derived parts (rule project.landing-is-derived): every block of
-// src/landing.html that states a fact about the product is rendered here from the repository at
+// site/templates/index.html that states a fact about the product is rendered here from the repository at
 // build time, never typed: the feature cards from the registry (.ai/repo/features/*.md), the
 // numbers from the stations, the API document, the MCP tools and the tests, the figures and their
 // captions from README.md, the run block from README.md, the agent surface from server/mcp.json
@@ -12,10 +12,10 @@
 // reader (docs/guides/audiences.json) to the guides whose `audience` names them, and on.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render } from './components.mjs';
+import { prepare } from './components.mjs';
 import { topologyFigure } from './guide-render.mjs';
 import { audiences, resolveTarget } from './guides.mjs';
-import { NAME, UI, footer, head, navbar, website } from './shell.mjs';
+import { NAME, UI, shellModel, website } from './shell.mjs';
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
@@ -87,7 +87,7 @@ export const TITLE = 'waveglass · a software-defined radio in your browser';
 export const DESCRIPTION = 'Spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, in the browser: shared by every browser, '
   + 'script and agent on your network. Try the live demo.';
 
-/** Every derived block of the landing, keyed by its placeholder in src/landing.html. */
+/** The landing's model: every derived value and block of site/templates/index.html. */
 export function renderLanding({ root, features, matrix, steps, pyTests, revision, repo, entities, ext }) {
   const { r, link } = entities;
   const to = (key, label, cls) => link(r, key, '', { label, ...(cls ? { cls } : {}) });
@@ -151,7 +151,14 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     cells: Object.fromEntries(matrix.columns.map((c) => [c, { state: r.cells[c].state, reason: r.cells[c].reason || '',
       evidence: r.cells[c].evidence.map((e) => ({ text: e.text, where: e.file === 'index.html' ? 'this page' : `${e.file}${e.line ? `:${e.line}` : ''}`,
         href: e.file === 'index.html' ? e.text : blob(e.file, e.line) })) }])) })) };
+  const ctx = { root, ...entities, revision, repo };
+  const ld = { '@context': 'https://schema.org', '@graph': [website(r),
+        { '@type': 'SoftwareApplication', '@id': `${r.site}#app`, name: NAME, description: DESCRIPTION, url: `${r.site}app/`, sameAs: repo,
+          applicationCategory: 'MultimediaApplication', operatingSystem: 'Any browser; the server on Linux or macOS', license: 'https://opensource.org/licenses/MIT',
+          isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' } }] };
   return {
+    ...shellModel({ r, from: '', repo, head: { path: '', title: TITLE, description: DESCRIPTION, ext, ld } }),
+    topology: prepare(topologyFigure(ctx, ''), ctx),
     values: {
       features: String(features.length), cells_hold: String(count('yes')), cells_na: String(count('na')),
       cells_gap: String(count('gap')), revision, revision_short: revision.slice(0, 7), repo,
@@ -163,26 +170,19 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
       entities: String(r.entities.length), entity_kinds: String(r.kinds.length), guides: String(guides.length),
     },
     blocks: {
-      '<!--SEO_HEAD-->': head({ r, path: '', title: TITLE, description: DESCRIPTION, ext, ld: { '@context': 'https://schema.org', '@graph': [website(r),
-        { '@type': 'SoftwareApplication', '@id': `${r.site}#app`, name: NAME, description: DESCRIPTION, url: `${r.site}app/`, sameAs: repo,
-          applicationCategory: 'MultimediaApplication', operatingSystem: 'Any browser; the server on Linux or macOS', license: 'https://opensource.org/licenses/MIT',
-          isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' } }] } }),
-      '<!--NAVBAR-->': navbar({ r, from: '', bare: true }),
-      '<!--FOOTER-->': footer({ r, from: '', repo, revision, bare: true }),
-      '<!--FEATURE_CARDS-->': cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain)),
-      '<!--ENTITY_KINDS-->': kindsHtml,
-      '<!--START_HERE-->': startHtml,
-      '<!--TOPOLOGY-->': render(topologyFigure({ root, ...entities, revision, repo }, ''), { root, ...entities, revision, repo }),
-      '<!--HOW_GUIDES-->': inDepth('learn', 'Step by step, with a figure you drive'),
-      '<!--CONNECT_GUIDES-->': inDepth('integrate', 'In depth'),
-      '<!--RUN_GUIDES-->': inDepth('connect', 'Explained in the guides'),
-      '<!--STATS-->': statHtml,
-      '<!--FIGURES-->': figHtml,
-      '<!--RUN_PROSE-->': inline(run.prose.split('\n\n')[0].replace(/\n/g, ' ')),
-      '<!--RUN_CODE-->': esc(run.code),
-      '<!--MCP_TOOLS-->': tools,
-      '<!--API_ROUTES-->': routes,
-      '<!--EXISTENCE-->': JSON.stringify(data).replace(/</g, '\\u003c'),
+      feature_cards: cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain)),
+      entity_kinds: kindsHtml,
+      start_here: startHtml,
+      how_guides: inDepth('learn', 'Step by step, with a figure you drive'),
+      connect_guides: inDepth('integrate', 'In depth'),
+      run_guides: inDepth('connect', 'Explained in the guides'),
+      stats: statHtml,
+      figures: figHtml,
+      run_prose: inline(run.prose.split('\n\n')[0].replace(/\n/g, ' ')),
+      run_code: esc(run.code),
+      mcp_tools: tools,
+      api_routes: routes,
+      existence: JSON.stringify(data).replace(/</g, '\\u003c'),
     },
     figures: figs.map((f) => f.file),
     existence: data,
