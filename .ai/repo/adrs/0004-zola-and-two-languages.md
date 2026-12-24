@@ -1,6 +1,19 @@
+---
+schema: adr/v1
+id: adr-0004
+kind: adr
+title: The site is rendered by Zola, in English and Czech
+status: accepted
+date: 2026-12-24
+tags:
+  - site
+  - i18n
+provenance:
+  origin: authored
+---
+
 # ADR 0004: the site is rendered by Zola, in English and Czech
 
-- Status: accepted, 2026-12-24
 - Inputs: the owner's order of 2026-12-24 ("bilungual zola - cz + eng"), issue #27, a pilot in Zola 0.23.6.
 
 ## Context

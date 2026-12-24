@@ -1,11 +1,6 @@
 ---
-id: principle
 title: The principle: from radio waves to sound
-summary: What a software-defined radio samples and what waveglass does with the samples: IQ, the FFT behind the spectrum and the waterfall, the channel, FM and AM, stereo, de-emphasis and RDS.
-audience: [listen, learn]
-order: 1
-figure: fm
-opens: station:99-1-mhz
+description: What a software-defined radio samples and what waveglass does with the samples: IQ, the FFT behind the spectrum and the waterfall, the channel, FM and AM, stereo, de-emphasis and RDS.
 ---
 
 ## IQ: the radio as numbers
@@ -48,7 +43,7 @@ station down to 0 Hz; [polyphase decimation](stage:decimation) brings the rate d
 largest factor first, to {{dsp_rate_ks}} kS/s, each stage rejecting what would otherwise fold
 into the channel; then the [channel filter](stage:channel-filter) keeps as much as the Width you
 set. Why stages: a single-stage decimator folded a station 1.9 MHz away into the channel, as
-[ADR 0002](file:docs/adr/0002-dsp-in-algoglyph.md) measured. Each demodulator has its own range
+[ADR 0002](file:.ai/repo/adrs/0002-dsp-in-algoglyph.md) measured. Each demodulator has its own range
 of widths: [WFM](mode:wfm), [NFM](mode:nfm) and [AM](mode:am).
 
 ## FM: the phase step between samples

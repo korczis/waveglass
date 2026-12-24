@@ -15,9 +15,11 @@
 //   figure   { id, kind, title, label, controls, readouts, props, caption, source }   a model the
 //            reader drives (a guide's): its controls and readouts in the markup, drawn by
 //            src/entity.js with ECharts loaded on use; controls are range, select, checkbox, radio
-import { description, href } from './routes.mjs';
+import { esc, description, href } from './routes.mjs';
 import { NAME, UI, breadcrumbList, shellModel, website } from './shell.mjs';
 
+/** A registry's sentence as HTML: escaped, and what it writes in backticks is code. */
+export const prose = (text) => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
 export const LINK = UI.link;
 /** A link that stands alone in a cell or an item: a 44 px target. */
 export const CELL_LINK = UI.target;
@@ -78,6 +80,6 @@ export function pageModel(p, ctx) {
   return { ...shellModel({ r, from, repo: ctx.repo, t, head: { path: p.path, title: pageTitle(title, t(p.kindTitle), NAME), ogTitle: title,
     description: about, ld, ext: ctx.ext } }),
   search: true, trail: p.breadcrumbs.map((b) => ({ title: b.title, href: href(r, b.path, from) })),
-  badge: p.badge, name: p.name === true, title: p.title, summary: p.summary, actions: p.actions, prev: near(p.prev), next: near(p.next),
+  badge: p.badge, name: p.name === true, title: p.title, summary: prose(p.summary), actions: p.actions, prev: near(p.prev), next: near(p.next),
   charts: p.specs.some((s) => s.type === 'chart'), specs: p.specs.map((s) => prepare(s, ctx)) };
 }

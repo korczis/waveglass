@@ -13,8 +13,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPONENTS, pageTitle, prepare } from '../scripts/components.mjs';
-import { blocks, guideSpecs, inline } from '../scripts/guide-render.mjs';
-import { facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
+import { blocks, decisions, guideSpecs, inline } from '../scripts/guide-render.mjs';
+import { records } from '../scripts/release.mjs';
+import { audiences, facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
 import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
@@ -304,10 +305,13 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.match(headline(`// ${'word '.repeat(60)}`), /^word( word)*…$/);
 
   // every malformed guide, figure and link is refused, by name
-  const meta = 'id: x\ntitle: X\nsummary: S\naudience: [listen]\norder: 1\nfigure: fm';
+  const front = 'title: X\ndescription: S';
+  const place = { id: 'x', audience: ['listen'], figure: 'fm' };
   assert.throws(() => parseGuide('no front matter', 'x.md'), /x.md: no front matter/);
-  assert.throws(() => parseGuide(`---\n${meta.replace('figure: fm', '')}\n---\n`, 'x.md'), /x.md: front matter has no figure/);
-  assert.throws(() => parseGuide(`---\n${meta.replace('[listen]', 'listen')}\n---\n`, 'x.md'), /audience is a list/);
+  assert.throws(() => parseGuide(`---\n${front}\n---\n`, 'x.md'), /x.md: docs\/guides\/guides.json gives it no place/);
+  assert.throws(() => parseGuide(`---\n${front}\n---\n`, 'x.md', { ...place, figure: '' }), /x.md: it has no figure/);
+  assert.throws(() => parseGuide('---\ntitle: X\n---\n', 'x.md', place), /x.md: it has no description/);
+  assert.throws(() => parseGuide(`---\n${front}\norder: 1\n---\n`, 'x.md', place), /x.md: front matter names order/);
   assert.throws(() => fill('{{nothing_like_it}}', v, 'x.md'), /x.md: \{\{nothing_like_it\}\} is no fact/);
   const tctx = { r, link, href, esc, cls: 'c', repoUrl: (f) => `https://example.test/${f}`, root: ROOT };
   assert.equal(resolveTarget('https://example.test/', 'web', tctx, '', 'x'), '<a class="c" href="https://example.test/">web</a>');
@@ -331,7 +335,7 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.throws(() => blocks(['```', 'never closed'], res, 'x.md', '', bctx), /x.md: a code block that never ends/);
   assert.throws(() => blocks(['![x](../figures/none.svg)'], res, 'x.md', '', bctx), /x.md: an image that is no figure/);
   const sctx = { root: ROOT, r, data: load(ROOT), values: v, repo: 'https://example.test/r', revision: 'a'.repeat(40) };
-  const guide = (body, figure = 'fm') => ({ path: 'guides/x/', data: parseGuide(`---\n${meta.replace('fm', figure)}\n---\n${body}`, 'x.md') });
+  const guide = (body, figure = 'fm') => ({ path: 'guides/x/', data: parseGuide(`---\n${front}\n---\n${body}`, 'x.md', { ...place, figure }) });
   assert.equal(guideSpecs(guide('## One\n\ntext\n\n<!-- spec:figure -->\n\n<!-- spec:connections -->\n'), sctx).length, 3);
   assert.throws(() => guideSpecs(guide('stray\n## One\n'), sctx), /x.md: text outside a section: stray/);
   assert.throws(() => guideSpecs(guide('## One\n<!-- spec:carousel -->\n'), sctx), /x.md: no derived component carousel/);
@@ -340,16 +344,28 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   const opens = { ...data.guides[0], meta: { ...data.guides[0].meta, opens: 'station:nowhere' } };
   assert.throws(() => routes(ROOT, { ...data, guides: [opens, ...data.guides.slice(1)] }), /opens station:nowhere, which is no entity/);
 
+  // no page shows the backticks its registry writes code in
+  const shown = readdirSync(DIST, { recursive: true }).filter((p) => p.endsWith('.html')).map((p) => [p, readFileSync(join(DIST, p), 'utf8').replace(/<(script|style|pre)\b[\s\S]*?<\/\1>/g, '')]);
+  assert.deepEqual(shown.filter(([, t]) => />[^<]*`[^<]*</.test(t)).map(([p]) => p), []);
+  // every page names the newest recorded release, and the decisions come from their front matter
+  const [newest] = records();
+  assert.ok(readFileSync(join(DIST, 'cs/index.html'), 'utf8').includes(`href="${newest.notes_url}">${newest.tag}</a>`));
+  assert.match(decisions(ROOT)[0].name, /^ADR 0001: /);
+
   // a tree with broken guides, topology, sources or README
   const dir = mkdtempSync(join(tmpdir(), 'wg-guides-'));
+  mkdirSync(join(dir, '.ai/repo/adrs'), { recursive: true });
+  writeFileSync(join(dir, '.ai/repo/adrs/0001-x.md'), '---\ntitle: X\nstatus: accepted\n---\n');
+  assert.throws(() => decisions(dir), /adrs\/0001-x.md: front matter has no date/);
   mkdirSync(join(dir, 'docs/guides'), { recursive: true });
-  cpSync(join(ROOT, 'docs/guides/audiences.json'), join(dir, 'docs/guides/audiences.json'));
   const write = (n, text) => writeFileSync(join(dir, 'docs/guides', n), text);
-  write('a.md', `---\n${meta}\n---\n`);
-  assert.throws(() => loadGuides(dir), /docs\/guides\/a.md: its id is x, not its file name/);
-  write('a.md', `---\n${meta.replace('id: x', 'id: a').replace('listen', 'nobody')}\n---\n`);
+  const places = (guides) => write('guides.json', JSON.stringify({ audiences: audiences(ROOT), guides }));
+  write('a.md', `---\n${front}\n---\n`);
+  places([place]);
+  assert.throws(() => loadGuides(dir), /guides.json: x is no guide/);
+  places([{ ...place, id: 'a', audience: ['nobody'] }]);
   assert.throws(() => loadGuides(dir), /docs\/guides\/a.md: audience nobody is none of listen/);
-  write('a.md', `---\n${meta.replace('id: x', 'id: a')}\n---\n`);
+  places([{ ...place, id: 'a' }]);
   assert.throws(() => loadGuides(dir), /guides: no guide is written for connect/);
   const t = JSON.parse(readFileSync(join(ROOT, 'docs/guides/topology.json'), 'utf8'));
   const bad = (edit, re) => { write('topology.json', JSON.stringify(edit(structuredClone(t)))); assert.throws(() => topology(dir), re); };

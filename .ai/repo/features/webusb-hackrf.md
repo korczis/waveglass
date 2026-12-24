@@ -9,7 +9,7 @@ summary: src/usb.js speaks libhackrf's own vendor requests (receive only), opens
 status: stable
 weight: 100
 rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]
-docs: [README.md, docs/adr/0003-webusb-radio.md]
+docs: [README.md, .ai/repo/adrs/0003-webusb-radio.md]
 tags: [usb, receiver]
 ---
 

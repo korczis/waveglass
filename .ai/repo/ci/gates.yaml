@@ -16,6 +16,10 @@ gates:
     job: test
     runs: node test/release-notes.test.mjs
     summary: a release's notes are derived from .ai/repo/features, each feature's limits included, and list no draft
+  - id: release
+    job: test
+    runs: node scripts/release.mjs --check && node test/release.test.mjs
+    summary: the version is declared once, every record of .ai/repo/releases holds, and only a build verified on production is released
   - id: entity-pages
     job: test
     runs: node scripts/build.mjs && node scripts/routes.mjs --check && node test/entities.test.mjs

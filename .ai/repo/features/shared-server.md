@@ -9,7 +9,7 @@ summary: server/waveglass.py opens the device when the first viewer or listener 
 status: stable
 weight: 130
 rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]
-docs: [README.md, docs/adr/0001-name-and-scope.md]
+docs: [README.md, .ai/repo/adrs/0001-name-and-scope.md]
 tags: [server]
 ---
 

@@ -1,5 +1,5 @@
 {
-  "about": "The kinds of reader the landing's Start here routes, in its order. A guide names the ones it is written for (its audience); the landing lists, for each, those guides and then these links (an entity or a catalogue, or site:<path>, a page of the site). scripts/guides.mjs refuses an audience no guide is written for.",
+  "about": "The kinds of reader the landing's Start here routes, in its order. guides, in their order, names for each <id>.md its audiences, its figure and the entity it opens; the landing lists, for each, those guides and then these links (an entity or a catalogue, or site:<path>, a page of the site). scripts/guides.mjs refuses an audience no guide is written for.",
   "audiences": [
     { "id": "listen", "title": "I want to listen", "who": "You want to hear a station. The demo runs in this browser, with no radio and no server.",
       "links": [{ "to": "site:app/?f=98.000&m=wfm&listen=99.1", "label": "Listen to the demo" }, { "to": "catalogue:stations", "label": "The invented stations" }, { "to": "catalogue:bands", "label": "The bands it knows" }] },
@@ -9,5 +9,11 @@
       "links": [{ "to": "site:#agents", "label": "For scripts and agents" }, { "to": "catalogue:tools", "label": "The MCP tools" }, { "to": "site:api/index.json", "label": "The static JSON API" }] },
     { "id": "learn", "title": "I want to learn the DSP", "who": "You want to know what happens between the antenna and the sound, stage by stage.",
       "links": [{ "to": "catalogue:stages", "label": "The DSP stages" }, { "to": "catalogue:modes", "label": "The demodulators" }, { "to": "site:#figures", "label": "The signal, explained" }] }
+  ],
+  "guides": [
+    { "id": "principle", "audience": ["listen", "learn"], "figure": "fm", "opens": "station:99-1-mhz" },
+    { "id": "topology", "audience": ["connect", "integrate"], "figure": "topology" },
+    { "id": "architecture", "audience": ["integrate", "learn"], "figure": "dag" },
+    { "id": "hardware", "audience": ["connect"], "figure": "gain", "opens": "band:fm-broadcast" }
   ]
 }

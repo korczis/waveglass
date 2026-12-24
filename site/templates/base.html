@@ -61,7 +61,7 @@
       </div>
       <hr class="my-8 border-default">
       <div class="flex flex-col gap-2 text-sm text-body sm:flex-row sm:items-center sm:justify-between">
-        <p>{{ c.name }} · MIT · built from <a class="font-mono text-fg-brand hover:underline" href="{{ c.repo }}/commit/{{ c.revision }}">{{ c.short }}</a></p>
+        <p>{{ c.name }} · MIT{% if c.release %} · <a class="text-fg-brand underline hover:no-underline" translate="no" href="{{ c.release.notes_url }}">{{ c.release.tag }}</a>{% endif %} · built from <a class="font-mono text-fg-brand hover:underline" href="{{ c.repo }}/commit/{{ c.revision }}">{{ c.short }}</a></p>
         <p>The demo's stations are invented; no recording of a real place.</p>
       </div>
     </div>

@@ -21,5 +21,6 @@ and the workflows show when to apply them.
 | workflow | when |
 |---|---|
 | [`task-lifecycle.md`](task-lifecycle.md) | every session: start, orient, checkpoint, check, hand over or finish |
+| [`release.md`](release.md) | a version is published, or a published one lacks its record |
 | [`plan.md`](plan.md) | the repository has a plan under `../project/` and work is taken from it |
 | [`continuity.md`](continuity.md) | resuming after a session ended, or leaving work for one that has not begun |

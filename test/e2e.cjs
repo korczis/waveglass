@@ -194,6 +194,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('what the radio says of itself is never cut, on a phone or a desktop', async () => {
+    try {
+      for (const [w, h] of [[390, 844], [768, 1024], [1280, 800]]) {
+        await page.setViewportSize({ width: w, height: h });
+        const cut = await page.evaluate(() => ['honesty', 'record-state'].filter((id) => {
+          const e = document.getElementById(id);
+          return e.scrollWidth > e.clientWidth || getComputedStyle(e).textOverflow === 'ellipsis';
+        }));
+        assert.deepEqual(cut, [], `${w}px`);
+      }
+    } finally {
+      await page.setViewportSize({ width: 1600, height: 1000 });
+      await page.waitForFunction(() => echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getWidth() > 600);
+    }
+  });
+
   await step('station card names the device and the served revision', async () => {
     await page.waitForFunction(() => /Device/.test(document.getElementById('station-list').textContent));
     const text = await page.textContent('#station-list');

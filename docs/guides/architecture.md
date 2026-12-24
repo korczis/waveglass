@@ -1,10 +1,6 @@
 ---
-id: architecture
 title: The architecture: processes and data flow
-summary: How waveglass is built: the processes, the one receiver written once in algoglyph and run natively and as wasm, the data flow stage by stage, every module, the build that derives the site, and the gates CI holds it to.
-audience: [integrate, learn]
-order: 3
-figure: dag
+description: How waveglass is built: the processes, the one receiver written once in algoglyph and run natively and as wasm, the data flow stage by stage, every module, the build that derives the site, and the gates CI holds it to.
 ---
 
 ## The processes
@@ -28,7 +24,7 @@ The receiver is algoglyph's `dsp` kernels, pinned by revision in
 library the server loads through ctypes ([server/agdsp.py](file:server/agdsp.py)), and the wasm
 module the page carries ([src/dsp.js](file:src/dsp.js)). Both speak one C ABI, `ag_dsp_*`, and
 keep their state across blocks, so the audio never clicks.
-[ADR 0002](file:docs/adr/0002-dsp-in-algoglyph.md) records why the DSP moved into algoglyph: the
+[ADR 0002](file:.ai/repo/adrs/0002-dsp-in-algoglyph.md) records why the DSP moved into algoglyph: the
 first prototype's one-stage decimator folded a neighbour into the channel, and there is to be one
 implementation of the receiver, the one algoglyph's plates show, which the server uses natively
 and never as a second copy. Each stage links to the algoglyph plate that

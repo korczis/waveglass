@@ -31,6 +31,7 @@ import { siteModels, writeSite } from './pages.mjs';
 import { current, renderChainHtml } from './plates.mjs';
 import { entitiesJson, href, inLanguage, link, load, routes } from './routes.mjs';
 import { RADIO, THEME_TOGGLE, radioFooter, radioHead, radioSwitch, siteModel } from './shell.mjs';
+import { records, version } from './release.mjs';
 import { renderSite } from './zola.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -151,7 +152,9 @@ const landings = langs.map((tr) => {
   landing.blocks.stations = stations;
   return landing;
 });
-renderSite({ root, out: dist, langs: langs.map((tr, i) => ({ lang: tr.lang, site: siteModel({ repo, revision, messages: tr.messages(scripts) }),
+version(root); // one version, declared alike in package.json and the receiver's crate
+const [published] = records(root); // the newest release, named in every footer
+renderSite({ root, out: dist, langs: langs.map((tr, i) => ({ lang: tr.lang, site: siteModel({ repo, revision, release: published, messages: tr.messages(scripts) }),
   pages: [{ path: '', section: true, template: 'index.html', model: landings[i] }, ...siteModels(inLang(tr))] })) });
 for (const tr of langs.slice(1)) {
   const dir = join(dist, prefix(tr.lang));

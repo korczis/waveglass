@@ -100,7 +100,7 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
 The guides below explain waveglass, each for the readers it names and each with a figure you drive
 (its settings live in the address, and it fills the screen until Escape). The landing's
 [Start here](https://korczis.github.io/waveglass/#start-here) routes every kind of reader (listen,
-connect a radio, integrate, learn the DSP; `docs/guides/audiences.json`) to the guides whose
+connect a radio, integrate, learn the DSP; `docs/guides/guides.json`) to the guides whose
 `audience` names them.
 
 Each guide is Markdown in `docs/guides/`, and a route of `scripts/routes.mjs` like every other
@@ -172,7 +172,7 @@ flowchart LR
 
 Why stages: a one-stage boxcar to 1 MS/s (the first prototype) folded a station 1.9 MHz away into
 the channel, SINAD 67 -> 36 dB; on real IQ the treble was mostly folded neighbours
-(`docs/adr/0002-dsp-in-algoglyph.md`). algoglyph's tests now hold the chain to: flat within 0.1 dB
+(`.ai/repo/adrs/0002-dsp-in-algoglyph.md`). algoglyph's tests now hold the chain to: flat within 0.1 dB
 to 14 kHz, SINAD above 85 dB with a +20 dB neighbour at 1.9 MHz, any block size giving the same
 audio; an 8-bit ADC and the antenna, not the receiver, set what you hear.
 
@@ -329,7 +329,7 @@ The browser test drives a model of the radio (`test/fake-hackrf.js`: the firmwar
 station as complex IQ, real-time pacing, a stall for anything else) through every path: the
 requests and their bytes, the spectrum, the station's tone and SNR, the gains, a refused board,
 request and gain, a stalled stream, a receiver that falls behind, an unplug and Forget. No run with
-a real HackRF is recorded yet. Decision and reviews: `docs/adr/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
+a real HackRF is recorded yet. Decision and reviews: `.ai/repo/adrs/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
 
 `server/mcp_server.py` is an MCP server over stdio with the tools `status`, `tune` (frequency,
 span, gains, mode, de-emphasis, blend, stereo and the channel width), `spectrum`,
@@ -366,6 +366,7 @@ sidebar shows whether this browser registered them.
 | Every published Markdown file: links, anchors, heading levels, against a baseline that only shrinks (now empty) | `node scripts/markdown.mjs` | the tree |
 | Both gates refuse what they must, and the hooks select what `gates.yaml` declares | `node test/surface-gates.test.mjs` | fixtures and Chrome |
 | A release's notes say what the feature registry says, limits included | `node test/release-notes.test.mjs` | fixtures and the tree |
+| A release is a build verified on production, recorded from the archive a reader downloads | `node test/release.test.mjs` | git and GitHub, replayed |
 | Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --python …` | the readings below |
@@ -398,8 +399,11 @@ host's receiver the same way. `test/done.test.mjs` replays every reading it can 
 
 **A release is a commit production already serves.** Its notes are derived from the feature registry,
 each feature's limits included, so they claim nothing its page does not say:
-`node scripts/release-notes.mjs`. The releases are on
-[GitHub](https://github.com/korczis/waveglass/releases).
+`node scripts/release-notes.mjs`. `node scripts/release.mjs publish` releases the version
+`package.json` declares: it refuses a commit whose Verify production did not pass, attaches the very
+archive GitHub Pages deployed, reads it back and writes its digest to
+[`.ai/repo/releases/`](.ai/repo/releases/). Every page's footer links the newest release; all of them
+are on [GitHub](https://github.com/korczis/waveglass/releases).
 
 ## The landing and the existence matrix
 
@@ -408,7 +412,7 @@ each feature's limits included, so they claim nothing its page does not say:
 state (`?f=…&bw=…`, or a hash that names no section of the landing) still opens the radio: the
 landing forwards it to `app/` with its query and hash. Nothing on the landing is typed:
 `scripts/landing.mjs` derives its model, which Zola renders with `site/templates/` ([ADR
-0004](docs/adr/0004-zola-and-two-languages.md)), from the feature registry
+0004](.ai/repo/adrs/0004-zola-and-two-languages.md)), from the feature registry
 (`.ai/repo/features/*.md`), the stations, `server/openapi.json`, `server/mcp.json`, the tests and
 this README (its figures, their captions, the run block), and draws a live band with the demo's
 own simulator; the hero's centre, the matrix's filter and a maximized view live in the address.
@@ -527,7 +531,7 @@ https://korczis.github.io/waveglass/ --axe` exits 0 on a local build served unde
 
 Every page of the site is in English and, at the same path under
 [`cs/`](https://korczis.github.io/waveglass/cs/), in Czech ([ADR
-0004](docs/adr/0004-zola-and-two-languages.md)). Everything is written once, in English, where it is
+0004](.ai/repo/adrs/0004-zola-and-two-languages.md)). Everything is written once, in English, where it is
 derived; Zola renders each page for each language, and `scripts/i18n.mjs` puts the Czech words in
 from the one catalogue, `i18n/cs.json`: whole sentences, with a number as `{1}` so a derived figure
 may change, in the text, the attributes a screen reader says and the data the page's scripts draw

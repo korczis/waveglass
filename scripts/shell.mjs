@@ -149,7 +149,7 @@ export function shellModel({ r, from, repo, head: h, t }) {
 }
 
 /** What every page shares (`c` in the templates): the classes, the theme toggle, the repository and the build. */
-export const siteModel = ({ repo, revision, messages = null }) => ({ ui: UI, name: NAME, toggle: THEME_TOGGLE, repo, revision,
+export const siteModel = ({ repo, revision, release = null, messages = null }) => ({ ui: UI, name: NAME, toggle: THEME_TOGGLE, repo, revision, release,
   short: revision.slice(0, 7), messages: messages && JSON.stringify(messages).replace(/</g, '\\u003c') });
 
 /** The 404 page GitHub Pages serves for any missing path, at any depth: its links are root-relative. */

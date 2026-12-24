@@ -9,7 +9,7 @@ summary: algoglyph's dsp kernels bring the channel to the receiver's rate in pol
 status: stable
 weight: 20
 rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]
-docs: [README.md, docs/adr/0002-dsp-in-algoglyph.md]
+docs: [README.md, .ai/repo/adrs/0002-dsp-in-algoglyph.md]
 tags: [receiver, dsp]
 ---
 

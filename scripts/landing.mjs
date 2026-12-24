@@ -9,7 +9,7 @@
 // landing column from the very markup the page carries. Every mention of an entity (a feature, an
 // MCP tool, an API operation, every kind and entity of the section "Everything it holds") links to
 // its page through the one link function of scripts/routes.mjs. "Start here" routes each kind of
-// reader (docs/guides/audiences.json) to the guides whose `audience` names them, and on.
+// reader (docs/guides/guides.json) to the guides whose `audience` names them, and on.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { prepare } from './components.mjs';
@@ -151,7 +151,7 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     + `<h4 class="mb-1 text-sm font-semibold uppercase tracking-wide text-heading">Read</h4><ul class="mb-4 space-y-3">${forWho(a.id)
       .map((g) => `<li>${to(g.key, g.title, UI.target)}<p class="hidden text-sm text-body sm:block">${esc(g.summary)}</p></li>`).join('')}</ul>`
     + '<div class="mt-auto"><h4 class="mb-1 text-sm font-semibold uppercase tracking-wide text-heading">Then</h4><ul>'
-    + a.links.map((x) => `<li>${resolveTarget(x.to, x.label, target, '', 'docs/guides/audiences.json')}</li>`).join('') + '</ul></div></article>').join('');
+    + a.links.map((x) => `<li>${resolveTarget(x.to, x.label, target, '', 'docs/guides/guides.json')}</li>`).join('') + '</ul></div></article>').join('');
   // the guides for a section's readers, after its own words
   const inDepth = (id, what) => `<p class="mt-8 max-w-screen-md text-body">${what}: ${forWho(id).map((g) => to(g.key, g.title)).join(', ')}.</p>`;
   // The matrix as data, each evidence with the link a reader follows.

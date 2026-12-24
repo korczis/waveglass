@@ -20,6 +20,21 @@ const strong = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibol
 const PRE = 'p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
 
 /** The facts of this build, read once. */
+const ADRS = '.ai/repo/adrs';
+/** The recorded decisions, in their order, from the front matter Majordomus validates. */
+export function decisions(root) {
+  return readdirSync(join(root, ADRS)).filter((n) => /^\d{4}-.+\.md$/.test(n)).sort().map((n) => {
+    const path = `${ADRS}/${n}`;
+    const text = readFileSync(join(root, path), 'utf8');
+    const get = (k) => {
+      const m = new RegExp(`^${k}: "?(.+?)"?$`, 'm').exec(text);
+      if (!m) throw new Error(`${path}: front matter has no ${k}`);
+      return m[1];
+    };
+    return { path, name: `ADR ${n.slice(0, 4)}: ${get('title')}`, status: get('status'), date: get('date') };
+  });
+}
+
 /** A figure's own size as attributes, so a page keeps its place before the image loads. */
 export function figureSize(root, file) {
   const [, w, h] = /<svg width="(\d+)" height="(\d+)"/.exec(readFileSync(join(root, 'docs/figures', file), 'utf8'));
@@ -227,14 +242,10 @@ const DERIVED = {
     columns: ['Module', 'Runs in', 'What its header says'],
     rows: modules(ctx.root).map((m) => [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, m.file))}"><code>${esc(m.file)}</code></a>`, m.file),
       cell(esc(m.layer)), cell(quoted(esc(m.says)), m.says)]) }),
-  adrs: (e, ctx) => ({ type: 'table', id: 'adrs', wide: true, title: 'The decisions behind it', source: 'docs/adr',
+  adrs: (e, ctx) => ({ type: 'table', id: 'adrs', wide: true, title: 'The decisions behind it', source: ADRS,
     columns: ['Decision', 'Status'],
-    rows: readdirSync(join(ctx.root, 'docs/adr')).filter((n) => n.endsWith('.md')).sort().map((n) => {
-      const text = readFileSync(join(ctx.root, 'docs/adr', n), 'utf8');
-      const title = /^# (.+)$/m.exec(text)[1];
-      return [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, `docs/adr/${n}`))}">${quoted(esc(title))}</a>`, title),
-        cell(quoted(esc(/^-? ?Status: (.+)$/m.exec(text)[1])))];
-    }) }),
+    rows: decisions(ctx.root).map((d) => [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, d.path))}">${quoted(esc(d.name))}</a>`, d.name),
+      cell(quoted(esc(`${d.status}, ${d.date}`)))]) }),
   settings: (e, ctx, res) => {
     const t = readmeTable(ctx.root, 'Run it next to your radio');
     return { type: 'table', id: 'settings', wide: true, title: 'Every setting, its flag and its default', source: 'README.md',

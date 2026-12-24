@@ -1,5 +1,6 @@
 // The Markdown gate (rule fleet.public-surfaces-stay-modern): the published Markdown (README.md
-// and docs/**/*.md; GitHub renders both, .ai/ is the agents' and not judged here) has no
+// docs/**/*.md and the decisions of .ai/repo/adrs/, which the site links; GitHub renders them, the
+// rest of .ai/ is the agents' and not judged here) has no
 // relative link to a file that is not in the repository, no #anchor that no heading or id of its
 // target defines, and no heading that skips a level. Judged against scripts/markdown-baseline.json,
 // which only shrinks (scripts/surface-baseline.mjs). A figure stale against its data is the
@@ -22,7 +23,7 @@ import { atBase, judge, readBaseline, report } from './surface-baseline.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BASELINE = 'scripts/markdown-baseline.json';
 export const CHECKS = ['markdown.link', 'markdown.anchor', 'markdown.heading'];
-export const published = (f) => f === 'README.md' || /^docs\/.+\.md$/.test(f);
+export const published = (f) => f === 'README.md' || /^(docs\/.+|\.ai\/repo\/adrs\/\d{4}-.+)\.md$/.test(f);
 
 /** The text with code (fences, spans) and HTML comments blanked, line breaks kept. */
 export function prose(text) {

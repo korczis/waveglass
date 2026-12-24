@@ -1,10 +1,26 @@
+---
+schema: adr/v1
+id: adr-0002
+kind: adr
+title: "The receiver's DSP lives in algoglyph and runs in the browser"
+status: accepted
+date: 2026-12-14
+tags:
+  - dsp
+  - wasm
+provenance:
+  origin: authored
+---
+
 # ADR 0002: the receiver's DSP lives in algoglyph and runs in the browser
 
-- Status: accepted, 2026-12-14
 - Inputs: `docs/consensus/2026-12-14-dsp/` (brief, codex, deepseek), the owner's orders quoted in
   the brief, and these measurements.
 
-## Measured
+## Context
+
+The first receiver was numpy code in the server, and a station beside a stronger one sounded worse
+than it should. Measured:
 
 - Synthetic stereo broadcast through the old chain (`server/fmbench.py`): clean SINAD 67.4 dB;
   with a station +20 dB at 1.9 MHz, **36.1 dB**. The one-stage boxcar decimator folds the
@@ -86,11 +102,11 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
    badge and RDS are the receiver's own readings of a signal it had to demodulate, not values
    the page declared. The page offers the stdio MCP server's tools over WebMCP (decision 4),
    from one tool file (`server/mcp.json`). A review round
-   ([docs/consensus/2026-12-14-browser-dsp](../consensus/2026-12-14-browser-dsp/decision.md)) set
+   ([docs/consensus/2026-12-14-browser-dsp](../../../docs/consensus/2026-12-14-browser-dsp/decision.md)) set
    what follows: the demo's DSP into a Worker (done), then a channel width with draggable edges
-   (done, reviewed in [its own round](../consensus/2026-12-14-channel-width/decision.md)), then
+   (done, reviewed in [its own round](../../../docs/consensus/2026-12-14-channel-width/decision.md)), then
    audible stereo (done); the live page keeps the server's demodulation until the Worker path is proven.
-   Then the live page too ([its round](../consensus/2026-12-14-browser-receiver/decision.md)):
+   Then the live page too ([its round](../../../docs/consensus/2026-12-14-browser-receiver/decision.md)):
    `/api/iq` sends the listened channel at 400 kS/s as 16-bit IQ, and a switch puts the receiver
    in the page's Worker; the server's demodulation stays the default.
 

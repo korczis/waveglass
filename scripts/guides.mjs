@@ -2,11 +2,12 @@
 // and checked, and every fact they state that the repository can give, derived rather than typed.
 // scripts/routes.mjs yields a page per guide (the kind `guide`); scripts/guide-render.mjs renders
 // each from its Markdown; scripts/landing.mjs routes each kind of reader to the guides written for
-// them (the audiences of docs/guides/audiences.json). This module reads files and imports nothing
+// them (the audiences of docs/guides/guides.json). This module reads files and imports nothing
 // of the site, so every other module may use it.
 //
-// A guide is Markdown with front matter (id, title, summary, audience: [..], order, figure, and
-// optionally opens: <kind>:<id>, the entity whose radio state its page opens). In its body:
+// A guide is Markdown whose front matter is the one Majordomus gives a document (title and
+// description). Its place on the site is docs/guides/guides.json's: the order, the audiences, the
+// figure and optionally opens: <kind>:<id>, the entity whose radio state its page opens. In its body:
 //   [label](<kind>:<id>)   an entity, linked through the one link function; the guide's relations
 //                          are exactly the entities it links, and each of them says "Explained in"
 //   [label](catalogue:<plural>)  a catalogue
@@ -29,21 +30,24 @@ function pick(text, re, what) {
   return m;
 }
 
-/** A guide's front matter and body, or an error naming what is missing. */
-export function parseGuide(text, path) {
+/** A guide's front matter, place (its entry of guides.json) and body, or an error naming what is missing. */
+export function parseGuide(text, path, place) {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
   if (!m) throw new Error(`${path}: no front matter`);
-  const meta = {};
+  if (!place) throw new Error(`${path}: ${GUIDES}/guides.json gives it no place`);
+  const front = {};
   for (const line of m[1].split('\n')) {
     const kv = /^([a-z_]+):\s*(.*)$/.exec(line);
-    if (kv) meta[kv[1]] = kv[2].startsWith('[') ? kv[2].slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean) : kv[2].trim();
+    if (kv) front[kv[1]] = kv[2].trim();
   }
-  for (const k of ['id', 'title', 'summary', 'audience', 'order', 'figure']) {
-    if (!meta[k] || !meta[k].length) throw new Error(`${path}: front matter has no ${k}`);
+  const odd = Object.keys(front).filter((k) => !['title', 'description'].includes(k));
+  if (odd.length) throw new Error(`${path}: front matter names ${odd.join(', ')}; a guide's place is ${GUIDES}/guides.json's`);
+  const meta = { ...place, title: front.title, summary: front.description };
+  for (const [k, name] of [['title', 'title'], ['summary', 'description'], ['audience', 'audience'], ['figure', 'figure']]) {
+    if (!meta[k] || !meta[k].length) throw new Error(`${path}: it has no ${name}`);
   }
-  if (!Array.isArray(meta.audience)) throw new Error(`${path}: audience is a list, [listen, learn]`);
   const body = m[2];
-  return { path, meta: { ...meta, order: Number(meta.order) }, body,
+  return { path, meta, body,
     // every entity it links, in the order it first does
     mentions: [...new Set([...body.matchAll(/\]\(([a-z]+:[a-z0-9-]+)\)/g)].map((x) => x[1])
       .filter((k) => !/^(file|site|catalogue|https?):/.test(k)))],
@@ -53,16 +57,17 @@ export function parseGuide(text, path) {
 
 /** The audiences a guide is written for, in the order the landing shows them. */
 export function audiences(root) {
-  return JSON.parse(read(root, `${GUIDES}/audiences.json`)).audiences;
+  return JSON.parse(read(root, `${GUIDES}/guides.json`)).audiences;
 }
 
 /** Every guide, in its order; each names only audiences that exist, and every audience has one. */
 export function loadGuides(root) {
   const who = audiences(root).map((a) => a.id);
-  const guides = readdirSync(join(root, GUIDES)).filter((n) => n.endsWith('.md')).sort()
-    .map((n) => parseGuide(read(root, `${GUIDES}/${n}`), `${GUIDES}/${n}`));
+  const places = JSON.parse(read(root, `${GUIDES}/guides.json`)).guides.map((p, i) => ({ ...p, order: i + 1 }));
+  const files = readdirSync(join(root, GUIDES)).filter((n) => n.endsWith('.md'));
+  for (const p of places) if (!files.includes(`${p.id}.md`)) throw new Error(`${GUIDES}/guides.json: ${p.id} is no guide`);
+  const guides = files.map((n) => parseGuide(read(root, `${GUIDES}/${n}`), `${GUIDES}/${n}`, places.find((p) => `${p.id}.md` === n)));
   for (const g of guides) {
-    if (`${GUIDES}/${g.meta.id}.md` !== g.path) throw new Error(`${g.path}: its id is ${g.meta.id}, not its file name`);
     const odd = g.meta.audience.filter((a) => !who.includes(a));
     if (odd.length) throw new Error(`${g.path}: audience ${odd.join(', ')} is none of ${who.join(', ')}`);
   }
