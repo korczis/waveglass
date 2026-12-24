@@ -202,7 +202,8 @@ ${p.specs.map((s) => `      <div class="min-w-0${s.wide ? ' lg:col-span-2' : ''}
   </main>
   ${footer({ r, from, repo: ctx.repo, revision: ctx.revision })}
 ${shellScripts(up)}
-${charts ? `  <script src="${esc(up)}assets/echarts.min.js"></script>\n` : ''}  <script src="${esc(up)}assets/entity.js"></script>
+${charts ? `  <script src="${esc(up)}assets/echarts.min.js"></script>\n` : ''}  <script src="${esc(up)}assets/graph-figure.js"></script>
+  <script src="${esc(up)}assets/entity.js"></script>
 </body>
 </html>
 `;

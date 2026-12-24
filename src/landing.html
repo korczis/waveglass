@@ -87,11 +87,22 @@
       </div>
     </section>
 
+    <section id="connect" class="bg-neutral-secondary-soft border-b border-default">
+      <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
+        <div class="mb-8 max-w-screen-md">
+          <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">One radio, everyone connected</h2>
+          <p class="text-body sm:text-xl">The same page runs next to a radio, on a simulator, on this site, or on a HackRF plugged into your own computer. Pick a way to run it and see what talks to what, and over which protocol.</p>
+        </div>
+        <!--TOPOLOGY-->
+        <!--CONNECT_GUIDES-->
+      </div>
+    </section>
+
     <section id="features" class="bg-neutral-primary">
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-8 max-w-screen-md lg:mb-12">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">What it does</h2>
-          <p class="text-body sm:text-xl">The <span>{{features}}</span> capabilities of the feature registry, each with a link that opens it in the radio. The evidence that each one is tested, documented and served is in <a class="font-medium text-fg-brand underline hover:no-underline" href="#matrix">the matrix</a> below.</p>
+          <p class="text-body sm:text-xl">The <span>{{features}}</span> capabilities of the feature registry, each with its page and a link that opens it in the radio. The evidence that each one is tested, documented and served is in <a class="font-medium text-fg-brand underline hover:no-underline" href="#matrix">the matrix</a> below.</p>
         </div>
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"><!--FEATURE_CARDS--></div>
       </div>
@@ -231,6 +242,7 @@
   <script data-inline-src="alpinejs/dist/cdn.min.js"></script>
   <script data-inline-src="echarts/dist/echarts.min.js"></script>
   <script data-inline-src="./demo.js"></script>
+  <script data-inline-src="./graph-figure.js"></script>
   <script data-inline-src="./landing.js"></script>
 </body>
 </html>

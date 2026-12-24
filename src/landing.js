@@ -63,7 +63,9 @@
     const step = p.rate / db.length / 1e6;
     const near = inView();
     const marks = D.findPeaks(live.hold, p.freq, p.rate, 8).peaks
-      .map((q) => ({ q, st: near.find((s) => Math.abs(s.mhz * 1e6 - q.hz) < 150e3) })).filter((x) => x.st);
+      .map((q) => ({ q, st: near.find((s) => Math.abs(s.mhz * 1e6 - q.hz) < 150e3) }))
+      // the peaks come strongest first; a stereo station has several and is marked once
+      .filter((x, i, all) => x.st && all.findIndex((y) => y.st === x.st) === i);
     const ink = token('--viz-ink');
     const muted = token('--viz-muted');
     const grid = token('--viz-grid');
@@ -124,6 +126,9 @@
   }).observe($('live'));
   document.addEventListener('visibilitychange', loop);
 
+  // ---- who talks to whom: the topology guide's own figure (src/graph-figure.js)
+  const topology = window.WaveglassGraphFigure.mount($('topology'), { root: '', start: hashState().q, setParam });
+
   // ---- maximize: any [data-max] button fills the viewport with its frame; Escape restores
   let maxed = null;
   function maximize(id, on) {
@@ -136,6 +141,7 @@
     setParam('max', on ? id : null);
     if (!on) button.focus();
     live.chart.resize();
+    if (id === topology.frame.id) topology.resize();
   }
   for (const b of document.querySelectorAll('[data-max]')) {
     b.addEventListener('click', () => maximize(b.dataset.max, maxed !== b.dataset.max));
@@ -191,5 +197,5 @@
   if (reduce) for (let i = 0; i < 40; i++) frame();
   if (start.get('max') && $(start.get('max')) && document.querySelector(`[data-max="${start.get('max')}"]`)) maximize(start.get('max'), true);
   loop();
-  window.WaveglassLanding = { live, data, retune, renderMatrix, maximize };
+  window.WaveglassLanding = { live, topology, data, retune, renderMatrix, maximize };
 })();

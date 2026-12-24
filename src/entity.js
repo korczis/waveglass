@@ -3,8 +3,8 @@
 // each bar a link to its page; a table's filter and sort; maximize and Escape; the search over
 // every page (search.json); the charts redrawn with the theme; and a notice when the site serves a
 // newer build than this page; and a guide's figure, a model the reader drives (its controls and
-// readouts in the markup, scripts/guide-render.mjs), with ECharts, or Cytoscape and ELK for a node
-// graph (src/graph.js), loaded only when the figure comes into view or is touched. The view's state lives in the address after the hash
+// readouts in the markup, scripts/guide-render.mjs), with ECharts loaded only when the figure
+// comes into view or is touched; a node graph is src/graph-figure.js's. The view's state lives in the address after the hash
 // (`#?q=…&sort=…&max=…`, and a figure's controls by name).
 (function () {
   'use strict';
@@ -14,11 +14,7 @@
   const dark = () => document.documentElement.classList.contains('dark');
   const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // the validated palette (light, dark): the first slot for a series, the second for the focus
-  const PALETTE = {
-    light: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'],
-    dark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'],
-  };
+  const { PALETTE, loadAsset, kinds: GRAPH_KINDS, mount: mountGraphFigure } = window.WaveglassGraphFigure;
   const escape = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
   // ---- the address: `#?key=value`, merged, never rebuilt
@@ -126,7 +122,7 @@
     setParam('max', on ? id : null);
     if (!on) document.querySelector(`[data-max="${id}"]`).focus();
     for (const c of Object.values(charts)) c.resize();
-    for (const f of figures.filter((x) => x.graph && x.frame.id === id)) f.graph.draw(f.graph.view);
+    for (const g of graphs) if (g.frame.id === id) g.resize();
   }
   for (const b of document.querySelectorAll('[data-max]')) {
     b.addEventListener('click', () => maximize(b.dataset.max, maxed !== b.dataset.max));
@@ -154,19 +150,7 @@
   search.addEventListener('input', () => find(search.value));
 
   // ---- a guide's figure: ECharts on use, the controls in the address, a node a link
-  const assets = new Map(); // a script of assets/, loaded once; one that failed is asked for again
-  function loadAsset(name) {
-    if (!assets.has(name)) {
-      assets.set(name, new Promise((resolve, reject) => {
-        const tag = document.createElement('script');
-        Object.assign(tag, { src: `${root}assets/${name}`, onload: resolve,
-          onerror: () => { assets.delete(name); reject(new Error(`${name} did not load`)); } });
-        document.head.appendChild(tag);
-      }));
-    }
-    return assets.get(name);
-  }
-  const loadEcharts = () => (window.echarts ? Promise.resolve() : loadAsset('echarts.min.js'));
+  const loadEcharts = () => (window.echarts ? Promise.resolve() : loadAsset(root, 'echarts.min.js'));
   const pal = () => PALETTE[dark() ? 'dark' : 'light'];
   const axis = (extra) => Object.assign({ nameTextStyle: { color: token('--viz-muted') }, axisLabel: { color: token('--viz-muted') },
     axisLine: { lineStyle: { color: token('--viz-grid') } }, splitLine: { lineStyle: { color: token('--viz-grid') } } }, extra);
@@ -287,26 +271,10 @@
         listen: `±${((rate * p.listen) / 1e6).toFixed(2)} MHz`, decimation: `${rate / p.channel}x` };
     },
   };
-  // the node graphs (src/graph.js): what of the figure's data is drawn for its controls, and the readouts
-  const GRAPHS = {
-    // who talks to whom: the roles and connections of the chosen way of running it
-    topology(p, s) {
-      const edges = p.edges.filter((e) => e.modes.includes(s.mode)).map((e) => ({ ...e, live: true }));
-      const used = new Set(edges.flatMap((e) => [e.from, e.to]));
-      return { view: { nodes: p.nodes.filter((n) => used.has(n.id)).map((n) => ({ ...n, slot: 0, live: true })), edges },
-        out: { about: p.modes.find((m) => m.id === s.mode).about, edges: String(edges.length) } };
-    },
-    // the DSP chain: every stage, the path of the chosen mode lit
-    dag(p, s) {
-      const on = (x) => s.path === 'all' || x.modes.includes(s.path);
-      const stages = p.nodes.filter((n) => !['iq', 'frame', 'audio'].includes(n.id) && on(n));
-      return { view: { nodes: p.nodes.map((n) => ({ ...n, slot: n.part === 'spectrum' ? 2 : 0, live: on(n) })),
-        edges: p.edges.map((e) => ({ ...e, live: on(e) })) },
-      out: { stages: String(stages.length), path: s.path === 'all' ? 'choose a mode to follow its path'
-        : stages.filter((n) => n.part === 'receiver').map((n) => n.label).join(' → ') } };
-    },
-  };
-  const figures = [...document.querySelectorAll('[data-figure]')].map((box) => ({ box, id: box.id, kind: box.dataset.figure,
+  // a node graph drives itself (src/graph-figure.js); the rest are ECharts models, driven below
+  const isGraph = (box) => GRAPH_KINDS.includes(box.dataset.figure);
+  const graphs = [...document.querySelectorAll('[data-figure]')].filter(isGraph).map((box) => mountGraphFigure(box, { root, start: state(), setParam }));
+  const figures = [...document.querySelectorAll('[data-figure]')].filter((box) => !isGraph(box)).map((box) => ({ box, id: box.id, kind: box.dataset.figure,
     frame: $(`${box.id}-frame`), props: JSON.parse($(`${box.id}-props`).textContent), mounted: false }));
   const controlsOf = (f, name) => [...f.frame.querySelectorAll('[data-fig-control]')].filter((c) => !name || c.dataset.figControl === name);
   function readControls(f) {
@@ -327,37 +295,7 @@
       else if (Number.isFinite(Number(value))) c.value = value;
     }
   }
-  const writeOut = (f, out) => { for (const [k, v] of Object.entries(out)) f.frame.querySelector(`[data-fig-out="${k}"]`).textContent = v; };
-  const drew = (f) => { f.box.dataset.drawn = String(Number(f.box.dataset.drawn || 0) + 1); };
-  async function mountGraph(f) {
-    await Promise.all(['cytoscape.min.js', 'elk-api.js', 'graph.js'].map(loadAsset));
-    if (f.graph) return;
-    const line = f.frame.querySelector('[data-graph-says]');
-    const how = line.textContent;
-    f.graph = window.WaveglassGraph.mount(f.box, { root,
-      colors: () => ({ ink: token('--viz-ink'), muted: token('--viz-muted'), surface: token('--viz-surface'), palette: pal() }),
-      says: (text) => { line.textContent = text || how; }, open: (href) => { location.href = href; } });
-    const act = { in: () => f.graph.zoom(1.25), out: () => f.graph.zoom(0.8), fit: () => f.graph.fit() };
-    for (const b of f.frame.querySelectorAll('[data-graph-act]')) b.addEventListener('click', act[b.dataset.graphAct]);
-  }
-  /** A node graph drawn for its controls. One that cannot be drawn says why and offers another try;
-   * the same connections stand under it as text. */
-  async function drawGraph(f) {
-    const { view, out } = GRAPHS[f.kind](f.props, readControls(f));
-    writeOut(f, out);
-    const failed = f.frame.querySelector('[data-graph-failed]');
-    try {
-      await mountGraph(f);
-      if (await f.graph.draw(view)) drew(f);
-      failed.classList.add('hidden');
-    } catch (e) {
-      failed.classList.remove('hidden');
-      failed.querySelector('span').textContent = e.message;
-    }
-    return out;
-  }
   async function drawFigure(f) {
-    if (GRAPHS[f.kind]) return drawGraph(f);
     await loadEcharts();
     const chart = charts[f.id] || ecInit(f.id);
     if (!f.mounted) chart.on('click', (e) => { if (e.data && e.data.href) location.href = e.data.href; });
@@ -365,12 +303,11 @@
     const s = readControls(f);
     for (const o of f.frame.querySelectorAll('[data-fig-val]')) o.textContent = `${s[o.dataset.figVal]}${o.dataset.unit}`;
     const out = FIGURES[f.kind](f.props, s, chart, f);
-    writeOut(f, out);
-    drew(f);
+    for (const [k, v] of Object.entries(out)) f.frame.querySelector(`[data-fig-out="${k}"]`).textContent = v;
+    f.box.dataset.drawn = String(Number(f.box.dataset.drawn || 0) + 1);
     return out;
   }
   for (const f of figures) {
-    if (GRAPHS[f.kind]) f.frame.querySelector('[data-graph-failed] button').addEventListener('click', () => drawFigure(f));
     for (const c of controlsOf(f)) {
       c.addEventListener(c.type === 'range' ? 'input' : 'change', () => {
         const v = readControls(f)[c.dataset.figControl];
@@ -390,7 +327,6 @@
   document.addEventListener('dark-mode', () => {
     drawAll();
     for (const f of figures.filter((x) => x.mounted)) drawFigure(f);
-    for (const f of figures.filter((x) => x.graph)) { f.graph.restyle(); drew(f); }
   });
 
   // ---- a newer build: the served revision.txt names another commit than this page's
@@ -418,5 +354,5 @@
     nearView.observe(f.frame);
   }
   if (start.get('max') && $(start.get('max'))) maximize(start.get('max'), true);
-  window.WaveglassEntity = { ready: true, charts, find, checkRevision, sortTable, filterTable, maximize, figures, drawFigure, loadEcharts };
+  window.WaveglassEntity = { ready: true, charts, find, checkRevision, sortTable, filterTable, maximize, figures: [...figures, ...graphs], drawFigure, loadEcharts };
 })();

@@ -4,7 +4,7 @@
 // that reads at full size, top to bottom otherwise; the drawing fits its box, the box takes the
 // drawing's height, and the page never scrolls sideways. A plain wheel and one finger scroll the
 // page; Ctrl or Cmd + wheel, two fingers, a mouse drag, the buttons and the keys zoom and pan.
-// src/entity.js loads this file and the libraries when a graph comes near the view.
+// src/graph-figure.js loads this file and the libraries when a graph comes near the view.
 (function () {
   'use strict';
   const FONT = 'Inter, ui-sans-serif, system-ui, sans-serif';
@@ -29,6 +29,8 @@
     return elk(graph);
   }
   /** On a narrow box the connections of one direction between two cards are one line, which says them all. */
+  /** A label a card may break at a space, or after the / or _ of a path, never inside a word. */
+  const breakable = (label) => label.replace(/[/_]/g, '$&\u200b');
   function merged(view) {
     const lines = new Map();
     for (const e of view.edges) {
@@ -80,8 +82,8 @@
     const stops = (color) => ({ 'background-gradient-stop-colors': [color, color, c.surface, c.surface] });
     return [
       { selector: 'node.card', style: { shape: 'round-rectangle', width: 'data(w)', height: 'data(h)', 'border-width': 1.5, 'border-color': c.muted,
-        label: 'data(label)', color: c.ink, 'font-family': FONT, 'font-size': 'data(font)', 'font-weight': 600, 'text-wrap': 'wrap',
-        'text-max-width': (n) => `${n.data('w') - 18}px`, 'text-overflow-wrap': 'anywhere', 'text-valign': 'center', 'text-halign': 'center', 'line-height': 1.2,
+        label: (n) => breakable(n.data('label')), color: c.ink, 'font-family': FONT, 'font-size': 'data(font)', 'font-weight': 600, 'text-wrap': 'wrap',
+        'text-max-width': (n) => `${n.data('w') - 18}px`, 'text-overflow-wrap': 'whitespace', 'text-valign': 'center', 'text-halign': 'center', 'line-height': 1.2,
         'background-fill': 'linear-gradient', 'background-gradient-direction': 'to-right', 'background-gradient-stop-positions': [0, 3, 3, 100], ...stops(c.palette[0]) } },
       ...c.palette.map((color, i) => ({ selector: `node.card[slot = ${i}]`, style: stops(color) })),
       { selector: 'node.word', style: { shape: 'rectangle', width: 1, height: 1, 'background-opacity': 0, 'border-width': 0, label: 'data(label)', color: c.ink,
@@ -130,6 +132,7 @@
         }
       }
       if (run !== g.seq) return false;
+      if (box.clientWidth !== width) return g.draw(asked); // the box changed while it was laid out
       Object.assign(g, { view: asked, width, dir });
       const scale = Math.min(1, (width - 2 * PAD) / laid.width);
       box.style.height = full() ? '' : `${Math.ceil(laid.height * scale) + 2 * PAD}px`;
