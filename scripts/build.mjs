@@ -6,6 +6,7 @@
 //   dist/app/index.html    the radio (src/index.html); a link to the root that carries the radio's
 //                          state is forwarded here by the landing
 //   dist/existence.json    the existence matrix (scripts/existence.mjs) the landing draws
+//   dist/cs/               the same landing, catalogues and pages in Czech (i18n/cs.json, scripts/i18n.mjs)
 //   dist/figures/*.svg     the README's figures, shown on the landing
 //   dist/<kind>/, dist/<kind>/<id>/   a catalogue per kind and a page per entity (scripts/routes.mjs,
 //                          scripts/pages.mjs), with dist/assets/ the pages share
@@ -23,13 +24,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps } from './existence.mjs';
 import { topology } from './guides.mjs';
+import { LANGS, complete, prefix, said, translatePage, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
 import { format, writeCards } from './og.mjs';
 import { siteModels, writeSite } from './pages.mjs';
 import { current, renderChainHtml } from './plates.mjs';
-import { entitiesJson, href, link, load, routes } from './routes.mjs';
+import { entitiesJson, href, inLanguage, link, load, routes } from './routes.mjs';
 import { RADIO, THEME_TOGGLE, radioFooter, radioHead, siteModel } from './shell.mjs';
-import { messages, renderSite } from './zola.mjs';
+import { renderSite } from './zola.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
@@ -121,22 +123,40 @@ const steps = readdirSync(join(root, 'test')).filter((n) => n.endsWith('.cjs')).
 const pyTests = readdirSync(join(root, 'tests')).filter((n) => /^test_.*\.py$/.test(n))
   .reduce((a, n) => a + (readFileSync(join(root, 'tests', n), 'utf8').match(/^\s*def test_\w+/gm) || []).length, 0);
 const m = existence(root);
-const ctx = { root, r, data, href, link, revision, repo, ext };
-const landing = renderLanding({ root, features: stable, matrix: m, steps, pyTests, revision, repo, entities: { r, data, href, link }, ext });
-Object.assign(landing.values, { pages: pkg.homepage, mcp_add: readme.match(/^claude mcp add .*$/m)[0] });
-landing.blocks.stations = stations;
-
-// Every page but the radio, rendered by Zola into an emptied dist/.
-renderSite({ root, out: dist, site: siteModel({ repo, revision, t: Object.fromEntries(messages(root).map((x) => [x, x])) }),
-  pages: [{ path: '', section: true, template: 'index.html', model: landing }, ...siteModels(ctx)] });
+// Every page but the radio, in every language, rendered by Zola into an emptied dist/; then a page
+// in another language gets its words from i18n/<lang>.json, which must have every one of them.
+const langs = LANGS.map((l) => translator(root, l.id));
+const inLang = ({ lang, t }) => ({ root, r: inLanguage(r, lang), data, href, link, revision, repo, ext, t });
+const ctx = { ...inLang(langs[0]), langs };
+const scripts = said(root, ['src/entity.js', 'src/graph-figure.js', 'src/landing.js']);
+const landings = langs.map((tr) => {
+  const c = inLang(tr);
+  const landing = renderLanding({ ...c, features: stable, matrix: m, steps, pyTests, entities: { r: c.r, data, href, link } });
+  Object.assign(landing.values, { pages: pkg.homepage, mcp_add: readme.match(/^claude mcp add .*$/m)[0] });
+  landing.blocks.stations = stations;
+  return landing;
+});
+renderSite({ root, out: dist, langs: langs.map((tr, i) => ({ lang: tr.lang, site: siteModel({ repo, revision, messages: tr.messages(scripts) }),
+  pages: [{ path: '', section: true, template: 'index.html', model: landings[i] }, ...siteModels(inLang(tr))] })) });
+for (const tr of langs.slice(1)) {
+  const dir = join(dist, prefix(tr.lang));
+  for (const f of readdirSync(dir, { recursive: true }).filter((n) => n.endsWith('.html'))) {
+    writeFileSync(join(dir, f), translatePage(readFileSync(join(dir, f), 'utf8'), tr.t));
+  }
+}
+const landing = landings[0];
 mkdirSync(join(dist, 'app'), { recursive: true });
 mkdirSync(join(dist, 'figures'), { recursive: true });
 writeFileSync(join(dist, 'app/index.html'), app);
 // The sections and cards the landing has: a hash that names none of them belongs to the radio.
-let page = readFileSync(join(dist, 'index.html'), 'utf8');
-const ids = [...new Set([...page.matchAll(/\sid="([^"]+)"/g)].map((x) => x[1]))];
-page = page.replace('/*LANDING_IDS*/[]', () => JSON.stringify(ids));
-writeFileSync(join(dist, 'index.html'), page);
+let page = '';
+for (const { lang } of langs.toReversed()) {
+  const file = join(dist, prefix(lang), 'index.html');
+  page = readFileSync(file, 'utf8');
+  const ids = [...new Set([...page.matchAll(/\sid="([^"]+)"/g)].map((x) => x[1]))];
+  page = page.replace('/*LANDING_IDS*/[]', () => JSON.stringify(ids));
+  writeFileSync(file, page);
+}
 writeFileSync(join(dist, 'existence.json'), `${JSON.stringify(landing.existence, null, 1)}\n`);
 for (const f of landing.figures) copyFileSync(join(root, 'docs/figures', f), join(dist, 'figures', f));
 
@@ -150,12 +170,16 @@ writeFileSync(join(dist, 'revision.txt'), `${revision}\n`);
 mkdirSync(join(dist, 'app/api'), { recursive: true });
 writeFileSync(join(dist, 'app/api/status'), 'waveglass: a static site, with no radio server behind it; the page runs its own simulator.\n');
 // The landing's card and the radio's.
-writeCards([{ path: '', title: 'A software-defined radio in your browser', kind: 'waveglass', description: DESCRIPTION },
+writeCards([...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A software-defined radio in your browser'), kind: 'waveglass', description: t(DESCRIPTION) })),
   { path: RADIO.path, title: 'The radio', kind: 'Live demo', description: RADIO.description }],
 { dir: join(dist, 'og'), site: r.site, revision, ext });
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
 const routed = writeSite(ctx, { dist, css, nm });
+for (const tr of langs) {
+  if (process.env.WAVEGLASS_I18N_MISSING) writeFileSync(process.env.WAVEGLASS_I18N_MISSING, JSON.stringify([...tr.missing], null, 1));
+  else complete(tr);
+}
 console.log(`dist/app/index.html ${(app.length / 1024).toFixed(0)} KiB (css ${(css.length / 1024).toFixed(0)} KiB, `
   + `dsp ${(wasm.length / 1024).toFixed(0)} KiB), dist/index.html ${(page.length / 1024).toFixed(0)} KiB `
-  + `(${stable.length} features, ${landing.figures.length} figures), ${routed.length} routes in the sitemap `
+  + `(${stable.length} features, ${landing.figures.length} figures), ${routed.length} addresses in the sitemap `
   + `(${r.kinds.map((k) => `${k.count} ${k.plural}`).join(', ')})`);

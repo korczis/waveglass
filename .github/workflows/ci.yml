@@ -82,6 +82,7 @@ jobs:
         run: |
           NODE_V8_COVERAGE=$NODECOV node scripts/routes.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/entities.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/i18n.test.mjs
       - name: The DSP chain's algoglyph plates are derived and checked as they must be
         run: NODE_V8_COVERAGE=$NODECOV node test/plates.test.mjs
       - name: Every DSP stage's link leads to a plate live in algoglyph's catalogue

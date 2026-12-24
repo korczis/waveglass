@@ -80,7 +80,9 @@ async function step(name, fn) {
   // The routes, as production lists them: the sitemap, every entity and catalogue (the landing and
   // the radio have their own tests), the first n of each kind with --sample.
   const sitemap = await (await page.request.get(at('sitemap.xml'))).text();
-  const all = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(SITE, '')).filter((p) => p && p !== 'app/');
+  const all = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(SITE, '')).filter((p) => p && p !== 'app/' && p !== 'cs/' && !p.startsWith('cs/'));
+  // the same pages in Czech, at the same paths under cs/
+  const czech = (ps) => ps.map((p) => `cs/${p}`);
   const byKind = new Map();
   for (const p of all) byKind.set(p.split('/')[0], [...(byKind.get(p.split('/')[0]) || []), p]);
   const routes = SAMPLE ? [...byKind.values()].flatMap((ps) => ps.slice(0, SAMPLE + 1)) : all;
@@ -105,7 +107,7 @@ async function step(name, fn) {
   });
 
   await step('every route loads and mounts its components, with its canonical address, OpenGraph and JSON-LD', async () => {
-    await each(routes, async (p, route) => {
+    await each([...routes, ...czech(routes)], async (p, route) => {
       await p.goto(at(route));
       await ready(p);
       const got = await p.evaluate(() => {
@@ -126,10 +128,10 @@ async function step(name, fn) {
       assert.equal(got.og, SITE + route, `${route}: og:url`);
       assert.equal(got.title, got.h1, `${route}: og:title`);
       assert.equal(got.ld['@graph'][0]['@id'], SITE + route, `${route}: JSON-LD`);
-      assert.equal(got.ld['@graph'][1].itemListElement.length, route.split('/').filter(Boolean).length + 1, `${route}: breadcrumbs`);
+      assert.equal(got.ld['@graph'][1].itemListElement.length, route.replace(/^cs\//, '').split('/').filter(Boolean).length + 1, `${route}: breadcrumbs`);
       assert.ok(got.components >= 2, `${route}: ${got.components} components`);
       for (const w of got.charts) assert.ok(w > 200, `${route}: a chart drawn ${w} px (the lesser of its width and twice its height)`);
-      for (const t of got.tables) assert.equal(t.said, `${t.rows} shown`, `${route}: the table says its rows`);
+      for (const t of got.tables) assert.equal(t.said, route.startsWith('cs/') ? `zobrazeno ${t.rows}` : `${t.rows} shown`, `${route}: the table says its rows`);
     });
     assert.ok(routes.length >= byKind.size * 2, `${routes.length} routes`);
   });
@@ -247,6 +249,34 @@ async function step(name, fn) {
     assert.ok(await L(() => document.getElementById('entity-search-results').classList.contains('hidden')), 'Escape closes it');
     await page.fill('#entity-search', '');
     await page.waitForFunction(() => /Type to search/.test(document.getElementById('entity-search-results').textContent));
+  });
+
+  await step('in Czech the page is Czech where its scripts speak too: search, tables, a chart, a guide\'s figures; the switch keeps the page and its state', async () => {
+    await page.goto(at('cs/stations/'));
+    await ready(page);
+    await page.fill('[data-table-search]', '99.1');
+    assert.equal(await page.textContent('[data-table-count]'), 'zobrazeno 1 z 10');
+    assert.equal(await L(() => echarts.getInstanceByDom(document.querySelector('[data-chart]')).getOption().series[0].name), 'Úroveň');
+    const hits = await L(async () => { const found = await window.WaveglassEntity.find('vodopád'); return found.map((x) => x.p); });
+    assert.ok(hits.includes('cs/stages/waterfall/'), hits.join());
+    await L(() => window.WaveglassEntity.find('zzz'));
+    assert.match(await page.textContent('#entity-search-results'), /Nic neodpovídá/);
+    // the switch: the same page in English, its filter kept, and back
+    await page.click('#lang-switch');
+    await page.waitForURL(at('stations/#?q=99.1'));
+    await ready(page);
+    assert.equal(await page.textContent('[data-table-count]'), '1 of 10 shown');
+    assert.equal(await L(() => document.documentElement.lang), 'en');
+    await page.click('#lang-switch');
+    await page.waitForURL(at('cs/stations/#?q=99.1'));
+    // an ECharts figure and a node graph name what they draw in Czech
+    await page.goto(at('cs/guides/principle/#?max=fm-frame'));
+    await page.waitForFunction(() => document.querySelector('[data-figure][data-drawn]'), null, { timeout: 20000 });
+    assert.deepEqual(await L(() => echarts.getInstanceByDom(document.querySelector('[data-figure]')).getOption().legend[0].data), ['vysláno', 'přečteno', 'spektrum']);
+    await page.goto(at('cs/guides/topology/#?max=topology-frame'));
+    await page.waitForFunction(() => document.querySelector('[data-figure][data-drawn]'), null, { timeout: 20000 });
+    const names = await L(() => window.WaveglassEntity.figures[0].props.nodes.map((n) => n.label));
+    assert.ok(names.includes('Veřejné demo') || names.includes('Hostitel rádia: server/waveglass.py'), names.join());
   });
 
   await step('the theme toggle switches the page and redraws the charts, and is remembered', async () => {
@@ -586,7 +616,7 @@ async function step(name, fn) {
 
   await step('phone and desktop, light and dark: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
     const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-    const sample = [...byKind.keys()].map((k) => `${k}/`).concat(firstOfKind);
+    const sample = [...byKind.keys()].map((k) => `${k}/`).concat(firstOfKind, 'cs/features/', czech(firstOfKind)[0]);
     await each(LOOKS, async (p, [w, h, theme]) => {
       await p.setViewportSize({ width: w, height: h });
       await p.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });

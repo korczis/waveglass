@@ -11,6 +11,10 @@ import { CELL_LINK, LINK, repoUrl } from './components.mjs';
 import { facts, fill, modules, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
 import { esc, href, link, slug } from './routes.mjs';
 
+/** Text put together from several messages, each already in the page's language. */
+const joined = (ctx, parts) => `<span translate="no">${esc(parts.map(ctx.t || String).join(', '))}</span>`;
+/** What the repository's files say of themselves, quoted in the language they are written in. */
+const quoted = (html) => `<span translate="no" lang="en">${html}</span>`;
 const cell = (html, sort = html) => ({ html, sort: String(sort).replace(/<[^>]+>/g, '') });
 const strong = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-heading">$1</strong>');
 const PRE = 'p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
@@ -105,6 +109,7 @@ function gainReadouts(g) {
 
 /** The receiver's DSP chain as a graph: a node per stage, an edge to the next stage per mode. */
 function chain(ctx, from) {
+  const { t: tr = (x) => x } = ctx;
   const all = ctx.data.modes.map((m) => m.id);
   const stages = ctx.r.kinds.find((k) => k.kind === 'stage').entities;
   const modesOf = (s) => s.data.modes || all;
@@ -123,7 +128,7 @@ function chain(ctx, from) {
       }
     }
   }
-  const names = new Map(nodes.map((n) => [n.id, n.label]));
+  const names = new Map(nodes.map((n) => [n.id, tr(n.label)]));
   return { nodes, edges: [...edges.values()].map((e) => ({ id: `${e.from}-${e.to}`, ...e,
     says: `${names.get(e.from)} → ${names.get(e.to)}` })), modes: ctx.data.modes.map((m) => [m.id, m.id.toUpperCase()]) };
 }
@@ -131,8 +136,9 @@ function chain(ctx, from) {
 /** Who talks to whom, the figure of the topology guide and of the landing, with links from `from`. */
 export function topologyFigure(ctx, from) {
   const t = topology(ctx.root);
-  const title = (via) => (ctx.r.byKey.has(via) ? ctx.r.byKey.get(via).title : via);
-  const edges = t.edges.map((x, i) => ({ id: `e${i}`, from: x.from, to: x.to, label: x.protocol, says: `${x.protocol}: ${title(x.via)}`, modes: x.modes }));
+  const { t: tr = (x) => x } = ctx;
+  const title = (via) => (!ctx.r.byKey.has(via) ? tr(via) : ctx.r.byKey.get(via).name ? ctx.r.byKey.get(via).title : tr(ctx.r.byKey.get(via).title));
+  const edges = t.edges.map((x, i) => ({ id: `e${i}`, from: x.from, to: x.to, label: x.protocol, says: `${tr(x.protocol)}: ${title(x.via)}`, modes: x.modes }));
   const first = t.modes[0];
   return { type: 'figure', id: 'topology', kind: 'topology', graph: true, wide: true, height: 'h-96', modeNames: Object.fromEntries(t.modes.map((m) => [m.id, m.label])),
     title: 'Who talks to whom, in each way of running it',
@@ -211,19 +217,19 @@ const DERIVED = {
       columns: ['From', 'To', 'Protocol', 'What', 'When'],
       rows: t.edges.map((x) => [cell(esc(label(x.from))), cell(esc(label(x.to))), cell(esc(x.protocol)),
         cell(ctx.r.byKey.has(x.via) ? link(ctx.r, x.via, e.path, { cls: CELL_LINK }) : esc(x.via), ctx.r.byKey.has(x.via) ? ctx.r.byKey.get(x.via).title : x.via),
-        cell(esc(x.modes.map((m) => t.modes.find((y) => y.id === m).label).join(', ')))]) };
+        cell(joined(ctx, x.modes.map((m) => t.modes.find((y) => y.id === m).label)))]) };
   },
   modules: (e, ctx) => ({ type: 'table', id: 'modules', wide: true, title: 'Every module, in its own words', source: 'scripts/guides.mjs',
     columns: ['Module', 'Runs in', 'What its header says'],
     rows: modules(ctx.root).map((m) => [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, m.file))}"><code>${esc(m.file)}</code></a>`, m.file),
-      cell(esc(m.layer)), cell(esc(m.says))]) }),
+      cell(esc(m.layer)), cell(quoted(esc(m.says)), m.says)]) }),
   adrs: (e, ctx) => ({ type: 'table', id: 'adrs', wide: true, title: 'The decisions behind it', source: 'docs/adr',
     columns: ['Decision', 'Status'],
     rows: readdirSync(join(ctx.root, 'docs/adr')).filter((n) => n.endsWith('.md')).sort().map((n) => {
       const text = readFileSync(join(ctx.root, 'docs/adr', n), 'utf8');
       const title = /^# (.+)$/m.exec(text)[1];
-      return [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, `docs/adr/${n}`))}">${esc(title)}</a>`, title),
-        cell(esc(/^-? ?Status: (.+)$/m.exec(text)[1]))];
+      return [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, `docs/adr/${n}`))}">${quoted(esc(title))}</a>`, title),
+        cell(quoted(esc(/^-? ?Status: (.+)$/m.exec(text)[1])))];
     }) }),
   settings: (e, ctx, res) => {
     const t = readmeTable(ctx.root, 'Run it next to your radio');

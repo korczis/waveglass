@@ -6,6 +6,9 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const D = window.WaveglassDemo;
+  const { say } = window.WaveglassI18n;
+  // to what every language shares: the radio, the assets
+  const root = document.querySelector('meta[name="waveglass-root"]').content;
   const stations = JSON.parse($('stations').textContent).stations;
   const data = JSON.parse($('existence').textContent);
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -37,7 +40,7 @@
   const live = { chart: ecInit('live-spectrum'), rng: D.rng(7), hold: null, running: !reduce, visible: true, timer: 0 };
   const centre = () => parseFloat($('live-centre').value) * 1e6;
   const params = () => ({ ...D.DEFAULTS, freq: centre(), rate: 8e6 });
-  const listenHref = (st) => `app/?f=${(centre() / 1e6).toFixed(3)}&m=${MODE[st.kind]}&listen=${st.mhz}`;
+  const listenHref = (st) => `${root}app/?f=${(centre() / 1e6).toFixed(3)}&m=${MODE[st.kind]}&listen=${st.mhz}`;
   const inView = () => stations.filter((s) => Math.abs(s.mhz * 1e6 - centre()) < 3.9e6);
   const PALETTE = [[11, 16, 32], [30, 58, 138], [42, 120, 214], [27, 175, 122], [235, 104, 52], [255, 255, 255]];
   function colour(v) {
@@ -127,7 +130,7 @@
   document.addEventListener('visibilitychange', loop);
 
   // ---- who talks to whom: the topology guide's own figure (src/graph-figure.js)
-  const topology = window.WaveglassGraphFigure.mount($('topology'), { root: '', start: hashState().q, setParam });
+  const topology = window.WaveglassGraphFigure.mount($('topology'), { root, start: hashState().q, setParam });
 
   // ---- maximize: any [data-max] button fills the viewport with its frame; Escape restores
   let maxed = null;
@@ -152,9 +155,9 @@
 
   // ---- the existence matrix, from its data
   const BADGE = {
-    yes: ['yes', 'border-success-subtle bg-success-soft text-fg-success-strong'],
-    na: ['n/a', 'border-default-medium bg-neutral-secondary-medium text-heading'],
-    gap: ['gap', 'border-danger-subtle bg-danger-soft text-fg-danger-strong'],
+    yes: [say('yes'), 'border-success-subtle bg-success-soft text-fg-success-strong'],
+    na: [say('n/a'), 'border-default-medium bg-neutral-secondary-medium text-heading'],
+    gap: [say('gap'), 'border-danger-subtle bg-danger-soft text-fg-danger-strong'],
   };
   const escape = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   function cellHtml(row, col) {
@@ -162,21 +165,21 @@
     const [label, cls] = BADGE[c.state];
     const href = c.state === 'yes' ? c.evidence[0].href : row.record;
     const title = c.state === 'yes' ? c.evidence.map((e) => `${e.where}: ${e.text}`).join('\n')
-      : c.state === 'na' ? `not applicable: ${c.reason}` : 'no evidence yet: a gap the baseline tolerates';
+      : c.state === 'na' ? `${say('not applicable')}: ${c.reason}` : say('no evidence yet: a gap the baseline tolerates');
     return `<td class="px-2 py-1 text-center" data-state="${c.state}"><a href="${escape(href)}" title="${escape(title)}" `
       + `class="inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-xs font-medium rounded-base border hover:underline ${cls}">${label}`
       + `<span class="sr-only">: ${escape(row.short)}, ${escape(data.labels[col])}</span></a></td>`;
   }
   function renderMatrix(show) {
-    $('matrix-head').innerHTML = `<tr><th scope="col" class="px-3 py-3 font-medium">Feature</th>${data.columns
+    $('matrix-head').innerHTML = `<tr><th scope="col" class="px-3 py-3 font-medium">${say('Feature')}</th>${data.columns
       .map((c) => `<th scope="col" class="px-2 py-3 text-center font-medium">${escape(data.labels[c])}</th>`).join('')}</tr>`;
     const rows = data.rows.filter((r) => show === 'all' || data.columns.some((c) => r.cells[c].state === show));
     $('matrix-body').innerHTML = rows.map((r) => '<tr class="bg-neutral-primary-soft border-b border-default last:border-b-0">'
       + `<th scope="row" class="px-3 py-1 font-medium text-heading whitespace-nowrap"><a class="inline-flex min-h-11 items-center hover:underline" `
       + `href="#feature-${escape(r.id)}">${escape(r.short)}</a></th>${data.columns.map((c) => cellHtml(r, c)).join('')}</tr>`).join('');
     const n = (s) => data.rows.reduce((a, r) => a + data.columns.filter((c) => r.cells[c].state === s).length, 0);
-    $('matrix-summary').textContent = `${rows.length} of ${data.rows.length} features shown · ${n('yes')} cells hold, `
-      + `${n('na')} do not apply, ${n('gap')} gaps`;
+    $('matrix-summary').textContent = say('{1} of {2} features shown · {3} cells hold, {4} do not apply, {5} gaps',
+      rows.length, data.rows.length, n('yes'), n('na'), n('gap'));
   }
   $('matrix-filter').addEventListener('change', (e) => {
     renderMatrix(e.target.value);
