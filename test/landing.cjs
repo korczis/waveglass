@@ -1,4 +1,4 @@
-// End-to-end test of the landing (src/landing.html, built by scripts/build.mjs into dist/index.html)
+// End-to-end test of the landing (site/templates/index.html, rendered into dist/index.html)
 // in a real browser (Chrome via playwright-core), against the static site.
 //
 //   node test/landing.cjs [--url http://127.0.0.1:8076/] [--chrome <path>] [--out test/.out]

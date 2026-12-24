@@ -12,13 +12,14 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMPONENTS, pageTitle, render } from '../scripts/components.mjs';
+import { COMPONENTS, pageTitle, prepare } from '../scripts/components.mjs';
 import { blocks, guideSpecs, inline } from '../scripts/guide-render.mjs';
 import { facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
 import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
-import { FOOTER_TAG, NAV_TAG, navbar, ogName } from '../scripts/shell.mjs';
+import { footModel, navModel, ogName } from '../scripts/shell.mjs';
+import { messages, renderSite, zola } from '../scripts/zola.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -150,14 +151,39 @@ check('every page has a description of 50 to 170 characters, its own card, and a
   assert.ok(!/^\s*[{[]/.test(readFileSync(join(DIST, 'app/api/status'), 'utf8')), 'app/api/status is no JSON');
 });
 
-check('the landing writes the navbar\'s and the footer\'s own elements as the shell does, and both hold the same', () => {
-  const landing = readFileSync(join(ROOT, 'src/landing.html'), 'utf8');
-  assert.ok(landing.includes(`${NAV_TAG}<!--NAVBAR--></nav>`), 'src/landing.html: the shell\'s <nav>');
-  assert.ok(landing.includes(`${FOOTER_TAG}<!--FOOTER--></footer>`), 'src/landing.html: the shell\'s <footer>');
-  const whole = navbar({ r, from: '' });
-  assert.ok(whole.includes(`${NAV_TAG}${navbar({ r, from: '', bare: true })}</nav>`), 'bare is what the whole holds');
-  const built = readFileSync(join(DIST, 'index.html'), 'utf8');
-  assert.ok(built.includes(`${NAV_TAG}${navbar({ r, from: '', bare: true })}</nav>`), 'dist/index.html: the navbar');
+check('the shell: every page holds the links its place gives it, and the landing its own anchors', () => {
+  assert.equal(navModel(r, '').home, '#top');
+  assert.deepEqual(navModel(r, '').sections.map((x) => x.href), ['#start-here', '#how', '#agents', '#matrix']);
+  assert.equal(navModel(r, 'stations/').sections[0].href, '../#start-here');
+  assert.equal(navModel(r, '/waveglass/').radio, '/waveglass/app/', 'root-relative, for the 404 page');
+  for (const [page, from] of [['index.html', ''], ['stations/index.html', 'stations/'], ['404.html', '/waveglass/']]) {
+    const built = readFileSync(join(DIST, page), 'utf8');
+    for (const x of [...navModel(r, from).browse, ...footModel(r, from, 'https://github.com/korczis/waveglass').flatMap((c) => c.links)]) {
+      assert.ok(built.includes(`href="${esc(x.href)}"`), `${page}: ${x.href}`);
+    }
+  }
+});
+
+check('Zola renders with the pinned version and every message of the templates, and says why it could not', () => {
+  const said = messages(ROOT);
+  assert.ok(said.includes('Skip to the content') && new Set(said).size === said.length, said.join());
+  assert.equal(zola(ROOT), 'zola');
+  assert.throws(() => zola(ROOT, '/nonexistent/zola'), /zola [\d.]+ is not installed \(\.zola-version pins it\)/);
+  const dir = mkdtempSync(join(tmpdir(), 'wg-zola-'));
+  mkdirSync(join(dir, 'site/templates'), { recursive: true });
+  writeFileSync(join(dir, '.zola-version'), '0.0.1');
+  assert.throws(() => zola(dir), /is not the pinned 0\.0\.1/);
+  // a message no language has stops the build, by name
+  writeFileSync(join(dir, '.zola-version'), readFileSync(join(ROOT, '.zola-version')));
+  writeFileSync(join(dir, 'site/config.toml'), 'base_url = "https://example.test"\n');
+  for (const n of ['page', 'section', 'index']) {
+    writeFileSync(join(dir, `site/templates/${n}.html`), '{% set c = load_data(path="data/en/site.json") %}{{ c.t["Hello"] }}');
+  }
+  const pages = [{ path: '', section: true, template: 'index.html', model: { title: 'x' } }];
+  const go = (t) => renderSite({ root: dir, out: join(dir, 'out'), site: { name: 'x', t }, pages });
+  go({ Hello: 'Ahoj' });
+  assert.equal(readFileSync(join(dir, 'out/index.html'), 'utf8'), 'Ahoj');
+  assert.throws(() => go({}), /zola: [\s\S]*index\.html/);
 });
 
 check('a card wraps between words, cuts what does not fit, and renders as PNG or, without librsvg, SVG', () => {
@@ -201,12 +227,15 @@ check('a path two entities share, or a relation to nothing, is refused', () => {
   assert.equal(KINDS.length, r.kinds.length);
 });
 
-check('components: every kind renders, and a spec no component knows is refused', () => {
+check('components: every kind is prepared and has its template, and a spec no component knows is refused', () => {
   const ctx = { repo: 'https://example.test/r', revision: 'a'.repeat(40) };
   assert.deepEqual(COMPONENTS.sort(), ['chart', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
-  assert.match(render({ type: 'stats', title: 'S', items: [{ value: 1, label: 'one' }] }, ctx), /sm:grid-cols-1/);
-  assert.match(render({ type: 'facts', id: 'f', title: 'F', items: [['k', 'v']] }, ctx), /<dt[^>]*>k<\/dt>/);
-  assert.throws(() => render({ type: 'carousel' }, ctx), /no component carousel/);
+  const templates = readFileSync(join(ROOT, 'site/templates/components.html'), 'utf8');
+  for (const c of COMPONENTS) assert.ok(templates.includes(`s.type == "${c}"`), `components.html renders ${c}`);
+  assert.equal(prepare({ type: 'stats', title: 'S', items: [{ value: 1, label: 'one' }] }, ctx).cols, 'sm:grid-cols-1');
+  assert.deepEqual(prepare({ type: 'facts', id: 'f', title: 'F', items: [], source: 'a.md' }, ctx).source,
+    { file: 'a.md', href: `https://example.test/r/blob/${'a'.repeat(40)}/a.md` });
+  assert.throws(() => prepare({ type: 'carousel' }, ctx), /no component carousel/);
 });
 
 check('the static API\'s OpenAPI document has a list and an item path per kind', () => {

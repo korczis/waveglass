@@ -142,7 +142,7 @@ check('an anchor that resolves nowhere is refused, whatever the baseline says', 
 
 check('an element no test drives is no UI evidence', () => {
   const root = fixture({ 'test/e2e.cjs': E2E.replace("await page.click('#beta-knob'); ", '') });
-  assert.ok(findings(root).some((f) => /ui: "beta-knob" is no element id of src\/\*\.html that a test in test\/ drives/.test(f)));
+  assert.ok(findings(root).some((f) => /ui: "beta-knob" is no element id of src\/\*\.html or site\/templates\/\*\.html that a test in test\/ drives/.test(f)));
 });
 
 check('a malformed record is refused: no front matter, an unknown key or column, a missing rule or document', () => {

@@ -255,7 +255,8 @@ groups 2A carry the RadioText.
 
 Needs Python 3.10+ with NumPy and SciPy, SoapySDR with its Python binding and the device's module
 (on Debian or Ubuntu: `python3-numpy python3-scipy python3-soapysdr soapysdr-module-hackrf`), Rust
-with the `wasm32-unknown-unknown` target for the receiver, and Node 22+ with Yarn for the page.
+with the `wasm32-unknown-unknown` target for the receiver, and Node 22+ with Yarn and Zola (the
+version in `.zola-version`) for the site.
 
 ```sh
 scripts/native.sh                               # algoglyph's receiver: server/native, src/wasm
@@ -400,7 +401,8 @@ host's receiver the same way. `test/done.test.mjs` replays every reading it can 
 [`app/`](https://korczis.github.io/waveglass/app/). A link to the root that carries the radio's
 state (`?f=…&bw=…`, or a hash that names no section of the landing) still opens the radio: the
 landing forwards it to `app/` with its query and hash. Nothing on the landing is typed:
-`scripts/build.mjs` renders it through `scripts/landing.mjs` from the feature registry
+`scripts/landing.mjs` derives its model, which Zola renders with `site/templates/` ([ADR
+0004](docs/adr/0004-zola-and-two-languages.md)), from the feature registry
 (`.ai/repo/features/*.md`), the stations, `server/openapi.json`, `server/mcp.json`, the tests and
 this README (its figures, their captions, the run block), and draws a live band with the demo's
 own simulator; the hero's centre, the matrix's filter and a maximized view live in the address.
@@ -435,12 +437,12 @@ same data to a program.
 | [Agents, MCP and WebMCP](.ai/repo/features/agents.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-agents) | [yes](test/e2e.cjs) | [yes](src/app.js) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [The public demo](.ai/repo/features/public-demo.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-public-demo) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
 | [One radio, shared](.ai/repo/features/shared-server.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-shared-server) | [yes](test/e2e.cjs) | [yes](src/app.js) | [yes](src/index.html) | [yes](server/openapi.json) |
-| [Landing and existence matrix](.ai/repo/features/landing-matrix.md) | [yes](test/landing.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-landing-matrix) | [yes](test/landing.cjs) | [yes](src/landing.html) | [yes](src/landing.html) | n/a |
-| [Entity pages](.ai/repo/features/entity-pages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-entity-pages) | [yes](test/entities.cjs) | [yes](src/landing.html) | [yes](src/landing.html) | [yes](server/openapi.json) |
-| [Guides](.ai/repo/features/guides.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-guides) | [yes](test/entities.cjs) | [yes](src/landing.html) | [yes](src/landing.html) | [yes](server/openapi.json) |
+| [Landing and existence matrix](.ai/repo/features/landing-matrix.md) | [yes](test/landing.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-landing-matrix) | [yes](test/landing.cjs) | [yes](site/templates/index.html) | [yes](site/templates/index.html) | n/a |
+| [Entity pages](.ai/repo/features/entity-pages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-entity-pages) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](site/templates/index.html) | [yes](server/openapi.json) |
+| [Guides](.ai/repo/features/guides.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-guides) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](site/templates/index.html) | [yes](server/openapi.json) |
 | [The radio explains itself](.ai/repo/features/app-explained.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-app-explained) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
-| [Done means deployed and verified](.ai/repo/features/done-gate.md) | [yes](test/done.test.mjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-done-gate) | n/a | [yes](src/landing.html) | n/a | n/a |
-| [The site bar](.ai/repo/features/site-bar.md) | [yes](test/site.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-site-bar) | [yes](test/landing.cjs) | [yes](src/landing.html) | n/a | n/a |
+| [Done means deployed and verified](.ai/repo/features/done-gate.md) | [yes](test/done.test.mjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-done-gate) | n/a | [yes](site/templates/index.html) | n/a | n/a |
+| [The site bar](.ai/repo/features/site-bar.md) | [yes](test/site.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-site-bar) | [yes](test/landing.cjs) | [yes](site/templates/index.html) | n/a | n/a |
 <!-- existence:end -->
 
 ## Every entity has its own page
@@ -454,7 +456,7 @@ from, and a catalogue per kind: the [guides](#guides) (`docs/guides/`), the inve
 entity's path, title, breadcrumbs, previous and next, catalogue row, search entry, relations and
 the radio state that opens it, and its `link()` is the one link function every mention goes
 through (the landing, the catalogues, the pages and the list below). A page is a list of
-data-driven component specs (`scripts/components.mjs`: facts, stat cards, searchable and sortable
+data-driven component specs (`site/templates/components.html`: facts, stat cards, searchable and sortable
 tables, ECharts bars whose every bar opens its page, linked badges), rendered statically so every
 fact is in the markup, and mounted in the browser by `src/entity.js` (filter, sort and maximize in
 the address, a search over every page, the theme, a notice when the site serves a newer build).
@@ -481,7 +483,7 @@ interactions, opens the radio from every link into it, and runs axe at 390 and 1
 ## The site bar
 
 Every page the build writes meets the owner's site bar, and the same shell gives it to each:
-`scripts/shell.mjs` renders the head (title, a description of 50 to 170 characters, canonical,
+`site/templates/base.html` gives it the head (`scripts/shell.mjs`: title, a description of 50 to 170 characters, canonical,
 OpenGraph and Twitter with the page's own card, schema.org JSON-LD with its breadcrumbs, the theme
 before the first paint), the Flowbite Pro marketing navbar (fixed, its menu folded behind a button
 under `lg`), the Pro sitemap footer and the breadcrumb, for the landing, every catalogue and entity

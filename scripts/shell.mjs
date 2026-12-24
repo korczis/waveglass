@@ -1,13 +1,10 @@
-// The site's shell, one for every page the build writes (rule project.every-entity-has-a-page): the
-// head every page carries (title, description, canonical, OpenGraph and Twitter with the page's own
-// card, JSON-LD, the theme before the first paint), the Flowbite Pro marketing navbar (fixed, a
-// menu button under lg, 44 px targets, the Alpine theme toggle), the Pro sitemap footer, the
-// breadcrumb, and the 404 page. The landing (src/landing.html), the catalogues and entity pages
-// (scripts/components.mjs) and the radio's head and sidebar footer (src/index.html) take theirs
-// from here, so a page's chrome is derived from its route and the routes, never typed per page.
-// Flowbite 4 semantic tokens throughout (bg-neutral-*, text-heading, text-body, border-default,
-// rounded-base, bg-brand, text-fg-brand).
-import { esc, href, link } from './routes.mjs';
+// The site's shell, one for every page (rule project.every-entity-has-a-page): the head every page
+// carries (title, description, canonical, OpenGraph and Twitter with the page's own card, JSON-LD,
+// the theme before the first paint), the classes the markup shares, and what the navbar, the footer
+// and the 404 page link to. Their markup is site/templates/base.html, rendered by Zola (ADR 0004);
+// the radio (src/index.html), one file a radio host serves without the site, takes its head and its
+// sidebar footer from here. A page's chrome is derived from its route, never typed per page.
+import { esc, href } from './routes.mjs';
 
 export const NAME = 'waveglass';
 const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
@@ -30,17 +27,16 @@ export const UI = {
   input: 'block h-11 w-full rounded-base border border-default-medium bg-neutral-secondary-medium px-3 text-sm text-heading '
     + 'shadow-xs placeholder:text-body focus:border-brand focus:ring-brand',
   card: 'rounded-base border border-default bg-neutral-primary-soft p-4 shadow-xs sm:p-6',
+  h2: 'mb-3 text-xl font-bold leading-tight text-heading',
+  field: 'block mb-1 text-sm font-medium text-heading',
+  // a choice a finger hits: the whole label is the 44 px target, the checked one in the brand's colour
+  choice: 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-base border border-default-medium '
+    + 'bg-neutral-secondary-medium px-3 text-sm font-medium text-heading has-checked:border-brand has-checked:bg-brand-softer '
+    + 'has-checked:text-fg-brand-strong',
 };
 
-export const ICON = '<svg class="h-7 w-7 text-fg-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-  + 'stroke-width="2" aria-hidden="true"><path d="M2 12h3l2-6 3 12 3-9 2 3h7"/></svg>';
 export const FAVICON = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' '
   + 'stroke=\'%232563eb\' stroke-width=\'2.5\'%3E%3Cpath d=\'M2 12h3l2-6 3 12 3-9 2 3h7\'/%3E%3C/svg%3E';
-const MENU_ICON = '<svg class="h-6 w-6" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" '
-  + 'stroke-linecap="round" stroke-width="2" d="M5 7h14M5 12h14M5 17h14"/></svg>';
-const CHEVRON = '<svg class="ms-1 h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" '
-  + 'd="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4z" clip-rule="evenodd"/></svg>';
-
 /** The card of the page at `path`: og/<name>.<ext>, one per page (scripts/og.mjs draws it). */
 export const ogName = (path) => path.replace(/\/$/, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'index';
 export const ogImage = (r, path, ext) => `${r.site}og/${ogName(path)}.${ext}`;
@@ -100,68 +96,16 @@ export const THEME_TOGGLE = `<button id="theme-toggle" type="button" x-data aria
             <svg class="hidden h-5 w-5 dark:block" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           </button>`;
 
-const NAV_ITEM = 'flex min-h-11 items-center rounded-base px-3 text-base font-medium text-heading hover:bg-neutral-tertiary-medium '
-  + 'lg:text-sm lg:text-body lg:hover:bg-transparent lg:hover:text-fg-brand';
-
 /** The landing's sections the navbar names, as [label, anchor]. */
 export const SECTIONS = [['Start here', 'start-here'], ['How it works', 'how'], ['For agents', 'agents'], ['Evidence', 'matrix']];
 
-/**
- * The Pro marketing navbar of the page at `from` ('' the landing, null absolute): the home link,
- * the radio, a Browse menu of every catalogue, the landing's sections, the search where the page
- * has one, the theme toggle and the radio's button; under lg its menu folds behind a button.
- */
-export function navbar({ r, from, search = '', bare = false }) {
-  const to = (path) => esc(href(r, path, from));
-  const home = from === '' ? '#top' : to('');
-  const browse = r.kinds.map((k) => `<li>${link(r, k.key, from, { label: `${k.title} (${k.count})`,
-    cls: 'flex min-h-11 items-center px-4 text-sm text-body hover:bg-neutral-tertiary-medium hover:text-heading' })}</li>`).join('');
-  const items = [
-    `<li><a href="${to('app/')}" class="${NAV_ITEM}">The radio</a></li>`,
-    `<li><button id="browse-button" data-dropdown-toggle="browse-menu" data-dropdown-placement="bottom-start" type="button" class="${NAV_ITEM} w-full justify-between lg:w-auto">Browse${CHEVRON}</button>`
-      + `<div id="browse-menu" class="z-50 hidden w-60 rounded-base border border-default-medium bg-neutral-primary-medium shadow-lg"><ul class="py-2" aria-labelledby="browse-button">${browse}</ul></div></li>`,
-    ...SECTIONS.map(([label, id]) => `<li><a href="${from === '' ? `#${id}` : `${to('')}#${id}`}" class="${NAV_ITEM}">${label}</a></li>`),
-  ].join('\n            ');
-  const inner = navbarInner({ home, to, items, search });
-  // bare: only what the <nav> holds, for a page that writes the element itself (src/landing.html)
-  return bare ? inner : `<header>
-    ${NAV_TAG}${inner}</nav>
-  </header>`;
+/** What the Pro marketing navbar of the page at `from` links to: the radio, every catalogue, the landing's sections. */
+export function navModel(r, from) {
+  const home = from === '' ? '#top' : href(r, '', from);
+  return { home, radio: href(r, 'app/', from),
+    browse: r.kinds.map((k) => ({ label: `${k.title} (${k.count})`, href: href(r, k.path, from) })),
+    sections: SECTIONS.map(([label, id]) => ({ label, href: `${from === '' ? '' : home}#${id}` })) };
 }
-
-/** The navbar's own element: src/landing.html writes it literally, around <!--NAVBAR-->. */
-export const NAV_TAG = '<nav class="fixed start-0 top-0 z-40 w-full border-b border-default bg-neutral-primary/90 backdrop-blur-md" aria-label="Main">';
-
-/** What the navbar holds: the home link, the actions and the menu. */
-export function navbarInner({ home, to, items, search }) {
-  return `
-      <div class="mx-auto flex max-w-screen-xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 lg:px-6">
-        <a href="${home}" class="flex min-h-11 items-center gap-2 rounded-base focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-medium">${ICON}<span class="text-xl font-bold tracking-tight text-heading">${NAME}</span></a>
-        <div class="flex items-center gap-1 lg:order-2">
-          ${THEME_TOGGLE}
-          <a href="${to('app/')}" class="${UI.primary.replace('inline-flex ', 'hidden sm:inline-flex ')}">Open the radio</a>
-          <button data-collapse-toggle="site-menu" type="button" class="${UI.icon} lg:hidden" aria-controls="site-menu" aria-expanded="false">
-            <span class="sr-only">Open the menu</span>${MENU_ICON}
-          </button>
-        </div>
-        <div id="site-menu" class="hidden max-h-[calc(100dvh-4rem)] w-full overflow-y-auto lg:order-1 lg:flex lg:max-h-none lg:w-auto lg:flex-1 lg:items-center lg:gap-4 lg:overflow-visible">
-          <ul class="flex flex-col gap-1 border-t border-default py-3 lg:flex-row lg:items-center lg:gap-1 lg:border-0 lg:py-0">
-            ${items}
-          </ul>${search}
-        </div>
-      </div>
-    `;
-}
-
-/** The search over every page (search.json), for src/entity.js: inside the navbar's menu. */
-export const SEARCH = `
-          <div class="relative pb-3 lg:ms-auto lg:w-72 lg:pb-0">
-            <label for="entity-search" class="sr-only">Search every page</label>
-            <input id="entity-search" type="search" autocomplete="off" placeholder="Search stations, bands, tools…" aria-controls="entity-search-results" class="${UI.input}">
-            <ul id="entity-search-results" class="absolute z-50 mt-1 hidden max-h-80 w-full overflow-y-auto rounded-base border border-default-medium bg-neutral-primary-medium shadow-lg" aria-label="Search results"></ul>
-          </div>`;
-
-const FOOT_LINK = 'inline-flex min-h-11 items-center text-body hover:text-heading hover:underline sm:min-h-9';
 
 /** The footer's columns: [heading, [[label, absolute-or-site-path, external?]]]. */
 export function footerColumns(r, repo) {
@@ -176,95 +120,30 @@ export function footerColumns(r, repo) {
   ];
 }
 
-/**
- * The Pro sitemap footer of the page at `from`: the brand, four link columns, the build (bare:
- * only what the <footer> holds, as for the navbar).
- */
-export function footer({ r, from, repo, revision, bare = false }) {
-  const to = (p, external) => esc(external ? p : p.startsWith('#') ? `${from === '' ? '' : href(r, '', from)}${p}` : href(r, p, from));
-  const cols = footerColumns(r, repo).map(([title, links]) => `<div>
-          <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-heading">${esc(title)}</h2>
-          <ul class="space-y-1 text-sm">${links.map(([label, p, ext]) => `<li><a class="${FOOT_LINK}" href="${to(p, ext)}">${esc(label)}</a></li>`).join('')}</ul>
-        </div>`).join('\n        ');
-  const inner = footerInner({ r, from, repo, revision, cols });
-  return bare ? inner : `${FOOTER_TAG}${inner}</footer>`;
+/** The Pro sitemap footer of the page at `from`: its link columns, resolved. */
+export function footModel(r, from, repo) {
+  const to = (p, external) => (external ? p : p.startsWith('#') ? `${from === '' ? '' : href(r, '', from)}${p}` : href(r, p, from));
+  return footerColumns(r, repo).map(([title, links]) => ({ title, links: links.map(([label, p, external]) => ({ label, href: to(p, external) })) }));
 }
 
-/** The footer's own element: src/landing.html writes it literally, around <!--FOOTER-->. */
-export const FOOTER_TAG = '<footer class="border-t border-default bg-neutral-secondary-soft">';
-
-/** What the footer holds: the brand, the link columns, the build. */
-function footerInner({ r, from, repo, revision, cols }) {
-  return `
-    <div class="mx-auto max-w-screen-xl px-4 py-10 lg:px-6 lg:py-14">
-      <div class="grid grid-cols-1 gap-10 lg:grid-cols-4">
-        <div class="max-w-sm">
-          <a href="${from === '' ? '#top' : esc(href(r, '', from))}" class="inline-flex min-h-11 items-center gap-2">${ICON}<span class="text-xl font-bold tracking-tight text-heading">${NAME}</span></a>
-          <p class="mt-3 text-base text-body">A software-defined radio in the browser: spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, shared by every browser, script and agent on your network. Receive only.</p>
-        </div>
-        <div class="grid grid-cols-2 gap-8 sm:grid-cols-4 lg:col-span-3">
-        ${cols}
-        </div>
-      </div>
-      <hr class="my-8 border-default">
-      <div class="flex flex-col gap-2 text-sm text-body sm:flex-row sm:items-center sm:justify-between">
-        <p>${NAME} · MIT · built from <a class="font-mono text-fg-brand hover:underline" href="${esc(`${repo}/commit/${revision}`)}">${esc(revision.slice(0, 7))}</a></p>
-        <p>The demo's stations are invented; no recording of a real place.</p>
-      </div>
-    </div>
-  `;
+/** What every page's model holds beside its own content: the head, the navbar, the footer and where the page stands. */
+export function shellModel({ r, from, repo, head: h, lang = 'en' }) {
+  return { lang, head: head({ r, ...h }), nav: navModel(r, from), foot: footModel(r, from, repo),
+    at: { root: from === '' ? '' : href(r, '', from) } };
 }
 
-/** The Pro breadcrumb of a page below the landing, the visible twin of its BreadcrumbList. */
-export function breadcrumb({ r, from, trail }) {
-  const sep = '<svg class="h-4 w-4 shrink-0 text-body-subtle rtl:rotate-180" aria-hidden="true" fill="none" viewBox="0 0 24 24">'
-    + '<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>';
-  const items = trail.map((b, i) => (i === trail.length - 1
-    ? `<li class="inline-flex min-w-0 items-center gap-1" aria-current="page">${sep}<span class="truncate text-sm font-medium text-body">${esc(b.title)}</span></li>`
-    : `<li class="inline-flex items-center gap-1">${i ? sep : ''}<a class="inline-flex min-h-11 items-center text-sm font-medium text-body hover:text-fg-brand" `
-      + `href="${esc(href(r, b.path, from))}">${esc(b.title)}</a></li>`)).join('');
-  return `<nav class="mb-2 flex" aria-label="Breadcrumb"><ol class="inline-flex min-w-0 flex-wrap items-center gap-x-1">${items}</ol></nav>`;
-}
+/** What every page shares (`c` in the templates): the classes, the theme toggle, the repository and the build. */
+export const siteModel = ({ repo, revision, t }) => ({ ui: UI, name: NAME, toggle: THEME_TOGGLE, repo, revision,
+  short: revision.slice(0, 7), t });
 
-/** The scripts every shell page ends with: Flowbite, the theme store, then Alpine (which starts it). */
-export const shellScripts = (root) => [`${root}assets/flowbite.min.js`, `${root}assets/theme.js`, `${root}assets/alpine.min.js`]
-  .map((s) => `  <script src="${esc(s)}"></script>`).join('\n');
-
-/**
- * The 404 page GitHub Pages serves for any missing path under the site, at any depth: every link
- * and asset is root-relative (the site's own path), so it leads home from wherever it is served.
- */
-export function notFound({ r, repo, revision, ext }) {
+/** The 404 page GitHub Pages serves for any missing path, at any depth: its links are root-relative. */
+export function notFoundModel({ r, repo, ext }) {
   const base = new URL(r.site).pathname;
   const title = 'Not found · waveglass';
   const description = 'This address is not a page of waveglass: the radio, the project and every station, band and tool have their own pages.';
   const ld = { '@context': 'https://schema.org', '@graph': [website(r), { '@type': 'WebPage', name: title, description, isPartOf: { '@id': `${r.site}#website` } }] };
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-${head({ r, path: '404.html', title, description, ld, ext, robots: 'noindex' })}
-  <link rel="stylesheet" href="${esc(base)}assets/site.css">
-</head>
-<body class="bg-neutral-primary font-sans text-base text-body antialiased">
-  <a href="#main" class="sr-only z-50 rounded-base bg-brand px-4 py-3 font-medium text-white focus:not-sr-only focus:fixed focus:start-4 focus:top-4">Skip to the content</a>
-  ${navbar({ r, from: base })}
-  <main id="main" class="mx-auto max-w-screen-md px-4 pb-16 pt-28 text-center">
-    <p class="text-sm font-semibold uppercase tracking-wide text-fg-brand">404</p>
-    <h1 class="mt-2 text-3xl font-extrabold tracking-tight text-heading sm:text-4xl">This page is not here</h1>
-    <p class="mx-auto mt-4 max-w-prose text-base text-body">${esc(description)}</p>
-    <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-      <a class="${UI.primary}" href="${esc(base)}">The project's home</a>
-      <a class="${UI.secondary}" href="${esc(base)}app/">Open the radio</a>
-    </div>
-    <ul class="mt-10 flex flex-wrap justify-center gap-2">${r.kinds.map((k) => `<li>${link(r, k.key, base, { label: k.title, cls: UI.badge })}</li>`).join('')}</ul>
-  </main>
-  ${footer({ r, from: base, repo, revision })}
-${shellScripts(base)}
-</body>
-</html>
-`;
+  return { ...shellModel({ r, from: base, repo, head: { path: '404.html', title, description, ld, ext, robots: 'noindex' } }),
+    description, kinds: r.kinds.map((k) => ({ label: k.title, href: href(r, k.path, base) })) };
 }
 
 /** The radio's page: its title and description, the same in its head, its card and its JSON-LD. */

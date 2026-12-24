@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{# The page GitHub Pages serves for any missing path under the site, at any depth: every link and asset is root-relative,
+   so it leads home from wherever it is served. #}
+{% block main %}<main id="main" class="mx-auto max-w-screen-md px-4 pb-16 pt-28 text-center">
+    <p class="text-sm font-semibold uppercase tracking-wide text-fg-brand">404</p>
+    <h1 class="mt-2 text-3xl font-extrabold tracking-tight text-heading sm:text-4xl">{{ c.t["This page is not here"] }}</h1>
+    <p class="mx-auto mt-4 max-w-prose text-base text-body">{{ m.description }}</p>
+    <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+      <a class="{{ c.ui.primary }}" href="{{ m.nav.home }}">{{ c.t["The project's home"] }}</a>
+      <a class="{{ c.ui.secondary }}" href="{{ m.nav.radio }}">{{ c.t["Open the radio"] }}</a>
+    </div>
+    <ul class="mt-10 flex flex-wrap justify-center gap-2">{% for k in m.kinds %}<li><a class="{{ c.ui.badge }}" href="{{ k.href }}">{{ k.label }}</a></li>{% endfor %}</ul>
+  </main>{% endblock main %}

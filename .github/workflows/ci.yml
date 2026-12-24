@@ -51,6 +51,17 @@ jobs:
         run: node test/lockfiles.test.mjs
       - name: librsvg, which renders each page's card as PNG (scripts/og.mjs)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends librsvg2-bin
+      - name: Zola, at the version and checksum the repository pins (ADR 0004)
+        env:
+          # sha256 of zola-v<version>-x86_64-unknown-linux-gnu.tar.gz for .zola-version
+          ZOLA_SHA256: 8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4
+        run: |
+          version="$(tr -d '[:space:]' < .zola-version)"
+          archive="zola-v${version}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/$archive" "https://github.com/getzola/zola/releases/download/v${version}/${archive}"
+          echo "${ZOLA_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/zola" && tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/zola"
+          echo "$RUNNER_TEMP/zola" >> "$GITHUB_PATH"
       - name: Build the page
         env:
           WAVEGLASS_REVISION: ${{ github.sha }}

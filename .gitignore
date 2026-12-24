@@ -9,3 +9,5 @@ __pycache__/
 native/target/
 server/native/
 src/wasm/
+site/content/
+site/data/

@@ -3,5 +3,5 @@
 # majordomus doctor refuses a design_kit key in .ai/repo/policy.yaml; once it declares the key, the
 # entry moves there. An exempted finding is printed with its reason in every run, never dropped.
 waveglass:
-  - path: src/landing.html
-    because: public landing page, built from the Pro marketing blocks (navbar, hero, sections, footer)
+  - path: site/templates/base.html
+    because: public marketing site, built from the Pro marketing navbar and footer

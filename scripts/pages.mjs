@@ -5,12 +5,12 @@
 // writeSite(); brokenLinks() is the link check test/entities.test.mjs runs over dist/.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
-import { CELL_LINK, LINK, badgeClass, page, repoUrl } from './components.mjs';
+import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl } from './components.mjs';
 import { guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
 import { writeCards } from './og.mjs';
 import { esc, href, link, STATION_MODE } from './routes.mjs';
-import { notFound } from './shell.mjs';
+import { notFoundModel } from './shell.mjs';
 
 const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced', landing: 'Landing',
   deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
@@ -242,9 +242,21 @@ export function openapi(r) {
 const write = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
 const jsonText = (v) => `${JSON.stringify(v, null, 1)}\n`;
 
-/** Write every entity page, every catalogue and every derived file into `dist`. */
-export function writeSite({ root, dist, r, data, css, revision, repo, nm, ext }) {
-  const ctx = { root, r, data, href, link, revision, repo, ext };
+/** The model of every page below the landing, and of the 404 page: what Zola renders (scripts/zola.mjs). */
+export function siteModels(ctx) {
+  const { r } = ctx;
+  return [...r.kinds.flatMap((k) => [
+    { path: k.path, section: true, model: pageModel({ ...k, id: k.plural, ldType: 'CollectionPage', kindTitle: 'waveglass',
+      badge: `${k.count} ${k.title.toLowerCase()}`, summary: k.about, specs: catalogueSpecs(k, ctx),
+      actions: [{ href: href(r, `api/${k.plural}.json`, k.path), label: 'As JSON' }] }, ctx) },
+    ...k.entities.map((e) => ({ path: e.path, model: pageModel({ ...e, ...ld(e, ctx), kindTitle: k.title, badge: k.title,
+      specs: SPECS[e.kind](e, ctx), actions: actions(e, ctx) }, ctx) }))]),
+  { path: '404.html', model: notFoundModel(ctx) }];
+}
+
+/** What the pages of `dist` load, and every derived file beside them. */
+export function writeSite(ctx, { dist, css, nm }) {
+  const { root, r, revision, ext } = ctx;
   write(join(dist, 'assets/site.css'), css);
   copyFileSync(join(nm, 'echarts/dist/echarts.min.js'), join(dist, 'assets/echarts.min.js'));
   // the node graphs' libraries and their component, which src/graph-figure.js loads on use
@@ -254,18 +266,13 @@ export function writeSite({ root, dist, r, data, css, revision, repo, nm, ext })
   copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
   copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));
-  copyFileSync(join(root, 'src/entity.js'), join(dist, 'assets/entity.js'));
+  for (const f of ['entity.js', 'demo.js', 'landing.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   for (const k of r.kinds) {
-    write(join(dist, k.path, 'index.html'), page({ ...k, id: k.plural, ldType: 'CollectionPage', kindTitle: 'waveglass',
-      badge: `${k.count} ${k.title.toLowerCase()}`, summary: k.about, specs: catalogueSpecs(k, ctx),
-      actions: [{ href: href(r, `api/${k.plural}.json`, k.path), label: 'As JSON' }] }, ctx));
     write(join(dist, `api/${k.plural}.json`), jsonText({ kind: k.kind, title: k.title, about: k.about, source: k.source,
       count: k.count, page: href(r, k.path, null),
       items: k.entities.map((e) => ({ id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
         api: `${r.site}api/${e.plural}/${e.id}.json`, ...e.row })) }));
     for (const e of k.entities) {
-      write(join(dist, e.path, 'index.html'), page({ ...e, ...ld(e, ctx), kindTitle: k.title, badge: k.title,
-        specs: SPECS[e.kind](e, ctx), actions: actions(e, ctx) }, ctx));
       write(join(dist, `api/${e.plural}/${e.id}.json`), jsonText(record(e, r, ctx)));
       // the README's figures a guide shows
       for (const f of e.kind === 'guide' ? e.data.images : []) copyFileSync(join(root, 'docs/figures', f), join(dist, 'figures', f));
@@ -278,8 +285,7 @@ export function writeSite({ root, dist, r, data, css, revision, repo, nm, ext })
   write(join(dist, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + pages.map((p) => `  <url><loc>${esc(href(r, p, null))}</loc></url>`).join('\n') + '\n</urlset>\n');
   write(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${r.site}sitemap.xml\n`);
-  // The page GitHub Pages serves for a missing path, and a card per page (scripts/og.mjs).
-  write(join(dist, '404.html'), notFound({ r, repo, revision, ext }));
+  // A card per page (scripts/og.mjs).
   writeCards([...r.kinds.map((k) => ({ path: k.path, title: k.title, kind: 'Catalogue', description: k.about })),
     ...r.entities.map((e) => ({ path: e.path, title: e.title, kind: r.byKey.get(e.plural).title.replace(/s$/, ''), description: e.summary })),
     { path: '404.html', title: 'This page is not here', kind: 'Not found', description: 'Every station, band, mode, DSP stage, feature, tool and API operation has its own page.' }],

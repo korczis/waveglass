@@ -1,28 +1,15 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-<!--SEO_HEAD-->
-  <meta name="waveglass-revision" content="{{revision}}">
-  <script>
+{% extends "base.html" %}
+{# The landing, from the model of scripts/landing.mjs (rule project.landing-is-derived). #}
+{% block head %}<script>
     // A link to the root that carries the radio's state (a query, or a hash that names no section
     // of this page) was a link to the radio before the landing came: it opens the radio.
     (function () {
-      var ids = <!--LANDING_IDS-->;
+      var ids = /*LANDING_IDS*/[];
       var h = location.hash.slice(1).split('?')[0];
       if (location.search || (h && ids.indexOf(h) < 0)) location.replace('app/' + location.search + location.hash);
     })();
-  </script>
-  <style><!--APP_CSS--></style>
-</head>
-<body class="bg-neutral-primary font-sans text-base text-body antialiased">
-  <a href="#main" class="sr-only z-50 rounded-base bg-brand px-4 py-3 font-medium text-white focus:not-sr-only focus:fixed focus:start-4 focus:top-4">Skip to the content</a>
-  <header>
-    <nav class="fixed start-0 top-0 z-40 w-full border-b border-default bg-neutral-primary/90 backdrop-blur-md" aria-label="Main"><!--NAVBAR--></nav>
-  </header>
-
-  <main id="main">
+  </script>{% endblock head %}
+{% block main %}<main id="main">
     <section id="top" class="pt-16 bg-neutral-primary">
       <div class="grid grid-cols-1 gap-8 px-4 py-8 mx-auto max-w-screen-xl lg:grid-cols-12 lg:gap-12 lg:py-16 lg:px-6">
         <div class="place-self-center lg:col-span-5">
@@ -34,7 +21,7 @@
               Listen to the demo
               <svg class="ms-2 -me-1 w-5 h-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
             </a>
-            <a href="{{repo}}" class="inline-flex min-h-12 justify-center items-center py-3 px-5 text-base font-medium text-center text-body rounded-base border border-default-medium bg-neutral-secondary-medium shadow-xs hover:bg-neutral-tertiary-medium hover:text-heading focus:outline-none focus:ring-4 focus:ring-neutral-tertiary">
+            <a href="{{ m.values.repo }}" class="inline-flex min-h-12 justify-center items-center py-3 px-5 text-base font-medium text-center text-body rounded-base border border-default-medium bg-neutral-secondary-medium shadow-xs hover:bg-neutral-tertiary-medium hover:text-heading focus:outline-none focus:ring-4 focus:ring-neutral-tertiary">
               <svg class="me-2 w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.7.1-.7 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6a4.7 4.7 0 0 1 1.3-3.2c-.2-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.3 2.9.1 3.2a4.7 4.7 0 0 1 1.3 3.2c0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
               Source on GitHub
             </a>
@@ -45,7 +32,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div class="min-w-0 flex-1">
                 <h2 class="text-base font-semibold text-heading">The simulated FM band, live</h2>
-                <p class="text-sm text-body">The demo's own simulator over the <span>{{stations}}</span> invented stations of <code>sim/stations.json</code>, centred on <output id="live-out" for="live-centre" class="font-semibold tabular-nums">98.0</output> MHz. Click a marked station to listen to it.</p>
+                <p class="text-sm text-body">The demo's own simulator over the <span>{{ m.values.stations }}</span> invented stations of <code>sim/stations.json</code>, centred on <output id="live-out" for="live-centre" class="font-semibold tabular-nums">98.0</output> MHz. Click a marked station to listen to it.</p>
               </div>
               <div class="flex items-center gap-1">
                 <button id="live-pause" type="button" aria-pressed="false" class="inline-flex h-11 w-11 items-center justify-center rounded-base text-body hover:bg-neutral-tertiary-medium hover:text-heading focus:outline-none focus:ring-4 focus:ring-neutral-tertiary" title="Pause or run the simulation">
@@ -72,8 +59,8 @@
 
     <section class="bg-neutral-secondary-soft border-y border-default" aria-label="waveglass in numbers">
       <div class="py-8 px-4 mx-auto max-w-screen-xl lg:py-12 lg:px-6">
-        <dl class="grid gap-8 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"><!--STATS--></dl>
-        <p class="mt-6 text-sm text-center text-body">Counted at build time from the files each number links to, at commit <a class="font-mono text-fg-brand hover:underline" href="{{repo}}/commit/{{revision}}">{{revision_short}}</a>.</p>
+        <dl class="grid gap-8 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">{{ m.blocks.stats | safe }}</dl>
+        <p class="mt-6 text-sm text-center text-body">Counted at build time from the files each number links to, at commit <a class="font-mono text-fg-brand hover:underline" href="{{ m.values.repo }}/commit/{{ m.values.revision }}">{{ m.values.revision_short }}</a>.</p>
       </div>
     </section>
 
@@ -81,9 +68,9 @@
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-8 max-w-screen-md lg:mb-12">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">Start here</h2>
-          <p class="text-body sm:text-xl">Pick what you came for. Each card names the guides written for you, each with a figure you drive, and where to go next. The <span>{{guides}}</span> guides explain the principle, the topology, the architecture and the hardware, and link every station, stage, tool and operation they mention to its page.</p>
+          <p class="text-body sm:text-xl">Pick what you came for. Each card names the guides written for you, each with a figure you drive, and where to go next. The <span>{{ m.values.guides }}</span> guides explain the principle, the topology, the architecture and the hardware, and link every station, stage, tool and operation they mention to its page.</p>
         </div>
-        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4"><!--START_HERE--></div>
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">{{ m.blocks.start_here | safe }}</div>
       </div>
     </section>
 
@@ -93,8 +80,8 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">One radio, everyone connected</h2>
           <p class="text-body sm:text-xl">The same page runs next to a radio, on a simulator, on this site, or on a HackRF plugged into your own computer. Pick a way to run it and see what talks to what, and over which protocol.</p>
         </div>
-        <!--TOPOLOGY-->
-        <!--CONNECT_GUIDES-->
+        {{<Spec s={m.topology} c={c} />}}
+        {{ m.blocks.connect_guides | safe }}
       </div>
     </section>
 
@@ -102,9 +89,9 @@
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-8 max-w-screen-md lg:mb-12">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">What it does</h2>
-          <p class="text-body sm:text-xl">The <span>{{features}}</span> capabilities of the feature registry, each with its page and a link that opens it in the radio. The evidence that each one is tested, documented and served is in <a class="font-medium text-fg-brand underline hover:no-underline" href="#matrix">the matrix</a> below.</p>
+          <p class="text-body sm:text-xl">The <span>{{ m.values.features }}</span> capabilities of the feature registry, each with its page and a link that opens it in the radio. The evidence that each one is tested, documented and served is in <a class="font-medium text-fg-brand underline hover:no-underline" href="#matrix">the matrix</a> below.</p>
         </div>
-        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"><!--FEATURE_CARDS--></div>
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">{{ m.blocks.feature_cards | safe }}</div>
       </div>
     </section>
 
@@ -112,7 +99,7 @@
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-8 max-w-screen-md lg:mb-12">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">How it works</h2>
-          <p class="text-body sm:text-xl">One receiver, written once: <a class="font-medium text-fg-brand underline hover:no-underline" href="https://github.com/korczis/algoglyph/tree/{{algoglyph}}/crates/algoglyph-kernels/src/dsp">algoglyph's <code>dsp</code> kernels</a> at the pinned revision <code>{{algoglyph_short}}</code>, loaded natively by the server and compiled to wasm for the page. State is kept across blocks, so the audio never clicks.</p>
+          <p class="text-body sm:text-xl">One receiver, written once: <a class="font-medium text-fg-brand underline hover:no-underline" href="https://github.com/korczis/algoglyph/tree/{{ m.values.algoglyph }}/crates/algoglyph-kernels/src/dsp">algoglyph's <code>dsp</code> kernels</a> at the pinned revision <code>{{ m.values.algoglyph_short }}</code>, loaded natively by the server and compiled to wasm for the page. State is kept across blocks, so the audio never clicks.</p>
         </div>
         <ol class="relative border-s border-default ms-3">
           <li class="mb-8 ms-6">
@@ -128,20 +115,20 @@
           <li class="mb-8 ms-6">
             <span class="absolute flex items-center justify-center w-6 h-6 rounded-full -start-3 ring-8 ring-neutral-secondary-soft bg-brand-softer text-xs font-bold text-fg-brand-strong">3</span>
             <h3 class="mb-1 text-lg font-semibold text-heading">The channel</h3>
-            <p class="text-body">An NCO brings the station to 0 Hz and polyphase decimation in stages, largest factor first, brings it to <span>{{dsp_rate_ks}}</span> kS/s, where the channel filter you set takes it.</p>
+            <p class="text-body">An NCO brings the station to 0 Hz and polyphase decimation in stages, largest factor first, brings it to <span>{{ m.values.dsp_rate_ks }}</span> kS/s, where the channel filter you set takes it.</p>
           </li>
           <li class="mb-8 ms-6">
             <span class="absolute flex items-center justify-center w-6 h-6 rounded-full -start-3 ring-8 ring-neutral-secondary-soft bg-brand-softer text-xs font-bold text-fg-brand-strong">4</span>
             <h3 class="mb-1 text-lg font-semibold text-heading">Demodulation, stereo and RDS</h3>
-            <p class="text-body">A discriminator or an envelope detector, de-emphasis, a PLL on the <span>{{pilot_k}}</span> kHz pilot for L-R at twice and RDS at three times its frequency, and the high blend that measures the noise above the multiplex.</p>
+            <p class="text-body">A discriminator or an envelope detector, de-emphasis, a PLL on the <span>{{ m.values.pilot_k }}</span> kHz pilot for L-R at twice and RDS at three times its frequency, and the high blend that measures the noise above the multiplex.</p>
           </li>
           <li class="ms-6">
             <span class="absolute flex items-center justify-center w-6 h-6 rounded-full -start-3 ring-8 ring-neutral-secondary-soft bg-brand-softer text-xs font-bold text-fg-brand-strong">5</span>
             <h3 class="mb-1 text-lg font-semibold text-heading">Audio</h3>
-            <p class="text-body">A rational resampler to <span>{{audio_rate_k}}</span> kHz stereo, played through an AudioWorklet ring buffer, or streamed as PCM from <code>/api/audio</code> to a script.</p>
+            <p class="text-body">A rational resampler to <span>{{ m.values.audio_rate_k }}</span> kHz stereo, played through an AudioWorklet ring buffer, or streamed as PCM from <code>/api/audio</code> to a script.</p>
           </li>
         </ol>
-        <!--HOW_GUIDES-->
+        {{ m.blocks.how_guides | safe }}
       </div>
     </section>
 
@@ -151,7 +138,7 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">The signal, explained</h2>
           <p class="text-body sm:text-xl">Figures rendered at build time from the simulator, the stations and the API document, the same ones the README shows; CI refuses a stale one.</p>
         </div>
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2"><!--FIGURES--></div>
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">{{ m.blocks.figures | safe }}</div>
       </div>
     </section>
 
@@ -159,11 +146,11 @@
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6 lg:grid lg:grid-cols-2 lg:gap-12">
         <div class="mb-6 min-w-0">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">Run it next to your radio</h2>
-          <p class="mb-4 text-body"><!--RUN_PROSE--></p>
+          <p class="mb-4 text-body">{{ m.blocks.run_prose | safe }}</p>
           <p class="text-body">The device opens when the first viewer or listener arrives and is released a few seconds after the last one leaves, so other SDR software can use it in between.</p>
-          <!--RUN_GUIDES-->
+          {{ m.blocks.run_guides | safe }}
         </div>
-        <pre class="min-w-0 p-4 overflow-x-auto text-sm text-white bg-dark rounded-base" tabindex="0" aria-label="Commands to run waveglass"><code><!--RUN_CODE--></code></pre>
+        <pre class="min-w-0 p-4 overflow-x-auto text-sm text-white bg-dark rounded-base" tabindex="0" aria-label="Commands to run waveglass"><code>{{ m.blocks.run_code | safe }}</code></pre>
       </div>
     </section>
 
@@ -176,12 +163,12 @@
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div class="min-w-0 p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">
             <h3 class="mb-2 text-xl font-bold text-heading">MCP tools</h3>
-            <pre class="p-3 mb-2 overflow-x-auto text-sm text-white bg-dark rounded-base" tabindex="0" aria-label="Add the MCP server to Claude Code"><code>{{mcp_add}}</code></pre>
-            <ul class="divide-y divide-default"><!--MCP_TOOLS--></ul>
+            <pre class="p-3 mb-2 overflow-x-auto text-sm text-white bg-dark rounded-base" tabindex="0" aria-label="Add the MCP server to Claude Code"><code>{{ m.values.mcp_add }}</code></pre>
+            <ul class="divide-y divide-default">{{ m.blocks.mcp_tools | safe }}</ul>
           </div>
           <div class="min-w-0 p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">
             <h3 class="mb-2 text-xl font-bold text-heading">HTTP API</h3>
-            <ul class="divide-y divide-default"><!--API_ROUTES--></ul>
+            <ul class="divide-y divide-default">{{ m.blocks.api_routes | safe }}</ul>
           </div>
         </div>
       </div>
@@ -191,9 +178,9 @@
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-8 max-w-screen-md lg:mb-12">
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">Everything it holds, a page each</h2>
-          <p class="text-body sm:text-xl">Every thing the radio's data holds has its own page: the <span>{{entities}}</span> stations, bands, modes, DSP stages, features, MCP tools and API operations, in <span>{{entity_kinds}}</span> kinds. Each page is derived from the file it names, links to everything it relates to, opens the radio where the radio can act on it, and is served as JSON too (<a class="font-medium text-fg-brand underline hover:no-underline" href="api/index.json">the static API</a>, <a class="font-medium text-fg-brand underline hover:no-underline" href="api/openapi.json">its OpenAPI document</a>, <a class="font-medium text-fg-brand underline hover:no-underline" href="llms.txt">llms.txt</a>) and to an agent through the MCP tool <code>entity</code>.</p>
+          <p class="text-body sm:text-xl">Every thing the radio's data holds has its own page: the <span>{{ m.values.entities }}</span> stations, bands, modes, DSP stages, features, MCP tools and API operations, in <span>{{ m.values.entity_kinds }}</span> kinds. Each page is derived from the file it names, links to everything it relates to, opens the radio where the radio can act on it, and is served as JSON too (<a class="font-medium text-fg-brand underline hover:no-underline" href="api/index.json">the static API</a>, <a class="font-medium text-fg-brand underline hover:no-underline" href="api/openapi.json">its OpenAPI document</a>, <a class="font-medium text-fg-brand underline hover:no-underline" href="llms.txt">llms.txt</a>) and to an agent through the MCP tool <code>entity</code>.</p>
         </div>
-        <div id="entity-kinds" class="grid grid-cols-1 gap-6 md:grid-cols-2"><!--ENTITY_KINDS--></div>
+        <div id="entity-kinds" class="grid grid-cols-1 gap-6 md:grid-cols-2">{{ m.blocks.entity_kinds | safe }}</div>
         <p class="mt-8 max-w-screen-md text-body">Every page is built to one bar: its own card, canonical address and breadcrumbs for search engines and shared links, a menu that folds behind one button on a phone, targets a thumb can hit and text a phone need not zoom, and your light or dark theme, kept from page to page.</p>
       </div>
     </section>
@@ -231,18 +218,10 @@
         </div>
       </div>
     </section>
-  </main>
-
-  <footer class="border-t border-default bg-neutral-secondary-soft"><!--FOOTER--></footer>
-
-  <script id="stations" type="application/json"><!--STATIONS--></script>
-  <script id="existence" type="application/json"><!--EXISTENCE--></script>
-  <script data-inline-src="flowbite/dist/flowbite.min.js"></script>
-  <script data-inline-src="./theme.js"></script>
-  <script data-inline-src="alpinejs/dist/cdn.min.js"></script>
-  <script data-inline-src="echarts/dist/echarts.min.js"></script>
-  <script data-inline-src="./demo.js"></script>
-  <script data-inline-src="./graph-figure.js"></script>
-  <script data-inline-src="./landing.js"></script>
-</body>
-</html>
+  </main>{% endblock main %}
+{% block scripts %}<script id="stations" type="application/json">{{ m.blocks.stations | safe }}</script>
+  <script id="existence" type="application/json">{{ m.blocks.existence | safe }}</script>
+  <script src="{{ c.root }}assets/echarts.min.js"></script>
+  <script src="{{ c.root }}assets/demo.js"></script>
+  <script src="{{ c.root }}assets/graph-figure.js"></script>
+  <script src="{{ c.root }}assets/landing.js"></script>{% endblock scripts %}
