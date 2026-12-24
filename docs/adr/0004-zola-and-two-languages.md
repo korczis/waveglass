@@ -23,7 +23,8 @@ JavaScript strings beside the code that derives the facts, and a second language
   sentence without Czech wherever it came from, and a Czech entry that nothing uses. Names,
   identifiers, units, API schemas and quoted sources are not translated (`translate="no"`).
 - **The radio stays one self-contained file**, because a radio host serves it without the site.
-  It is not rendered by Zola, and is in English until it takes its words from the same catalogue.
+  It is not rendered by Zola; the build writes it once per language with words from the same
+  catalogue (`dist/app/`, `dist/cs/app/`), and a radio host serves the Czech one at `/?lang=cs`.
 
 ## Consequences
 

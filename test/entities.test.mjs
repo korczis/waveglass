@@ -80,8 +80,8 @@ check('the build wrote exactly one page and one API file per entity, and the sit
     assert.equal(t[t.length - 1], 'waveglass', `${path}: the title ends with the product`);
   }
   const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  const own = ['', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
-  assert.deepEqual(locs.sort(), ['app/', ...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))].map((p) => r.site + p).sort());
+  const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  assert.deepEqual(locs.sort(), [...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))].map((p) => r.site + p).sort());
   assert.match(readFileSync(join(DIST, 'robots.txt'), 'utf8'), new RegExp(`Sitemap: ${r.site}sitemap.xml`));
   for (const l of LANGS) {
     const search = JSON.parse(readFileSync(join(DIST, prefix(l.id), 'search.json'), 'utf8'));
@@ -92,13 +92,13 @@ check('the build wrote exactly one page and one API file per entity, and the sit
   for (const e of r.entities) assert.ok(llms.includes(`(${r.site}${e.path})`), `llms.txt: ${e.key}`);
   // the radio's own API document is still served where it was
   assert.deepEqual(JSON.parse(readFileSync(join(DIST, 'openapi.json'), 'utf8')), json('server/openapi.json'));
-  assert.deepEqual(JSON.parse(readFileSync(join(DIST, 'app/openapi.json'), 'utf8')), json('server/openapi.json'));
+  for (const l of LANGS) assert.deepEqual(JSON.parse(readFileSync(join(DIST, prefix(l.id), 'app/openapi.json'), 'utf8')), json('server/openapi.json'));
 });
 
 check('every internal link and anchor of every page of dist/ resolves', () => {
   const { broken, pages, checked } = brokenLinks(DIST, new URL(r.site).pathname);
   assert.deepEqual(broken, []);
-  assert.equal(pages, LANGS.length * (r.entities.length + r.kinds.length + 1) + 2, 'the landing, the catalogues and the pages in each language, the radio and the 404 page');
+  assert.equal(pages, LANGS.length * (r.entities.length + r.kinds.length + 2) + 1, 'the landing, the radio, the catalogues and the pages in each language, and the 404 page');
   assert.ok(checked > r.entities.length * 10, `${checked} links checked`);
 });
 
@@ -126,8 +126,8 @@ check('every page has a description of 50 to 170 characters, its own card, and a
     'Current tuning. An operation of the HTTP API, with its own page on the site.');
   const long = description('word '.repeat(60), 'unused');
   assert.ok(long.length <= 170 && long.endsWith('word…'), long);
-  const own = ['', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
-  const pages = ['app/', '404.html', ...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))];
+  const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  const pages = ['404.html', ...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))];
   for (const e of [...r.entities, ...r.kinds]) assert.ok(e.description.length >= 50 && e.description.length <= 170, `${e.key}: ${e.description}`);
   const ext = existsSync(join(DIST, 'og/index.png')) ? 'png' : 'svg';
   // CI renders PNG (librsvg); a build without rsvg-convert writes SVG, never on Pages
@@ -153,7 +153,7 @@ check('every page has a description of 50 to 170 characters, its own card, and a
   assert.deepEqual(rel, [], 'no relative link on the 404 page');
   assert.match(notFound, new RegExp(`href="${new URL(r.site).pathname}"`), 'it links home');
   // the radio asks api/status; the static site answers with no JSON, so the page simulates, without a 404
-  assert.ok(!/^\s*[{[]/.test(readFileSync(join(DIST, 'app/api/status'), 'utf8')), 'app/api/status is no JSON');
+  for (const l of LANGS) assert.ok(!/^\s*[{[]/.test(readFileSync(join(DIST, prefix(l.id), 'app/api/status'), 'utf8')), `${l.id}: app/api/status is no JSON`);
 });
 
 check('the shell: every page holds the links its place gives it, and the landing its own anchors', () => {
@@ -224,7 +224,8 @@ check('the link function: relative from any page, absolute on the site, refused 
 check('a page of another language links to that language\'s pages, and up to what every language shares', () => {
   const cs = inLanguage(r, 'cs');
   assert.equal(href(cs, 'bands/airband/', 'stations/99-1-mhz/'), '../../bands/airband/');
-  assert.equal(href(cs, 'app/?f=98', 'stations/'), '../../app/?f=98');
+  assert.equal(href(cs, 'app/?f=98', 'stations/'), '../app/?f=98');
+  assert.equal(href(cs, 'app/', null), `${r.site}cs/app/`);
   assert.equal(href(cs, 'api/bands.json', ''), '../api/bands.json');
   assert.equal(href(cs, 'bands/', null), `${r.site}cs/bands/`);
   assert.equal(href(cs, '', null), `${r.site}cs/`);

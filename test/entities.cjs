@@ -19,6 +19,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
 
 const argv = process.argv.slice(2);
@@ -52,7 +53,7 @@ async function step(name, fn) {
   const consoleErrors = [];
   // a page of its own context, so its theme and its media are its own; its errors are kept
   const open = async (viewport = { width: 1440, height: 900 }) => {
-    const p = await (await browser.newContext({ viewport })).newPage();
+    const p = patient(await (await browser.newContext({ viewport })).newPage());
     p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${p.url()}: ${m.text()}`); });
     p.on('pageerror', (e) => consoleErrors.push(`${p.url()}: ${e.message}`));
     return p;
@@ -80,7 +81,7 @@ async function step(name, fn) {
   // The routes, as production lists them: the sitemap, every entity and catalogue (the landing and
   // the radio have their own tests), the first n of each kind with --sample.
   const sitemap = await (await page.request.get(at('sitemap.xml'))).text();
-  const all = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(SITE, '')).filter((p) => p && p !== 'app/' && p !== 'cs/' && !p.startsWith('cs/'));
+  const all = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(SITE, '')).filter((p) => p && p !== 'app/' && !p.startsWith('cs/'));
   // the same pages in Czech, at the same paths under cs/
   const czech = (ps) => ps.map((p) => `cs/${p}`);
   const byKind = new Map();
@@ -277,6 +278,52 @@ async function step(name, fn) {
     await page.waitForFunction(() => document.querySelector('[data-figure][data-drawn]'), null, { timeout: 20000 });
     const names = await L(() => window.WaveglassEntity.figures[0].props.nodes.map((n) => n.label));
     assert.ok(names.includes('Veřejné demo') || names.includes('Hostitel rádia: server/waveglass.py'), names.join());
+  });
+
+  await step('the radio in Czech: its controls, readings, messages and the explain view, links to the Czech pages, an agent answered in English, and the switch that keeps the tuning', async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(at('cs/app/?f=98.000&m=wfm&listen=99.1&explain=1'));
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && document.querySelector('#signals-list button'), null, { timeout: 20000 });
+    const text = (id) => page.textContent(`#${id}`);
+    assert.equal(await text('btn-listen'), 'Poslech');
+    assert.equal(await text('conn-badge'), 'vysílá');
+    assert.match(await text('smeter-text'), /^-?[\d.]+ dBFS · [\d.]+ dB nad šumem$/);
+    assert.match(await text('honesty'), /8 průměrů · .* · šumové dno -?[\d.]+ dBFS \(nekalibrováno\)/);
+    assert.match(await text('bands-list'), /Letecké pásmo/);
+    assert.match(await text('station-list'), /Zařízení\s*Simulované rádio \(na této stránce\)/);
+    assert.match(await text('explain-chain'), /Blackmanovo-Harrisovo okno.*Kanálový filtr/s);
+    assert.match(await text('explain-where'), /^Veřejné demo\.$/);
+    assert.match(await text('explain-guides'), /Architektura: procesy a tok dat\s*otevře se: cesta WFM/);
+    // no English sentence is left in what the page shows
+    const left = await L(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const out = [];
+      while (w.nextNode()) { const n = w.currentNode; if (!n.parentElement.closest('script,style,code,[translate="no"]') && /\b(the|with|and|its|this|is)\b/i.test(n.nodeValue)) out.push(n.nodeValue.trim().slice(0, 80)); }
+      return out; });
+    assert.deepEqual(left, [], 'English on the Czech radio');
+    const links = await page.$$eval('a[data-entity][href]', (a) => a.map((x) => x.href).filter(Boolean));
+    assert.ok(links.length > 20 && links.every((h) => h.startsWith(`${SITE}cs/`)), links.find((h) => !h.startsWith(`${SITE}cs/`)));
+    // what the receiver refuses is told in Czech, and to an agent in English
+    await L(() => { document.getElementById('in-freq').value = '9000'; document.getElementById('tune-form').requestSubmit(); });
+    await page.waitForFunction(() => /frekvence musí ležet mezi \d+ a \d+ Hz/.test(document.getElementById('tune-error').textContent));
+    assert.match(await L(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 9000 }).catch((e) => e.message)), /^freq must be within/);
+    assert.equal(await L(() => window.WaveglassApp.AGENT.presets()[1].label), 'Airband');
+    // what fails is told in Czech too: audio that cannot start, a status that cannot be read
+    await L(() => {
+      const { createPlayer } = window.WaveglassAudio;
+      window.WaveglassAudio.createPlayer = async () => { window.WaveglassAudio.createPlayer = createPlayer; throw new Error('the server ended the IQ stream'); };
+      document.getElementById('btn-listen').click();
+      const find = document.querySelector;
+      document.querySelector = function query(sel) { if (/revision/.test(sel)) { delete document.querySelector; throw new Error('not found'); } return find.call(this, sel); };
+    });
+    await page.waitForFunction(() => document.getElementById('radio-state').textContent === 'zvuk selhal: server ukončil proud IQ');
+    await page.waitForFunction(() => document.getElementById('station-list').textContent === 'stav není k dispozici: nenalezeno', null, { timeout: 8000 });
+    // the switch: the same radio in English, tuned as it was
+    if (coverage) await coverage.keep();
+    await L(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 97.7 }));
+    await page.click('#lang-switch');
+    await page.waitForURL((u) => u.href.startsWith(at('app/?')) && u.searchParams.get('listen') === '97.7');
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
+    assert.equal(await text('btn-listen'), 'Listen');
+    assert.match(await page.getAttribute('#lang-switch', 'href'), /^\.\.\/cs\/app\/\?.*listen=97\.7/);
   });
 
   await step('the theme toggle switches the page and redraws the charts, and is remembered', async () => {

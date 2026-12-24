@@ -79,6 +79,13 @@ export function translator(root, lang, catalogue = null) {
 export const said = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')
   .matchAll(/\bsay\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, '\''))))];
 
+/** What `files` answer in English for the radio to show: their errors, notes and names, a value as {1}. */
+export const raised = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')
+  .matchAll(/(?:(?:new Error|onState|ParamError|ValueError)\(|(?:note|label|station)["']?: |"error": )f?(?:'([^'\n]+)'|"([^"\n]+)"|`((?:[^`$]|\$\{[^}]*\})+)`)( \+)?/g)].map((m) => {
+    let n = 0;
+    return (m[1] || m[2] || m[3]).replace(/\$?\{[^}]*\}/g, () => `{${n += 1}}`) + (m[4] ? `{${n + 1}}` : '');
+  })))].filter((s) => / /.test(s));
+
 // ---- a page's HTML, as a tree of what it holds
 const VOID = /^(?:area|br|col|hr|img|input|link|meta|source|wbr)$/;
 const TOKEN = /<!--[\s\S]*?-->|<(script|style)\b(?:"[^"]*"|[^">])*>[\s\S]*?<\/\1>|<\/?[a-zA-Z](?:"[^"]*"|[^">])*>|[^<]+|</g;

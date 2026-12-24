@@ -6,7 +6,7 @@
     (function () {
       var ids = /*LANDING_IDS*/[];
       var h = location.hash.slice(1).split('?')[0];
-      if (location.search || (h && ids.indexOf(h) < 0)) location.replace('{{ c.root }}app/' + location.search + location.hash);
+      if (location.search || (h && ids.indexOf(h) < 0)) location.replace('app/' + location.search + location.hash);
     })();
   </script>{% endblock head %}
 {% block main %}<main id="main">
@@ -17,7 +17,7 @@
           <h1 class="mb-4 text-4xl font-extrabold tracking-tight leading-none text-heading md:text-5xl xl:text-6xl">A software-defined radio in your browser</h1>
           <p class="mb-6 text-lg text-body lg:mb-8 md:text-xl">Spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, shared by every browser, script and agent on your network. The receiver is algoglyph's own DSP, the same code on the server and, as wasm, in your browser.</p>
           <div class="flex flex-col gap-3 sm:flex-row">
-            <a href="{{ c.root }}app/?f=98.000&amp;m=wfm&amp;listen=99.1" class="inline-flex min-h-12 justify-center items-center py-3 px-5 text-base font-medium text-center text-white rounded-base bg-brand shadow-xs hover:bg-brand-strong focus:outline-none focus:ring-4 focus:ring-brand-medium">
+            <a href="app/?f=98.000&amp;m=wfm&amp;listen=99.1" class="inline-flex min-h-12 justify-center items-center py-3 px-5 text-base font-medium text-center text-white rounded-base bg-brand shadow-xs hover:bg-brand-strong focus:outline-none focus:ring-4 focus:ring-brand-medium">
               Listen to the demo
               <svg class="ms-2 -me-1 w-5 h-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
             </a>

@@ -299,7 +299,7 @@ export function href(r, path, from) {
 }
 
 /** Is `path` a page each language has (the landing, a catalogue, an entity), not a file they share? */
-const isPage = (r, path) => /^(?:$|#)/.test(path) || (path.endsWith('/') && r.byKey.has(path.split('/')[0]));
+const isPage = (r, path) => /^(?:$|#|app\/(?:$|[?#]))/.test(path) || (path.endsWith('/') && r.byKey.has(path.split('/')[0]));
 
 /** The same routes as the pages of `lang` link them: page to page within it, and up to what every language shares. */
 export const inLanguage = (r, lang) => ({ ...r, lang });

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { complete, numbered, parse, said, translateHtml, translatePage, translator } from '../scripts/i18n.mjs';
+import { complete, numbered, parse, raised, said, translateHtml, translatePage, translator } from '../scripts/i18n.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { fill, say } = globalThis.WaveglassI18n;
@@ -64,13 +64,16 @@ check('a script says its messages in the page\'s language, English when the page
   globalThis.document = { getElementById: () => null, documentElement: { lang: 'en' } };
   assert.equal(say('{1} of {2} shown', 1, 10), '1 of 10 shown');
   delete globalThis.document;
+  // what a server and a Worker answer: found in their sources, told in the page's language, values too
+  const answers = raised(ROOT, ['src/demo.js', 'src/dsp.js', 'server/waveglass.py', 'server/fm.py']);
+  for (const a of ['rate must be one of {1}', 'reconnecting: {1}', 'the server ended the IQ stream', 'freq must be within {1}..{2} Hz']) assert.ok(answers.includes(a), a);
 });
 
 check('every Czech page of dist/ is in Czech: its head, its body and the data its scripts draw', () => {
   const dir = join(ROOT, 'dist/cs');
   const pages = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.html'));
-  assert.equal(pages.length, readdirSync(join(ROOT, 'dist'), { recursive: true }).filter((f) => f.endsWith('.html') && !f.startsWith('cs/')).length - 2,
-    'one for every English page but the radio and the 404 page');
+  assert.equal(pages.length, readdirSync(join(ROOT, 'dist'), { recursive: true }).filter((f) => f.endsWith('.html') && !f.startsWith('cs/')).length - 1,
+    'one for every English page but the 404 page');
   for (const f of pages) {
     const html = readFileSync(join(dir, f), 'utf8');
     assert.match(html, /<html lang="cs">/, f);

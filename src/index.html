@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<!--LANG-->">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,7 @@
   <nav class="fixed z-30 w-full bg-neutral-primary-soft border-b border-default" aria-label="Main">
     <div class="flex items-center h-16 px-2 sm:px-3 lg:px-5 lg:pl-3">
       <div class="flex justify-between items-center w-full">
-        <div class="flex justify-start items-center">
+        <div class="flex shrink-0 justify-start items-center">
           <button id="toggleSidebarMobile" type="button" aria-controls="sidebar" aria-expanded="false"
             data-drawer-target="sidebar" data-drawer-toggle="sidebar" data-drawer-backdrop="false"
             class="inline-flex h-11 w-11 items-center justify-center me-1 text-body rounded-base cursor-pointer lg:hidden hover:text-heading hover:bg-neutral-tertiary-medium focus:bg-neutral-tertiary-medium focus:ring-2 focus:ring-neutral-tertiary">
@@ -35,9 +35,9 @@
             </div>
           </form>
         </div>
-        <div class="flex items-center gap-1 sm:gap-2">
+        <div id="nav-tools" class="flex min-w-0 items-center gap-1 sm:gap-2 *:shrink-0">
           <span id="sim-badge" class="hidden max-sm:hidden bg-warning-soft text-fg-warning border border-warning-subtle text-xs font-medium px-2.5 py-0.5 rounded-sm">SIMULATED</span>
-          <span id="conn-badge" class="bg-neutral-secondary-medium text-heading border border-default-medium text-xs font-medium px-2 py-0.5 rounded-sm" role="status">connecting</span>
+          <span id="conn-badge" class="shrink! min-w-0 truncate max-[359px]:hidden bg-neutral-secondary-medium text-heading border border-default-medium text-xs font-medium px-2 py-0.5 rounded-sm" role="status">connecting</span>
           <button id="btn-play" type="button" aria-pressed="false" title="Listen or stop (Space)"
             class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium">
             <svg id="play-icon" class="w-5 h-5 sm:mr-1.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.3 2.84A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.27l9.34-5.89a1.5 1.5 0 000-2.54L6.3 2.84z"/></svg>
@@ -55,6 +55,7 @@
             <span class="sr-only lg:not-sr-only">Explain</span>
           </button>
           <div id="tooltip-shortcuts" role="tooltip" class="inline-block absolute invisible z-10 py-2 px-3 text-sm font-medium text-white bg-dark rounded-base shadow-sm opacity-0 transition-opacity duration-300 tooltip">Keyboard shortcuts (?)<div class="tooltip-arrow" data-popper-arrow></div></div>
+          <!--LANG_SWITCH-->
           <!--THEME_TOGGLE-->
         </div>
       </div>
@@ -324,7 +325,7 @@
             <div class="flex items-center gap-2 text-xs">
               <label for="in-squelch" class="font-medium text-heading">Squelch</label>
               <input id="in-squelch" type="range" min="0" max="40" step="1" value="0" class="flex-1 min-w-0 h-11 cursor-pointer lg:h-6">
-              <span class="w-20 text-right tabular-nums text-body"><span id="out-squelch">off</span> · <span id="squelch-state">open</span></span>
+              <span class="min-w-20 shrink-0 text-right tabular-nums text-body"><span id="out-squelch">off</span> · <span id="squelch-state">open</span></span>
             </div>
             <div class="flex items-center gap-2">
               <canvas id="scope" class="flex-1 min-w-0 h-8 rounded-md bg-neutral-secondary" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
@@ -415,12 +416,13 @@
     </div>
   </aside>
 
-  <script id="stations" type="application/json"><!--STATIONS--></script>
+  <script id="stations" type="application/json" translate="no"><!--STATIONS--></script>
   <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>
-  <script id="mcp-spec" type="application/json"><!--MCP--></script>
-  <script id="dsp-chain-spec" type="application/json"><!--DSP_CHAIN_JSON--></script>
-  <script id="entities-spec" type="application/json"><!--ENTITIES--></script>
-  <script id="arrangements-spec" type="application/json"><!--ARRANGEMENTS--></script>
+  <script id="mcp-spec" type="application/json" translate="no"><!--MCP--></script>
+  <script id="dsp-chain-spec" type="application/json" translate="no"><!--DSP_CHAIN_JSON--></script>
+  <script id="entities-spec" type="application/json" translate="no"><!--ENTITIES--></script>
+  <script id="arrangements-spec" type="application/json" translate="no"><!--ARRANGEMENTS--></script>
+  <!--MESSAGES--><script data-inline-src="./i18n.js"></script>
   <script data-inline-src="flowbite/dist/flowbite.min.js"></script>
   <script data-inline-src="./theme.js"></script>
   <script data-inline-src="alpinejs/dist/cdn.min.js"></script>

@@ -42,14 +42,14 @@ const icon = (tags) => {
 };
 
 /** Where a feature's `opens` anchor leads: an app query, or an anchor of the landing. */
-export const opensHref = (opens, root = '') => (opens.startsWith('#') ? opens : `${root}app/${opens}`);
+export const opensHref = (opens) => (opens.startsWith('#') ? opens : `app/${opens}`);
 
 /** One card per stable feature, in weight order (Flowbite Pro feature section, icon list); with
  * `title(f)`, the card's title is that (a link to the feature's page). */
-export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.meta.title), root = '') {
+export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.meta.title)) {
   return features.map((f) => {
     const opens = (f.sections.Evidence || []).find(([k]) => k === 'opens');
-    const link = opens ? `<a href="${esc(opensHref(opens[1], root))}" class="inline-flex min-h-11 items-center mt-1 text-sm font-medium `
+    const link = opens ? `<a href="${esc(opensHref(opens[1]))}" class="inline-flex min-h-11 items-center mt-1 text-sm font-medium `
       + 'text-fg-brand underline hover:no-underline">'
       + `${opens[1].startsWith('#') ? 'See it here' : 'Open it in the radio'}<span class="sr-only">: ${esc(f.meta.short_title || f.meta.title)}</span>`
       + '<svg class="w-4 h-4 ms-1" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" '
@@ -178,7 +178,7 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
       entities: String(r.entities.length), entity_kinds: String(r.kinds.length), guides: String(guides.length),
     },
     blocks: {
-      feature_cards: cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain), up),
+      feature_cards: cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain)),
       entity_kinds: kindsHtml,
       start_here: startHtml,
       how_guides: inDepth('learn', 'Step by step, with a figure you drive'),
