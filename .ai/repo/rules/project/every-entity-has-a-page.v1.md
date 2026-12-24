@@ -4,7 +4,7 @@ version: 1
 kind: rule
 title: Every entity the radio's data holds has one derived page, linked, indexed and served for programs
 description: scripts/routes.mjs derives one route per entity of the data and is the only list of pages; scripts/build.mjs renders each from data-driven component specs with canonical, OpenGraph and JSON-LD, and derives the sitemap, robots.txt, llms.txt, the search index and the static JSON API from the same routes; the MCP tool entity and GET /api/entities answer from server/entities.json; a unit gate and a browser gate hold it.
-statement: Yield every entity of the data (the stations, bands, modes, DSP stages, features, MCP tools and API operations) from scripts/routes.mjs and nowhere else; link every mention of an entity through its link function; render each page from component specs whose static markup carries every fact; derive sitemap.xml, robots.txt, llms.txt, search.json and the static API with its OpenAPI document from the same routes; keep server/entities.json current (node scripts/routes.mjs --check) so the MCP tool entity, WebMCP and GET /api/entities answer what the pages show; and keep the CI steps "Every entity has its own page" and "The entity pages in a real browser" green, with Verify production opening a sample of the pages on production.
+statement: Yield every entity of the data (the guides, stations, bands, modes, DSP stages, features, MCP tools and API operations) from scripts/routes.mjs and nowhere else; link every mention of an entity through its link function; render each page from component specs whose static markup carries every fact; derive sitemap.xml, robots.txt, llms.txt, search.json and the static API with its OpenAPI document from the same routes; keep server/entities.json current (node scripts/routes.mjs --check) so the MCP tool entity, WebMCP and GET /api/entities answer what the pages show; and keep the CI steps "Every entity has its own page" and "The entity pages in a real browser" green, with Verify production opening a sample of the pages on production.
 status: active
 class: blocking
 depends_on: [fleet.every-entity-has-a-page@1, project.new-code-tested@1, project.landing-is-derived@1]
@@ -26,7 +26,9 @@ searched for or found by a search engine. This rule says how waveglass meets the
   entry, relations and the radio state (`app/?…`, the app's own query) that opens it. A new kind
   is one entry of its `KINDS`; nothing else lists pages. A path two entities share, or a relation
   to an entity that does not exist, fails the build.
-- **The kinds, and what is left out.** Stations (`sim/stations.json`), bands (`server/mcp.json`
+- **The kinds, and what is left out.** Guides (`docs/guides/*.md`: their relations are the entities
+  their text links, and every entity a guide explains lists it under "Explained in"), stations
+  (`sim/stations.json`), bands (`server/mcp.json`
   presets), modes (`server/fm.py` MODES), DSP stages (`server/dsp-chain.json` with
   `server/algoglyph-plates.json`), features (`.ai/repo/features/*.md`, stable), MCP tools
   (`server/mcp.json`) and HTTP API operations (`server/openapi.json`). Declared out: algoglyph's
@@ -38,7 +40,8 @@ searched for or found by a search engine. This rule says how waveglass meets the
   shape across entities (the stations' levels, the bands' centres, the features' existence per
   surface); the other kinds are facts, tables and relations.
 - **Data-driven components.** A page is a list of specs rendered by `scripts/components.mjs`
-  (facts, stats, tables, charts, related, prose), in the Flowbite Pro shell the landing uses, with
+  (facts, stats, tables, charts, related, prose, and a guide's figure: a model the reader drives,
+  its controls in the address, its library loaded on use: ECharts, or for a node graph Cytoscape.js laid out by ELK, `src/graph.js`), in the Flowbite Pro shell the landing uses, with
   dark mode, from 375 px up. `src/entity.js` mounts the charts through one door to ECharts (each
   bar a link to its page), the tables' filter and sort, maximize and Escape, the search over
   `search.json`, the theme, and a notice when `revision.txt` names a newer build; the view's

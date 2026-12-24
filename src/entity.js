@@ -2,8 +2,10 @@
 // every fact; this adds the interaction). The charts from their props through one door to ECharts,
 // each bar a link to its page; a table's filter and sort; maximize and Escape; the search over
 // every page (search.json); the charts redrawn with the theme; and a notice when the site serves a
-// newer build than this page. The view's state lives in the address after the hash
-// (`#?q=…&sort=…&max=…`).
+// newer build than this page; and a guide's figure, a model the reader drives (its controls and
+// readouts in the markup, scripts/guide-render.mjs), with ECharts, or Cytoscape and ELK for a node
+// graph (src/graph.js), loaded only when the figure comes into view or is touched. The view's state lives in the address after the hash
+// (`#?q=…&sort=…&max=…`, and a figure's controls by name).
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -124,6 +126,7 @@
     setParam('max', on ? id : null);
     if (!on) document.querySelector(`[data-max="${id}"]`).focus();
     for (const c of Object.values(charts)) c.resize();
+    for (const f of figures.filter((x) => x.graph && x.frame.id === id)) f.graph.draw(f.graph.view);
   }
   for (const b of document.querySelectorAll('[data-max]')) {
     b.addEventListener('click', () => maximize(b.dataset.max, maxed !== b.dataset.max));
@@ -150,8 +153,245 @@
   }
   search.addEventListener('input', () => find(search.value));
 
+  // ---- a guide's figure: ECharts on use, the controls in the address, a node a link
+  const assets = new Map(); // a script of assets/, loaded once; one that failed is asked for again
+  function loadAsset(name) {
+    if (!assets.has(name)) {
+      assets.set(name, new Promise((resolve, reject) => {
+        const tag = document.createElement('script');
+        Object.assign(tag, { src: `${root}assets/${name}`, onload: resolve,
+          onerror: () => { assets.delete(name); reject(new Error(`${name} did not load`)); } });
+        document.head.appendChild(tag);
+      }));
+    }
+    return assets.get(name);
+  }
+  const loadEcharts = () => (window.echarts ? Promise.resolve() : loadAsset('echarts.min.js'));
+  const pal = () => PALETTE[dark() ? 'dark' : 'light'];
+  const axis = (extra) => Object.assign({ nameTextStyle: { color: token('--viz-muted') }, axisLabel: { color: token('--viz-muted') },
+    axisLine: { lineStyle: { color: token('--viz-grid') } }, splitLine: { lineStyle: { color: token('--viz-grid') } } }, extra);
+  // a seeded Gaussian (mulberry32), so a figure draws the same noise for the same settings
+  function gauss(seed) {
+    let a = seed >>> 0;
+    const u = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    return () => Math.sqrt(-2 * Math.log(u() + 1e-12)) * Math.cos(2 * Math.PI * u());
+  }
+  /** An FFT in place (radix 2), as the spectrum takes it. */
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const half = len / 2;
+      for (let k = 0; k < half; k++) {
+        const wr = Math.cos((-2 * Math.PI * k) / len);
+        const wi = Math.sin((-2 * Math.PI * k) / len);
+        for (let i = k; i < n; i += len) {
+          const xr = re[i + half] * wr - im[i + half] * wi;
+          const xi = re[i + half] * wi + im[i + half] * wr;
+          re[i + half] = re[i] - xr; im[i + half] = im[i] - xi; re[i] += xr; im[i] += xi;
+        }
+      }
+    }
+  }
+  const blackmanHarris = (i, n) => 0.35875 - 0.48829 * Math.cos((2 * Math.PI * i) / (n - 1))
+    + 0.14128 * Math.cos((4 * Math.PI * i) / (n - 1)) - 0.01168 * Math.cos((6 * Math.PI * i) / (n - 1));
+  const FIGURES = {
+    // an FM signal at the receiver's channel rate: its IQ, the discriminator's reading, its spectrum
+    fm(p, s, chart) {
+      const n = p.n;
+      const dev = Number(s.dev) * 1e3;
+      const tone = Number(s.tone);
+      const sigma = 10 ** (-Number(s.snr) / 20) / Math.SQRT2;
+      const g = gauss(1);
+      const re = new Float64Array(n);
+      const im = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const phase = (dev / tone) * Math.sin((2 * Math.PI * tone * i) / p.fs);
+        re[i] = Math.cos(phase) + sigma * g();
+        im[i] = Math.sin(phase) + sigma * g();
+      }
+      const sent = [];
+      const read = [];
+      for (let i = 1; i < n; i++) {
+        const t = (i / p.fs) * 1e3;
+        sent.push([t, (dev / 1e3) * Math.cos((2 * Math.PI * tone * i) / p.fs)]);
+        read.push([t, (Math.atan2(im[i] * re[i - 1] - re[i] * im[i - 1], re[i] * re[i - 1] + im[i] * im[i - 1]) * p.fs) / (2 * Math.PI) / 1e3]);
+      }
+      const wr = Array.from(re, (v, i) => v * blackmanHarris(i, n));
+      const wi = Array.from(im, (v, i) => v * blackmanHarris(i, n));
+      fft(wr, wi);
+      const power = wr.map((v, i) => v * v + wi[i] * wi[i]);
+      const top = Math.max(...power);
+      const spectrum = power.map((v, k) => [(((k + n / 2) % n) - n / 2) * (p.fs / n) / 1e3, Math.max(-100, 10 * Math.log10(v / top + 1e-12))])
+        .sort((a, b) => a[0] - b[0]);
+      const carson = (2 * (dev + tone)) / 1e3;
+      const w = chart.getWidth();
+      const h = chart.getHeight();
+      const side = Math.min(h * 0.4, w * 0.34);
+      const c = pal();
+      chart.setOption({
+        legend: { top: 0, textStyle: { color: token('--viz-muted') }, data: ['sent', 'read', 'spectrum'] },
+        tooltip: { trigger: 'axis' },
+        grid: [{ left: 36, top: 36, width: side, height: side }, { left: side + 96, right: 16, top: 36, height: side },
+          { left: 52, right: 16, top: side + 92, bottom: 36 }],
+        xAxis: [axis({ gridIndex: 0, min: -2, max: 2, name: 'I' }), axis({ gridIndex: 1, min: 0, max: (n / p.fs) * 1e3, name: 'ms' }),
+          axis({ gridIndex: 2, min: -p.fs / 2e3, max: p.fs / 2e3, name: 'kHz' })],
+        yAxis: [axis({ gridIndex: 0, min: -2, max: 2, name: 'Q' }), axis({ gridIndex: 1, name: 'kHz' }), axis({ gridIndex: 2, min: -100, max: 0, name: 'dB' })],
+        series: [
+          { type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbolSize: 2, silent: true, itemStyle: { color: c[0] },
+            data: Array.from({ length: n / 2 }, (_, i) => [re[2 * i], im[2 * i]]) },
+          { type: 'line', name: 'sent', xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, lineStyle: { width: 1, type: 'dashed', color: c[3] }, itemStyle: { color: c[3] }, data: sent },
+          { type: 'line', name: 'read', xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, lineStyle: { width: 1, color: c[1] }, itemStyle: { color: c[1] }, data: read },
+          { type: 'line', name: 'spectrum', xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: c[0] }, itemStyle: { color: c[0] },
+            areaStyle: { opacity: 0.12 }, data: spectrum,
+            markArea: { silent: true, itemStyle: { color: c[2], opacity: 0.15 }, label: { color: token('--viz-ink'), formatter: 'Carson' },
+              data: [[{ xAxis: -carson / 2 }, { xAxis: carson / 2 }]] } },
+        ],
+      }, { notMerge: true });
+      return { beta: (dev / tone).toFixed(2), carson: `${carson.toFixed(1)} kHz`, rbw: `${Math.round(p.fs / n)} Hz` };
+    },
+    // the front end's gains, and the widths that follow from the rate
+    gain(p, s, chart, f) {
+      const src = p.sources[s.src];
+      const select = f.frame.querySelector('[data-fig-control="rate"]');
+      for (const o of select.options) o.disabled = !src.rates.includes(Number(o.value));
+      if (select.selectedOptions[0].disabled) {
+        select.value = String(p.rate);
+        setParam('rate', select.value);
+      }
+      const rate = Number(select.value);
+      const fftSize = Number(s.fft);
+      const amp = s.amp ? p.amp_db : 0;
+      const filter = src.filters ? src.filters.filter((x) => x <= rate).pop() || src.filters[0] : rate * src.bandwidth;
+      const mhz = (hz) => Math.round(hz / 1e4) / 100;
+      const c = pal();
+      chart.setOption({
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        legend: { top: 0, textStyle: { color: token('--viz-muted') } },
+        grid: [{ left: 96, right: 24, top: 36, height: '28%' }, { left: 96, right: 24, bottom: 28, height: '40%' }],
+        xAxis: [axis({ gridIndex: 0, max: p.lna.max + p.vga.max + p.amp_db, name: 'dB' }), axis({ gridIndex: 1, name: 'MHz' })],
+        yAxis: [axis({ gridIndex: 0, type: 'category', data: ['gain'] }),
+          axis({ gridIndex: 1, type: 'category', data: ['span', 'filter', 'channels', 'receiver'] })],
+        series: [['LNA', Number(s.lna), 0], ['VGA', Number(s.vga), 3], ['RF amp', amp, 1]].map(([name, v, slot]) => ({ type: 'bar', name, stack: 'gain',
+          xAxisIndex: 0, yAxisIndex: 0, itemStyle: { color: c[slot] }, data: [v] })).concat([{ type: 'bar', name: 'width', xAxisIndex: 1, yAxisIndex: 1,
+          itemStyle: { color: c[2] }, label: { show: true, position: 'right', color: token('--viz-ink'), formatter: '{c} MHz' },
+          data: [mhz(rate), mhz(filter), mhz(rate * p.listen * 2), mhz(p.channel)] }]),
+      }, { notMerge: true });
+      return { total: `${Number(s.lna) + Number(s.vga) + amp} dB`, rbw: `${(rate / fftSize / 1e3).toFixed(2)} kHz`,
+        merged: `${Math.max(1, fftSize / p.bins)} FFT bins`, filter: `${(filter / 1e6).toFixed(2)} MHz`,
+        listen: `±${((rate * p.listen) / 1e6).toFixed(2)} MHz`, decimation: `${rate / p.channel}x` };
+    },
+  };
+  // the node graphs (src/graph.js): what of the figure's data is drawn for its controls, and the readouts
+  const GRAPHS = {
+    // who talks to whom: the roles and connections of the chosen way of running it
+    topology(p, s) {
+      const edges = p.edges.filter((e) => e.modes.includes(s.mode)).map((e) => ({ ...e, live: true }));
+      const used = new Set(edges.flatMap((e) => [e.from, e.to]));
+      return { view: { nodes: p.nodes.filter((n) => used.has(n.id)).map((n) => ({ ...n, slot: 0, live: true })), edges },
+        out: { about: p.modes.find((m) => m.id === s.mode).about, edges: String(edges.length) } };
+    },
+    // the DSP chain: every stage, the path of the chosen mode lit
+    dag(p, s) {
+      const on = (x) => s.path === 'all' || x.modes.includes(s.path);
+      const stages = p.nodes.filter((n) => !['iq', 'frame', 'audio'].includes(n.id) && on(n));
+      return { view: { nodes: p.nodes.map((n) => ({ ...n, slot: n.part === 'spectrum' ? 2 : 0, live: on(n) })),
+        edges: p.edges.map((e) => ({ ...e, live: on(e) })) },
+      out: { stages: String(stages.length), path: s.path === 'all' ? 'choose a mode to follow its path'
+        : stages.filter((n) => n.part === 'receiver').map((n) => n.label).join(' → ') } };
+    },
+  };
+  const figures = [...document.querySelectorAll('[data-figure]')].map((box) => ({ box, id: box.id, kind: box.dataset.figure,
+    frame: $(`${box.id}-frame`), props: JSON.parse($(`${box.id}-props`).textContent), mounted: false }));
+  const controlsOf = (f, name) => [...f.frame.querySelectorAll('[data-fig-control]')].filter((c) => !name || c.dataset.figControl === name);
+  function readControls(f) {
+    const s = {};
+    for (const c of controlsOf(f)) {
+      if (c.type === 'checkbox') s[c.dataset.figControl] = c.checked;
+      else if (c.type !== 'radio' || c.checked) s[c.dataset.figControl] = c.value;
+    }
+    return s;
+  }
+  /** A control set from the address, when it can take the value; otherwise it keeps its own. */
+  function writeControl(f, name, value) {
+    const cs = controlsOf(f, name);
+    for (const c of cs) {
+      if (c.type === 'checkbox') c.checked = value === '1';
+      else if (c.type === 'radio') c.checked = cs.some((x) => x.value === value) ? c.value === value : c.checked;
+      else if (c.tagName === 'SELECT') c.value = [...c.options].some((o) => o.value === value) ? value : c.value;
+      else if (Number.isFinite(Number(value))) c.value = value;
+    }
+  }
+  const writeOut = (f, out) => { for (const [k, v] of Object.entries(out)) f.frame.querySelector(`[data-fig-out="${k}"]`).textContent = v; };
+  const drew = (f) => { f.box.dataset.drawn = String(Number(f.box.dataset.drawn || 0) + 1); };
+  async function mountGraph(f) {
+    await Promise.all(['cytoscape.min.js', 'elk-api.js', 'graph.js'].map(loadAsset));
+    if (f.graph) return;
+    const line = f.frame.querySelector('[data-graph-says]');
+    const how = line.textContent;
+    f.graph = window.WaveglassGraph.mount(f.box, { root,
+      colors: () => ({ ink: token('--viz-ink'), muted: token('--viz-muted'), surface: token('--viz-surface'), palette: pal() }),
+      says: (text) => { line.textContent = text || how; }, open: (href) => { location.href = href; } });
+    const act = { in: () => f.graph.zoom(1.25), out: () => f.graph.zoom(0.8), fit: () => f.graph.fit() };
+    for (const b of f.frame.querySelectorAll('[data-graph-act]')) b.addEventListener('click', act[b.dataset.graphAct]);
+  }
+  /** A node graph drawn for its controls. One that cannot be drawn says why and offers another try;
+   * the same connections stand under it as text. */
+  async function drawGraph(f) {
+    const { view, out } = GRAPHS[f.kind](f.props, readControls(f));
+    writeOut(f, out);
+    const failed = f.frame.querySelector('[data-graph-failed]');
+    try {
+      await mountGraph(f);
+      if (await f.graph.draw(view)) drew(f);
+      failed.classList.add('hidden');
+    } catch (e) {
+      failed.classList.remove('hidden');
+      failed.querySelector('span').textContent = e.message;
+    }
+    return out;
+  }
+  async function drawFigure(f) {
+    if (GRAPHS[f.kind]) return drawGraph(f);
+    await loadEcharts();
+    const chart = charts[f.id] || ecInit(f.id);
+    if (!f.mounted) chart.on('click', (e) => { if (e.data && e.data.href) location.href = e.data.href; });
+    f.mounted = true;
+    const s = readControls(f);
+    for (const o of f.frame.querySelectorAll('[data-fig-val]')) o.textContent = `${s[o.dataset.figVal]}${o.dataset.unit}`;
+    const out = FIGURES[f.kind](f.props, s, chart, f);
+    writeOut(f, out);
+    drew(f);
+    return out;
+  }
+  for (const f of figures) {
+    if (GRAPHS[f.kind]) f.frame.querySelector('[data-graph-failed] button').addEventListener('click', () => drawFigure(f));
+    for (const c of controlsOf(f)) {
+      c.addEventListener(c.type === 'range' ? 'input' : 'change', () => {
+        const v = readControls(f)[c.dataset.figControl];
+        setParam(c.dataset.figControl, c.type === 'checkbox' ? (v ? '1' : '0') : v);
+        drawFigure(f);
+      });
+    }
+  }
+  const nearView = new IntersectionObserver((entries) => {
+    for (const x of entries.filter((y) => y.isIntersecting)) {
+      nearView.unobserve(x.target);
+      drawFigure(figures.find((f) => f.frame === x.target));
+    }
+  }, { rootMargin: '200px 0px' });
+
   // ---- theme: the Alpine toggle ($store.theme, src/theme.js) announces it; the charts redraw
-  document.addEventListener('dark-mode', drawAll);
+  document.addEventListener('dark-mode', () => {
+    drawAll();
+    for (const f of figures.filter((x) => x.mounted)) drawFigure(f);
+    for (const f of figures.filter((x) => x.graph)) { f.graph.restyle(); drew(f); }
+  });
 
   // ---- a newer build: the served revision.txt names another commit than this page's
   async function checkRevision() {
@@ -173,6 +413,10 @@
   }
   const sorted = /^([\w-]+)\.(\d+)\.(asc|desc)$/.exec(start.get('sort') || '');
   if (sorted && $(sorted[1])) sortTable(sorted[1], Number(sorted[2]), sorted[3] === 'asc' ? 1 : -1);
+  for (const f of figures) {
+    for (const name of new Set(controlsOf(f).map((c) => c.dataset.figControl))) if (start.has(name)) writeControl(f, name, start.get(name));
+    nearView.observe(f.frame);
+  }
   if (start.get('max') && $(start.get('max'))) maximize(start.get('max'), true);
-  window.WaveglassEntity = { ready: true, charts, find, checkRevision, sortTable, filterTable, maximize };
+  window.WaveglassEntity = { ready: true, charts, find, checkRevision, sortTable, filterTable, maximize, figures, drawFigure, loadEcharts };
 })();

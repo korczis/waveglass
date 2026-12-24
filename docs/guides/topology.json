@@ -1,0 +1,256 @@
+{
+  "about": "Who connects to what in each way of running waveglass, and over what: the topology guide's figure and table (scripts/guide-render.mjs). Roles only, never a machine: no address, host name or person. A node's link and an edge's via name an entity or a catalogue of scripts/routes.mjs, or a page of the site (site:<path>); an unknown one fails the build. The figure's layout is computed (ELK). protocol names what each connection speaks, short enough to label it.",
+  "modes": [
+    {
+      "id": "radio-host",
+      "label": "A radio host",
+      "about": "A machine next to the radio runs server/waveglass.py: every browser, script and agent on the network shares its one radio, the browsers through a TLS proxy for the low-latency audio path."
+    },
+    {
+      "id": "sim",
+      "label": "The simulated radio",
+      "about": "The same server started with --device driver=sim: the seeded simulator answers the server's SoapySDR calls with the invented stations, for CI and development without hardware."
+    },
+    {
+      "id": "pages",
+      "label": "The public demo",
+      "about": "GitHub Pages serves the page and nothing else: algoglyph's transmitter puts the invented stations on the air and its receiver demodulates them, as wasm in a Web Worker of your browser."
+    },
+    {
+      "id": "webusb",
+      "label": "A HackRF over WebUSB",
+      "about": "A HackRF plugged into the browser's own computer, driven by the page over WebUSB (Chrome or Edge): no server; the receiver runs in the Worker on the radio's own IQ."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "hackrf",
+      "label": "HackRF or another SoapySDR device",
+      "link": "guide:hardware"
+    },
+    {
+      "id": "sim",
+      "label": "The seeded simulator (driver=sim)",
+      "link": "stations"
+    },
+    {
+      "id": "server",
+      "label": "Radio host: server/waveglass.py",
+      "link": "operations"
+    },
+    {
+      "id": "proxy",
+      "label": "TLS proxy",
+      "link": "site:#run"
+    },
+    {
+      "id": "script",
+      "label": "A script (curl, sox)",
+      "link": "site:#agents"
+    },
+    {
+      "id": "mcp",
+      "label": "MCP server: server/mcp_server.py",
+      "link": "tools"
+    },
+    {
+      "id": "agent",
+      "label": "An agent (an MCP client)",
+      "link": "feature:agents"
+    },
+    {
+      "id": "browser",
+      "label": "A browser: the radio page",
+      "link": "site:app/"
+    },
+    {
+      "id": "worker",
+      "label": "Web Worker: algoglyph's receiver as wasm",
+      "link": "feature:browser-receiver"
+    },
+    {
+      "id": "webmcp",
+      "label": "An agent in the browser (WebMCP)",
+      "link": "tool:entity"
+    },
+    {
+      "id": "pages",
+      "label": "GitHub Pages: the static site",
+      "link": "feature:public-demo"
+    },
+    {
+      "id": "usb",
+      "label": "A HackRF on the browser's computer",
+      "link": "feature:webusb-hackrf"
+    }
+  ],
+  "edges": [
+    {
+      "from": "hackrf",
+      "to": "server",
+      "protocol": "SoapySDR",
+      "via": "SoapySDR: IQ at the rate you set",
+      "modes": [
+        "radio-host"
+      ]
+    },
+    {
+      "from": "sim",
+      "to": "server",
+      "protocol": "SoapySDR",
+      "via": "the same SoapySDR calls, simulated",
+      "modes": [
+        "sim"
+      ]
+    },
+    {
+      "from": "server",
+      "to": "proxy",
+      "protocol": "HTTP",
+      "via": "HTTP on the host's loopback",
+      "modes": [
+        "radio-host"
+      ]
+    },
+    {
+      "from": "proxy",
+      "to": "browser",
+      "protocol": "HTTPS",
+      "via": "HTTPS: a secure origin for the AudioWorklet",
+      "modes": [
+        "radio-host"
+      ]
+    },
+    {
+      "from": "server",
+      "to": "browser",
+      "protocol": "SSE",
+      "via": "operation:get-api-stream",
+      "modes": [
+        "radio-host",
+        "sim"
+      ]
+    },
+    {
+      "from": "server",
+      "to": "browser",
+      "protocol": "PCM over HTTP",
+      "via": "operation:get-api-audio",
+      "modes": [
+        "radio-host",
+        "sim"
+      ]
+    },
+    {
+      "from": "browser",
+      "to": "server",
+      "protocol": "HTTP POST",
+      "via": "operation:post-api-tune",
+      "modes": [
+        "radio-host",
+        "sim"
+      ]
+    },
+    {
+      "from": "server",
+      "to": "worker",
+      "protocol": "int16 IQ over HTTP",
+      "via": "operation:get-api-iq",
+      "modes": [
+        "radio-host",
+        "sim"
+      ]
+    },
+    {
+      "from": "script",
+      "to": "server",
+      "protocol": "HTTP",
+      "via": "operations",
+      "modes": [
+        "radio-host",
+        "sim"
+      ]
+    },
+    {
+      "from": "agent",
+      "to": "mcp",
+      "protocol": "MCP over stdio",
+      "via": "tools",
+      "modes": [
+        "radio-host",
+        "sim"
+      ]
+    },
+    {
+      "from": "mcp",
+      "to": "server",
+      "protocol": "HTTP",
+      "via": "the HTTP API, at WAVEGLASS_URL",
+      "modes": [
+        "radio-host",
+        "sim"
+      ]
+    },
+    {
+      "from": "pages",
+      "to": "browser",
+      "protocol": "HTTPS",
+      "via": "the static page, over HTTPS",
+      "modes": [
+        "pages",
+        "webusb"
+      ]
+    },
+    {
+      "from": "browser",
+      "to": "worker",
+      "protocol": "postMessage",
+      "via": "the tuning; the Worker's transmitter puts the stations on the air",
+      "modes": [
+        "pages"
+      ]
+    },
+    {
+      "from": "usb",
+      "to": "browser",
+      "protocol": "WebUSB",
+      "via": "WebUSB: 8-bit IQ in bulk transfers",
+      "modes": [
+        "webusb"
+      ]
+    },
+    {
+      "from": "browser",
+      "to": "worker",
+      "protocol": "postMessage",
+      "via": "each transfer of IQ, with the tuning",
+      "modes": [
+        "webusb"
+      ]
+    },
+    {
+      "from": "worker",
+      "to": "browser",
+      "protocol": "postMessage",
+      "via": "48 kHz stereo audio and the receiver's readings",
+      "modes": [
+        "radio-host",
+        "sim",
+        "pages",
+        "webusb"
+      ]
+    },
+    {
+      "from": "webmcp",
+      "to": "browser",
+      "protocol": "WebMCP",
+      "via": "WebMCP: the same tools, in the page",
+      "modes": [
+        "radio-host",
+        "sim",
+        "pages",
+        "webusb"
+      ]
+    }
+  ]
+}

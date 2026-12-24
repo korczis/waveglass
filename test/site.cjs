@@ -139,7 +139,7 @@ function measure(within) {
     if (route === 'app/') await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
     return res;
   };
-  const PAGES = [['', 'the landing'], ['stations/', 'a catalogue'], ['stations/99-1-mhz/', 'an entity page'],
+  const PAGES = [['', 'the landing'], ['stations/', 'a catalogue'], ['stations/99-1-mhz/', 'an entity page'], ['guides/principle/', 'a guide'],
     ['app/', 'the radio'], ['no/such/page/', 'the 404 page']];
 
   await step('every type of page has its head: canonical, OpenGraph and Twitter with a card that loads, JSON-LD', async () => {

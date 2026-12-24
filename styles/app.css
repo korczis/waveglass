@@ -13,6 +13,7 @@
 @source '../scripts/plates.mjs'; /* the DSP chain's markup, rendered at build */
 @source '../scripts/components.mjs'; /* the entity pages' components */
 @source '../scripts/pages.mjs'; /* the entity pages' specs */
+@source '../scripts/guide-render.mjs'; /* the guides' pages: their Markdown and figures */
 @source '../node_modules/flowbite/lib/esm/components';
 
 @plugin 'flowbite/plugin';
@@ -116,6 +117,10 @@
 /* The landing's live band and matrix and the entity pages' charts keep their height in the page
    and fill the viewport maximized (viz-grow is the radio's, which is one screen from lg up). */
 .viz-max .viz-fill { flex: 1 1 0; height: auto; min-height: 0; }
+/* A guide's figure keeps its controls and readouts maximized: on a phone they would leave the
+   chart a sliver, so the chart takes most of the screen and the frame scrolls to the rest. */
+.viz-max:has(.viz-figure) { overflow-y: auto; }
+.viz-max .viz-figure { flex: 1 0 auto; min-height: 75vh; }
 
 @layer components {
   /* A range is a target a finger hits (its box: h-11, or h-6 in the radio's strip from lg up), with

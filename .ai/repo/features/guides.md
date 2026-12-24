@@ -1,0 +1,35 @@
+---
+schema: feature/v1
+id: guides
+kind: feature
+title: Guides to the principle, the topology, the architecture and the hardware, each with a figure you drive
+short_title: Guides
+headline: Learn how the radio works, how its parts connect and how to put a HackRF behind it, in a guide written for you, with a figure you drive.
+summary: docs/guides/*.md are entities of scripts/routes.mjs; their numbers are read from the code at build time, their tables are derived, every entity they name is a link and lists the guide under "Explained in"; each carries one interactive figure (its state in the address; ECharts, or for a node graph Cytoscape.js laid out by ELK, loaded on use), and the landing's Start here routes every kind of reader to the guides written for them.
+status: stable
+weight: 147
+rules: [project.every-entity-has-a-page, project.landing-is-derived, project.new-code-tested]
+docs: [README.md]
+tags: [guide, quality]
+---
+
+## What it does
+
+It explains waveglass to each kind of reader (listen, connect a radio, integrate, learn the DSP): the principle from IQ to sound, the four ways to run it and the protocol on every connection, the processes, modules and data flow, and the hardware with its packages, settings, gains and WebUSB. Each guide has a figure the reader drives: an FM signal through a discriminator, the topology by the way it runs, the DSP chain by mode, the gains and widths by rate. The guides are served as pages, in the static JSON API, in server/entities.json and through the MCP tool entity.
+
+## What it does not do
+
+It types no number the code holds, names no machine, address or person, and does not replace the ADRs: a guide links them.
+
+## Evidence
+
+- test: every guide's figure loads on use and is driven, its state in the address
+- test: a node graph is Cytoscape laid out by ELK
+- test: Start here routes every reader to the guides written for them
+- test: a guide's numbers, tables and links are derived, and a bad one fails the build
+- doc: ## Guides
+- explained: Pick what you came for
+- ui: start-here
+- api: /api/entities
+- mcp: entity
+- opens: #start-here

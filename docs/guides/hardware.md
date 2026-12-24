@@ -1,0 +1,94 @@
+---
+id: hardware
+title: The hardware: connecting a HackRF
+summary: How to put a HackRF, or another SoapySDR device, behind waveglass: the packages, the systemd unit and its settings, HTTPS for the audio, the front end's gains and the sample rate, and the WebUSB path with no server.
+audience: [connect]
+order: 4
+figure: gain
+opens: band:fm-broadcast
+---
+
+## What you need
+
+A HackRF One, or any device SoapySDR has a module for, on a machine that will be the radio host.
+The server needs Python 3.10 or later with NumPy and SciPy, SoapySDR with its Python binding and
+the device's module (on Debian or Ubuntu: `python3-numpy python3-scipy python3-soapysdr
+soapysdr-module-hackrf`); the build needs Rust with the `wasm32-unknown-unknown` target, for the
+receiver, and Node 22 or later with Yarn, for the page. Where the host sits among the browsers,
+scripts and agents is [the topology guide](guide:topology).
+
+<!-- spec:run -->
+
+## As a service: the unit and its settings
+
+[deploy/waveglass.service](file:deploy/waveglass.service) runs the server under systemd as the
+unprivileged user `{{service_user}}` in the group `{{service_group}}`, the group that may open the
+radio's USB device, with the system's files read-only to it (`ProtectSystem=strict`) and no new
+privileges. Settings that
+belong to one station (the addresses to listen on, a token, the station's name) live outside the
+repository, in `{{env_file}}`, which the unit reads if it exists. `--device` takes SoapySDR's own
+device arguments, so another radio is a matter of its module and that one setting.
+
+<!-- spec:settings -->
+
+## HTTPS, for the audio
+
+Browsers grant an AudioWorklet only to a secure origin: HTTPS, or the machine's own loopback. On
+plain HTTP from another machine the page plays through scheduled audio buffers instead, which
+works but buffers more. A TLS proxy in front of the host's port gives every browser the
+low-latency path; the server itself listens on the loopback by default, so the proxy is the only
+way in unless `--addr` says otherwise.
+
+## The front end's gains
+
+A HackRF has three gain stages before its converter, and waveglass sets each only to a value the
+chips take:
+
+- **LNA**, the low-noise amplifier: 0 to {{lna_max}} dB in steps of {{lna_step}} dB
+  ({{lna_default}} by default);
+- **VGA**, the baseband amplifier: 0 to {{vga_max}} dB in steps of {{vga_step}} dB
+  ({{vga_default}} by default);
+- **the RF amplifier**: off, or {{amp_db}} dB.
+
+The server refuses a value between steps ([a tuning request](operation:post-api-tune) answers
+what it takes); over WebUSB the page rounds to the nearest step. Too little gain buries a weak
+station in the converter's noise; too much lets a strong one clip and spread across the band.
+Each spectrum frame says the gains it was taken with, so a reading can always be repeated.
+
+<!-- spec:figure -->
+
+## Sample rate and span
+
+The sample rate is the width of the spectrum you see, centred on the frequency you tune:
+{{server_rates}} MS/s through the server. The server sets the radio's baseband filter to
+{{baseband_pct}} % of the rate, and a channel you listen to must lie within {{listen_pct}} % of
+the span either side of the centre, clear of the filter's edges. The receiver then decimates
+whatever the rate is to its {{dsp_rate_ks}} kS/s channel, so the span you choose changes what
+you see around the station, not the channel the receiver demodulates. The FFT size sets the resolution bandwidth, the rate over the
+size; every frame states it. [The FM broadcast band](band:fm-broadcast) opens at the default rate,
+{{default_rate_ms}} MS/s, wide enough for several stations at once.
+
+## WebUSB: a HackRF on this computer
+
+With no radio host at all, [a HackRF over WebUSB](feature:webusb-hackrf) plugs into the computer
+that runs the browser (Chrome or Edge) and is driven by the page itself
+([src/usb.js](file:src/usb.js)), on the public demo too. It offers {{usb_rates}} MS/s, sets the
+baseband filter libhackrf would choose (the MAX2837's widest not above the rate) and keeps the
+gains on the chips' steps. The radio opens only when you click, the permission belongs to the
+site, and Forget makes the browser ask again.
+
+- **Linux** needs read-write access to USB device `{{usb_id}}`, through a udev rule;
+  **Windows** needs the WinUSB driver; macOS needs nothing.
+- **One owner.** If the radio host's server, an SDR program or another tab holds the radio, the
+  page cannot claim it: stop the other one first.
+
+The decision and its reviews are [ADR 0003](file:docs/adr/0003-webusb-radio.md); what the code
+does not say is in
+[the WebUSB lesson](file:.ai/repo/knowledge/curated/webusb-hackrf.md).
+
+## Receive only
+
+No code path transmits. The server only receives, and over WebUSB the page sends only the
+requests that read the board, set the frequency, rate, filter and gains, and switch reception on
+and off: never one that transmits. The stations of the public demo are invented, so nothing you
+hear there is a recording of a real place.

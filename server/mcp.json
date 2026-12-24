@@ -190,13 +190,13 @@
     },
     {
       "name": "entity",
-      "description": "The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the invented stations, the bands, the demodulator modes, the DSP stages, the features, these MCP tools and the HTTP API's operations. With no argument, every kind and how many it holds; with `kind`, every entity of that kind; with `kind` and `id`, one entity: its facts, what it relates to, its page and, where the radio can act on it, the link that tunes the radio to it. Read-only, from server/entities.json (derived by scripts/routes.mjs).",
+      "description": "The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the guides that explain it, the invented stations, the bands, the demodulator modes, the DSP stages, the features, these MCP tools and the HTTP API's operations. With no argument, every kind and how many it holds; with `kind`, every entity of that kind; with `kind` and `id`, one entity: its facts, what it relates to, its page and, where the radio can act on it, the link that tunes the radio to it. Read-only, from server/entities.json (derived by scripts/routes.mjs).",
       "inputSchema": {
         "type": "object",
         "properties": {
           "kind": {
             "type": "string",
-            "description": "a kind, singular or plural: station, band, mode, stage, feature, tool, operation"
+            "description": "a kind, singular or plural: guide, station, band, mode, stage, feature, tool, operation"
           },
           "id": {
             "type": "string",

@@ -15,7 +15,7 @@ tags: [ui, dsp, information-architecture]
 
 ## What it does
 
-It explains the radio in the radio: a sheet under the dial on a phone and a panel over the sidebar's column from 1024 px, so the dial, the meters and the spectrum it explains stay in view. The signal chain of the mode in force lists its stages in order, each with the receiver's reading there while you listen (RBW, the channel's level, the audio SNR, the pilot and the stereo share, the RDS blocks, where the high blend cuts the treble), and each opens its stage page. The breadcrumb names the band in view and the invented station you hear; the mode, every band, a signal or a memory that is a known station link to their pages.
+It explains the radio in the radio: a sheet under the dial on a phone and a panel over the sidebar's column from 1024 px, so the dial, the meters and the spectrum it explains stay in view. The signal chain of the mode in force lists its stages in order, each with the receiver's reading there while you listen (RBW, the channel's level, the audio SNR, the pilot and the stereo share, the RDS blocks, where the high blend cuts the treble), and each opens its stage page. The breadcrumb names the band in view and the invented station you hear; the mode, every band, a signal or a memory that is a known station link to their pages. It also says how the page is connected now (a radio host, the simulated radio, the public demo or a HackRF over WebUSB, in the topology guide's own words) and links the four guides, whose figures open on the radio's state: its arrangement, its mode, its rate and gains.
 
 ## What it does not do
 

@@ -5,7 +5,8 @@
 //                         [--external]   also open every link to another site (production)
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran (scripts/coverage.mjs)
 //
-// The sections and the live band, every link and image resolving, the matrix drawn from
+// The sections and the live band, Start here routing each reader to their guides and back, every
+// link and image resolving, the matrix drawn from
 // existence.json and its filter in the address, the hero's centre and maximize round-tripping
 // through a reload, Escape restoring, a root link with the radio's state forwarded to app/, the
 // theme (the Alpine toggle), reduced motion, the live band and the matrix taking their height on a
@@ -53,7 +54,7 @@ async function step(name, fn) {
   await step('the landing loads with its sections, and the live band runs', async () => {
     await page.goto(URL);
     await ready();
-    for (const id of ['top', 'live', 'features', 'how', 'figures', 'run', 'agents', 'matrix']) {
+    for (const id of ['top', 'start-here', 'live', 'features', 'how', 'figures', 'run', 'agents', 'matrix']) {
       assert.ok(await page.isVisible(`#${id}`), `section #${id}`);
     }
     const data = await (await page.request.get(new globalThis.URL('existence.json', URL).href)).json();
@@ -123,6 +124,34 @@ async function step(name, fn) {
     await page.selectOption('#matrix-filter', 'all');
     assert.equal(hashParams().get('show'), null);
     assert.equal(await page.locator('#matrix-body tr').count(), data.rows.length);
+  });
+
+  await step('Start here routes every reader to the guides written for them', async () => {
+    await page.goto(URL);
+    await ready();
+    const at = (p) => new globalThis.URL(p, URL).href;
+    const guides = (await (await page.request.get(at('api/guides.json'))).json()).items;
+    const cards = await page.$$eval('#start-here article[id^="start-"]', (a) => a.map((x) => x.id.replace('start-', '')));
+    assert.ok(cards.length >= 2, cards.join());
+    for (const a of cards) {
+      // the guides of a card are exactly those whose audience names its readers
+      const read = await page.$$eval(`#start-${a} > ul a`, (l) => l.map((x) => x.textContent.trim()));
+      assert.deepEqual(read, guides.filter((g) => g.audience.split(', ').includes(a)).map((g) => g.title), `#start-${a}`);
+      assert.ok(await page.locator(`#start-${a} a`).count() > read.length, `#start-${a}: and where to go next`);
+    }
+    // a reader follows a guide, and its page leads back to the card it came from
+    const first = guides.find((g) => g.audience.split(', ').includes(cards[0]));
+    await page.click(`#start-${cards[0]} a:text-is("${first.title}")`);
+    await page.waitForFunction(() => window.WaveglassEntity && window.WaveglassEntity.ready, null, { timeout: 15000 });
+    assert.equal(page.url(), at(`guides/${first.id}/`));
+    assert.equal((await page.textContent('h1')).trim(), first.title);
+    await page.click(`main a[href$="#start-${cards[0]}"]`);
+    await ready();
+    assert.equal(new globalThis.URL(page.url()).hash, `#start-${cards[0]}`, 'the landing keeps its own section, not forwarded to the radio');
+    assert.equal(new globalThis.URL(page.url()).pathname, new globalThis.URL(URL).pathname);
+    assert.ok(await page.isVisible(`#start-${cards[0]}`));
+    // How it works and Run it name the guides too
+    for (const s of ['how', 'run']) assert.ok(await page.locator(`#${s} a[href^="guides/"]`).count() >= 1, `#${s} links a guide`);
   });
 
   await step('the live band: the centre and the stations in view, and a marked station opens the radio', async () => {

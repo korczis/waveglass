@@ -5,6 +5,9 @@
 // thing is one new entry of KINDS; nothing else names a page.
 //
 // The kinds, and where each comes from:
+//   guides       docs/guides/*.md              the explainers, each for its readers, with a figure
+//                                              (scripts/guides.mjs); every entity a guide links
+//                                              says so ("Explained in"), the inverse derived here
 //   stations     sim/stations.json             the invented stations the simulators put on the air
 //   bands        server/mcp.json presets       the bands the radio, the MCP server and WebMCP offer
 //   modes        server/fm.py MODES            the demodulators and their channel width ranges
@@ -27,6 +30,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
+import { loadGuides } from './guides.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const ENTITIES = 'server/entities.json';
@@ -69,6 +73,7 @@ export function load(root = ROOT) {
   const all = registry(root);
   const m = matrix(root);
   return {
+    guides: loadGuides(root),
     stations: JSON.parse(read(root, 'sim/stations.json')).stations,
     bands: mcp.presets,
     modes,
@@ -93,6 +98,30 @@ export const appQuery = (q) => `app/?${Object.entries(q).map(([k, v]) => `${k}=$
 
 // One entry per kind: where it comes from, how its entities are named, and what each relates to.
 export const KINDS = [
+  {
+    kind: 'guide', plural: 'guides', name: 'Guides', source: 'docs/guides',
+    about: 'How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture and the hardware.',
+    items: (d) => d.guides,
+    id: (g) => g.meta.id,
+    title: (g) => g.meta.title,
+    summary: (g) => g.meta.summary,
+    row: (g) => ({ audience: g.meta.audience.join(', '), sections: g.sections.length, cites: g.mentions.length }),
+    // exactly the entities its text links, by kind, in the order it first links each
+    relations: (g) => g.mentions.reduce((acc, key) => {
+      const [kind, id] = key.split(':');
+      (acc[kind] = acc[kind] || []).push(id);
+      return acc;
+    }, {}),
+    // the radio state of the entity it names to open (`opens: <kind>:<id>`), if any
+    app: (g, d) => {
+      if (!g.meta.opens) return null;
+      const [kind, id] = g.meta.opens.split(':');
+      const k = KINDS.find((x) => x.kind === kind);
+      const item = k && k.items(d).find((x) => k.id(x) === id);
+      if (!item) throw new Error(`${g.path}: opens ${g.meta.opens}, which is no entity`);
+      return k.app(item, d);
+    },
+  },
   {
     kind: 'station', plural: 'stations', name: 'Stations', source: 'sim/stations.json',
     about: 'The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.',
@@ -243,6 +272,15 @@ export function routes(root = ROOT, data = load(root)) {
       }
     }
   }
+  // the inverse of a guide's links: every entity a guide explains names that guide
+  for (const g of entities.filter((e) => e.kind === 'guide')) {
+    for (const [kind, ids] of Object.entries(g.relations)) {
+      for (const id of ids) {
+        const t = byKey.get(`${kind}:${id}`);
+        t.relations.guide = [...new Set([...(t.relations.guide || []), g.id])];
+      }
+    }
+  }
   return { kinds, entities, byKey, site: JSON.parse(read(root, 'package.json')).homepage };
 }
 
@@ -268,6 +306,12 @@ export function link(r, key, from, { label, cls = 'font-medium text-fg-brand und
 export function markdownIndex(r) {
   return r.kinds.map((k) => `- **[${k.title}](${href(r, k.path, null)})** (${k.count}, from \`${k.source}\`): `
     + k.entities.map((e) => `[${e.title}](${href(r, e.path, null)})`).join(', ')).join('\n');
+}
+
+/** The README's list of the guides: each with its readers, its summary and what it explains. */
+export function markdownGuides(r) {
+  return r.kinds.find((k) => k.kind === 'guide').entities.map((g) => `- **[${g.title}](${href(r, g.path, null)})**`
+    + ` (for: ${g.row.audience}; ${g.row.sections} sections, ${g.row.cites} pages linked): ${g.summary}`).join('\n');
 }
 
 /** The index the MCP server, the live API and WebMCP answer from (server/entities.json). */

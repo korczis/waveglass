@@ -77,6 +77,16 @@
       </div>
     </section>
 
+    <section id="start-here" class="bg-neutral-primary border-b border-default">
+      <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
+        <div class="mb-8 max-w-screen-md lg:mb-12">
+          <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">Start here</h2>
+          <p class="text-body sm:text-xl">Pick what you came for. Each card names the guides written for you, each with a figure you drive, and where to go next. The <span>{{guides}}</span> guides explain the principle, the topology, the architecture and the hardware, and link every station, stage, tool and operation they mention to its page.</p>
+        </div>
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4"><!--START_HERE--></div>
+      </div>
+    </section>
+
     <section id="features" class="bg-neutral-primary">
       <div class="py-8 px-4 mx-auto max-w-screen-xl sm:py-16 lg:px-6">
         <div class="mb-8 max-w-screen-md lg:mb-12">
@@ -120,6 +130,7 @@
             <p class="text-body">A rational resampler to <span>{{audio_rate_k}}</span> kHz stereo, played through an AudioWorklet ring buffer, or streamed as PCM from <code>/api/audio</code> to a script.</p>
           </li>
         </ol>
+        <!--HOW_GUIDES-->
       </div>
     </section>
 
@@ -139,6 +150,7 @@
           <h2 class="mb-4 text-3xl font-extrabold tracking-tight text-heading md:text-4xl">Run it next to your radio</h2>
           <p class="mb-4 text-body"><!--RUN_PROSE--></p>
           <p class="text-body">The device opens when the first viewer or listener arrives and is released a few seconds after the last one leaves, so other SDR software can use it in between.</p>
+          <!--RUN_GUIDES-->
         </div>
         <pre class="min-w-0 p-4 overflow-x-auto text-sm text-white bg-dark rounded-base" tabindex="0" aria-label="Commands to run waveglass"><code><!--RUN_CODE--></code></pre>
       </div>

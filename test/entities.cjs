@@ -1,7 +1,7 @@
 // End-to-end test of the entity pages (rule project.every-entity-has-a-page) in a real browser
 // (Chrome via playwright-core), against the static site scripts/build.mjs writes.
 //
-//   node test/entities.cjs [--url http://127.0.0.1:8076/] [--sample <n per kind>] [--chrome <path>]
+//   node test/entities.cjs [--url http://127.0.0.1:8076/] [--sample <n per kind>] [--only <text>] [--chrome <path>]
 //                          [--out test/.out]
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran (scripts/coverage.mjs)
 //
@@ -10,7 +10,10 @@
 // OpenGraph and JSON-LD, and no console error; the links of a page of each kind resolve; a chart's
 // bar, a table's filter and sort, maximize and the search work and keep their state in the
 // address; the theme; a newer build is announced; every link into the radio opens it at the state
-// it names; axe (WCAG 2.2 A and AA) and no sideways scroll at 390 and 1280 px, light and dark.
+// it names; axe (WCAG 2.2 A and AA) and no sideways scroll at 390 and 1280 px, light and dark;
+// each guide's figure loaded only near the view, driven (a slider, a mode, maximize, Escape, a
+// reload restoring it from the address, the theme), and axe with it drawn; a node graph moved and
+// zoomed by mouse, wheel, fingers, keys and buttons, a card clicked, a failed load tried again.
 // Exit 0 pass, 1 fail, 4 disk guard.
 'use strict';
 const fs = require('node:fs');
@@ -22,6 +25,7 @@ const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const URL = flag('--url', 'http://127.0.0.1:8076/');
 const SAMPLE = Number(flag('--sample', 0));
+const ONLY = flag('--only', ''); // the steps whose name holds this text, while one is worked on
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const SITE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).homepage;
@@ -32,10 +36,12 @@ if (freeGiB() < MIN_FREE) { console.error(`entities: ${freeGiB().toFixed(1)} GiB
 const results = [];
 let failures = 0;
 async function step(name, fn) {
+  if (ONLY && !name.includes(ONLY)) return;
   try { await fn(); results.push(`ok   ${name}`); }
   catch (e) {
     failures += 1;
-    results.push(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
+    const line = (/entities\.cjs:(\d+)/.exec(e.stack) || [])[1];
+    results.push(`FAIL ${name} (line ${line}): ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`);
   }
 }
 
@@ -43,15 +49,33 @@ async function step(name, fn) {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
-  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${page.url()}: ${m.text()}`); });
-  page.on('pageerror', (e) => consoleErrors.push(`${page.url()}: ${e.message}`));
+  // a page of its own context, so its theme and its media are its own; its errors are kept
+  const open = async (viewport = { width: 1440, height: 900 }) => {
+    const p = await (await browser.newContext({ viewport })).newPage();
+    p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${p.url()}: ${m.text()}`); });
+    p.on('pageerror', (e) => consoleErrors.push(`${p.url()}: ${e.message}`));
+    return p;
+  };
+  const page = await open();
+  page.setDefaultTimeout(15000);
+  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const L = (expr, arg) => page.evaluate(expr, arg);
   const at = (p) => new globalThis.URL(p, URL).href;
   const hashParams = () => new URLSearchParams((new globalThis.URL(page.url()).hash.split('?')[1]) || '');
-  const ready = () => page.waitForFunction(() => window.WaveglassEntity && window.WaveglassEntity.ready, null, { timeout: 15000 });
+  const ready = (p = page) => p.waitForFunction(() => window.WaveglassEntity && window.WaveglassEntity.ready, null, { timeout: 15000 });
+  // Every item judged, four at a time, each lane on a page of its own; the first failure is the step's.
+  const LANES = 4;
+  const each = async (items, fn, viewport) => {
+    const queue = [...items];
+    await Promise.all(Array.from({ length: Math.min(LANES, items.length) }, async () => {
+      const p = await open(viewport);
+      try { while (queue.length) await fn(p, queue.shift()); } finally { await p.context().close(); }
+    }));
+  };
+  const LOOKS = [[1280, 900, 'light'], [1280, 900, 'dark'], [390, 844, 'light'], [390, 844, 'dark']];
+  const axeOf = (p) => p.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+    .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
 
   // The routes, as production lists them: the sitemap, every entity and catalogue (the landing and
   // the radio have their own tests), the first n of each kind with --sample.
@@ -81,10 +105,10 @@ async function step(name, fn) {
   });
 
   await step('every route loads and mounts its components, with its canonical address, OpenGraph and JSON-LD', async () => {
-    for (const route of routes) {
-      await page.goto(at(route));
-      await ready();
-      const got = await L(() => {
+    await each(routes, async (p, route) => {
+      await p.goto(at(route));
+      await ready(p);
+      const got = await p.evaluate(() => {
         const meta = (sel) => document.querySelector(sel).getAttribute('content');
         const charts = [...document.querySelectorAll('[data-chart]')].map((el) => {
           const c = echarts.getInstanceByDom(el);
@@ -106,7 +130,7 @@ async function step(name, fn) {
       assert.ok(got.components >= 2, `${route}: ${got.components} components`);
       for (const w of got.charts) assert.ok(w > 200, `${route}: a chart drawn ${w} px (the lesser of its width and twice its height)`);
       for (const t of got.tables) assert.equal(t.said, `${t.rows} shown`, `${route}: the table says its rows`);
-    }
+    });
     assert.ok(routes.length >= byKind.size * 2, `${routes.length} routes`);
   });
 
@@ -276,29 +300,307 @@ async function step(name, fn) {
     }
   });
 
+  await step('every guide\'s figure loads on use and is driven, its state in the address', async () => {
+    const guides = all.filter((p) => p.startsWith('guides/') && p !== 'guides/');
+    assert.equal(guides.length, (await (await page.request.get(at('api/guides.json'))).json()).items.length, 'every guide');
+    const drawn = (id) => L((x) => Number(document.getElementById(x).dataset.drawn || 0), id);
+    const redrawn = (id, n) => page.waitForFunction(([x, k]) => Number(document.getElementById(x).dataset.drawn || 0) > k, [id, n], { timeout: 15000 });
+    const out = async () => Object.fromEntries(await page.$$eval('[data-fig-out]', (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
+    const props = (id) => L((x) => JSON.parse(document.getElementById(`${x}-props`).textContent), id);
+    let far = 0;
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const route of guides) {
+      await page.goto(at(route));
+      await ready();
+      const id = await page.getAttribute('[data-figure]', 'id');
+      const kind = await page.getAttribute('[data-figure]', 'data-figure');
+      // ECharts loads only when the figure comes near the view
+      if (await L((x) => document.getElementById(`${x}-frame`).getBoundingClientRect().top > innerHeight + 200, id)) {
+        far += 1;
+        assert.deepEqual(await L(() => [typeof window.echarts, typeof window.cytoscape, typeof window.ELK]), Array(3).fill('undefined'),
+          `${route}: no ECharts, Cytoscape or ELK before the figure is near`);
+        assert.equal(await drawn(id), 0, `${route}: not drawn yet`);
+      }
+      await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+      await redrawn(id, 0);
+      assert.ok(await L((x) => {
+        const f = window.WaveglassEntity.figures.find((y) => y.id === x);
+        return (f.graph ? f.graph.cy : echarts.getInstanceByDom(f.box))[f.graph ? 'width' : 'getWidth']() > 300;
+      }, id), `${route}: drawn across the width`);
+      let n = await drawn(id);
+      const p = await props(id);
+      if (kind === 'fm') {
+        const was = await out();
+        await page.focus('[data-fig-control="dev"]');
+        await page.keyboard.press('ArrowRight');
+        await redrawn(id, n);
+        const dev = Number(await page.inputValue('[data-fig-control="dev"]'));
+        const tone = Number(await page.inputValue('[data-fig-control="tone"]'));
+        assert.equal(hashParams().get('dev'), String(dev));
+        assert.equal((await out()).carson, `${((2 * (dev * 1000 + tone)) / 1000).toFixed(1)} kHz`, 'Carson\'s rule');
+        assert.notEqual((await out()).beta, was.beta);
+        assert.equal(await page.textContent('[data-fig-val="dev"]'), `${dev} kHz`);
+      } else if (kind === 'topology') {
+        await page.click('label:has(input[data-fig-control="mode"][value="pages"])');
+        await redrawn(id, n);
+        assert.equal(hashParams().get('mode'), 'pages');
+        assert.equal((await out()).edges, String(p.edges.filter((e) => e.modes.includes('pages')).length));
+      } else if (kind === 'dag') {
+        await page.click('label:has(input[data-fig-control="path"][value="nfm"])');
+        await redrawn(id, n);
+        assert.equal(hashParams().get('path'), 'nfm');
+        const path = (await out()).path;
+        assert.match(path, /FM discriminator/);
+        assert.doesNotMatch(path, /AM envelope/);
+      } else if (kind === 'gain') {
+        const fast = String(Math.max(...p.sources.server.rates));
+        await page.selectOption('[data-fig-control="rate"]', fast);
+        await redrawn(id, n);
+        n = await drawn(id);
+        assert.equal(hashParams().get('rate'), fast);
+        await page.click('label:has(input[data-fig-control="src"][value="usb"])');
+        await redrawn(id, n);
+        n = await drawn(id);
+        assert.equal(await page.inputValue('[data-fig-control="rate"]'), String(p.rate), 'WebUSB has no such rate: back to the default');
+        assert.equal(hashParams().get('rate'), String(p.rate));
+        assert.ok(await page.$eval(`[data-fig-control="rate"] option[value="${fast}"]`, (o) => o.disabled));
+        const fft = String(Math.max(...p.ffts));
+        await page.selectOption('[data-fig-control="fft"]', fft);
+        await redrawn(id, n);
+        n = await drawn(id);
+        await page.focus('[data-fig-control="lna"]');
+        await page.keyboard.press('ArrowRight');
+        await redrawn(id, n);
+        n = await drawn(id);
+        await page.click('label:has(input[data-fig-control="amp"])');
+        await redrawn(id, n);
+        const lna = Number(await page.inputValue('[data-fig-control="lna"]'));
+        assert.equal(lna, p.lna.value + p.lna.step, 'one step up');
+        assert.equal(hashParams().get('amp'), '1');
+        assert.equal((await out()).total, `${lna + p.vga.value + p.amp_db} dB`);
+        assert.equal((await out()).rbw, `${(p.rate / Number(fft) / 1e3).toFixed(2)} kHz`);
+      }
+      // maximize, a reload restores every control, Escape restores the page
+      const state = await out();
+      await page.click(`[data-max="${id}-frame"]`);
+      assert.equal(hashParams().get('max'), `${id}-frame`);
+      const tall = await page.locator(`#${id}`).boundingBox();
+      assert.ok(tall.height >= 500, `${route}: the figure fills the screen, ${tall.height} px high`);
+      await page.reload();
+      await ready();
+      await redrawn(id, 0);
+      assert.deepEqual(await out(), state, `${route}: the address restores the figure`);
+      assert.ok(await L((x) => document.getElementById(`${x}-frame`).classList.contains('viz-max'), id));
+      await page.keyboard.press('Escape');
+      assert.equal(await L((x) => document.getElementById(`${x}-frame`).classList.contains('viz-max'), id), false);
+      assert.equal(hashParams().get('max'), null);
+      // the theme redraws a drawn figure in the other palette
+      n = await drawn(id);
+      await page.click('#theme-toggle');
+      await redrawn(id, n);
+      await page.click('#theme-toggle');
+      await page.evaluate(() => localStorage.removeItem('color-theme'));
+    }
+    assert.ok(far >= 1, 'a figure far down the page loads only when it comes near');
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  await step('a node graph is Cytoscape laid out by ELK: zoomed, moved and read by mouse, wheel, fingers, keys and buttons; a card opens its page; one that fails is tried again', async () => {
+    const graph = (fn, arg) => page.evaluate(([src, x]) => {
+      const f = window.WaveglassEntity.figures.find((y) => y.graph);
+      return new Function('g', 'f', 'x', `return (${src})(g, f, x)`)(f.graph, f, x);
+    }, [fn.toString(), arg]);
+    const view = () => graph((g) => ({ zoom: g.cy.zoom(), ...g.cy.pan() }));
+    const says = () => page.textContent('[data-graph-says]');
+    const shown = (n = 0) => page.waitForFunction((k) => Number(document.querySelector('[data-figure]').dataset.drawn || 0) > k, n, { timeout: 15000 });
+    // where a card or a connection stands on the screen, the box in view and still
+    const spot = async (id) => {
+      await page.locator('[data-figure]').evaluate((el) => {
+        el.scrollIntoView({ block: 'center', behavior: 'instant' });
+        // Cytoscape reads the box's place again on the scroll event, which comes with the next frame
+        return new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+      });
+      return graph((g, f, x) => {
+        const el = g.cy.getElementById(x);
+        const p = el.isNode() ? el.renderedPosition() : el.renderedSourceEndpoint(); // where the line leaves its card
+        const r = f.box.getBoundingClientRect();
+        return { x: r.left + p.x, y: r.top + p.y };
+      }, id);
+    };
+    await page.goto(at('guides/topology/'));
+    await ready();
+    await page.locator('#topology').scrollIntoViewIfNeeded();
+    await shown();
+    const how = await says();
+    const props = JSON.parse(await page.textContent('#topology-props'));
+    // the text version says every node and every connection the drawing can show
+    assert.equal(await page.locator('#topology-frame details > ul > li').count(), props.nodes.length);
+    assert.equal(await page.locator('#topology-frame details li li').count(), props.edges.length);
+    // no two cards overlap, and each connection of the arrangement is drawn once
+    const drawnOn = await graph((g) => {
+      const cards = g.cy.nodes('.card').map((n) => n.boundingBox({ includeLabels: false }));
+      const over = cards.some((a, i) => cards.some((b, j) => j > i && a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2));
+      return { over, edges: g.cy.edges().length, cards: cards.length };
+    });
+    const host = props.edges.filter((e) => e.modes.includes('radio-host'));
+    assert.deepEqual(drawnOn, { over: false, edges: host.length, cards: new Set(host.flatMap((e) => [e.from, e.to])).size });
+    // a card under the mouse lights its connections and is named; a connection says what it carries
+    let at2 = await spot('server');
+    await page.mouse.move(at2.x, at2.y);
+    await page.waitForFunction((t) => document.querySelector('[data-graph-says]').textContent === t, props.nodes.find((n) => n.id === 'server').label);
+    assert.ok(await graph((g) => g.cy.edges('.near').length > 2 && g.cy.elements('.far').length > 0));
+    const bare = host.find((e) => e.label === 'SoapySDR');
+    at2 = await spot(bare.id);
+    await page.mouse.move(at2.x, at2.y + 10);
+    await page.waitForFunction((t) => document.querySelector('[data-graph-says]').textContent === t, bare.says);
+    await page.mouse.click(at2.x, at2.y + 10);
+    assert.equal(await says(), bare.says, 'a tap says it too');
+    const box = await page.locator('#topology').boundingBox();
+    const corner = { x: box.x + 12, y: box.y + 12 };
+    await page.mouse.move(corner.x, corner.y);
+    await page.waitForFunction((t) => document.querySelector('[data-graph-says]').textContent === t, how);
+    assert.equal(await graph((g) => g.cy.elements('.far, .near').length), 0);
+    // a plain wheel scrolls the page and says how to zoom; with Ctrl it zooms at the pointer
+    let was = await view();
+    const top = await L(() => window.scrollY);
+    await page.mouse.wheel(0, 60);
+    await page.waitForFunction((y) => window.scrollY > y, top);
+    assert.deepEqual(await view(), was);
+    assert.match(await says(), /^Hold Ctrl/);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -120);
+    await page.keyboard.up('Control');
+    await page.waitForFunction((z) => window.WaveglassEntity.figures[0].graph.cy.zoom() > z, was.zoom);
+    // the buttons, and the keys with the box in focus
+    await page.click('[data-graph-act="fit"]');
+    was = await view();
+    await page.click('[data-graph-act="in"]');
+    assert.ok((await view()).zoom > was.zoom);
+    await page.click('[data-graph-act="out"]');
+    assert.ok(Math.abs((await view()).zoom - was.zoom) < 1e-6);
+    await page.focus('#topology');
+    await page.keyboard.press('+');
+    assert.ok((await view()).zoom > was.zoom);
+    await page.keyboard.press('0');
+    assert.ok(Math.abs((await view()).zoom - was.zoom) < 1e-6, '0 fits it again');
+    await page.keyboard.press('ArrowRight');
+    assert.ok(Math.abs((await view()).x - (was.x - 60)) < 1e-6);
+    await page.keyboard.press('Control+ArrowRight');
+    await page.keyboard.press('x');
+    assert.ok(Math.abs((await view()).x - (was.x - 60)) < 1e-6, 'other keys, and keys with Ctrl, are not its own');
+    // a mouse drag moves the drawing, and opens nothing though it starts on a card
+    await page.keyboard.press('0');
+    at2 = await spot('server');
+    was = await view();
+    await page.mouse.move(at2.x, at2.y);
+    await page.mouse.down();
+    await page.mouse.move(at2.x + 40, at2.y + 10, { steps: 4 });
+    await page.mouse.up();
+    assert.ok(Math.abs((await view()).x - was.x - 40) < 1, 'it moved with the mouse');
+    assert.match(page.url(), /guides\/topology\//);
+    // fingers: one is the page's, two pinch and move; in full screen one moves the drawing
+    const touch = (steps) => page.evaluate((all2) => {
+      const el = document.querySelector('[data-figure]');
+      const r = el.getBoundingClientRect();
+      for (const [type, points] of all2) {
+        const touches = points.map(([x, y], i) => new Touch({ identifier: i, target: el, clientX: r.left + x, clientY: r.top + y }));
+        el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: touches }));
+      }
+    }, steps);
+    was = await view();
+    await touch([['touchstart', [[100, 100]]], ['touchmove', [[100, 60]]], ['touchend', []]]);
+    assert.deepEqual(await view(), was, 'one finger scrolls the page');
+    await touch([['touchstart', [[100, 100]]], ['touchstart', [[100, 100], [200, 100]]], ['touchmove', [[80, 100], [240, 100]]], ['touchend', []]]);
+    assert.ok(Math.abs((await view()).zoom / was.zoom - 1.6) < 0.01, 'two fingers zoom by how far they part');
+    await page.click('[data-max="topology-frame"]');
+    await page.waitForFunction(() => document.getElementById('topology').style.touchAction === 'none');
+    was = await view();
+    await touch([['touchstart', [[100, 100]]], ['touchmove', [[130, 100]]], ['touchend', []]]);
+    assert.ok(Math.abs((await view()).x - was.x - 30) < 1, 'full screen: one finger moves it');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.getElementById('topology').style.touchAction === 'pan-y');
+    // a narrower page lays it out again; of two draws at once the later stands
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => window.WaveglassEntity.figures[0].graph.width < 390);
+    assert.equal(await graph((g) => g.dir), 'DOWN');
+    assert.ok(await graph((g) => g.cy.edges().some((e) => / · /.test(e.data('label')))), 'parallel connections are one line on a phone');
+    assert.deepEqual(await graph((g) => Promise.all([g.draw(g.view), g.draw(g.view)])), [false, true]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForFunction(() => window.WaveglassEntity.figures[0].graph.width > 390);
+    // a card opens its page: a real click, caught before it leaves
+    if (coverage) await coverage.keep();
+    await page.click('[data-graph-act="fit"]');
+    const target = await graph((g, f) => new URL(f.props.nodes.find((n) => n.id === 'server').href, location.href).href);
+    const isTarget = (u) => u.href === target;
+    await page.route(isTarget, (r) => r.abort('aborted'));
+    at2 = await spot('server');
+    const [req] = await Promise.all([page.waitForRequest((q) => q.url() === target, { timeout: 10000 }), page.mouse.click(at2.x, at2.y)]);
+    assert.equal(req.url(), target);
+    await page.unroute(isTarget);
+    // what does not load is said, and tried again: a library, then the layout's worker
+    for (const asset of ['cytoscape.min.js', 'elk-worker.min.js']) {
+      const blocked = (u) => u.pathname.endsWith(`/assets/${asset}`);
+      await page.route(blocked, (r) => r.abort('failed'));
+      await page.goto('about:blank');
+      await page.goto(at('guides/topology/'));
+      await ready();
+      await page.locator('#topology').scrollIntoViewIfNeeded();
+      await page.waitForSelector('[data-graph-failed]', { state: 'visible', timeout: 15000 });
+      assert.match(await page.textContent('[data-graph-failed]'), new RegExp(`${asset.replace(/\./g, '\\.')} did not load`));
+      await page.unroute(blocked);
+      await page.click('[data-graph-failed] button');
+      await shown();
+      assert.ok(await page.isHidden('[data-graph-failed]'), `${asset}: drawn on the second try`);
+    }
+  });
+
+  await step('every guide at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
+    const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+    const guides = all.filter((p) => p.startsWith('guides/') && p !== 'guides/');
+    await each(LOOKS, async (p, [w, h, theme]) => {
+      await p.setViewportSize({ width: w, height: h });
+      await p.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
+      for (const route of guides) {
+        await p.goto(at(route));
+        await ready(p);
+        assert.equal(await p.evaluate(() => document.documentElement.classList.contains('dark')), theme === 'dark');
+        const id = await p.getAttribute('[data-figure]', 'id');
+        await p.locator(`#${id}`).scrollIntoViewIfNeeded();
+        await p.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, id, { timeout: 15000 });
+        const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        assert.ok(over <= 0, `${route} ${w}px ${theme}: the page scrolls sideways by ${over}px`);
+        // a node graph fits its box, and its words still read
+        const g = await p.evaluate((x) => {
+          const f = window.WaveglassEntity.figures.find((y) => y.id === x);
+          if (!f.graph) return null;
+          const b = f.graph.cy.elements().renderedBoundingBox();
+          return { zoom: f.graph.cy.zoom(), in: b.x1 >= 0 && b.y1 >= 0 && b.x2 <= f.box.clientWidth && b.y2 <= f.box.clientHeight };
+        }, id);
+        if (g) assert.ok(g.in && g.zoom >= (w === 390 ? 0.6 : 0.85), `${route} ${w}px: ${JSON.stringify(g)}`);
+        await p.addScriptTag({ content: axe });
+        assert.deepEqual(await axeOf(p), [], `${route} ${w}px ${theme}`);
+        await p.screenshot({ path: path.join(OUT, `guide-${route.split('/')[1]}-${w}-${theme}.png`), fullPage: true });
+      }
+    });
+  });
+
   await step('phone and desktop, light and dark: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
     const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
     const sample = [...byKind.keys()].map((k) => `${k}/`).concat(firstOfKind);
-    for (const [w, h, theme] of [[1280, 900, 'light'], [1280, 900, 'dark'], [390, 844, 'light'], [390, 844, 'dark']]) {
-      await page.setViewportSize({ width: w, height: h });
-      await page.emulateMedia({ reducedMotion: 'reduce' });
+    await each(LOOKS, async (p, [w, h, theme]) => {
+      await p.setViewportSize({ width: w, height: h });
+      await p.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
       for (const route of sample) {
-        await page.evaluate((t) => localStorage.setItem('color-theme', t), theme);
-        await page.goto(at(route));
-        await ready();
-        assert.equal(await L(() => document.documentElement.classList.contains('dark')), theme === 'dark');
-        const over = await L(() => document.documentElement.scrollWidth - window.innerWidth);
+        await p.goto(at(route));
+        await ready(p);
+        assert.equal(await p.evaluate(() => document.documentElement.classList.contains('dark')), theme === 'dark');
+        const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         assert.ok(over <= 0, `${route} ${w}px ${theme}: the page scrolls sideways by ${over}px`);
-        await page.addScriptTag({ content: axe });
-        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
-          .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
-        assert.deepEqual(v, [], `${route} ${w}px ${theme}`);
+        await p.addScriptTag({ content: axe });
+        assert.deepEqual(await axeOf(p), [], `${route} ${w}px ${theme}`);
       }
-      await page.screenshot({ path: path.join(OUT, `entity-${w}-${theme}.png`), fullPage: true });
-    }
-    await page.evaluate(() => localStorage.removeItem('color-theme'));
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.setViewportSize({ width: 1440, height: 900 });
+      await p.screenshot({ path: path.join(OUT, `entity-${w}-${theme}.png`), fullPage: true });
+    });
   });
 
   await step('no console errors', async () => {

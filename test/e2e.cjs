@@ -502,6 +502,24 @@ const audioProbe = async (page) => page.evaluate(async () => {
     for (const p of parts) assert.ok(p.links.length > 0 && p.links.every((k) => pageOf(k)), `${p.name}: ${p.links}`);
     assert.ok(parts.find((p) => p.name === 'Squelch').links.includes('mode:wfm'), 'squelch: the mode in force');
     for (const a of await page.locator('#explain-parts a[data-entity]').all()) await assertEntityLink(a, await a.getAttribute('data-entity'));
+    // how the page is connected, in the topology guide's words, and every guide, its figure opening on the radio's state
+    const ways = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'guides', 'topology.json'), 'utf8')).modes;
+    const way = ways.find((w) => w.id === { sim: 'sim', demo: 'pages', live: 'radio-host' }[MODE]);
+    assert.equal(await page.textContent('#explain-where'), `${way.label}.`);
+    assert.equal(await page.textContent('#explain-where-about'), way.about);
+    const guideLinks = await page.$$eval('#explain-guides a[data-entity]', (as) => as.map((a) => ({ key: a.dataset.entity, href: a.href,
+      target: a.target, rel: a.rel, says: a.querySelector('[data-reading]').textContent })));
+    assert.deepEqual(guideLinks.map((g) => g.key), ENTITIES.entities.filter((e) => e.kind === 'guide').map((e) => `guide:${e.id}`));
+    const p = await page.evaluate(() => window.__sdr.params);
+    const opens = { 'guide:topology': { mode: way.id }, 'guide:architecture': { path: 'wfm' },
+      'guide:hardware': { src: 'server', rate: String(p.rate), fft: String(p.fft), lna: String(p.lna), vga: String(p.vga), amp: p.amp ? '1' : '0' } };
+    for (const g of guideLinks) {
+      const [at, q] = g.href.split('#?');
+      assert.equal(at, pageOf(g.key).page, `${g.key}: its page`);
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(q || '')), opens[g.key] || {}, `${g.key}: the figure's controls`);
+      assert.equal(!!g.says, !!opens[g.key], `${g.key}: says what it opens on`);
+      assert.deepEqual([g.target, g.rel], ['_blank', 'noopener']);
+    }
     // Escape closes it and gives the focus back; E opens it again
     await page.keyboard.press('Escape');
     assert.equal(await page.isVisible('#explain'), false);
@@ -518,6 +536,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(await chain(), chainOf('am'));
     assert.match(await page.textContent('#explain-parts > div:nth-child(6) dt'), /\(WFM only\)/);
     assert.ok((await page.$$eval('#explain-parts a[data-entity]', (a) => a.map((x) => x.dataset.entity))).includes('mode:am'));
+    assert.match(await page.getAttribute('#explain-guides a[data-entity="guide:architecture"]', 'href'), /#\?path=am$/);
     await page.waitForFunction((n) => window.__sdr.frames > n + 3, await page.evaluate(() => window.__sdr.frames), { timeout: 15000 });
     assert.match(await reading('channel-filter'), / kHz/);
     await page.keyboard.press('1');
@@ -627,7 +646,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual((await call('entity', { kind: 'station', id: '99-1-mhz' })).value,
       index.entities.find((e) => e.kind === 'station' && e.id === '99-1-mhz'));
     const noKind = await call('entity', { kind: 'planet' });
-    assert.ok(noKind.error && /^unknown kind: planet \(one of stations, bands/.test(noKind.value), noKind.value);
+    assert.ok(noKind.error && /^unknown kind: planet \(one of guides, stations, bands/.test(noKind.value), noKind.value);
     const noId = await call('entity', { kind: 'mode', id: 'ssb' });
     assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am)', noId.value);
     const st = await call('status');
@@ -1162,6 +1181,13 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await tuneForm({ 'in-lna': 16, 'in-vga': 30, 'in-amp': true });
       await page.waitForFunction(() => window.__fakeHackrf.radio.lna === 16 && window.__fakeHackrf.radio.vga === 30
         && window.__fakeHackrf.radio.amp === 1, null, { timeout: 5000 });
+      // the explain view names the arrangement, and the hardware guide opens on this radio's settings
+      await page.click('#btn-explain');
+      await page.waitForFunction(() => document.getElementById('explain-where').textContent === 'A HackRF over WebUSB.');
+      assert.match(await page.getAttribute('#explain-guides a[data-entity="guide:topology"]', 'href'), /#\?mode=webusb$/);
+      await page.waitForFunction(() => /#\?src=usb&rate=2000000&fft=\d+&lna=16&vga=30&amp=1$/
+        .test(document.querySelector('#explain-guides a[data-entity="guide:hardware"]').href), null, { timeout: 5000 });
+      await page.click('#explain-close');
       // the tuning is checked as the server checks it: a listen outside the band is refused, and a
       // centre that leaves the station outside ends the listening
       const refusal = await page.evaluate(() => window.__sdr.src.tune({ listen: 50e6 }).then(() => 'accepted', (e) => e.message));
