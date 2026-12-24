@@ -1164,7 +1164,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {

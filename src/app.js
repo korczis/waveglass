@@ -764,9 +764,10 @@
   // ---- memories: stations kept in this browser, recalled with their mode ---------------------------
   const memories = window.WaveglassMemories({ $, say, esc, modes: MODE, name: nameAt, page: (hz, m) => pageIcon(stationAt(hz, m)),
     onChange: () => paintRemember(), onRecall: (m) => recall(m) });
-  const toggleRemember = () => {
-    if (state.dial) memories.toggle({ hz: state.dial, mode: mode(), step: state.step, name: nameAt(state.dial, mode()) });
-  };
+  function toggleRemember() {
+    if (!state.dial) return;
+    memories.toggle({ hz: state.dial, mode: mode(), step: state.step, name: nameAt(state.dial, mode()) });
+  }
   function paintRemember() {
     const on = !!memories.find(state.dial, mode());
     const b = $('btn-remember');
