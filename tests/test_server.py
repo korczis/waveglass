@@ -303,6 +303,66 @@ class DeviceErrorTest(unittest.TestCase):
         finally:
             waveglass.open_device = orig
 
+    def test_an_unplugged_radio_is_reported_and_picked_up_again(self):
+        """libhackrf answers a pulled cable with timeouts, never with an error of its own."""
+        from sim import SimDevice, StreamResult
+        radio = waveglass.Radio("driver=sim")
+        read, silent = SimDevice.readStream, waveglass.SILENT_S
+        q = radio.watch()
+        try:
+            self.assertIn("db", json.loads(q.get(timeout=10)))
+            waveglass.SILENT_S = 0.2
+            SimDevice.readStream = lambda *_a, **_k: time.sleep(0.02) or StreamResult(-1)
+            msg = {}
+            deadline = time.time() + 10
+            while time.time() < deadline and "error" not in msg:
+                msg = json.loads(q.get(timeout=5))
+            self.assertIn("the radio stopped sending samples", msg.get("error", ""))
+            waveglass.SILENT_S, SimDevice.readStream = silent, read
+            deadline = time.time() + waveglass.RETRY_S + 8
+            while time.time() < deadline and "db" not in msg:
+                msg = json.loads(q.get(timeout=10))
+            self.assertIn("db", msg)
+        finally:
+            waveglass.SILENT_S, SimDevice.readStream = silent, read
+            radio.frames.remove(q)
+
+    def test_a_slow_search_for_devices_does_not_hold_the_status(self):
+        calls, answer = [], [{"driver": "hackrf", "label": "HackRF One", "secret": "x"}]
+
+        class Device:
+            @staticmethod
+            def enumerate(args):
+                calls.append(args)
+                time.sleep(0.6)
+                if isinstance(answer[0], Exception):
+                    raise answer[0]
+                return answer
+
+        class Hackrf:
+            simulated, device_args = False, "driver=hackrf"
+
+        kept, module = dict(waveglass._DEVICES), sys.modules.get("SoapySDR")
+        sys.modules["SoapySDR"] = type("SoapySDR", (), {"Device": Device})
+        try:
+            waveglass._DEVICES.update(at=0.0, list=[], looking=None)
+            start = time.monotonic()
+            self.assertEqual(waveglass.devices(Hackrf, wait=0.05), [])
+            self.assertEqual(waveglass.devices(Hackrf, wait=0.05), [])
+            self.assertLess(time.monotonic() - start, 0.5)
+            self.assertEqual(waveglass.devices(Hackrf, wait=5), [{"driver": "hackrf", "label": "HackRF One"}])
+            self.assertEqual(calls, ["driver=hackrf"], "one search at a time")
+            answer[0] = RuntimeError("the bus is gone")
+            waveglass._DEVICES["at"] = 0.0
+            self.assertEqual(waveglass.devices(Hackrf, wait=5), [{"error": "the bus is gone"}])
+        finally:
+            waveglass._DEVICES.clear()
+            waveglass._DEVICES.update(kept)
+            if module is None:
+                del sys.modules["SoapySDR"]
+            else:
+                sys.modules["SoapySDR"] = module
+
 
 class Main(unittest.TestCase):
     def test_the_page_in_the_language_the_address_asks_for(self):

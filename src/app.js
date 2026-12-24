@@ -78,7 +78,7 @@
     connect(onFrame, onState) {
       const es = new EventSource('api/stream');
       es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
-      es.onerror = () => onState('reconnecting');
+      es.onerror = () => onState(say('reconnecting'));
       return () => es.close();
     },
     // the server's receiver sends audio; or it sends the channel and this page's receiver,
@@ -759,7 +759,18 @@
   }
 
   function onFrame(frame) {
-    if (frame.error) { badge(say('error: {1}', heard(frame.error)), 'red'); return; }
+    if (frame.error) {
+      const raw = String(frame.error).replace(/^\w+: /, ''); // without Python's exception class
+      const none = /^no (\w+) device matches$/.exec(raw); // the driver's words for an empty USB bus
+      const why = none ? say('the computer with the server sees no {1}', none[1]) : heard(raw);
+      badge(say('error: {1}', why), 'red');
+      $('no-radio-why').textContent = why;
+      const lang = new URLSearchParams(location.search).get('lang'); // the server picks the page by it
+      $('no-radio-demo').href = `?demo=1${lang ? `&lang=${encodeURIComponent(lang)}` : ''}`;
+      $('no-radio').classList.remove('hidden');
+      return;
+    }
+    $('no-radio').classList.add('hidden');
     state.frames += 1;
     state.last = frame;
     const now = performance.now();
