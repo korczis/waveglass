@@ -1128,15 +1128,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await open('433-mhz-ism', 'log');
     await page.waitForFunction(() => [...document.querySelectorAll('#panel-log li')].some((l) => /433\.9\d\d/.test(l.innerText) && /\d s/.test(l.innerText)), null, { timeout: 15000 });
     await open('pmr446', 'channels');
-    await page.waitForSelector('#panel-channels button[data-open="true"]');
-    assert.match(await page.innerText('#panel-channels button[data-open="true"]'), /^5\s+on air\s+446\.056/);
-    await page.click('#panel-channels button[data-open="true"]');
+    // channel 5 by its frequency: the simulator's 8 bits without noise put false carriers beside it
+    const five = page.locator('#panel-channels button[data-open="true"]', { hasText: '446.056' });
+    await five.waitFor();
+    assert.match(await five.innerText(), /^5\s+on air\s+446\.056/);
+    await five.click();
     await page.waitForFunction(() => window.__sdr.params.listen === 446056250 && document.querySelector('#panel-channels button[aria-pressed="true"]'));
     await page.click('#tab-activity');
     await page.waitForFunction(() => /% on air/.test(document.getElementById('panel-activity').innerText));
-    await page.click('#panel-activity li button');
+    await page.locator('#panel-activity li button', { hasText: '446.056' }).click();
     await page.click('#tab-log');
-    await page.click('#panel-log li button');
+    await page.locator('#panel-log li button', { hasText: '446.056' }).first().click();
     await page.waitForFunction(() => window.__sdr.params.listen === 446056250);
     await open('gsm-900', 'occupancy');
     await page.waitForFunction(() => /^[1-9]/.test(document.querySelector('#panel-occupancy p').textContent), null, { timeout: 15000 });

@@ -41,7 +41,7 @@
       $('band-title').textContent = word(band.label);
       $('band-about').textContent = band.about ? word(band.about) : '';
       $('band-about').classList.toggle('hidden', !band.about);
-      $('btn-band-edit').classList.toggle('hidden', !band.id);
+      $('btn-band-edit').hidden = !band.id;
       body.textContent = '';
       made = new Map();
       tabs.innerHTML = band.panels.map((k) => `<button type="button" role="tab" id="tab-${k}" data-panel="${k}" aria-controls="panel-${k}"

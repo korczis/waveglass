@@ -48,6 +48,7 @@ test('the contract says in one sentence what is wrong', () => {
   assert.match(wrong({ mhz: -1 }), /mhz lies between/);
   assert.match(wrong({ label: '' }), /label has \d+ to \d+ characters/);
   assert.match(wrong({ colour: 'red' }), /colour is not a key the contract knows/);
+  assert.match(wrong({ plan: [{ name: '1', mhz: 1, tone: 2 }] }), /plan\[0\]\.tone is not a key/);
   assert.match(wrong({ panels: ['log', 'log'] }), /panels names an item twice/);
   assert.match(wrong({ panels: [] }), /panels has 1 to/);
   assert.match(wrong({ plan: [{ name: '1' }] }), /plan\[0\]\.mhz is missing/);
