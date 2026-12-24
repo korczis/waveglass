@@ -85,15 +85,17 @@ async function record(page) {
     await Promise.all([...workers.keys()].map(take));
     for (const e of await page.coverage.stopJSCoverage()) if (e.source) absorb(paintings, e.source, e.functions);
   };
+  // Read what ran so far and go on recording.
+  const keep = async () => {
+    await flush();
+    await page.coverage.startJSCoverage({ resetOnNavigation: false, reportAnonymousScripts: true });
+  };
   for (const name of ['goto', 'reload']) {
     const orig = page[name].bind(page);
-    page[name] = async (...a) => {
-      await flush();
-      await page.coverage.startJSCoverage({ resetOnNavigation: false, reportAnonymousScripts: true });
-      return orig(...a);
-    };
+    page[name] = async (...a) => { await keep(); return orig(...a); };
   }
   return {
+    keep, // before a click that leaves the page: even a navigation the test aborts loses the counts
     async stop() {
       clearInterval(poll);
       await flush();

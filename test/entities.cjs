@@ -527,7 +527,8 @@ async function step(name, fn) {
     assert.deepEqual(await graph((g) => Promise.all([g.draw(g.view), g.draw(g.view)])), [false, true]);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForFunction(() => window.WaveglassEntity.figures[0].graph.width > 390);
-    // a card opens its page: a real click, caught before it leaves, so this document's coverage stays readable
+    // a card opens its page: a real click, caught before it leaves
+    if (coverage) await coverage.keep();
     await page.click('[data-graph-act="fit"]');
     const target = await graph((g, f) => new URL(f.props.nodes.find((n) => n.id === 'server').href, location.href).href);
     const isTarget = (u) => u.href === target;
