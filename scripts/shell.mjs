@@ -138,7 +138,7 @@ export const switches = (r, path) => LANGS.filter((l) => l.id !== r.lang).map((l
   href: '../'.repeat((prefix(r.lang) + path).split('/').filter(Boolean).length) + prefix(l.id) + path || './' }));
 
 /** The radio's own switch: its page in the other language; src/app.js adds the tuning in force. */
-export const radioSwitch = (r) => switches(r, RADIO.path).map((l) => `<a id="lang-switch" href="${l.href}" hreflang="${l.id}" lang="${l.id}" translate="no" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-base px-2 text-sm font-medium text-body hover:text-heading hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-neutral-tertiary">${l.name}</a>`).join('');
+export const radioSwitch = (r) => switches(r, RADIO.path).map((l) => `<a id="lang-switch" href="${l.href}" hreflang="${l.id}" lang="${l.id}" translate="no" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-base px-2 text-sm font-medium text-body hover:text-heading hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-neutral-tertiary"><span class="uppercase sm:hidden" aria-hidden="true">${l.id}</span><span class="sr-only sm:not-sr-only">${l.name}</span></a>`).join('');
 
 /** What every page's model holds beside its own content: the head, the navbar, the footer and where the page stands. */
 export function shellModel({ r, from, repo, head: h, t }) {

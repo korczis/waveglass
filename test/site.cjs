@@ -252,6 +252,26 @@ function measure(within) {
       }
     });
 
+    if (theme === 'light') await step('the radio on a narrow phone, with a long status and a wide font: every button of the navbar in view, no sideways scroll', async () => {
+      for (const route of ['app/', 'cs/app/']) {
+        await open(route);
+        for (const width of [390, 360, 320]) {
+          await page.setViewportSize({ width, height: 700 });
+          // the charts follow the window a moment later
+          await page.waitForFunction((w) => [...document.querySelectorAll('canvas')].every((c) => c.getBoundingClientRect().right <= w), width, { timeout: 5000 });
+          const got = await L(() => {
+            // a fixed navbar is cut, not scrolled: scrollWidth says nothing about it
+            for (const el of document.querySelectorAll('body *')) el.style.fontFamily = 'Verdana, "DejaVu Sans", sans-serif';
+            document.getElementById('conn-badge').textContent = 'reconnecting: the server ended the IQ stream';
+            document.getElementById('squelch-state').textContent = document.documentElement.lang === 'cs' ? 'otevřený' : 'closed';
+            return { over: document.documentElement.scrollWidth - innerWidth,
+              cut: [...document.querySelectorAll('nav.fixed a, nav.fixed button')].filter((x) => x.getBoundingClientRect().right > innerWidth).map((x) => x.id) };
+          });
+          assert.deepEqual(got, { over: 0, cut: [] }, `${route} at ${width} px`);
+        }
+      }
+    });
+
     await step(`desktop, ${theme}: no menu button, the links and the footer's columns in view, axe`, async () => {
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
       await page.setViewportSize({ width: 1280, height: 900 });

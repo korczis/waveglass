@@ -848,8 +848,9 @@
   // ---- connection -----------------------------------------------------------------------------------
   function badge(text, color) {
     const b = $('conn-badge');
-    b.className = 'text-xs font-medium px-2 py-0.5 rounded-sm ' + TONE[color];
+    b.className = 'shrink! min-w-0 truncate max-[359px]:hidden text-xs font-medium px-2 py-0.5 rounded-sm ' + TONE[color];
     b.textContent = text;
+    b.title = text; // a phone's navbar shows as much of it as fits
   }
   function connect() {
     if (state.close) state.close();
