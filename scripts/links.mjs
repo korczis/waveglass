@@ -1,15 +1,18 @@
 // Is a link alive? A site that limits its callers answers 429 (or 5xx) for a link that works,
 // so that answer is no verdict: it is waited out, as Retry-After asks, a few times. A link into a
 // GitHub repository that GitHub keeps refusing is proven through raw.githubusercontent.com, which
-// serves the same file at the same commit. Anything still unread is "unknown", never "ok".
+// serves the same file at the same commit; a folder (a tree link), through GitHub's API. Anything still unread is "unknown", never "ok".
 // test/landing.cjs uses it for every link of the landing; test/links.test.mjs answers each path.
 
 const LIMITED = (status) => status === 429 || status >= 500;
 
-/** https://github.com/o/r/blob/<ref>/<path> -> https://raw.githubusercontent.com/o/r/<ref>/<path> */
+/** A file's raw address or a folder's in the API, at the same commit; null for any other link. */
 export function rawUrl(href) {
-  const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/.exec(href);
-  return m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` : null;
+  const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(blob|tree)\/([^/]+)\/(.+)$/.exec(href);
+  if (!m) return null;
+  const [, owner, repo, kind, ref, path] = m;
+  return kind === 'blob' ? `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${path}`
+    : `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${ref}`;
 }
 
 /**

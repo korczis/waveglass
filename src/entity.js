@@ -253,7 +253,7 @@
       const rate = Number(select.value);
       const fftSize = Number(s.fft);
       const amp = s.amp ? p.amp_db : 0;
-      const filter = src.filters ? src.filters.filter((x) => x <= rate).pop() || src.filters[0] : rate * src.bandwidth;
+      const filter = src.filters ? src.filters.filter((x) => x <= rate * src.bandwidth).pop() || src.filters[0] : rate * src.bandwidth;
       const mhz = (hz) => Math.round(hz / 1e4) / 100;
       const c = pal();
       chart.setOption({

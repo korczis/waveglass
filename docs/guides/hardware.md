@@ -9,7 +9,8 @@ A HackRF One, or any device SoapySDR has a module for, on a machine that will be
 The server needs Python 3.10 or later with NumPy and SciPy, SoapySDR with its Python binding and
 the device's module (on Debian or Ubuntu: `python3-numpy python3-scipy python3-soapysdr
 soapysdr-module-hackrf`); the build needs Rust with the `wasm32-unknown-unknown` target, for the
-receiver, and Node 22 or later with Yarn, for the page. Where the host sits among the browsers,
+receiver, and Node 22 or later with Yarn and Zola (the version in
+[.zola-version](file:.zola-version)), for the page. Where the host sits among the browsers,
 scripts and agents is [the topology guide](guide:topology).
 
 <!-- spec:run -->
@@ -57,7 +58,8 @@ Each spectrum frame says the gains it was taken with, so a reading can always be
 The sample rate is the width of the spectrum you see, centred on the frequency you tune:
 {{server_rates}} MS/s through the server. The server sets the radio's baseband filter to
 {{baseband_pct}} % of the rate, and a channel you listen to must lie within {{listen_pct}} % of
-the span either side of the centre, clear of the filter's edges. The receiver then decimates
+the span either side of the centre. Past {{filter_edge_pct}} % the filter already weakens it, so
+centre the span nearer to a weak station. The receiver then decimates
 whatever the rate is to its {{dsp_rate_ks}} kS/s channel, so the span you choose changes what
 you see around the station, not the channel the receiver demodulates. The FFT size sets the resolution bandwidth, the rate over the
 size; every frame states it. [The FM broadcast band](band:fm-broadcast) opens at the default rate,
@@ -68,7 +70,7 @@ size; every frame states it. [The FM broadcast band](band:fm-broadcast) opens at
 With no radio host at all, [a HackRF over WebUSB](feature:webusb-hackrf) plugs into the computer
 that runs the browser (Chrome or Edge) and is driven by the page itself
 ([src/usb.js](file:src/usb.js)), on the public demo too. It offers {{usb_rates}} MS/s, sets the
-baseband filter libhackrf would choose (the MAX2837's widest not above the rate) and keeps the
+baseband filter libhackrf would choose (the MAX2837's widest not above {{usb_filter_pct}} % of the rate) and keeps the
 gains on the chips' steps. The radio opens only when you click, the permission belongs to the
 site, and Forget makes the browser ask again.
 

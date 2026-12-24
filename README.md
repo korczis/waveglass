@@ -270,7 +270,7 @@ python3 server/waveglass.py --device driver=sim # no hardware: the seeded simula
 | Listen addresses (comma-separated) | `--addr` / `WAVEGLASS_ADDR` | `127.0.0.1` |
 | Port | `--port` / `WAVEGLASS_PORT` | `8073` |
 | Device (SoapySDR arguments, or `driver=sim`) | `--device` / `WAVEGLASS_DEVICE` | `driver=hackrf` |
-| Bearer token required to tune | `WAVEGLASS_TOKEN` | none: anyone who reaches the page tunes |
+| Bearer token required to tune | `WAVEGLASS_TOKEN` | none: anyone who reaches the page tunes; when set, the page asks for it and keeps it in that browser |
 | Name shown for the station | `WAVEGLASS_STATION` | the host name |
 | systemd units shown in the station card | `WAVEGLASS_SERVICES` | `waveglass` |
 

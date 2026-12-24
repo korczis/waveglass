@@ -60,9 +60,12 @@
   const snap = (hz, step) => Math.round(hz / step) * step;
 
   // ---- sources: the live server, or the in-page simulator ----------------------------------------
+  // A radio host with WAVEGLASS_TOKEN set takes a tune only with it: kept in this browser, for this host.
+  const TOKEN_KEY = 'waveglass.token';
+  const token = () => localStorage.getItem(TOKEN_KEY) || '';
   async function api(path, body) {
     const res = await fetch(path, body ? {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(token() && { Authorization: `Bearer ${token()}` }) }, body: JSON.stringify(body),
     } : { cache: 'no-store' });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || res.statusText);
@@ -209,19 +212,17 @@
   async function tune(update) {
     const err = $('tune-error');
     state.refused = '';
+    state.tunes = (state.tunes || 0) + 1; // a status asked for before this one is out of date (follow)
     if ('mode' in update && pending) delete pending.width; // the old mode's width means nothing now
     if ('mode' in update) state.preview = null;
     try {
       const before = state.params;
       const body = Object.assign({}, update);
       delete body.__retried;
-      state.params = await state.src.tune(body);
+      const params = await state.src.tune(body);
+      state.tunes += 1;
       err.classList.add('hidden');
-      if (!before || before.freq !== state.params.freq || before.rate !== state.params.rate) wf.rows = 0;
-      if (state.params.listen) state.dial = state.params.listen;
-      else if (!state.dial || 'freq' in update) state.dial = state.params.freq;
-      fillForm();
-      writeUrl();
+      adopt(params, before);
       return true;
     } catch (e) {
       if (/too many tunes/.test(e.message) && !update.__retried) {
@@ -232,9 +233,46 @@
       state.refused = e.message;
       err.textContent = heard(e.message);
       err.classList.remove('hidden');
-      if (state.params) { paintWidth(); if (state.last) render(state.last, true); } // show what is in force
+      if (state.params && !pending) { // show what is in force
+        state.dial = state.params.listen || state.params.freq;
+        renderDial();
+        paintWidth();
+        if (state.last && charts['chart-spectrum']) render(state.last, true);
+      }
       return false;
     }
+  }
+  // The tuning in force, whoever asked for it: this page, another viewer or an agent.
+  function adopt(params, before) {
+    state.params = params;
+    const moved = !before || before.freq !== params.freq || before.rate !== params.rate;
+    if (moved) wf.rows = 0;
+    if (params.listen) state.dial = params.listen;
+    else if (!state.dial || moved) state.dial = params.freq;
+    fillForm();
+    writeUrl();
+    if (!state.player) return;
+    if (!params.listen) stopAudio(); // nothing is demodulated: a silent player would say it plays
+    else if (before && before.mode !== params.mode) $('radio-state').textContent = say('playing {1}', MODE[mode()].label);
+  }
+  // One radio is shared: when another viewer or an agent retunes it, this page follows. A tune of
+  // its own on the way outranks what the status said before it.
+  async function follow() {
+    const asked = performance.now();
+    if (state.following || asked - (state.followed || 0) < 250) return;
+    state.following = true;
+    state.followed = asked;
+    const tunes = state.tunes;
+    const src = state.src;
+    const s = await refreshStatus();
+    state.following = false;
+    if (!s || src.usb || src !== state.src || tunes !== state.tunes || pending || !state.params) return;
+    const before = state.params;
+    if (Object.keys(s.params).every((k) => s.params[k] === before[k])) return;
+    state.preview = null;
+    if (s.params.mode !== before.mode) state.step = MODE[s.params.mode].step;
+    $('in-step').value = String(state.step);
+    adopt(s.params, before);
   }
   // Arrow keys and the wheel can fire faster than the server takes tunes: keep the newest only.
   let pending = null;
@@ -478,11 +516,12 @@
   }
 
   // ---- charts ---------------------------------------------------------------------------------------
+  const GRID = { left: 56, right: 40 }; // both charts: the same frequency stands at the same place
   function spectrumBase() {
     const t = tokens();
     return {
       backgroundColor: 'transparent',
-      grid: { left: 56, right: 40, top: 26, bottom: 24 },
+      grid: { ...GRID, top: 26, bottom: 24 },
       tooltip: { trigger: 'axis', axisPointer: { type: 'line' },
         formatter: (ps) => { const p = ps[0]; return p ? `${p.value[0].toFixed(4)} MHz<br>${p.value[1].toFixed(1)} dBFS` : ''; } },
       xAxis: { type: 'value', name: 'MHz', nameLocation: 'start', nameGap: 8, nameTextStyle: { color: t.muted, align: 'right', verticalAlign: 'top', padding: [6, 0, 0, 0] }, axisLabel: { color: t.muted,
@@ -504,7 +543,7 @@
     const t = tokens();
     return {
       backgroundColor: 'transparent',
-      grid: { left: 56, right: 40, top: 6, bottom: 2 },
+      grid: { ...GRID, top: 6, bottom: 2 },
       xAxis: { type: 'value', min: 0, max: 1, axisLabel: { show: false }, axisTick: { show: false },
         axisLine: { show: false }, splitLine: { show: false } },
       yAxis: { type: 'value', min: 0, max: WATERFALL_ROWS, inverse: true, show: false },
@@ -547,14 +586,23 @@
     wf.rows = Math.min(WATERFALL_ROWS, wf.rows + 1);
     state.wfRows = wf.rows;
   }
-  function drawWaterfall(start, end, dialMhz) {
+  // The waterfall shows the frequencies the spectrum above it shows: all of the span, or its zoom.
+  function drawWaterfall() {
     const chart = charts['chart-waterfall'];
+    const { freq, rate } = state.last;
+    const [low, all] = [(freq - rate / 2) / 1e6, rate / 1e6];
+    const above = charts['chart-spectrum'];
+    const at = (px) => Math.max(low, Math.min(low + all, above.convertFromPixel({ gridIndex: 0 }, [px, 40])[0]));
+    const [start, end] = [at(GRID.left), at(above.getWidth() - GRID.right)];
+    const dialMhz = Math.abs(state.dial - freq) < rate / 2 ? state.dial / 1e6 : 0;
     chart.setOption({ xAxis: { min: start, max: end },
       series: [{ id: 'axis', markLine: { data: dialMhz ? [{ xAxis: dialMhz }] : [] } }] });
     const [x0, y0] = chart.convertToPixel({ gridIndex: 0 }, [start, 0]);
     const [x1, y1] = chart.convertToPixel({ gridIndex: 0 }, [end, WATERFALL_ROWS]);
     chart.setOption({ graphic: [{ id: 'wf', type: 'image', silent: true, z: -1, x: x0, y: y0,
-      style: { image: wf.canvas, width: x1 - x0, height: y1 - y0 } }] });
+      style: { image: wf.canvas, width: x1 - x0, height: y1 - y0, sy: 0, sHeight: WATERFALL_ROWS,
+        sx: ((start - low) / all) * wf.canvas.width, sWidth: ((end - start) / all) * wf.canvas.width } }] });
+    state.wfWindow = [start, end];
   }
   // A click anywhere in either chart listens there, snapped to the tuning step.
   function clickToListen(id) {
@@ -572,6 +620,7 @@
     buildLut();
     clickToListen('chart-spectrum');
     clickToListen('chart-waterfall');
+    charts['chart-spectrum'].on('datazoom', () => { if (state.last && wf.canvas) drawWaterfall(); });
     for (const c of Object.values(charts)) c.__drawn = true;
   }
   function retheme() {
@@ -609,7 +658,7 @@
     });
     paintEdges(inBand ? [dial - half, dial + half] : []);
     if (!force) waterfallRow(frame);
-    drawWaterfall(start, start + frame.rate / 1e6, inBand ? dial : 0);
+    drawWaterfall();
   }
 
   // The S-meter: the strongest bin inside the channel, against the median noise floor.
@@ -698,7 +747,7 @@
   function honesty(frame) {
     const a = state.audio;
     const parts = [
-      `RBW ${(frame.rbw / 1e3).toFixed(2)} kHz`, say('{1} averages', frame.averages),
+      `RBW ${(frame.rbw / 1e3).toFixed(2)} kHz`, state.demo ? say('drawn by the demo') : say('{1} averages', frame.averages),
       `LNA ${frame.gain.lna} · VGA ${frame.gain.vga}${frame.gain.amp ? ' · AMP +14' : ''} dB`,
       say('floor {1} dBFS (uncalibrated)', frame.floor.toFixed(1)),
     ];
@@ -728,7 +777,9 @@
     // the invented stations have pages; a real band's do not: links follow what is on the air
     if (frame.simulated !== state.airSim) { state.airSim = frame.simulated; renderMemories(); paintNow(); }
     if (state.explain) paintReadings();
-    if (state.params && (frame.freq !== state.params.freq || frame.rate !== state.params.rate)) return;
+    const p = state.params;
+    if (p && ['freq', 'rate', 'listen', 'mode'].some((k) => frame[k] !== p[k])) follow();
+    if (p && (frame.freq !== p.freq || frame.rate !== p.rate)) return;
     render(frame, false);
     meter(frame);
     renderSignals(frame);
@@ -763,7 +814,7 @@
       const name = names.get(s.hz) || '';
       return `<li class="flex items-center gap-1"><button type="button" data-listen="${s.hz}" aria-pressed="${on}"
         class="flex flex-1 min-w-0 min-h-11 items-center gap-2 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium ${on ? 'bg-brand-softer ring-1 ring-brand' : ''}">
-        <span class="w-16 font-mono text-sm font-semibold tabular-nums text-heading">${(s.hz / 1e6).toFixed(3)}</span>
+        <span class="w-20 shrink-0 whitespace-nowrap font-mono text-sm font-semibold tabular-nums text-heading">${(s.hz / 1e6).toFixed(3)}</span>
         <span class="flex-1 min-w-0"><span class="block text-xs truncate text-body">${esc(name)}</span>
           <span class="block w-full h-1 bg-neutral-quaternary rounded-full"><span class="block h-1 rounded-full bg-brand" style="width:${pct}%"></span></span></span>
         <span class="w-14 text-right text-xs tabular-nums text-body">+${s.snr.toFixed(0)} dB</span></button>${pageIcon(stationAt(s.hz))}</li>`;
@@ -798,7 +849,7 @@
     const rest = loadMemories().filter((m) => !(m.hz === hz && m.mode === mode()));
     if (rest.length === loadMemories().length) {
       const rds = state.last && state.last.channel && state.last.channel.rds;
-      rest.push({ hz, mode: mode(), name: rds && rds.ps ? rds.ps.trim() : '' });
+      rest.push({ hz, mode: mode(), step: state.step, name: rds && rds.ps ? rds.ps.trim() : '' });
     }
     storeMemories(rest);
   }
@@ -820,7 +871,7 @@
     $('memories-list').innerHTML = list.map((m) => `<li class="flex items-center gap-1">
       <button type="button" data-recall="${m.hz}" data-mode="${m.mode}"
         class="flex flex-1 min-h-11 items-center gap-2 px-2 min-w-0 text-left rounded-base hover:bg-neutral-tertiary-medium lg:min-h-9">
-        <span class="w-16 font-mono text-sm font-semibold tabular-nums text-heading">${(m.hz / 1e6).toFixed(3)}</span>
+        <span class="w-20 shrink-0 whitespace-nowrap font-mono text-sm font-semibold tabular-nums text-heading">${(m.hz / 1e6).toFixed(3)}</span>
         <span class="flex-1 text-xs truncate text-body">${esc(m.name || '')}</span>
         <span class="text-xs text-body">${MODE[m.mode].label}</span></button>${pageIcon(stationAt(m.hz, m.mode))}
       <button type="button" data-forget="${m.hz}" data-mode="${m.mode}" title="${say('Forget {1} MHz', (m.hz / 1e6).toFixed(3))}"
@@ -829,10 +880,24 @@
         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M4.3 4.3a1 1 0 011.4 0L10 8.6l4.3-4.3a1 1 0 111.4 1.4L11.4 10l4.3 4.3a1 1 0 01-1.4 1.4L10 11.4l-4.3 4.3a1 1 0 01-1.4-1.4L8.6 10 4.3 5.7a1 1 0 010-1.4z" clip-rule="evenodd"/></svg></button></li>`).join('');
   }
   function recall(hz, m) {
-    if (m !== mode()) setStep(MODE[m].step);
+    const kept = loadMemories().find((x) => x.hz === hz && x.mode === m);
+    // a memory kept before steps were has none: its mode's own
+    const step = kept && [...$('in-step').options].some((o) => o.value === String(kept.step)) ? kept.step : MODE[m].step;
+    setStep(step);
     state.dial = hz;
     renderDial();
     return tune(Object.assign(listenUpdate(hz), { mode: m }));
+  }
+  // An empty field forgets it.
+  function initToken() {
+    $('in-token').value = token();
+    $('token-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const v = $('in-token').value.trim();
+      if (v) localStorage.setItem(TOKEN_KEY, v); else localStorage.removeItem(TOKEN_KEY);
+      $('tune-error').classList.add('hidden');
+      refreshStatus();
+    });
   }
   function initMemories() {
     renderMemories();
@@ -895,7 +960,10 @@
   }
   async function togglePlay() {
     if (state.player) return stopAudio();
-    if (!state.params.listen) await setDial(state.dial || state.params.freq, true);
+    if (!state.params.listen && !(await setDial(state.dial || state.params.freq, true))) {
+      $('radio-state').textContent = heard(state.refused);
+      return undefined;
+    }
     return startAudio();
   }
   async function startAudio() {
@@ -1178,6 +1246,8 @@
   ];
   // What the receiver reads at a stage, for the chain: the frame's and the channel's own figures.
   const READINGS = {
+    // the demo has no samples to window: src/demo.js draws its spectrum from the stations' levels
+    window: () => (state.demo ? say('drawn by the demo') : ''),
     fft: (f) => (f ? `RBW ${(f.rbw / 1e3).toFixed(2)} kHz` : ''),
     waterfall: () => say('{1} rows', state.wfRows),
     nco: () => mhz(state.dial),
@@ -1270,6 +1340,7 @@
       const label = word(dev.label || dev.error || say('no device'));
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision;
+      $('token-form').classList.toggle('hidden', !s.tune_needs_token);
       const svc = Object.entries(s.services).map(([name, st]) =>
         `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[st === 'active' ? 'green' : 'red']}">${esc(name)}: ${esc(st)}</span>`).join('');
       const rows = [
@@ -1279,7 +1350,7 @@
           state.demo || state.src.usb || state.rxWhere === 'browser' ? say('wasm in a Worker, in this browser') : say('native, on the server')}`],
         [say('Radio'), `${s.radio.streaming ? say('streaming') : say('idle')} · ${say('{1} viewer(s)', s.radio.viewers)} · ${say('{1} listener(s)', s.radio.listeners)}${
           s.radio.iq_listeners ? ` · ${say('{1} receiver(s) in a browser', s.radio.iq_listeners)}` : ''} · ${say('{1} overflow(s)', s.radio.overflows)}`],
-        [say('Tuning'), s.tune_needs_token ? say('needs the bearer token') : say('open to everyone who can reach this page')],
+        [say('Tuning'), s.tune_needs_token ? (token() ? say('with the access token kept here') : say('needs the access token')) : say('open to everyone who can reach this page')],
       ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-body">${k}</dt><dd class="font-medium text-heading text-right">${esc(v)}</dd></div>`);
       $('station-list').innerHTML = rows.join('') +
         (svc ? `<div class="py-2"><dt class="mb-1 text-body">${say('Services')}</dt><dd>${svc}</dd></div>` : '');
@@ -1563,6 +1634,7 @@
     initDial();
     initKeys();
     initMemories();
+    initToken();
     initUsb();
     initExplain();
     state.params = s ? s.params : null;
@@ -1573,8 +1645,8 @@
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
     setStep(url.step || MODE[m].step);
     if ('width' in url.tune) url.tune.width = clampWidth(url.tune.width, widthLimits(m)); // an old or edited link
-    if (Object.keys(url.tune).length) await tune(url.tune);
-    else if (state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
+    const tuned = Object.keys(url.tune).length > 0 && await tune(url.tune);
+    if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
     applySquelch();
     paintPlay();
     if (url.explain) setExplain(true, true);
@@ -1585,7 +1657,7 @@
     }, 30);
     $('btn-pause').addEventListener('click', pause);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
-    setInterval(refreshStatus, 5000);
+    setInterval(follow, 5000);
     initWebmcp().catch((e) => { $('webmcp-state').textContent = say('WebMCP failed: {1}', e.message); });
   }
 

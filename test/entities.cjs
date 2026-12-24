@@ -289,9 +289,9 @@ async function step(name, fn) {
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && document.querySelector('#signals-list button'), null, { timeout: 20000 });
     const text = (id) => page.textContent(`#${id}`);
     assert.equal(await text('btn-listen'), 'Poslech');
-    assert.equal(await text('conn-badge'), 'vysílá');
+    assert.equal(await text('conn-badge'), 'běží');
     assert.match(await text('smeter-text'), /^-?[\d.]+ dBFS · [\d.]+ dB nad šumem$/);
-    assert.match(await text('honesty'), /8 průměrů · .* · šumové dno -?[\d.]+ dBFS \(nekalibrováno\)/);
+    assert.match(await text('honesty'), /kreslí demo · .* · šumové dno -?[\d.]+ dBFS \(nekalibrováno\)/);
     assert.match(await text('bands-list'), /Letecké pásmo/);
     assert.match(await text('station-list'), /Zařízení\s*Simulované rádio \(na této stránce\)/);
     assert.match(await text('explain-chain'), /Blackmanovo-Harrisovo okno.*Kanálový filtr/s);
@@ -471,6 +471,8 @@ async function step(name, fn) {
         n = await drawn(id);
         assert.equal(await page.inputValue('[data-fig-control="rate"]'), String(p.rate), 'WebUSB has no such rate: back to the default');
         assert.equal(hashParams().get('rate'), String(p.rate));
+        // the filter src/usb.js sets for that rate: the MAX2837's widest not above 75 % of it
+        assert.equal((await out()).filter, `${(Math.max(...p.sources.usb.filters.filter((x) => x <= p.rate * 0.75)) / 1e6).toFixed(2)} MHz`);
         assert.ok(await page.$eval(`[data-fig-control="rate"] option[value="${fast}"]`, (o) => o.disabled));
         const fft = String(Math.max(...p.ffts));
         await page.selectOption('[data-fig-control="fft"]', fft);

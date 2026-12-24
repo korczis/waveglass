@@ -15,7 +15,7 @@ tags: [server]
 
 ## What it does
 
-It serves the page, the HTTP API and its OpenAPI document, and the station card says which device and revision it runs.
+It serves the page, the HTTP API and its OpenAPI document, and the station card says which device and revision it runs. When another viewer or an agent retunes the radio, every open page follows; when the server sets an access token, the page asks for it and keeps it in that browser.
 
 ## What it does not do
 
@@ -24,6 +24,8 @@ It does not transmit, and it does not record anything to disk.
 ## Evidence
 
 - test: station card names the device and the served revision
+- test: one radio for all: a page follows what another viewer tunes
+- test: a radio with an access token
 - test: test_status_describes_the_simulated_station
 - test: test_tuning_needs_the_bearer_token_when_one_is_set
 - test: test_a_missing_radio_is_reported_to_viewers

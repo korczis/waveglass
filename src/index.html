@@ -184,6 +184,12 @@
               <button type="submit" class="w-full min-h-11 text-white bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium font-medium rounded-base text-sm px-4">Apply</button>
               <p id="tune-error" class="hidden p-3 text-sm text-fg-danger-strong rounded-base bg-danger-soft" role="alert"></p>
             </form>
+            <form id="token-form" class="hidden mt-3 space-y-2">
+              <label for="in-token" class="block text-sm font-medium text-heading">Access token</label>
+              <input id="in-token" type="password" autocomplete="off" aria-describedby="token-help" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-3">
+              <p id="token-help" class="text-xs text-body">This radio takes a tune only with its token. It stays in this browser; an empty field forgets it.</p>
+              <button type="submit" class="w-full min-h-11 text-heading bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-neutral-tertiary font-medium rounded-base text-sm px-4">Keep the token</button>
+            </form>
           </section>
 
           <section id="station" aria-labelledby="page-title" class="pt-4 px-2">

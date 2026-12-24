@@ -67,9 +67,15 @@ await check('a limited link with no raw form is unknown', async () => {
   assert.deepEqual(await resolveLink(s.get, 'https://a.example/y', s), { verdict: 'unknown', status: 429, via: null });
 });
 
-await check('only blob links have a raw form', async () => {
+await check('GitHub refusing a folder link throughout: the API at the same commit proves it', async () => {
+  const [tree, api] = ['https://github.com/korczis/waveglass/tree/aee45c0/tests', 'https://api.github.com/repos/korczis/waveglass/contents/tests?ref=aee45c0'];
+  const s = site({ [tree]: [{ status: 429 }, { status: 429 }, { status: 429 }], [api]: [{ status: 200 }] });
+  assert.deepEqual(await resolveLink(s.get, tree, s), { verdict: 'ok', status: 200, via: api });
+});
+
+await check('only a file or a folder of a repository has another address', async () => {
   assert.equal(rawUrl(BLOB), RAW);
-  assert.equal(rawUrl('https://github.com/korczis/waveglass/tree/main/server'), null);
+  assert.equal(rawUrl('https://github.com/korczis/waveglass'), null);
   assert.equal(rawUrl('https://example.com/blob/x'), null);
 });
 

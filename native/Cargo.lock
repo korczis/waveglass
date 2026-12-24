@@ -9,7 +9,7 @@ source = "git+https://github.com/korczis/algoglyph?rev=59b0d20929286fec436f568b9
 
 [[package]]
 name = "waveglass-dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "algoglyph-kernels",
 ]

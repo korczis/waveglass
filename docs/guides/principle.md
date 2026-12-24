@@ -19,13 +19,15 @@ choose the rate and the gains is in [the hardware guide](guide:hardware).
 
 ## The spectrum: window, FFT, bins and resolution
 
-About {{frame_hz}} times a second the radio host (or, in the demo and over WebUSB, the page)
+About {{frame_hz}} times a second the radio host (over WebUSB, the page)
 cuts the samples into blocks of the FFT size ({{fft_sizes}}; {{default_fft}} by default), tapers
 each with a
 [Blackman-Harris window](stage:window) so a strong carrier leaks nothing into its neighbours, and
 turns it into power per frequency bin with an [FFT](stage:fft). A bin is as wide as the sample
 rate divided by the FFT size: the resolution bandwidth (RBW), {{default_rbw_khz}} kHz at the
-defaults: a larger FFT tells two close carriers apart.
+defaults: a larger FFT tells two close carriers apart. The public demo has no samples of the
+whole band to cut: the page draws its spectrum from the invented stations' levels and noise, and
+only the stations near the dial are really sent and demodulated.
 
 The blocks of a frame are averaged, and the bins are reduced to {{display_bins}} for the screen
 by keeping the strongest of each group, so a narrow carrier never falls between two pixels. Each
