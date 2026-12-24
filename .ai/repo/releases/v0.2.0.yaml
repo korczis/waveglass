@@ -1,0 +1,17 @@
+# Written by scripts/release.mjs from the release that was published.
+# Evidence, not a plan: the digest and the size were read off the published file.
+schema: release/v1
+version: "0.2.0"
+tag: v0.2.0
+channel: stable
+commit: f7b4f5ea0e6145173207bba30a6f8b29778130c4
+published_at: "2026-12-24T21:31:43Z"
+notes_url: https://github.com/korczis/waveglass/releases/tag/v0.2.0
+required_targets:
+  - github-pages
+artifacts:
+  - target: github-pages
+    name: waveglass-site-v0.2.0.tar.gz
+    url: https://github.com/korczis/waveglass/releases/download/v0.2.0/waveglass-site-v0.2.0.tar.gz
+    sha256: 20df989a399ea6fcb4824941a5ac1ea960cf12c3e02236c3d1c3345a9f614771
+    size: 24120209
