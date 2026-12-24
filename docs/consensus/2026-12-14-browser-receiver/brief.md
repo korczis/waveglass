@@ -1,6 +1,6 @@
 # Brief: the live page demodulates in the browser
 
-Decided in [browser-dsp](../2026-12-13-browser-dsp/decision.md) and named as next in
+Decided in [browser-dsp](../2026-12-14-browser-dsp/decision.md) and named as next in
 [channel-width](../2026-12-14-channel-width/decision.md): the live page can run the receiver itself.
 
 ## The change

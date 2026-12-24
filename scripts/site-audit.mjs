@@ -24,6 +24,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BASELINE = 'scripts/site-audit-baseline.json';
 export const AUDIT = 'scripts/vendor/site-audit/site-audit.cjs';
 const VERIFY = 'scripts/vendor/site-audit/verify.mjs';
+const EXEMPT = 'scripts/site-audit-exempt.yaml';
 const CHROMES = {
   darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   linux: '/usr/bin/google-chrome',
@@ -81,12 +82,14 @@ export function measured(audit) {
 }
 
 /** HOME for the audit: its flowbite.verify-mjs check runs ~/.claude/skills/flowbite-pro/
- * verify.mjs, so a temporary HOME holds the vendored copy there, on every machine alike. */
+ * verify.mjs, so a temporary HOME holds the vendored copy there, and this repository's exemptions
+ * beside it, on every machine alike. */
 function auditHome() {
   const home = mkdtempSync(join(tmpdir(), 'site-audit-home-'));
   const skill = join(home, '.claude/skills/flowbite-pro');
   mkdirSync(skill, { recursive: true });
   copyFileSync(join(ROOT, VERIFY), join(skill, 'verify.mjs'));
+  copyFileSync(join(ROOT, EXEMPT), join(skill, 'exempt.yaml'));
   return home;
 }
 

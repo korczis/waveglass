@@ -172,7 +172,7 @@ const FAKE = join(tmp, 'fake-audit.cjs');
 writeFileSync(FAKE, `const fs = require('node:fs');
 const a = process.argv.slice(2);
 const at = (n) => a[a.indexOf(n) + 1];
-const verify = fs.existsSync(process.env.HOME + '/.claude/skills/flowbite-pro/verify.mjs');
+const verify = ['verify.mjs', 'exempt.yaml'].every((f) => fs.existsSync(process.env.HOME + '/.claude/skills/flowbite-pro/' + f));
 fs.writeFileSync(process.env.FAKE_ARGS, JSON.stringify({ args: a, verify }));
 const go = async () => {
   if (a[0].startsWith('http://127.0.0.1')) fs.appendFileSync(process.env.FAKE_ARGS, '\\n' + (await fetch(a[0])).status);
@@ -195,7 +195,7 @@ await check('the site gate passes the baseline, refuses outside it, and says why
   const [called, status] = readFileSync(join(root, 'args'), 'utf8').split('\n');
   const { args, verify } = JSON.parse(called);
   assert.equal(status, '200'); // the gate's own server answered the audit
-  assert.equal(verify, true); // the vendored verify.mjs, where the audit looks for it
+  assert.equal(verify, true); // the vendored verify.mjs and the exemptions, where the audit looks for them
   assert.match(args[0], /^http:\/\/127\.0\.0\.1:\d+\/fx\/$/);
   assert.deepEqual(args.slice(1, 4), ['--site-url', 'https://example.org/fx/', '--axe']);
   assert.ok(args.includes('--repo') && args.includes('--chromium') && !args.includes('--denylist'));
