@@ -107,6 +107,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-sim.json node test/e2e.cjs --mode sim --engine worklet
       - name: Browser test, static demo
         run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
+      - name: Browser test, a web server and two radio bridges (it starts them itself)
+        run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs --python python
       - name: Browser test, the landing
         run: WG_COVERAGE=test/.out/cov-landing.json node test/landing.cjs
       - name: The entity pages in a real browser, every route (rule project.every-entity-has-a-page)
@@ -130,7 +132,7 @@ jobs:
           COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
-          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json --python test/.out/cov-python.json --node $NODECOV"
+          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json --python test/.out/cov-python.json --node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
       - uses: actions/upload-artifact@v4

@@ -1,11 +1,11 @@
 ---
 title: The topology: who connects to what
-description: The four ways to run waveglass (a radio host, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
+description: The five ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
 ---
 
-## Four ways to run it
+## Five ways to run it
 
-The same page runs in four arrangements. What changes is where the IQ comes from and where the
+The same page runs in five arrangements. What changes is where the IQ comes from and where the
 receiver runs; the page, its controls and its tools stay the same, and it always says which
 source it is on (a simulated one says SIMULATED, everywhere). Pick an arrangement in the figure:
 it draws the roles and connections that arrangement uses, and a card opens its page. The roles are roles, not
@@ -42,6 +42,31 @@ point of the [shared server](feature:shared-server).
 
 The host listens on its loopback by default (port {{port}}); `--addr` names the addresses to
 listen on, so the proxy, or the network, reaches it only where you say.
+
+## Radio bridges and a web server
+
+The radio and the page need not share a machine. A machine with a radio runs the server as
+[a radio bridge](feature:sdr-bridges) (`--role bridge`): the radio and [the HTTP API](catalogue:operations),
+without a page. Another machine runs it as a web server (`--role web`): the page and the same API,
+without a radio, NumPy or SoapySDR. A request goes to the bridge its `?bridge=` names, and streams
+pass through as they come. When the web server reaches more than one bridge, the page's sidebar lists them, and
+the one you choose stays in the page's address. [The list](operation:get-api-bridges) is also
+[a tool for agents](tool:bridges).
+
+A web server finds bridges in two ways, and reaches no other address:
+
+- **By UDP broadcast** (`--discover` on both sides, off by default: a radio does not announce
+  itself unasked). A bridge sends a beacon every {{beacon_every_s}} s to port {{discovery_port}}: its id,
+  its name, its port, its radio and whether tuning needs a token. It carries no host name and no address; the
+  web server takes the bridge to be where the datagram came from, and forgets it {{beacon_expire_s}} s after
+  the last one. The contract is
+  [server/bridge-beacon.schema.json](file:server/bridge-beacon.schema.json).
+- **By configuration** (`--bridges http://radio.example:8073`), for a network that carries no
+  broadcast, such as a VPN or another subnet.
+
+A beacon is not signed, and HTTP to a bridge is not encrypted: use discovery on a network you
+trust, and name the bridges by an `https://` address elsewhere. The browser keeps a separate access token for each
+bridge you choose, so a token goes only to the bridge it was typed for.
 
 ## The simulated radio
 

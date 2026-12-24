@@ -1,0 +1,62 @@
+---
+schema: adr/v1
+id: adr-0005
+kind: adr
+title: The radio, the web and the bridges between them are separate layers
+status: accepted
+date: 2026-12-25
+tags:
+  - server
+  - drivers
+  - discovery
+provenance:
+  origin: authored
+---
+
+# ADR 0005: the radio, the web and the bridges between them are separate layers
+
+- Inputs: the owner's order of 2026-12-24 and 2026-12-25 ("rozdel klient a server - sdr od web od ui
+  od ...", "udp broadcast discovery tech sdr bridges - ted hackrf, do budoucna rtl-sdr, etc, takze
+  modularni plugable").
+
+## Context
+
+`server/waveglass.py` held the device, the worker, the tuning's checks, the HTTP routes and the
+page in one module and one process. The page could be served only where the radio is, one server
+knew one radio, and the HackRF's rates, gains and range were constants in the code.
+
+## Decision
+
+- **Layers with one contract.** `server/contract.py` says what a radio offers a web server
+  (`RadioPort`), how it refuses, and checks every record from outside. `radio.py` keeps it and knows
+  no HTTP; `web.py` serves anything that keeps it and knows no radio; `gateway.py` keeps it for a
+  radio behind another server's HTTP API. `tests/test_layers.py` reads the imports and refuses a
+  layer that reaches further.
+- **Three roles of one program.** `--role all` (the default, as before), `bridge` (the radio and the
+  API) and `web` (the page and the gateway). The API is the same in each, so a client needs to know
+  nothing: `?bridge=<id>` names a radio where there are several.
+- **Discovery is opt-in, and a beacon is not believed.** A bridge broadcasts a small JSON datagram
+  over UDP. The listener bounds its size, its schema, its table and its age, and takes the
+  bridge's address from the datagram, never from the beacon, so a beacon cannot send the web server
+  to a third machine. An id stays with the address that announced it first. Bridges may be configured instead.
+- **A radio is a record.** `drivers/<id>.json`, named after SoapySDR's driver key and checked against
+  `server/driver.schema.json`, holds what was a constant. Gains and switches are generic in the
+  API (`gains`, `switches`); the HackRF's `lna`, `vga` and `amp` stay valid.
+
+## Alternatives rejected
+
+- **mDNS / DNS-SD:** a dependency or a daemon on both sides, for a list of a few radios on one
+  network. The beacon is one datagram and one schema.
+- **SoapyRemote** (raw IQ over the network): 16 MB/s at 8 MS/s, and the DSP would move to the web
+  server. A bridge sends frames, audio or one channel: under 2 MB/s for each listener.
+- **A browser that talks to each bridge itself:** cross-origin rules on every bridge, a certificate on each for the
+  AudioWorklet, and no discovery, since a page cannot hear UDP.
+
+## Consequences
+
+- The web server needs neither NumPy nor SoapySDR nor the receiver's library.
+- A beacon is not signed: whoever is on the network can announce a bridge. Tokens are therefore kept
+  for each chosen bridge in the browser, and configured bridges come first.
+- A driver the repository has no record for is refused at start, where it was tried with the HackRF's
+  limits before.
+- The RTL-SDR's record is unproven on hardware until someone connects one.

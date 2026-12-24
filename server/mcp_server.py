@@ -2,10 +2,11 @@
 
     WAVEGLASS_URL=http://127.0.0.1:8073 python3 server/mcp_server.py
 
-Tools (server/mcp.json): status, tune, spectrum, peaks, presets, receiver, listen, dsp_chain, entity. Every tool reads or
+Tools (server/mcp.json): status, bridges, tune, spectrum, peaks, presets, receiver, listen, dsp_chain, entity. Every tool reads or
 changes the one shared radio through the same endpoints the page uses, so an agent and a person see the same thing; dsp_chain
 answers from server/algoglyph-plates.json (scripts/plates.mjs), the file the page's DSP chain is built from, and entity from
 server/entities.json (scripts/routes.mjs), the routes the site's entity pages are built from.
+WAVEGLASS_BRIDGE=<id> asks that radio of a web server that reaches several (GET /api/bridges).
 Receive only. Protocol: JSON-RPC 2.0, one message per line (MCP stdio transport).
 """
 
@@ -14,6 +15,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -34,18 +36,23 @@ class Api:
     def __init__(self, base):
         self.base = base.rstrip("/")
         self.token = os.environ.get("WAVEGLASS_TOKEN", "")
+        bridge = os.environ.get("WAVEGLASS_BRIDGE", "")
+        self.query = "?" + urllib.parse.urlencode({"bridge": bridge}) if bridge else ""
 
     def get(self, path, timeout=15):
-        with urllib.request.urlopen(self.base + path, timeout=timeout) as res:
-            return json.loads(res.read())
+        return self._answer(urllib.request.Request(self.base + path + self.query), timeout)
 
     def post(self, path, body):
         headers = {"Content-Type": "application/json"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), headers=headers, method="POST")
+        req = urllib.request.Request(self.base + path + self.query, data=json.dumps(body).encode(), headers=headers, method="POST")
+        return self._answer(req, 15)
+
+    @staticmethod
+    def _answer(req, timeout):
         try:
-            with urllib.request.urlopen(req, timeout=15) as res:
+            with urllib.request.urlopen(req, timeout=timeout) as res:
                 return json.loads(res.read())
         except urllib.error.HTTPError as err:
             raise ToolError(json.loads(err.read() or b"{}").get("error", str(err))) from None
@@ -53,7 +60,7 @@ class Api:
     def audio(self, seconds):
         need = int(seconds * 48_000) * 4  # two channels of 16 bits
         raw = b""
-        with urllib.request.urlopen(self.base + "/api/audio", timeout=seconds + 15) as res:
+        with urllib.request.urlopen(self.base + "/api/audio" + self.query, timeout=seconds + 15) as res:
             while len(raw) < need:
                 chunk = res.read1(65536)
                 if not chunk:
@@ -125,6 +132,8 @@ def entity(args):
 def call_tool(api, name, args):
     if name == "status":
         return api.get("/api/status")
+    if name == "bridges":
+        return api.get("/api/bridges")
     if name == "presets":
         return PRESETS
     if name == "dsp_chain":

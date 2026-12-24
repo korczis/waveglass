@@ -83,7 +83,7 @@ export const said = (root, files) => [...new Set(files.flatMap((f) => [...readFi
 
 /** What `files` answer in English for the radio to show: their errors, notes and names, a value as {1}. */
 export const raised = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')
-  .matchAll(/(?:(?:new Error|onState|ParamError|ValueError|RuntimeError)\(|(?:note|label|station)["']?: |"error": )f?(?:'([^'\n]+)'|"([^"\n]+)"|`((?:[^`$]|\$\{[^}]*\})+)`)( \+)?/g)].map((m) => {
+  .matchAll(/(?:(?:new Error|onState|ParamError|Denied|Busy|Absent|ValueError|RuntimeError)\(|(?:note|label|station)["']?: |"error": )f?(?:'([^'\n]+)'|"([^"\n]+)"|`((?:[^`$]|\$\{[^}]*\})+)`)( \+)?/g)].map((m) => {
     let n = 0;
     return (m[1] || m[2] || m[3]).replace(/\$?\{[^}]*\}/g, () => `{${n += 1}}`) + (m[4] ? `{${n + 1}}` : '');
   })))].filter((s) => / /.test(s));

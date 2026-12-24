@@ -709,13 +709,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'presets', 'spectrum', 'peaks', 'receiver', 'dsp_chain', 'entity'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'receiver', 'dsp_chain', 'entity'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
       return { error: r.isError, value: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
     };
     assert.deepEqual((await call('presets')).value, spec.presets);
+    // a server with its own radio is its one bridge, so there is nothing to choose; the demo has none
+    const radios = (await call('bridges')).value.bridges;
+    assert.deepEqual(radios.map((b) => [b.source, b.online, b.chosen]), MODE === 'demo' ? [] : [['self', true, true]]);
+    assert.equal(await page.isVisible('#bridges'), false);
     const chain = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
     assert.deepEqual((await call('dsp_chain')).value, chain, 'dsp_chain answers the snapshot the page shows');
     // entity answers as the stdio server does, from the index the entity pages are built from
@@ -1524,7 +1528,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (MODE === 'sim') await step('a radio with an access token: refused without it, the dial says what is in force; kept, it tunes; an empty field forgets it', async () => {
     const p = page; // the page whose coverage is read
     try {
-      // the server's own answers with WAVEGLASS_TOKEN set (server/waveglass.py, its test in tests/)
+      // the server's own answers with WAVEGLASS_TOKEN set (server/radio.py, its test in tests/)
       await p.route('**/api/status', async (route) => {
         const res = await route.fetch();
         await route.fulfill({ response: res, json: { ...(await res.json()), tune_needs_token: true } });
@@ -1558,7 +1562,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   if (MODE === 'sim') await step('a missing radio: the page says so, with the cause and what to check, and shows the spectrum by itself when the radio is back', async () => {
     try {
-      // the server's own words without a device (server/waveglass.py, DeviceErrorTest)
+      // the server's own words without a device (server/radio.py, DeviceErrorTest)
       await page.route('**/api/stream', (route) => route.fulfill({ contentType: 'text/event-stream',
         body: 'retry: 500\ndata: {"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}\n\n' }));
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');

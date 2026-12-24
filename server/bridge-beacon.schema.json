@@ -1,0 +1,19 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "waveglass-bridge/1",
+ "description": "What a radio bridge announces: one UTF-8 JSON datagram of at most 1024 bytes, every 2 s, to the broadcast address on UDP port 8074 (server/discovery.py). It names no address: a listener takes the bridge to be where the datagram came from. It carries no host name and no hardware address. A listener drops anything that does not match, and forgets a bridge 7 s after its last beacon.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["schema", "id", "name", "port", "driver", "device", "simulated", "frame", "tune_needs_token"],
+ "properties": {
+  "schema": { "const": "waveglass-bridge/1" },
+  "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "Names the bridge in ?bridge=: random per process, or WAVEGLASS_BRIDGE_ID" },
+  "name": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,64}$", "description": "The station's name (WAVEGLASS_STATION), or the radio's label when none is set" },
+  "port": { "type": "integer", "minimum": 1024, "maximum": 65535, "description": "The TCP port of the bridge's HTTP API (server/openapi.json)" },
+  "driver": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$", "description": "The record that drives the radio, drivers/<driver>.json" },
+  "device": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,64}$", "description": "The radio's label, without a serial number" },
+  "simulated": { "type": "boolean" },
+  "frame": { "type": "string", "pattern": "^frame/[0-9]{1,4}$", "description": "The schema of the spectrum frames it sends" },
+  "tune_needs_token": { "type": "boolean" }
+ }
+}

@@ -2,6 +2,7 @@
 
 import json
 import os
+import queue
 import sys
 import tempfile
 import threading
@@ -17,17 +18,23 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 
+import contract  # noqa: E402
 import fm  # noqa: E402
+import radio as layer  # noqa: E402  (a test's own `radio` is a Radio)
 import waveglass  # noqa: E402
-from waveglass import ParamError, validate_params  # noqa: E402
+import web  # noqa: E402
+from contract import ParamError  # noqa: E402
+from drivers import Driver  # noqa: E402
+from radio import validate_params  # noqa: E402
 
 
 def start(token=""):
     os.environ["WAVEGLASS_TOKEN"] = token
     page = ROOT / "tests" / "fixture-page.html"
     page.write_text("<!DOCTYPE html><title>fixture</title>")
-    radio = waveglass.Radio("driver=sim")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), waveglass.make_handler(radio, str(page)))
+    radio = layer.Radio("driver=sim")
+    os.environ["WAVEGLASS_TOKEN"] = ""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(web.Own(radio), str(page)))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, radio, f"http://127.0.0.1:{server.server_address[1]}"
@@ -54,7 +61,7 @@ class ServerTest(unittest.TestCase):
 
     def setUp(self):
         self.radio.tunes = []
-        self.radio.params = dict(waveglass.DEFAULTS)
+        self.radio.params = layer.defaults(self.radio.driver)
 
     def test_page_health_and_404(self):
         code, headers, body = call(self.base + "/")
@@ -79,10 +86,10 @@ class ServerTest(unittest.TestCase):
     def test_openapi_describes_every_route(self):
         spec = json.loads(call(self.base + "/openapi.json")[2])
         for route in ("/healthz", "/readyz", "/api/status", "/api/params", "/api/tune",
-                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities"):
+                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities", "/api/bridges"):
             self.assertIn(route, spec["paths"])
         self.assertEqual(spec["components"]["schemas"]["Frame"]["properties"]["schema"]["const"],
-                         waveglass.SCHEMA)
+                         contract.FRAME)
 
     def test_dsp_chain_serves_the_stages_and_their_algoglyph_plates(self):
         code, _, body = call(self.base + "/api/dsp-chain")
@@ -109,9 +116,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(err.exception.code, 400)
 
     def test_tunes_are_rate_limited(self):
-        codes = [call(self.base + "/api/tune", {"lna": 8 * (i % 5)})[0] for i in range(waveglass.TUNE_PER_SECOND + 3)]
+        codes = [call(self.base + "/api/tune", {"lna": 8 * (i % 5)})[0] for i in range(layer.TUNE_PER_SECOND + 3)]
         self.assertIn(429, codes)
-        self.assertEqual(codes[:waveglass.TUNE_PER_SECOND], [200] * waveglass.TUNE_PER_SECOND)
+        self.assertEqual(codes[:layer.TUNE_PER_SECOND], [200] * layer.TUNE_PER_SECOND)
 
     def test_spectrum_snapshot_is_a_frame(self):
         code, _, body = call(self.base + "/api/spectrum")
@@ -185,7 +192,7 @@ class ServerTest(unittest.TestCase):
                 sizes = {len(q.get(timeout=5)) for _ in range(10)}
             finally:
                 self.radio.iq.remove(q)
-            self.assertEqual(sizes, {waveglass.IQ_BLOCK})
+            self.assertEqual(sizes, {layer.IQ_BLOCK})
             self.assertEqual(status["limits"]["iq_rate"], 400_000)
             # while only a browser demodulates, the server runs no receiver of its own
             self.assertIsNone(json.loads(call(self.base + "/api/spectrum")[2])["channel"])
@@ -206,14 +213,14 @@ class ServerTest(unittest.TestCase):
     def test_iq_ends_when_the_radio_delivers_none(self):
         # nothing listened to: no channel, no IQ; the stream ends rather than sending zeros
         self.assertEqual(call(self.base + "/api/tune", {"listen": 0})[0], 200)
-        stall, waveglass.IQ_STALL_S = waveglass.IQ_STALL_S, 0.5
+        stall, layer.IQ_STALL_S = layer.IQ_STALL_S, 0.5
         try:
             with urllib.request.urlopen(self.base + "/api/iq", timeout=15) as res:
                 started = time.time()
                 self.assertEqual(res.read(), b"")
                 self.assertLess(time.time() - started, 5)
         finally:
-            waveglass.IQ_STALL_S = stall
+            layer.IQ_STALL_S = stall
 
 
 class TokenTest(unittest.TestCase):
@@ -226,7 +233,6 @@ class TokenTest(unittest.TestCase):
             self.assertTrue(json.loads(call(base + "/api/status")[2])["tune_needs_token"])
         finally:
             server.shutdown()
-            os.environ["WAVEGLASS_TOKEN"] = ""
 
 
 class ListenParamsTest(unittest.TestCase):
@@ -279,52 +285,51 @@ class ListenParamsTest(unittest.TestCase):
 
 class DeviceErrorTest(unittest.TestCase):
     def test_a_missing_radio_is_reported_to_viewers(self):
-        radio = waveglass.Radio("driver=sim")
-        radio.device_args = "driver=sim,broken"
-        orig = waveglass.open_device
+        radio = layer.Radio("driver=sim")
+        orig = radio.driver.open
 
         def broken(_args):
             raise RuntimeError("no device matches")
 
-        waveglass.open_device = broken
+        radio.driver.open = broken
         try:
-            q = radio.watch()
+            q = radio.subscribe(radio.frames)
             msg = json.loads(q.get(timeout=5))
             self.assertIn("no device matches", msg["error"])
             # still watched: the radio is tried again, and comes back when the device does
-            waveglass.open_device = orig
-            deadline = time.time() + waveglass.RETRY_S + 8
+            radio.driver.open = orig
+            deadline = time.time() + layer.RETRY_S + 8
             frame = {}
             while time.time() < deadline and "db" not in frame:
                 frame = json.loads(q.get(timeout=10))
             self.assertIn("db", frame)
             self.assertEqual(radio.state["error"], None)
-            radio.frames.remove(q)
         finally:
-            waveglass.open_device = orig
+            radio.driver.open = orig
+            radio.frames.remove(q)
 
     def test_an_unplugged_radio_is_reported_and_picked_up_again(self):
         """libhackrf answers a pulled cable with timeouts, never with an error of its own."""
         from sim import SimDevice, StreamResult
-        radio = waveglass.Radio("driver=sim")
-        read, silent = SimDevice.readStream, waveglass.SILENT_S
-        q = radio.watch()
+        radio = layer.Radio("driver=sim")
+        read, silent = SimDevice.readStream, layer.SILENT_S
+        q = radio.subscribe(radio.frames)
         try:
             self.assertIn("db", json.loads(q.get(timeout=10)))
-            waveglass.SILENT_S = 0.2
+            layer.SILENT_S = 0.2
             SimDevice.readStream = lambda *_a, **_k: time.sleep(0.02) or StreamResult(-1)
             msg = {}
             deadline = time.time() + 10
             while time.time() < deadline and "error" not in msg:
                 msg = json.loads(q.get(timeout=5))
             self.assertIn("the radio stopped sending samples", msg.get("error", ""))
-            waveglass.SILENT_S, SimDevice.readStream = silent, read
-            deadline = time.time() + waveglass.RETRY_S + 8
+            layer.SILENT_S, SimDevice.readStream = silent, read
+            deadline = time.time() + layer.RETRY_S + 8
             while time.time() < deadline and "db" not in msg:
                 msg = json.loads(q.get(timeout=10))
             self.assertIn("db", msg)
         finally:
-            waveglass.SILENT_S, SimDevice.readStream = silent, read
+            layer.SILENT_S, SimDevice.readStream = silent, read
             radio.frames.remove(q)
 
     def test_a_slow_search_for_devices_does_not_hold_the_status(self):
@@ -340,24 +345,24 @@ class DeviceErrorTest(unittest.TestCase):
                 return answer
 
         class Hackrf:
-            simulated, device_args = False, "driver=hackrf"
+            simulated, device_args, driver = False, "driver=hackrf", Driver("hackrf")
 
-        kept, module = dict(waveglass._DEVICES), sys.modules.get("SoapySDR")
+        kept, module = dict(layer._DEVICES), sys.modules.get("SoapySDR")
         sys.modules["SoapySDR"] = type("SoapySDR", (), {"Device": Device})
         try:
-            waveglass._DEVICES.update(at=0.0, list=[], looking=None)
+            layer._DEVICES.update(at=0.0, list=[], looking=None)
             start = time.monotonic()
-            self.assertEqual(waveglass.devices(Hackrf, wait=0.05), [])
-            self.assertEqual(waveglass.devices(Hackrf, wait=0.05), [])
+            self.assertEqual(layer.devices(Hackrf, wait=0.05), [])
+            self.assertEqual(layer.devices(Hackrf, wait=0.05), [])
             self.assertLess(time.monotonic() - start, 0.5)
-            self.assertEqual(waveglass.devices(Hackrf, wait=5), [{"driver": "hackrf", "label": "HackRF One"}])
+            self.assertEqual(layer.devices(Hackrf, wait=5), [{"driver": "hackrf", "label": "HackRF One"}])
             self.assertEqual(calls, ["driver=hackrf"], "one search at a time")
             answer[0] = RuntimeError("the bus is gone")
-            waveglass._DEVICES["at"] = 0.0
-            self.assertEqual(waveglass.devices(Hackrf, wait=5), [{"error": "the bus is gone"}])
+            layer._DEVICES["at"] = 0.0
+            self.assertEqual(layer.devices(Hackrf, wait=5), [{"error": "the bus is gone"}])
         finally:
-            waveglass._DEVICES.clear()
-            waveglass._DEVICES.update(kept)
+            layer._DEVICES.clear()
+            layer._DEVICES.update(kept)
             if module is None:
                 del sys.modules["SoapySDR"]
             else:
@@ -370,15 +375,15 @@ class RetuneTest(unittest.TestCase):
         and named the new frequency after the last station."""
         built = []
 
-        class Demod(waveglass.fm.Demod):
+        class Demod(layer.fm.Demod):
             def __init__(self, rate, offset, *a, **k):
                 built.append(offset)
                 super().__init__(rate, offset, *a, **k)
 
-        radio = waveglass.Radio("driver=sim")
+        radio = layer.Radio("driver=sim")
         radio.scout = None
-        kept, waveglass.fm.Demod = waveglass.fm.Demod, Demod
-        frames, audio = radio.watch(), radio.listen()
+        kept, layer.fm.Demod = layer.fm.Demod, Demod
+        frames, audio = radio.subscribe(radio.frames), radio.subscribe(radio.audio)
 
         def until(hz):
             deadline = time.time() + 10
@@ -395,45 +400,114 @@ class RetuneTest(unittest.TestCase):
             until(97_700_000)
             self.assertEqual(built[-2:], [1e6, 1e6])
         finally:
-            waveglass.fm.Demod = kept
+            layer.fm.Demod = kept
             radio.frames.remove(frames)
             radio.audio.remove(audio)
 
 
+class WorkerTest(unittest.TestCase):
+    def test_a_slow_reader_loses_its_oldest_items_and_no_one_elses(self):
+        hub = layer.Hub(2)
+        slow, quick = hub.add(), hub.add()
+        for n in range(4):
+            hub.publish(n)
+            self.assertEqual(quick.get_nowait(), n)
+        self.assertEqual([slow.get_nowait(), slow.get_nowait()], [2, 3])
+
+        class Raced(queue.Queue):
+            def put_nowait(self, _item):  # another item came in between
+                raise queue.Full
+        raced = Raced()
+        hub.subs = {raced, quick}
+        hub.publish(5)
+        self.assertEqual(quick.get_nowait(), 5)
+
+    def test_a_request_for_a_frame_waits_only_so_long(self):
+        radio = layer.Radio("driver=sim")
+        radio.driver.open = lambda _args: time.sleep(0.4)
+        kept, layer.SNAPSHOT_S = layer.SNAPSHOT_S, 0.1
+        try:
+            with self.assertRaisesRegex(contract.Absent, "no frame within 0.1 s") as e:
+                radio.snapshot()
+        finally:
+            layer.SNAPSHOT_S = kept
+        self.assertIn("radio", e.exception.detail)
+
+    def test_a_new_width_goes_to_the_running_receiver(self):
+        radio = layer.Radio("driver=sim")
+        radio.scout = None
+        frames, audio = radio.subscribe(radio.frames), radio.subscribe(radio.audio)
+        try:
+            radio.tune({"freq": 98_100_000, "listen": 99_100_000, "rate": 4_000_000})
+            for width in (220_000, 150_000):
+                radio.tune({"width": width})
+                deadline = time.time() + 10
+                while ((f := json.loads(frames.get(timeout=10)))["channel"] or {}).get("bandwidth") != width:
+                    self.assertLess(time.time(), deadline, f["channel"])
+        finally:
+            radio.frames.remove(frames)
+            radio.audio.remove(audio)
+
+    def test_a_viewer_who_comes_as_the_radio_is_let_go_gets_it_back(self):
+        from sim import SimDevice
+        radio = layer.Radio("driver=sim")
+        kept, layer.IDLE_RELEASE_S = layer.IDLE_RELEASE_S, 0.05
+        late = []
+
+        class Closing(SimDevice):
+            def closeStream(self, _stream):
+                late.append(radio.subscribe(radio.frames))
+                radio.driver.open = opens
+                raise RuntimeError("the device would not close")
+
+        opens, radio.driver.open = radio.driver.open, lambda _args: (Closing(paced=True), 1)
+        try:
+            radio.frames.remove(radio.subscribe(radio.frames))
+            deadline = time.time() + 10
+            while not late and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertIn("db", json.loads(late[0].get(timeout=10)))
+        finally:
+            layer.IDLE_RELEASE_S = kept
+            radio.frames.remove(late[0])
+
+    def test_a_tool_the_machine_lacks_says_nothing(self):
+        self.assertEqual(layer._run_cmd(["echo", " here "]), "here")
+        self.assertEqual(layer._run_cmd(["no-such-tool-here"]), "")
+
+
 class Main(unittest.TestCase):
+    def test_the_modules_run_as_a_package_too(self):
+        import importlib
+        sys.path.insert(0, str(ROOT))
+        try:
+            package = importlib.import_module("server.waveglass")
+            servers = package.serve(package.settings(["--device", "driver=sim", "--port", "0"]))
+            servers[0].server_close()
+        finally:
+            sys.path.remove(str(ROOT))
+        self.assertEqual(package.web.__name__, "server.web")
+
     def test_the_page_in_the_language_the_address_asks_for(self):
         with tempfile.TemporaryDirectory() as tmp:
             page, czech = Path(tmp) / "app" / "index.html", Path(tmp) / "cs" / "app" / "index.html"
             for p in (page, czech):
                 p.parent.mkdir(parents=True)
                 p.write_text(str(p))
-            self.assertEqual(waveglass.page_in(page, "/?f=98&lang=cs"), czech)
+            self.assertEqual(web.page_in(page, "/?f=98&lang=cs"), czech)
             for url in ("/", "/?lang=en", "/?lang=de", "/?lang=../cs", "/?lang="):
-                self.assertEqual(waveglass.page_in(page, url), page, url)
+                self.assertEqual(web.page_in(page, url), page, url)
 
     def test_page_serves_the_app_by_default(self):
         """The root serves the radio (dist/app/index.html); dist/index.html is the landing."""
-        seen = {}
-
-        class Stop(Exception):
-            pass
-
-        def handler(radio, page):
-            seen["page"] = page
-            raise Stop
-
-        saved = (sys.argv, os.environ.pop("WAVEGLASS_PAGE", None), waveglass.Radio, waveglass.make_handler)
-        sys.argv = ["waveglass.py", "--device", "driver=sim"]
-        waveglass.Radio = lambda device: device
-        waveglass.make_handler = handler
+        page = os.environ.pop("WAVEGLASS_PAGE", None)
         try:
-            with self.assertRaises(Stop):
-                waveglass.main()
+            args = waveglass.settings(["--device", "driver=sim"])
         finally:
-            sys.argv, page, waveglass.Radio, waveglass.make_handler = saved
             if page is not None:
                 os.environ["WAVEGLASS_PAGE"] = page
-        self.assertEqual(Path(seen["page"]), ROOT / "dist" / "app" / "index.html")
+        self.assertEqual(Path(args.page), ROOT / "dist" / "app" / "index.html")
+        self.assertEqual((args.role, args.port, args.discover), ("all", 8073, False))
 
 
 if __name__ == "__main__":

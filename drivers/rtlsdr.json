@@ -1,0 +1,20 @@
+{
+ "schema": "waveglass-driver/1",
+ "label": "RTL-SDR",
+ "tested": false,
+ "note": "Written from SoapyRTLSDR and the R820T tuner's data, run only against a stand-in for SoapySDR: no RTL-SDR has been connected to waveglass yet. A blog V3 receives below 24 MHz only by direct sampling, which this record does not switch on.",
+ "match": { "driver": "rtlsdr" },
+ "rates": [1200000, 1600000, 2000000, 2400000],
+ "default_rate": 2400000,
+ "freq": { "min": 24000000, "max": 1766000000 },
+ "sample": { "stream": "CF32", "bits": 8 },
+ "usable_bandwidth": 0.8,
+ "dc_spike": false,
+ "agc": true,
+ "gains": [
+  { "id": "tuner", "element": "TUNER", "label": "Tuner gain", "min": 0, "max": 49, "step": 1, "default": 30 }
+ ],
+ "switches": [
+  { "id": "biastee", "label": "Bias tee (4.5 V on the antenna)", "default": false, "setting": { "key": "biastee", "on": "true", "off": "false" } }
+ ]
+}

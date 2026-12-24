@@ -115,9 +115,10 @@ const ctx = { ...inLang(langs[0]), langs };
 // its tools answer an agent with stays in English; what the page shows of it is in the messages.
 // the page's own scripts, as src/index.html loads them: each file's texts are translated
 const radioScripts = [...readFileSync(join(root, 'src/index.html'), 'utf8').matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
-const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'server/waveglass.py', 'server/fm.py']);
+const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'server/radio.py', 'server/drivers.py', 'server/web.py', 'server/gateway.py', 'server/fm.py']);
+const radioLabels = readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')).label);
 const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\}/.test(s))];
-const radioData = [...answers.filter((s) => !/\{\d+\}/.test(s)), ...JSON.parse(mcp).presets.map((p) => p.label), ...plates.stages.map((s) => s.name),
+const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...JSON.parse(mcp).presets.map((p) => p.label), ...plates.stages.map((s) => s.name),
   ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title)];
 function radio(tr) {
   const { r: own, t } = inLang(tr);

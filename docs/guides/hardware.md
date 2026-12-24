@@ -23,7 +23,9 @@ radio's USB device, with the system's files read-only to it (`ProtectSystem=stri
 privileges. Settings that
 belong to one station (the addresses to listen on, a token, the station's name) live outside the
 repository, in `{{env_file}}`, which the unit reads if it exists. `--device` takes SoapySDR's own
-device arguments, so another radio is a matter of its module and that one setting.
+device arguments, and the `driver` they name is a record in `drivers/` ({{drivers}}), which says what that radio
+takes; a radio without one is refused, with the names of those there are. The RTL-SDR's record
+is prepared and unproven: no RTL-SDR has been connected to waveglass yet.
 
 <!-- spec:settings -->
 

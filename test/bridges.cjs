@@ -1,0 +1,212 @@
+// Radio bridges in a real browser: a web server without a radio, two bridges beside it, and the
+// page's list of radios (src/bridges.js). Every process is this test's own, on a free port, with the
+// simulated radio; one bridge is configured, the other is heard over UDP on the loopback.
+//
+//   node test/bridges.cjs [--python python3] [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
+//   WG_COVERAGE=<file>  also record which lines of src/*.js ran
+//
+// Exit 0 pass, 1 fail.
+'use strict';
+const assert = require('node:assert/strict');
+const dgram = require('node:dgram');
+const fs = require('node:fs');
+const net = require('node:net');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { chromium } = require('playwright-core');
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const ROOT = path.join(__dirname, '..');
+const PYTHON = flag('--python', process.env.PYTHON || 'python3');
+const PAGE = path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html')));
+const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
+const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
+
+const results = [];
+let failures = 0;
+async function step(name, fn) {
+  try { await fn(); results.push(`ok   ${name}`); }
+  catch (e) { failures += 1; results.push(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+}
+
+const children = new Set();
+/** A server and the address it prints. */
+function serve(args, env = {}) {
+  const child = spawn(PYTHON, [path.join(ROOT, 'server/waveglass.py'), ...args],
+    { env: { ...process.env, PYTHONUNBUFFERED: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  children.add(child);
+  return new Promise((resolve, reject) => {
+    child.on('exit', (code) => { children.delete(child); reject(new Error(`the server ended (${code})`)); });
+    child.stdout.on('data', (d) => { const m = /http:\/\/[\d.]+:\d+/.exec(String(d)); if (m) resolve({ child, url: m[0] }); });
+  });
+}
+const stop = (child) => new Promise((resolve) => { child.on('exit', resolve); child.kill(); });
+const udpPort = () => new Promise((resolve) => {
+  const s = dgram.createSocket('udp4');
+  s.bind(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(String(port))); });
+});
+const tcpPort = () => new Promise((resolve) => {
+  const s = net.createServer();
+  s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(String(port))); });
+});
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const udp = await udpPort();
+  const atticPort = await tcpPort(); // it comes back where its web server's settings say it is
+  const sim = ['--role', 'bridge', '--device', 'driver=sim'];
+  const attic = () => serve([...sim, '--port', atticPort, '--bridge-id', 'attic'], { WAVEGLASS_STATION: 'Attic' });
+  const garden = () => serve([...sim, '--port', '0', '--discover', '--discovery-addr', '127.0.0.1', '--discovery-port', udp, '--bridge-id', 'garden'],
+    { WAVEGLASS_STATION: 'Garden', WAVEGLASS_TOKEN: 'opensesame' });
+  let first = await attic();
+  const web = await serve(['--role', 'web', '--port', '0', '--page', PAGE, '--discover', '--discovery-port', udp, '--bridges', first.url]);
+  const URL = `${web.url}/`;
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
+  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
+  const title = (t) => page.waitForFunction((x) => document.getElementById('page-title').textContent.endsWith(x), t, { timeout: 20000 });
+  const rows = () => page.$$eval('#bridges-list button', (bs) => bs.map((b) => [b.dataset.bridge, b.querySelector('[data-name]').textContent,
+    b.querySelector('[data-about]').textContent, b.getAttribute('aria-pressed')]));
+  const listed = (n) => page.waitForFunction((k) => document.querySelectorAll('#bridges-list button').length === k
+    && !document.getElementById('bridges').classList.contains('hidden'), n, { timeout: 20000 });
+  let second;
+
+  await step('one radio needs no choice, a second one shows the list, and nothing above it moves', async () => {
+    await page.goto(`${URL}?f=98.000&sr=8&m=wfm`);
+    await frames();
+    await title('Attic');
+    assert.equal(await page.isVisible('#bridges'), false);
+    const top = await page.evaluate(() => document.getElementById('signals').getBoundingClientRect().top + document.getElementById('memories').getBoundingClientRect().top);
+    second = await garden();
+    await listed(2);
+    const now = await page.evaluate(() => document.getElementById('signals').getBoundingClientRect().top + document.getElementById('memories').getBoundingClientRect().top);
+    assert.equal(now, top);
+    assert.deepEqual(await rows(), [['configured-1', 'Attic', 'simulated · Simulated radio (sim/stations.json)', 'true'],
+      ['garden', 'Garden', 'simulated · Simulated radio (sim/stations.json)', 'false']]);
+    assert.doesNotMatch(page.url(), /bridge=/);
+  });
+
+  await step('a choice switches the radio, keeps it in the address, and leaves the other radio as it was', async () => {
+    // no radio in the address: the request still names the one shown, so its token goes to no other
+    const [sent] = await Promise.all([page.waitForRequest(/api\/tune/),
+      page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98.5, listen_mhz: 99.1 }))]);
+    assert.match(sent.url(), /api\/tune\?bridge=configured-1$/);
+    // the same row stays under the pointer: kept, not drawn again
+    await page.evaluate(() => { document.querySelector('[data-bridge="garden"]').dataset.kept = '1'; });
+    await page.click('[data-bridge="garden"]');
+    await title('Garden');
+    await page.waitForFunction(() => window.__sdr.params.freq === 98e6 && window.__sdr.last && window.__sdr.last.freq === 98e6);
+    assert.match(page.url(), /[?&]bridge=garden/);
+    assert.match(page.url(), /[?&]f=98\.000/);
+    assert.deepEqual((await rows()).map((r) => r[3]), ['false', 'true']);
+    assert.equal(await page.getAttribute('[data-bridge="garden"]', 'data-kept'), '1');
+    const there = await (await fetch(`${URL}api/params?bridge=configured-1`)).json();
+    assert.deepEqual([there.freq, there.listen], [98.5e6, 99.1e6]);
+    // the radio already chosen: a click on it changes nothing
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await page.click('[data-bridge="garden"]');
+    await frames(n);
+    await page.click('#btn-explain');
+    assert.match(await page.textContent('#explain'), /Radio bridges and a web server/);
+    await page.click('#explain-close');
+  });
+
+  await step('each radio has its own access token', async () => {
+    await page.evaluate(() => { window.__sdr.dial = 99.1e6; });
+    await page.click('#btn-play');
+    await page.waitForFunction(() => /needs the bearer token/.test(document.getElementById('radio-state').textContent));
+    await page.fill('#in-token', 'opensesame');
+    await page.click('#token-form button');
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => /token/.test(k))), ['waveglass.token.garden']);
+    await page.evaluate(() => { window.__sdr.dial = 99.1e6; });
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    // this browser's own receiver takes the channel through the gateway too
+    await page.check('#rx-browser');
+    await page.waitForFunction(() => window.__sdr.local && window.__sdr.local.rds && /SIM FM 3/.test(window.__sdr.local.rds.ps || ''), null, { timeout: 25000 });
+    await page.check('#rx-server');
+    await page.click('[data-bridge="configured-1"]');
+    await title('Attic');
+    assert.equal(await page.inputValue('#in-token'), '');
+    assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'the other radio\'s sound stopped');
+  });
+
+  await step('a radio on this computer plays on when another bridge is chosen, and that one follows it', async () => {
+    await page.click('#btn-usb');
+    await page.waitForFunction(() => window.__sdr.src.usb);
+    await page.click('[data-bridge="garden"]');
+    await page.waitForFunction(() => /bridge=garden/.test(location.search));
+    assert.ok(await page.evaluate(() => !!window.__sdr.src.usb));
+    await page.click('#btn-usb');
+    await title('Garden');
+  });
+
+  await step('a bridge that goes away is said, and comes back by itself', async () => {
+    await stop(second.child);
+    await page.waitForSelector('#no-radio:not(.hidden)', { timeout: 20000 });
+    assert.match(await page.textContent('#no-radio-why'), /^the radio bridge Garden does not answer$|^no radio bridge garden is known here$/);
+    assert.equal(await page.isVisible('#no-radio-check'), false, 'the cable is not at this server');
+    await page.waitForFunction(() => /no longer heard/.test(document.querySelector('[data-bridge="garden"]').textContent), null, { timeout: 20000 });
+    assert.equal((await rows()).length, 2, 'the chosen one keeps its place');
+    await page.screenshot({ path: path.join(OUT, 'bridges-gone.png') });
+    second = await garden();
+    await page.waitForFunction(() => document.getElementById('no-radio').classList.contains('hidden')
+      && !/no longer heard/.test(document.querySelector('[data-bridge="garden"]').textContent), null, { timeout: 20000 });
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n);
+  });
+
+  await step('a page opened while its bridge is away waits for it', async () => {
+    await stop(first.child);
+    await page.goto(`${URL}?bridge=configured-1`);
+    await page.waitForSelector('#no-radio:not(.hidden)', { timeout: 20000 });
+    assert.equal(await page.isVisible('#demo-banner'), false, 'a server that cannot reach its radio is still a server');
+    await page.waitForFunction(() => /does not answer/.test((document.querySelector('[data-bridge="configured-1"]') || {}).textContent || ''), null, { timeout: 20000 });
+    await page.click('#btn-play'); // nothing to play yet, and nothing breaks
+    first = await attic();
+    await title('Attic');
+    await frames();
+    assert.equal(await page.isVisible('#no-radio'), false);
+  });
+
+  await step('the list in Czech, on a phone and on a wide screen, in light and dark', async () => {
+    for (const [width, dark] of [[390, false], [1280, true]]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+      await page.goto(`${URL}?bridge=garden&lang=cs`);
+      await frames();
+      if (width < 1024) await page.click('#toggleSidebarMobile');
+      await listed(2);
+      await page.locator('#bridges').scrollIntoViewIfNeeded();
+      assert.match(await page.textContent('#bridges'), /Rádia v této síti[\s\S]*simulované/);
+      for (const b of await page.$$('#bridges-list button')) {
+        const box = await b.boundingBox();
+        assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+      }
+      await page.screenshot({ path: path.join(OUT, `bridges-${width}${dark ? '-dark' : ''}.png`) });
+    }
+  });
+
+  await step('a server older than its bridges: the page works, and shows no list', async () => {
+    await page.route('**/api/bridges*', (route) => route.fulfill({ status: 404, json: { error: 'not found' } }));
+    await page.goto(URL);
+    await frames();
+    assert.equal(await page.isVisible('#bridges'), false);
+    assert.equal(await page.evaluate(() => window.WaveglassApp.AGENT.bridges().then(() => 'answered', () => 'refused')), 'refused');
+    await page.unroute('**/api/bridges*');
+  });
+
+  await step('no script error', async () => assert.deepEqual(errors, []));
+
+  if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));
+  await browser.close();
+  for (const c of children) c.kill();
+  console.log(results.join('\n'));
+  console.log(failures ? `bridges: ${failures} failed` : `bridges: all ${results.length} passed`);
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error(e); for (const c of children) c.kill(); process.exit(1); });
