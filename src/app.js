@@ -13,6 +13,7 @@
   const DSP_CHAIN = JSON.parse(document.getElementById('dsp-chain-spec').textContent);
   // Every entity of the site, each with its page (server/entities.json, scripts/routes.mjs).
   const ENTITIES = JSON.parse(document.getElementById('entities-spec').textContent);
+  const ARRANGEMENTS = JSON.parse(document.getElementById('arrangements-spec').textContent);
   // occupied: how wide a station of the mode is on the air (its lobes fold into one signal);
   // the receiver's filter width is another thing, from the server's limits.modes.
   const MODE = {
@@ -1168,6 +1169,20 @@
     'high-blend': (f, ch) => (state.params.blend === false ? 'off' : hasQuality(ch) ? `treble ${qualityText(ch).cut}` : ''),
     resampler: () => `${window.WaveglassAudio.RATE / 1000} kHz`,
   };
+  // Which of the topology guide's arrangements (docs/guides/topology.json) this page is in.
+  const arrangement = () => ARRANGEMENTS.find((a) => a.id === (state.src.usb ? 'webusb'
+    : state.demo ? 'pages' : state.airSim ? 'sim' : 'radio-host'));
+  // What a guide's figure opens on, from the radio as it is now: the figure's own controls, which
+  // it reads from its address (src/entity.js), and the same in words.
+  const GUIDE_STATE = {
+    topology: () => [{ mode: arrangement().id }, arrangement().label],
+    architecture: () => [{ path: mode() }, `the ${MODE[mode()].label} path`],
+    hardware: () => {
+      const p = state.params;
+      return [{ src: state.src.usb ? 'usb' : 'server', rate: p.rate, fft: p.fft, lna: p.lna, vga: p.vga, amp: p.amp ? 1 : 0 },
+        `${p.rate / 1e6} MS/s, LNA ${p.lna} dB, VGA ${p.vga} dB`];
+    },
+  };
   const runs = (s, m) => !s.modes || s.modes.includes(m);
   // The chain and the parts are built when the mode changes; the readings follow every frame.
   function paintExplain() {
@@ -1189,6 +1204,9 @@
       return `<div class="py-2"><dt class="font-semibold text-heading">${esc(p.name)}${note}</dt><dd>${esc(p.text)}
         <span class="flex flex-wrap gap-x-3">${targets.map((e) => `<a ${pageAttrs(e)} class="inline-flex min-h-11 min-w-11 items-center font-medium text-fg-brand hover:underline lg:min-h-6 lg:min-w-0">${esc(e.title)}${NEW_TAB}</a>`).join('')}</span></dd></div>`;
     }).join('');
+    $('explain-guides').innerHTML = ENTITIES.entities.filter((e) => e.kind === 'guide').map((e) => `<li>
+      <a ${pageAttrs(e)} class="flex min-h-11 flex-col justify-center py-1 font-medium text-fg-brand hover:underline"><span>${esc(e.title)}</span>
+      <span data-reading class="font-normal text-body"></span>${NEW_TAB}</a></li>`).join('');
     return paintReadings();
   }
   function paintReadings() {
@@ -1197,6 +1215,14 @@
     for (const a of document.querySelectorAll('#explain-chain a[data-entity]')) {
       const read = READINGS[a.dataset.entity.slice('stage:'.length)];
       a.querySelector('[data-reading]').textContent = read ? read(f, ch) : '';
+    }
+    $('explain-where').textContent = `${arrangement().label}.`;
+    $('explain-where-about').textContent = arrangement().about;
+    for (const a of document.querySelectorAll('#explain-guides a[data-entity]')) {
+      const e = PAGES.get(a.dataset.entity);
+      const [q, words] = GUIDE_STATE[e.id] ? GUIDE_STATE[e.id]() : [null, ''];
+      a.href = q ? `${e.page}#?${new URLSearchParams(q)}` : e.page;
+      a.querySelector('[data-reading]').textContent = words && `opens on ${words}`;
     }
   }
   function setExplain(on, fromUrl) {

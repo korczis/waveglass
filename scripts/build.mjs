@@ -20,6 +20,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps } from './existence.mjs';
+import { topology } from './guides.mjs';
 import { DESCRIPTION, esc, renderLanding } from './landing.mjs';
 import { format, writeCards } from './og.mjs';
 import { writeSite } from './pages.mjs';
@@ -107,6 +108,8 @@ const app = checked(inlineScripts(readFileSync(join(root, 'src/index.html'), 'ut
   .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
   .replace('<!--DSP_CHAIN-->', () => chainHtml)
   .replace('<!--ENTITIES-->', () => entities)
+  // the ways to run it, as the topology guide tells them: the explain view names the one in force
+  .replace('<!--ARRANGEMENTS-->', () => JSON.stringify(topology(root).modes).replace(/</g, '\\u003c'))
   .replace('<!--DSP_CHAIN_JSON-->', () => chainJson.replace(/</g, '\\u003c')), 'src/index.html');
 writeFileSync(join(dist, 'app/index.html'), app);
 

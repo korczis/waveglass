@@ -122,6 +122,7 @@ jobs:
         with:
           name: e2e-screenshots
           path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:
@@ -183,3 +184,4 @@ jobs:
         with:
           name: site-audit-production
           path: test/.out/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
