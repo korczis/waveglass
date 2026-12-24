@@ -55,6 +55,12 @@ check('a sideband folds into its station, and a peak that wanders keeps its row'
   assert.deepEqual(hzs(see([[99.21e6, -20], [96.3e6, -50]], ENTER)), [96300000, 99200000], 'one station, not two');
   assert.deepEqual(see([], 1, { freq: 100e6 }), [], 'another band starts empty');
 });
+check('a station without a confirmed name waits for its readings like any other signal', () => {
+  const w = watched();
+  w.air.hear(frame({ stations: undefined, listen: 98500000, channel: { rds: { pi: 'C0DE', ps: '', pty: 10, rt: '' } } }));
+  assert.deepEqual(w.see([[98.5e6, -50]]), []);
+  assert.deepEqual(hzs(w.see([[98.5e6, -50]], ENTER)), [98500000]);
+});
 check('a first reading that lies a step off does not name the channel: its average does', () => {
   const NFM = { step: 25000, occupied: 12000 };
   const w = watched();

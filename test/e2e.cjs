@@ -433,6 +433,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.fill('#goto', '98.5'); // no station: nobody listens to the one that sends RDS
     await page.press('#goto', 'Enter');
     await page.waitForFunction(() => window.__sdr.params.listen === 98500000 && window.__sdr.last.listen === 98500000);
+    // the receiver's last readings are the station before's: no frame of the new frequency shows them
+    if (simulated) assert.equal(await page.evaluate(() => new Promise((done) => {
+      let carried = 0;
+      const look = setInterval(() => { const f = window.__sdr.last; if (f.listen === 98500000 && f.channel && f.channel.rds) carried += 1; }, 20);
+      setTimeout(() => { clearInterval(look); done(carried); }, 1500);
+    })), 0, 'the last station\'s RDS on another frequency');
     const row = '#signals-list button[data-listen="99100000"]';
     if (simulated) {
       const server = MODE === 'sim';
@@ -468,12 +474,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(1500); // the charts take their new width, the last retune's words arrive
       const seen = await page.evaluate(() => new Promise((done) => {
-        const out = { shifts: [], rows: 0, words: 0, scales: new Set() };
+        const out = { shifts: [], rows: 0, which: [], words: 0, scales: new Set() };
         const layout = new PerformanceObserver((l) => {
           for (const e of l.getEntries()) if (!e.hadRecentInput) out.shifts.push(e.sources.map((s) => (s.node && (s.node.id || s.node.outerHTML || s.node.textContent) || '').slice(0, 80)));
         });
         layout.observe({ type: 'layout-shift' });
-        const rows = new MutationObserver((l) => { out.rows += l.length; });
+        const rows = new MutationObserver((l) => {
+          out.rows += l.length;
+          for (const m of l) for (const [sign, nodes] of [['+', m.addedNodes], ['-', m.removedNodes]]) for (const n of nodes) out.which.push(`${sign} ${n.textContent.replace(/\s+/g, ' ')}`);
+        });
         rows.observe(document.getElementById('signals-list'), { childList: true });
         const words = new MutationObserver((l) => { out.words += l.length; });
         words.observe(document.getElementById('smeter-text'), { childList: true, characterData: true, subtree: true });
@@ -485,8 +494,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
           done({ ...out, scales: [...out.scales] });
         }, 5000);
       }));
-      assert.equal(seen.shifts.length, 0, `${width}: the layout moved: ${JSON.stringify(seen.shifts.slice(0, 3))}`);
-      if (simulated) assert.equal(seen.rows, 0, `${width}: rows came or went`);
+      assert.equal(seen.shifts.length, 0, `${width}: the layout moved: ${JSON.stringify(seen.shifts.slice(0, 3))}, rows ${seen.which.join(', ')}`);
+      if (simulated) assert.equal(seen.rows, 0, `${width}: rows came or went: ${seen.which.join(', ')}`);
       assert.ok(seen.words > 0 && seen.words <= 22, `${width}: ${seen.words} changes of the level's words in 5 s`);
       assert.equal(seen.scales.length, 1, `${width}: the level axis moved: ${seen.scales}`);
     } } finally { await page.setViewportSize(size); }
@@ -534,7 +543,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     } else {
       await page.waitForFunction(() => /^(MONO|STEREO)/.test(document.getElementById('stereo-badge').textContent), null, { timeout: 10000 });
     }
-    assert.equal(await page.isVisible('#rds-row'), true);
+    assert.equal(await page.isVisible('#rds-row'), true, `the station's row: ${JSON.stringify(await page.evaluate(() => [window.__sdr.dial, window.__sdr.last.listen, window.__sdr.last.channel, !!window.__sdr.player]))}`);
     assert.equal(await page.isChecked('#in-stereo'), true, 'on by default');
     await page.locator('#in-stereo').scrollIntoViewIfNeeded();
     await page.locator('label:has(#in-stereo)').click();
@@ -564,6 +573,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     if (simulated) {
       await page.waitForFunction(() => /STEREO/.test(document.querySelector('#explain-chain a[data-entity="stage:pilot-pll"] [data-reading]').textContent), null, { timeout: 10000 });
       assert.match(await reading('pilot-pll'), /^pilot \d+\.\d % · STEREO/);
+      // the pilot locks before the first RDS block is whole
+      await page.waitForFunction(() => /^\d/.test(document.querySelector('#explain-chain a[data-entity="stage:rds"] [data-reading]').textContent), null, { timeout: 10000 });
       assert.match(await reading('rds'), /^\d+ of \d+( \(\d+ corrected\))? blocks$/);
     }
     assert.match(await reading('fm-discriminator'), /^audio SNR \d+\.\d dB$/);

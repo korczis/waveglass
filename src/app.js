@@ -92,7 +92,7 @@
       const p = state.params;
       return { url: new URL('api/iq', location.href).href, rate: state.limits.iq_rate, block: IQ_BLOCK,
         // a retune builds another receiver, as the server's does: no state, no RDS carried over
-        rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
+        listen: p.listen, rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
         stereo: p.stereo !== false, blend: p.blend !== false };
     }, (q, perf) => { state.local = q; state.localBlocks += 1; state.perf = perf; paintReceiverCost(); },
     (note, perf) => { state.perf = perf; $('radio-state').textContent = heard(note); paintReceiverCost(); });
@@ -759,7 +759,7 @@
     }
     badge(frame.simulated ? say('streaming') : say('live'), 'green'); // the SIMULATED badge says the rest
     // while this page demodulates, what it shows of the channel is its own receiver's reading
-    if (browserListening() && state.local) frame.channel = { bandwidth: state.params.width, ...state.local };
+    if (browserListening() && state.local && state.local.listen === frame.listen) frame.channel = { bandwidth: state.params.width, ...state.local };
     air.hear(frame);
     // numbers are read, not watched: they change twice a second, and at once on a new frequency
     const place = [frame.freq, frame.listen, !!frame.channel].join();
