@@ -9,7 +9,7 @@ summary: scripts/done.mjs answers 0 only when the head is on main, the build Git
 status: stable
 weight: 150
 rules: [fleet.done-means-deployed-and-verified, project.new-code-tested]
-docs: [README.md, .ai/repo/ci/gates.yaml]
+docs: [README.md, .ai/repo/ci/README.md]
 tags: [quality]
 ---
 

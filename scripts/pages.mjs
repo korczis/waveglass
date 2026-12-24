@@ -5,7 +5,7 @@
 // writeSite(); brokenLinks() is the link check test/entities.test.mjs runs over dist/.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
-import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl } from './components.mjs';
+import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl, prose } from './components.mjs';
 import { guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
 import { writeCards } from './og.mjs';
@@ -113,7 +113,7 @@ const SPECS = {
       { value: e.relations.station.length, label: 'invented stations' }, { value: e.relations.band.length, label: 'bands' }] },
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
       columns: ['Stage', 'Part', 'What it does'],
-      rows: stages.map((s) => [cell(alone(ctx, s.key, e.path)), cell(esc(s.data.part)), cell(esc(s.data.does))]) },
+      rows: stages.map((s) => [cell(alone(ctx, s.key, e.path)), cell(esc(s.data.part)), cell(prose(s.data.does))]) },
     ...related(ctx, { ...e, relations: { station: e.relations.station, band: e.relations.band, guide: e.relations.guide || [] } }, TITLES)];
   },
   stage(e, ctx) {
@@ -124,7 +124,7 @@ const SPECS = {
     return [{ type: 'facts', id: 'facts', title: 'The stage', source: 'server/dsp-chain.json', items: [
       ['Order', `${all.indexOf(e) + 1} of ${all.length}`], ['Part', esc(s.part)],
       ['Modes', s.modes ? s.modes.map((m) => link(ctx.r, `mode:${m}`, e.path)).join(', ') : 'every mode'],
-      ['What it does', esc(s.does)], ['algoglyph plate', plate]] },
+      ['What it does', prose(s.does)], ['algoglyph plate', plate]] },
     ...related(ctx, e, TITLES)];
   },
   feature(e, ctx) {
@@ -132,10 +132,10 @@ const SPECS = {
     const sec = (name) => (new RegExp(`\\n## ${name}\\n\\n([\\s\\S]*?)(?=\\n## |$)`).exec(f.body) || [, ''])[1].trim();
     const cells = Object.entries(f.row.cells);
     return [{ type: 'facts', id: 'facts', title: 'The feature', source: f.path, items: [
-      ['Title', esc(f.meta.title)], ['Headline', esc(f.meta.headline)], ['Summary', esc(f.meta.summary)],
+      ['Title', esc(f.meta.title)], ['Headline', prose(f.meta.headline)], ['Summary', prose(f.meta.summary)],
       ['Status', esc(f.meta.status)], ['Governed by', (f.meta.rules || []).map(code).join(', ')]] },
     { type: 'prose', id: 'what', title: 'What it does, and what it does not',
-      html: `<p>${esc(sec('What it does'))}</p><p>${esc(sec('What it does not do'))}</p>` },
+      html: `<p>${prose(sec('What it does'))}</p><p>${prose(sec('What it does not do'))}</p>` },
     { type: 'table', id: 'feature-evidence', wide: true, title: 'Its row of the existence matrix', source: 'scripts/existence.mjs',
       columns: ['Surface', 'State', 'Evidence'],
       rows: cells.map(([c, x]) => [cell(LABELS[c]), cell(x.state),
@@ -150,7 +150,7 @@ const SPECS = {
     const range = (p) => [p.enum ? `one of ${p.enum.join(', ')}` : '', p.minimum !== undefined ? `from ${p.minimum}` : '',
       p.maximum !== undefined ? `to ${p.maximum}` : '', p.default !== undefined ? `default ${p.default}` : ''].filter(Boolean).join(', ');
     return [{ type: 'facts', id: 'facts', title: 'The tool', source: 'server/mcp.json', items: [
-      ['Name', code(t.name)], ['What it does', esc(t.description)],
+      ['Name', code(t.name)], ['What it does', prose(t.description)],
       ['Where', `the stdio MCP server (${code('server/mcp_server.py')}) and, in the radio's page, WebMCP`]] },
     { type: 'table', id: 'tool-arguments', wide: true, title: props.length ? 'Its arguments' : 'Its arguments: none',
       source: 'server/mcp.json', columns: ['Argument', 'Type', 'Range'],
@@ -161,11 +161,11 @@ const SPECS = {
     const o = e.data;
     const body = o.requestBody ? Object.keys(o.requestBody.content || {}).join(', ') : 'none';
     return [{ type: 'facts', id: 'facts', title: 'The operation', source: 'server/openapi.json', items: [
-      ['Method', code(o.method.toUpperCase())], ['Path', code(o.path)], ['What it does', esc(o.summary)],
+      ['Method', code(o.method.toUpperCase())], ['Path', code(o.path)], ['What it does', prose(o.summary)],
       ['Request body', esc(body)], ['Needs a token', o.security && o.security.length ? 'when the server sets WAVEGLASS_TOKEN' : 'no']] },
     { type: 'table', id: 'operation-responses', wide: true, title: 'Its responses', source: 'server/openapi.json',
       columns: ['Status', 'Description', 'Content'],
-      rows: Object.entries(o.responses || {}).map(([s, r]) => [cell(esc(s)), cell(esc(r.description || '')),
+      rows: Object.entries(o.responses || {}).map(([s, r]) => [cell(esc(s)), cell(prose(r.description || '')),
         cell(esc(Object.keys(r.content || {}).join(', ')))]) },
     ...related(ctx, e, TITLES)];
   },

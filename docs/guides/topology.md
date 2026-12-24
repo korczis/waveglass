@@ -1,10 +1,6 @@
 ---
-id: topology
 title: The topology: who connects to what
-summary: The four ways to run waveglass (a radio host, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
-audience: [connect, integrate]
-order: 2
-figure: topology
+description: The four ways to run waveglass (a radio host, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
 ---
 
 ## Four ways to run it

@@ -79,6 +79,8 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/existence.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/existence.mjs
           NODE_V8_COVERAGE=$NODECOV node test/release-notes.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node scripts/release.mjs --check
+          NODE_V8_COVERAGE=$NODECOV node test/release.test.mjs
       - name: Every entity has its own page, and every link of dist/ resolves (rule project.every-entity-has-a-page)
         run: |
           NODE_V8_COVERAGE=$NODECOV node scripts/routes.mjs --check

@@ -156,7 +156,7 @@ check('a malformed record is refused: no front matter, an unknown key or column,
   assert.match(out, /## Evidence: unknown key colour/);
   assert.match(out, /## Existence: unknown column colour/);
   assert.match(out, /rules: project\.none is no rule/);
-  assert.match(out, /docs: docs\/none\.md does not exist/);
+  assert.match(out, /docs: docs\/none\.md is no Markdown file here/);
   assert.deepEqual(parseFeature('no front matter', 'x.md').errors, ['no front matter']);
   assert.match(parseFeature('---\nid: x\n---\n', 'x.md').errors.join(), /front matter has no title/);
   assert.match(out, /broken\.md: no front matter; status is none of stable, draft, deprecated/);

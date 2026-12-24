@@ -215,7 +215,7 @@ export function matrix(root = ROOT) {
     cells.tested = { evidence: named.map(({ file, line, name }) => ({ file, line, text: name })) };
     // documented
     const docs = resolve('doc', (a) => find(root, 'README.md', a), 'is no phrase of README.md');
-    for (const d of f.meta.docs || []) if (!existsSync(join(root, d))) errors.push(`docs: ${d} does not exist`);
+    for (const d of f.meta.docs || []) if (!d.endsWith('.md') || !existsSync(join(root, d))) errors.push(`docs: ${d} is no Markdown file here`);
     cells.documented = { evidence: docs };
     // enforced: a blocking rule CI names, and a test of it that CI runs before the deploy
     const named_rules = (f.meta.rules || []).map((id) => {

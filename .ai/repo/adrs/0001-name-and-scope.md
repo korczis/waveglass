@@ -1,6 +1,17 @@
-# ADR 0001: the name `waveglass`, and what v1 is
+---
+schema: adr/v1
+id: adr-0001
+kind: adr
+title: The name waveglass, and what v1 is
+status: accepted
+date: 2026-12-13
+tags:
+  - scope
+provenance:
+  origin: authored
+---
 
-Status: accepted, 2026-12-13
+# ADR 0001: the name `waveglass`, and what v1 is
 
 ## Context
 
@@ -24,7 +35,7 @@ Majordomus supervision, a public repository with a beautiful README.
 
 ## Consultation
 
-Two independent reviewers answered the same brief ([`docs/consensus/2026-12-13/`](../consensus/2026-12-13/)):
+Two independent reviewers answered the same brief ([`docs/consensus/2026-12-13/`](../../../docs/consensus/2026-12-13/)):
 
 | Question | codex | deepseek |
 |---|---|---|
@@ -48,3 +59,11 @@ Measured on GitHub (2026-12-13): 186 repositories carry `sdr-web` in their name,
 - Receive only. No code path transmits.
 - The public tree carries no host name, device serial or real capture; the public demo and CI
   run on the simulator.
+
+## Consequences
+
+- The scope of v1 has been passed since: stereo, RDS and recording arrived with the receiver of
+  ADR 0002, and each has its record in `.ai/repo/features/`. Several devices at once have not.
+- Receive only still holds: no code path transmits.
+- The leak scan (`scripts/leak-scan.sh`) runs in CI and refuses a host name or an address in the
+  public tree.

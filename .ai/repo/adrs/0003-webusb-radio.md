@@ -1,6 +1,19 @@
+---
+schema: adr/v1
+id: adr-0003
+kind: adr
+title: The page drives a HackRF over WebUSB
+status: accepted
+date: 2026-12-14
+tags:
+  - webusb
+  - hardware
+provenance:
+  origin: authored
+---
+
 # ADR 0003: the page drives a HackRF over WebUSB
 
-- Status: accepted, 2026-12-14
 - Inputs: `docs/consensus/2026-12-14-webusb-hackrf/` (brief, codex, deepseek, decision).
 
 ## Context

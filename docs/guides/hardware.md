@@ -1,11 +1,6 @@
 ---
-id: hardware
 title: The hardware: connecting a HackRF
-summary: How to put a HackRF, or another SoapySDR device, behind waveglass: the packages, the systemd unit and its settings, HTTPS for the audio, the front end's gains and the sample rate, and the WebUSB path with no server.
-audience: [connect]
-order: 4
-figure: gain
-opens: band:fm-broadcast
+description: How to put a HackRF, or another SoapySDR device, behind waveglass: the packages, the systemd unit and its settings, HTTPS for the audio, the front end's gains and the sample rate, and the WebUSB path with no server.
 ---
 
 ## What you need
@@ -82,7 +77,7 @@ site, and Forget makes the browser ask again.
 - **One owner.** If the radio host's server, an SDR program or another tab holds the radio, the
   page cannot claim it: stop the other one first.
 
-The decision and its reviews are [ADR 0003](file:docs/adr/0003-webusb-radio.md); what the code
+The decision and its reviews are [ADR 0003](file:.ai/repo/adrs/0003-webusb-radio.md); what the code
 does not say is in
 [the WebUSB lesson](file:.ai/repo/knowledge/curated/webusb-hackrf.md).
 
