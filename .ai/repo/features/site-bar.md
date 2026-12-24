@@ -28,7 +28,7 @@ It types no head or card per page: each is derived from the page's route, and a 
 - test: on a desktop the live band and the matrix take their height, and the navbar shows its links
 - test: test/lockfiles.test.mjs
 - doc: ## The site bar
-- explained: Every page is built to one bar
+- explained: is built to one bar
 - opens: #entities
 
 ## Existence

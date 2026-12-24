@@ -140,7 +140,7 @@ function measure(within) {
     return res;
   };
   const PAGES = [['', 'the landing'], ['stations/', 'a catalogue'], ['stations/99-1-mhz/', 'an entity page'], ['guides/principle/', 'a guide'],
-    ['app/', 'the radio'], ['no/such/page/', 'the 404 page']];
+    ['cs/', 'the landing in Czech'], ['cs/guides/hardware/', 'a guide in Czech'], ['app/', 'the radio'], ['no/such/page/', 'the 404 page']];
 
   await step('every type of page has its head: canonical, OpenGraph and Twitter with a card that loads, JSON-LD', async () => {
     for (const [route, what] of PAGES) {
@@ -167,6 +167,28 @@ function measure(within) {
       const types = h.ld[0]['@graph'].map((x) => x['@type']);
       if (route && !route.startsWith('no/')) assert.ok(types.includes('BreadcrumbList'), `${what}: breadcrumbs, of ${types}`);
     }
+  });
+
+  await step('every page names its twin in the other language, and speaks its own', async () => {
+    for (const p of ['', 'stations/99-1-mhz/', 'guides/topology/']) {
+      for (const [lang, route, other] of [['en', p, `cs/${p}`], ['cs', `cs/${p}`, p]]) {
+        await open(route);
+        const got = await L(() => ({ lang: document.documentElement.lang, locale: document.querySelector('meta[property="og:locale"]').content,
+          twins: Object.fromEntries([...document.querySelectorAll('link[hreflang]')].map((l) => [l.hreflang, l.href])),
+          to: document.querySelector('#lang-switch').href, h1: document.querySelector('h1').textContent }));
+        assert.deepEqual(got.twins, { en: SITE + p, cs: `${SITE}cs/${p}`, 'x-default': SITE + p }, `${route}: hreflang`);
+        assert.equal(got.lang, lang, `${route}: lang`);
+        assert.equal(got.locale, lang === 'cs' ? 'cs_CZ' : 'en_US', `${route}: og:locale`);
+        assert.equal(got.to, base + other, `${route}: the switch`);
+      }
+    }
+    // the matrix, drawn by the landing's script
+    await open('cs/');
+    assert.match(await page.textContent('#matrix-summary'), /zobrazeno \d+ z \d+ funkcí · \d+ buněk platí/);
+    assert.match(await page.textContent('#matrix-head'), /Funkce.*Otestováno/);
+    // an old link that carries the radio's state opens the radio from here too
+    await page.goto(`${base}cs/?f=99.100`);
+    await page.waitForURL(`${base}app/?f=99.100**`);
   });
 
   await step('the 404 page leads home from any depth, with the site\'s shell and stylesheet', async () => {
@@ -224,7 +246,7 @@ function measure(within) {
         assert.ok(m.over <= 0, `${what}: scrolls sideways by ${m.over} px`);
         assert.ok(m.footerColumns >= 2, `${what}: ${m.footerColumns} footer columns side by side`);
         const home = await page.$$eval('header a[href], nav[aria-label="Main"] a[href]', (a) => a.map((x) => x.href));
-        assert.ok(home.some((h) => h === SITE || h === base || h.endsWith('#top')), `${what}: a link home`);
+        assert.ok(home.some((h) => h === SITE || h === base || h === `${base}cs/` || h.endsWith('#top')), `${what}: a link home`);
         if (route === 'app/') {
           assert.equal(await page.isVisible('#toggleSidebarMobile'), false, `${what}: no menu button`);
           assert.ok(await page.isVisible('#sidebar'), `${what}: the sidebar in view`);

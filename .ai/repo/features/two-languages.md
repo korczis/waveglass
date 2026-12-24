@@ -1,0 +1,36 @@
+---
+schema: feature/v1
+id: two-languages
+kind: feature
+title: The whole site in English and Czech, from one source, never half translated
+short_title: English and Czech
+headline: Read every page in English or Czech, and switch without losing your place.
+summary: Zola renders every page for each language; scripts/i18n.mjs puts the Czech page's own words in from the one catalogue i18n/cs.json, a whole sentence at a time, and the build refuses a sentence without a translation and a translation nothing says.
+status: stable
+weight: 156
+rules: [project.every-entity-has-a-page, project.new-code-tested]
+docs: [README.md]
+tags: [guide]
+---
+
+## What it does
+
+It gives the landing, the guides, every catalogue and every entity a Czech page at the same path under cs/, with its own card, description, search and address, each naming its twin for search engines; the switch in the navbar opens the same page in the other language with its filter, figure and settings kept.
+
+## What it does not do
+
+It translates no name, code, address or API field, and quotes the repository's own files in the language they are written in. The radio itself is in English.
+
+## Evidence
+
+- test: in Czech the page is Czech where its scripts speak too
+- test: every page names its twin in the other language, and speaks its own
+- test: test/i18n.test.mjs
+- doc: ## Two languages
+- explained: Every page is in English and Czech
+- ui: lang-switch
+- opens: #top
+
+## Existence
+
+- api_mcp: not applicable, the static API and the MCP tools hold data and schemas a program reads, which are the same for every reader

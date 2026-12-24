@@ -16,6 +16,8 @@ import { prepare } from './components.mjs';
 import { topologyFigure } from './guide-render.mjs';
 import { audiences, resolveTarget } from './guides.mjs';
 import { NAME, UI, shellModel, website } from './shell.mjs';
+import { LANGS } from './i18n.mjs';
+import { href } from './routes.mjs';
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
@@ -40,14 +42,14 @@ const icon = (tags) => {
 };
 
 /** Where a feature's `opens` anchor leads: an app query, or an anchor of the landing. */
-export const opensHref = (opens) => (opens.startsWith('#') ? opens : `app/${opens}`);
+export const opensHref = (opens, root = '') => (opens.startsWith('#') ? opens : `${root}app/${opens}`);
 
 /** One card per stable feature, in weight order (Flowbite Pro feature section, icon list); with
  * `title(f)`, the card's title is that (a link to the feature's page). */
-export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.meta.title)) {
+export function cardsHtml(features, title = (f) => esc(f.meta.short_title || f.meta.title), root = '') {
   return features.map((f) => {
     const opens = (f.sections.Evidence || []).find(([k]) => k === 'opens');
-    const link = opens ? `<a href="${esc(opensHref(opens[1]))}" class="inline-flex min-h-11 items-center mt-1 text-sm font-medium `
+    const link = opens ? `<a href="${esc(opensHref(opens[1], root))}" class="inline-flex min-h-11 items-center mt-1 text-sm font-medium `
       + 'text-fg-brand underline hover:no-underline">'
       + `${opens[1].startsWith('#') ? 'See it here' : 'Open it in the radio'}<span class="sr-only">: ${esc(f.meta.short_title || f.meta.title)}</span>`
       + '<svg class="w-4 h-4 ms-1" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" '
@@ -88,11 +90,13 @@ export const DESCRIPTION = 'Spectrum, waterfall and a WFM, NFM and AM receiver w
   + 'script and agent on your network. Try the live demo.';
 
 /** The landing's model: every derived value and block of site/templates/index.html. */
-export function renderLanding({ root, features, matrix, steps, pyTests, revision, repo, entities, ext }) {
+export function renderLanding({ root, features, matrix, steps, pyTests, revision, repo, entities, ext, t = (x) => x }) {
   const { r, link } = entities;
   const to = (key, label, cls) => link(r, key, '', { label, ...(cls ? { cls } : {}) });
   // a link that stands alone (a card's title, a tool's name): a 44 px target
   const plain = 'inline-flex min-h-11 min-w-11 items-center hover:underline';
+  // from this page to what every language shares
+  const up = r.lang === 'en' ? '' : '../';
   const readme = readFileSync(join(root, 'README.md'), 'utf8');
   const stations = JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8')).stations;
   const openapi = JSON.parse(readFileSync(join(root, 'server/openapi.json'), 'utf8'));
@@ -116,7 +120,7 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     + `<dd class="text-center text-body"><a class="inline-flex min-h-11 items-center hover:underline" href="${esc(blob(file))}">${esc(label)}</a></dd></div>`).join('');
   const figs = figures(readme).filter((f) => f.file !== 'hero.svg');
   const figHtml = figs.map((f) => '<figure class="p-4 rounded-base border border-default bg-neutral-primary-soft shadow-xs">'
-    + `<a href="figures/${esc(f.file)}"><img class="w-full h-auto rounded-base" loading="lazy" src="figures/${esc(f.file)}" alt="${esc(f.alt)}"></a>`
+    + `<a href="${up}figures/${esc(f.file)}"><img class="w-full h-auto rounded-base" loading="lazy" src="${up}figures/${esc(f.file)}" alt="${esc(f.alt)}"></a>`
     + `<figcaption class="mt-3 text-sm text-body">${inline(f.caption)}</figcaption></figure>`).join('\n');
   const run = readmeSection(readme, 'Run it next to your radio');
   const tools = mcp.tools.map((t) => '<li class="py-2"><code class="font-semibold text-heading">'
@@ -149,15 +153,19 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
   const data = { revision, columns: matrix.columns, labels: matrix.labels, rows: matrix.rows.map((r) => ({
     id: r.id, short: r.short, record: blob(r.path),
     cells: Object.fromEntries(matrix.columns.map((c) => [c, { state: r.cells[c].state, reason: r.cells[c].reason || '',
-      evidence: r.cells[c].evidence.map((e) => ({ text: e.text, where: e.file === 'index.html' ? 'this page' : `${e.file}${e.line ? `:${e.line}` : ''}`,
+      evidence: r.cells[c].evidence.map((e) => ({ text: e.text, where: e.file === 'index.html' ? t('this page') : `${e.file}${e.line ? `:${e.line}` : ''}`,
         href: e.file === 'index.html' ? e.text : blob(e.file, e.line) })) }])) })) };
-  const ctx = { root, ...entities, revision, repo };
+  const ctx = { root, ...entities, revision, repo, t };
+  const description = t(DESCRIPTION);
   const ld = { '@context': 'https://schema.org', '@graph': [website(r),
-        { '@type': 'SoftwareApplication', '@id': `${r.site}#app`, name: NAME, description: DESCRIPTION, url: `${r.site}app/`, sameAs: repo,
-          applicationCategory: 'MultimediaApplication', operatingSystem: 'Any browser; the server on Linux or macOS', license: 'https://opensource.org/licenses/MIT',
+    // a language's landing stands under the site's home
+    ...(r.lang === 'en' ? [] : [{ '@type': 'BreadcrumbList', itemListElement: [[NAME, r.site], [LANGS.find((l) => l.id === r.lang).name, href(r, '', null)]]
+      .map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) }]),
+        { '@type': 'SoftwareApplication', '@id': `${r.site}#app`, name: NAME, description, url: `${r.site}app/`, sameAs: repo,
+          applicationCategory: 'MultimediaApplication', operatingSystem: t('Any browser; the server on Linux or macOS'), license: 'https://opensource.org/licenses/MIT',
           isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' } }] };
   return {
-    ...shellModel({ r, from: '', repo, head: { path: '', title: TITLE, description: DESCRIPTION, ext, ld } }),
+    ...shellModel({ r, from: '', repo, t, head: { path: '', title: t(TITLE), description, ext, ld } }),
     topology: prepare(topologyFigure(ctx, ''), ctx),
     values: {
       features: String(features.length), cells_hold: String(count('yes')), cells_na: String(count('na')),
@@ -170,7 +178,7 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
       entities: String(r.entities.length), entity_kinds: String(r.kinds.length), guides: String(guides.length),
     },
     blocks: {
-      feature_cards: cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain)),
+      feature_cards: cardsHtml(features, (f) => to(`feature:${f.meta.id}`, f.meta.short_title || f.meta.title, plain), up),
       entity_kinds: kindsHtml,
       start_here: startHtml,
       how_guides: inDepth('learn', 'Step by step, with a figure you drive'),

@@ -24,7 +24,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 const HOME = os.homedir();
 const CLI = require.main === module;
 const DEFAULT_NODE_MODULES = '/Users/korczis/dev/sonic-playground/node_modules';
@@ -258,6 +258,34 @@ function capList(list, n = MAX_EVIDENCE) {
   return [...list.slice(0, n), `... and ${list.length - n} more`];
 }
 
+// The home of the page's language on a multilingual site: a page under <base>/<lang>/ whose
+// html[lang] primary subtag is that segment has <base>/<lang>/ as its home (a localized home
+// counts like the root). Null when the page is not under such a prefix. Pure, unit-tested; the
+// page gets it through __siteAudit, injected into the same init script as saHelpers.
+function languageHome(base, href, lang) {
+  const code = String(lang || '').toLowerCase().split('-')[0];
+  if (!/^[a-z]{2,3}$/.test(code)) return null;
+  let b;
+  let u;
+  try {
+    b = new URL(base);
+    u = new URL(href);
+  } catch {
+    return null;
+  }
+  const root = b.pathname.endsWith('/') ? b.pathname : `${b.pathname}/`;
+  if (u.origin !== b.origin || !u.pathname.startsWith(root)) return null;
+  const seg = u.pathname.slice(root.length).split('/')[0].toLowerCase();
+  return seg === code ? `${b.origin}${root}${seg}/` : null;
+}
+
+// Both spellings of a localized home: `/cs/` and `/cs` name one page (a server that serves a
+// language's home without the trailing slash links it that way).
+function languageHomes(base, href, lang) {
+  const home = languageHome(base, href, lang);
+  return home ? [home, home.slice(0, -1)] : [];
+}
+
 // The helpers every page of every context gets before its own scripts run.
 function saHelpers() {
   const describe = (el) => {
@@ -316,7 +344,7 @@ function saHelpers() {
   };
   const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   Object.defineProperty(window, '__siteAudit', {
-    value: { describe, visible, norm, topNavScope, frames },
+    value: { describe, visible, norm, topNavScope, frames, languageHome, languageHomes },
     configurable: true,
   });
 }
@@ -381,6 +409,8 @@ function staticFacts({ html, url }) {
 function renderedFacts({ base, siteUrl }) {
   const S = window.__siteAudit;
   const homes = new Set([S.norm(base), S.norm(siteUrl)]);
+  S.languageHomes(base, location.href, document.documentElement.lang)
+    .forEach((h) => homes.add(S.norm(h)));
   // An SVG <a> has an SVGAnimatedString href, not a string: resolve its attribute instead.
   const hrefOf = (a) => {
     if (typeof a.href === 'string') return a.href;
@@ -959,7 +989,7 @@ class Audit {
     });
     ctx.setDefaultTimeout(this.o.timeout);
     ctx.setDefaultNavigationTimeout(this.o.timeout);
-    await ctx.addInitScript(saHelpers);
+    await ctx.addInitScript({ content: `const languageHome = ${languageHome};\nconst languageHomes = ${languageHomes};\n(${saHelpers})();` });
     return ctx;
   }
 
@@ -2448,14 +2478,14 @@ if (CLI) {
   });
 } else {
   module.exports = { VERSION, FUNCTIONS, DEFAULT_NODE_MODULES, parseArgs, withSlash, keyOf, Audit,
-    resolveAxe, requireAxe, loadPlaywright, smallText, isHashRoute };
+    resolveAxe, requireAxe, loadPlaywright, smallText, isHashRoute, languageHome, languageHomes };
 }
 // vendored-begin
 // Vendored for rule fleet.public-surfaces-stay-modern; scripts/site-audit.mjs runs it.
 // A trailer, not a header: the audit's usage text is lines 3-21 of this file. Never edit
 // above it: a /evolve run copies the skill's file over the body and rewrites these lines;
 // test/surface-gates.test.mjs proves the body (all above this trailer) by body-sha256.
-// skill: site-audit 2.1.1 (the skill's site-audit.cjs, VERSION), copied 2026-12-16
-// upstream-sha256: 766e6a6c1369955670270b86613ed9d1f9dda5145f589ebcd0d5f017c8721e0b
-// body-sha256: 766e6a6c1369955670270b86613ed9d1f9dda5145f589ebcd0d5f017c8721e0b
+// skill: site-audit 2.1.2 (the skill's site-audit.cjs, VERSION), copied 2026-12-24
+// upstream-sha256: de41f8862dd1997b2f31ed0f5434a8097991188f84f7ed3cb36bfec1702903ee
+// body-sha256: de41f8862dd1997b2f31ed0f5434a8097991188f84f7ed3cb36bfec1702903ee
 // vendored-end

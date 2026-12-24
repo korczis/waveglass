@@ -5,3 +5,5 @@ default_language = "en"
 generate_sitemap = false  # scripts/pages.mjs writes sitemap.xml and robots.txt from the routes
 generate_robots_txt = false
 compile_sass = false
+
+[languages.cs]  # under /cs/, its words from i18n/cs.json (scripts/i18n.mjs)

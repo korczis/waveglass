@@ -31,6 +31,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
 import { loadGuides } from './guides.mjs';
+import { prefix } from './i18n.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const ENTITIES = 'server/entities.json';
@@ -96,7 +97,8 @@ const centreFor = (s) => (s.mhz - 0.5).toFixed(3);
 /** The radio state a link opens: the app's own query (src/app.js readUrl). */
 export const appQuery = (q) => `app/?${Object.entries(q).map(([k, v]) => `${k}=${v}`).join('&')}`;
 
-// One entry per kind: where it comes from, how its entities are named, and what each relates to.
+// One entry per kind: where it comes from, how its entities are named (`names`: a title is a name,
+// the same in every language), and what each relates to.
 export const KINDS = [
   {
     kind: 'guide', plural: 'guides', name: 'Guides', source: 'docs/guides',
@@ -123,7 +125,7 @@ export const KINDS = [
     },
   },
   {
-    kind: 'station', plural: 'stations', name: 'Stations', source: 'sim/stations.json',
+    kind: 'station', plural: 'stations', name: 'Stations', names: true, source: 'sim/stations.json',
     about: 'The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.',
     items: (d) => [...d.stations].sort((a, b) => a.mhz - b.mhz),
     id: (s) => mhzSlug(s.mhz),
@@ -205,7 +207,7 @@ export const KINDS = [
     },
   },
   {
-    kind: 'tool', plural: 'tools', name: 'MCP tools', source: 'server/mcp.json',
+    kind: 'tool', plural: 'tools', name: 'MCP tools', names: true, source: 'server/mcp.json',
     about: 'The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.',
     items: (d) => d.tools,
     id: (t) => slug(t.name),
@@ -217,7 +219,7 @@ export const KINDS = [
     app: () => null,
   },
   {
-    kind: 'operation', plural: 'operations', name: 'HTTP API operations', source: 'server/openapi.json',
+    kind: 'operation', plural: 'operations', name: 'HTTP API operations', names: true, source: 'server/openapi.json',
     about: 'The operations of the radio server\'s HTTP API, as server/openapi.json describes them.',
     items: (d) => d.operations,
     id: (o) => slug(`${o.method} ${o.path}`),
@@ -244,7 +246,7 @@ export function routes(root = ROOT, data = load(root)) {
     items.forEach((item) => {
       const id = k.id(item);
       const e = { kind: k.kind, plural: k.plural, id, key: `${k.kind}:${id}`, path: `${k.plural}/${id}/`,
-        title: k.title(item), summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
+        title: k.title(item), name: !!k.names, summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
         app: k.app(item, data), source: k.source, data: item };
       e.description = description(e.summary, `${e.title}: one of the ${inSentence(k.name)} of waveglass, with its own page.`);
       e.breadcrumbs = [home, { title: k.name, path: catalogue.path }, { title: e.title, path: e.path }];
@@ -281,7 +283,7 @@ export function routes(root = ROOT, data = load(root)) {
       }
     }
   }
-  return { kinds, entities, byKey, site: JSON.parse(read(root, 'package.json')).homepage };
+  return { lang: 'en', kinds, entities, byKey, site: JSON.parse(read(root, 'package.json')).homepage };
 }
 
 /**
@@ -289,17 +291,25 @@ export function routes(root = ROOT, data = load(root)) {
  * a path starting with '/': root-relative under it, for the 404 page, which is served at any depth).
  */
 export function href(r, path, from) {
-  if (from === null) return r.site + path;
+  const page = isPage(r, path);
+  if (from === null) return r.site + (page ? prefix(r.lang) : '') + path;
   if (from.startsWith('/')) return from + path;
   const up = '../'.repeat(from.split('/').filter(Boolean).length);
-  return up + path || './';
+  return (page ? up : up + (r.lang === 'en' ? '' : '../')) + path || './';
 }
+
+/** Is `path` a page each language has (the landing, a catalogue, an entity), not a file they share? */
+const isPage = (r, path) => /^(?:$|#)/.test(path) || (path.endsWith('/') && r.byKey.has(path.split('/')[0]));
+
+/** The same routes as the pages of `lang` link them: page to page within it, and up to what every language shares. */
+export const inLanguage = (r, lang) => ({ ...r, lang });
 
 /** The one link function: an anchor to the entity or catalogue `key`, from the page at `from`. */
 export function link(r, key, from, { label, cls = 'font-medium text-fg-brand underline hover:no-underline', hash = '' } = {}) {
   const target = r.byKey.get(key);
   if (!target) throw new Error(`link: no entity or catalogue ${key}`);
-  return `<a class="${cls}" href="${esc(href(r, target.path, from) + hash)}">${esc(label || target.title)}</a>`;
+  const name = target.name && (!label || label === target.title) ? ' translate="no"' : '';
+  return `<a class="${cls}"${name} href="${esc(href(r, target.path, from) + hash)}">${esc(label || target.title)}</a>`;
 }
 
 /** The README's region: every kind and every entity, linked on the site. */

@@ -58,7 +58,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 22,
+   "count": 23,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -1594,6 +1594,24 @@
     "guide": [
      "architecture"
     ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "two-languages",
+   "title": "English and Czech",
+   "summary": "Read every page in English or Czech, and switch without losing your place.",
+   "page": "https://korczis.github.io/waveglass/features/two-languages/",
+   "api": "https://korczis.github.io/waveglass/api/features/two-languages.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
    }
   },
   {

@@ -4,7 +4,8 @@
 // and the 404 page link to. Their markup is site/templates/base.html, rendered by Zola (ADR 0004);
 // the radio (src/index.html), one file a radio host serves without the site, takes its head and its
 // sidebar footer from here. A page's chrome is derived from its route, never typed per page.
-import { esc, href } from './routes.mjs';
+import { LANGS, prefix } from './i18n.mjs';
+import { esc, href, inLanguage } from './routes.mjs';
 
 export const NAME = 'waveglass';
 const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
@@ -53,23 +54,25 @@ export const THEME_SCRIPT = '<script>\n    try {\n      if (localStorage.getItem
  * The head of a page after its charset and viewport: title, description, canonical, OpenGraph and
  * Twitter with the page's card, JSON-LD, the favicon and the theme. Every address is absolute.
  */
-export function head({ r, path, title, ogTitle = title, description, ld, ext, robots = '' }) {
+export function head({ r, path, title, ogTitle = title, description, ld, ext, robots = '', alternates = [], t = (x) => x }) {
   const url = href(r, path, null);
-  const image = ogImage(r, path, ext);
+  const image = ogImage(r, prefix(r.lang) + path, ext);
   return [
     `<title>${esc(title)}</title>`,
     `<meta name="description" content="${esc(description)}">`,
     robots ? `<meta name="robots" content="${esc(robots)}">` : `<link rel="canonical" href="${esc(url)}">`,
+    ...alternates.map((l) => `<link rel="alternate" hreflang="${l.hreflang}" href="${esc(l.href)}">`),
     '<meta property="og:type" content="website">',
     `<meta property="og:site_name" content="${NAME}">`,
-    '<meta property="og:locale" content="en_US">',
+    ...LANGS.filter((l) => alternates.length || l.id === r.lang).sort((a, b) => (b.id === r.lang) - (a.id === r.lang))
+      .map((l, i) => `<meta property="og:locale${i ? ':alternate' : ''}" content="${l.locale}">`),
     `<meta property="og:title" content="${esc(ogTitle)}">`,
     `<meta property="og:description" content="${esc(description)}">`,
     `<meta property="og:url" content="${esc(url)}">`,
     `<meta property="og:image" content="${esc(image)}">`,
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="630">',
-    `<meta property="og:image:alt" content="${esc(`${ogTitle}: the page's card`)}">`,
+    `<meta property="og:image:alt" content="${esc(`${ogTitle}: ${t('the page\'s card')}`)}">`,
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${esc(ogTitle)}">`,
     `<meta name="twitter:description" content="${esc(description)}">`,
@@ -87,7 +90,7 @@ export const breadcrumbList = (r, trail) => ({ '@type': 'BreadcrumbList', itemLi
   .map((b, i) => ({ '@type': 'ListItem', position: i + 1, name: b.title, item: href(r, b.path, null) })) });
 
 /** The website itself, which every page's JSON-LD is part of. */
-export const website = (r) => ({ '@type': 'WebSite', '@id': `${r.site}#website`, name: NAME, url: r.site, inLanguage: 'en' });
+export const website = (r) => ({ '@type': 'WebSite', '@id': `${r.site}#website`, name: NAME, url: r.site, inLanguage: LANGS.map((l) => l.id) });
 
 /** The dark-mode toggle: an Alpine button over $store.theme (src/theme.js); CSS picks the icon. */
 export const THEME_TOGGLE = `<button id="theme-toggle" type="button" x-data aria-pressed="false" :aria-pressed="String($store.theme.dark)" @click="$store.theme.toggle()" class="${UI.icon}">
@@ -126,15 +129,25 @@ export function footModel(r, from, repo) {
   return footerColumns(r, repo).map(([title, links]) => ({ title, links: links.map(([label, p, external]) => ({ label, href: to(p, external) })) }));
 }
 
+/** The page at `path` in every language, and the default for a reader of none of them. */
+export const alternates = (r, path) => [...LANGS.map((l) => ({ hreflang: l.id, href: href(inLanguage(r, l.id), path, null) })),
+  { hreflang: 'x-default', href: href(inLanguage(r, 'en'), path, null) }];
+
+/** The same page in the other languages, as the switch in the navbar links it from the page at `path`. */
+export const switches = (r, path) => LANGS.filter((l) => l.id !== r.lang).map((l) => ({ id: l.id, name: l.name,
+  href: '../'.repeat((prefix(r.lang) + path).split('/').filter(Boolean).length) + prefix(l.id) + path || './' }));
+
 /** What every page's model holds beside its own content: the head, the navbar, the footer and where the page stands. */
-export function shellModel({ r, from, repo, head: h, lang = 'en' }) {
-  return { lang, head: head({ r, ...h }), nav: navModel(r, from), foot: footModel(r, from, repo),
-    at: { root: from === '' ? '' : href(r, '', from) } };
+export function shellModel({ r, from, repo, head: h, t }) {
+  const page = !h.robots;
+  return { lang: r.lang, head: head({ r, t, ...h, ...(page ? { alternates: alternates(r, h.path) } : {}) }), nav: navModel(r, from),
+    foot: footModel(r, from, repo), langs: page ? switches(r, h.path) : [],
+    at: { root: from.startsWith('/') ? from : '../'.repeat((prefix(r.lang) + from).split('/').filter(Boolean).length) } };
 }
 
 /** What every page shares (`c` in the templates): the classes, the theme toggle, the repository and the build. */
-export const siteModel = ({ repo, revision, t }) => ({ ui: UI, name: NAME, toggle: THEME_TOGGLE, repo, revision,
-  short: revision.slice(0, 7), t });
+export const siteModel = ({ repo, revision, messages = null }) => ({ ui: UI, name: NAME, toggle: THEME_TOGGLE, repo, revision,
+  short: revision.slice(0, 7), messages: messages && JSON.stringify(messages).replace(/</g, '\\u003c') });
 
 /** The 404 page GitHub Pages serves for any missing path, at any depth: its links are root-relative. */
 export function notFoundModel({ r, repo, ext }) {

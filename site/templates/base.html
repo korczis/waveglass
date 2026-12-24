@@ -14,29 +14,30 @@
   <link rel="stylesheet" href="{{ c.root }}assets/site.css">
 </head>
 <body class="{% block surface %}bg-neutral-primary{% endblock surface %} font-sans text-base text-body antialiased">
-  <a href="#main" class="sr-only z-50 rounded-base bg-brand px-4 py-3 font-medium text-white focus:not-sr-only focus:fixed focus:start-4 focus:top-4">{{ c.t["Skip to the content"] }}</a>
-  {% set item = "flex min-h-11 items-center rounded-base px-3 text-base font-medium text-heading hover:bg-neutral-tertiary-medium lg:text-sm lg:text-body lg:hover:bg-transparent lg:hover:text-fg-brand" %}<header>
-    <nav class="fixed start-0 top-0 z-40 w-full border-b border-default bg-neutral-primary/90 backdrop-blur-md" aria-label="{{ c.t["Main"] }}">
+  <a href="#main" class="sr-only z-50 rounded-base bg-brand px-4 py-3 font-medium text-white focus:not-sr-only focus:fixed focus:start-4 focus:top-4">Skip to the content</a>
+  {% set item = "flex min-h-11 items-center whitespace-nowrap rounded-base px-3 text-base font-medium text-heading hover:bg-neutral-tertiary-medium lg:text-sm lg:text-body lg:hover:bg-transparent lg:hover:text-fg-brand" %}<header>
+    <nav class="fixed start-0 top-0 z-40 w-full border-b border-default bg-neutral-primary/90 backdrop-blur-md" aria-label="Main">
       <div class="mx-auto flex max-w-screen-xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 lg:px-6">
         <a href="{{ m.nav.home }}" class="flex min-h-11 items-center gap-2 rounded-base focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-medium">{{<Brand c={c} />}}</a>
         <div class="flex items-center gap-1 lg:order-2">
           {{ c.toggle | safe }}
-          <a href="{{ m.nav.radio }}" class="{{ c.ui.primary | replace(from="inline-flex ", to="hidden sm:inline-flex ") }}">{{ c.t["Open the radio"] }}</a>
+          {% for l in m.langs %}<a href="{{ l.href }}" hreflang="{{ l.id }}" lang="{{ l.id }}" translate="no" id="lang-switch" x-data @click="$el.hash = location.hash" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-base px-2 text-sm font-medium text-body hover:bg-neutral-tertiary-medium hover:text-heading focus:outline-none focus:ring-4 focus:ring-neutral-tertiary">{{ l.name }}</a>{% endfor %}
+          <a href="{{ m.nav.radio }}" class="{{ c.ui.primary | replace(from="inline-flex ", to="hidden sm:inline-flex ") }}">Open the radio</a>
           <button data-collapse-toggle="site-menu" type="button" class="{{ c.ui.icon }} lg:hidden" aria-controls="site-menu" aria-expanded="false">
-            <span class="sr-only">{{ c.t["Open the menu"] }}</span><svg class="h-6 w-6" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M5 7h14M5 12h14M5 17h14"/></svg>
+            <span class="sr-only">Open the menu</span><svg class="h-6 w-6" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M5 7h14M5 12h14M5 17h14"/></svg>
           </button>
         </div>
         <div id="site-menu" class="hidden max-h-[calc(100dvh-4rem)] w-full overflow-y-auto lg:order-1 lg:flex lg:max-h-none lg:w-auto lg:flex-1 lg:items-center lg:gap-4 lg:overflow-visible">
           <ul class="flex flex-col gap-1 border-t border-default py-3 lg:flex-row lg:items-center lg:gap-1 lg:border-0 lg:py-0">
-            <li><a href="{{ m.nav.radio }}" class="{{ item }}">{{ c.t["The radio"] }}</a></li>
-            <li><button id="browse-button" data-dropdown-toggle="browse-menu" data-dropdown-placement="bottom-start" type="button" class="{{ item }} w-full justify-between lg:w-auto">{{ c.t["Browse"] }}<svg class="ms-1 h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4z" clip-rule="evenodd"/></svg></button><div id="browse-menu" class="z-50 hidden w-60 rounded-base border border-default-medium bg-neutral-primary-medium shadow-lg"><ul class="py-2" aria-labelledby="browse-button">{% for k in m.nav.browse %}<li><a class="flex min-h-11 items-center px-4 text-sm text-body hover:bg-neutral-tertiary-medium hover:text-heading" href="{{ k.href }}">{{ k.label }}</a></li>{% endfor %}</ul></div></li>
+            <li><a href="{{ m.nav.radio }}" class="{{ item }}">The radio</a></li>
+            <li><button id="browse-button" data-dropdown-toggle="browse-menu" data-dropdown-placement="bottom-start" type="button" class="{{ item }} w-full justify-between lg:w-auto">Browse<svg class="ms-1 h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4z" clip-rule="evenodd"/></svg></button><div id="browse-menu" class="z-50 hidden w-60 rounded-base border border-default-medium bg-neutral-primary-medium shadow-lg"><ul class="py-2" aria-labelledby="browse-button">{% for k in m.nav.browse %}<li><a class="flex min-h-11 items-center px-4 text-sm text-body hover:bg-neutral-tertiary-medium hover:text-heading" href="{{ k.href }}">{{ k.label }}</a></li>{% endfor %}</ul></div></li>
             {% for x in m.nav.sections %}<li><a href="{{ x.href }}" class="{{ item }}">{{ x.label }}</a></li>
             {% endfor %}
           </ul>{% if m.search %}
-          <div class="relative pb-3 lg:ms-auto lg:w-72 lg:pb-0">
-            <label for="entity-search" class="sr-only">{{ c.t["Search every page"] }}</label>
-            <input id="entity-search" type="search" autocomplete="off" placeholder="{{ c.t["Search stations, bands, tools…"] }}" aria-controls="entity-search-results" class="{{ c.ui.input }}">
-            <ul id="entity-search-results" class="absolute z-50 mt-1 hidden max-h-80 w-full overflow-y-auto rounded-base border border-default-medium bg-neutral-primary-medium shadow-lg" aria-label="{{ c.t["Search results"] }}"></ul>
+          <div class="relative pb-3 lg:ms-auto lg:w-72 lg:min-w-0 lg:pb-0">
+            <label for="entity-search" class="sr-only">Search every page</label>
+            <input id="entity-search" type="search" autocomplete="off" placeholder="Search stations, bands, tools…" aria-controls="entity-search-results" class="{{ c.ui.input }}">
+            <ul id="entity-search-results" class="absolute z-50 mt-1 hidden max-h-80 w-full overflow-y-auto rounded-base border border-default-medium bg-neutral-primary-medium shadow-lg" aria-label="Search results"></ul>
           </div>{% endif %}
         </div>
       </div>
@@ -48,7 +49,7 @@
       <div class="grid grid-cols-1 gap-10 lg:grid-cols-4">
         <div class="max-w-sm">
           <a href="{{ m.nav.home }}" class="inline-flex min-h-11 items-center gap-2">{{<Brand c={c} />}}</a>
-          <p class="mt-3 text-base text-body">{{ c.t["A software-defined radio in the browser: spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, shared by every browser, script and agent on your network. Receive only."] }}</p>
+          <p class="mt-3 text-base text-body">A software-defined radio in the browser: spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, shared by every browser, script and agent on your network. Receive only.</p>
         </div>
         <div class="grid grid-cols-2 gap-8 sm:grid-cols-4 lg:col-span-3">
         {% for col in m.foot %}<div>
@@ -60,11 +61,13 @@
       </div>
       <hr class="my-8 border-default">
       <div class="flex flex-col gap-2 text-sm text-body sm:flex-row sm:items-center sm:justify-between">
-        <p>{{ c.name }} · MIT · {{ c.t["built from"] }} <a class="font-mono text-fg-brand hover:underline" href="{{ c.repo }}/commit/{{ c.revision }}">{{ c.short }}</a></p>
-        <p>{{ c.t["The demo's stations are invented; no recording of a real place."] }}</p>
+        <p>{{ c.name }} · MIT · built from <a class="font-mono text-fg-brand hover:underline" href="{{ c.repo }}/commit/{{ c.revision }}">{{ c.short }}</a></p>
+        <p>The demo's stations are invented; no recording of a real place.</p>
       </div>
     </div>
   </footer>
+  {% if c.messages %}<script id="messages" type="application/json" translate="no">{{ c.messages | safe }}</script>
+  {% endif %}<script src="{{ c.root }}assets/i18n.js"></script>
   <script src="{{ c.root }}assets/flowbite.min.js"></script>
   <script src="{{ c.root }}assets/theme.js"></script>
   <script src="{{ c.root }}assets/alpine.min.js"></script>

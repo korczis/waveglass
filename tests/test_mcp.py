@@ -51,6 +51,11 @@ class McpTest(unittest.TestCase):
 
     def setUp(self):
         self.radio.tunes = []
+        # the server lets a listener go at its next write: the one before is gone before this test
+        deadline = time.monotonic() + 10
+        while self.radio.audio and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertFalse(self.radio.audio, "the listener of the test before is still there")
 
     def test_handshake_and_tool_list(self):
         init = self.rpc("initialize", {"protocolVersion": mcp_server.PROTOCOL, "capabilities": {}})

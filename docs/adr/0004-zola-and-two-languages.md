@@ -16,11 +16,14 @@ JavaScript strings beside the code that derives the facts, and a second language
   carry the Flowbite markup.
 - **English keeps its addresses, Czech is under `/cs/`.** No existing link breaks. A page names its
   twin (`hreflang`), and the language switch keeps the page and the state in its address.
-- **One catalogue of translations**, keyed by the English message. The build refuses a message
-  without Czech, and a Czech entry that nothing uses. Names, identifiers, units and API schemas
-  are not translated.
+- **One catalogue of translations**, `i18n/cs.json`, keyed by the English sentence. The templates
+  and the scripts say everything in English; `scripts/i18n.mjs` puts a rendered page's sentences
+  into its language, in the text, the attributes and the data its scripts draw. Working on the
+  rendered page, rather than on calls around each string, is what lets the build refuse any
+  sentence without Czech wherever it came from, and a Czech entry that nothing uses. Names,
+  identifiers, units, API schemas and quoted sources are not translated (`translate="no"`).
 - **The radio stays one self-contained file**, because a radio host serves it without the site.
-  It is not rendered by Zola; it takes its words from the same catalogue.
+  It is not rendered by Zola, and is in English until it takes its words from the same catalogue.
 
 ## Consequences
 

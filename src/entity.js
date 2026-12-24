@@ -15,6 +15,8 @@
   const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const { PALETTE, loadAsset, kinds: GRAPH_KINDS, mount: mountGraphFigure } = window.WaveglassGraphFigure;
+  const { say } = window.WaveglassI18n;
+  const lang = document.documentElement.lang;
   const escape = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
   // ---- the address: `#?key=value`, merged, never rebuilt
@@ -81,7 +83,7 @@
       tr.hidden = !hit;
       if (hit) shown += 1;
     }
-    document.querySelector(`[data-table-count="${id}"]`).textContent = `${shown} of ${rows.length} shown`;
+    document.querySelector(`[data-table-count="${id}"]`).textContent = say('{1} of {2} shown', shown, rows.length);
   }
   function sortTable(id, col, dir) {
     const table = $(id);
@@ -137,13 +139,13 @@
   const results = $('entity-search-results');
   let index = null;
   async function find(text) {
-    if (!index) index = await (await fetch(`${root}search.json`)).json();
+    if (!index) index = await (await fetch(`${root}${lang === 'en' ? '' : `${lang}/`}search.json`)).json();
     const q = text.trim().toLowerCase();
     const hits = q ? index.filter((x) => `${x.t} ${x.k} ${x.s}`.toLowerCase().includes(q)).slice(0, 8) : [];
     results.innerHTML = hits.length ? hits.map((x) => '<li><a class="flex min-h-11 items-center gap-2 px-4 text-sm text-heading '
       + `hover:bg-neutral-tertiary-medium" href="${escape(root + x.p)}"><span class="font-medium">${escape(x.t)}</span> `
       + `<span class="text-xs text-body">${escape(x.k)}</span></a></li>`).join('')
-      : `<li class="px-4 py-2 text-sm text-body">${q ? 'Nothing matches' : 'Type to search'}</li>`;
+      : `<li class="px-4 py-2 text-sm text-body">${q ? say('Nothing matches') : say('Type to search')}</li>`;
     results.classList.toggle('hidden', !q);
     return hits;
   }
@@ -219,7 +221,7 @@
       const side = Math.min(h * 0.4, w * 0.34);
       const c = pal();
       chart.setOption({
-        legend: { top: 0, textStyle: { color: token('--viz-muted') }, data: ['sent', 'read', 'spectrum'] },
+        legend: { top: 0, textStyle: { color: token('--viz-muted') }, data: [say('sent'), say('read'), say('spectrum')] },
         tooltip: { trigger: 'axis' },
         grid: [{ left: 36, top: 36, width: side, height: side }, { left: side + 96, right: 16, top: 36, height: side },
           { left: 52, right: 16, top: side + 92, bottom: 36 }],
@@ -229,9 +231,9 @@
         series: [
           { type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbolSize: 2, silent: true, itemStyle: { color: c[0] },
             data: Array.from({ length: n / 2 }, (_, i) => [re[2 * i], im[2 * i]]) },
-          { type: 'line', name: 'sent', xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, lineStyle: { width: 1, type: 'dashed', color: c[3] }, itemStyle: { color: c[3] }, data: sent },
-          { type: 'line', name: 'read', xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, lineStyle: { width: 1, color: c[1] }, itemStyle: { color: c[1] }, data: read },
-          { type: 'line', name: 'spectrum', xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: c[0] }, itemStyle: { color: c[0] },
+          { type: 'line', name: say('sent'), xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, lineStyle: { width: 1, type: 'dashed', color: c[3] }, itemStyle: { color: c[3] }, data: sent },
+          { type: 'line', name: say('read'), xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, lineStyle: { width: 1, color: c[1] }, itemStyle: { color: c[1] }, data: read },
+          { type: 'line', name: say('spectrum'), xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: c[0] }, itemStyle: { color: c[0] },
             areaStyle: { opacity: 0.12 }, data: spectrum,
             markArea: { silent: true, itemStyle: { color: c[2], opacity: 0.15 }, label: { color: token('--viz-ink'), formatter: 'Carson' },
               data: [[{ xAxis: -carson / 2 }, { xAxis: carson / 2 }]] } },
@@ -259,15 +261,15 @@
         legend: { top: 0, textStyle: { color: token('--viz-muted') } },
         grid: [{ left: 96, right: 24, top: 36, height: '28%' }, { left: 96, right: 24, bottom: 28, height: '40%' }],
         xAxis: [axis({ gridIndex: 0, max: p.lna.max + p.vga.max + p.amp_db, name: 'dB' }), axis({ gridIndex: 1, name: 'MHz' })],
-        yAxis: [axis({ gridIndex: 0, type: 'category', data: ['gain'] }),
-          axis({ gridIndex: 1, type: 'category', data: ['span', 'filter', 'channels', 'receiver'] })],
-        series: [['LNA', Number(s.lna), 0], ['VGA', Number(s.vga), 3], ['RF amp', amp, 1]].map(([name, v, slot]) => ({ type: 'bar', name, stack: 'gain',
-          xAxisIndex: 0, yAxisIndex: 0, itemStyle: { color: c[slot] }, data: [v] })).concat([{ type: 'bar', name: 'width', xAxisIndex: 1, yAxisIndex: 1,
+        yAxis: [axis({ gridIndex: 0, type: 'category', data: [say('gain')] }),
+          axis({ gridIndex: 1, type: 'category', data: [say('span'), say('filter'), say('channels'), say('receiver')] })],
+        series: [['LNA', Number(s.lna), 0], ['VGA', Number(s.vga), 3], [say('RF amp'), amp, 1]].map(([name, v, slot]) => ({ type: 'bar', name, stack: 'gain',
+          xAxisIndex: 0, yAxisIndex: 0, itemStyle: { color: c[slot] }, data: [v] })).concat([{ type: 'bar', name: say('width'), xAxisIndex: 1, yAxisIndex: 1,
           itemStyle: { color: c[2] }, label: { show: true, position: 'right', color: token('--viz-ink'), formatter: '{c} MHz' },
           data: [mhz(rate), mhz(filter), mhz(rate * p.listen * 2), mhz(p.channel)] }]),
       }, { notMerge: true });
       return { total: `${Number(s.lna) + Number(s.vga) + amp} dB`, rbw: `${(rate / fftSize / 1e3).toFixed(2)} kHz`,
-        merged: `${Math.max(1, fftSize / p.bins)} FFT bins`, filter: `${(filter / 1e6).toFixed(2)} MHz`,
+        merged: say('{1} FFT bins', Math.max(1, fftSize / p.bins)), filter: `${(filter / 1e6).toFixed(2)} MHz`,
         listen: `±${((rate * p.listen) / 1e6).toFixed(2)} MHz`, decimation: `${rate / p.channel}x` };
     },
   };

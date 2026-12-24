@@ -5,6 +5,7 @@
 // drawn says why and offers another try.
 (function () {
   'use strict';
+  const { say } = window.WaveglassI18n;
   // the validated palette (light, dark): the first slot for a series, the second for the focus
   const PALETTE = {
     light: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'],
@@ -19,7 +20,7 @@
       assets.set(name, new Promise((resolve, reject) => {
         const tag = document.createElement('script');
         Object.assign(tag, { src: `${root}assets/${name}`, onload: resolve,
-          onerror: () => { assets.delete(name); reject(new Error(`${name} did not load`)); } });
+          onerror: () => { assets.delete(name); reject(new Error(say('{1} did not load', name))); } });
         document.head.appendChild(tag);
       }));
     }
@@ -41,7 +42,7 @@
       const stages = p.nodes.filter((n) => !['iq', 'frame', 'audio'].includes(n.id) && on(n));
       return { view: { nodes: p.nodes.map((n) => ({ ...n, slot: n.part === 'spectrum' ? 2 : 0, live: on(n) })),
         edges: p.edges.map((e) => ({ ...e, live: on(e) })) },
-      out: { stages: String(stages.length), path: s.path === 'all' ? 'choose a mode to follow its path'
+      out: { stages: String(stages.length), path: s.path === 'all' ? say('choose a mode to follow its path')
         : stages.filter((n) => n.part === 'receiver').map((n) => n.label).join(' → ') } };
     },
   };

@@ -15,7 +15,7 @@
 //   figure   { id, kind, title, label, controls, readouts, props, caption, source }   a model the
 //            reader drives (a guide's): its controls and readouts in the markup, drawn by
 //            src/entity.js with ECharts loaded on use; controls are range, select, checkbox, radio
-import { href } from './routes.mjs';
+import { description, href } from './routes.mjs';
 import { NAME, UI, breadcrumbList, shellModel, website } from './shell.mjs';
 
 export const LINK = UI.link;
@@ -29,10 +29,10 @@ const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 export const repoUrl = (ctx, file, line) => `${ctx.repo}/${/\.\w+$/.test(file) ? 'blob' : 'tree'}/${ctx.revision}/${file}${line ? `#L${line}` : ''}`;
 
 /** A node graph as text, from the props it is drawn from: every node a link, every connection a line. */
-function graphText(s) {
-  const names = new Map(s.props.nodes.map((n) => [n.id, n.label]));
+function graphText(s, t = (x) => x) {
+  const names = new Map(s.props.nodes.map((n) => [n.id, t(n.label)]));
   return s.props.nodes.map((n) => ({ href: n.href, label: n.label, lines: s.props.edges.filter((e) => e.from === n.id)
-    .map((e) => `→ ${names.get(e.to)}${e.label ? `: ${e.says}` : ''} (${e.modes.map((m) => s.modeNames[m]).join(', ')})`) }));
+    .map((e) => `→ ${names.get(e.to)}${e.label ? `: ${e.says}` : ''} (${e.modes.map((m) => t(s.modeNames[m])).join(', ')})`) }));
 }
 const options = (c) => (c.options ? { ...c, options: c.options.map(([value, label]) => ({ value: String(value), label, on: String(value) === String(c.value) })) } : c);
 
@@ -44,7 +44,7 @@ const PREPARE = {
   chart: (s) => ({ json: json(s.props) }),
   related: () => ({}),
   prose: () => ({}),
-  figure: (s) => ({ json: json(s.props), controls: s.controls.map(options), ...(s.graph ? { text: graphText(s) } : {}) }),
+  figure: (s, ctx) => ({ json: json(s.props), controls: s.controls.map(options), ...(s.graph ? { text: graphText(s, ctx.t) } : {}) }),
 };
 export const COMPONENTS = Object.keys(PREPARE);
 
@@ -53,7 +53,7 @@ export function prepare(spec, ctx) {
   const fn = PREPARE[spec.type];
   if (!fn) throw new Error(`components: no component ${spec.type}`);
   const { props, ...rest } = spec;
-  return { ...rest, ...fn(spec), source: spec.source ? { file: spec.source, href: repoUrl(ctx, spec.source) } : null };
+  return { ...rest, ...fn(spec, ctx), source: spec.source ? { file: spec.source, href: repoUrl(ctx, spec.source) } : null };
 }
 
 /** The tab title: the page, its kind, the product, each once (a catalogue's kind is the product). */
@@ -61,20 +61,23 @@ export const pageTitle = (...parts) => [...new Set(parts.filter(Boolean))].join(
 
 /** The model of a catalogue's or an entity's page: what site/templates/entity.html renders. */
 export function pageModel(p, ctx) {
-  const { r } = ctx;
+  const { r, t = (x) => x } = ctx;
+  const named = (e) => (e.name === true ? e.title : t(e.title));
+  const title = named(p);
   const from = p.path;
   const url = href(r, p.path, null);
   const ld = { '@context': 'https://schema.org', '@graph': [
-    { '@type': p.ldType, '@id': url, name: p.title, description: p.summary, url,
+    { '@type': p.ldType, '@id': url, name: title, description: t(p.summary), url,
       ...(p.ldType === 'DefinedTerm' ? { termCode: p.id, inDefinedTermSet: href(r, `${p.plural}/`, null) } : {}), ...p.ld,
       isPartOf: { '@id': `${r.site}#website` } },
-    breadcrumbList(r, p.breadcrumbs),
+    breadcrumbList(r, p.breadcrumbs.map((b, i) => ({ ...b, title: i === p.breadcrumbs.length - 1 ? title : t(b.title) }))),
     website(r),
   ] };
-  const near = (key) => (key ? { title: r.byKey.get(key).title, href: href(r, r.byKey.get(key).path, from) } : null);
-  return { ...shellModel({ r, from, repo: ctx.repo, head: { path: p.path, title: pageTitle(p.title, p.kindTitle, NAME), ogTitle: p.title,
-    description: p.description, ld, ext: ctx.ext } }),
+  const near = (key) => (key ? { name: r.byKey.get(key).name, title: r.byKey.get(key).title, href: href(r, r.byKey.get(key).path, from) } : null);
+  const about = r.lang === 'en' ? p.description : description(t(p.summary), t('One of the pages of waveglass, a software-defined radio in your browser.'));
+  return { ...shellModel({ r, from, repo: ctx.repo, t, head: { path: p.path, title: pageTitle(title, t(p.kindTitle), NAME), ogTitle: title,
+    description: about, ld, ext: ctx.ext } }),
   search: true, trail: p.breadcrumbs.map((b) => ({ title: b.title, href: href(r, b.path, from) })),
-  badge: p.badge, title: p.title, summary: p.summary, actions: p.actions, prev: near(p.prev), next: near(p.next),
+  badge: p.badge, name: p.name === true, title: p.title, summary: p.summary, actions: p.actions, prev: near(p.prev), next: near(p.next),
   charts: p.specs.some((s) => s.type === 'chart'), specs: p.specs.map((s) => prepare(s, ctx)) };
 }

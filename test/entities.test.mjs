@@ -17,9 +17,10 @@ import { blocks, guideSpecs, inline } from '../scripts/guide-render.mjs';
 import { facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
 import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
-import { ENTITIES, KINDS, description, entitiesJson, esc, href, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
+import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
 import { footModel, navModel, ogName } from '../scripts/shell.mjs';
-import { messages, renderSite, zola } from '../scripts/zola.mjs';
+import { LANGS, prefix } from '../scripts/i18n.mjs';
+import { renderSite, zola } from '../scripts/zola.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -79,11 +80,14 @@ check('the build wrote exactly one page and one API file per entity, and the sit
     assert.equal(t[t.length - 1], 'waveglass', `${path}: the title ends with the product`);
   }
   const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.deepEqual(locs.sort(), ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])]
-    .map((p) => r.site + p).sort());
+  const own = ['', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  assert.deepEqual(locs.sort(), ['app/', ...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))].map((p) => r.site + p).sort());
   assert.match(readFileSync(join(DIST, 'robots.txt'), 'utf8'), new RegExp(`Sitemap: ${r.site}sitemap.xml`));
-  const search = JSON.parse(readFileSync(join(DIST, 'search.json'), 'utf8'));
-  assert.equal(search.length, r.entities.length + r.kinds.length);
+  for (const l of LANGS) {
+    const search = JSON.parse(readFileSync(join(DIST, prefix(l.id), 'search.json'), 'utf8'));
+    assert.equal(search.length, r.entities.length + r.kinds.length);
+    for (const x of search) assert.ok(existsSync(join(DIST, x.p, 'index.html')), `${l.id}: the search leads to ${x.p}`);
+  }
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   for (const e of r.entities) assert.ok(llms.includes(`(${r.site}${e.path})`), `llms.txt: ${e.key}`);
   // the radio's own API document is still served where it was
@@ -94,7 +98,7 @@ check('the build wrote exactly one page and one API file per entity, and the sit
 check('every internal link and anchor of every page of dist/ resolves', () => {
   const { broken, pages, checked } = brokenLinks(DIST, new URL(r.site).pathname);
   assert.deepEqual(broken, []);
-  assert.equal(pages, r.entities.length + r.kinds.length + 3, 'the landing, the radio, the 404 page, the catalogues and the pages');
+  assert.equal(pages, LANGS.length * (r.entities.length + r.kinds.length + 1) + 2, 'the landing, the catalogues and the pages in each language, the radio and the 404 page');
   assert.ok(checked > r.entities.length * 10, `${checked} links checked`);
 });
 
@@ -122,7 +126,8 @@ check('every page has a description of 50 to 170 characters, its own card, and a
     'Current tuning. An operation of the HTTP API, with its own page on the site.');
   const long = description('word '.repeat(60), 'unused');
   assert.ok(long.length <= 170 && long.endsWith('word…'), long);
-  const pages = ['', 'app/', '404.html', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  const own = ['', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  const pages = ['app/', '404.html', ...LANGS.flatMap((l) => own.map((p) => prefix(l.id) + p))];
   for (const e of [...r.entities, ...r.kinds]) assert.ok(e.description.length >= 50 && e.description.length <= 170, `${e.key}: ${e.description}`);
   const ext = existsSync(join(DIST, 'og/index.png')) ? 'png' : 'svg';
   // CI renders PNG (librsvg); a build without rsvg-convert writes SVG, never on Pages
@@ -164,26 +169,24 @@ check('the shell: every page holds the links its place gives it, and the landing
   }
 });
 
-check('Zola renders with the pinned version and every message of the templates, and says why it could not', () => {
-  const said = messages(ROOT);
-  assert.ok(said.includes('Skip to the content') && new Set(said).size === said.length, said.join());
+check('Zola renders each language with the pinned version, and says why it could not', () => {
   assert.equal(zola(ROOT), 'zola');
   assert.throws(() => zola(ROOT, '/nonexistent/zola'), /zola [\d.]+ is not installed \(\.zola-version pins it\)/);
   const dir = mkdtempSync(join(tmpdir(), 'wg-zola-'));
   mkdirSync(join(dir, 'site/templates'), { recursive: true });
   writeFileSync(join(dir, '.zola-version'), '0.0.1');
   assert.throws(() => zola(dir), /is not the pinned 0\.0\.1/);
-  // a message no language has stops the build, by name
   writeFileSync(join(dir, '.zola-version'), readFileSync(join(ROOT, '.zola-version')));
-  writeFileSync(join(dir, 'site/config.toml'), 'base_url = "https://example.test"\n');
+  writeFileSync(join(dir, 'site/config.toml'), 'base_url = "https://example.test"\n[languages.cs]\n');
   for (const n of ['page', 'section', 'index']) {
-    writeFileSync(join(dir, `site/templates/${n}.html`), '{% set c = load_data(path="data/en/site.json") %}{{ c.t["Hello"] }}');
+    writeFileSync(join(dir, `site/templates/${n}.html`), '{% set m = load_data(path=section.extra.model) %}{{ m.say }}');
   }
-  const pages = [{ path: '', section: true, template: 'index.html', model: { title: 'x' } }];
-  const go = (t) => renderSite({ root: dir, out: join(dir, 'out'), site: { name: 'x', t }, pages });
-  go({ Hello: 'Ahoj' });
-  assert.equal(readFileSync(join(dir, 'out/index.html'), 'utf8'), 'Ahoj');
-  assert.throws(() => go({}), /zola: [\s\S]*index\.html/);
+  const pages = (say) => [{ path: '', section: true, template: 'index.html', model: { title: 'x', ...say } }];
+  const go = (say) => renderSite({ root: dir, out: join(dir, 'out'), langs: ['en', 'cs'].map((lang) => ({ lang, site: { name: 'x' }, pages: pages(say[lang]) })) });
+  go({ en: { say: 'Hello' }, cs: { say: 'Ahoj' } });
+  assert.equal(readFileSync(join(dir, 'out/index.html'), 'utf8'), 'Hello');
+  assert.equal(readFileSync(join(dir, 'out/cs/index.html'), 'utf8'), 'Ahoj');
+  assert.throws(() => go({ en: {}, cs: {} }), /zola: [\s\S]*index\.html/);
 });
 
 check('a card wraps between words, cuts what does not fit, and renders as PNG or, without librsvg, SVG', () => {
@@ -216,6 +219,18 @@ check('the link function: relative from any page, absolute on the site, refused 
   assert.equal(link(r, 'mode:wfm', 'stations/', { label: 'W<FM', cls: 'c', hash: '#x' }), '<a class="c" href="../modes/wfm/#x">W&lt;FM</a>');
   assert.match(link(r, 'stations', ''), /href="stations\/">Stations</);
   assert.throws(() => link(r, 'station:nowhere', ''), /no entity or catalogue station:nowhere/);
+});
+
+check('a page of another language links to that language\'s pages, and up to what every language shares', () => {
+  const cs = inLanguage(r, 'cs');
+  assert.equal(href(cs, 'bands/airband/', 'stations/99-1-mhz/'), '../../bands/airband/');
+  assert.equal(href(cs, 'app/?f=98', 'stations/'), '../../app/?f=98');
+  assert.equal(href(cs, 'api/bands.json', ''), '../api/bands.json');
+  assert.equal(href(cs, 'bands/', null), `${r.site}cs/bands/`);
+  assert.equal(href(cs, '', null), `${r.site}cs/`);
+  assert.equal(href(cs, 'llms.txt', null), `${r.site}llms.txt`);
+  assert.match(link(cs, 'tool:tune', ''), / translate="no" /, 'a name is no word to translate');
+  assert.doesNotMatch(link(cs, 'tool:tune', '', { label: 'a tuning request' }), /translate=/);
 });
 
 check('a path two entities share, or a relation to nothing, is refused', () => {

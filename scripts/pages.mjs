@@ -9,8 +9,9 @@ import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl } from './components.mj
 import { guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
 import { writeCards } from './og.mjs';
-import { esc, href, link, STATION_MODE } from './routes.mjs';
-import { notFoundModel } from './shell.mjs';
+import { prefix } from './i18n.mjs';
+import { esc, href, inLanguage, link, STATION_MODE } from './routes.mjs';
+import { alternates, notFoundModel } from './shell.mjs';
 
 const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced', landing: 'Landing',
   deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
@@ -84,7 +85,7 @@ const SPECS = {
   station(e, ctx) {
     const s = e.data;
     const mode = STATION_MODE[s.kind];
-    const items = [['Name', esc(s.name)], ['Frequency', mhz(s.mhz)],
+    const items = [['Name', `<span translate="no">${esc(s.name)}</span>`], ['Frequency', mhz(s.mhz)],
       ['Demodulated as', mode ? alone(ctx, `mode:${mode}`, e.path) : 'nothing: an unmodulated carrier'],
       ['Level', `${s.dbfs} dBFS`]];
     if (s.tone_hz) items.push(['Tone', `${s.tone_hz} Hz${s.right_tone_hz === 0 ? ' on the left only (the stereo test)' : ''}`]);
@@ -140,7 +141,7 @@ const SPECS = {
       rows: cells.map(([c, x]) => [cell(LABELS[c]), cell(x.state),
         cell(x.state === 'na' ? esc(`not applicable: ${x.reason}`) : `<ul class="space-y-1">${x.evidence.map((v) => `<li>${v.file === 'index.html'
           ? ext(`${href(ctx.r, '', e.path)}${v.text}`, v.text, CELL_LINK)
-          : ext(repoUrl(ctx, v.file, v.line), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`, CELL_LINK)}</li>`).join('')}</ul>`)]) },
+          : `<span translate="no" lang="en">${ext(repoUrl(ctx, v.file, v.line), `${v.file}${v.line ? `:${v.line}` : ''}: ${v.text}`, CELL_LINK)}</span>`}</li>`).join('')}</ul>`)]) },
     ...related(ctx, e, TITLES)];
   },
   tool(e, ctx) {
@@ -215,8 +216,9 @@ function record(e, r, ctx) {
 function ld(e, ctx) {
   if (e.kind !== 'guide') return { ldType: 'DefinedTerm' };
   const who = audiences(ctx.root);
-  return { ldType: 'TechArticle', ld: { headline: e.title, inLanguage: 'en', articleSection: e.data.sections,
-    audience: { '@type': 'Audience', audienceType: e.data.meta.audience.map((a) => who.find((x) => x.id === a).title).join(', ') } } };
+  const { t = (x) => x } = ctx;
+  return { ldType: 'TechArticle', ld: { headline: t(e.title), inLanguage: ctx.r.lang, articleSection: e.data.sections.map(t),
+    audience: { '@type': 'Audience', audienceType: e.data.meta.audience.map((a) => t(who.find((x) => x.id === a).title)).join(', ') } } };
 }
 
 /** The static API, described. */
@@ -251,7 +253,8 @@ export function siteModels(ctx) {
       actions: [{ href: href(r, `api/${k.plural}.json`, k.path), label: 'As JSON' }] }, ctx) },
     ...k.entities.map((e) => ({ path: e.path, model: pageModel({ ...e, ...ld(e, ctx), kindTitle: k.title, badge: k.title,
       specs: SPECS[e.kind](e, ctx), actions: actions(e, ctx) }, ctx) }))]),
-  { path: '404.html', model: notFoundModel(ctx) }];
+  // GitHub Pages serves one 404 page for every address: it speaks to both readers
+  ...(r.lang === 'en' ? [{ path: '404.html', model: notFoundModel(ctx) }] : [])];
 }
 
 /** What the pages of `dist` load, and every derived file beside them. */
@@ -266,7 +269,7 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
   copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));
-  for (const f of ['entity.js', 'demo.js', 'landing.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
+  for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   for (const k of r.kinds) {
     write(join(dist, `api/${k.plural}.json`), jsonText({ kind: k.kind, title: k.title, about: k.about, source: k.source,
       count: k.count, page: href(r, k.path, null),
@@ -281,23 +284,31 @@ export function writeSite(ctx, { dist, css, nm }) {
   write(join(dist, 'api/index.json'), jsonText({ site: r.site, openapi: `${r.site}api/openapi.json`,
     kinds: r.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, page: href(r, k.path, null), api: `${r.site}api/${k.plural}.json` })) }));
   write(join(dist, 'api/openapi.json'), jsonText(openapi(r)));
-  const pages = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
-  write(join(dist, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    + pages.map((p) => `  <url><loc>${esc(href(r, p, null))}</loc></url>`).join('\n') + '\n</urlset>\n');
+  // every page of every language, each naming its twins; the radio speaks to all from one address
+  const own = ['', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
+  const twins = (p) => alternates(r, p).map((l) => `<xhtml:link rel="alternate" hreflang="${l.hreflang}" href="${esc(l.href)}"/>`).join('');
+  const urls = [...ctx.langs.flatMap((l) => own.map((p) => [prefix(l.lang) + p, twins(p)])), ['app/', '']];
+  write(join(dist, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+    + urls.map(([p, alt]) => `  <url><loc>${esc(r.site + p)}</loc>${alt}</url>`).join('\n') + '\n</urlset>\n');
   write(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${r.site}sitemap.xml\n`);
-  // A card per page (scripts/og.mjs).
-  writeCards([...r.kinds.map((k) => ({ path: k.path, title: k.title, kind: 'Catalogue', description: k.about })),
-    ...r.entities.map((e) => ({ path: e.path, title: e.title, kind: r.byKey.get(e.plural).title.replace(/s$/, ''), description: e.summary })),
-    { path: '404.html', title: 'This page is not here', kind: 'Not found', description: 'Every station, band, mode, DSP stage, feature, tool and API operation has its own page.' }],
-  { dir: join(dist, 'og'), site: r.site, revision, ext });
-  write(join(dist, 'search.json'), `${JSON.stringify([...r.kinds.map((k) => ({ t: k.title, k: 'catalogue', s: k.about, p: k.path })),
-    ...r.entities.map((e) => e.search)])}\n`);
+  // A card per page and the search index, in each language.
+  for (const { lang, t } of ctx.langs) {
+    const at = prefix(lang);
+    const title = (e) => (e.name === true ? e.title : t(e.title));
+    writeCards([...r.kinds.map((k) => ({ path: at + k.path, title: t(k.title), kind: t('Catalogue'), description: t(k.about) })),
+      ...r.entities.map((e) => ({ path: at + e.path, title: title(e), kind: t(r.byKey.get(e.plural).title.replace(/s$/, '')), description: t(e.summary) })),
+      ...(at ? [] : [{ path: '404.html', title: 'This page is not here', kind: 'Not found', description: 'Every station, band, mode, DSP stage, feature, tool and API operation has its own page.' }])],
+    { dir: join(dist, 'og'), site: r.site, revision, ext });
+    write(join(dist, at, 'search.json'), `${JSON.stringify([...r.kinds.map((k) => ({ t: t(k.title), k: t('catalogue'), s: t(k.about), p: at + k.path })),
+      ...r.entities.map((e) => ({ t: title(e), k: t(e.kind), s: t(e.summary), p: at + e.path }))])}\n`);
+  }
   write(join(dist, 'llms.txt'), `# waveglass\n\n> A software-defined radio in the browser: spectrum, waterfall and a WFM, NFM and AM receiver `
     + `with stereo and RDS. Every entity its data holds has a page and a JSON file; the radio is at ${r.site}app/.\n\n`
     + `- [JSON API](${r.site}api/index.json): every kind and entity, described by [OpenAPI](${r.site}api/openapi.json)\n`
-    + `- [The radio's own HTTP API](${r.site}openapi.json), and the MCP tool \`entity\` over the same data\n\n`
+    + `- [The radio's own HTTP API](${r.site}openapi.json), and the MCP tool \`entity\` over the same data\n`
+    + `- [Česky](${href(inLanguage(r, 'cs'), '', null)}): every page is also in Czech, at the same path under cs/\n\n`
     + r.kinds.map((k) => `## ${k.title}\n\n${k.about}\n\n${k.entities.map((e) => `- [${e.title}](${href(r, e.path, null)}): ${e.summary}`).join('\n')}\n`).join('\n'));
-  return pages;
+  return urls;
 }
 
 /**
