@@ -10,7 +10,7 @@
 // MCP tool, an API operation, every kind and entity of the section "Everything it holds") links to
 // its page through the one link function of scripts/routes.mjs. "Start here" routes each kind of
 // reader (docs/guides/guides.json) to the guides whose `audience` names them, and on.
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { prepare } from './components.mjs';
 import { figureSize, topologyFigure } from './guide-render.mjs';
@@ -117,7 +117,7 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     [steps.length, 'browser test steps in Chrome', 'test/e2e.cjs'],
     [pyTests, 'unit and server tests', 'tests'],
   ];
-  const blob = (file, line) => `${repo}/blob/${revision}/${file}${line ? `#L${line}` : ''}`;
+  const blob = (file, line) => `${repo}/${statSync(join(root, file)).isDirectory() ? 'tree' : 'blob'}/${revision}/${file}${line ? `#L${line}` : ''}`;
   const statHtml = stats.map(([n, label, file]) => '<div class="flex flex-col items-center justify-center">'
     + `<dt class="mb-1 text-3xl font-extrabold text-heading md:text-4xl">${n}</dt>`
     + `<dd class="text-center text-body"><a class="inline-flex min-h-11 items-center hover:underline" href="${esc(blob(file))}">${esc(label)}</a></dd></div>`).join('');
