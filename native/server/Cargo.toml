@@ -30,8 +30,14 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 # The gate: the head of a request (http.rs), and the digest of the uplink's secret.
 httparse = "1"
 sha2 = "0.10"
+# A beacon by multicast on the loopback, and several listeners on one port (discovery.rs).
+socket2 = { version = "0.6", features = ["all"] }
 # The patterns of server/*.schema.json (contract.rs).
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+
+[[test]]
+name = "discovery"
+path = "tests/discovery.rs"
 
 [[test]]
 name = "gate"
