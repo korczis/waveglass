@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The device protocols (ADR 0009): protocols/<id>.rhai composed from the levels of protocols/base/,
-// checked against server/protocol.schema.json and the rules of src/protocols.js, proven by its own
+// checked against server/protocol.schema.json and the rules of scripts/protocol-contract.mjs, proven by its own
 // example, and written to server/protocols.json, from which the decoder, the site and the API take them.
 //
 //   node scripts/protocols.mjs [--root <dir>]            write server/protocols.json
@@ -10,11 +10,10 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
-import '../src/protocols.js';
+import { OWNS, complete, proven, wrong } from './protocol-contract.mjs';
 
 const here = resolve(fileURLToPath(import.meta.url), '../..');
 const { interpreter, check } = globalThis.WaveglassBands;
-const { OWNS, wrong, complete, proven } = globalThis.WaveglassProtocols;
 const FILE = 'server/protocols.json';
 const about = 'The device protocols, evaluated from protocols/*.rhai by node scripts/protocols.mjs; do not edit.';
 const scripts = (dir) => (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.rhai')).sort() : []);

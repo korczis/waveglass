@@ -316,7 +316,7 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
   copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));
-  for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js', 'bands.js', 'protocols.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
+  for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js', 'bands.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   for (const k of r.kinds) {
     write(join(dist, `api/${k.plural}.json`), jsonText({ kind: k.kind, title: k.title, about: k.about, source: k.source,
       count: k.count, page: href(r, k.path, null),

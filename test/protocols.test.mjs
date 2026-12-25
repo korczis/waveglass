@@ -8,12 +8,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
-import '../src/protocols.js';
+import { proven, wrong } from '../scripts/protocol-contract.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const json = (f) => JSON.parse(readFileSync(join(root, f), 'utf8'));
 const host = await globalThis.WaveglassBands.interpreter(readFileSync(join(root, 'src/wasm/rhai.wasm')));
-const { wrong, proven } = globalThis.WaveglassProtocols;
 const { protocols } = json('server/protocols.json');
 const { kinds } = json('server/kinds.json');
 let failed = 0;
