@@ -211,8 +211,11 @@ jobs:
           path: server/native
       - name: The production page opens a radio on this machine's own network, by its address
         run: |
+          app="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/app/"
           python -m pip install --quiet numpy scipy
-          node test/radios.cjs --python python --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/app/"
+          # the radio serves the page itself too, and this job builds none: the published one is the same file
+          mkdir -p dist/app && curl -fsSL --retry 5 --retry-all-errors -o dist/app/index.html "$app"
+          node test/radios.cjs --python python --url "$app"
       - name: The production landing works in a real browser, every link opened
         run: node test/landing.cjs --external --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
       - name: The production entity pages in a real browser, a sample of every kind
