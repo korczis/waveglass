@@ -240,7 +240,7 @@
             "description": "refused, with the reason"
           },
           "401": {
-            "description": "the server requires the bearer token"
+            "description": "the radio requires the bearer token, or it is a bridge only heard by broadcast, which is given none"
           },
           "429": {
             "description": "too many tunes per second"
@@ -683,7 +683,7 @@
               "config",
               "beacon"
             ],
-            "description": "The radio of this very process, one named in WAVEGLASS_BRIDGES, or one heard by UDP broadcast"
+            "description": "The radio of this very process, one named in WAVEGLASS_BRIDGES, or one heard by UDP broadcast; only the first two are ever given a token"
           },
           "online": {
             "type": "boolean",

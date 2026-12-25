@@ -310,11 +310,15 @@ python3 server/waveglass.py --role web --bridges http://radio.example:8073
 
 A bridge must listen on an address the web server can reach (`--addr`), and anyone who reaches it
 can use it: set `WAVEGLASS_TOKEN` to guard the tuning. Every request may name its radio
-(`/api/status?bridge=attic`); without a name it goes to the first that answers, configured ones
-first, and `GET /api/bridges` lists them. Give each bridge an id: a random one changes with each
-start, and links and the tokens kept in browsers go by it. Beacons are neither signed nor
-encrypted (`server/bridge-beacon.schema.json`), so use discovery on a network you trust. A bridge is
-taken to be where its datagram came from, whatever the beacon says. A machine with several networks sends to
+(`/api/status?bridge=attic`); without a name it goes to the first configured one that
+answers, or to one heard by broadcast when none is configured, and `GET /api/bridges` lists them. Give each bridge an id: a random one changes with each
+start, and links and the tokens kept in browsers go by it.
+
+Discovery authenticates nobody: anyone on the network can send a beacon
+(`server/bridge-beacon.schema.json`), and the address it seems to come from can be forged. The web
+server asks that address who it is, with bounded questions, and lists only a bridge that answers with
+the beacon's id. That does not say whose bridge it is, so **a token is passed only to a bridge named in
+`--bridges`**: name the ones that need a token there. A machine with several networks sends to
 255.255.255.255 on one of them only: name the other's broadcast address with `--discovery-addr`.
 
 ### Another radio

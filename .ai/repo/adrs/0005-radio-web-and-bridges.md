@@ -37,8 +37,14 @@ knew one radio, and the HackRF's rates, gains and range were constants in the co
   nothing: `?bridge=<id>` names a radio where there are several.
 - **Discovery is opt-in, and a beacon is not believed.** A bridge broadcasts a small JSON datagram
   over UDP. The listener bounds its size, its schema, its table and its age, and takes the
-  bridge's address from the datagram, never from the beacon, so a beacon cannot send the web server
-  to a third machine. An id stays with the address that announced it first. Bridges may be configured instead.
+  bridge's address from the datagram, never from the beacon. A UDP source can be forged, so before a
+  bridge is listed the gateway asks that address who it is, and the answer must carry the beacon's id. A
+  forged source can therefore cause a GET of one fixed path, bounded in time, number and rate, and
+  nothing more. An id stays with the address that announced it first.
+- **A heard bridge is trusted less than a configured one.** The proof shows that a bridge of that id
+  runs there, not whose it is: nothing here authenticates a LAN. A viewer's token goes only to a
+  bridge of the configuration, a heard bridge that needs one refuses to tune until it is named in
+  `--bridges`, and the default is a configured bridge whenever there is one, answering or not.
 - **A radio is a record.** `drivers/<id>.json`, named after SoapySDR's driver key and checked against
   `server/driver.schema.json`, holds what was a constant. Gains and switches are generic in the
   API (`gains`, `switches`); the HackRF's `lna`, `vga` and `amp` stay valid.
@@ -55,8 +61,8 @@ knew one radio, and the HackRF's rates, gains and range were constants in the co
 ## Consequences
 
 - The web server needs neither NumPy nor SoapySDR nor the receiver's library.
-- A beacon is not signed: whoever is on the network can announce a bridge. Tokens are therefore kept
-  for each chosen bridge in the browser, and configured bridges come first.
+- Whoever is on the network can still announce a radio of their own, show its spectrum under any
+  name, or crowd the table so that a real bridge is not heard. `--bridges` is the answer to both.
 - A driver the repository has no record for is refused at start, where it was tried with the HackRF's
   limits before.
 - The RTL-SDR's record is unproven on hardware until someone connects one.

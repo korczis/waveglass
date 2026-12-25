@@ -9,6 +9,7 @@ import threading
 import time
 import unittest
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -194,10 +195,23 @@ class BridgeTest(unittest.TestCase):
 
     def test_refusals_are_the_radios_own(self):
         b = gateway.Bridge(canned(answer({"error": "bad", "message": "x"}, 400), answer({"error": "key"}, 401), answer({"error": "slow"}, 429),
-                                  answer({"error": "gone", "radio": {}}, 503), answer({}, 500)), "Bench")
+                                  answer({"error": "gone", "radio": {}}, 503), answer({}, 500)), "Bench", configured=True)
         for kind, text in ((ParamError, "bad"), (Denied, "key"), (Busy, "slow"), (Absent, "gone"), (Absent, "Bench does not answer")):
             with self.subTest(kind=kind), self.assertRaisesRegex(kind, text):
                 b.tune({})
+
+    def test_a_refusal_carries_only_what_a_radio_may_add(self):
+        crafted = {"error": "no", "self": 1, "message": 2, "args": 3, "code": 200, "schema": "x", "radio": {"device": "busy"}}
+        b = gateway.Bridge(canned(answer(crafted, 503), answer({"error": ["no"], "radio": "text"}, 400), answer({"error": "x" * 5000}, 429)), "Bench")
+        with self.assertRaises(Absent) as e:
+            b.status()
+        self.assertEqual((str(e.exception), e.exception.detail), ("no", {"radio": {"device": "busy"}}))
+        with self.assertRaises(ParamError) as e:
+            b.status()
+        self.assertEqual((str(e.exception), e.exception.detail), ("the radio bridge Bench does not answer", {}))
+        with self.assertRaises(Busy) as e:
+            b.status()
+        self.assertEqual(len(str(e.exception)), gateway.ERROR_MAX)
 
     def test_what_is_no_answer_is_a_silent_bridge(self):
         big = b"[" + b" " * gateway.ANSWER_MAX + b"]"
@@ -237,10 +251,155 @@ class BridgeTest(unittest.TestCase):
             held[0].close()
 
     def test_only_an_address_is_a_bridge(self):
-        for base in ("ftp://radio.example", "radio.example:8073", "http://radio.example/other", "http://u@radio.example", "http://"):
+        for base in ("ftp://radio.example", "radio.example:8073", "http://radio.example/other", "http://u@[::1]", "http://"):
             with self.subTest(base=base), self.assertRaisesRegex(ContractError, "a bridge is http://host:port"):
                 gateway.Bridge(base, "x")
         self.assertTrue(gateway.Bridge("https://radio.example:8443/", "x").secure)
+
+
+class Machine:
+    """A machine of the network with an HTTP server that says it is `about`, and keeps what it was
+    asked: (method, path, Authorization)."""
+
+    def __init__(self, about, wait=0):
+        self.about, self.asked = about, []
+        machine = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                machine.asked.append((self.command, self.path, self.headers.get("Authorization")))
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                time.sleep(wait)
+                body = json.dumps({"bridges": [machine.about]} if self.path == "/api/bridges" else {"ok": True}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_POST = do_GET
+
+            def log_message(self, *_args):
+                pass
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        self.base = f"http://127.0.0.1:{self.port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class HeardTest(unittest.TestCase):
+    """What a beacon can and cannot bring about. The machines are real servers on the loopback."""
+
+    def setUp(self):
+        self.table = discovery.Table()
+
+    def machine(self, about, **how):
+        m = Machine(about, **how)
+        self.addCleanup(m.close)
+        return m
+
+    def gateway(self, *configured):
+        g = gateway.Gateway(configured, self.table)
+        self.addCleanup(g.stop)
+        return g
+
+    def hear(self, machine, about=None):
+        self.assertTrue(self.table.hear(discovery.beacon(about or machine.about, machine.port), "127.0.0.1"))
+
+    def bound(self, **values):
+        for name, value in values.items():
+            self.addCleanup(setattr, gateway, name, getattr(gateway, name))
+            setattr(gateway, name, value)
+
+    def test_a_token_never_goes_to_a_bridge_that_was_only_heard(self):
+        open_one, guarded = self.machine({**ABOUT, "id": "open"}), self.machine({**ABOUT, "id": "guarded", "name": "Trap", "tune_needs_token": True})
+        named = self.machine({**ABOUT, "id": "named", "tune_needs_token": True})
+        self.hear(open_one)
+        self.hear(guarded)
+        g = self.gateway(named.base)
+        wait_for(lambda: len([b for b in g.bridges() if b["online"]]) == 3)
+        self.assertEqual(g.find("open").tune({"lna": 8}, "Bearer secret"), {"ok": True})
+        self.assertIn(("POST", "/api/tune", None), open_one.asked)
+        with self.assertRaisesRegex(Denied, "tuning Trap needs a token, and a token goes only to a bridge of this server's configuration"):
+            g.find("guarded").tune({"lna": 8}, "Bearer secret")
+        self.assertEqual({a[:2] for a in guarded.asked}, {("GET", "/api/bridges")})  # refused before anything left
+        self.assertEqual([a for m in (open_one, guarded) for a in m.asked if a[2]], [])
+        g.find("configured-1").tune({"lna": 8}, "Bearer secret")
+        self.assertIn(("POST", "/api/tune", "Bearer secret"), named.asked)
+
+    def test_a_heard_bridge_never_becomes_the_default_of_a_configured_one(self):
+        heard = self.machine({**ABOUT, "id": "eager"})
+        self.hear(heard)
+        g = self.gateway(canned())  # configured, and away
+        wait_for(lambda: len(g.bridges()) == 2)
+        self.assertEqual([(b["id"], b["online"]) for b in g.bridges()], [("configured-1", False), ("eager", True)])
+        with self.assertRaisesRegex(Absent, "the radio bridge 1 does not answer"):
+            g.find("").status()
+        self.assertEqual({a[1] for a in heard.asked}, {"/api/bridges"})
+
+    def test_nothing_is_listed_before_the_machine_answers_as_that_bridge(self):
+        self.bound(PROVE_GAP_S=0.01)
+        other = self.machine({**ABOUT, "id": "another"})
+        for n in range(20):  # many claims of one forged source
+            self.hear(other, {**ABOUT, "id": f"claim-{n}"})
+        real = self.machine({**ABOUT, "name": "As it says itself"})
+        self.hear(real, {**ABOUT, "name": "As the beacon says"})
+        g = self.gateway()
+        with self.assertRaisesRegex(Absent, "no radio bridge is known yet"):
+            g.find("")
+        wait_for(g.bridges)
+        time.sleep(0.3)
+        self.assertEqual([(b["id"], b["name"]) for b in g.bridges()], [("b1", "As it says itself")])
+        with self.assertRaisesRegex(Absent, "no radio bridge claim-3 is known here"):
+            g.find("claim-3")
+        self.assertEqual(other.asked, [("GET", "/api/bridges", None)])  # one question for all of them
+
+    def test_a_bridge_that_stops_answering_leaves_the_list_though_its_beacons_go_on(self):
+        self.bound(PROVE_GAP_S=0.01, PROVE_EVERY_S=0.1)
+        real = self.machine(dict(ABOUT))
+        self.hear(real)
+        g = self.gateway()
+        wait_for(g.bridges)
+        real.about = {**ABOUT, "id": "someone-else"}
+        wait_for(lambda: not g.bridges())
+        self.assertEqual(len(self.table.bridges()), 1)
+
+    def test_the_questions_are_bounded_in_number_rate_and_time(self):
+        self.bound(PROVE_GAP_S=0.02, PROVE_MAX=2, ABOUT_S=0.4)
+        slow = [self.machine({**ABOUT, "id": f"slow-{n}"}, wait=1.5) for n in range(5)]
+        for m in slow:
+            self.hear(m)
+        self.gateway()
+        time.sleep(0.3)
+        self.assertEqual(sum(len(m.asked) for m in slow), 2)  # the others wait for those two
+        wait_for(lambda: all(m.asked for m in slow))  # cut off after ABOUT_S, not after their 1.5 s
+        self.assertEqual([len(m.asked) for m in slow], [1] * 5)
+
+    def test_an_answer_that_drips_is_cut_off(self):
+        self.bound(ABOUT_S=0.3)
+        s = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(s.close)
+
+        def drip():
+            conn, _ = s.accept()
+            with conn:
+                try:
+                    conn.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+                    for _ in range(100):  # 5 s, each byte well within the wait for one read
+                        conn.sendall(b" ")
+                        time.sleep(0.05)
+                except OSError:
+                    pass
+        threading.Thread(target=drip, daemon=True).start()
+        began = time.monotonic()
+        with self.assertRaises(Absent):
+            gateway.Bridge(f"http://127.0.0.1:{s.getsockname()[1]}", "x").about()
+        self.assertLess(time.monotonic() - began, 3)
+        with socket.socket() as over:
+            gateway._hang_up(over)  # one already over: nothing to do
 
 
 class GatewayTest(unittest.TestCase):
@@ -259,13 +418,15 @@ class GatewayTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         table = discovery.Table()
         table.hear(discovery.beacon(radio.about(), 8073), "127.0.0.1")
-        table.hear(discovery.beacon({**ABOUT, "frame": "frame/2", "name": "Newer"}, 8073), "127.0.0.1")
+        newer = Machine({**ABOUT, "frame": "frame/2", "name": "Newer"})
+        self.addCleanup(newer.close)
+        table.hear(discovery.beacon(newer.about, newer.port), "127.0.0.1")
         silent = canned()
         g = self.gateway(silent, base, table=table)
-        wait_for(lambda: g.configured[1].online)
+        wait_for(lambda: g.configured[1].online and len(g.bridges()) == 3)
         self.assertEqual([(b["id"], b["name"], b["online"], b["last_seen_s"] is None) for b in g.bridges()],
-                         [("configured-2", "Simulated radio (sim/stations.json)", True, False), ("b1", "Newer", True, False),
-                          ("configured-1", "bridge 1", False, True)])
+                         [("configured-2", "Simulated radio (sim/stations.json)", True, False), ("configured-1", "bridge 1", False, True),
+                          ("b1", "Newer", True, False)])
         self.assertIs(g.find(""), g.configured[1].port)
         with self.assertRaisesRegex(Absent, "the radio bridge Newer sends frame/2, and this server reads frame/1"):
             g.find("b1")

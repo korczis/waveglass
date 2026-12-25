@@ -3,7 +3,9 @@
 Both are opt-in. The beacon is server/bridge-beacon.schema.json. A beacon is untrusted input: it is
 read only up to a size, must match its schema, enters a table of bounded length and leaves it soon
 after the last one. It says on which port the bridge answers and never where: the address is the
-datagram's own source, so no beacon can point a web server at a third machine.
+datagram's own source. That source can be forged, so an entry of the table is a claim and not yet a
+bridge: gateway.py asks the machine there who it is before it lists it, and nothing here
+authenticates a network.
 """
 
 import json

@@ -19,7 +19,7 @@ It lists the radios a web server reaches in the page's sidebar when there is mor
 
 ## What it does not do
 
-It does not encrypt or sign a beacon, so discovery belongs on a network you trust. It does not send raw wideband IQ between machines. The RTL-SDR's record is prepared and unproven: no RTL-SDR has been connected yet, and the page's gain sliders are still the HackRF's.
+It does not authenticate a network: anyone on it can announce a bridge, so a bridge that was only heard never gets an access token and never replaces a configured one as the default. It does not send raw wideband IQ between machines. The RTL-SDR's record is prepared and unproven: no RTL-SDR has been connected yet, and the page's gain sliders are still the HackRF's.
 
 ## Evidence
 
@@ -29,6 +29,8 @@ It does not encrypt or sign a beacon, so discovery belongs on a network you trus
 - test: test_each_request_reaches_the_bridge_it_names
 - test: test_streams_come_as_they_are_made_and_end_when_the_reader_leaves
 - test: test_a_bridge_is_where_its_datagram_came_from_and_expires
+- test: test_nothing_is_listed_before_the_machine_answers_as_that_bridge
+- test: test_a_token_never_goes_to_a_bridge_that_was_only_heard
 - test: test_a_radio_runs_from_its_record_alone
 - test: test_no_layer_reaches_up_or_sideways
 - doc: **Finds radios on the network.**

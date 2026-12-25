@@ -56,7 +56,7 @@ const tcpPort = () => new Promise((resolve) => {
   const udp = await udpPort();
   const atticPort = await tcpPort(); // it comes back where its web server's settings say it is
   const sim = ['--role', 'bridge', '--device', 'driver=sim'];
-  const attic = () => serve([...sim, '--port', atticPort, '--bridge-id', 'attic'], { WAVEGLASS_STATION: 'Attic' });
+  const attic = () => serve([...sim, '--port', atticPort, '--bridge-id', 'attic'], { WAVEGLASS_STATION: 'Attic', WAVEGLASS_TOKEN: 'opensesame' });
   const garden = () => serve([...sim, '--port', '0', '--discover', '--discovery-addr', '127.0.0.1', '--discovery-port', udp, '--bridge-id', 'garden'],
     { WAVEGLASS_STATION: 'Garden', WAVEGLASS_TOKEN: 'opensesame' });
   let first = await attic();
@@ -92,6 +92,8 @@ const tcpPort = () => new Promise((resolve) => {
   });
 
   await step('a choice switches the radio, keeps it in the address, and leaves the other radio as it was', async () => {
+    await page.fill('#in-token', 'opensesame');
+    await page.click('#token-form button');
     // no radio in the address: the request still names the one shown, so its token goes to no other
     const [sent] = await Promise.all([page.waitForRequest(/api\/tune/),
       page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98.5, listen_mhz: 99.1 }))]);
@@ -116,33 +118,37 @@ const tcpPort = () => new Promise((resolve) => {
     await page.click('#explain-close');
   });
 
-  await step('each radio has its own access token', async () => {
+  await step('a radio only heard gets no access token, and says what to do; a configured one takes its own', async () => {
+    const key = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /token/.test(k)));
+    assert.deepEqual(await key(), ['waveglass.token.configured-1']);
+    assert.equal(await page.inputValue('#in-token'), '');
     await page.evaluate(() => { window.__sdr.dial = 99.1e6; });
     await page.click('#btn-play');
-    await page.waitForFunction(() => /needs the bearer token/.test(document.getElementById('radio-state').textContent));
-    await page.fill('#in-token', 'opensesame');
-    await page.click('#token-form button');
-    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => /token/.test(k))), ['waveglass.token.garden']);
-    await page.evaluate(() => { window.__sdr.dial = 99.1e6; });
+    await page.waitForFunction(() => /^tuning Garden needs a token, .* add it to --bridges$/.test(document.getElementById('radio-state').textContent));
+    await page.click('[data-bridge="configured-1"]');
+    await title('Attic');
+    assert.equal(await page.inputValue('#in-token'), 'opensesame');
+    await page.waitForFunction(() => window.__sdr.params.listen === 99.1e6);
     await page.click('#btn-play');
     await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
     // this browser's own receiver takes the channel through the gateway too
     await page.check('#rx-browser');
     await page.waitForFunction(() => window.__sdr.local && window.__sdr.local.rds && /SIM FM 3/.test(window.__sdr.local.rds.ps || ''), null, { timeout: 25000 });
     await page.check('#rx-server');
-    await page.click('[data-bridge="configured-1"]');
-    await title('Attic');
-    assert.equal(await page.inputValue('#in-token'), '');
+    await page.click('[data-bridge="garden"]');
+    await title('Garden');
     assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'the other radio\'s sound stopped');
   });
 
   await step('a radio on this computer plays on when another bridge is chosen, and that one follows it', async () => {
     await page.click('#btn-usb');
     await page.waitForFunction(() => window.__sdr.src.usb);
-    await page.click('[data-bridge="garden"]');
-    await page.waitForFunction(() => /bridge=garden/.test(location.search));
+    await page.click('[data-bridge="configured-1"]');
+    await page.waitForFunction(() => /bridge=configured-1/.test(location.search));
     assert.ok(await page.evaluate(() => !!window.__sdr.src.usb));
     await page.click('#btn-usb');
+    await title('Attic');
+    await page.click('[data-bridge="garden"]');
     await title('Garden');
   });
 

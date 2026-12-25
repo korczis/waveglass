@@ -58,15 +58,19 @@ A web server finds bridges in two ways, and reaches no other address:
 - **By UDP broadcast** (`--discover` on both sides, off by default: a radio does not announce
   itself unasked). A bridge sends a beacon every {{beacon_every_s}} s to port {{discovery_port}}: its id,
   its name, its port, its radio and whether tuning needs a token. It carries no host name and no address; the
-  web server takes the bridge to be where the datagram came from, and forgets it {{beacon_expire_s}} s after
-  the last one. The contract is
+  web server takes the bridge to be where the datagram came from, lists it once the machine there
+  answers with the same id, and forgets it {{beacon_expire_s}} s after the last one. The contract is
   [server/bridge-beacon.schema.json](file:server/bridge-beacon.schema.json).
 - **By configuration** (`--bridges http://radio.example:8073`), for a network that carries no
   broadcast, such as a VPN or another subnet.
 
-A beacon is not signed, and HTTP to a bridge is not encrypted: use discovery on a network you
-trust, and name the bridges by an `https://` address elsewhere. The browser keeps a separate access token for each
-bridge you choose, so a token goes only to the bridge it was typed for.
+Discovery authenticates nobody. Whoever is on the network can announce a bridge and forge the
+address it seems to come from. A forged address can make the web server send it short,
+rate-limited questions of one fixed path, and nothing is listed unless a bridge of that id answers there;
+that says a bridge runs there, not whose it is. So a configured bridge always comes before one that
+was only heard, and an access token goes only to a configured one: a bridge that needs a token to
+tune must be named in `--bridges`. HTTP to a bridge is not encrypted: use `https://` addresses outside a
+network you trust.
 
 ## The simulated radio
 

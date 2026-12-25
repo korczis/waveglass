@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "waveglass-bridge/1",
- "description": "What a radio bridge announces: one UTF-8 JSON datagram of at most 1024 bytes, every 2 s, to the broadcast address on UDP port 8074 (server/discovery.py). It names no address: a listener takes the bridge to be where the datagram came from. It carries no host name and no hardware address. A listener drops anything that does not match, and forgets a bridge 7 s after its last beacon.",
+ "description": "What a radio bridge announces: one UTF-8 JSON datagram of at most 1024 bytes, every 2 s, to the broadcast address on UDP port 8074 (server/discovery.py). It names no address: a listener takes the bridge to be where the datagram came from, and lists it once the machine there answers GET /api/bridges with the same id. It carries no host name and no hardware address. A listener drops anything that does not match, and forgets a bridge 7 s after its last beacon.",
  "type": "object",
  "additionalProperties": false,
  "required": ["schema", "id", "name", "port", "driver", "device", "simulated", "frame", "tune_needs_token"],
