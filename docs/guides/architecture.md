@@ -8,6 +8,8 @@ description: How waveglass is built: the processes, the one receiver written onc
 - **The radio host's server**, `server/waveglass.py`: an HTTP server with one radio worker that
   owns the device, cuts its samples into spectrum frames and feeds the receiver of the channel
   being listened to. It serves the page, [the HTTP API](catalogue:operations) and its OpenAPI document.
+  `--role bridge` and `--role web` make it two processes, the radio's and the page's
+  ([radio bridges](feature:sdr-bridges)).
 - **The MCP server**, `server/mcp_server.py`: a separate process an agent starts over stdio; it
   answers [the MCP tools](catalogue:tools) through the radio host's HTTP API, and the DSP chain and the
   site's entities from the files the site is built from.
@@ -15,6 +17,26 @@ description: How waveglass is built: the processes, the one receiver written onc
   the waterfall on a canvas and runs the controls; a Web Worker runs algoglyph's receiver (and, in
   the demo, its transmitter) as wasm; an AudioWorklet plays the audio from a ring buffer. Where
   their samples come from in each arrangement is [the topology guide](guide:topology).
+
+## The server's layers
+
+Each layer is a module that knows only the contract of the next
+([server/contract.py](file:server/contract.py)), and a test reads the imports and refuses one that
+reaches further ([ADR 0005](file:.ai/repo/adrs/0005-radio-web-and-bridges.md)).
+
+- **The radio**, [server/radio.py](file:server/radio.py): the device, the shared worker, the tuning
+  and its checks. It speaks no HTTP.
+- **The drivers**, one JSON record per radio in `drivers/` ({{drivers}}), checked against
+  [server/driver.schema.json](file:server/driver.schema.json): the sample rates, the tuning range,
+  the gain stages and switches, the filter's share of the rate, whether there is a spike at the
+  centre. Another SoapySDR radio is another record. The RTL-SDR's record is prepared and unproven: it was run
+  against a stand-in for SoapySDR, never on the hardware. The page draws its gain sliders and toggles from the same record.
+- **The web**, [server/web.py](file:server/web.py): the page, the HTTP API and its streams, over any
+  radio that keeps the contract. It imports no NumPy, no SoapySDR and no DSP.
+- **The gateway**, [server/gateway.py](file:server/gateway.py): a radio behind another server's HTTP API,
+  as the same contract, and the list of those the web server may reach.
+- **Discovery**, [server/discovery.py](file:server/discovery.py): the beacon a bridge sends and the
+  table of those heard, bounded, checked and soon forgotten.
 
 ## One receiver, written once
 

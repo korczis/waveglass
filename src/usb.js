@@ -180,7 +180,9 @@
     const demo = window.WaveglassDemo;
     const limits = { ...demo.LIMITS, rates: RATES };
     const radio = await open(device);
-    let params = demo.validate(demo.DEFAULTS, { ...start, rate: RATES.includes(start.rate) ? start.rate : 8e6 }, limits);
+    // it starts where the page was; the front end of another radio stays with that one
+    const own = Object.fromEntries(Object.entries(start).filter(([k]) => k in demo.DEFAULTS));
+    let params = demo.validate(demo.DEFAULTS, { ...own, rate: RATES.includes(start.rate) ? start.rate : 8e6 }, limits);
     params.lna = lnaGain(params.lna);
     params.vga = vgaGain(params.vga);
     await radio.setRate(params.rate);

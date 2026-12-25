@@ -4,7 +4,7 @@
     "title": "waveglass",
     "version": "1",
     "summary": "A browser window onto a software-defined radio, and a WFM, NFM and AM receiver. Receive only.",
-    "description": "One radio is shared by every viewer, listener and agent: a tune changes it for all of them, and the last change wins. Tuning is rate-limited and, when the server sets WAVEGLASS_TOKEN, needs that bearer token."
+    "description": "One radio is shared by every viewer, listener and agent: a tune changes it for all of them, and the last change wins. Tuning is rate-limited and, when the server sets WAVEGLASS_TOKEN, needs that bearer token. A server may reach several radios (/api/bridges): `bridge` in the query names one."
   },
   "paths": {
     "/healthz": {
@@ -27,7 +27,49 @@
           "503": {
             "description": "no radio, or frames stopped"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
+      }
+    },
+    "/api/bridges": {
+      "get": {
+        "summary": "The radios this server reaches, the default one first: its own, or the bridges of its configuration and those it heard by UDP broadcast (also the MCP tool bridges)",
+        "responses": {
+          "200": {
+            "description": "the radios",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema",
+                    "bridges"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "const": "waveglass-bridges/1"
+                    },
+                    "bridges": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Bridge"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
       }
     },
     "/api/status": {
@@ -43,8 +85,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
       }
     },
     "/api/params": {
@@ -60,8 +110,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
       }
     },
     "/api/dsp-chain": {
@@ -74,12 +132,32 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["schema", "revision", "fetched", "stages"],
+                  "required": [
+                    "schema",
+                    "revision",
+                    "fetched",
+                    "stages"
+                  ],
                   "properties": {
-                    "schema": {"const": "waveglass.algoglyph-plates/v1"},
-                    "revision": {"type": ["string", "null"]},
-                    "fetched": {"type": "string", "format": "date"},
-                    "stages": {"type": "array", "items": {"type": "object"}}
+                    "schema": {
+                      "const": "waveglass.algoglyph-plates/v1"
+                    },
+                    "revision": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "fetched": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "stages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
                   }
                 }
               }
@@ -120,11 +198,28 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["site", "kinds", "entities"],
+                  "required": [
+                    "site",
+                    "kinds",
+                    "entities"
+                  ],
                   "properties": {
-                    "site": {"type": "string", "format": "uri"},
-                    "kinds": {"type": "array", "items": {"type": "object"}},
-                    "entities": {"type": "array", "items": {"type": "object"}}
+                    "site": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "kinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "entities": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
                   }
                 }
               }
@@ -167,12 +262,20 @@
             "description": "refused, with the reason"
           },
           "401": {
-            "description": "the server requires the bearer token"
+            "description": "the radio requires the bearer token, or it is a bridge only heard by broadcast, which is given none"
           },
           "429": {
             "description": "too many tunes per second"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
       }
     },
     "/api/spectrum": {
@@ -192,7 +295,12 @@
           "503": {
             "description": "no frame within 10 s"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
       }
     },
     "/api/stream": {
@@ -200,12 +308,17 @@
         "summary": "Server-Sent Events: one Frame per event, about 10 per second",
         "responses": {
           "200": {
-            "description": "event stream",
+            "description": "event stream; a radio or a bridge that does not answer is an event with `error` and no `db`",
             "content": {
               "text/event-stream": {}
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
       }
     },
     "/api/iq": {
@@ -217,8 +330,16 @@
             "content": {
               "application/octet-stream": {}
             }
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
       }
     },
     "/api/audio": {
@@ -230,12 +351,31 @@
             "content": {
               "audio/L16": {}
             }
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
       }
     }
   },
   "components": {
+    "parameters": {
+      "bridge": {
+        "name": "bridge",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "The radio to ask, by its id in /api/bridges; without it, the default one. Only listed radios can be reached"
+      }
+    },
     "securitySchemes": {
       "bearer": {
         "type": "http",
@@ -250,19 +390,22 @@
             "type": "integer",
             "minimum": 1000000,
             "maximum": 6000000000,
-            "description": "Centre frequency, Hz"
+            "description": "Centre frequency, Hz, within the radio's own range (status limits.freq)"
           },
           "rate": {
             "type": "integer",
             "enum": [
+              1200000,
+              1600000,
               2000000,
+              2400000,
               4000000,
               8000000,
               10000000,
               16000000,
               20000000
             ],
-            "description": "Sample rate = span, S/s"
+            "description": "Sample rate = span, S/s: one of the radio's own (status limits.rates; the HackRF takes 2, 4, 8, 10, 16 and 20 MS/s)"
           },
           "fft": {
             "type": "integer",
@@ -278,21 +421,37 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 40,
-            "multipleOf": 8
+            "multipleOf": 8,
+            "description": "HackRF: the low-noise amplifier, dB; the same value as gains.lna"
           },
           "vga": {
             "type": "integer",
             "minimum": 0,
             "maximum": 62,
-            "multipleOf": 2
+            "multipleOf": 2,
+            "description": "HackRF: the baseband amplifier, dB; the same value as gains.vga"
           },
           "amp": {
             "type": "boolean",
-            "description": "RF amplifier, +14 dB"
+            "description": "HackRF: the RF amplifier, +14 dB; the same value as switches.amp"
+          },
+          "gains": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The gain of each stage the radio has, dB, by its id (status limits.gains: ranges and steps; the HackRF has lna and vga, the RTL-SDR tuner). A tune may name any subset"
+          },
+          "switches": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "What the radio has that is only on or off, by its id (status limits.switches: the HackRF has amp, the RTL-SDR biastee). A tune may name any subset"
           },
           "listen": {
             "type": "integer",
-            "description": "FM channel to demodulate, Hz; 0 = off; within the centre \u00b1 45% of the span"
+            "description": "FM channel to demodulate, Hz; 0 = off; within the centre ± 45% of the span"
           },
           "deemph": {
             "type": "integer",
@@ -495,6 +654,77 @@
                 "description": "RDS (algoglyph dsp::rds): synced, pi (hex), ps (name), rt (RadioText), pty, tp, ta, music, clock {mjd, hour, minute, offset_half_hours}, groups, blocks, block_errors (failed their check word), corrected (read after correcting a burst of one or two bits)"
               }
             }
+          }
+        }
+      },
+      "Bridge": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "driver",
+          "device",
+          "simulated",
+          "frame",
+          "tune_needs_token",
+          "source",
+          "online",
+          "last_seen_s",
+          "default",
+          "chosen"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What ?bridge= names it by: the bridge's own id, or configured-<n> for the nth of WAVEGLASS_BRIDGES"
+          },
+          "name": {
+            "type": "string",
+            "description": "The station's name, or the radio's label"
+          },
+          "driver": {
+            "type": "string",
+            "description": "The record that drives the radio (drivers/<driver>.json); empty until a configured bridge first answers"
+          },
+          "device": {
+            "type": "string"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "frame": {
+            "type": "string",
+            "description": "The schema of its frames; this server passes on frame/1"
+          },
+          "tune_needs_token": {
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "self",
+              "config",
+              "beacon"
+            ],
+            "description": "The radio of this very process, one named in WAVEGLASS_BRIDGES, or one heard by UDP broadcast; only the first two are ever given a token"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "false: a configured bridge that did not answer when last asked"
+          },
+          "last_seen_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Seconds since it was last heard; null: never"
+          },
+          "default": {
+            "type": "boolean",
+            "description": "The one a request without ?bridge= reaches"
+          },
+          "chosen": {
+            "type": "boolean",
+            "description": "The one this request's ?bridge= names, else the default"
           }
         }
       }

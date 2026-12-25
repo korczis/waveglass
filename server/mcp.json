@@ -10,8 +10,16 @@
       }
     },
     {
+      "name": "bridges",
+      "description": "The radios this waveglass server reaches, each with its id, name, device, whether it is simulated and whether it answers; `chosen` marks the one the other tools ask. One entry for a server with its own radio, several for a web server that finds radio bridges on the network, none on a page that runs its own radio. To ask another one, start the MCP server with WAVEGLASS_BRIDGE=<id>, or open the page with ?bridge=<id>.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "tune",
-      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp, listen_mhz (0 stops), mode (wfm, nfm or am: how the channel is demodulated), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width: WFM 100-260, NFM 4-16, AM 2-16; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the mode's step: WFM 10, NFM and AM 0.5; a new mode starts from its own default). An unknown argument is refused.",
+      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp (the HackRF's), gains and switches (any radio's, by the ids status lists in limits), listen_mhz (0 stops), mode (wfm, nfm or am: how the channel is demodulated), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width: WFM 100-260, NFM 4-16, AM 2-16; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the mode's step: WFM 10, NFM and AM 0.5; a new mode starts from its own default). An unknown argument is refused.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -32,6 +40,18 @@
           },
           "amp": {
             "type": "boolean"
+          },
+          "gains": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "switches": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
           },
           "listen_mhz": {
             "type": "number"

@@ -63,9 +63,9 @@
   // ---- sources: the live server, or the in-page simulator ----------------------------------------
   // A radio host with WAVEGLASS_TOKEN set takes a tune only with it: kept in this browser, for this host.
   const TOKEN_KEY = 'waveglass.token';
-  const token = () => localStorage.getItem(TOKEN_KEY) || '';
+  const token = () => localStorage.getItem(bridges.key(TOKEN_KEY)) || '';
   async function api(path, body) {
-    const res = await fetch(path, body ? {
+    const res = await fetch(bridges.path(path), body ? {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(token() && { Authorization: `Bearer ${token()}` }) }, body: JSON.stringify(body),
     } : { cache: 'no-store' });
     const json = await res.json();
@@ -77,20 +77,29 @@
     status: () => api('api/status'),
     tune: (u) => api('api/tune', u),
     connect(onFrame, onState) {
-      const es = new EventSource('api/stream');
+      const es = new EventSource(bridges.path('api/stream'));
       es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
       es.onerror = () => onState(say('reconnecting'));
       return () => es.close();
     },
     // the server's receiver sends audio; or it sends the channel and this page's receiver,
     // algoglyph as wasm in a Worker, demodulates it (rx=browser)
-    audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : 'api/audio'),
+    audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : bridges.path('api/audio')),
   };
+  // The radio this server reaches for the page, when it reaches several (src/bridges.js).
+  const bridges = window.WaveglassBridges({ box: $('bridges'), list: $('bridges-list'), say, word, async onChange() {
+    $('in-token').value = token();
+    if (state.src !== live) return true; // a radio on USB plays on: this one is asked when it is let go
+    const answered = await useSource(live);
+    if (answered) adopt(state.params, null);
+    return answered;
+  } });
+  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s) });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
       const p = state.params;
-      return { url: new URL('api/iq', location.href).href, rate: state.limits.iq_rate, block: IQ_BLOCK,
+      return { url: new URL(bridges.path('api/iq'), location.href).href, rate: state.limits.iq_rate, block: IQ_BLOCK,
         // a retune builds another receiver, as the server's does: no state, no RDS carried over
         listen: p.listen, rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
         stereo: p.stereo !== false, blend: p.blend !== false };
@@ -170,9 +179,6 @@
     if (q.has('f')) out.freq = Math.round(num('f') * 1e6);
     if (q.has('sr')) out.rate = Math.round(num('sr') * 1e6);
     if (q.has('fft')) out.fft = parseInt(q.get('fft'), 10);
-    if (q.has('lna')) out.lna = parseInt(q.get('lna'), 10);
-    if (q.has('vga')) out.vga = parseInt(q.get('vga'), 10);
-    if (q.has('amp')) out.amp = q.get('amp') === '1';
     if (q.has('listen')) out.listen = Math.round(num('listen') * 1e6);
     if (q.has('de')) out.deemph = parseInt(q.get('de'), 10);
     if (q.has('hb')) out.blend = q.get('hb') === '1';
@@ -193,9 +199,7 @@
       q.set('f', (p.freq / 1e6).toFixed(3));
       q.set('sr', String(p.rate / 1e6));
       q.set('fft', String(p.fft));
-      q.set('lna', String(p.lna));
-      q.set('vga', String(p.vga));
-      q.set('amp', p.amp ? '1' : '0');
+      frontEnd.toUrl(q, p);
       if (p.listen) q.set('listen', (p.listen / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')); else q.delete('listen');
       q.set('m', p.mode);
       q.set('de', String(p.deemph));
@@ -282,7 +286,7 @@
     state.following = false;
     if (!s || src.usb || src !== state.src || tunes !== state.tunes || pending || !state.params) return;
     const before = state.params;
-    if (Object.keys(s.params).every((k) => s.params[k] === before[k])) return;
+    if (Object.keys(s.params).every((k) => JSON.stringify(s.params[k]) === JSON.stringify(before[k]))) return;
     state.preview = null;
     if (s.params.mode !== before.mode) state.step = MODE[s.params.mode].step;
     $('in-step').value = String(state.step);
@@ -474,36 +478,34 @@
     $('in-freq').value = (p.freq / 1e6).toFixed(3);
     $('in-rate').value = String(p.rate);
     $('in-fft').value = String(p.fft);
-    $('in-lna').value = String(p.lna);
-    $('in-vga').value = String(p.vga);
-    $('in-amp').checked = !!p.amp;
+    frontEnd.fill(p);
     $('in-deemph').value = String(p.deemph);
     $('in-blend').checked = p.blend !== false;
     $('in-stereo').checked = p.stereo !== false;
     paintWidth();
-    $('out-lna').textContent = p.lna + ' dB';
-    $('out-vga').textContent = p.vga + ' dB';
     $('kpi-center').textContent = mhz(p.freq);
     $('kpi-span').textContent = span(p.rate);
     renderDial();
     paintModes();
+    const here = bandNow();
     for (const b of document.querySelectorAll('#bands-list button')) {
-      const on = inView({ mhz: parseFloat(b.dataset.mhz), mode: b.dataset.mode });
+      const on = !!here && here.id === b.dataset.band;
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       b.classList.toggle('bg-neutral-tertiary', on);
     }
     paintNow();
   }
-  const bandNow = () => BANDS.find(inView);
+  const bandNow = () => window.WaveglassBands.at(BANDS, state.params);
   // Outside every band the view is that of a band nobody described.
   const elsewhere = () => window.WaveglassBands.complete('', { label: say('Outside the bands'), mhz: state.params.freq / 1e6, mode: mode(), step: state.step, panels: ['activity', 'log', 'density'] });
-  // A band is the one in view when its centre is inside the tuned span and its mode is the mode.
-  const inView = (preset) => Math.abs(preset.mhz * 1e6 - state.params.freq) < state.params.rate * 0.45
-    && preset.mode === state.params.mode;
   // The choices the source allows: another source (a radio over USB) allows others.
+  // A band's span on this radio: its own, else the widest this radio has below it.
+  const rateFor = (rate) => Math.max(...state.limits.rates.filter((r) => r <= rate), Math.min(...state.limits.rates));
   function paintLimits(limits) {
-    $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${r}">${r / 1e6} MHz</option>`).join('');
-    $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${n}">${n}</option>`).join('');
+    frontEnd.paint(limits);
+    [$('in-freq').min, $('in-freq').max] = limits.freq.map((hz) => String(hz / 1e6));
+    $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
+    $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
   }
   function buildForm(limits) {
     paintLimits(limits);
@@ -515,17 +517,14 @@
       if (!b) return;
       const band = BANDS.find((x) => x.id === b.dataset.band);
       setStep(band.step);
-      tune({ freq: Math.round(band.mhz * 1e6), rate: band.rate, mode: band.mode, listen: 0 });
+      tune({ freq: Math.round(band.mhz * 1e6), rate: rateFor(band.rate), mode: band.mode, listen: 0 });
     });
-    $('in-lna').addEventListener('input', (e) => { $('out-lna').textContent = e.target.value + ' dB'; });
-    $('in-vga').addEventListener('input', (e) => { $('out-vga').textContent = e.target.value + ' dB'; });
     $('tune-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
       tune({
         freq: Math.round(parseFloat($('in-freq').value) * 1e6),
         rate: parseInt($('in-rate').value, 10), fft: parseInt($('in-fft').value, 10),
-        lna: parseInt($('in-lna').value, 10), vga: parseInt($('in-vga').value, 10),
-        amp: $('in-amp').checked,
+        ...frontEnd.read(),
       });
     });
     for (const b of document.querySelectorAll('#mode-group button')) {
@@ -728,7 +727,7 @@
     const a = state.audio;
     const parts = [
       `RBW ${(frame.rbw / 1e3).toFixed(2)} kHz`, state.demo ? say('drawn by the demo') : say('{1} averages', frame.averages),
-      `LNA ${frame.gain.lna} · VGA ${frame.gain.vga}${frame.gain.amp ? ' · AMP +14' : ''} dB`,
+      window.WaveglassFrontEnd.text(frame.gain),
       say('floor {1} dBFS (uncalibrated)', frame.floor.toFixed(1)),
     ];
     if (frame.channel) parts.push(say('channel {1} dBFS in {2} kHz', frame.channel.db.toFixed(1), (frame.channel.bandwidth / 1e3).toFixed(1)));
@@ -745,6 +744,7 @@
       const why = none ? say('the computer with the server sees no {1}', none[1]) : heard(raw);
       badge(say('error: {1}', why), 'red');
       $('no-radio-why').textContent = why;
+      $('no-radio-check').classList.toggle('hidden', /radio bridge/.test(raw)); // it is not at this server's computer
       const lang = new URLSearchParams(location.search).get('lang'); // the server picks the page by it
       $('no-radio-demo').href = `?demo=1${lang ? `&lang=${encodeURIComponent(lang)}` : ''}`;
       $('no-radio').classList.remove('hidden');
@@ -759,6 +759,7 @@
       state.fps = (state.stamps.length - 1) / ((now - state.stamps[0]) / 1000);
     }
     badge(frame.simulated ? say('streaming') : say('live'), 'green'); // the SIMULATED badge says the rest
+    if (!state.params) return; // the radio just came back, and its status is on the way
     // while this page demodulates, what it shows of the channel is its own receiver's reading
     if (browserListening() && state.local && state.local.listen === frame.listen) frame.channel = { bandwidth: state.params.width, ...state.local };
     air.hear(frame);
@@ -828,7 +829,7 @@
     $('token-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
       const v = $('in-token').value.trim();
-      if (v) localStorage.setItem(TOKEN_KEY, v); else localStorage.removeItem(TOKEN_KEY);
+      if (v) localStorage.setItem(bridges.key(TOKEN_KEY), v); else localStorage.removeItem(bridges.key(TOKEN_KEY));
       $('tune-error').classList.add('hidden');
       refreshStatus();
     });
@@ -888,6 +889,7 @@
   }
   async function togglePlay() {
     if (state.player) return stopAudio();
+    if (!state.params) return undefined; // no radio has answered yet
     if (!state.params.listen && !(await setDial(state.dial || state.params.freq, true))) {
       $('radio-state').textContent = heard(state.refused);
       return undefined;
@@ -1190,7 +1192,7 @@
   };
   // Which of the topology guide's arrangements (docs/guides/topology.json) this page is in.
   const arrangement = () => ARRANGEMENTS.find((a) => a.id === (state.src.usb ? 'webusb'
-    : state.demo ? 'pages' : state.airSim ? 'sim' : 'radio-host'));
+    : state.demo ? 'pages' : bridges.far() ? 'bridges' : state.airSim ? 'sim' : 'radio-host'));
   // What a guide's figure opens on, from the radio as it is now: the figure's own controls, which
   // it reads from its address (src/entity.js), and the same in words.
   const GUIDE_STATE = {
@@ -1198,8 +1200,8 @@
     architecture: () => [{ path: mode() }, say('the {1} path', MODE[mode()].label)],
     hardware: () => {
       const p = state.params;
-      return [{ src: state.src.usb ? 'usb' : 'server', rate: p.rate, fft: p.fft, lna: p.lna, vga: p.vga, amp: p.amp ? 1 : 0 },
-        `${p.rate / 1e6} MS/s, LNA ${p.lna} dB, VGA ${p.vga} dB`];
+      return [{ src: state.src.usb ? 'usb' : 'server', rate: p.rate, fft: p.fft, ...frontEnd.values(p) },
+        `${p.rate / 1e6} MS/s, ${frontEnd.text(p)}`];
     },
   };
   const runs = (s, m) => !s.modes || s.modes.includes(m);
@@ -1273,7 +1275,7 @@
       const svc = Object.entries(s.services).map(([name, st]) =>
         `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[st === 'active' ? 'green' : 'red']}">${esc(name)}: ${esc(st)}</span>`).join('');
       const rows = [
-        [say('Device'), label], [say('Firmware'), dev.version || '–'], ['libhackrf', s.versions.libhackrf || '–'],
+        [say('Device'), label], [say('Firmware'), dev.version || '–'], ...Object.entries(s.versions).map(([k, v]) => [esc(k), v || '–']),
         [say('Kernel'), s.kernel], [say('Served revision'), s.revision],
         [say('Receiver'), `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
           state.demo || state.src.usb || state.rxWhere === 'browser' ? say('wasm in a Worker, in this browser') : say('native, on the server')}`],
@@ -1399,6 +1401,7 @@
   }
   const AGENT = {
     status: () => state.src.status(),
+    bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
     presets: () => PRESETS,
     dsp_chain: () => DSP_CHAIN,
     // as server/mcp_server.py answers it: the kinds, one kind's entities, or one entity
@@ -1420,7 +1423,7 @@
       const known = SPEC.tools.find((t) => t.name === 'tune').inputSchema.properties;
       const unknown = Object.keys(a).filter((k) => !(k in known)).sort();
       if (unknown.length) throw new Error(`unknown argument(s): ${unknown.join(', ')}`);
-      for (const k of ['fft', 'lna', 'vga', 'amp', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
       if (u.mode && MODE[u.mode]) setStep(MODE[u.mode].step);
       return agentTune(u);
     },
@@ -1475,9 +1478,9 @@
     paintLimits(state.limits);
     paintRxWhere();
     paintReceiverCost();
-    fillForm();
-    writeUrl();
+    if (state.params) { fillForm(); writeUrl(); }
     if (!state.paused) connect();
+    return !!s;
   }
   function paintUsb(text, error = false) {
     const on = !!state.src.usb;
@@ -1497,7 +1500,9 @@
     }
     try {
       paintUsb(say('opening…'));
-      const radio = await usb.createUsbRadio(device, state.params || {});
+      // the tuning goes along; the server's radio keeps its own stages and switches
+      const { gains, switches, ...tuning } = state.params || {};
+      const radio = await usb.createUsbRadio(device, tuning);
       // its receiver's readings stand for the channel, as this browser's receiver's do (rx=browser)
       radio.onBlock = (q, perf) => { state.local = q; state.perf = perf; paintReceiverCost(); };
       state.before = state.src;
@@ -1542,8 +1547,9 @@
   async function pickSource(url) {
     if (url.demo) return demoSource();
     try {
-      const res = await fetch('api/status', { cache: 'no-store' });
-      if (res.ok && (res.headers.get('content-type') || '').includes('json')) return live;
+      const res = await fetch(bridges.path('api/status'), { cache: 'no-store' });
+      // a refusal in JSON is a server's too: one whose radio bridge does not answer now
+      if ((res.headers.get('content-type') || '').includes('json')) return live;
     } catch (_) { /* no server: the public page */ }
     return demoSource();
   }
@@ -1559,6 +1565,7 @@
     const s = await refreshStatus();
     state.limits = s ? s.limits : window.WaveglassDemo.LIMITS;
     buildForm(state.limits);
+    Object.assign(url.tune, frontEnd.fromUrl(new URLSearchParams(location.search))); // the radio has said its gains
     initRadio();
     initDial();
     initKeys();
@@ -1573,6 +1580,7 @@
     $('in-squelch').value = String(url.squelch);
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
     setStep(url.step || MODE[m].step);
+    if (state.src === live) await bridges.start(!!s); // whose radio it is, before a tune takes a token to it
     if ('width' in url.tune) url.tune.width = clampWidth(url.tune.width, widthLimits(m)); // an old or edited link
     const tuned = Object.keys(url.tune).length > 0 && await tune(url.tune);
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }

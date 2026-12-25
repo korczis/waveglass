@@ -58,7 +58,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 25,
+   "count": 26,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -68,7 +68,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 9,
+   "count": 10,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -78,7 +78,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 12,
+   "count": 13,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -145,14 +145,14 @@
    "kind": "guide",
    "id": "topology",
    "title": "The topology: who connects to what",
-   "summary": "The four ways to run waveglass (a radio host, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.",
+   "summary": "The five ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.",
    "page": "https://korczis.github.io/waveglass/guides/topology/",
    "api": "https://korczis.github.io/waveglass/api/guides/topology.json",
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 7,
-    "cites": 12
+    "sections": 8,
+    "cites": 15
    },
    "relations": {
     "guide": [
@@ -163,6 +163,7 @@
     "feature": [
      "shared-server",
      "browser-receiver",
+     "sdr-bridges",
      "public-demo",
      "webusb-hackrf"
     ],
@@ -170,11 +171,13 @@
      "get-api-stream",
      "get-api-audio",
      "post-api-tune",
-     "get-api-iq"
+     "get-api-iq",
+     "get-api-bridges"
     ],
     "tool": [
      "status",
      "listen",
+     "bridges",
      "entity"
     ]
    }
@@ -189,20 +192,21 @@
    "app": null,
    "facts": {
     "audience": "integrate, learn",
-    "sections": 6,
-    "cites": 9
+    "sections": 7,
+    "cites": 10
    },
    "relations": {
-    "guide": [
-     "topology",
-     "principle"
-    ],
     "feature": [
+     "sdr-bridges",
      "dsp-chain-plates",
      "entity-pages",
      "landing-matrix",
      "site-bar",
      "done-gate"
+    ],
+    "guide": [
+     "topology",
+     "principle"
     ],
     "tool": [
      "dsp-chain"
@@ -1698,6 +1702,32 @@
   },
   {
    "kind": "feature",
+   "id": "sdr-bridges",
+   "title": "Radio bridges",
+   "summary": "Put a small radio bridge next to each antenna and open them all from one page.",
+   "page": "https://korczis.github.io/waveglass/features/sdr-bridges/",
+   "api": "https://korczis.github.io/waveglass/api/features/sdr-bridges.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [
+     "bridges"
+    ],
+    "operation": [
+     "get-api-bridges"
+    ],
+    "guide": [
+     "topology",
+     "architecture"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "landing-matrix",
    "title": "Landing and existence matrix",
    "summary": "See what waveglass does, and the evidence that each part of it is tested, documented and served.",
@@ -1869,6 +1899,26 @@
   },
   {
    "kind": "tool",
+   "id": "bridges",
+   "title": "bridges",
+   "summary": "The radios this waveglass server reaches, each with its id, name, device, whether it is simulated and whether it answers; `chosen` marks the one the other tools ask.",
+   "page": "https://korczis.github.io/waveglass/tools/bridges/",
+   "api": "https://korczis.github.io/waveglass/api/tools/bridges.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": [
+     "sdr-bridges"
+    ],
+    "guide": [
+     "topology"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
    "id": "tune",
    "title": "tune",
    "summary": "Change the tuning every viewer shares (receive only; anyone can change it back).",
@@ -1876,7 +1926,7 @@
    "api": "https://korczis.github.io/waveglass/api/tools/tune.json",
    "app": null,
    "facts": {
-    "arguments": 12
+    "arguments": 14
    },
    "relations": {
     "feature": [
@@ -2057,6 +2107,28 @@
   },
   {
    "kind": "operation",
+   "id": "get-api-bridges",
+   "title": "GET /api/bridges",
+   "summary": "The radios this server reaches, the default one first: its own, or the bridges of its configuration and those it heard by UDP broadcast (also the MCP tool bridges)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-bridges/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-bridges.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/bridges",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "sdr-bridges"
+    ],
+    "guide": [
+     "topology"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
    "id": "get-api-status",
    "title": "GET /api/status",
    "summary": "Device, services, versions, worker state, limits, served revision",
@@ -2066,7 +2138,7 @@
    "facts": {
     "method": "GET",
     "path": "/api/status",
-    "responses": "200"
+    "responses": "200 503"
    },
    "relations": {
     "feature": [
@@ -2086,7 +2158,7 @@
    "facts": {
     "method": "GET",
     "path": "/api/params",
-    "responses": "200"
+    "responses": "200 503"
    },
    "relations": {
     "feature": []
@@ -2171,7 +2243,7 @@
    "facts": {
     "method": "POST",
     "path": "/api/tune",
-    "responses": "200 400 401 429"
+    "responses": "200 400 401 429 503"
    },
    "relations": {
     "feature": [
@@ -2238,7 +2310,7 @@
    "facts": {
     "method": "GET",
     "path": "/api/iq",
-    "responses": "200"
+    "responses": "200 503"
    },
    "relations": {
     "feature": [
@@ -2260,7 +2332,7 @@
    "facts": {
     "method": "GET",
     "path": "/api/audio",
-    "responses": "200"
+    "responses": "200 503"
    },
    "relations": {
     "feature": [

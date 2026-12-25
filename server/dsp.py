@@ -43,11 +43,13 @@ def bin_frequencies(center_hz, sample_rate, bins):
     return center_hz - sample_rate / 2 + step * (np.arange(bins) + 0.5)
 
 
-def find_peaks(db, center_hz, sample_rate, count=PEAKS, min_separation=8, floor_margin_db=6.0):
+def find_peaks(db, center_hz, sample_rate, count=PEAKS, min_separation=8, floor_margin_db=6.0,
+               dc_spike=True):
     """The strongest local maxima, at least `floor_margin_db` above the median noise floor.
 
     Returns [{"hz": float, "db": float, "bin": int}], strongest first; peaks closer than
-    `min_separation` bins to a stronger one are dropped. The DC bin is skipped (HackRF DC spike).
+    `min_separation` bins to a stronger one are dropped. The bins at the centre are skipped when the
+    radio leaves a DC spike there (its record says: drivers/<id>.json).
     """
     bins = db.shape[0]
     floor = float(np.median(db))
@@ -58,7 +60,7 @@ def find_peaks(db, center_hz, sample_rate, count=PEAKS, min_separation=8, floor_
     for idx in order:
         if db[idx] < floor + floor_margin_db or len(peaks) >= count:
             break
-        if abs(int(idx) - dc) <= 1:
+        if dc_spike and abs(int(idx) - dc) <= 1:
             continue
         lo, hi = max(0, idx - 1), min(bins, idx + 2)
         if db[idx] < db[lo:hi].max():

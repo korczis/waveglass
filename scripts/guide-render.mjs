@@ -237,8 +237,8 @@ const FIGURES = {
         label: { total: 'gain before the converter', rbw: 'resolution bandwidth: the rate over the FFT size',
           merged: 'FFT bins in a displayed bin (the strongest kept)', filter: 'the baseband filter', listen: 'where a channel may lie, around the centre',
           decimation: 'decimation to the receiver\'s channel' }[name] })),
-      props: g, source: 'server/waveglass.py',
-      caption: 'The steps and ranges are the ones the server checks (<code>server/waveglass.py</code>) and the page rounds to (<code>src/usb.js</code>): '
+      props: g, source: 'drivers/hackrf.json',
+      caption: 'The steps and ranges are the ones the server checks (<code>drivers/hackrf.json</code>) and the page rounds to (<code>src/usb.js</code>): '
         + 'a value between steps is refused by the server and rounded by WebUSB. Over WebUSB the rates are fewer and the filter is the MAX2837\'s widest not above ' + `${g.sources.usb.bandwidth * 100} % of the rate.` };
   },
 };

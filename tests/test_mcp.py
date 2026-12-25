@@ -63,7 +63,7 @@ class McpTest(unittest.TestCase):
         self.rpc("notifications/initialized", notify=True)
         self.assertEqual(self.rpc("ping")["result"], {})
         names = {t["name"] for t in self.rpc("tools/list")["result"]["tools"]}
-        self.assertEqual(names, {"status", "tune", "spectrum", "peaks", "presets", "receiver", "listen",
+        self.assertEqual(names, {"status", "bridges", "tune", "spectrum", "peaks", "presets", "receiver", "listen",
                                  "dsp_chain", "entity"})
         self.assertEqual(self.rpc("nope")["error"]["code"], -32601)
 

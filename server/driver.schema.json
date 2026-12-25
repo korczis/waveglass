@@ -1,0 +1,97 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "waveglass-driver/1",
+ "description": "One radio waveglass can drive, a file drivers/<id>.json named after SoapySDR's driver key: everything the server knows about the hardware, so that another radio is another record and no code (server/drivers.py reads it).",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["schema", "label", "tested", "match", "rates", "default_rate", "freq", "sample", "usable_bandwidth", "dc_spike", "agc", "gains", "switches"],
+ "properties": {
+  "schema": { "const": "waveglass-driver/1" },
+  "label": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,64}$", "description": "The radio's name, as the page and a beacon show it" },
+  "tested": { "type": "boolean", "description": "Whether waveglass has run on this hardware; false: the record is prepared and unproven" },
+  "note": { "type": "string", "description": "What a reader must know, such as why it is not tested" },
+  "match": {
+   "type": "object",
+   "description": "The SoapySDR device arguments that open it",
+   "required": ["driver"],
+   "additionalProperties": { "type": "string" },
+   "properties": { "driver": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" } }
+  },
+  "rates": {
+   "type": "array",
+   "minItems": 1,
+   "description": "The sample rates offered, S/s: whole multiples of the receiver's 400 kS/s",
+   "items": { "type": "integer", "minimum": 400000, "multipleOf": 400000 }
+  },
+  "default_rate": { "type": "integer" },
+  "freq": {
+   "type": "object",
+   "description": "What it tunes, Hz",
+   "required": ["min", "max"],
+   "additionalProperties": false,
+   "properties": { "min": { "type": "integer", "minimum": 0 }, "max": { "type": "integer", "minimum": 0 } }
+  },
+  "sample": {
+   "type": "object",
+   "description": "stream: the format asked of SoapySDR; bits: the converter's own resolution, for the reader",
+   "required": ["stream", "bits"],
+   "additionalProperties": false,
+   "properties": { "stream": { "enum": ["CF32"] }, "bits": { "type": "integer", "minimum": 1, "maximum": 32 } }
+  },
+  "usable_bandwidth": { "type": "number", "minimum": 0.1, "maximum": 1, "description": "The baseband filter's width as a share of the sample rate" },
+  "dc_spike": { "type": "boolean", "description": "Whether the converter leaves a spike at the centre, which is then no signal" },
+  "agc": { "type": "boolean", "description": "Whether the tuner has a gain control of its own, which the server switches off so that the gains below hold" },
+  "gains": {
+   "type": "array",
+   "description": "The gain stages, antenna first, dB",
+   "items": {
+    "type": "object",
+    "required": ["id", "element", "label", "min", "max", "step", "default"],
+    "additionalProperties": false,
+    "properties": {
+     "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+     "element": { "type": "string", "description": "SoapySDR's name of the stage" },
+     "label": { "type": "string" },
+     "min": { "type": "integer" },
+     "max": { "type": "integer" },
+     "step": { "type": "integer", "minimum": 1 },
+     "default": { "type": "integer" }
+    }
+   }
+  },
+  "switches": {
+   "type": "array",
+   "description": "What is only on or off: an amplifier SoapySDR sets as a gain, or a device setting such as a bias tee",
+   "items": {
+    "type": "object",
+    "required": ["id", "label", "default"],
+    "additionalProperties": false,
+    "oneOf": [{ "required": ["gain"] }, { "required": ["setting"] }],
+    "properties": {
+     "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+     "label": { "type": "string" },
+     "default": { "type": "boolean" },
+     "gain": {
+      "type": "object",
+      "required": ["element", "on", "off"],
+      "additionalProperties": false,
+      "properties": { "element": { "type": "string" }, "on": { "type": "integer" }, "off": { "type": "integer" } }
+     },
+     "setting": {
+      "type": "object",
+      "required": ["key", "on", "off"],
+      "additionalProperties": false,
+      "properties": { "key": { "type": "string" }, "on": { "type": "string" }, "off": { "type": "string" } }
+     }
+    }
+   }
+  },
+  "library": {
+   "type": "object",
+   "description": "The vendor library whose version the station card shows: the command that prints `<name> version: <version>`",
+   "required": ["name", "command"],
+   "additionalProperties": false,
+   "properties": { "name": { "type": "string" }, "command": { "type": "array", "minItems": 1, "items": { "type": "string" } } }
+  }
+ }
+}

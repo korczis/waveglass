@@ -40,7 +40,6 @@
       band = next;
       $('band-title').textContent = word(band.label);
       $('band-about').textContent = band.about ? word(band.about) : '';
-      $('band-about').classList.toggle('hidden', !band.about);
       $('btn-band-edit').hidden = !band.id;
       body.textContent = '';
       made = new Map();

@@ -35,6 +35,18 @@ test('the shortest band works: conventions fill the rest', () => {
   assert.deepEqual(complete('x', { ...ok, mode: 'wfm' }).panels, ['stations']);
   assert.deepEqual(complete('x', { ...ok, plan: [{ name: '1', mhz: 27 }], order: 3 }).panels, ['channels', 'activity', 'log']);
 });
+test('a band is known by its whole width, not by its centre alone', () => {
+  const { at } = globalThis.WaveglassBands;
+  const { bands } = JSON.parse(readFileSync(join(root, 'server/bands.json'), 'utf8'));
+  const id = (freq, listen, mode, rate = 8e6) => (at(bands, { freq: freq * 1e6, listen: listen * 1e6, mode, rate }) || {}).id;
+  assert.equal(id(105, 106.7, 'wfm'), 'fm-broadcast', 'the upper end, the centre at 98 out of view');
+  assert.equal(id(109, 106.7, 'wfm'), 'fm-broadcast', 'the station on the dial says it');
+  assert.equal(id(130, 0, 'am'), 'airband');
+  assert.equal(id(1090, 0, 'am'), 'ads-b', 'a band of one channel');
+  assert.equal(id(1088, 0, 'am'), 'ads-b', 'its centre in view');
+  assert.equal(id(105, 0, 'am'), undefined, 'another mode is another band');
+  assert.equal(id(300, 0, 'nfm'), undefined);
+});
 test('a script that does not run says where, and one that runs away is stopped', () => {
   assert.equal(rhai('#{\n label: }').error.line, 2);
   assert.ok(rhai('loop {}').error.message);

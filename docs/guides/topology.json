@@ -7,6 +7,11 @@
       "about": "A machine next to the radio runs server/waveglass.py: every browser, script and agent on the network shares its one radio, the browsers through a TLS proxy for the low-latency audio path."
     },
     {
+      "id": "bridges",
+      "label": "Radio bridges and a web server",
+      "about": "The radio and the page on two machines: each radio's machine runs server/waveglass.py --role bridge, one web server runs --role web and finds the bridges by UDP broadcast or by its configuration; the page picks the radio."
+    },
+    {
       "id": "sim",
       "label": "The simulated radio",
       "about": "The same server started with --device driver=sim: the seeded simulator answers the server's SoapySDR calls with the invented stations, for CI and development without hardware."
@@ -37,6 +42,16 @@
       "id": "server",
       "label": "Radio host: server/waveglass.py",
       "link": "operations"
+    },
+    {
+      "id": "bridge",
+      "label": "Radio bridge: --role bridge",
+      "link": "feature:sdr-bridges"
+    },
+    {
+      "id": "web",
+      "label": "Web server: --role web",
+      "link": "operation:get-api-bridges"
     },
     {
       "id": "proxy",
@@ -101,6 +116,96 @@
       "via": "the same SoapySDR calls, simulated",
       "modes": [
         "sim"
+      ]
+    },
+    {
+      "from": "hackrf",
+      "to": "bridge",
+      "protocol": "SoapySDR",
+      "via": "SoapySDR: IQ at the rate you set",
+      "modes": [
+        "bridges"
+      ]
+    },
+    {
+      "from": "bridge",
+      "to": "web",
+      "protocol": "UDP broadcast",
+      "via": "the bridge's beacon: its id, name, port and radio, never an address",
+      "modes": [
+        "bridges"
+      ]
+    },
+    {
+      "from": "web",
+      "to": "bridge",
+      "protocol": "HTTP",
+      "via": "the same HTTP API, to the bridge the page chose",
+      "modes": [
+        "bridges"
+      ]
+    },
+    {
+      "from": "web",
+      "to": "browser",
+      "protocol": "SSE",
+      "via": "operation:get-api-stream",
+      "modes": [
+        "bridges"
+      ]
+    },
+    {
+      "from": "web",
+      "to": "browser",
+      "protocol": "PCM over HTTP",
+      "via": "operation:get-api-audio",
+      "modes": [
+        "bridges"
+      ]
+    },
+    {
+      "from": "browser",
+      "to": "web",
+      "protocol": "HTTP POST",
+      "via": "operation:post-api-tune",
+      "modes": [
+        "bridges"
+      ]
+    },
+    {
+      "from": "web",
+      "to": "worker",
+      "protocol": "int16 IQ over HTTP",
+      "via": "operation:get-api-iq",
+      "modes": [
+        "bridges"
+      ]
+    },
+    {
+      "from": "script",
+      "to": "web",
+      "protocol": "HTTP",
+      "via": "operations",
+      "modes": [
+        "bridges"
+      ]
+    },
+    {
+      "from": "agent",
+      "to": "mcp",
+      "protocol": "MCP over stdio",
+      "via": "tools",
+      "modes": [
+        "bridges"
+      ]
+    },
+    {
+      "from": "mcp",
+      "to": "web",
+      "protocol": "HTTP",
+      "via": "the HTTP API, at WAVEGLASS_URL",
+      "modes": [
+        "bridges"
       ]
     },
     {
@@ -235,6 +340,7 @@
       "via": "48 kHz stereo audio and the receiver's readings",
       "modes": [
         "radio-host",
+        "bridges",
         "sim",
         "pages",
         "webusb"
@@ -247,6 +353,7 @@
       "via": "WebMCP: the same tools, in the page",
       "modes": [
         "radio-host",
+        "bridges",
         "sim",
         "pages",
         "webusb"

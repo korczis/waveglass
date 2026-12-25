@@ -94,6 +94,12 @@
             <ul id="bands-list" class="space-y-0.5"></ul>
           </section>
 
+          <section id="bridges" aria-labelledby="bridges-title" class="hidden pt-4">
+            <h2 id="bridges-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Radios on this network</h2>
+            <ul id="bridges-list" class="space-y-0.5"></ul>
+            <p class="px-2 mt-1 text-xs text-body">This page's server reaches each of these radios through its radio bridge. Everyone who opens a radio shares its tuning; the address of this page keeps which one you chose.</p>
+          </section>
+
           <section id="usb" aria-labelledby="usb-title" class="pt-4 px-2">
             <h2 id="usb-title" class="mb-2 text-xs font-semibold tracking-wide text-body uppercase">Radio on this computer</h2>
             <div class="flex flex-wrap items-center gap-2">
@@ -168,19 +174,7 @@
                   <select id="in-fft" name="fft" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2"></select>
                 </div>
               </div>
-              <div>
-                <label for="in-lna" class="flex justify-between mb-1 text-sm font-medium text-heading">LNA gain <span id="out-lna" class="tabular-nums text-body"></span></label>
-                <input id="in-lna" name="lna" type="range" min="0" max="40" step="8" class="w-full h-11 cursor-pointer">
-              </div>
-              <div>
-                <label for="in-vga" class="flex justify-between mb-1 text-sm font-medium text-heading">VGA gain <span id="out-vga" class="tabular-nums text-body"></span></label>
-                <input id="in-vga" name="vga" type="range" min="0" max="62" step="2" class="w-full h-11 cursor-pointer">
-              </div>
-              <label class="inline-flex min-h-11 items-center cursor-pointer">
-                <input id="in-amp" name="amp" type="checkbox" class="sr-only peer">
-                <span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></span>
-                <span class="ms-3 text-sm font-medium text-heading">RF amplifier (+14 dB)</span>
-              </label>
+              <div id="front-end" class="space-y-3"></div>
               <button type="submit" class="w-full min-h-11 text-white bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium font-medium rounded-base text-sm px-4">Apply</button>
               <p id="tune-error" class="hidden p-3 text-sm text-fg-danger-strong rounded-base bg-danger-soft" role="alert"></p>
             </form>
@@ -219,11 +213,12 @@
         <p class="sm:truncate" title="No receiver is attached to this page: the spectrum and the stations are simulated in your browser; algoglyph's transmitter puts the stations near the dial on the air as IQ and algoglyph's receiver, the server's own code compiled to wasm, demodulates them and decodes their stereo pilot and RDS. Run the waveglass server next to a HackRF to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations, transmitted and received by algoglyph's DSP (wasm) in your browser. Run the server next to a HackRF for the real band.</p>
       </div>
 
+      <script data-inline-src="./banner-early.js"></script>
       <section id="receiver" aria-labelledby="receiver-title" class="shrink-0 p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm">
         <div class="grid grid-cols-1 gap-4 items-center md:grid-cols-2 xl:grid-cols-[auto_minmax(0,1fr)_19rem]">
           <div>
             <nav id="crumbs" class="w-0 min-w-full mb-1 text-sm lg:text-xs" aria-label="Breadcrumb">
-              <ol class="inline-flex flex-wrap items-center gap-x-1">
+              <ol class="flex min-h-11 items-center gap-x-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] lg:min-h-6">
                 <li class="inline-flex items-center">
                   <a id="crumb-home" class="inline-flex min-h-11 items-center gap-1 font-medium text-body hover:text-fg-brand lg:min-h-6">
                     <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="m19.707 9.293-2-2-7-7a1 1 0 0 0-1.414 0l-7 7-2 2a1 1 0 0 0 1.414 1.414L2 10.414V18a2 2 0 0 0 2 2h3a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1h3a2 2 0 0 0 2-2v-7.586l.293.293a1 1 0 0 0 1.414-1.414Z"/></svg>waveglass</a>
@@ -288,7 +283,7 @@
             </div>
           </div>
 
-          <section id="now-playing" aria-label="On the dial" class="-order-1 min-w-0 p-3 bg-neutral-secondary-soft lg:min-h-40 border border-default rounded-base md:col-span-2 xl:order-none xl:col-span-1">
+          <section id="now-playing" aria-label="On the dial" class="-order-1 min-w-0 p-3 bg-neutral-secondary-soft min-h-52 lg:min-h-40 border border-default rounded-base md:col-span-2 xl:order-none xl:col-span-1">
             <div id="rds-row" class="hidden min-h-32 lg:min-h-0">
               <div class="flex items-center gap-2 h-8">
                 <span id="rds-ps" aria-live="polite" class="truncate text-2xl font-bold tracking-tight text-heading"></span>
@@ -371,7 +366,7 @@
           <div id="no-radio" role="status" class="hidden absolute inset-x-0 top-2 z-10 mx-auto max-w-xl p-4 text-sm text-body bg-neutral-primary-soft border border-default-medium rounded-base shadow-lg">
             <p class="mb-1 font-semibold text-heading">The server runs, but its radio does not answer</p>
             <p id="no-radio-why" class="mb-2 text-fg-warning"></p>
-            <ul class="mb-2 ps-5 list-disc space-y-1">
+            <ul id="no-radio-check" class="mb-2 ps-5 list-disc space-y-1">
               <li>Is the HackRF plugged into the server's computer, with its 3V3 light on?</li>
               <li>Use a data cable, straight into the computer: a charging cable or a weak hub hides the radio.</li>
               <li>Close any other program that holds the radio.</li>
@@ -396,8 +391,8 @@
           <h2 id="band-title" class="flex-1 min-w-0 truncate text-sm font-semibold text-heading">Band</h2>
           <button id="btn-band-edit" type="button" class="shrink-0 inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary lg:min-h-8">Edit this view</button>
         </div>
-        <p id="band-about" class="mt-1 text-xs text-body lg:line-clamp-3"></p>
-        <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex mt-1 mb-2 overflow-x-auto border-b border-default"></div>
+        <p id="band-about" class="mt-1 text-xs text-body lg:min-h-12 lg:line-clamp-3"></p>
+        <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex min-h-9 mt-1 mb-2 overflow-x-auto border-b border-default"></div>
         <div id="band-panels" class="h-96 overflow-y-auto [scrollbar-gutter:stable] lg:h-auto lg:flex-1 lg:min-h-0"></div>
       </section>
       </div>
@@ -488,6 +483,8 @@
   <script data-inline-src="./signals.js"></script>
   <script data-inline-src="./now-playing.js"></script>
   <script data-inline-src="./memories.js"></script>
+  <script data-inline-src="./bridges.js"></script>
+  <script data-inline-src="./front-end.js"></script>
   <script data-inline-src="./waterfall.js"></script>
   <script data-inline-src="./bands.js"></script>
   <script data-inline-src="./activity.js"></script>

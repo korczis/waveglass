@@ -1,0 +1,20 @@
+{
+ "schema": "waveglass-driver/1",
+ "label": "Simulated radio (sim/stations.json)",
+ "tested": true,
+ "match": { "driver": "sim" },
+ "rates": [2000000, 4000000, 8000000, 10000000, 16000000, 20000000],
+ "default_rate": 8000000,
+ "freq": { "min": 1000000, "max": 6000000000 },
+ "sample": { "stream": "CF32", "bits": 8 },
+ "usable_bandwidth": 0.75,
+ "dc_spike": true,
+ "agc": false,
+ "gains": [
+  { "id": "lna", "element": "LNA", "label": "LNA gain", "min": 0, "max": 40, "step": 8, "default": 24 },
+  { "id": "vga", "element": "VGA", "label": "VGA gain", "min": 0, "max": 62, "step": 2, "default": 20 }
+ ],
+ "switches": [
+  { "id": "amp", "label": "RF amplifier (+14 dB)", "default": false, "gain": { "element": "AMP", "on": 14, "off": 0 } }
+ ]
+}

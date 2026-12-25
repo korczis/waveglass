@@ -5,7 +5,7 @@ kind: feature
 title: One small Python process shares the radio with every browser, script and agent
 short_title: One radio, shared
 headline: Run one server next to your HackRF and everyone on your network tunes the same radio.
-summary: server/waveglass.py opens the device when the first viewer or listener arrives, streams frames, audio and IQ, validates and rate-limits tuning, asks for a bearer token when one is set, and releases the device a few seconds after the last one leaves.
+summary: server/radio.py opens the device when the first viewer or listener arrives, streams frames, audio and IQ, validates and rate-limits tuning, asks for a bearer token when one is set, and releases the device a few seconds after the last one leaves.
 status: stable
 weight: 130
 rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]

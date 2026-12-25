@@ -7,7 +7,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 
 import dsp  # noqa: E402
-from waveglass import DEFAULTS, ParamError, validate_params  # noqa: E402
+from contract import ParamError  # noqa: E402
+from drivers import Driver  # noqa: E402
+from radio import defaults, validate_params  # noqa: E402
+
+DEFAULTS = defaults(Driver("hackrf"))
 
 
 def tone(freq_offset, rate, size, blocks=4, amplitude=1.0, noise=0.0, seed=1):
