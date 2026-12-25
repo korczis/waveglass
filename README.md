@@ -329,6 +329,10 @@ the beacon's id. That does not say whose bridge it is, so **a token is passed on
 `--bridges`**: name the ones that need a token there. A machine with several networks sends to
 255.255.255.255 on one of them only: name the other's broadcast address with `--discovery-addr`.
 
+Checked on 2026-12-25 between two computers: a web server on one showed the HackRF of the other, and
+found a second, simulated radio there by its beacon. The beacon was sent to the web server's address;
+a broadcast to a whole network has been tested on one machine only.
+
 ### Another radio
 
 `--device` takes SoapySDR's arguments, and their `driver` names a record: `drivers/hackrf.json`,

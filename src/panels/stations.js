@@ -7,11 +7,10 @@
     empty.textContent = say('No station stands out in this span. Move the centre, or raise the gain.');
     root.append(list, empty);
     const paintRows = keyed(list, (s) => {
-      const li = node(`<li><button type="button" class="block w-full min-h-20 p-2 ${BUTTON}">
-        <span class="flex items-baseline gap-2"><span data-name class="flex-1 min-w-0 truncate font-semibold text-heading"></span>
+      const li = node(`<li><button type="button" class="block w-full p-2 ${BUTTON}">
+        <span class="flex items-baseline gap-2"><span data-name class="flex-1 min-w-0 truncate text-sm"></span>
           <span data-mhz class="shrink-0 text-xs tabular-nums text-body"></span></span>
-        <span data-text class="block min-h-8 mt-0.5 text-xs text-body line-clamp-2"></span>
-        <span class="flex gap-2 text-xs text-body"><span data-genre class="truncate"></span><span data-age class="ml-auto shrink-0 tabular-nums"></span></span></button></li>`);
+        <span class="flex gap-2 h-4 mt-0.5 text-xs text-body"><span data-says class="flex-1 min-w-0 truncate"></span><span data-age class="shrink-0 tabular-nums"></span></span></button></li>`);
       li.firstChild.addEventListener('click', () => listen(s.hz));
       return li;
     });
@@ -19,10 +18,15 @@
       empty.classList.toggle('hidden', signals.length > 0);
       paintRows(signals, (s) => s.hz, (li, s) => {
         const heard = s.station;
-        set(part(li, 'name'), name(s.hz) || say('No RDS name yet'));
+        const named = name(s.hz);
+        const title = part(li, 'name');
+        set(title, named || say('No RDS name yet'));
+        for (const c of ['font-semibold', 'text-heading']) title.classList.toggle(c, !!named);
+        title.classList.toggle('text-body', !named);
         set(part(li, 'mhz'), `${mhz(s.hz)} MHz`);
-        set(part(li, 'text'), (heard && heard.rt) || '');
-        set(part(li, 'genre'), heard ? genre(heard.pty) : '');
+        const says = heard ? [heard.rt, genre(heard.pty)].filter(Boolean).join(' · ') : '';
+        set(part(li, 'says'), says);
+        part(li, 'says').title = says; // a long text is cut: the pointer reads it whole
         const age = heard ? now - heard.at * 1000 : 0;
         set(part(li, 'age'), !heard ? '' : age < 15000 ? say('RDS now') : say('RDS {1} ago', lasted(age, say)));
         li.firstChild.setAttribute('aria-pressed', String(s.hz === dial));

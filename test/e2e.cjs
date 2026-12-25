@@ -1180,6 +1180,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await page.getAttribute('[data-band="fm-broadcast"]', 'aria-pressed'), 'true');
   });
 
+  await step('the meter reads no signal at the centre when only the radio itself is there', async () => {
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 0, mode: 'wfm' }));
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6 && window.__sdr.last.db[window.__sdr.last.bins / 2] - window.__sdr.last.floor > 20);
+    await page.waitForFunction(() => Number(document.getElementById('smeter').getAttribute('aria-valuenow')) < 15, null, { timeout: 5000 });
+  });
+
   await step('the page holds its places while it loads, tuned to a station, on a phone and a wide screen', async () => {
     for (const [width, height] of [[390, 844], [1280, 900]]) {
       const p = await page.context().browser().newPage({ viewport: { width, height } });

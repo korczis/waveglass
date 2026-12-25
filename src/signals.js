@@ -8,6 +8,25 @@
         <span class="block w-full h-1 mt-1 bg-neutral-quaternary rounded-full"><span data-bar class="block h-1 rounded-full bg-brand"></span></span></span></button><span data-page class="contents"></span>`;
   const FULL_DB = 50; // the bar's full length
 
+  /** The strongest level between two frequencies, in dBFS, or null outside the frame. With `spike`,
+   *  the bin at the centre and its neighbours are the converter's own (server/dsp.py peaks() skips
+   *  the same three), so they count only when the channel holds nothing else. */
+  function level(frame, from, to, spike) {
+    const lo = frame.freq - frame.rate / 2;
+    const bin = frame.rate / frame.bins;
+    const a = Math.floor((from - lo) / bin);
+    const b = Math.ceil((to - lo) / bin);
+    if (b < 0 || a >= frame.bins) return null;
+    const dc = Math.floor(frame.bins / 2);
+    let best = null;
+    let own = -200;
+    for (let i = Math.max(0, a); i <= Math.min(frame.bins - 1, b); i++) {
+      if (spike && Math.abs(i - dc) <= 1) own = Math.max(own, frame.db[i]);
+      else best = Math.max(best === null ? -200 : best, frame.db[i]);
+    }
+    return best === null ? own : best;
+  }
+
   window.WaveglassSignals = ({ list, count, empty, page, genre, name }) => {
     const rows = new Map();
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -52,4 +71,5 @@
     }
     return { paint };
   };
+  window.WaveglassSignals.level = level;
 })();
