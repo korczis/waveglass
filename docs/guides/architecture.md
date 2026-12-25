@@ -29,8 +29,8 @@ reaches further ([ADR 0005](file:.ai/repo/adrs/0005-radio-web-and-bridges.md)).
 - **The drivers**, one JSON record per radio in `drivers/` ({{drivers}}), checked against
   [server/driver.schema.json](file:server/driver.schema.json): the sample rates, the tuning range,
   the gain stages and switches, the filter's share of the rate, whether there is a spike at the
-  centre. Another SoapySDR radio is another record. The RTL-SDR's record is prepared and unproven: it was run
-  against a stand-in for SoapySDR, never on the hardware. The page draws its gain sliders and toggles from the same record.
+  centre. Another SoapySDR radio is another record. The RTL-SDR's record has run on the hardware, a dongle with the R820T tuner:
+  every sample rate, stereo and RDS. The page draws its gain sliders and toggles from the same record.
 - **The web**, [server/web.py](file:server/web.py): the page, the HTTP API and its streams, over any
   radio that keeps the contract. It imports no NumPy, no SoapySDR and no DSP.
 - **The gateway**, [server/gateway.py](file:server/gateway.py): a radio behind another server's HTTP API,
