@@ -320,6 +320,44 @@
           },
           "bin": {
             "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The station's name, where RDS gave one"
+          }
+        }
+      },
+      "Station": {
+        "type": "object",
+        "properties": {
+          "hz": {
+            "type": "integer"
+          },
+          "pi": {
+            "type": "string",
+            "description": "Programme identification, hex"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The programme service name once it has stood long enough to count, else null"
+          },
+          "pty": {
+            "type": "integer",
+            "description": "Programme type, 0 when none was sent"
+          },
+          "rt": {
+            "type": "string",
+            "description": "The last RadioText"
+          },
+          "at": {
+            "type": "number",
+            "description": "Unix time it was last heard, s"
           }
         }
       },
@@ -384,6 +422,13 @@
             "items": {
               "$ref": "#/components/schemas/Peak"
             }
+          },
+          "stations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Station"
+            },
+            "description": "The stations heard in the tuned band by RDS, lowest frequency first: from whoever listens, and from the scout, which reads the other strong stations in the background"
           },
           "db": {
             "type": "array",

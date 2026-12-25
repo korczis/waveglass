@@ -37,10 +37,11 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 try:
-    from . import dsp, fm
+    from . import dsp, fm, stations
 except ImportError:  # run as a script
     import dsp
     import fm
+    import stations
 
 SCHEMA = "frame/1"
 SAMPLE_RATES = (2_000_000, 4_000_000, 8_000_000, 10_000_000, 16_000_000, 20_000_000)
@@ -172,6 +173,8 @@ class Radio:
         self.dirty = set()
         self.last_frame = None
         self.tunes = []
+        self.stations = stations.Stations()
+        self.scout = stations.Scout(self.stations) if os.environ.get("WAVEGLASS_SCOUT", "1") != "0" else None
         self.state = {"streaming": False, "frames": 0, "overflows": 0, "error": None,
                       "since": None, "audio_seconds": 0.0, "iq_seconds": 0.0}
 
@@ -256,13 +259,17 @@ class Radio:
                     continue
                 heard = time.monotonic()
                 block = chunk[:sr.ret]
+                if self.scout and len(self.frames):
+                    self.scout.offer(block, p["rate"], p["freq"])
                 # FM: one shared demodulator for the listen channel, fed every sample
-                # a new width goes to the running receiver; anything else builds another
-                key = (p["rate"], p["listen"] - p["freq"], p["mode"], p["deemph"], p["blend"],
+                # a new width goes to the running receiver; anything else builds another. The key holds
+                # both frequencies: with their difference alone, a retune that keeps the offset would
+                # keep the receiver, and show the last station's RDS name on the new frequency
+                key = (p["rate"], p["freq"], p["listen"], p["mode"], p["deemph"], p["blend"],
                        p["stereo"]) if p["listen"] else None
                 if len(self.audio) and key:
                     if key != demod_key:
-                        demod, demod_key = fm.Demod(*key, width=p["width"]), key
+                        demod, demod_key = fm.Demod(p["rate"], p["listen"] - p["freq"], *key[3:], width=p["width"]), key
                     elif demod.width != p["width"]:
                         demod.set_width(p["width"])
                     pcm = fm.to_frames(demod.process(block))
@@ -272,10 +279,10 @@ class Radio:
                 else:
                     demod = demod_key = None
                 # the channel itself, for receivers in browsers; a retune starts another
-                ckey = (p["rate"], p["listen"] - p["freq"]) if p["listen"] else None
+                ckey = (p["rate"], p["freq"], p["listen"]) if p["listen"] else None
                 if len(self.iq) and ckey:
                     if ckey != chan_key:
-                        chan, chan_key, held = fm.Channel(*ckey), ckey, b""
+                        chan, chan_key, held = fm.Channel(p["rate"], p["listen"] - p["freq"]), ckey, b""
                     held += chan.process(block)
                     # whole 20 ms blocks, whatever the radio's read size: the queue's length
                     # is then its age, and a slow reader loses the oldest 20 ms at a time
@@ -294,6 +301,10 @@ class Radio:
                 blocks = block[:usable].reshape(-1, p["fft"])
                 db = dsp.decimate_bins(dsp.power_spectrum_db(blocks, win))
                 self.state["frames"] += 1
+                quality = demod.quality() if demod is not None else {}
+                if quality.get("rds"):
+                    self.stations.hear(p["listen"], quality["rds"])
+                on_air = self.stations.within(p["freq"] - p["rate"] / 2, p["freq"] + p["rate"] / 2)
                 frame = {
                     "schema": SCHEMA, "t": time.time(), "seq": self.state["frames"],
                     "freq": p["freq"], "rate": p["rate"], "fft": p["fft"], "bins": int(db.shape[0]),
@@ -301,12 +312,15 @@ class Radio:
                     "gain": {"lna": p["lna"], "vga": p["vga"], "amp": p["amp"]},
                     "listen": p["listen"], "mode": p["mode"], "simulated": self.simulated,
                     "channel": {"db": demod.level_db, "bandwidth": demod.width,
-                                **demod.quality()}
+                                **quality}
                     if demod is not None else None,
                     "floor": round(float(np.median(db)), 1),
-                    "peaks": dsp.find_peaks(db, p["freq"], p["rate"]),
+                    "peaks": stations.named(dsp.find_peaks(db, p["freq"], p["rate"]), on_air),
+                    "stations": on_air,
                     "db": np.round(db, 1).tolist(),
                 }
+                if self.scout:
+                    self.scout.look(frame, p["listen"])
                 self.last_frame = frame
                 self.frames.publish(json.dumps(frame))
         except Exception as exc:  # reported to viewers, then retried every RETRY_S while anyone is here

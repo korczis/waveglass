@@ -303,6 +303,23 @@ class DeviceErrorTest(unittest.TestCase):
         finally:
             waveglass.open_device = orig
 
+    def test_a_radio_that_falls_silent_right_after_a_frame_is_reported_as_silent(self):
+        from sim import SimDevice, StreamResult
+        radio = waveglass.Radio("driver=sim")
+        read, silent = SimDevice.readStream, waveglass.SILENT_S
+        waveglass.SILENT_S = 0.2
+        SimDevice.readStream = lambda *a, **k: (time.sleep(0.02) or StreamResult(-1)) if radio.state["frames"] else read(*a, **k)
+        q = radio.watch()
+        try:
+            msg = {}
+            deadline = time.time() + 10
+            while time.time() < deadline and "error" not in msg:
+                msg = json.loads(q.get(timeout=5))
+            self.assertIn("the radio stopped sending samples", msg.get("error", ""))
+        finally:
+            waveglass.SILENT_S, SimDevice.readStream = silent, read
+            radio.frames.remove(q)
+
     def test_an_unplugged_radio_is_reported_and_picked_up_again(self):
         """libhackrf answers a pulled cable with timeouts, never with an error of its own."""
         from sim import SimDevice, StreamResult
@@ -362,6 +379,42 @@ class DeviceErrorTest(unittest.TestCase):
                 del sys.modules["SoapySDR"]
             else:
                 sys.modules["SoapySDR"] = module
+
+
+class RetuneTest(unittest.TestCase):
+    def test_a_retune_at_the_same_offset_starts_a_new_receiver(self):
+        """Seen on a real radio: with only the offset in its key, the receiver outlived the retune
+        and named the new frequency after the last station."""
+        built = []
+
+        class Demod(waveglass.fm.Demod):
+            def __init__(self, rate, offset, *a, **k):
+                built.append(offset)
+                super().__init__(rate, offset, *a, **k)
+
+        radio = waveglass.Radio("driver=sim")
+        radio.scout = None
+        kept, waveglass.fm.Demod = waveglass.fm.Demod, Demod
+        frames, audio = radio.watch(), radio.listen()
+
+        def until(hz):
+            deadline = time.time() + 10
+            while time.time() < deadline:
+                f = json.loads(frames.get(timeout=10))
+                if f.get("listen") == hz and f["channel"]:
+                    return f
+            raise AssertionError(f"no frame of {hz}")
+
+        try:
+            radio.tune({"freq": 98_100_000, "listen": 99_100_000, "rate": 4_000_000, "mode": "wfm"})
+            until(99_100_000)
+            radio.tune({"freq": 96_700_000, "listen": 97_700_000})
+            until(97_700_000)
+            self.assertEqual(built[-2:], [1e6, 1e6])
+        finally:
+            waveglass.fm.Demod = kept
+            radio.frames.remove(frames)
+            radio.audio.remove(audio)
 
 
 class Main(unittest.TestCase):

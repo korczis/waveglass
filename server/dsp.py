@@ -3,6 +3,7 @@
 import numpy as np
 
 DISPLAY_BINS = 1024
+PEAKS = 16  # a broadcast band shows more than ten stations in 8 MHz
 
 
 def window(size):
@@ -42,7 +43,7 @@ def bin_frequencies(center_hz, sample_rate, bins):
     return center_hz - sample_rate / 2 + step * (np.arange(bins) + 0.5)
 
 
-def find_peaks(db, center_hz, sample_rate, count=5, min_separation=8, floor_margin_db=6.0):
+def find_peaks(db, center_hz, sample_rate, count=PEAKS, min_separation=8, floor_margin_db=6.0):
     """The strongest local maxima, at least `floor_margin_db` above the median noise floor.
 
     Returns [{"hz": float, "db": float, "bin": int}], strongest first; peaks closer than

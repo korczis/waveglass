@@ -73,8 +73,8 @@
                 <span id="signals-count" class="inline-flex justify-center items-center ml-1 w-5 h-5 text-xs font-medium rounded-full text-fg-brand-strong bg-brand-softer">0</span></h2>
               <span class="text-xs text-body-subtle" title="Previous or next signal"><kbd>[</kbd> <kbd>]</kbd></span>
             </div>
-            <p class="px-2 mb-1 text-xs text-body">Carriers 6 dB above the noise floor, snapped to the step. Click one to listen.</p>
-            <ul id="signals-list" class="space-y-0.5">
+            <p class="px-2 mb-1 text-xs text-body">Stations and carriers 8 dB above the noise floor. Click one to listen.</p>
+            <ul id="signals-list" class="space-y-0.5 h-75 overflow-y-auto [scrollbar-gutter:stable]">
               <li class="px-2 py-2 text-sm text-body">Waiting for the first frame…</li>
             </ul>
           </section>
@@ -220,7 +220,7 @@
       </div>
 
       <section id="receiver" aria-labelledby="receiver-title" class="shrink-0 p-3 bg-neutral-primary-soft rounded-base shadow-sm">
-        <div class="grid grid-cols-1 gap-4 xl:grid-cols-[auto_minmax(0,1fr)_22rem] items-center">
+        <div class="grid grid-cols-1 gap-4 items-center md:grid-cols-2 xl:grid-cols-[auto_minmax(0,1fr)_19rem]">
           <div>
             <nav id="crumbs" class="w-0 min-w-full mb-1 text-sm lg:text-xs" aria-label="Breadcrumb">
               <ol class="inline-flex flex-wrap items-center gap-x-1">
@@ -288,24 +288,27 @@
             </div>
           </div>
 
-          <div class="min-w-0">
-            <div id="rds-row" class="hidden" aria-live="polite">
-              <div class="flex flex-wrap items-center gap-2">
-                <span id="stereo-badge" class="bg-neutral-tertiary-medium text-heading text-xs font-medium px-2.5 py-0.5 rounded-sm" title="The 19 kHz stereo pilot, and how much L-R the receiver lets in">MONO</span>
-                <span id="rds-ps" class="font-mono font-semibold text-2xl tracking-widest text-heading"></span>
-                <span id="rds-pty" class="bg-brand-softer text-fg-brand-strong text-xs font-medium px-2.5 py-0.5 rounded-sm"></span>
-                <span id="rds-pi" class="text-xs font-mono text-body" title="Programme identification"></span>
+          <section id="now-playing" aria-label="On the dial" class="-order-1 min-w-0 min-h-46 p-3 bg-neutral-secondary-soft lg:min-h-40 border border-default rounded-base md:col-span-2 xl:order-none xl:col-span-1">
+            <div id="rds-row" class="hidden">
+              <div class="flex items-center gap-2 h-8">
+                <span id="rds-ps" aria-live="polite" class="truncate text-2xl font-bold tracking-tight text-heading"></span>
+                <span id="rds-unnamed" class="truncate text-sm text-body"></span>
+                <span id="stereo-badge" class="ml-auto shrink-0 w-32 whitespace-nowrap text-center bg-neutral-tertiary-medium text-heading text-xs font-medium px-2.5 py-0.5 rounded-sm" title="The 19 kHz stereo pilot, and how much L-R the receiver lets in">MONO</span>
               </div>
-              <p id="rds-rt" class="mt-1 text-sm text-body truncate" title="RadioText"></p>
+              <p id="rds-rt" class="mt-1 min-h-10 text-sm text-body line-clamp-2 lg:min-h-5 lg:line-clamp-1" title="RadioText"></p>
+              <p class="flex items-center gap-2 h-6 mt-1">
+                <span id="rds-pty" class="truncate bg-brand-softer text-fg-brand-strong text-xs font-medium px-2.5 py-0.5 rounded-sm"></span>
+                <span id="rds-pi" class="shrink-0 text-xs font-mono text-body" title="Programme identification"></span>
+              </p>
             </div>
-            <p id="rds-empty" class="text-sm text-body">Listen to a WFM station: its name, its RadioText and its stereo pilot show here.</p>
-            <dl id="quality-row" class="hidden flex flex-wrap gap-x-5 gap-y-1 mt-2 text-xs">
+            <p id="rds-empty" class="text-sm text-body">Pick a station from the list or the spectrum: its name, what it plays and its stereo pilot show here.</p>
+            <dl id="quality-row" class="invisible grid grid-cols-[2fr_3fr] gap-x-3 gap-y-0.5 mt-1 text-xs [&>div]:min-w-0 [&_dt]:shrink-0 [&_dd]:truncate">
               <div class="flex gap-1"><dt class="text-body">Audio SNR</dt><dd id="quality-snr" class="font-medium tabular-nums text-heading">–</dd></div>
               <div class="flex gap-1"><dt class="text-body">Treble to</dt><dd id="quality-cut" class="font-medium tabular-nums text-heading">–</dd></div>
               <div class="flex gap-1"><dt class="text-body">Pilot</dt><dd id="quality-pilot" class="font-medium tabular-nums text-heading">–</dd></div>
               <div class="flex gap-1"><dt class="text-body">RDS blocks</dt><dd id="quality-rds" class="font-medium tabular-nums text-heading">–</dd></div>
             </dl>
-          </div>
+          </section>
 
           <div class="space-y-2">
             <div class="flex items-center gap-2">
@@ -348,17 +351,17 @@
         </div>
       </section>
 
-      <section id="frame-spectrum" aria-labelledby="spectrum-title" class="flex flex-col p-3 bg-neutral-primary-soft rounded-base shadow-sm lg:flex-1 lg:min-h-0">
-        <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
-          <div class="flex flex-wrap items-baseline gap-x-3">
-            <h2 id="spectrum-title" class="text-sm font-semibold text-heading">Spectrum and waterfall</h2>
-            <p class="text-xs text-body">
+      <section id="frame-spectrum" aria-labelledby="spectrum-title" class="flex flex-col p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm lg:flex-1 lg:min-h-0">
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-1 xl:flex-nowrap">
+          <div class="flex flex-wrap items-baseline gap-x-3 min-w-0 xl:flex-nowrap">
+            <h2 id="spectrum-title" class="text-sm font-semibold whitespace-nowrap text-heading">Spectrum and waterfall</h2>
+            <p class="text-xs text-body xl:truncate">
               <span id="kpi-center" class="tabular-nums">–</span>, span <span id="kpi-span" class="tabular-nums">–</span> ·
-              <span id="kpi-fps" class="tabular-nums">–</span> fps · <span id="kpi-frames" class="tabular-nums">0</span> frames ·
-              floor <span id="kpi-floor" class="tabular-nums">–</span> · click to listen, Ctrl+wheel to zoom
+              <span id="kpi-fps" class="inline-block min-w-[2ch] text-right tabular-nums">–</span> fps · <span id="kpi-frames" class="inline-block min-w-[6ch] text-right tabular-nums">0</span> frames ·
+              floor <span id="kpi-floor" class="inline-block min-w-[9ch] tabular-nums">–</span> · click to listen, Ctrl+wheel to zoom
             </p>
           </div>
-          <div class="flex gap-2">
+          <div class="flex shrink-0 gap-2">
             <button id="btn-pause" type="button" title="Pause the display (P)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-brand-medium lg:min-h-8">Pause</button>
             <button id="btn-max" type="button" aria-pressed="false" title="Fill the screen (F), Escape restores" class="inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-brand-medium lg:min-h-8">Maximize</button>
           </div>
@@ -378,12 +381,12 @@
         <div id="chart-spectrum" class="w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to, as wide as its filter; drag its edges to change the width"></div>
         <div id="chart-waterfall" class="w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Waterfall: power over frequency and the last frames, newest at the top"></div>
         <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs tabular-nums text-body">
-          <p id="honesty" class="min-w-0 basis-full sm:basis-80 sm:flex-1">–</p>
+          <p id="honesty" class="min-h-8 line-clamp-2 tabular-nums min-w-0 basis-full sm:basis-80 sm:flex-1">–</p>
           <dl class="flex flex-wrap gap-x-3 gap-y-1">
-            <div class="flex gap-1"><dt>Buffered</dt><dd id="audio-latency" class="font-medium text-heading">–</dd></div>
-            <div class="flex gap-1"><dt>Underruns</dt><dd id="audio-underruns" class="font-medium text-heading">0</dd></div>
-            <div class="flex gap-1"><dt>Receiver</dt><dd id="rx-cost" class="font-medium text-heading" title="Where the receiver runs; in this browser, its share of real time (above 100 % the machine cannot keep up), the IQ the network brings, and how often the stream was opened again">server</dd></div>
-            <div class="flex gap-1"><dt>Engine</dt><dd id="audio-engine" class="font-medium text-heading">–</dd></div>
+            <div class="flex gap-1"><dt>Buffered</dt><dd id="audio-latency" class="min-w-[7ch] tabular-nums min-w-[7ch] font-medium text-heading">–</dd></div>
+            <div class="flex gap-1"><dt>Underruns</dt><dd id="audio-underruns" class="min-w-[3ch] tabular-nums min-w-[4ch] font-medium text-heading">0</dd></div>
+            <div class="flex gap-1"><dt>Receiver</dt><dd id="rx-cost" class="min-w-[6ch] tabular-nums min-w-[7ch] font-medium text-heading" title="Where the receiver runs; in this browser, its share of real time (above 100 % the machine cannot keep up), the IQ the network brings, and how often the stream was opened again">server</dd></div>
+            <div class="flex gap-1"><dt>Engine</dt><dd id="audio-engine" class="min-w-[12ch] tabular-nums min-w-[12ch] font-medium text-heading">–</dd></div>
           </dl>
         </div>
       </section>
@@ -450,6 +453,11 @@
   <script data-inline-src="./demo.js"></script>
   <script data-inline-src="./usb.js"></script>
   <script data-inline-src="./webmcp.js"></script>
+  <script data-inline-src="./stations.js"></script>
+  <script data-inline-src="./signals.js"></script>
+  <script data-inline-src="./now-playing.js"></script>
+  <script data-inline-src="./memories.js"></script>
+  <script data-inline-src="./waterfall.js"></script>
   <script data-inline-src="./app.js"></script>
 </body>
 </html>

@@ -58,7 +58,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 23,
+   "count": 24,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -1156,6 +1156,28 @@
   },
   {
    "kind": "feature",
+   "id": "station-names",
+   "title": "Station names",
+   "summary": "See which stations are on the air before you tune to them.",
+   "page": "https://korczis.github.io/waveglass/features/station-names/",
+   "api": "https://korczis.github.io/waveglass/api/features/station-names.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "peaks"
+    ],
+    "operation": [
+     "get-api-stream"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "stereo-rds",
    "title": "Stereo and RDS",
    "summary": "Hear a strong station in stereo and read its name and RadioText next to the frequency.",
@@ -1674,7 +1696,7 @@
    "kind": "tool",
    "id": "peaks",
    "title": "peaks",
-   "summary": "The strongest signals in the tuned band, with level above the noise floor.",
+   "summary": "The strongest signals in the tuned band, with level above the noise floor, and the station's name where RDS gave one.",
    "page": "https://korczis.github.io/waveglass/tools/peaks/",
    "api": "https://korczis.github.io/waveglass/api/tools/peaks.json",
    "app": null,
@@ -1682,7 +1704,9 @@
     "arguments": 0
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "station-names"
+    ]
    }
   },
   {
@@ -1957,7 +1981,8 @@
    },
    "relations": {
     "feature": [
-     "spectrum-waterfall"
+     "spectrum-waterfall",
+     "station-names"
     ],
     "guide": [
      "principle",

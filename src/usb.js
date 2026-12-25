@@ -263,7 +263,7 @@
         // nothing listened to (a new centre left the station outside): the centre itself
         return window.WaveglassDsp.receive(() => ({ feed: true, rate: params.rate, offset: params.listen ? params.listen - params.freq : 0,
           // a retune or another centre builds another receiver: no state, no RDS carried over
-          rxKey: [params.listen, params.freq, params.rate, params.mode, params.deemph].join(),
+          listen: params.listen, rxKey: [params.listen, params.freq, params.rate, params.mode, params.deemph].join(),
           mode: params.mode, deemph: params.deemph, width: params.width,
           stereo: params.stereo !== false, blend: params.blend !== false }),
         (q, perf) => { inFlight = Math.max(0, inFlight - 1); onBlock(q, perf); },

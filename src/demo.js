@@ -53,7 +53,7 @@
   }
 
   // A port of dsp.find_peaks.
-  function findPeaks(db, freq, rate, count = 5, minSep = 8, margin = 6) {
+  function findPeaks(db, freq, rate, count = 16, minSep = 8, margin = 6) {
     const bins = db.length;
     const sorted = db.slice().sort((a, b) => a - b);
     const floor = sorted[Math.floor(bins / 2)];
@@ -106,7 +106,7 @@
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: 8, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
         listen: params.listen, mode: params.mode, simulated: true, floor, peaks, db,
-        channel: listening && quality ? { bandwidth: params.width, ...quality } : null };
+        channel: listening && quality && quality.listen === params.listen ? { bandwidth: params.width, ...quality } : null };
     };
     let quality = null; // the receiver's own reading, from the audio loop
     let airBlocks = 0; // blocks of audio the DSP Worker has sent
@@ -149,7 +149,7 @@
             }
             return { txKey: [params.listen, params.rate, params.lna, params.vga, params.amp].join(),
               // a retune builds another receiver, as the server's does: no RDS carried over
-              rxKey: [params.listen, params.mode, params.deemph].join(),
+              listen: params.listen, rxKey: [params.listen, params.mode, params.deemph].join(),
               mode: params.mode, rate: DSP_RATE, deemph: params.deemph, width: params.width, block: DSP_BLOCK, lead: 0.3,
               stereo: params.stereo !== false, blend: params.blend !== false, txs };
           };
