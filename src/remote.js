@@ -150,6 +150,7 @@
 
   // ---- the list of them, in the radio pane -------------------------------------------------------
   const EVERY_MS = 15000;
+  const READ_MS = 8000; // why something failed stays this long before the connection's figures return
   const KEY = 'waveglass.remote-key.';
 
   /** `join(source)` makes a radio the page's source, `leave()` gives the page back what it had, and
@@ -162,7 +163,14 @@
     let busy = false;
     let asked = 0;
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
-    const tell = (text, error = false) => { set($('remote-state'), text); danger($('remote-state'), error); };
+    let told = 0; // how often something was said: a figure read meanwhile is late
+    let until = 0;
+    const tell = (text, error = false) => {
+      told += 1;
+      until = error ? performance.now() + READ_MS : 0;
+      set($('remote-state'), text);
+      danger($('remote-state'), error);
+    };
     const keyOf = (id) => localStorage.getItem(KEY + id) || '';
     const chosen = () => (source ? source.remote : '');
     function about(r) {
@@ -203,8 +211,9 @@
       repaint();
       if (!source) return;
       const s = source;
+      const before = told;
       const w = await s.way();
-      if (s !== source || !w) return;
+      if (s !== source || told !== before || !w) return;
       tell([say('connected directly'), `${w.rtt.toFixed(0)} ms`, s.mayTune ? say('you may tune it') : say('listening only: tuning needs its key')].join(' · '));
     }
     /** Connects to the radio `id`; false, with the reason shown, when it cannot. */
@@ -249,7 +258,7 @@
     setInterval(() => {
       if (document.hidden || !$('remote').offsetParent) return;
       if (performance.now() - asked > EVERY_MS || !asked) refresh();
-      if (source && !busy) paintSource();
+      if (source && !busy && performance.now() > until) paintSource();
     }, 1000);
     return { choose, chosen, letGo,
       /** The page shows another radio now: this one was let go of. */
