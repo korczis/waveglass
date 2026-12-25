@@ -15,7 +15,7 @@ tags: [ui]
 
 ## What it does
 
-It tunes the shared receiver from any of those inputs and keeps the tuning in the address, so a link reopens the same station.
+It tunes the shared receiver from any of those inputs and keeps the tuning in the address, so a link reopens the same station. The wheel or a drag over the spectrum moves the view along the band and the radio after it.
 
 ## What it does not do
 
@@ -26,6 +26,7 @@ It does not scan or search the band on its own.
 - test: arrow keys tune by the step
 - test: the wheel over a digit tunes that digit
 - test: a click on the spectrum listens there
+- test: the wheel, a drag and the . key move along the band, and the radio follows
 - test: ? opens the shortcuts dialog
 - test: test_tune_validates_and_answers_the_tuning_in_force
 - doc: **Tunes like a radio.**

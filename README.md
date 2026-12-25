@@ -67,6 +67,14 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
   anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
   stops. `?` lists every shortcut.
+- **Moves along the band.** The wheel, a trackpad or a drag over the spectrum or the waterfall
+  carries the view with it, and `,` and `.` move it by a quarter; the radio is tuned after it, and
+  what the waterfall has drawn stays at its frequency. The station plays on while the receiver
+  reaches it, then goes along at the edge. Where the page itself scrolls (a phone), one finger
+  sideways moves the band. Ctrl and the wheel zoom.
+- **Plays through a network that pauses.** The player keeps 0.3 s of audio in hand. When a pause
+  runs it dry it fills half as deep again, up to 1.5 s, before it plays on, so the next pause of that
+  length is not heard; calm minutes shrink it back.
 - **Scans the band.** `A` or **Scan** takes the dial from one transmission to the next. The radio
   sees its whole span at once, so the scan never waits on an empty channel: it stays while somebody
   speaks, waits a moment for the reply, and moves on; from one that never stops it moves after the
@@ -515,6 +523,15 @@ also holds the bands the sidebar lists), and answers them from the radio it show
 demo an agent tunes, reads RDS and listens to algoglyph's receiver with no server at all. Reading
 tools say they are read-only; `receiver` and `listen` say their content comes off the air. The
 sidebar shows whether this browser registered them.
+
+## Proofs and benchmarks
+
+Every new module of `src/` and `native/` is covered whole by its test, held to a bound by its benchmark
+and proven in Lean 4 (`proofs/`), or it does not land: `node scripts/proven.mjs` (rule
+`project.proven-and-measured`). Proven so far: a move along the band never asks for a frequency the
+radio lacks, nor for a station outside the receiver's reach, and the audio in hand stays between its
+bounds whatever the network does. The gate also holds the page's code to what the proven
+definitions answer. The modules older than the rule are listed in `scripts/proven-baseline.json`, which only shrinks.
 
 ## Tests
 

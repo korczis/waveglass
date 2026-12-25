@@ -88,6 +88,17 @@ jobs:
         env:
           SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/python.mjs
+      - name: Lean 4, at the version the repository pins (proofs/lean-toolchain)
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/elan-init.sh" https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Every module is covered whole, measured and proven in Lean 4 (rule project.proven-and-measured)
+        run: |
+          NODE_V8_COVERAGE=$NODECOV node test/proven.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node scripts/proven.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/pan.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/cushion.test.mjs
       - name: Existence matrix, and its gate refuses a planted gap (rule project.landing-is-derived)
         env:
           EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

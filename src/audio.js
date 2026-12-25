@@ -1,18 +1,21 @@
 // waveglass audio: plays a 48 kHz stereo PCM stream (left then right, interleaved) through an
-// AudioWorklet ring buffer. The server's clock and the sound card's clock drift apart; the buffer
-// is held near a target latency by dropping the oldest audio when it grows and playing silence
-// when it runs dry, and both events are counted and reported, never hidden.
+// AudioWorklet ring buffer. The server's clock and the sound card's clock drift apart, and a network
+// delivers in bursts; src/cushion.js says how much is kept in hand, when the oldest is dropped and
+// when silence is played instead. Both events are counted and reported, never hidden, and the sound
+// fades around them instead of clicking.
 (function () {
   'use strict';
   const RATE = 48000;
   const CHANNELS = 2;
   const WORKLET = `
+const cushion = ${window.WaveglassCushion.toString()};
+const FADE = ${RATE} * 0.005;
 class PcmPlayer extends AudioWorkletProcessor {
   constructor() {
     super();
     this.cap = ${RATE} * 4; this.l = new Float32Array(this.cap); this.r = new Float32Array(this.cap);
     this.at = 0; this.n = 0; this.underruns = 0; this.dropped = 0; this.tick = 0;
-    this.high = ${RATE} * 0.8; this.target = ${RATE} * 0.3; this.primed = false;
+    this.hand = cushion(${RATE}); this.rise = 0;
     this.port.onmessage = (e) => this.push(e.data);
   }
   push(x) {
@@ -21,20 +24,20 @@ class PcmPlayer extends AudioWorkletProcessor {
       const w = (this.at + this.n) % this.cap;
       this.l[w] = x[i]; this.r[w] = x[i + 1]; this.n++;
     }
-    if (this.n > this.high) { const d = this.n - this.target; this.at = (this.at + d) % this.cap; this.n -= d; this.dropped += d; }
-    if (!this.primed && this.n >= ${RATE} * 0.15) this.primed = true;
+    const d = this.hand.excess(this.n);
+    if (d) { this.at = (this.at + d) % this.cap; this.n -= d; this.dropped += d; this.rise = 0; }
   }
   process(_in, outputs) {
     const [ol, or] = outputs[0];
-    for (let i = 0; i < ol.length; i++) {
-      if (this.primed && this.n > 0) {
-        ol[i] = this.l[this.at]; if (or) or[i] = this.r[this.at];
-        this.at = (this.at + 1) % this.cap; this.n--;
-      } else {
-        ol[i] = 0; if (or) or[i] = 0;
-        if (this.primed) { this.underruns++; this.primed = false; }
-      }
+    const play = this.hand.ready(this.n) ? Math.min(this.n, ol.length) : 0;
+    for (let i = 0; i < play; i++) {
+      const g = Math.min(1, ++this.rise / FADE, this.n / FADE);
+      ol[i] = this.l[this.at] * g; if (or) or[i] = this.r[this.at] * g;
+      this.at = (this.at + 1) % this.cap; this.n--;
     }
+    ol.fill(0, play); if (or) or.fill(0, play);
+    this.hand.played(play);
+    if (this.hand.ready(0) && play < ol.length) { this.underruns++; this.hand.dry(); this.rise = 0; }
     if (++this.tick % 50 === 0) this.port.postMessage({ buffered: this.n / sampleRate, underruns: this.underruns, dropped: this.dropped / sampleRate });
     return true;
   }
@@ -75,16 +78,15 @@ registerProcessor('pcm-player', PcmPlayer);`;
   // AudioBuffers: the same latency target, the same counters.
   function bufferEngine(ctx, out, stats, onStats) {
     let next = 0;
-    const TARGET = 0.3;
-    const HIGH = 0.8;
+    const hand = window.WaveglassCushion(RATE);
     return (f32) => {
       const now = ctx.currentTime;
       if (next < now) {
-        if (next > 0) stats.underruns += 1;
-        next = now + TARGET;
+        if (next > 0) { stats.underruns += 1; hand.dry(); }
+        next = now + hand.target() / RATE;
       }
       const frames = f32.length / CHANNELS;
-      if (next - now > HIGH) { stats.dropped += frames / RATE; if (onStats) onStats(stats); return; }
+      if (hand.excess((next - now) * RATE)) { stats.dropped += frames / RATE; if (onStats) onStats(stats); return; }
       const buf = ctx.createBuffer(CHANNELS, frames, RATE);
       for (let c = 0; c < CHANNELS; c++) {
         const ch = new Float32Array(frames);
@@ -96,6 +98,7 @@ registerProcessor('pcm-player', PcmPlayer);`;
       src.connect(out);
       src.start(next);
       next += buf.duration;
+      hand.played(frames);
       stats.buffered = next - now;
       if (onStats) onStats(stats);
     };

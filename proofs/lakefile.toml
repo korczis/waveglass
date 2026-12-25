@@ -1,0 +1,5 @@
+name = "waveglass"
+defaultTargets = ["Waveglass"]
+
+[[lean_lib]]
+name = "Waveglass"

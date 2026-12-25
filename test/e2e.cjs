@@ -1171,6 +1171,89 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('the wheel, a drag and the . key move along the band, and the radio follows', async () => {
+    const at = () => page.evaluate(() => ({ freq: window.__sdr.params.freq, listen: window.__sdr.params.listen, rate: window.__sdr.params.rate, view: window.__sdr.view, rows: window.__sdr.wfRows, win: window.__sdr.wfWindow }));
+    const settled = () => page.waitForFunction(() => window.__sdr.view === null && window.__sdr.last.freq === window.__sdr.params.freq, null, { timeout: 15000 });
+    await page.locator('#chart-waterfall').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chart-waterfall').boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const start = await at();
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, -60);
+    await page.waitForFunction((f) => window.__sdr.view > f, start.freq); // the view goes at once
+    await settled();
+    const up = await at();
+    assert.ok(up.freq > start.freq, `${start.freq} to ${up.freq}`);
+    assert.ok(up.rows >= start.rows, 'the waterfall keeps what it has drawn');
+    assert.ok(Math.abs((up.win[0] + up.win[1]) / 2 - up.freq / 1e6) < up.rate / 1e6 / 200, JSON.stringify(up)); // as the zoom's step reads them
+    // a drag to the right brings lower frequencies in; past the receiver's reach the station goes along
+    await page.mouse.down();
+    await page.mouse.move(x + box.width * 0.45, y, { steps: 12 });
+    await page.mouse.up();
+    await settled();
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + box.width * 0.45, y, { steps: 12 });
+    await page.mouse.up();
+    await settled();
+    const down = await at();
+    assert.ok(down.freq < up.freq - down.rate * 0.6, `${up.freq} to ${down.freq}`);
+    if (start.listen) assert.ok(down.listen && Math.abs(down.listen - down.freq) <= down.rate * 0.45, JSON.stringify(down));
+    await page.locator('#spectrum-title').click();
+    await page.keyboard.press('.');
+    await page.waitForFunction((f) => window.__sdr.params.freq > f, down.freq);
+    await settled();
+    // zoomed in, the window moves inside the span and the radio stays
+    await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).dispatchAction({ type: 'dataZoom', start: 25, end: 50 }));
+    const zoomed = await at();
+    await page.keyboard.press('.');
+    await page.waitForFunction((w) => window.__sdr.wfWindow[0] > w + 0.01, zoomed.win[0]);
+    assert.equal((await at()).freq, zoomed.freq, 'the radio stays');
+    await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).dispatchAction({ type: 'dataZoom', start: 0, end: 100 }));
+    // a tune the radio refuses puts the view back
+    await page.evaluate(() => { const s = window.__sdr.src; window.realTune = s.tune; s.tune = async () => { s.tune = window.realTune; throw new Error('tuning needs the bearer token'); }; });
+    await page.keyboard.press(',');
+    await page.waitForFunction(() => !document.getElementById('tune-error').classList.contains('hidden'));
+    await page.waitForFunction(() => window.__sdr.view === null);
+    assert.equal((await at()).freq, zoomed.freq);
+    await page.keyboard.press(','); // the next one is taken, and the refusal is gone
+    await page.waitForFunction(() => document.getElementById('tune-error').classList.contains('hidden'));
+    await settled();
+    await page.evaluate(([f, l]) => window.__sdr.src.tune({ freq: f, listen: l }), [start.freq, start.listen]);
+    await page.waitForFunction((f) => window.__sdr.last.freq === f && window.__sdr.params.freq === f, start.freq);
+  });
+
+  await step('the player keeps deeper audio in hand after a pause, on the page\'s two engines alike', async () => {
+    const seen = await page.evaluate(() => {
+      const c = window.WaveglassCushion(48000);
+      const before = c.target();
+      c.dry();
+      c.played(48000 * 60);
+      return [before, c.target(), c.ready(before), c.excess(96000)];
+    });
+    assert.deepEqual(seen, [14400, 19440, false, 76560]);
+    // half a second of sound, a pause longer than what is in hand, and sound again: one gap, not several
+    const pause = (engine) => page.evaluate(async (which) => {
+      const own = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'audioWorklet');
+      if (which === 'buffers') Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', { configurable: true, get: () => undefined });
+      const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+      try {
+        const player = await window.WaveglassAudio.createPlayer(async (push) => {
+          for (let i = 0; i < 25; i++) push(new Float32Array(1920));
+          await wait(1000);
+          for (let i = 0; i < 50; i++) push(new Float32Array(1920));
+          await wait(300);
+        });
+        await wait(1500);
+        const { engine: used, underruns } = player.stats;
+        await player.stop();
+        return { used, underruns };
+      } finally { Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', own); }
+    }, engine);
+    for (const engine of ['worklet', 'buffers']) assert.deepEqual(await pause(engine), { used: engine, underruns: 1 });
+  });
+
   await step('every band has its own view: its panels open from the tabs, by mouse and by arrow keys', async () => {
     const bands = JSON.parse(await page.textContent('#bands-data'));
     for (const b of bands) {

@@ -11,3 +11,4 @@ server/native/
 src/wasm/
 site/content/
 site/data/
+proofs/.lake/
