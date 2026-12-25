@@ -7,7 +7,7 @@
 // gate's real run then judges (--node <dir>).
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,9 +24,10 @@ const check = (name, fn) => {
   try { fn(); console.log(`ok   ${name}`); } catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message}`); }
 };
 
-// A commit whose change touches the page's code: judged from its parent.
-const touching = git('log', '-1', '--format=%H', '--', 'src/app.js');
-const base = git('rev-parse', `${touching}^`);
+// The newest commit from whose parent on the page's code changed: a change of comments alone is not judged.
+const code = readFileSync(join(ROOT, 'src/app.js'), 'utf8').split('\n').map((l) => !/^\s*(?:\/\/.*)?$/.test(l));
+const base = git('log', '-50', '--format=%H^', '--', 'src/app.js').split('\n')
+  .find((c) => [...(changedLines(c).get('src/app.js') || [])].some((n) => code[n - 1]));
 const none = join(tmp, 'none.json');
 writeFileSync(none, '{}');
 const python = join(tmp, 'python.json');
