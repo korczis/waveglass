@@ -61,7 +61,7 @@ export function description(summary, about) {
 
 // A station's kind in the receiver's terms: the mode that demodulates it (a carrier has none).
 export const STATION_MODE = { fm: 'wfm', nfm: 'nfm', am: 'am' };
-const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'AM', cw: 'unmodulated carrier', ook: 'on-off keyed' };
+const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'AM', cw: 'unmodulated carrier', ook: 'on-off keyed', 'mode-s': 'Mode S' };
 
 /** The data every kind reads, from the tree. */
 export function load(root = ROOT) {
@@ -173,7 +173,7 @@ export const KINDS = [
     id: (p) => p.id,
     title: (p) => p.label,
     summary: (p) => p.about,
-    row: (p) => ({ category: p.category, frequency_mhz: p.radio.mhz, bits: p.frame.bits, rows: p.frame.repeats, fields: p.fields.filter((f) => f.name).length }),
+    row: (p) => ({ category: p.category, frequency_mhz: p.radio.mhz, bits: p.frame ? p.frame.bits : null, rows: p.frame ? p.frame.repeats : null, fields: p.fields.filter((f) => f.name).length }),
     relations: (p, d) => ({ band: bandsOf(p, d).map((b) => slug(b.label)) }),
     app: (p, d) => {
       const [b] = bandsOf(p, d);

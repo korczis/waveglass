@@ -4,7 +4,7 @@
 //   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
 //                                              { offer(i8, rate, freq), heard(rate, freq), close() }
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
-(function () {
+(function (g) {
   const RATE_MAX = 10000000; // as server/devices.py: above this it costs more than half a core
   const QUEUE = 8;           // blocks on their way to the Worker before one is lost
 
@@ -83,15 +83,13 @@
       return { edges, every: Math.round(st.every_s * rate), turn: (2 * Math.PI * (st.mhz * 1e6 - centreHz)) / rate, dbfs: st.dbfs };
     });
     let n = 0; // samples made so far
+    // the noise of one second, made once: a band of 2 MS/s would cost the page a new one each time
+    const hiss = Float32Array.from({ length: 2 * Math.min(rate, 262144) }, (_, i, r = Math.sqrt(-2 * Math.log(1 - random()))) => (i % 2 ? r * Math.sin(2 * Math.PI * random()) : r * Math.cos(2 * Math.PI * random())));
     return (count, gainDb, noiseDb) => {
       const iq = new Float32Array(2 * count);
       const noise = Math.pow(10, noiseDb / 20) / Math.SQRT2;
-      for (let i = 0; i < count; i++) {
-        const r = noise * Math.sqrt(-2 * Math.log(1 - random()));
-        const a = 2 * Math.PI * random();
-        iq[2 * i] = r * Math.cos(a);
-        iq[2 * i + 1] = r * Math.sin(a);
-      }
+      let from = Math.floor(random() * hiss.length);
+      for (let i = 0; i < iq.length; i++) { iq[i] = noise * hiss[from]; from = from + 1 === hiss.length ? 0 : from + 1; }
       for (const s of senders) {
         const amp = Math.pow(10, (s.dbfs + gainDb) / 20);
         const last = s.edges[s.edges.length - 1];
@@ -111,5 +109,5 @@
       return iq;
     };
   }
-  window.WaveglassDevices = { receiver, apart, air };
-})();
+  g.WaveglassDevices = { receiver, apart, air };
+})(globalThis);

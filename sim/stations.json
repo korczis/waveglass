@@ -11,7 +11,7 @@
     { "name": "Sim PMR", "kind": "nfm", "mhz": 446.05625, "dbfs": -40, "tone_hz": 1000, "deviation_hz": 2500 },
     { "name": "Sim thermometer", "kind": "ook", "mhz": 433.92, "dbfs": -35, "protocol": "nexus-th", "every_s": 5 },
     { "name": "Sim door contact", "kind": "ook", "mhz": 433.82, "dbfs": -30, "protocol": "ev1527", "every_s": 7 },
-    { "name": "Sim ADS-B", "kind": "cw", "mhz": 1090.0, "dbfs": -50, "burst": { "on_s": 0.2, "every_s": 1 } },
+    { "name": "Sim ADS-B", "kind": "mode-s", "mhz": 1090.0, "dbfs": -30, "protocol": "mode-s", "every_s": 2 },
     { "name": "Sim marine 16", "kind": "cw", "mhz": 156.8, "dbfs": -42, "burst": { "on_s": 3, "every_s": 8 } },
     { "name": "Sim GSM 1", "kind": "cw", "mhz": 942.4, "dbfs": -38 },
     { "name": "Sim GSM 2", "kind": "cw", "mhz": 950.2, "dbfs": -44, "burst": { "on_s": 1, "every_s": 2 } },

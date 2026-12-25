@@ -804,7 +804,7 @@
 
   // ---- the view of the band ---------------------------------------------------------------------------
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart,
-    kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e) }; } } });
+    kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
     onChange: (id, band) => { Object.assign(BANDS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });

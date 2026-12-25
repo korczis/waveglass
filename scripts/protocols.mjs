@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
-import { OWNS, complete, proven, wrong } from './protocol-contract.mjs';
+import { OWNS, complete, proven, runs, wrong } from './protocol-contract.mjs';
 
 const here = resolve(fileURLToPath(import.meta.url), '../..');
 const { interpreter, check } = globalThis.WaveglassBands;
@@ -28,6 +28,7 @@ export function levels(root) {
 /** Every protocol of a tree: { protocols, findings }. The host is this checkout's own. */
 export async function evaluate(root) {
   const host = await interpreter(readFileSync(join(here, 'src/wasm/rhai.wasm')));
+  const { exports: dsp } = await WebAssembly.instantiate(await WebAssembly.compile(readFileSync(join(here, 'src/wasm/agdsp.wasm'))), {});
   const json = (f) => JSON.parse(readFileSync(join(here, f), 'utf8'));
   const [schema, { kinds }] = [json('server/protocol.schema.json'), json('server/kinds.json')];
   const [bases, findings, protocols] = [levels(root), [], []];
@@ -51,15 +52,16 @@ export async function evaluate(root) {
       found.push(...wrong(ok, kinds));
     }
     const whole = !found.length && complete(id, ok, kinds);
-    if (whole) found = proven(host, whole);
+    if (whole) found = proven(host, whole, dsp);
     findings.push(...found.map((f) => `${file}: ${f}`));
     if (whole && !found.length) protocols.push(whole);
   }
   // an example two records read is one a listener could not name
   for (const p of protocols) {
-    const { runs } = host.call({ op: 'encode', record: p, values: p.example.values }).ok;
-    p.example = { ...p.example, runs }; // what the simulated radio sends
-    for (const r of host.call({ op: 'decode', records: protocols, burst: { runs, hz: p.radio.mhz * 1e6 } }).ok) {
+    const sent = runs(host, p);
+    p.example = { ...p.example, runs: sent }; // what the simulated radio sends
+    if (p.radio.kind !== 'ook') continue; // no burst: no record of bursts is asked about it
+    for (const r of host.call({ op: 'decode', records: protocols, burst: { runs: sent, hz: p.radio.mhz * 1e6 } }).ok) {
       if (r.protocol !== p.id) findings.push(`protocols/${p.id}.rhai: its example is read by ${r.protocol} too`);
     }
   }

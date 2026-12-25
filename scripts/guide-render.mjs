@@ -177,7 +177,7 @@ function panelsFigure(e, ctx) {
   const modes = [{ id: 'all', label: 'Every panel', about: 'Each band names its panels in its script; the first one is open when the view opens.' },
     ...kinds.map((p) => ({ id: p.id, label: p.label, about: p.says }))];
   const edges = all.flatMap((b) => b.panels.map((p, i) => ({ id: `${b.id}-${p}`, from: b.id, to: p,
-    label: i ? 'in a tab' : 'opens first', says: (ctx.t || String)(i ? 'in a tab' : 'opens first'), modes: ['all', p] })));
+    first: i === 0, says: (ctx.t || String)(i ? 'in a tab' : 'opens first'), modes: ['all', p] })));
   return { type: 'figure', id: 'panels', kind: 'topology', graph: true, wide: true, height: 'h-[32rem]', modeNames: Object.fromEntries(modes.map((m) => [m.id, m.label])),
     title: 'Which band uses which panel',
     label: 'A graph of the bands and the panels their views are put together from, for the chosen panel or all of them',
@@ -187,7 +187,7 @@ function panelsFigure(e, ctx) {
     props: { modes, edges, nodes: [...all.map((b) => ({ id: b.id, label: b.label, href: hrefOf(`band:${b.id}`, ctx, e.path) })),
       ...kinds.map((p) => ({ id: p.id, label: p.label, href: hrefOf('feature:band-views', ctx, e.path) }))] },
     source: 'server/bands.json',
-    caption: 'Drawn from what the scripts of the bands answer. A band opens its page, a panel the page of the band views.' };
+    caption: 'Drawn from what the scripts of the bands answer. A bold line leads to the panel a view opens with, a thin one to a panel in a tab. A band opens its page, a panel the page of the band views.' };
 }
 
 const FIGURES = {

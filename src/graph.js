@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const FONT = 'Inter, ui-sans-serif, system-ui, sans-serif';
-  const SIZES = { wide: { w: 176, h: 52, font: 13, gap: 36 }, compact: { w: 118, h: 62, font: 12, gap: 24, across: 2 } };
+  const SIZES = { wide: { w: 176, h: 52, font: 13, gap: 36, lane: 10 }, compact: { w: 118, h: 62, font: 12, gap: 24, lane: 7, across: 2 } };
   const READABLE = 0.85; // under this scale the other direction is tried
   const PAD = 12;
   const pen = document.createElement('canvas').getContext('2d');
@@ -47,6 +47,7 @@
         'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
         'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES', 'elk.spacing.nodeNode': '24', 'elk.spacing.edgeNode': '14',
         'elk.spacing.edgeEdge': '12', 'elk.spacing.edgeLabel': '4', 'elk.layered.spacing.nodeNodeBetweenLayers': String(size.gap),
+        'elk.layered.spacing.edgeEdgeBetweenLayers': String(size.lane),
         ...(across ? { 'elk.layered.layering.strategy': 'COFFMAN_GRAHAM', 'elk.layered.layering.coffmanGraham.layerBound': String(across) } : {}) },
       children: view.nodes.map((n) => ({ id: n.id, width: size.w, height: size.h })),
       edges: view.edges.map((e) => ({ id: e.id, sources: [e.from], targets: [e.to],

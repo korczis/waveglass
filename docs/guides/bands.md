@@ -23,9 +23,10 @@ which order. Choose a panel below to see who uses it.
 [Marine VHF](band:marine-vhf), [PMR446](band:pmr446) and the [2 m amateur band](band:2-m-amateur)
 have numbered channels, so they open with a board on which a channel lights up while somebody
 speaks. [433 MHz](band:433-mhz-ism) lists the devices heard and what they said.
-[GSM 900](band:gsm-900) shows how busy each carrier is. [ADS-B](band:ads-b) and
-[Wi-Fi](band:wi-fi-2-4-ghz) are bursts, best seen as the density of the spectrum: how often each
-level was there.
+[GSM 900](band:gsm-900) shows how busy each carrier is. [ADS-B](band:ads-b) lists the aircraft in
+sight of the aerial and draws them on a map of the sky, each with its course and the way it came.
+[Wi-Fi](band:wi-fi-2-4-ghz) is bursts, best seen as the density of the spectrum: how often each level
+was there.
 
 <!-- spec:bands -->
 
@@ -48,8 +49,8 @@ stands clear of the noise is on the air; what began and ended is one line of the
 length and its strength. A frame looks at a short moment only, so a burst between two looks is
 missed, and a length is as exact as the frames are apart.
 
-The panels show who transmits, where and for how long. They decode no aircraft position, no Wi-Fi
-and no phone call; what a thermometer or a door contact sends is read by the
+The panels show who transmits, where and for how long. They decode no Wi-Fi and no phone call; what
+a thermometer, a door contact or an [aircraft](protocol:mode-s) sends is read by the
 [protocol records](feature:device-protocols). What the [band views](feature:band-views) do and do not do is on their page.
 
 ## A band is a short script

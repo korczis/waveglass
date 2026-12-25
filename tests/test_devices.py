@@ -23,10 +23,10 @@ def wait(until, seconds=60):
 
 
 class DevicesTest(unittest.TestCase):
-    def air(self):
+    def air(self, rate=RATE, centre=CENTRE):
         dev = SimDevice()
-        dev.setSampleRate(0, 0, RATE)
-        dev.setFrequency(0, 0, CENTRE)
+        dev.setSampleRate(0, 0, rate)
+        dev.setFrequency(0, 0, centre)
         return dev
 
     def test_the_simulated_devices_are_read_off_the_air(self):
@@ -49,6 +49,20 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(len(d.heard(RATE, CENTRE)["devices"]), 2)
         d.offer(np.zeros(65_536, np.complex64), 2 * RATE, CENTRE)
         self.assertTrue(wait(lambda: d.latest["devices"] == []))
+
+    def test_the_simulated_aircraft_are_put_together_from_their_messages(self):
+        rate, centre = 8_000_000, 1_092_000_000
+        dev, d = self.air(rate, centre), Devices()
+        for _ in range(10):  # 0.3 s: all of them send at the start
+            wait(lambda: d.blocks.qsize() < 8)
+            d.offer(dev.generate(262_144), rate, centre)
+        whole = lambda: d.latest and len([x for x in d.latest["devices"] if "latitude" in x["values"]]) == 3  # noqa: E731
+        self.assertTrue(wait(whole), d.latest)
+        example = next(r["example"]["values"] for r in d.records if r["id"] == "mode-s")
+        told = {x["values"]["callsign"]: x for x in d.heard(rate, centre)["devices"]}
+        self.assertEqual(told["SIM101"]["values"], {k: v for k, v in example.items() if k != "id"})
+        self.assertIsNone(told["SIM101"]["snr_db"])
+        self.assertNotIn(str(example["id"]), json.dumps(told))
 
     def test_only_a_band_with_such_devices_is_listened_to(self):
         d = Devices()

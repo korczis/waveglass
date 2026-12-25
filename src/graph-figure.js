@@ -31,7 +31,7 @@
   const GRAPHS = {
     // who talks to whom: the roles and connections of the chosen way of running it
     topology(p, s) {
-      const edges = p.edges.filter((e) => e.modes.includes(s.mode)).map((e) => ({ ...e, live: true }));
+      const edges = p.edges.filter((e) => e.modes.includes(s.mode)).map((e) => ({ ...e, live: e.first !== false })) // `first: false` is a lesser one;
       const used = new Set(edges.flatMap((e) => [e.from, e.to]));
       return { view: { nodes: p.nodes.filter((n) => used.has(n.id)).map((n) => ({ ...n, slot: 0, live: true })), edges },
         out: { about: p.modes.find((m) => m.id === s.mode).about, edges: String(edges.length) } };

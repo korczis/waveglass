@@ -2,10 +2,10 @@
 schema: feature/v1
 id: device-protocols
 kind: feature
-title: Sensors and remotes described as short records, each with a page that sends a frame and reads it back
+title: Sensors, remotes and aircraft described as short records, each with a page of its own
 short_title: Device protocols
 headline: One file says how a thermometer or a doorbell keys its burst; the decoder, the page, the controls and the tests follow.
-summary: A device protocol is one Rhai record of its timing, its frame and what proves a reading. One decoder reads them all, the build refuses a record its own example contradicts, and each page lets you build a frame, disturb it and see what the receiver makes of it.
+summary: A device protocol is one Rhai record of its timing, its frame and what proves a reading. One decoder reads them all, the build refuses a record its own example contradicts, and the page of a sensor or a remote lets you build a frame, disturb it and see what the receiver makes of it.
 status: stable
 weight: 28
 rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]
@@ -19,9 +19,11 @@ It describes devices that send short bursts at 433.92 MHz: thermometers of the N
 
 In the 433 MHz view the Devices tab lists those the radio hears, each with what it last said, its level and its age. algoglyph's burst receiver finds them anywhere in the span; the same Rust runs in the server and in the page.
 
+In the ADS-B view it reads the aircraft in sight of the aerial, with algoglyph's Mode S receiver: flight, height, speed, course, climb and place, put together from their messages. The Sky tab draws them on a map, each with the way it came.
+
 ## What it does not do
 
-Two devices that send at the same moment less than 75 kHz apart are lost to each other. Above 10 million samples a second devices are not read. A device's own number is never shown or given out. It never sends, and it reads no rolling code and no tyre sensor.
+Two devices that send at the same moment less than 75 kHz apart are lost to each other. Above 10 million samples a second devices are not read. A device's own number, an aircraft's address included, is never shown or given out. The map is centred on the aircraft and does not know where the radio stands. It never sends, and it reads no rolling code and no tyre sensor.
 
 ## Evidence
 
@@ -30,6 +32,8 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: the 433 MHz view names the devices it knows
 - test: every protocol's figure sends a frame and reads it back
 - test: the Devices tab lists what the simulated devices said, and never their own number
+- test: the ADS-B view lists the simulated aircraft and draws them on the sky
+- test: a record of Mode S is proven by its frames
 - test: a HackRF on USB hears the devices of the band, read in this page
 - doc: **Device protocols as records.**
 - explained: Those heard stand in the Devices tab

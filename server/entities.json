@@ -38,7 +38,7 @@
    "title": "Device protocols",
    "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
    "source": "protocols",
-   "count": 2,
+   "count": 3,
    "page": "https://korczis.github.io/waveglass/protocols/",
    "api": "https://korczis.github.io/waveglass/api/protocols.json"
   },
@@ -268,7 +268,7 @@
    "facts": {
     "audience": "listen, integrate",
     "sections": 8,
-    "cites": 14
+    "cites": 15
    },
    "relations": {
     "band": [
@@ -286,6 +286,9 @@
      "scan-presets",
      "device-protocols",
      "band-views"
+    ],
+    "protocol": [
+     "mode-s"
     ],
     "operation": [
      "get-api-bands"
@@ -602,19 +605,21 @@
    "kind": "station",
    "id": "1090-mhz",
    "title": "Sim ADS-B, 1090 MHz",
-   "summary": "A simulated unmodulated carrier station at 1090 MHz, -50 dBFS.",
+   "summary": "A simulated Mode S device at 1090 MHz, -30 dBFS.",
    "page": "https://korczis.github.io/waveglass/stations/1090-mhz/",
    "api": "https://korczis.github.io/waveglass/api/stations/1090-mhz.json",
    "app": "https://korczis.github.io/waveglass/app/?f=1089.500",
    "facts": {
     "frequency_mhz": 1090,
-    "kind": "cw",
-    "level_dbfs": -50,
+    "kind": "mode-s",
+    "level_dbfs": -30,
     "tone_hz": null
    },
    "relations": {
     "mode": [],
-    "protocol": [],
+    "protocol": [
+     "mode-s"
+    ],
     "band": [
      "ads-b"
     ]
@@ -888,7 +893,7 @@
     "step_hz": 100000,
     "span_mhz": 8,
     "channels": 1,
-    "panels": "density, activity, log"
+    "panels": "devices, sky, density, activity"
    },
    "relations": {
     "mode": [
@@ -897,7 +902,9 @@
     "station": [
      "1090-mhz"
     ],
-    "protocol": [],
+    "protocol": [
+     "mode-s"
+    ],
     "guide": [
      "bands"
     ]
@@ -948,6 +955,30 @@
    "relations": {
     "band": [
      "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "mode-s",
+   "title": "Mode S",
+   "summary": "The transponder of an aircraft. It says its flight, height, speed and place to anyone in sight of it, a part in each message, several times a second.",
+   "page": "https://korczis.github.io/waveglass/protocols/mode-s/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/mode-s.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=1092.000&sr=8&m=am&step=100000",
+   "facts": {
+    "category": "aircraft",
+    "frequency_mhz": 1090,
+    "bits": null,
+    "rows": null,
+    "fields": 8
+   },
+   "relations": {
+    "band": [
+     "ads-b"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -2429,7 +2460,7 @@
    "kind": "operation",
    "id": "get-api-protocols",
    "title": "GET /api/protocols",
-   "summary": "Every device protocol with its frequency, timing, frame, fields, checks, example and sources, evaluated from protocols/*.rhai (server/protocols.json)",
+   "summary": "Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai (server/protocols.json)",
    "page": "https://korczis.github.io/waveglass/operations/get-api-protocols/",
    "api": "https://korczis.github.io/waveglass/api/operations/get-api-protocols.json",
    "app": null,

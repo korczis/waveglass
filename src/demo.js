@@ -99,23 +99,31 @@
   }
 
   // The invented devices, received: a band this wide around them goes through the page's own receiver.
-  const DEVICE_RATE = 250000;
+  const DEVICE_RATE = { ook: 250000, 'mode-s': 2000000 };
   function deviceEar(stations, records) {
     const senders = stations.filter((st) => st.protocol);
+    const radioOf = (st) => records.find((x) => x.id === st.protocol).radio;
+    const ears = [...new Set(senders.map((st) => radioOf(st).mhz))].map((mhz) => {
+      const near = senders.filter((st) => radioOf(st).mhz === mhz);
+      return earOf(near, DEVICE_RATE[radioOf(near[0]).kind], records);
+    });
+    return (...now) => ears.map((ear) => ear(...now)).find(Boolean) || null;
+  }
+  function earOf(senders, wide, records) {
     const mhz = senders.map((st) => st.mhz);
     const centre = Math.round(((Math.min(...mhz) + Math.max(...mhz)) / 2) * 1e6);
     let rx = null; let make = null; let loading = null; let at = 0;
     /** What the band says of devices at `now` seconds; null where none could be heard. */
     return (params, r, now) => {
-      if (!senders.length || Math.abs(centre - params.freq) > params.rate / 2) { at = 0; return null; }
+      if (Math.abs(centre - params.freq) > params.rate / 2) { at = 0; return null; }
       loading = loading || window.WaveglassDsp.load().then((x) => {
-        rx = window.WaveglassDevices.receiver(x, DEVICE_RATE, records);
-        make = window.WaveglassDevices.air(senders, records, DEVICE_RATE, centre, r.u);
+        rx = window.WaveglassDevices.receiver(x, wide, records);
+        make = window.WaveglassDevices.air(senders, records, wide, centre, r.u);
       });
       if (!rx) return { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [], lost: 0 };
-      const n = Math.round(Math.min(0.5, at ? now - at : 0.1) * DEVICE_RATE); // a page asleep wakes where it is
+      const n = Math.round(Math.min(0.5, at ? now - at : 0.1) * wide); // a page asleep wakes where it is
       at = now;
-      rx.feed(make(n, gainDb(params), -70 + 10 * Math.log10(DEVICE_RATE / params.rate)), centre, now);
+      rx.feed(make(n, gainDb(params), -70 + 10 * Math.log10(wide / params.rate)), centre, now);
       return { ...rx.report(), lost: 0 };
     };
   }

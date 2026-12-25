@@ -1,24 +1,24 @@
 // What a device protocol must be beyond its schema (ADR 0009), and what a complete one carries.
 // scripts/protocols.mjs refuses a record by it. Decoding itself is the host's (native/rhai/protocol.rs).
 //
+// How a carrier is keyed (`radio.kind`) decides who reads it and what a record has to say of it:
+// on-off keyed bursts are read by the record's own timing, frame and checks; Mode S by algoglyph's
+// receiver, whose timing and parity are the standard's, so its record gives whole frames instead.
+//
 //   wrong(record, kinds)          what is wrong with a record that meets the schema
 //   complete(id, record, kinds)   with its id, and each field with its kind's range
 //   proven(host, record)          what its own example says against it
 //   OWNS                          which part of a record each folder of base/ may state
+import '../src/devices.js';
+
 export const OWNS = { modulation: ['radio'], coding: ['line'], framing: ['frame', 'checks'] };
 
 /** Whether a length could be read as either of two times of the line. */
 const meet = (a, b, t) => a * (1 + t) >= b * (1 - t) && b * (1 + t) >= a * (1 - t);
 
-export function wrong(r, kinds) {
+/** The fields that name what the device says, each with a meaning and once. */
+function named(r, kinds, more = () => []) {
   const out = [];
-  const bits = r.fields.reduce((n, f) => n + f.bits, 0);
-  if (bits !== r.frame.bits) out.push(`the fields hold ${bits} bits, the frame ${r.frame.bits}`);
-  const pairs = ['zero', 'one', 'mark'];
-  pairs.forEach((a, i) => pairs.slice(i + 1).forEach((b) => {
-    if (r.line[a].every((x, k) => meet(x, r.line[b][k], r.line.tolerance))) out.push(`${a} and ${b} cannot be told apart at a tolerance of ${r.line.tolerance}`);
-  }));
-  for (const c of r.checks) if (c.times > r.frame.repeats) out.push(`${c.times} equal rows are asked for, ${r.frame.repeats} are sent`);
   const seen = new Set();
   r.fields.forEach((f, i) => {
     const at = `fields[${i}]`;
@@ -30,8 +30,39 @@ export function wrong(r, kinds) {
     if (!kind) { out.push(`${at} is named ${f.name}, which server/kinds.json does not know: ${Object.keys(kinds).join(', ')}`); return; }
     if (seen.has(f.name)) out.push(`${at} names ${f.name} again`);
     seen.add(f.name);
-    if ((kind.type === 'boolean') !== (f.bits === 1)) out.push(`${at}: ${f.name} is a ${kind.type}, in ${f.bits} bits`);
+    out.push(...more(f, kind, at));
   });
+  return out;
+}
+
+const KEYED = {
+  ook: { says: ['line', 'frame', 'checks'], example: 'raw', wrong: bursts },
+  'mode-s': { says: [], example: 'frames', wrong: (r, kinds) => [
+    ...named(r, kinds, (f, kind, at) => ('bits' in f ? [`${at} has a width: the standard places the fields of Mode S`] : [])),
+    ...r.example.frames.filter((x) => !/^[0-9a-f]{28}$/.test(x)).map((x) => `${x} is no frame of 14 bytes in hexadecimal`)] },
+};
+
+export function wrong(r, kinds) {
+  const k = KEYED[r.radio.kind];
+  const out = [
+    ...k.says.filter((x) => !(x in r)).map((x) => `${x} is missing`),
+    ...KEYED.ook.says.filter((x) => x in r && !k.says.includes(x)).map((x) => `${x} is not for ${r.radio.kind} to say`),
+    ...(k.example in r.example ? [] : [`example.${k.example} is missing`]),
+  ];
+  return out.length ? out : k.wrong(r, kinds);
+}
+
+function bursts(r, kinds) {
+  const out = r.fields.flatMap((f, i) => ('bits' in f ? [] : [`fields[${i}].bits is missing`]));
+  if (out.length) return out;
+  const bits = r.fields.reduce((n, f) => n + f.bits, 0);
+  if (bits !== r.frame.bits) out.push(`the fields hold ${bits} bits, the frame ${r.frame.bits}`);
+  const pairs = ['zero', 'one', 'mark'];
+  pairs.forEach((a, i) => pairs.slice(i + 1).forEach((b) => {
+    if (r.line[a].every((x, k) => meet(x, r.line[b][k], r.line.tolerance))) out.push(`${a} and ${b} cannot be told apart at a tolerance of ${r.line.tolerance}`);
+  }));
+  for (const c of r.checks) if (c.times > r.frame.repeats) out.push(`${c.times} equal rows are asked for, ${r.frame.repeats} are sent`);
+  out.push(...named(r, kinds, (f, kind, at) => ((kind.type === 'boolean') !== (f.bits === 1) ? [`${at}: ${f.name} is a ${kind.type}, in ${f.bits} bits`] : [])));
   return out;
 }
 
@@ -40,8 +71,52 @@ export function complete(id, r, kinds) {
   return { id, ...r, fields: r.fields.map((f) => ({ ...f, ...range(f) })) };
 }
 
+/** What the example is on the air: pulses and gaps by turns, in microseconds. */
+export function runs(host, r) {
+  if (r.radio.kind === 'ook') return host.call({ op: 'encode', record: r, values: r.example.values }).ok.runs;
+  const out = [];
+  let end = 0;
+  r.example.frames.forEach((frame, k) => {
+    const start = k * 10000; // one every ten milliseconds
+    const bits = [...frame].flatMap((c) => [8, 4, 2, 1].map((b) => (parseInt(c, 16) & b ? 0 : 0.5)));
+    // four pulses first, then half of each microsecond: its first half is a one, its second a zero
+    for (const at of [0, 1, 3.5, 4.5, ...bits.map((late, i) => 8 + i + late)]) {
+      if (out.length && start + at === end) out[out.length - 1] += 0.5; // two halves that touch are one pulse
+      else { if (out.length) out.push(start + at - end); out.push(0.5); }
+      end = start + at + 0.5;
+    }
+  });
+  return out;
+}
+
+/** What the receiver of the page and the server hears of a record's example: its report. */
+function heard(dsp, r) {
+  const rate = 2000000;
+  const { receiver, air } = globalThis.WaveglassDevices;
+  const record = { ...r, example: { ...r.example, runs: runs(null, r) } };
+  const rx = receiver(dsp, rate, [record]);
+  const hz = r.radio.mhz * 1e6;
+  let seed = 7;
+  const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  const make = air([{ protocol: r.id, mhz: r.radio.mhz, dbfs: -20, every_s: 0.3 }], [record], rate, hz, random);
+  for (let k = 1; k <= 8; k += 1) rx.feed(make(rate / 10, 0, -50), hz, 1000 + k / 10);
+  const { devices } = rx.report();
+  rx.free();
+  return devices.sort((a, b) => a.device - b.device);
+}
+
 /** The example is the record's own proof: its values make its bits, and its bits its values. */
-export function proven(host, r) {
+export function proven(host, r, dsp) {
+  if (r.radio.kind === 'mode-s') {
+    const devices = heard(dsp, r);
+    const senders = [...new Set(r.example.frames.map((x) => x.slice(2, 8)))];
+    if (devices.length !== senders.length) return [`${devices.length} of the example's ${senders.length} aircraft are heard`];
+    const { id, ...values } = r.example.values;
+    const got = { ...devices[0].values };
+    return [...(parseInt(senders[0], 16) === id ? [] : [`the example's id is ${id}, its first frame's ${parseInt(senders[0], 16)}`]),
+      ...[...new Set([...Object.keys(values), ...Object.keys(got)])].filter((k) => got[k] !== values[k])
+        .map((k) => `the example's ${k} is read as ${got[k]}, not ${values[k]}`)];
+  }
   const sent = host.call({ op: 'encode', record: r, values: r.example.values });
   if (sent.error) return [`the example does not encode: ${sent.error.message}`];
   if (sent.ok.raw !== r.example.raw) return [`the example's values make ${sent.ok.raw}, not ${r.example.raw}`];

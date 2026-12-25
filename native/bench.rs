@@ -2,7 +2,7 @@
 //! its bound (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss.
 use std::time::Instant;
 
-use algoglyph_kernels::dsp::synth::{Keyer, Keyers};
+use algoglyph_kernels::dsp::synth::{Aircraft, Keyer, Keyers, Squitters};
 use serde_json::Value;
 use waveglass_dsp::devices::{protocol, Devices};
 
@@ -20,7 +20,7 @@ fn main() {
         println!("{name}: {value:.2} {unit}{}", if holds { "" } else { "  <- past its bound" });
         wrong += usize::from(!holds);
     };
-    for r in &records {
+    for r in records.iter().filter(|r| r["radio"]["kind"] == "ook") {
         let id = r["id"].as_str().expect("a record has a name");
         let runs: Vec<f32> = protocol::encode(r, &r["example"]["values"]).expect("an example encodes")["runs"]
             .as_array().expect("runs").iter().filter_map(Value::as_f64).map(|x| x as f32).collect();
@@ -54,6 +54,29 @@ fn main() {
         d.process(&iq, CENTRE, s as f64)
     }).sum();
     figure("false readings in noise alone", read as f64, "", read == 0);
+    // a crowded sky at the widest rate the server gives the receiver
+    const WIDE: u32 = 10_000_000;
+    let mut sky = Squitters::new(f64::from(WIDE), -2e6);
+    for k in 0..50 {
+        sky.add(Aircraft { icao: 0xF0_0100 + k, category: 0xA3, callsign: *b"SIM404  ", lat: 45.0 + 0.02 * f64::from(k), lon: -30.0, altitude_ft: 20_000.0,
+            speed_kt: 400.0, track_deg: f64::from(7 * k), vertical_fpm: 0.0, level_db: -30.0, carrier_hz: 0.0 });
+    }
+    sky.set_noise(-45.0, 11);
+    let mut d = Devices::new(WIDE, all["protocols"].as_array().expect("a list").clone()).expect("the rate is taken");
+    // the fastest fifth of a second of five: what it costs, not what else the machine was doing
+    let mut took = f64::INFINITY;
+    for s in 1..=25 {
+        iq.clear();
+        sky.process(WIDE as usize / 5, &mut iq);
+        let t = Instant::now();
+        d.process(&iq, 1_092_000_000.0, f64::from(s) / 5.0);
+        took = took.min(t.elapsed().as_secs_f64());
+    }
+    let report = d.report();
+    let (heard, aircraft) = (report["bursts"].as_f64().unwrap_or(0.0), report["devices"].as_array().map_or(0, Vec::len));
+    figure("50 aircraft at 15 dB, their messages read", 100.0 * heard / sky.sent() as f64, "%", heard >= 0.9 * sky.sent() as f64);
+    figure("50 aircraft, those in the table", aircraft as f64, "", aircraft == 50);
+    figure("50 aircraft, share of one core at 10 MS/s", 100.0 * took * 5.0, "%", took * 5.0 < 0.6);
     if wrong > 0 && std::env::args().any(|a| a == "--check") {
         std::process::exit(1);
     }

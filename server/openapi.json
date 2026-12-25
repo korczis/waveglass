@@ -190,7 +190,7 @@
     },
     "/api/protocols": {
       "get": {
-        "summary": "Every device protocol with its frequency, timing, frame, fields, checks, example and sources, evaluated from protocols/*.rhai (server/protocols.json)",
+        "summary": "Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai (server/protocols.json)",
         "responses": {
           "200": {
             "description": "the protocols by name",
@@ -201,7 +201,7 @@
                   "required": ["protocols"],
                   "properties": {
                     "about": {"type": "string"},
-                    "protocols": {"type": "array", "items": {"type": "object", "required": ["id", "label", "category", "radio", "line", "frame", "checks", "fields", "example", "sources"]}}
+                    "protocols": {"type": "array", "items": {"type": "object", "required": ["id", "label", "category", "radio", "fields", "example", "sources"]}}
                   }
                 }
               }
@@ -580,7 +580,7 @@
               "values": {"type": "object", "description": "What it said last, by kind"},
               "hz": {"type": "number"},
               "level_db": {"type": "number", "description": "Height of its pulses, dBFS"},
-              "snr_db": {"type": "number", "description": "How far they stand out of the gaps, dB"},
+              "snr_db": {"type": ["number", "null"], "description": "How far they stand out of the gaps, dB; null where the receiver measures no gaps (aircraft)"},
               "first": {"type": "number", "description": "Unix time, s"},
               "last": {"type": "number", "description": "Unix time, s"},
               "readings": {"type": "integer"},
