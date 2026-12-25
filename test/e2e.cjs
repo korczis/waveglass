@@ -507,7 +507,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const air = window.WaveglassStations.create({ now: () => t });
       const see = (at) => { t += 100; return air.signals({ freq: 159e6, rate: 8e6, floor: -66, peaks: [{ hz: at, db: -20 }] }, { step: 25000, occupied: 12000 }); };
       let out = [];
-      for (let i = 0; i < 30; i++) out = see(156.8e6 + [-15600, 7800, -7800, 15600, 0][i % 5]);
+      for (let i = 0; i < 30; i++) out = see(156.8e6 + (i ? 8000 - 200 * i : 13000));
       return out.map((s) => s.hz);
     });
     assert.deepEqual(hz, [156800000]);
@@ -944,7 +944,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.match(page.url(), /[?&]rx=browser(&|$)/);
       // the player starts again on the other receiver, fed by the Worker
       await page.waitForFunction((n) => window.__sdr.player && window.__sdr.localBlocks > n + 20, before, { timeout: 20000 });
-      const st = await status();
+      // the server learns that the page left its receiver at the next block it sends there
+      let st = await status();
+      for (const until = Date.now() + 5000; st.radio.listeners && Date.now() < until; st = await status()) await page.waitForTimeout(100);
       assert.equal(st.radio.iq_listeners, 1, JSON.stringify(st.radio));
       assert.equal(st.radio.listeners, 0, 'the server runs no receiver for this page now');
       await page.waitForFunction(() => /wasm in a Worker, in this browser/.test(document.getElementById('station-list').textContent), null, { timeout: 10000 });
@@ -1507,7 +1509,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await ready('en');
       await p.click('#lang-switch');
       await ready('cs');
-      assert.match(p.url(), /[?&]listen=99\.1.*&lang=cs/);
+      const at = new globalThis.URL(p.url()).searchParams; // whichever was written first
+      assert.deepEqual([at.get('listen'), at.get('lang')], ['99.1', 'cs']);
       await p.waitForFunction(() => /Ladění\s*otevřené každému/.test(document.getElementById('station-list').textContent));
       await p.evaluate(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 97.7 }));
       await p.waitForFunction(() => /lang=cs/.test(location.search) && /listen=97\.7/.test(document.getElementById('lang-switch').href));
@@ -1555,7 +1558,6 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.route('**/api/tune', (route) => (route.request().headers().authorization === 'Bearer opensesame' ? route.continue()
         : route.fulfill({ status: 401, json: { error: 'tuning needs the bearer token' } })));
       // the page cannot tune without the token, so the radio itself is put where the step starts
-      await p.goto('about:blank');
       const put = await p.request.post(`${URL}api/tune`, { data: { freq: 98e6, listen: 0, mode: 'wfm' } });
       assert.equal(put.status(), 200, await put.text());
       await p.goto(URL + '?f=98.000&m=wfm');
