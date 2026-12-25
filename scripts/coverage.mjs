@@ -1,7 +1,7 @@
 // New code is tested (rule project.new-code-tested): every line a change adds or modifies in
 // waveglass's code must have run under the tests, or carry a written reason why it cannot.
 //
-//   src/*.js            the browser test's coverage of the page and its Workers (test/e2e.cjs
+//   src/**/*.js         the browser test's coverage of the page and its Workers (test/e2e.cjs
 //                       with WG_COVERAGE: one reading per mode, sim and demo)
 //   server/*.py         the unit suite's coverage (test/pycov.py), the MCP server's subprocess too
 //   scripts/*.mjs|cjs   Node's own coverage of the CI's runs of them (NODE_V8_COVERAGE)
@@ -29,8 +29,8 @@ const ROOT = process.env.COVERAGE_ROOT || join(dirname(fileURLToPath(import.meta
 const require = createRequire(import.meta.url);
 const v8lines = require('../test/v8lines.cjs');
 
-const JUDGED = [
-  { kind: 'browser', test: (f) => /^src\/[^/]+\.js$/.test(f) },
+export const JUDGED = [
+  { kind: 'browser', test: (f) => /^src\/(?:[^/]+\/)*[^/]+\.js$/.test(f) },
   { kind: 'node', test: (f) => /^scripts\/[^/]+\.(mjs|cjs)$/.test(f) },
   { kind: 'python', test: (f) => /^server\/[^/]+\.py$/.test(f) },
 ];

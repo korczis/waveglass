@@ -387,7 +387,7 @@ stereo broadcast (pre-emphasised tones on L and R, 19 kHz pilot, 38 kHz L-R) wit
 strong neighbour through the WFM chain and reports flatness, SINAD and neighbour leakage.
 
 **New code is tested, and a gate says so.** Every line a change adds or modifies must run under
-the tests (rule `project.new-code-tested`). The browser test records which lines of `src/*.js` ran,
+the tests (rule `project.new-code-tested`). The browser test records which lines of `src/**/*.js` ran,
 in the page and in every Worker it starts (`WG_COVERAGE=<file>`: V8 block coverage, the Workers
 attached over CDP and mapped back to `src/dsp.js`); `test/pycov.py` records `server/*.py` over the
 unit suite, the MCP server's subprocess included; Node records `scripts/`. `scripts/coverage.mjs`

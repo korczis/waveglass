@@ -3,8 +3,8 @@ id: project.new-code-tested
 version: 1
 kind: rule
 title: Every line a change adds runs under the tests, the page's code in a real browser
-description: A change to src/*.js, server/*.py or scripts/*.mjs|cjs ships with tests that run every line it adds or modifies; the page's code, its Workers included, is exercised end to end by the Playwright browser test. scripts/coverage.mjs refuses a changed line no test ran, unless the line carries a written reason why it cannot run under the tests.
-statement: Cover every line a change adds or modifies with tests that run it - the page's code (src/*.js) through test/e2e.cjs in a real browser, the page and every Worker it starts (WG_COVERAGE, sim and demo), the server (server/*.py) through the unit suite (test/pycov.py, the MCP server's subprocess included), the Node scripts through their CI runs (NODE_V8_COVERAGE) - and keep the CI step "Every changed line ran under the tests" green; a line that cannot run under the tests carries `// untested: <reason>` (or a block between `// untested-begin: <reason>` and `// untested-end`; `#` in Python), and every exemption is listed in every run.
+description: A change to src/**/*.js, server/*.py or scripts/*.mjs|cjs ships with tests that run every line it adds or modifies; the page's code, its Workers included, is exercised end to end by the Playwright browser test. scripts/coverage.mjs refuses a changed line no test ran, unless the line carries a written reason why it cannot run under the tests.
+statement: Cover every line a change adds or modifies with tests that run it - the page's code (src/**/*.js) through test/e2e.cjs in a real browser, the page and every Worker it starts (WG_COVERAGE, sim and demo), the server (server/*.py) through the unit suite (test/pycov.py, the MCP server's subprocess included), the Node scripts through their CI runs (NODE_V8_COVERAGE) - and keep the CI step "Every changed line ran under the tests" green; a line that cannot run under the tests carries `// untested: <reason>` (or a block between `// untested-begin: <reason>` and `// untested-end`; `#` in Python), and every exemption is listed in every run.
 status: active
 class: blocking
 depends_on: []
@@ -26,7 +26,7 @@ run found the browser test lost the coverage of every document it navigated away
   commit before the push), else the merge base with origin/main; where that is HEAD itself,
   HEAD when the working tree holds the change, else HEAD's first parent. Untracked files count
   whole. A repository with no base is refused, never judged against nothing.
-- Judged: `src/*.js` by the browser test's coverage (`test/browser-coverage.cjs`): V8 block
+- Judged: `src/**/*.js` by the browser test's coverage (`test/browser-coverage.cjs`): V8 block
   coverage of the page, read before every navigation, and of every Worker the page starts,
   attached over CDP and mapped back to `src/dsp.js` by the functions' source text; one reading
   per mode (sim, demo), a line either ran is covered. `server/*.py` by `test/pycov.py`
