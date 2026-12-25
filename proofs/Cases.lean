@@ -14,7 +14,7 @@ def main : IO Unit := do
           let freq := Pan.centre lo hi guard listen view down
           let at_ := Pan.station lo hi reach step listen freq
           IO.println s!"[\"pan\",{view},{rate},{listen},{lo},{hi},{step},{guard},{if down then -1 else 1},{freq},{at_}]"
-  let mut t := 14400
+  let mut t := 28800
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
-    t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 14400 t
+    t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"

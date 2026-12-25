@@ -1232,20 +1232,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
       c.played(48000 * 60);
       return [before, c.target(), c.ready(before), c.excess(96000)];
     });
-    assert.deepEqual(seen, [14400, 19440, false, 76560]);
-    // half a second of sound, a pause longer than what is in hand, and sound again: one gap, not several
+    assert.deepEqual(seen, [28800, 38880, false, 57120]);
+    // 0.8 s of sound, a pause longer than what is in hand, and sound again: one gap, not several
     const pause = (engine) => page.evaluate(async (which) => {
       const own = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'audioWorklet');
       if (which === 'buffers') Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', { configurable: true, get: () => undefined });
       const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
       try {
         const player = await window.WaveglassAudio.createPlayer(async (push) => {
-          for (let i = 0; i < 25; i++) push(new Float32Array(1920));
-          await wait(1000);
+          for (let i = 0; i < 40; i++) push(new Float32Array(1920));
+          await wait(1300);
           for (let i = 0; i < 50; i++) push(new Float32Array(1920));
           await wait(300);
         });
-        await wait(1500);
+        await wait(1900);
         const { engine: used, underruns } = player.stats;
         await player.stop();
         return { used, underruns };

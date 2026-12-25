@@ -1,12 +1,12 @@
 // How much audio the player keeps in hand. A network delivers in bursts: a home Wi-Fi was measured
-// to pause for half a second. The cushion starts at START_S; each time it runs dry it fills half as
-// deep again, once, before it plays on, and a calm minute lets it shrink a tenth. So one pause is
-// one gap, and the next pause of that length is none.
+// to pause for 0.35 to 0.56 s, so the cushion starts at 0.6 s, over all of them. Each time it runs
+// dry it fills half as deep again, once, before it plays on, and a calm minute lets it shrink a
+// tenth. So a longer pause is one gap, and the next pause of that length is none.
 // Its arithmetic is in whole samples, as proofs/Waveglass/Cushion.lean states and proves it.
 (function (g) {
   // Self-contained: the AudioWorklet is given this function as text (src/audio.js).
   function cushion(rate) {
-    const least = Math.round(rate * 0.3);
+    const least = Math.round(rate * 0.6);
     const most = Math.round(rate * 1.5);
     const room = Math.round(rate * 0.5); // above the target before the oldest audio is dropped
     const calm = rate * 60;

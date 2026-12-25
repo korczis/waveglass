@@ -72,7 +72,7 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   what the waterfall has drawn stays at its frequency. The station plays on while the receiver
   reaches it, then goes along at the edge. Where the page itself scrolls (a phone), one finger
   sideways moves the band. Ctrl and the wheel zoom.
-- **Plays through a network that pauses.** The player keeps 0.3 s of audio in hand. When a pause
+- **Plays through a network that pauses.** The player keeps 0.6 s of audio in hand, more than the pauses measured on a home Wi-Fi. When a pause
   runs it dry it fills half as deep again, up to 1.5 s, before it plays on, so the next pause of that
   length is not heard; calm minutes shrink it back.
 - **Scans the band.** `A` or **Scan** takes the dial from one transmission to the next. The radio

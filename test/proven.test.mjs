@@ -37,6 +37,6 @@ check('a proof with a hole, or without a theorem, is refused', () => {
 check('an answer other than the proven one is named', () => {
   const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion };
   const pan = '["pan",99700000,2400000,99200000,24000000,1766000000,100000,0,1,99700000,99200000]';
-  assert.equal(differs([pan, '["cushion","d",21600,0,24001]', '["cushion","c",19440,0,24001]'], page), '');
+  assert.equal(differs([pan, '["cushion","d",43200,0,24001]', '["cushion","c",38880,0,24001]'], page), '');
   assert.match(differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
 });
