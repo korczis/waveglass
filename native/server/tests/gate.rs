@@ -182,9 +182,9 @@ fn a_question_nobody_answers_ends_and_only_so_many_wait() {
     let pages: Vec<_> = (0..100).map(|_| { let url = format!("{}/radios", door.1); spawn(move || ask("GET", &url, "", "").0) }).collect();
     let codes: Vec<u16> = pages.into_iter().map(|p| p.join().unwrap()).collect();
     let of = |code| codes.iter().filter(|c| **c == code).count();
-    assert_eq!(of(504) + of(429), 100, "{codes:?}");
-    assert!(of(504) >= 32 && of(429) > 0, "{codes:?}");
-    assert_eq!(ask("GET", &format!("{}/radios", door.1), "", "").0, 504); // the places are free again
+    assert_eq!(of(503) + of(429), 100, "{codes:?}");
+    assert!(of(503) >= 32 && of(429) > 0, "{codes:?}");
+    assert_eq!(ask("GET", &format!("{}/radios", door.1), "", "").0, 503); // the places are free again
 }
 
 #[test]
@@ -207,10 +207,11 @@ fn stand_in(answers: &'static [(u16, &'static str)]) -> (String, Arc<Mutex<Vec<(
     spawn(move || server.serve(&[], move |r| {
         let body = serde_json::from_slice(&r.body(1 << 16).unwrap()).unwrap();
         log.lock().unwrap().push((r.path.clone(), body));
-        if r.path != "/uplink/next" {
-            return (204, None);
-        }
         let mut n = n.lock().unwrap();
+        if r.path != "/uplink/next" {
+            // the first answer meets a provider that says "too fast"
+            return (if log.lock().unwrap().iter().filter(|(path, _)| path == "/uplink/answer").count() == 1 { 429 } else { 204 }, None);
+        }
         let (status, text) = answers[(*n).min(answers.len() - 1)];
         *n += 1;
         (status, Some(text.to_owned()))
@@ -225,7 +226,8 @@ fn the_uplink_carries_out_nothing_but_a_page_s_questions_and_ends_when_it_is_ref
     let why = Uplink::new(&gate, SECRET, &home, quick()).unwrap().run();
     assert_eq!(why, "the gate refuses this uplink's secret");
     let answers: Vec<Value> = kept.lock().unwrap().iter().filter(|(path, _)| path == "/uplink/answer").map(|(_, said)| said.clone()).collect();
-    assert_eq!(answers.len(), 1);
+    assert_eq!(answers.len(), 2); // brought again, since the first was not taken
+    assert_eq!(answers[0], answers[1]);
     assert_eq!((&answers[0]["n"], &answers[0]["status"]), (&json!("1"), &json!(403)));
     assert!(asked.lock().unwrap().is_empty());
 }

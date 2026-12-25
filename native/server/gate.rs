@@ -156,7 +156,7 @@ impl Gate {
         let mut desk = self.desk();
         desk.open.remove(&n);
         desk.waiting.retain(|q| q["n"] != n.as_str());
-        said.unwrap_or_else(|_| refused(504, "the place where the radios wait did not answer in time"))
+        said.unwrap_or_else(|_| refused(503, "the place where the radios wait did not answer in time"))
     }
 
     /// The next question for a worker of the uplink.
@@ -316,6 +316,19 @@ impl Uplink {
         read.unwrap_or_else(|_| refused(503, "the rendezvous does not answer"))
     }
 
+    /// An answer to the gate, again until it is taken: the connection may have died while the radio
+    /// thought, and a provider refuses what comes too fast (429) without the gate seeing it.
+    fn bring(&self, said: &Value) {
+        let mut pause = self.times.pause.0 / 4;
+        for _ in 0..5 {
+            if matches!(self.post("/uplink/answer", said), Ok((204, _))) {
+                return;
+            }
+            std::thread::sleep(pause);
+            pause *= 2;
+        }
+    }
+
     fn work(&self, worker: u64) {
         let mut pause = self.times.pause.0;
         // a worker without a connection greets first: a held question would say only at its end that it stands
@@ -332,8 +345,7 @@ impl Uplink {
                     if let Some(question) = question {
                         let (status, body) = self.ask(&question);
                         let said = json!({ "n": question["n"], "status": status, "body": body });
-                        // once more on a new connection: the first may have died while the radio thought
-                        let _ = self.post("/uplink/answer", &said).or_else(|_| self.post("/uplink/answer", &said));
+                        self.bring(&said);
                     } else if !greeted && asked.elapsed() < self.times.hold / 2 {
                         std::thread::sleep(pause); // another uplink asks under this number: no race with it
                     }
