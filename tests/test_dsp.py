@@ -23,54 +23,74 @@ def tone(freq_offset, rate, size, blocks=4, amplitude=1.0, noise=0.0, seed=1):
     return x.astype(np.complex64).reshape(blocks, size)
 
 
+def reference(blocks, bins=dsp.DISPLAY_BINS):
+    """The averaged spectrum in dBFS, reckoned with NumPy: what algoglyph's analyser has to say too."""
+    size = blocks.shape[1]
+    n = 2 * np.pi * np.arange(size) / (size - 1)
+    w = 0.35875 - 0.48829 * np.cos(n) + 0.14128 * np.cos(2 * n) - 0.01168 * np.cos(3 * n)
+    power = np.mean(np.abs(np.fft.fft(blocks * (w / w.sum()), axis=1)) ** 2, axis=0)
+    return (10 * np.log10(np.fft.fftshift(power) + 1e-20)).reshape(bins, -1).max(axis=1)
+
+
+def look(x, center=100e6, rate=8e6, size=4096, dc_spike=True):
+    return dsp.Analyzer(size, dc_spike).look(np.asarray(x, np.complex64).reshape(-1), center, rate)
+
+
 class SpectrumTest(unittest.TestCase):
-    def test_full_scale_tone_reads_zero_dbfs_at_its_bin(self):
+    def test_a_full_scale_tone_reads_zero_dbfs_at_its_bin(self):
+        rate = 8e6
+        for at in (600, -400):  # transform bins from the centre, right and left of it
+            seen = look(tone(rate / 4096 * at, rate, 4096))
+            self.assertEqual(int(np.argmax(seen["db"])), 512 + at // 4)
+            self.assertAlmostEqual(max(seen["db"]), 0.0, delta=0.1)
+            self.assertEqual((len(seen["db"]), seen["averages"]), (1024, 4))
+
+    def test_it_says_what_numpy_says_at_every_size_the_page_offers(self):
+        for size in (1024, 2048, 4096, 8192, 16384):
+            x = tone(1.23e6, 8e6, size, amplitude=0.3, noise=0.01) + 0.05
+            seen, want = look(x, size=size), reference(x)
+            # rounded to 0.1 dB by the frame; the levels are single precision
+            self.assertLess(float(np.max(np.abs(np.array(seen["db"]) - want))), 0.06, size)
+            self.assertAlmostEqual(seen["floor"], float(np.median(want)), delta=0.1)
+
+    def test_samples_after_the_last_whole_block_are_left_out(self):
+        x = tone(1e6, 8e6, 4096).reshape(-1)
+        a = dsp.Analyzer(4096)
+        first = a.look(x[:9000], 100e6, 8e6)
+        self.assertEqual(first["averages"], 2)
+        self.assertEqual(a.look(x, 100e6, 8e6), look(x), "nothing of the last look is left in the next")
+
+    def test_peaks_are_strongest_first_and_the_radios_own_spike_is_none(self):
         rate, size = 8e6, 4096
-        offset = rate / size * 600  # exactly on a bin
-        db = dsp.power_spectrum_db(tone(offset, rate, size), dsp.window(size))
-        peak = int(np.argmax(db))
-        self.assertEqual(peak, size // 2 + 600)
-        self.assertAlmostEqual(float(db[peak]), 0.0, delta=0.1)
-
-    def test_negative_offset_lands_left_of_centre(self):
-        rate, size = 2e6, 1024
-        db = dsp.power_spectrum_db(tone(-rate / size * 100, rate, size), dsp.window(size))
-        self.assertEqual(int(np.argmax(db)), size // 2 - 100)
-
-    def test_decimation_keeps_the_peak(self):
-        db = np.full(4096, -90.0)
-        db[1234] = -10.0
-        out = dsp.decimate_bins(db, 1024)
-        self.assertEqual(out.shape, (1024,))
-        self.assertEqual(float(out.max()), -10.0)
-        self.assertEqual(int(np.argmax(out)), 1234 // 4)
-
-    def test_decimation_passes_short_spectra_and_refuses_odd_sizes(self):
-        short = np.zeros(512)
-        self.assertIs(dsp.decimate_bins(short, 1024), short)
-        with self.assertRaises(ValueError):
-            dsp.decimate_bins(np.zeros(3000), 1024)
-
-    def test_bin_frequencies_span_the_band(self):
-        f = dsp.bin_frequencies(100e6, 8e6, 1024)
-        self.assertAlmostEqual(f[0], 96e6 + 8e6 / 1024 / 2)
-        self.assertAlmostEqual(f[-1], 104e6 - 8e6 / 1024 / 2)
-
-    def test_find_peaks_reports_tones_strongest_first_and_skips_dc(self):
-        rate, size = 8e6, 4096
-        x = (tone(rate / size * 800, rate, size, amplitude=1.0, noise=0.001)
-             + tone(-rate / size * 1200, rate, size, amplitude=0.1)
-             + 0.5)  # DC spike
-        db = dsp.decimate_bins(dsp.power_spectrum_db(x, dsp.window(size)))
-        peaks = dsp.find_peaks(db, 100e6, rate)
-        self.assertGreaterEqual(len(peaks), 2)
+        x = (tone(rate / size * 800, rate, size, noise=0.001) + tone(-rate / size * 1200, rate, size, amplitude=0.1)
+             + 0.5)  # the spike
+        peaks = look(x)["peaks"]
+        self.assertEqual([p["bin"] for p in peaks[:2]], [712, 212])
         self.assertAlmostEqual(peaks[0]["hz"], 100e6 + rate / size * 800, delta=rate / 1024)
-        self.assertAlmostEqual(peaks[1]["hz"], 100e6 - rate / size * 1200, delta=rate / 1024)
+        self.assertAlmostEqual(peaks[0]["hz"], 96e6 + rate / 1024 * 712.5)  # the middle of its bin
         self.assertGreater(peaks[0]["db"], peaks[1]["db"])
         self.assertTrue(all(abs(p["bin"] - 512) > 1 for p in peaks))
 
-    def test_find_peaks_on_flat_noise_is_empty(self):
-        self.assertEqual(dsp.find_peaks(np.full(1024, -80.0), 100e6, 8e6), [])
+    def test_a_radio_without_a_spike_shows_a_carrier_at_the_centre(self):
+        rate, size = 8e6, 4096
+        near = tone(rate / size * 16, rate, size, amplitude=0.1)  # 4 bins away: too near a stronger one
+        x = 0.5 + near + tone(rate / size * 800, rate, size, noise=0.001)
+        self.assertEqual([p["bin"] for p in look(x, dc_spike=False)["peaks"][:2]], [712, 512])
+        self.assertEqual([p["bin"] for p in look(x)["peaks"][:2]], [712, 516])
+        quiet = tone(rate / size * 16, rate, size, noise=0.001)  # the neighbour is the stronger one
+        self.assertEqual(look(quiet, dc_spike=False)["peaks"][0]["bin"], 516)
+        self.assertNotIn(512, [p["bin"] for p in look(quiet, dc_spike=False)["peaks"]])
+
+    def test_flat_noise_has_no_peak_and_a_full_band_more_than_five(self):
+        rng = np.random.default_rng(3)
+        noise = 1e-3 * (rng.standard_normal(4096 * 64) + 1j * rng.standard_normal(4096 * 64))
+        self.assertEqual(look(noise)["peaks"], [])
+        band = noise + sum(0.05 * tone(8e6 / 1024 * k, 8e6, 4096, 64).reshape(-1) for k in range(-460, 500, 80))
+        self.assertEqual(len(look(band)["peaks"]), 12)
+
+    def test_a_size_the_analyser_cannot_take_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "spectrum of 3000 samples"):
+            dsp.Analyzer(3000)
 
 
 class ParamsTest(unittest.TestCase):

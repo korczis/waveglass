@@ -130,12 +130,5 @@ class ScoutTest(unittest.TestCase):
             stations.DWELL_S = kept
 
 
-class PeaksTest(unittest.TestCase):
-    def test_a_full_band_shows_more_than_five_stations(self):
-        db = np.full(1024, -66.0)
-        db[40:1000:80] = -30.0
-        self.assertEqual(len(dsp.find_peaks(db, 98e6, 8e6)), 12)
-
-
 if __name__ == "__main__":
     unittest.main()

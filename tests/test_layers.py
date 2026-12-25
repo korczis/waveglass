@@ -13,7 +13,7 @@ OWN = {p.stem for p in SERVER.glob("*.py")}
 MAY = {
     "contract": set(),
     "drivers": {"contract", "sim", "SoapySDR"},
-    "dsp": {"numpy"},
+    "dsp": {"agdsp", "numpy"},
     "agdsp": {"numpy"},
     "fm": {"agdsp", "numpy"},
     "stations": {"fm", "numpy"},

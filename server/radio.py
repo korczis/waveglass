@@ -240,7 +240,7 @@ class Radio:
             stream = dev.setupStream(RX, self.driver.record["sample"]["stream"])
             dev.activateStream(stream)
             self.state.update(streaming=True, error=None, since=time.time(), frames=0, overflows=0, retries=0)
-            win = dsp.window(p["fft"])
+            look = dsp.Analyzer(p["fft"], self.driver.record["dc_spike"])
             chunk = np.empty(p["fft"] * 8, np.complex64)
             next_frame = heard = time.monotonic()
             while True:
@@ -259,7 +259,7 @@ class Radio:
                         dev.deactivateStream(stream)
                     self.driver.configure(dev, RX, p, was)
                     if restart:
-                        win = dsp.window(p["fft"])
+                        look = dsp.Analyzer(p["fft"], self.driver.record["dc_spike"])
                         chunk = np.empty(p["fft"] * 8, np.complex64)
                         dev.activateStream(stream)
                 sr = dev.readStream(stream, [chunk], len(chunk), timeoutUs=500_000)
@@ -309,9 +309,7 @@ class Radio:
                 if now < next_frame or sr.ret < p["fft"]:
                     continue
                 next_frame = now + FRAME_INTERVAL
-                usable = (sr.ret // p["fft"]) * p["fft"]
-                blocks = block[:usable].reshape(-1, p["fft"])
-                db = dsp.decimate_bins(dsp.power_spectrum_db(blocks, win))
+                seen = look.look(block, p["freq"], p["rate"])
                 self.state["frames"] += 1
                 quality = demod.quality() if demod is not None else {}
                 if quality.get("rds"):
@@ -319,18 +317,17 @@ class Radio:
                 named = self.stations.within(p["freq"] - p["rate"] / 2, p["freq"] + p["rate"] / 2)
                 frame = {
                     "schema": FRAME, "t": time.time(), "seq": self.state["frames"],
-                    "freq": p["freq"], "rate": p["rate"], "fft": p["fft"], "bins": int(db.shape[0]),
-                    "rbw": p["rate"] / p["fft"], "averages": int(blocks.shape[0]),
+                    "freq": p["freq"], "rate": p["rate"], "fft": p["fft"], "bins": len(seen["db"]),
+                    "rbw": p["rate"] / p["fft"], "averages": seen["averages"],
                     "gain": {**p["gains"], **p["switches"]},
                     "listen": p["listen"], "mode": p["mode"], "simulated": self.simulated,
                     "channel": {"db": demod.level_db, "bandwidth": demod.width,
                                 **quality}
                     if demod is not None else None,
-                    "floor": round(float(np.median(db)), 1),
-                    "peaks": stations.named(dsp.find_peaks(db, p["freq"], p["rate"],
-                                                           dc_spike=self.driver.record["dc_spike"]), named),
+                    "floor": seen["floor"],
+                    "peaks": stations.named(seen["peaks"], named),
                     "stations": named,
-                    "db": np.round(db, 1).tolist(),
+                    "db": seen["db"],
                 }
                 if self.scout:
                     # the tuned station is the main receiver's only while somebody listens

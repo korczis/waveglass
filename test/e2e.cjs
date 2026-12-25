@@ -1207,10 +1207,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await open('433-mhz-ism', 'log');
     await page.waitForFunction(() => [...document.querySelectorAll('#panel-log li')].some((l) => /433\.9\d\d/.test(l.innerText) && /\d s/.test(l.innerText)), null, { timeout: 15000 });
     await open('pmr446', 'channels');
-    // channel 5 by its frequency: the simulator's 8 bits without noise put false carriers beside it
     const five = page.locator('#panel-channels button[data-open="true"]', { hasText: '446.056' });
     await five.waitFor();
     assert.match(await five.innerText(), /^5\s+on air\s+446\.056/);
+    assert.equal(await page.locator('#panel-channels button[data-open="true"]').count(), 1, 'no other channel is lit');
     await five.click();
     await page.waitForFunction(() => window.__sdr.params.listen === 446056250 && document.querySelector('#panel-channels button[aria-pressed="true"]'));
     await page.click('#tab-activity');

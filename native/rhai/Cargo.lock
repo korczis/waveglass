@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "waveglass-rhai"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rhai",
  "serde_json",

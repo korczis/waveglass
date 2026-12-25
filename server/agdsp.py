@@ -51,6 +51,12 @@ def _load(path):
         "ag_dsp_separation": ([u32], f32),
         "ag_dsp_rds": ([u32], ctypes.c_void_p),
         "ag_dsp_rds_len": ([u32], u32),
+        "ag_dsp_spectrum_new": ([u32, u32], u32),
+        "ag_dsp_spectrum_take": ([u32], u32),
+        "ag_dsp_spectrum_averages": ([u32], u32),
+        "ag_dsp_spectrum_floor": ([u32], f32),
+        "ag_dsp_spectrum_peaks": ([u32, u32, u32, f32], u32),
+        "ag_dsp_spectrum_peaks_data": ([u32], ctypes.POINTER(f64)),
         "ag_dsp_free": ([u32], None),
     }
     for name, (args, res) in sig.items():
@@ -72,13 +78,16 @@ class Block:
             raise ValueError(f"algoglyph refused the {what}")
         self.h = handle
 
-    def process(self, iq):
+    def feed(self, iq):
+        """Runs the samples through; the block's own count of what they made."""
         iq = np.ascontiguousarray(iq, dtype=np.complex64)
         n = len(iq)
         dst = LIB.ag_dsp_input(self.h, n)
         ctypes.memmove(dst, iq.ctypes.data, iq.nbytes)
-        out = LIB.ag_dsp_run(self.h, n)
-        return self._read(out)
+        return LIB.ag_dsp_run(self.h, n)
+
+    def process(self, iq):
+        return self._read(self.feed(iq))
 
     def _read(self, n):
         if n == 0:
@@ -154,6 +163,27 @@ def nfm(rate, offset, channel_pass=6_000, deviation=5_000, audio_cut=3_500):
 
 def am(rate, offset, bandwidth=10_000):
     return Block(LIB.ag_dsp_am_new(rate, offset, bandwidth), "AM receiver")
+
+
+class Spectrum(Block):
+    """Averaged power spectra of `size` samples each, shown as `bins` levels in dBFS."""
+
+    def __init__(self, size, bins):
+        super().__init__(LIB.ag_dsp_spectrum_new(size, bins), f"spectrum of {size} samples in {bins} bins")
+
+    def take(self):
+        """(levels, how many spectra they average, the noise floor) of what was fed since the last
+        take: at least one whole block."""
+        n = LIB.ag_dsp_spectrum_take(self.h)
+        return self._read(n), int(LIB.ag_dsp_spectrum_averages(self.h)), float(LIB.ag_dsp_spectrum_floor(self.h))
+
+    def peaks(self, count, min_separation, margin_db):
+        """The peaks of the last take, strongest first: (bin, centre as a fraction of the rate, dB)."""
+        n = LIB.ag_dsp_spectrum_peaks(self.h, count, min_separation, margin_db)
+        if n == 0:
+            return []
+        rows = np.ctypeslib.as_array(LIB.ag_dsp_spectrum_peaks_data(self.h), shape=(n, 4))
+        return [(int(b), float(at), float(db)) for b, at, db, _refined in rows]
 
 
 class Channelizer(Block):

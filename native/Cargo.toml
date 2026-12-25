@@ -5,7 +5,7 @@
 #   scripts/native.sh   build both
 [package]
 name = "waveglass-dsp"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -16,7 +16,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # One revision of algoglyph (korczis/algoglyph#115); Cargo.lock pins it.
-algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "59b0d20929286fec436f568b97ecdfeefd2e2d24", default-features = false, features = ["dsp-abi"] }
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "21cc311bd38961fec0c8ae396efcbfaedeff79d2", default-features = false, features = ["dsp-abi"] }
 
 [profile.release]
 opt-level = 3

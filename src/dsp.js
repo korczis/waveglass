@@ -91,6 +91,35 @@ function factory(root) {
     }
   }
 
+  // Averaged power spectra of `size` samples each, shown as `bins` levels in dBFS, from a radio's
+  // 8-bit IQ. The rules of the peaks are the server's (server/dsp.py).
+  class Spectrum extends Block {
+    // Whole blocks only, so nothing of one moment is joined to the next; returns how many there were.
+    feed(i8) {
+      const n = Math.floor(i8.length / 2 / this.size) * this.size;
+      if (!n) return 0;
+      const at = this.x.ag_dsp_input_i8(this.h, n);
+      new Int8Array(this.x.memory.buffer, at, 2 * n).set(i8.subarray(0, 2 * n));
+      this.x.ag_dsp_run_i8(this.h, n);
+      return n / this.size;
+    }
+    // What was fed since the last take, as a frame says it.
+    take(freq, rate) {
+      const tenth = (v) => Math.round(v * 10) / 10;
+      const n = this.x.ag_dsp_spectrum_take(this.h);
+      const db = Array.from(this.view(this.x.ag_dsp_output(this.h), n), tenth);
+      const k = this.x.ag_dsp_spectrum_peaks(this.h, 16, 8, 6);
+      const rows = new Float64Array(this.x.memory.buffer, this.x.ag_dsp_spectrum_peaks_data(this.h), 4 * k);
+      const peaks = Array.from({ length: k }, (_, i) => ({ hz: freq + rate * rows[4 * i + 1], db: tenth(rows[4 * i + 2]), bin: rows[4 * i] }));
+      return { db, averages: this.x.ag_dsp_spectrum_averages(this.h), floor: tenth(this.x.ag_dsp_spectrum_floor(this.h)), peaks };
+    }
+  }
+  function spectrum(x, size, bins) {
+    const s = new Spectrum(x, x.ag_dsp_spectrum_new(size, bins), `a spectrum of ${size} samples`);
+    s.size = size;
+    return s;
+  }
+
   class Transmitter extends Block {
     setStereo(rightHz) { this.x.ag_dsp_tx_stereo(this.h, rightHz); return this; }
     setRds(pi, pty, ps, rt) {
@@ -120,7 +149,7 @@ function factory(root) {
     return new Transmitter(x, x.ag_dsp_tx_new(rate, MODULATION[mode], offset, levelDb, toneHz, deviation), 'transmitter');
   }
 
-  root.WaveglassDsp = { module, load, receiver, transmitter, ABI };
+  root.WaveglassDsp = { module, load, receiver, transmitter, spectrum, ABI };
 }
 
 // The Worker's side. A plan says what the receiver listens to and how: its mode, rate,
