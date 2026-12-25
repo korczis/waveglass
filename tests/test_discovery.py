@@ -100,6 +100,44 @@ class UdpTest(unittest.TestCase):
                 announcer.stop()
             listener.stop()
 
+    def test_every_web_server_of_the_machine_hears_a_radio_that_only_the_machine_reaches(self):
+        first = discovery.Listener(discovery.Table(), 0)
+        listeners = [first, *(discovery.Listener(discovery.Table(), first.port) for _ in range(2))]
+        ((source, to),) = discovery.routes("127.0.0.1", (discovery.BROADCAST, first.port))
+        announcer = discovery.Announcer(ABOUT, 8073, to, every=0.05, source=source)
+        try:
+            for listener in listeners:
+                (e,) = wait_for(listener.table.bridges)
+                self.assertEqual((e["address"], e["beacon"]["port"]), ("127.0.0.1", 8073))
+        finally:
+            announcer.stop()
+            for listener in listeners:
+                listener.stop()
+
+    def test_a_beacon_leaves_from_where_its_bridge_answers(self):
+        net, here = (discovery.BROADCAST, 8074), (discovery.HERE, 8074)
+        for address, to, want in (
+                ("127.0.0.1", net, [("127.0.0.1", here)]),  # nobody else could reach it
+                ("127.0.0.1", ("192.0.2.9", 8074), [("127.0.0.1", here)]),
+                ("127.0.0.1", ("127.0.0.1", 8074), [("127.0.0.1", here), ("127.0.0.1", ("127.0.0.1", 8074))]),
+                ("0.0.0.0", net, [("127.0.0.1", here), (None, net)]),
+                ("192.0.2.7", net, [("192.0.2.7", here), ("192.0.2.7", net)])):
+            with self.subTest(address=address, to=to):
+                self.assertEqual(discovery.routes(address, to), want)
+
+    def test_a_machine_without_the_group_still_hears_the_network(self):
+        kept, discovery.HERE = discovery.HERE, "192.0.2.1"  # no multicast group: joining it fails
+        try:
+            listener = discovery.Listener(discovery.Table(), 0)
+        finally:
+            discovery.HERE = kept
+        announcer = discovery.Announcer(ABOUT, 8073, ("127.0.0.1", listener.port), every=0.05)
+        try:
+            self.assertEqual(wait_for(listener.table.bridges)[0]["beacon"]["id"], "b1")
+        finally:
+            announcer.stop()
+            listener.stop()
+
     def test_a_network_that_is_away_is_tried_again(self):
         # no route takes a datagram to port 0
         announcer = discovery.Announcer(ABOUT, 8073, ("127.0.0.1", 0), every=0.02)
