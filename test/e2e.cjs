@@ -767,7 +767,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'receiver', 'dsp_chain', 'entity'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'devices', 'receiver', 'dsp_chain', 'entity'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
@@ -1231,6 +1231,29 @@ const audioProbe = async (page) => page.evaluate(async () => {
     for (const [key, href] of links) assert.ok(href.endsWith(`/protocols/${key.split(':')[1]}/`), href);
     await page.click('#bands-list button[data-band="pmr446"]');
     await page.waitForFunction(() => document.getElementById('band-devices').classList.contains('hidden'));
+  });
+
+  if (simulated) await step('the Devices tab lists what the simulated devices said, and never their own number', async () => {
+    await pane(page, 'tune');
+    await page.click('#bands-list button[data-band="433-mhz-ism"]');
+    await page.click('#tab-devices');
+    await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 2, null, { timeout: 30000 });
+    const records = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols);
+    const rows = await page.$$eval('#panel-devices li', (l) => l.map((li) => ({ text: li.innerText, href: li.querySelector('a').href, values: Object.fromEntries([...li.querySelectorAll('dd')].map((d) => [d.dataset.kind, d.textContent])) })));
+    const thermometer = rows.find((x) => x.href.endsWith('/protocols/nexus-th/'));
+    assert.deepEqual(thermometer.values, { channel: '2', temperature: '-1.2 °C', humidity: '63 %', battery_ok: 'good' });
+    assert.deepEqual(rows.find((x) => x.href.endsWith('/protocols/ev1527/')).values, { button: '8' });
+    const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
+    assert.equal(told.devices.length, 2);
+    for (const r of records) {
+      const own = String(r.example.values.id);
+      assert.ok(!JSON.stringify(told.devices.map((d) => d.values)).includes(`"id"`) && (own.length < 4 || !JSON.stringify(told).includes(own)), `${r.id} keeps its number`);
+    }
+    await page.locator('#panel-devices li button', { hasText: '433.8' }).click();
+    await page.waitForFunction(() => Math.abs(window.__sdr.params.listen - 433.82e6) <= 25000);
+    await page.click('#bands-list button[data-band="pmr446"]');
+    await page.waitForFunction(() => window.__sdr.last.freq > 445e6);
+    await assert.rejects(page.evaluate(() => window.WaveglassApp.AGENT.devices()), /no device of a known protocol/);
   });
 
   if (simulated) await step('the panels show what is on the air: a burst in the log, a lit channel, a busy carrier, a timeline, a trace', async () => {
@@ -1703,6 +1726,23 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await tuneForm({ 'in-freq': '105.000' });
       await page.waitForFunction(() => window.__sdr.params.freq === 105e6 && window.__sdr.params.listen === 0, null, { timeout: 5000 });
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play'); // stop listening
+    });
+
+    await step('a HackRF on USB hears the devices of the band, read in this page', async () => {
+      await page.evaluate(() => {
+        const { runs } = JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'nexus-th').example;
+        window.__fakeHackrf.set({ keys: { hz: 433.92e6, runs, every_s: 2 } });
+      });
+      assert.equal(await page.evaluate(() => window.__sdr.last.devices), null, 'no such device sends at 105 MHz');
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 434, span_mhz: 2, mode: 'nfm' }));
+      await page.waitForFunction(() => window.__sdr.last.devices && window.__sdr.last.devices.devices.length === 1, null, { timeout: 30000 });
+      const [d] = await page.evaluate(() => window.__sdr.last.devices.devices);
+      assert.deepEqual(d.values, { channel: 2, temperature: -1.2, humidity: 63, battery_ok: true });
+      // another centre and another rate: the receiver follows
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 433.8 }));
+      await page.waitForFunction((n) => window.__sdr.last.freq === 433.8e6 && window.__sdr.last.devices.devices[0].readings > n, d.readings, { timeout: 30000 });
+      await page.evaluate(() => { window.__fakeHackrf.set({ keys: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 8, mode: 'wfm' }); });
+      await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });
 
     await step('disconnecting stops the radio and gives the page its own source back', async () => {

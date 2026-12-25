@@ -58,6 +58,16 @@ def _load(path):
         "ag_dsp_spectrum_peaks": ([u32, u32, u32, f32], u32),
         "ag_dsp_spectrum_peaks_data": ([u32], ctypes.POINTER(f64)),
         "ag_dsp_free": ([u32], None),
+        # the devices heard (native/abi.rs), called by server/devices.py
+        "wg_devices_new": ([u32], u32),
+        "wg_devices_text": ([u32, size], ctypes.c_void_p),
+        "wg_devices_records": ([u32], ctypes.c_int32),
+        "wg_devices_input": ([u32, size], ctypes.c_void_p),
+        "wg_devices_run": ([u32, f64, f64], ctypes.c_int32),
+        "wg_devices_retuned": ([u32], None),
+        "wg_devices_report": ([u32], size),
+        "wg_devices_answer": ([u32], ctypes.c_void_p),
+        "wg_devices_free": ([u32], None),
     }
     for name, (args, res) in sig.items():
         fn = getattr(lib, name)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the receiver's DSP from algoglyph's pinned revision (native/Cargo.toml, Cargo.lock):
 #   server/native/libagdsp.so (or .dylib)  the server's, loaded by server/agdsp.py through ctypes
+#                                          both with the devices heard (native/devices.rs)
 #   src/wasm/agdsp.wasm                    the page's, inlined by scripts/build.mjs (base64)
 #   src/wasm/rhai.wasm                     the interpreter of bands/*.rhai (native/rhai)
 # All are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
@@ -16,10 +17,12 @@ cargo build --quiet --manifest-path native/Cargo.toml --release --locked --targe
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_dsp.wasm" src/wasm/agdsp.wasm
 node -e '
   const names = WebAssembly.Module.exports(new WebAssembly.Module(require("fs").readFileSync(process.argv[1]))).map((e) => e.name);
-  const need = ["ag_dsp_abi", "ag_dsp_wfm_new", "ag_dsp_nfm_new", "ag_dsp_am_new", "ag_dsp_chan_new", "ag_dsp_input", "ag_dsp_input_i16", "ag_dsp_run", "ag_dsp_run_i16", "ag_dsp_output", "ag_dsp_level", "ag_dsp_wfm_blend", "ag_dsp_snr", "ag_dsp_cutoff", "ag_dsp_wfm_stereo", "ag_dsp_pilot", "ag_dsp_separation", "ag_dsp_rds", "ag_dsp_rds_len", "ag_dsp_free", "ag_dsp_tx_new", "ag_dsp_tx_stereo", "ag_dsp_text", "ag_dsp_tx_rds", "ag_dsp_tx_noise", "ag_dsp_input_i8", "ag_dsp_run_i8", "ag_dsp_spectrum_new", "ag_dsp_spectrum_take", "ag_dsp_spectrum_averages", "ag_dsp_spectrum_floor", "ag_dsp_spectrum_peaks", "ag_dsp_spectrum_peaks_data", "memory"];
+  const need = ["ag_dsp_abi", "ag_dsp_wfm_new", "ag_dsp_nfm_new", "ag_dsp_am_new", "ag_dsp_chan_new", "ag_dsp_input", "ag_dsp_input_i16", "ag_dsp_run", "ag_dsp_run_i16", "ag_dsp_output", "ag_dsp_level", "ag_dsp_wfm_blend", "ag_dsp_snr", "ag_dsp_cutoff", "ag_dsp_wfm_stereo", "ag_dsp_pilot", "ag_dsp_separation", "ag_dsp_rds", "ag_dsp_rds_len", "ag_dsp_free", "ag_dsp_tx_new", "ag_dsp_tx_stereo", "ag_dsp_text", "ag_dsp_tx_rds", "ag_dsp_tx_noise", "ag_dsp_input_i8", "ag_dsp_run_i8", "ag_dsp_spectrum_new", "ag_dsp_spectrum_take", "ag_dsp_spectrum_averages", "ag_dsp_spectrum_floor", "ag_dsp_spectrum_peaks", "ag_dsp_spectrum_peaks_data", "wg_devices_new", "wg_devices_text", "wg_devices_records", "wg_devices_input", "wg_devices_input_i8", "wg_devices_run", "wg_devices_run_i8", "wg_devices_retuned", "wg_devices_report", "wg_devices_answer", "wg_devices_free", "memory"];
   const missing = need.filter((n) => !names.includes(n));
   if (missing.length) { console.error("native.sh: the wasm module lacks " + missing.join(", ")); process.exit(1); }
 ' src/wasm/agdsp.wasm
+# The devices heard (native/devices.rs, native/abi.rs): their tests, off a simulated air.
+cargo test --quiet --manifest-path native/Cargo.toml --locked
 # The band views' scripting host (native/rhai, ADR 0006): its tests, then the module the build and the page run.
 cargo test --quiet --manifest-path native/rhai/Cargo.toml --locked
 cargo build --quiet --manifest-path native/rhai/Cargo.toml --release --locked --target wasm32-unknown-unknown

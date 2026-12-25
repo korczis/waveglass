@@ -110,6 +110,14 @@
       }
     },
     {
+      "name": "devices",
+      "description": "The thermometers, door contacts and remotes heard near 433.92 MHz since the band was tuned: what each last said, its frequency, level and trend. A device is numbered in the order it was first heard; its own number is never given out. Each protocol has a page (entity protocol).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "presets",
       "description": "Named bands the page offers, with their centre frequency.",
       "inputSchema": {

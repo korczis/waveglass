@@ -45,14 +45,14 @@ class SimTest(unittest.TestCase):
         self.assertEqual(set(levels), {-1.0, 1.0})
 
     def test_a_bursting_station_is_on_the_air_for_its_share_of_the_time(self):
-        dev = tuned(rate=2e6, freq=434e6)  # 0.4 s of every 3 s at 433.92 MHz
+        dev = tuned(rate=2e6, freq=1090.08e6)  # 0.2 s of every second at 1090 MHz
         tone = np.exp(-2j * np.pi * -80_000 * np.arange(20_000) / 2e6)
         heard = []
-        for _ in range(300):  # 3 s, 10 ms at a time
+        for _ in range(100):  # 1 s, 10 ms at a time
             heard.append(abs(np.mean(dev.generate(20_000) * tone)))
         on = np.array(heard) > 10 * np.median(heard)
-        self.assertTrue(on[:39].all())
-        self.assertFalse(on[41:].any())
+        self.assertTrue(on[:19].all())
+        self.assertFalse(on[21:].any())
 
     def test_rds_is_encoded_as_the_standard_says(self):
         # a block's check word plus its offset: the remainder of the whole block is the offset

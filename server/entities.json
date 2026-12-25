@@ -18,7 +18,7 @@
    "title": "Stations",
    "about": "The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.",
    "source": "sim/stations.json",
-   "count": 15,
+   "count": 16,
    "page": "https://korczis.github.io/waveglass/stations/",
    "api": "https://korczis.github.io/waveglass/api/stations.json"
   },
@@ -78,7 +78,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 10,
+   "count": 11,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -312,6 +312,7 @@
     "mode": [
      "wfm"
     ],
+    "protocol": [],
     "band": [
      "fm-broadcast"
     ]
@@ -335,6 +336,7 @@
     "mode": [
      "wfm"
     ],
+    "protocol": [],
     "band": [
      "fm-broadcast"
     ]
@@ -358,6 +360,7 @@
     "mode": [
      "wfm"
     ],
+    "protocol": [],
     "band": [
      "fm-broadcast"
     ],
@@ -384,6 +387,7 @@
     "mode": [
      "wfm"
     ],
+    "protocol": [],
     "band": [
      "fm-broadcast"
     ]
@@ -407,6 +411,7 @@
     "mode": [
      "wfm"
     ],
+    "protocol": [],
     "band": []
    }
   },
@@ -428,6 +433,7 @@
     "mode": [
      "am"
     ],
+    "protocol": [],
     "band": [
      "airband"
     ]
@@ -449,6 +455,7 @@
    },
    "relations": {
     "mode": [],
+    "protocol": [],
     "band": [
      "2-m-amateur"
     ]
@@ -470,6 +477,7 @@
    },
    "relations": {
     "mode": [],
+    "protocol": [],
     "band": [
      "marine-vhf"
     ]
@@ -477,20 +485,47 @@
   },
   {
    "kind": "station",
+   "id": "433-82-mhz",
+   "title": "Sim door contact, 433.82 MHz",
+   "summary": "A simulated on-off keyed device at 433.82 MHz, -30 dBFS.",
+   "page": "https://korczis.github.io/waveglass/stations/433-82-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/433-82-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=433.320",
+   "facts": {
+    "frequency_mhz": 433.82,
+    "kind": "ook",
+    "level_dbfs": -30,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [],
+    "protocol": [
+     "ev1527"
+    ],
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "station",
    "id": "433-92-mhz",
-   "title": "Sim 433 sensor, 433.92 MHz",
-   "summary": "A simulated unmodulated carrier station at 433.92 MHz, -35 dBFS.",
+   "title": "Sim thermometer, 433.92 MHz",
+   "summary": "A simulated on-off keyed device at 433.92 MHz, -35 dBFS.",
    "page": "https://korczis.github.io/waveglass/stations/433-92-mhz/",
    "api": "https://korczis.github.io/waveglass/api/stations/433-92-mhz.json",
    "app": "https://korczis.github.io/waveglass/app/?f=433.420",
    "facts": {
     "frequency_mhz": 433.92,
-    "kind": "cw",
+    "kind": "ook",
     "level_dbfs": -35,
     "tone_hz": null
    },
    "relations": {
     "mode": [],
+    "protocol": [
+     "nexus-th"
+    ],
     "band": [
      "433-mhz-ism"
     ]
@@ -514,6 +549,7 @@
     "mode": [
      "nfm"
     ],
+    "protocol": [],
     "band": [
      "pmr446"
     ]
@@ -535,6 +571,7 @@
    },
    "relations": {
     "mode": [],
+    "protocol": [],
     "band": []
    }
   },
@@ -554,6 +591,7 @@
    },
    "relations": {
     "mode": [],
+    "protocol": [],
     "band": [
      "gsm-900"
     ]
@@ -575,6 +613,7 @@
    },
    "relations": {
     "mode": [],
+    "protocol": [],
     "band": [
      "ads-b"
     ]
@@ -596,6 +635,7 @@
    },
    "relations": {
     "mode": [],
+    "protocol": [],
     "band": []
    }
   },
@@ -615,6 +655,7 @@
    },
    "relations": {
     "mode": [],
+    "protocol": [],
     "band": []
    }
   },
@@ -754,14 +795,15 @@
     "step_hz": 25000,
     "span_mhz": 2,
     "channels": 0,
-    "panels": "log, activity, density"
+    "panels": "devices, log, activity, density"
    },
    "relations": {
     "mode": [
      "nfm"
     ],
     "station": [
-     "433-92-mhz"
+     "433-92-mhz",
+     "433-82-mhz"
     ],
     "protocol": [
      "ev1527",
@@ -1492,7 +1534,7 @@
    },
    "relations": {
     "tool": [
-     "entity"
+     "devices"
     ],
     "operation": [
      "get-api-protocols"
@@ -2124,6 +2166,23 @@
   },
   {
    "kind": "tool",
+   "id": "devices",
+   "title": "devices",
+   "summary": "The thermometers, door contacts and remotes heard near 433.92 MHz since the band was tuned: what each last said, its frequency, level and trend.",
+   "page": "https://korczis.github.io/waveglass/tools/devices/",
+   "api": "https://korczis.github.io/waveglass/api/tools/devices.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": [
+     "device-protocols"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
    "id": "presets",
    "title": "presets",
    "summary": "Named bands the page offers, with their centre frequency.",
@@ -2215,7 +2274,6 @@
    },
    "relations": {
     "feature": [
-     "device-protocols",
      "entity-pages",
      "guides",
      "app-explained"

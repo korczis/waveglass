@@ -1,0 +1,113 @@
+// The devices heard, in this page: native/devices.rs as wasm, the same Rust the server runs.
+//
+//   WaveglassDevices.receiver(wasm, rate, records) → { feed(iq, centreHz, now), retuned(), report() }
+//   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
+//                                              { offer(i8, rate, freq), heard(rate, freq), close() }
+//   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
+(function () {
+  const RATE_MAX = 10000000; // as server/devices.py: above this it costs more than half a core
+  const QUEUE = 8;           // blocks on their way to the Worker before one is lost
+
+  /** The Worker's whole program: made of this text, so it uses nothing from around it. */
+  function program(receiver) {
+    let x = null; let records = null; let rx = null; let tuned = [];
+    onmessage = async ({ data }) => {
+      if (data.module) { records = data.records; x = (await WebAssembly.instantiate(data.module, {})).exports; return; }
+      const { iq, rate, freq, now } = data;
+      if (x) {
+        if (rate !== tuned[0]) { if (rx) rx.free(); rx = receiver(x, rate, records); } else if (freq !== tuned[1]) rx.retuned();
+        tuned = [rate, freq];
+        rx.feedBytes(iq, freq, now);
+      }
+      postMessage(rx && rx.report());
+    };
+  }
+  function apart(module, records) {
+    const url = URL.createObjectURL(new Blob([`(${program})(${receiver})`], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    worker.postMessage({ module, records });
+    let waiting = 0; let lost = 0; let latest = null;
+    worker.onmessage = ({ data }) => { waiting -= 1; latest = data || latest; };
+    const receives = (rate, freq) => rate <= RATE_MAX && records.some((r) => Math.abs(r.radio.mhz * 1e6 - freq) < rate / 2);
+    return {
+      offer(i8, rate, freq) {
+        if (!receives(rate, freq)) return;
+        if (waiting >= QUEUE) { lost += 1; return; }
+        waiting += 1;
+        const iq = i8.slice();
+        worker.postMessage({ iq, rate, freq, now: Date.now() / 1000 }, [iq.buffer]);
+      },
+      /** What a frame says of this band: null where no record has a device. */
+      heard: (rate, freq) => (receives(rate, freq) ? { ...(latest || { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [] }), lost } : null),
+      close() { worker.terminate(); },
+    };
+  }
+
+  function receiver(x, rate, records) {
+    const h = x.wg_devices_new(rate);
+    if (!h) throw new Error(`no device receiver at ${rate} samples a second`);
+    const text = new TextEncoder().encode(JSON.stringify(records));
+    const at = x.wg_devices_text(h, text.length); // first: it may grow the memory
+    new Uint8Array(x.memory.buffer, at, text.length).set(text);
+    x.wg_devices_records(h);
+    return {
+      /** Interleaved I and Q as floats around `centreHz`, the last of them at `now` seconds. */
+      feed(iq, centreHz, now) {
+        const p = x.wg_devices_input(h, iq.length / 2);
+        new Float32Array(x.memory.buffer, p, iq.length).set(iq);
+        return x.wg_devices_run(h, centreHz, now);
+      },
+      /** The same from a radio's own 8-bit samples. */
+      feedBytes(i8, centreHz, now) {
+        const p = x.wg_devices_input_i8(h, i8.length / 2);
+        new Int8Array(x.memory.buffer, p, i8.length).set(i8);
+        return x.wg_devices_run_i8(h, centreHz, now);
+      },
+      retuned() { x.wg_devices_retuned(h); },
+      free() { x.wg_devices_free(h); },
+      report() {
+        const n = x.wg_devices_report(h);
+        return JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_devices_answer(h), n)));
+      },
+    };
+  }
+
+  /** Each station with a protocol sends that record's own example, every `every_s` seconds. */
+  function air(stations, records, rate, centreHz, random) {
+    const senders = stations.map((st) => {
+      let t = 0;
+      const edges = records.find((r) => r.id === st.protocol).example.runs.map((us) => { t += (us * rate) / 1e6; return t; });
+      return { edges, every: Math.round(st.every_s * rate), turn: (2 * Math.PI * (st.mhz * 1e6 - centreHz)) / rate, dbfs: st.dbfs };
+    });
+    let n = 0; // samples made so far
+    return (count, gainDb, noiseDb) => {
+      const iq = new Float32Array(2 * count);
+      const noise = Math.pow(10, noiseDb / 20) / Math.SQRT2;
+      for (let i = 0; i < count; i++) {
+        const r = noise * Math.sqrt(-2 * Math.log(1 - random()));
+        const a = 2 * Math.PI * random();
+        iq[2 * i] = r * Math.cos(a);
+        iq[2 * i + 1] = r * Math.sin(a);
+      }
+      for (const s of senders) {
+        const amp = Math.pow(10, (s.dbfs + gainDb) / 20);
+        const last = s.edges[s.edges.length - 1];
+        let run = 0;
+        for (let i = 0; i < count; i++) {
+          const into = (n + i) % s.every;
+          if (into === 0 || i === 0) run = 0;
+          if (into >= last) continue;
+          while (s.edges[run] <= into) run += 1;
+          if (run % 2) continue; // a gap
+          const p = s.turn * ((n + i) % rate); // a whole number of hertz comes round in a second
+          iq[2 * i] += amp * Math.cos(p);
+          iq[2 * i + 1] += amp * Math.sin(p);
+        }
+      }
+      n += count;
+      return iq;
+    };
+  }
+  window.WaveglassDevices = { receiver, apart, air };
+})();

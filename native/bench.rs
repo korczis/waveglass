@@ -1,0 +1,60 @@
+//! What the devices cost and how many are read: one line a figure. `--check` refuses a figure past
+//! its bound (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss.
+use std::time::Instant;
+
+use algoglyph_kernels::dsp::synth::{Keyer, Keyers};
+use serde_json::Value;
+use waveglass_dsp::devices::{protocol, Devices};
+
+const RATE: u32 = 2_000_000;
+const CENTRE: f64 = 434_000_000.0;
+/// A burst every so often, for this long.
+const EVERY_S: f64 = 1.5;
+const SECONDS: usize = 30;
+
+fn main() {
+    let all: Value = serde_json::from_str(include_str!("../server/protocols.json")).expect("the records are JSON");
+    let records = all["protocols"].as_array().expect("a list of records").clone();
+    let mut wrong = 0;
+    let mut figure = |name: &str, value: f64, unit: &str, holds: bool| {
+        println!("{name}: {value:.2} {unit}{}", if holds { "" } else { "  <- past its bound" });
+        wrong += usize::from(!holds);
+    };
+    for r in &records {
+        let id = r["id"].as_str().expect("a record has a name");
+        let runs: Vec<f32> = protocol::encode(r, &r["example"]["values"]).expect("an example encodes")["runs"]
+            .as_array().expect("runs").iter().filter_map(Value::as_f64).map(|x| x as f32).collect();
+        let mut band = Keyers::new(f64::from(RATE));
+        // 12 dB over the noise of the 200 kHz about it, the receiver's own floor for a weak device
+        assert!(band.add(Keyer { hz: -80_000.0, level_db: -40.0, runs, first_s: 0.05, every_s: EVERY_S }));
+        band.set_noise(-42.0, 5);
+        let mut d = Devices::new(RATE, records.clone()).expect("the rate is taken");
+        let (mut took, mut read, mut heard, mut iq) = (0.0, 0, 0, Vec::new());
+        for _ in 0..SECONDS {
+            iq.clear();
+            band.process(RATE as usize, &mut iq);
+            let t = Instant::now();
+            for b in iq.chunks(65_536) {
+                heard += b.len(); // the clock of the samples
+                read += d.process(b, CENTRE, heard as f64 / f64::from(RATE));
+            }
+            took += t.elapsed().as_secs_f64();
+        }
+        let sent = (SECONDS as f64 / EVERY_S).floor();
+        figure(&format!("{id}, read at 12 dB"), 100.0 * read as f64 / sent, "%", read as f64 >= 0.9 * sent);
+        figure(&format!("{id}, share of one core at 2 MS/s"), 100.0 * took / SECONDS as f64, "%", took < 0.6 * SECONDS as f64);
+    }
+    let mut quiet = Keyers::new(f64::from(RATE));
+    quiet.set_noise(-42.0, 9);
+    let mut d = Devices::new(RATE, records).expect("the rate is taken");
+    let mut iq = Vec::new();
+    let read: usize = (1..=SECONDS).map(|s| {
+        iq.clear();
+        quiet.process(RATE as usize, &mut iq);
+        d.process(&iq, CENTRE, s as f64)
+    }).sum();
+    figure("false readings in noise alone", read as f64, "", read == 0);
+    if wrong > 0 && std::env::args().any(|a| a == "--check") {
+        std::process::exit(1);
+    }
+}

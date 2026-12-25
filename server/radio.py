@@ -22,12 +22,14 @@ HERE = Path(__file__).resolve().parent
 try:
     from . import dsp, fm, stations
     from .contract import FRAME, Absent, Busy, Denied, ParamError
+    from .devices import Devices
     from .drivers import Driver, driver_of, number
 except ImportError:  # run as a script
     import dsp
     import fm
     import stations
     from contract import FRAME, Absent, Busy, Denied, ParamError
+    from devices import Devices
     from drivers import Driver, driver_of, number
 
 FFT_SIZES = (1024, 2048, 4096, 8192, 16384)
@@ -152,6 +154,7 @@ class Radio:
         self.tunes = []
         self.stations = stations.Stations()
         self.scout = stations.Scout(self.stations) if os.environ.get("WAVEGLASS_SCOUT", "1") != "0" else None
+        self.devices = Devices()
         self.state = {"streaming": False, "frames": 0, "overflows": 0, "error": None,
                       "since": None, "audio_seconds": 0.0, "iq_seconds": 0.0}
 
@@ -273,6 +276,8 @@ class Radio:
                 block = chunk[:sr.ret]
                 if self.scout and len(self.frames):
                     self.scout.offer(block, p["rate"], p["freq"])
+                if len(self.frames):
+                    self.devices.offer(block, p["rate"], p["freq"])
                 # FM: one shared demodulator for the listen channel, fed every sample
                 # a new width goes to the running receiver; anything else builds another. The key holds
                 # both frequencies: with their difference alone, a retune that keeps the offset would
@@ -327,6 +332,7 @@ class Radio:
                     "floor": seen["floor"],
                     "peaks": stations.named(seen["peaks"], named),
                     "stations": named,
+                    "devices": self.devices.heard(p["rate"], p["freq"]),
                     "db": seen["db"],
                 }
                 if self.scout:

@@ -1,6 +1,7 @@
 # The receiver's DSP for waveglass: algoglyph's dsp kernels and their streaming C ABI
 # (ag_dsp_*), built twice from one pinned revision: a native library the server loads through
-# ctypes (server/agdsp.py) and a wasm32 module the page runs. Nothing is implemented here.
+# ctypes (server/agdsp.py) and a wasm32 module the page runs. The one thing implemented here is
+# devices.rs: the bursts of a band read by the protocol records and kept as devices.
 #
 #   scripts/native.sh   build both
 [package]
@@ -12,14 +13,31 @@ publish = false
 
 [lib]
 path = "lib.rs"
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# One revision of algoglyph (korczis/algoglyph#115); Cargo.lock pins it.
-algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "21cc311bd38961fec0c8ae396efcbfaedeff79d2", default-features = false, features = ["dsp-abi"] }
+# One revision of algoglyph ; Cargo.lock pins it.
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b958960cdeafb949bb5588fccd8b5ae8ad68", default-features = false, features = ["dsp-abi"] }
+
+# The devices heard (devices.rs) are records in and JSON out.
+serde_json = "1"
+
+# cargo bench --manifest-path native/Cargo.toml [-- --check]
+[[bench]]
+name = "devices"
+path = "bench.rs"
+harness = false
 
 [profile.release]
 opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# the tests and the benchmark run optimised, and link in seconds
+[profile.test]
+opt-level = 3
+
+[profile.bench]
+lto = false
+codegen-units = 16

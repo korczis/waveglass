@@ -7,7 +7,8 @@
 // transfer is logged for the test to read (window.__fakeHackrf.log).
 //
 // Knobs, for the paths a real radio takes rarely: window.__fakeHackrf.set({ board, cancel,
-// noBulk, fail: <request>, refuseGain, stall, burst }), unplug(); sessionStorage 'fake-usb' =
+// noBulk, fail: <request>, refuseGain, stall, burst,
+// keys: { hz, runs, every_s } }), unplug(); sessionStorage 'fake-usb' =
 // 'absent' makes the browser offer no WebUSB at all.
 (() => {
   if (sessionStorage.getItem('fake-usb') === 'absent') {
@@ -17,7 +18,8 @@
   const STATION = 99.5e6;
   const TONE = 1000;
   const DEVIATION = 50e3;
-  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false };
+  const knobs = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false, keys: null };
+  let made = 0; // samples since the page loaded, the clock of a keyed device
   const radio = { mode: 0, freq: 0, rate: 10e6, filter: 0, lna: 0, vga: 0, amp: 0 };
   const log = [];
   const listeners = { connect: new Set(), disconnect: new Set() };
@@ -41,6 +43,11 @@
     const off = STATION - radio.freq;
     const heard = Math.abs(off) < radio.rate / 2 - 100e3;
     const toneStep = Math.round((TONE / radio.rate) * 4294967296);
+    const { hz = 0, runs = [], every_s: every = 1 } = knobs.keys || {};
+    const sends = knobs.keys && Math.abs(hz - radio.freq) < radio.rate / 2;
+    const edges = [];
+    for (const us of runs) edges.push((edges[edges.length - 1] || 0) + (us * radio.rate) / 1e6);
+    let run = 0;
     for (let i = 0; i < n; i++) {
       seed = (seed * 1103515245 + 12345) >>> 0;
       const noise = ((seed >>> 16) % 7) - 3;
@@ -54,9 +61,20 @@
         re += 50 * SIN[(k + 1024) & 4095];
         im += 50 * SIN[k];
       }
+      if (sends) { // the carrier is on in every other run of the burst
+        const at = (made + i) % Math.round(every * radio.rate);
+        if (at === 0) run = 0;
+        while (run < edges.length && edges[run] <= at) run += 1;
+        if (run < edges.length && run % 2 === 0) {
+          const k = Math.floor((((hz - radio.freq) * ((made + i) % radio.rate)) / radio.rate) * 4096);
+          re += 40 * SIN[(k + 1024) & 4095];
+          im += 40 * SIN[k & 4095];
+        }
+      }
       out[2 * i] = re;
       out[2 * i + 1] = im;
     }
+    made += n;
     return out;
   }
   const cancel = (why) => { for (const p of pending) p.reject(new DOMException(why, 'AbortError')); pending = []; };

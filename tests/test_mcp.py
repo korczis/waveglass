@@ -64,7 +64,7 @@ class McpTest(unittest.TestCase):
         self.assertEqual(self.rpc("ping")["result"], {})
         names = {t["name"] for t in self.rpc("tools/list")["result"]["tools"]}
         self.assertEqual(names, {"status", "bridges", "tune", "spectrum", "peaks", "presets", "receiver", "listen",
-                                 "dsp_chain", "entity"})
+                                 "dsp_chain", "entity", "devices"})
         self.assertEqual(self.rpc("nope")["error"]["code"], -32601)
 
     def test_status_presets_and_tune(self):
@@ -141,6 +141,27 @@ class McpTest(unittest.TestCase):
         self.assertEqual(r["rds"]["ps"].strip(), "SIM FM 3")
         self.assertGreater(r["pilot"], 0.05)
         self.assertGreater(r["snr"], 20)
+
+    def test_devices_are_those_of_the_tuned_band(self):
+        self.tool("tune", {"freq_mhz": 98, "span_mhz": 2})
+        deadline = time.monotonic() + 20
+        while "no device of a known protocol" not in str(self.tool("devices")[1]) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        err, msg = self.tool("devices")
+        self.assertTrue(err)
+        self.assertIn("tune freq_mhz 434", msg)
+        self.tool("tune", {"freq_mhz": 434, "span_mhz": 2})
+        api = mcp_server.Api(self.base)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            err, told = self.tool("devices")
+            if not err and told["devices"]:
+                break
+            api.get("/api/spectrum")  # someone watches: the radio runs
+        self.assertFalse(err, told)
+        self.assertIn(told["devices"][0]["protocol"], {"nexus-th", "ev1527"})
+        self.assertNotIn("id", told["devices"][0]["values"])
+        self.assertTrue(told["simulated"])
 
     def test_presets_are_the_pages_bands(self):
         bands = json.loads((ROOT / "server" / "bands.json").read_text())["bands"]

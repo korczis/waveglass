@@ -60,5 +60,4 @@ scheduler and no editor of flows. The receiver stays one block, because it is on
 
 A new device is one short file, and its page, controls, tests, API entry and MCP answer follow. What a
 record cannot say needs a new coding or check in Rust, with its own tests. The burst detector belongs to
-algoglyph (ADR 0002); until it is there, the radio does not decode devices on the air, and the pages
-say so.
+algoglyph (ADR 0002). ADR 0010 says how the radio uses it.

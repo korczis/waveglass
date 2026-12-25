@@ -61,7 +61,7 @@ export function description(summary, about) {
 
 // A station's kind in the receiver's terms: the mode that demodulates it (a carrier has none).
 export const STATION_MODE = { fm: 'wfm', nfm: 'nfm', am: 'am' };
-const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'AM', cw: 'unmodulated carrier' };
+const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'AM', cw: 'unmodulated carrier', ook: 'on-off keyed' };
 
 /** The data every kind reads, from the tree. */
 export function load(root = ROOT) {
@@ -138,12 +138,13 @@ export const KINDS = [
     items: (d) => [...d.stations].sort((a, b) => a.mhz - b.mhz),
     id: (s) => mhzSlug(s.mhz),
     title: (s) => `${s.name}, ${s.mhz} MHz`,
-    summary: (s) => `A simulated ${STATION_KIND[s.kind]} station at ${s.mhz} MHz, ${s.dbfs} dBFS`
+    summary: (s) => `A simulated ${STATION_KIND[s.kind]} ${s.protocol ? 'device' : 'station'} at ${s.mhz} MHz, ${s.dbfs} dBFS`
       + `${s.tone_hz ? `, carrying a ${s.tone_hz} Hz tone` : ''}${s.pilot ? ', stereo pilot' : ''}`
       + `${s.rds ? `, RDS "${s.rds.ps.trim()}"` : ''}.`,
     row: (s) => ({ frequency_mhz: s.mhz, kind: s.kind, level_dbfs: s.dbfs, tone_hz: s.tone_hz || null }),
     relations: (s, d) => ({
       mode: stationMode(s) ? [stationMode(s)] : [],
+      protocol: s.protocol ? [s.protocol] : [],
       band: d.bands.filter((b) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((b) => slug(b.label)),
     }),
     app: (s) => (stationMode(s)
