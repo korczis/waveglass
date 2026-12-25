@@ -1417,7 +1417,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.mouse.click(bar.x, bar.y);
     await page.waitForFunction(() => window.__sdr.params.listen === 942400000);
     await open('ads-b', 'density');
-    await page.waitForFunction(() => { const c = document.querySelector('#panel-density canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 60); });
+    await page.waitForFunction(() => { const c = document.querySelector('#panel-density canvas'); return !!c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 60); });
     const box = await page.locator('#panel-density canvas').boundingBox();
     await page.mouse.click(box.x + box.width * 0.25, box.y + 10);
     await page.waitForFunction(() => Math.abs(window.__sdr.params.listen - 1090e6) < 2e5);
