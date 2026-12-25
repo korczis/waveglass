@@ -350,7 +350,7 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
     '```sh', 'echo <hi>', '```', '```', 'x', '```', '![A figure](../figures/hero.svg)'], res, 'x.md', 'guides/x/', bctx);
   assert.match(html, /<h3[^>]*>Head<\/h3>/);
   assert.match(html, /<th scope="col"[^>]*>A<\/th>.*<th scope="row"[^>]*>1<\/th><td[^>]*><code>2<\/code><\/td>/);
-  assert.match(html, /<ol class="[^"]*list-decimal"><li>one more<\/li><li>two<\/li><\/ol>/);
+  assert.match(html, /<ol><li>one more<\/li><li>two<\/li><\/ol>/); // .prose of styles/site.css draws lists
   assert.match(html, /aria-label="Commands"><code>echo &lt;hi&gt;<\/code>.*aria-label="Code"><code>x<\/code>/);
   assert.match(html, /<img [^>]*width="960" height="\d+" src="\.\.\/\.\.\/figures\/hero.svg" alt="A figure">/);
   assert.throws(() => blocks(['```', 'never closed'], res, 'x.md', '', bctx), /x.md: a code block that never ends/);
