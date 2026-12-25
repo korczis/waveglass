@@ -17,7 +17,7 @@ const joined = (ctx, parts) => `<span translate="no">${esc(parts.map(ctx.t || St
 const quoted = (html) => `<span translate="no" lang="en">${html}</span>`;
 const cell = (html, sort = html) => ({ html, sort: String(sort).replace(/<[^>]+>/g, '') });
 const strong = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-heading">$1</strong>');
-const PRE = 'p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
+export const PRE = 'p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
 
 /** The facts of this build, read once. */
 const ADRS = '.ai/repo/adrs';

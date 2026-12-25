@@ -33,6 +33,16 @@
    "api": "https://korczis.github.io/waveglass/api/bands.json"
   },
   {
+   "kind": "protocol",
+   "plural": "protocols",
+   "title": "Device protocols",
+   "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
+   "source": "protocols",
+   "count": 2,
+   "page": "https://korczis.github.io/waveglass/protocols/",
+   "api": "https://korczis.github.io/waveglass/api/protocols.json"
+  },
+  {
    "kind": "mode",
    "plural": "modes",
    "title": "Modes",
@@ -58,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 29,
+   "count": 30,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -78,7 +88,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 13,
+   "count": 14,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -634,6 +644,7 @@
      "99-1-mhz",
      "101-5-mhz"
     ],
+    "protocol": [],
     "guide": [
      "hardware",
      "bands"
@@ -663,6 +674,7 @@
     "station": [
      "124-45-mhz"
     ],
+    "protocol": [],
     "guide": [
      "principle",
      "bands"
@@ -692,6 +704,7 @@
     "station": [
      "144-8-mhz"
     ],
+    "protocol": [],
     "guide": [
      "principle",
      "bands"
@@ -721,6 +734,7 @@
     "station": [
      "156-8-mhz"
     ],
+    "protocol": [],
     "guide": [
      "bands"
     ]
@@ -748,6 +762,10 @@
     ],
     "station": [
      "433-92-mhz"
+    ],
+    "protocol": [
+     "ev1527",
+     "nexus-th"
     ],
     "guide": [
      "bands"
@@ -777,6 +795,7 @@
     "station": [
      "446-05625-mhz"
     ],
+    "protocol": [],
     "guide": [
      "principle",
      "bands"
@@ -806,6 +825,7 @@
     "station": [
      "950-2-mhz"
     ],
+    "protocol": [],
     "guide": [
      "bands"
     ]
@@ -834,6 +854,7 @@
     "station": [
      "1090-mhz"
     ],
+    "protocol": [],
     "guide": [
      "bands"
     ]
@@ -860,8 +881,51 @@
      "wfm"
     ],
     "station": [],
+    "protocol": [],
     "guide": [
      "bands"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "ev1527",
+   "title": "EV1527",
+   "summary": "The learning-code chip in doorbells, door contacts, motion sensors and cheap remotes. It sends the same number every time, so whoever has heard it once knows it for good.",
+   "page": "https://korczis.github.io/waveglass/protocols/ev1527/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/ev1527.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 24,
+    "rows": 4,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "nexus-th",
+   "title": "Nexus-TH",
+   "summary": "Room and garden thermometers with a hygrometer, sold under many names. One sends its reading about once a minute, twelve times in a row.",
+   "page": "https://korczis.github.io/waveglass/protocols/nexus-th/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/nexus-th.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 36,
+    "rows": 12,
+    "fields": 5
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
     ]
    }
   },
@@ -1410,6 +1474,28 @@
     ],
     "guide": [
      "bands"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "device-protocols",
+   "title": "Device protocols",
+   "summary": "One file says how a thermometer or a doorbell keys its burst; the decoder, the page, the controls and the tests follow.",
+   "page": "https://korczis.github.io/waveglass/features/device-protocols/",
+   "api": "https://korczis.github.io/waveglass/api/features/device-protocols.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=433.920&sr=2&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "entity"
+    ],
+    "operation": [
+     "get-api-protocols"
     ]
    }
   },
@@ -2129,6 +2215,7 @@
    },
    "relations": {
     "feature": [
+     "device-protocols",
      "entity-pages",
      "guides",
      "app-explained"
@@ -2278,9 +2365,28 @@
   },
   {
    "kind": "operation",
+   "id": "get-api-protocols",
+   "title": "GET /api/protocols",
+   "summary": "Every device protocol with its frequency, timing, frame, fields, checks, example and sources, evaluated from protocols/*.rhai (server/protocols.json)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-protocols/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-protocols.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/protocols",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "device-protocols"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
    "id": "get-api-entities",
    "title": "GET /api/entities",
-   "summary": "Every entity the site has a page for: guides, stations, bands, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
+   "summary": "Every entity the site has a page for: guides, stations, bands, device protocols, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
    "page": "https://korczis.github.io/waveglass/operations/get-api-entities/",
    "api": "https://korczis.github.io/waveglass/api/operations/get-api-entities.json",
    "app": null,

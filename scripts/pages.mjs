@@ -6,7 +6,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl, prose } from './components.mjs';
-import { guideMarkdown, guideSpecs } from './guide-render.mjs';
+import { PRE, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
 import { writeCards } from './og.mjs';
 import { prefix } from './i18n.mjs';
@@ -32,7 +32,7 @@ function related(ctx, e, titles) {
     .map(([kind, ids]) => group(ctx, e.path, titles[kind], kind, ids));
   return groups.length ? [{ type: 'related', id: 'related', title: 'Connected to', groups }] : [];
 }
-const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
+const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
   tool: 'MCP tools', operation: 'HTTP API operations' };
 
 /** The chart of every station's level, the one in focus highlighted; every bar links to its page. */
@@ -102,6 +102,53 @@ const SPECS = {
       ['Centre', mhz(b.mhz)], ['Demodulated as', alone(ctx, `mode:${b.mode}`, e.path)], ['Tuning step', khz(b.step)],
       ['What the radio opens', `${ctx.data.span / 1e6} MHz around the centre`]] },
     ...related(ctx, e, { ...TITLES, station: 'Stations in view' }), bandChart(ctx, e.path, e)];
+  },
+  protocol(e, ctx) {
+    const p = e.data;
+    const told = (f) => ctx.data.meanings[f.name];
+    const unit = p.line.unit ? ' T' : ' µs';
+    const symbol = ([on, off]) => `pulse ${on}${unit}, gap ${off}${unit}`;
+    const bitsOf = (f) => f.fixed.toString(2).padStart(f.bits, '0');
+    let at = 0;
+    const rows = p.fields.map((f) => {
+      const from = at;
+      at += f.bits;
+      const k = f.name && told(f);
+      const range = !k ? '' : 'max' in f ? `${f.min} to ${f.max} ${k.unit}` : f.bits === 1 ? 'yes or no' : `${f.add || 0} to ${2 ** f.bits - 1 + (f.add || 0)}`;
+      return [cell(f.bits === 1 ? `${from}` : `${from}–${at - 1}`, from), cell(String(f.bits)), cell(k ? k.label : 'Constant'),
+        cell(k ? range : code(bitsOf(f))), cell(k && k.personal ? 'personal: it tells one device from another' : '')];
+    });
+    const controls = p.fields.filter((f) => f.name).map((f) => {
+      const k = told(f);
+      const value = p.example.values[f.name];
+      if (f.bits === 1) return { type: 'checkbox', name: f.name, label: k.label, value };
+      const low = f.signed ? -(2 ** (f.bits - 1)) : 0;
+      const real = (raw) => Math.round((raw + (f.add || 0)) * (f.scale || 1) * 1e6) / 1e6;
+      return { type: 'range', name: f.name, label: k.label, min: Math.max(f.min ?? -Infinity, real(low)), max: Math.min(f.max ?? Infinity, real(low + 2 ** f.bits - 1)),
+        step: f.scale || 1, value, unit: k.unit ? ` ${k.unit}` : '' };
+    });
+    return [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
+      ['Frequency', mhz(p.radio.mhz)], ['Keying', 'the carrier is switched on and off (OOK)'],
+      ['A zero', symbol(p.line.zero)], ['A one', symbol(p.line.one)], ['A row starts with', symbol(p.line.mark)],
+      ...(p.line.unit ? [['One unit, T', `${p.line.unit[0]} to ${p.line.unit[1]} µs, measured in each burst`]] : []),
+      ['A frame', `${p.frame.bits} bits, sent ${p.frame.repeats} times in a row`],
+      ['What proves a reading', `${p.checks[0].times} equal rows`]] },
+    { type: 'table', id: 'fields', title: 'What the bits hold', source: 'server/kinds.json', columns: ['Bits', 'Width', 'Field', 'Range', 'Privacy'], rows },
+    { type: 'figure', id: 'frame', kind: 'frame', wide: true, height: 'h-72', title: 'Send a frame and read it back',
+      label: 'The first row of the burst: when the carrier is on and off, with the field each part belongs to',
+      controls: [...controls,
+        { type: 'range', name: 'clock', label: 'Clock of the transmitter', min: -40, max: 40, step: 1, value: 0, unit: ' %' },
+        { type: 'range', name: 'lost', label: 'Rows damaged on the way', min: 0, max: p.frame.repeats, step: 1, value: 0, unit: '' }],
+      readouts: [{ name: 'raw', label: 'the frame, in hexadecimal', value: p.example.raw }, { name: 'rows', label: 'equal rows received', value: String(p.frame.repeats) },
+        { name: 'reading', label: 'what the receiver reads', value: 'move a control to try it', wide: true }],
+      props: { record: JSON.stringify({ id: p.id, line: p.line, frame: p.frame, checks: p.checks, fields: p.fields }), names: Object.fromEntries(p.fields.filter((f) => f.name)
+        .map((f) => [f.name, { label: told(f).label, ...(told(f).unit ? { unit: told(f).unit } : {}) }])) },
+      source: 'native/rhai/protocol.rs',
+      caption: 'Computed in your browser by the decoder every protocol shares. It draws the frame a receiver would hear; nothing is transmitted. The settings live in the address.' },
+    { type: 'prose', id: 'script', wide: true, title: 'The record, whole', source: `protocols/${p.id}.rhai`,
+      html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="protocols/${p.id}.rhai"><code>${esc(readFileSync(join(ctx.root, `protocols/${p.id}.rhai`), 'utf8').trim())}</code></pre>` },
+    { type: 'prose', id: 'sources', title: 'Where the facts come from', html: `<ul class="space-y-1">${p.sources.map((u) => `<li><a class="${CELL_LINK}" href="${esc(u)}" translate="no">${esc(new URL(u).hostname)}</a></li>`).join('')}</ul>` },
+    ...related(ctx, e, TITLES)];
   },
   mode(e, ctx) {
     const m = e.data;
@@ -269,7 +316,7 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
   copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));
-  for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
+  for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js', 'bands.js', 'protocols.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   for (const k of r.kinds) {
     write(join(dist, `api/${k.plural}.json`), jsonText({ kind: k.kind, title: k.title, about: k.about, source: k.source,
       count: k.count, page: href(r, k.path, null),

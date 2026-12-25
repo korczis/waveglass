@@ -186,7 +186,50 @@
   }
   const blackmanHarris = (i, n) => 0.35875 - 0.48829 * Math.cos((2 * Math.PI * i) / (n - 1))
     + 0.14128 * Math.cos((4 * Math.PI * i) / (n - 1)) - 0.01168 * Math.cos((6 * Math.PI * i) / (n - 1));
+  // the protocol host (native/rhai), loaded with the figure that asks it
+  let host;
+  const loadHost = () => { host = host || loadAsset(root, 'bands.js').then(() => fetch(`${root}app/rhai.wasm`)).then((r) => r.arrayBuffer())
+    .then((b) => window.WaveglassBands.interpreter(b)).catch((e) => { host = null; throw e; }); return host; };
+  const NEEDS = { frame: loadHost };
   const FIGURES = {
+    // a device's frame: its first row on the air, and what the decoder makes of the whole burst
+    frame(p, s, chart, f, ask) {
+      const record = JSON.parse(p.record);
+      const values = Object.fromEntries(record.fields.filter((x) => x.name).map((x) => [x.name, typeof s[x.name] === 'boolean' ? s[x.name] : Number(s[x.name])]));
+      const sent = ask.call({ op: 'encode', record, values }).ok;
+      const row = 2 * (record.frame.bits + 1);
+      const runs = sent.runs.map((x) => x * (1 + Number(s.clock) / 100));
+      for (let i = 0; i < Number(s.lost); i++) runs[i * row + 3 + 2 * (i % record.frame.bits)] *= 9; // one gap of the row, each time another
+      const [got] = ask.call({ op: 'decode', records: [record], burst: { runs } }).ok;
+      const c = pal();
+      const first = [];
+      const starts = [];
+      let t = 0;
+      runs.slice(0, row).forEach((x, i) => { if (i % 2 === 0) starts.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
+      starts.push(t);
+      let at = 1; // the mark comes before the first bit
+      const areas = record.fields.map((x, i) => {
+        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: starts[at], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: starts[at + x.bits] }];
+        at += x.bits;
+        return area;
+      });
+      chart.setOption({
+        grid: { left: 40, right: 16, top: 40, bottom: 64 },
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v ? say('on') : say('off')) },
+        dataZoom: [{ type: 'slider', height: 20, bottom: 8 }],
+        xAxis: axis({ type: 'value', name: 'ms', max: Math.ceil(t) }),
+        yAxis: axis({ type: 'value', min: 0, max: 1.2, interval: 1, axisLabel: { show: false } }),
+        series: [{ type: 'line', name: say('carrier'), data: first, showSymbol: false, lineStyle: { width: 1.5, color: c[0] }, itemStyle: { color: c[0] }, areaStyle: { opacity: 0.25 },
+          markArea: { silent: true, label: { color: token('--viz-ink'), position: 'top', fontSize: 11, overflow: 'truncate' }, data: areas } }],
+      }, { notMerge: true });
+      const tell = (name) => {
+        const v = got.values[name];
+        const { label, unit } = p.names[name];
+        return `${label}: ${typeof v === 'boolean' ? (v ? say('yes') : say('no')) : v}${unit ? ` ${unit}` : ''}`;
+      };
+      return { raw: sent.raw, rows: got ? String(got.count) : say('fewer than {1}', record.checks[0].times),
+        reading: got ? Object.keys(p.names).map(tell).join(' · ') : say('nothing: too few rows agree, so no reading is shown') };
+    },
     // an FM signal at the receiver's channel rate: its IQ, the discriminator's reading, its spectrum
     fm(p, s, chart) {
       const n = p.n;
@@ -298,13 +341,13 @@
     }
   }
   async function drawFigure(f) {
-    await loadEcharts();
+    const [need] = await Promise.all([NEEDS[f.kind] && NEEDS[f.kind](), loadEcharts()]);
     const chart = charts[f.id] || ecInit(f.id);
     if (!f.mounted) chart.on('click', (e) => { if (e.data && e.data.href) location.href = e.data.href; });
     f.mounted = true;
     const s = readControls(f);
     for (const o of f.frame.querySelectorAll('[data-fig-val]')) o.textContent = `${s[o.dataset.figVal]}${o.dataset.unit}`;
-    const out = FIGURES[f.kind](f.props, s, chart, f);
+    const out = FIGURES[f.kind](f.props, s, chart, f, need);
     for (const [k, v] of Object.entries(out)) f.frame.querySelector(`[data-fig-out="${k}"]`).textContent = v;
     f.box.dataset.drawn = String(Number(f.box.dataset.drawn || 0) + 1);
     return out;

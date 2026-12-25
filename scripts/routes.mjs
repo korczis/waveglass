@@ -10,6 +10,7 @@
 //                                              says so ("Explained in"), the inverse derived here
 //   stations     sim/stations.json             the invented stations the simulators put on the air
 //   bands        bands/*.rhai                  the bands and their views (server/bands.json)
+//   protocols    protocols/*.rhai              the devices a burst can be read as (server/protocols.json)
 //   modes        server/fm.py MODES            the demodulators and their channel width ranges
 //   stages       server/algoglyph-plates.json  the DSP stages (server/dsp-chain.json) and their plates
 //   features     .ai/repo/features/*.md        the stable capabilities of the existence matrix
@@ -77,6 +78,8 @@ export function load(root = ROOT) {
     guides: loadGuides(root),
     stations: JSON.parse(read(root, 'sim/stations.json')).stations,
     bands: JSON.parse(read(root, 'server/bands.json')).bands,
+    protocols: JSON.parse(read(root, 'server/protocols.json')).protocols,
+    meanings: JSON.parse(read(root, 'server/kinds.json')).kinds, // what a field of a protocol means
     modes,
     // the span the radio opens a band with: what a band shows of the stations around its centre
     span: Number(/DEFAULTS = \{ freq: [\d.e]+, rate: ([\d.e]+)/.exec(demo)[1]),
@@ -90,6 +93,11 @@ export function load(root = ROOT) {
 }
 
 const stationMode = (s) => STATION_MODE[s.kind] || null;
+/** The bands whose parts or channels hold a protocol's frequency. */
+const bandsOf = (p, d) => d.bands.filter((b) => {
+  const at = [...b.parts.flatMap((x) => [x.from, x.to]), ...b.plan.map((c) => c.mhz)];
+  return at.length && p.radio.mhz >= Math.min(...at) && p.radio.mhz <= Math.max(...at);
+});
 // The centre the radio opens a station with: half a megahertz below it, clear of the DC spike the
 // radio moves a channel away from (src/app.js RECENTRE).
 const centreFor = (s) => (s.mhz - 0.5).toFixed(3);
@@ -153,8 +161,23 @@ export const KINDS = [
     relations: (b, d) => ({
       mode: [b.mode],
       station: d.stations.filter((s) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((s) => mhzSlug(s.mhz)),
+      protocol: d.protocols.filter((p) => bandsOf(p, d).includes(b)).map((p) => p.id),
     }),
     app: (b) => appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: b.mode, step: b.step }),
+  },
+  {
+    kind: 'protocol', plural: 'protocols', name: 'Device protocols', source: 'protocols',
+    about: 'How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.',
+    items: (d) => d.protocols,
+    id: (p) => p.id,
+    title: (p) => p.label,
+    summary: (p) => p.about,
+    row: (p) => ({ category: p.category, frequency_mhz: p.radio.mhz, bits: p.frame.bits, rows: p.frame.repeats, fields: p.fields.filter((f) => f.name).length }),
+    relations: (p, d) => ({ band: bandsOf(p, d).map((b) => slug(b.label)) }),
+    app: (p, d) => {
+      const [b] = bandsOf(p, d);
+      return b ? appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: b.mode, step: b.step }) : null;
+    },
   },
   {
     kind: 'mode', plural: 'modes', name: 'Modes', source: 'server/fm.py',

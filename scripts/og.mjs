@@ -5,13 +5,16 @@
 // that builds the page for itself), the cards stay SVG and the heads name them so: the build says
 // which, and Pages, built in CI, always gets PNG (test/entities.test.mjs refuses anything else).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { esc } from './routes.mjs';
 import { ogName } from './shell.mjs';
 
 export const WIDTH = 1200;
 export const HEIGHT = 630;
+const DRAWN = fileURLToPath(new URL('../node_modules/.cache/og', import.meta.url)); // cards drawn before, by content
 const FONT = "'DejaVu Sans', Helvetica, Arial, sans-serif";
 
 /** Words wrapped into at most `lines` lines of about `chars` characters; a cut ends in …. */
@@ -80,9 +83,11 @@ export function format(bin = 'rsvg-convert') {
   return r.status === 0 ? 'png' : 'svg';
 }
 
-/** Writes og/<name>.<ext> for every page into `dir`; returns the names. A refused card is an error. */
-export function writeCards(pages, { dir, site, revision, ext, bin = 'rsvg-convert' }) {
+/** Writes og/<name>.<ext> for every page into `dir`; returns the names. A refused card is an error,
+ * and one drawn before is copied from `drawn`: a build draws only the cards that changed. */
+export function writeCards(pages, { dir, site, revision, ext, bin = 'rsvg-convert', drawn = DRAWN }) {
   mkdirSync(dir, { recursive: true });
+  mkdirSync(drawn, { recursive: true });
   return pages.map((p) => {
     const name = ogName(p.path);
     const svg = card(p, site, revision);
@@ -90,8 +95,11 @@ export function writeCards(pages, { dir, site, revision, ext, bin = 'rsvg-conver
       writeFileSync(join(dir, `${name}.svg`), svg);
       return name;
     }
+    const kept = join(drawn, `${createHash('sha256').update(svg).digest('hex')}.png`);
+    if (existsSync(kept)) { copyFileSync(kept, join(dir, `${name}.png`)); return name; }
     const r = spawnSync(bin, ['-w', String(WIDTH), '-h', String(HEIGHT), '-f', 'png', '-o', join(dir, `${name}.png`)], { input: svg });
     if (r.status !== 0) throw new Error(`og: ${bin} refused the card of '${p.path}': ${r.stderr || r.error}`);
+    copyFileSync(join(dir, `${name}.png`), kept);
     return name;
   });
 }

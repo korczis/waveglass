@@ -86,7 +86,7 @@ class ServerTest(unittest.TestCase):
     def test_openapi_describes_every_route(self):
         spec = json.loads(call(self.base + "/openapi.json")[2])
         for route in ("/healthz", "/readyz", "/api/status", "/api/params", "/api/tune",
-                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities", "/api/bands", "/api/bridges"):
+                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities", "/api/bands", "/api/protocols", "/api/bridges"):
             self.assertIn(route, spec["paths"])
         self.assertEqual(spec["components"]["schemas"]["Frame"]["properties"]["schema"]["const"],
                          contract.FRAME)
@@ -95,6 +95,11 @@ class ServerTest(unittest.TestCase):
         code, _, body = call(self.base + "/api/dsp-chain")
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "algoglyph-plates.json").read_text()))
+
+    def test_protocols_are_what_their_scripts_say(self):
+        code, _, body = call(self.base + "/api/protocols")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "protocols.json").read_text()))
 
     def test_bands_and_the_interpreter_beside_the_page(self):
         code, _, body = call(self.base + "/api/bands")

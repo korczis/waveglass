@@ -42,8 +42,11 @@
     // `onChange` says whether the radio answered; one that did not is asked again when it is back
     async function change() { if (!(await onChange())) current = ''; }
     async function refresh() {
-      let now;
-      try { now = paint((await known()).bridges); } catch (_) { return; } // the page says itself that the server is away
+      const about = asked();
+      let heard;
+      try { heard = (await known()).bridges; } catch (_) { return; } // the page says itself that the server is away
+      if (about !== asked()) return; // another radio was chosen meanwhile: this answer marks the old one
+      const now = paint(heard);
       const was = current;
       current = now;
       // it answers again, or the server's default is another radio now
@@ -60,6 +63,7 @@
       q.set('bridge', id);
       history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`);
       current = id;
+      if (last) paint(last.map((b) => ({ ...b, chosen: b.id === id }))); // marked at the click, not at the next answer
       if (!(await onChange(true))) current = '';
       await refresh();
     }

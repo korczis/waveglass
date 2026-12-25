@@ -1194,12 +1194,24 @@
   function paintNow() {
     const preset = bandNow();
     crumb('crumb-band', preset && bandOf(preset));
+    paintDevices(preset && bandOf(preset));
     crumb('crumb-station', stationAt(state.dial, state.params.mode));
     const m = entity('mode', state.params.mode);
     $('now-mode').href = pageOf(m);
     $('now-mode').title = say('{1}: the mode\'s page', word(m.title));
     $('now-mode-name').textContent = word(m.title);
     if (state.explain) paintExplain();
+  }
+  // the devices whose frames are known on this band, each a link to its page
+  function paintDevices(band) {
+    const key = band ? band.id : '';
+    const p = $('band-devices');
+    if (p.dataset.band === key) return;
+    p.dataset.band = key;
+    const known = ((band && band.relations.protocol) || []).map((id) => entity('protocol', id));
+    p.classList.toggle('hidden', !known.length);
+    p.classList.toggle('flex', known.length > 0);
+    p.innerHTML = known.length ? `<span>${esc(say('Devices known here:'))}</span>${known.map((e) => `<a ${pageAttrs(e)} class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline lg:min-h-6">${esc(word(e.title))}${NEW_TAB}</a>`).join('')}` : '';
   }
   function crumb(id, e) {
     const li = $(id);

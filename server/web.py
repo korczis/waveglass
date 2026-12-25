@@ -12,6 +12,7 @@ contract.RadioPort. So it runs where there is no radio, no NumPy and no SoapySDR
   GET  /api/params        current tuning
   GET  /api/dsp-chain     the receiver's DSP stages and the algoglyph plate explaining each
   GET  /api/bands         the bands as their scripts say (server/bands.json)
+  GET  /api/protocols     the device protocols as their scripts say (server/protocols.json)
   GET  /api/entities      every entity of the site, each with its page (server/entities.json)
   POST /api/tune          change tuning (validated; shared: last change wins; token if configured)
   GET  /api/spectrum      the latest frame (frame/1), for scripts and agents
@@ -38,7 +39,8 @@ HERE = Path(__file__).resolve().parent
 CODES = {ParamError: 400, Denied: 401, Busy: 429, Absent: 503}
 # The documents a server answers from its own files, whatever its radio.
 DOCUMENTS = {"/openapi.json": "openapi.json", "/api/dsp-chain": "algoglyph-plates.json",
-             "/api/entities": "entities.json", "/api/bands": "bands.json"}
+             "/api/entities": "entities.json", "/api/bands": "bands.json",
+             "/api/protocols": "protocols.json"}
 # One item of a stream as it goes out; None is the radio saying nothing, sent on so that a reader
 # that left is noticed. The IQ has no such filler: zeros would be demodulated as signal.
 WIRE = {"frames": lambda f: b": keepalive\n\n" if f is None else b"data: " + f.encode() + b"\n\n",

@@ -1221,6 +1221,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('the 433 MHz view names the devices it knows, each with its page; another band names none', async () => {
+    await pane(page, 'tune');
+    await page.click('#bands-list button[data-band="433-mhz-ism"]');
+    await page.waitForFunction(() => document.querySelectorAll('#band-devices a').length > 0);
+    const links = await page.$$eval('#band-devices a', (a) => a.map((x) => [x.dataset.entity, x.href]));
+    const known = await page.evaluate(() => JSON.parse(document.getElementById('entities-spec').textContent).entities.filter((e) => e.kind === 'protocol').map((e) => `protocol:${e.id}`));
+    assert.deepEqual(links.map((l) => l[0]).sort(), known.sort());
+    for (const [key, href] of links) assert.ok(href.endsWith(`/protocols/${key.split(':')[1]}/`), href);
+    await page.click('#bands-list button[data-band="pmr446"]');
+    await page.waitForFunction(() => document.getElementById('band-devices').classList.contains('hidden'));
+  });
+
   if (simulated) await step('the panels show what is on the air: a burst in the log, a lit channel, a busy carrier, a timeline, a trace', async () => {
     await pane(page, 'tune');
     const open = async (id, kind) => { await page.click(`#bands-list button[data-band="${id}"]`); await page.waitForFunction((i) => window.__sdr.last.freq === JSON.parse(document.getElementById('bands-data').textContent).find((b) => b.id === i).mhz * 1e6, id, { timeout: 15000 }); await page.click(`#tab-${kind}`); };
