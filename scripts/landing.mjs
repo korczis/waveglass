@@ -126,22 +126,24 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     + `<a href="${esc(href(r, `figures/${f.file}`, ''))}"><img class="w-full h-auto rounded-base" loading="lazy" ${figureSize(root, f.file)} src="${esc(href(r, `figures/${f.file}`, ''))}" alt="${esc(f.alt)}"></a>`
     + `<figcaption class="mt-3 text-sm text-body">${inline(f.caption)}</figcaption></figure>`).join('\n');
   const run = readmeSection(readme, 'Run it next to your radio');
-  const tools = mcp.tools.map((t) => '<li class="py-2"><code class="font-semibold text-heading">'
-    + `${to(`tool:${r.entities.find((e) => e.kind === 'tool' && e.data.name === t.name).id}`, t.name, plain)}</code><p class="text-sm text-body">${inline(t.description.split(/(?<=\.)\s/)[0])}</p></li>`).join('');
-  const routes = Object.entries(openapi.paths).flatMap(([p, ops]) => Object.entries(ops)
-    .filter(([, op]) => op && op.summary).map(([method, op]) => '<li class="py-2">'
-      + `<span class="me-2 ${UI.pill}">`
+  // on a phone a list shows its first members and leads to its catalogue for the rest
+  const onPhone = (i) => (i < ON_PHONE ? '' : 'max-md:hidden');
+  const theRest = (key, count) => (count > ON_PHONE ? `<li class="md:hidden">${to(key, `All ${count}`, UI.target)}</li>` : '');
+  const listed = (key, items) => items.map((x, i) => `<li class="py-2 ${onPhone(i)}">${x}</li>`).join('') + theRest(key, items.length);
+  const tools = listed('tools', mcp.tools.map((t) => '<code class="font-semibold text-heading">'
+    + `${to(`tool:${r.entities.find((e) => e.kind === 'tool' && e.data.name === t.name).id}`, t.name, plain)}</code><p class="text-sm text-body">${inline(t.description.split(/(?<=\.)\s/)[0])}</p>`));
+  const routes = listed('operations', Object.entries(openapi.paths).flatMap(([p, ops]) => Object.entries(ops)
+    .filter(([, op]) => op && op.summary).map(([method, op]) => `<span class="me-2 ${UI.pill}">`
       + `${method.toUpperCase()}</span><code class="font-semibold text-heading">`
       + `${to(`operation:${r.entities.find((e) => e.kind === 'operation' && e.data.method === method && e.data.path === p).id}`, p, plain)}</code>`
-      + `<p class="text-sm text-body">${inline(op.summary)}</p></li>`)).join('');
+      + `<p class="text-sm text-body">${inline(op.summary)}</p>`)));
   // Everything the data holds: a card per kind, every entity a linked badge (scripts/routes.mjs).
   const badge = UI.badge;
-  // on a phone a kind shows its first members and leads to its catalogue for the rest
   const kindsHtml = r.kinds.map((k) => '<div class="p-6 rounded-base border border-default bg-neutral-primary-soft shadow-xs">'
     + `<h3 class="mb-1 text-xl font-bold text-heading">${to(k.key, `${k.title} (${k.count})`, plain)}</h3>`
     + `<p class="mb-3 text-sm text-body">${esc(k.about)}</p><ul class="flex flex-wrap gap-2">`
-    + k.entities.map((e, i) => `<li${i < ON_PHONE ? '' : ' class="max-md:hidden"'}>${to(e.key, e.title, badge)}</li>`).join('')
-    + (k.count > ON_PHONE ? `<li class="md:hidden">${to(k.key, `All ${k.count}`, UI.target)}</li>` : '') + '</ul></div>').join('');
+    + k.entities.map((e, i) => `<li class="${onPhone(i)}">${to(e.key, e.title, badge)}</li>`).join('')
+    + theRest(k.key, k.count) + '</ul></div>').join('');
   // Start here: a card per kind of reader, the guides written for them, then where to go next.
   const guides = r.kinds.find((k) => k.kind === 'guide').entities;
   const target = { r, link, href: entities.href, esc, cls: UI.target, repoUrl: blob, root };

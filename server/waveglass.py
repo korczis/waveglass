@@ -320,7 +320,8 @@ class Radio:
                     "db": np.round(db, 1).tolist(),
                 }
                 if self.scout:
-                    self.scout.look(frame, p["listen"])
+                    # the tuned station is the main receiver's only while somebody listens
+                    self.scout.look(frame, p["listen"] if demod is not None else 0)
                 self.last_frame = frame
                 self.frames.publish(json.dumps(frame))
         except Exception as exc:  # reported to viewers, then retried every RETRY_S while anyone is here
