@@ -25,6 +25,11 @@ offered no radio at all. The owner's answers of 2026-12-25, asked through the di
 - Gigalixir's free tier has one place, held by the stopped application `prismatic-majordomus`. "Co s tím
   slotem?" The answer: **"Uvolnit slot (Recommended)"**. The cost named beside it: the hosted hub of
   Majordomus does not come back there without a paid tier.
+- "Gigalixir na free tieru zastaví aplikaci, která 30 dní nedostala nasazení. Týdenní automatické nasazení z
+  GitHubu potřebuje tvůj e-mail a API klíč ke Gigalixiru jako šifrované secrets v repozitáři
+  korczis/waveglass. Smím je tam uložit z tvého ~/.netrc?" The answer: **"Ano, uložit (Recommended)"**. They are
+  the secrets `GIGALIXIR_EMAIL` and `GIGALIXIR_API_KEY`, which `gate.yml` alone reads (session
+  3654ba4c-6898-4ea8-b889-d3a68858268f).
 
 The machine at home has no public address. Gigalixir passes HTTP only, so STUN cannot run there.
 

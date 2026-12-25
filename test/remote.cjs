@@ -188,7 +188,10 @@ const pages = () => new Promise((resolve) => {
     assert.equal(await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99 }).then(() => 'tuned', (e) => e.message)), 'tuning this radio needs its key');
     // a key it does not know
     await useKey('another key altogether');
-    await state(/^(the radio does not know this key: listening only|connected directly · \d+ ms · listening only.*)$/);
+    await state(/^the radio does not know this key: listening only$/);
+    await page.waitForTimeout(2500); // the figures come every second, and the reason is still there to read
+    assert.equal(await page.textContent('#remote-state'), 'the radio does not know this key: listening only');
+    await state(/^connected directly · \d+ ms · listening only/); // then they return
     assert.equal(await page.evaluate(() => window.__sdr.src.mayTune), false);
     await useKey(KEY);
     await state(/^connected directly · \d+ ms · you may tune it$/);
