@@ -1,7 +1,7 @@
-// A radio behind NAT in a real browser: the static page as GitHub Pages serves it, a rendezvous, a
-// simulated radio host and its remote side (server/remote.py), and a real WebRTC connection between
+// A radio behind NAT in a real browser: the static page as GitHub Pages serves it, a rendezvous behind its
+// public gate and uplink (native/server/gate.rs, built by scripts/native.sh), a simulated radio host and its remote side (server/remote.py), and a real WebRTC connection between
 // Chrome and aiortc on this machine. The page asks the rendezvous of server/remote.json; the test
-// builds one into the page and answers it with the rendezvous it runs itself, and no STUN server is asked.
+// builds one into the page and answers it with the gate it runs itself, and no STUN server is asked.
 //
 //   node test/remote.cjs [--python python3] [--chrome <path>] [--out test/.out]     needs aiortc
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran
@@ -35,13 +35,14 @@ async function step(name, fn) {
   catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
 }
 const children = new Set();
-/** A program of server/ and what `ready` finds in what it prints. */
-function start(script, args, env, ready) {
-  const child = spawn(PYTHON, [path.join(ROOT, 'server', script), ...args],
+/** A program and what `ready` finds in what it prints. */
+const start = (script, args, env, ready) => run(PYTHON, [path.join(ROOT, 'server', script), ...args], env, ready);
+function run(program, args, env, ready) {
+  const child = spawn(program, args,
     { env: { ...process.env, PYTHONUNBUFFERED: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
   children.add(child);
   return new Promise((resolve, reject) => {
-    child.on('exit', (code) => { children.delete(child); reject(new Error(`${script} ended (${code})`)); });
+    child.on('exit', (code) => { children.delete(child); reject(new Error(`${path.basename(program)} ${args.join(' ')} ended (${code})`)); });
     child.stdout.on('data', (d) => { const m = ready.exec(String(d)); if (m) resolve({ child, url: m[0] }); });
   });
 }
@@ -66,6 +67,11 @@ const pages = () => new Promise((resolve) => {
   const host = await start('waveglass.py', ['--port', '0', '--device', 'driver=sim'], { WAVEGLASS_STATION: 'private-host' }, /http:\/\/[\d.]+:\d+/);
   const desk = await start('rendezvous.py', ['--addr', '127.0.0.1', '--port', '0'],
     { WAVEGLASS_RADIOS: ['attic', 'cellar'].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
+  // what the page asks passes a gate, as in public; the radio waits at the rendezvous itself
+  const WAVEGLASS = path.join(ROOT, 'server/native/waveglass');
+  const door = await run(WAVEGLASS, ['gate'], { PORT: '0', WAVEGLASS_GATE_UPLINK: createHash('sha256').update(SECRET).digest('hex') }, /http:\/\/[\d.]+:\d+/);
+  door.url = door.url.replace('0.0.0.0', '127.0.0.1');
+  await run(WAVEGLASS, ['uplink'], { WAVEGLASS_GATE: door.url, WAVEGLASS_GATE_SECRET: SECRET, WAVEGLASS_GATE_HOME: desk.url }, /connected to/);
   const remote = (id, name, listen) => start('remote.py', [], { WAVEGLASS_REMOTE_RADIO: host.url, WAVEGLASS_RENDEZVOUS: desk.url, WAVEGLASS_STUN: '',
     WAVEGLASS_REMOTE_ID: id, WAVEGLASS_REMOTE_NAME: name, WAVEGLASS_REMOTE_SECRET: SECRET, WAVEGLASS_REMOTE_KEY: KEY, WAVEGLASS_REMOTE_LISTEN: listen }, /waits for callers/);
   const APP = `${site.url}app/`;
@@ -79,7 +85,7 @@ const pages = () => new Promise((resolve) => {
   await context.route(`${CONFIG.rendezvous}/**`, async (route) => {
     if (away) { await route.abort(); return; }
     const req = route.request();
-    const res = await fetch(req.url().replace(CONFIG.rendezvous, desk.url), { method: req.method(), body: req.postData() || undefined,
+    const res = await fetch(req.url().replace(CONFIG.rendezvous, door.url), { method: req.method(), body: req.postData() || undefined,
       headers: { 'Content-Type': 'application/json' } }).catch(() => null);
     if (!res) { await route.abort().catch(() => {}); return; }
     await route.fulfill({ status: res.status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },

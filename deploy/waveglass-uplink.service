@@ -1,0 +1,23 @@
+[Unit]
+Description=waveglass: brings the public gate's questions to the rendezvous here (waveglass uplink)
+After=network-online.target waveglass-rendezvous.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=waveglass
+Group=nogroup
+WorkingDirectory=/opt/waveglass
+# WAVEGLASS_GATE, WAVEGLASS_GATE_SECRET and WAVEGLASS_GATE_HOME=http://127.0.0.1:8077: outside the repository.
+EnvironmentFile=/etc/waveglass-uplink.env
+ExecStart=/opt/waveglass/server/native/waveglass uplink
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,8 @@
 # waveglass's programs in Rust, taking over from server/*.py layer by layer (ADR 0012):
 #
-#   waveglass mcp   the MCP server over stdio (mcp.rs)
+#   waveglass mcp      the MCP server over stdio (mcp.rs)
+#   waveglass gate     the public door of a rendezvous at home, and
+#   waveglass uplink   the half beside that rendezvous (gate.rs, ADR 0013)
 #
 #   scripts/native.sh   builds server/native/waveglass and runs the tests
 [package]
@@ -23,6 +25,14 @@ algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b
 serde_json = { version = "1", features = ["preserve_order"] }
 # The HTTP client: blocking, with TLS for a radio behind an HTTPS address.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+# The gate: a small HTTP server on threads, and the digest of the uplink's secret.
+tiny_http = { version = "0.12", default-features = false }
+sha2 = "0.10"
+
+[[test]]
+name = "gate"
+path = "tests/gate.rs"
 
 [[test]]
 name = "mcp"

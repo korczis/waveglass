@@ -1,0 +1,287 @@
+//! The gate and its uplink over real sockets: what passes, what is refused, and what comes back by itself
+//! after either end was away. The rendezvous here is a stand-in; test/remote.cjs drives the real one.
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread::{sleep, spawn};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use tiny_http::{Response, Server};
+use waveglass::gate::{digest, passes, serve, Gate, Kind, Times, Uplink, WORKERS};
+
+const SECRET: &str = "a-secret-of-the-uplink-0123456789abcdef";
+const MS: fn(u64) -> Duration = Duration::from_millis;
+
+fn quick() -> Times {
+    Times { hold: MS(400), grace: MS(300), list: MS(600), call: MS(900), pause: (MS(20), MS(100)) }
+}
+
+/// A gate in this process, gone when dropped.
+struct Door(Arc<Server>, String);
+impl Door {
+    fn at(addr: &str, times: Times) -> Self {
+        let server = Arc::new(Server::http(addr).unwrap());
+        let gate = Arc::new(Gate::new(&digest(SECRET), times).unwrap());
+        let base = format!("http://{}", server.server_addr());
+        let s = server.clone();
+        spawn(move || serve(&s, &gate));
+        Self(server, base)
+    }
+    fn new() -> Self {
+        Self::at("127.0.0.1:0", quick())
+    }
+    fn home(&self) -> bool {
+        ask("GET", &format!("{}/healthz", self.1), "", "").2["home"] == true
+    }
+}
+impl Drop for Door {
+    fn drop(&mut self) {
+        self.0.unblock();
+    }
+}
+
+/// (status, headers in lower case, JSON) of one request.
+fn ask(method: &str, url: &str, body: &str, secret: &str) -> (u16, String, Value) {
+    let (host, path) = url.strip_prefix("http://").unwrap().split_once('/').unwrap();
+    raw(host, format!("{method} /{path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nAuthorization: Bearer {secret}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
+}
+fn raw(host: &str, bytes: &[u8]) -> (u16, String, Value) {
+    let mut s = TcpStream::connect(host).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    s.write_all(bytes).unwrap();
+    let mut text = String::new();
+    s.read_to_string(&mut text).unwrap();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    (head[9..12].parse().unwrap(), head.to_lowercase(), serde_json::from_str(body).unwrap_or(Value::Null))
+}
+fn until(what: &str, ok: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(8);
+    while !ok() {
+        assert!(Instant::now() < end, "never: {what}");
+        sleep(MS(10));
+    }
+}
+
+/// A rendezvous that answers with what it was asked, and keeps it.
+fn rendezvous() -> (String, Arc<Mutex<Vec<String>>>) {
+    let server = Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr());
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let kept = asked.clone();
+    spawn(move || for mut r in server.incoming_requests() {
+        let mut body = String::new();
+        r.as_reader().read_to_string(&mut body).unwrap();
+        let line = format!("{} {} {body}", r.method(), r.url());
+        kept.lock().unwrap().push(line.clone());
+        let status = if r.url().contains("absent") { 503 } else { 200 };
+        r.respond(Response::from_string(json!({ "asked": line }).to_string()).with_status_code(status)).unwrap();
+    });
+    (base, asked)
+}
+fn uplink(gate: &str, home: &str) {
+    let up = Uplink::new(gate, SECRET, home, quick()).unwrap();
+    spawn(move || up.run());
+}
+
+#[test]
+fn only_the_list_and_a_call_pass() {
+    for (method, path, want) in [
+        ("GET", "/radios", Some(Kind::List)), ("GET", "/radios?covers=98&mode=wfm", Some(Kind::List)),
+        ("POST", "/radios/attic-2/call", Some(Kind::Call)),
+        ("POST", "/radios", None), ("GET", "/radios/attic/call", None), ("DELETE", "/radios", None),
+        // what a radio does at home, and what is no radio
+        ("POST", "/radios/attic/wait", None), ("POST", "/radios/attic/answer", None),
+        ("POST", "/radios/../call", None), ("POST", "/radios//call", None), ("POST", "/radios/-a/call", None),
+        ("POST", "/radios/A/call", None), ("POST", "/radios/attic/call?x", None), ("POST", "/radios/attic/call?", None),
+        ("GET", "/radios?a b", None), ("GET", "/radios?a#b", None), ("GET", "/radiosx", None), ("GET", "http://radio.example/radios", None),
+    ] {
+        assert_eq!(passes(method, path), want, "{method} {path}");
+    }
+    assert_eq!(passes("POST", &format!("/radios/{}/call", "a".repeat(33))), None);
+    assert_eq!(passes("GET", &format!("/radios?{}", "a".repeat(201))), None);
+}
+
+#[test]
+fn a_page_s_question_goes_home_and_back() {
+    let (door, (home, asked)) = (Door::new(), rendezvous());
+    assert!(!door.home());
+    assert_eq!(ask("GET", &format!("{}/radios", door.1), "", "").0, 503); // at once: nobody is there to ask
+    uplink(&door.1, &home);
+    until("home", || door.home());
+    let (status, head, said) = ask("GET", &format!("{}/radios?covers=98", door.1), "", "");
+    assert_eq!((status, &said["asked"]), (200, &json!("GET /radios?covers=98 ")));
+    assert!(head.contains("access-control-allow-origin: *") && head.contains("x-robots-tag: noindex"), "{head}");
+    let (status, _, said) = ask("POST", &format!("{}/radios/attic/call", door.1), r#"{"sdp":"v=0 \"ž\""}"#, "");
+    assert_eq!((status, &said["asked"]), (200, &json!(r#"POST /radios/attic/call {"sdp":"v=0 \"ž\""}"#)));
+    // a refusal is the rendezvous's own
+    assert_eq!(ask("POST", &format!("{}/radios/absent/call", door.1), "{}", "").0, 503);
+    let before = asked.lock().unwrap().len();
+    for path in ["/radios/attic/wait", "/radios/attic/answer", "/api/status", "/uplink"] {
+        assert_eq!(ask("POST", &format!("{}{path}", door.1), "{}", "").0, 404, "{path}");
+    }
+    assert_eq!(asked.lock().unwrap().len(), before);
+}
+
+#[test]
+fn many_pages_at_once_each_get_their_own_answer() {
+    let (door, (home, _)) = (Door::at("127.0.0.1:0", Times { list: Duration::from_secs(5), ..quick() }), rendezvous());
+    uplink(&door.1, &home);
+    until("home", || door.home());
+    let pages: Vec<_> = (0..24).map(|i| { let url = format!("{}/radios?covers={i}", door.1); spawn(move || (i, ask("GET", &url, "", ""))) }).collect();
+    for page in pages {
+        let (i, (status, _, said)) = page.join().unwrap();
+        assert_eq!((status, said["asked"].as_str().unwrap()), (200, format!("GET /radios?covers={i} ").as_str()));
+    }
+}
+
+#[test]
+fn what_is_no_question_is_refused() {
+    let door = Door::new();
+    let host = door.1.strip_prefix("http://").unwrap();
+    let at = |path: &str| format!("{}{path}", door.1);
+    assert_eq!(ask("OPTIONS", &at("/radios/attic/call"), "", "").0, 204);
+    let about = ask("GET", &at("/"), "", "").2;
+    assert!(about["radios"] == "/radios" && about["revision"].as_str().is_some_and(|r| !r.is_empty()), "{about}");
+    assert_eq!(ask("POST", &at("/radios/attic/call"), &"x".repeat(33 * 1024), "").0, 413);
+    assert_eq!(raw(host, b"POST /radios/attic/call HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 1\r\n\r\n\xff").0, 400);
+    assert_eq!(raw(host, b"POST /radios/attic/call HTTP/1.1\r\nHost: x\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n").0, 400);
+    for path in ["/uplink/next", "/uplink/answer"] {
+        assert_eq!(ask("POST", &at(path), "{}", "").0, 401);
+        assert_eq!(ask("POST", &at(path), "{}", "another secret").0, 401);
+        assert_eq!(ask("POST", &at(path), "no json", SECRET).0, 400);
+    }
+    assert!(!door.home()); // a stranger does not make the gate believe that home is there
+    assert_eq!(ask("POST", &at("/uplink/next"), "{}", SECRET).0, 400);
+    assert_eq!(ask("POST", &at("/uplink/next"), &json!({ "worker": WORKERS }).to_string(), SECRET).0, 400);
+}
+
+#[test]
+fn a_worker_that_asks_anew_gets_the_question_not_its_older_self() {
+    let door = Door::at("127.0.0.1:0", Times { hold: Duration::from_secs(3), list: Duration::from_secs(3), ..quick() });
+    let next = |door: &Door| { let url = format!("{}/uplink/next", door.1); spawn(move || ask("POST", &url, r#"{"worker":0}"#, SECRET)) };
+    let old = next(&door);
+    until("home", || door.home());
+    sleep(MS(50));
+    let new = next(&door);
+    assert_eq!(old.join().unwrap().0, 204);
+    let url = format!("{}/radios", door.1);
+    let page = spawn(move || ask("GET", &url, "", ""));
+    let question = new.join().unwrap().2;
+    assert_eq!((&question["method"], &question["path"]), (&json!("GET"), &json!("/radios")));
+    // an answer to nobody harms nobody, and one with a status that is none is home's fault
+    let answer = |said: Value| ask("POST", &format!("{}/uplink/answer", door.1), &said.to_string(), SECRET).0;
+    assert_eq!(answer(json!({ "n": "old-1", "status": 200 })), 204);
+    assert_eq!(answer(json!({ "n": question["n"], "status": 7, "body": "{}" })), 204);
+    assert_eq!(page.join().unwrap().0, 502);
+}
+
+#[test]
+fn a_question_nobody_answers_ends_and_only_so_many_wait() {
+    let door = Door::at("127.0.0.1:0", Times { grace: Duration::from_secs(9), ..quick() });
+    assert_eq!(ask("POST", &format!("{}/uplink/next", door.1), r#"{"worker":1}"#, SECRET).0, 204); // held, then nothing
+    let pages: Vec<_> = (0..100).map(|_| { let url = format!("{}/radios", door.1); spawn(move || ask("GET", &url, "", "").0) }).collect();
+    let codes: Vec<u16> = pages.into_iter().map(|p| p.join().unwrap()).collect();
+    let of = |code| codes.iter().filter(|c| **c == code).count();
+    assert_eq!(of(504) + of(429), 100, "{codes:?}");
+    assert!(of(504) >= 32 && of(429) > 0, "{codes:?}");
+    assert_eq!(ask("GET", &format!("{}/radios", door.1), "", "").0, 504); // the places are free again
+}
+
+#[test]
+fn the_uplink_outlives_a_gate_and_a_rendezvous_that_were_away() {
+    let addr = { let s = Server::http("127.0.0.1:0").unwrap(); s.server_addr().to_string() };
+    uplink(&format!("http://{addr}"), "http://127.0.0.1:1"); // neither is there yet
+    sleep(MS(150));
+    let door = Door::at(&addr, quick());
+    until("home", || door.home());
+    let (status, _, said) = ask("GET", &format!("{}/radios", door.1), "", "");
+    assert_eq!((status, &said["error"]), (503, &json!("the rendezvous does not answer")));
+}
+
+/// A server that gives each request the next of `answers`, then the last one for good.
+fn stand_in(answers: &'static [(u16, &'static str)]) -> (String, Arc<Mutex<Vec<(String, Value)>>>) {
+    let server = Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr());
+    let kept = Arc::new(Mutex::new(Vec::new()));
+    let log = kept.clone();
+    spawn(move || {
+        let mut n = 0;
+        for mut r in server.incoming_requests() {
+            let mut body = String::new();
+            r.as_reader().read_to_string(&mut body).unwrap();
+            let (mut status, mut text) = (204, "");
+            if r.url() == "/uplink/next" {
+                (status, text) = answers[n.min(answers.len() - 1)];
+                n += 1;
+            }
+            log.lock().unwrap().push((r.url().to_owned(), serde_json::from_str(&body).unwrap()));
+            r.respond(Response::from_string(text).with_status_code(status)).unwrap();
+        }
+    });
+    (base, kept)
+}
+
+#[test]
+fn the_uplink_carries_out_nothing_but_a_page_s_questions_and_ends_when_it_is_refused() {
+    let (home, asked) = rendezvous();
+    let (gate, kept) = stand_in(&[(500, ""), (200, "no json"), (204, ""), (200, r#"{"n":"1","method":"POST","path":"/radios/attic/wait","body":"{}"}"#), (401, "")]);
+    let why = Uplink::new(&gate, SECRET, &home, quick()).unwrap().run();
+    assert_eq!(why, "the gate refuses this uplink's secret");
+    let answers: Vec<Value> = kept.lock().unwrap().iter().filter(|(path, _)| path == "/uplink/answer").map(|(_, said)| said.clone()).collect();
+    assert_eq!(answers.len(), 1);
+    assert_eq!((&answers[0]["n"], &answers[0]["status"]), (&json!("1"), &json!(403)));
+    assert!(asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn settings_that_cannot_work_are_refused() {
+    for bad in ["", "abc", &"G".repeat(64)] {
+        assert!(Gate::new(bad, Times::default()).is_err());
+    }
+    let new = |gate: &str, secret: &str| Uplink::new(gate, secret, "http://127.0.0.1:1", Times::default()).err();
+    assert!(new("http://gate.example", SECRET).unwrap().contains("https")); // the secret would travel in the clear
+    assert!(new("https://gate.example", "short").unwrap().contains("32 characters"));
+    assert!(new("https://gate.example", SECRET).is_none());
+}
+
+struct Running(Child);
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+fn program(what: &str, env: &[(&str, &str)]) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_waveglass"));
+    c.arg(what).envs(env.iter().copied()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c
+}
+
+#[test]
+fn the_two_programs_meet() {
+    let (home, _) = rendezvous();
+    let mut gate = Running(program("gate", &[("PORT", "0"), ("WAVEGLASS_GATE_UPLINK", &digest(SECRET))]).spawn().unwrap());
+    let mut line = String::new();
+    BufReader::new(gate.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let base = format!("http://127.0.0.1:{}", line.trim().rsplit(':').next().unwrap());
+    let mut up = Running(program("uplink", &[("WAVEGLASS_GATE", &base), ("WAVEGLASS_GATE_SECRET", SECRET), ("WAVEGLASS_GATE_HOME", &home)]).spawn().unwrap());
+    let (mut said, began) = (String::new(), Instant::now());
+    BufReader::new(up.0.stdout.take().unwrap()).read_line(&mut said).unwrap();
+    assert_eq!(said.trim(), format!("uplink: connected to {base}"));
+    assert!(began.elapsed() < Duration::from_secs(5)); // said when it stands, not when the first hold ends
+    assert_eq!(ask("GET", &format!("{base}/radios"), "", "").0, 200);
+    // the wrong secret, no secret and no digest end with the reason
+    for (what, env, why) in [
+        ("uplink", vec![("WAVEGLASS_GATE", base.as_str()), ("WAVEGLASS_GATE_SECRET", "another-secret-0123456789abcdef-0123")], "refuses this uplink's secret"),
+        ("uplink", vec![("WAVEGLASS_GATE", base.as_str())], "at least 32 characters"),
+        ("gate", vec![], "WAVEGLASS_GATE_UPLINK is"),
+        ("gate", vec![("WAVEGLASS_GATE_UPLINK", &digest(SECRET)), ("PORT", "none")], "waveglass gate:"),
+        ("nothing", vec![], "usage: waveglass mcp"),
+    ] {
+        let out = program(what, &env).output().unwrap();
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(why), "{what}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+}
