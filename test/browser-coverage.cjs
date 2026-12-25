@@ -2,9 +2,9 @@
 // coverage of the page, and of every Worker it starts, mapped back to src/**/*.js.
 //
 // The build inlines each src/**/*.js verbatim (scripts/build.mjs inlineScripts), so an inline script
-// is the file whose text it is. A Worker is built from `factory` and `air` in src/dsp.js by their
-// own source text (Function.prototype.toString), so its script maps into dsp.js where that text
-// stands. Workers are reached over CDP: auto-attached paused, coverage started, then let run, and
+// is the file whose text it is. A Worker is built from functions of a file by their own source text
+// (Function.prototype.toString; src/dsp.js, src/devices.js), so its script maps into that file where
+// the text stands. Workers are reached over CDP: auto-attached paused, coverage started, then let run, and
 // read every 200 ms until they end (a Worker's last 200 ms may be lost; any other run of the same
 // line counts). A document's coverage is read before each page.goto and page.reload, since a
 // navigation takes the old document's with it.
@@ -27,15 +27,21 @@ function absorb(paintings, source, functions) {
       return;
     }
   }
-  // a Worker made of functions taken from a file: map each piece of it that stands in a file
+  // a Worker made of functions taken from a file: each of its outermost functions maps to where
+  // that text stands, however the Worker's program puts them together
   const painted = v8lines.paint(source, functions);
-  for (const s of SRC) {
-    for (const m of source.matchAll(/\((function [\s\S]*?\n\})\)\(self\);/g)) {
-      const at = s.text.indexOf(m[1]);
+  let end = 0;
+  const spans = functions.map((f) => f.ranges[0]).filter((r) => r.endOffset - r.startOffset < source.length)
+    .sort((x, y) => x.startOffset - y.startOffset || y.endOffset - x.endOffset);
+  for (const { startOffset, endOffset } of spans) {
+    if (startOffset < end) continue; // inside the one before
+    end = endOffset;
+    const text = source.slice(startOffset, endOffset);
+    for (const s of SRC) {
+      const at = s.text.indexOf(text);
       if (at < 0) continue;
       const into = paintings.get(s.file) || new Int8Array(s.text.length).fill(-1);
-      const from = m.index + 1;
-      for (let i = 0; i < m[1].length; i++) if (painted[from + i] > into[at + i]) into[at + i] = painted[from + i];
+      for (let i = 0; i < text.length; i++) if (painted[startOffset + i] > into[at + i]) into[at + i] = painted[startOffset + i];
       paintings.set(s.file, into);
     }
   }
