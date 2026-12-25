@@ -1,71 +1,41 @@
-"""Spectrum maths for sdr-web: pure functions over numpy arrays, no hardware."""
+"""The spectrum a frame carries: algoglyph's streaming analyser (server/agdsp.py), and the rules of the
+peaks shown. The window, the FFT, the average, the noise floor and the peaks are algoglyph's."""
 
+import agdsp
 import numpy as np
 
 DISPLAY_BINS = 1024
 PEAKS = 16  # a broadcast band shows more than ten stations in 8 MHz
+SEPARATION = 8  # bins between two peaks
+MARGIN_DB = 6.0  # how far above the noise floor a peak stands
 
 
-def window(size):
-    """Blackman-Harris window, normalised to unit coherent gain."""
-    n = np.arange(size)
-    a0, a1, a2, a3 = 0.35875, 0.48829, 0.14128, 0.01168
-    w = (a0 - a1 * np.cos(2 * np.pi * n / (size - 1))
-         + a2 * np.cos(4 * np.pi * n / (size - 1))
-         - a3 * np.cos(6 * np.pi * n / (size - 1)))
-    return (w / w.sum()).astype(np.float32)
+def centre_peak(db, floor, peaks):
+    """`peaks` with the one at the centre, for a radio that leaves no spike there: algoglyph always
+    passes over the bin at the centre and its neighbours."""
+    dc = len(db) // 2
+    i = max(range(dc - 1, dc + 2), key=lambda k: db[k])
+    near = [p for p in peaks if abs(p[0] - i) < SEPARATION]
+    if db[i] < floor + MARGIN_DB or db[i] < max(db[i - 1], db[i + 1]) or any(p[2] > db[i] for p in near):
+        return peaks
+    here = (i, (i + 0.5) / len(db) - 0.5, float(db[i]))
+    return sorted([here, *(p for p in peaks if p not in near)], key=lambda p: -p[2])[:PEAKS]
 
 
-def power_spectrum_db(blocks, win):
-    """Average power spectrum of complex blocks (rows), fft-shifted, in dBFS.
+class Analyzer:
+    """Spectra of IQ in blocks of `size` samples. It belongs to the thread that made it."""
 
-    A full-scale complex tone (amplitude 1.0) reads 0 dBFS at its bin.
-    """
-    blocks = np.atleast_2d(blocks)
-    spec = np.fft.fft(blocks * win, axis=1)
-    power = np.mean(np.abs(spec) ** 2, axis=0)
-    return 10.0 * np.log10(np.fft.fftshift(power) + 1e-20)
+    def __init__(self, size, dc_spike=True):
+        self.size, self.dc_spike = size, dc_spike
+        self.block = agdsp.Spectrum(size, DISPLAY_BINS)
 
-
-def decimate_bins(db, bins=DISPLAY_BINS):
-    """Reduce a spectrum to `bins` points by taking the maximum of each group (keeps peaks)."""
-    size = db.shape[0]
-    if size <= bins:
-        return db
-    if size % bins:
-        raise ValueError(f"spectrum size {size} is not a multiple of {bins}")
-    return db.reshape(bins, size // bins).max(axis=1)
-
-
-def bin_frequencies(center_hz, sample_rate, bins):
-    """Centre frequency of each fft-shifted bin, in Hz."""
-    step = sample_rate / bins
-    return center_hz - sample_rate / 2 + step * (np.arange(bins) + 0.5)
-
-
-def find_peaks(db, center_hz, sample_rate, count=PEAKS, min_separation=8, floor_margin_db=6.0,
-               dc_spike=True):
-    """The strongest local maxima, at least `floor_margin_db` above the median noise floor.
-
-    Returns [{"hz": float, "db": float, "bin": int}], strongest first; peaks closer than
-    `min_separation` bins to a stronger one are dropped. The bins at the centre are skipped when the
-    radio leaves a DC spike there (its record says: drivers/<id>.json).
-    """
-    bins = db.shape[0]
-    floor = float(np.median(db))
-    freqs = bin_frequencies(center_hz, sample_rate, bins)
-    dc = bins // 2
-    order = np.argsort(db)[::-1]
-    peaks = []
-    for idx in order:
-        if db[idx] < floor + floor_margin_db or len(peaks) >= count:
-            break
-        if dc_spike and abs(int(idx) - dc) <= 1:
-            continue
-        lo, hi = max(0, idx - 1), min(bins, idx + 2)
-        if db[idx] < db[lo:hi].max():
-            continue
-        if any(abs(int(idx) - p["bin"]) < min_separation for p in peaks):
-            continue
-        peaks.append({"hz": float(freqs[idx]), "db": round(float(db[idx]), 1), "bin": int(idx)})
-    return peaks
+    def look(self, iq, center_hz, rate):
+        """What a frame says of `iq`: {db, averages, floor, peaks}. Samples after the last whole block
+        are left out: the next look is at another moment, and a block across both would smear."""
+        self.block.feed(iq[:len(iq) // self.size * self.size])
+        db, averages, floor = self.block.take()
+        peaks = self.block.peaks(PEAKS, SEPARATION, MARGIN_DB)
+        if not self.dc_spike:
+            peaks = centre_peak(db, floor, peaks)
+        return {"db": np.round(db.astype(np.float64), 1).tolist(), "averages": averages, "floor": round(floor, 1),
+                "peaks": [{"hz": center_hz + rate * at, "db": round(level, 1), "bin": b} for b, at, level in peaks]}

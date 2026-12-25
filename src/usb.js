@@ -114,65 +114,6 @@
     };
   }
 
-  // ---- the spectrum --------------------------------------------------------------------------------------
-  // In place, radix 2; `re` and `im` of a power-of-two length.
-  function fft(re, im) {
-    const n = re.length;
-    for (let i = 1, j = 0; i < n; i++) {
-      let bit = n >> 1;
-      for (; j & bit; bit >>= 1) j ^= bit;
-      j ^= bit;
-      if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
-    }
-    for (let len = 2; len <= n; len <<= 1) {
-      const a = (-2 * Math.PI) / len;
-      for (let i = 0; i < n; i += len) {
-        for (let k = 0; k < len / 2; k++) {
-          const c = Math.cos(a * k);
-          const s = Math.sin(a * k);
-          const p = i + k;
-          const q = p + len / 2;
-          const tr = re[q] * c - im[q] * s;
-          const ti = re[q] * s + im[q] * c;
-          re[q] = re[p] - tr; im[q] = im[p] - ti;
-          re[p] += tr; im[p] += ti;
-        }
-      }
-    }
-  }
-  // Power spectra of 8-bit IQ, through the server's Blackman-Harris window (server/dsp.py), summed into `acc` with 0 Hz in the middle, in units
-  // where a full-scale tone reads 0 dBFS; returns how many were added.
-  function addSpectra(i8, n, acc, most) {
-    const w = new Float64Array(n);
-    let sum = 0;
-    for (let i = 0; i < n; i++) {
-      const x = (2 * Math.PI * i) / (n - 1);
-      w[i] = 0.35875 - 0.48829 * Math.cos(x) + 0.14128 * Math.cos(2 * x) - 0.01168 * Math.cos(3 * x);
-      sum += w[i];
-    }
-    const re = new Float64Array(n);
-    const im = new Float64Array(n);
-    let added = 0;
-    for (let at = 0; at + 2 * n <= i8.length && added < most; at += 2 * n, added++) {
-      for (let i = 0; i < n; i++) { re[i] = (i8[at + 2 * i] / 128) * w[i]; im[i] = (i8[at + 2 * i + 1] / 128) * w[i]; }
-      fft(re, im);
-      for (let i = 0; i < n; i++) acc[(i + n / 2) % n] += (re[i] * re[i] + im[i] * im[i]) / (sum * sum);
-    }
-    return added;
-  }
-  // `n` averaged powers as the page's 1024 bins in dB: the strongest of each group, so a narrow
-  // station is not averaged away.
-  function toBins(acc, count, n) {
-    const db = new Array(BINS);
-    const per = n / BINS;
-    for (let b = 0; b < BINS; b++) {
-      let m = 0;
-      for (let i = b * per; i < (b + 1) * per; i++) m = Math.max(m, acc[i]);
-      db[b] = Math.round(10 * Math.log10(m / count + 1e-20) * 10) / 10;
-    }
-    return db;
-  }
-
   // ---- the page's client ---------------------------------------------------------------------------------
   // The same client the page has for the server and the demo: status, tune, connect (frames)
   // and audioSource (the receiver), for an opened radio.
@@ -191,7 +132,9 @@
     await radio.setVga(params.vga);
     await radio.setAmp(params.amp);
     const subs = new Set();
-    let acc = new Float64Array(params.fft);
+    // the spectrum: algoglyph's analyser, the one the server runs (server/dsp.py)
+    const wasm = await window.WaveglassDsp.load();
+    let look = window.WaveglassDsp.spectrum(wasm, params.fft, BINS);
     let count = 0;
     let seq = 0;
     let worker = null;
@@ -201,7 +144,7 @@
     const usb = { bytes: 0, bps: 0, drops: 0, since: performance.now() };
     const take = (i8) => {
       usb.bytes += i8.length;
-      if (count < 64) count += addSpectra(i8, params.fft, acc, 2);
+      if (count < 64) count += look.feed(i8.subarray(0, 4 * params.fft)); // two blocks of each transfer
       if (!worker) return;
       if (inFlight >= QUEUE) { usb.drops += 1; return; }
       inFlight += 1;
@@ -213,11 +156,8 @@
       if (now - usb.since >= 1000) { usb.bps = (usb.bytes * 1000) / (now - usb.since); usb.bytes = 0; usb.since = now; }
       if (!count) return null;
       seq += 1;
-      const db = toBins(acc, count, params.fft);
-      const averages = count;
-      acc = new Float64Array(params.fft);
       count = 0;
-      const { peaks, floor } = demo.findPeaks(db, params.freq, params.rate);
+      const { db, averages, floor, peaks } = look.take(params.freq, params.rate);
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: BINS, rbw: params.rate / params.fft, averages, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
         listen: params.listen, mode: params.mode, simulated: false, source: 'usb', floor, peaks, db,
@@ -251,7 +191,7 @@
         if (p.lna !== params.lna) await radio.setLna(p.lna);
         if (p.vga !== params.vga) await radio.setVga(p.vga);
         if (p.amp !== params.amp) await radio.setAmp(p.amp);
-        if (p.fft !== params.fft || p.rate !== params.rate || p.freq !== params.freq) { acc = new Float64Array(p.fft); count = 0; }
+        if (p.fft !== params.fft || p.rate !== params.rate || p.freq !== params.freq) { look.free(); look = window.WaveglassDsp.spectrum(wasm, p.fft, BINS); count = 0; }
         params = p;
         return { ...params };
       },
@@ -276,6 +216,7 @@
       async close() {
         clearInterval(timer);
         stop();
+        look.free();
         await radio.close();
       },
     };
@@ -286,5 +227,5 @@
   const request = () => navigator.usb.requestDevice({ filters: [{ vendorId: VENDOR_ID, productId: PRODUCT_ID }] });
 
   window.WaveglassUsb = { supported, request, createUsbRadio, open, freqBytes, rateBytes, filterFor, lnaGain, vgaGain,
-    fft, addSpectra, REQ, VENDOR_ID, PRODUCT_ID, RATES };
+    REQ, VENDOR_ID, PRODUCT_ID, RATES };
 })();

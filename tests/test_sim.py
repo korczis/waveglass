@@ -84,8 +84,7 @@ class SimTest(unittest.TestCase):
     def test_stations_appear_where_they_are_declared(self):
         dev = tuned()
         x = dev.generate(4096 * 8)
-        db = dsp.decimate_bins(dsp.power_spectrum_db(x.reshape(-1, 4096), dsp.window(4096)))
-        peaks = [p["hz"] / 1e6 for p in dsp.find_peaks(db, 98e6, 8e6, count=10)]
+        peaks = [p["hz"] / 1e6 for p in dsp.Analyzer(4096).look(x, 98e6, 8e6)["peaks"]]
         for mhz in (96.3, 97.7, 99.1, 101.5):
             self.assertTrue(any(abs(p - mhz) < 0.1 for p in peaks), f"{mhz} MHz in {peaks}")
 

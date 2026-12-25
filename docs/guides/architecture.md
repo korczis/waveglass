@@ -60,6 +60,10 @@ file that orders them: IQ from the radio splits into the spectrum (window, FFT, 
 frames) and the receiver (from the NCO to the resampler, the audio). Follow a mode to see which
 stages it runs; a stage opens its page.
 
+Both halves are algoglyph's code from one pinned revision: a native library in the server, the same
+Rust as wasm in the page when a HackRF hangs on its USB. The tests compare the server's spectrum with
+one reckoned by NumPy, at every FFT size the page offers.
+
 <!-- spec:figure -->
 
 ## The modules

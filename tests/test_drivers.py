@@ -173,10 +173,7 @@ class RtlTest(unittest.TestCase):
         self.assertEqual(r.about()["driver"], "rtlsdr")
         self.assertEqual(r.driver.limits()["gains"], [{"id": "tuner", "label": "Tuner gain", "min": 0, "max": 49, "step": 1, "default": 30}])
         # its spectrum keeps a carrier at the centre: this tuner leaves no spike there
-        db = layer.np.full(1024, -80.0)
-        db[512] = -20
-        self.assertEqual(len(layer.dsp.find_peaks(db, 98e6, 2.4e6, dc_spike=False)), 1)
-        self.assertEqual(layer.dsp.find_peaks(db, 98e6, 8e6), [])
+        self.assertIn(512, [p["bin"] for p in f["peaks"]])
 
     def test_the_status_tells_the_driver_and_its_library(self):
         r = layer.Radio("driver=hackrf")
