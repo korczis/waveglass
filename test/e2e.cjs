@@ -23,6 +23,9 @@ const { chromium } = require('playwright-core');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+// a word it does not know would start the whole suite on the default port, on a radio another run is testing
+const unknown = argv.filter((a, i) => i % 2 === 0 && !['--mode', '--url', '--engine', '--chrome', '--out', '--tag'].includes(a));
+if (unknown.length) { console.error(`e2e: unknown argument ${unknown.join(' ')}`); process.exit(2); }
 const MODE = flag('--mode', 'sim');
 const URL = flag('--url', { sim: 'http://127.0.0.1:8075/', live: 'http://127.0.0.1:8073/', demo: 'http://127.0.0.1:8076/app/' }[MODE]);
 const ENGINE = flag('--engine', '');
@@ -521,8 +524,19 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const [x, y] = c.convertToPixel({ gridIndex: 0 }, [(window.__sdr.params.freq + 1.5e6) / 1e6, -60]);
       return { x, y };
     });
+    // the card of what plays stays, though this frequency has no name and no reading yet
+    assert.ok(await page.evaluate(() => {
+      const row = document.getElementById('rds-row');
+      window.cardGone = 0;
+      window.cardSeen = new MutationObserver(() => { if (row.classList.contains('hidden')) window.cardGone += 1; });
+      window.cardSeen.observe(row, { attributes: true });
+      return !!window.__sdr.player && !row.classList.contains('hidden');
+    }), 'it plays, with its card');
     await page.mouse.click(chart.x + target.x, chart.y + target.y);
     await page.waitForFunction(() => Math.abs(window.__sdr.params.listen - (window.__sdr.params.freq + 1.5e6)) <= 100000);
+    await page.waitForFunction(() => { const f = window.__sdr.last; return f.listen === window.__sdr.params.listen && f.channel && typeof f.channel.snr === 'number'; }, null, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => { window.cardSeen.disconnect(); return window.cardGone; }), 0, 'the card went and came back');
+    if (simulated) assert.equal(await page.textContent('#rds-ps'), '', 'no name is left of the last station');
   });
 
   await step('WFM shows the receiver\'s audio SNR and its high blend, which the toggle switches', async () => {
@@ -545,7 +559,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // 99.1 MHz sends a pilot and RDS, encoded by the simulator; the receiver decodes them
       await page.fill('#goto', '99.1');
       await page.press('#goto', 'Enter');
-      await page.waitForFunction(() => window.__sdr.params.listen === 99100000);
+      await page.waitForFunction(() => window.__sdr.params.listen === 99100000 && window.__sdr.last.listen === 99100000 && window.__sdr.last.channel);
       await page.waitForFunction(() => document.getElementById('rds-ps').textContent === 'SIM FM 3', null, { timeout: 20000 });
       assert.equal(await page.textContent('#rds-pi'), 'PI C0DE');
       assert.equal(await page.textContent('#rds-pty'), 'Pop music');
@@ -1493,6 +1507,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.waitForFunction(() => window.__sdr && window.__sdr.webmcp && window.__sdr.frames > 2, null, { timeout: 20000 });
       assert.match(await p.textContent('#webmcp-state'), /offers no WebMCP/);
       if (MODE !== 'live') {
+        // one radio is shared: a listener of an earlier step may only now be leaving it
+        await p.waitForFunction(() => window.__sdr.last && !window.__sdr.last.channel, null, { timeout: 10000 });
         const msg = await p.evaluate(() => window.WaveglassApp.AGENT.receiver().then(() => 'answered', (e) => e.message));
         assert.match(msg, /no channel/);
       }
