@@ -1,11 +1,11 @@
 ---
 title: The topology: who connects to what
-description: The five ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
+description: The six ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB, a radio behind NAT) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
 ---
 
-## Five ways to run it
+## Six ways to run it
 
-The same page runs in five arrangements. What changes is where the IQ comes from and where the
+The same page runs in six arrangements. What changes is where the IQ comes from and where the
 receiver runs; the page, its controls and its tools stay the same, and it always says which
 source it is on (a simulated one says SIMULATED, everywhere). Pick an arrangement in the figure:
 it draws the roles and connections that arrangement uses, and a card opens its page. The roles are roles, not
@@ -97,6 +97,30 @@ transfer to the Worker, where the receiver demodulates the station you listen to
 {{usb_queue}} blocks wait for it, and more are dropped and counted. The radio opens only when you
 click, and Disconnect releases it. A program that holds the radio, the radio host's server
 included, must let it go first.
+
+## A radio behind NAT
+
+A radio at home opens from the public page although no address of it can be
+reached from outside. Three programs take part:
+
+- **The radio's side** (`server/remote.py`), beside a radio host. It asks the rendezvous for callers
+  and holds the question open, so it only ever connects outwards. It reaches the radio by
+  [the HTTP API](catalogue:operations), as a web server does.
+- **The rendezvous** (`server/rendezvous.py`), a small program on a public host. It keeps the list of
+  radios waiting now, with what each covers and demodulates, and passes one offer and one answer
+  between a page and a radio. The published page has no public one yet; with your own it works today. No spectrum, sound or tuning goes through it, and it writes nothing down.
+- **The page**, which asks for the list, filtered by what is tuned when you say so, and calls one.
+
+The two then connect directly over WebRTC: ICE with STUN finds the way through the NATs, and DTLS
+encrypts it. Frames, audio and questions are three data channels; what is late is dropped, not
+queued. There is no relay, so between two networks whose NATs both change the port for each peer (many mobile
+networks do) no way is found, and the page says so.
+
+Who may do what is the owner's choice. With `WAVEGLASS_REMOTE_LISTEN=all` everyone sees the
+spectrum and hears the sound; a tune always needs the key. The key stays in the browser: it signs
+the fingerprint of that browser's own end of the encrypted connection, so the proof is of no use to
+the rendezvous or on another connection. A direct connection shows each side the other's public
+address, and the stations a radio hears say roughly where it stands.
 
 ## Agents everywhere: WebMCP
 

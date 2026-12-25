@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "waveglass-remote-radio/1",
+ "description": "What a radio behind NAT says of itself to the rendezvous (server/rendezvous.py) and what a page lists: its public name and what it can do, so a page can ask for the radios that cover a frequency. No address, no host name, no serial number and no place.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["schema", "id", "name", "driver", "device", "simulated", "covers", "modes", "listen", "tune"],
+ "properties": {
+  "schema": { "const": "waveglass-remote-radio/1" },
+  "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "Names the radio in ?remote=" },
+  "name": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,64}$", "description": "The public name its owner gave it (WAVEGLASS_REMOTE_NAME), or the radio's label" },
+  "driver": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" },
+  "device": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,64}$" },
+  "simulated": { "type": "boolean" },
+  "covers": { "type": "array", "minItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 100000 }, "description": "The lowest and the highest frequency, MHz" },
+  "modes": { "type": "array", "minItems": 1, "items": { "enum": ["wfm", "nfm", "am"] } },
+  "listen": { "enum": ["all", "key"], "description": "Who may see and hear it" },
+  "tune": { "enum": ["key"], "description": "Who may tune it" }
+ }
+}

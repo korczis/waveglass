@@ -110,7 +110,7 @@
   // 100 % the machine cannot keep up) and the network's IQ rate.
   function paintReceiverCost() {
     const p = state.perf;
-    let text = state.demo || state.src.usb ? say('this browser') : say('server');
+    let text = state.demo || state.src.usb ? say('this browser') : state.src.remote ? say('the radio\'s own computer') : say('server');
     if (browserListening() && p) {
       // the rate is measured over a second: until then, it is not yet known
       text = `${say('this browser')} · ${(p.load * 100).toFixed(0)} % · ${p.bps ? (p.bps / 1e6).toFixed(2) : '…'} MB/s`;
@@ -189,6 +189,7 @@
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
       squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : 0,
+      remote: q.get('remote') || '',
       rxWhere: q.get('rx') === 'browser' ? 'browser' : 'server',
     };
   }
@@ -209,7 +210,8 @@
     }
     q.set('step', String(state.step));
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
-    if (state.rxWhere === 'browser' && !state.demo && !state.src.usb) q.set('rx', 'browser'); else q.delete('rx');
+    if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
+    if (state.src.remote) q.set('remote', state.src.remote); else q.delete('remote');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     if (state.explain) q.set('explain', '1'); else q.delete('explain');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
@@ -892,9 +894,10 @@
   }
   // ---- where the receiver runs: the server, or this browser ---------------------------------------
   // the server's channel demodulated here, or the radio on this computer's USB
-  const browserListening = () => !state.demo && (state.src.usb || state.rxWhere === 'browser') && !!state.player;
+  const serverRadio = () => !state.demo && !state.src.usb && !state.src.remote; // the only one that can send its channel here
+  const browserListening = () => (!!state.src.usb || (serverRadio() && state.rxWhere === 'browser')) && !!state.player;
   function paintRxWhere() {
-    $('rx-where-row').classList.toggle('hidden', state.demo || !!state.src.usb);
+    $('rx-where-row').classList.toggle('hidden', !serverRadio());
     $('rx-' + state.rxWhere).checked = true;
   }
   async function setRxWhere(where, restart = false) {
@@ -931,7 +934,7 @@
         $('audio-underruns').textContent = String(s.underruns || 0);
         if (s.error) $('radio-state').textContent = say('audio stopped: {1}', heard(s.error));
         // the browser's receiver lost the server's channel for good: back to the server's
-        if (s.error && !s.running && state.rxWhere === 'browser' && !state.demo && !state.src.usb && state.player) fallBack(s.error);
+        if (s.error && !s.running && state.rxWhere === 'browser' && serverRadio() && state.player) fallBack(s.error);
       });
       $('audio-engine').textContent = state.player.stats.engine === 'worklet' ? 'AudioWorklet' : say('buffered');
       applyVolume();
@@ -1226,7 +1229,7 @@
     resampler: () => `${window.WaveglassAudio.RATE / 1000} kHz`,
   };
   // Which of the topology guide's arrangements (docs/guides/topology.json) this page is in.
-  const arrangement = () => ARRANGEMENTS.find((a) => a.id === (state.src.usb ? 'webusb'
+  const arrangement = () => ARRANGEMENTS.find((a) => a.id === (state.src.usb ? 'webusb' : state.src.remote ? 'remote'
     : state.demo ? 'pages' : bridges.far() ? 'bridges' : state.airSim ? 'sim' : 'radio-host'));
   // What a guide's figure opens on, from the radio as it is now: the figure's own controls, which
   // it reads from its address (src/entity.js), and the same in words.
@@ -1311,18 +1314,18 @@
         `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[st === 'active' ? 'green' : 'red']}">${esc(name)}: ${esc(st)}</span>`).join('');
       const rows = [
         [say('Device'), label], [say('Firmware'), dev.version || '–'], ...Object.entries(s.versions).map(([k, v]) => [esc(k), v || '–']),
-        [say('Kernel'), s.kernel], [say('Served revision'), s.revision],
+        ...(s.kernel ? [[say('Kernel'), s.kernel]] : []), [say('Served revision'), s.revision],
         [say('Receiver'), `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
-          state.demo || state.src.usb || state.rxWhere === 'browser' ? say('wasm in a Worker, in this browser') : say('native, on the server')}`],
+          state.demo || state.src.usb || (serverRadio() && state.rxWhere === 'browser') ? say('wasm in a Worker, in this browser') : state.src.remote ? say('native, on the radio\'s own computer') : say('native, on the server')}`],
         [say('Radio'), `${s.radio.streaming ? say('streaming') : say('idle')} · ${say('{1} viewer(s)', s.radio.viewers)} · ${say('{1} listener(s)', s.radio.listeners)}${
           s.radio.iq_listeners ? ` · ${say('{1} receiver(s) in a browser', s.radio.iq_listeners)}` : ''} · ${say('{1} overflow(s)', s.radio.overflows)}`],
-        [say('Tuning'), s.tune_needs_token ? (token() ? say('with the access token kept here') : say('needs the access token')) : say('open to everyone who can reach this page')],
+        [say('Tuning'), state.src.remote ? (state.src.mayTune ? say('with the key kept here') : say('needs the key')) : s.tune_needs_token ? (token() ? say('with the access token kept here') : say('needs the access token')) : say('open to everyone who can reach this page')],
       ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-body">${k}</dt><dd class="font-medium text-heading text-right">${esc(v)}</dd></div>`);
       $('station-list').innerHTML = rows.join('') +
         (svc ? `<div class="py-2"><dt class="mb-1 text-body">${say('Services')}</dt><dd>${svc}</dd></div>` : '');
       return s;
     } catch (e) {
-      $('station-list').innerHTML = `<div class="py-2 text-red-600 dark:text-red-500">${esc(say('status unavailable: {1}', heard(e.message)))}</div>`;
+      $('station-list').innerHTML = `<div class="py-2 text-fg-danger">${esc(say('status unavailable: {1}', heard(e.message)))}</div>`;
       return null;
     }
   }
@@ -1540,6 +1543,7 @@
       const radio = await usb.createUsbRadio(device, tuning);
       // its receiver's readings stand for the channel, as this browser's receiver's do (rx=browser)
       radio.onBlock = (q, perf) => { state.local = q; state.perf = perf; paintReceiverCost(); };
+      if (remotes.chosen()) await remotes.letGo('');
       state.before = state.src;
       state.usbDevice = device;
       await useSource(radio);
@@ -1578,9 +1582,24 @@
     paintUsb('');
   }
 
+  // ---- a radio over the internet (src/remote.js) ---------------------------------------------------
+  // It takes the place of the page's own source, as one on USB does; leaving it gives that one back.
+  const remotes = window.WaveglassRemotes({ $, config: JSON.parse($('remote-spec').textContent), say, word, heard, danger,
+    wants: () => state.params && { covers: String((state.params.listen || state.params.freq) / 1e6), mode: mode() },
+    async join(source) {
+      if (state.src.usb) await disconnectUsb('');
+      if (!state.src.remote) state.home = state.src;
+      await useSource(source);
+      if (state.params) adopt(state.params, null);
+    },
+    async leave() {
+      await useSource(state.home);
+      if (state.params) adopt(state.params, null);
+    } });
+
   // ---- boot -----------------------------------------------------------------------------------------
   async function pickSource(url) {
-    if (url.demo) return demoSource();
+    if (url.demo && !url.remote) return demoSource();
     try {
       const res = await fetch(bridges.path('api/status'), { cache: 'no-store' });
       // a refusal in JSON is a server's too: one whose radio bridge does not answer now
@@ -1628,6 +1647,7 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
+    if (url.remote && /^[a-z0-9-]{1,32}$/.test(url.remote)) { rail.show('radio'); remotes.choose(url.remote); }
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(follow, 5000);
     initWebmcp().catch((e) => { $('webmcp-state').textContent = say('WebMCP failed: {1}', e.message); });

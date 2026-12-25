@@ -145,13 +145,13 @@
    "kind": "guide",
    "id": "topology",
    "title": "The topology: who connects to what",
-   "summary": "The five ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.",
+   "summary": "The six ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB, a radio behind NAT) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.",
    "page": "https://korczis.github.io/waveglass/guides/topology/",
    "api": "https://korczis.github.io/waveglass/api/guides/topology.json",
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 8,
+    "sections": 9,
     "cites": 15
    },
    "relations": {

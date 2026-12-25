@@ -1,0 +1,43 @@
+---
+schema: feature/v1
+id: remote-radio
+kind: feature
+title: A radio at home, opened from the public page through NAT
+short_title: Radio over the internet
+headline: Open the radio you left at home from any browser, with no port forwarded and no VPN.
+summary: A radio host waits at a small rendezvous and the public page calls it there; then the two talk directly and encrypted over WebRTC. Everyone may listen when the owner says so, a tune needs the radio's key, and the key never leaves the browser.
+status: draft
+weight: 136
+rules: [project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
+docs: [README.md, .ai/repo/adrs/0007-radio-behind-nat.md]
+tags: [server, remote, webrtc]
+---
+
+## What it does
+
+It lists the radios waiting now with what each covers, on request only those that receive what is tuned, and connects to the one you choose. The spectrum, the sound, the station's data and the radio's own gains work as they do beside it, and with its key so do tuning and scanning. The page shows the round trip, reconnects by itself, and gives you back what you had when you disconnect. The address keeps the radio, so a link opens it.
+
+## What it does not do
+
+It has no public rendezvous yet: it waits for the owner's Majordomus (ADR 0007), so today it works with a rendezvous of your own, and the published page says so. It has no relay: two networks that both hide their ports find no direct way, and the page says so. It does not send the channel's IQ, so the receiver runs beside the radio. It transmits nothing. It does not hide what a direct connection shows: each side learns the other's public address.
+
+## Evidence
+
+- test: the public page lists the radios that wait, and those that receive what is tuned
+- test: a page with no rendezvous asks nobody and says so
+- test: anyone sees and hears a radio behind NAT, and only its key tunes it
+- test: a lost connection comes back by itself, and a radio that is gone is said
+- test: test_everybody_sees_and_hears_and_only_the_key_tunes
+- test: test_a_radio_for_the_key_alone_refuses_the_others
+- test: test_only_an_enrolled_radio_waits_and_says_only_what_the_schema_allows
+- test: test_the_answer_without_the_key_names_no_address_inside
+- test: test_a_radio_that_asks_anew_gets_the_caller_not_its_older_question
+- doc: **Opens a radio at home from anywhere.**
+- explained: The browser and the radio connect directly and encrypted
+- ui: remote-list
+- opens: #run
+
+## Existence
+
+- api_mcp: not applicable, the rendezvous is a program of its own beside the radio's API; on the radio's network an agent uses the radio's own tools, and in the browser WebMCP answers from the radio the page shows (row Agents)
+- deployed: not applicable, it needs a radio that waits behind NAT; CI runs it in Chrome over a real WebRTC connection before every deploy

@@ -141,6 +141,7 @@ function radio(tr) {
     .replace('<!--MESSAGES-->', () => (messages ? `<script id="messages" type="application/json" translate="no">${JSON.stringify(messages).replace(/</g, '\\u003c')}</script>\n  ` : ''))
     .replace('<!--APP_CSS-->', () => css)
     .replace('<!--REVISION-->', () => revision)
+    .replace('<!--REMOTE-->', () => JSON.stringify(JSON.parse(readFileSync(join(root, 'server/remote.json'), 'utf8'))))
     .replace('<!--STATIONS-->', () => stations)
     .replace('<!--AGDSP_WASM-->', () => wasm)
     .replace('<!--ALGOGLYPH-->', () => algoglyph)

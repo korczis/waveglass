@@ -1,0 +1,249 @@
+// A radio behind NAT in a real browser: the static page as GitHub Pages serves it, a rendezvous, a
+// simulated radio host and its remote side (server/remote.py), and a real WebRTC connection between
+// Chrome and aiortc on this machine. The page asks the rendezvous of server/remote.json; the test
+// builds one into the page and answers it with the rendezvous it runs itself, and no STUN server is asked.
+//
+//   node test/remote.cjs [--python python3] [--chrome <path>] [--out test/.out]     needs aiortc
+//   WG_COVERAGE=<file>  also record which lines of src/*.js ran
+//
+// Exit 0 pass, 1 fail.
+'use strict';
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { chromium } = require('playwright-core');
+const { pane } = require('./panes.cjs');
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const ROOT = path.join(__dirname, '..');
+const PYTHON = flag('--python', process.env.PYTHON || 'python3');
+const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
+const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
+const NAMED = fs.readFileSync(path.join(ROOT, 'server/remote.json'), 'utf8');
+const CONFIG = { ...JSON.parse(NAMED), rendezvous: 'https://rendezvous.example' };
+let spec = CONFIG; // what the served page says of its rendezvous
+const SECRET = 's'.repeat(40);
+const KEY = 'correct horse battery';
+
+let failures = 0;
+async function step(name, fn) {
+  try { await fn(); console.log(`ok   ${name}`); }
+  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+}
+const children = new Set();
+/** A program of server/ and what `ready` finds in what it prints. */
+function start(script, args, env, ready) {
+  const child = spawn(PYTHON, [path.join(ROOT, 'server', script), ...args],
+    { env: { ...process.env, PYTHONUNBUFFERED: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  children.add(child);
+  return new Promise((resolve, reject) => {
+    child.on('exit', (code) => { children.delete(child); reject(new Error(`${script} ended (${code})`)); });
+    child.stdout.on('data', (d) => { const m = ready.exec(String(d)); if (m) resolve({ child, url: m[0] }); });
+  });
+}
+const stop = ({ child }) => new Promise((resolve) => { child.on('exit', resolve); child.kill(); });
+/** dist/ under /waveglass/, as Pages serves it. */
+const pages = () => new Promise((resolve) => {
+  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.css': 'text/css' };
+  const s = http.createServer((req, res) => {
+    let f = path.join(ROOT, 'dist', decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/waveglass/, ''));
+    if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+    if (!fs.existsSync(f)) { res.writeHead(404, { 'Content-Type': 'text/html' }); res.end('not found'); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+    if (!f.endsWith('.html')) { fs.createReadStream(f).pipe(res); return; }
+    res.end(fs.readFileSync(f, 'utf8').replace(/(<script id="remote-spec"[^>]*>)[^<]*/, (_, tag) => tag + JSON.stringify(spec)));
+  });
+  s.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${s.address().port}/waveglass/`, close: () => s.close() }));
+});
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const site = await pages();
+  const host = await start('waveglass.py', ['--port', '0', '--device', 'driver=sim'], { WAVEGLASS_STATION: 'private-host' }, /http:\/\/[\d.]+:\d+/);
+  const desk = await start('rendezvous.py', ['--addr', '127.0.0.1', '--port', '0'],
+    { WAVEGLASS_RADIOS: ['attic', 'cellar'].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
+  const remote = (id, name, listen) => start('remote.py', [], { WAVEGLASS_REMOTE_RADIO: host.url, WAVEGLASS_RENDEZVOUS: desk.url, WAVEGLASS_STUN: '',
+    WAVEGLASS_REMOTE_ID: id, WAVEGLASS_REMOTE_NAME: name, WAVEGLASS_REMOTE_SECRET: SECRET, WAVEGLASS_REMOTE_KEY: KEY, WAVEGLASS_REMOTE_LISTEN: listen }, /waits for callers/);
+  const APP = `${site.url}app/`;
+
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required',
+    // the page's own address in its offer, not an mDNS name: a CI runner's network carries no multicast
+    '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  let away = false;
+  let forge = (said) => said;
+  await context.route(`${CONFIG.rendezvous}/**`, async (route) => {
+    if (away) { await route.abort(); return; }
+    const req = route.request();
+    const res = await fetch(req.url().replace(CONFIG.rendezvous, desk.url), { method: req.method(), body: req.postData() || undefined,
+      headers: { 'Content-Type': 'application/json' } }).catch(() => null);
+    if (!res) { await route.abort().catch(() => {}); return; }
+    await route.fulfill({ status: res.status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify(forge(await res.json())) }).catch(() => {}); // the page has left
+  });
+  await context.addInitScript(() => {
+    const Real = window.RTCPeerConnection;
+    window.__pcs = [];
+    window.RTCPeerConnection = function (config) { const pc = new Real({ ...config, iceServers: [] }); window.__pcs.push(pc); return pc; };
+    window.__quickly = (fn) => { // the pauses between two attempts, a hundred times shorter
+      const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms >= 1000 && ms <= 15000 ? ms / 100 : ms, ...a); fn(); };
+  });
+  const page = await context.newPage();
+  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const state = (re, timeout = 25000) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById('remote-state').textContent), re.source, { timeout })
+    .catch(async (e) => { throw new Error(`remote-state reads "${await page.textContent('#remote-state')}", expected ${re}: ${e.message.split('\n')[0]}`); });
+  const rows = () => page.$$eval('#remote-list button', (bs) => bs.map((b) => [b.dataset.remote, b.querySelector('[data-name]').textContent,
+    b.querySelector('[data-about]').textContent, b.getAttribute('aria-pressed')]));
+  const listed = (n) => page.waitForFunction((k) => document.querySelectorAll('#remote-list button').length === k, n, { timeout: 40000 });
+  const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
+  const useKey = async (key) => { await page.fill('#in-remote-key', key); await page.click('#remote-key-form button'); };
+  let attic;
+  let cellar;
+
+  await step('a page with no rendezvous asks nobody and says so', async () => {
+    spec = { ...CONFIG, rendezvous: '' };
+    let calls = 0;
+    const count = (r) => { if (/\/radios/.test(r.url())) calls += 1; };
+    page.on('request', count);
+    await page.goto(`${APP}?remote=attic`);
+    await frames();
+    await state(/^this page has no rendezvous to call that radio at$/);
+    assert.match(await page.textContent('#remote-none'), /no public meeting place yet/);
+    assert.equal(await page.isDisabled('#remote-fit'), true);
+    await page.waitForTimeout(1500);
+    assert.equal(calls, 0);
+    page.off('request', count);
+    spec = CONFIG;
+  });
+
+  await step('the public page lists the radios that wait, and those that receive what is tuned', async () => {
+    let calls = 0;
+    page.on('request', (r) => { if (r.url().startsWith(CONFIG.rendezvous)) calls += 1; });
+    await page.goto(`${APP}?f=98.000&sr=8&m=wfm`);
+    await frames();
+    assert.equal(calls, 0, 'nobody is asked before the pane is looked at');
+    away = true;
+    await pane(page, 'radio');
+    await state(/^the list of radios cannot be read now$/);
+    away = false;
+    [attic, cellar] = await Promise.all([remote('attic', 'Attic', 'all'), remote('cellar', '', 'key')]);
+    await listed(2);
+    await state(/^$/);
+    assert.equal(await page.isVisible('#remote-none'), false);
+    const all = Object.fromEntries((await rows()).map((r) => [r[0], r]));
+    assert.deepEqual(all.attic, ['attic', 'Attic', 'simulated · Simulated radio (sim/stations.json) · 1–6000 MHz · everyone listens', 'false']);
+    assert.deepEqual(all.cellar, ['cellar', 'Simulated radio (sim/stations.json)', 'simulated · 1–6000 MHz · only with its key', 'false']);
+    const [asked] = await Promise.all([page.waitForRequest((r) => /\/radios\?/.test(r.url())), page.check('#remote-fit')]);
+    assert.match(asked.url(), /\/radios\?covers=98&mode=wfm$/);
+    // two radios and none chosen: a key would be kept for nobody
+    await useKey(KEY);
+    await state(/^choose the radio first/);
+    // the call is refused, and the page keeps what it had
+    await page.click('[data-remote="cellar"]');
+    await state(/^could not connect: this radio needs its key$/);
+    assert.equal(await page.evaluate(() => window.__sdr.src.simulated), true);
+    await stop(cellar);
+    await page.screenshot({ path: path.join(OUT, 'remote-list.png') });
+  });
+
+  await step('anyone sees and hears a radio behind NAT, and only its key tunes it', async () => {
+    await page.click('[data-remote="attic"]');
+    await state(/^connected directly · \d+ ms · listening only: tuning needs its key$/);
+    await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.schema === 'frame/1' && window.__sdr.src.remote === 'attic');
+    assert.match(page.url(), /[?&]remote=attic/);
+    assert.match(await page.textContent('#page-title'), /on Attic$/);
+    assert.equal(await page.isVisible('#demo-banner'), false);
+    assert.doesNotMatch(await page.evaluate(() => document.body.textContent), /private-host/);
+    assert.match(await page.textContent('#station-list'), /on the radio's own computer[\s\S]*needs the key/);
+    assert.equal(await page.isVisible('#token-form'), false);
+    assert.equal(await page.isVisible('#rx-where-row'), false);
+    assert.equal(await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99 }).then(() => 'tuned', (e) => e.message)), 'tuning this radio needs its key');
+    // a key it does not know
+    await useKey('another key altogether');
+    await state(/^(the radio does not know this key: listening only|connected directly · \d+ ms · listening only.*)$/);
+    assert.equal(await page.evaluate(() => window.__sdr.src.mayTune), false);
+    await useKey(KEY);
+    await state(/^connected directly · \d+ ms · you may tune it$/);
+    assert.match(await page.textContent('#station-list'), /with the key kept here/);
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 99.1, mode: 'wfm' }));
+    await page.waitForFunction(() => window.__sdr.params.listen === 99.1e6);
+    const there = await (await fetch(`${host.url}/api/params`)).json();
+    assert.deepEqual([there.freq, there.listen], [98e6, 99.1e6]);
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await page.waitForFunction(() => window.__sdr.last.channel && window.__sdr.last.channel.rds && /SIM FM 3/.test(window.__sdr.last.channel.rds.ps || ''), null, { timeout: 25000 });
+    await page.click('#btn-explain');
+    assert.match(await page.textContent('#explain'), /A radio behind NAT/);
+    await page.click('#explain-close');
+    // the radio's own front end, over the connection
+    await page.evaluate(() => { const i = document.getElementById('in-lna'); i.value = '24'; i.dispatchEvent(new Event('input')); });
+    await page.click('#tune-form button[type="submit"]');
+    await page.waitForFunction(() => window.__sdr.last.gain.lna === 24);
+    await page.click('[data-remote="attic"]'); // the one already chosen: nothing happens
+    assert.equal(await page.evaluate(() => window.__sdr.src.remote), 'attic');
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !window.__sdr.player);
+    await page.screenshot({ path: path.join(OUT, 'remote-connected.png') });
+  });
+
+  await step('an answer that does not know the key it claims to is refused', async () => {
+    forge = (said) => (said.proof ? { ...said, proof: '0'.repeat(64) } : said);
+    await useKey(KEY);
+    await state(/^could not connect: that is not the radio this key belongs to$/);
+    forge = (said) => said;
+    assert.equal(await page.evaluate(() => window.__sdr.src.remote), 'attic', 'the connection it had stays');
+  });
+
+  await step('a lost connection comes back by itself, and a radio that is gone is said', async () => {
+    await stop(attic);
+    attic = await remote('attic', 'Attic', 'all');
+    await state(/^reconnecting$/);
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    let n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n); // the spectrum runs on over the new connection
+    n = await page.evaluate(() => { window.__quickly(() => {}); return window.__sdr.frames; });
+    await stop(attic);
+    await state(/^the radio is gone$/, 60000);
+    await page.waitForFunction(() => window.__sdr.src.simulated);
+    assert.doesNotMatch(page.url(), /remote=/);
+    await frames(n);
+  });
+
+  await step('a link opens the radio, on a phone and in Czech, and Disconnect gives the page back', async () => {
+    attic = await remote('attic', 'Attic', 'all');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${site.url}cs/app/?remote=attic`);
+    await state(/^připojeno přímo · \d+ ms · smíte ho ladit$/);
+    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last.schema === 'frame/1');
+    await pane(page, 'radio');
+    await page.locator('#remote').scrollIntoViewIfNeeded();
+    for (const b of await page.$$('#remote button:visible, #remote-fit')) {
+      const box = await b.evaluate((el) => { const r = (el.closest('label') || el).getBoundingClientRect(); return [r.height, r.left, r.right]; });
+      assert.ok(box[0] >= 44 && box[1] >= 0 && box[2] <= 390, JSON.stringify(box));
+    }
+    await page.screenshot({ path: path.join(OUT, 'remote-390.png') });
+    await page.click('#btn-remote-leave');
+    await state(/^odpojeno$/);
+    await page.waitForFunction(() => window.__sdr.src.simulated);
+    assert.equal(await page.isVisible('#btn-remote-leave'), false);
+    // the key is forgotten with an empty field, for the one radio in the list
+    await listed(1);
+    await useKey('');
+    await state(/jen poslech/);
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => /remote-key/.test(k))), []);
+  });
+
+  assert.deepEqual(errors, [], 'errors on the page');
+  if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));
+  await browser.close();
+  site.close();
+  for (const c of children) c.kill();
+  console.log(failures ? `${failures} failed` : 'all passed');
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error(e); for (const c of children) c.kill(); process.exit(1); });
