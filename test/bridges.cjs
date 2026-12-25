@@ -105,8 +105,18 @@ const tcpPort = () => new Promise((resolve) => {
     // the same row stays under the pointer: kept, not drawn again
     await page.evaluate(() => { document.querySelector('[data-bridge="garden"]').dataset.kept = '1'; });
     await radios(page);
+    // the list asked for before the choice answers after it: the choice stays marked all along
+    let late;
+    const held = new Promise((ok) => { late = ok; });
+    await page.route(/api\/bridges/, async (r) => { const res = await r.fetch(); await held; await r.fulfill({ response: res }); });
+    await page.waitForRequest(/api\/bridges(\?bridge=configured-1)?$/, { timeout: 15000 });
     await page.click('[data-bridge="garden"]');
+    assert.deepEqual((await rows()).map((r) => r[3]), ['false', 'true'], 'marked at the click');
     await title('Garden');
+    late();
+    await page.waitForResponse(/api\/bridges\?bridge=garden$/);
+    assert.deepEqual((await rows()).map((r) => r[3]), ['false', 'true'], 'a late answer marks nothing else');
+    await page.unroute(/api\/bridges/);
     await page.waitForFunction(() => window.__sdr.params.freq === 98e6 && window.__sdr.last && window.__sdr.last.freq === 98e6);
     assert.match(page.url(), /[?&]bridge=garden/);
     assert.match(page.url(), /[?&]f=98\.000/);
