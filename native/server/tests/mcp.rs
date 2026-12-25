@@ -173,6 +173,7 @@ fn an_agent_drives_the_simulated_radio() {
     assert!((1..=8 * 48_000).contains(&got), "{got} frames");
     a.tool("tune", json!({ "listen_mhz": 0 })).unwrap();
     assert!(a.tool("listen", json!({})).unwrap_err().contains("no channel"));
+    assert!(a.until(8, "receiver", Result::is_err).unwrap_err().contains("no channel"));
 
     // devices of a known protocol, where they send; never an address
     assert!(a.until(20, "devices", Result::is_err).unwrap_err().contains("tune freq_mhz 434"));
