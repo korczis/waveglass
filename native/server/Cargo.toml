@@ -40,6 +40,10 @@ name = "mcp"
 path = "tests/mcp.rs"
 
 [[test]]
+name = "hub"
+path = "tests/hub.rs"
+
+[[test]]
 name = "registry"
 path = "tests/registry.rs"
 

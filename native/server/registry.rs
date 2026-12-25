@@ -2,8 +2,8 @@
 //!
 //! The file is the machine's: this module alone writes it, whole or not at all, and keeps the version
 //! before. One it cannot read is left as it is and refuses every change, so a damaged file never costs the
-//! operator the radios in it. Each change names the revision it was made from; two operators who edit at
-//! once are told, and neither overwrites the other unseen.
+//! operator the radios in it. A change names the revision it was made from, of one radio or of them all: two
+//! operators at one radio are told, and neither overwrites the other unseen; at two radios they never meet.
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
@@ -37,6 +37,20 @@ pub struct Radio {
     /// The tuning it starts with; what it leaves out is the driver's default.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub start: Map<String, Value>,
+    /// The file's revision in which this radio last changed; the registry's to set.
+    #[serde(default)]
+    pub revision: u64,
+}
+
+/// What a change was made from.
+#[derive(Clone, Copy, Debug)]
+pub enum From<'a> {
+    /// All the radios, as an import replaces them.
+    All(u64),
+    /// One radio, whatever happened to the others.
+    One(&'a str, u64),
+    /// Nothing that stood before: a radio added.
+    Nothing,
 }
 
 /// The file, and what an export is.
@@ -68,7 +82,7 @@ pub enum Refused {
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Self::Stale(now) => write!(f, "the radios changed since: revision {now} is in force"),
+            Self::Stale(now) => write!(f, "this changed since: revision {now} is in force"),
             Self::Unknown(id) => write!(f, "no radio {id} is configured"),
             Self::Invalid(why) | Self::Storage(why) => f.write_str(why),
         }
@@ -154,18 +168,30 @@ impl Registry {
         self.lock().clone().map_err(Refused::Storage)
     }
 
-    /// Makes one change to the radios as they were at revision `from`, and answers with what is in force after.
+    /// Makes one change to the radios as they were at `from`, and answers with what is in force after.
     /// It is on the disk before anybody sees it.
-    pub fn change(&self, from: u64, make: impl FnOnce(&mut Radios) -> Result<(), Refused>) -> Result<Radios, Refused> {
+    pub fn change(&self, from: From, make: impl FnOnce(&mut Radios) -> Result<(), Refused>) -> Result<Radios, Refused> {
         let mut now = self.lock();
         let was = now.as_ref().map_err(|e| Refused::Storage(e.clone()))?;
-        if was.revision != from {
-            return Err(Refused::Stale(was.revision));
+        let (named, stands) = match from {
+            From::All(at) => (at, was.revision),
+            From::One(id, at) => (at, was.find(id)?.revision),
+            From::Nothing => (0, 0),
+        };
+        if named != stands {
+            return Err(Refused::Stale(stands));
         }
         let mut next = was.clone();
         make(&mut next)?;
         next.schema = SCHEMA.into();
-        next.revision = from + 1;
+        next.revision = was.revision + 1;
+        for r in &mut next.radios {
+            let old = was.find(&r.id).ok();
+            r.revision = old.map_or(next.revision, |o| o.revision);
+            if old.is_some_and(|o| o != r) {
+                r.revision = next.revision;
+            }
+        }
         next.check().map_err(Refused::Invalid)?;
         write(&self.path, &next).map_err(|e| Refused::Storage(format!("{} cannot be written: {e}", self.path.display())))?;
         *now = Ok(next.clone());

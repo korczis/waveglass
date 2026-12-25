@@ -138,3 +138,125 @@ These tests and benchmarks give the most confidence about correctness, performan
 - Extensive device discovery beyond USB `udev` events.  
 
 By focusing on the core loop (server ↔ worker ↔ device) we avoid unnecessary complexity, can ship a usable product quickly, and provide a clean base for future extensions.
+
+---
+
+# Second round, to `brief-2.md`
+
+**1. Fan‑out**  
+*Failure* – A single upstream stream per radio/kind is a bottleneck. If the upstream is a
+TCP socket the OS buffer grows until it drops frames, and the consumer‑side queues are
+inconsistent: spectrum “drops to newest”, audio/IQ “lose the oldest”.  
+Consumers that lag for more than a few seconds will either miss important state
+changes (e.g. a rapid gain tweak) or see out‑of‑order frames, which makes debugging
+impossible.  
+*Fix* – Keep one upstream stream but attach a **per‑consumer logical sequence** and
+a bounded **circular buffer** that stores the last N frames *for that consumer’s
+preferred sampling rate*. For spectrum a simple “latest‑frame” is fine, but for audio/IQ
+a ring buffer of, say, 500 ms gives clients the ability to request “replay last 5 s”.
+Drop policy must be consistent: drop the *oldest* frame when full, not the newest.  
+*WebSocket protocol* – must have, from the start:  
+  * a strict JSON message format with a “type” field (e.g. `subscribe`, `frame`, `error`);  
+  * per‑message **sequence numbers** and **timestamps** for replay/latency checks;  
+  * a **heartbeat/keep‑alive** (e.g. ping/pong) so that a silent drop is detected;  
+  * a clean **close‑code** semantics (e.g. 1000 normal, 1008 policy, 1011 unexpected);  
+  * **re‑subscription** logic so a reconnect can pick up missing frames.  
+Adding these later forces a redesign of the buffer and the client logic.
+
+**2. MCP**  
+*Failure* – The “watch” tool is useful only for long‑running progress reports; most
+clients (e.g. browsers) will ignore it and fall back to polling.  
+Additionally, the current design hides the fact that the HTTP resources expose the
+full spectrum of operations (state, spectrum, audio, IQ). Real clients may ignore
+`Content‑Type: application/json` and simply `GET /waveglass://radio/1/state`. The
+progress mechanism is not part of the HTTP spec and requires custom headers or
+chunked encoding, which is fragile.  
+*Fix* – Use **standard HTTP semantics**:  
+  * `GET /radio/1/state` returns 200/404;  
+  * `GET /radio/1/spectrum` supports `Accept: application/octet-stream` for raw frames;  
+  * For progress, expose a **Server‑Sent Events** endpoint (`/watch`) that clients can
+    subscribe to; this is already part of the spec and can be cached.  
+  * Ensure that the endpoint supports **ETag** and **Last‑Modified** so that idle
+    clients can perform conditional GETs and reduce traffic.  
+If a client does not support SSE, it can fall back to polling a short‑interval
+`/state` endpoint.  
+
+**3. Configuration page**  
+*Failure* – Draft‑then‑save works fine only when the device is idle. When a radio is
+live, the UI shows the *current* tuning, but a user can edit the draft and click
+Save, which writes a new `radios.json` while the worker is still applying the old
+configuration. This can cause a race: the worker may pick up the new config on
+restart but the live tuning is still the old one, leading to a “stale” state in the
+UI.  
+Also, the page never shows a radio that is **missing** or **ambiguous** – only
+“idle” or “streaming”.  
+*Fix* –  
+  * Add an **optimistic locking** token to every config edit: the UI fetches the
+    current revision, edits the draft, and when clicking Save the server verifies
+    that the revision has not changed. If it has, it returns 409 and shows a
+    diff.  
+  * For live radios, the Save endpoint must **apply the new config atomically**:
+    write to disk, signal the worker via a control pipe to reload, and only
+    commit the revision after the worker acknowledges success.  
+  * Show all radio states in the list (idle, streaming, missing, busy,
+    ambiguous) and allow toggling the “guarded” switches only when the user has
+    the admin key.  
+  * Provide a **live preview** pane that shows what the radio will do when the
+    config is applied, e.g. a “dry run” that simulates the tuning.  
+
+**4. State machine**  
+*Failure* – Consider the following sequence:  
+1. Radio is *idle*.  
+2. Admin starts a worker; it connects to the radio and immediately crashes
+   (e.g. driver error).  
+3. The worker exits, but the **device state remains “busy”** because the
+   owner thread never receives a `stdin` end or a worker‑exit event.  
+4. The system never retries because backoff is tied to the *worker* state,
+   not the *device* state.  
+Result: the radio is stuck in “busy” forever.  
+*Fix* – Decouple the device backoff from the worker lifecycle.  
+  * When a worker exits unexpectedly, mark the device as *missing* and
+    immediately trigger a new start after the backoff delay.  
+  * Add a **watchdog** that periodically verifies that a worker still owns
+    the radio; if not, re‑claim it.  
+  * Ensure that `stdin` closure always triggers a state change, even if the
+    worker terminates with a non‑zero exit code.  
+
+**5. Security model**  
+*Failure* – The admin key is only checked on the server side, but the server
+provides a **loopback** interface that is *not* treated as admin. However, a
+malicious local user can use the **HTTP API** to send a `POST /tune` request
+from the loopback interface (because the server allows network tuning for
+everyone). The request can contain a payload that instructs the worker to
+write arbitrary data to its stdin or to the device, effectively bypassing the
+“guarded” switch logic.  
+*Fix* –  
+  * Require the admin key on **all** write‑capable endpoints, including
+    `/tune`, `/start`, `/stop`, and the WebSocket subscribe to IQ.  
+  * Add **rate limiting** on tuning endpoints so that a rogue process cannot
+    hammer the radio.  
+  * For the loopback port, enforce a strict *admin‑only* policy: reject all
+    tuning requests that lack the admin header, even if they come from 127.0.0.1.  
+  * Store the admin key in a **separate, encrypted keystore** and rotate it
+    periodically.  
+
+**6. Prioritisation**  
+*Cut / postpone* – **DSP (point 9)**. The coherent combining algorithms are
+experimental, have a high failure surface, and provide little immediate value
+to the core use case.  
+*Under‑designed* – **Configuration page (point 4)**. The current design
+lacks optimistic locking, live‑preview, and robust handling of concurrent
+edits, which are essential for a production UI.  
+
+**7. Delivery order (five useful steps)**  
+
+| Step | What is delivered | Why it matters alone |
+|------|------------------|----------------------|
+| 1 | **Worker contract + single‑upstream fan‑out** | Guarantees that each radio is driven by one isolated process, simplifying resource management. |
+| 2 | **WebSocket protocol with sequence/heartbeat** | Enables low‑latency, real‑time consumption and graceful recovery from network glitches. |
+| 3 | **Configuration page with draft‑then‑save and optimistic lock** | Gives admins a safe, user‑friendly interface to change live radios without breaking the system. |
+| 4 | **MCP resources + SSE watch** | Provides a modern HTTP API that clients can consume natively and a progress stream for long‑running ops. |
+| 5 | **Security hardening (admin key, rate‑limit, encrypted store)** | Protects the radio from unauthorized tuning and injection, ensuring the system remains reliable for all users. |
+
+These five steps establish a robust, user‑friendly, and secure SDR platform, each
+able to be integrated independently before the next.
