@@ -205,10 +205,10 @@ impl Desk {
             name
         };
         let said = told.recv_timeout(self.times.answer);
-        if let Some(seat) = self.seats().get_mut(id) {
+        self.seats().entry(id.to_owned()).and_modify(|seat| {
             seat.open.remove(&name);
             seat.calls.retain(|c| c["call"] != name.as_str());
-        }
+        });
         match said {
             Err(_) => refused(503, "that radio did not answer"),
             Ok(said) if said.get("error").is_some() => refused(429, &text(&said, "error", 200)),
