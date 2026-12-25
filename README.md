@@ -107,7 +107,7 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   VPN. Everyone may listen when its owner says so; a tune needs its key. See
   [A radio behind NAT](#a-radio-behind-nat-from-the-public-page).
 - **Takes other radios.** What a radio offers (rates, range, gains, switches) is a JSON record in
-  `drivers/`, not code. The HackRF is tested; the RTL-SDR's record is prepared and unproven on
+  `drivers/`, not code. The HackRF and the RTL-SDR (R820T tuner) are tested on
   hardware.
 - **A view for every band.** Broadcast FM opens a board of stations, marine VHF and PMR446 a board
   of channels, airband a timeline, 433 MHz a log of bursts, GSM the share of time each carrier is
@@ -463,8 +463,11 @@ the radio leaves a spike at the centre; `server/driver.schema.json` checks it at
 its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF's `lna`, `vga` and
 `amp` stay as they were.
 
-**The RTL-SDR is prepared, not proven**: `"tested": false`. Its record was run against a stand-in for
-SoapySDR (`tests/test_drivers.py`), never on the hardware. The page draws its
+**The RTL-SDR is proven on the hardware**: `"tested": true`. A dongle with the R820T tuner ran every
+sample rate of its record and received broadcast FM with stereo and RDS at the default gain of 30 dB,
+with no RDS block in error and no overflow. Its bias tee has not been tried, and it needs an antenna
+fit for the band: with a poor one, neither stereo nor RDS came. The tests run the record against a
+stand-in for SoapySDR (`tests/test_drivers.py`). The page draws its
 sliders and toggles from the record too, so the tuner's gain is in the form without a line of code.
 
 ## For scripts and agents
