@@ -37,7 +37,7 @@ export const JUDGED = [
 
 function git(args, quiet = false) {
   try {
-    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', quiet ? 'ignore' : 'inherit'] });
+    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', quiet ? 'ignore' : 'inherit'] });
   } catch (e) {
     return null;
   }

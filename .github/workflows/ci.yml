@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Python dependencies
-        run: python -m pip install --quiet numpy scipy
+        run: python -m pip install --quiet numpy scipy aiortc==1.18.0
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -44,7 +44,7 @@ jobs:
       - name: Receiver quality on a synthetic stereo broadcast with a strong neighbour
         run: python server/fmbench.py --check
       - name: Unit and server tests (simulated radio), with line coverage of server/
-        run: mkdir -p test/.out && python test/pycov.py test/.out/cov-python.json
+        run: mkdir -p test/.out && WAVEGLASS_NEEDS_RTC=1 python test/pycov.py test/.out/cov-python.json
       - name: Node dependencies
         run: yarn install --frozen-lockfile
       - name: Every package resolves from a public registry
@@ -116,6 +116,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
       - name: Browser test, a web server and two radio bridges (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs --python python
+      - name: Browser test, a radio behind NAT over WebRTC (it starts the radio, its remote side and the rendezvous itself)
+        run: WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs --python python
       - name: Browser test, the landing
         run: WG_COVERAGE=test/.out/cov-landing.json node test/landing.cjs
       - name: The entity pages in a real browser, every route (rule project.every-entity-has-a-page)
@@ -139,7 +141,7 @@ jobs:
           COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
-          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json --python test/.out/cov-python.json --node $NODECOV"
+          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-remote.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json --python test/.out/cov-python.json --node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
       - uses: actions/upload-artifact@v4
