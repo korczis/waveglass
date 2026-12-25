@@ -112,3 +112,29 @@ fn a_reader_that_comes_as_the_last_one_leaves_is_never_left_without_a_source() {
     assert!(made.load(Ordering::SeqCst) > 0);
     assert_eq!(hub.readers(), 0);
 }
+
+#[test]
+fn a_source_that_goes_on_after_its_readers_left_feeds_nobody_elses() {
+    let (tell, go) = std::sync::mpsc::channel::<()>();
+    let (go, first) = (std::sync::Mutex::new(go), AtomicUsize::new(0));
+    let (said, heard) = std::sync::mpsc::channel();
+    let hub = Hub::new(BOUNDS, move |feed| {
+        if first.fetch_add(1, Ordering::SeqCst) > 0 {
+            feed.put(vec![2]);
+            while feed.wanted() { std::thread::sleep(NOW); }
+            return;
+        }
+        while feed.wanted() { std::thread::sleep(NOW); }
+        go.lock().unwrap().recv().unwrap();
+        said.send(feed.put(vec![1])).unwrap();
+    });
+    let next = loop {
+        // the old source sees in its own time that nobody reads; the reader after that starts another
+        let r = hub.join().unwrap();
+        if let Next::Item { item, .. } = r.next(NOW * 50) { break (r, item[0]); }
+        drop(r);
+        std::thread::sleep(NOW * 20);
+    };
+    tell.send(()).unwrap();
+    assert_eq!((next.1, heard.recv().unwrap(), next.0.next(NOW)), (2, false, Next::Quiet));
+}

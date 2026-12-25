@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use waveglass::front::{digest, own_page, python, Front, Settings};
+use waveglass::front::{digest, own_page, python, Front, Settings, Site as Program};
 use waveglass::http::Server;
 use waveglass::registry::Registry;
 use waveglass::supervisor::{Supervisor, Times};
@@ -322,4 +322,51 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     // a taken address, and a folder without waveglass
     assert!(!text(run(&["serve"], "", &root)).0);
     assert!(text(run(&["serve"], "", &dir.0)).1.contains("WAVEGLASS_ROOT"));
+}
+
+#[test]
+fn a_damaged_file_a_radio_that_does_not_start_and_half_a_body_are_said() {
+    let dir = Dir(std::env::temp_dir().join(format!("waveglass-broken-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    std::fs::write(dir.0.join("admin.sha256"), digest(KEY) + "\n").unwrap();
+    let env = |more: &'static [(&str, &str)]| move |name: &str| {
+        let all = [&[("WAVEGLASS_ADDR", "127.0.0.1, ::1"), ("WAVEGLASS_PORT", "0"), ("WAVEGLASS_PYTHON", "false")], more].concat();
+        all.iter().rev().find(|(n, _)| *n == name).map_or(String::new(), |(_, v)| (*v).into())
+    };
+    let with = |site: Program, look: &dyn Fn(&str)| std::thread::scope(|all| {
+        let base = format!("http://{}", site.ways().next().unwrap().0);
+        all.spawn(|| site.run());
+        let seen = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| look(&base)));
+        site.stop();
+        seen.unwrap();
+    });
+    let key = format!("Bearer {KEY}");
+    std::fs::write(dir.0.join("radios.json"), "{ damaged").unwrap();
+    let site = Program::open(&env(&[]), &dir.0, root.clone()).unwrap();
+    assert_eq!(site.ways().map(|(a, what)| (a.is_ipv6(), what.to_owned())).collect::<Vec<_>>(), [(false, "every radio".into()), (true, "every radio".into())]);
+    with(site, &|base| {
+        let (status, why) = said(send("GET", &format!("{base}/api/radios"), &[("Authorization", &key)], ""));
+        assert_eq!(status, 500);
+        assert!(why["error"].as_str().unwrap().contains("damaged and was left as it is"), "{why}");
+        // the head promises more than comes
+        use std::io::Write;
+        let mut half = std::net::TcpStream::connect(base.trim_start_matches("http://")).unwrap();
+        half.write_all(b"POST /api/tune HTTP/1.1\r\nContent-Length: 9\r\n\r\n{").unwrap();
+        half.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut told = String::new();
+        half.read_to_string(&mut told).unwrap();
+        assert!(told.starts_with("HTTP/1.1 400") && told.contains("the body broke off"), "{told}");
+    });
+    assert_eq!(std::fs::read_to_string(dir.0.join("radios.json")).unwrap(), "{ damaged");
+
+    let one = json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": [{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true }] });
+    std::fs::write(dir.0.join("radios.json"), one.to_string()).unwrap();
+    with(Program::open(&env(&[]), &dir.0, root.clone()).unwrap(), &|base| until("the reason is said", || {
+        let (status, why) = get(&format!("{base}/api/status"));
+        status == 503 && why["error"].as_str().unwrap().starts_with("the radio bridge Attic does not answer: the worker ended")
+    }));
+    for (more, why) in [(&[("WAVEGLASS_ONLY", "a")][..], "WAVEGLASS_ONLY is"), (&[("WAVEGLASS_ADDR", "192.0.2.1")], "192.0.2.1:0: ")] {
+        assert!(Program::open(&env(more), &dir.0, root.clone()).err().unwrap().starts_with(why));
+    }
 }

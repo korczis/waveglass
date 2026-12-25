@@ -399,9 +399,6 @@ impl Life {
             if let Some(told) = self.told(Some(self.times.look)) {
                 return Left::Told(told);
             }
-            if !matches!(run.child.try_wait(), Ok(None)) {
-                return Left::Broke(ended(&mut run));
-            }
         }
     }
 

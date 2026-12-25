@@ -4,11 +4,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use waveglass::front::{self, Front, Settings};
+use waveglass::front::Site;
 use waveglass::gate::{self, Gate, Times, Uplink};
 use waveglass::http::Server;
-use waveglass::registry::Registry;
-use waveglass::supervisor::Supervisor;
 
 const USAGE: &str = "usage: waveglass serve  the page and the API over the radios of this machine, a process for each
   WAVEGLASS_ADDR, WAVEGLASS_PORT  where it listens (127.0.0.1, several separated by commas; 8073)
@@ -42,9 +40,6 @@ fn state() -> PathBuf {
     let own = or(env("WAVEGLASS_STATE"), &env("STATE_DIRECTORY"));
     PathBuf::from(or(own, &format!("{}/.local/state/waveglass", env("HOME"))))
 }
-fn words(name: &str) -> Vec<String> {
-    env(name).split(',').map(str::trim).filter(|w| !w.is_empty()).map(str::to_owned).collect()
-}
 
 fn admin_key() -> Result<(), String> {
     let (key, dir) = (waveglass::supervisor::secret().map_err(|e| e.to_string())?, state());
@@ -58,38 +53,12 @@ fn admin_key() -> Result<(), String> {
 fn serve() -> Result<(), String> {
     let exe = std::env::current_exe().ok().and_then(|e| e.canonicalize().ok());
     let here = exe.as_deref().and_then(|e| e.ancestors().nth(3)).map(|r| r.display().to_string()).unwrap_or_default(); // <root>/server/native/waveglass
-    let root = PathBuf::from(or(env("WAVEGLASS_ROOT"), &here));
-    if !root.join("server/waveglass.py").is_file() {
-        return Err(format!("no waveglass in {:?}: WAVEGLASS_ROOT names its folder", root.display().to_string()));
-    }
-    let dir = state();
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let page = or(env("WAVEGLASS_PAGE"), &root.join("dist/app/index.html").display().to_string()).into();
-    let admin = std::fs::read_to_string(dir.join("admin.sha256")).unwrap_or_default().trim().to_owned();
-    let mut ways: Vec<(String, Option<String>)> = Vec::new();
-    for addr in or(env("WAVEGLASS_ADDR"), "127.0.0.1").split(',').map(str::trim) {
-        let addr = if addr.contains(':') { format!("[{addr}]") } else { addr.into() };
-        ways.push((format!("{addr}:{}", or(env("WAVEGLASS_PORT"), "8073")), None));
-    }
-    for one in words("WAVEGLASS_ONLY") {
-        let (id, addr) = one.split_once('=').ok_or("WAVEGLASS_ONLY is <id>=<address>:<port>")?;
-        ways.push((addr.into(), Some(id.into())));
-    }
-    // every address before the first radio: a second server on them would fight over the devices
-    let servers = ways.into_iter().map(|(addr, only)| Server::bind(&addr).map(|s| (s, only)).map_err(|e| format!("{addr}: {e}"))).collect::<Result<Vec<_>, _>>()?;
-    let radios = Registry::open(dir.join("radios.json"));
-    if let Err(why) = radios.radios() {
-        eprintln!("waveglass: {why}");
-    }
-    let set = Settings { page, root: root.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin };
-    let front = Front::new(set, radios, Supervisor::new(Default::default(), front::python(root, or(env("WAVEGLASS_PYTHON"), "python3"))));
-    let all: Vec<_> = servers.into_iter().map(|(server, only)| {
-        println!("waveglass on http://{} ({})", server.addr(), only.as_deref().unwrap_or("every radio"));
-        let front = front.clone();
-        std::thread::spawn(move || server.serve(&[], move |asked| front.answer(asked, only.as_deref())))
-    }).collect();
-    all.into_iter().for_each(|t| drop(t.join()));
+    let site = Site::open(&env, &state(), PathBuf::from(or(env("WAVEGLASS_ROOT"), &here)))?;
+    // untested-begin: it ends by a signal, which writes no reading; the_program_makes_a_key_serves_and_manages runs these lines
+    site.ways().for_each(|(addr, what)| println!("waveglass on http://{addr} ({what})"));
+    site.run();
     Ok(())
+    // untested-end
 }
 
 fn radio(args: &[String]) -> Result<(), String> {

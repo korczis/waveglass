@@ -23,6 +23,7 @@ contract.RadioPort. So it runs where there is no radio, no NumPy and no SoapySDR
 """
 
 import hmac
+import ipaddress
 import json
 import re
 from contextlib import closing
@@ -75,6 +76,28 @@ def page_in(page_path, url):
     lang = parse_qs(urlsplit(url).query).get("lang", [""])[0]
     other = page.parent.parent / lang / page.parent.name / page.name
     return other if re.fullmatch(r"[a-z]{2}", lang) and other.is_file() else page
+
+
+def own_page(origin, host):
+    """Whether a page of `origin` is one this server served, asked at `host`.
+
+    The two agree for a page of a stranger's name too, once that name is pointed at this machine (DNS
+    rebinding). A certificate rules that out, so https is enough. Over plain http the name must be one no
+    stranger can own: an address, a name without a dot, .local, or .ts.net (Tailscale's own).
+    """
+    try:
+        at = urlsplit(origin)
+        name = at.hostname or ""
+    except ValueError:
+        return False
+    if at.scheme not in ("http", "https") or at.netloc.lower() != host.lower():
+        return False
+    if at.scheme == "https" or "." not in name.strip(".") or name.endswith((".local", ".ts.net")):
+        return True
+    try:
+        return bool(ipaddress.ip_address(name))
+    except ValueError:
+        return False
 
 
 def make_handler(directory, page_path=None, origins=(), secret=""):
@@ -176,6 +199,11 @@ def make_handler(directory, page_path=None, origins=(), secret=""):
                 return
             length = min(int(self.headers.get("Content-Length", 0)), 4096)
             raw = self.rfile.read(length) if length else b""
+            # a browser sends a plain POST for any site without asking first, and names the site; a program names none
+            asks = self.headers.get("Origin", "")
+            if asks and asks not in origins and not own_page(asks, self.headers.get("Host", "")):
+                self._json(403, {"error": "this site may not tune this radio: --origins names those that may"})
+                return
             try:
                 self._json(200, self._radio().tune(json.loads(raw or b"{}"), self.headers.get("Authorization", "")))
             except Refused as exc:

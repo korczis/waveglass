@@ -286,6 +286,9 @@
           "401": {
             "description": "the radio requires the bearer token, or it is a bridge only heard by broadcast, which is given none"
           },
+          "403": {
+            "description": "sent by a page of a site the radio does not know (--origins); a program names no site and is not asked"
+          },
           "429": {
             "description": "too many tunes per second"
           },

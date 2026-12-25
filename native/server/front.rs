@@ -7,7 +7,7 @@
 //! internet guests in calls from this very machine.
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -16,7 +16,7 @@ use std::time::Duration;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::http::{Answer, Asked, Unread};
+use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
 use crate::supervisor::{Process, Supervisor, Way, SECRET_HEADER};
@@ -314,7 +314,7 @@ impl Front {
                 said["radio"][key] = json!(lock(&self.hubs).get(&(radio.id.clone(), kind)).map_or(0, Hub::readers));
             }
             said["tune_needs_token"] = json!(!self.set.token.is_empty());
-        }
+        } // untested: a radio that runs refuses its status to nobody
         Ok(say(status, &said))
     }
 
@@ -351,7 +351,7 @@ impl Front {
             self.hub(&r, kind).join().ok_or_else(full)
         });
         match joined {
-            Ok(reader) => Ok(Answer::flow(kind.media(), move |out| flow(&reader, kind, out)).with("X-Accel-Buffering", "no")),
+            Ok(reader) => Ok(Answer::flow(kind.media(), move |out| flow(&reader, kind, QUIET, out)).with("X-Accel-Buffering", "no")),
             // an EventSource gives up on any other answer than a stream: told in one, it asks again
             Err((_, why)) if kind == Kind::Frames => Ok(Answer::new(200, kind.media(), said(&why))),
             Err(why) => Err(why),
@@ -445,13 +445,7 @@ impl Front {
         let radios: Vec<Value> = all.radios.iter().map(|r| {
             let mut v = json!(r);
             if let Some(view) = self.supervisor.view(&r.id) {
-                // its owner may not have come to the last order yet
-                let process = match (r.enabled, view.process) {
-                    (false, p) if p != Process::Off => json!("stopping"),
-                    (true, Process::Off) => json!("starting"),
-                    (_, p) => json!(p),
-                };
-                v["state"] = json!({ "process": process, "device": view.device, "error": view.error, "starts": view.starts });
+                v["state"] = json!({ "process": seen(r.enabled, view.process), "device": view.device, "error": view.error, "starts": view.starts });
             }
             v
         }).collect();
@@ -463,16 +457,25 @@ fn file(path: &Path, kind: &str) -> Result<Answer, No> {
     std::fs::read(path).map(|raw| Answer::new(200, kind, raw)).map_err(|_| (404, "not found".into()))
 }
 
+/// How a process looks to who switched it: its owner may not have come to the last order yet.
+fn seen(enabled: bool, process: Process) -> Value {
+    match (enabled, process) {
+        (false, p) if p != Process::Off => json!("stopping"),
+        (true, Process::Off) => json!("starting"),
+        (_, p) => json!(p),
+    }
+}
+
 /// The event that says why no frames come.
 fn said(why: &str) -> String {
     format!("data: {}\n\n", json!({ "schema": FRAME, "error": why }))
 }
 
 /// A hub's items to one reader, until either leaves.
-fn flow(reader: &Reader, kind: Kind, out: &mut dyn Write) -> io::Result<()> {
+fn flow(reader: &Reader, kind: Kind, quiet: Duration, out: &mut dyn Write) -> io::Result<()> {
     let mut any = false;
     loop {
-        match reader.next(QUIET) {
+        match reader.next(quiet) {
             Next::Item { item, .. } => {
                 any = true;
                 out.write_all(&item)?;
@@ -524,6 +527,54 @@ fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed) -> Result<(), B
     }
 }
 
+/// A server at its addresses, as its settings say.
+pub struct Site {
+    front: Arc<Front>,
+    /// Each address, and the one radio it is.
+    servers: Vec<(Server, Option<String>)>,
+}
+impl Site {
+    /// Every address is taken before the first radio starts: a second server there would fight over the devices.
+    pub fn open(env: &dyn Fn(&str) -> String, state: &Path, root: PathBuf) -> Result<Self, String> {
+        let or = |name: &str, other: &str| Some(env(name)).filter(|v| !v.is_empty()).unwrap_or_else(|| other.to_owned());
+        let words = |name: &str| env(name).split(',').map(str::trim).filter(|w| !w.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+        if !root.join("server/waveglass.py").is_file() {
+            return Err(format!("no waveglass in {:?}: WAVEGLASS_ROOT names its folder", root.display().to_string()));
+        }
+        std::fs::create_dir_all(state).map_err(|e| format!("{}: {e}", state.display()))?;
+        let mut ways: Vec<(String, Option<String>)> = or("WAVEGLASS_ADDR", "127.0.0.1").split(',').map(str::trim)
+            .map(|a| if a.contains(':') { format!("[{a}]") } else { a.into() })
+            .map(|a| (format!("{a}:{}", or("WAVEGLASS_PORT", "8073")), None)).collect();
+        for one in words("WAVEGLASS_ONLY") {
+            let (id, addr) = one.split_once('=').ok_or("WAVEGLASS_ONLY is <id>=<address>:<port>")?;
+            ways.push((addr.into(), Some(id.into())));
+        }
+        let servers = ways.into_iter().map(|(addr, only)| Server::bind(&addr).map(|s| (s, only)).map_err(|e| format!("{addr}: {e}"))).collect::<Result<_, _>>()?;
+        let radios = Registry::open(state.join("radios.json"));
+        if let Err(why) = radios.radios() {
+            eprintln!("waveglass: {why}"); // it serves, and says so to who asks for a radio
+        }
+        let admin = std::fs::read_to_string(state.join("admin.sha256")).unwrap_or_default().trim().to_owned();
+        let page = or("WAVEGLASS_PAGE", &root.join("dist/app/index.html").display().to_string()).into();
+        let set = Settings { page, root: root.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin };
+        let supervisor = Supervisor::new(Default::default(), python(root, or("WAVEGLASS_PYTHON", "python3")));
+        Ok(Self { front: Front::new(set, radios, supervisor), servers })
+    }
+    pub fn ways(&self) -> impl Iterator<Item = (SocketAddr, &str)> {
+        self.servers.iter().map(|(s, only)| (s.addr(), only.as_deref().unwrap_or("every radio")))
+    }
+    /// Answers at every address until `stop`.
+    pub fn run(&self) {
+        std::thread::scope(|all| for (server, only) in &self.servers {
+            let (front, only) = (self.front.clone(), only.clone());
+            all.spawn(move || server.serve(&[], move |asked| front.answer(asked, only.as_deref())));
+        });
+    }
+    pub fn stop(&self) {
+        self.servers.iter().for_each(|(s, _)| s.stop());
+    }
+}
+
 /// The Python radio as a worker, until it is Rust too. What the server was told for itself it is not told:
 /// it asks nobody for a token and announces itself to nobody.
 pub fn python(root: PathBuf, python: String) -> impl Fn(&Radio) -> Command + Send + Sync + 'static {
@@ -538,5 +589,42 @@ pub fn python(root: PathBuf, python: String) -> impl Fn(&Radio) -> Command + Sen
             c.env_remove(format!("WAVEGLASS_{own}"));
         }
         c
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a reader of a radio that says nothing gets, then its end.
+    fn silent(kind: Kind) -> Vec<u8> {
+        let hub = Hub::new(kind.bounds(), |_| std::thread::sleep(Duration::from_millis(60)));
+        let mut out = Vec::new();
+        flow(&hub.join().unwrap(), kind, Duration::from_millis(40), &mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn a_silent_radio_keeps_its_readers_and_no_iq_is_made_up() {
+        assert_eq!(silent(Kind::Frames), [b": keepalive\n\n", said("the radio stopped before its first frame").as_bytes()].concat());
+        assert_eq!((silent(Kind::Audio), silent(Kind::Iq)), (vec![0; 200], vec![]));
+    }
+
+    #[test]
+    fn a_worker_that_refuses_a_stream_ends_it() {
+        let server = Arc::new(Server::bind("127.0.0.1:0").unwrap());
+        let (at, serves) = (server.addr(), server.clone());
+        std::thread::spawn(move || serves.serve(&[], |_| (503, None)));
+        let way = Way { base: format!("http://{at}"), secret: String::new() };
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        let hub = Hub::new(Kind::Iq.bounds(), move |feed| assert!(pump(&agent, &way, Kind::Iq, feed).is_ok()));
+        assert_eq!(hub.join().unwrap().next(Duration::from_secs(5)), Next::Over);
+        server.stop();
+    }
+
+    #[test]
+    fn a_switch_shows_before_its_radio_came_to_it() {
+        let all = [(false, Process::Up), (false, Process::Off), (true, Process::Off), (true, Process::Up)];
+        assert_eq!(all.map(|(on, p)| seen(on, p)), ["stopping", "off", "starting", "up"]);
     }
 }

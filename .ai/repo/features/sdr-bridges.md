@@ -19,7 +19,7 @@ It lists the radios a web server reaches in the top bar's selector when there is
 
 ## What it does not do
 
-It does not authenticate a network: anyone on it can announce a bridge, so a bridge that was only heard never gets an access token and never replaces a configured one as the default. It does not send raw wideband IQ between machines. The RTL-SDR's record is prepared and unproven: no RTL-SDR has been connected yet.
+It does not authenticate a network: anyone on it can announce a bridge, so a bridge that was only heard never gets an access token and never replaces a configured one as the default. It does not send raw wideband IQ between machines. The RTL-SDR's bias tee has not been tried on hardware.
 
 ## Evidence
 

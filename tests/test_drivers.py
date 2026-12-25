@@ -47,7 +47,7 @@ class RecordsTest(unittest.TestCase):
     def test_every_record_holds_and_the_api_document_covers_them_all(self):
         every = [drivers.Driver(n) for n in drivers.names()]
         self.assertEqual([d.id for d in every], ["hackrf", "rtlsdr", "sim"])
-        self.assertEqual({d.id: d.record["tested"] for d in every}, {"hackrf": True, "rtlsdr": False, "sim": True})
+        self.assertEqual({d.id: d.record["tested"] for d in every}, {"hackrf": True, "rtlsdr": True, "sim": True})
         params = json.loads((ROOT / "server" / "openapi.json").read_text())["components"]["schemas"]["Params"]["properties"]
         self.assertEqual(params["rate"]["enum"], sorted({r for d in every for r in d.record["rates"]}))
         self.assertEqual((params["freq"]["minimum"], params["freq"]["maximum"]),

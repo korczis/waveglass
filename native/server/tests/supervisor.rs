@@ -1,6 +1,7 @@
 //! Radios as processes: switched on and off at any moment, killed, broken, two at one device, and none left over.
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -12,10 +13,17 @@ const fn ms(n: u64) -> Duration {
 }
 const QUICK: Times = Times { start: ms(3000), look: ms(20), answer: ms(1000), end: ms(300), pause: (ms(20), ms(200)) };
 
-/// examples/worker.rs, which cargo builds beside the tests.
+/// examples/worker.rs, built here: `cargo llvm-cov` and `cargo test --test` do not build it.
 fn worker() -> PathBuf {
-    let me = std::env::current_exe().unwrap();
-    me.parent().unwrap().parent().unwrap().join("examples/worker")
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        let me = std::env::current_exe().unwrap(); // <target>/debug/deps/supervisor-<hash>
+        let target = me.ancestors().nth(3).unwrap();
+        let built = Command::new(env!("CARGO")).args(["build", "--quiet", "--locked", "--example", "worker", "--manifest-path"])
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).arg("--target-dir").arg(target).status().unwrap();
+        assert!(built.success());
+        target.join("debug/examples/worker")
+    }).clone()
 }
 fn radio(id: &str, more: Value) -> Radio {
     let mut r = json!({ "id": id, "name": id, "driver": "sim", "enabled": true });
@@ -138,6 +146,14 @@ fn a_worker_that_breaks_says_why_and_is_tried_less_and_less_often() {
     assert!(failed(&missing, json!({})).contains("does not start"));
     let silent = Supervisor::new(Times { start: ms(100), ..QUICK }, |_| { let mut c = Command::new("sleep"); c.arg("5"); c });
     assert!(failed(&silent, json!({})).contains("did not say its port in time"));
+    let closed = shell("exec >&-; exec sleep 5");
+    assert!(failed(&closed, json!({})).contains("its output closed"));
+    // it runs and its device does not: said, and the worker stays
+    s.apply(&[]);
+    let real = real();
+    real.apply(&[radio("a", json!({ "start": { "freq": 0 } }))]);
+    let v = until(&real, "a", |v| v.device == Device::Failing);
+    assert_eq!((v.process, v.error.as_deref()), (Process::Up, Some("there is nothing at 0 Hz")));
     // a port nobody answers at: the worker lives and is deaf
     let deaf = shell("echo '{\"waveglass\":\"worker/1\",\"port\":1}'; exec sleep 5");
     assert!(failed(&deaf, json!({})).contains("does not answer"));
@@ -159,4 +175,21 @@ fn one_device_is_one_radios_until_that_one_is_switched_off() {
     until(&s, "d", |v| v.device == Device::Taken); // any of them: it may be a's
     s.apply(&[rtl("a", false, Some("1")), rtl("b", true, Some("2")), rtl("c", true, Some("1")), rtl("d", false, None)]);
     up(&s, "c"); // by itself, once a's process is gone
+}
+
+#[test]
+fn a_radio_that_waits_for_a_device_or_has_an_order_unread_ends_at_once() {
+    let s = real();
+    let rtl = |id: &str, name: &str| radio(id, json!({ "driver": "rtlsdr", "name": name }));
+    s.apply(&[rtl("a", "A")]);
+    up(&s, "a");
+    s.apply(&[rtl("a", "A"), rtl("b", "B")]);
+    until(&s, "b", |v| v.device == Device::Taken);
+    s.apply(&[rtl("a", "A")]);
+    assert!(s.view("b").is_none() && up(&s, "a").starts == 1);
+    for i in 0..5 {
+        s.apply(&[rtl("a", &format!("A{i}"))]);
+        s.apply(&[]); // the change before is not worked on first
+        assert!(s.view("a").is_none());
+    }
 }

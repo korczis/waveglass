@@ -107,7 +107,7 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   VPN. Everyone may listen when its owner says so; a tune needs its key. See
   [A radio behind NAT](#a-radio-behind-nat-from-the-public-page).
 - **Takes other radios.** What a radio offers (rates, range, gains, switches) is a JSON record in
-  `drivers/`, not code. The HackRF is tested; the RTL-SDR's record is prepared and unproven on
+  `drivers/`, not code. The HackRF and the RTL-SDR (R820T tuner) are tested on
   hardware.
 - **A view for every band.** Broadcast FM opens a board of stations, marine VHF and PMR446 a board
   of channels, airband a timeline, 433 MHz a log of bursts, GSM the share of time each carrier is
@@ -347,6 +347,29 @@ localhost); on plain HTTP from another machine the page plays through scheduled 
 instead, which works but buffers more. A TLS proxy in front (for example `tailscale serve
 --https=8443 http://127.0.0.1:8073`) gives every browser the low-latency path.
 
+### Several radios on one machine
+
+The server in Rust runs every radio you configure, each as a process of its own: one that breaks or is
+changed leaves the others playing, and what you set is there after a restart.
+
+```sh
+server/native/waveglass admin-key                         # the key that manages the radios, shown once
+server/native/waveglass serve &                           # http://127.0.0.1:8073, no radio yet
+export WAVEGLASS_ADMIN_KEY=...                            # the key from the first line
+server/native/waveglass radio add attic hackrf name=Attic
+server/native/waveglass radio add garden rtlsdr name=Garden serial=00000001
+server/native/waveglass radio on attic                    # likewise off, remove; list says how each fares
+server/native/waveglass radio keep attic                  # from now on it starts with the tuning it has now
+```
+
+The page lists them in the top bar, and `?bridge=garden` names one to every route of the API. Any number of
+people can listen to a radio: it sends each stream once and the server hands it on. Tuning is open, or asks
+for `WAVEGLASS_TOKEN`; managing (`/api/radios`) and a switch that puts a voltage on the antenna need the admin
+key, from this machine too. `WAVEGLASS_ONLY=attic=127.0.0.1:8072` adds an address that is that one radio and
+manages nothing. A radio of your own needs no driver here: `native/server/examples/worker.rs` is the smallest
+program the server can run as one, a page of code. Why it is built so is
+[ADR 0015](.ai/repo/adrs/0015-one-server-many-radios.md).
+
 ### Your radio from the public page
 
 ```sh
@@ -360,6 +383,10 @@ whether the page may reach your network. The computer with the browser must reac
 over a VPN such as Tailscale when the radio is behind another NAT. The page speaks the same HTTP API as every
 other client ([OpenAPI](server/openapi.json)), so the spectrum, the sound, RDS, the gains and this browser's
 own receiver all work.
+
+A page of any other site is refused a tune, with or without a token: only the radio's own page and the sites
+of `--origins` may send one. Behind a proxy that changes the `Host` header, name the page's address there
+too. Programs such as `curl` name no site, so nothing changes for them.
 
 | The page says | What to do |
 |---|---|
@@ -462,8 +489,11 @@ the radio leaves a spike at the centre; `server/driver.schema.json` checks it at
 its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF's `lna`, `vga` and
 `amp` stay as they were.
 
-**The RTL-SDR is prepared, not proven**: `"tested": false`. Its record was run against a stand-in for
-SoapySDR (`tests/test_drivers.py`), never on the hardware. The page draws its
+**The RTL-SDR is proven on the hardware**: `"tested": true`. A dongle with the R820T tuner ran every
+sample rate of its record and received broadcast FM with stereo and RDS at the default gain of 30 dB,
+with no RDS block in error and no overflow. Its bias tee has not been tried, and it needs an antenna
+fit for the band: with a poor one, neither stereo nor RDS came. The tests run the record against a
+stand-in for SoapySDR (`tests/test_drivers.py`). The page draws its
 sliders and toggles from the record too, so the tuner's gain is in the form without a line of code.
 
 ## For scripts and agents

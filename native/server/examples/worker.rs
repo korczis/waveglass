@@ -23,7 +23,7 @@ fn main() {
         }
         let mut now = tuning.lock().unwrap();
         let (status, said) = match (asked.method.as_str(), asked.path.as_str()) {
-            ("GET", "/healthz") => (200, json!({ "ok": true, "streaming": false, "error": null })),
+            ("GET", "/healthz") => (200, json!({ "ok": true, "streaming": false, "error": (now["freq"] == 0).then_some("there is nothing at 0 Hz") })),
             ("GET", "/api/params") => (200, now.clone()),
             ("POST", "/api/tune") => match asked.body(4096).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
                 Some(Value::Object(update)) if update.keys().all(|k| !now[k].is_null()) => {
