@@ -450,10 +450,12 @@ async function step(name, fn) {
         assert.notEqual((await out()).beta, was.beta);
         assert.equal(await page.textContent('[data-fig-val="dev"]'), `${dev} kHz`);
       } else if (kind === 'topology') {
-        await page.click('label:has(input[data-fig-control="mode"][value="pages"])');
+        const last = p.modes[p.modes.length - 1].id;
+        await page.click(`label:has(input[data-fig-control="mode"][value="${last}"])`);
         await redrawn(id, n);
-        assert.equal(hashParams().get('mode'), 'pages');
-        assert.equal((await out()).edges, String(p.edges.filter((e) => e.modes.includes('pages')).length));
+        assert.equal(hashParams().get('mode'), last);
+        assert.equal((await out()).edges, String(p.edges.filter((e) => e.modes.includes(last)).length));
+        assert.equal((await out()).about, p.modes.find((m) => m.id === last).about);
       } else if (kind === 'dag') {
         await page.click('label:has(input[data-fig-control="path"][value="nfm"])');
         await redrawn(id, n);

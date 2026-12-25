@@ -6,9 +6,9 @@
    "kind": "guide",
    "plural": "guides",
    "title": "Guides",
-   "about": "How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture and the hardware.",
+   "about": "How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware and the bands.",
    "source": "docs/guides",
-   "count": 4,
+   "count": 5,
    "page": "https://korczis.github.io/waveglass/guides/",
    "api": "https://korczis.github.io/waveglass/api/guides.json"
   },
@@ -239,6 +239,42 @@
     ],
     "feature": [
      "webusb-hackrf"
+    ]
+   }
+  },
+  {
+   "kind": "guide",
+   "id": "bands",
+   "title": "The bands: a view for each, written as a script",
+   "summary": "Why every band has a view of its own, which panels it is put together from, what a panel can and cannot see, and how to write or change a band in a few lines of Rhai.",
+   "page": "https://korczis.github.io/waveglass/guides/bands/",
+   "api": "https://korczis.github.io/waveglass/api/guides/bands.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm&step=6250",
+   "facts": {
+    "audience": "listen, integrate",
+    "sections": 6,
+    "cites": 12
+   },
+   "relations": {
+    "band": [
+     "airband",
+     "433-mhz-ism",
+     "fm-broadcast",
+     "marine-vhf",
+     "pmr446",
+     "2-m-amateur",
+     "gsm-900",
+     "ads-b",
+     "wi-fi-2-4-ghz"
+    ],
+    "feature": [
+     "band-views"
+    ],
+    "operation": [
+     "get-api-bands"
+    ],
+    "tool": [
+     "presets"
     ]
    }
   },
@@ -593,7 +629,8 @@
      "101-5-mhz"
     ],
     "guide": [
-     "hardware"
+     "hardware",
+     "bands"
     ]
    }
   },
@@ -621,7 +658,8 @@
      "124-45-mhz"
     ],
     "guide": [
-     "principle"
+     "principle",
+     "bands"
     ]
    }
   },
@@ -649,7 +687,8 @@
      "144-8-mhz"
     ],
     "guide": [
-     "principle"
+     "principle",
+     "bands"
     ]
    }
   },
@@ -675,6 +714,9 @@
     ],
     "station": [
      "156-8-mhz"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -700,6 +742,9 @@
     ],
     "station": [
      "433-92-mhz"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -727,7 +772,8 @@
      "446-05625-mhz"
     ],
     "guide": [
-     "principle"
+     "principle",
+     "bands"
     ]
    }
   },
@@ -753,6 +799,9 @@
     ],
     "station": [
      "950-2-mhz"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -778,6 +827,9 @@
     ],
     "station": [
      "1090-mhz"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -801,7 +853,10 @@
     "mode": [
      "wfm"
     ],
-    "station": []
+    "station": [],
+    "guide": [
+     "bands"
+    ]
    }
   },
   {
@@ -1325,6 +1380,9 @@
     ],
     "operation": [
      "get-api-bands"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -1875,6 +1933,9 @@
    "relations": {
     "feature": [
      "band-views"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -2069,6 +2130,9 @@
    "relations": {
     "feature": [
      "band-views"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
