@@ -41,6 +41,11 @@ knew one radio, and the HackRF's rates, gains and range were constants in the co
   bridge is listed the gateway asks that address who it is, and the answer must carry the beacon's id. A
   forged source can therefore cause a GET of one fixed path, bounded in time, number and rate, and
   nothing more. An id stays with the address that announced it first.
+- **A beacon leaves from an address its bridge answers on** (added 2026-12-25). It used to leave from the
+  network's address even when the radio listened on `127.0.0.1`, so the gateway asked where nobody
+  answered and the list stayed empty; and Linux gives no broadcast back to its own machine. Each
+  address a bridge listens on now has its own beacon, and the machine itself is told by multicast on
+  the loopback. Unicast to the loopback was rejected: only one of several web servers would get it.
 - **A heard bridge is trusted less than a configured one.** The proof shows that a bridge of that id
   runs there, not whose it is: nothing here authenticates a LAN. A viewer's token goes only to a
   bridge of the configuration, a heard bridge that needs one refuses to tune until it is named in

@@ -59,7 +59,9 @@ A web server finds bridges in two ways, and reaches no other address:
   itself unasked). A bridge sends a beacon every {{beacon_every_s}} s to port {{discovery_port}}: its id,
   its name, its port, its radio and whether tuning needs a token. It carries no host name and no address; the
   web server takes the bridge to be where the datagram came from, lists it once the machine there
-  answers with the same id, and forgets it {{beacon_expire_s}} s after the last one. The contract is
+  answers with the same id, and forgets it {{beacon_expire_s}} s after the last one. A web server on the
+  bridge's own machine finds it too, even with no network, and a bridge that only its own machine
+  reaches is announced to nobody else. The contract is
   [server/bridge-beacon.schema.json](file:server/bridge-beacon.schema.json).
 - **By configuration** (`--bridges http://radio.example:8073`), for a network that carries no
   broadcast, such as a VPN or another subnet.

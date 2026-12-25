@@ -175,6 +175,27 @@ def answer(body, code=200, ctype="application/json"):
         body if isinstance(body, bytes) else json.dumps(body).encode())
 
 
+class SameMachineTest(unittest.TestCase):
+    """--discover on both sides and nothing else said: the radio beside the web server is found."""
+
+    def found(self, *addr):
+        udp, page = str(free_udp_port()), str(ROOT / "README.md")
+        web, base = spawn("--role", "web", "--discover", "--discovery-port", udp, "--page", page, bare=True)
+        self.addCleanup(stop, web)
+        radio, _ = spawn("--role", "bridge", "--device", "driver=sim", "--discover", "--discovery-port", udp, "--bridge-id", "beside", *addr)
+        self.addCleanup(stop, radio)
+        (b,) = wait_for(lambda: json.loads(call(base + "/api/bridges")[2])["bridges"], 15)
+        self.assertEqual((b["id"], b["source"], b["online"]), ("beside", "beacon", True))
+        self.assertEqual(json.loads(call(base + "/api/status?bridge=beside")[2])["driver"]["id"], "sim")
+        return radio
+
+    def test_a_radio_that_listens_as_it_does_by_itself_is_found_and_says_who_can_find_it(self):
+        self.assertIn("announced on this computer only", self.found().stdout.readline())
+
+    def test_a_radio_open_to_the_network_is_found_on_its_own_machine_too(self):
+        self.found("--addr", "0.0.0.0")
+
+
 class BridgeTest(unittest.TestCase):
     """What a bridge may answer besides the truth."""
 

@@ -429,7 +429,9 @@ python3 server/waveglass.py --role web --discover
 python3 server/waveglass.py --role web --bridges http://radio.example:8073
 ```
 
-A bridge must listen on an address the web server can reach (`--addr`), and anyone who reaches it
+On one machine `--discover` on both sides is enough: every web server there finds the radio, with or without a
+network, and a radio left at `127.0.0.1` is announced to nobody else. For another machine the bridge
+must listen on an address the web server can reach (`--addr`), and anyone who reaches it
 can use it: set `WAVEGLASS_TOKEN` to guard the tuning. Every request may name its radio
 (`/api/status?bridge=attic`); without a name it goes to the first configured one that
 answers, or to one heard by broadcast when none is configured, and `GET /api/bridges` lists them. Give each bridge an id: a random one changes with each
