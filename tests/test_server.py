@@ -503,6 +503,21 @@ class WorkerTest(unittest.TestCase):
             radio.frames.remove(frames)
             radio.audio.remove(audio)
 
+    def test_a_quiet_stream_says_so_and_silent_iq_ends(self):
+        """A radio that never delivers: frames and audio give None, so a reader that left is noticed;
+        the IQ stream ends, because no sample may be made up."""
+        radio = layer.Radio("driver=sim")
+        radio._ensure_running = lambda: None
+        kept, layer.QUIET_S, layer.IQ_STALL_S = (layer.QUIET_S, layer.IQ_STALL_S), 0.02, 0.02
+        try:
+            for kind in ("frames", "audio"):
+                items = radio.stream(kind)
+                self.assertEqual([next(items), next(items)], [None, None], kind)
+                items.close()
+            self.assertEqual(list(radio.stream("iq")), [])
+        finally:
+            layer.QUIET_S, layer.IQ_STALL_S = kept
+
     def test_a_viewer_who_comes_as_the_radio_is_let_go_gets_it_back(self):
         from sim import SimDevice
         radio = layer.Radio("driver=sim")
