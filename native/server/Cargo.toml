@@ -47,6 +47,15 @@ path = "tests/hub.rs"
 name = "registry"
 path = "tests/registry.rs"
 
+[[test]]
+name = "supervisor"
+path = "tests/supervisor.rs"
+
+# The smallest worker (supervisor.rs); the tests run it.
+[[example]]
+name = "worker"
+path = "examples/worker.rs"
+
 # cargo bench --manifest-path native/server/Cargo.toml [-- --check]
 [[bench]]
 name = "mcp"

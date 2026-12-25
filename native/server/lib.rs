@@ -4,3 +4,4 @@ pub mod http;
 pub mod hub;
 pub mod mcp;
 pub mod registry;
+pub mod supervisor;

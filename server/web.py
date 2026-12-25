@@ -22,6 +22,7 @@ contract.RadioPort. So it runs where there is no radio, no NumPy and no SoapySDR
   GET  /openapi.json      this API, described
 """
 
+import hmac
 import json
 import re
 from contextlib import closing
@@ -54,6 +55,10 @@ class Own:
     def __init__(self, radio):
         self.radio = radio
 
+    def health(self):
+        """How the device fares, without asking it."""
+        return {k: self.radio.state[k] for k in ("streaming", "error")}
+
     def bridges(self):
         return [{**self.radio.about(), "source": "self", "online": True, "last_seen_s": 0.0}]
 
@@ -72,11 +77,12 @@ def page_in(page_path, url):
     return other if re.fullmatch(r"[a-z]{2}", lang) and other.is_file() else page
 
 
-def make_handler(directory, page_path=None, origins=()):
+def make_handler(directory, page_path=None, origins=(), secret=""):
     """The request handler over `directory`; without a page (a bridge) `/` is not found.
 
     `origins` are the sites whose pages may read this server's answers and tune it from a browser.
-    None is named by default, and then a browser keeps every other site out.
+    None is named by default, and then a browser keeps every other site out. With a `secret` (a worker of
+    native/server/supervisor.rs) every request must carry it.
     """
 
     class Handler(BaseHTTPRequestHandler):
@@ -93,6 +99,15 @@ def make_handler(directory, page_path=None, origins=()):
             if asks in origins:
                 self.send_header("Access-Control-Allow-Origin", asks)
             super().end_headers()
+
+        def parse_request(self):
+            if not super().parse_request():
+                return False
+            if secret and not hmac.compare_digest(self.headers.get("X-Waveglass-Worker", "").encode(), secret.encode()):
+                self.close_connection = True
+                self._json(401, {"error": "this radio answers its own server only"})
+                return False
+            return True
 
         def do_OPTIONS(self):
             """A browser asks before another site's page sends a tune."""
@@ -134,7 +149,7 @@ def make_handler(directory, page_path=None, origins=()):
                 elif path == "/rhai.wasm" and page_path and (Path(page_path).parent / "rhai.wasm").is_file():
                     self._send(200, (Path(page_path).parent / "rhai.wasm").read_bytes(), "application/wasm")
                 elif path == "/healthz":
-                    self._json(200, {"ok": True})
+                    self._json(200, {"ok": True, **(directory.health() if secret else {})})
                 elif path == "/readyz":
                     ok, why = self._radio().ready()
                     self._json(200 if ok else 503, why)
