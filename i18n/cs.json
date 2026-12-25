@@ -1330,7 +1330,6 @@
   "The log: every transmission heard since the band was opened, the newest on top.": "Záznam: každé vysílání slyšené od otevření pásma, nejnovější nahoře.",
   "How busy each channel is: the share of the last two minutes it was on the air.": "Jak je který kanál vytížený: jakou část posledních dvou minut byl v éteru.",
   "The density of the spectrum: how often each level was seen at each frequency.": "Hustota spektra: jak často se na které frekvenci objevila která úroveň.",
-  "Drawn from what the scripts of the bands answer. A band opens its page, a panel the page of the band views.": "Nakresleno z toho, co odpovídají skripty pásem. Pásmo otevře svou stránku, panel stránku o pohledech pásem.",
   "Centre, MHz": "Střed, MHz",
   "Span, MHz": "Rozsah, MHz",
   "Channels in its plan": "Kanálů v plánu",
@@ -1663,7 +1662,8 @@
   "In the example": "V příkladu",
   "The example": "Příklad",
   "invented aircraft": "vymyšlená letadla",
-  "messages": "zprávy"
+  "messages": "zprávy",
+  "Drawn from what the scripts of the bands answer. A bold line leads to the panel a view opens with, a thin one to a panel in a tab. A band opens its page, a panel the page of the band views.": "Nakresleno z toho, co odpovídají skripty pásem. Silná čára vede k panelu, kterým se pohled otevře, tenká k panelu v záložce. Pásmo otevře svou stránku, panel stránku o pohledech pásem."
  },
  "same": [
   "OSCILLA ↗",

@@ -34,7 +34,7 @@ export const repoUrl = (ctx, file, line) => `${ctx.repo}/${/\.\w+$/.test(file) ?
 function graphText(s, t = (x) => x) {
   const names = new Map(s.props.nodes.map((n) => [n.id, t(n.label)]));
   return s.props.nodes.map((n) => ({ href: n.href, label: n.label, lines: s.props.edges.filter((e) => e.from === n.id)
-    .map((e) => `→ ${names.get(e.to)}${e.label ? `: ${e.says}` : ''} (${e.modes.map((m) => t(s.modeNames[m])).join(', ')})`) }));
+    .map((e) => `→ ${names.get(e.to)}${e.label || 'first' in e ? `: ${e.says}` : ''} (${e.modes.map((m) => t(s.modeNames[m])).join(', ')})`) }));
 }
 const options = (c) => (c.options ? { ...c, options: c.options.map(([value, label]) => ({ value: String(value), label, on: String(value) === String(c.value) })) } : c);
 
