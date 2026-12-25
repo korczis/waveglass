@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { atBase, baseCommit, judge, parseBaseline, readBaseline, report } from '../scripts/surface-baseline.mjs';
 import * as site from '../scripts/site-audit.mjs';
 import * as md from '../scripts/markdown.mjs';
+import * as python from '../scripts/python.mjs';
 import * as hook from '../scripts/surface-hook.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -357,6 +358,29 @@ await check('globs and stages select the gates a change needs', () => {
   assert.deepEqual(hook.selected(model, 'pre-commit', ['x/1']).map((g) => g.id), ['a', 'b']);
   assert.deepEqual(hook.selected(model, 'pre-push', ['x/1']).map((g) => g.id), ['b']);
   assert.deepEqual(hook.selected(model, 'pre-commit', ['y']).map((g) => g.id), []);
+});
+
+await check('a new Python file is refused, by its name or by its first line, and a ported one leaves the list', async () => {
+  const entry = (finding) => ({ check: 'python-file', finding, reason: 'old', issue: 'o/r#1' });
+  const list = (...files) => JSON.stringify({ entries: files.map(entry) });
+  const dir = repo({ 'a.py': 'x = 1\n', 'scripts/python-baseline.json': list('a.py'), 'scripts/python.mjs': "const CHECK = 'python-file';\n", 'notes.md': '#!/usr/bin/env python3\n' });
+  const env = { SURFACE_BASE: git(dir, 'rev-parse', 'HEAD') };
+  const run = () => quiet(() => python.main(['--root', dir], env));
+  const listed = await run();
+  assert.equal(listed.value, 0, listed.lines.join('\n'));
+  assert.match(listed.lines.join('\n'), /1 file\(s\), 1 line\(s\) still to port/);
+  writeFileSync(join(dir, 'tool'), '#!/usr/bin/env python3\nprint(1)\n');
+  writeFileSync(join(dir, 'b.py'), '');
+  const added = await run();
+  assert.equal(added.value, 1);
+  assert.match(added.lines.join('\n'), /unlisted: python-file: b\.py[\s\S]*unlisted: python-file: tool/);
+  writeFileSync(join(dir, 'scripts/python-baseline.json'), list('a.py', 'b.py', 'tool'));
+  assert.match((await run()).lines.join('\n'), /grown: python-file: b\.py/, 'listing it is no way in');
+  for (const f of ['a.py', 'b.py', 'tool']) rmSync(join(dir, f));
+  writeFileSync(join(dir, 'scripts/python-baseline.json'), list('a.py'));
+  assert.match((await run()).lines.join('\n'), /stale: python-file: a\.py no longer fails/);
+  const here = spawnSync(process.execPath, [join(ROOT, 'scripts/python.mjs')], { encoding: 'utf8' });
+  assert.equal(here.status, 0, here.stdout + here.stderr);
 });
 
 await check('the pushed paths are the commits a push sends', () => {
