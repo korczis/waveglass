@@ -1,12 +1,16 @@
 """The devices heard, off the simulated air: what the records' own examples say, and no device number."""
 import json
+import sys
 import time
 import unittest
+from pathlib import Path
 
 import numpy as np
 
-from server.devices import RATE_MAX, Devices
-from server.sim import SimDevice
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
+
+from devices import RATE_MAX, Devices  # noqa: E402
+from sim import SimDevice  # noqa: E402
 
 RATE, CENTRE = 2_000_000, 434_000_000
 
