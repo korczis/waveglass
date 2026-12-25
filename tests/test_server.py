@@ -320,6 +320,23 @@ class DeviceErrorTest(unittest.TestCase):
         finally:
             waveglass.open_device = orig
 
+    def test_a_radio_that_falls_silent_right_after_a_frame_is_reported_as_silent(self):
+        from sim import SimDevice, StreamResult
+        radio = waveglass.Radio("driver=sim")
+        read, silent = SimDevice.readStream, waveglass.SILENT_S
+        waveglass.SILENT_S = 0.2
+        SimDevice.readStream = lambda *a, **k: (time.sleep(0.02) or StreamResult(-1)) if radio.state["frames"] else read(*a, **k)
+        q = radio.watch()
+        try:
+            msg = {}
+            deadline = time.time() + 10
+            while time.time() < deadline and "error" not in msg:
+                msg = json.loads(q.get(timeout=5))
+            self.assertIn("the radio stopped sending samples", msg.get("error", ""))
+        finally:
+            waveglass.SILENT_S, SimDevice.readStream = silent, read
+            radio.frames.remove(q)
+
     def test_an_unplugged_radio_is_reported_and_picked_up_again(self):
         """libhackrf answers a pulled cable with timeouts, never with an error of its own."""
         from sim import SimDevice, StreamResult

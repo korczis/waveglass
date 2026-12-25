@@ -719,6 +719,7 @@
     const here = frame.listen === state.dial && frame.channel;
     const station = air.at(state.dial);
     nowPlaying.paint({ name: nameAt(state.dial, mode()), station: mode() === 'wfm' ? station : null, channel: here,
+      playing: !!state.player && !!state.params.listen,
       quality: hasQuality(here) ? qualityText(here) : null });
     if (here && station) memories.learn(state.dial, mode(), station.name);
   }

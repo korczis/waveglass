@@ -304,7 +304,7 @@ class Radio:
                 quality = demod.quality() if demod is not None else {}
                 if quality.get("rds"):
                     self.stations.hear(p["listen"], quality["rds"])
-                heard = self.stations.within(p["freq"] - p["rate"] / 2, p["freq"] + p["rate"] / 2)
+                on_air = self.stations.within(p["freq"] - p["rate"] / 2, p["freq"] + p["rate"] / 2)
                 frame = {
                     "schema": SCHEMA, "t": time.time(), "seq": self.state["frames"],
                     "freq": p["freq"], "rate": p["rate"], "fft": p["fft"], "bins": int(db.shape[0]),
@@ -315,8 +315,8 @@ class Radio:
                                 **quality}
                     if demod is not None else None,
                     "floor": round(float(np.median(db)), 1),
-                    "peaks": stations.named(dsp.find_peaks(db, p["freq"], p["rate"]), heard),
-                    "stations": heard,
+                    "peaks": stations.named(dsp.find_peaks(db, p["freq"], p["rate"]), on_air),
+                    "stations": on_air,
                     "db": np.round(db, 1).tolist(),
                 }
                 if self.scout:
