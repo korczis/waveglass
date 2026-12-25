@@ -7,13 +7,17 @@
 //                                channel it demodulated, at the frequency it was demodulated at
 //   air.at(hz)                   { hz, name, pi, pty, rt, at } or null
 //   air.signals(frame, o)        the signals in view, lowest frequency first, each with its station
+//   air.settled()                false for the first moment of a band, when no signal is listed yet
 //
 // Frames come ten a second and a weak signal crosses the detector's threshold many times a minute.
 // The rows must not: a signal enters once it has stood a moment, stays a while after its last
 // reading, keeps its channel while its peak wanders beside it, and its level moves when it moved.
+// A band's first signals come together: a known name would otherwise stand first and be pushed down
+// by its neighbours a moment later.
 (function (g) {
   const RASTER = 100000; // the server's (server/stations.py STEP_HZ): broadcast channels stand on it
   const ENTER = 5;          // readings before a signal gets a row
+  const SETTLE = 8;         // readings of a new band before its first rows, all at once
   const ENTER_DB = 8;       // and how far above the noise it must stand; the detector's 6 dB keep it
   const LINGER_MS = 15000;  // how long it keeps the row after its last reading; a named one stays
   const KEEP = 0.75;        // of a step: how far a peak may wander and still be the same row
@@ -28,6 +32,7 @@
     let shown = new Map();
     let simulated = null;
     let band = '';
+    let looks = 0; // readings of this band
 
     // The name that stood longest, as the server's own store decides it (server/stations.py).
     function standing(own, ps, t) {
@@ -58,7 +63,8 @@
     function signals(frame, { step, occupied }) {
       const half = occupied / 2;
       const key = [frame.freq, frame.rate, step, occupied].join();
-      if (key !== band) { band = key; shown = new Map(); }
+      if (key !== band) { band = key; shown = new Map(); looks = 0; }
+      looks += 1;
       const t = now();
       const kept = [];
       for (const p of [...frame.peaks].sort((a, b) => b.db - a.db)) {
@@ -90,10 +96,12 @@
         const beside = s.seen !== t && kept.some((k) => Math.abs(k.hz - hz) < half); // one station, not two
         if (beside || (s.seen !== t && !s.in) || (!named && t - s.seen > LINGER_MS)) shown.delete(hz);
       }
+      if (!settled()) return [];
       return [...shown.values()].filter((s) => s.in || (at(s.hz) || {}).name).sort((a, b) => a.hz - b.hz)
         .map((s) => ({ ...s, live: t - s.seen < 1000, station: at(s.hz) }));
     }
-    return { hear, at, signals };
+    const settled = () => looks >= SETTLE;
+    return { hear, at, signals, settled };
   }
 
   // The scale of the level axis: whole tens, moved only when the band no longer fits or has left
@@ -105,5 +113,5 @@
     const max = top + 1 > was[1] || was[1] - want[1] > 10 ? want[1] : was[1];
     return [min, max];
   }
-  g.WaveglassStations = { create, snap, scale, RASTER, LINGER_MS, ENTER };
+  g.WaveglassStations = { create, snap, scale, RASTER, LINGER_MS, ENTER, SETTLE };
 })(globalThis);

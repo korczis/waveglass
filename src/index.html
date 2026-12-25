@@ -91,7 +91,7 @@
               <span>Bands</span>
               <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
             </button>
-            <ul id="bands-list" class="space-y-0.5"></ul>
+            <ul id="bands-list" class="space-y-0.5"><!--BAND_ROWS--></ul>
           </section>
 
           <section id="bridges" aria-labelledby="bridges-title" class="hidden pt-4">
@@ -265,7 +265,7 @@
               </button>
               <div id="freq-display" role="spinbutton" tabindex="0" aria-label="Listening frequency in MHz: scroll over a digit to tune it, click the spectrum to jump" aria-valuetext=""
                 title="MHz · scroll over a digit, or click its upper or lower half, to tune it"
-                class="select-none font-mono font-semibold tabular-nums leading-none text-3xl sm:text-5xl text-heading focus:outline-none focus:ring-4 focus:ring-brand-medium rounded-base px-1"></div>
+                class="select-none font-mono font-semibold tabular-nums leading-none text-3xl sm:text-5xl text-heading focus:outline-none focus:ring-4 focus:ring-brand-medium rounded-base px-1"><span class="text-body">–</span></div>
               <button id="tune-up" type="button" title="Tune up one step (Right arrow)" class="inline-flex shrink-0 h-11 w-11 items-center justify-center text-heading bg-neutral-primary-soft rounded-full border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-brand-medium lg:h-9 lg:w-9">
                 <span class="sr-only">Tune up</span>
                 <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M7.3 14.7a1 1 0 010-1.4L10.58 10 7.3 6.7a1 1 0 011.42-1.4l4 4a1 1 0 010 1.4l-4 4a1 1 0 01-1.42 0z" clip-rule="evenodd"/></svg>
@@ -392,7 +392,7 @@
           <button id="btn-band-edit" type="button" class="shrink-0 inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary lg:min-h-8">Edit this view</button>
         </div>
         <p id="band-about" class="mt-1 text-xs text-body lg:min-h-12 lg:line-clamp-3"></p>
-        <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex min-h-9 mt-1 mb-2 overflow-x-auto border-b border-default"></div>
+        <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex min-h-[37px] mt-1 mb-2 overflow-x-auto border-b border-default"></div>
         <div id="band-panels" class="h-96 overflow-y-auto [scrollbar-gutter:stable] lg:h-auto lg:flex-1 lg:min-h-0"></div>
       </section>
       </div>

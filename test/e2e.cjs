@@ -687,6 +687,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await followEntityLink(page.locator('#now-mode'), 'mode:wfm');
     await followEntityLink(page.locator('#crumb-band a'), 'band:fm-broadcast');
     await followEntityLink(page.locator('#bands-list a[data-entity="band:airband"]'), 'band:airband');
+    if (simulated) await page.waitForSelector('#signals-list button[data-listen="99100000"]'); // the band has been read
     await page.click('#btn-pause'); // still rows: a click lands on the row it aims at
     try {
       if (simulated) {
@@ -1197,7 +1198,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 15, null, { timeout: 20000 });
       const moved = await p.evaluate(() => window.__moved);
       const sum = moved.reduce((a, b) => a + b, 0);
-      assert.ok(sum < 0.05, `${width}: the layout moved by ${sum.toFixed(3)} while loading: ${moved.map((x) => x.toFixed(3))}`);
+      assert.ok(sum < 0.03, `${width}: the layout moved by ${sum.toFixed(3)} while loading: ${moved.map((x) => x.toFixed(3))}`);
       await p.close();
     }
   });

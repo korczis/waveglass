@@ -57,13 +57,13 @@
       pick(band.panels[(i + band.panels.length) % band.panels.length], true);
     });
     /** Once a frame. */
-    function frame(f, signals, dial) {
+    function frame(f, signals, dial, settled) {
       act.read(f, band, signals);
       for (const { panel } of made.values()) if (panel.read) panel.read(f);
       const now = Date.now();
       if (now - painted < PAINT_MS) return;
       painted = now;
-      made.get(open).panel.paint({ frame: f, band, signals, channels: act.channels(), log: act.log(), dial, now });
+      made.get(open).panel.paint({ frame: f, band, signals, channels: act.channels(), log: act.log(), dial, now, settled });
     }
     return { show, frame, band: () => band, open: () => open, activity: act };
   };

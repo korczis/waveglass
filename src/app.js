@@ -778,9 +778,9 @@
     state.signals = air.signals(frame, { step: state.step, occupied: MODE[mode()].occupied });
     render(frame, false);
     meter(frame);
-    signalList.paint(state.signals, state.dial);
+    signalList.paint(state.signals, state.dial, air.settled());
     bandView.show(bandNow() || elsewhere());
-    bandView.frame(frame, state.signals, state.dial);
+    bandView.frame(frame, state.signals, state.dial, air.settled());
   }
 
   // ---- the view of the band ---------------------------------------------------------------------------
@@ -791,7 +791,7 @@
   $('btn-band-edit').addEventListener('click', () => bandEditor.open(bandNow().id));
   if (localStorage.getItem('waveglass.bands')) bandEditor.own().then((own) => { for (const [id, band] of Object.entries(own)) Object.assign(BANDS.find((b) => b.id === id), band); });
   const signalList = window.WaveglassSignals({ list: $('signals-list'), count: $('signals-count'), genre, name: (hz) => nameAt(hz),
-    page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.') });
+    page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
   function stepSignal(dir) {
     const list = state.signals.map((s) => s.hz);
     if (!list.length) return;

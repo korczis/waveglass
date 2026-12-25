@@ -27,7 +27,7 @@
     return best === null ? own : best;
   }
 
-  window.WaveglassSignals = ({ list, count, empty, page, genre, name }) => {
+  window.WaveglassSignals = ({ list, count, empty, reading, page, genre, name }) => {
     const rows = new Map();
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     function row(hz) {
@@ -39,11 +39,12 @@
       r.button.dataset.listen = String(hz);
       return r;
     }
-    function paint(signals, dial) {
+    function paint(signals, dial, settled) {
       set(count, String(signals.length));
       for (const [hz, r] of rows) if (!signals.some((s) => s.hz === hz)) { r.li.remove(); rows.delete(hz); }
       if (!signals.length) {
-        if (!list.querySelector('[data-empty]')) list.innerHTML = `<li data-empty class="px-2 py-2 text-sm text-body">${empty}</li>`;
+        if (!list.querySelector('[data-empty]')) list.innerHTML = '<li data-empty class="px-2 py-2 text-sm text-body"></li>';
+        set(list.firstChild, settled ? empty : reading);
         return;
       }
       if (!rows.size) list.textContent = '';

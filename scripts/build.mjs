@@ -145,6 +145,8 @@ function radio(tr) {
     .replace('<!--ALGOGLYPH-->', () => algoglyph)
     .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
     .replace('<!--BANDS-->', () => inPage(bandData))
+    // the rows' names at their height before any script runs, so nothing under the list moves
+    .replace('<!--BAND_ROWS-->', () => bandData.map((b) => `<li class="flex min-h-11 items-center px-2 text-sm text-heading lg:min-h-9">${b.label}</li>`).join(''))
     .replace('<!--BAND_SCRIPTS-->', () => inPage(Object.fromEntries(bandData.map((b) => [b.id, scriptOf(b.id)]))))
     .replace('<!--BAND_SCHEMA-->', () => inPage(JSON.parse(readFileSync(join(root, 'server/band.schema.json'), 'utf8'))))
     .replace('<!--DSP_CHAIN-->', () => chainHtml)
