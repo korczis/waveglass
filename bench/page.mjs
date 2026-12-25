@@ -3,8 +3,9 @@
 import { pathToFileURL } from 'node:url';
 import '../src/cushion.js';
 import '../src/pan.js';
+import '../src/rows.js';
 
-const { WaveglassCushion: cushion, WaveglassPan: pan } = globalThis;
+const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassRows: rows } = globalThis;
 const ROUNDS = 200000;
 
 /** Nanoseconds a call, the median of seven runs. */
@@ -20,10 +21,13 @@ function cost(fn) {
 
 let sink = 0;
 const hand = cushion(48000);
+const wall = rows();
 export const FIGURES = [
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 200, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 200, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
+  // each frame, 30 a second
+  { module: 'src/rows.js', name: 'the rows of a frame', bound: 100, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
   // each 128 samples of sound, 375 a second, on the audio thread
   { module: 'src/cushion.js', name: 'a block of audio', bound: 100, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
 ];

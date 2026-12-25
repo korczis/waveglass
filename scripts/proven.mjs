@@ -45,7 +45,8 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export function differs(lines, { pan, cushion }) {
+export function differs(lines, { pan, cushion, rows }) {
+  const wall = rows();
   const hand = cushion(48000);
   for (const line of lines) {
     const [kind, ...c] = JSON.parse(line);
@@ -54,6 +55,8 @@ export function differs(lines, { pan, cushion }) {
       const [centre, rate, listen, lo, hi, step, guard, dir, ...answer] = c;
       const a = pan.along({ centre, rate, listen, lo, hi, step, guard, dir });
       said = [a.freq, a.listen]; proven = answer;
+    } else if (kind === 'rows') {
+      said = wall.of(c[0] / 1000); proven = c[1];
     } else {
       const [event, ...answer] = c;
       if (event === 'd') hand.dry(); else hand.played(48000 * 60);
@@ -89,7 +92,8 @@ async function main() {
     const cases = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
     await import('../src/pan.js');
     await import('../src/cushion.js');
-    const off = cases.length ? differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion }) : 'proofs/Cases.lean gave no case';
+    await import('../src/rows.js');
+    const off = cases.length ? differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
   }

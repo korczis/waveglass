@@ -2546,7 +2546,7 @@
    "kind": "operation",
    "id": "get-api-stream",
    "title": "GET /api/stream",
-   "summary": "Server-Sent Events: one Frame per event, about 10 per second",
+   "summary": "Server-Sent Events: one Frame per event, about 10 per second, or about 30 with smooth=1",
    "page": "https://korczis.github.io/waveglass/operations/get-api-stream/",
    "api": "https://korczis.github.io/waveglass/api/operations/get-api-stream.json",
    "app": null,

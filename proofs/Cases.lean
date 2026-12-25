@@ -14,6 +14,16 @@ def main : IO Unit := do
           let freq := Pan.centre lo hi guard listen view down
           let at_ := Pan.station lo hi reach step listen freq
           IO.println s!"[\"pan\",{view},{rate},{listen},{lo},{hi},{step},{guard},{if down then -1 else 1},{freq},{at_}]"
+  -- frames at 30, 24 and 10 a second, two at once, a pause, and a clock set back
+  let mut ms : Int := 1766700000123
+  let mut next := Rows.row ms - 1
+  for k in List.range 400 do
+    let (rows, after) := Rows.fill next (Rows.row ms)
+    IO.println s!"[\"rows\",{ms},{rows}]"
+    next := after
+    let step : Int := if k % 97 = 96 then -5000 else if k % 61 = 60 then 700 else if k % 23 = 22 then 1
+      else if k < 150 then 27 + Int.ofNat (k * 7 % 14) else if k < 280 then 42 else 93 + Int.ofNat (k * 5 % 15)
+    ms := ms + step
   let mut t := 28800
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t

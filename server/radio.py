@@ -36,7 +36,8 @@ FFT_SIZES = (1024, 2048, 4096, 8192, 16384)
 # The tuning a radio starts with; its sample rate, gains and switches come from its record.
 DEFAULTS = {"freq": 98_000_000, "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm", "blend": True, "stereo": True,
             "width": fm.MODES["wfm"]["bandwidth"]}
-FRAME_INTERVAL = 0.1
+FRAME_INTERVAL = 0.1  # between two looks: frames with peaks, stations and devices
+BETWEEN = 3  # frames of a smooth stream for each look, the look among them
 SETTLE_S = 0.12  # after a retune the device's buffers still hold the old frequency: an RTL-SDR's one frame, measured
 IDLE_RELEASE_S = 3.0
 TUNE_PER_SECOND = 20  # a knob turned by hand; the page coalesces to about 8 per second
@@ -109,8 +110,9 @@ class Hub:
         self.subs = set()
         self.lock = threading.Lock()
 
-    def add(self):
-        q = queue.Queue(maxsize=self.size)
+    def add(self, q=None):
+        """A new subscriber's queue; `q` is one that already reads another hub."""
+        q = q or queue.Queue(maxsize=self.size)
         with self.lock:
             self.subs.add(q)
         return q
@@ -148,6 +150,7 @@ class Radio:
         self.params = defaults(self.driver)
         self.lock = threading.Lock()
         self.frames = Hub(4)
+        self.between = Hub(12)  # spectra only to draw, for the readers of a smooth stream
         self.audio = Hub(64)
         self.iq = Hub(128)  # 20 ms blocks: 2.5 s before a slow reader loses its oldest
         self.thread = None
@@ -165,9 +168,9 @@ class Radio:
                 self.thread = threading.Thread(target=self._run, name="radio", daemon=True)
                 self.thread.start()
 
-    def subscribe(self, hub):
+    def subscribe(self, hub, q=None):
         """A queue of `hub`'s items from now on, with the radio running; hub.remove(q) ends it."""
-        q = hub.add()
+        q = hub.add(q)
         self._ensure_running()
         return q
 
@@ -202,8 +205,8 @@ class Radio:
     def stream(self, kind):
         """No item is made up: zeros in the IQ would be demodulated as signal. A radio that delivers
         no IQ for IQ_STALL_S ends that stream, and the page says the stream ended."""
-        hub = getattr(self, kind)
-        q = self.subscribe(hub)
+        hub = self.frames if kind == "smooth" else getattr(self, kind)
+        q = self.subscribe(hub, self.between.add() if kind == "smooth" else None)
         try:
             while True:
                 try:
@@ -214,6 +217,7 @@ class Radio:
                     yield None
         finally:
             hub.remove(q)
+            self.between.remove(q)
 
     def tune(self, update, authorization=""):
         if self.token and not hmac.compare_digest(authorization.encode(), f"Bearer {self.token}".encode()):
@@ -247,6 +251,7 @@ class Radio:
             look = dsp.Analyzer(p["fft"], self.driver.record["dc_spike"])
             chunk = np.empty(p["fft"] * 8, np.complex64)
             next_frame = heard = time.monotonic()
+            drawn = 0  # frames since the last look
             while True:
                 with self.lock:
                     busy = len(self.frames) + len(self.audio) + len(self.iq)
@@ -316,9 +321,18 @@ class Radio:
                 now = time.monotonic()
                 if now < next_frame or sr.ret < p["fft"]:
                     continue
-                next_frame = now + FRAME_INTERVAL
+                # on a grid, so that a block's length does not add to each interval
+                smooth = BETWEEN if len(self.between) else 1
+                next_frame = max(next_frame + FRAME_INTERVAL / smooth, now)
                 seen = look.look(block, p["freq"], p["rate"])
                 self.state["frames"] += 1
+                drawn = (drawn + 1) % smooth
+                if drawn:
+                    self.between.publish(json.dumps({
+                        "schema": FRAME, "between": True, "t": time.time(), "seq": self.state["frames"],
+                        "freq": p["freq"], "rate": p["rate"], "bins": len(seen["db"]), "listen": p["listen"],
+                        "mode": p["mode"], "simulated": self.simulated, "floor": seen["floor"], "peaks": [], "db": seen["db"]}))
+                    continue
                 quality = demod.quality() if demod is not None else {}
                 if quality.get("rds"):
                     self.stations.hear(p["listen"], quality["rds"])
