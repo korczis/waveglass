@@ -1221,6 +1221,38 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('Find the gain climbs until the strongest signal has just room enough, and says why it stopped', async () => {
+    await page.click('#bands-list button[data-band="fm-broadcast"]');
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6);
+    const was = await page.evaluate(() => ({ ...window.__sdr.params }));
+    await pane(page, 'radio');
+    const says = async (re) => {
+      await page.waitForFunction(() => !document.getElementById('btn-auto-gain').disabled, null, { timeout: 90000 });
+      assert.match(await page.textContent('#auto-gain-state'), re);
+    };
+    try {
+      await page.click('#btn-auto-gain');
+      // the demo's noise is the converter's alone; beside a server the strong stations lift the floor at last
+      await says(MODE === 'demo' ? /^LNA \d+ · VGA \d+ dB: any more and the strongest signal would fill the converter\.$/
+        : /^LNA \d+ · VGA \d+ dB: (any more and the strongest signal|from here on the noise off the antenna) .*\.$/);
+      const now = await page.evaluate(() => window.__sdr.params);
+      assert.ok(now.lna + now.vga > was.lna + was.vga, `${now.lna} + ${now.vga} dB`);
+      assert.equal(await page.inputValue('#in-lna'), String(now.lna), 'the sliders follow');
+      // a radio that refuses says so, and the button is there again
+      await page.evaluate(() => { const s = window.__sdr.src; const t = s.tune; s.tune = async () => { s.tune = t; throw new Error('no such gain'); }; });
+      await page.click('#btn-auto-gain');
+      await says(/^Not found: .*no such gain/);
+      // and one that sends nothing of that gain
+      await page.evaluate(() => { const s = window.__sdr.src; const t = s.tune; s.tune = async () => { s.tune = t; return window.__sdr.params; }; });
+      await page.click('#btn-auto-gain');
+      await says(/^Not found: the radio sent no frame of that gain\.$/);
+      assert.equal(await page.isEnabled('#btn-auto-gain'), true);
+    } finally { // the steps after this one hear the band as it was
+      await page.evaluate((p) => window.WaveglassApp.AGENT.tune({ lna: p.lna, vga: p.vga }), was);
+    }
+    await pane(page, 'tune');
+  });
+
   await step('the 433 MHz view names the devices it knows, each with its page; another band names none', async () => {
     await pane(page, 'tune');
     await page.click('#bands-list button[data-band="433-mhz-ism"]');

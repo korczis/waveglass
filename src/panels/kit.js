@@ -64,7 +64,7 @@
     if (id) root.id = `${id}-row`;
     const cells = {};
     for (const [key, name] of Object.entries(names)) {
-      const cell = node('<div class="flex gap-1 min-w-0"><dt class="w-[10ch] shrink-0 truncate text-body"></dt><dd class="min-w-0 truncate font-medium tabular-nums text-heading">–</dd></div>');
+      const cell = node('<div class="flex gap-1 min-w-0"><dt class="min-w-[10ch] shrink-0 whitespace-nowrap text-body"></dt><dd class="min-w-0 truncate font-medium tabular-nums text-heading">–</dd></div>');
       cell.firstChild.textContent = name;
       cells[key] = cell.lastChild;
       if (id) cells[key].id = `${id}-${key}`;
