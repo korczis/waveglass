@@ -325,6 +325,27 @@ class DeviceErrorTest(unittest.TestCase):
             radio.driver.open = orig
             radio.frames.remove(q)
 
+    def test_the_tuned_station_is_named_while_nobody_plays_it(self):
+        """The main receiver reads the tuned station only while somebody listens; until then the scout does."""
+        radio = layer.Radio("driver=sim")
+        q = radio.subscribe(radio.frames)
+        try:
+            json.loads(q.get(timeout=10))
+            hz = radio.tune({"listen": 99_100_000})["listen"]
+            looks, was = [], radio.scout.look
+            radio.scout.look = lambda frame, listening: (looks.append(listening), was(frame, listening))
+            while len(looks) < 5:
+                q.get(timeout=5)
+            self.assertEqual(looks[1:], [0] * (len(looks) - 1), "nobody listens: the scout may read it")
+            a = radio.audio.add()
+            deadline = time.time() + 10
+            while time.time() < deadline and hz not in looks:
+                q.get(timeout=5)
+            radio.audio.remove(a)
+            self.assertIn(hz, looks, "the main receiver has it now")
+        finally:
+            radio.frames.remove(q)
+
     def test_a_radio_that_falls_silent_right_after_a_frame_is_reported_as_silent(self):
         from sim import SimDevice, StreamResult
         radio = layer.Radio("driver=sim")

@@ -117,7 +117,7 @@
 .viz-max .viz-grow { flex: 1 1 0; height: auto; min-height: 0; }
 /* The landing's live band and matrix and the entity pages' charts keep their height in the page
    and fill the viewport maximized (viz-grow is the radio's, which is one screen from lg up). */
-.viz-max .viz-fill { flex: 1 1 0; height: auto; min-height: 0; }
+.viz-max .viz-fill { flex: 1 1 0; height: auto; min-height: 0; max-height: none; }
 /* A guide's figure keeps its controls and readouts maximized: on a phone they would leave the
    chart a sliver, so the chart takes most of the screen and the frame scrolls to the rest. */
 .viz-max:has(.viz-figure) { overflow-y: auto; }

@@ -394,9 +394,23 @@ async function step(name, fn) {
     assert.equal(await L(() => window.scrollX), 0, 'the page itself stays');
     const all = page.locator('#entity-kinds li.md\\:hidden a').first();
     assert.ok(await all.isVisible(), 'a long kind leads to its catalogue');
+    const hidden = () => L(() => ['tools', 'operations'].map((k) => {
+      const ul = document.querySelector(`#agents li.md\\:hidden a[href$="${k}/"]`).closest('ul');
+      return [...ul.children].filter((li) => !li.offsetParent).length;
+    }));
+    const rest = await hidden();
+    assert.ok(rest.every((n) => n > 1), `long lists of tools and operations lead to their catalogues: ${rest}`);
+    // the matrix scrolls in its frame, and gets the whole screen when it is asked for
+    const table = () => L(() => document.querySelector('#matrix-frame .viz-fill').clientHeight);
+    assert.ok(await table() <= 512, 'the matrix keeps to its frame');
+    await page.click('#matrix-max');
+    await page.waitForFunction(() => document.querySelector('#matrix-frame .viz-fill').clientHeight > 520);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('#matrix-frame .viz-fill').clientHeight <= 512);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForFunction(() => [...document.querySelectorAll('[data-row]')].every((r) => r.scrollWidth <= r.clientWidth));
     assert.equal(await all.isVisible(), false);
+    assert.deepEqual(await hidden(), [1, 1], 'a wide screen lists them all, without the link');
     // each figure holds its place before it loads
     assert.ok(await L(() => [...document.querySelectorAll('#figures img')].every((i) => i.getAttribute('width') && i.getAttribute('height'))));
   });
