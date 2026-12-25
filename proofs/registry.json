@@ -1,0 +1,4 @@
+{
+  "src/cushion.js": { "test": "test/cushion.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
+  "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" }
+}

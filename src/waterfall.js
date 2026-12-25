@@ -1,5 +1,6 @@
 // The waterfall's pixels: one row per frame in an offscreen canvas, shifted down, which the chart
-// shows as a graphic image inside its grid. Cheap to update; ECharts keeps the axes.
+// shows as a graphic image inside its grid. Cheap to update; ECharts keeps the axes. A frame at
+// another frequency slides the rows under it, so what was heard stays at its place in the band.
 (function () {
   const RANGE_DB = 48; // from the noise floor to the ramp's last colour
 
@@ -7,6 +8,8 @@
     const canvas = document.createElement('canvas');
     let lut = null;
     let filled = 0;
+    let at = null; // the frequency and the rate the canvas stands at
+    let carry = 0; // of a column: slides round, and their rounding does not add up
     function retheme() {
       const stops = ramp().map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
       lut = new Uint8ClampedArray(256 * 3);
@@ -16,11 +19,23 @@
         for (let c = 0; c < 3; c++) lut[i * 3 + c] = stops[a][c] + (stops[b][c] - stops[a][c]) * f;
       }
     }
+    function slide(ctx, frame) {
+      const exact = ((frame.freq - at.freq) * frame.bins) / frame.rate + carry;
+      const by = Math.round(exact);
+      carry = exact - by;
+      ctx.drawImage(canvas, -by, 0);
+      ctx.fillStyle = `rgb(${lut[0]},${lut[1]},${lut[2]})`;
+      ctx.fillRect(by > 0 ? canvas.width - by : 0, 0, Math.abs(by), rows);
+    }
     /** One frame as the newest row; how many rows are filled. */
     function push(frame) {
       const n = frame.bins;
       if (canvas.width !== n || canvas.height !== rows) { canvas.width = n; canvas.height = rows; filled = 0; }
       const ctx = canvas.getContext('2d');
+      if (at && (at.rate !== frame.rate || Math.abs(at.freq - frame.freq) >= frame.rate)) filled = 0;
+      if (!filled) carry = 0;
+      else if (at.freq !== frame.freq) slide(ctx, frame);
+      at = { freq: frame.freq, rate: frame.rate };
       if (filled === 0) {
         ctx.fillStyle = `rgb(${lut[0]},${lut[1]},${lut[2]})`;
         ctx.fillRect(0, 0, n, rows);
@@ -38,19 +53,22 @@
       return filled;
     }
     /** Shows the frequencies the spectrum above shows, all of the span or its zoom: [start, end] MHz. */
-    function draw({ freq, rate }, dialHz) {
+    function draw(frame, dialHz) {
+      const { freq, rate } = at || frame;
       const [low, all] = [(freq - rate / 2) / 1e6, rate / 1e6];
-      const at = (px) => Math.max(low, Math.min(low + all, spectrum().convertFromPixel({ gridIndex: 0 }, [px, 40])[0]));
-      const [start, end] = [at(grid.left), at(spectrum().getWidth() - grid.right)];
+      const seen = (px) => spectrum().convertFromPixel({ gridIndex: 0 }, [px, 40])[0];
+      const [start, end] = [seen(grid.left), seen(spectrum().getWidth() - grid.right)];
+      // while the view moves ahead of the radio, the rows cover a part of it
+      const [from, to] = [start, end].map((x) => Math.max(low, Math.min(low + all, x)));
       chart().setOption({ xAxis: { min: start, max: end },
-        series: [{ id: 'axis', markLine: { data: Math.abs(dialHz - freq) < rate / 2 ? [{ xAxis: dialHz / 1e6 }] : [] } }] });
-      const [x0, y0] = chart().convertToPixel({ gridIndex: 0 }, [start, 0]);
-      const [x1, y1] = chart().convertToPixel({ gridIndex: 0 }, [end, rows]);
+        series: [{ id: 'axis', markLine: { data: dialHz / 1e6 > start && dialHz / 1e6 < end ? [{ xAxis: dialHz / 1e6 }] : [] } }] });
+      const [x0, y0] = chart().convertToPixel({ gridIndex: 0 }, [from, 0]);
+      const [x1, y1] = chart().convertToPixel({ gridIndex: 0 }, [to, rows]);
       chart().setOption({ graphic: [{ id: 'wf', type: 'image', silent: true, z: -1, x: x0, y: y0,
         style: { image: canvas, width: x1 - x0, height: y1 - y0, sy: 0, sHeight: rows,
-          sx: ((start - low) / all) * canvas.width, sWidth: ((end - start) / all) * canvas.width } }] });
+          sx: ((from - low) / all) * canvas.width, sWidth: ((to - from) / all) * canvas.width } }] });
       return [start, end];
     }
-    return { retheme, push, draw, clear: () => { filled = 0; } };
+    return { retheme, push, draw, clear: () => { filled = 0; at = null; } };
   };
 })();
