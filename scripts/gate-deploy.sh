@@ -28,7 +28,7 @@ git init -q -b main
 git config core.hooksPath /dev/null
 git config http.postBuffer 104857600 # one sized request: a chunked one the provider answers with 500
 git config user.name 'waveglass gate'
-git config user.email 'gate@users.noreply.github.com'
+git config user.email 'waveglass-gate'
 if [ -n "${GIGALIXIR_API_KEY:-}" ]; then
   git config credential.helper ''
   # the credential is read from the environment when git asks: it is in no file and no argument
@@ -37,13 +37,16 @@ if [ -n "${GIGALIXIR_API_KEY:-}" ]; then
 fi
 git add -A
 # On top of what the provider holds, so the push is never forced; the time makes a weekly one a new commit.
+# The provider answers 500 now and then: that is asked again, and never read as "it holds nothing".
+again() { for n in 1 2 3 4 5; do "$@" && return; [ "$n" = 5 ] || sleep "$((n * ${GATE_WAIT:-5}))"; done; return 1; }
 parent=()
-if [ -n "$(git ls-remote "$remote" refs/heads/main)" ]; then
-  git fetch -q --depth 1 "$remote" refs/heads/main
+held=$(again git ls-remote "$remote" refs/heads/main) || { echo "gate-deploy: the provider's repository cannot be read"; exit 1; }
+if [ -n "$held" ]; then
+  again git fetch -q --depth 1 "$remote" refs/heads/main
   parent=(-p FETCH_HEAD)
 fi
 new=$(git commit-tree "$(git write-tree)" ${parent[@]+"${parent[@]}"} -m "gate at $commit, $(date -u +%FT%TZ)")
-git push -q "$remote" "$new:refs/heads/main"
+again git push -q "$remote" "$new:refs/heads/main"
 for _ in $(seq 1 "${GATE_TRIES:-40}"); do
   said=$(curl -fsS -m 10 "$url/healthz" 2>/dev/null || true)
   case "$said" in *"\"revision\":\"$commit\""*) echo "gate-deploy: $url answers from $commit"; exit 0 ;; esac

@@ -7,10 +7,10 @@ StartLimitIntervalSec=0
 [Service]
 User=waveglass
 Group=nogroup
-WorkingDirectory=/opt/waveglass
+WorkingDirectory=/
 # WAVEGLASS_GATE, WAVEGLASS_GATE_SECRET and WAVEGLASS_GATE_HOME=http://127.0.0.1:8077: outside the repository.
 EnvironmentFile=/etc/waveglass-uplink.env
-ExecStart=/opt/waveglass/server/native/waveglass uplink
+ExecStart=/opt/waveglass-gate/waveglass uplink
 Restart=always
 RestartSec=10
 NoNewPrivileges=true

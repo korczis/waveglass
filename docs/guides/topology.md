@@ -112,14 +112,17 @@ radio's own page on plain HTTP cannot.
 ## A radio behind NAT
 
 A radio at home opens from the public page although no address of it can be
-reached from outside. Three programs take part:
+reached from outside. Four programs take part:
 
 - **The radio's side** (`server/remote.py`), beside a radio host. It asks the rendezvous for callers
   and holds the question open, so it only ever connects outwards. It reaches the radio by
   [the HTTP API](catalogue:operations), as a web server does.
-- **The rendezvous** (`server/rendezvous.py`), a small program on a public host. It keeps the list of
+- **The rendezvous** (`server/rendezvous.py`), a small program that may run at home too. It keeps the list of
   radios waiting now, with what each covers and demodulates, and passes one offer and one answer
-  between a page and a radio. The published page has no public one yet; with your own it works today. No spectrum, sound or tuning goes through it, and it writes nothing down.
+  between a page and a radio. No spectrum, sound or tuning goes through it, and it writes nothing down.
+- **The gate** (`waveglass gate`), the rendezvous's public address when it runs at home. It passes on the list
+  and a call, and nothing else. `waveglass uplink`, beside the rendezvous, fetches them from it, so home
+  opens no port.
 - **The page**, which asks for the list, filtered by what is tuned when you say so, and calls one.
 
 The two then connect directly over WebRTC: ICE with STUN finds the way through the NATs, and DTLS

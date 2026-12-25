@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 30,
+   "count": 31,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -1928,6 +1928,24 @@
      "topology",
      "architecture"
     ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "remote-radio",
+   "title": "Radio over the internet",
+   "summary": "Open the radio you left at home from any browser, with no port forwarded and no VPN.",
+   "page": "https://korczis.github.io/waveglass/features/remote-radio/",
+   "api": "https://korczis.github.io/waveglass/api/features/remote-radio.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 6,
+    "not_applicable": 2
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
    }
   },
   {

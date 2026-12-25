@@ -34,7 +34,7 @@
     {
       "id": "remote",
       "label": "A radio behind NAT",
-      "about": "A radio at home, reached from the public page: both ask a small rendezvous for each other and then connect directly over WebRTC, through the NATs between them; everyone may listen, and a tune needs the radio's key. The rendezvous is your own for now."
+      "about": "A radio at home, reached from the public page: both ask a small rendezvous for each other and then connect directly over WebRTC, through the NATs between them; everyone may listen, and a tune needs the radio's key."
     }
   ],
   "nodes": [
@@ -115,7 +115,7 @@
     },
     {
       "id": "rendezvous",
-      "label": "Rendezvous: server/rendezvous.py",
+      "label": "Rendezvous behind its gate",
       "link": "site:#run"
     }
   ],

@@ -17,9 +17,9 @@ let served = COMMIT;
 const gate = createServer((_req, res) => res.end(JSON.stringify({ ok: true, revision: served })));
 await new Promise((r) => { gate.listen(0, '127.0.0.1', r); });
 /** One deploy: its exit code and what it said. */
-const deploy = (program) => new Promise((resolve) => {
+const deploy = (program, provider = join(dir, 'provider')) => new Promise((resolve) => {
   execFile(join(ROOT, 'scripts/gate-deploy.sh'), [join(dir, program)], { encoding: 'utf8', env: { ...process.env, WAVEGLASS_REVISION: COMMIT,
-    GATE_REMOTE: join(dir, 'provider'), GATE_URL: `http://127.0.0.1:${gate.address().port}`, GATE_TRIES: '2', GATE_WAIT: '0' } },
+    GATE_REMOTE: provider, GATE_URL: `http://127.0.0.1:${gate.address().port}`, GATE_TRIES: '2', GATE_WAIT: '0' } },
   (e, out, err) => resolve({ code: e ? e.code : 0, out: out + err }));
 });
 try {
@@ -34,7 +34,12 @@ try {
   r = await deploy('program');
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(git('ls-tree', '-r', '--format=%(objectmode) %(path)', 'main').split('\n'),
-    ['100644 Procfile', '100755 bin/compile', '100755 bin/detect', '100755 bin/release', '100755 waveglass']);
+    ['100644 .buildpacks', '100644 Procfile', '100755 bin/compile', '100755 bin/detect', '100755 bin/release', '100755 waveglass']);
+
+  // a provider that cannot be read is no empty one
+  r = await deploy('program', join(dir, 'nowhere'));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /repository cannot be read/);
 
   served = 'd'.repeat(40);
   r = await deploy('program'); // the weekly one: the same tree, a new commit on top

@@ -43,7 +43,7 @@ https page may not call a plain http one. A VPN solves it for its members only.
   holds its state in memory and passes one offer and one answer. A radio waits there by a held HTTP
   request, so it needs no WebSocket and no open port. Only enrolled radios may wait (the SHA-256 of
   a secret in the setting `WAVEGLASS_RADIOS`), so nobody else can put a name on the public page.
-- **Where the public one runs:** in the owner's Majordomus, as an extension, once it can carry one. Until
+- **Where the public one runs** (superseded by ADR 0013: at home, behind a gate): in the owner's Majordomus, as an extension, once it can carry one. Until
   then `server/remote.json` names none, the published page asks nobody and says so, and the feature is a
   draft. `server/rendezvous.py` is the contract the extension must keep, and works for anyone who
   hosts it.
