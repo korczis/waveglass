@@ -10,7 +10,7 @@
     // the front end, as drivers/sim.json says it (test/front-end.test.mjs holds them together)
     gains: [{ id: 'lna', label: 'LNA gain', min: 0, max: 40, step: 8, default: 24 }, { id: 'vga', label: 'VGA gain', min: 0, max: 62, step: 2, default: 20 }],
     switches: [{ id: 'amp', label: 'RF amplifier (+14 dB)', default: false }],
-    freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
+    dc_spike: true, freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
     // the channel filter's width per mode, Hz: default, range, step (server/fm.py MODES)
     modes: { wfm: { bandwidth: 220e3, min: 100e3, max: 260e3, step: 10e3 },
       nfm: { bandwidth: 12e3, min: 4e3, max: 16e3, step: 500 },

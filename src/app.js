@@ -644,20 +644,16 @@
     drawWaterfall();
   }
 
-  // The S-meter: the strongest bin inside the channel, against the median noise floor.
+  // The S-meter: the strongest bin inside the channel, the radio's own spike at the centre left
+  // out, against the median noise floor.
   function meter(frame) {
     const bw = width();
-    const lo = frame.freq - frame.rate / 2;
-    const binHz = frame.rate / frame.bins;
-    const a = Math.floor((state.dial - bw / 2 - lo) / binHz);
-    const b = Math.ceil((state.dial + bw / 2 - lo) / binHz);
-    if (b < 0 || a >= frame.bins) {
+    const level = window.WaveglassSignals.level(frame, state.dial - bw / 2, state.dial + bw / 2, state.limits.dc_spike);
+    if (level === null) {
       $('smeter-text').textContent = say('outside the band');
       $('smeter-bar').style.width = '0%';
       state.snr = 0;
     } else {
-      let level = -200;
-      for (let i = Math.max(0, a); i <= Math.min(frame.bins - 1, b); i++) level = Math.max(level, frame.db[i]);
       const snr = Math.max(0, level - frame.floor);
       state.snr = snr;
       if (state.words) $('smeter-text').textContent = say('{1} dBFS · {2} dB above noise', level.toFixed(0), snr.toFixed(0));
