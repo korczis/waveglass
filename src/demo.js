@@ -20,6 +20,9 @@
   const KIND = { fm: 'wfm', nfm: 'nfm', am: 'am' };
   const DSP_RATE = 400000; // the receiver's channel rate: algoglyph's COMPOSITE_RATE
   const DSP_BLOCK = 40000; // 0.1 s
+  const AVERAGES = 8; // transforms averaged into a frame
+  const MERGED = 4; // transform bins under one bin of the display
+  const NOISE_DBFS = -67.3; // the mean noise of one transform bin at 4096 points
 
   // Seeded PRNG (mulberry32) and a Gaussian, so a demo run is reproducible.
   function rng(seed) {
@@ -35,9 +38,15 @@
   function synthSpectrum(stations, p, bins, r, t = 0) {
     const lo = p.freq - p.rate / 2;
     const step = p.rate / bins;
-    const noiseDb = -70 - 10 * Math.log10(p.fft / 4096) + 4; // max-decimation lifts the floor
+    // Noise as an averaged spectrum shows it: a bin's power is the mean of AVERAGES transforms, chi-squared
+    // (Wilson and Hilferty's cube of a normal), and a display bin is the most of the MERGED bins under it.
+    const noise = Math.pow(10, NOISE_DBFS / 10) * (4096 / p.fft);
     const lin = new Float64Array(bins);
-    for (let i = 0; i < bins; i++) lin[i] = Math.pow(10, (noiseDb + 2.2 * r.g()) / 10);
+    for (let i = 0; i < bins; i++) {
+      let z = r.g();
+      for (let k = 1; k < MERGED; k++) z = Math.max(z, r.g());
+      lin[i] = noise * Math.pow(1 - 1 / (9 * AVERAGES) + z / (3 * Math.sqrt(AVERAGES)), 3);
+    }
     for (const st of stations) {
       const f = st.mhz * 1e6;
       if (f <= lo || f >= lo + p.rate || (st.burst && t % st.burst.every_s >= st.burst.on_s)) continue;
@@ -145,7 +154,7 @@
       const db = synthSpectrum(stations, params, 1024, r, performance.now() / 1000);
       const { peaks, floor } = findPeaks(db, params.freq, params.rate);
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
-        bins: 1024, rbw: params.rate / params.fft, averages: 8, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
+        bins: 1024, rbw: params.rate / params.fft, averages: AVERAGES, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
         listen: params.listen, mode: params.mode, simulated: true, floor, peaks, db, devices: ear(params, ears, Date.now() / 1000),
         channel: listening && quality && quality.listen === params.listen ? { bandwidth: params.width, ...quality } : null };
     };
