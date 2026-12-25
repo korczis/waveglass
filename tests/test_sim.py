@@ -88,6 +88,14 @@ class SimTest(unittest.TestCase):
         for mhz in (96.3, 97.7, 99.1, 101.5):
             self.assertTrue(any(abs(p - mhz) < 0.1 for p in peaks), f"{mhz} MHz in {peaks}")
 
+    def test_an_empty_band_has_a_receivers_noise_and_no_carrier(self):
+        for rate in (2e6, 20e6):
+            dev = tuned(freq=300_000_000)
+            dev.setSampleRate(None, 0, rate)
+            seen = dsp.Analyzer(4096).look(dev.generate(4096 * 8), 300e6, rate)
+            self.assertTrue(-95 < seen["floor"] < -75, seen["floor"])
+            self.assertEqual(seen["peaks"], [])
+
     def test_seeded_and_block_size_independent(self):
         a = tuned().generate(50_000)
         b = tuned()

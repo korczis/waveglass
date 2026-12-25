@@ -172,11 +172,9 @@ class Spectrum(Block):
         super().__init__(LIB.ag_dsp_spectrum_new(size, bins), f"spectrum of {size} samples in {bins} bins")
 
     def take(self):
-        """(levels, how many spectra they average, the noise floor) of what was fed since the
-        last take; None when that was no whole block."""
+        """(levels, how many spectra they average, the noise floor) of what was fed since the last
+        take: at least one whole block."""
         n = LIB.ag_dsp_spectrum_take(self.h)
-        if n == 0:
-            return None
         return self._read(n), int(LIB.ag_dsp_spectrum_averages(self.h)), float(LIB.ag_dsp_spectrum_floor(self.h))
 
     def peaks(self, count, min_separation, margin_db):

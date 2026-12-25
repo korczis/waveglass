@@ -152,7 +152,7 @@ def load_stations(path=STATIONS_FILE):
 class SimDevice:
     """Generates complex baseband for the tuned band, continuous in time and phase."""
 
-    def __init__(self, stations=None, seed=7, noise_dbfs=-70.0, dc_dbfs=-30.0, paced=False):
+    def __init__(self, stations=None, seed=7, noise_dbfs=-50.0, dc_dbfs=-30.0, paced=False):
         doc = stations if stations is not None else load_stations()
         self.stations = doc["stations"]
         self.rng = np.random.default_rng(seed)
@@ -337,7 +337,9 @@ class SimDevice:
             done += take
             pos = (pos + take) % period
         self.t = pos
-        # Fresh noise, interleaved I/Q from one stream, so any block size gives the same signal.
+        # Fresh noise, interleaved I/Q from one stream, so any block size gives the same signal: a
+        # third of the converter's step on I and on Q, as an ADC's own. Much less would round to
+        # nothing, and a band without a strong station would read -200 dBFS with false carriers.
         for st in self._in_band():
             if rich(st):
                 out += self._rich_block(st, n)
