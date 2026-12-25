@@ -1226,7 +1226,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#bands-list button[data-band="433-mhz-ism"]');
     await page.waitForFunction(() => document.querySelectorAll('#band-devices a').length > 0);
     const links = await page.$$eval('#band-devices a', (a) => a.map((x) => [x.dataset.entity, x.href]));
-    const known = await page.evaluate(() => JSON.parse(document.getElementById('entities-spec').textContent).entities.filter((e) => e.kind === 'protocol').map((e) => `protocol:${e.id}`));
+    const known = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.filter((p) => p.radio.mhz > 433 && p.radio.mhz < 435).map((p) => `protocol:${p.id}`));
     assert.deepEqual(links.map((l) => l[0]).sort(), known.sort());
     for (const [key, href] of links) assert.ok(href.endsWith(`/protocols/${key.split(':')[1]}/`), href);
     await page.click('#bands-list button[data-band="pmr446"]');
