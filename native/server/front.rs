@@ -1,0 +1,542 @@
+//! The web server over many radios: the page, the API and its streams, and the radios' management.
+//!
+//! Every radio is a worker (supervisor.rs) behind the API one radio always had: `?bridge=<id>` names it, and
+//! a request without one means the first that is switched on. A worker has one reader here for each of its
+//! streams, and a hub (hub.rs) hands it on. Tuning is open to whoever reaches the server, or asks for the
+//! token; managing (/api/radios) needs the admin key, wherever the request comes from: the program that lets
+//! internet guests in calls from this very machine.
+use std::collections::BTreeMap;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+
+use crate::http::{Answer, Asked, Unread};
+use crate::hub::{Bounds, Feed, Hub, Next, Reader};
+use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
+use crate::supervisor::{Process, Supervisor, Way, SECRET_HEADER};
+
+/// The schema of a frame (server/contract.py).
+const FRAME: &str = "frame/1";
+const JSON: &str = "application/json";
+/// A tuning, and a management body: every radio with its device and start-up tuning fits.
+const TUNE_MAX: usize = 4096;
+const RADIOS_BODY_MAX: usize = 256 * 1024;
+/// One answer of a worker; the largest is a frame of 16384 bins.
+const ANSWER_MAX: u64 = 4 << 20;
+/// /readyz looks for the device for up to 20 s.
+const ASK: Duration = Duration::from_secs(25);
+/// A stream with nothing to send says so this often, so that a reader that left is noticed.
+const QUIET: Duration = Duration::from_secs(5);
+/// Left and right, or I and Q: a stream is cut between these only.
+const SAMPLE: usize = 4;
+
+/// The documents, answered from the files beside the Python server.
+const DOCUMENTS: [(&str, &str); 5] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
+    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/protocols", "protocols.json")];
+
+/// What a radio streams.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Kind { Frames, Audio, Iq }
+impl Kind {
+    fn path(self) -> &'static str {
+        match self { Self::Frames => "/api/stream", Self::Audio => "/api/audio", Self::Iq => "/api/iq" }
+    }
+    fn media(self) -> &'static str {
+        match self {
+            Self::Frames => "text/event-stream",
+            Self::Audio => "audio/L16; rate=48000; channels=2",
+            Self::Iq => "application/octet-stream",
+        }
+    }
+    /// About a second waits for a reader; one that takes nothing for several is let go.
+    fn bounds(self) -> Bounds {
+        match self {
+            Self::Frames => Bounds { readers: 64, queue: 8, patience: 100 },
+            Self::Audio => Bounds { readers: 48, queue: 64, patience: 640 },
+            Self::Iq => Bounds { readers: 16, queue: 128, patience: 1280 },
+        }
+    }
+}
+
+pub struct Settings {
+    /// The radio's page; the build wrote the other languages beside it.
+    pub page: PathBuf,
+    /// The repository's `server/`, and `drivers/` beside it.
+    pub root: PathBuf,
+    /// Sites whose pages may read this server and tune it.
+    pub origins: Vec<String>,
+    /// The token a tuning needs; "" for none.
+    pub token: String,
+    /// The SHA-256 of the admin key in hex; "" and nobody manages.
+    pub admin: String,
+}
+
+/// Why a request got no answer: a status and a sentence.
+type No = (u16, String);
+
+pub struct Front {
+    set: Settings,
+    registry: Registry,
+    supervisor: Arc<Supervisor>,
+    hubs: Mutex<BTreeMap<(String, Kind), Hub>>,
+    /// What each radio said of itself last, for when it does not run.
+    abouts: Mutex<BTreeMap<String, Value>>,
+    /// One change at a time from the file to the processes.
+    applying: Mutex<()>,
+    agent: ureq::Agent,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+fn say(status: u16, body: &Value) -> Answer {
+    Answer::new(status, JSON, body.to_string())
+}
+fn no((status, why): No) -> Answer {
+    say(status, &json!({ "error": why }))
+}
+pub fn digest(key: &str) -> String {
+    Sha256::digest(key).iter().map(|b| format!("{b:02x}")).collect()
+}
+/// Whether two texts are one, in a time that does not say where they part.
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |all, (x, y)| all | (x ^ y)) == 0
+}
+
+/// A value of the query, percent-decoded.
+fn query(path: &str, name: &str) -> String {
+    let all = path.split_once('?').map_or("", |(_, q)| q);
+    let raw = all.split('&').filter_map(|p| p.split_once('=')).find(|(n, _)| *n == name).map_or("", |(_, v)| v);
+    let (mut out, mut bytes) = (Vec::new(), raw.bytes());
+    while let Some(b) = bytes.next() {
+        out.push(match b {
+            b'+' => b' ',
+            b'%' => {
+                let hex: Vec<u8> = bytes.by_ref().take(2).collect();
+                std::str::from_utf8(&hex).ok().and_then(|h| u8::from_str_radix(h, 16).ok()).unwrap_or(b'?')
+            }
+            b => b,
+        });
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Whether a page of `origin` is one this server served, asked at `host` (server/web.py says why the two
+/// agreeing is not enough): over plain http the name must be one no stranger can point at this machine.
+pub fn own_page(origin: &str, host: &str) -> bool {
+    let Some((scheme, at)) = origin.split_once("://") else { return false };
+    if !["http", "https"].contains(&scheme) || at.is_empty() || !at.eq_ignore_ascii_case(host) {
+        return false;
+    }
+    let name = match at.strip_prefix('[') {
+        Some(six) => six.split_once(']').map_or("..", |(n, _)| n), // ".." is no name at all
+        None => at.rsplit_once(':').map_or(at, |(n, _)| n),
+    }.to_ascii_lowercase();
+    scheme == "https" || !name.contains(['.', ':']) || name.ends_with(".local") || name.ends_with(".ts.net") || name.parse::<IpAddr>().is_ok()
+}
+
+fn body(asked: &mut Asked, most: usize) -> Result<Vec<u8>, No> {
+    asked.body(most).map_err(|e| match e {
+        Unread::TooLarge => (413, format!("a body of at most {most} bytes")),
+        Unread::Broken => (400, "the body broke off".into()),
+    })
+}
+fn refused(why: Refused) -> No {
+    let status = match why {
+        Refused::Stale(_) => 409,
+        Refused::Invalid(_) => 400,
+        Refused::Unknown(_) => 404,
+        Refused::Storage(_) => 500,
+    };
+    (status, why.to_string())
+}
+/// A field of a management body.
+fn field<T: serde::de::DeserializeOwned>(body: &mut Map<String, Value>, name: &str) -> Result<Option<T>, Refused> {
+    body.remove(name).map(|v| serde_json::from_value(v).map_err(|e| Refused::Invalid(format!("{name}: {e}")))).transpose()
+}
+fn nothing_else(body: &Map<String, Value>) -> Result<(), Refused> {
+    body.keys().next().map_or(Ok(()), |k| Err(Refused::Invalid(format!("{k:?} is nothing a radio has here"))))
+}
+
+impl Front {
+    /// The radios of the file start at once.
+    pub fn new(set: Settings, registry: Registry, supervisor: Supervisor) -> Arc<Self> {
+        let agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
+        let front = Self { set, registry, supervisor: Arc::new(supervisor), hubs: Mutex::default(), abouts: Mutex::default(), applying: Mutex::default(), agent };
+        if let Ok(all) = front.registry.radios() {
+            front.supervisor.apply(&all.radios);
+        }
+        Arc::new(front)
+    }
+
+    /// The answer to a request. With `only`, this address is that one radio and manages nothing: what the
+    /// program for internet guests is given.
+    pub fn answer(&self, asked: &mut Asked, only: Option<&str>) -> Answer {
+        let origin = asked.header("origin").to_owned();
+        let named = self.set.origins.contains(&origin);
+        let mut answer = self.route(asked, &origin, named, only).unwrap_or_else(no).with("Cache-Control", "no-store");
+        if !self.set.origins.is_empty() {
+            answer = answer.with("Vary", "Origin");
+        }
+        if named { answer.with("Access-Control-Allow-Origin", &origin) } else { answer }
+    }
+
+    fn route(&self, asked: &mut Asked, origin: &str, named: bool, only: Option<&str>) -> Result<Answer, No> {
+        let whole = asked.path.clone();
+        let path = whole.split('?').next().unwrap_or_default();
+        let bridge = query(&whole, "bridge");
+        let own = origin.is_empty() || own_page(origin, asked.header("host"));
+        if only.is_none() && (path == "/api/radios" || path.starts_with("/api/radios/")) {
+            if !own {
+                return Err((403, "only this server's own page manages its radios".into()));
+            }
+            self.admin(asked)?;
+            return self.manage(asked, path, &whole);
+        }
+        match (asked.method.as_str(), path) {
+            ("OPTIONS", _) if !named => Err((403, "this site may not use this radio: --origins names those that may".into())),
+            ("OPTIONS", _) => Ok(Answer::empty(204).with("Access-Control-Allow-Methods", "GET, POST")
+                .with("Access-Control-Allow-Headers", "Authorization, Content-Type").with("Access-Control-Max-Age", "600")),
+            ("POST", "/api/tune") => {
+                let sent = body(asked, TUNE_MAX)?;
+                if !own && !named {
+                    return Err((403, "this site may not tune this radio: --origins names those that may".into()));
+                }
+                self.tune(asked, &self.radio(&bridge, only)?, &sent)
+            }
+            ("GET", "/" | "/index.html") => self.page(&query(&whole, "lang")),
+            ("GET", "/rhai.wasm") => file(&self.set.page.with_file_name("rhai.wasm"), "application/wasm"),
+            ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
+            ("GET", "/api/bridges") => self.bridges(&bridge, only),
+            ("GET", "/api/status") => self.status(&self.radio(&bridge, only)?),
+            ("GET", "/api/params" | "/api/spectrum" | "/readyz") => {
+                let (status, said) = self.ask(&self.radio(&bridge, only)?, path, None)?;
+                Ok(Answer::new(status, JSON, said))
+            }
+            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), Kind::Frames),
+            ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
+            ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
+            ("GET", _) => match DOCUMENTS.iter().find(|(p, _)| *p == path) {
+                Some((_, name)) => file(&self.set.root.join("server").join(name), JSON),
+                None => Err((404, "not found".into())),
+            },
+            _ => Err((404, "not found".into())),
+        }
+    }
+
+    // ---- the radios as the page sees them ---------------------------------------------------------
+
+    /// The radios switched on, the default one first.
+    fn on(&self, only: Option<&str>) -> Result<Vec<Radio>, No> {
+        let all = self.registry.radios().map_err(refused)?.radios;
+        Ok(all.into_iter().filter(|r| r.enabled && only.is_none_or(|o| o == r.id)).collect())
+    }
+    fn radio(&self, bridge: &str, only: Option<&str>) -> Result<Radio, No> {
+        let on = self.on(only)?;
+        let found = on.into_iter().find(|r| bridge.is_empty() || r.id == bridge);
+        found.ok_or_else(|| (503, if bridge.is_empty() { "no radio is switched on here".into() } else { format!("no radio bridge {bridge} is known here") }))
+    }
+    fn way(&self, radio: &Radio) -> Result<Way, No> {
+        let view = self.supervisor.view(&radio.id);
+        let why = view.as_ref().and_then(|v| v.error.clone());
+        view.and_then(|v| v.way).ok_or_else(|| (503, match why {
+            Some(why) => format!("the radio bridge {} does not answer: {why}", radio.name),
+            None => format!("the radio bridge {} does not answer", radio.name),
+        }))
+    }
+
+    fn ask(&self, radio: &Radio, path: &str, sent: Option<&[u8]>) -> Result<(u16, Vec<u8>), No> {
+        let way = self.way(radio)?;
+        let url = format!("{}{path}", way.base);
+        let silent = |_| (503, format!("the radio bridge {} does not answer", radio.name));
+        let mut answer = match sent {
+            None => self.agent.get(&url).config().timeout_global(Some(ASK)).build().header(SECRET_HEADER, &way.secret).call(),
+            Some(b) => self.agent.post(&url).config().timeout_global(Some(ASK)).build().header(SECRET_HEADER, &way.secret).header("Content-Type", JSON).send(b),
+        }.map_err(silent)?;
+        let said = answer.body_mut().with_config().limit(ANSWER_MAX).read_to_vec().map_err(silent)?;
+        Ok((answer.status().as_u16(), said))
+    }
+
+    fn driver(&self, id: &str) -> Value {
+        let path = self.set.root.join("drivers").join(format!("{id}.json"));
+        std::fs::read(path).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default()
+    }
+
+    /// Who a radio is: its own words, or what is known while it does not run.
+    fn about(&self, radio: &Radio) -> Value {
+        if let Some(mut known) = lock(&self.abouts).get(&radio.id).cloned() {
+            known["name"] = json!(radio.name);
+            return known;
+        }
+        let asked = self.ask(radio, "/api/bridges", None).ok().and_then(|(_, raw)| serde_json::from_slice::<Value>(&raw).ok());
+        let label = self.driver(&radio.driver)["label"].as_str().unwrap_or(&radio.driver).to_owned();
+        let mut about = json!({ "id": radio.id, "name": radio.name, "driver": radio.driver, "device": label,
+            "simulated": radio.driver == "sim", "frame": FRAME, "tune_needs_token": !self.set.token.is_empty() });
+        if let Some(said) = asked.as_ref().and_then(|a| a["bridges"].get(0)) {
+            for key in ["device", "simulated", "frame"] {
+                about[key] = said[key].clone();
+            }
+            lock(&self.abouts).insert(radio.id.clone(), about.clone());
+        }
+        about
+    }
+
+    fn bridges(&self, bridge: &str, only: Option<&str>) -> Result<Answer, No> {
+        let on = self.on(only)?;
+        let first = on.first().map(|r| r.id.clone()).unwrap_or_default();
+        let chosen = if bridge.is_empty() { first.as_str() } else { bridge };
+        let source = if on.len() > 1 { "config" } else { "self" };
+        let all: Vec<Value> = on.iter().map(|r| {
+            let up = self.supervisor.view(&r.id).is_some_and(|v| v.process == Process::Up);
+            let mut b = self.about(r);
+            b["source"] = json!(source);
+            b["online"] = json!(up);
+            b["last_seen_s"] = if up { json!(0.0) } else { Value::Null };
+            b["default"] = json!(r.id == first);
+            b["chosen"] = json!(r.id == chosen);
+            b
+        }).collect();
+        Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "bridges": all })))
+    }
+
+    /// The radio's own status with this server's readers: the radio sees one of each kind.
+    fn status(&self, radio: &Radio) -> Result<Answer, No> {
+        let (status, raw) = self.ask(radio, "/api/status", None)?;
+        let mut said: Value = serde_json::from_slice(&raw).map_err(|e| (503, format!("the radio bridge {} said no status: {e}", radio.name)))?;
+        if status == 200 {
+            for (key, kind) in [("viewers", Kind::Frames), ("listeners", Kind::Audio), ("iq_listeners", Kind::Iq)] {
+                said["radio"][key] = json!(lock(&self.hubs).get(&(radio.id.clone(), kind)).map_or(0, Hub::readers));
+            }
+            said["tune_needs_token"] = json!(!self.set.token.is_empty());
+        }
+        Ok(say(status, &said))
+    }
+
+    fn tune(&self, asked: &Asked, radio: &Radio, sent: &[u8]) -> Result<Answer, No> {
+        let admin = self.admin(asked).is_ok();
+        if !self.set.token.is_empty() && !admin && !same(asked.header("authorization"), &format!("Bearer {}", self.set.token)) {
+            return Err((401, "tuning needs the bearer token".into()));
+        }
+        let update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
+        if !admin {
+            if let Some(label) = self.powers(radio, &update) {
+                return Err((401, format!("{label}: only with the admin key, it can damage what is connected")));
+            }
+        }
+        let (status, said) = self.ask(radio, "/api/tune", Some(update.to_string().as_bytes()))?;
+        Ok(Answer::new(status, JSON, said))
+    }
+    /// The switch that this tuning turns on and that puts voltage on the antenna.
+    fn powers(&self, radio: &Radio, update: &Value) -> Option<String> {
+        let record = self.driver(&radio.driver);
+        let guarded = record["switches"].as_array()?.iter().filter(|s| s["powers_antenna"] == true);
+        // the radio takes a switch by itself or among `switches`; anything but a plain "off" counts as on
+        let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
+        guarded.filter(|s| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id))))
+            .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next()
+    }
+
+    // ---- streams ----------------------------------------------------------------------------------
+
+    fn stream(&self, radio: &Result<Radio, No>, kind: Kind) -> Result<Answer, No> {
+        let joined = radio.clone().and_then(|r| {
+            self.way(&r)?;
+            let full = || (503, format!("{} has as many readers as it takes", r.name));
+            self.hub(&r, kind).join().ok_or_else(full)
+        });
+        match joined {
+            Ok(reader) => Ok(Answer::flow(kind.media(), move |out| flow(&reader, kind, out)).with("X-Accel-Buffering", "no")),
+            // an EventSource gives up on any other answer than a stream: told in one, it asks again
+            Err((_, why)) if kind == Kind::Frames => Ok(Answer::new(200, kind.media(), said(&why))),
+            Err(why) => Err(why),
+        }
+    }
+
+    fn hub(&self, radio: &Radio, kind: Kind) -> Hub {
+        lock(&self.hubs).entry((radio.id.clone(), kind)).or_insert_with(|| {
+            // it asks for the way at each start: a worker that came back has another port and secret
+            let (supervisor, id, agent) = (Arc::downgrade(&self.supervisor), radio.id.clone(), self.agent.clone());
+            Hub::new(kind.bounds(), move |feed| {
+                let way = supervisor.upgrade().and_then(|s| s.view(&id)).and_then(|v| v.way);
+                if let Some(way) = way {
+                    let _ = pump(&agent, &way, kind, feed); // however it ends, its readers are told by the hub
+                }
+            })
+        }).clone()
+    }
+
+    fn page(&self, lang: &str) -> Result<Answer, No> {
+        let page = &self.set.page;
+        let other = (lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_lowercase())).then(|| {
+            let (name, app) = (page.file_name()?, page.parent()?);
+            Some(app.parent()?.join(lang).join(app.file_name()?).join(name))
+        }).flatten().filter(|p| p.is_file());
+        file(other.as_ref().unwrap_or(page), "text/html; charset=utf-8")
+    }
+
+    // ---- management -------------------------------------------------------------------------------
+
+    fn admin(&self, asked: &Asked) -> Result<(), No> {
+        if self.set.admin.is_empty() {
+            return Err((403, "nobody manages this server's radios yet: `waveglass admin-key` on its machine makes the key".into()));
+        }
+        let key = asked.header("authorization").strip_prefix("Bearer ").unwrap_or("");
+        if same(&digest(key), &self.set.admin) { Ok(()) } else { Err((401, "managing the radios needs the admin key".into())) }
+    }
+
+    fn manage(&self, asked: &mut Asked, path: &str, whole: &str) -> Result<Answer, No> {
+        let id = path.strip_prefix("/api/radios").unwrap_or_default().trim_start_matches('/').to_owned();
+        let method = asked.method.clone();
+        if method == "GET" && id.is_empty() {
+            return Ok(self.listed(&self.registry.radios().map_err(refused)?));
+        }
+        let mut sent = Map::new();
+        if method != "DELETE" {
+            // a page of another site cannot send this type without asking first
+            if !asked.header("content-type").starts_with(JSON) {
+                return Err((415, "a change is application/json".into()));
+            }
+            sent = serde_json::from_slice(&body(asked, RADIOS_BODY_MAX)?).map_err(|e| (400, format!("a change is a JSON object: {e}")))?;
+        }
+        let revision = |sent: &mut Map<String, Value>| field::<u64>(sent, "revision").and_then(|r| r.ok_or_else(|| Refused::Invalid("revision: the one this change was made from".into())));
+        // the processes follow the file in the order of its revisions
+        let _turn = lock(&self.applying);
+        let now = match (method.as_str(), id.as_str()) {
+            ("POST", "") => self.registry.change(Base::Nothing, |all| {
+                sent.remove("revision");
+                let new = serde_json::from_value(Value::Object(sent)).map_err(|e| Refused::Invalid(e.to_string()))?;
+                all.radios.push(new);
+                Ok(())
+            }),
+            ("PUT", "") => revision(&mut sent).and_then(|at| self.registry.change(Base::All(at), |all| {
+                sent.remove("schema");
+                all.radios = field(&mut sent, "radios")?.ok_or_else(|| Refused::Invalid("radios: the radios to be".into()))?;
+                nothing_else(&sent)
+            })),
+            ("PATCH", id) if !id.is_empty() => revision(&mut sent).and_then(|at| self.registry.change(Base::One(id, at), |all| {
+                let r = all.find_mut(id)?;
+                if let Some(v) = field(&mut sent, "name")? { r.name = v }
+                if let Some(v) = field(&mut sent, "driver")? { r.driver = v }
+                if let Some(v) = field(&mut sent, "device")? { r.device = v }
+                if let Some(v) = field(&mut sent, "enabled")? { r.enabled = v }
+                if let Some(v) = field(&mut sent, "start")? { r.start = v }
+                nothing_else(&sent)
+            })),
+            ("DELETE", id) if !id.is_empty() => {
+                let at = query(whole, "revision").parse().map_err(|_| (400, "?revision=: the one this change was made from".to_owned()))?;
+                self.registry.change(Base::One(id, at), |all| { all.radios.retain(|r| r.id != id); Ok(()) })
+            }
+            _ => return Err((405, "GET, POST or PUT /api/radios, PATCH or DELETE /api/radios/<id>".into())),
+        }.map_err(refused)?;
+        self.supervisor.apply(&now.radios);
+        lock(&self.abouts).clear();
+        lock(&self.hubs).retain(|(id, _), _| now.radios.iter().any(|r| r.id == *id));
+        Ok(self.listed(&now))
+    }
+
+    /// The radios as configured, each with how it fares. No secret is in it.
+    fn listed(&self, all: &Radios) -> Answer {
+        let radios: Vec<Value> = all.radios.iter().map(|r| {
+            let mut v = json!(r);
+            if let Some(view) = self.supervisor.view(&r.id) {
+                // its owner may not have come to the last order yet
+                let process = match (r.enabled, view.process) {
+                    (false, p) if p != Process::Off => json!("stopping"),
+                    (true, Process::Off) => json!("starting"),
+                    (_, p) => json!(p),
+                };
+                v["state"] = json!({ "process": process, "device": view.device, "error": view.error, "starts": view.starts });
+            }
+            v
+        }).collect();
+        say(200, &json!({ "schema": all.schema, "revision": all.revision, "radios": radios }))
+    }
+}
+
+fn file(path: &Path, kind: &str) -> Result<Answer, No> {
+    std::fs::read(path).map(|raw| Answer::new(200, kind, raw)).map_err(|_| (404, "not found".into()))
+}
+
+/// The event that says why no frames come.
+fn said(why: &str) -> String {
+    format!("data: {}\n\n", json!({ "schema": FRAME, "error": why }))
+}
+
+/// A hub's items to one reader, until either leaves.
+fn flow(reader: &Reader, kind: Kind, out: &mut dyn Write) -> io::Result<()> {
+    let mut any = false;
+    loop {
+        match reader.next(QUIET) {
+            Next::Item { item, .. } => {
+                any = true;
+                out.write_all(&item)?;
+            }
+            Next::Quiet => match kind {
+                Kind::Frames => out.write_all(b": keepalive\n\n")?,
+                Kind::Audio => out.write_all(&[0; 200])?,
+                Kind::Iq => {} // zeros would be demodulated as signal
+            },
+            Next::Over if !any && kind == Kind::Frames => return out.write_all(said("the radio stopped before its first frame").as_bytes()),
+            Next::Over => return Ok(()),
+        }
+    }
+}
+
+/// A worker's stream into its hub, while anybody reads.
+fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed) -> Result<(), Box<dyn std::error::Error>> {
+    let answer = agent.get(format!("{}{}", way.base, kind.path())).config().timeout_recv_response(Some(ASK)).build()
+        .header(SECRET_HEADER, &way.secret).call()?;
+    if answer.status() != 200 {
+        return Ok(());
+    }
+    let mut from = BufReader::with_capacity(1 << 16, answer.into_body().into_reader());
+    if kind == Kind::Frames {
+        let mut line = Vec::new();
+        while from.by_ref().take(ANSWER_MAX).read_until(b'\n', &mut line)? > 0 && line.ends_with(b"\n") {
+            let stays = if line.starts_with(b"data: ") {
+                line.push(b'\n');
+                feed.put(line.as_slice())
+            } else {
+                feed.wanted()
+            };
+            if !stays {
+                break;
+            }
+            line.clear();
+        }
+        return Ok(());
+    }
+    let (mut part, mut held) = ([0; 1 << 14], Vec::new());
+    loop {
+        let n = from.read(&mut part)?;
+        held.extend_from_slice(&part[..n]);
+        let whole = held.len() - held.len() % SAMPLE;
+        if n == 0 || (whole > 0 && !feed.put(&held[..whole])) {
+            return Ok(());
+        }
+        held.drain(..whole);
+    }
+}
+
+/// The Python radio as a worker, until it is Rust too. What the server was told for itself it is not told:
+/// it asks nobody for a token and announces itself to nobody.
+pub fn python(root: PathBuf, python: String) -> impl Fn(&Radio) -> Command + Send + Sync + 'static {
+    move |radio| {
+        let mut args = vec![format!("driver={}", radio.driver)];
+        args.extend(radio.device.iter().map(|(k, v)| format!("{k}={v}")));
+        let mut c = Command::new(&python);
+        c.arg(root.join("server/waveglass.py")).args(["--role", "bridge", "--addr", "127.0.0.1", "--port", "0"])
+            .args(["--bridge-id", &radio.id, "--device", &args.join(",")])
+            .env("WAVEGLASS_STATION", &radio.name).env("PYTHONUNBUFFERED", "1");
+        for own in ["TOKEN", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE", "ADMIN_KEY"] {
+            c.env_remove(format!("WAVEGLASS_{own}"));
+        }
+        c
+    }
+}

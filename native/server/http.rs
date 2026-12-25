@@ -32,6 +32,51 @@ impl Read for Until {
     }
 }
 
+/// What a stream writes with until its reader leaves; every write is on its way when it returns.
+pub type Flow = Box<dyn FnOnce(&mut dyn Write) -> io::Result<()> + Send>;
+enum Body {
+    None,
+    Whole(Vec<u8>),
+    Flow(Flow),
+}
+
+/// An answer: a status, headers of its own, and a body or a stream.
+pub struct Answer {
+    status: u16,
+    headers: Vec<(&'static str, String)>,
+    body: Body,
+}
+impl Answer {
+    pub fn new(status: u16, kind: &str, body: impl Into<Vec<u8>>) -> Self {
+        Self { status, headers: Vec::new(), body: Body::Whole(body.into()) }.with("Content-Type", kind)
+    }
+    pub fn empty(status: u16) -> Self {
+        Self { status, headers: Vec::new(), body: Body::None }
+    }
+    /// A stream: it ends with the connection.
+    pub fn flow(kind: &str, flow: impl FnOnce(&mut dyn Write) -> io::Result<()> + Send + 'static) -> Self {
+        Self { status: 200, headers: Vec::new(), body: Body::Flow(Box::new(flow)) }.with("Content-Type", kind)
+    }
+    /// A header; what would end its line is left out.
+    pub fn with(mut self, name: &'static str, value: &str) -> Self {
+        self.headers.push((name, value.chars().filter(|c| !c.is_control()).collect()));
+        self
+    }
+}
+impl From<(u16, Option<String>)> for Answer {
+    fn from((status, body): (u16, Option<String>)) -> Self {
+        Self { status, headers: Vec::new(), body: body.map_or(Body::None, |b| Body::Whole(b.into_bytes())) }
+    }
+}
+
+/// One connection among those open; dropped, by a panic too, its place is free.
+struct Open(Arc<AtomicUsize>);
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// A request whose head was read.
 pub struct Asked {
     pub method: String,
@@ -118,20 +163,29 @@ impl Asked {
         }
     }
 
-    fn answer(mut self, status: u16, headers: &[(&str, &str)], body: Option<&str>) {
-        let mut text = format!("HTTP/1.1 {status} \r\nConnection: close\r\n");
-        for (name, value) in headers {
-            text += &format!("{name}: {value}\r\n");
+    fn answer(mut self, headers: &[(&str, &str)], answer: Answer) {
+        let status = answer.status;
+        let mut head = format!("HTTP/1.1 {status} \r\nConnection: close\r\n");
+        for (name, value) in headers.iter().copied().chain(answer.headers.iter().map(|(n, v)| (*n, v.as_str()))) {
+            head += &format!("{name}: {value}\r\n");
         }
-        if status != 204 {
-            text += &format!("Content-Length: {}\r\n", body.map_or(0, str::len));
+        let (body, flow) = match answer.body {
+            Body::None => (Vec::new(), None),
+            Body::Whole(b) => (b, None),
+            Body::Flow(f) => (Vec::new(), Some(f)),
+        };
+        if status != 204 && flow.is_none() {
+            head += &format!("Content-Length: {}\r\n", body.len());
         }
-        text += "\r\n";
-        text += body.unwrap_or("");
+        let mut raw = (head + "\r\n").into_bytes();
+        raw.extend(body);
         let stream = &mut self.stream;
         let _ = stream.0.set_write_timeout(Some(SEND));
+        // small items go out as they come, and are not held back for a fuller packet
+        let _ = stream.0.set_nodelay(true);
         // the reader may have left: then every step says so and none matters
-        if stream.0.write_all(text.as_bytes()).is_ok() && stream.0.shutdown(Shutdown::Write).is_ok() {
+        let sent = stream.0.write_all(&raw).and_then(|()| flow.map_or(Ok(()), |f| f(&mut stream.0)));
+        if sent.is_ok() && stream.0.shutdown(Shutdown::Write).is_ok() {
             stream.1 = Instant::now() + LINGER;
             let _ = io::copy(stream, &mut io::sink());
         }
@@ -151,10 +205,11 @@ impl Server {
         self.listener.local_addr().expect("a bound listener has an address")
     }
 
-    /// Answers with what `answer` says of each request, a status and a body, until `stop`.
-    pub fn serve<F>(&self, headers: &'static [(&'static str, &'static str)], answer: F)
+    /// Answers with what `answer` says of each request until `stop`; `headers` go with every answer.
+    pub fn serve<F, A>(&self, headers: &'static [(&'static str, &'static str)], answer: F)
     where
-        F: Fn(&mut Asked) -> (u16, Option<String>) + Send + Sync + 'static,
+        F: Fn(&mut Asked) -> A + Send + Sync + 'static,
+        A: Into<Answer>,
     {
         let (answer, open) = (Arc::new(answer), Arc::new(AtomicUsize::new(0)));
         for stream in self.listener.incoming() {
@@ -165,17 +220,17 @@ impl Server {
                 std::thread::sleep(Duration::from_millis(50)); // no descriptor is free: one will be
                 continue;
             };
+            let place = Open(open.clone());
             if open.fetch_add(1, Ordering::SeqCst) >= CONNECTIONS_MAX {
-                open.fetch_sub(1, Ordering::SeqCst);
                 continue;
             }
-            let (answer, open) = (answer.clone(), open.clone());
+            let answer = answer.clone();
             std::thread::spawn(move || {
+                let _place = place;
                 if let Some(mut asked) = Asked::read(stream) {
-                    let (status, body) = answer(&mut asked);
-                    asked.answer(status, headers, body.as_deref());
+                    let said = answer(&mut asked).into();
+                    asked.answer(headers, said);
                 }
-                open.fetch_sub(1, Ordering::SeqCst);
             });
         }
     }

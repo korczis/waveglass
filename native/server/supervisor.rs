@@ -19,7 +19,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::registry::Radio;
 
@@ -142,6 +142,8 @@ enum Order {
 
 struct Owner {
     radio: Radio,
+    /// The tuning of its next start.
+    start: Arc<Mutex<Map<String, Value>>>,
     tell: Sender<Order>,
     view: Arc<Mutex<View>>,
     thread: Option<JoinHandle<()>>,
@@ -170,7 +172,10 @@ impl Supervisor {
         }
         for radio in radios {
             let owner = owners.entry(radio.id.clone()).or_insert_with(|| self.owner(radio));
-            if owner.radio != *radio {
+            // a tuning kept for the next start leaves the running radio as it is
+            *lock(&owner.start) = radio.start.clone();
+            let alike = Radio { start: owner.radio.start.clone(), revision: owner.radio.revision, ..radio.clone() };
+            if owner.radio != alike {
                 owner.radio = radio.clone();
                 let _ = owner.tell.send(Order::Be(Box::new(radio.clone())));
             }
@@ -180,10 +185,11 @@ impl Supervisor {
     fn owner(&self, radio: &Radio) -> Owner {
         let (tell, orders) = channel();
         let view = Arc::new(Mutex::new(View::off()));
-        let life = Life { program: self.program.clone(), times: self.times, claims: self.claims.clone(), orders, view: view.clone(), agent: agent(self.times.answer) };
+        let start = Arc::new(Mutex::new(radio.start.clone()));
+        let life = Life { start: start.clone(), program: self.program.clone(), times: self.times, claims: self.claims.clone(), orders, view: view.clone(), agent: agent(self.times.answer) };
         let first = radio.clone();
         let thread = std::thread::spawn(move || life.run(first));
-        Owner { radio: radio.clone(), tell, view, thread: Some(thread) }
+        Owner { radio: radio.clone(), start, tell, view, thread: Some(thread) }
     }
 
     pub fn view(&self, id: &str) -> Option<View> {
@@ -211,7 +217,7 @@ fn agent(answer: Duration) -> ureq::Agent {
 }
 
 /// 256 bits nobody can guess.
-fn secret() -> std::io::Result<String> {
+pub fn secret() -> std::io::Result<String> {
     let mut raw = [0; 32];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut raw)?;
     Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
@@ -246,6 +252,7 @@ enum Left {
 }
 
 struct Life {
+    start: Arc<Mutex<Map<String, Value>>>,
     program: Arc<Program>,
     times: Times,
     claims: Arc<Claims>,
@@ -358,8 +365,9 @@ impl Life {
         };
         let way = Way { base: format!("http://127.0.0.1:{port}"), secret };
         // before anybody reaches it: a worker that starts again would be back at its driver's defaults
-        if !radio.start.is_empty() {
-            if let Err(why) = self.ask(&way, "/api/tune", Some(&Value::Object(radio.start.clone()))) {
+        let first = lock(&self.start).clone();
+        if !first.is_empty() {
+            if let Err(why) = self.ask(&way, "/api/tune", Some(&Value::Object(first))) {
                 return Left::Broke(format!("its start-up tuning was refused: {why}"));
             }
         }

@@ -73,7 +73,11 @@ fn a_change_to_one_radio_leaves_the_other_running() {
     let (a, b) = (radio("a", json!({})), radio("b", json!({})));
     s.apply(&[a.clone(), b.clone()]);
     let (was_a, was_b) = (up(&s, "a"), up(&s, "b"));
-    s.apply(&[radio("a", json!({ "start": { "freq": 5 } })), b.clone()]);
+    // a tuning kept for later, and a new revision, leave the radio as it runs
+    s.apply(&[radio("a", json!({ "start": { "freq": 5 }, "revision": 2 })), b.clone()]);
+    std::thread::sleep(ms(100));
+    assert_eq!(s.view("a").unwrap().way, was_a.way);
+    s.apply(&[radio("a", json!({ "start": { "freq": 5 }, "name": "Attic" })), b.clone()]);
     let now = until(&s, "a", |v| v.process == Process::Up && v.way != was_a.way);
     assert_eq!(get(&now, "/api/params", None).1["freq"], 5);
     assert_eq!(s.view("b").unwrap().way, was_b.way);

@@ -275,7 +275,7 @@ fn the_two_programs_meet() {
         ("uplink", vec![("WAVEGLASS_GATE", base.as_str())], "at least 32 characters"),
         ("gate", vec![], "WAVEGLASS_GATE_UPLINK is"),
         ("gate", vec![("WAVEGLASS_GATE_UPLINK", &digest(SECRET)), ("PORT", "none")], "waveglass gate:"),
-        ("nothing", vec![], "usage: waveglass mcp"),
+        ("nothing", vec![], "usage: waveglass serve"),
     ] {
         let out = program(what, &env).output().unwrap();
         assert!(!out.status.success());

@@ -48,6 +48,10 @@ name = "registry"
 path = "tests/registry.rs"
 
 [[test]]
+name = "front"
+path = "tests/front.rs"
+
+[[test]]
 name = "supervisor"
 path = "tests/supervisor.rs"
 
