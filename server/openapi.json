@@ -188,9 +188,31 @@
         }
       }
     },
+    "/api/protocols": {
+      "get": {
+        "summary": "Every device protocol with its frequency, timing, frame, fields, checks, example and sources, evaluated from protocols/*.rhai (server/protocols.json)",
+        "responses": {
+          "200": {
+            "description": "the protocols by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["protocols"],
+                  "properties": {
+                    "about": {"type": "string"},
+                    "protocols": {"type": "array", "items": {"type": "object", "required": ["id", "label", "category", "radio", "line", "frame", "checks", "fields", "example", "sources"]}}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/entities": {
       "get": {
-        "summary": "Every entity the site has a page for: guides, stations, bands, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
+        "summary": "Every entity the site has a page for: guides, stations, bands, device protocols, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",
         "responses": {
           "200": {
             "description": "the kinds with their counts, and every entity with its page, its file of the static API and, where the radio can act on it, the link that tunes the radio to it",

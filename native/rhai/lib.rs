@@ -6,12 +6,23 @@
 //!   channels(#{ from, to, step, first?, prefix? })   the channels of a raster, MHz
 //!   channel(name, mhz)                               one channel
 //!   segment(from, to, name)                          a part of the band
+//!
+//! A device protocol (ADR 0009) is composed of levels, and has:
+//!   base("coding/pairs")                             another level's record, by its path
+//!   compose([a, b, ...])                             merged: maps key by key, a later value wins
+//!   field(name, bits) / field(name, bits, #{ ... })  the next bits of a frame
+//!   fixed(bits, value)                               bits that never change
+//!   agree(times)                                     a check: so many rows are the same
+mod protocol;
+
 use rhai::{Array, Dynamic, Engine, EvalAltResult, Map};
 use serde_json::{json, Value};
+use std::rc::Rc;
 
 const MAX_OPERATIONS: u64 = 1_000_000;
 const MAX_CHANNELS: usize = 1024;
 const HZ_PER_MHZ: f64 = 1e6;
+const MAX_LEVELS: usize = 4;
 
 type Answer<T> = Result<T, Box<EvalAltResult>>;
 
@@ -54,7 +65,35 @@ fn channels(spec: Map) -> Answer<Array> {
     Ok((0..count).map(|i| channel(&format!("{prefix}{}", first + i as i64), from + step * i as f64).into()).collect())
 }
 
-fn engine() -> Engine {
+/// Maps merge key by key at every depth; of two other values the later one stands.
+fn merge(into: &mut Map, from: Map) {
+    for (k, v) in from {
+        if let (Some(mut a), true) = (into.get_mut(&k).and_then(|a| a.write_lock::<Map>()), v.is_map()) {
+            merge(&mut a, v.cast::<Map>());
+            continue;
+        }
+        into.insert(k, v);
+    }
+}
+fn compose(levels: Array) -> Answer<Map> {
+    let mut out = Map::new();
+    for l in levels {
+        let kind = l.type_name();
+        merge(&mut out, l.try_cast::<Map>().ok_or_else(|| format!("compose takes maps, not {kind}"))?);
+    }
+    Ok(out)
+}
+fn field(name: &str, bits: i64, more: Map) -> Answer<Map> {
+    if let Some(k) = ["name", "bits", "fixed"].iter().find(|k| more.contains_key(**k)) {
+        return Err(format!("field {name} states its {k} twice").into());
+    }
+    let mut out = Map::from([("name".into(), name.into()), ("bits".into(), bits.into())]);
+    out.extend(more);
+    Ok(out)
+}
+
+/// The engine of a script. `bases` are the levels `base` may name and `path` those already open.
+fn engine(bases: Rc<Value>, path: Vec<String>) -> Engine {
     let mut e = Engine::new();
     e.set_max_operations(MAX_OPERATIONS);
     e.set_max_call_levels(32);
@@ -69,14 +108,33 @@ fn engine() -> Engine {
     e.register_fn("segment", |from: Dynamic, to: Dynamic, name: &str| -> Answer<Map> {
         Ok(segment(float("from", &from)?, float("to", &to)?, name))
     });
+    e.register_fn("compose", compose);
+    e.register_fn("field", |name: &str, bits: i64| field(name, bits, Map::new()));
+    e.register_fn("field", field);
+    e.register_fn("fixed", |bits: i64, value: i64| Map::from([("bits".into(), bits.into()), ("fixed".into(), value.into())]));
+    e.register_fn("agree", |times: i64| Map::from([("kind".into(), "agree".into()), ("times".into(), times.into())]));
+    e.register_fn("base", move |name: &str| -> Answer<Dynamic> {
+        let Some(source) = bases[name].as_str() else { return Err(format!("no base {name}").into()) };
+        if path.iter().any(|p| p == name) {
+            return Err(format!("base {name} stands on itself").into());
+        }
+        if path.len() == MAX_LEVELS {
+            return Err(format!("more than {MAX_LEVELS} levels of bases").into());
+        }
+        let within = path.iter().cloned().chain([name.to_string()]).collect();
+        engine(bases.clone(), within).eval::<Dynamic>(source).map_err(|e| format!("in base {name}: {e}").into())
+    });
     e
 }
 
 /// A script's value as JSON, or what is wrong with it and where.
 pub fn eval(script: &str) -> Value {
+    eval_on(script, Value::Null)
+}
+fn eval_on(script: &str, bases: Value) -> Value {
     let refused = |message: String, at: rhai::Position| json!({ "error": {
         "message": message, "line": at.line(), "column": at.position() } });
-    match engine().eval::<Dynamic>(script) {
+    match engine(Rc::new(bases), Vec::new()).eval::<Dynamic>(script) {
         Ok(v) => match rhai::serde::from_dynamic::<Value>(&v) {
             Ok(value) => json!({ "ok": value }),
             Err(e) => refused(e.to_string(), rhai::Position::NONE),
@@ -85,6 +143,27 @@ pub fn eval(script: &str) -> Value {
             let at = e.take_position();
             refused(e.to_string(), at)
         }
+    }
+}
+
+/// One request to the protocol host:
+///   { op: "record", source, bases: { path: source } }   a protocol's record
+///   { op: "decode", records, burst: { runs, hz? } }     the readings of a burst
+///   { op: "encode", record, values }                    the runs of a frame
+pub fn call(request: &str) -> Value {
+    let q: Value = match serde_json::from_str(request) {
+        Ok(q) => q,
+        Err(e) => return json!({ "error": { "message": e.to_string() } }),
+    };
+    let answer = match q["op"].as_str() {
+        Some("record") => return eval_on(q["source"].as_str().unwrap_or_default(), q["bases"].clone()),
+        Some("decode") => protocol::decode(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["burst"]),
+        Some("encode") => protocol::encode(&q["record"], &q["values"]),
+        _ => Err(format!("no operation {}", q["op"])),
+    };
+    match answer {
+        Ok(v) => json!({ "ok": v }),
+        Err(message) => json!({ "error": { "message": message } }),
     }
 }
 
@@ -111,8 +190,21 @@ pub unsafe extern "C" fn wg_free(ptr: *mut u8, len: usize) {
 /// `ptr` points to `len` bytes that wg_alloc returned and the caller wrote.
 #[no_mangle]
 pub unsafe extern "C" fn wg_eval(ptr: *const u8, len: usize) -> *mut u8 {
-    let script = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len));
-    let answer = eval(&script).to_string().into_bytes();
+    answered(ptr, len, eval)
+}
+
+/// Answers the UTF-8 JSON request at `ptr` (see `call`), in the same form.
+///
+/// # Safety
+/// As for wg_eval.
+#[no_mangle]
+pub unsafe extern "C" fn wg_call(ptr: *const u8, len: usize) -> *mut u8 {
+    answered(ptr, len, call)
+}
+
+unsafe fn answered(ptr: *const u8, len: usize, by: fn(&str) -> Value) -> *mut u8 {
+    let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len));
+    let answer = by(&text).to_string().into_bytes();
     let mut out = (answer.len() as u32).to_le_bytes().to_vec();
     out.extend(answer);
     Box::into_raw(out.into_boxed_slice()) as *mut u8
@@ -156,6 +248,30 @@ mod tests {
     }
 
     #[test]
+    fn a_protocol_is_composed_of_levels() {
+        let record = |source: &str, bases: Value| call(&json!({ "op": "record", "source": source, "bases": bases }).to_string());
+        let bases = json!({ "a": "#{ line: #{ zero: [1, 3], tolerance: 0.3 }, checks: [agree(3)] }", "b": "compose([base(\"a\"), #{ line: #{ tolerance: 0.2 } }])",
+            "loop": "base(\"loop\")", "broken": "nothing()", "c": "base(\"b\")", "d": "base(\"c\")", "e": "base(\"d\")" });
+        let v = record(r#"compose([base("b"), #{ fields: [field("id", 8), field("t", 12, #{ signed: true }), fixed(4, 15)] }])"#, bases.clone());
+        assert_eq!(v["ok"], json!({ "line": { "zero": [1, 3], "tolerance": 0.2 }, "checks": [{ "kind": "agree", "times": 3 }],
+            "fields": [{ "name": "id", "bits": 8 }, { "name": "t", "bits": 12, "signed": true }, { "bits": 4, "fixed": 15 }] }));
+        for (source, says) in [("base(\"x\")", "no base x"), ("base(\"loop\")", "stands on itself"), ("base(\"broken\")", "in base broken"),
+            ("base(\"e\")", "more than 4 levels"), ("compose([1])", "takes maps"), ("field(\"a\", 1, #{ bits: 2 })", "states its bits twice")] {
+            let e = record(source, bases.clone());
+            assert!(e["error"]["message"].as_str().unwrap().contains(says), "{source}: {e}");
+        }
+    }
+
+    #[test]
+    fn a_request_is_answered_or_refused() {
+        let ask = |q: Value| call(&q.to_string());
+        assert!(call("{")["error"]["message"].is_string());
+        assert_eq!(ask(json!({ "op": "sing" }))["error"]["message"], "no operation \"sing\"");
+        assert_eq!(ask(json!({ "op": "decode", "records": [], "burst": { "runs": [500] } })), json!({ "ok": [] }));
+        assert!(ask(json!({ "op": "encode", "record": { "fields": [{ "name": "a", "bits": 4 }] }, "values": {} }))["error"]["message"].is_string());
+    }
+
+    #[test]
     fn the_abi_carries_text_both_ways() {
         let script = "#{ a: \"če\" }";
         unsafe {
@@ -167,6 +283,8 @@ mod tests {
             let v: Value = serde_json::from_slice(std::slice::from_raw_parts(out.add(4), n)).unwrap();
             wg_free(out, n + 4);
             assert_eq!(v, json!({ "ok": { "a": "če" } }));
+            let out = wg_call(script.as_ptr(), 0);
+            wg_free(out, u32::from_le_bytes(*(out as *const [u8; 4])) as usize + 4);
         }
     }
 }

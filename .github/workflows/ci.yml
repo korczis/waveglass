@@ -66,6 +66,8 @@ jobs:
         run: |
           NODE_V8_COVERAGE=$NODECOV node scripts/bands.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node scripts/protocols.mjs --check
+          NODE_V8_COVERAGE=$NODECOV node test/protocols.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/front-end.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs

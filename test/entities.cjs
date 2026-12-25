@@ -518,6 +518,50 @@ async function step(name, fn) {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
+  await step('every protocol\'s figure sends a frame and reads it back: a value, a clock too slow, damaged rows, its state in the address', async () => {
+    const list = await (await page.request.get(at('api/protocols.json'))).json();
+    assert.ok(list.items.length >= 2);
+    const out = async () => Object.fromEntries(await page.$$eval('[data-fig-out]', (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
+    const set = async (name, value) => {
+      const n = await L(() => Number(document.getElementById('frame').dataset.drawn || 0));
+      await page.$eval(`#frame-frame [data-fig-control="${name}"]`, (c, v) => { c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); }, String(value));
+      await page.waitForFunction((k) => Number(document.getElementById('frame').dataset.drawn) > k, n);
+    };
+    for (const { id } of list.items) for (const lang of ['', 'cs/']) {
+      const fetched = [];
+      const note = (q) => fetched.push(q.url());
+      page.on('request', note);
+      await page.goto(at(`${lang}protocols/${id}/`));
+      await ready();
+      await page.locator('#frame').scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => Number(document.getElementById('frame').dataset.drawn || 0) > 0, null, { timeout: 20000 });
+      page.off('request', note);
+      assert.ok(fetched.some((u) => u.endsWith('app/rhai.wasm')), 'the decoder comes with the figure');
+      const record = JSON.parse(await L(() => JSON.parse(document.getElementById('frame-props').textContent).record));
+      const first = await out();
+      assert.equal(first.rows, String(record.frame.repeats));
+      assert.match(first.reading, /: .+ · /, 'the reading names its fields');
+      const field = record.fields.find((f) => f.name && f.bits > 1).name;
+      await set(field, 5);
+      const changed = await out();
+      assert.notEqual(changed.raw, first.raw);
+      assert.match(changed.reading, /: 5\b/);
+      await set('lost', record.frame.repeats - 2);
+      assert.doesNotMatch((await out()).reading, / · /, 'two whole rows prove nothing');
+      assert.equal(new URLSearchParams(await L(() => location.hash.split('?')[1])).get('lost'), String(record.frame.repeats - 2));
+      await set('lost', 0);
+      await set('clock', 10);
+      assert.equal((await out()).reading, changed.reading, 'a clock 10 % slow is still read');
+      const box = await L(() => [...document.querySelectorAll('[data-fig-control][type=checkbox]')].map((c) => c.dataset.figControl));
+      for (const name of box) {
+        const was = await out();
+        await page.click(`label:has([data-fig-control="${name}"])`);
+        await page.waitForFunction((t) => document.querySelector('[data-fig-out="raw"]').textContent !== t, was.raw);
+        assert.notEqual((await out()).reading, was.reading);
+      }
+    }
+  });
+
   await step('a node graph is Cytoscape laid out by ELK: zoomed, moved and read by mouse, wheel, fingers, keys and buttons; a card opens its page; one that fails is tried again', async () => {
     const graph = (fn, arg) => page.evaluate(([src, x]) => {
       const f = window.WaveglassEntity.figures.find((y) => y.graph);

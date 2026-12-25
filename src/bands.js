@@ -4,6 +4,7 @@
 //
 //   const rhai = await WaveglassBands.interpreter(bytes)      the wasm of native/rhai
 //   rhai(source)                      { ok: value } | { error: { message, line, column } }
+//   rhai.call({ op, ... })            the same answer to a request to the protocol host (native/rhai/lib.rs)
 //   WaveglassBands.check(value, schema)   what breaks the contract, one sentence each; [] when none
 //   WaveglassBands.complete(id, value)    the band with every convention filled in
 (function (g) {
@@ -18,17 +19,19 @@
   async function interpreter(bytes) {
     const { instance } = await WebAssembly.instantiate(bytes, {});
     const x = instance.exports;
-    return (source) => {
-      const script = new TextEncoder().encode(source);
+    const ask = (by) => (text) => {
+      const script = new TextEncoder().encode(text);
       const at = x.wg_alloc(script.length);
       new Uint8Array(x.memory.buffer, at, script.length).set(script);
-      const out = x.wg_eval(at, script.length);
+      const out = by(at, script.length);
       x.wg_free(at, script.length);
       const length = new DataView(x.memory.buffer).getUint32(out, true);
       const answer = JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, out + 4, length)));
       x.wg_free(out, length + 4);
       return answer;
     };
+    const request = ask(x.wg_call);
+    return Object.assign(ask(x.wg_eval), { call: (q) => request(JSON.stringify(q)) });
   }
 
   const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
@@ -55,6 +58,7 @@
       const path = (k) => (at === 'the band' ? k : `${at}.${k}`);
       for (const k of s.required || []) if (!(k in v)) out.push(`${path(k)} is missing`);
       for (const [k, item] of Object.entries(v)) {
+        if (s.additionalProperties === true) continue;
         if (s.properties[k]) out.push(...check(item, s.properties[k], path(k)));
         else out.push(`${path(k)} is not a key the contract knows: ${Object.keys(s.properties).join(', ')}`);
       }

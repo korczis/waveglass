@@ -38,6 +38,7 @@ check('one page per entity of each source', () => {
     guides: readdirSync(join(ROOT, 'docs/guides')).filter((n) => n.endsWith('.md')).length,
     stations: json('sim/stations.json').stations.length,
     bands: readdirSync(join(ROOT, 'bands')).filter((n) => n.endsWith('.rhai')).length,
+    protocols: readdirSync(join(ROOT, 'protocols')).filter((n) => n.endsWith('.rhai')).length,
     modes: (readFileSync(join(ROOT, 'server/fm.py'), 'utf8').match(/^ {4}"\w+": \{"bandwidth"/gm) || []).length,
     stages: json('server/dsp-chain.json').stages.length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
@@ -207,6 +208,13 @@ check('a card wraps between words, cuts what does not fit, and renders as PNG or
   assert.match(readFileSync(join(dir, 'x.svg'), 'utf8'), /^<svg/);
   assert.throws(() => writeCards(p, { dir, site: r.site, revision: 'a'.repeat(40), ext: 'png', bin: '/usr/bin/false' }),
     /og: \/usr\/bin\/false refused the card of 'x\/'/);
+  // a card drawn once is copied after that, and one whose words changed is drawn
+  const bin = join(dir, 'draw.sh');
+  writeFileSync(bin, `#!/bin/sh\necho drawn >> '${dir}/count'\ncat > "$8"\n`, { mode: 0o755 });
+  const draw = (title) => writeCards([{ ...p[0], title }], { dir, site: r.site, revision: 'a'.repeat(40), ext: 'png', bin, drawn: join(dir, 'drawn') });
+  for (const title of ['X', 'X', 'Y', 'X']) draw(title);
+  assert.equal(readFileSync(join(dir, 'count'), 'utf8').trim().split('\n').length, 2);
+  assert.match(readFileSync(join(dir, 'x.png'), 'utf8'), />X</);
 });
 
 check('the link function: relative from any page, absolute on the site, refused for no entity', () => {
@@ -239,7 +247,7 @@ check('a path two entities share, or a relation to nothing, is refused', () => {
   const data = load(ROOT);
   assert.throws(() => routes(ROOT, { ...data, stations: [...data.stations, { ...data.stations[0], name: 'Twin' }] }),
     /two entities have the path stations\/96-3-mhz\//);
-  assert.throws(() => routes(ROOT, { ...data, bands: [...data.bands, { label: 'Odd', mhz: 1, mode: 'ssb', step: 1, rate: 8e6, plan: [], panels: [] }] }),
+  assert.throws(() => routes(ROOT, { ...data, bands: [...data.bands, { label: 'Odd', mhz: 1, mode: 'ssb', step: 1, rate: 8e6, plan: [], parts: [], panels: [] }] }),
     /band:odd relates to mode:ssb, which is no entity/);
   assert.equal(KINDS.length, r.kinds.length);
 });
