@@ -687,6 +687,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await followEntityLink(page.locator('#now-mode'), 'mode:wfm');
     await followEntityLink(page.locator('#crumb-band a'), 'band:fm-broadcast');
     await followEntityLink(page.locator('#bands-list a[data-entity="band:airband"]'), 'band:airband');
+    if (simulated) await page.waitForSelector('#signals-list button[data-listen="99100000"]'); // the band has been read
     await page.click('#btn-pause'); // still rows: a click lands on the row it aims at
     try {
       if (simulated) {
