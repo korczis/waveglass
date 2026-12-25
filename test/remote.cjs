@@ -222,7 +222,7 @@ const pages = () => new Promise((resolve) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${site.url}cs/app/?remote=attic`);
     await state(/^připojeno přímo · \d+ ms · smíte ho ladit$/);
-    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last.schema === 'frame/1');
+    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
     await radios(page);
     await page.locator('#remote').scrollIntoViewIfNeeded();
     for (const b of await page.$$('#remote button:visible, #remote-fit')) {
