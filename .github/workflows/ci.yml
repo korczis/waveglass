@@ -108,6 +108,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/release-notes.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/release.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/release.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/gate-deploy.test.mjs
       - name: Every entity has its own page, and every link of dist/ resolves (rule project.every-entity-has-a-page)
         run: |
           NODE_V8_COVERAGE=$NODECOV node scripts/routes.mjs --check
@@ -137,7 +138,7 @@ jobs:
       - name: Browser test, a web server and two radio bridges (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs --python python
       - name: Browser test, a radio behind NAT over WebRTC (it starts the radio, its remote side and the rendezvous itself)
-        run: WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs --python python
+        run: NODE_V8_COVERAGE=$NODECOV WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs --python python
       - name: Browser test, the radio selector and the board (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs --python python
       - name: Browser test, the landing
