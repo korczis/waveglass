@@ -3,7 +3,7 @@
 (function () {
   const PAINT_MS = 300; // panels are read, not watched; a panel that counts frames still sees each
 
-  window.WaveglassBandView = ({ $, say, word, tools }) => {
+  window.WaveglassBandView = ({ $, board, say, word, tools }) => {
     const act = window.WaveglassActivity.create();
     const tabs = $('band-tabs');
     const body = $('band-panels');
@@ -16,6 +16,7 @@
 
     function pick(kind, focus) {
       open = kind;
+      if (band.id) board.set('panels', { ...board.get('panels'), [band.id]: kind });
       painted = 0;
       for (const b of tabs.children) {
         const on = b.dataset.panel === kind;
@@ -50,7 +51,8 @@
       made = new Map();
       tabs.innerHTML = band.panels.map((k) => `<button type="button" role="tab" id="tab-${k}" data-panel="${k}" aria-controls="panel-${k}"
         class="inline-flex min-h-11 items-center px-3 text-sm font-medium text-body border-b-2 border-transparent whitespace-nowrap hover:text-heading aria-selected:text-fg-brand aria-selected:border-brand lg:min-h-9">${window.WaveglassPanels[k].title(say)}</button>`).join('');
-      pick(keep ? open : band.panels[0]);
+      const kept = board.get('panels')[band.id];
+      pick(keep ? open : band.panels.includes(kept) ? kept : band.panels[0]);
     }
     tabs.addEventListener('click', (e) => { const b = e.target.closest('[role="tab"]'); if (b) pick(b.dataset.panel); });
     tabs.addEventListener('keydown', (e) => {

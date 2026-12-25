@@ -15,7 +15,7 @@ tags: [guide, quality]
 
 ## What it does
 
-It explains waveglass to each kind of reader (listen, connect a radio, integrate, learn the DSP): the principle from IQ to sound, the six ways to run it and the protocol on every connection, the processes, modules and data flow, and the hardware with its packages, settings, gains and WebUSB. Each guide has a figure the reader drives: an FM signal through a discriminator, the topology by the way it runs, the DSP chain by mode, the gains and widths by rate. The guides are served as pages, in the static JSON API, in server/entities.json and through the MCP tool entity.
+It explains waveglass to each kind of reader (listen, connect a radio, integrate, learn the DSP): the principle from IQ to sound, the seven ways to run it and the protocol on every connection, the processes, modules and data flow, and the hardware with its packages, settings, gains and WebUSB. Each guide has a figure the reader drives: an FM signal through a discriminator, the topology by the way it runs, the DSP chain by mode, the gains and widths by rate. The guides are served as pages, in the static JSON API, in server/entities.json and through the MCP tool entity.
 
 ## What it does not do
 

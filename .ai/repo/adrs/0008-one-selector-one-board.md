@@ -1,0 +1,53 @@
+---
+schema: adr/v1
+id: adr-0008
+kind: adr
+title: One selector for every radio, one blackboard for the page's state, and a direct way to a radio at an address
+status: accepted
+date: 2026-12-25
+tags:
+  - ui
+  - remote
+  - security
+provenance:
+  origin: authored
+---
+
+# ADR 0008: one selector for every radio, one blackboard for the page's state
+
+- Inputs: the owner's orders of 2026-12-25: "aplikace musi drzet stav, mit na ui napojeny blackboard,
+  byt persistent, selector radia v top navbar" and "ujisti se, ze funguje, ze v browseru se pripojis na
+  moje radio za natem, snadnym vyberem v top navbar".
+- Consulted: an independent agent on the interaction design (the selector, its states and keys, the
+  board, what must never happen on load). A second model was asked and was out of quota that day.
+
+## Context
+
+Six ways to a radio stood in four places of the sidebar, and each kept its own idea of what was in
+use. Page state was spread over single keys. Loading the page again retuned a radio others listened
+to, because the address carried its last tuning. ADR 0007 held that an https page may not call a
+plain http address; the rendezvous it chose waits for another project.
+
+## Decision
+
+- **A radio at an address, directly.** Measured in Chrome 159: a public https page may fetch a plain
+  http address of the local network or a VPN's range once its user allows it (the permission
+  `local-network-access`) and the server answers with CORS headers. So the page is a client of the
+  radio's ordinary HTTP API, and no server stands between them. This corrects ADR 0007's context for
+  anyone whose computer reaches the radio; the rendezvous stays for those whose does not.
+- **The radio names the sites it lets in** (`--origins`, none by default). Without it any page a
+  listener opens could read or tune the radio through their browser. A star is refused.
+- **An address is private.** It is kept in this browser, never in the page's address. The one link that
+  carries it does so after the `#` and only fills in the field: opening it is the reader's click.
+- **One door.** `take()` in `src/app.js` is the only way from a radio to another. The new one is asked
+  first and the old one plays until it answered.
+- **One board** (`src/board.js`): a key is a start, a check and a sentence; components get, set and
+  watch. Secrets, the listener's stations and band scripts keep records of their own, listed with
+  the reason in `test/board.test.mjs`, which refuses any other use of `localStorage`.
+- **Never on load:** sound, USB, a scan, a tune of a shared radio, or a permission question.
+
+## Consequences
+
+Firefox and Safari have no such permission today, and the page says so instead of failing dumbly.
+On plain http the browser gives no AudioWorklet to the radio's own page, but the public https page has
+it, so a radio opened there gets the low-latency path without a TLS proxy.

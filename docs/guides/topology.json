@@ -27,6 +27,11 @@
       "about": "A HackRF plugged into the browser's own computer, driven by the page over WebUSB (Chrome or Edge): no server; the receiver runs in the Worker on the radio's own IQ."
     },
     {
+      "id": "address",
+      "label": "Your radio from the public page",
+      "about": "The public page and a radio on your own network or VPN: the browser asks once whether the page may reach the network, the radio names the sites it lets in (--origins), and the page is then a client of its HTTP API like any other."
+    },
+    {
       "id": "remote",
       "label": "A radio behind NAT",
       "about": "A radio at home, reached from the public page: both ask a small rendezvous for each other and then connect directly over WebRTC, through the NATs between them; everyone may listen, and a tune needs the radio's key. The rendezvous is your own for now."
@@ -121,7 +126,8 @@
       "protocol": "SoapySDR",
       "via": "SoapySDR: IQ at the rate you set",
       "modes": [
-        "radio-host"
+        "radio-host",
+        "address"
       ]
     },
     {
@@ -248,7 +254,8 @@
       "via": "operation:get-api-stream",
       "modes": [
         "radio-host",
-        "sim"
+        "sim",
+        "address"
       ]
     },
     {
@@ -258,7 +265,8 @@
       "via": "operation:get-api-audio",
       "modes": [
         "radio-host",
-        "sim"
+        "sim",
+        "address"
       ]
     },
     {
@@ -268,7 +276,8 @@
       "via": "operation:post-api-tune",
       "modes": [
         "radio-host",
-        "sim"
+        "sim",
+        "address"
       ]
     },
     {
@@ -319,7 +328,8 @@
       "modes": [
         "pages",
         "webusb",
-        "remote"
+        "remote",
+        "address"
       ]
     },
     {
@@ -359,7 +369,8 @@
         "bridges",
         "sim",
         "pages",
-        "webusb"
+        "webusb",
+        "address"
       ]
     },
     {
@@ -373,7 +384,8 @@
         "sim",
         "pages",
         "webusb",
-        "remote"
+        "remote",
+        "address"
       ]
     },
     {

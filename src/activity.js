@@ -48,7 +48,7 @@
       }));
     }
     function add(hz, name, about, planned) {
-      channels.set(hz, { hz, name, about, planned, snr: 0, open: null, below: 0, last: null });
+      channels.set(hz, { hz, name, about, planned, snr: 0, open: null, below: 0, last: null, met: now() });
     }
     function read(frame, band, signals) {
       const t = now();
@@ -61,6 +61,8 @@
           if (Math.abs(hz - frame.freq) < half) add(hz, c.name, c.about || '', true);
         }
       }
+      // one that nobody planned and nobody used for a whole window is nothing any more
+      for (const [hz, c] of channels) if (!c.planned && !c.open && t - Math.max(c.last || 0, c.met) > WINDOW_MS) channels.delete(hz);
       let used = 0;
       for (let i = 0; i < frame.bins; i++) if (frame.db[i] - frame.floor >= OPEN_DB && Math.abs(i - frame.bins / 2) > 1) used += 1 / frame.bins;
       const s = Math.floor(t / 1000);

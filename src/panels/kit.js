@@ -60,11 +60,11 @@
   const ago = (ms, say) => say('{1} ago', lasted(Math.max(0, Math.round(ms / 1000) * 1000), say));
   /** Named readings in two columns: { root, set(values) }; `id` names each value for a test or a link. */
   function facts(names, id) {
-    const root = node('<dl class="grid grid-cols-2 gap-x-3 gap-y-0.5 mt-1 text-xs lg:mt-0.5 lg:gap-y-0"></dl>');
+    const root = node('<dl class="grid grid-cols-[2fr_3fr] gap-x-3 gap-y-0.5 mt-1 text-xs lg:mt-0.5 lg:gap-y-0"></dl>');
     if (id) root.id = `${id}-row`;
     const cells = {};
     for (const [key, name] of Object.entries(names)) {
-      const cell = node('<div class="flex gap-1 min-w-0"><dt class="truncate text-body"></dt><dd class="shrink-0 font-medium tabular-nums text-heading">–</dd></div>');
+      const cell = node('<div class="flex gap-1 min-w-0"><dt class="w-[10ch] shrink-0 truncate text-body"></dt><dd class="min-w-0 truncate font-medium tabular-nums text-heading">–</dd></div>');
       cell.firstChild.textContent = name;
       cells[key] = cell.lastChild;
       if (id) cells[key].id = `${id}-${key}`;

@@ -15,7 +15,7 @@ tags: [server, discovery, drivers]
 
 ## What it does
 
-It lists the radios a web server reaches in the page's sidebar when there is more than one, keeps the chosen one in the address, and sends every request, stream and tune to it. The gain sliders and switches are the chosen radio's own. A bridge that goes away is said on the page, and its spectrum returns by itself. Discovery is off until you ask for it, and a beacon names no address.
+It lists the radios a web server reaches in the top bar's selector when there is more than one, keeps the chosen one in the address, and sends every request, stream and tune to it. The gain sliders and switches are the chosen radio's own. A bridge that goes away is said on the page, and its spectrum returns by itself. Discovery is off until you ask for it, and a beacon names no address.
 
 ## What it does not do
 

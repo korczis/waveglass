@@ -13,6 +13,7 @@ With --discover a radio announces itself by UDP broadcast and a web server liste
 
 import argparse
 import os
+import re
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -47,12 +48,18 @@ def settings(argv=None):
                     help="where the beacon goes: the broadcast address of the network, or one web server")
     ap.add_argument("--bridges", default=env("WAVEGLASS_BRIDGES", ""),
                     help="web: radio bridges to reach without discovery, http://host:port separated by commas")
+    ap.add_argument("--origins", default=env("WAVEGLASS_ORIGINS", ""),
+                    help="sites whose pages may use this radio from a browser that reaches it, https://host separated by commas")
     ap.add_argument("--bridge-id", default=env("WAVEGLASS_BRIDGE_ID", ""),
                     help="the id a page's address names this radio by; random for each start when not set")
     args = ap.parse_args(argv)
     if args.role not in ROLES:
         ap.error(f"WAVEGLASS_ROLE must be one of {', '.join(ROLES)}")
     args.bridges = [b.strip() for b in args.bridges.split(",") if b.strip()]
+    args.origins = tuple(o.strip() for o in args.origins.split(",") if o.strip())
+    for origin in args.origins:
+        if not re.fullmatch(r"https?://[^/\s*]+", origin):
+            ap.error(f"--origins: {origin} is no origin, such as https://korczis.github.io")
     if args.role == "web" and not (args.discover or args.bridges):
         ap.error("the web role needs radios: --discover, --bridges, or both")
     return args
@@ -75,7 +82,7 @@ def directory(args):
 def serve(args):
     """The servers of `args`, bound and with everything beside them running."""
     radios = directory(args)
-    handler = web.make_handler(radios, None if args.role == "bridge" else args.page)
+    handler = web.make_handler(radios, None if args.role == "bridge" else args.page, args.origins)
     servers = []
     for addr in [a.strip() for a in args.addr.split(",") if a.strip()]:
         server = ThreadingHTTPServer((addr, args.port), handler)

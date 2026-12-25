@@ -149,17 +149,15 @@
   }
 
   // ---- the list of them, in the radio pane -------------------------------------------------------
-  const ROW = `<button type="button" class="flex w-full min-h-12 items-center gap-3 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary disabled:opacity-60">
-      <span data-dot aria-hidden="true" class="inline-block w-2 h-2 shrink-0 rounded-full bg-success"></span>
-      <span class="flex-1 min-w-0"><span data-name class="block truncate text-sm font-semibold text-heading"></span><span data-about class="block truncate text-xs text-body"></span></span></button>`;
   const EVERY_MS = 15000;
   const KEY = 'waveglass.remote-key.';
 
   /** `join(source)` makes a radio the page's source, `leave()` gives the page back what it had, and
    *  `wants()` says what is tuned now: the list can be asked for the radios that receive it. */
   window.WaveglassRemotes = ({ $, config, say, word, heard, danger, join, leave, wants }) => {
-    const list = $('remote-list');
-    const rows = new Map();
+    let known = [];
+    const rows = window.WaveglassRadioRows({ list: $('remote-list'), attr: 'remote', onChoose: (id) => choose(id) });
+    const repaint = () => rows(known.map((r) => ({ id: r.id, name: word(r.name), about: about(r), tone: 'on', current: r.id === chosen() })));
     let source = null;
     let busy = false;
     let asked = 0;
@@ -173,23 +171,11 @@
         r.listen === 'all' ? say('everyone listens') : say('only with its key')].filter(Boolean).join(' · ');
     }
     function paint(found) {
-      const gone = [...rows.keys()].filter((id) => id !== chosen() && !found.some((r) => r.id === id));
-      for (const id of gone) { rows.get(id).li.remove(); rows.delete(id); }
-      for (const r of found) {
-        if (!rows.has(r.id)) {
-          const li = document.createElement('li');
-          li.innerHTML = ROW;
-          li.firstChild.dataset.remote = r.id;
-          list.append(li);
-          rows.set(r.id, { li, button: li.firstChild });
-        }
-        const { li, button } = rows.get(r.id);
-        set(li.querySelector('[data-name]'), word(r.name));
-        set(li.querySelector('[data-about]'), about(r));
-        button.setAttribute('aria-pressed', String(r.id === chosen()));
-      }
-      $('remote-none').classList.toggle('hidden', rows.size > 0);
-      $('remote-key-form').classList.toggle('hidden', rows.size === 0);
+      const left = known.find((r) => r.id === chosen() && !found.some((x) => x.id === r.id));
+      known = left ? [...found, left] : found; // the one in use stays: it waits for no other caller
+      repaint();
+      $('remote-none').classList.toggle('hidden', known.length > 0);
+      $('remote-key-form').classList.toggle('hidden', known.length === 0);
     }
     async function refresh() {
       asked = performance.now();
@@ -214,7 +200,7 @@
     }
     async function paintSource() {
       $('btn-remote-leave').classList.toggle('hidden', !source);
-      for (const [id, r] of rows) r.button.setAttribute('aria-pressed', String(id === chosen()));
+      repaint();
       if (!source) return;
       const s = source;
       const w = await s.way();
@@ -227,12 +213,10 @@
       busy = true;
       tell(say('connecting…'));
       try {
-        const before = source;
         const next = await createRemote(config, id, { key: keyOf(id),
           onState: (text) => { if (text) tell(say('reconnecting')); else paintSource(); },
           onEnd: (e) => letGo(heard(e.message), true) });
         source = next;
-        if (before) before.close();
         await join(next);
         $('in-remote-key').value = keyOf(id);
         if (keyOf(id) && !next.mayTune) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
@@ -243,15 +227,11 @@
         return false;
       } finally { busy = false; }
     }
-    list.addEventListener('click', (ev) => {
-      const b = ev.target.closest('button');
-      if (b && b.dataset.remote !== chosen()) choose(b.dataset.remote);
-    });
     $('btn-remote-leave').addEventListener('click', () => letGo(say('disconnected')));
     $('remote-fit').addEventListener('change', refresh);
     $('remote-key-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
-      const id = chosen() || (rows.size === 1 ? [...rows.keys()][0] : '');
+      const id = chosen() || (known.length === 1 ? known[0].id : '');
       if (!id) { tell(say('choose the radio first: the key is kept for it'), true); return; }
       const v = $('in-remote-key').value.trim();
       if (v) localStorage.setItem(KEY + id, v); else localStorage.removeItem(KEY + id);
@@ -263,7 +243,7 @@
     if (!config.rendezvous) {
       set($('remote-none'), say('This page has no public meeting place yet, so no radio can wait for it here. With a rendezvous of your own it works today: the README says how.'));
       $('remote-fit').disabled = true;
-      return { choose: async () => { tell(say('this page has no rendezvous to call that radio at'), true); return false; }, chosen, letGo };
+      return { choose: async () => { tell(say('this page has no rendezvous to call that radio at'), true); return false; }, chosen, letGo, dropped() {} };
     }
     // the rendezvous is asked while its list is looked at, and not before
     setInterval(() => {
@@ -271,6 +251,8 @@
       if (performance.now() - asked > EVERY_MS || !asked) refresh();
       if (source && !busy) paintSource();
     }, 1000);
-    return { choose, chosen, letGo };
+    return { choose, chosen, letGo,
+      /** The page shows another radio now: this one was let go of. */
+      dropped() { source = null; tell(''); paintSource(); } };
   };
 })();

@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
-const { pane } = require('./panes.cjs');
+const { pane, radios: selector } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -370,7 +370,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction((t) => window.__sdr.params.listen === t, target);
     assert.equal(await dialText(), (target / 1e6).toFixed(6).replace(/(\.\d{3})(\d{3})/, '$1$2'));
     const p = await listenAndHear(simulated ? 880 : 0, 'WFM');
-    assert.equal(await page.textContent('#btn-listen'), 'Stop');
+    assert.match(await page.textContent('#btn-play'), /Stop/);
     assert.equal(await page.getAttribute('#btn-play', 'aria-pressed'), 'true');
     if (ENGINE) assert.equal(p.stats.engine === 'worklet' ? 'worklet' : 'buffered', ENGINE, 'audio engine');
     const area = await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
@@ -777,7 +777,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // a server with its own radio is its one bridge, so there is nothing to choose; the demo has none
     const radios = (await call('bridges')).value.bridges;
     assert.deepEqual(radios.map((b) => [b.source, b.online, b.chosen]), MODE === 'demo' ? [] : [['self', true, true]]);
-    await pane(page, 'radio');
+    await selector(page);
     assert.equal(await page.isVisible('#bridges'), false);
     const chain = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'algoglyph-plates.json'), 'utf8'));
     assert.deepEqual((await call('dsp_chain')).value, chain, 'dsp_chain answers the snapshot the page shows');
@@ -1144,7 +1144,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.locator('#spectrum-title').click();
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !window.__sdr.player);
-    assert.equal(await page.textContent('#btn-listen'), 'Listen');
+    assert.match(await page.textContent('#btn-play'), /Listen/);
   });
 
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
@@ -1230,7 +1230,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const five = page.locator('#panel-channels button[data-open="true"]', { hasText: '446.056' });
     await five.waitFor();
     assert.match(await five.innerText(), /^5\s+on air\s+446\.056/);
-    assert.equal(await page.locator('#panel-channels button[data-open="true"]').count(), 1, 'no other channel is lit');
+    const lit = await page.locator('#panel-channels button[data-open="true"]').allInnerTexts();
+    assert.equal(lit.length, 1, `no other channel is lit: ${lit.map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`);
     await five.click();
     await page.waitForFunction(() => window.__sdr.params.listen === 446056250 && document.querySelector('#panel-channels button[aria-pressed="true"]'));
     await page.click('#tab-activity');
@@ -1305,7 +1306,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#now-playing button');
     await page.waitForFunction(() => window.__sdr.params.listen === 942400000);
     await page.click('#btn-hear');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-listen', 'the controls come on request');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-play', 'the controls come on request');
   });
 
   if (simulated) await step('seek, scan and presets: the dial goes to who transmits, the scan passes over what you skip, a preset and its key tune', async () => {
@@ -1621,7 +1622,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await step('a HackRF over WebUSB: opened by a click, tuned with libhackrf\'s requests, its spectrum drawn here', async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
       await page.evaluate(() => { window.__fakeHackrf.log.length = 0; });
-      await pane(page, 'radio');
+      await selector(page);
       await page.click('#btn-usb');
       await usbState(/^HackRF One · firmware 2024\.02\.1 \(fake\)$/);
       assert.match(await page.textContent('#page-title'), /^HackRF One \(USB\) on this computer$/);
@@ -1694,7 +1695,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
     await step('disconnecting stops the radio and gives the page its own source back', async () => {
       const before = (await usbLog()).length;
-      await pane(page, 'radio');
+      await selector(page);
       await page.click('#btn-usb');
       await usbState(/^disconnected$/);
       const log = (await usbLog()).slice(before);
@@ -1711,7 +1712,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const reset = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false };
       const refused = async (k, re) => {
         await fake(k);
-        await pane(page, 'radio');
+        await selector(page);
         await page.click('#btn-usb');
         await usbState(re);
         await fake(reset);
@@ -1724,15 +1725,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await refused({ fail: 16 }, /request 16 answered stall/);
       await refused({ refuseGain: true }, /the radio refused a gain of \d+ dB/);
       // a stream that stalls: the page says the radio stopped
+      await selector(page);
       await page.click('#btn-usb');
       await usbState(/^HackRF One/);
       await fake({ stall: true });
       await page.waitForFunction(() => /^the radio stopped: the stream answered stall$/.test(document.getElementById('conn-badge').textContent),
         null, { timeout: 10000 });
       await fake(reset);
+      await selector(page);
       await page.click('#btn-usb');
       await usbState(/^disconnected$/);
       // more IQ than the receiver takes: blocks are dropped, and counted, rather than queued
+      await selector(page);
       await page.click('#btn-usb');
       await usbState(/^HackRF One/);
       await tuneForm({ 'in-freq': '99.000', 'in-rate': 10000000 });
@@ -1761,8 +1765,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await usbState(/^the HackRF was unplugged$/);
       assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'the radio\'s audio stopped with it');
       // forgotten: the browser asks again next time
+      await selector(page);
       await page.click('#btn-usb');
       await usbState(/^HackRF One/);
+      await selector(page);
       await page.click('#btn-usb-forget');
       await usbState(/^forgotten: the browser asks again next time$/);
       assert.ok(await page.evaluate(() => window.__fakeHackrf.log.some((e) => e.forget)));
@@ -1924,12 +1930,13 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.click('#btn-play');
       await p.waitForFunction(() => /needs the bearer token/.test(document.getElementById('radio-state').textContent));
       assert.deepEqual(await p.evaluate(() => [window.__sdr.dial, !!window.__sdr.player]), [before.dial, false]);
-      await pane(p, 'radio');
+      await selector(p);
       await p.fill('#in-token', 'opensesame');
       await p.click('#token-form button');
       await p.waitForFunction(() => /with the access token kept here/.test(document.getElementById('station-list').textContent));
       await p.click('#btn-play');
       await p.waitForFunction(() => !!window.__sdr.player && window.__sdr.params.listen > 0);
+      await selector(p);
       await p.fill('#in-token', '');
       await p.click('#token-form button');
       await p.waitForFunction(() => /needs the access token/.test(document.getElementById('station-list').textContent));

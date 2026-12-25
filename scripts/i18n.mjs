@@ -77,9 +77,9 @@ export function translator(root, lang, catalogue = null) {
     })) };
 }
 
-/** Every message the scripts of `files` say: each say('…'). */
+/** Every message the scripts of `files` say: each say('…'), and what the board's keys are about. */
 export const said = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')
-  .matchAll(/\bsay\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, '\''))))];
+  .matchAll(/\b(?:say\(|about: )'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, '\''))))];
 
 /** What `files` answer in English for the radio to show: their errors, notes and names, a value as {1}. */
 export const raised = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')

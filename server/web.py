@@ -70,8 +70,12 @@ def page_in(page_path, url):
     return other if re.fullmatch(r"[a-z]{2}", lang) and other.is_file() else page
 
 
-def make_handler(directory, page_path=None):
-    """The request handler over `directory`; without a page (a bridge) `/` is not found."""
+def make_handler(directory, page_path=None, origins=()):
+    """The request handler over `directory`; without a page (a bridge) `/` is not found.
+
+    `origins` are the sites whose pages may read this server's answers and tune it from a browser.
+    None is named by default, and then a browser keeps every other site out.
+    """
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "waveglass/1"
@@ -79,6 +83,25 @@ def make_handler(directory, page_path=None):
 
         def log_message(self, fmt, *args):
             pass
+
+        def end_headers(self):
+            asks = self.headers.get("Origin", "") if self.headers else ""
+            if origins:
+                self.send_header("Vary", "Origin")
+            if asks in origins:
+                self.send_header("Access-Control-Allow-Origin", asks)
+            super().end_headers()
+
+        def do_OPTIONS(self):
+            """A browser asks before another site's page sends a tune."""
+            if self.headers.get("Origin", "") not in origins:
+                self._json(403, {"error": "this site may not use this radio: --origins names those that may"})
+                return
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+            self.end_headers()
 
         def _send(self, code, body, ctype):
             self.send_response(code)
