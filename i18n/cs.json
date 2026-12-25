@@ -821,7 +821,6 @@
   "Peak hold": "Držení špiček",
   "Signals": "Signály",
   "outside the band": "mimo pásmo",
-  "{1} dBFS · {2} dB above noise": "{1} dBFS · {2} dB nad šumem",
   "open": "otevřený",
   "closed": "zavřený",
   "off": "vypnuto",
@@ -1371,7 +1370,6 @@
   "nothing tuned yet": "zatím nic nenaladěno",
   "Scan the band, or stop the scan": "Prolézat pásmo, nebo prolézání zastavit",
   "A preset of this band": "Předvolba tohoto pásma",
-  "This band carries data, not sound.": "Tohle pásmo nese data, ne zvuk.",
   "Listen anyway": "Přesto poslouchat",
   "Band in use, last {1} minutes": "Obsazení pásma, poslední {1} minuty",
   "How much of the band was in use in each of the last {1} seconds": "Jak velká část pásma byla obsazená v každé z posledních {1} sekund",
@@ -1671,7 +1669,8 @@
   "Find the gain": "Najít zisk",
   "Listens to the antenna for a few seconds and sets every gain stage.": "Pár sekund poslouchá anténu a nastaví všechny stupně zisku.",
   "It tunes the shared receiver from any of those inputs and keeps the tuning in the address, so a link reopens the same station. **Find the gain** climbs through the radio's gain stages until the noise off the antenna stands over the radio's own, or a strong station comes near full scale.": "Ladí společný přijímač kterýmkoli z těchto vstupů a drží ladění v adrese, takže odkaz otevře stejnou stanici. **Najít zisk** postupuje stupni zisku rádia, dokud šum z antény nepřevýší vlastní šum rádia nebo se silná stanice nepřiblíží plnému rozsahu.",
-  "from here on the noise off the antenna is stronger than the radio's own": "odtud výš už šum z antény převyšuje vlastní šum rádia"
+  "from here on the noise off the antenna is stronger than the radio's own": "odtud výš už šum z antény převyšuje vlastní šum rádia",
+  "Data, not sound.": "Data, ne zvuk."
  },
  "same": [
   "OSCILLA ↗",
@@ -1717,6 +1716,7 @@
   "Nexus-TH",
   "mode-s",
   "ft",
-  "kt"
+  "kt",
+  "+{1} dB · {2} dBFS"
  ]
 }

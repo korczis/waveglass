@@ -707,7 +707,7 @@
     } else {
       const snr = Math.max(0, level - frame.floor);
       state.snr = snr;
-      if (state.words) $('smeter-text').textContent = say('{1} dBFS · {2} dB above noise', level.toFixed(0), snr.toFixed(0));
+      if (state.words) $('smeter-text').textContent = say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0));
       $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
       $('smeter').setAttribute('aria-valuenow', snr.toFixed(1));
     }

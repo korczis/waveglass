@@ -58,13 +58,14 @@
   }
   /** "12 s ago": since when. */
   const ago = (ms, say) => say('{1} ago', lasted(Math.max(0, Math.round(ms / 1000) * 1000), say));
-  /** Named readings in two columns: { root, set(values) }; `id` names each value for a test or a link. */
-  function facts(names, id) {
-    const root = node('<dl class="grid grid-cols-[2fr_3fr] gap-x-3 gap-y-0.5 mt-1 text-xs lg:mt-0.5 lg:gap-y-0"></dl>');
+  /** Named readings in two columns: { root, set(values) }; `id` names each value for a test or a link.
+   *  With `long` names a phone gives each reading a line of its own, so neither half is cut. */
+  function facts(names, { id, long } = {}) {
+    const root = node(`<dl class="grid ${long ? 'grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto_1fr]' : 'grid-cols-[auto_1fr_auto_1fr]'} gap-x-2 gap-y-0.5 mt-1 text-xs lg:mt-0.5 lg:gap-y-0"></dl>`);
     if (id) root.id = `${id}-row`;
     const cells = {};
     for (const [key, name] of Object.entries(names)) {
-      const cell = node('<div class="flex gap-1 min-w-0"><dt class="min-w-[10ch] shrink-0 whitespace-nowrap text-body"></dt><dd class="min-w-0 truncate font-medium tabular-nums text-heading">–</dd></div>');
+      const cell = node('<div class="contents"><dt class="whitespace-nowrap text-body"></dt><dd class="min-w-0 truncate font-medium tabular-nums text-heading">–</dd></div>');
       cell.firstChild.textContent = name;
       cells[key] = cell.lastChild;
       if (id) cells[key].id = `${id}-${key}`;

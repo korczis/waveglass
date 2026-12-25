@@ -1206,17 +1206,23 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('the page holds its places while it loads, tuned to a station, on a phone and a wide screen', async () => {
-    for (const [width, height] of [[390, 844], [1280, 900]]) {
+    // the third on a slow line, where the page is drawn while it still comes
+    for (const [width, height, slow] of [[390, 844], [1280, 900], [390, 844, 400 * 1024]]) {
       const p = await page.context().browser().newPage({ viewport: { width, height } });
+      if (slow) {
+        const line = await p.context().newCDPSession(p);
+        await line.send('Network.enable');
+        await line.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: slow, uploadThroughput: slow });
+      }
       await p.addInitScript(() => {
         window.__moved = [];
         new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__moved.push(e.value); }).observe({ type: 'layout-shift', buffered: true });
       });
       await p.goto(`${URL}?f=100.000&sr=8&m=wfm&listen=99.1`);
-      await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 15, null, { timeout: 20000 });
+      await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 15, null, { timeout: 40000 });
       const moved = await p.evaluate(() => window.__moved);
       const sum = moved.reduce((a, b) => a + b, 0);
-      assert.ok(sum < 0.03, `${width}: the layout moved by ${sum.toFixed(3)} while loading: ${moved.map((x) => x.toFixed(3))}`);
+      assert.ok(sum < 0.03, `${width}${slow ? ' on a slow line' : ''}: the layout moved by ${sum.toFixed(3)} while loading: ${moved.map((x) => x.toFixed(3))}`);
       await p.close();
     }
   });
@@ -1232,12 +1238,19 @@ const audioProbe = async (page) => page.evaluate(async () => {
     };
     try {
       await page.click('#btn-auto-gain');
-      // the demo's noise is the converter's alone; beside a server the strong stations lift the floor at last
+      // full of strong stations; beside a server they lift the floor of the band at last
       await says(MODE === 'demo' ? /^LNA \d+ · VGA \d+ dB: any more and the strongest signal would fill the converter\.$/
         : /^LNA \d+ · VGA \d+ dB: (any more and the strongest signal|from here on the noise off the antenna) .*\.$/);
-      const now = await page.evaluate(() => window.__sdr.params);
+      const now = await page.evaluate(() => ({ ...window.__sdr.params }));
       assert.ok(now.lna + now.vga > was.lna + was.vga, `${now.lna} + ${now.vga} dB`);
       assert.equal(await page.inputValue('#in-lna'), String(now.lna), 'the sliders follow');
+      if (MODE === 'demo') { // a band with no station: the noise off the antenna is what ends the climb, higher up
+        await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 300 }));
+        await page.click('#btn-auto-gain');
+        await says(/^LNA \d+ · VGA \d+ dB: from here on the noise off the antenna is stronger than the radio's own\.$/);
+        assert.ok(await page.evaluate((n) => window.__sdr.params.lna + window.__sdr.params.vga > n.lna + n.vga, now));
+        await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98 }));
+      }
       // a radio that refuses says so, and the button is there again
       await page.evaluate(() => { const s = window.__sdr.src; const t = s.tune; s.tune = async () => { s.tune = t; throw new Error('no such gain'); }; });
       await page.click('#btn-auto-gain');

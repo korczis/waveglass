@@ -289,7 +289,7 @@
     </aside>
     <div id="sidebarBackdrop" class="hidden fixed inset-0 z-10 bg-dark-backdrop/70 lg:hidden"></div>
 
-    <main id="main-content" class="relative flex flex-col gap-3 p-3 lg:gap-2 lg:py-2 w-full min-w-0 bg-neutral-secondary pb-17 lg:pb-2 lg:ml-80 lg:h-[calc(100vh-4rem)] lg:overflow-hidden">
+    <main id="main-content" class="max-lg:invisible relative flex flex-col gap-3 p-3 lg:gap-2 lg:py-2 w-full min-w-0 bg-neutral-secondary pb-17 lg:pb-2 lg:ml-80 lg:h-[calc(100vh-4rem)] lg:overflow-hidden">
       <h1 class="sr-only">The waveglass radio: spectrum, waterfall and receiver</h1>
       <div id="demo-banner" class="hidden flex items-center gap-2 px-3 py-2 text-xs text-fg-warning rounded-base bg-warning-soft" role="status">
         <svg class="shrink-0 w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/></svg>
@@ -384,14 +384,14 @@
                 </div>
               </div>
               <div data-hear="data" inert class="invisible flex items-center gap-2">
-                <p class="flex-1 min-w-0 text-xs text-body">This band carries data, not sound.</p>
+                <p class="flex-1 min-w-0 text-xs text-body">Data, not sound.</p>
                 <button id="btn-hear" type="button" class="inline-flex shrink-0 min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium lg:min-h-8">Listen anyway</button>
               </div>
             </div>
             <div>
               <div class="flex justify-between gap-2 text-xs">
                 <span class="shrink-0"><span class="font-medium text-heading">Signal</span> <span id="squelch-state" class="text-body">open</span></span>
-                <span id="smeter-text" class="min-w-0 truncate tabular-nums text-body">–</span>
+                <span id="smeter-text" title="Signal above the noise floor, dB" class="min-w-0 truncate tabular-nums text-body">–</span>
               </div>
               <div id="smeter" class="relative w-full h-2 mt-1 bg-neutral-quaternary rounded-full" role="meter" aria-label="Signal above the noise floor, dB" aria-valuemin="0" aria-valuemax="50" aria-valuenow="0">
                 <div id="smeter-bar" class="h-2 rounded-full bg-success transition-[width] duration-150" style="width:0%"></div>
@@ -474,6 +474,7 @@
         <div id="band-panels" class="h-96 calm-scroll overflow-y-auto lg:h-auto lg:flex-1 lg:min-h-0"></div>
       </section>
       </div>
+      <script data-inline-src="./arrived.js"></script>
       <div id="clip-toast" class="hidden fixed inset-x-3 bottom-17 z-40 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-xs rounded-base shadow-sm bg-neutral-primary-soft border border-default-medium sm:left-auto lg:bottom-3">
         <span id="record-state" class="min-w-0 tabular-nums text-body" role="status">Listen first; R records up to 10 s of what you hear.</span>
         <a id="clip-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" download>Save WAV</a>
