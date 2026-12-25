@@ -10,6 +10,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use serde_json::json;
+use sha2::{Digest, Sha256};
+
 const HEAD_MAX: usize = 16 * 1024;
 const HEADERS_MAX: usize = 64;
 /// Connections at once; one more is closed unanswered.
@@ -18,6 +21,36 @@ const CONNECTIONS_MAX: usize = 256;
 const SEND: Duration = Duration::from_secs(10);
 /// The time a reader gets to close first: closed under unread bytes, a connection loses its last answer.
 const LINGER: Duration = Duration::from_secs(1);
+
+/// The headers of an answer in JSON that any page may read: nothing here depends on cookies.
+pub const ANY_PAGE: &[(&str, &str)] = &[
+    ("Content-Type", "application/json"), ("Cache-Control", "no-store"), ("X-Robots-Tag", "noindex"),
+    ("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Content-Type"), ("Access-Control-Max-Age", "86400"),
+];
+
+/// A status and its JSON; None is an answer without a body.
+pub type Said = (u16, Option<String>);
+pub fn refused(status: u16, why: &str) -> Said {
+    (status, Some(json!({ "error": why }).to_string()))
+}
+
+/// The SHA-256 of a secret, in hex: what a public host is told of it.
+pub fn digest(secret: &str) -> String {
+    Sha256::digest(secret).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Works on so many requests at once, and tells one more to come later.
+pub struct Held(AtomicUsize, usize);
+impl Held {
+    pub fn new(most: usize) -> Self {
+        Self(AtomicUsize::new(0), most)
+    }
+    pub fn run(&self, work: impl FnOnce() -> Said) -> Said {
+        let said = if self.0.fetch_add(1, Ordering::SeqCst) < self.1 { work() } else { refused(429, "too many requests at once") };
+        self.0.fetch_sub(1, Ordering::SeqCst);
+        said
+    }
+}
 
 /// The stream until a moment, whatever the number of reads.
 struct Until(TcpStream, Instant);

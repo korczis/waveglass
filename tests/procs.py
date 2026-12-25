@@ -22,8 +22,12 @@ def program(script, *args, bare=False, env=None):
     if os.environ.get("WAVEGLASS_PYCOV_DIR"):  # test/pycov.py records the server's lines too
         cmd.append(str(ROOT / "test" / "pycov_child.py"))
         full["WAVEGLASS_PYCOV_DIR"] = os.environ["WAVEGLASS_PYCOV_DIR"]
-    cmd += [str(ROOT / "server" / script), *args]
-    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=full, preexec_fn=_heed)
+    return run([*cmd, str(ROOT / "server" / script), *args], full)
+
+
+def run(cmd, env):
+    """A running program whose output is read, and which Ctrl-C ends."""
+    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, preexec_fn=_heed)
 
 
 def spawn(*args, bare=False, env=None):

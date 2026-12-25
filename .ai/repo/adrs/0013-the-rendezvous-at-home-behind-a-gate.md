@@ -30,7 +30,7 @@ The machine at home has no public address. Gigalixir passes HTTP only, so STUN c
 
 ## Decision
 
-1. `server/rendezvous.py` runs beside the radio and listens on the loopback. The radio waits there.
+1. `waveglass rendezvous` runs beside the radio and listens on the loopback. The radio waits there.
 2. `waveglass gate` (`native/server/gate.rs`) is the public address, `server/remote.json` names it, and it
    knows nothing: it hands a page's question to the uplink and the answer back, from memory.
 3. `waveglass uplink` runs at home and only connects outwards: it holds questions open at the gate, as a

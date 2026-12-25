@@ -11,8 +11,10 @@ use serde_json::{json, Value};
 use waveglass::gate::{digest, passes, serve, Gate, Kind, Times, Uplink, WORKERS};
 use waveglass::http::Server;
 
+mod http;
+use http::{ask, raw, until, MS};
+
 const SECRET: &str = "a-secret-of-the-uplink-0123456789abcdef";
-const MS: fn(u64) -> Duration = Duration::from_millis;
 
 fn quick() -> Times {
     Times { hold: MS(400), grace: MS(300), list: MS(600), call: MS(900), pause: (MS(20), MS(100)) }
@@ -39,28 +41,6 @@ impl Door {
 impl Drop for Door {
     fn drop(&mut self) {
         self.0.stop();
-    }
-}
-
-/// (status, headers in lower case, JSON) of one request.
-fn ask(method: &str, url: &str, body: &str, secret: &str) -> (u16, String, Value) {
-    let (host, path) = url.strip_prefix("http://").unwrap().split_once('/').unwrap();
-    raw(host, format!("{method} /{path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nAuthorization: Bearer {secret}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
-}
-fn raw(host: &str, bytes: &[u8]) -> (u16, String, Value) {
-    let mut s = TcpStream::connect(host).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    s.write_all(bytes).unwrap();
-    let mut text = String::new();
-    s.read_to_string(&mut text).unwrap();
-    let (head, body) = text.split_once("\r\n\r\n").unwrap();
-    (head[9..12].parse().unwrap(), head.to_lowercase(), serde_json::from_str(body).unwrap_or(Value::Null))
-}
-fn until(what: &str, ok: impl Fn() -> bool) {
-    let end = Instant::now() + Duration::from_secs(8);
-    while !ok() {
-        assert!(Instant::now() < end, "never: {what}");
-        sleep(MS(10));
     }
 }
 

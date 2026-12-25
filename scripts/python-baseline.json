@@ -69,12 +69,6 @@
     },
     {
       "check": "python-file",
-      "finding": "server/rendezvous.py",
-      "reason": "written before the order of 2026-12-25; ported with its layer",
-      "issue": "korczis/waveglass#51"
-    },
-    {
-      "check": "python-file",
       "finding": "server/sim.py",
       "reason": "written before the order of 2026-12-25; ported with its layer",
       "issue": "korczis/waveglass#51"
