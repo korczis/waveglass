@@ -9,8 +9,10 @@
   const QUEUE = 8;           // blocks on their way to the Worker before one is lost
 
   /** The Worker's whole program: made of this text, so it uses nothing from around it. */
+  // untested-begin: runs once as the Worker starts, before the browser test's profiler can attach
   function program(receiver) {
     let x = null; let records = null; let rx = null; let tuned = [];
+  // untested-end
     onmessage = async ({ data }) => {
       if (data.module) { records = data.records; x = (await WebAssembly.instantiate(data.module, {})).exports; return; }
       const { iq, rate, freq, now } = data;
