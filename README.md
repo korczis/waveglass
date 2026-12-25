@@ -357,6 +357,10 @@ over a VPN such as Tailscale when the radio is behind another NAT. The page spea
 other client ([OpenAPI](server/openapi.json)), so the spectrum, the sound, RDS, the gains and this browser's
 own receiver all work.
 
+A page of any other site is refused a tune, with or without a token: only the radio's own page and the sites
+of `--origins` may send one. Behind a proxy that changes the `Host` header, name the page's address there
+too. Programs such as `curl` name no site, so nothing changes for them.
+
 | The page says | What to do |
 |---|---|
 | nothing answers there | turn the radio on, listen on more than `127.0.0.1` (`--addr`), join its network or VPN |
