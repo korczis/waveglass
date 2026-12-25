@@ -118,7 +118,12 @@ const radioScripts = [...readFileSync(join(root, 'src/index.html'), 'utf8').matc
 const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'server/radio.py', 'server/drivers.py', 'server/web.py', 'server/gateway.py', 'server/fm.py']);
 const radioLabels = readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')).label);
 const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\}/.test(s))];
-const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...JSON.parse(mcp).presets.map((p) => p.label), ...plates.stages.map((s) => s.name),
+// the words of the bands: their names, descriptions, channels and parts
+const bandData = JSON.parse(readFileSync(join(root, 'server/bands.json'), 'utf8')).bands;
+const bandTexts = [...new Set(bandData.flatMap((b) => [b.label, b.about, ...b.plan.flatMap((c) => [c.name, c.about]), ...b.parts.map((p) => p.name)]).filter(Boolean))];
+const scriptOf = (id) => readFileSync(join(root, 'bands', `${id}.rhai`), 'utf8');
+const inPage = (x) => JSON.stringify(x).replace(/</g, '\\u003c');
+const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...bandTexts, ...plates.stages.map((s) => s.name),
   ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title)];
 function radio(tr) {
   const { r: own, t } = inLang(tr);
@@ -138,6 +143,9 @@ function radio(tr) {
     .replace('<!--AGDSP_WASM-->', () => wasm)
     .replace('<!--ALGOGLYPH-->', () => algoglyph)
     .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
+    .replace('<!--BANDS-->', () => inPage(bandData))
+    .replace('<!--BAND_SCRIPTS-->', () => inPage(Object.fromEntries(bandData.map((b) => [b.id, scriptOf(b.id)]))))
+    .replace('<!--BAND_SCHEMA-->', () => inPage(JSON.parse(readFileSync(join(root, 'server/band.schema.json'), 'utf8'))))
     .replace('<!--DSP_CHAIN-->', () => chainHtml)
     .replace('<!--ENTITIES-->', () => entities)
     // the ways to run it, as the topology guide tells them: the explain view names the one in force
@@ -197,6 +205,7 @@ langs.forEach(({ lang }, i) => {
   const dir = join(dist, prefix(lang), 'app');
   mkdirSync(join(dir, 'api'), { recursive: true });
   writeFileSync(join(dir, 'index.html'), radios[i]);
+  copyFileSync(join(root, 'src/wasm/rhai.wasm'), join(dir, 'rhai.wasm')); // the band editor loads it on use
   copyFileSync(join(root, 'server/openapi.json'), join(dir, 'openapi.json'));
   writeFileSync(join(dir, 'api/status'), 'waveglass: a static site, with no radio server behind it; the page runs its own simulator.\n');
 });

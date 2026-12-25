@@ -13,10 +13,11 @@
 // reading, keeps its channel while its peak wanders beside it, and its level moves when it moved.
 (function (g) {
   const RASTER = 100000; // the server's (server/stations.py STEP_HZ): broadcast channels stand on it
-  const ENTER = 3;          // readings before a signal gets a row
+  const ENTER = 5;          // readings before a signal gets a row
   const ENTER_DB = 8;       // and how far above the noise it must stand; the detector's 6 dB keep it
   const LINGER_MS = 15000;  // how long it keeps the row after its last reading; a named one stays
   const KEEP = 0.75;        // of a step: how far a peak may wander and still be the same row
+  const MOVE = 0.6;         // of a step: how far its average must be before a shown row changes channel
   const SMOOTH = 0.15;      // of each new level that reaches the shown one
   const DEAD_DB = 0.8;      // a shown level moves once the smoothed one is this far from it
   const CONFIRM_S = 0.75;   // a name this page heard itself counts once it stood this long
@@ -53,7 +54,7 @@
     // Detected peaks as signals: a peak within half a channel of a stronger one is that station's
     // own lobe or sideband (a WFM station is 200 kHz wide and its pilot and RDS sidebands reach
     // past the next 100 kHz step), so it folds into it; then each takes the row it wanders from,
-    // or the channel step nearest to it.
+    // or the channel step nearest to it, which its average may still correct.
     function signals(frame, { step, occupied }) {
       const half = occupied / 2;
       const key = [frame.freq, frame.rate, step, occupied].join();
@@ -69,18 +70,27 @@
       for (const k of kept) {
         const s = shown.get(k.hz);
         if (!s && k.snr < ENTER_DB) continue;
-        if (!s) { shown.set(k.hz, { ...k, level: Math.round(k.snr), count: 1, seen: t }); continue; }
-        for (const f of ['at', 'db', 'snr']) s[f] += (k[f] - s[f]) * SMOOTH;
+        if (!s) { shown.set(k.hz, { ...k, level: Math.round(k.snr), count: 1, seen: t, in: false }); continue; }
+        for (const f of ['at', 'db', 'snr']) s[f] += (k[f] - s[f]) * Math.max(SMOOTH, 1 / (s.count + 1)); // a plain mean at first
         if (Math.abs(s.snr - s.level) > DEAD_DB) s.level = Math.round(s.snr);
         s.count += 1;
+        s.in = s.in || (s.count >= ENTER && s.snr >= ENTER_DB); // in for good, by its average and not one peak
         s.seen = t;
+      }
+      // One reading of a flat or weak carrier can lie a step off, so the average names the channel:
+      // freely until the row is shown, and afterwards only when it stands clearly in the next one.
+      for (const [hz, s] of [...shown]) {
+        const right = snap(s.at, step);
+        if (right === hz || (s.in && Math.abs(s.at - hz) < step * MOVE)) continue;
+        shown.delete(hz);
+        if (!shown.has(right)) shown.set(right, { ...s, hz: right });
       }
       for (const [hz, s] of shown) {
         const named = at(hz) && at(hz).name;
         const beside = s.seen !== t && kept.some((k) => Math.abs(k.hz - hz) < half); // one station, not two
-        if (beside || (s.seen !== t && s.count < ENTER) || (!named && t - s.seen > LINGER_MS)) shown.delete(hz);
+        if (beside || (s.seen !== t && !s.in) || (!named && t - s.seen > LINGER_MS)) shown.delete(hz);
       }
-      return [...shown.values()].filter((s) => s.count >= ENTER || at(s.hz)).sort((a, b) => a.hz - b.hz)
+      return [...shown.values()].filter((s) => s.in || (at(s.hz) || {}).name).sort((a, b) => a.hz - b.hz)
         .map((s) => ({ ...s, live: t - s.seen < 1000, station: at(s.hz) }));
     }
     return { hear, at, signals };

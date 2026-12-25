@@ -24,7 +24,7 @@ import numpy as np
 PROTOCOL = "2025-06-18"
 # The bands and the tools, from the one file the page reads too.
 SPEC = json.loads((Path(__file__).resolve().parent / "mcp.json").read_text())
-PRESETS = SPEC["presets"]
+PRESETS = [{k: b[k] for k in ("label", "mhz", "mode", "step")} for b in json.loads((Path(__file__).resolve().parent / "bands.json").read_text())["bands"]]
 TOOLS = SPEC["tools"]
 # The DSP stages and the algoglyph plate of each, the snapshot the page is built from.
 PLATES = Path(__file__).resolve().parent / "algoglyph-plates.json"

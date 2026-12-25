@@ -62,6 +62,11 @@ jobs:
           echo "${ZOLA_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
           mkdir -p "$RUNNER_TEMP/zola" && tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/zola"
           echo "$RUNNER_TEMP/zola" >> "$GITHUB_PATH"
+      - name: The bands are what their Rhai scripts say, and a broken script is refused (ADR 0006)
+        run: |
+          NODE_V8_COVERAGE=$NODECOV node scripts/bands.mjs --check
+          NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
       - name: Build the page
         env:
           WAVEGLASS_REVISION: ${{ github.sha }}

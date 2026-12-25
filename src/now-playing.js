@@ -5,17 +5,18 @@
 (function () {
   window.WaveglassNowPlaying = ({ $, say, genre, tones }) => {
     const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
-    /** m: { name, station, channel, quality, tuned, playing }. */
+    /** m: { name, station, channel, quality, playing }. */
     function paint(m) {
       const rds = (m.channel && m.channel.rds) || {};
       const pty = rds.pty || (m.station && m.station.pty) || 0;
       const text = rds.rt || (m.station && m.station.rt) || '';
-      const known = !!(m.quality || m.name);
+      // what plays has its card from the retune on, before the receiver's first reading of it
+      const known = !!(m.quality || m.name || m.playing);
       $('rds-row').classList.toggle('hidden', !known);
       $('rds-empty').classList.toggle('hidden', known);
       $('quality-row').classList.toggle('invisible', !m.quality); // its place stays: the card keeps its height
+      $('quality-row').classList.toggle('hidden', !known);
       $('stereo-badge').classList.toggle('hidden', !m.quality);
-      if (!known) return;
       set('rds-ps', m.name || '');
       set('rds-unnamed', m.name ? '' : say('No RDS name yet'));
       set('rds-pty', genre(pty));
@@ -26,7 +27,7 @@
       if (!m.quality) return;
       const badge = $('stereo-badge');
       set('stereo-badge', m.quality.stereo);
-      badge.className = `ml-auto shrink-0 text-xs font-medium px-2.5 py-0.5 rounded-sm ${tones[m.quality.on ? 'green' : 'gray']}`;
+      badge.className = `ml-auto shrink-0 w-32 whitespace-nowrap text-center text-xs font-medium px-2.5 py-0.5 rounded-sm ${tones[m.quality.on ? 'green' : 'gray']}`;
       set('quality-snr', m.quality.snr);
       set('quality-cut', m.quality.cut);
       set('quality-pilot', m.quality.pilot);

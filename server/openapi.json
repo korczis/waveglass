@@ -166,6 +166,28 @@
         }
       }
     },
+    "/api/bands": {
+      "get": {
+        "summary": "Every band with its centre, mode, span, channels, parts and the panels of its view, evaluated from bands/*.rhai (server/bands.json; the MCP tool presets answers the short form)",
+        "responses": {
+          "200": {
+            "description": "the bands in the order the radio lists them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["bands"],
+                  "properties": {
+                    "about": {"type": "string"},
+                    "bands": {"type": "array", "items": {"type": "object", "required": ["id", "label", "mhz", "mode", "step", "rate", "width", "plan", "parts", "panels"]}}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/entities": {
       "get": {
         "summary": "Every entity the site has a page for: guides, stations, bands, modes, DSP stages, features, MCP tools and API operations, each with its facts, relations, page and static API file (server/entities.json; also the MCP tool entity)",

@@ -6,9 +6,9 @@
    "kind": "guide",
    "plural": "guides",
    "title": "Guides",
-   "about": "How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture and the hardware.",
+   "about": "How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware and the bands.",
    "source": "docs/guides",
-   "count": 4,
+   "count": 5,
    "page": "https://korczis.github.io/waveglass/guides/",
    "api": "https://korczis.github.io/waveglass/api/guides.json"
   },
@@ -18,7 +18,7 @@
    "title": "Stations",
    "about": "The invented stations the simulated radio and the public demo put on the air: none is a recording of a real place.",
    "source": "sim/stations.json",
-   "count": 10,
+   "count": 15,
    "page": "https://korczis.github.io/waveglass/stations/",
    "api": "https://korczis.github.io/waveglass/api/stations.json"
   },
@@ -26,8 +26,8 @@
    "kind": "band",
    "plural": "bands",
    "title": "Bands",
-   "about": "The bands the radio's sidebar lists and the MCP tool presets answers: a centre, a mode and a tuning step.",
-   "source": "server/mcp.json",
+   "about": "The bands the radio's sidebar lists and the MCP tool presets answers: a centre, a mode, a tuning step, and a view of its own made of shared panels.",
+   "source": "bands",
    "count": 9,
    "page": "https://korczis.github.io/waveglass/bands/",
    "api": "https://korczis.github.io/waveglass/api/bands.json"
@@ -58,7 +58,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 25,
+   "count": 26,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -78,7 +78,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 12,
+   "count": 13,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -224,7 +224,7 @@
    "summary": "How to put a HackRF, or another SoapySDR device, behind waveglass: the packages, the systemd unit and its settings, HTTPS for the audio, the front end's gains and the sample rate, and the WebUSB path with no server.",
    "page": "https://korczis.github.io/waveglass/guides/hardware/",
    "api": "https://korczis.github.io/waveglass/api/guides/hardware.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&step=100000",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&step=100000",
    "facts": {
     "audience": "connect",
     "sections": 7,
@@ -243,6 +243,42 @@
     ],
     "feature": [
      "webusb-hackrf"
+    ]
+   }
+  },
+  {
+   "kind": "guide",
+   "id": "bands",
+   "title": "The bands: a view for each, as a script",
+   "summary": "Why every band has a view of its own, which panels it is put together from, what a panel can and cannot see, and how to write or change a band in a few lines of Rhai.",
+   "page": "https://korczis.github.io/waveglass/guides/bands/",
+   "api": "https://korczis.github.io/waveglass/api/guides/bands.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm&step=6250",
+   "facts": {
+    "audience": "listen, integrate",
+    "sections": 6,
+    "cites": 12
+   },
+   "relations": {
+    "band": [
+     "airband",
+     "433-mhz-ism",
+     "fm-broadcast",
+     "marine-vhf",
+     "pmr446",
+     "2-m-amateur",
+     "gsm-900",
+     "ads-b",
+     "wi-fi-2-4-ghz"
+    ],
+    "feature": [
+     "band-views"
+    ],
+    "operation": [
+     "get-api-bands"
+    ],
+    "tool": [
+     "presets"
     ]
    }
   },
@@ -408,6 +444,27 @@
   },
   {
    "kind": "station",
+   "id": "156-8-mhz",
+   "title": "Sim marine 16, 156.8 MHz",
+   "summary": "A simulated unmodulated carrier station at 156.8 MHz, -42 dBFS.",
+   "page": "https://korczis.github.io/waveglass/stations/156-8-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/156-8-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=156.300",
+   "facts": {
+    "frequency_mhz": 156.8,
+    "kind": "cw",
+    "level_dbfs": -42,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [],
+    "band": [
+     "marine-vhf"
+    ]
+   }
+  },
+  {
+   "kind": "station",
    "id": "433-92-mhz",
    "title": "Sim 433 sensor, 433.92 MHz",
    "summary": "A simulated unmodulated carrier station at 433.92 MHz, -35 dBFS.",
@@ -452,6 +509,46 @@
   },
   {
    "kind": "station",
+   "id": "942-4-mhz",
+   "title": "Sim GSM 1, 942.4 MHz",
+   "summary": "A simulated unmodulated carrier station at 942.4 MHz, -38 dBFS.",
+   "page": "https://korczis.github.io/waveglass/stations/942-4-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/942-4-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=941.900",
+   "facts": {
+    "frequency_mhz": 942.4,
+    "kind": "cw",
+    "level_dbfs": -38,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "station",
+   "id": "950-2-mhz",
+   "title": "Sim GSM 2, 950.2 MHz",
+   "summary": "A simulated unmodulated carrier station at 950.2 MHz, -44 dBFS.",
+   "page": "https://korczis.github.io/waveglass/stations/950-2-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/950-2-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=949.700",
+   "facts": {
+    "frequency_mhz": 950.2,
+    "kind": "cw",
+    "level_dbfs": -44,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [],
+    "band": [
+     "gsm-900"
+    ]
+   }
+  },
+  {
+   "kind": "station",
    "id": "1090-mhz",
    "title": "Sim ADS-B, 1090 MHz",
    "summary": "A simulated unmodulated carrier station at 1090 MHz, -50 dBFS.",
@@ -472,17 +569,58 @@
    }
   },
   {
+   "kind": "station",
+   "id": "2432-mhz",
+   "title": "Sim Wi-Fi 5, 2432 MHz",
+   "summary": "A simulated unmodulated carrier station at 2432 MHz, -40 dBFS.",
+   "page": "https://korczis.github.io/waveglass/stations/2432-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/2432-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=2431.500",
+   "facts": {
+    "frequency_mhz": 2432,
+    "kind": "cw",
+    "level_dbfs": -40,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [],
+    "band": []
+   }
+  },
+  {
+   "kind": "station",
+   "id": "2442-mhz",
+   "title": "Sim Wi-Fi 7, 2442 MHz",
+   "summary": "A simulated unmodulated carrier station at 2442 MHz, -46 dBFS.",
+   "page": "https://korczis.github.io/waveglass/stations/2442-mhz/",
+   "api": "https://korczis.github.io/waveglass/api/stations/2442-mhz.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=2441.500",
+   "facts": {
+    "frequency_mhz": 2442,
+    "kind": "cw",
+    "level_dbfs": -46,
+    "tone_hz": null
+   },
+   "relations": {
+    "mode": [],
+    "band": []
+   }
+  },
+  {
    "kind": "band",
    "id": "fm-broadcast",
    "title": "FM broadcast",
    "summary": "FM broadcast: centred on 98 MHz, demodulated as WFM, tuned in steps of 100 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/fm-broadcast/",
    "api": "https://korczis.github.io/waveglass/api/bands/fm-broadcast.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&step=100000",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&step=100000",
    "facts": {
     "centre_mhz": 98,
     "mode": "wfm",
-    "step_hz": 100000
+    "step_hz": 100000,
+    "span_mhz": 8,
+    "channels": 0,
+    "panels": "stations, activity"
    },
    "relations": {
     "mode": [
@@ -495,7 +633,8 @@
      "101-5-mhz"
     ],
     "guide": [
-     "hardware"
+     "hardware",
+     "bands"
     ]
    }
   },
@@ -506,11 +645,14 @@
    "summary": "Airband: centred on 125 MHz, demodulated as AM, tuned in steps of 25 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/airband/",
    "api": "https://korczis.github.io/waveglass/api/bands/airband.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=125.000&m=am&step=25000",
+   "app": "https://korczis.github.io/waveglass/app/?f=125.000&sr=8&m=am&step=25000",
    "facts": {
     "centre_mhz": 125,
     "mode": "am",
-    "step_hz": 25000
+    "step_hz": 25000,
+    "span_mhz": 8,
+    "channels": 3,
+    "panels": "activity, log, channels"
    },
    "relations": {
     "mode": [
@@ -520,7 +662,8 @@
      "124-45-mhz"
     ],
     "guide": [
-     "principle"
+     "principle",
+     "bands"
     ]
    }
   },
@@ -531,11 +674,14 @@
    "summary": "2 m amateur: centred on 145 MHz, demodulated as NFM, tuned in steps of 12.5 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/2-m-amateur/",
    "api": "https://korczis.github.io/waveglass/api/bands/2-m-amateur.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=145.000&m=nfm&step=12500",
+   "app": "https://korczis.github.io/waveglass/app/?f=145.000&sr=4&m=nfm&step=12500",
    "facts": {
     "centre_mhz": 145,
     "mode": "nfm",
-    "step_hz": 12500
+    "step_hz": 12500,
+    "span_mhz": 4,
+    "channels": 50,
+    "panels": "channels, activity, log"
    },
    "relations": {
     "mode": [
@@ -545,7 +691,8 @@
      "144-8-mhz"
     ],
     "guide": [
-     "principle"
+     "principle",
+     "bands"
     ]
    }
   },
@@ -553,34 +700,45 @@
    "kind": "band",
    "id": "marine-vhf",
    "title": "Marine VHF",
-   "summary": "Marine VHF: centred on 156.8 MHz, demodulated as NFM, tuned in steps of 25 kHz.",
+   "summary": "Marine VHF: centred on 159 MHz, demodulated as NFM, tuned in steps of 25 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/marine-vhf/",
    "api": "https://korczis.github.io/waveglass/api/bands/marine-vhf.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=156.800&m=nfm&step=25000",
+   "app": "https://korczis.github.io/waveglass/app/?f=159.000&sr=8&m=nfm&step=25000",
    "facts": {
-    "centre_mhz": 156.8,
+    "centre_mhz": 159,
     "mode": "nfm",
-    "step_hz": 25000
+    "step_hz": 25000,
+    "span_mhz": 8,
+    "channels": 59,
+    "panels": "channels, activity, log"
    },
    "relations": {
     "mode": [
      "nfm"
     ],
-    "station": []
+    "station": [
+     "156-8-mhz"
+    ],
+    "guide": [
+     "bands"
+    ]
    }
   },
   {
    "kind": "band",
    "id": "433-mhz-ism",
    "title": "433 MHz ISM",
-   "summary": "433 MHz ISM: centred on 433.92 MHz, demodulated as NFM, tuned in steps of 25 kHz.",
+   "summary": "433 MHz ISM: centred on 434 MHz, demodulated as NFM, tuned in steps of 25 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/433-mhz-ism/",
    "api": "https://korczis.github.io/waveglass/api/bands/433-mhz-ism.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=433.920&m=nfm&step=25000",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
    "facts": {
-    "centre_mhz": 433.92,
+    "centre_mhz": 434,
     "mode": "nfm",
-    "step_hz": 25000
+    "step_hz": 25000,
+    "span_mhz": 2,
+    "channels": 0,
+    "panels": "log, activity, density"
    },
    "relations": {
     "mode": [
@@ -588,6 +746,9 @@
     ],
     "station": [
      "433-92-mhz"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -598,11 +759,14 @@
    "summary": "PMR446: centred on 446.1 MHz, demodulated as NFM, tuned in steps of 6.25 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/pmr446/",
    "api": "https://korczis.github.io/waveglass/api/bands/pmr446.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=446.100&m=nfm&step=6250",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm&step=6250",
    "facts": {
     "centre_mhz": 446.1,
     "mode": "nfm",
-    "step_hz": 6250
+    "step_hz": 6250,
+    "span_mhz": 2,
+    "channels": 16,
+    "panels": "channels, activity, log"
    },
    "relations": {
     "mode": [
@@ -612,7 +776,8 @@
      "446-05625-mhz"
     ],
     "guide": [
-     "principle"
+     "principle",
+     "bands"
     ]
    }
   },
@@ -623,17 +788,25 @@
    "summary": "GSM 900: centred on 947 MHz, demodulated as NFM, tuned in steps of 200 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/gsm-900/",
    "api": "https://korczis.github.io/waveglass/api/bands/gsm-900.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=947.000&m=nfm&step=200000",
+   "app": "https://korczis.github.io/waveglass/app/?f=947.000&sr=20&m=nfm&step=200000",
    "facts": {
     "centre_mhz": 947,
     "mode": "nfm",
-    "step_hz": 200000
+    "step_hz": 200000,
+    "span_mhz": 20,
+    "channels": 124,
+    "panels": "occupancy, density, channels"
    },
    "relations": {
     "mode": [
      "nfm"
     ],
-    "station": []
+    "station": [
+     "950-2-mhz"
+    ],
+    "guide": [
+     "bands"
+    ]
    }
   },
   {
@@ -643,11 +816,14 @@
    "summary": "ADS-B: centred on 1090 MHz, demodulated as AM, tuned in steps of 100 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/ads-b/",
    "api": "https://korczis.github.io/waveglass/api/bands/ads-b.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=1090.000&m=am&step=100000",
+   "app": "https://korczis.github.io/waveglass/app/?f=1090.000&sr=8&m=am&step=100000",
    "facts": {
     "centre_mhz": 1090,
     "mode": "am",
-    "step_hz": 100000
+    "step_hz": 100000,
+    "span_mhz": 8,
+    "channels": 1,
+    "panels": "density, activity, log"
    },
    "relations": {
     "mode": [
@@ -655,6 +831,9 @@
     ],
     "station": [
      "1090-mhz"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -665,17 +844,23 @@
    "summary": "Wi-Fi 2.4 GHz: centred on 2437 MHz, demodulated as WFM, tuned in steps of 1000 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/wi-fi-2-4-ghz/",
    "api": "https://korczis.github.io/waveglass/api/bands/wi-fi-2-4-ghz.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=2437.000&m=wfm&step=1000000",
+   "app": "https://korczis.github.io/waveglass/app/?f=2437.000&sr=20&m=wfm&step=1000000",
    "facts": {
     "centre_mhz": 2437,
     "mode": "wfm",
-    "step_hz": 1000000
+    "step_hz": 1000000,
+    "span_mhz": 20,
+    "channels": 16,
+    "panels": "density, occupancy, channels"
    },
    "relations": {
     "mode": [
      "wfm"
     ],
-    "station": []
+    "station": [],
+    "guide": [
+     "bands"
+    ]
    }
   },
   {
@@ -1177,6 +1362,31 @@
     ],
     "operation": [
      "get-api-stream"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "band-views",
+   "title": "Band views",
+   "summary": "A board of stations, a board of channels, a timeline or a log, whichever the band needs.",
+   "page": "https://korczis.github.io/waveglass/features/band-views/",
+   "api": "https://korczis.github.io/waveglass/api/features/band-views.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "presets"
+    ],
+    "operation": [
+     "get-api-bands"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },
@@ -1771,7 +1981,12 @@
     "arguments": 0
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "band-views"
+    ],
+    "guide": [
+     "bands"
+    ]
    }
   },
   {
@@ -1968,6 +2183,28 @@
     ],
     "guide": [
      "architecture"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-bands",
+   "title": "GET /api/bands",
+   "summary": "Every band with its centre, mode, span, channels, parts and the panels of its view, evaluated from bands/*.rhai (server/bands.json; the MCP tool presets answers the short form)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-bands/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-bands.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/bands",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "band-views"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },

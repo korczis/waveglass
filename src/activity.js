@@ -1,0 +1,112 @@
+// Who transmitted, where and for how long: one derived reading of the spectrum that every panel of
+// a band's view shows. No DOM.
+//
+//   const act = WaveglassActivity.create({ now })
+//   act.read(frame, band, signals)   once a frame: the band's planned channels in the span, and a
+//                                    channel for every other signal or strong peak heard
+//   act.channels()   [{ hz, name, about, planned, snr, open, since, last, duty }] by frequency
+//   act.log()        [{ hz, name, from, to, snr }] newest first; to: null while it lasts
+//
+// It sees what the frames show: ten looks a second. A burst between two looks is not in it, and a
+// duration is as exact as the looks are.
+(function (g) {
+  const OPEN_DB = 10;       // a channel opens this far above the noise
+  const CLOSE_DB = 7;       // and closes below this
+  const HANG_MS = 400;      // once it has stayed below for this long: speech pauses
+  const WINDOW_MS = 120000; // what a duty cycle is measured over
+  const KEPT = 200;         // transmissions remembered
+  const SMOOTH = 0.2;
+
+  function create({ now = () => Date.now() } = {}) {
+    let place = '';
+    let began = 0;
+    let channels = new Map();
+    let log = [];
+
+    /** The strongest bin inside the channel, without the radio's own spike at the centre. */
+    function level(frame, hz, width) {
+      const bin = frame.rate / frame.bins;
+      const at = (f) => (f - (frame.freq - frame.rate / 2)) / bin - 0.5;
+      const a = Math.max(0, Math.min(Math.round(at(hz)), Math.ceil(at(hz - width / 2))));
+      const b = Math.min(frame.bins - 1, Math.max(Math.round(at(hz)), Math.floor(at(hz + width / 2))));
+      let top = -200;
+      for (let i = a; i <= b; i++) if (Math.abs(i - frame.bins / 2) > 1) top = Math.max(top, frame.db[i]);
+      return top;
+    }
+    function add(hz, name, about, planned) {
+      channels.set(hz, { hz, name, about, planned, snr: 0, open: null, below: 0, last: null });
+    }
+    function read(frame, band, signals) {
+      const t = now();
+      const key = [band.id, band.width, band.plan.length, frame.freq, frame.rate, frame.simulated].join();
+      if (key !== place) {
+        [place, began, channels, log] = [key, t, new Map(), []];
+        const half = frame.rate / 2;
+        for (const c of band.plan) {
+          const hz = Math.round(c.mhz * 1e6);
+          if (Math.abs(hz - frame.freq) < half) add(hz, c.name, c.about || '', true);
+        }
+      }
+      // The listed signals have lasted; a peak strong enough to open a channel needs no more proof, so
+      // a burst seen in a single look is written down.
+      const heard = signals.concat(frame.peaks.filter((p) => p.db - frame.floor >= OPEN_DB));
+      for (const s of heard) {
+        const taken = [...channels.values()].some((c) => Math.abs(c.hz - s.hz) < Math.max(band.width, band.step));
+        if (!taken && channels.size < KEPT + band.plan.length) add(s.hz, '', '', false);
+      }
+      for (const c of channels.values()) {
+        const snr = Math.max(0, level(frame, c.hz, band.width) - frame.floor);
+        c.snr += (snr - c.snr) * (snr > c.snr ? 1 : SMOOTH); // up at once, down slowly: a burst is seen
+        if (snr >= CLOSE_DB) c.below = 0; else c.below = c.below || t;
+        if (!c.open && snr >= OPEN_DB) {
+          c.open = { hz: c.hz, name: c.name, from: t, to: null, snr };
+          log.unshift(c.open);
+          log.length = Math.min(log.length, KEPT);
+        } else if (c.open && c.below && t - c.below >= HANG_MS) {
+          c.open.to = c.below;
+          c.open = null;
+        }
+        if (c.open) { c.open.snr = Math.max(c.open.snr, snr); c.last = t; }
+      }
+    }
+    /** The share of the last two minutes, or of the time since the band was opened, a channel was open. */
+    function duty(hz, t) {
+      const from = Math.max(began, t - WINDOW_MS);
+      const on = log.filter((e) => e.hz === hz).reduce((sum, e) => sum + Math.max(0, (e.to || t) - Math.max(e.from, from)), 0);
+      return t > from ? Math.min(1, on / (t - from)) : 0;
+    }
+    return {
+      read,
+      channels() {
+        const t = now();
+        return [...channels.values()].sort((a, b) => a.hz - b.hz)
+          .map((c) => ({ hz: c.hz, name: c.name, about: c.about, planned: c.planned, snr: c.snr, open: !!c.open, last: c.last, duty: duty(c.hz, t) }));
+      },
+      log: () => log,
+      since: () => began,
+    };
+  }
+
+  // How often each level was seen at each frequency: columns of the span, rows of level, each cell
+  // fading, so what is always there stands dark and what comes and goes leaves a trace.
+  function density({ columns = 256, rows = 48, span = 60, fade = 0.985 } = {}) {
+    const cells = new Float32Array(columns * rows);
+    let place = '';
+    return {
+      columns, rows, span, cells,
+      read(frame) {
+        const key = [frame.freq, frame.rate].join();
+        if (key !== place) { place = key; cells.fill(0); }
+        for (let i = 0; i < cells.length; i++) cells[i] *= fade;
+        for (let i = 0; i < frame.bins; i++) {
+          const up = (frame.db[i] - (frame.floor - 6)) / span;
+          const row = Math.max(0, Math.min(rows - 1, Math.floor((1 - up) * rows)));
+          cells[row * columns + Math.floor((i * columns) / frame.bins)] += columns / frame.bins;
+        }
+      },
+      /** 0 to 1 of the darkest a cell can get. */
+      share: (i) => cells[i] * (1 - fade),
+    };
+  }
+  g.WaveglassActivity = { create, density, OPEN_DB, HANG_MS, WINDOW_MS, KEPT };
+})(globalThis);

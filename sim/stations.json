@@ -1,5 +1,5 @@
 {
-  "about": "Invented stations for the simulated radio (CI, public demo, development). Each station carries one audio tone (broadcast FM at 20 kHz deviation, so its energy sits at the carrier as music does) so a demodulator can be checked by frequency. Not a capture of any real place. A station with `pilot` sends the 19 kHz stereo pilot, and with `right_tone_hz` it is stereo: its tone on the left, that tone on the right (0: a silent right, the left-only stereo test, at twice the deviation so a mono set hears it as loud as the others); one with `rds` sends RDS (name, text) encoded by the simulator itself, so the receiver's decoder is checked against an independent encoder.",
+  "about": "Invented stations for the simulated radio (CI, public demo, development). Each station carries one audio tone (broadcast FM at 20 kHz deviation, so its energy sits at the carrier as music does) so a demodulator can be checked by frequency. Not a capture of any real place. A station with `pilot` sends the 19 kHz stereo pilot, and with `right_tone_hz` it is stereo: its tone on the left, that tone on the right (0: a silent right, the left-only stereo test, at twice the deviation so a mono set hears it as loud as the others); one with `rds` sends RDS (name, text) encoded by the simulator itself, so the receiver's decoder is checked against an independent encoder; one with `burst` is on the air for `on_s` of every `every_s` seconds, as sensors and aircraft are.",
   "stations": [
     { "name": "Sim FM 1", "kind": "fm", "mhz": 96.3, "dbfs": -32, "tone_hz": 440, "deviation_hz": 20000 },
     { "name": "Sim FM 2", "kind": "fm", "mhz": 97.7, "dbfs": -26, "tone_hz": 660, "deviation_hz": 20000 },
@@ -9,7 +9,12 @@
     { "name": "Sim airband", "kind": "am", "mhz": 124.45, "dbfs": -40, "tone_hz": 700, "depth": 0.6 },
     { "name": "Sim 2 m beacon", "kind": "cw", "mhz": 144.8, "dbfs": -45 },
     { "name": "Sim PMR", "kind": "nfm", "mhz": 446.05625, "dbfs": -40, "tone_hz": 1000, "deviation_hz": 2500 },
-    { "name": "Sim 433 sensor", "kind": "cw", "mhz": 433.92, "dbfs": -35 },
-    { "name": "Sim ADS-B", "kind": "cw", "mhz": 1090.0, "dbfs": -50 }
+    { "name": "Sim 433 sensor", "kind": "cw", "mhz": 433.92, "dbfs": -35, "burst": { "on_s": 0.4, "every_s": 3 } },
+    { "name": "Sim ADS-B", "kind": "cw", "mhz": 1090.0, "dbfs": -50, "burst": { "on_s": 0.2, "every_s": 1 } },
+    { "name": "Sim marine 16", "kind": "cw", "mhz": 156.8, "dbfs": -42, "burst": { "on_s": 3, "every_s": 8 } },
+    { "name": "Sim GSM 1", "kind": "cw", "mhz": 942.4, "dbfs": -38 },
+    { "name": "Sim GSM 2", "kind": "cw", "mhz": 950.2, "dbfs": -44, "burst": { "on_s": 1, "every_s": 2 } },
+    { "name": "Sim Wi-Fi 5", "kind": "cw", "mhz": 2432.0, "dbfs": -40, "burst": { "on_s": 0.3, "every_s": 1 } },
+    { "name": "Sim Wi-Fi 7", "kind": "cw", "mhz": 2442.0, "dbfs": -46, "burst": { "on_s": 0.5, "every_s": 4 } }
   ]
 }

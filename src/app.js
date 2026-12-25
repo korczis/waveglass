@@ -7,7 +7,8 @@
   // Bands (centre, the mode to listen in, the channel step of that service) and the agent tools:
   // server/mcp.json, which the MCP server reads too, inlined at build.
   const SPEC = JSON.parse(document.getElementById('mcp-spec').textContent);
-  const PRESETS = SPEC.presets;
+  const BANDS = JSON.parse(document.getElementById('bands-data').textContent);
+  const PRESETS = BANDS.map(({ label, mhz, mode, step }) => ({ label, mhz, mode, step })); // as the MCP tool answers them
   // The DSP stages and the algoglyph plate of each (server/algoglyph-plates.json, inlined at build):
   // the sidebar's DSP chain is rendered from it, and the dsp_chain tool answers with it.
   const DSP_CHAIN = JSON.parse(document.getElementById('dsp-chain-spec').textContent);
@@ -99,7 +100,7 @@
       const p = state.params;
       return { url: new URL(bridges.path('api/iq'), location.href).href, rate: state.limits.iq_rate, block: IQ_BLOCK,
         // a retune builds another receiver, as the server's does: no state, no RDS carried over
-        rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
+        listen: p.listen, rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
         stereo: p.stereo !== false, blend: p.blend !== false };
     }, (q, perf) => { state.local = q; state.localBlocks += 1; state.perf = perf; paintReceiverCost(); },
     (note, perf) => { state.perf = perf; $('radio-state').textContent = heard(note); paintReceiverCost(); });
@@ -139,7 +140,21 @@
   // ---- the one door to ECharts --------------------------------------------------------------------
   const charts = {};
   function ecInit(id) {
-    const box = $(id);
+    const chart = ecOn($(id), id);
+    charts[id] = chart;
+    return chart;
+  }
+  // A panel's chart: made with the panel, gone with it, its colours changed with the theme.
+  const panelCharts = new Map();
+  function panelChart(box, base) {
+    const chart = ecOn(box, 'panel');
+    for (const [old] of panelCharts) if (!old.isConnected) panelCharts.delete(old);
+    panelCharts.set(box, () => chart.setOption(base()));
+    chart.setOption(base());
+    chart.__drawn = true;
+    return chart;
+  }
+  function ecOn(box, id) {
     if (!box || box.offsetWidth === 0 || box.offsetParent === null) {
       throw new Error('ecInit: ' + id + ' is hidden or has no width');
     }
@@ -152,7 +167,6 @@
       aria: { enabled: true, label: { description: box.getAttribute('aria-label') } },
     }, opt), ...rest);
     new ResizeObserver(() => chart.resize()).observe(box);
-    charts[id] = chart;
     return chart;
   }
 
@@ -488,6 +502,9 @@
     }
     paintNow();
   }
+  const bandNow = () => BANDS.find(inView);
+  // Outside every band the view is that of a band nobody described.
+  const elsewhere = () => window.WaveglassBands.complete('', { label: say('Outside the bands'), mhz: state.params.freq / 1e6, mode: mode(), step: state.step, panels: ['activity', 'log', 'density'] });
   // A band is the one in view when its centre is inside the tuned span and its mode is the mode.
   const inView = (preset) => Math.abs(preset.mhz * 1e6 - state.params.freq) < state.params.rate * 0.45
     && preset.mode === state.params.mode;
@@ -498,14 +515,15 @@
   }
   function buildForm(limits) {
     paintLimits(limits);
-    $('bands-list').innerHTML = PRESETS.map((p) => `<li class="flex items-center gap-1"><button type="button" data-mhz="${p.mhz}" data-mode="${p.mode}" data-step="${p.step}"
+    $('bands-list').innerHTML = BANDS.map((p) => `<li class="flex items-center gap-1"><button type="button" data-band="${p.id}" data-mhz="${p.mhz}" data-mode="${p.mode}"
       class="flex flex-1 min-w-0 min-h-11 items-center justify-between px-2 text-sm font-normal text-heading rounded-base transition duration-75 hover:bg-neutral-tertiary-medium lg:min-h-9">
       <span>${esc(word(p.label))}</span><span class="text-xs text-body">${MODE[p.mode].label}</span></button>${pageIcon(bandOf(p))}</li>`).join('');
     $('bands-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-mhz]');
       if (!b) return;
-      setStep(parseInt(b.dataset.step, 10));
-      tune({ freq: Math.round(parseFloat(b.dataset.mhz) * 1e6), mode: b.dataset.mode, listen: 0 });
+      const band = BANDS.find((x) => x.id === b.dataset.band);
+      setStep(band.step);
+      tune({ freq: Math.round(band.mhz * 1e6), rate: band.rate, mode: band.mode, listen: 0 });
     });
     $('in-lna').addEventListener('input', (e) => { $('out-lna').textContent = e.target.value + ' dB'; });
     $('in-vga').addEventListener('input', (e) => { $('out-vga').textContent = e.target.value + ' dB'; });
@@ -532,7 +550,7 @@
       backgroundColor: 'transparent',
       grid: { ...GRID, top: 26, bottom: 24 },
       tooltip: { trigger: 'axis', axisPointer: { type: 'line' },
-        formatter: (ps) => { const p = ps[0]; return p ? `${p.value[0].toFixed(4)} MHz<br>${p.value[1].toFixed(1)} dBFS` : ''; } },
+        formatter: (ps) => { const p = ps[0]; return p ? [`${p.value[0].toFixed(4)} MHz`, `${p.value[1].toFixed(1)} dBFS`, ...partsAt(p.value[0])].join('<br>') : ''; } },
       xAxis: { type: 'value', name: 'MHz', nameLocation: 'start', nameGap: 8, nameTextStyle: { color: t.muted, align: 'right', verticalAlign: 'top', padding: [6, 0, 0, 0] }, axisLabel: { color: t.muted,
         formatter: (v) => v.toFixed(2) }, axisLine: { lineStyle: { color: t.grid } }, splitLine: { lineStyle: { color: t.grid } } },
       yAxis: { type: 'value', name: 'dBFS', splitNumber: 4, axisLabel: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } } },
@@ -544,6 +562,9 @@
           markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 2 },
             label: { show: false } } },
         { id: 'hold', name: say('Peak hold'), type: 'line', showSymbol: false, lineStyle: { width: 1, color: t.accent, opacity: 0.6 }, data: [] },
+        // the parts of the band as its plan names them (bands/<id>.rhai)
+        { id: 'parts', type: 'line', silent: true, data: [], markArea: { silent: true, itemStyle: { color: t.muted, opacity: 0.05, borderColor: t.muted, borderWidth: 0.5, borderType: 'dotted' },
+          label: { show: true, position: 'insideTopLeft', color: t.muted, fontSize: 11, width: 110, overflow: 'truncate' }, data: [] } },
         { id: 'peaks', name: say('Signals'), type: 'scatter', symbolSize: 9, itemStyle: { color: t.accent }, data: [], labelLayout: { hideOverlap: true },
           label: { show: true, position: 'top', distance: 6, color: t.ink, fontSize: 12, fontWeight: 600, formatter: (p) => p.data.name } },
       ],
@@ -588,11 +609,20 @@
     waterfall.retheme();
     charts['chart-spectrum'].setOption(spectrumBase(), { replaceMerge: [] });
     charts['chart-waterfall'].setOption(waterfallBase(), { replaceMerge: [] });
+    for (const paint of panelCharts.values()) paint();
     if (state.last) render(state.last, true);
   }
 
   // ---- frames ---------------------------------------------------------------------------------------
   let hold = null;
+  const partsAt = (mhzAt) => ((bandView.band() || {}).parts || []).filter((p) => p.from <= mhzAt && mhzAt <= p.to).map((p) => esc(word(p.name)));
+  const partsIn = (low, high) => ((bandView.band() || {}).parts || []).filter((p) => p.from < high && p.to > low && !(p.from <= low && p.to >= high))
+    .map((p) => {
+      const [a, b] = [Math.max(low, p.from), Math.min(high, p.to)];
+      const room = ((b - a) / (high - low)) * (charts['chart-spectrum'].getWidth() - GRID.left - GRID.right);
+      const name = word(p.name);
+      return [{ name: name.length * 6.5 < room ? name : '', xAxis: a }, { xAxis: b }]; // the tooltip names the narrow ones
+    });
   function render(frame, force) {
     const n = frame.bins;
     const start = (frame.freq - frame.rate / 2) / 1e6;
@@ -613,6 +643,7 @@
         { id: 'live', data: pts,
           markLine: { data: inBand ? [{ xAxis: dial }, edge(dial - half), edge(dial + half)] : [] },
           markArea: { data: inBand ? [[{ xAxis: dial - half }, { xAxis: dial + half }]] : [] } },
+        { id: 'parts', markArea: { data: partsIn(start, start + frame.rate / 1e6) } },
         { id: 'hold', data: hold.map((v, i) => [start + step * (i + 0.5), v]) },
         { id: 'peaks', data: state.signals.map((s) => ({ value: [s.at / 1e6, s.db], name: nameAt(s.hz), itemStyle: { opacity: s.live ? 1 : 0.4 } })) },
       ],
@@ -696,6 +727,7 @@
     const here = frame.listen === state.dial && frame.channel;
     const station = air.at(state.dial);
     nowPlaying.paint({ name: nameAt(state.dial, mode()), station: mode() === 'wfm' ? station : null, channel: here,
+      playing: !!state.player && !!state.params.listen,
       quality: hasQuality(here) ? qualityText(here) : null });
     if (here && station) memories.learn(state.dial, mode(), station.name);
   }
@@ -738,7 +770,7 @@
     badge(frame.simulated ? say('streaming') : say('live'), 'green'); // the SIMULATED badge says the rest
     if (!state.params) return; // the radio just came back, and its status is on the way
     // while this page demodulates, what it shows of the channel is its own receiver's reading
-    if (browserListening() && state.local) frame.channel = { bandwidth: state.params.width, ...state.local };
+    if (browserListening() && state.local && state.local.listen === frame.listen) frame.channel = { bandwidth: state.params.width, ...state.local };
     air.hear(frame);
     // numbers are read, not watched: they change twice a second, and at once on a new frequency
     const place = [frame.freq, frame.listen, !!frame.channel].join();
@@ -760,8 +792,17 @@
     render(frame, false);
     meter(frame);
     signalList.paint(state.signals, state.dial);
+    bandView.show(bandNow() || elsewhere());
+    bandView.frame(frame, state.signals, state.dial);
   }
 
+  // ---- the view of the band ---------------------------------------------------------------------------
+  const bandView = window.WaveglassBandView({ $, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart } });
+  const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
+    wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
+    onChange: (id, band) => { Object.assign(BANDS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });
+  $('btn-band-edit').addEventListener('click', () => bandEditor.open(bandNow().id));
+  if (localStorage.getItem('waveglass.bands')) bandEditor.own().then((own) => { for (const [id, band] of Object.entries(own)) Object.assign(BANDS.find((b) => b.id === id), band); });
   const signalList = window.WaveglassSignals({ list: $('signals-list'), count: $('signals-count'), genre, name: (hz) => nameAt(hz),
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.') });
   function stepSignal(dir) {
@@ -774,9 +815,10 @@
   // ---- memories: stations kept in this browser, recalled with their mode ---------------------------
   const memories = window.WaveglassMemories({ $, say, esc, modes: MODE, name: nameAt, page: (hz, m) => pageIcon(stationAt(hz, m)),
     onChange: () => paintRemember(), onRecall: (m) => recall(m) });
-  const toggleRemember = () => {
-    if (state.dial) memories.toggle({ hz: state.dial, mode: mode(), step: state.step, name: nameAt(state.dial, mode()) });
-  };
+  function toggleRemember() {
+    if (!state.dial) return;
+    memories.toggle({ hz: state.dial, mode: mode(), step: state.step, name: nameAt(state.dial, mode()) });
+  }
   function paintRemember() {
     const on = !!memories.find(state.dial, mode());
     const b = $('btn-remember');
@@ -1101,7 +1143,7 @@
     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></a>` : '');
   // The breadcrumb (the site, the radio, the band in view, the station you hear) and the mode.
   function paintNow() {
-    const preset = PRESETS.find(inView);
+    const preset = bandNow();
     crumb('crumb-band', preset && bandOf(preset));
     crumb('crumb-station', stationAt(state.dial, state.params.mode));
     const m = entity('mode', state.params.mode);

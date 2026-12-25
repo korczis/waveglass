@@ -67,7 +67,7 @@
       <div class="flex relative flex-col flex-1 min-h-0 bg-neutral-primary-soft border-r border-default">
         <div id="sidebar-scroll" class="flex overflow-y-auto flex-col flex-1 px-3 pt-4 pb-4 space-y-4 divide-y divide-default">
 
-          <section id="signals" aria-labelledby="signals-title">
+          <section id="signals" aria-labelledby="signals-title" class="pb-3">
             <div class="flex items-center justify-between px-2 mb-1">
               <h2 id="signals-title" class="text-xs font-semibold tracking-wide text-body uppercase">Signals in view
                 <span id="signals-count" class="inline-flex justify-center items-center ml-1 w-5 h-5 text-xs font-medium rounded-full text-fg-brand-strong bg-brand-softer">0</span></h2>
@@ -79,7 +79,7 @@
             </ul>
           </section>
 
-          <section id="memories" aria-labelledby="memories-title" class="pt-4">
+          <section id="memories" aria-labelledby="memories-title" class="pt-1 pb-3">
             <h2 id="memories-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Memories</h2>
             <ul id="memories-list" class="space-y-0.5"></ul>
             <p id="memories-empty" class="px-2 text-xs text-body">Press <kbd class="px-1 font-semibold">S</kbd> or the star next to the frequency to keep the station you hear. Memories stay in this browser.</p>
@@ -218,14 +218,14 @@
     </aside>
     <div id="sidebarBackdrop" class="hidden fixed inset-0 z-10 bg-dark-backdrop/70 lg:hidden"></div>
 
-    <main id="main-content" class="relative flex flex-col gap-3 p-3 w-full min-w-0 bg-neutral-secondary lg:ml-72 lg:h-[calc(100vh-4rem)] lg:overflow-hidden">
+    <main id="main-content" class="relative flex flex-col gap-3 p-3 lg:gap-2 lg:py-2 w-full min-w-0 bg-neutral-secondary lg:ml-72 lg:h-[calc(100vh-4rem)] lg:overflow-hidden">
       <h1 class="sr-only">The waveglass radio: spectrum, waterfall and receiver</h1>
       <div id="demo-banner" class="hidden flex items-center gap-2 px-3 py-2 text-xs text-fg-warning rounded-base bg-warning-soft" role="status">
         <svg class="shrink-0 w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/></svg>
         <p class="sm:truncate" title="No receiver is attached to this page: the spectrum and the stations are simulated in your browser; algoglyph's transmitter puts the stations near the dial on the air as IQ and algoglyph's receiver, the server's own code compiled to wasm, demodulates them and decodes their stereo pilot and RDS. Run the waveglass server next to a HackRF to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations, transmitted and received by algoglyph's DSP (wasm) in your browser. Run the server next to a HackRF for the real band.</p>
       </div>
 
-      <section id="receiver" aria-labelledby="receiver-title" class="shrink-0 p-3 bg-neutral-primary-soft rounded-base shadow-sm">
+      <section id="receiver" aria-labelledby="receiver-title" class="shrink-0 p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm">
         <div class="grid grid-cols-1 gap-4 items-center md:grid-cols-2 xl:grid-cols-[auto_minmax(0,1fr)_19rem]">
           <div>
             <nav id="crumbs" class="w-0 min-w-full mb-1 text-sm lg:text-xs" aria-label="Breadcrumb">
@@ -294,12 +294,12 @@
             </div>
           </div>
 
-          <section id="now-playing" aria-label="On the dial" class="-order-1 min-w-0 min-h-46 p-3 bg-neutral-secondary-soft lg:min-h-40 border border-default rounded-base md:col-span-2 xl:order-none xl:col-span-1">
-            <div id="rds-row" class="hidden">
+          <section id="now-playing" aria-label="On the dial" class="-order-1 min-w-0 p-3 bg-neutral-secondary-soft lg:min-h-40 border border-default rounded-base md:col-span-2 xl:order-none xl:col-span-1">
+            <div id="rds-row" class="hidden min-h-32 lg:min-h-0">
               <div class="flex items-center gap-2 h-8">
                 <span id="rds-ps" aria-live="polite" class="truncate text-2xl font-bold tracking-tight text-heading"></span>
                 <span id="rds-unnamed" class="truncate text-sm text-body"></span>
-                <span id="stereo-badge" class="ml-auto shrink-0 bg-neutral-tertiary-medium text-heading text-xs font-medium px-2.5 py-0.5 rounded-sm" title="The 19 kHz stereo pilot, and how much L-R the receiver lets in">MONO</span>
+                <span id="stereo-badge" class="ml-auto shrink-0 w-32 whitespace-nowrap text-center bg-neutral-tertiary-medium text-heading text-xs font-medium px-2.5 py-0.5 rounded-sm" title="The 19 kHz stereo pilot, and how much L-R the receiver lets in">MONO</span>
               </div>
               <p id="rds-rt" class="mt-1 min-h-10 text-sm text-body line-clamp-2 lg:min-h-5 lg:line-clamp-1" title="RadioText"></p>
               <p class="flex items-center gap-2 h-6 mt-1">
@@ -357,13 +357,14 @@
         </div>
       </section>
 
-      <section id="frame-spectrum" aria-labelledby="spectrum-title" class="flex flex-col p-3 bg-neutral-primary-soft rounded-base shadow-sm lg:flex-1 lg:min-h-0">
+      <div class="grid grid-cols-1 gap-3 lg:gap-2 lg:flex-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_21rem]">
+      <section id="frame-spectrum" aria-labelledby="spectrum-title" class="flex flex-col p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm lg:flex-1 lg:min-h-0">
         <div class="flex flex-wrap justify-between items-center gap-2 mb-1 xl:flex-nowrap">
           <div class="flex flex-wrap items-baseline gap-x-3 min-w-0 xl:flex-nowrap">
             <h2 id="spectrum-title" class="text-sm font-semibold whitespace-nowrap text-heading">Spectrum and waterfall</h2>
             <p class="text-xs text-body xl:truncate">
               <span id="kpi-center" class="tabular-nums">–</span>, span <span id="kpi-span" class="tabular-nums">–</span> ·
-              <span id="kpi-fps" class="inline-block min-w-[2ch] text-right tabular-nums">–</span> fps · <span id="kpi-frames" class="inline-block min-w-[6ch] text-right tabular-nums">0</span> frames ·
+              <span id="kpi-fps" class="inline-block min-w-[2ch] tabular-nums">–</span> fps · <span id="kpi-frames" class="inline-block min-w-[4ch] tabular-nums">0</span> frames ·
               floor <span id="kpi-floor" class="inline-block min-w-[9ch] tabular-nums">–</span> · click to listen, Ctrl+wheel to zoom
             </p>
           </div>
@@ -389,15 +390,42 @@
         <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs tabular-nums text-body">
           <p id="honesty" class="min-h-8 line-clamp-2 tabular-nums min-w-0 basis-full sm:basis-80 sm:flex-1">–</p>
           <dl class="flex flex-wrap gap-x-3 gap-y-1">
-            <div class="flex gap-1"><dt>Buffered</dt><dd id="audio-latency" class="font-medium text-heading">–</dd></div>
-            <div class="flex gap-1"><dt>Underruns</dt><dd id="audio-underruns" class="font-medium text-heading">0</dd></div>
-            <div class="flex gap-1"><dt>Receiver</dt><dd id="rx-cost" class="font-medium text-heading" title="Where the receiver runs; in this browser, its share of real time (above 100 % the machine cannot keep up), the IQ the network brings, and how often the stream was opened again">server</dd></div>
-            <div class="flex gap-1"><dt>Engine</dt><dd id="audio-engine" class="font-medium text-heading">–</dd></div>
+            <div class="flex gap-1"><dt>Buffered</dt><dd id="audio-latency" class="min-w-[7ch] tabular-nums font-medium text-heading">–</dd></div>
+            <div class="flex gap-1"><dt>Underruns</dt><dd id="audio-underruns" class="min-w-[4ch] tabular-nums font-medium text-heading">0</dd></div>
+            <div class="flex gap-1"><dt>Receiver</dt><dd id="rx-cost" class="min-w-[7ch] tabular-nums font-medium text-heading" title="Where the receiver runs; in this browser, its share of real time (above 100 % the machine cannot keep up), the IQ the network brings, and how often the stream was opened again">server</dd></div>
+            <div class="flex gap-1"><dt>Engine</dt><dd id="audio-engine" class="min-w-[12ch] tabular-nums font-medium text-heading">–</dd></div>
           </dl>
         </div>
       </section>
+      <section id="band-view" aria-labelledby="band-title" class="flex flex-col p-3 bg-neutral-primary-soft rounded-base shadow-sm lg:min-h-0 lg:py-2">
+        <div class="flex items-center gap-2">
+          <h2 id="band-title" class="flex-1 min-w-0 truncate text-sm font-semibold text-heading">Band</h2>
+          <button id="btn-band-edit" type="button" class="shrink-0 inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary lg:min-h-8">Edit this view</button>
+        </div>
+        <p id="band-about" class="mt-1 text-xs text-body lg:line-clamp-3"></p>
+        <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex mt-1 mb-2 overflow-x-auto border-b border-default"></div>
+        <div id="band-panels" class="h-96 overflow-y-auto [scrollbar-gutter:stable] lg:h-auto lg:flex-1 lg:min-h-0"></div>
+      </section>
+      </div>
     </main>
   </div>
+
+  <dialog id="band-dialog" aria-labelledby="band-dialog-title" class="m-auto w-[min(48rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] p-4 text-body bg-neutral-primary-soft rounded-base shadow backdrop:bg-dark-backdrop/70">
+    <div class="flex items-center gap-2 mb-2">
+      <h3 id="band-dialog-title" class="flex-1 text-lg font-semibold text-heading">Edit this view</h3>
+      <code id="band-file" class="text-xs text-body"></code>
+    </div>
+    <p class="mb-2 text-sm">A band is a short Rhai script that answers a map: its centre, mode, channels, parts and panels. Change it and apply; the view follows at once, on this browser only.</p>
+    <label for="band-script" class="sr-only">The script of this band</label>
+    <textarea id="band-script" spellcheck="false" autocapitalize="off" autocomplete="off" class="block w-full h-[45dvh] p-2.5 font-mono text-base text-heading bg-neutral-secondary-medium border border-default-medium rounded-base focus:ring-brand focus:border-brand lg:text-sm"></textarea>
+    <ul id="band-errors" role="status" class="mt-2 min-h-10 text-sm"></ul>
+    <div class="flex flex-wrap items-center gap-2 mt-2">
+      <button id="band-apply" type="button" title="Ctrl+Enter" class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-white bg-brand rounded-base hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium">Apply</button>
+      <button id="band-reset" type="button" class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium">Back to the original</button>
+      <a class="inline-flex min-h-11 items-center text-sm font-medium text-fg-brand hover:underline" href="https://github.com/korczis/waveglass/blob/main/bands/README.md" target="_blank" rel="noopener">What a script can say</a>
+      <button id="band-close" type="button" class="ml-auto inline-flex min-h-11 items-center px-4 text-sm font-medium text-heading rounded-base hover:bg-neutral-tertiary-medium">Close</button>
+    </div>
+  </dialog>
 
   <div id="shortcuts-modal" tabindex="-1" aria-hidden="true" class="hidden overflow-y-auto overflow-x-hidden fixed top-0 right-0 left-0 z-50 justify-center items-center w-full md:inset-0 h-[calc(100%-1rem)] max-h-full">
     <div class="relative p-4 w-full max-w-lg max-h-full">
@@ -446,6 +474,9 @@
   <script id="stations" type="application/json" translate="no"><!--STATIONS--></script>
   <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>
   <script id="mcp-spec" type="application/json" translate="no"><!--MCP--></script>
+  <script id="bands-data" type="application/json" translate="no"><!--BANDS--></script>
+  <script id="band-scripts" type="application/json" translate="no"><!--BAND_SCRIPTS--></script>
+  <script id="band-schema" type="application/json" translate="no"><!--BAND_SCHEMA--></script>
   <script id="dsp-chain-spec" type="application/json" translate="no"><!--DSP_CHAIN_JSON--></script>
   <script id="entities-spec" type="application/json" translate="no"><!--ENTITIES--></script>
   <script id="arrangements-spec" type="application/json" translate="no"><!--ARRANGEMENTS--></script>
@@ -465,6 +496,17 @@
   <script data-inline-src="./memories.js"></script>
   <script data-inline-src="./bridges.js"></script>
   <script data-inline-src="./waterfall.js"></script>
+  <script data-inline-src="./bands.js"></script>
+  <script data-inline-src="./activity.js"></script>
+  <script data-inline-src="./panels/kit.js"></script>
+  <script data-inline-src="./panels/stations.js"></script>
+  <script data-inline-src="./panels/channels.js"></script>
+  <script data-inline-src="./panels/activity.js"></script>
+  <script data-inline-src="./panels/log.js"></script>
+  <script data-inline-src="./panels/occupancy.js"></script>
+  <script data-inline-src="./panels/density.js"></script>
+  <script data-inline-src="./band-view.js"></script>
+  <script data-inline-src="./band-editor.js"></script>
   <script data-inline-src="./app.js"></script>
 </body>
 </html>

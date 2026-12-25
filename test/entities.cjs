@@ -26,6 +26,7 @@ const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const URL = flag('--url', 'http://127.0.0.1:8076/');
 const SAMPLE = Number(flag('--sample', 0));
+const STATIONS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sim', 'stations.json'), 'utf8')).stations.length;
 const ONLY = flag('--only', ''); // the steps whose name holds this text, while one is worked on
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
@@ -259,7 +260,7 @@ async function step(name, fn) {
     await page.goto(at('cs/stations/'));
     await ready(page);
     await page.fill('[data-table-search]', '99.1');
-    assert.equal(await page.textContent('[data-table-count]'), 'zobrazeno 1 z 10');
+    assert.equal(await page.textContent('[data-table-count]'), `zobrazeno 1 z ${STATIONS}`);
     assert.equal(await L(() => echarts.getInstanceByDom(document.querySelector('[data-chart]')).getOption().series[0].name), 'Úroveň');
     const hits = await L(async () => { const found = await window.WaveglassEntity.find('vodopád'); return found.map((x) => x.p); });
     assert.ok(hits.includes('cs/stages/waterfall/'), hits.join());
@@ -269,7 +270,7 @@ async function step(name, fn) {
     await page.click('#lang-switch');
     await page.waitForURL(at('stations/#?q=99.1'));
     await ready(page);
-    assert.equal(await page.textContent('[data-table-count]'), '1 of 10 shown');
+    assert.equal(await page.textContent('[data-table-count]'), `1 of ${STATIONS} shown`);
     assert.equal(await L(() => document.documentElement.lang), 'en');
     await page.click('#lang-switch');
     await page.waitForURL(at('cs/stations/#?q=99.1'));
@@ -449,10 +450,12 @@ async function step(name, fn) {
         assert.notEqual((await out()).beta, was.beta);
         assert.equal(await page.textContent('[data-fig-val="dev"]'), `${dev} kHz`);
       } else if (kind === 'topology') {
-        await page.click('label:has(input[data-fig-control="mode"][value="pages"])');
+        const last = p.modes[p.modes.length - 1].id;
+        await page.click(`label:has(input[data-fig-control="mode"][value="${last}"])`);
         await redrawn(id, n);
-        assert.equal(hashParams().get('mode'), 'pages');
-        assert.equal((await out()).edges, String(p.edges.filter((e) => e.modes.includes('pages')).length));
+        assert.equal(hashParams().get('mode'), last);
+        assert.equal((await out()).edges, String(p.edges.filter((e) => e.modes.includes(last)).length));
+        assert.equal((await out()).about, p.modes.find((m) => m.id === last).about);
       } else if (kind === 'dag') {
         await page.click('label:has(input[data-fig-control="path"][value="nfm"])');
         await redrawn(id, n);

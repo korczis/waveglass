@@ -1,7 +1,7 @@
 // The page's own code as it ran in the browser test (rule project.new-code-tested): V8 block
-// coverage of the page, and of every Worker it starts, mapped back to src/*.js.
+// coverage of the page, and of every Worker it starts, mapped back to src/**/*.js.
 //
-// The build inlines each src/*.js verbatim (scripts/build.mjs inlineScripts), so an inline script
+// The build inlines each src/**/*.js verbatim (scripts/build.mjs inlineScripts), so an inline script
 // is the file whose text it is. A Worker is built from `factory` and `air` in src/dsp.js by their
 // own source text (Function.prototype.toString), so its script maps into dsp.js where that text
 // stands. Workers are reached over CDP: auto-attached paused, coverage started, then let run, and
@@ -14,8 +14,8 @@ const path = require('node:path');
 const v8lines = require('./v8lines.cjs');
 
 const ROOT = path.join(__dirname, '..');
-const SRC = fs.readdirSync(path.join(ROOT, 'src')).filter((n) => n.endsWith('.js'))
-  .map((n) => ({ file: `src/${n}`, text: fs.readFileSync(path.join(ROOT, 'src', n), 'utf8') }));
+const SRC = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).filter((n) => n.endsWith('.js'))
+  .map((n) => ({ file: `src/${n.split(path.sep).join('/')}`, text: fs.readFileSync(path.join(ROOT, 'src', n), 'utf8') }));
 
 /** file -> painting (Int8Array over the file's text), merged across every script mapped into it. */
 function absorb(paintings, source, functions) {

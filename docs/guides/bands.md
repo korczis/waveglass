@@ -1,0 +1,68 @@
+---
+title: The bands: a view for each, as a script
+description: Why every band has a view of its own, which panels it is put together from, what a panel can and cannot see, and how to write or change a band in a few lines of Rhai.
+---
+
+## One view does not fit every band
+
+Broadcast FM is a handful of stations that never stop. The [airband](band:airband) is silence with
+a sentence now and then, on any of hundreds of channels. A weather sensor at
+[433 MHz](band:433-mhz-ism) speaks for a fraction of a second and is gone. The spectrum and the
+waterfall show all of them; what else you need differs, so each of the {{band_count}} bands opens
+with a view of its own.
+
+The views are put together from {{panel_count}} shared panels. None of them knows a band: a panel
+is given what is on the air and the band's plan, and the band says which panels it wants and in
+which order. Choose a panel below to see who uses it.
+
+<!-- spec:figure -->
+
+## What each band opens with
+
+[FM broadcast](band:fm-broadcast) lists its stations by name, with what they play.
+[Marine VHF](band:marine-vhf), [PMR446](band:pmr446) and the [2 m amateur band](band:2-m-amateur)
+have numbered channels, so they open with a board on which a channel lights up while somebody
+speaks. [GSM 900](band:gsm-900) shows how busy each carrier is. [ADS-B](band:ads-b) and
+[Wi-Fi](band:wi-fi-2-4-ghz) are bursts, best seen as the density of the spectrum: how often each
+level was there.
+
+<!-- spec:bands -->
+
+## What the panels can see
+
+A panel reads the same frames the spectrum is drawn from, {{frame_hz}} a second. A signal that
+stands clear of the noise is on the air; what began and ended is one line of the log, with its
+length and its strength. A frame looks at a short moment only, so a burst between two looks is
+missed, and a length is as exact as the frames are apart.
+
+The panels show who transmits, where and for how long. They decode no aircraft position, no Wi-Fi
+and no phone call. What the [band views](feature:band-views) do and do not do is on their page.
+
+## A band is a short script
+
+A band is one file, `bands/<id>.rhai`. [Rhai](https://rhai.rs) is a small language made to be
+embedded; a script's last value is a map that says what the band is. Three keys are enough:
+
+```rhai
+#{ label: "CB radio", mhz: 27.205, mode: "am" }
+```
+
+Everything left out follows a convention: the mode gives the tuning step and the width of a
+channel, a plan of channels gives the board. This is a whole band as the radio uses it:
+
+<!-- spec:script -->
+
+## A contract checks it
+
+A contract, [`server/band.schema.json`](file:server/band.schema.json), checks what the script
+answers, so a wrong mode or a misspelt key is refused with its name instead of breaking the view.
+A script reads no file and no network, and ends after a set number of operations. Every key and its
+default is in [`bands/README.md`](file:bands/README.md).
+
+## Change one now
+
+Open a band in [the radio](site:app/?f=446.100&sr=2&m=nfm) and press **Edit this view**. The same
+interpreter, compiled to WebAssembly, runs in the page: it names the line that is wrong, shows your
+version as soon as you apply it and keeps it in your browser until you reset it. To give a band to
+everybody, add the file and run `node scripts/bands.mjs`; the radio, its
+[HTTP API](operation:get-api-bands), the [agent tool](tool:presets) and this page read the result.

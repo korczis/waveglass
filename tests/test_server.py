@@ -86,7 +86,7 @@ class ServerTest(unittest.TestCase):
     def test_openapi_describes_every_route(self):
         spec = json.loads(call(self.base + "/openapi.json")[2])
         for route in ("/healthz", "/readyz", "/api/status", "/api/params", "/api/tune",
-                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities", "/api/bridges"):
+                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities", "/api/bands", "/api/bridges"):
             self.assertIn(route, spec["paths"])
         self.assertEqual(spec["components"]["schemas"]["Frame"]["properties"]["schema"]["const"],
                          contract.FRAME)
@@ -95,6 +95,23 @@ class ServerTest(unittest.TestCase):
         code, _, body = call(self.base + "/api/dsp-chain")
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "algoglyph-plates.json").read_text()))
+
+    def test_bands_and_the_interpreter_beside_the_page(self):
+        code, _, body = call(self.base + "/api/bands")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "bands.json").read_text()))
+        self.assertEqual(call(self.base + "/rhai.wasm")[0], 404, "a page without the module beside it")
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "index.html").write_text("page")
+            (Path(tmp) / "rhai.wasm").write_bytes(b"\0asm")
+            server = ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(web.Own(self.radio), str(Path(tmp) / "index.html")))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                code, headers, body = call(f"http://127.0.0.1:{server.server_address[1]}/rhai.wasm")
+            finally:
+                server.shutdown()
+                server.server_close()
+        self.assertEqual((code, headers["Content-Type"], body), (200, "application/wasm", b"\0asm"))
 
     def test_entities_serves_every_entity_with_its_page(self):
         code, _, body = call(self.base + "/api/entities")
@@ -306,6 +323,23 @@ class DeviceErrorTest(unittest.TestCase):
             self.assertEqual(radio.state["error"], None)
         finally:
             radio.driver.open = orig
+            radio.frames.remove(q)
+
+    def test_a_radio_that_falls_silent_right_after_a_frame_is_reported_as_silent(self):
+        from sim import SimDevice, StreamResult
+        radio = layer.Radio("driver=sim")
+        read, silent = SimDevice.readStream, layer.SILENT_S
+        layer.SILENT_S = 0.2
+        SimDevice.readStream = lambda *a, **k: (time.sleep(0.02) or StreamResult(-1)) if radio.state["frames"] else read(*a, **k)
+        q = radio.subscribe(radio.frames)
+        try:
+            msg = {}
+            deadline = time.time() + 10
+            while time.time() < deadline and "error" not in msg:
+                msg = json.loads(q.get(timeout=5))
+            self.assertIn("the radio stopped sending samples", msg.get("error", ""))
+        finally:
+            layer.SILENT_S, SimDevice.readStream = silent, read
             radio.frames.remove(q)
 
     def test_an_unplugged_radio_is_reported_and_picked_up_again(self):

@@ -178,7 +178,8 @@ function air(self) {
     const frames = rx.frames(iq);
     const rds = plan.mode === 'wfm' ? rx.rds() : null;
     // mono out mixes no L-R in, whatever the stereo decoder would allow
-    const quality = { db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
+    // `listen`: whose readings these are; after a retune the page still holds the last station's
+    const quality = { listen: plan.listen, db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
       separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null };
     const now = performance.now();
     const k = Math.min(1, iq.length / 2 / plan.rate); // a block's share of a second
