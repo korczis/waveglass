@@ -413,6 +413,7 @@ There is no relay, so two networks that both hide their ports find no way
 | The key to tune (16 characters or more) | `WAVEGLASS_REMOTE_KEY` | none: nobody tunes |
 | Who may listen: `all` or `key` | `--listen` / `WAVEGLASS_REMOTE_LISTEN` | `key` |
 | Callers at once | `--callers` / `WAVEGLASS_REMOTE_CALLERS` | `4` |
+| The UDP ports it uses, for a firewall that must let them in | `--ports` / `WAVEGLASS_REMOTE_PORTS` | any |
 | The radio's HTTP API | `--radio` / `WAVEGLASS_REMOTE_RADIO` | `http://127.0.0.1:8073` |
 
 ### Radio bridges: the radio on one machine, the page on another

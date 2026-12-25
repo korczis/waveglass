@@ -3,6 +3,7 @@ radio's side of the connection (server/remote.py) against a simulated radio and 
 The second part needs aiortc; where it is not installed that part is skipped, unless WAVEGLASS_NEEDS_RTC says it must run."""
 
 import asyncio
+import errno
 import hashlib
 import io
 import json
@@ -358,6 +359,48 @@ class RemoteTest(unittest.TestCase):
                 self.assertRaisesRegex(SystemExit, "remote: no such mode"):
             remote.main()
 
+    def test_a_firewall_can_name_its_ports(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            first = min(probe.getsockname()[1], 65000)
+        self.remote(WAVEGLASS_REMOTE_PORTS=f"{first}-{first + 99}")
+
+        async def where(page):
+            ports = {int(line.split()[5]) for line in page.said["sdp"].splitlines() if line.startswith("a=candidate:")}
+            self.assertTrue(ports)
+            self.assertLessEqual(ports, set(range(first, first + 100)))
+            self.assertIn("ok", await page.ask("status"))
+        self.talk(where, KEY)
+
+    def test_a_taken_port_is_passed_over_and_another_fault_is_told(self):
+        async def go():
+            loop, at = asyncio.get_running_loop(), "127.0.0.1"
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as taken:
+                taken.bind((at, 0))
+                port = taken.getsockname()[1]
+                plain, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=(at, 0))
+                other = plain.get_extra_info("sockname")[1]
+                plain.close()
+                await asyncio.sleep(0)
+                remote.keep_to(loop, [port, other])
+                for _ in range(8):  # the order is random: the taken one comes first in half of them
+                    way, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=(at, 0))
+                    self.assertEqual(way.get_extra_info("sockname")[1], other)
+                    way.close()
+                    await asyncio.sleep(0)
+            # a port that is named, or none asked for, is as it was
+            way, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=(at, port))
+            self.assertEqual(way.get_extra_info("sockname")[1], port)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
+                second.bind((at, other))
+                with self.assertRaisesRegex(OSError, "is taken"):
+                    await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=(at, 0))
+            way.close()
+            with self.assertRaises(OSError) as fault:
+                await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=("192.0.2.1", 0))
+            self.assertNotEqual(fault.exception.errno, errno.EADDRINUSE)
+        asyncio.run(go())
+
     def test_nobody_who_never_comes_is_waited_for(self):
         async def go():
             caller = remote.Caller(mock.Mock(), [])
@@ -377,6 +420,11 @@ class RemoteTest(unittest.TestCase):
         for change in ({}, {"WAVEGLASS_REMOTE_KEY": "", "WAVEGLASS_REMOTE_LISTEN": "all"}):
             with mock.patch.dict(os.environ, {**good, **change}):
                 self.assertEqual(remote.settings([]).id, "attic")
+                self.assertEqual(remote.settings(["--ports", "60100-60199"]).ports, range(60100, 60200))
+                self.assertEqual((remote.settings(["--ports", "60100"]).ports, remote.settings([]).ports), (range(60100, 60101), range(0)))
+                for bad in ("80-90", "60199-60100", "65000-70000", "many"):
+                    with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                        remote.settings(["--ports", bad])
         for change in ({"WAVEGLASS_RENDEZVOUS": ""}, {"WAVEGLASS_REMOTE_ID": ""}, {"WAVEGLASS_REMOTE_SECRET": "short"},
                        {"WAVEGLASS_REMOTE_KEY": "short"}, {"WAVEGLASS_REMOTE_KEY": ""}):
             with mock.patch.dict(os.environ, {**good, **change}), mock.patch("sys.stderr"), self.assertRaises(SystemExit):

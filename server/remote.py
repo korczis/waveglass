@@ -21,6 +21,7 @@ address. The addresses inside the network go only to a caller with the key.
 
 import argparse
 import asyncio
+import errno
 import hashlib
 import hmac
 import json
@@ -89,6 +90,35 @@ def aside(work):
 
     threading.Thread(target=run, name="aside", daemon=True).start()
     return done
+
+
+def port_range(text):
+    """"60100-60199" as the ports it names; "" as none, which leaves the choice to the system."""
+    if not text:
+        return range(0)
+    first, _, last = text.partition("-")
+    ports = range(int(first), int(last or first) + 1)
+    if not ports or ports[0] < 1024 or ports[-1] > 65535:
+        raise ValueError(text)
+    return ports
+
+
+def keep_to(loop, ports):
+    """From now on `loop` opens its UDP sockets on `ports`, so a firewall can name them. aiortc asks
+    for port 0, any port, and has no setting for it."""
+    opened = loop.create_datagram_endpoint
+
+    async def bound(factory, local_addr=None, **more):
+        if not local_addr or local_addr[1]:
+            return await opened(factory, local_addr=local_addr, **more)
+        for port in random.sample(ports, len(ports)):
+            try:
+                return await opened(factory, local_addr=(local_addr[0], port), **more)
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE:
+                    raise
+        raise OSError(errno.EADDRINUSE, f"every port of {ports[0]}-{ports[-1]} is taken")
+    loop.create_datagram_endpoint = bound
 
 
 class Rendezvous:
@@ -252,8 +282,8 @@ class Caller:
 class Reception:
     """Answers every caller the rendezvous brings."""
 
-    def __init__(self, host, desk, stun):
-        self.host, self.desk, self.stun = host, desk, stun
+    def __init__(self, host, desk, stun, ports=range(0)):
+        self.host, self.desk, self.stun, self.ports = host, desk, stun, ports
         self.here = set()
 
     async def take(self, call):
@@ -280,6 +310,8 @@ class Reception:
             await caller.pc.close()
 
     async def run(self):
+        if self.ports:
+            keep_to(asyncio.get_running_loop(), self.ports)
         pause = RETRY_S[0]
         tasks = set()
         while True:
@@ -321,6 +353,7 @@ def settings(argv=None):
     ap.add_argument("--name", default=env("WAVEGLASS_REMOTE_NAME", ""), help="its public name; the radio's label when not set")
     ap.add_argument("--listen", choices=("all", "key"), default=env("WAVEGLASS_REMOTE_LISTEN", "key"), help="who may see and hear it")
     ap.add_argument("--callers", type=int, default=int(env("WAVEGLASS_REMOTE_CALLERS", "4")), help="how many at once")
+    ap.add_argument("--ports", type=port_range, default=env("WAVEGLASS_REMOTE_PORTS", ""), help="the UDP ports it uses, as 60100-60199; any when not set")
     args = ap.parse_args(argv)
     # secrets come from the environment alone: an argument shows in the list of processes
     args.secret, args.key, args.token = env("WAVEGLASS_REMOTE_SECRET", ""), env("WAVEGLASS_REMOTE_KEY", ""), env("WAVEGLASS_TOKEN", "")
@@ -347,7 +380,7 @@ def reception(args):
             time.sleep(RETRY_S[0])
     host = Host(bridge, about, args.key, args.token, args.callers)
     print(f"remote: {about['name']} waits for callers at {args.rendezvous} (listen: {about['listen']})", flush=True)
-    return Reception(host, Rendezvous(args.rendezvous, args.secret, about), [s for s in args.stun.split(",") if s])
+    return Reception(host, Rendezvous(args.rendezvous, args.secret, about), [s for s in args.stun.split(",") if s], args.ports)
 
 
 def main():
