@@ -37,6 +37,12 @@ const freeGiB = () => { const s = fs.statfsSync(__dirname); return (s.bavail * s
 if (!['sim', 'live', 'demo'].includes(MODE)) { console.error(`unknown mode ${MODE}`); process.exit(1); }
 if (freeGiB() < MIN_FREE) { console.error(`e2e: ${freeGiB().toFixed(1)} GiB free, under ${MIN_FREE}`); process.exit(4); }
 
+// a chart takes its box's new size a frame after the window does; what is measured before that is no layout
+const CHARTS_FIT = () => ['chart-spectrum', 'chart-waterfall'].every((id) => {
+  const box = document.getElementById(id);
+  const c = echarts.getInstanceByDom(box);
+  return c && Math.abs(c.getWidth() - box.clientWidth) <= 1 && Math.abs(c.getHeight() - box.clientHeight) <= 1;
+});
 const results = [];
 let failures = 0;
 const tunes = []; // the last tune answers, printed with a failure
@@ -182,6 +188,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     for (const [w, h] of [[1600, 1000], [1366, 768]]) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForFunction((cw) => echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getWidth() < cw, w - 288);
+      await page.waitForFunction(CHARTS_FIT);
       const m = await page.evaluate(() => {
         const r = (id) => document.getElementById(id).getBoundingClientRect();
         const main = document.getElementById('main-content');
@@ -1184,12 +1191,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const bar = await page.evaluate(() => {
       const c = echarts.getInstanceByDom(document.querySelector('#panel-occupancy [role="img"]'));
       const o = c.getOption();
-      const i = o.series[0].data.findIndex((v) => v > 90);
+      const i = o.xAxis[0].data.indexOf('942.4'); // the carrier that is always on
       const r = c.getDom().getBoundingClientRect();
       const [x, y] = c.convertToPixel({ gridIndex: 0 }, [i, 40]);
-      return { x: r.x + x, y: r.y + y, label: o.xAxis[0].data[i] };
+      return { x: r.x + x, y: r.y + y, share: o.series[0].data[i] };
     });
-    assert.equal(bar.label, '942.4');
+    assert.ok(bar.share > 90, `942.4 MHz is on the air ${bar.share} % of the time`);
     await page.mouse.move(bar.x, bar.y);
     await page.waitForFunction(() => /942\.400 MHz/.test(document.querySelector('#panel-occupancy [role="img"]').innerText));
     await page.mouse.click(bar.x, bar.y);
@@ -1223,6 +1230,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "lsb" }');
     await page.press('#band-script', 'Control+Enter');
     await page.waitForFunction(() => /mode is one of/.test(document.getElementById('band-errors').textContent));
+    await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "nfm", colour: 1 }');
+    await page.click('#band-apply');
+    await page.waitForFunction(() => /^colour is not a key the contract knows: /m.test(document.getElementById('band-errors').textContent));
     await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "nfm", rate: 2e6, panels: ["density"] }');
     await page.click('#band-apply');
     await page.waitForSelector('#panel-density');
@@ -1561,6 +1571,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     try {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.waitForFunction(() => echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getWidth() < 1000);
+      await page.waitForFunction(CHARTS_FIT);
       const m = await page.evaluate(() => ({ page: document.documentElement.scrollHeight, inner: innerHeight,
         over: document.getElementById('main-content').scrollHeight - document.getElementById('main-content').clientHeight }));
       assert.ok(m.page <= m.inner && m.over <= 1, `1280x800: the page scrolls (${m.page} > ${m.inner}) or the main area overflows by ${m.over}`);
