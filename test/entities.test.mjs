@@ -121,6 +121,19 @@ check('the link check refuses a missing page and a missing anchor', () => {
   assert.deepEqual(brokenLinks(dir).broken.filter(([, h]) => h.startsWith('/')).length, 3, 'without a base no rooted link resolves');
 });
 
+check('a panel and a card are in the radio by being in their folder, each once, after its kit', () => {
+  const page = readFileSync(join(DIST, 'app/index.html'), 'utf8');
+  for (const dir of ['panels', 'cards']) {
+    const files = readdirSync(join(ROOT, 'src', dir)).filter((f) => f.endsWith('.js'));
+    assert.ok(files.length > 2, dir);
+    for (const f of files) {
+      const says = readFileSync(join(ROOT, 'src', dir, f), 'utf8').split('\n')[0];
+      assert.equal(page.split(says).length, 2, `src/${dir}/${f} is in dist/app/index.html once`);
+      if (f !== 'kit.js') assert.ok(page.indexOf(says) > page.indexOf(readFileSync(join(ROOT, 'src/panels/kit.js'), 'utf8').split('\n')[0]), `${f} stands after the kit`);
+    }
+  }
+});
+
 check('every page has a description of 50 to 170 characters, its own card, and a head that names it', () => {
   assert.equal(description('Short.', 'What it is, said once more to reach the length a search engine shows.'),
     'Short. What it is, said once more to reach the length a search engine shows.');
@@ -331,13 +344,13 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.throws(() => resolveTarget('station:nowhere', 'n', tctx, '', 'x.md'), /x.md: a link to station:nowhere, which is no entity/);
   const res = (t, l) => resolveTarget(t, l, tctx, 'guides/x/', 'x.md');
   assert.equal(inline('a **b** `c<` [d](mode:wfm)', res),
-    'a <strong class="font-semibold text-heading">b</strong> <code>c&lt;</code> <a class="c" href="../../modes/wfm/">d</a>');
+    'a <strong>b</strong> <code>c&lt;</code> <a class="c" href="../../modes/wfm/">d</a>');
   const bctx = { r, root: ROOT };
   const html = blocks(['### Head', '', '| A | B |', '|---|---|', '| 1 | `2` |', '', '1. one', '   more', '2. two', '',
     '```sh', 'echo <hi>', '```', '```', 'x', '```', '![A figure](../figures/hero.svg)'], res, 'x.md', 'guides/x/', bctx);
   assert.match(html, /<h3[^>]*>Head<\/h3>/);
   assert.match(html, /<th scope="col"[^>]*>A<\/th>.*<th scope="row"[^>]*>1<\/th><td[^>]*><code>2<\/code><\/td>/);
-  assert.match(html, /<ol class="[^"]*list-decimal"><li>one more<\/li><li>two<\/li><\/ol>/);
+  assert.match(html, /<ol><li>one more<\/li><li>two<\/li><\/ol>/); // .prose of styles/site.css draws lists
   assert.match(html, /aria-label="Commands"><code>echo &lt;hi&gt;<\/code>.*aria-label="Code"><code>x<\/code>/);
   assert.match(html, /<img [^>]*width="960" height="\d+" src="\.\.\/\.\.\/figures\/hero.svg" alt="A figure">/);
   assert.throws(() => blocks(['```', 'never closed'], res, 'x.md', '', bctx), /x.md: a code block that never ends/);

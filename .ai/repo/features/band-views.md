@@ -5,7 +5,7 @@ kind: feature
 title: Every band has a view of its own, written as a short script
 short_title: Band views
 headline: A board of stations, a board of channels, a timeline or a log, whichever the band needs.
-summary: Each band is one Rhai script that names its channels, parts and panels; a contract checks it, conventions fill the rest, and six shared panels compose the view, which you can change in the page.
+summary: Each band is one Rhai script that names its channels, parts and panels; a contract checks it, conventions fill the rest, and shared panels compose the view, which you can change in the page.
 status: stable
 weight: 27
 rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]
@@ -15,7 +15,7 @@ tags: [ui, receiver]
 
 ## What it does
 
-It opens each band with the view that suits it: stations for broadcast FM, numbered channels for marine VHF and PMR446, a timeline for airband, a log for 433 MHz, how busy each carrier is for GSM, the density of the spectrum for ADS-B and Wi-Fi. **Edit this view** changes the script in the page and says which line is wrong.
+It opens each band with the view that suits it: stations for broadcast FM, numbered channels for marine VHF and PMR446, a timeline for airband, the devices heard for 433 MHz, how busy each carrier is for GSM, the density of the spectrum for ADS-B and Wi-Fi. **Edit this view** changes the script in the page and says which line is wrong. A panel or a card is one file in its folder (`src/panels/`, `src/cards/`): being there puts it in the page.
 
 ## What it does not do
 

@@ -38,6 +38,14 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
 const dist = join(root, 'dist');
 
+/** The radio's template with every part of a folder of src/ where it says <!--SCRIPTS:<folder>-->: a
+ *  panel or a card is one file, and being in its folder is what puts it in the page. A file the
+ *  template already loads itself (a folder's kit) is left out. */
+export function withParts(template, files) {
+  return template.replace(/<!--SCRIPTS:([a-z]+)-->/g, (_, dir) => files(dir).filter((f) => f.endsWith('.js')).sort()
+    .map((f) => `<script data-inline-src="./${dir}/${f}"></script>`).filter((tag) => !template.includes(tag)).join('\n  '));
+}
+
 export function inlineScripts(template, read) {
   return template.replace(/<script data-inline-src="([^"]+)"><\/script>/g, (_, src) => {
     const body = read(src).replace(/<\/script/gi, '<\\/script');
@@ -61,10 +69,15 @@ function checked(html, name) {
 }
 
 const tmp = mkdtempSync(join(tmpdir(), 'waveglass-'));
-const cssOut = join(tmp, 'app.css');
-execFileSync(join(nm, '.bin/tailwindcss'), ['--input', join(root, 'styles/app.css'), '--output', cssOut, '--minify'],
-  { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
-const css = readFileSync(cssOut, 'utf8');
+/** A stylesheet of styles/, compiled and minified. */
+function compiled(name) {
+  const out = join(tmp, name);
+  execFileSync(join(nm, '.bin/tailwindcss'), ['--input', join(root, 'styles', name), '--output', out, '--minify'],
+    { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+  return readFileSync(out, 'utf8');
+}
+const css = compiled('app.css');
+const siteCss = compiled('site.css');
 rmSync(tmp, { recursive: true });
 
 // algoglyph's DSP as wasm32 (scripts/native.sh builds it from the pinned revision): the page's
@@ -114,7 +127,8 @@ const ctx = { ...inLang(langs[0]), langs };
 // The radio in each language, one file with everything in it: a radio host serves it alone. The data
 // its tools answer an agent with stays in English; what the page shows of it is in the messages.
 // the page's own scripts, as src/index.html loads them: each file's texts are translated
-const radioScripts = [...readFileSync(join(root, 'src/index.html'), 'utf8').matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
+const radioTemplate = withParts(readFileSync(join(root, 'src/index.html'), 'utf8'), (dir) => readdirSync(join(root, 'src', dir)));
+const radioScripts = [...radioTemplate.matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
 const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'server/radio.py', 'server/drivers.py', 'server/web.py', 'server/gateway.py', 'server/fm.py']);
 const radioLabels = readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')))
   .flatMap((d) => [d.label, ...d.gains.map((g) => g.label), ...d.switches.map((x) => x.label)]);
@@ -134,7 +148,7 @@ function radio(tr) {
   const { r: own, t } = inLang(tr);
   const messages = tr.messages(radioSays);
   if (messages) for (const text of radioData) messages[text] = t(text);
-  const html = checked(inlineScripts(readFileSync(join(root, 'src/index.html'), 'utf8'), read)
+  const html = checked(inlineScripts(radioTemplate, read)
     .replace('<!--LANG-->', () => tr.lang)
     .replace('<!--SEO_HEAD-->', () => radioHead({ r: own, ext, t }))
     .replace('<!--RADIO_LINKS-->', () => radioLinks({ r: own }))
@@ -224,7 +238,7 @@ writeCards([...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A sof
   ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))],
 { dir: join(dist, 'og'), site: r.site, revision, ext });
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
-const routed = writeSite(ctx, { dist, css, nm });
+const routed = writeSite(ctx, { dist, css: siteCss, nm });
 for (const tr of langs) {
   if (process.env.WAVEGLASS_I18N_MISSING) writeFileSync(process.env.WAVEGLASS_I18N_MISSING, JSON.stringify([...tr.missing], null, 1));
   else complete(tr);

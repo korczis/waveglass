@@ -16,8 +16,8 @@ const joined = (ctx, parts) => `<span translate="no">${esc(parts.map(ctx.t || St
 /** What the repository's files say of themselves, quoted in the language they are written in. */
 const quoted = (html) => `<span translate="no" lang="en">${html}</span>`;
 const cell = (html, sort = html) => ({ html, sort: String(sort).replace(/<[^>]+>/g, '') });
-const strong = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-heading">$1</strong>');
-export const PRE = 'p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
+const strong = (s) => s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+export const PRE = 'not-prose p-4 overflow-x-auto text-sm text-white bg-dark rounded-base';
 
 /** The facts of this build, read once. */
 const ADRS = '.ai/repo/adrs';
@@ -54,7 +54,7 @@ export function inline(md, res) {
 
 /** A Markdown table (its head and rows of cells) as a scrollable region. */
 function mdTable(head, rows, res) {
-  return `<div class="relative overflow-x-auto rounded-base border border-default" tabindex="0" role="region" aria-label="${esc(head.join(', ').replace(/`/g, ''))}">`
+  return `<div class="not-prose my-5 relative overflow-x-auto rounded-base border border-default" tabindex="0" role="region" aria-label="${esc(head.join(', ').replace(/`/g, ''))}">`
     + '<table class="w-full text-sm text-left text-body"><thead class="text-sm text-body bg-neutral-secondary-medium border-b border-default"><tr>'
     + head.map((c) => `<th scope="col" class="px-3 py-2 font-medium">${inline(c, res)}</th>`).join('') + '</tr></thead><tbody>'
     + rows.map((row) => '<tr class="bg-neutral-primary-soft border-b border-default last:border-b-0">'
@@ -78,12 +78,12 @@ export function blocks(lines, res, where, from, ctx) {
       out.push(`<pre class="${PRE}" tabindex="0" aria-label="${l.slice(3).trim() === 'sh' ? 'Commands' : 'Code'}"><code>${esc(lines.slice(i + 1, end).join('\n'))}</code></pre>`);
       i = end + 1;
     } else if (l.startsWith('### ')) {
-      out.push(`<h3 class="pt-2 text-lg font-semibold text-heading">${inline(l.slice(4), res)}</h3>`);
+      out.push(`<h3>${inline(l.slice(4), res)}</h3>`);
       i += 1;
     } else if (l.startsWith('![')) {
       const m = /^!\[([^\]]+)\]\(\.\.\/figures\/([\w.-]+)\)$/.exec(l);
       if (!m || !existsSync(join(ctx.root, 'docs/figures', m[2]))) throw new Error(`${where}: an image that is no figure of docs/figures: ${l}`);
-      out.push(`<figure><a class="block" href="${esc(href(ctx.r, `figures/${m[2]}`, from))}"><img class="w-full h-auto rounded-base border border-default" loading="lazy" `
+      out.push(`<figure class="not-prose my-5"><a class="block" href="${esc(href(ctx.r, `figures/${m[2]}`, from))}"><img class="w-full h-auto rounded-base border border-default" loading="lazy" `
         + `${figureSize(ctx.root, m[2])} src="${esc(href(ctx.r, `figures/${m[2]}`, from))}" alt="${esc(m[1])}"></a></figure>`);
       i += 1;
     } else if (l.startsWith('|')) {
@@ -97,7 +97,7 @@ export function blocks(lines, res, where, from, ctx) {
         if (/^ /.test(lines[i])) items[items.length - 1] += ` ${lines[i].trim()}`;
         else items.push(lines[i].replace(/^(- |\d+\. )/, ''));
       }
-      out.push(`<${tag} class="space-y-1 ps-5 ${tag === 'ol' ? 'list-decimal' : 'list-disc'}">${items.map((x) => `<li>${inline(x, res)}</li>`).join('')}</${tag}>`);
+      out.push(`<${tag}>${items.map((x) => `<li>${inline(x, res)}</li>`).join('')}</${tag}>`);
     } else {
       const para = [];
       while (i < lines.length && lines[i].trim() && !starts(lines[i])) para.push(lines[i++].trim());

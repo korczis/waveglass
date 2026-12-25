@@ -84,6 +84,10 @@ jobs:
         env:
           SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/markdown.mjs
+      - name: No new Python, and a ported file leaves the list (rule project.no-new-python)
+        env:
+          SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: NODE_V8_COVERAGE=$NODECOV node scripts/python.mjs
       - name: Existence matrix, and its gate refuses a planted gap (rule project.landing-is-derived)
         env:
           EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

@@ -38,7 +38,8 @@ channels, airband a timeline of short calls and 433 MHz a log of bursts.
 - **Conventions** fill what a script leaves out (`src/bands.js`); a name, a frequency and a mode
   are a whole band.
 - **Panels are components** (`src/panels/<kind>.js`), one function each, painted from one derived
-  reading of the spectrum (`src/activity.js`). They do not know which band they serve.
+  reading of the spectrum (`src/activity.js`). They do not know which band they serve. The build
+  puts every file of `src/panels/` and `src/cards/` in the page, so a new one needs no list.
 
 ## Consequences
 

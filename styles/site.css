@@ -1,0 +1,36 @@
+/* The pages Zola renders: styles/app.css and running text. Compiled by scripts/build.mjs to
+   assets/site.css; the radio and the landing, each one file, do not carry it. */
+@import './app.css';
+
+/* Tailwind Typography's rhythm (.prose) in Flowbite's semantic tokens, so it follows the theme. The
+   rules stand outside a layer, because the plugin's own are utilities. A line stays readable (68
+   characters); a table, a figure and code take the width there is. */
+@plugin '@tailwindcss/typography';
+
+.prose {
+  --tw-prose-body: var(--color-body);
+  --tw-prose-headings: var(--color-heading);
+  --tw-prose-bold: var(--color-heading);
+  --tw-prose-code: var(--color-heading);
+  --tw-prose-links: var(--color-fg-brand);
+  --tw-prose-counters: var(--color-body);
+  --tw-prose-bullets: var(--color-body-subtle);
+  max-width: none;
+}
+.prose > :is(p, ul, ol, h3) {
+  max-width: 68ch;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose > :last-child {
+  margin-bottom: 0;
+}
+.prose :not(pre) > code {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.prose :not(pre) > code::before,
+.prose :not(pre) > code::after {
+  content: none;
+}

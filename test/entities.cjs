@@ -409,6 +409,31 @@ async function step(name, fn) {
     }
   });
 
+  await step('a guide reads like a text: lines of a readable length, in the theme\'s colours, beside its heading', async () => {
+    for (const [width, dark] of [[1280, false], [390, true]]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(at('guides/architecture/'));
+      await L((d) => document.documentElement.classList.toggle('dark', d), dark);
+      const read = await L(() => {
+        const probe = document.createElement('p');
+        probe.className = 'text-body';
+        document.body.append(probe);
+        const body = getComputedStyle(probe).color;
+        probe.remove();
+        return [...document.querySelectorAll('.prose > p')].map((e) => {
+          const style = getComputedStyle(e);
+          return { ems: e.getBoundingClientRect().width / parseFloat(style.fontSize), size: parseFloat(style.fontSize), themed: style.color === body,
+            beside: e.getBoundingClientRect().left > e.closest('section').querySelector('h2').getBoundingClientRect().right };
+        });
+      });
+      assert.ok(read.length > 3);
+      for (const r of read) assert.ok(r.ems < 45 && r.size >= 16 && r.themed && r.beside === (width === 1280), `${width}: ${JSON.stringify(r)}`);
+      assert.equal(await L(() => getComputedStyle(document.querySelector('.prose p > code'), '::before').content), 'none', 'no quotes around code');
+      assert.ok(await L(() => document.documentElement.scrollWidth <= innerWidth), `${width}: nothing hangs out`);
+    }
+    await L(() => document.documentElement.classList.remove('dark'));
+  });
+
   await step('every guide\'s figure loads on use and is driven, its state in the address', async () => {
     const guides = all.filter((p) => p.startsWith('guides/') && p !== 'guides/');
     assert.equal(guides.length, (await (await page.request.get(at('api/guides.json'))).json()).items.length, 'every guide');
