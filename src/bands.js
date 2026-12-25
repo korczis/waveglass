@@ -67,5 +67,16 @@
     return { id, label: v.label, about: v.about || '', mhz: v.mhz, mode: v.mode, step: v.step || MODES[v.mode].step,
       rate: v.rate || RATE, width: v.width || MODES[v.mode].width, plan, parts: v.parts || [], panels, ...(v.order ? { order: v.order } : {}) };
   }
-  g.WaveglassBands = { interpreter, check, complete };
+  /** The band a tuning is in: the one whose parts or plan hold the channel on the dial (the centre,
+   *  when none is), else the one whose centre is in view. Its mode is the receiver's in both. */
+  function at(bands, { freq, listen, rate, mode }) {
+    const own = bands.filter((b) => b.mode === mode);
+    const hz = listen || freq;
+    const holds = (b) => {
+      const edges = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
+      return edges.length > 0 && hz >= Math.min(...edges) * 1e6 && hz <= Math.max(...edges) * 1e6;
+    };
+    return own.find(holds) || own.find((b) => Math.abs(b.mhz * 1e6 - freq) < rate * 0.45);
+  }
+  g.WaveglassBands = { interpreter, check, complete, at };
 })(globalThis);

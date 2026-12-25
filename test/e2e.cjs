@@ -1173,6 +1173,29 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('a band is its whole width: at 105 MHz the view is broadcast FM, with its stations', async () => {
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, listen_mhz: 0, mode: 'wfm' }));
+    await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && document.getElementById('band-title').textContent === 'FM broadcast');
+    assert.ok(await page.isVisible('#panel-stations'));
+    assert.equal(await page.getAttribute('[data-band="fm-broadcast"]', 'aria-pressed'), 'true');
+  });
+
+  await step('the page holds its places while it loads, tuned to a station, on a phone and a wide screen', async () => {
+    for (const [width, height] of [[390, 844], [1280, 900]]) {
+      const p = await page.context().browser().newPage({ viewport: { width, height } });
+      await p.addInitScript(() => {
+        window.__moved = [];
+        new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__moved.push(e.value); }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await p.goto(`${URL}?f=100.000&sr=8&m=wfm&listen=99.1`);
+      await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 15, null, { timeout: 20000 });
+      const moved = await p.evaluate(() => window.__moved);
+      const sum = moved.reduce((a, b) => a + b, 0);
+      assert.ok(sum < 0.05, `${width}: the layout moved by ${sum.toFixed(3)} while loading: ${moved.map((x) => x.toFixed(3))}`);
+      await p.close();
+    }
+  });
+
   if (simulated) await step('the panels show what is on the air: a burst in the log, a lit channel, a busy carrier, a timeline, a trace', async () => {
     const open = async (id, kind) => { await page.click(`#bands-list button[data-band="${id}"]`); await page.waitForFunction((i) => window.__sdr.last.freq === JSON.parse(document.getElementById('bands-data').textContent).find((b) => b.id === i).mhz * 1e6, id, { timeout: 15000 }); await page.click(`#tab-${kind}`); };
     await open('433-mhz-ism', 'log');

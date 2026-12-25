@@ -217,7 +217,7 @@
         <div class="grid grid-cols-1 gap-4 items-center md:grid-cols-2 xl:grid-cols-[auto_minmax(0,1fr)_19rem]">
           <div>
             <nav id="crumbs" class="w-0 min-w-full mb-1 text-sm lg:text-xs" aria-label="Breadcrumb">
-              <ol class="inline-flex flex-wrap items-center gap-x-1">
+              <ol class="flex min-h-11 items-center gap-x-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] lg:min-h-6">
                 <li class="inline-flex items-center">
                   <a id="crumb-home" class="inline-flex min-h-11 items-center gap-1 font-medium text-body hover:text-fg-brand lg:min-h-6">
                     <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="m19.707 9.293-2-2-7-7a1 1 0 0 0-1.414 0l-7 7-2 2a1 1 0 0 0 1.414 1.414L2 10.414V18a2 2 0 0 0 2 2h3a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1h3a2 2 0 0 0 2-2v-7.586l.293.293a1 1 0 0 0 1.414-1.414Z"/></svg>waveglass</a>
@@ -282,7 +282,7 @@
             </div>
           </div>
 
-          <section id="now-playing" aria-label="On the dial" class="-order-1 min-w-0 p-3 bg-neutral-secondary-soft lg:min-h-40 border border-default rounded-base md:col-span-2 xl:order-none xl:col-span-1">
+          <section id="now-playing" aria-label="On the dial" class="-order-1 min-w-0 p-3 bg-neutral-secondary-soft min-h-52 lg:min-h-40 border border-default rounded-base md:col-span-2 xl:order-none xl:col-span-1">
             <div id="rds-row" class="hidden min-h-32 lg:min-h-0">
               <div class="flex items-center gap-2 h-8">
                 <span id="rds-ps" aria-live="polite" class="truncate text-2xl font-bold tracking-tight text-heading"></span>
@@ -390,8 +390,8 @@
           <h2 id="band-title" class="flex-1 min-w-0 truncate text-sm font-semibold text-heading">Band</h2>
           <button id="btn-band-edit" type="button" class="shrink-0 inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary lg:min-h-8">Edit this view</button>
         </div>
-        <p id="band-about" class="mt-1 text-xs text-body lg:line-clamp-3"></p>
-        <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex mt-1 mb-2 overflow-x-auto border-b border-default"></div>
+        <p id="band-about" class="mt-1 text-xs text-body lg:min-h-12 lg:line-clamp-3"></p>
+        <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex min-h-9 mt-1 mb-2 overflow-x-auto border-b border-default"></div>
         <div id="band-panels" class="h-96 overflow-y-auto [scrollbar-gutter:stable] lg:h-auto lg:flex-1 lg:min-h-0"></div>
       </section>
       </div>

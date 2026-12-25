@@ -487,19 +487,17 @@
     $('kpi-span').textContent = span(p.rate);
     renderDial();
     paintModes();
+    const here = bandNow();
     for (const b of document.querySelectorAll('#bands-list button')) {
-      const on = inView({ mhz: parseFloat(b.dataset.mhz), mode: b.dataset.mode });
+      const on = !!here && here.id === b.dataset.band;
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       b.classList.toggle('bg-neutral-tertiary', on);
     }
     paintNow();
   }
-  const bandNow = () => BANDS.find(inView);
+  const bandNow = () => window.WaveglassBands.at(BANDS, state.params);
   // Outside every band the view is that of a band nobody described.
   const elsewhere = () => window.WaveglassBands.complete('', { label: say('Outside the bands'), mhz: state.params.freq / 1e6, mode: mode(), step: state.step, panels: ['activity', 'log', 'density'] });
-  // A band is the one in view when its centre is inside the tuned span and its mode is the mode.
-  const inView = (preset) => Math.abs(preset.mhz * 1e6 - state.params.freq) < state.params.rate * 0.45
-    && preset.mode === state.params.mode;
   // The choices the source allows: another source (a radio over USB) allows others.
   // A band's span on this radio: its own, else the widest this radio has below it.
   const rateFor = (rate) => Math.max(...state.limits.rates.filter((r) => r <= rate), Math.min(...state.limits.rates));
