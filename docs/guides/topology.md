@@ -127,8 +127,8 @@ reached from outside. Four programs take part:
 
 The two then connect directly over WebRTC: ICE with STUN finds the way through the NATs, and DTLS
 encrypts it. Frames, audio and questions are three data channels; what is late is dropped, not
-queued. There is no relay, so between two networks whose NATs both change the port for each peer (many mobile
-networks do) no way is found, and the page says so.
+queued. Between two networks whose NATs both change the port for each peer (many mobile networks do) there is
+no direct way; there the radio's side can wait at a TURN relay, which passes on what it cannot read.
 
 Who may do what is the owner's choice. With `WAVEGLASS_REMOTE_LISTEN=all` everyone sees the
 spectrum and hears the sound; a tune always needs the key. The key stays in the browser: it signs

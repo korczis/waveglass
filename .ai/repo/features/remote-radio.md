@@ -9,7 +9,7 @@ summary: A radio host waits at a small rendezvous and the public page calls it t
 status: stable
 weight: 136
 rules: [project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
-docs: [README.md, .ai/repo/adrs/0007-radio-behind-nat.md, .ai/repo/adrs/0013-the-rendezvous-at-home-behind-a-gate.md]
+docs: [README.md, .ai/repo/adrs/0007-radio-behind-nat.md, .ai/repo/adrs/0013-the-rendezvous-at-home-behind-a-gate.md, .ai/repo/adrs/0014-a-relay-where-no-direct-way-exists.md]
 tags: [server, remote, webrtc]
 ---
 
@@ -19,7 +19,7 @@ It lists the radios waiting now with what each covers, on request only those tha
 
 ## What it does not do
 
-The published page's rendezvous takes only the radios enrolled there; for others you run your own. It has no relay: two networks that both hide their ports find no direct way, and the page says so. It does not send the channel's IQ, so the receiver runs beside the radio. It transmits nothing. It does not hide what a direct connection shows: each side learns the other's public address.
+The published page's rendezvous takes only the radios enrolled there; for others you run your own. Two networks that both hide their ports need the relay its owner sets up; without one the page says there is no direct way. It does not send the channel's IQ, so the receiver runs beside the radio. It transmits nothing. It does not hide what a direct connection shows: each side learns the other's public address.
 
 ## Evidence
 

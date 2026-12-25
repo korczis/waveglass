@@ -60,7 +60,7 @@ https page may not call a plain http one. A VPN solves it for its members only.
 
 ## Alternatives rejected
 
-- **A relay (TURN, or the frames through the rendezvous):** it would open every network, and every
+- **A relay (TURN, or the frames through the rendezvous)** (superseded by ADR 0014)**:** it would open every network, and every
   listener's stream would go through a rented host. It can be added in `server/remote.json` when
   a network needs it.
 - **A tunnel (Tailscale Funnel, a reverse proxy):** simpler, and it puts the radio's HTTP server on

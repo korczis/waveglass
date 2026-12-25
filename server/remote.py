@@ -49,6 +49,9 @@ HELD_S = 40           # the rendezvous holds a question for 25 s
 CONNECT_S = 30        # a caller that has not connected by then is let go
 RETRY_S = (2, 60)     # after the rendezvous did not answer: the first pause and the longest
 STREAMS = ("frames", "audio")
+RELAY_API = "https://rtc.live.cloudflare.com/v1/turn/keys"
+RELAY_TTL_S = 86400   # how long one caller's way through the relay may last
+RELAY_WAIT_S = 5      # without an answer by then the caller is answered without a relay
 
 
 def fingerprints(sdp):
@@ -119,6 +122,26 @@ def keep_to(loop, ports):
                     raise
         raise OSError(errno.EADDRINUSE, f"every port of {ports[0]}-{ports[-1]} is taken")
     loop.create_datagram_endpoint = bound
+
+
+class Relay:
+    """The way for two networks that find no direct one: an address at a TURN service, opened by the
+    radio's side alone, so a page needs nothing for it. What passes is encrypted from end to end."""
+
+    def __init__(self, api, key, token):
+        self.at, self.token = f"{api.rstrip('/')}/{key}/credentials/generate-ice-servers", token
+
+    def servers(self):
+        """The service with a credential for one caller, or none: then only a direct way is tried."""
+        req = urllib.request.Request(self.at, json.dumps({"ttl": RELAY_TTL_S}).encode(), {
+            "Content-Type": "application/json", "Authorization": f"Bearer {self.token}", "User-Agent": "waveglass/1"})
+        try:
+            with urllib.request.urlopen(req, timeout=RELAY_WAIT_S) as res:
+                given = json.loads(res.read(1 << 16))["iceServers"]
+            return [RTCIceServer(urls=s["urls"], username=s["username"], credential=s["credential"]) for s in given if "credential" in s]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"remote: no relay for this caller: {type(exc).__name__} {getattr(exc, 'code', '')}".rstrip(), flush=True)
+            return []
 
 
 class Rendezvous:
@@ -196,9 +219,9 @@ def blocks(items):
 class Caller:
     """One page's connection."""
 
-    def __init__(self, host, stun):
+    def __init__(self, host, stun, relay=()):
         self.host = host
-        servers = [RTCIceServer(urls=stun)] if stun else []
+        servers = [*([RTCIceServer(urls=stun)] if stun else []), *relay]
         self.pc = RTCPeerConnection(RTCConfiguration(iceServers=servers))
         self.loop = asyncio.get_running_loop()
         self.gone = threading.Event()
@@ -282,16 +305,22 @@ class Caller:
 class Reception:
     """Answers every caller the rendezvous brings."""
 
-    def __init__(self, host, desk, stun, ports=range(0)):
-        self.host, self.desk, self.stun, self.ports = host, desk, stun, ports
+    def __init__(self, host, desk, stun, ports=range(0), relay=None):
+        self.host, self.desk, self.stun, self.ports, self.relay = host, desk, stun, ports, relay
+        self.asking = 0
         self.here = set()
 
     async def take(self, call):
         """One caller, from the call to its leaving."""
-        if len(self.here) >= self.host.callers:
+        if len(self.here) + self.asking >= self.host.callers:
             await asyncio.to_thread(self.desk.answer, {"call": call["call"], "error": "as many listeners as this radio takes: try again later"})
             return
-        caller = Caller(self.host, self.stun)
+        self.asking += 1
+        try:
+            relay = await asyncio.to_thread(self.relay.servers) if self.relay else []
+        finally:
+            self.asking -= 1
+        caller = Caller(self.host, self.stun, relay)
         self.here.add(caller)
         try:
             try:
@@ -354,9 +383,13 @@ def settings(argv=None):
     ap.add_argument("--listen", choices=("all", "key"), default=env("WAVEGLASS_REMOTE_LISTEN", "key"), help="who may see and hear it")
     ap.add_argument("--callers", type=int, default=int(env("WAVEGLASS_REMOTE_CALLERS", "4")), help="how many at once")
     ap.add_argument("--ports", type=port_range, default=env("WAVEGLASS_REMOTE_PORTS", ""), help="the UDP ports it uses, as 60100-60199; any when not set")
+    ap.add_argument("--relay-api", default=env("WAVEGLASS_RELAY_API", RELAY_API), help="where a relay's credentials are asked for")
     args = ap.parse_args(argv)
     # secrets come from the environment alone: an argument shows in the list of processes
     args.secret, args.key, args.token = env("WAVEGLASS_REMOTE_SECRET", ""), env("WAVEGLASS_REMOTE_KEY", ""), env("WAVEGLASS_TOKEN", "")
+    args.relay_key, args.relay_token = env("WAVEGLASS_RELAY_KEY", ""), env("WAVEGLASS_RELAY_TOKEN", "")
+    if bool(args.relay_key) != bool(args.relay_token):
+        ap.error("WAVEGLASS_RELAY_KEY and WAVEGLASS_RELAY_TOKEN go together: the id of a TURN key and its secret")
     if not args.rendezvous:
         ap.error("WAVEGLASS_RENDEZVOUS says where the rendezvous runs: server/remote.json names no public one")
     if not args.id:
@@ -380,7 +413,8 @@ def reception(args):
             time.sleep(RETRY_S[0])
     host = Host(bridge, about, args.key, args.token, args.callers)
     print(f"remote: {about['name']} waits for callers at {args.rendezvous} (listen: {about['listen']})", flush=True)
-    return Reception(host, Rendezvous(args.rendezvous, args.secret, about), [s for s in args.stun.split(",") if s], args.ports)
+    return Reception(host, Rendezvous(args.rendezvous, args.secret, about), [s for s in args.stun.split(",") if s], args.ports,
+                     Relay(args.relay_api, args.relay_key, args.relay_token) if args.relay_key else None)
 
 
 def main():
