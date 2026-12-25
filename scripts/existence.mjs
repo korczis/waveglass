@@ -16,7 +16,7 @@
 //               of its tests runs in a CI job before the deploy
 //   landing     the landing renders the feature's card with a link into the app (scripts/landing.mjs)
 //   deployed    one of its browser steps runs against production (the job named "production")
-//   explained   an anchor is text of the page's own source (src/*.html, src/*.js, site/templates/*.html)
+//   explained   an anchor is text of the page's own source (src/*.html, src/**/*.js, site/templates/*.html)
 //   ui          an anchor is an element id of src/*.html or site/templates/*.html that a browser test drives (#id)
 //   api_mcp     an anchor is a path of server/openapi.json and another a tool of server/mcp.json
 // A column that does not apply says why under `## Existence` (`- <column>: not applicable,
@@ -188,7 +188,7 @@ export function matrix(root = ROOT) {
   const production = ci.jobs.filter((j) => /production/i.test(j.name));
   const before = ci.jobs.filter((j) => !production.includes(j));
   const ruleIds = rules(root);
-  const sources = [...list(root, 'src', /\.(html|js)$/), ...list(root, 'site/templates', /\.html$/)];
+  const sources = [...['src', 'src/cards', 'src/panels'].flatMap((d) => list(root, d, /\.(html|js)$/)), ...list(root, 'site/templates', /\.html$/)];
   const tests = list(root, 'test', /\.(cjs|mjs|js)$/);
   const openapi = existsSync(join(root, 'server/openapi.json')) ? JSON.parse(read(root, 'server/openapi.json')) : { paths: {} };
   const mcp = existsSync(join(root, 'server/mcp.json')) ? JSON.parse(read(root, 'server/mcp.json')) : { tools: [] };
@@ -246,7 +246,7 @@ export function matrix(root = ROOT) {
     cells.deployed = { evidence: prod };
     // explained
     cells.explained = { evidence: resolve('explained', (a) => sources.map((s) => find(root, s, a)).find(Boolean),
-      'is no text of src/*.html, src/*.js or site/templates/*.html') };
+      'is no text of src/*.html, src/**/*.js or site/templates/*.html') };
     // ui: an element of the page a browser test drives
     cells.ui = { evidence: resolve('ui', (a) => {
       const el = sources.filter((s) => s.endsWith('.html')).map((s) => find(root, s, `id="${a}"`)).find(Boolean);

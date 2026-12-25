@@ -15,7 +15,7 @@ tags: [ui]
 
 ## What it does
 
-It shows the sidebar as a column to every reader on a wide screen, and as a drawer the menu button and the backdrop open and close on a narrow one.
+It shows the sidebar as a rail with one open pane to every reader on a wide screen, and as a bar at the bottom with a drawer over the page on a narrow one. The pane folds away with `B` and stays as you left it.
 
 ## What it does not do
 
@@ -26,6 +26,8 @@ It does not trap focus in the column, and it does not keep a drawer open once th
 - test: at 1440x900 the sidebar is no drawer
 - test: at 375 the sidebar is a drawer
 - test: across the breakpoint the sidebar follows the width
+- test: the rail opens one pane at a time and folds it away
+- test: on a phone the rail is the bar at the bottom
 - doc: as a column it is read by assistive tech
 - explained: Open sidebar
 - ui: toggleSidebarMobile

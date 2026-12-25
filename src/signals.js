@@ -29,6 +29,7 @@
 
   window.WaveglassSignals = ({ list, count, empty, reading, page, genre, name }) => {
     const rows = new Map();
+    const held = window.WaveglassPanelKit.hold(list);
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     function row(hz) {
       const li = document.createElement('li');
@@ -39,9 +40,12 @@
       r.button.dataset.listen = String(hz);
       return r;
     }
-    function paint(signals, dial, settled) {
-      set(count, String(signals.length));
-      for (const [hz, r] of rows) if (!signals.some((s) => s.hz === hz)) { r.li.remove(); rows.delete(hz); }
+    function paint(all, dial, settled) {
+      set(count, String(all.length));
+      const still = held() && rows.size > 0;
+      const signals = still ? all.filter((s) => rows.has(s.hz)) : all;
+      for (const [hz, r] of rows) if (!still && !signals.some((s) => s.hz === hz)) { r.li.remove(); rows.delete(hz); }
+      if (still && !signals.length) return;
       if (!signals.length) {
         if (!list.querySelector('[data-empty]')) list.innerHTML = '<li data-empty class="px-2 py-2 text-sm text-body"></li>';
         set(list.firstChild, settled ? empty : reading);

@@ -26,12 +26,21 @@ test('server/bands.json is what the scripts say, one band for each', () => {
   assert.deepEqual(bands.map((b) => `${b.id}.rhai`).sort(), readdirSync(join(root, 'bands')).filter((f) => f.endsWith('.rhai')).sort());
   const panels = readdirSync(join(root, 'src/panels')).map((f) => f.slice(0, -3)).filter((f) => f !== 'kit').sort();
   assert.deepEqual([...schema.properties.panels.items.enum].sort(), panels, 'the contract names every panel there is');
+  const cards = readdirSync(join(root, 'src/cards')).map((f) => f.slice(0, -3)).sort();
+  assert.deepEqual([...schema.properties.card.enum].sort(), cards, 'and every card');
+  for (const b of bands) {
+    assert.ok(!b.start || Math.abs(b.start * 1e6 - b.mhz * 1e6) > b.step, `${b.id}: the dial starts off the centre, where the radio's own carrier stands`);
+    assert.ok(!b.start || b.plan.some((c) => c.mhz === b.start && c.about), `${b.id}: and on a channel the plan gives a job`);
+  }
 });
 test('the shortest band works: conventions fill the rest', () => {
   const { ok } = rhai('#{ label: "CB radio", mhz: 27.205, mode: "am" }');
   assert.deepEqual(check(ok, schema), []);
   assert.deepEqual(complete('cb-radio', ok), { id: 'cb-radio', label: 'CB radio', about: '', mhz: 27.205, mode: 'am', step: 25000,
-    rate: 8000000, width: 10000, plan: [], parts: [], panels: ['activity', 'log'] });
+    rate: 8000000, width: 10000, plan: [], parts: [], panels: ['activity', 'log'],
+    audible: true, card: 'channel', stay: 30 });
+  assert.deepEqual([complete('x', { ...ok, mode: 'wfm' }), complete('x', { ...ok, audible: false }), complete('x', { ...ok, card: 'station', start: 27.2, stay: 5 })]
+    .map((b) => [b.card, b.audible, b.stay, b.start]), [['station', true, 8, undefined], ['traffic', false, 30, undefined], ['station', true, 5, 27.2]]);
   assert.deepEqual(complete('x', { ...ok, mode: 'wfm' }).panels, ['stations']);
   assert.deepEqual(complete('x', { ...ok, plan: [{ name: '1', mhz: 27 }], order: 3 }).panels, ['channels', 'activity', 'log']);
 });
@@ -43,7 +52,7 @@ test('a band is known by its whole width, not by its centre alone', () => {
   assert.equal(id(109, 106.7, 'wfm'), 'fm-broadcast', 'the station on the dial says it');
   assert.equal(id(130, 0, 'am'), 'airband');
   assert.equal(id(1090, 0, 'am'), 'ads-b', 'a band of one channel');
-  assert.equal(id(1088, 0, 'am'), 'ads-b', 'its centre in view');
+  assert.equal(id(1090.5, 0, 'am'), 'ads-b', 'its centre in view');
   assert.equal(id(105, 0, 'am'), undefined, 'another mode is another band');
   assert.equal(id(300, 0, 'nfm'), undefined);
 });

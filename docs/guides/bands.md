@@ -28,6 +28,18 @@ level was there.
 
 <!-- spec:bands -->
 
+## What stands beside the dial
+
+A script also says whether the band can be heard. Where it can, the card beside the dial names the
+station and what it plays, or the channel, its job and who spoke last in the band. Where it cannot,
+as at [433 MHz](band:433-mhz-ism), [GSM 900](band:gsm-900), [ADS-B](band:ads-b) and
+[Wi-Fi](band:wi-fi-2-4-ghz), the card counts who is on the air, and the listening controls give way
+to the band's pulse: how much of it was in use, second by second, over the last two minutes.
+
+The plan does more than fill the board. A channel with a job is a preset, with a button and a key.
+The [scan](feature:scan-presets) walks the plan and the parts of the band from the lowest frequency
+to the highest.
+
 ## What the panels can see
 
 A panel reads the same frames the spectrum is drawn from, {{frame_hz}} a second. A signal that

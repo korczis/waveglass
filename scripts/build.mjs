@@ -30,7 +30,7 @@ import { format, writeCards } from './og.mjs';
 import { siteModels, writeSite } from './pages.mjs';
 import { current, renderChainHtml } from './plates.mjs';
 import { entitiesJson, href, inLanguage, link, load, routes } from './routes.mjs';
-import { RADIO, THEME_TOGGLE, radioFooter, radioHead, radioSwitch, siteModel } from './shell.mjs';
+import { RADIO, THEME_TOGGLE, radioFooter, radioLinks, radioHead, radioSwitch, siteModel } from './shell.mjs';
 import { records, version } from './release.mjs';
 import { renderSite } from './zola.mjs';
 
@@ -133,6 +133,7 @@ function radio(tr) {
   const html = checked(inlineScripts(readFileSync(join(root, 'src/index.html'), 'utf8'), read)
     .replace('<!--LANG-->', () => tr.lang)
     .replace('<!--SEO_HEAD-->', () => radioHead({ r: own, ext, t }))
+    .replace('<!--RADIO_LINKS-->', () => radioLinks({ r: own }))
     .replace('<!--RADIO_FOOTER-->', () => radioFooter({ r: own, repo }))
     .replace('<!--SITE-->', () => href(own, '', null))
     .replace('<!--LANG_SWITCH-->', () => radioSwitch(own))

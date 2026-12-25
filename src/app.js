@@ -517,7 +517,8 @@
       if (!b) return;
       const band = BANDS.find((x) => x.id === b.dataset.band);
       setStep(band.step);
-      tune({ freq: Math.round(band.mhz * 1e6), rate: rateFor(band.rate), mode: band.mode, listen: 0 });
+      if (!band.audible) stopAudio(); // there is nothing to hear in it
+      tune({ freq: Math.round(band.mhz * 1e6), rate: rateFor(band.rate), mode: band.mode, listen: Math.round((band.start || 0) * 1e6) });
     });
     $('tune-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
@@ -649,8 +650,11 @@
   function meter(frame) {
     const bw = width();
     const level = window.WaveglassSignals.level(frame, state.dial - bw / 2, state.dial + bw / 2, state.limits.dc_spike);
-    if (level === null) {
-      $('smeter-text').textContent = say('outside the band');
+    // with nothing tuned the dial stands on the centre, where the radio's own carrier is all there is
+    const own = state.limits.dc_spike && !state.params.listen && bw < 4 * frame.rate / frame.bins;
+    if (level === null || own) {
+      $('smeter-text').textContent = own ? say('nothing tuned yet') : say('outside the band');
+      $('smeter').setAttribute('aria-valuenow', '0');
       $('smeter-bar').style.width = '0%';
       state.snr = 0;
     } else {
@@ -674,7 +678,7 @@
   }
   function applyVolume() {
     if (!state.player) return;
-    const v = state.muted || !state.sqOpen ? 0 : parseFloat($('in-volume').value);
+    const v = state.muted || !state.sqOpen || state.seeking ? 0 : parseFloat($('in-volume').value);
     state.player.setVolume(v);
   }
 
@@ -708,12 +712,11 @@
     const e = s && s.name ? null : stationAt(hz, m);
     return (s && s.name) || (e ? word(e.title).split(',')[0] : '');
   }
-  const nowPlaying = window.WaveglassNowPlaying({ $, say, genre, tones: TONE });
   function paintNowPlaying(frame) {
     // a frame from before a retune says nothing about the frequency now on the dial
     const here = frame.listen === state.dial && frame.channel;
     const station = air.at(state.dial);
-    nowPlaying.paint({ name: nameAt(state.dial, mode()), station: mode() === 'wfm' ? station : null, channel: here,
+    bandView.dialCard({ dial: state.dial, name: nameAt(state.dial, mode()), station: mode() === 'wfm' ? station : null, channel: here,
       playing: !!state.player && !!state.params.listen,
       quality: hasQuality(here) ? qualityText(here) : null });
     if (here && station) memories.learn(state.dial, mode(), station.name);
@@ -727,7 +730,6 @@
       say('floor {1} dBFS (uncalibrated)', frame.floor.toFixed(1)),
     ];
     if (frame.channel) parts.push(say('channel {1} dBFS in {2} kHz', frame.channel.db.toFixed(1), (frame.channel.bandwidth / 1e3).toFixed(1)));
-    if (state.words) paintNowPlaying(frame);
     if (a && a.running) parts.push(say('audio {1} ms buffered · {2} underruns', (a.buffered * 1000).toFixed(0), a.underruns));
     if (state.words) $('honesty').textContent = parts.join(' · ');
     $('sim-badge').classList.toggle('hidden', !frame.simulated);
@@ -779,12 +781,15 @@
     render(frame, false);
     meter(frame);
     signalList.paint(state.signals, state.dial, air.settled());
-    bandView.show(bandNow() || elsewhere());
+    const band = bandNow() || elsewhere();
+    bandView.show(band);
     bandView.frame(frame, state.signals, state.dial, air.settled());
+    if (state.words) { paintNowPlaying(frame); paintHearing(band); }
+    tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
   }
 
   // ---- the view of the band ---------------------------------------------------------------------------
-  const bandView = window.WaveglassBandView({ $, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart } });
+  const bandView = window.WaveglassBandView({ $, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
     onChange: (id, band) => { Object.assign(BANDS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });
@@ -812,6 +817,30 @@
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.title = on ? say('Forget this station (S)') : say('Keep this station in memories (S)');
   }
+  // ---- seek, scan and presets ------------------------------------------------------------------------
+  // Outside every band the view is made anew each frame; the scan keeps the one it began with.
+  let outside = null;
+  const nowhere = (band) => { if (!outside || outside.mode !== band.mode || outside.step !== band.step) outside = band; return outside; };
+  const tuner = window.WaveglassTuner({ $, say, word, esc, seek: stepSignal, recall: (m) => recall(m),
+    kept: (band) => memories.load().filter((m) => (window.WaveglassBands.at(BANDS, { freq: m.hz, listen: m.hz, rate: band.rate, mode: m.mode }) || {}).id === band.id)
+      .map((m) => ({ ...m, name: nameAt(m.hz, m.mode) || m.name })),
+    tune: (hz) => setDial(hz, true),
+    retune: ({ freq, listen }) => { state.dial = listen; renderDial(); return tune({ freq, listen }); },
+    hear: (band) => { if (band.audible && !state.player) togglePlay(); },
+    onScan: (s) => { state.seeking = s.looking; applyVolume(); } });
+  // A band says whether it can be heard. Where it cannot, its pulse stands in for the controls,
+  // unless you ask for them or something still plays.
+  const pulse = window.WaveglassPulse({ canvas: $('pulse'), tokens });
+  function paintHearing(band) {
+    const sound = band.audible || !!state.player || state.hearAnyway === band.id;
+    for (const el of document.querySelectorAll('[data-hear]')) {
+      const on = (el.dataset.hear === 'sound') === sound;
+      el.classList.toggle('invisible', !on);
+      el.inert = !on;
+    }
+    if (!sound) pulse.paint(bandView.activity.pulse());
+  }
+  $('btn-hear').addEventListener('click', () => { state.hearAnyway = bandNow().id; paintHearing(bandNow()); $('btn-listen').focus(); });
   function recall(m) {
     // a memory kept before steps were has none: its mode's own
     setStep([...$('in-step').options].some((o) => o.value === String(m.step)) ? m.step : MODE[m.mode].step);
@@ -938,6 +967,8 @@
     $('btn-record').disabled = !state.player && !rec;
     if (!rec && !state.clip) $('record-state').textContent = state.player ? say('R records up to {1} s of what you hear.', CLIP_SECONDS) : say('Listen first; R records up to {1} s of what you hear.', CLIP_SECONDS);
     $('btn-record').setAttribute('aria-pressed', rec ? 'true' : 'false');
+    // a card over the page, so a recording moves nothing: it opens with the first and stays with the clip
+    if (rec) $('clip-toast').classList.remove('hidden');
     $('record-label').textContent = rec ? say('Stop recording') : say('Record a clip');
   }
   function toggleRecord() {
@@ -980,6 +1011,7 @@
     $('record-state').textContent = say('{1} s at {2} kHz, stereo, {3} at {4} MHz', (n / rate).toFixed(1), rate / 1000, MODE[rec.mode].label, (rec.freq / 1e6).toFixed(4));
     state.clip = { seconds: n / rate, bytes: blob.size, name: link.download };
   }
+  $('clip-close').addEventListener('click', () => { finishRecord(); $('clip-toast').classList.add('hidden'); });
   function toggleMute() {
     state.muted = !state.muted;
     $('btn-mute').setAttribute('aria-pressed', state.muted ? 'true' : 'false');
@@ -1035,6 +1067,8 @@
       run: (e) => setDial(snap(state.dial, state.step) + (e.key === 'ArrowRight' ? 1 : -1) * state.step * (e.shiftKey ? 10 : 1)) },
     { keys: ['Shift', '←/→'], what: say('Tune ten steps'), match: () => false },
     { keys: ['[', ']'], what: say('Previous or next signal'), match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
+    { keys: ['A'], what: say('Scan the band, or stop the scan'), run: () => tuner.toggle() },
+    { keys: ['Shift', '1–9'], what: say('A preset of this band'), match: (e) => e.shiftKey && /^Digit[1-9]$/.test(e.code), run: (e) => tuner.go(Number(e.code.slice(5)) - 1) },
     { keys: ['−', '+'], what: say('Narrow or widen the channel filter'), match: (e) => ['-', '+', '='].includes(e.key),
       run: (e) => setWidth(width() + (e.key === '-' ? -1 : 1) * widthLimits().step) },
     { keys: ['1', '2', '3'], what: say('WFM, NFM, AM'), match: (e) => ['1', '2', '3'].includes(e.key), run: (e) => setMode(['wfm', 'nfm', 'am'][parseInt(e.key, 10) - 1]) },
@@ -1043,6 +1077,7 @@
     { keys: ['R'], what: say('Record a clip of what you hear (WAV)'), run: () => toggleRecord() },
     { keys: ['/'], what: say('Go to a frequency'), run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
     { keys: ['F'], what: say('Spectrum full screen'), run: () => setMax(!state.maximized) },
+    { keys: ['B'], what: say('Fold the pane beside the rail, or open it'), run: () => rail.press(rail.open()) },
     { keys: ['P'], what: say('Pause the display'), run: () => pause() },
     { keys: ['Esc'], what: say('Leave full screen'), match: () => false },
     { keys: ['E'], what: say('Explain what is on screen, with the signal chain'), run: () => setExplain(!state.explain) },
@@ -1073,7 +1108,7 @@
     frame.classList.toggle('viz-max', on);
     $('btn-max').setAttribute('aria-pressed', on ? 'true' : 'false');
     $('btn-max').textContent = on ? say('Restore') : say('Maximize');
-    for (const el of [document.querySelector('nav'), $('sidebar'), $('receiver'), $('demo-banner')]) el.inert = on;
+    for (const el of [document.querySelector('nav'), $('sidebar'), $('rail'), $('receiver'), $('demo-banner')]) el.inert = on;
     if (!fromUrl) writeUrl();
     if (!on) $('btn-max').focus();
     setTimeout(() => Object.values(charts).forEach((c) => c.resize()), 30);
@@ -1085,6 +1120,7 @@
   // Flowbite's Drawer, which sets itself up on load. A closed drawer is display:none, so assistive
   // tech reads what is on screen at every width; the Drawer marks a closed one aria-hidden, which the
   // column is not.
+  let rail = null;
   function initSidebar() {
     const btn = $('toggleSidebarMobile');
     const paint = (on) => {
@@ -1096,15 +1132,18 @@
       btn.setAttribute('aria-expanded', on ? 'true' : 'false');
     };
     const wide = window.matchMedia('(min-width: 1024px)');
+    let drawer = null;
+    rail = window.WaveglassRail({ $, wide, drawer: () => drawer, resize: () => Object.values(charts).forEach((c) => c.resize()) });
     const column = () => { if (wide.matches) $('sidebar').removeAttribute('aria-hidden'); };
     window.addEventListener('load', () => {
-      const drawer = window.FlowbiteInstances.getInstance('Drawer', 'sidebar');
-      drawer.updateOnShow(() => paint(true));
-      drawer.updateOnHide(() => { paint(false); column(); });
+      drawer = window.FlowbiteInstances.getInstance('Drawer', 'sidebar');
+      drawer.updateOnShow(() => { paint(true); rail.paint(); });
+      drawer.updateOnHide(() => { paint(false); column(); rail.paint(); });
       $('sidebarBackdrop').addEventListener('click', () => drawer.hide());
       // past the breakpoint the column shows anyway: drop the drawer, so back below it is closed
-      wide.addEventListener('change', () => (drawer.isVisible() ? drawer.hide() : column()));
+      wide.addEventListener('change', () => { if (drawer.isVisible()) drawer.hide(); else column(); rail.paint(); });
       column();
+      rail.paint();
     });
   }
 

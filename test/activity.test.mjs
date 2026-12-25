@@ -56,6 +56,32 @@ check('the radio\'s own spike at the centre is no channel', () => {
   w.see([[446000500, 40]], 5);
   assert.equal(w.act.log().length, 0);
 });
+check('the receiver\'s echoes of a strong carrier are nobody\'s transmission', () => {
+  const w = watched(FREE);
+  // 220 kHz above the centre: its image, and its third and fifth harmonics folded into the span
+  w.see([[446.22e6, 40], [445.78e6, 15], [446.34e6, 14], [446.1e6, 13], [445.9e6, 14]], 5);
+  assert.deepEqual(w.act.log().map((e) => e.hz).sort(), [445.9e6, 446.22e6], 'a weak one elsewhere counts');
+  const even = watched(FREE);
+  even.see([[446.22e6, 40], [445.78e6, 30]], 5);
+  assert.equal(even.act.log().length, 2, 'as does a strong one where an echo would be');
+});
+check('a strong carrier opens its own channel, not the ones its skirt reaches', () => {
+  const w = watched({ ...PMR, plan: [{ name: '4', mhz: 446.04375 }, { name: '5', mhz: 446.05625 }, { name: '6', mhz: 446.06875 }] });
+  w.see([[446.04375e6, 14], [446.05625e6, 40], [446.06875e6, 14]], 5);
+  assert.deepEqual(w.act.channels().filter((c) => c.open).map((c) => c.name), ['5']);
+  assert.deepEqual(w.act.log().map((e) => e.name), ['5']);
+});
+check('the pulse is the most of the span in use in each second, for two minutes', () => {
+  const w = watched(FREE);
+  w.see([], 5);
+  w.see([[446.1e6, 30], [446.2e6, 30]], 1);
+  w.see([[446.1e6, 30]], 14);
+  assert.deepEqual(w.act.pulse().map((v) => Math.round(v * 1000)), [2, 1, 1]);
+  w.see([[446e6, 60]], 10);
+  assert.equal(w.act.pulse().at(-1), 0, 'the radio\'s own spike is no use of the band');
+  w.see([], 1300);
+  assert.equal(w.act.pulse().length, 120);
+});
 check('a retune starts again, and the log and the channels are bounded', () => {
   const w = watched(FREE);
   for (let i = 0; i < KEPT + 50; i++) { w.see([[446200000, 25]]); w.see([], 6); }

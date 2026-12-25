@@ -29,6 +29,10 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 40 }
       } } },
     "panels": { "type": "array", "minItems": 1, "maxItems": 6, "uniqueItems": true, "items": {
-      "enum": ["stations", "channels", "activity", "log", "occupancy", "density"] } }
+      "enum": ["stations", "channels", "activity", "log", "occupancy", "density"] } },
+    "card": { "enum": ["station", "channel", "traffic"] },
+    "audible": { "type": "boolean" },
+    "start": { "type": "number", "minimum": 1, "maximum": 6000 },
+    "stay": { "type": "integer", "minimum": 1, "maximum": 3600 }
   }
 }

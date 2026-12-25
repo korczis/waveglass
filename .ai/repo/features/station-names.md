@@ -28,7 +28,7 @@ It guesses no name: a station that sends no RDS, or too weak a signal to read it
 - test: test_it_names_a_station_nobody_listens_to
 - test: test_a_station_that_scrolls_its_name_keeps_the_one_it_shows_most
 - doc: **Names the stations.**
-- explained: its name, what it plays and its stereo pilot show here
+- explained: Pick a station from the list or the spectrum
 - ui: signals-list
 - api: /api/stream
 - mcp: peaks
