@@ -1,5 +1,5 @@
 ---
-title: The bands: a view for each, written as a script
+title: The bands: a view for each, as a script
 description: Why every band has a view of its own, which panels it is put together from, what a panel can and cannot see, and how to write or change a band in a few lines of Rhai.
 ---
 
