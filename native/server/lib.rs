@@ -2,6 +2,7 @@
 pub mod contract;
 pub mod discovery;
 pub mod gate;
+pub mod gateway;
 pub mod http;
 pub mod mcp;
 pub mod rendezvous;

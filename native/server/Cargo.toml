@@ -36,6 +36,10 @@ socket2 = { version = "0.6", features = ["all"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 
 [[test]]
+name = "gateway"
+path = "tests/gateway.rs"
+
+[[test]]
 name = "discovery"
 path = "tests/discovery.rs"
 
