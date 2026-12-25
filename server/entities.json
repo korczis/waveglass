@@ -2203,12 +2203,12 @@
    "kind": "tool",
    "id": "devices",
    "title": "devices",
-   "summary": "The thermometers, door contacts and remotes heard near 433.92 MHz since the band was tuned: what each last said, its frequency, level and trend.",
+   "summary": "The devices of known protocols heard on the tuned band: thermometers, door contacts and remotes near 433.92 MHz, aircraft at 1090 MHz.",
    "page": "https://korczis.github.io/waveglass/tools/devices/",
    "api": "https://korczis.github.io/waveglass/api/tools/devices.json",
    "app": null,
    "facts": {
-    "arguments": 0
+    "arguments": 1
    },
    "relations": {
     "feature": [

@@ -314,7 +314,7 @@ with the `wasm32-unknown-unknown` target for the receiver, and Node 22+ with Yar
 version in `.zola-version`) for the site.
 
 ```sh
-scripts/native.sh                               # algoglyph's receiver: server/native, src/wasm
+scripts/native.sh                               # the receiver and `waveglass mcp`: server/native, src/wasm
 yarn install && node scripts/build.mjs          # dist/: the landing and the radio (dist/app/)
 python3 server/waveglass.py                     # http://127.0.0.1:8073, the HackRF
 python3 server/waveglass.py --device driver=sim # no hardware: the seeded simulator
@@ -495,7 +495,8 @@ requests and their bytes, the spectrum, the station's tone and SNR, the gains, a
 request and gain, a stalled stream, a receiver that falls behind, an unplug and Forget. No run with
 a real HackRF is recorded yet. Decision and reviews: `.ai/repo/adrs/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
 
-`server/mcp_server.py` is an MCP server over stdio with the tools `status`, `bridges` (the radios
+`waveglass mcp` is an MCP server over stdio, one program in Rust (`native/server`, built by
+`scripts/native.sh` into `server/native/waveglass`; it needs no Python), with the tools `status`, `bridges` (the radios
 the server reaches; `WAVEGLASS_BRIDGE=<id>` asks one of them), `tune` (frequency,
 span, gains, mode, de-emphasis, blend, stereo and the channel width), `spectrum`,
 `peaks`, `presets`, `receiver` (the channel's level, and in WFM the audio SNR, the high blend, the
@@ -503,7 +504,7 @@ pilot, the stereo share and the station's RDS) and `listen` (which demodulates a
 describes the audio: level, dominant frequency, energy per band, each channel). For Claude Code:
 
 ```sh
-claude mcp add waveglass -e WAVEGLASS_URL=http://127.0.0.1:8073 -- python3 server/mcp_server.py
+claude mcp add waveglass -e WAVEGLASS_URL=http://127.0.0.1:8073 -- "$PWD/server/native/waveglass" mcp
 ```
 
 **WebMCP.** The page offers the same tools to an agent in the browser: it registers them on

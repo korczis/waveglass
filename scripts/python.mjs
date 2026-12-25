@@ -5,7 +5,7 @@
 //
 //   node scripts/python.mjs [--root <dir>]     exit 0 no new Python, 1 refused
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { atBase, judge, readBaseline, report } from './surface-baseline.mjs';
@@ -16,7 +16,7 @@ const CHECK = 'python-file';
 /** The Python files of a tree: by their name, or by the interpreter their first line asks for. */
 export function pythonFiles(root) {
   const list = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' });
-  return [...new Set(list.split('\0'))].filter((f) => f && existsSync(join(root, f))).filter((f) => {
+  return [...new Set(list.split('\0'))].filter((f) => f && statSync(join(root, f), { throwIfNoEntry: false })?.isFile()).filter((f) => {
     if (/\.pyw?$/.test(f)) return true;
     return !/\.[a-z0-9]+$/i.test(f) && /^#!.*python/.test(readFileSync(join(root, f), 'latin1').split('\n', 1)[0]);
   }).sort();

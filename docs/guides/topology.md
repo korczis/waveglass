@@ -33,7 +33,7 @@ point of the [shared server](feature:shared-server).
   failed streams in a row the host's receiver takes over again ([the feature](feature:browser-receiver)).
 - **Scripts** call [the HTTP API](catalogue:operations) with any HTTP client; the API describes itself as
   OpenAPI at `/openapi.json`.
-- **Agents** run the MCP server `server/mcp_server.py` over stdio; it reaches the host through the
+- **Agents** run the MCP server `waveglass mcp` over stdio; it reaches the host through the
   same HTTP API at `WAVEGLASS_URL`, and offers [the MCP tools](catalogue:tools), from
   [the radio's status](tool:status) to [listening](tool:listen).
 - **A TLS proxy** in front gives browsers a secure origin, which they require before they grant an

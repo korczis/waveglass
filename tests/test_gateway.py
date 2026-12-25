@@ -18,7 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import discovery  # noqa: E402
 import gateway  # noqa: E402
-import mcp_server  # noqa: E402
 import waveglass  # noqa: E402
 from contract import Absent, Busy, ContractError, Denied, ParamError  # noqa: E402
 from procs import spawn, stop  # noqa: E402
@@ -133,20 +132,6 @@ class TwoProcessesTest(unittest.TestCase):
                         self.assertGreater(len(res.read(20_000)), 0)
                     self.assertGreaterEqual(self.radio(self.one)[count], 1)
                 wait_for(lambda: self.radio(self.one)[count] == 0, 10)
-
-    def test_an_agent_asks_the_bridge_it_was_given(self):
-        kept = os.environ.get("WAVEGLASS_BRIDGE")
-        os.environ["WAVEGLASS_BRIDGE"] = "garden"
-        try:
-            api = mcp_server.Api(self.web)
-            self.assertEqual(mcp_server.call_tool(api, "status", {})["station"], "Garden")
-            self.assertEqual([b["chosen"] for b in mcp_server.call_tool(api, "bridges", {})["bridges"]], [False, True])
-            os.environ["WAVEGLASS_BRIDGE"] = "gone"
-            with self.assertRaisesRegex(mcp_server.ToolError, "no radio bridge gone is known here"):
-                mcp_server.call_tool(mcp_server.Api(self.web), "status", {})
-        finally:
-            if kept is None:
-                del os.environ["WAVEGLASS_BRIDGE"]
 
     def test_zz_a_bridge_that_vanishes_is_said(self):
         """The last test: it stops the bridge."""

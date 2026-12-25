@@ -1405,7 +1405,7 @@
       }
     }
   }
-  // The audio described as the stdio server's describe_audio does (server/mcp_server.py): level,
+  // The audio described as the stdio server's describe does (native/server/mcp.rs): level,
   // dominant frequency, where the energy is, and each channel.
   function describeAudio(frames, rate) {
     const skip = rate / 10; // the filters settling
@@ -1478,7 +1478,7 @@
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
     presets: () => PRESETS,
     dsp_chain: () => DSP_CHAIN,
-    // as server/mcp_server.py answers it: the kinds, one kind's entities, or one entity
+    // as native/server/mcp.rs answers it: the kinds, one kind's entities, or one entity
     entity(a) {
       if (!a.kind) return { site: ENTITIES.site, kinds: ENTITIES.kinds };
       const k = ENTITIES.kinds.find((x) => a.kind === x.kind || a.kind === x.plural);

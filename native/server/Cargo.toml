@@ -1,0 +1,44 @@
+# waveglass's programs in Rust, taking over from server/*.py layer by layer (ADR 0012):
+#
+#   waveglass mcp   the MCP server over stdio (mcp.rs)
+#
+#   scripts/native.sh   builds server/native/waveglass and runs the tests
+[package]
+name = "waveglass"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[[bin]]
+name = "waveglass"
+path = "main.rs"
+
+[dependencies]
+# The FFT; the revision is native/Cargo.toml's.
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b958960cdeafb949bb5588fccd8b5ae8ad68", default-features = false, features = ["dsp-abi"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+# The HTTP client: blocking, with TLS for a radio behind an HTTPS address.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[[test]]
+name = "mcp"
+path = "tests/mcp.rs"
+
+# cargo bench --manifest-path native/server/Cargo.toml [-- --check]
+[[bench]]
+name = "mcp"
+path = "bench.rs"
+harness = false
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
+[profile.bench]
+lto = false
+codegen-units = 16

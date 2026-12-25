@@ -75,7 +75,7 @@
     },
     {
       "id": "mcp",
-      "label": "MCP server: server/mcp_server.py",
+      "label": "MCP server: waveglass mcp",
       "link": "tools"
     },
     {

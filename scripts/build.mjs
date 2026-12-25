@@ -22,7 +22,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { features as registry, matrix as existence, parseSteps } from './existence.mjs';
+import { features as registry, matrix as existence, parseSteps, unitTests } from './existence.mjs';
 import { topology } from './guides.mjs';
 import { LANGS, complete, prefix, raised, said, translatePage, translateSvg, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
@@ -116,8 +116,7 @@ const repo = pkg.repository.url;
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
 const stable = registry(root).filter((f) => f.meta.status === 'stable');
 const steps = readdirSync(join(root, 'test')).filter((n) => n.endsWith('.cjs')).flatMap((n) => parseSteps(root, `test/${n}`));
-const pyTests = readdirSync(join(root, 'tests')).filter((n) => /^test_.*\.py$/.test(n))
-  .reduce((a, n) => a + (readFileSync(join(root, 'tests', n), 'utf8').match(/^\s*def test_\w+/gm) || []).length, 0);
+const units = unitTests(root).length;
 const m = existence(root);
 // Every page but the radio, in every language, rendered by Zola into an emptied dist/; then a page
 // in another language gets its words from i18n/<lang>.json, which must have every one of them.
@@ -182,7 +181,7 @@ const app = radios[0];
 const scripts = said(root, ['src/entity.js', 'src/graph-figure.js', 'src/landing.js']);
 const landings = langs.map((tr) => {
   const c = inLang(tr);
-  const landing = renderLanding({ ...c, features: stable, matrix: m, steps, pyTests, entities: { r: c.r, data, href, link } });
+  const landing = renderLanding({ ...c, features: stable, matrix: m, steps, units, entities: { r: c.r, data, href, link } });
   Object.assign(landing.values, { pages: pkg.homepage, mcp_add: readme.match(/^claude mcp add .*$/m)[0] });
   landing.blocks.stations = stations;
   return landing;

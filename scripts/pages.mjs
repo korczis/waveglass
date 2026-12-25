@@ -211,7 +211,7 @@ const SPECS = {
       p.maximum !== undefined ? `to ${p.maximum}` : '', p.default !== undefined ? `default ${p.default}` : ''].filter(Boolean).join(', ');
     return [{ type: 'facts', id: 'facts', title: 'The tool', source: 'server/mcp.json', items: [
       ['Name', code(t.name)], ['What it does', prose(t.description)],
-      ['Where', `the stdio MCP server (${code('server/mcp_server.py')}) and, in the radio's page, WebMCP`]] },
+      ['Where', `the stdio MCP server (${code('waveglass mcp')}) and, in the radio's page, WebMCP`]] },
     { type: 'table', id: 'tool-arguments', wide: true, title: props.length ? 'Its arguments' : 'Its arguments: none',
       source: 'server/mcp.json', columns: ['Argument', 'Type', 'Range'],
       rows: props.map(([n, p]) => [cell(code(n), n), cell(esc(p.type || '')), cell(esc(range(p)))]) },
