@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import '../src/stations.js';
 
-const { create, scale, LINGER_MS, ENTER } = globalThis.WaveglassStations;
+const { create, scale, LINGER_MS, ENTER, SETTLE } = globalThis.WaveglassStations;
 const FM = { step: 100000, occupied: 220000 };
 let failed = 0;
 let held = 0;
@@ -31,7 +31,7 @@ check('the server\'s stations name their signals, found from the peak\'s own fre
   air.hear(frame({ stations: [NAMED] }));
   assert.equal(air.at(99082031).name, 'SIM FM 3');
   assert.equal(air.at(97700000), null);
-  assert.deepEqual(see([[99082031, -29], [97722656, -31]], ENTER).map((s) => [s.hz, s.live, s.station && s.station.name]),
+  assert.deepEqual(see([[99082031, -29], [97722656, -31]], SETTLE).map((s) => [s.hz, s.live, s.station && s.station.name]),
     [[97700000, true, null], [99100000, true, 'SIM FM 3']]);
 });
 check('a name this page hears itself counts once it stood, at the frequency it was demodulated at', () => {
@@ -48,9 +48,20 @@ check('a name this page hears itself counts once it stood, at the frequency it w
   assert.equal(w.air.at(97300000).name, null, 'another programme does not inherit the name');
   w.air.hear(frame({ listen: 97300000, channel: { rds: null } }));
 });
+check('a new band\'s first signals come together, a known name with its neighbours', () => {
+  const w = watched();
+  w.air.hear(frame({ stations: [NAMED] }));
+  const band = [[99.1e6, -20], [97.7e6, -50]];
+  assert.deepEqual(hzs(w.see(band, SETTLE - 1)), []);
+  assert.equal(w.air.settled(), false);
+  assert.deepEqual(hzs(w.see(band)), [97700000, 99100000]);
+  assert.equal(w.air.settled(), true);
+  w.see(band, 1, { freq: 100e6 });
+  assert.equal(w.air.settled(), false, 'a retune starts over');
+});
 check('a sideband folds into its station, and a peak that wanders keeps its row', () => {
   const { see } = watched();
-  assert.deepEqual(hzs(see([[99.1e6, -20], [99.18e6, -40], [96.3e6, -50]], ENTER)), [96300000, 99100000]);
+  assert.deepEqual(hzs(see([[99.1e6, -20], [99.18e6, -40], [96.3e6, -50]], SETTLE)), [96300000, 99100000]);
   assert.deepEqual(hzs(see([[99.16e6, -20], [96.3e6, -50]])), [96300000, 99100000], 'nearer to 99.2, still the row of 99.1');
   assert.deepEqual(hzs(see([[99.21e6, -20], [96.3e6, -50]], ENTER)), [96300000, 99200000], 'one station, not two');
   assert.deepEqual(see([], 1, { freq: 100e6 }), [], 'another band starts empty');
@@ -59,7 +70,7 @@ check('a station without a confirmed name waits for its readings like any other 
   const w = watched();
   w.air.hear(frame({ stations: undefined, listen: 98500000, channel: { rds: { pi: 'C0DE', ps: '', pty: 10, rt: '' } } }));
   assert.deepEqual(w.see([[98.5e6, -50]]), []);
-  assert.deepEqual(hzs(w.see([[98.5e6, -50]], ENTER)), [98500000]);
+  assert.deepEqual(hzs(w.see([[98.5e6, -50]], SETTLE)), [98500000]);
 });
 check('a first reading that lies a step off does not name the channel: its average does', () => {
   const NFM = { step: 25000, occupied: 12000 };
@@ -75,7 +86,7 @@ check('a first reading that lies a step off does not name the channel: its avera
 });
 check('a flicker gets no row, and a signal that fades keeps its own for a while', () => {
   const w = watched();
-  w.see([[99.1e6, -20]], ENTER);
+  w.see([[99.1e6, -20]], SETTLE);
   for (let i = 0; i < 40; i++) assert.deepEqual(hzs(w.see(i % 2 ? [[99.1e6, -20], [96.3e6, -55]] : [[99.1e6, -20]])), [99100000]);
   w.see([[99.1e6, -20]]);
   assert.deepEqual(hzs(w.see([[99.1e6, -20], [96.3e6, -59]], 40)), [99100000], 'the detector\'s weakest never enter');

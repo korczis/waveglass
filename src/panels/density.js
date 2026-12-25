@@ -2,7 +2,7 @@
 // is one dark line, a burst that lasted a frame a faint one above it, noise a band at the bottom.
 (function () {
   const { mhz, node } = window.WaveglassPanelKit;
-  window.WaveglassPanels.density = { title: (say) => say('Density'), everyFrame: true, make({ root, say, tokens, listen }) {
+  window.WaveglassPanels.density = { title: (say) => say('Density'), make({ root, say, tokens, listen }) {
     const d = window.WaveglassActivity.density();
     const box = node(`<div class="flex flex-col lg:h-full"><canvas width="${d.columns}" height="${d.rows}" class="block w-full h-64 rounded-base lg:h-0 lg:min-h-24 lg:flex-1 bg-neutral-secondary-soft cursor-crosshair [image-rendering:pixelated]" role="img"></canvas>
       <p class="flex justify-between mt-1 text-xs tabular-nums text-body"><span data-low></span><span data-high></span></p><p data-note class="mt-1 text-xs text-body"></p></div>`);

@@ -4,7 +4,6 @@
   window.WaveglassPanels.stations = { title: (say) => say('Stations'), make({ root, say, name, genre, listen }) {
     const list = node('<ul class="space-y-1"></ul>');
     const empty = node('<p class="p-2 text-sm text-body"></p>');
-    empty.textContent = say('No station stands out in this span. Move the centre, or raise the gain.');
     root.append(list, empty);
     const paintRows = keyed(list, (s) => {
       const li = node(`<li><button type="button" class="block w-full p-2 ${BUTTON}">
@@ -14,7 +13,8 @@
       li.firstChild.addEventListener('click', () => listen(s.hz));
       return li;
     });
-    return { paint({ signals, dial, now }) {
+    return { paint({ signals, dial, now, settled }) {
+      set(empty, settled ? say('No station stands out in this span. Move the centre, or raise the gain.') : say('Reading the band…'));
       empty.classList.toggle('hidden', signals.length > 0);
       paintRows(signals, (s) => s.hz, (li, s) => {
         const heard = s.station;
