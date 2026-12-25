@@ -28,13 +28,13 @@ from drivers import Driver  # noqa: E402
 from radio import validate_params  # noqa: E402
 
 
-def start(token=""):
+def start(token="", origins=()):
     os.environ["WAVEGLASS_TOKEN"] = token
     page = ROOT / "tests" / "fixture-page.html"
     page.write_text("<!DOCTYPE html><title>fixture</title>")
     radio = layer.Radio("driver=sim")
     os.environ["WAVEGLASS_TOKEN"] = ""
-    server = ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(web.Own(radio), str(page)))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(web.Own(radio), str(page), origins))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, radio, f"http://127.0.0.1:{server.server_address[1]}"
@@ -578,6 +578,59 @@ class Main(unittest.TestCase):
                 os.environ["WAVEGLASS_PAGE"] = page
         self.assertEqual(Path(args.page), ROOT / "dist" / "app" / "index.html")
         self.assertEqual((args.role, args.port, args.discover), ("all", 8073, False))
+
+    def test_origins_are_sites_and_nothing_else(self):
+        args = waveglass.settings(["--origins", "https://a.example, http://127.0.0.1:8076"])
+        self.assertEqual(args.origins, ("https://a.example", "http://127.0.0.1:8076"))
+        self.assertEqual(waveglass.settings([]).origins, ())
+        kept, sys.stderr = sys.stderr, open(os.devnull, "w")
+        try:
+            for bad in ("*", "https://a.example/app/", "a.example", "https://*.example"):
+                with self.subTest(origin=bad), self.assertRaises(SystemExit):
+                    waveglass.settings(["--origins", bad])
+        finally:
+            sys.stderr.close()
+            sys.stderr = kept
+
+
+class OriginsTest(unittest.TestCase):
+    """A page of another site uses the radio from a browser only when the owner named that site."""
+    SITE = "https://site.example"
+
+    def ask(self, base, path, origin, method="GET", body=None):
+        req = urllib.request.Request(base + path, headers={"Origin": origin} if origin else {}, method=method, data=body)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as res:
+                return res.status, res.headers
+        except urllib.error.HTTPError as err:
+            return err.code, err.headers
+
+    def test_a_named_site_reads_streams_and_tunes_and_another_one_is_told_nothing(self):
+        server, _, base = start(origins=(self.SITE,))
+        try:
+            for path in ("/api/status", "/api/stream", "/nowhere"):
+                with self.subTest(path=path):
+                    _, heads = self.ask(base, path, self.SITE)
+                    self.assertEqual((heads["Access-Control-Allow-Origin"], heads["Vary"]), (self.SITE, "Origin"))
+                    for other in ("https://other.example", ""):
+                        self.assertIsNone(self.ask(base, path, other)[1]["Access-Control-Allow-Origin"])
+            code, heads = self.ask(base, "/api/tune", self.SITE, "OPTIONS")
+            self.assertEqual((code, heads["Access-Control-Allow-Headers"]), (204, "Authorization, Content-Type"))
+            self.assertEqual(self.ask(base, "/api/tune", "https://other.example", "OPTIONS")[0], 403)
+            code, heads = self.ask(base, "/api/tune", self.SITE, "POST", b"{}")
+            self.assertEqual((code, heads["Access-Control-Allow-Origin"]), (200, self.SITE))
+        finally:
+            server.shutdown()
+
+    def test_no_site_is_let_in_unless_named(self):
+        server, _, base = start()
+        try:
+            _, heads = self.ask(base, "/api/status", self.SITE)
+            self.assertIsNone(heads["Access-Control-Allow-Origin"])
+            self.assertIsNone(heads["Vary"])
+            self.assertEqual(self.ask(base, "/api/tune", self.SITE, "OPTIONS")[0], 403)
+        finally:
+            server.shutdown()
 
 
 if __name__ == "__main__":

@@ -2,14 +2,12 @@
 // at the left edge and the open pane's own button folds the pane away; on a phone it is the bar at
 // the bottom and the pane is Flowbite's drawer over the page. Each pane keeps its scroll.
 (function () {
-  const OPEN = 'waveglass.pane';
-  const FOLDED = 'waveglass.pane.folded';
-  window.WaveglassRail = ({ $, wide, drawer, resize }) => {
+  window.WaveglassRail = ({ $, board, wide, drawer, resize }) => {
     const buttons = [...document.querySelectorAll('#rail [data-pane-open]')];
     const panes = [...document.querySelectorAll('#sidebar [data-pane]')];
     const kinds = buttons.map((b) => b.dataset.paneOpen);
     const folded = () => document.documentElement.classList.contains('pane-folded');
-    let open = kinds.includes(localStorage.getItem(OPEN)) ? localStorage.getItem(OPEN) : kinds[0];
+    let open = kinds.includes(board.get('pane')) ? board.get('pane') : kinds[0];
     function paint() {
       const seen = wide.matches ? !folded() : !!drawer() && drawer().isVisible();
       for (const p of panes) p.classList.toggle('hidden', p.dataset.pane !== open);
@@ -17,13 +15,13 @@
     }
     function fold(on) {
       document.documentElement.classList.toggle('pane-folded', on);
-      localStorage.setItem(FOLDED, on ? '1' : '0');
+      board.set('folded', on);
       resize(); // once, at the end: the pane does not slide
     }
     /** Brings a pane in view, wherever the page stands. */
     function show(kind) {
       open = kind;
-      localStorage.setItem(OPEN, kind);
+      board.set('pane', kind);
       if (wide.matches) { if (folded()) fold(false); } else if (drawer() && !drawer().isVisible()) drawer().show();
       paint();
     }

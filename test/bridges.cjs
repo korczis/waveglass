@@ -14,7 +14,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane } = require('./panes.cjs');
+const { pane, radios } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -82,7 +82,7 @@ const tcpPort = () => new Promise((resolve) => {
     await page.goto(`${URL}?f=98.000&sr=8&m=wfm`);
     await frames();
     await title('Attic');
-    await pane(page, 'radio');
+    await radios(page);
     assert.equal(await page.isVisible('#bridges'), false);
     const top = await page.evaluate(() => document.getElementById('signals').getBoundingClientRect().top + document.getElementById('memories').getBoundingClientRect().top);
     second = await garden();
@@ -95,7 +95,7 @@ const tcpPort = () => new Promise((resolve) => {
   });
 
   await step('a choice switches the radio, keeps it in the address, and leaves the other radio as it was', async () => {
-    await pane(page, 'radio');
+    await radios(page);
     await page.fill('#in-token', 'opensesame');
     await page.click('#token-form button');
     // no radio in the address: the request still names the one shown, so its token goes to no other
@@ -104,7 +104,7 @@ const tcpPort = () => new Promise((resolve) => {
     assert.match(sent.url(), /api\/tune\?bridge=configured-1$/);
     // the same row stays under the pointer: kept, not drawn again
     await page.evaluate(() => { document.querySelector('[data-bridge="garden"]').dataset.kept = '1'; });
-    await pane(page, 'radio');
+    await radios(page);
     await page.click('[data-bridge="garden"]');
     await title('Garden');
     await page.waitForFunction(() => window.__sdr.params.freq === 98e6 && window.__sdr.last && window.__sdr.last.freq === 98e6);
@@ -116,9 +116,10 @@ const tcpPort = () => new Promise((resolve) => {
     assert.deepEqual([there.freq, there.listen], [98.5e6, 99.1e6]);
     // the radio already chosen: a click on it changes nothing
     const n = await page.evaluate(() => window.__sdr.frames);
-    await pane(page, 'radio');
+    await radios(page);
     await page.click('[data-bridge="garden"]');
     await frames(n);
+    await page.keyboard.press('Escape');
     await page.click('#btn-explain');
     assert.match(await page.textContent('#explain'), /Radio bridges and a web server/);
     await page.click('#explain-close');
@@ -131,7 +132,7 @@ const tcpPort = () => new Promise((resolve) => {
     await page.evaluate(() => { window.__sdr.dial = 99.1e6; });
     await page.click('#btn-play');
     await page.waitForFunction(() => /^tuning Garden needs a token, .* add it to --bridges$/.test(document.getElementById('radio-state').textContent));
-    await pane(page, 'radio');
+    await radios(page);
     await page.click('[data-bridge="configured-1"]');
     await title('Attic');
     assert.equal(await page.inputValue('#in-token'), 'opensesame');
@@ -143,23 +144,29 @@ const tcpPort = () => new Promise((resolve) => {
     await page.check('#rx-browser');
     await page.waitForFunction(() => window.__sdr.local && window.__sdr.local.rds && /SIM FM 3/.test(window.__sdr.local.rds.ps || ''), null, { timeout: 25000 });
     await page.check('#rx-server');
-    await pane(page, 'radio');
+    await radios(page);
     await page.click('[data-bridge="garden"]');
     await title('Garden');
     assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'the other radio\'s sound stopped');
   });
 
-  await step('a radio on this computer plays on when another bridge is chosen, and that one follows it', async () => {
-    await pane(page, 'radio');
+  await step('a radio on this computer is let go of when a bridge is chosen, and one way out leads back', async () => {
+    await radios(page);
     await page.click('#btn-usb');
     await page.waitForFunction(() => window.__sdr.src.usb);
-    await pane(page, 'radio');
+    await radios(page);
+    assert.deepEqual((await rows()).map((r) => r[3]), ['false', 'false'], 'no bridge is the one shown');
     await page.click('[data-bridge="configured-1"]');
-    await page.waitForFunction(() => /bridge=configured-1/.test(location.search));
-    assert.ok(await page.evaluate(() => !!window.__sdr.src.usb));
+    await title('Attic');
+    assert.match(page.url(), /bridge=configured-1/);
+    assert.equal(await page.evaluate(() => !!window.__sdr.src.usb), false);
+    await radios(page);
+    await page.click('#btn-usb');
+    await page.waitForFunction(() => window.__sdr.src.usb);
+    await radios(page);
     await page.click('#btn-usb');
     await title('Attic');
-    await pane(page, 'radio');
+    await radios(page);
     await page.click('[data-bridge="garden"]');
     await title('Garden');
   });
@@ -198,9 +205,8 @@ const tcpPort = () => new Promise((resolve) => {
       await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
       await page.goto(`${URL}?bridge=garden&lang=cs`);
       await frames();
-      if (width < 1024) await page.click('#toggleSidebarMobile');
       await listed(2);
-      await pane(page, 'radio');
+      await radios(page);
       await page.locator('#bridges').scrollIntoViewIfNeeded();
       assert.match(await page.textContent('#bridges'), /Rádia v této síti[\s\S]*simulované/);
       for (const b of await page.$$('#bridges-list button')) {
@@ -221,7 +227,7 @@ const tcpPort = () => new Promise((resolve) => {
     await listed(3);
     assert.deepEqual(await controls(), ['lna', 'vga', 'amp']);
     assert.match(page.url(), /[?&]lna=\d+/);
-    await pane(page, 'radio');
+    await radios(page);
     await page.click('[data-bridge="stick"]');
     await title('Stick');
     await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.gain.tuner === 30, null, { timeout: 20000 });
@@ -256,7 +262,7 @@ const tcpPort = () => new Promise((resolve) => {
     await page.route('**/api/bridges*', (route) => route.fulfill({ status: 404, json: { error: 'not found' } }));
     await page.goto(URL);
     await frames();
-    await pane(page, 'radio');
+    await radios(page);
     assert.equal(await page.isVisible('#bridges'), false);
     assert.equal(await page.evaluate(() => window.WaveglassApp.AGENT.bridges().then(() => 'answered', () => 'refused')), 'refused');
     await page.unroute('**/api/bridges*');

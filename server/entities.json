@@ -58,7 +58,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 27,
+   "count": 29,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -145,14 +145,14 @@
    "kind": "guide",
    "id": "topology",
    "title": "The topology: who connects to what",
-   "summary": "The six ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB, a radio behind NAT) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.",
+   "summary": "The seven ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB, your radio from the public page, a radio behind NAT) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.",
    "page": "https://korczis.github.io/waveglass/guides/topology/",
    "api": "https://korczis.github.io/waveglass/api/guides/topology.json",
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 9,
-    "cites": 15
+    "sections": 10,
+    "cites": 16
    },
    "relations": {
     "guide": [
@@ -165,7 +165,8 @@
      "browser-receiver",
      "sdr-bridges",
      "public-demo",
-     "webusb-hackrf"
+     "webusb-hackrf",
+     "radio-selector"
     ],
     "operation": [
      "get-api-stream",
@@ -1526,6 +1527,24 @@
   },
   {
    "kind": "feature",
+   "id": "page-memory",
+   "title": "Remembers the page",
+   "summary": "Close the page and open it again with your radio, pane, panels and volume where they were.",
+   "page": "https://korczis.github.io/waveglass/features/page-memory/",
+   "api": "https://korczis.github.io/waveglass/api/features/page-memory.json",
+   "app": "https://korczis.github.io/waveglass/app/?explain=1",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
    "id": "recorder",
    "title": "Recorder",
    "summary": "Record up to 10 seconds of a station as a WAV file with one key.",
@@ -1750,6 +1769,31 @@
   },
   {
    "kind": "feature",
+   "id": "radio-selector",
+   "title": "Radio selector",
+   "summary": "Open your own radio from the public page, straight over your network or VPN, with no server between them.",
+   "page": "https://korczis.github.io/waveglass/features/radio-selector/",
+   "api": "https://korczis.github.io/waveglass/api/features/radio-selector.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "bridges"
+    ],
+    "operation": [
+     "get-api-bridges"
+    ],
+    "guide": [
+     "topology"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "landing-matrix",
    "title": "Landing and existence matrix",
    "summary": "See what waveglass does, and the evidence that each part of it is tested, documented and served.",
@@ -1932,7 +1976,8 @@
    },
    "relations": {
     "feature": [
-     "sdr-bridges"
+     "sdr-bridges",
+     "radio-selector"
     ],
     "guide": [
      "topology"
@@ -2142,7 +2187,8 @@
    },
    "relations": {
     "feature": [
-     "sdr-bridges"
+     "sdr-bridges",
+     "radio-selector"
     ],
     "guide": [
      "topology"

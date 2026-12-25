@@ -63,35 +63,43 @@
   // ---- sources: the live server, or the in-page simulator ----------------------------------------
   // A radio host with WAVEGLASS_TOKEN set takes a tune only with it: kept in this browser, for this host.
   const TOKEN_KEY = 'waveglass.token';
-  const token = () => localStorage.getItem(bridges.key(TOKEN_KEY)) || '';
-  async function api(path, body) {
-    const res = await fetch(bridges.path(path), body ? {
-      method: 'POST', headers: { 'Content-Type': 'application/json', ...(token() && { Authorization: `Bearer ${token()}` }) }, body: JSON.stringify(body),
-    } : { cache: 'no-store' });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || res.statusText);
-    return json;
+  const board = window.WaveglassBoard.create({ storage: window.localStorage });
+  /** A waveglass server as a source: this page's own, or with `base` one at another address. */
+  function serverSource(base = '') {
+    const at = (p) => (base ? `${base}/${p}` : bridges.path(p));
+    const key = () => (base ? `${TOKEN_KEY}.${base}` : bridges.key(TOKEN_KEY));
+    const token = () => localStorage.getItem(key()) || '';
+    async function api(path, { body, signal } = {}) {
+      const res = await fetch(at(path), body ? {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(token() && { Authorization: `Bearer ${token()}` }) }, body: JSON.stringify(body),
+      } : { cache: 'no-store', signal });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || res.statusText);
+      return json;
+    }
+    return {
+      simulated: false, address: base, token,
+      keepToken(v) { if (v) localStorage.setItem(key(), v); else localStorage.removeItem(key()); },
+      status: (signal) => api('api/status', { signal }),
+      tune: (u) => api('api/tune', { body: u }),
+      connect(onFrame, onState) {
+        const es = new EventSource(at('api/stream'));
+        es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
+        es.onerror = () => onState(say('reconnecting'));
+        return () => es.close();
+      },
+      iq: () => new URL(at('api/iq'), location.href).href,
+      // the server's receiver sends audio; or it sends the channel and this page's receiver,
+      // algoglyph as wasm in a Worker, demodulates it (rx=browser)
+      audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : at('api/audio')),
+    };
   }
-  const live = {
-    simulated: false,
-    status: () => api('api/status'),
-    tune: (u) => api('api/tune', u),
-    connect(onFrame, onState) {
-      const es = new EventSource(bridges.path('api/stream'));
-      es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
-      es.onerror = () => onState(say('reconnecting'));
-      return () => es.close();
-    },
-    // the server's receiver sends audio; or it sends the channel and this page's receiver,
-    // algoglyph as wasm in a Worker, demodulates it (rx=browser)
-    audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : bridges.path('api/audio')),
-  };
+  const live = serverSource();
   // The radio this server reaches for the page, when it reaches several (src/bridges.js).
-  const bridges = window.WaveglassBridges({ box: $('bridges'), list: $('bridges-list'), say, word, async onChange() {
-    $('in-token').value = token();
-    if (state.src !== live) return true; // a radio on USB plays on: this one is asked when it is let go
-    const answered = await useSource(live);
-    if (answered) adopt(state.params, null);
+  const bridges = window.WaveglassBridges({ box: $('bridges'), list: $('bridges-list'), say, word, shown: () => state.src === live, async onChange(picked) {
+    if (state.src !== live && !picked) return true; // another radio plays on: this one is asked when it is chosen
+    const answered = await take(live, true);
+    if (answered && picked) radios.close();
     return answered;
   } });
   const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s) });
@@ -99,7 +107,7 @@
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
       const p = state.params;
-      return { url: new URL(bridges.path('api/iq'), location.href).href, rate: state.limits.iq_rate, block: IQ_BLOCK,
+      return { url: state.src.iq(), rate: state.limits.iq_rate, block: IQ_BLOCK,
         // a retune builds another receiver, as the server's does: no state, no RDS carried over
         listen: p.listen, rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
         stereo: p.stereo !== false, blend: p.blend !== false };
@@ -188,9 +196,9 @@
     return {
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
-      squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : 0,
-      remote: q.get('remote') || '',
-      rxWhere: q.get('rx') === 'browser' ? 'browser' : 'server',
+      squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : q.has('f') ? 0 : board.get('squelch'),
+      remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
+      rxWhere: q.get('rx') === 'browser' || (!q.has('f') && board.get('receiver') === 'browser') ? 'browser' : 'server',
     };
   }
   function writeUrl() {
@@ -269,6 +277,7 @@
     if (moved) waterfall.clear();
     if (params.listen) state.dial = params.listen;
     else if (!state.dial || moved) state.dial = params.freq;
+    if (state.demo) board.set('tuning', { freq: params.freq, rate: params.rate, listen: params.listen || 0, mode: params.mode, width: params.width });
     fillForm();
     writeUrl();
     if (!state.player) return;
@@ -505,7 +514,6 @@
   const rateFor = (rate) => Math.max(...state.limits.rates.filter((r) => r <= rate), Math.min(...state.limits.rates));
   function paintLimits(limits) {
     frontEnd.paint(limits);
-    [$('in-freq').min, $('in-freq').max] = limits.freq.map((hz) => String(hz / 1e6));
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
   }
@@ -525,7 +533,7 @@
     $('tune-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
       tune({
-        freq: Math.round(parseFloat($('in-freq').value) * 1e6),
+        freq: parseFrequency($('in-freq').value),
         rate: parseInt($('in-rate').value, 10), fft: parseInt($('in-fft').value, 10),
         ...frontEnd.read(),
       });
@@ -571,7 +579,9 @@
       grid: { ...GRID, top: 6, bottom: 2 },
       xAxis: { type: 'value', min: 0, max: 1, axisLabel: { show: false }, axisTick: { show: false },
         axisLine: { show: false }, splitLine: { show: false } },
-      yAxis: { type: 'value', min: 0, max: WATERFALL_ROWS, inverse: true, show: false },
+      yAxis: { type: 'value', min: 0, max: WATERFALL_ROWS, interval: 50, inverse: true, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+        // how long ago a row was heard, from the frames a second measured here
+        axisLabel: { color: t.muted, showMaxLabel: false, formatter: (v) => (v ? `${Math.round(v / (state.pace || 10))} s` : '') } },
       series: [{ id: 'axis', type: 'line', data: [], silent: true,
         markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 1.5, type: 'dashed' }, label: { show: false } } }],
       graphic: [],
@@ -768,9 +778,10 @@
     state.words = place !== state.place || now - state.texted > WORDS_MS;
     if (state.words) { state.texted = now; state.place = place; }
     if (state.words) {
-      $('kpi-frames').textContent = String(state.frames);
       $('kpi-floor').textContent = `${frame.floor.toFixed(0)} dBFS`;
       $('kpi-fps').textContent = (state.fps || 0).toFixed(0);
+      const pace = Math.round(state.fps || 0);
+      if (pace && pace !== state.pace && charts['chart-waterfall']) { state.pace = pace; charts['chart-waterfall'].setOption({ yAxis: waterfallBase().yAxis }); }
     }
     honesty(frame);
     // the invented stations have pages; a real band's do not: links follow what is on the air
@@ -791,7 +802,7 @@
   }
 
   // ---- the view of the band ---------------------------------------------------------------------------
-  const bandView = window.WaveglassBandView({ $, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart } });
+  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
     onChange: (id, band) => { Object.assign(BANDS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });
@@ -842,7 +853,7 @@
     }
     if (!sound) pulse.paint(bandView.activity.pulse());
   }
-  $('btn-hear').addEventListener('click', () => { state.hearAnyway = bandNow().id; paintHearing(bandNow()); $('btn-listen').focus(); });
+  $('btn-hear').addEventListener('click', () => { state.hearAnyway = bandNow().id; paintHearing(bandNow()); $('btn-play').focus(); });
   function recall(m) {
     // a memory kept before steps were has none: its mode's own
     setStep([...$('in-step').options].some((o) => o.value === String(m.step)) ? m.step : MODE[m.mode].step);
@@ -852,14 +863,23 @@
   }
   // An empty field forgets it.
   function initToken() {
-    $('in-token').value = token();
+    $('in-token').value = live.token();
     $('token-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
       const v = $('in-token').value.trim();
-      if (v) localStorage.setItem(bridges.key(TOKEN_KEY), v); else localStorage.removeItem(bridges.key(TOKEN_KEY));
+      state.src.keepToken(v);
       $('tune-error').classList.add('hidden');
       refreshStatus();
     });
+  }
+  // What the page remembers, as its board says it: the list is the contract's own.
+  function initBoard() {
+    const show = (v) => (Array.isArray(v) ? String(v.length) : v && typeof v === 'object' ? String(Object.keys(v).length) : v === null || v === '' ? '–' : String(v));
+    const paint = () => { $('board-list').innerHTML = board.all().map((k) => `<div class="flex justify-between gap-4 py-2" data-key="${k.key}"><dt class="text-body">${esc(word(k.about))}</dt>
+      <dd class="min-w-0 truncate font-medium text-heading">${k.kept ? esc(show(k.value)) : say('not yet')}</dd></div>`).join(''); };
+    for (const k of board.all()) board.on(k.key, paint);
+    $('board-forget').addEventListener('click', () => { board.forget(); paint(); });
+    paint();
   }
   function initMemories() {
     memories.paint();
@@ -867,11 +887,11 @@
   }
 
   // ---- connection -----------------------------------------------------------------------------------
+  let said = [say('connecting'), 'gray'];
+  const connBadge = () => badge(...said);
   function badge(text, color) {
-    const b = $('conn-badge');
-    b.className = 'shrink! min-w-0 truncate max-[359px]:hidden text-xs font-medium px-2 py-0.5 rounded-sm ' + TONE[color];
-    b.textContent = text;
-    b.title = text; // a phone's navbar shows as much of it as fits
+    said = [text, color];
+    radios.paint({ name: radioName(), state: text, tone: color === 'green' ? 'on' : 'idle' });
   }
   function connect() {
     if (state.close) state.close();
@@ -886,7 +906,6 @@
   // ---- audio ----------------------------------------------------------------------------------------
   function paintPlay() {
     const on = !!state.player;
-    $('btn-listen').textContent = on ? say('Stop') : say('Listen');
     $('play-label').textContent = on ? say('Stop') : say('Listen');
     $('play-icon').classList.toggle('hidden', on);
     $('stop-icon').classList.toggle('hidden', !on);
@@ -902,6 +921,7 @@
   }
   async function setRxWhere(where, restart = false) {
     state.rxWhere = where;
+    board.set('receiver', where);
     if (where === 'browser') state.fellBack = null;
     paintRxWhere();
     writeUrl();
@@ -925,7 +945,6 @@
     return startAudio();
   }
   async function startAudio() {
-    $('btn-listen').disabled = true;
     $('btn-play').disabled = true;
     try {
       state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), (s) => {
@@ -944,7 +963,6 @@
       state.player = null;
       $('radio-state').textContent = say('audio failed: {1}', heard(e.message));
     } finally {
-      $('btn-listen').disabled = false;
       $('btn-play').disabled = false;
       paintPlay();
       paintRecord();
@@ -1043,11 +1061,11 @@
     step();
   }
   function initRadio() {
-    $('btn-listen').addEventListener('click', togglePlay);
     $('btn-play').addEventListener('click', togglePlay);
     $('btn-mute').addEventListener('click', toggleMute);
     $('btn-record').addEventListener('click', toggleRecord);
-    $('in-volume').addEventListener('input', applyVolume);
+    $('in-volume').value = String(board.get('volume'));
+    $('in-volume').addEventListener('input', () => { board.set('volume', parseFloat($('in-volume').value)); applyVolume(); });
     $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
     for (const r of document.querySelectorAll('input[name="rx-where"]')) r.addEventListener('change', () => setRxWhere(r.value));
     $('in-blend').addEventListener('change', (e) => tune({ blend: e.target.checked }));
@@ -1056,7 +1074,7 @@
     $('in-width').addEventListener('input', (e) => setWidth(parseInt(e.target.value, 10), false));
     $('in-width').addEventListener('change', (e) => setWidth(parseInt(e.target.value, 10)));
     $('btn-width-reset').addEventListener('click', () => setWidth(widthLimits().bandwidth));
-    $('in-squelch').addEventListener('input', (e) => { state.squelch = parseInt(e.target.value, 10); applySquelch(); writeUrl(); });
+    $('in-squelch').addEventListener('input', (e) => { state.squelch = parseInt(e.target.value, 10); board.set('squelch', state.squelch); applySquelch(); writeUrl(); });
     $('signals-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-listen]');
       if (b) setDial(parseInt(b.dataset.listen, 10), true);
@@ -1081,6 +1099,7 @@
     { keys: ['/'], what: say('Go to a frequency'), run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
     { keys: ['F'], what: say('Spectrum full screen'), run: () => setMax(!state.maximized) },
     { keys: ['B'], what: say('Fold the pane beside the rail, or open it'), run: () => rail.press(rail.open()) },
+    { keys: ['C'], what: say('Choose the radio'), run: () => radios.open() },
     { keys: ['P'], what: say('Pause the display'), run: () => pause() },
     { keys: ['Esc'], what: say('Leave full screen'), match: () => false },
     { keys: ['E'], what: say('Explain what is on screen, with the signal chain'), run: () => setExplain(!state.explain) },
@@ -1113,6 +1132,7 @@
     $('btn-max').textContent = on ? say('Restore') : say('Maximize');
     for (const el of [document.querySelector('nav'), $('sidebar'), $('rail'), $('receiver'), $('demo-banner')]) el.inert = on;
     if (!fromUrl) writeUrl();
+    if (on) radios.close(false);
     if (!on) $('btn-max').focus();
     setTimeout(() => Object.values(charts).forEach((c) => c.resize()), 30);
   }
@@ -1136,7 +1156,7 @@
     };
     const wide = window.matchMedia('(min-width: 1024px)');
     let drawer = null;
-    rail = window.WaveglassRail({ $, wide, drawer: () => drawer, resize: () => Object.values(charts).forEach((c) => c.resize()) });
+    rail = window.WaveglassRail({ $, board, wide, drawer: () => drawer, resize: () => Object.values(charts).forEach((c) => c.resize()) });
     const column = () => { if (wide.matches) $('sidebar').removeAttribute('aria-hidden'); };
     window.addEventListener('load', () => {
       drawer = window.FlowbiteInstances.getInstance('Drawer', 'sidebar');
@@ -1308,19 +1328,21 @@
       const dev = s.devices[0] || {};
       const label = word(dev.label || dev.error || say('no device'));
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
-      $('foot-revision').textContent = s.revision;
+      $('foot-revision').textContent = s.revision.slice(0, 7);
+      state.station = word(s.station);
+      connBadge();
       $('token-form').classList.toggle('hidden', !s.tune_needs_token);
       const svc = Object.entries(s.services).map(([name, st]) =>
         `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[st === 'active' ? 'green' : 'red']}">${esc(name)}: ${esc(st)}</span>`).join('');
       const rows = [
         [say('Device'), label], [say('Firmware'), dev.version || '–'], ...Object.entries(s.versions).map(([k, v]) => [esc(k), v || '–']),
-        ...(s.kernel ? [[say('Kernel'), s.kernel]] : []), [say('Served revision'), s.revision],
+        ...(s.kernel ? [[say('Kernel'), s.kernel]] : []), [say('Served revision'), s.revision.slice(0, 7)],
         [say('Receiver'), `algoglyph dsp ${document.querySelector('meta[name="waveglass-algoglyph"]').content.slice(0, 8)} · ${
           state.demo || state.src.usb || (serverRadio() && state.rxWhere === 'browser') ? say('wasm in a Worker, in this browser') : state.src.remote ? say('native, on the radio\'s own computer') : say('native, on the server')}`],
         [say('Radio'), `${s.radio.streaming ? say('streaming') : say('idle')} · ${say('{1} viewer(s)', s.radio.viewers)} · ${say('{1} listener(s)', s.radio.listeners)}${
           s.radio.iq_listeners ? ` · ${say('{1} receiver(s) in a browser', s.radio.iq_listeners)}` : ''} · ${say('{1} overflow(s)', s.radio.overflows)}`],
-        [say('Tuning'), state.src.remote ? (state.src.mayTune ? say('with the key kept here') : say('needs the key')) : s.tune_needs_token ? (token() ? say('with the access token kept here') : say('needs the access token')) : say('open to everyone who can reach this page')],
-      ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-body">${k}</dt><dd class="font-medium text-heading text-right">${esc(v)}</dd></div>`);
+        [say('Tuning'), state.src.remote ? (state.src.mayTune ? say('with the key kept here') : say('needs the key')) : s.tune_needs_token ? (state.src.token() ? say('with the access token kept here') : say('needs the access token')) : say('open to everyone who can reach this page')],
+      ].map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-body">${k}</dt><dd class="min-w-0 break-words font-medium text-heading text-right">${esc(v)}</dd></div>`);
       $('station-list').innerHTML = rows.join('') +
         (svc ? `<div class="py-2"><dt class="mb-1 text-body">${say('Services')}</dt><dd>${svc}</dd></div>` : '');
       return s;
@@ -1502,9 +1524,37 @@
     $('webmcp-dot').className = `inline-block w-2 h-2 rounded-full ${out.offered ? 'bg-success' : 'bg-body-subtle'}`;
   }
 
-  // ---- a radio on this computer: a HackRF over WebUSB (src/usb.js) ---------------------------------
-  // Connecting it makes it the page's source in place of the server or the simulator; the
-  // receiver then always runs here. It is opened by a click only, and closed by one.
+  // ---- the radio this page shows ------------------------------------------------------------------
+  // The one door from a radio to another. The one shown before plays on until the new one has
+  // answered (each way asks it first), and is let go of here, whichever way it came.
+  async function take(src, again = false) {
+    const old = state.src;
+    if (old === src && !again) return true;
+    const answered = await useSource(src);
+    if (answered && state.params) adopt(state.params, null);
+    if (old !== src && old.close) await old.close();
+    if (old.usb) paintUsb('');
+    if (old.remote && !src.remote) remotes.dropped();
+    board.set('radio', src.address ? `at:${src.address}` : src.simulated ? 'sim' : '');
+    paintRadios();
+    return answered;
+  }
+  // What the page began with: this server's radio, or the simulator where there is no server.
+  async function goHome() {
+    if (await take(state.home)) radios.close();
+  }
+  const WAYS = { usb: 'HackRF One', sim: say('Simulated radio') };
+  const radioName = () => (state.src.usb ? WAYS.usb : state.demo ? WAYS.sim : state.station || say('This server\'s radio'));
+  function paintRadios() {
+    const own = state.home === live;
+    homeRows([...(own && !bridges.several() ? [{ id: 'server', name: state.src === live ? radioName() : say('This server\'s radio'), about: say('beside the server of this page'), tone: 'on', current: state.src === live }] : []),
+      { id: 'sim', name: WAYS.sim, about: say('invented stations, received by the real receiver'), tone: 'on', current: state.demo }]);
+    bridges.repaint();
+    addresses.paint();
+    $('radio-public').classList.toggle('hidden', !own);
+    $('in-token').value = state.src.token ? state.src.token() : '';
+    connBadge();
+  }
   async function useSource(src) {
     await stopAudio();
     if (state.close) { state.close(); state.close = null; }
@@ -1520,6 +1570,10 @@
     if (!state.paused) connect();
     return !!s;
   }
+
+  // ---- a radio on this computer: a HackRF over WebUSB (src/usb.js) ---------------------------------
+  // Connecting it makes it the page's source in place of the server or the simulator; the
+  // receiver then always runs here. It is opened by a click only, and closed by one.
   function paintUsb(text, error = false) {
     const on = !!state.src.usb;
     $('btn-usb').textContent = on ? say('Disconnect the HackRF') : say('Connect a HackRF');
@@ -1543,10 +1597,9 @@
       const radio = await usb.createUsbRadio(device, tuning);
       // its receiver's readings stand for the channel, as this browser's receiver's do (rx=browser)
       radio.onBlock = (q, perf) => { state.local = q; state.perf = perf; paintReceiverCost(); };
-      if (remotes.chosen()) await remotes.letGo('');
-      state.before = state.src;
       state.usbDevice = device;
-      await useSource(radio);
+      await take(radio);
+      radios.close();
       paintUsb(say('{1} · firmware {2}', radio.board, (await radio.status()).devices[0].version || '?'));
     } catch (e) {
       // the usual causes: another program holds the radio, or (Windows) it has no WinUSB driver
@@ -1554,10 +1607,7 @@
     }
   }
   async function disconnectUsb(why) {
-    const radio = state.src;
-    await useSource(state.before);
-    state.before = null;
-    await radio.close();
+    await goHome();
     paintUsb(why || say('disconnected'));
   }
   function initUsb() {
@@ -1587,15 +1637,43 @@
   const remotes = window.WaveglassRemotes({ $, config: JSON.parse($('remote-spec').textContent), say, word, heard, danger,
     wants: () => state.params && { covers: String((state.params.listen || state.params.freq) / 1e6), mode: mode() },
     async join(source) {
-      if (state.src.usb) await disconnectUsb('');
-      if (!state.src.remote) state.home = state.src;
-      await useSource(source);
-      if (state.params) adopt(state.params, null);
+      await take(source);
     },
-    async leave() {
-      await useSource(state.home);
-      if (state.params) adopt(state.params, null);
+    leave: goHome });
+
+  // ---- the selector in the top bar, and the radios kept by their address ---------------------------
+  const radios = window.WaveglassRadios({ $, wide: window.matchMedia('(min-width: 1024px)') });
+  const homeRows = window.WaveglassRadioRows({ list: $('home-list'), attr: 'home', async onChoose(id) {
+    if (id === 'server') return goHome();
+    const last = board.get('tuning');
+    await take(state.home.simulated ? state.home : demoSource());
+    if (last) await tune({ ...last });
+    radios.close();
+    return true;
+  } });
+  const addresses = window.WaveglassAddresses({ $, board, say, heard, danger, at: serverSource, shown: () => (state.src && state.src.address) || '',
+    async join(source) {
+      await take(source);
+      radios.close();
     } });
+  // the way from a radio's own page to the public one, with this radio's address after the #: a
+  // browser never sends that part to anybody
+  $('radio-public').href = `${ENTITIES.site}${LANG === 'en' ? '' : `${LANG}/`}app/#radio=${encodeURIComponent(location.origin)}`;
+  async function restore(url) {
+    const link = new URLSearchParams(location.hash.slice(1)).get('radio');
+    if (link) {
+      history.replaceState(null, '', location.pathname + location.search);
+      radios.open();
+      addresses.offer(link);
+      return;
+    }
+    const last = board.get('radio');
+    // the last one again, when the page was opened plainly and the browser needs not ask first
+    if (!url.bare || !last.startsWith('at:')) return;
+    const at = last.slice(3);
+    if (addresses.remote(at) && await addresses.permission() !== 'granted') return;
+    await addresses.choose(at);
+  }
 
   // ---- boot -----------------------------------------------------------------------------------------
   async function pickSource(url) {
@@ -1614,6 +1692,7 @@
     const url = readUrl();
     state.rxWhere = url.rxWhere;
     state.src = await pickSource(url);
+    state.home = state.src;
     state.demo = state.src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo);
     const s = await refreshStatus();
@@ -1624,6 +1703,7 @@
     initDial();
     initKeys();
     initMemories();
+    initBoard();
     initToken();
     initUsb();
     initExplain();
@@ -1636,7 +1716,10 @@
     setStep(url.step || MODE[m].step);
     if (state.src === live) await bridges.start(!!s); // whose radio it is, before a tune takes a token to it
     if ('width' in url.tune) url.tune.width = clampWidth(url.tune.width, widthLimits(m)); // an old or edited link
-    const tuned = Object.keys(url.tune).length > 0 && await tune(url.tune);
+    if (url.bare && state.demo && board.get('tuning')) url.tune = { ...board.get('tuning') };
+    // a link tunes when it is opened; loading the page again leaves a shared radio where its listeners have it
+    const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
+    const tuned = !again && Object.keys(url.tune).length > 0 && await tune(url.tune);
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
     applySquelch();
     paintPlay();
@@ -1647,7 +1730,9 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote && /^[a-z0-9-]{1,32}$/.test(url.remote)) { rail.show('radio'); remotes.choose(url.remote); }
+    if (url.remote && /^[a-z0-9-]{1,32}$/.test(url.remote)) { radios.open(); remotes.choose(url.remote); }
+    paintRadios();
+    restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(follow, 5000);
     initWebmcp().catch((e) => { $('webmcp-state').textContent = say('WebMCP failed: {1}', e.message); });

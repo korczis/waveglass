@@ -289,7 +289,7 @@ async function step(name, fn) {
     await page.goto(at('cs/app/?f=98.000&m=wfm&listen=99.1&explain=1'));
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && document.querySelector('#signals-list button'), null, { timeout: 20000 });
     const text = (id) => page.textContent(`#${id}`);
-    assert.equal(await text('btn-listen'), 'Poslech');
+    assert.match(await text('btn-play'), /Poslech/);
     assert.equal(await text('conn-badge'), 'běží');
     assert.match(await text('smeter-text'), /^-?[\d.]+ dBFS · [\d.]+ dB nad šumem$/);
     assert.match(await text('honesty'), /kreslí demo · .* · šumové dno -?[\d.]+ dBFS \(nekalibrováno\)/);
@@ -314,7 +314,7 @@ async function step(name, fn) {
     await L(() => {
       const { createPlayer } = window.WaveglassAudio;
       window.WaveglassAudio.createPlayer = async () => { window.WaveglassAudio.createPlayer = createPlayer; throw new Error('the server ended the IQ stream'); };
-      document.getElementById('btn-listen').click();
+      document.getElementById('btn-play').click();
       const find = document.querySelector;
       document.querySelector = function query(sel) { if (/revision/.test(sel)) { delete document.querySelector; throw new Error('not found'); } return find.call(this, sel); };
     });
@@ -326,7 +326,7 @@ async function step(name, fn) {
     await page.click('#lang-switch');
     await page.waitForURL((u) => u.href.startsWith(at('app/?')) && u.searchParams.get('listen') === '97.7');
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
-    assert.equal(await text('btn-listen'), 'Listen');
+    assert.match(await text('btn-play'), /Listen/);
     assert.match(await page.getAttribute('#lang-switch', 'href'), /^\.\.\/cs\/app\/\?.*listen=97\.7/);
   });
 

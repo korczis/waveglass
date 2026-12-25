@@ -14,8 +14,10 @@
       li.firstChild.addEventListener('click', () => listen(c.hz));
       return li;
     });
+    let seen = null;
     return { paint({ channels, dial }) {
-      paintTiles(channels, (c) => c.hz, (li, c) => {
+      // the plan first, each channel in its place; what nobody planned comes after it
+      paintTiles([...channels].sort((a, b) => b.planned - a.planned || a.hz - b.hz), (c) => c.hz, (li, c) => {
         const b = li.firstChild;
         set(part(li, 'name'), c.name ? word(c.name) : say('heard'));
         set(part(li, 'state'), c.open ? say('on air') : '');
@@ -23,6 +25,14 @@
         b.dataset.open = String(c.open);
         b.setAttribute('aria-pressed', String(c.hz === dial));
       });
+      // the channel on the dial comes into view once, when it is chosen
+      const now = dial !== seen && grid.querySelector('[aria-pressed="true"]');
+      seen = dial;
+      if (now && grid.closest('.overflow-y-auto')) {
+        const box = grid.closest('.overflow-y-auto');
+        const [a, b] = [now.getBoundingClientRect(), box.getBoundingClientRect()];
+        if (a.top < b.top || a.bottom > b.bottom) box.scrollTop += a.top - b.top - (b.height - a.height) / 2;
+      }
     } };
   } };
 })();

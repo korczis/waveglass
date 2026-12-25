@@ -15,7 +15,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane } = require('./panes.cjs');
+const { pane, radios } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -102,7 +102,7 @@ const pages = () => new Promise((resolve) => {
     b.querySelector('[data-about]').textContent, b.getAttribute('aria-pressed')]));
   const listed = (n) => page.waitForFunction((k) => document.querySelectorAll('#remote-list button').length === k, n, { timeout: 40000 });
   const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
-  const useKey = async (key) => { await page.fill('#in-remote-key', key); await page.click('#remote-key-form button'); };
+  const useKey = async (key) => { await radios(page); await page.fill('#in-remote-key', key); await page.click('#remote-key-form button'); };
   let attic;
   let cellar;
 
@@ -129,7 +129,7 @@ const pages = () => new Promise((resolve) => {
     await frames();
     assert.equal(calls, 0, 'nobody is asked before the pane is looked at');
     away = true;
-    await pane(page, 'radio');
+    await radios(page);
     await state(/^the list of radios cannot be read now$/);
     away = false;
     [attic, cellar] = await Promise.all([remote('attic', 'Attic', 'all'), remote('cellar', '', 'key')]);
@@ -183,8 +183,10 @@ const pages = () => new Promise((resolve) => {
     await page.click('#explain-close');
     // the radio's own front end, over the connection
     await page.evaluate(() => { const i = document.getElementById('in-lna'); i.value = '24'; i.dispatchEvent(new Event('input')); });
+    await pane(page, 'radio');
     await page.click('#tune-form button[type="submit"]');
     await page.waitForFunction(() => window.__sdr.last.gain.lna === 24);
+    await radios(page);
     await page.click('[data-remote="attic"]'); // the one already chosen: nothing happens
     assert.equal(await page.evaluate(() => window.__sdr.src.remote), 'attic');
     await page.click('#btn-play');
@@ -221,7 +223,7 @@ const pages = () => new Promise((resolve) => {
     await page.goto(`${site.url}cs/app/?remote=attic`);
     await state(/^připojeno přímo · \d+ ms · smíte ho ladit$/);
     await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last.schema === 'frame/1');
-    await pane(page, 'radio');
+    await radios(page);
     await page.locator('#remote').scrollIntoViewIfNeeded();
     for (const b of await page.$$('#remote button:visible, #remote-fit')) {
       const box = await b.evaluate((el) => { const r = (el.closest('label') || el).getBoundingClientRect(); return [r.height, r.left, r.right]; });

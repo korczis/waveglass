@@ -30,7 +30,9 @@ test('server/bands.json is what the scripts say, one band for each', () => {
   assert.deepEqual([...schema.properties.card.enum].sort(), cards, 'and every card');
   for (const b of bands) {
     assert.ok(!b.start || Math.abs(b.start * 1e6 - b.mhz * 1e6) > b.step, `${b.id}: the dial starts off the centre, where the radio's own carrier stands`);
-    assert.ok(!b.start || b.plan.some((c) => c.mhz === b.start && c.about), `${b.id}: and on a channel the plan gives a job`);
+    // a plan whose channels are all alike (PMR446) gives none of them a job: any of its channels will do
+    const jobs = b.plan.some((c) => c.about);
+    assert.ok(!b.start || b.plan.some((c) => c.mhz === b.start && (c.about || !jobs)), `${b.id}: and on a channel the plan gives a job`);
   }
 });
 test('the shortest band works: conventions fill the rest', () => {

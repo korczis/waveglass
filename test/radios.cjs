@@ -1,0 +1,266 @@
+// The radio selector and the board in a real browser: a page of a public https site, a radio on this
+// computer's own network, and the way from one to the other (src/radios.js, address.js, board.js).
+// The page is served for https://waveglass.test by the test; the radio is a real server with the
+// simulated radio on a free port. Chrome's own permission for the local network decides, as for a reader.
+//
+//   node test/radios.cjs [--python python3] [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
+//   --url https://korczis.github.io/waveglass/app/   the published page in place of the build's
+//   WG_COVERAGE=<file>  also record which lines of src/*.js ran
+//
+// Exit 0 pass, 1 fail.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { chromium } = require('playwright-core');
+const { pane, radios } = require('./panes.cjs');
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const ROOT = path.join(__dirname, '..');
+const PYTHON = flag('--python', process.env.PYTHON || 'python3');
+const PAGE = path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html')));
+const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
+const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
+// the page on its own site: the one of the test, or with --url the published one, which a radio beside
+// this browser is then opened from, as a reader opens theirs
+const APP = flag('--url', 'https://waveglass.test/app/');
+const SITE = new URL(APP).origin;
+
+const results = [];
+const say = (line) => { results.push(line); console.log(line); };
+let failures = 0;
+async function step(name, fn) {
+  try { await fn(); say(`ok   ${name}`); }
+  catch (e) { failures += 1; say(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+}
+const children = new Set();
+function serve(args, env = {}) {
+  const child = spawn(PYTHON, [path.join(ROOT, 'server/waveglass.py'), '--device', 'driver=sim', '--port', '0', ...args],
+    { env: { ...process.env, PYTHONUNBUFFERED: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  children.add(child);
+  return new Promise((resolve, reject) => {
+    child.on('exit', (code) => { children.delete(child); reject(new Error(`the server ended (${code})`)); });
+    child.stdout.on('data', (d) => { const m = /http:\/\/[\d.]+:\d+/.exec(String(d)); if (m) resolve(m[0]); });
+  });
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const [attic, shut] = await Promise.all([
+    serve(['--page', PAGE, '--origins', SITE], { WAVEGLASS_STATION: 'Attic', WAVEGLASS_TOKEN: 'opensesame' }),
+    serve([], { WAVEGLASS_STATION: 'Shut' })]);
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+  if (!argv.includes('--url')) await context.route(`${SITE}/**`, (route) => (new URL(route.request().url()).pathname === '/app/'
+    ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(PAGE) }) : route.fulfill({ status: 404, body: '' })));
+  const page = await context.newPage();
+  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const allow = () => context.grantPermissions(['local-network-access'], { origin: SITE });
+  const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
+  const name = (n) => page.waitForFunction((x) => document.getElementById('radio-name').textContent === x, n, { timeout: 20000 });
+  const said = (re) => page.waitForFunction((x) => new RegExp(x).test(document.getElementById('address-state').textContent), re.source, { timeout: 20000 });
+  const connect = async (text) => { await radios(page); await page.fill('#in-address', text); await page.press('#in-address', 'Enter'); };
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.state')).data);
+  const params = async (url) => (await fetch(`${url}/api/params`)).json();
+
+  await step('the top bar says which radio this is, and its panel is worked by keys alone', async () => {
+    await page.goto(APP);
+    await frames();
+    await name('Simulated radio');
+    await page.keyboard.press('c');
+    await page.waitForSelector('#radio-panel');
+    assert.equal(await page.getAttribute('#btn-radio', 'aria-expanded'), 'true');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.home), 'sim', 'the radio in use has the focus');
+    const dial = await page.evaluate(() => window.__sdr.dial);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.evaluate(() => window.__sdr.dial), dial, 'the arrows do not move the dial in here');
+    await page.keyboard.press('End');
+    const last = await page.evaluate(() => document.activeElement.id || document.activeElement.dataset.home);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.home), 'sim', `round from ${last}`);
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('x');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.isVisible('#radio-panel'), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-radio');
+    await page.click('#btn-radio');
+    await page.click('#spectrum-title');
+    assert.equal(await page.isVisible('#radio-panel'), false, 'a click beside it closes it');
+    await page.click('#btn-radio');
+    await page.click('#btn-radio');
+    await page.click('#btn-radio');
+    await page.click('#radio-panel-close');
+    assert.equal(await page.isVisible('#radio-panel'), false);
+  });
+
+  await step('each reason a radio cannot be opened is said, and the page keeps the radio it had', async () => {
+    await connect('no address at all');
+    await said(/^that is no address/);
+    await context.clearPermissions();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Browser.setPermission', { origin: SITE, permission: { name: 'local-network-access' }, setting: 'denied' });
+    await connect(attic);
+    await said(/keeps this page off your network/);
+    await allow();
+    await connect(shut);
+    await said(/^a server answers, but lets no page of this site in: start the radio with --origins https:\/\/[\w.]+$/);
+    await connect('127.0.0.1:9');
+    await said(/^nothing answers there/);
+    await connect('http://attic.example:8073');
+    await said(/by its number, not by its name/);
+    await page.evaluate(() => { window.query = navigator.permissions.query; navigator.permissions.query = () => Promise.reject(new TypeError('unknown')); });
+    await connect('127.0.0.1:9');
+    await said(/^this browser lets no secure page reach/);
+    await page.evaluate(() => { delete navigator.permissions.query; });
+    await name('Simulated radio');
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n);
+  });
+
+  await step('a radio at an address: its spectrum, tuning with its key, sound and this browser\'s receiver', async () => {
+    const before = await params(attic);
+    await connect(attic);
+    const asked = Date.now();
+    await name('Attic');
+    await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.schema === 'frame/1' && window.__sdr.src.address);
+    const took = Date.now() - asked; // benchmark: from the click to the new radio's first spectrum
+    say(`     the new radio's spectrum after ${took} ms`);
+    assert.ok(took < 5000, `the switch took ${took} ms`);
+    await page.waitForFunction(() => !document.getElementById('radio-panel').offsetParent);
+    assert.deepEqual(await params(attic), before, 'choosing a radio does not tune it');
+    assert.equal(new URL(page.url()).search.includes('127.0.0.1'), false, 'its address stays out of the page\'s');
+    assert.equal(await page.isVisible('#demo-banner'), false);
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 99.1 }).catch(() => {}));
+    assert.equal((await params(attic)).listen, before.listen, 'no key, no tuning');
+    await radios(page);
+    await page.fill('#in-token', 'opensesame');
+    await page.click('#token-form button');
+    await page.waitForFunction(() => /with the access token kept here/.test(document.getElementById('station-list').textContent));
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 99.1 }));
+    assert.equal((await params(attic)).listen, 99.1e6);
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await pane(page, 'sound');
+    await page.check('#rx-browser');
+    await page.waitForFunction(() => window.__sdr.local && window.__sdr.local.rds && /SIM FM 3/.test(window.__sdr.local.rds.ps || ''), null, { timeout: 25000 });
+    await page.check('#rx-server');
+    await page.click('#btn-play');
+    await page.screenshot({ path: path.join(OUT, 'radios-1366.png') });
+  });
+
+  await step('the page remembers it: the same radio again, silent, and tuned as its listeners left it', async () => {
+    assert.equal((await kept()).radio, `at:${attic}`);
+    await fetch(`${attic}/api/tune`, { method: 'POST', headers: { Authorization: 'Bearer opensesame' }, body: JSON.stringify({ listen: 97.7e6 }) });
+    await page.goto(APP);
+    await name('Attic');
+    await page.waitForFunction(() => window.__sdr.params.listen === 97.7e6 && window.__sdr.dial === 97.7e6);
+    assert.equal(await page.evaluate(() => !!window.__sdr.player), false);
+    assert.equal((await params(attic)).listen, 97.7e6);
+    await page.goto(`${APP}?f=98.000&listen=99.1&m=wfm`); // a link says what it opens
+    await name('Simulated radio');
+    await context.clearPermissions();
+    await page.goto(APP);
+    await frames();
+    await name('Simulated radio'); // the browser would have to ask: nobody asked for that yet
+    await allow();
+  });
+
+  await step('back to the simulated radio as it was left, and a kept radio is forgotten by its button', async () => {
+    await page.goto(APP);
+    await name('Attic');
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await page.waitForFunction(() => window.__sdr.params.listen === 99.1e6, null, { timeout: 10000 });
+    await radios(page);
+    await page.click('#address-list button[data-address]');
+    await name('Attic');
+    await radios(page);
+    await page.click('#address-list button[aria-label^="Forget"]');
+    assert.equal(await page.$$eval('#address-list li', (l) => l.length), 0);
+    assert.deepEqual((await kept()).radios, []);
+    await page.keyboard.press('Escape');
+  });
+
+  await step('a radio\'s own page leads to the public one, which asks before it opens the address', async () => {
+    const own = await context.newPage();
+    await own.goto(attic);
+    await own.waitForFunction(() => window.__sdr && window.__sdr.frames > 2);
+    await radios(own);
+    const href = await own.getAttribute('#radio-public', 'href');
+    assert.match(href, /^https:\/\/korczis\.github\.io\/waveglass\/app\/#radio=http%3A%2F%2F127\.0\.0\.1%3A\d+$/);
+    // loading a shared radio's page again tunes nothing
+    const listen = (await params(attic)).listen;
+    await own.goto(`${attic}/?f=98.000&listen=96.3&m=wfm`);
+    await own.waitForFunction(() => window.__sdr && window.__sdr.frames > 2);
+    await fetch(`${attic}/api/tune`, { method: 'POST', headers: { Authorization: 'Bearer opensesame' }, body: JSON.stringify({ listen: 101.5e6 }) });
+    await own.reload();
+    await own.waitForFunction(() => window.__sdr && window.__sdr.frames > 2 && window.__sdr.dial === 101.5e6);
+    assert.equal((await params(attic)).listen, 101.5e6, `not ${listen}`);
+    // the server's radio, the simulated one, and back
+    await radios(own);
+    await own.click('[data-home="sim"]');
+    await own.waitForFunction(() => window.__sdr.demo);
+    await radios(own);
+    await own.click('[data-home="server"]');
+    await own.waitForFunction(() => !window.__sdr.demo && document.getElementById('radio-name').textContent === 'Attic');
+    await own.close();
+    await page.goto('about:blank');
+    await page.goto(APP + new URL(href).hash);
+    await frames();
+    await page.waitForSelector('#radio-panel');
+    assert.equal(await page.inputValue('#in-address'), attic);
+    assert.equal(await page.evaluate(() => location.hash), '');
+    await name('Simulated radio');
+    await page.click('#address-form button');
+    await name('Attic');
+  });
+
+  await step('what the page remembers is listed, survives a visit, and is forgotten on request', async () => {
+    await pane(page, 'about');
+    assert.match(await page.textContent('[data-key="radios"]'), /1$/);
+    await pane(page, 'sound');
+    await page.evaluate(() => { const v = document.getElementById('in-volume'); v.value = '0.4'; v.dispatchEvent(new Event('input')); });
+    await pane(page, 'tune');
+    await page.click('[data-band="pmr446"]').catch(() => {});
+    await page.goto(APP);
+    await name('Attic');
+    assert.equal(await page.inputValue('#in-volume'), '0.4');
+    assert.equal(await page.isVisible('#pane-tune'), true);
+    await pane(page, 'about');
+    await page.click('#board-forget');
+    assert.deepEqual(await kept(), {});
+    assert.match(await page.textContent('[data-key="volume"]'), /not yet/);
+  });
+
+  await step('on a phone it is a sheet over the page, every target 44 px, in Czech and in the dark', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(APP);
+    await frames();
+    await radios(page);
+    const sizes = await page.$$eval('#radio-panel button, #radio-panel input:not([type=checkbox]), #radio-panel summary, #radio-panel a', (all) => all.filter((e) => e.offsetParent)
+      .map((e) => [e.id || e.textContent.trim().slice(0, 30), Math.round(e.getBoundingClientRect().height)]));
+    assert.deepEqual(sizes.filter(([, h]) => h < 44), []);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await page.screenshot({ path: path.join(OUT, 'radios-390-dark.png') });
+    await page.click('#radio-backdrop', { position: { x: 200, y: 20 } });
+    assert.equal(await page.isVisible('#radio-panel'), false);
+    const top = await page.evaluate(() => document.getElementById('chart-spectrum').getBoundingClientRect().top / innerHeight);
+    assert.ok(top < 0.75, `the spectrum is on the first screen: ${top}`);
+  });
+
+  await step('no script error', async () => assert.deepEqual(errors, []));
+
+  if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));
+  await browser.close();
+  for (const c of children) c.kill();
+  console.log(failures ? `radios: ${failures} failed` : `radios: all ${results.length} passed`);
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error(e); for (const c of children) c.kill(); process.exit(1); });

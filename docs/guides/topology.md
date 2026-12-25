@@ -1,11 +1,11 @@
 ---
 title: The topology: who connects to what
-description: The six ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB, a radio behind NAT) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
+description: The seven ways to run waveglass (a radio host, radio bridges and a web server, the simulated radio, the public demo, a HackRF over WebUSB, your radio from the public page, a radio behind NAT) and which protocol runs on each connection between the radio, the server, browsers, scripts and agents.
 ---
 
-## Six ways to run it
+## Seven ways to run it
 
-The same page runs in six arrangements. What changes is where the IQ comes from and where the
+The same page runs in seven arrangements. What changes is where the IQ comes from and where the
 receiver runs; the page, its controls and its tools stay the same, and it always says which
 source it is on (a simulated one says SIMULATED, everywhere). Pick an arrangement in the figure:
 it draws the roles and connections that arrangement uses, and a card opens its page. The roles are roles, not
@@ -49,7 +49,7 @@ The radio and the page need not share a machine. A machine with a radio runs the
 [a radio bridge](feature:sdr-bridges) (`--role bridge`): the radio and [the HTTP API](catalogue:operations),
 without a page. Another machine runs it as a web server (`--role web`): the page and the same API,
 without a radio, NumPy or SoapySDR. A request goes to the bridge its `?bridge=` names, and streams
-pass through as they come. When the web server reaches more than one bridge, the page's sidebar lists them, and
+pass through as they come. When the web server reaches more than one bridge, the selector in the top bar lists them, and
 the one you choose stays in the page's address. [The list](operation:get-api-bridges) is also
 [a tool for agents](tool:bridges).
 
@@ -97,6 +97,17 @@ transfer to the Worker, where the receiver demodulates the station you listen to
 {{usb_queue}} blocks wait for it, and more are dropped and counted. The radio opens only when you
 click, and Disconnect releases it. A program that holds the radio, the radio host's server
 included, must let it go first.
+
+## Your radio from the public page
+
+A computer that reaches the radio, on its network or over a VPN, can open it from
+[the public page](site:app/) with nothing in between: the page asks [the same HTTP API](catalogue:operations) as the
+radio's own page does. Two sides agree to it. The browser asks its user once whether the page may reach the
+local network (Chrome and Edge), and the radio names the sites it lets in with `--origins`; it lets
+in none by default, because otherwise any page a listener opens could read or tune it through
+their browser. The [radio selector](feature:radio-selector) keeps the address in this browser and says which
+of the two refused. The page is a secure origin, so it plays through an AudioWorklet where the
+radio's own page on plain HTTP cannot.
 
 ## A radio behind NAT
 
