@@ -22,7 +22,8 @@ which order. Choose a panel below to see who uses it.
 [FM broadcast](band:fm-broadcast) lists its stations by name, with what they play.
 [Marine VHF](band:marine-vhf), [PMR446](band:pmr446) and the [2 m amateur band](band:2-m-amateur)
 have numbered channels, so they open with a board on which a channel lights up while somebody
-speaks. [GSM 900](band:gsm-900) shows how busy each carrier is. [ADS-B](band:ads-b) and
+speaks. [433 MHz](band:433-mhz-ism) lists the devices heard and what they said.
+[GSM 900](band:gsm-900) shows how busy each carrier is. [ADS-B](band:ads-b) and
 [Wi-Fi](band:wi-fi-2-4-ghz) are bursts, best seen as the density of the spectrum: how often each
 level was there.
 
@@ -48,7 +49,8 @@ length and its strength. A frame looks at a short moment only, so a burst betwee
 missed, and a length is as exact as the frames are apart.
 
 The panels show who transmits, where and for how long. They decode no aircraft position, no Wi-Fi
-and no phone call. What the [band views](feature:band-views) do and do not do is on their page.
+and no phone call; what a thermometer or a door contact sends is read by the
+[protocol records](feature:device-protocols). What the [band views](feature:band-views) do and do not do is on their page.
 
 ## A band is a short script
 
@@ -70,6 +72,13 @@ A contract, [`server/band.schema.json`](file:server/band.schema.json), checks wh
 answers, so a wrong mode or a misspelt key is refused with its name instead of breaking the view.
 A script reads no file and no network, and ends after a set number of operations. Every key and its
 default is in [`bands/README.md`](file:bands/README.md).
+
+## Add a panel
+
+A panel is one file, `src/panels/<name>.js`: a title and a function that paints what it is given. A
+card beside the dial is the same in `src/cards/`. Being in the folder puts it in the page; add its
+name to the contract, and any band can ask for it. What a panel is given, and the parts panels
+share, are at the top of [`src/panels/kit.js`](file:src/panels/kit.js).
 
 ## Change one now
 

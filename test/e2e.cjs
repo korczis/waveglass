@@ -1233,6 +1233,49 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => document.getElementById('band-devices').classList.contains('hidden'));
   });
 
+  await step('a control says what it does: on a hover, and when the keyboard comes to it, in one tip of the page', async () => {
+    const tip = page.locator('#tip');
+    const open = () => tip.evaluate((el) => el.matches(':popover-open'));
+    const button = page.locator('#btn-max');
+    const words = await button.getAttribute('title');
+    await button.scrollIntoViewIfNeeded();
+    await button.hover();
+    await page.waitForFunction(() => document.getElementById('tip').matches(':popover-open'));
+    assert.equal(await tip.textContent(), words);
+    assert.deepEqual(await button.evaluate((el) => [el.getAttribute('title'), el.getAttribute('aria-describedby')]), [null, 'tip'], 'no second tooltip of the browser');
+    const [at, box] = [await tip.boundingBox(), await button.boundingBox()];
+    assert.ok(at.y >= box.y + box.height || at.y + at.height <= box.y, 'the tip hides nothing of its control');
+    await tip.hover(); // it stays under the pointer, so it can be read
+    await page.waitForTimeout(400);
+    assert.ok(await open());
+    await page.keyboard.press('Escape');
+    assert.ok(!await open());
+    assert.deepEqual(await button.evaluate((el) => [el.getAttribute('title'), el.getAttribute('aria-describedby')]), [words, null], 'the control has its words back');
+    // the keyboard: the next control in the tab order, at once
+    await page.focus('#btn-pause');
+    await page.keyboard.press('Tab');
+    assert.ok(await open());
+    assert.equal(await tip.textContent(), words);
+    await page.evaluate(() => { document.getElementById('btn-max').title = 'new words'; });
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await button.getAttribute('title'), 'new words', 'what a script said meanwhile stands');
+    await button.evaluate((el, w) => { el.title = w; }, words);
+    // one that has a description of its own keeps it; one at the foot of the window gets its tip above
+    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<p id="own-words">own</p><button id="low" title="low" aria-describedby="own-words" style="position:fixed;bottom:0;right:0">x</button>'));
+    await page.hover('#low');
+    await page.waitForFunction(() => document.getElementById('tip').textContent === 'low');
+    assert.equal(await page.getAttribute('#low', 'aria-describedby'), 'own-words tip');
+    const [t, low] = [await tip.boundingBox(), await page.locator('#low').boundingBox()];
+    assert.ok(t.y + t.height <= low.y && t.x + t.width <= page.viewportSize().width, 'inside the window');
+    await page.mouse.move(400, 300);
+    await page.waitForFunction(() => document.getElementById('low').title === 'low'); // what is under the pointer now may say its own
+    assert.equal(await page.getAttribute('#low', 'aria-describedby'), 'own-words');
+    await page.evaluate(() => { document.getElementById('low').remove(); document.getElementById('own-words').remove(); });
+    // a title is what a control does, never the only name it has
+    const nameless = await page.$$eval('button[title], a[title]', (l) => l.filter((el) => !el.getAttribute('aria-label') && !el.textContent.trim()).map((el) => el.id || el.outerHTML.slice(0, 80)));
+    assert.deepEqual(nameless, []);
+  });
+
   if (simulated) await step('the Devices tab lists what the simulated devices said, and never their own number', async () => {
     await pane(page, 'tune');
     await page.click('#bands-list button[data-band="433-mhz-ism"]');

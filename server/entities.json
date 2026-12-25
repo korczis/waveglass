@@ -267,8 +267,8 @@
    "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm&step=6250",
    "facts": {
     "audience": "listen, integrate",
-    "sections": 7,
-    "cites": 13
+    "sections": 8,
+    "cites": 14
    },
    "relations": {
     "band": [
@@ -284,6 +284,7 @@
     ],
     "feature": [
      "scan-presets",
+     "device-protocols",
      "band-views"
     ],
     "operation": [
@@ -1538,6 +1539,9 @@
     ],
     "operation": [
      "get-api-protocols"
+    ],
+    "guide": [
+     "bands"
     ]
    }
   },

@@ -1,5 +1,6 @@
 /* waveglass: Tailwind 4 + Flowbite 4, compiled by scripts/build.mjs. The landing and the radio inline
-   it; the catalogues, the entity pages and the 404 page share it as assets/site.css. No Play CDN.
+   it; the catalogues, the entity pages and the 404 page share it as assets/site.css, with the
+   running text of styles/site.css. No Play CDN.
    Markup is written in Flowbite 4's semantic tokens (bg-neutral-primary*, text-heading, text-body,
    border-default, rounded-base, bg-brand, text-fg-brand), never raw gray-*. */
 @import 'tailwindcss' source(none);
