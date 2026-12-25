@@ -266,7 +266,7 @@
         state.dial = state.params.listen || state.params.freq;
         renderDial();
         paintWidth();
-        if (state.last && charts['chart-spectrum']) render(state.last, true);
+        if (state.last) render(state.last, true);
       }
       return false;
     }
@@ -645,6 +645,7 @@
     for (const c of Object.values(charts)) c.__drawn = true;
   }
   function retheme() {
+    if (!charts['chart-spectrum']) return; // they are made in the colours of the moment
     waterfall.retheme();
     charts['chart-spectrum'].setOption(spectrumBase(), { replaceMerge: [] });
     charts['chart-waterfall'].setOption(waterfallBase(), { replaceMerge: [] });
@@ -663,6 +664,7 @@
       return [{ name: name.length * 6.5 < room ? name : '', xAxis: a }, { xAxis: b }]; // the tooltip names the narrow ones
     });
   function render(frame, force) {
+    if (!charts['chart-waterfall']) return; // a frame may come before the charts are made; the next one draws
     const n = frame.bins;
     const start = (frame.freq - frame.rate / 2) / 1e6;
     const step = frame.rate / n / 1e6;

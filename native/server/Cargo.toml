@@ -26,8 +26,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # The HTTP client: blocking, with TLS for a radio behind an HTTPS address.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
-# The gate: a small HTTP server on threads, and the digest of the uplink's secret.
-tiny_http = { version = "0.12", default-features = false }
+# The gate: the head of a request (http.rs), and the digest of the uplink's secret.
+httparse = "1"
 sha2 = "0.10"
 
 [[test]]

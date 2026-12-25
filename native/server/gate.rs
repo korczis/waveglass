@@ -15,7 +15,6 @@
 //!
 //! Both halves let nothing else through, so neither has to trust the other's filter.
 use std::collections::{HashMap, VecDeque};
-use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -23,7 +22,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use tiny_http::{Header, Request, Response, Server};
+
+use crate::http::{Asked, Server, Unread};
 
 /// Bytes of a question, and of an answer from home.
 const ASK_MAX: usize = 32 * 1024;
@@ -39,6 +39,12 @@ const REVISION: &str = match option_env!("WAVEGLASS_REVISION") {
     Some(commit) => commit,
     None => "development",
 };
+
+const HEADERS: &[(&str, &str)] = &[
+    ("Content-Type", "application/json"), ("Cache-Control", "no-store"), ("X-Robots-Tag", "noindex"),
+    // any page may ask: nothing here depends on cookies
+    ("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Content-Type"), ("Access-Control-Max-Age", "86400"),
+];
 
 /// How long things take. The tests shorten them.
 #[derive(Clone, Copy)]
@@ -188,8 +194,8 @@ impl Gate {
         (204, None)
     }
 
-    fn answer(&self, request: &mut Request) -> Said {
-        let (method, path) = (request.method().to_string(), request.url().to_owned());
+    fn answer(&self, asked: &mut Asked) -> Said {
+        let (method, path) = (asked.method.clone(), asked.path.clone());
         if method == "OPTIONS" {
             return (204, None);
         }
@@ -203,21 +209,18 @@ impl Gate {
             return refused(404, "not found");
         }
         if ours {
-            let given = request.headers().iter().find(|h| h.field.equiv("Authorization")).map_or("", |h| h.value.as_str());
             // digests are compared: how long it takes says nothing about the secret
-            if digest(given.strip_prefix("Bearer ").unwrap_or("")) != self.digest {
+            if digest(asked.header("authorization").strip_prefix("Bearer ").unwrap_or("")) != self.digest {
                 return refused(401, "that is not the uplink's secret");
             }
         }
         // the answers of home are the larger ones, and JSON in JSON doubles its quotes
         let most = if ours { 2 * SAID_MAX } else { ASK_MAX };
-        let mut raw = Vec::new();
-        if request.as_reader().take(most as u64 + 1).read_to_end(&mut raw).is_err() {
-            return refused(400, "the body broke off");
-        }
-        if raw.len() > most {
-            return refused(413, "the body is too large");
-        }
+        let raw = match asked.body(most) {
+            Ok(raw) => raw,
+            Err(Unread::TooLarge) => return refused(413, "the body is too large"),
+            Err(Unread::Broken) => return refused(400, "the body broke off"),
+        };
         let Ok(body) = String::from_utf8(raw) else { return refused(400, "the body is not text") };
         if let Some(kind) = kind {
             return self.pass(kind, &method, &path, if kind == Kind::Call { &body } else { "" });
@@ -229,32 +232,22 @@ impl Gate {
         }
     }
 
-    /// Answers one request, on a thread of its own.
-    fn take(&self, mut request: Request) {
-        let (status, body) = if self.held.fetch_add(1, Ordering::SeqCst) < HELD_MAX {
-            self.answer(&mut request)
+    /// One request, on a thread of its own.
+    fn take(&self, asked: &mut Asked) -> Said {
+        let said = if self.held.fetch_add(1, Ordering::SeqCst) < HELD_MAX {
+            self.answer(asked)
         } else {
             refused(429, "too many requests at once")
         };
-        let mut response = Response::from_data(body.unwrap_or_default()).with_status_code(status);
-        for (name, value) in [
-            ("Content-Type", "application/json"), ("Cache-Control", "no-store"), ("X-Robots-Tag", "noindex"),
-            // any page may ask: nothing here depends on cookies
-            ("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Content-Type"), ("Access-Control-Max-Age", "86400"),
-        ] {
-            response.add_header(Header::from_bytes(name, value).expect("a header of ours is one"));
-        }
-        let _ = request.respond(response); // the reader may have left
         self.held.fetch_sub(1, Ordering::SeqCst);
+        said
     }
 }
 
-/// Serves until the server is unblocked.
+/// Serves until the server is stopped.
 pub fn serve(server: &Server, gate: &Arc<Gate>) {
-    for request in server.incoming_requests() {
-        let gate = gate.clone();
-        std::thread::spawn(move || gate.take(request));
-    }
+    let gate = gate.clone();
+    server.serve(HEADERS, move |asked| gate.take(asked));
 }
 
 /// The half at home.

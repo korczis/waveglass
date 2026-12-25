@@ -1,15 +1,15 @@
 //! The gate and its uplink over real sockets: what passes, what is refused, and what comes back by itself
 //! after either end was away. The rendezvous here is a stand-in; test/remote.cjs drives the real one.
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::{sleep, spawn};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tiny_http::{Response, Server};
 use waveglass::gate::{digest, passes, serve, Gate, Kind, Times, Uplink, WORKERS};
+use waveglass::http::Server;
 
 const SECRET: &str = "a-secret-of-the-uplink-0123456789abcdef";
 const MS: fn(u64) -> Duration = Duration::from_millis;
@@ -22,9 +22,9 @@ fn quick() -> Times {
 struct Door(Arc<Server>, String);
 impl Door {
     fn at(addr: &str, times: Times) -> Self {
-        let server = Arc::new(Server::http(addr).unwrap());
+        let server = Arc::new(Server::bind(addr).unwrap());
         let gate = Arc::new(Gate::new(&digest(SECRET), times).unwrap());
-        let base = format!("http://{}", server.server_addr());
+        let base = format!("http://{}", server.addr());
         let s = server.clone();
         spawn(move || serve(&s, &gate));
         Self(server, base)
@@ -38,7 +38,7 @@ impl Door {
 }
 impl Drop for Door {
     fn drop(&mut self) {
-        self.0.unblock();
+        self.0.stop();
     }
 }
 
@@ -66,18 +66,16 @@ fn until(what: &str, ok: impl Fn() -> bool) {
 
 /// A rendezvous that answers with what it was asked, and keeps it.
 fn rendezvous() -> (String, Arc<Mutex<Vec<String>>>) {
-    let server = Server::http("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", server.server_addr());
+    let server = Server::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.addr());
     let asked = Arc::new(Mutex::new(Vec::new()));
     let kept = asked.clone();
-    spawn(move || for mut r in server.incoming_requests() {
-        let mut body = String::new();
-        r.as_reader().read_to_string(&mut body).unwrap();
-        let line = format!("{} {} {body}", r.method(), r.url());
+    spawn(move || server.serve(&[], move |r| {
+        let body = String::from_utf8(r.body(1 << 16).unwrap()).unwrap();
+        let line = format!("{} {} {body}", r.method, r.path);
         kept.lock().unwrap().push(line.clone());
-        let status = if r.url().contains("absent") { 503 } else { 200 };
-        r.respond(Response::from_string(json!({ "asked": line }).to_string()).with_status_code(status)).unwrap();
-    });
+        (if r.path.contains("absent") { 503 } else { 200 }, Some(json!({ "asked": line }).to_string()))
+    }));
     (base, asked)
 }
 fn uplink(gate: &str, home: &str) {
@@ -191,7 +189,7 @@ fn a_question_nobody_answers_ends_and_only_so_many_wait() {
 
 #[test]
 fn the_uplink_outlives_a_gate_and_a_rendezvous_that_were_away() {
-    let addr = { let s = Server::http("127.0.0.1:0").unwrap(); s.server_addr().to_string() };
+    let addr = { Server::bind("127.0.0.1:0").unwrap().addr().to_string() };
     uplink(&format!("http://{addr}"), "http://127.0.0.1:1"); // neither is there yet
     sleep(MS(150));
     let door = Door::at(&addr, quick());
@@ -202,24 +200,21 @@ fn the_uplink_outlives_a_gate_and_a_rendezvous_that_were_away() {
 
 /// A server that gives each request the next of `answers`, then the last one for good.
 fn stand_in(answers: &'static [(u16, &'static str)]) -> (String, Arc<Mutex<Vec<(String, Value)>>>) {
-    let server = Server::http("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", server.server_addr());
+    let server = Server::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.addr());
     let kept = Arc::new(Mutex::new(Vec::new()));
-    let log = kept.clone();
-    spawn(move || {
-        let mut n = 0;
-        for mut r in server.incoming_requests() {
-            let mut body = String::new();
-            r.as_reader().read_to_string(&mut body).unwrap();
-            let (mut status, mut text) = (204, "");
-            if r.url() == "/uplink/next" {
-                (status, text) = answers[n.min(answers.len() - 1)];
-                n += 1;
-            }
-            log.lock().unwrap().push((r.url().to_owned(), serde_json::from_str(&body).unwrap()));
-            r.respond(Response::from_string(text).with_status_code(status)).unwrap();
+    let (log, n) = (kept.clone(), Mutex::new(0));
+    spawn(move || server.serve(&[], move |r| {
+        let body = serde_json::from_slice(&r.body(1 << 16).unwrap()).unwrap();
+        log.lock().unwrap().push((r.path.clone(), body));
+        if r.path != "/uplink/next" {
+            return (204, None);
         }
-    });
+        let mut n = n.lock().unwrap();
+        let (status, text) = answers[(*n).min(answers.len() - 1)];
+        *n += 1;
+        (status, Some(text.to_owned()))
+    }));
     (base, kept)
 }
 
@@ -284,4 +279,67 @@ fn the_two_programs_meet() {
         assert!(!out.status.success());
         assert!(String::from_utf8_lossy(&out.stderr).contains(why), "{what}: {}", String::from_utf8_lossy(&out.stderr));
     }
+}
+
+#[test]
+fn requests_that_come_together_are_each_answered_at_once() {
+    for round in 0..60 {
+        let door = Door::at("127.0.0.1:0", Times { hold: Duration::from_secs(6), ..quick() });
+        let host = door.1.strip_prefix("http://").unwrap().to_owned();
+        // home opens all its questions together and they are held; none of that may keep a page waiting
+        let held: Vec<_> = (0..WORKERS).map(|worker| {
+            let mut s = TcpStream::connect(&host).unwrap();
+            let body = json!({ "worker": worker }).to_string();
+            write!(s, "POST /uplink/next HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {SECRET}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            s
+        }).collect();
+        let pages: Vec<_> = (0..4).map(|_| { let url = format!("{}/healthz", door.1); spawn(move || { let at = Instant::now(); (ask("GET", &url, "", "").0, at.elapsed()) }) }).collect();
+        for page in pages {
+            let (status, took) = page.join().expect("answered");
+            assert!(status == 200 && took < Duration::from_secs(2), "round {round}: {status} after {took:?}");
+        }
+        drop(held);
+    }
+}
+
+#[test]
+fn a_body_comes_whole_in_chunks_or_not_at_all() {
+    let door = Door::new();
+    let host = door.1.strip_prefix("http://").unwrap();
+    let send = |body: &str| raw(host, format!("POST /uplink/answer HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {SECRET}\r\n{body}").as_bytes()).0;
+    assert_eq!(send("Transfer-Encoding: chunked\r\n\r\n5\r\n{\"n\":\r\n4\r\n\"1\"}\r\n0\r\n\r\n"), 204);
+    assert_eq!(send("Transfer-Encoding: chunked\r\n\r\nfffff\r\n"), 413);
+    assert_eq!(send(&format!("Transfer-Encoding: chunked\r\n\r\n5;{}", "x".repeat(17 * 1024))), 400);
+    assert_eq!(send("Content-Length: many\r\n\r\n"), 400);
+    // in parts, as a network brings it
+    let mut s = TcpStream::connect(host).unwrap();
+    for part in ["GET /heal", "thz HTTP/1.1\r\nHost: x\r\n", "\r\n"] {
+        s.write_all(part.as_bytes()).unwrap();
+        sleep(MS(30));
+    }
+    let mut said = String::new();
+    s.read_to_string(&mut said).unwrap();
+    assert!(said.starts_with("HTTP/1.1 200 "), "{said}");
+    // no request, a head without an end and a body that breaks off
+    for (bytes, status) in [("no request\r\n\r\n".into(), None), (format!("GET / HTTP/1.1\r\nX: {}", "x".repeat(20 * 1024)), None),
+        ("POST /radios/attic/call HTTP/1.1\r\nContent-Length: 9\r\n\r\n{}".to_owned(), Some("HTTP/1.1 400 "))] {
+        let mut s = TcpStream::connect(host).unwrap();
+        s.write_all(bytes.as_bytes()).unwrap();
+        let _ = s.shutdown(Shutdown::Write); // it may be closed already
+        let mut said = String::new();
+        let _ = s.read_to_string(&mut said); // a refused head may end in a reset
+        assert_eq!(said.get(..13), status, "{said}");
+    }
+}
+
+#[test]
+fn only_so_many_connections_are_kept_and_the_rest_are_closed() {
+    let door = Door::new();
+    let host = door.1.strip_prefix("http://").unwrap();
+    let silent: Vec<_> = (0..256).map(|_| TcpStream::connect(host).unwrap()).collect();
+    let mut one_more = TcpStream::connect(host).unwrap();
+    one_more.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    assert_eq!(one_more.read(&mut [0; 1]).unwrap_or(0), 0); // closed at once, not held
+    drop(silent);
+    until("a place", || TcpStream::connect(host).and_then(|mut s| { s.write_all(b"GET /healthz HTTP/1.1\r\n\r\n")?; let mut b = [0; 4]; s.read_exact(&mut b)?; Ok(b) }).is_ok());
 }

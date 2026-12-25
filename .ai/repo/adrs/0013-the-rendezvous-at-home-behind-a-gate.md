@@ -40,6 +40,8 @@ The machine at home has no public address. Gigalixir passes HTTP only, so STUN c
 5. STUN stays with the public servers of `server/remote.json`.
 6. What is bounded: a body, the requests held, the questions on their way, the time of each. A gate or a
    home that was away is found again by itself, within 30 s.
+7. The gate has its own small HTTP server (`native/server/http.rs`), a thread for each connection. The library
+   it began with left a request unread behind a held one when two came together; a test on Linux showed it.
 
 ## Alternatives rejected
 

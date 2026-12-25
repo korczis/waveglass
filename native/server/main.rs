@@ -31,8 +31,8 @@ fn mcp() -> Result<(), String> {
 
 fn gate() -> Result<(), String> {
     let gate = Arc::new(Gate::new(&env("WAVEGLASS_GATE_UPLINK"), Times::default())?);
-    let server = tiny_http::Server::http(format!("0.0.0.0:{}", or(env("PORT"), "8076"))).map_err(|e| e.to_string())?;
-    println!("gate on http://{}", server.server_addr());
+    let server = waveglass::http::Server::bind(&format!("0.0.0.0:{}", or(env("PORT"), "8076"))).map_err(|e| e.to_string())?;
+    println!("gate on http://{}", server.addr());
     gate::serve(&server, &gate);
     Ok(())
 }
