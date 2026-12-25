@@ -552,7 +552,9 @@ async function step(name, fn) {
       await page.$eval(`#frame-frame [data-fig-control="${name}"]`, (c, v) => { c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); }, String(value));
       await page.waitForFunction((k) => Number(document.getElementById('frame').dataset.drawn) > k, n);
     };
-    for (const { id } of list.items) for (const lang of ['', 'cs/']) {
+    const keyed = list.items.filter((x) => x.bits); // the others are read by a standard's own receiver
+    assert.ok(keyed.length >= 2);
+    for (const { id } of keyed) for (const lang of ['', 'cs/']) {
       const fetched = [];
       const note = (q) => fetched.push(q.url());
       page.on('request', note);

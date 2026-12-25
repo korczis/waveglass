@@ -106,6 +106,22 @@ const SPECS = {
   protocol(e, ctx) {
     const p = e.data;
     const told = (f) => ctx.data.meanings[f.name];
+    const whole = [{ type: 'prose', id: 'script', wide: true, title: 'The record, whole', source: `protocols/${p.id}.rhai`,
+      html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="protocols/${p.id}.rhai"><code>${esc(readFileSync(join(ctx.root, `protocols/${p.id}.rhai`), 'utf8').trim())}</code></pre>` },
+    { type: 'prose', id: 'sources', title: 'Where the facts come from', html: `<ul class="space-y-1">${p.sources.map((u) => `<li><a class="${CELL_LINK}" href="${esc(u)}" translate="no">${esc(new URL(u).hostname)}</a></li>`).join('')}</ul>` },
+    ...related(ctx, e, TITLES)];
+    if (p.radio.kind === 'mode-s') {
+      // the standard's own keying: algoglyph's receiver reads it, so the page tells what it reads
+      const senders = [...new Set(p.example.frames.map((x) => x.slice(2, 8)))];
+      return [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
+        ['Frequency', mhz(p.radio.mhz)], ['Keying', 'pulses of half a microsecond, a bit a microsecond (PPM)'],
+        ['A frame', `${p.example.frames[0].length * 4} bits, the last 24 of them its parity`], ['What proves a reading', 'the parity of the frame'],
+        ['Read by', 'the Mode S receiver of algoglyph, in this browser and on the server']] },
+      { type: 'table', id: 'fields', title: 'What the messages say', source: 'server/kinds.json', columns: ['Field', 'Unit', 'In the example', 'Privacy'],
+        rows: p.fields.map((f) => [cell(told(f).label), cell(told(f).unit || ''), cell(told(f).personal ? '' : String(p.example.values[f.name])), cell(told(f).personal ? 'personal: it tells one device from another' : '')]) },
+      { type: 'stats', title: 'The example', items: [{ value: senders.length, label: 'invented aircraft' }, { value: p.example.frames.length, label: 'messages' }] },
+      ...whole];
+    }
     const unit = p.line.unit ? ' T' : ' µs';
     const symbol = ([on, off]) => `pulse ${on}${unit}, gap ${off}${unit}`;
     const bitsOf = (f) => f.fixed.toString(2).padStart(f.bits, '0');
@@ -145,10 +161,7 @@ const SPECS = {
         .map((f) => [f.name, { label: told(f).label, ...(told(f).unit ? { unit: told(f).unit } : {}) }])) },
       source: 'native/rhai/protocol.rs',
       caption: 'Computed in your browser by the decoder every protocol shares. It draws the frame a receiver would hear; nothing is transmitted. The settings live in the address.' },
-    { type: 'prose', id: 'script', wide: true, title: 'The record, whole', source: `protocols/${p.id}.rhai`,
-      html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="protocols/${p.id}.rhai"><code>${esc(readFileSync(join(ctx.root, `protocols/${p.id}.rhai`), 'utf8').trim())}</code></pre>` },
-    { type: 'prose', id: 'sources', title: 'Where the facts come from', html: `<ul class="space-y-1">${p.sources.map((u) => `<li><a class="${CELL_LINK}" href="${esc(u)}" translate="no">${esc(new URL(u).hostname)}</a></li>`).join('')}</ul>` },
-    ...related(ctx, e, TITLES)];
+    ...whole];
   },
   mode(e, ctx) {
     const m = e.data;

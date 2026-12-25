@@ -1,10 +1,12 @@
 //! The devices heard in a band: algoglyph's burst receiver finds what is keyed on and off anywhere
 //! in it, the protocol records (`protocols/*.rhai`, ADR 0009) read it, and one table keeps who sent
-//! what. The server and the page run this same code.
+//! what. Where a record's radio is Mode S, algoglyph's receiver of aircraft reads the band instead,
+//! into the same table. The server and the page run this same code.
 //!
 //! A device's own number never leaves this module: a reading carries the place the device took in
 //! this table, which says nothing about it to anyone else.
 use algoglyph_kernels::dsp::burst::BurstReceiver;
+use algoglyph_kernels::dsp::mode_s::{Frame, ModeSReceiver};
 use algoglyph_kernels::dsp::C32;
 use serde_json::{json, Map, Value};
 
@@ -18,6 +20,8 @@ pub const KEPT: usize = 64;
 pub const TREND: usize = 32;
 /// A repeat of the same reading within this many seconds is the same transmission.
 const SAME_S: f64 = 1.0;
+/// Unheard for this long, a device that says a part at a time starts over: its old parts are no news.
+const STALE_S: f64 = 60.0;
 /// The field that names a device, and is never given out.
 const ID: &str = "id";
 
@@ -29,16 +33,60 @@ struct Device {
     values: Map<String, Value>,
     hz: f64,
     level_db: f32,
-    snr_db: f32,
+    /// None where the receiver knows no noise to compare with.
+    snr_db: Option<f32>,
     first: f64,
     last: f64,
     readings: u64,
     trend: Vec<(f64, Map<String, Value>)>,
 }
 
+/// A reading, before the table has it.
+struct Heard {
+    reading: Value,
+    at: f64,
+    hz: f64,
+    level_db: f32,
+    snr_db: Option<f32>,
+    /// It says a part of what the device says, so it adds to what is known.
+    part: bool,
+}
+
+/// What listens in a band: the aircraft where a record of theirs has its frequency there, and the
+/// bursts everywhere but where nothing else is.
+struct Ears {
+    centre: f64,
+    bursts: Option<BurstReceiver>,
+    aircraft: Option<(ModeSReceiver, String, f64)>,
+}
+
+/// What a squitter says, under the names of server/kinds.json; empty for one that says nothing here.
+fn said(f: &Frame) -> Map<String, Value> {
+    let m = &f.message;
+    let mut out = Map::new();
+    let mut put = |k: &str, v: Option<f64>, digits: i32| {
+        if let Some(v) = v {
+            let p = 10f64.powi(digits);
+            let v = (v * p).round() / p;
+            out.insert(k.to_owned(), if digits == 0 { json!(v as i64) } else { json!(v) });
+        }
+    };
+    put("altitude", m.altitude.map(|a| a.feet), 0);
+    put("speed", m.velocity.and_then(|v| v.speed_kt), 0);
+    put("track", m.velocity.and_then(|v| v.track_deg), 0);
+    put("climb", m.velocity.and_then(|v| v.vertical_fpm), 0);
+    put("latitude", f.position.map(|p| p.0), 4);
+    put("longitude", f.position.map(|p| p.1), 4);
+    let callsign = m.callsign.map(|c| String::from_utf8_lossy(&c).trim().to_owned()).filter(|c| !c.is_empty());
+    if let Some(c) = callsign {
+        out.insert("callsign".to_owned(), json!(c));
+    }
+    out
+}
+
 /// The receiver and its table. `at` is always the caller's clock, in seconds.
 pub struct Devices {
-    receiver: BurstReceiver,
+    ears: Option<Ears>,
     rate: u32,
     records: Vec<Value>,
     table: Vec<Device>,
@@ -52,41 +100,67 @@ pub struct Devices {
 impl Devices {
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
-        let receiver = BurstReceiver::new(rate)?;
-        Some(Self { receiver, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, taken: 0 })
+        BurstReceiver::new(rate)?;
+        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, taken: 0 })
     }
 
     /// Forgets the band and keeps the devices: the radio was tuned elsewhere.
     pub fn retuned(&mut self) {
-        self.receiver = BurstReceiver::new(self.rate).expect("the rate was taken before");
+        self.ears = None;
         self.taken = 0;
+    }
+
+    /// The receivers of the band around `centre`, by the records whose frequency it holds.
+    fn listen(&self, centre: f64) -> Ears {
+        let held = |kind: &str| {
+            self.records.iter().find(|r| r["radio"]["kind"] == kind && (r["radio"]["mhz"].as_f64().unwrap_or(0.0) * 1e6 - centre).abs() < f64::from(self.rate) / 2.0)
+        };
+        let aircraft = held("mode-s").and_then(|r| {
+            let hz = r["radio"]["mhz"].as_f64()? * 1e6;
+            Some((ModeSReceiver::new(self.rate, hz - centre)?, r["id"].as_str()?.to_owned(), hz))
+        });
+        let bursts = if aircraft.is_none() || held("ook").is_some() { BurstReceiver::new(self.rate) } else { None };
+        Ears { centre, bursts, aircraft }
     }
 
     /// One block of IQ around `centre_hz`, whose last sample came at `now`; how many readings it gave.
     pub fn process(&mut self, iq: &[C32], centre_hz: f64, now: f64) -> usize {
         self.taken += iq.len() as u64;
         let end = self.taken as f64 / f64::from(self.rate);
+        let mut ears = self.ears.take().filter(|e| e.centre == centre_hz).unwrap_or_else(|| self.listen(centre_hz));
         let mut heard = Vec::new();
-        for b in self.receiver.process(iq) {
+        for b in ears.bursts.as_mut().map(|r| r.process(iq)).unwrap_or_default() {
             self.bursts += 1;
             let hz = centre_hz + b.hz;
             let burst = json!({ "hz": hz, "runs": b.runs });
             // a burst too long for the decoder is nobody's
             let readings = protocol::decode(&self.records, &burst).unwrap_or_default();
-            heard.push((now - (end - b.at), hz, b.level_db, b.snr_db, readings));
-        }
-        let mut n = 0;
-        for (at, hz, level, snr, readings) in heard {
             // two records that both read a burst cannot both be right, and nothing here says which is
             if let [reading] = readings.as_array().map(Vec::as_slice).unwrap_or(&[]) {
-                n += usize::from(self.keep(reading, at, hz, level, snr));
+                heard.push(Heard { reading: reading.clone(), at: now - (end - b.at), hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: false });
             }
         }
+        if let Some((receiver, protocol, hz)) = ears.aircraft.as_mut() {
+            for f in receiver.process(iq) {
+                self.bursts += 1;
+                let mut values = said(f);
+                if values.is_empty() {
+                    continue;
+                }
+                values.insert(ID.to_owned(), json!(f.message.icao));
+                let reading = json!({ "protocol": protocol, "values": values });
+                heard.push(Heard { reading, at: now - (end - f.at), hz: *hz, level_db: f.level_db, snr_db: None, part: true });
+            }
+        }
+        self.ears = Some(ears);
+        let n = heard.into_iter().filter(|h| self.keep(h)).count();
         self.read += n as u64;
         n
     }
 
-    fn keep(&mut self, reading: &Value, at: f64, hz: f64, level_db: f32, snr_db: f32) -> bool {
+    fn keep(&mut self, heard: &Heard) -> bool {
+        let Heard { reading, at, hz, level_db, snr_db, part } = heard;
+        let (at, hz, level_db, snr_db) = (*at, *hz, *level_db, *snr_db);
         let Some(protocol) = reading["protocol"].as_str() else { return false };
         let mut values = reading["values"].as_object().cloned().unwrap_or_default();
         let id = values.remove(ID).unwrap_or(Value::Null);
@@ -112,12 +186,23 @@ impl Devices {
             self.table.len() - 1
         });
         let d = &mut self.table[place];
+        if *part && at - d.last < STALE_S {
+            let mut known = d.values.clone();
+            known.append(&mut values);
+            values = known;
+        }
         let again = d.values == values && at - d.last < SAME_S;
         (d.hz, d.level_db, d.snr_db, d.last) = (hz, level_db, snr_db, at);
         if again {
             return false;
         }
         d.readings += 1;
+        // one that speaks many times a second moves its newest point, or its trend would be seconds long
+        if *part && d.trend.last().is_some_and(|(t, _)| at - t < SAME_S) {
+            d.trend.last_mut().expect("it has one").1 = values.clone();
+            d.values = values;
+            return true;
+        }
         if d.trend.len() == TREND {
             d.trend.remove(0);
         }
@@ -134,7 +219,7 @@ impl Devices {
         let shown = |d: &&Device| {
             json!({
                 "device": d.number, "protocol": d.protocol, "values": d.values, "hz": (d.hz / 1e3).round() * 1e3,
-                "level_db": tenth(f64::from(d.level_db)), "snr_db": tenth(f64::from(d.snr_db)),
+                "level_db": tenth(f64::from(d.level_db)), "snr_db": d.snr_db.map(|x| tenth(f64::from(x))),
                 "first": tenth(d.first), "last": tenth(d.last), "readings": d.readings,
                 "trend": d.trend.iter().map(|(at, v)| json!({ "at": tenth(*at), "values": v })).collect::<Vec<_>>(),
             })
@@ -147,7 +232,7 @@ impl Devices {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use algoglyph_kernels::dsp::synth::{Keyer, Keyers};
+    use algoglyph_kernels::dsp::synth::{Aircraft, Keyer, Keyers, Squitters};
 
     const RATE: u32 = 2_000_000;
     const CENTRE: f64 = 433_800_000.0;
@@ -179,7 +264,7 @@ mod tests {
 
     #[test]
     fn every_record_is_read_off_the_air_and_no_device_number_is_given_out() {
-        for r in records() {
+        for r in records().into_iter().filter(|r| r["radio"]["kind"] == "ook") {
             let mut d = Devices::new(RATE, records()).unwrap();
             let values = r["example"]["values"].clone();
             assert_eq!(listen(&mut d, &air(&[(r.clone(), values.clone())], 1.6, -50.0), 100.0), 1, "{}", r["id"]);
@@ -236,18 +321,55 @@ mod tests {
     #[test]
     fn the_table_is_bounded_and_a_repeat_is_one_reading() {
         let mut d = Devices::new(RATE, records()).unwrap();
-        let reading = |id: usize, t: f64| json!({ "protocol": "nexus-th", "values": { "id": id, "temperature": t } });
+        let reading = |id: usize, t: f64, at: f64| Heard { reading: json!({ "protocol": "nexus-th", "values": { "id": id, "temperature": t } }),
+            at, hz: 4e8, level_db: -20.0, snr_db: Some(30.0), part: false };
         for k in 0..KEPT + 3 {
-            assert!(d.keep(&reading(k, 1.0), k as f64, 4e8, -20.0, 30.0));
+            assert!(d.keep(&reading(k, 1.0, k as f64)));
         }
         assert_eq!(d.table.len(), KEPT);
         assert!(d.table.iter().all(|x| x.number > 3), "those heard longest ago went");
         let last = (KEPT + 2) as f64;
-        assert!(!d.keep(&reading(KEPT + 2, 1.0), last + 0.5, 4e8, -20.0, 30.0), "the same transmission");
+        assert!(!d.keep(&reading(KEPT + 2, 1.0, last + 0.5)), "the same transmission");
         for k in 0..TREND + 5 {
-            assert!(d.keep(&reading(KEPT + 2, k as f64), last + 2.0 + k as f64, 4e8, -20.0, 30.0));
+            assert!(d.keep(&reading(KEPT + 2, k as f64, last + 2.0 + k as f64)));
         }
         assert_eq!(d.report()["devices"][0]["trend"].as_array().unwrap().len(), TREND);
-        assert!(!d.keep(&json!({}), 0.0, 0.0, 0.0, 0.0));
+        assert!(!d.keep(&Heard { reading: json!({}), ..reading(0, 0.0, 0.0) }));
+    }
+
+    fn craft() -> Aircraft {
+        Aircraft { icao: 0xABCDEF, category: 0xA3, callsign: *b"SIM101  ", lat: 50.1, lon: 14.3, altitude_ft: 12_000.0,
+            speed_kt: 300.0, track_deg: 90.0, vertical_fpm: -640.0, level_db: -25.0, carrier_hz: 0.0 }
+    }
+
+    #[test]
+    fn an_aircraft_is_put_together_from_its_messages_and_its_address_stays_here() {
+        let centre = 1_090_500_000.0; // the receiver needs 1 MHz between 1090 and the edge of the span
+        let mut d = Devices::new(4_000_000, vec![record("mode-s"), record("nexus-th")]).unwrap();
+        let mut sky = Squitters::new(4e6, -5e5);
+        sky.add(craft());
+        sky.set_noise(-55.0, 3);
+        let mut iq = Vec::new();
+        sky.process(12_000_000, &mut iq);
+        for (k, b) in iq.chunks(65_536).enumerate() {
+            d.process(b, centre, 50.0 + (k * 65_536 + b.len()) as f64 / 4e6);
+        }
+        assert!(d.ears.as_ref().unwrap().bursts.is_none(), "no record of bursts has its frequency here");
+        let report = d.report();
+        let one = &report["devices"][0];
+        assert_eq!(report["devices"].as_array().unwrap().len(), 1, "{report}");
+        let v = &one["values"];
+        assert_eq!((&v["callsign"], &v["altitude"], &v["speed"], &v["track"]), (&json!("SIM101"), &one["values"]["altitude"], &json!(300), &json!(90)), "{one}");
+        assert!((v["altitude"].as_f64().unwrap() - 12_000.0).abs() < 60.0 && (v["latitude"].as_f64().unwrap() - 50.1).abs() < 0.01, "{one}");
+        assert!((v["longitude"].as_f64().unwrap() - 14.3).abs() < 0.02 && v["climb"].as_f64().unwrap() < -500.0, "{one}");
+        assert_eq!((&one["snr_db"], &one["hz"]), (&Value::Null, &json!(1_090_000_000.0)));
+        assert!(!report.to_string().contains(&0xABCDEF.to_string()) && v.get("id").is_none());
+        assert!(one["trend"].as_array().unwrap().len() <= 4, "a point a second");
+        // a band without the record's frequency, and one that comes back after a long silence
+        d.process(&[C32::default(); 64], 434e6, 60.0);
+        assert!(d.ears.as_ref().unwrap().aircraft.is_none());
+        let late = Heard { reading: json!({ "protocol": "mode-s", "values": { "id": 0xABCDEF, "altitude": 3000 } }), at: 500.0, hz: 1.09e9, level_db: -20.0, snr_db: None, part: true };
+        assert!(d.keep(&late));
+        assert_eq!(d.report()["devices"][0]["values"], json!({ "altitude": 3000 }), "what it said long ago is no news");
     }
 }

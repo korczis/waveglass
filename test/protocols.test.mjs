@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
-import { proven, wrong } from '../scripts/protocol-contract.mjs';
+import { proven, runs, wrong } from '../scripts/protocol-contract.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const json = (f) => JSON.parse(readFileSync(join(root, f), 'utf8'));
 const host = await globalThis.WaveglassBands.interpreter(readFileSync(join(root, 'src/wasm/rhai.wasm')));
+const { exports: dsp } = await WebAssembly.instantiate(await WebAssembly.compile(readFileSync(join(root, 'src/wasm/agdsp.wasm'))), {});
 const { protocols } = json('server/protocols.json');
 const { kinds } = json('server/kinds.json');
 let failed = 0;
@@ -30,10 +31,11 @@ check('server/protocols.json is what the scripts say, and every field kind has a
   const r = spawnSync(process.execPath, [join(root, 'scripts/protocols.mjs'), '--check'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(protocols.map((p) => `${p.id}.rhai`), readdirSync(join(root, 'protocols')).filter((f) => f.endsWith('.rhai')).sort());
-  for (const [name, k] of Object.entries(kinds)) assert.ok(k.label && k.order && ['integer', 'number', 'boolean'].includes(k.type), name);
+  for (const [name, k] of Object.entries(kinds)) assert.ok(k.label && k.order && ['integer', 'number', 'boolean', 'string'].includes(k.type), name);
   assert.equal(kinds.id.personal, true, 'a device number is personal');
 });
-for (const p of protocols) {
+const bursts = protocols.filter((p) => p.radio.kind === 'ook');
+for (const p of bursts) {
   const values = p.example.values;
   check(`${p.id}: every field is read back at both its ends`, () => {
     for (const f of p.fields.filter((x) => x.name)) {
@@ -81,8 +83,8 @@ check('noise is no device: ten thousand random bursts, no reading', () => {
   }
 });
 check('benchmark: one burst against every protocol in under 5 ms, half of 200 tries', () => {
-  const bursts = protocols.map((p) => encode(p, p.example.values));
-  const took = Array.from({ length: 200 }, (_, i) => { const t = performance.now(); decode(bursts[i % bursts.length]); return performance.now() - t; }).sort((a, b) => a - b);
+  const sent = bursts.map((p) => encode(p, p.example.values));
+  const took = Array.from({ length: 200 }, (_, i) => { const t = performance.now(); decode(sent[i % sent.length]); return performance.now() - t; }).sort((a, b) => a - b);
   console.log(`     median ${took[100].toFixed(2)} ms, 95th percentile ${took[190].toFixed(2)} ms`);
   assert.ok(took[100] < 5, `${took[100]} ms`);
 });
@@ -103,6 +105,26 @@ check('a record says in one sentence what is wrong with it', () => {
   assert.match(example((r) => { r.example.raw = '5a9ff4f3e'; }), /make 5a9ff4f3f, not 5a9ff4f3e/);
   assert.match(example((r) => { r.fields.at(-1).max = 50; }), /is not read back/);
   assert.match(example((r) => { r.example.values.extra = 1; }), /the example's extra is read as undefined, not 1/);
+});
+check('a record of Mode S is proven by its frames, and says no timing of its own', () => {
+  const p = protocols.find((x) => x.radio.kind === 'mode-s');
+  const change = (fn) => { const r = structuredClone(p); fn(r); return r; };
+  const says = (fn) => wrong(change(fn), kinds).join(' | ');
+  assert.equal(says(() => {}), '');
+  assert.match(says((r) => { r.line = {}; }), /line is not for mode-s to say/);
+  assert.match(says((r) => { delete r.example.frames; }), /example\.frames is missing/);
+  assert.match(says((r) => { r.example.frames[0] = 'x'.repeat(28); }), /is no frame of 14 bytes/);
+  assert.match(says((r) => { r.fields[1].bits = 8; }), /fields\[1\] has a width/);
+  assert.match(says((r) => { r.fields[1].name = 'altitude'; }), /names altitude again/);
+  assert.match(wrong({ ...protocols[0], frame: undefined, fields: [{ name: 'id' }] }, kinds).join(), /fields\[0\]\.bits is missing/);
+  assert.match(wrong(Object.fromEntries(Object.entries(protocols[0]).filter(([k]) => k !== 'line')), kinds).join(), /line is missing/);
+  const heard = (fn) => proven(host, change(fn), dsp).join(' | ');
+  assert.equal(heard(() => {}), '');
+  assert.match(heard((r) => { r.example.values.altitude = 35000; }), /altitude is read as 36000, not 35000/);
+  assert.match(heard((r) => { r.example.values.id = 1; }), /the example's id is 1, its first frame's 15728641/);
+  assert.match(heard((r) => { r.example.frames[8] = r.example.frames[8].replace('4c93', '4c92'); r.example.frames.splice(9); r.example.frames[4] = r.example.frames[8]; }), /aircraft are heard|is read as/);
+  const pulses = runs(host, p);
+  assert.ok(pulses.length % 2 === 1 && pulses.every((x) => x >= 0.5) && Math.abs(pulses.reduce((a, b) => a + b) - (10000 * (p.example.frames.length - 1) + 120)) <= 0.5, 'a pulse first and last, one frame every 10 ms');
 });
 check('the example of protocols/README.md is a protocol the build takes', () => {
   const source = /```rhai\n([\s\S]*?)```/.exec(readFileSync(join(root, 'protocols/README.md'), 'utf8'))[1];

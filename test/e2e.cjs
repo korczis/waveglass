@@ -1288,7 +1288,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(rows.find((x) => x.href.endsWith('/protocols/ev1527/')).values, { button: '8' });
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     assert.equal(told.devices.length, 2);
-    for (const r of records) {
+    for (const r of records.filter((x) => x.radio.kind === 'ook')) {
       const own = String(r.example.values.id);
       assert.ok(!JSON.stringify(told.devices.map((d) => d.values)).includes(`"id"`) && (own.length < 4 || !JSON.stringify(told).includes(own)), `${r.id} keeps its number`);
     }
@@ -1297,6 +1297,44 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#bands-list button[data-band="pmr446"]');
     await page.waitForFunction(() => window.__sdr.last.freq > 445e6);
     await assert.rejects(page.evaluate(() => window.WaveglassApp.AGENT.devices()), /no device of a known protocol/);
+  });
+
+  if (simulated) await step('the ADS-B view lists the simulated aircraft and draws them on the sky', async () => {
+    await pane(page, 'tune');
+    await page.click('#bands-list button[data-band="ads-b"]');
+    await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
+    await page.click('#tab-devices');
+    await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 3 && !/–/.test(document.getElementById('panel-devices').innerText), null, { timeout: 30000 });
+    const { example } = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'mode-s'));
+    const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
+    const first = told.devices.find((d) => d.values.callsign === example.values.callsign);
+    const { id, ...values } = example.values;
+    assert.deepEqual(first.values, values);
+    assert.ok(!JSON.stringify(told).includes(String(id)), 'its address stays in the receiver');
+    const row = page.locator('#panel-devices li', { hasText: example.values.callsign });
+    assert.match(await row.innerText(), /36[,.\s]?000 ft[\s\S]*450 kt[\s\S]*dBFS/);
+    await page.click('#tab-sky');
+    const map = () => page.evaluate(() => {
+      const c = echarts.getInstanceByDom(document.querySelector('#panel-sky [role="img"]'));
+      const o = c.getOption();
+      const one = o.series.find((x) => x.id === 'aircraft');
+      const r = c.getDom().getBoundingClientRect();
+      const at = one ? one.data.map((d) => { const [x, y] = c.convertToPixel({ gridIndex: 0 }, d.value); return { x: r.x + x, y: r.y + y, name: d.values.callsign, turn: d.symbolRotate }; }) : [];
+      const px = (v) => c.convertToPixel({ gridIndex: 0 }, v);
+      return { at, square: (px([1, 0])[0] - px([0, 0])[0]) / (px([0, 0])[1] - px([0, 1])[1]) };
+    });
+    await page.waitForFunction(() => (echarts.getInstanceByDom(document.querySelector('#panel-sky [role="img"]')).getOption().series || []).some((x) => x.id === 'aircraft' && x.data.length === 3), null, { timeout: 15000 });
+    const { at, square } = await map();
+    assert.ok(Math.abs(square - 1) < 0.05, `a kilometre is as long both ways: ${square}`);
+    const [a, b, c] = ['SIM101', 'SIM202', 'SIM303'].map((n) => at.find((x) => x.name === n));
+    assert.ok(a.x < c.x && c.x < b.x && b.y < a.y && a.y < c.y, 'west to east and north to south as they fly');
+    assert.equal(a.turn, -80);
+    await page.mouse.move(b.x, b.y);
+    await page.waitForFunction(() => /SIM202/.test([...document.querySelectorAll('#panel-sky [role="img"] div')].map((x) => x.innerText).join(' ')));
+    assert.match(await page.textContent('#panel-sky p'), /: 3\./);
+    await page.click('#theme-toggle'); // a new theme draws them again
+    await page.waitForFunction(() => (echarts.getInstanceByDom(document.querySelector('#panel-sky [role="img"]')).getOption().series || []).some((x) => x.id === 'aircraft' && x.data.length === 3));
+    await page.click('#theme-toggle');
   });
 
   if (simulated) await step('the panels show what is on the air: a burst in the log, a lit channel, a busy carrier, a timeline, a trace', async () => {

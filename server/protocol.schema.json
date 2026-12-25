@@ -3,14 +3,14 @@
   "$id": "https://korczis.github.io/waveglass/protocol.schema.json",
   "$comment": "protocol/1: what a protocol script (protocols/<id>.rhai) answers once its levels are composed",
   "type": "object",
-  "required": ["label", "about", "category", "radio", "line", "frame", "checks", "fields", "example", "sources"],
+  "required": ["label", "about", "category", "radio", "fields", "example", "sources"],
   "additionalProperties": false,
   "properties": {
     "label": { "type": "string", "minLength": 1, "maxLength": 40 },
     "about": { "type": "string", "minLength": 20, "maxLength": 400 },
-    "category": { "enum": ["weather", "remote"] },
+    "category": { "enum": ["weather", "remote", "aircraft"] },
     "radio": { "type": "object", "required": ["kind", "mhz", "within"], "additionalProperties": false, "properties": {
-      "kind": { "enum": ["ook"] },
+      "kind": { "enum": ["ook", "mode-s"] },
       "mhz": { "type": "number", "minimum": 1, "maximum": 6000 },
       "within": { "type": "number", "minimum": 0.001, "maximum": 5 }
     } },
@@ -31,7 +31,7 @@
         "times": { "type": "integer", "minimum": 3, "maximum": 50 }
       } } },
     "fields": { "type": "array", "minItems": 1, "maxItems": 40, "items": {
-      "type": "object", "required": ["bits"], "additionalProperties": false, "properties": {
+      "type": "object", "required": [], "additionalProperties": false, "properties": {
         "name": { "type": "string", "minLength": 1, "maxLength": 24 },
         "bits": { "type": "integer", "minimum": 1, "maximum": 32 },
         "fixed": { "type": "integer", "minimum": 0 },
@@ -39,7 +39,8 @@
         "scale": { "type": "number", "minimum": 0.000001, "maximum": 1000 },
         "add": { "type": "integer", "minimum": -100000, "maximum": 100000 }
       } } },
-    "example": { "type": "object", "required": ["raw", "values"], "additionalProperties": false, "properties": {
+    "example": { "type": "object", "required": ["values"], "additionalProperties": false, "properties": {
+      "frames": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string", "minLength": 28, "maxLength": 28 } },
       "raw": { "type": "string", "minLength": 2, "maxLength": 128 },
       "values": { "type": "object", "additionalProperties": true }
     } },

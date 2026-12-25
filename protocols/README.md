@@ -1,6 +1,6 @@
 # Device protocols
 
-Each `<id>.rhai` here is one kind of device: a thermometer, a doorbell, a remote. It says how the
+Each `<id>.rhai` here is one kind of device: a thermometer, a doorbell, a remote, an aircraft. It says how the
 device keys its carrier, what the bits of a frame hold and what proves a reading. One decoder reads
 them all ([ADR 0009](../.ai/repo/adrs/0009-device-protocols-are-records.md)).
 
@@ -36,6 +36,14 @@ page, its controls, `/api/protocols` and the MCP tool `entity` follow by themsel
 
 The times of `line` are microseconds, or multiples of a `unit: [shortest, longest]` that the decoder
 measures in each burst. A script has no files, no network and no clock.
+
+## A standard with a receiver of its own
+
+`base("modulation/mode-s")` stands for the transponders of aircraft. Their timing and their parity are the
+standard's, so [`mode-s.rhai`](mode-s.rhai) states no `line`, `frame` or `checks`: it names its fields, and
+its example is `frames`, whole messages in hexadecimal, with what the first aircraft says as `values`. The
+build turns the frames into pulses and reads them back with the receiver of the page
+([ADR 0011](../.ai/repo/adrs/0011-aircraft-are-devices.md)).
 
 ## Levels
 
