@@ -291,7 +291,7 @@ class SimDevice:
         x = np.full(n, self.dc, np.complex64)
         g = self.gain_linear()
         for st in self._in_band():
-            if rich(st):
+            if rich(st) or "burst" in st:
                 continue
             amp = np.float32(g * 10 ** (st["dbfs"] / 20))
             off = int(round(st["mhz"] * 1e6 - self.freq))
@@ -316,6 +316,16 @@ class SimDevice:
             w = np.ones(length)
         return np.resize(w.astype(np.complex64), n)
 
+    def _add_burst(self, st, out):
+        """A carrier that is on the air for `on_s` of every `every_s` seconds, added while it is."""
+        rate, on, every = int(self.rate), st["burst"]["on_s"], st["burst"]["every_s"]
+        k = np.arange(self.n, self.n + len(out), dtype=np.int64)
+        keyed = k % int(every * rate) < int(on * rate)
+        if keyed.any():
+            off = int(round(st["mhz"] * 1e6 - self.freq))
+            turns = ((off * (k[keyed] % rate)) % rate) / rate
+            out[keyed] += (self.gain_linear() * 10 ** (st["dbfs"] / 20) * np.exp(2j * np.pi * turns)).astype(np.complex64)
+
     def generate(self, n):
         table = self._table()
         period = len(table)
@@ -331,6 +341,8 @@ class SimDevice:
         for st in self._in_band():
             if rich(st):
                 out += self._rich_block(st, n)
+            elif "burst" in st:
+                self._add_burst(st, out)
         self.n += n
         noise = self.rng.standard_normal(2 * n, dtype=np.float32).view(np.complex64)
         out += np.float32(self.noise / np.sqrt(2)) * noise

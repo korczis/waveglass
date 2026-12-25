@@ -2,7 +2,8 @@
 # Builds the receiver's DSP from algoglyph's pinned revision (native/Cargo.toml, Cargo.lock):
 #   server/native/libagdsp.so (or .dylib)  the server's, loaded by server/agdsp.py through ctypes
 #   src/wasm/agdsp.wasm                    the page's, inlined by scripts/build.mjs (base64)
-# Both are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
+#   src/wasm/rhai.wasm                     the interpreter of bands/*.rhai (native/rhai)
+# All are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/native/target}"
@@ -19,4 +20,9 @@ node -e '
   const missing = need.filter((n) => !names.includes(n));
   if (missing.length) { console.error("native.sh: the wasm module lacks " + missing.join(", ")); process.exit(1); }
 ' src/wasm/agdsp.wasm
+# The band views' scripting host (native/rhai, ADR 0006): its tests, then the module the build and the page run.
+cargo test --quiet --manifest-path native/rhai/Cargo.toml --locked
+cargo build --quiet --manifest-path native/rhai/Cargo.toml --release --locked --target wasm32-unknown-unknown
+cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_rhai.wasm" src/wasm/rhai.wasm
+echo "native.sh: src/wasm/rhai.wasm ($(wc -c < src/wasm/rhai.wasm | tr -d ' ') bytes)"
 echo "native.sh: server/native/libagdsp.* and src/wasm/agdsp.wasm ($(wc -c < src/wasm/agdsp.wasm | tr -d ' ') bytes) from $(grep -o 'rev = "[0-9a-f]*"' native/Cargo.toml)"

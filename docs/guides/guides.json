@@ -14,6 +14,7 @@
     { "id": "principle", "audience": ["listen", "learn"], "figure": "fm", "opens": "station:99-1-mhz" },
     { "id": "topology", "audience": ["connect", "integrate"], "figure": "topology" },
     { "id": "architecture", "audience": ["integrate", "learn"], "figure": "dag" },
-    { "id": "hardware", "audience": ["connect"], "figure": "gain", "opens": "band:fm-broadcast" }
+    { "id": "hardware", "audience": ["connect"], "figure": "gain", "opens": "band:fm-broadcast" },
+    { "id": "bands", "audience": ["listen", "integrate"], "figure": "panels", "opens": "band:pmr446" }
   ]
 }

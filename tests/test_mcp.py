@@ -143,9 +143,8 @@ class McpTest(unittest.TestCase):
         self.assertGreater(r["snr"], 20)
 
     def test_presets_are_the_pages_bands(self):
-        spec = json.loads((ROOT / "server" / "mcp.json").read_text())
-        self.assertEqual(self.tool("presets")[1], spec["presets"])
-        self.assertTrue(all({"label", "mhz", "mode", "step"} <= set(p) for p in spec["presets"]))
+        bands = json.loads((ROOT / "server" / "bands.json").read_text())["bands"]
+        self.assertEqual(self.tool("presets")[1], [{k: b[k] for k in ("label", "mhz", "mode", "step")} for b in bands])
 
     def test_dsp_chain_is_the_snapshot_the_page_is_built_from(self):
         snap = json.loads((ROOT / "server" / "algoglyph-plates.json").read_text())

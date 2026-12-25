@@ -11,7 +11,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exemptions, changedLines, mergeBrowser } from '../scripts/coverage.mjs';
+import { exemptions, changedLines, JUDGED, mergeBrowser } from '../scripts/coverage.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GATE = join(ROOT, 'scripts', 'coverage.mjs');
@@ -109,6 +109,14 @@ check('a marker without a reason is refused; one with a reason exempts its line 
   assert.equal(block.exempt.has(4), false);
   assert.deepEqual(block.bad, [6], 'a block left open is refused (at the end of the file)');
   assert.deepEqual(exemptions('x()\n# untested-end\n', true).bad, [2], 'an end without a begin');
+});
+
+check('a script in a folder of src is judged like one beside it', () => {
+  const kind = (file) => (JUDGED.find((j) => j.test(file)) || {}).kind;
+  assert.equal(kind('src/app.js'), 'browser');
+  assert.equal(kind('src/panels/log.js'), 'browser');
+  assert.equal(kind('src/index.html'), undefined);
+  assert.equal(kind('test/e2e.cjs'), undefined);
 });
 
 check('two readings merge: a line either ran is covered', () => {

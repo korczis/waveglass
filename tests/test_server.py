@@ -79,7 +79,7 @@ class ServerTest(unittest.TestCase):
     def test_openapi_describes_every_route(self):
         spec = json.loads(call(self.base + "/openapi.json")[2])
         for route in ("/healthz", "/readyz", "/api/status", "/api/params", "/api/tune",
-                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities"):
+                      "/api/spectrum", "/api/stream", "/api/audio", "/api/iq", "/api/dsp-chain", "/api/entities", "/api/bands"):
             self.assertIn(route, spec["paths"])
         self.assertEqual(spec["components"]["schemas"]["Frame"]["properties"]["schema"]["const"],
                          waveglass.SCHEMA)
@@ -88,6 +88,23 @@ class ServerTest(unittest.TestCase):
         code, _, body = call(self.base + "/api/dsp-chain")
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "algoglyph-plates.json").read_text()))
+
+    def test_bands_and_the_interpreter_beside_the_page(self):
+        code, _, body = call(self.base + "/api/bands")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body), json.loads((ROOT / "server" / "bands.json").read_text()))
+        self.assertEqual(call(self.base + "/rhai.wasm")[0], 404, "a page without the module beside it")
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "index.html").write_text("page")
+            (Path(tmp) / "rhai.wasm").write_bytes(b"\0asm")
+            server = ThreadingHTTPServer(("127.0.0.1", 0), waveglass.make_handler(self.radio, str(Path(tmp) / "index.html")))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                code, headers, body = call(f"http://127.0.0.1:{server.server_address[1]}/rhai.wasm")
+            finally:
+                server.shutdown()
+                server.server_close()
+        self.assertEqual((code, headers["Content-Type"], body), (200, "application/wasm", b"\0asm"))
 
     def test_entities_serves_every_entity_with_its_page(self):
         code, _, body = call(self.base + "/api/entities")
@@ -302,6 +319,27 @@ class DeviceErrorTest(unittest.TestCase):
             radio.frames.remove(q)
         finally:
             waveglass.open_device = orig
+
+    def test_the_tuned_station_is_named_while_nobody_plays_it(self):
+        """The main receiver reads the tuned station only while somebody listens; until then the scout does."""
+        radio = waveglass.Radio("driver=sim")
+        q = radio.watch()
+        try:
+            json.loads(q.get(timeout=10))
+            hz = radio.tune({"listen": 99_100_000})["listen"]
+            looks, was = [], radio.scout.look
+            radio.scout.look = lambda frame, listening: (looks.append(listening), was(frame, listening))
+            while len(looks) < 5:
+                q.get(timeout=5)
+            self.assertEqual(looks[1:], [0] * (len(looks) - 1), "nobody listens: the scout may read it")
+            a = radio.audio.add()
+            deadline = time.time() + 10
+            while time.time() < deadline and hz not in looks:
+                q.get(timeout=5)
+            radio.audio.remove(a)
+            self.assertIn(hz, looks, "the main receiver has it now")
+        finally:
+            radio.frames.remove(q)
 
     def test_a_radio_that_falls_silent_right_after_a_frame_is_reported_as_silent(self):
         from sim import SimDevice, StreamResult

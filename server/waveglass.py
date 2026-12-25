@@ -320,7 +320,8 @@ class Radio:
                     "db": np.round(db, 1).tolist(),
                 }
                 if self.scout:
-                    self.scout.look(frame, p["listen"])
+                    # the tuned station is the main receiver's only while somebody listens
+                    self.scout.look(frame, p["listen"] if demod is not None else 0)
                 self.last_frame = frame
                 self.frames.publish(json.dumps(frame))
         except Exception as exc:  # reported to viewers, then retried every RETRY_S while anyone is here
@@ -469,6 +470,8 @@ def make_handler(radio, page_path):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 self._send(200, page_in(page_path, self.path).read_bytes(), "text/html; charset=utf-8")
+            elif path == "/rhai.wasm" and (Path(page_path).parent / "rhai.wasm").is_file():
+                self._send(200, (Path(page_path).parent / "rhai.wasm").read_bytes(), "application/wasm")
             elif path == "/healthz":
                 self._json(200, {"ok": True})
             elif path == "/readyz":
@@ -488,6 +491,8 @@ def make_handler(radio, page_path):
                 self._json(200, openapi())
             elif path == "/api/dsp-chain":
                 self._json(200, json.loads((HERE / "algoglyph-plates.json").read_text()))
+            elif path == "/api/bands":
+                self._json(200, json.loads((HERE / "bands.json").read_text()))
             elif path == "/api/entities":
                 self._json(200, json.loads((HERE / "entities.json").read_text()))
             elif path == "/api/stream":

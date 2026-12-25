@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CELL_LINK, LINK, repoUrl } from './components.mjs';
-import { facts, fill, modules, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
+import { bandList, facts, fill, modules, panels, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
 import { esc, href, link, slug } from './routes.mjs';
 
 /** Text put together from several messages, each already in the page's language. */
@@ -170,7 +170,28 @@ export function topologyFigure(ctx, from) {
     caption: 'Roles, never machines: no address or host name. Each connection is labelled with its protocol; hover or tap it for what it carries. A card opens its page.' };
 }
 
+/** Which panel serves which band, from the bands' own scripts. */
+function panelsFigure(e, ctx) {
+  const all = bandList(ctx.root);
+  const kinds = panels(ctx.root);
+  const modes = [{ id: 'all', label: 'Every panel', about: 'Each band names its panels in its script; the first one is open when the view opens.' },
+    ...kinds.map((p) => ({ id: p.id, label: p.label, about: p.says }))];
+  const edges = all.flatMap((b) => b.panels.map((p, i) => ({ id: `${b.id}-${p}`, from: b.id, to: p,
+    label: i ? 'in a tab' : 'opens first', says: (ctx.t || String)(i ? 'in a tab' : 'opens first'), modes: ['all', p] })));
+  return { type: 'figure', id: 'panels', kind: 'topology', graph: true, wide: true, height: 'h-[32rem]', modeNames: Object.fromEntries(modes.map((m) => [m.id, m.label])),
+    title: 'Which band uses which panel',
+    label: 'A graph of the bands and the panels their views are put together from, for the chosen panel or all of them',
+    controls: [{ type: 'radio', name: 'mode', label: 'The panel', options: modes.map((m) => [m.id, m.label]), value: 'all' }],
+    readouts: [{ name: 'about', label: 'what it shows', value: modes[0].about, wide: true },
+      { name: 'edges', label: 'uses of a panel', value: String(edges.length) }],
+    props: { modes, edges, nodes: [...all.map((b) => ({ id: b.id, label: b.label, href: hrefOf(`band:${b.id}`, ctx, e.path) })),
+      ...kinds.map((p) => ({ id: p.id, label: p.label, href: hrefOf('feature:band-views', ctx, e.path) }))] },
+    source: 'server/bands.json',
+    caption: 'Drawn from what the scripts of the bands answer. A band opens its page, a panel the page of the band views.' };
+}
+
 const FIGURES = {
+  panels: panelsFigure,
   fm: (e, ctx, v) => ({ type: 'figure', id: 'fm', kind: 'fm', wide: true, height: 'h-[32rem]',
     title: 'Drive an FM signal through a discriminator',
     label: 'A synthetic FM signal at the receiver\'s channel rate: its IQ samples on the plane, the frequency the discriminator reads '
@@ -224,6 +245,20 @@ const FIGURES = {
 
 /** The derived components a guide places with `<!-- spec:<name> -->`. */
 const DERIVED = {
+  bands: (e, ctx) => {
+    const names = new Map(panels(ctx.root).map((p) => [p.id, p.label]));
+    return { type: 'table', id: 'band-table', wide: true, title: 'Every band and its view', source: 'server/bands.json',
+      columns: ['Band', 'Centre, MHz', 'Span, MHz', 'Mode', 'Channels in its plan', 'Panels'],
+      rows: bandList(ctx.root).map((b) => [cell(link(ctx.r, `band:${b.id}`, e.path, { cls: CELL_LINK }), b.label), cell(String(b.mhz)), cell(String(b.rate / 1e6)),
+        cell(link(ctx.r, `mode:${b.mode}`, e.path, { cls: CELL_LINK, label: b.mode.toUpperCase() }), b.mode), cell(String(b.plan.length)),
+        cell(joined(ctx, b.panels.map((p) => names.get(p))))]) };
+  },
+  script: (e, ctx) => {
+    const { opens } = e.data.meta;
+    const file = `bands/${opens.split(':')[1]}.rhai`;
+    return { type: 'prose', id: 'band-script', wide: true, title: 'A band, whole', source: file,
+      html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${file}"><code>${esc(readFileSync(join(ctx.root, file), 'utf8').trim())}</code></pre>` };
+  },
   figure: (e, ctx) => FIGURES[e.data.meta.figure](e, ctx, valuesOf(ctx)),
   stages: (e, ctx) => ({ type: 'table', id: 'guide-stages', wide: true, title: 'Every stage, in the order a sample meets it', source: 'server/dsp-chain.json',
     columns: ['Stage', 'Part', 'Modes', 'What it does'],

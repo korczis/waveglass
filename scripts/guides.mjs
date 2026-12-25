@@ -141,6 +141,7 @@ export function facts(root) {
     usb_id: `${vid}:${pid}`, usb_queue: String(queue),
     service_user: pick(unit, /^User=(\S+)$/m, 'the unit\'s user')[1], service_group: pick(unit, /^Group=(\S+)$/m, 'the unit\'s group')[1],
     env_file: pick(unit, /^EnvironmentFile=-?(\S+)$/m, 'the unit\'s environment file')[1],
+    band_count: String(bandList(root).length), panel_count: String(panels(root).length),
     algoglyph_short: algoglyph.slice(0, 8), ci_jobs: jobs.map((j) => `"${j}"`).join(', then '),
   };
   // the figures' parameters, the same numbers the text states
@@ -183,6 +184,18 @@ export function topology(root) {
   }
   return t;
 }
+
+/** The panels a band's view may be made of (server/band.schema.json), each by the name it shows and what its file says of it. */
+export function panels(root) {
+  const schema = JSON.parse(read(root, 'server/band.schema.json'));
+  return schema.properties.panels.items.enum.map((id) => {
+    const text = read(root, `src/panels/${id}.js`);
+    return { id, label: pick(text, /title: \(say\) => say\('([^']+)'\)/, `the title of src/panels/${id}.js`)[1], says: headline(text) };
+  });
+}
+
+/** The bands as their scripts say (server/bands.json). */
+export const bandList = (root) => JSON.parse(read(root, 'server/bands.json')).bands;
 
 /** A table of README.md, the first under its `## heading`: its columns and rows, as Markdown. */
 export function readmeTable(root, heading) {
