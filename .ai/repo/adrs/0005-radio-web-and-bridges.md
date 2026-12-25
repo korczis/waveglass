@@ -70,4 +70,5 @@ knew one radio, and the HackRF's rates, gains and range were constants in the co
   name, or crowd the table so that a real bridge is not heard. `--bridges` is the answer to both.
 - A driver the repository has no record for is refused at start, where it was tried with the HackRF's
   limits before.
-- The RTL-SDR's record is unproven on hardware until someone connects one.
+- The RTL-SDR's record was unproven until one was connected, on 2026-12-25: it received broadcast FM
+  with stereo and RDS from the record as it was written, with no change to the code.
