@@ -67,6 +67,10 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
   anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
   stops. `?` lists every shortcut.
+- **Finds its gain.** **Find the gain** on the radio's pane climbs from the least gain and stops where the
+  noise off the antenna outgrows the converter's own, or before a strong station fills it. On a
+  real HackRF near 433.92 MHz, LNA 24 with VGA 24 dB caught 2 bursts in two and a half minutes, and
+  LNA 32 with VGA 30 dB caught 674, among them two thermometers it read.
 - **Scans the band.** `A` or **Scan** takes the dial from one transmission to the next. The radio
   sees its whole span at once, so the scan never waits on an empty channel: it stays while somebody
   speaks, waits a moment for the reply, and moves on; from one that never stops it moves after the

@@ -589,7 +589,6 @@
   "It decodes no RDS group beyond 0A, 2A and 4A, and no alternative-frequency list.": "Nedekóduje jiné skupiny RDS než 0A, 2A a 4A ani seznam alternativních frekvencí.",
   "Tune like a radio by digits, wheel, arrows, a click on the spectrum, a typed frequency": "Laďte jako na rádiu: číslicemi, kolečkem, šipkami, kliknutím do spektra nebo napsanou frekvencí",
   "A large frequency display tuned digit by digit with the wheel, a step per service, arrow keys, [ and ] through the signals in view, a click anywhere on the spectrum or waterfall, / to type a frequency and ? for every shortcut.": "Velký displej frekvence laděný kolečkem po číslicích, krok podle služby, šipky, [ a ] mezi signály na dohled, kliknutí kamkoli do spektra nebo vodopádu, / pro napsání frekvence a ? pro všechny zkratky.",
-  "It tunes the shared receiver from any of those inputs and keeps the tuning in the address, so a link reopens the same station.": "Ladí společný přijímač kterýmkoli z těchto vstupů a drží ladění v adrese, takže odkaz otevře stejnou stanici.",
   "It does not scan or search the band on its own.": "Sám pásmo neprohledává ani neskenuje.",
   "Drive a HackRF on this computer from the page, over WebUSB": "Ovládejte HackRF u tohoto počítače ze stránky, přes WebUSB",
   "src/usb.js speaks libhackrf's own vendor requests (receive only), opens the radio at a chosen rate, draws the spectrum from its {1}-bit IQ and hands each transfer to algoglyph's receiver in a Worker.": "src/usb.js mluví vlastními požadavky libhackrf (jen příjem), otevře rádio ve zvolené rychlosti, kreslí spektrum z jeho {1}bitového IQ a každý přenos předá přijímači algoglyphu ve Workeru.",
@@ -822,7 +821,6 @@
   "Peak hold": "Držení špiček",
   "Signals": "Signály",
   "outside the band": "mimo pásmo",
-  "{1} dBFS · {2} dB above noise": "{1} dBFS · {2} dB nad šumem",
   "open": "otevřený",
   "closed": "zavřený",
   "off": "vypnuto",
@@ -1372,7 +1370,6 @@
   "nothing tuned yet": "zatím nic nenaladěno",
   "Scan the band, or stop the scan": "Prolézat pásmo, nebo prolézání zastavit",
   "A preset of this band": "Předvolba tohoto pásma",
-  "This band carries data, not sound.": "Tohle pásmo nese data, ne zvuk.",
   "Listen anyway": "Přesto poslouchat",
   "Band in use, last {1} minutes": "Obsazení pásma, poslední {1} minuty",
   "How much of the band was in use in each of the last {1} seconds": "Jak velká část pásma byla obsazená v každé z posledních {1} sekund",
@@ -1674,7 +1671,19 @@
   "messages": "zprávy",
   "Drawn from what the scripts of the bands answer. A bold line leads to the panel a view opens with, a thin one to a panel in a tab. A band opens its page, a panel the page of the band views.": "Nakresleno z toho, co odpovídají skripty pásem. Silná čára vede k panelu, kterým se pohled otevře, tenká k panelu v záložce. Pásmo otevře svou stránku, panel stránku o pohledech pásem.",
   "The devices of known protocols heard on the tuned band: thermometers, door contacts and remotes near {1} MHz, aircraft at {2} MHz.": "Zařízení známých protokolů zachycená v naladěném pásmu: teploměry, dveřní kontakty a ovladače kolem {1} MHz, letadla na {2} MHz.",
-  "The devices of known protocols heard on the tuned band: thermometers, door contacts and remotes near {1} MHz, aircraft at {2} MHz. What each last said, its frequency, level and trend. The radio hears them only while someone watches, so the stdio server watches for `seconds` first; the page watches all along and answers at once. A device is numbered in the order it was first heard; its own number is never given out. Each protocol has a page (entity protocol).": "Zařízení známých protokolů zachycená v naladěném pásmu: teploměry, dveřní kontakty a ovladače kolem {1} MHz, letadla na {2} MHz. Co každé naposledy řeklo, jeho kmitočet, úroveň a vývoj. Rádio je slyší, jen když se někdo dívá, proto se server na stdio nejdřív `seconds` sekund dívá; stránka se dívá pořád a odpoví hned. Zařízení se číslují v pořadí, v jakém se poprvé ozvala; jejich vlastní číslo se nikdy nevydává. Každý protokol má svou stránku (entity protocol)."
+  "The devices of known protocols heard on the tuned band: thermometers, door contacts and remotes near {1} MHz, aircraft at {2} MHz. What each last said, its frequency, level and trend. The radio hears them only while someone watches, so the stdio server watches for `seconds` first; the page watches all along and answers at once. A device is numbered in the order it was first heard; its own number is never given out. Each protocol has a page (entity protocol).": "Zařízení známých protokolů zachycená v naladěném pásmu: teploměry, dveřní kontakty a ovladače kolem {1} MHz, letadla na {2} MHz. Co každé naposledy řeklo, jeho kmitočet, úroveň a vývoj. Rádio je slyší, jen když se někdo dívá, proto se server na stdio nejdřív `seconds` sekund dívá; stránka se dívá pořád a odpoví hned. Zařízení se číslují v pořadí, v jakém se poprvé ozvala; jejich vlastní číslo se nikdy nevydává. Každý protokol má svou stránku (entity protocol).",
+  "Listening to the antenna…": "Poslouchám anténu…",
+  "any more and the strongest signal would fill the converter": "s větším by nejsilnější signál zahltil převodník",
+  "all this radio has": "víc tohle rádio nemá",
+  "{1}: {2}.": "{1}: {2}.",
+  "Not found: {1}.": "Nenalezeno: {1}.",
+  "the radio sent no frame of that gain": "rádio neposlalo žádný snímek s tímto ziskem",
+  "Climbs from the least gain and stops where the noise off the antenna stands over the radio's own, or before a strong station fills the converter. Everyone on this radio hears it.": "Postupuje od nejmenšího zisku a zastaví se tam, kde šum z antény převýší vlastní šum rádia, nebo dřív, než silná stanice zahltí převodník. Uslyší to každý, kdo je na tomto rádiu.",
+  "Find the gain": "Najít zisk",
+  "Listens to the antenna for a few seconds and sets every gain stage.": "Pár sekund poslouchá anténu a nastaví všechny stupně zisku.",
+  "It tunes the shared receiver from any of those inputs and keeps the tuning in the address, so a link reopens the same station. **Find the gain** climbs through the radio's gain stages until the noise off the antenna stands over the radio's own, or a strong station comes near full scale.": "Ladí společný přijímač kterýmkoli z těchto vstupů a drží ladění v adrese, takže odkaz otevře stejnou stanici. **Najít zisk** postupuje stupni zisku rádia, dokud šum z antény nepřevýší vlastní šum rádia nebo se silná stanice nepřiblíží plnému rozsahu.",
+  "from here on the noise off the antenna is stronger than the radio's own": "odtud výš už šum z antény převyšuje vlastní šum rádia",
+  "Data, not sound.": "Data, ne zvuk."
  },
  "same": [
   "OSCILLA ↗",
@@ -1720,6 +1729,7 @@
   "Nexus-TH",
   "mode-s",
   "ft",
-  "kt"
+  "kt",
+  "+{1} dB · {2} dBFS"
  ]
 }
