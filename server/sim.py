@@ -6,6 +6,7 @@ checked by frequency), AM and CW carriers, a noise floor, the HackRF-like DC spi
 quantisation. Stations are read from `sim/stations.json`, the same file the browser demo uses.
 """
 
+import functools
 import json
 import math
 import time
@@ -14,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 STATIONS_FILE = Path(__file__).resolve().parent.parent / "sim" / "stations.json"
+PROTOCOLS_FILE = Path(__file__).resolve().parent / "protocols.json"
 SOAPY_SDR_RX = 1
 SOAPY_SDR_CF32 = "CF32"
 PERIOD_CAP = 1 << 23
@@ -147,6 +149,13 @@ def rich(st):
 
 def load_stations(path=STATIONS_FILE):
     return json.loads(Path(path).read_text())
+
+
+@functools.lru_cache
+def example_runs(protocol, path=PROTOCOLS_FILE):
+    """The pulses and gaps, in microseconds, of a protocol record's example."""
+    with open(path, encoding="utf-8") as f:
+        return next(r["example"]["runs"] for r in json.load(f)["protocols"] if r["id"] == protocol)
 
 
 class SimDevice:
@@ -291,7 +300,7 @@ class SimDevice:
         x = np.full(n, self.dc, np.complex64)
         g = self.gain_linear()
         for st in self._in_band():
-            if rich(st) or "burst" in st:
+            if rich(st) or "burst" in st or "protocol" in st:
                 continue
             amp = np.float32(g * 10 ** (st["dbfs"] / 20))
             off = int(round(st["mhz"] * 1e6 - self.freq))
@@ -326,6 +335,18 @@ class SimDevice:
             turns = ((off * (k[keyed] % rate)) % rate) / rate
             out[keyed] += (self.gain_linear() * 10 ** (st["dbfs"] / 20) * np.exp(2j * np.pi * turns)).astype(np.complex64)
 
+    def _add_device(self, st, out):
+        """A device of a protocol record: the burst of the record's own example, every `every_s` seconds."""
+        rate = int(self.rate)
+        edges = np.cumsum(example_runs(st["protocol"])) * rate / 1e6
+        at = np.arange(self.n, self.n + len(out), dtype=np.int64)
+        into = at % int(st["every_s"] * rate)
+        keyed = (into < edges[-1]) & (np.searchsorted(edges, into, "right") % 2 == 0)
+        if keyed.any():
+            off = int(round(st["mhz"] * 1e6 - self.freq))
+            turns = ((off * (at[keyed] % rate)) % rate) / rate
+            out[keyed] += (self.gain_linear() * 10 ** (st["dbfs"] / 20) * np.exp(2j * np.pi * turns)).astype(np.complex64)
+
     def generate(self, n):
         table = self._table()
         period = len(table)
@@ -345,6 +366,8 @@ class SimDevice:
                 out += self._rich_block(st, n)
             elif "burst" in st:
                 self._add_burst(st, out)
+            elif "protocol" in st:
+                self._add_device(st, out)
         self.n += n
         noise = self.rng.standard_normal(2 * n, dtype=np.float32).view(np.complex64)
         out += np.float32(self.noise / np.sqrt(2)) * noise

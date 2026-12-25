@@ -8,6 +8,7 @@
   // server/mcp.json, which the MCP server reads too, inlined at build.
   const SPEC = JSON.parse(document.getElementById('mcp-spec').textContent);
   const BANDS = JSON.parse(document.getElementById('bands-data').textContent);
+  const DEVICES = JSON.parse(document.getElementById('protocols-data').textContent);
   const PRESETS = BANDS.map(({ label, mhz, mode, step }) => ({ label, mhz, mode, step })); // as the MCP tool answers them
   // The DSP stages and the algoglyph plate of each (server/algoglyph-plates.json, inlined at build):
   // the sidebar's DSP chain is rendered from it, and the dsp_chain tool answers with it.
@@ -130,7 +131,7 @@
   }
   function demoSource() {
     const stations = JSON.parse($('stations').textContent).stations;
-    return window.WaveglassDemo.createDemo(stations);
+    return window.WaveglassDemo.createDemo(stations, DEVICES.protocols);
   }
 
   // ---- theme tokens -------------------------------------------------------------------------------
@@ -802,7 +803,8 @@
   }
 
   // ---- the view of the band ---------------------------------------------------------------------------
-  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart } });
+  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart,
+    kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
     onChange: (id, band) => { Object.assign(BANDS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });
@@ -1499,6 +1501,11 @@
       if (u.mode && MODE[u.mode]) setStep(MODE[u.mode].step);
       return agentTune(u);
     },
+    async devices() {
+      const f = await freshFrame();
+      if (!f.devices) throw new Error('no device of a known protocol sends in this span: tune freq_mhz 434, span_mhz 2');
+      return { centre_mhz: f.freq / 1e6, simulated: f.simulated, ...f.devices };
+    },
     async peaks() {
       const f = await freshFrame();
       return { centre_mhz: f.freq / 1e6, floor_dbfs: f.floor, peaks: peaksOf(f), simulated: f.simulated };
@@ -1606,7 +1613,7 @@
       paintUsb(say('opening…'));
       // the tuning goes along; the server's radio keeps its own stages and switches
       const { gains, switches, ...tuning } = state.params || {};
-      const radio = await usb.createUsbRadio(device, tuning);
+      const radio = await usb.createUsbRadio(device, tuning, DEVICES.protocols);
       // its receiver's readings stand for the channel, as this browser's receiver's do (rx=browser)
       radio.onBlock = (q, perf) => { state.local = q; state.perf = perf; paintReceiverCost(); };
       state.usbDevice = device;

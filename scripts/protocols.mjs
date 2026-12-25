@@ -58,6 +58,7 @@ export async function evaluate(root) {
   // an example two records read is one a listener could not name
   for (const p of protocols) {
     const { runs } = host.call({ op: 'encode', record: p, values: p.example.values }).ok;
+    p.example = { ...p.example, runs }; // what the simulated radio sends
     for (const r of host.call({ op: 'decode', records: protocols, burst: { runs, hz: p.radio.mhz * 1e6 } }).ok) {
       if (r.protocol !== p.id) findings.push(`protocols/${p.id}.rhai: its example is read by ${r.protocol} too`);
     }

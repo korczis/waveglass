@@ -467,7 +467,7 @@
           <button id="btn-band-edit" type="button" class="shrink-0 inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary lg:min-h-8">Edit this view</button>
         </div>
         <p id="band-about" class="mt-1 text-xs text-body lg:min-h-8 lg:line-clamp-2"></p>
-        <p id="band-devices" class="hidden flex-wrap items-center gap-x-3 text-xs text-body" title="The devices whose frames waveglass knows on this band. The radio does not read them on the air yet; each page builds a frame and reads it back."></p>
+        <p id="band-devices" class="hidden flex-wrap items-center gap-x-3 text-xs text-body" title="The devices whose frames waveglass knows on this band. Those heard stand in the Devices tab; each page here builds a frame and reads it back."></p>
         <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex min-h-[37px] mt-1 mb-2 overflow-x-auto border-b border-default"></div>
         <div id="band-panels" class="h-96 calm-scroll overflow-y-auto lg:h-auto lg:flex-1 lg:min-h-0"></div>
       </section>
@@ -548,6 +548,7 @@
   <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>
   <script id="mcp-spec" type="application/json" translate="no"><!--MCP--></script>
   <script id="bands-data" type="application/json" translate="no"><!--BANDS--></script>
+  <script id="protocols-data" type="application/json" translate="no"><!--PROTOCOLS--></script>
   <script id="band-scripts" type="application/json" translate="no"><!--BAND_SCRIPTS--></script>
   <script id="band-schema" type="application/json" translate="no"><!--BAND_SCHEMA--></script>
   <script id="dsp-chain-spec" type="application/json" translate="no"><!--DSP_CHAIN_JSON--></script>
@@ -560,6 +561,7 @@
   <script data-inline-src="echarts/dist/echarts.min.js"></script>
   <script data-inline-src="./audio.js"></script>
   <script data-inline-src="./dsp.js"></script>
+  <script data-inline-src="./devices.js"></script>
   <script data-inline-src="./demo.js"></script>
   <script data-inline-src="./usb.js"></script>
   <script data-inline-src="./webmcp.js"></script>
@@ -583,6 +585,7 @@
   <script data-inline-src="./scanner.js"></script>
   <script data-inline-src="./tuner.js"></script>
   <script data-inline-src="./pulse.js"></script>
+  <script data-inline-src="./panels/devices.js"></script>
   <script data-inline-src="./panels/stations.js"></script>
   <script data-inline-src="./panels/channels.js"></script>
   <script data-inline-src="./panels/activity.js"></script>

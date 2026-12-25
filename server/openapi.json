@@ -564,6 +564,31 @@
           }
         }
       },
+      "Devices": {
+        "type": "object",
+        "required": ["schema", "bursts", "read", "devices"],
+        "properties": {
+          "schema": {"const": "waveglass-devices/1"},
+          "bursts": {"type": "integer", "description": "Bursts of an on-off keyed carrier received since the band was tuned"},
+          "read": {"type": "integer", "description": "Readings they gave"},
+          "lost": {"type": "integer", "description": "Blocks of samples the receiver had no time for"},
+          "devices": {"type": "array", "description": "The latest heard first", "items": {
+            "type": "object",
+            "properties": {
+              "device": {"type": "integer", "description": "Its place in this list since the band was tuned; a device's own number is never given out"},
+              "protocol": {"type": "string", "description": "The record that read it (/api/protocols)"},
+              "values": {"type": "object", "description": "What it said last, by kind"},
+              "hz": {"type": "number"},
+              "level_db": {"type": "number", "description": "Height of its pulses, dBFS"},
+              "snr_db": {"type": "number", "description": "How far they stand out of the gaps, dB"},
+              "first": {"type": "number", "description": "Unix time, s"},
+              "last": {"type": "number", "description": "Unix time, s"},
+              "readings": {"type": "integer"},
+              "trend": {"type": "array", "items": {"type": "object", "properties": {"at": {"type": "number"}, "values": {"type": "object"}}}}
+            }
+          }}
+        }
+      },
       "Frame": {
         "type": "object",
         "required": [
@@ -632,6 +657,10 @@
               "$ref": "#/components/schemas/Station"
             },
             "description": "The stations heard in the tuned band by RDS, lowest frequency first: from whoever listens, and from the scout, which reads the other strong stations in the background"
+          },
+          "devices": {
+            "oneOf": [{"$ref": "#/components/schemas/Devices"}, {"type": "null"}],
+            "description": "The devices heard near a frequency of the protocol records; null where none could be"
           },
           "db": {
             "type": "array",

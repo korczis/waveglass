@@ -98,7 +98,34 @@
     return p;
   }
 
-  function createDemo(stations) {
+  // The invented devices, received: a band this wide around them goes through the page's own receiver.
+  const DEVICE_RATE = 250000;
+  function deviceEar(stations, records) {
+    const senders = stations.filter((st) => st.protocol);
+    const mhz = senders.map((st) => st.mhz);
+    const centre = Math.round(((Math.min(...mhz) + Math.max(...mhz)) / 2) * 1e6);
+    let rx = null; let make = null; let loading = null; let at = 0;
+    /** What the band says of devices at `now` seconds; null where none could be heard. */
+    return (params, r, now) => {
+      if (!senders.length || Math.abs(centre - params.freq) > params.rate / 2) { at = 0; return null; }
+      loading = loading || window.WaveglassDsp.load().then((x) => {
+        rx = window.WaveglassDevices.receiver(x, DEVICE_RATE, records);
+        make = window.WaveglassDevices.air(senders, records, DEVICE_RATE, centre, r.u);
+      });
+      if (!rx) return { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [], lost: 0 };
+      const n = Math.round(Math.min(0.5, at ? now - at : 0.1) * DEVICE_RATE); // a page asleep wakes where it is
+      at = now;
+      rx.feed(make(n, gainDb(params), -70 + 10 * Math.log10(DEVICE_RATE / params.rate)), centre, now);
+      return { ...rx.report(), lost: 0 };
+    };
+  }
+
+  function createDemo(stations, records = []) {
+    const ear = deviceEar(stations, records);
+    // on the spectrum a device is a carrier for as long as its burst lasts
+    const burst = (st) => ({ on_s: records.find((x) => x.id === st.protocol).example.runs.reduce((a, b) => a + b, 0) / 1e6, every_s: st.every_s });
+    stations = stations.map((st) => (st.protocol ? { ...st, burst: burst(st) } : st));
+    const ears = rng(11);
     let params = { ...DEFAULTS };
     let seq = 0;
     const r = rng(7);
@@ -111,7 +138,7 @@
       const { peaks, floor } = findPeaks(db, params.freq, params.rate);
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: 8, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
-        listen: params.listen, mode: params.mode, simulated: true, floor, peaks, db,
+        listen: params.listen, mode: params.mode, simulated: true, floor, peaks, db, devices: ear(params, ears, Date.now() / 1000),
         channel: listening && quality && quality.listen === params.listen ? { bandwidth: params.width, ...quality } : null };
     };
     let quality = null; // the receiver's own reading, from the audio loop
@@ -141,7 +168,7 @@
         return async (push, signal) => {
           const dsp = window.WaveglassDsp;
           const plan = () => {
-            const near = stations.filter((st) => params.listen && Math.abs(st.mhz * 1e6 - params.listen) < DSP_RATE * 0.4);
+            const near = stations.filter((st) => params.listen && !st.protocol && Math.abs(st.mhz * 1e6 - params.listen) < DSP_RATE * 0.4);
             // the noise rides on a silent carrier, so it is there with or without a station
             const txs = [{ mode: 'nfm', offset: 0, level: -300, tone: 0, deviation: 0,
               noise: -70 + 10 * Math.log10(DSP_RATE / params.rate), seed: 11 }];

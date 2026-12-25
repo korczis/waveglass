@@ -166,6 +166,11 @@ def call_tool(api, name, args):
         return {"centre_mhz": f["freq"] / 1e6, "span_mhz": f["rate"] / 1e6, "rbw_hz": f["rbw"], "averages": f["averages"],
                 "floor_dbfs": f["floor"], "simulated": f["simulated"], "peaks": peaks,
                 "db": [round(float(v), 1) for v in db]}
+    if name == "devices":
+        f = fresh_frame(api)
+        if not f.get("devices"):
+            raise ToolError("no device of a known protocol sends in this span: tune freq_mhz 434, span_mhz 2")
+        return {"centre_mhz": f["freq"] / 1e6, "simulated": f["simulated"], **f["devices"]}
     if name == "receiver":
         f = fresh_frame(api)
         if not f.get("channel"):

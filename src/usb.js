@@ -117,7 +117,7 @@
   // ---- the page's client ---------------------------------------------------------------------------------
   // The same client the page has for the server and the demo: status, tune, connect (frames)
   // and audioSource (the receiver), for an opened radio.
-  async function createUsbRadio(device, start) {
+  async function createUsbRadio(device, start, records = []) {
     const demo = window.WaveglassDemo;
     const limits = { ...demo.LIMITS, rates: RATES };
     const radio = await open(device);
@@ -135,6 +135,7 @@
     // the spectrum: algoglyph's analyser, the one the server runs (server/dsp.py)
     const wasm = await window.WaveglassDsp.load();
     let look = window.WaveglassDsp.spectrum(wasm, params.fft, BINS);
+    const ear = window.WaveglassDevices.apart(await window.WaveglassDsp.module(), records);
     let count = 0;
     let seq = 0;
     let worker = null;
@@ -144,6 +145,7 @@
     const usb = { bytes: 0, bps: 0, drops: 0, since: performance.now() };
     const take = (i8) => {
       usb.bytes += i8.length;
+      ear.offer(i8, params.rate, params.freq);
       if (count < 64) count += look.feed(i8.subarray(0, 4 * params.fft)); // two blocks of each transfer
       if (!worker) return;
       if (inFlight >= QUEUE) { usb.drops += 1; return; }
@@ -161,6 +163,7 @@
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: BINS, rbw: params.rate / params.fft, averages, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
         listen: params.listen, mode: params.mode, simulated: false, source: 'usb', floor, peaks, db,
+        devices: ear.heard(params.rate, params.freq),
         usb: { bps: Math.round(usb.bps), drops: usb.drops }, channel: null };
     };
     const stop = radio.start(take, (e) => { failure = e; });
@@ -217,6 +220,7 @@
         clearInterval(timer);
         stop();
         look.free();
+        ear.close();
         await radio.close();
       },
     };
