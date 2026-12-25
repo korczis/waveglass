@@ -150,7 +150,7 @@ def call_tool(api, name, args):
         unknown = set(args) - set(TUNE_ARGS)
         if unknown:
             raise ToolError(f"unknown argument(s): {', '.join(sorted(unknown))}")
-        for key in ("fft", "lna", "vga", "amp", "mode", "deemph", "blend", "stereo"):
+        for key in ("fft", "lna", "vga", "amp", "gains", "switches", "mode", "deemph", "blend", "stereo"):
             if key in args:
                 update[key] = args[key]
         return api.post("/api/tune", update)

@@ -340,8 +340,8 @@ its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF'
 `amp` stay as they were.
 
 **The RTL-SDR is prepared, not proven**: `"tested": false`. Its record was run against a stand-in for
-SoapySDR (`tests/test_drivers.py`), never on the hardware, and the page's form still draws the
-HackRF's two gain sliders, so set its gain through the API.
+SoapySDR (`tests/test_drivers.py`), never on the hardware. The page draws its
+sliders and toggles from the record too, so the tuner's gain is in the form without a line of code.
 
 ## For scripts and agents
 

@@ -15,17 +15,18 @@ tags: [server, discovery, drivers]
 
 ## What it does
 
-It lists the radios a web server reaches in the page's sidebar when there is more than one, keeps the chosen one in the address, and sends every request, stream and tune to it. A bridge that goes away is said on the page, and its spectrum returns by itself. Discovery is off until you ask for it, and a beacon names no address.
+It lists the radios a web server reaches in the page's sidebar when there is more than one, keeps the chosen one in the address, and sends every request, stream and tune to it. The gain sliders and switches are the chosen radio's own. A bridge that goes away is said on the page, and its spectrum returns by itself. Discovery is off until you ask for it, and a beacon names no address.
 
 ## What it does not do
 
-It does not authenticate a network: anyone on it can announce a bridge, so a bridge that was only heard never gets an access token and never replaces a configured one as the default. It does not send raw wideband IQ between machines. The RTL-SDR's record is prepared and unproven: no RTL-SDR has been connected yet, and the page's gain sliders are still the HackRF's.
+It does not authenticate a network: anyone on it can announce a bridge, so a bridge that was only heard never gets an access token and never replaces a configured one as the default. It does not send raw wideband IQ between machines. The RTL-SDR's record is prepared and unproven: no RTL-SDR has been connected yet.
 
 ## Evidence
 
 - test: one radio needs no choice, a second one shows the list
 - test: a choice switches the radio, keeps it in the address
 - test: a bridge that goes away is said, and comes back by itself
+- test: another kind of radio brings its own controls
 - test: test_each_request_reaches_the_bridge_it_names
 - test: test_streams_come_as_they_are_made_and_end_when_the_reader_leaves
 - test: test_a_bridge_is_where_its_datagram_came_from_and_expires

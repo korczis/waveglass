@@ -94,6 +94,7 @@
     if (answered) adopt(state.params, null);
     return answered;
   } });
+  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s) });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
@@ -178,9 +179,6 @@
     if (q.has('f')) out.freq = Math.round(num('f') * 1e6);
     if (q.has('sr')) out.rate = Math.round(num('sr') * 1e6);
     if (q.has('fft')) out.fft = parseInt(q.get('fft'), 10);
-    if (q.has('lna')) out.lna = parseInt(q.get('lna'), 10);
-    if (q.has('vga')) out.vga = parseInt(q.get('vga'), 10);
-    if (q.has('amp')) out.amp = q.get('amp') === '1';
     if (q.has('listen')) out.listen = Math.round(num('listen') * 1e6);
     if (q.has('de')) out.deemph = parseInt(q.get('de'), 10);
     if (q.has('hb')) out.blend = q.get('hb') === '1';
@@ -201,9 +199,7 @@
       q.set('f', (p.freq / 1e6).toFixed(3));
       q.set('sr', String(p.rate / 1e6));
       q.set('fft', String(p.fft));
-      q.set('lna', String(p.lna));
-      q.set('vga', String(p.vga));
-      q.set('amp', p.amp ? '1' : '0');
+      frontEnd.toUrl(q, p);
       if (p.listen) q.set('listen', (p.listen / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')); else q.delete('listen');
       q.set('m', p.mode);
       q.set('de', String(p.deemph));
@@ -482,15 +478,11 @@
     $('in-freq').value = (p.freq / 1e6).toFixed(3);
     $('in-rate').value = String(p.rate);
     $('in-fft').value = String(p.fft);
-    $('in-lna').value = String(p.lna);
-    $('in-vga').value = String(p.vga);
-    $('in-amp').checked = !!p.amp;
+    frontEnd.fill(p);
     $('in-deemph').value = String(p.deemph);
     $('in-blend').checked = p.blend !== false;
     $('in-stereo').checked = p.stereo !== false;
     paintWidth();
-    $('out-lna').textContent = p.lna + ' dB';
-    $('out-vga').textContent = p.vga + ' dB';
     $('kpi-center').textContent = mhz(p.freq);
     $('kpi-span').textContent = span(p.rate);
     renderDial();
@@ -509,7 +501,11 @@
   const inView = (preset) => Math.abs(preset.mhz * 1e6 - state.params.freq) < state.params.rate * 0.45
     && preset.mode === state.params.mode;
   // The choices the source allows: another source (a radio over USB) allows others.
+  // A band's span on this radio: its own, else the widest this radio has below it.
+  const rateFor = (rate) => Math.max(...state.limits.rates.filter((r) => r <= rate), Math.min(...state.limits.rates));
   function paintLimits(limits) {
+    frontEnd.paint(limits);
+    [$('in-freq').min, $('in-freq').max] = limits.freq.map((hz) => String(hz / 1e6));
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
   }
@@ -523,17 +519,14 @@
       if (!b) return;
       const band = BANDS.find((x) => x.id === b.dataset.band);
       setStep(band.step);
-      tune({ freq: Math.round(band.mhz * 1e6), rate: band.rate, mode: band.mode, listen: 0 });
+      tune({ freq: Math.round(band.mhz * 1e6), rate: rateFor(band.rate), mode: band.mode, listen: 0 });
     });
-    $('in-lna').addEventListener('input', (e) => { $('out-lna').textContent = e.target.value + ' dB'; });
-    $('in-vga').addEventListener('input', (e) => { $('out-vga').textContent = e.target.value + ' dB'; });
     $('tune-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
       tune({
         freq: Math.round(parseFloat($('in-freq').value) * 1e6),
         rate: parseInt($('in-rate').value, 10), fft: parseInt($('in-fft').value, 10),
-        lna: parseInt($('in-lna').value, 10), vga: parseInt($('in-vga').value, 10),
-        amp: $('in-amp').checked,
+        ...frontEnd.read(),
       });
     });
     for (const b of document.querySelectorAll('#mode-group button')) {
@@ -736,7 +729,7 @@
     const a = state.audio;
     const parts = [
       `RBW ${(frame.rbw / 1e3).toFixed(2)} kHz`, state.demo ? say('drawn by the demo') : say('{1} averages', frame.averages),
-      `LNA ${frame.gain.lna} · VGA ${frame.gain.vga}${frame.gain.amp ? ' · AMP +14' : ''} dB`,
+      window.WaveglassFrontEnd.text(frame.gain),
       say('floor {1} dBFS (uncalibrated)', frame.floor.toFixed(1)),
     ];
     if (frame.channel) parts.push(say('channel {1} dBFS in {2} kHz', frame.channel.db.toFixed(1), (frame.channel.bandwidth / 1e3).toFixed(1)));
@@ -1209,8 +1202,8 @@
     architecture: () => [{ path: mode() }, say('the {1} path', MODE[mode()].label)],
     hardware: () => {
       const p = state.params;
-      return [{ src: state.src.usb ? 'usb' : 'server', rate: p.rate, fft: p.fft, lna: p.lna, vga: p.vga, amp: p.amp ? 1 : 0 },
-        `${p.rate / 1e6} MS/s, LNA ${p.lna} dB, VGA ${p.vga} dB`];
+      return [{ src: state.src.usb ? 'usb' : 'server', rate: p.rate, fft: p.fft, ...frontEnd.values(p) },
+        `${p.rate / 1e6} MS/s, ${frontEnd.text(p)}`];
     },
   };
   const runs = (s, m) => !s.modes || s.modes.includes(m);
@@ -1432,7 +1425,7 @@
       const known = SPEC.tools.find((t) => t.name === 'tune').inputSchema.properties;
       const unknown = Object.keys(a).filter((k) => !(k in known)).sort();
       if (unknown.length) throw new Error(`unknown argument(s): ${unknown.join(', ')}`);
-      for (const k of ['fft', 'lna', 'vga', 'amp', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
       if (u.mode && MODE[u.mode]) setStep(MODE[u.mode].step);
       return agentTune(u);
     },
@@ -1574,6 +1567,7 @@
     const s = await refreshStatus();
     state.limits = s ? s.limits : window.WaveglassDemo.LIMITS;
     buildForm(state.limits);
+    Object.assign(url.tune, frontEnd.fromUrl(new URLSearchParams(location.search))); // the radio has said its gains
     initRadio();
     initDial();
     initKeys();

@@ -7,6 +7,9 @@
 (function () {
   'use strict';
   const LIMITS = { rates: [2e6, 4e6, 8e6, 10e6, 16e6, 20e6], ffts: [1024, 2048, 4096, 8192, 16384],
+    // the front end, as drivers/sim.json says it (test/front-end.test.mjs holds them together)
+    gains: [{ id: 'lna', label: 'LNA gain', min: 0, max: 40, step: 8, default: 24 }, { id: 'vga', label: 'VGA gain', min: 0, max: 62, step: 2, default: 20 }],
+    switches: [{ id: 'amp', label: 'RF amplifier (+14 dB)', default: false }],
     freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
     // the channel filter's width per mode, Hz: default, range, step (server/fm.py MODES)
     modes: { wfm: { bandwidth: 220e3, min: 100e3, max: 260e3, step: 10e3 },
@@ -73,6 +76,9 @@
   // error saying what is wrong. Another receiver of this page (the HackRF over USB) uses it with
   // its own limits.
   function validate(params, u, limits = LIMITS) {
+    u = { ...u, ...u.gains, ...u.switches }; // both forms of the front end, as a server takes them
+    delete u.gains;
+    delete u.switches;
     const p = { ...params, ...u };
     const unknown = Object.keys(u).filter((k) => !(k in DEFAULTS));
     if (unknown.length) throw new Error(`unknown parameter: ${unknown[0]}`);

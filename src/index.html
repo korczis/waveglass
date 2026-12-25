@@ -174,19 +174,7 @@
                   <select id="in-fft" name="fft" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2"></select>
                 </div>
               </div>
-              <div>
-                <label for="in-lna" class="flex justify-between mb-1 text-sm font-medium text-heading">LNA gain <span id="out-lna" class="tabular-nums text-body"></span></label>
-                <input id="in-lna" name="lna" type="range" min="0" max="40" step="8" class="w-full h-11 cursor-pointer">
-              </div>
-              <div>
-                <label for="in-vga" class="flex justify-between mb-1 text-sm font-medium text-heading">VGA gain <span id="out-vga" class="tabular-nums text-body"></span></label>
-                <input id="in-vga" name="vga" type="range" min="0" max="62" step="2" class="w-full h-11 cursor-pointer">
-              </div>
-              <label class="inline-flex min-h-11 items-center cursor-pointer">
-                <input id="in-amp" name="amp" type="checkbox" class="sr-only peer">
-                <span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></span>
-                <span class="ms-3 text-sm font-medium text-heading">RF amplifier (+14 dB)</span>
-              </label>
+              <div id="front-end" class="space-y-3"></div>
               <button type="submit" class="w-full min-h-11 text-white bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium font-medium rounded-base text-sm px-4">Apply</button>
               <p id="tune-error" class="hidden p-3 text-sm text-fg-danger-strong rounded-base bg-danger-soft" role="alert"></p>
             </form>
@@ -495,6 +483,7 @@
   <script data-inline-src="./now-playing.js"></script>
   <script data-inline-src="./memories.js"></script>
   <script data-inline-src="./bridges.js"></script>
+  <script data-inline-src="./front-end.js"></script>
   <script data-inline-src="./waterfall.js"></script>
   <script data-inline-src="./bands.js"></script>
   <script data-inline-src="./activity.js"></script>
