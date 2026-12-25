@@ -436,7 +436,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // the receiver's last readings are the station before's: no frame of the new frequency shows them
     if (simulated) assert.equal(await page.evaluate(() => new Promise((done) => {
       let carried = 0;
-      const look = setInterval(() => { const f = window.__sdr.last; if (f.listen === 98500000 && f.channel && f.channel.rds) carried += 1; }, 20);
+      const look = setInterval(() => { const f = window.__sdr.last; if (f.listen === 98500000 && f.channel && f.channel.rds && f.channel.rds.pi) carried += 1; }, 20);
       setTimeout(() => { clearInterval(look); done(carried); }, 1500);
     })), 0, 'the last station\'s RDS on another frequency');
     const row = '#signals-list button[data-listen="99100000"]';
@@ -499,6 +499,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.ok(seen.words > 0 && seen.words <= 22, `${width}: ${seen.words} changes of the level's words in 5 s`);
       assert.equal(seen.scales.length, 1, `${width}: the level axis moved: ${seen.scales}`);
     } } finally { await page.setViewportSize(size); }
+  });
+
+  await step('a carrier whose first reading lies a channel off is listed on its own channel', async () => {
+    const hz = await page.evaluate(() => {
+      let t = 0;
+      const air = window.WaveglassStations.create({ now: () => t });
+      const see = (at) => { t += 100; return air.signals({ freq: 159e6, rate: 8e6, floor: -66, peaks: [{ hz: at, db: -20 }] }, { step: 25000, occupied: 12000 }); };
+      let out = [];
+      for (let i = 0; i < 30; i++) out = see(156.8e6 + [-15600, 7800, -7800, 15600, 0][i % 5]);
+      return out.map((s) => s.hz);
+    });
+    assert.deepEqual(hz, [156800000]);
   });
 
   await step('a click on the spectrum listens there', async () => {
@@ -1643,6 +1655,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
       });
       await p.route('**/api/tune', (route) => (route.request().headers().authorization === 'Bearer opensesame' ? route.continue()
         : route.fulfill({ status: 401, json: { error: 'tuning needs the bearer token' } })));
+      // the page cannot tune without the token, so the radio itself is put where the step starts
+      await p.goto('about:blank');
+      const put = await p.request.post(`${URL}api/tune`, { data: { freq: 98e6, listen: 0, mode: 'wfm' } });
+      assert.equal(put.status(), 200, await put.text());
       await p.goto(URL + '?f=98.000&m=wfm');
       await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.dial);
       const before = await p.evaluate(() => ({ dial: window.__sdr.dial, listen: window.__sdr.params.listen }));
