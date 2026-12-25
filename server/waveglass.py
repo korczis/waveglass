@@ -91,7 +91,12 @@ def serve(args):
         what = "web" if args.role == "web" else args.device
         print(f"waveglass on http://{addr}:{server.server_address[1]} ({what})", flush=True)
     if args.discover and args.role != "web":
-        discovery.Announcer(radios.radio.about(), servers[0].server_address[1], (args.discovery_addr, args.discovery_port))
+        about, to = radios.radio.about(), (args.discovery_addr, args.discovery_port)
+        ways = {(way, s.server_address[1]) for s in servers for way in discovery.routes(s.server_address[0], to)}
+        for (source, dest), port in ways:
+            discovery.Announcer(about, port, dest, source=source)
+        if all(s.server_address[0].startswith("127.") for s in servers):
+            print("waveglass: announced on this computer only; --addr lets the network reach this radio", flush=True)
     return servers
 
 
