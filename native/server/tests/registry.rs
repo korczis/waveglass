@@ -1,0 +1,119 @@
+//! The radios' file: what is refused, what survives, and that two operators never overwrite each other unseen.
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde_json::json;
+use waveglass::registry::{Radio, Radios, Refused, Registry, RADIOS_MAX, SCHEMA};
+
+/// A folder of this test alone, gone with it.
+struct Folder(PathBuf);
+impl Folder {
+    fn new(name: &str) -> Self {
+        let at = std::env::temp_dir().join(format!("waveglass-registry-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&at);
+        fs::create_dir_all(&at).unwrap();
+        Self(at)
+    }
+    fn file(&self) -> PathBuf {
+        self.0.join("radios.json")
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn radio(id: &str) -> Radio {
+    serde_json::from_value(json!({ "id": id, "name": "Attic", "driver": "rtlsdr" })).unwrap()
+}
+fn add(r: Radio) -> impl FnOnce(&mut Radios) -> Result<(), Refused> {
+    move |all| {
+        all.radios.push(r);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_change_is_there_after_a_restart_and_the_one_before_is_kept() {
+    let dir = Folder::new("restart");
+    let reg = Registry::open(dir.file());
+    assert_eq!(reg.radios().unwrap(), Radios::default());
+    let mut r = radio("attic");
+    r.device.insert("serial".into(), "1".into());
+    r.start = json!({ "freq": 99_600_000, "gains": { "tuner": 30 } }).as_object().unwrap().clone();
+    assert_eq!(reg.change(0, add(r.clone())).unwrap().revision, 1);
+    let two = reg.change(1, |all| { all.find_mut("attic")?.enabled = true; Ok(()) }).unwrap();
+    assert_eq!(Registry::open(dir.file()).radios().unwrap(), two);
+    assert!(two.find("attic").unwrap().enabled);
+    let before: Radios = serde_json::from_slice(&fs::read(dir.0.join("radios.json.before")).unwrap()).unwrap();
+    assert_eq!((before.revision, &before.radios), (1, &vec![r]));
+    assert!(!dir.0.join("radios.json.new").exists());
+}
+
+#[test]
+fn of_many_changes_from_one_revision_exactly_one_is_made() {
+    let dir = Folder::new("race");
+    let reg = Arc::new(Registry::open(dir.file()));
+    let all: Vec<_> = (0..16).map(|i| { let reg = reg.clone(); std::thread::spawn(move || reg.change(0, add(radio(&format!("r{i}"))))) }).collect();
+    let answers: Vec<_> = all.into_iter().map(|t| t.join().unwrap()).collect();
+    assert_eq!(answers.iter().filter(|a| a.is_ok()).count(), 1);
+    assert_eq!(answers.iter().filter(|a| **a == Err(Refused::Stale(1))).count(), 15);
+    assert_eq!(reg.radios().unwrap().radios.len(), 1);
+}
+
+#[test]
+fn a_damaged_file_is_never_written_over() {
+    for (name, text) in [("cut", "{\"schema\": \"waveglass-rad"), ("newer", r#"{"schema":"waveglass-radios/2","revision":4,"radios":[]}"#),
+                         ("field", r#"{"schema":"waveglass-radios/1","revision":4,"radios":[],"more":1}"#)] {
+        let dir = Folder::new(name);
+        fs::write(dir.file(), text).unwrap();
+        let reg = Registry::open(dir.file());
+        for said in [reg.radios(), reg.change(0, add(radio("attic"))), reg.change(4, add(radio("attic")))] {
+            let Err(Refused::Storage(why)) = said else { panic!("{name}: {said:?}") };
+            assert!(why.contains("damaged and was left as it is"), "{why}");
+        }
+        assert_eq!(fs::read_to_string(dir.file()).unwrap(), text);
+    }
+}
+
+#[test]
+fn a_change_that_cannot_be_kept_is_not_in_force() {
+    let dir = Folder::new("away");
+    let reg = Registry::open(dir.0.join("gone/radios.json"));
+    let said = reg.change(0, add(radio("attic"))).unwrap_err();
+    assert!(said.to_string().contains("cannot be written"), "{said}");
+    assert_eq!(reg.radios().unwrap(), Radios::default());
+    let folder = Registry::open(&dir.0); // a folder where the file should be
+    assert!(folder.radios().unwrap_err().to_string().contains("cannot be read"));
+}
+
+#[test]
+fn what_may_not_stand_is_said_and_nothing_changes() {
+    let dir = Folder::new("refused");
+    let reg = Registry::open(dir.file());
+    reg.change(0, add(radio("attic"))).unwrap();
+    let with = |f: &dyn Fn(&mut Radio)| { let mut r = radio("roof"); f(&mut r); r };
+    let device = |k: &str, v: &str| { let (k, v) = (k.to_string(), v.to_string()); with(&move |r| { r.device.insert(k.clone(), v.clone()); }) };
+    for (r, why) in [
+        (radio("attic"), "two radios are called attic"),
+        (radio("../etc"), "small letters"), (radio(""), "small letters"), (radio("-a"), "small letters"), (radio("a-"), "small letters"),
+        (radio(&"a".repeat(33)), "small letters"),
+        (with(&|r| r.name = "  ".into()), "a name of 1 to"), (with(&|r| r.name = "x".repeat(65)), "a name of 1 to"),
+        (with(&|r| r.name = "a\nb".into()), "a name of 1 to"),
+        (with(&|r| r.driver = "../x".into()), "no driver's name"),
+        (device("driver", "hackrf"), "named once"),
+        (device("serial", "1,driver=hackrf"), "a comma"), (device("serial", ""), "an empty part"),
+    ] {
+        let said = reg.change(1, add(r)).unwrap_err();
+        assert!(matches!(&said, Refused::Invalid(s) if s.contains(why)), "{why}: {said}");
+    }
+    let many = reg.change(1, |all| { all.radios = (0..=RADIOS_MAX).map(|i| radio(&format!("r{i}"))).collect(); Ok(()) });
+    assert!(many.unwrap_err().to_string().contains("more than 32"));
+    assert_eq!(reg.change(1, |all| all.find_mut("cellar").map(|_| ())), Err(Refused::Unknown("cellar".into())));
+    assert_eq!(Refused::Unknown("cellar".into()).to_string(), "no radio cellar is configured");
+    assert!(reg.change(0, |_| Ok(())).unwrap_err().to_string().contains("revision 1 is in force"));
+    let now = reg.radios().unwrap();
+    assert_eq!((now.schema.as_str(), now.revision, now.radios.len()), (SCHEMA, 1, 1));
+}
