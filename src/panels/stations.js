@@ -9,7 +9,7 @@
       const li = node(`<li><button type="button" class="block w-full p-2 ${BUTTON}">
         <span class="flex items-baseline gap-2"><span data-name class="flex-1 min-w-0 truncate text-sm"></span>
           <span data-mhz class="shrink-0 text-xs tabular-nums text-body"></span></span>
-        <span class="flex gap-2 h-4 mt-0.5 text-xs text-body"><span data-says class="flex-1 min-w-0 truncate"></span><span data-age class="shrink-0 tabular-nums"></span></span></button></li>`);
+        <span class="flex gap-2 h-4 mt-0.5 text-xs text-body"><span data-says class="flex-1 min-w-0 truncate"></span><span data-age class="shrink-0 min-w-[14ch] text-right tabular-nums"></span></span></button></li>`);
       li.firstChild.addEventListener('click', () => listen(s.hz));
       return li;
     });

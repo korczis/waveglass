@@ -11,7 +11,7 @@ for i in 0..plan.len() { if plan[i].name in jobs { plan[i].about = jobs[plan[i].
   order: 4,
   label: "Marine VHF",
   about: "Ships, ports and coast stations. Every channel has a number and a job, so the view is a board of channels; 16 is the one everybody watches.",
-  mhz: 159.0, mode: "nfm", step: 25000,
+  mhz: 159.0, start: 156.8, mode: "nfm", step: 25000,
   plan: plan + [
     #{ name: "AIS 1", mhz: 161.975, about: "Ships' positions, as data" },
     #{ name: "AIS 2", mhz: 162.025, about: "Ships' positions, as data" },

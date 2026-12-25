@@ -5,6 +5,7 @@
 //   act.read(frame, band, signals)   once a frame: the band's planned channels in the span, and a
 //                                    channel for every other signal or strong peak heard
 //   act.channels()   [{ hz, name, about, planned, snr, open, since, last, duty }] by frequency
+//   act.pulse()      the share of the span in use, the most of each of the last 120 seconds, oldest first
 //   act.log()        [{ hz, name, from, to, snr }] newest first; to: null while it lasts
 //
 // It sees what the frames show: ten looks a second. A burst between two looks is not in it, and a
@@ -16,12 +17,18 @@
   const WINDOW_MS = 120000; // what a duty cycle is measured over
   const KEPT = 200;         // transmissions remembered
   const SMOOTH = 0.2;
+  // What an 8-bit receiver makes of one strong carrier, as multiples of its distance from the centre:
+  // its mirror image (I and Q are never quite equal) and the converter's odd harmonics, folded back.
+  const ECHOES = [-1, -3, 5];
+  const ECHO_DB = 18;       // how far below the carrier they stand at least
 
   function create({ now = () => Date.now() } = {}) {
     let place = '';
     let began = 0;
     let channels = new Map();
     let log = [];
+    let pulse = [];
+    let second = 0;
 
     /** The strongest bin inside the channel, without the radio's own spike at the centre. */
     function level(frame, hz, width) {
@@ -33,6 +40,13 @@
       for (let i = a; i <= b; i++) if (Math.abs(i - frame.bins / 2) > 1) top = Math.max(top, frame.db[i]);
       return top;
     }
+    /** Whether a peak is only the receiver's echo of a far stronger one. */
+    function echo(frame, s) {
+      return frame.peaks.some((p) => p.db - s.db >= ECHO_DB && ECHOES.some((k) => {
+        const off = (s.hz - frame.freq - k * (p.hz - frame.freq)) / frame.rate;
+        return Math.abs(off - Math.round(off)) * frame.bins <= 3;
+      }));
+    }
     function add(hz, name, about, planned) {
       channels.set(hz, { hz, name, about, planned, snr: 0, open: null, below: 0, last: null });
     }
@@ -40,25 +54,34 @@
       const t = now();
       const key = [band.id, band.width, band.plan.length, frame.freq, frame.rate, frame.simulated].join();
       if (key !== place) {
-        [place, began, channels, log] = [key, t, new Map(), []];
+        [place, began, channels, log, pulse, second] = [key, t, new Map(), [], [], 0];
         const half = frame.rate / 2;
         for (const c of band.plan) {
           const hz = Math.round(c.mhz * 1e6);
           if (Math.abs(hz - frame.freq) < half) add(hz, c.name, c.about || '', true);
         }
       }
+      let used = 0;
+      for (let i = 0; i < frame.bins; i++) if (frame.db[i] - frame.floor >= OPEN_DB && Math.abs(i - frame.bins / 2) > 1) used += 1 / frame.bins;
+      const s = Math.floor(t / 1000);
+      if (s !== second) { second = s; pulse.push(used); pulse = pulse.slice(-WINDOW_MS / 1000); }
+      else pulse[pulse.length - 1] = Math.max(pulse[pulse.length - 1], used);
       // The listed signals have lasted; a peak strong enough to open a channel needs no more proof, so
       // a burst seen in a single look is written down.
       const heard = signals.concat(frame.peaks.filter((p) => p.db - frame.floor >= OPEN_DB));
       for (const s of heard) {
         const taken = [...channels.values()].some((c) => Math.abs(c.hz - s.hz) < Math.max(band.width, band.step));
-        if (!taken && channels.size < KEPT + band.plan.length) add(s.hz, '', '', false);
+        if (!taken && channels.size < KEPT + band.plan.length && !echo(frame, s)) add(s.hz, '', '', false);
       }
+      const levels = new Map([...channels.values()].map((c) => [c.hz, Math.max(0, level(frame, c.hz, band.width) - frame.floor)]));
+      // a carrier's skirt reaches the channels beside it: only the strongest of neighbours opens
+      const reach = Math.max(band.step, (3 * frame.rate) / frame.bins) * 1.01;
+      const top = (hz, snr) => ![...levels].some(([x, up]) => up > snr && Math.abs(x - hz) <= reach);
       for (const c of channels.values()) {
-        const snr = Math.max(0, level(frame, c.hz, band.width) - frame.floor);
+        const snr = levels.get(c.hz);
         c.snr += (snr - c.snr) * (snr > c.snr ? 1 : SMOOTH); // up at once, down slowly: a burst is seen
         if (snr >= CLOSE_DB) c.below = 0; else c.below = c.below || t;
-        if (!c.open && snr >= OPEN_DB) {
+        if (!c.open && snr >= OPEN_DB && top(c.hz, snr)) {
           c.open = { hz: c.hz, name: c.name, from: t, to: null, snr };
           log.unshift(c.open);
           log.length = Math.min(log.length, KEPT);
@@ -83,6 +106,7 @@
           .map((c) => ({ hz: c.hz, name: c.name, about: c.about, planned: c.planned, snr: c.snr, open: !!c.open, last: c.last, duty: duty(c.hz, t) }));
       },
       log: () => log,
+      pulse: () => pulse,
       since: () => began,
     };
   }

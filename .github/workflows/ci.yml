@@ -68,6 +68,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/front-end.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs
       - name: Build the page
         env:
           WAVEGLASS_REVISION: ${{ github.sha }}

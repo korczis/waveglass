@@ -11,10 +11,24 @@
 //   tokens()            the theme's colours; chart(el, base) an ECharts instance in that theme
 (function () {
   const mhz = (hz) => (hz / 1e6).toFixed(3);
+  /** A list somebody is reaching into holds still: true from a move of the pointer or a key inside it
+   *  until HOLD_MS after the last. Its rows still change their text; none comes or goes. */
+  const HOLD_MS = 2000;
+  function hold(root) {
+    let until = 0;
+    for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) root.addEventListener(e, () => { until = Date.now() + HOLD_MS; }, { passive: true });
+    root.addEventListener('pointerleave', () => { until = 0; });
+    return () => Date.now() < until;
+  }
   /** The rows of a list, kept by key and changed in place: nothing under a pointer moves. */
   function keyed(root, make) {
     const rows = new Map();
+    const held = hold(root);
     return (items, key, paint) => {
+      if (held()) { // the rows there are say what is new, where they stand
+        for (const x of items) if (rows.has(key(x))) paint(rows.get(key(x)), x);
+        return;
+      }
       const want = new Set(items.map(key));
       for (const [k, el] of rows) if (!want.has(k)) { el.remove(); rows.delete(k); }
       let before = null;
@@ -42,7 +56,24 @@
     const s = ms / 1000;
     return s < 10 ? say('{1} s', s.toFixed(1)) : s < 60 ? say('{1} s', Math.round(s)) : say('{1} min', Math.round(s / 60));
   }
+  /** "12 s ago": since when. */
+  const ago = (ms, say) => say('{1} ago', lasted(Math.max(0, Math.round(ms / 1000) * 1000), say));
+  /** Named readings in two columns: { root, set(values) }; `id` names each value for a test or a link. */
+  function facts(names, id) {
+    const root = node('<dl class="grid grid-cols-2 gap-x-3 gap-y-0.5 mt-1 text-xs lg:mt-0.5 lg:gap-y-0"></dl>');
+    if (id) root.id = `${id}-row`;
+    const cells = {};
+    for (const [key, name] of Object.entries(names)) {
+      const cell = node('<div class="flex gap-1 min-w-0"><dt class="truncate text-body"></dt><dd class="shrink-0 font-medium tabular-nums text-heading">–</dd></div>');
+      cell.firstChild.textContent = name;
+      cells[key] = cell.lastChild;
+      if (id) cells[key].id = `${id}-${key}`;
+      root.append(cell);
+    }
+    return { root, set: (values) => { for (const [key, dd] of Object.entries(cells)) set(dd, values[key]); } };
+  }
   const BUTTON = 'text-left rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:ring-1 aria-pressed:ring-brand';
   window.WaveglassPanels = {};
-  window.WaveglassPanelKit = { mhz, keyed, set, part, node, lasted, BUTTON };
+  window.WaveglassCards = {}; // the card on the dial (src/cards/): the same contract, one to a band
+  window.WaveglassPanelKit = { mhz, keyed, hold, set, part, node, lasted, ago, facts, BUTTON };
 })();

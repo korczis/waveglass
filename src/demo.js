@@ -42,7 +42,7 @@
       const f = st.mhz * 1e6;
       if (f <= lo || f >= lo + p.rate || (st.burst && t % st.burst.every_s >= st.burst.on_s)) continue;
       const level = st.dbfs + gainDb(p);
-      const width = st.kind === 'fm' ? 2 * ((st.deviation_hz || 75000) + st.tone_hz) : 4 * step;
+      const width = st.kind === 'fm' ? 2 * ((st.deviation_hz || 75000) + st.tone_hz) : step; // a carrier has one top, not a flat one
       const c = (f - lo) / step - 0.5;
       const half = Math.max(0.5, width / step / 2);
       for (let i = Math.max(0, Math.floor(c - half - 3)); i <= Math.min(bins - 1, Math.ceil(c + half + 3)); i++) {

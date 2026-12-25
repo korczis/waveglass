@@ -58,7 +58,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 26,
+   "count": 27,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -256,8 +256,8 @@
    "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm&step=6250",
    "facts": {
     "audience": "listen, integrate",
-    "sections": 6,
-    "cites": 12
+    "sections": 7,
+    "cites": 13
    },
    "relations": {
     "band": [
@@ -272,6 +272,7 @@
      "wi-fi-2-4-ghz"
     ],
     "feature": [
+     "scan-presets",
      "band-views"
     ],
     "operation": [
@@ -813,12 +814,12 @@
    "kind": "band",
    "id": "ads-b",
    "title": "ADS-B",
-   "summary": "ADS-B: centred on 1090 MHz, demodulated as AM, tuned in steps of 100 kHz.",
+   "summary": "ADS-B: centred on 1092 MHz, demodulated as AM, tuned in steps of 100 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/ads-b/",
    "api": "https://korczis.github.io/waveglass/api/bands/ads-b.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=1090.000&sr=8&m=am&step=100000",
+   "app": "https://korczis.github.io/waveglass/app/?f=1092.000&sr=8&m=am&step=100000",
    "facts": {
-    "centre_mhz": 1090,
+    "centre_mhz": 1092,
     "mode": "am",
     "step_hz": 100000,
     "span_mhz": 8,
@@ -1318,6 +1319,27 @@
     ],
     "operation": [
      "get-api-stream"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "scan-presets",
+   "title": "Scan and presets",
+   "summary": "Press A and the dial goes from one transmission to the next, through the whole band.",
+   "page": "https://korczis.github.io/waveglass/features/scan-presets/",
+   "api": "https://korczis.github.io/waveglass/api/features/scan-presets.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": [],
+    "guide": [
+     "bands"
     ]
    }
   },

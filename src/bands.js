@@ -13,6 +13,7 @@
     am: { step: 25000, width: 10000 },
   };
   const RATE = 8000000;
+  const STAY = { wfm: 8, nfm: 30, am: 30 }; // seconds of a scan on one that never stops
 
   async function interpreter(bytes) {
     const { instance } = await WebAssembly.instantiate(bytes, {});
@@ -64,8 +65,10 @@
   function complete(id, v) {
     const plan = v.plan || [];
     const panels = v.panels || (v.mode === 'wfm' ? ['stations'] : plan.length ? ['channels', 'activity', 'log'] : ['activity', 'log']);
+    const audible = v.audible !== false;
     return { id, label: v.label, about: v.about || '', mhz: v.mhz, mode: v.mode, step: v.step || MODES[v.mode].step,
-      rate: v.rate || RATE, width: v.width || MODES[v.mode].width, plan, parts: v.parts || [], panels, ...(v.order ? { order: v.order } : {}) };
+      rate: v.rate || RATE, width: v.width || MODES[v.mode].width, plan, parts: v.parts || [], panels,
+      audible, card: v.card || (!audible ? 'traffic' : v.mode === 'wfm' ? 'station' : 'channel'), stay: v.stay || STAY[v.mode], ...(v.start ? { start: v.start } : {}), ...(v.order ? { order: v.order } : {}) };
   }
   /** The band a tuning is in: the one whose parts or plan hold the channel on the dial (the centre,
    *  when none is), else the one whose centre is in view. Its mode is the receiver's in both. */

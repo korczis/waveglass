@@ -87,7 +87,7 @@ class ScoutTest(unittest.TestCase):
         scout = Scout(Stations())
         frame = {"rate": rate, "freq": freq, "floor": -66.0, "peaks": [{"hz": 99.1e6, "db": -22}]}
         deadline = time.time() + 30
-        while time.time() < deadline and not scout.tried:
+        while time.time() < deadline and (not scout.tried or scout.target):  # noted first, let go after
             scout.look(frame, 0)
             block = dev.generate(32768)
             while scout.blocks.full() and time.time() < deadline:
@@ -121,7 +121,7 @@ class ScoutTest(unittest.TestCase):
         try:
             scout.look({"rate": rate, "freq": 97_000_000, "floor": -66.0, "peaks": [{"hz": 97.7e6, "db": -22}]}, 0)
             deadline = time.time() + 10
-            while time.time() < deadline and not scout.tried:
+            while time.time() < deadline and (not scout.tried or scout.target):  # noted first, let go after
                 scout.offer(np.zeros(32768, np.complex64), rate, 97_000_000)
                 time.sleep(0.01)
             self.assertEqual(list(scout.tried), [97_700_000])

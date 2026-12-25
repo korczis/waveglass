@@ -8,7 +8,7 @@ for i in 0..simplex.len() { if simplex[i].name == "V40" { simplex[i].about = "Th
   order: 3,
   label: "2 m amateur",
   about: "Radio amateurs between 144 and 146 MHz. The IARU Region 1 plan gives each kind of transmission its part of the band, drawn over the spectrum.",
-  mhz: 145.0, mode: "nfm", rate: 4e6,
+  mhz: 145.0, start: 145.5, mode: "nfm", rate: 4e6,
   plan: [
     #{ name: "SSB", mhz: 144.3, about: "The SSB calling frequency" },
     #{ name: "APRS", mhz: 144.8, about: "Positions and short messages, as packets" },

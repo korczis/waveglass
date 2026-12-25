@@ -25,6 +25,10 @@ Everything left out follows a convention:
 | `plan` | the band's channels, `[#{ name, mhz, about? }]` | none: what is heard makes its own |
 | `parts` | named parts of the band, drawn over the spectrum | none |
 | `panels` | the panels of the view, first one open | `stations` for `wfm`; with a plan `channels`, `activity`, `log`; else `activity`, `log` |
+| `audible` | whether there is anything to hear | `true`; `false` puts the band's pulse in place of the listening controls |
+| `card` | the card beside the dial: `station`, `channel` or `traffic` | `traffic` when not audible, `station` for `wfm`, else `channel` |
+| `start` | where the dial lands when the band opens, MHz | nowhere: the band is looked at |
+| `stay` | how long a scan stays on one that never stops, seconds | 8 for `wfm`, 30 otherwise |
 | `order` | the place in the list | after the others, by frequency |
 
 A script has the whole of [Rhai](https://rhai.rs) and three helpers: `channels(#{ from, to, step,
@@ -32,7 +36,12 @@ first, prefix })` for a raster, `channel(name, mhz)` and `segment(from, to, name
 no network and no clock, and it ends after a million operations.
 
 The panels are components, each in a file of its own under `src/panels/`, and any band may use any
-of them: `stations`, `channels`, `activity`, `log`, `occupancy`, `density`.
+of them: `stations`, `channels`, `activity`, `log`, `occupancy`, `density`. The cards beside the dial
+live the same way under `src/cards/`.
+
+Two more things come from the plan alone. A channel with an `about` is a preset: it gets a button in
+the tuning bar and a key, Shift+1 to Shift+9. The scan walks from the lowest to the highest of
+`plan` and `parts`, one window after another when the band is wider than the radio sees at once.
 
 To try a change without a build, open the band in the radio and press **Edit this view**: the same
 interpreter runs in the page, says what is wrong and on which line, and keeps your version in your

@@ -23,6 +23,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
+const { pane } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -240,8 +241,12 @@ function measure(within) {
         await page.waitForSelector(menu, { state: 'visible' });
         assert.equal(await page.getAttribute(button, 'aria-expanded'), 'true', `${what}: the button says it is open`);
         // what the open menu offers a thumb: the radio's whole sidebar, scrolled through
-        const inMenu = await L(measure, menu);
-        assert.deepEqual(inMenu.small, [], `${what}: targets under 44 px in the open menu`);
+        // (one pane of it at a time)
+        for (const kind of route.endsWith('app/') ? await page.$$eval('#rail [data-pane-open]', (l) => l.map((b) => b.dataset.paneOpen)).then((l) => [...l.slice(1), l[0]]) : [null]) {
+          if (kind) await pane(page, kind);
+          const inMenu = await L(measure, menu);
+          assert.deepEqual(inMenu.small, [], `${what}: targets under 44 px in the open menu, ${kind || 'whole'}`);
+        }
         await page.click(button);
         await page.waitForSelector(menu, { state: 'hidden' });
         await page.addScriptTag({ content: axe });

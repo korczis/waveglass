@@ -27,7 +27,7 @@ It decodes no RDS group beyond 0A, 2A and 4A, and no alternative-frequency list.
 - test: test_stereo_pilot_and_rds_from_the_simulator
 - test: test_rds_is_encoded_as_the_standard_says
 - doc: **Stereo and RDS.**
-- explained: The 19 kHz stereo pilot
+- explained: stereo pilot, and how much L-R the receiver lets in
 - ui: in-stereo
 - api: /api/tune
 - mcp: receiver

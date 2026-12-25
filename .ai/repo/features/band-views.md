@@ -25,6 +25,8 @@ It decodes no aircraft position, no Wi-Fi and no phone call: the panels show who
 
 - test: every band has its own view
 - test: the panels show what is on the air
+- test: every band has the card and the controls its script asks for
+- test: the cards say what goes on
 - test: script is changed in the page
 - test: a burst seen in one look is written down, and a weak peak is not
 - doc: **A view for every band.**

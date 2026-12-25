@@ -12,6 +12,7 @@
     let open = null;       // the kind of the open panel
     let made = new Map();  // kind -> { root, panel }
     let painted = 0;
+    let card = null;       // { kind, panel }: the card beside the dial
 
     function pick(kind, focus) {
       open = kind;
@@ -40,6 +41,10 @@
       band = next;
       $('band-title').textContent = word(band.label);
       $('band-about').textContent = band.about ? word(band.about) : '';
+      if (!card || card.kind !== band.card) {
+        $('now-playing').textContent = '';
+        card = { kind: band.card, panel: window.WaveglassCards[band.card].make({ root: $('now-playing'), say, word, ...tools }) };
+      }
       $('btn-band-edit').hidden = !band.id;
       body.textContent = '';
       made = new Map();
@@ -65,6 +70,8 @@
       painted = now;
       made.get(open).panel.paint({ frame: f, band, signals, channels: act.channels(), log: act.log(), dial, now, settled });
     }
-    return { show, frame, band: () => band, open: () => open, activity: act };
+    /** The card, at the pace the page's words change; `more` is what the receiver says. */
+    const dialCard = (more) => card.panel.paint({ band, channels: act.channels(), log: act.log(), pulse: act.pulse(), now: Date.now(), ...more });
+    return { show, frame, dialCard, band: () => band, open: () => open, activity: act };
   };
 })();
