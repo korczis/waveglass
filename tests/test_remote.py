@@ -367,8 +367,8 @@ class RemoteTest(unittest.TestCase):
         self.assertTrue(asyncio.run(go()))
 
     def test_the_answer_without_the_key_names_no_address_inside(self):
-        sdp = "v=0\r\na=candidate:1 1 udp 9 10.0.0.9 5 typ host\r\na=candidate:2 1 udp 9 192.0.2.7 5 typ srflx raddr 10.0.0.9 rport 5\r\n"
-        self.assertNotIn("10.0.0.9", remote.public(sdp))
+        sdp = "v=0\r\na=candidate:1 1 udp 9 198.51.100.9 5 typ host\r\na=candidate:2 1 udp 9 192.0.2.7 5 typ srflx raddr 198.51.100.9 rport 5\r\n"
+        self.assertNotIn("198.51.100.9", remote.public(sdp))
         self.assertIn("192.0.2.7", remote.public(sdp))
 
     def test_settings_hold_the_secrets_to_a_length(self):
