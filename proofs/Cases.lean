@@ -73,3 +73,13 @@ def main : IO Unit := do
   for taken in [([] : List Nat), [0], [0, 1], [1], [0, 2], [0, 1, 2, 3], [3, 1, 0]] do
     if let some i := Setup.pick (List.range (taken.length + 1)) taken then
       IO.println s!"[\"id\",{taken},{i}]"
+  -- a reader's queue after some items came, for every small room
+  for room in List.range 5 do
+    for n in List.range 9 do
+      let came := (List.range n).map (fun k => (k * 7 + room) % 10)
+      IO.println s!"[\"fan\",{room},{came},{came.foldl (Fan.push room) []}]"
+  -- the steps of a HackRF's stages and of one that starts under zero, and levels beside them
+  for (min, max, step) in [((0 : Int), (40 : Int), (8 : Int)), (0, 62, 2), (0, 49, 1), (-10, 20, 5)] do
+    for k in List.range 90 do
+      let db : Int := Int.ofNat k - 15
+      IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"

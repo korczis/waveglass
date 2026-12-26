@@ -18,7 +18,10 @@ const USAGE: &str = "usage: waveglass serve  the page and the API over the radio
   WAVEGLASS_TOKEN    the token a tuning needs
   WAVEGLASS_ORIGINS  sites whose pages may use the radios
   WAVEGLASS_ONLY     <id>=<address>:<port>, an address that is one radio and manages nothing
-  WAVEGLASS_ROOT, WAVEGLASS_PAGE, WAVEGLASS_PYTHON  the installation, its page, the radios' interpreter
+  WAVEGLASS_ROOT, WAVEGLASS_PAGE  the installation and its page
+  WAVEGLASS_WORKER   another program for the radios, started as <program> worker <id> <arguments>
+       waveglass worker <id> <arguments>  one radio, started by serve (WAVEGLASS_SOAPYSDR names the library)
+       waveglass find   the devices plugged in, as JSON
        waveglass admin-key   makes the key that manages the radios, and shows it this once
        waveglass radio list|add|on|off|keep|remove   manages them (WAVEGLASS_URL, WAVEGLASS_ADMIN_KEY)
        waveglass driver list          every driver there is, one's own in WAVEGLASS_STATE/drivers/*.rhai
@@ -89,6 +92,16 @@ fn driver(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn find() -> Result<(), String> {
+    println!("{}", waveglass::worker::found()?);
+    Ok(())
+}
+
+fn worker(args: &[String]) -> Result<(), String> {
+    let [id, arguments] = args else { return Err("waveglass worker <id> <arguments of the device>".into()) };
+    waveglass::worker::run(id, arguments, &env, &root(), stdin(), &mut stdout())
+}
+
 fn mcp() -> Result<(), String> {
     waveglass::mcp::serve(&api(), stdin().lock(), stdout().lock()).map_err(|e| e.to_string())
 }
@@ -134,6 +147,8 @@ fn main() -> ExitCode {
         "admin-key" => admin_key(),
         _ if args.first().is_some_and(|a| a == "radio") => radio(&args[1..]),
         _ if args.first().is_some_and(|a| a == "driver") => driver(&args[1..]),
+        "find" => find(),
+        _ if args.first().is_some_and(|a| a == "worker") => worker(&args[1..]),
         "mcp" => mcp(),
         "rendezvous" => rendezvous(),
         "gate" => gate(),

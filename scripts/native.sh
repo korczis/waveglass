@@ -12,14 +12,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tests=1; [ "${1:-}" = --no-tests ] && tests=
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/native/target}"
-cargo build --quiet --manifest-path native/Cargo.toml --release --locked
+cargo rustc --quiet --manifest-path native/Cargo.toml --release --locked --lib --crate-type cdylib
 mkdir -p server/native src/wasm
 for f in libwaveglass_dsp.so libwaveglass_dsp.dylib; do
   [ -f "$CARGO_TARGET_DIR/release/$f" ] || continue
   rm -f "server/native/libagdsp.${f##*.}" # macOS kills whoever loads a library that was written over in place
   cp "$CARGO_TARGET_DIR/release/$f" "server/native/libagdsp.${f##*.}"
 done
-cargo build --quiet --manifest-path native/Cargo.toml --release --locked --target wasm32-unknown-unknown
+cargo rustc --quiet --manifest-path native/Cargo.toml --release --locked --target wasm32-unknown-unknown --lib --crate-type cdylib
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_dsp.wasm" src/wasm/agdsp.wasm
 node -e '
   const names = WebAssembly.Module.exports(new WebAssembly.Module(require("fs").readFileSync(process.argv[1]))).map((e) => e.name);
@@ -37,8 +37,10 @@ cargo rustc --quiet --manifest-path native/rhai/Cargo.toml --release --locked --
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_rhai.wasm" src/wasm/rhai.wasm
 # What the radio showed (native/survey): its tests, then the page's module.
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/survey/Cargo.toml --locked
-cargo build --quiet --manifest-path native/survey/Cargo.toml --release --locked --target wasm32-unknown-unknown
+cargo rustc --quiet --manifest-path native/survey/Cargo.toml --release --locked --target wasm32-unknown-unknown --lib --crate-type cdylib
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_survey.wasm" src/wasm/survey.wasm
+# A radio and its device (native/radio): its tests.
+[ -z "$tests" ] || cargo test --quiet --manifest-path native/radio/Cargo.toml --locked
 # waveglass's own program (native/server, ADR 0012); its tests start the simulated radio.
 cargo build --quiet --manifest-path native/server/Cargo.toml --release --locked
 cp "$CARGO_TARGET_DIR/release/waveglass" server/native/waveglass

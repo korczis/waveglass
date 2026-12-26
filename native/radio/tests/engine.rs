@@ -1,0 +1,266 @@
+//! The shared radio: on the simulated air for what it says, on a device made up here for how it fails.
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use waveglass_dsp::C32;
+use waveglass_radio::engine::{wrong, Kind, No, Radio, Settings, Times};
+use waveglass_radio::fan::Reader;
+use waveglass_radio::source::{Air, Got, Source};
+use waveglass_radio::tuning::Record;
+
+const WAIT: Duration = Duration::from_secs(20);
+fn ms(n: u64) -> Duration {
+    Duration::from_millis(n)
+}
+fn quick() -> Times {
+    Times { idle: ms(150), retry: ms(60), silent: ms(100), look: ms(50), ..Times::default() }
+}
+fn set(name: &str, times: Times, open: impl Fn() -> Result<Box<dyn Source>, String> + Send + Sync + 'static) -> Settings {
+    let record = std::fs::read_to_string(format!("{}/../../drivers/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let protocols: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).unwrap();
+    Settings { id: "t".into(), name: String::new(), record: Record::read(&serde_json::from_str(&record).unwrap()).unwrap(), open: Box::new(open),
+        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, protocols: protocols["protocols"].as_array().unwrap().clone(), times }
+}
+fn air(times: Times) -> Radio {
+    Radio::new(set("sim", times, || Ok(Box::new(Air::shipped()?))))
+}
+fn frame(r: &Reader) -> Value {
+    let item = r.next(WAIT).expect("a frame");
+    serde_json::from_str(std::str::from_utf8(&item).unwrap().strip_prefix("data: ").unwrap()).unwrap()
+}
+fn until(r: &Reader, what: &str, ok: impl Fn(&Value) -> bool) -> Value {
+    let end = Instant::now() + WAIT;
+    std::iter::from_fn(|| Some(frame(r))).take_while(|_| Instant::now() < end).find(|f| ok(f)).unwrap_or_else(|| panic!("no frame with {what}"))
+}
+fn soon(what: &str, ok: impl Fn() -> bool) {
+    let end = Instant::now() + WAIT;
+    while !ok() { assert!(Instant::now() < end, "{what}"); std::thread::sleep(ms(5)); }
+}
+fn tune(r: &Radio, update: Value) -> Value {
+    r.tune(&update).unwrap()
+}
+
+#[test]
+fn a_band_is_shown_heard_and_named() {
+    let radio = air(Times::default());
+    tune(&radio, json!({ "freq": 98_500_000, "rate": 2_000_000, "listen": 99_100_000 }));
+    let (frames, audio, iq) = (radio.read(Kind::Frames), radio.read(Kind::Audio), radio.read(Kind::Iq));
+    let f = until(&frames, "the name of the station listened to", |f| f["channel"]["rds"]["ps"] == "SIM FM 3" && f["stations"][0]["name"] == "SIM FM 3");
+    assert_eq!((&f["schema"], &f["bins"], &f["rbw"], &f["gain"]["lna"]), (&json!("frame/1"), &json!(1024), &json!(2e6 / 4096.0), &json!(24)));
+    assert_eq!((f["db"].as_array().unwrap().len(), &f["stations"][0]["pi"], &f["devices"]), (1024, &json!("C0DE"), &Value::Null));
+    assert!(f["peaks"].as_array().unwrap().iter().any(|p| p["name"] == "SIM FM 3" && (p["hz"].as_f64().unwrap() - 99.1e6).abs() < 1e5), "{}", f["peaks"]);
+    assert!(f["between"].is_null() && f["channel"]["bandwidth"] == 220_000 && f["simulated"] == true);
+    assert_eq!(iq.next(WAIT).unwrap().len(), 32_000);
+    let sound = audio.next(WAIT).unwrap();
+    assert!(sound.len() % 4 == 0 && sound.iter().any(|b| *b != 0));
+
+    // a width goes to the running receiver, which keeps its RDS; another mode is another receiver
+    tune(&radio, json!({ "width": 150_000 }));
+    let f = until(&frames, "the new width", |f| f["channel"]["bandwidth"] == 150_000);
+    assert_eq!(f["channel"]["rds"]["ps"], "SIM FM 3");
+    tune(&radio, json!({ "mode": "am" }));
+    assert!(until(&frames, "the new mode", |f| f["mode"] == "am" && f["channel"]["bandwidth"] == 10_000)["channel"]["rds"].is_null());
+    let s = radio.state();
+    assert!(s["audio_seconds"].as_f64() > Some(0.1) && s["iq_seconds"].as_f64() > Some(0.1), "{s}");
+    assert_eq!((&s["viewers"], &s["listeners"], &s["iq_listeners"]), (&json!(1), &json!(1), &json!(1)));
+    drop((audio, iq));
+    assert!(until(&frames, "no channel", |f| f["channel"].is_null())["listen"] == 99_100_000);
+}
+
+#[test]
+fn a_station_nobody_listens_to_is_named_and_a_smooth_reader_gets_more_to_draw() {
+    let radio = air(Times::default());
+    tune(&radio, json!({ "freq": 98_500_000, "rate": 2_000_000 }));
+    let smooth = radio.read(Kind::Smooth);
+    until(&smooth, "a name read beside", |f| f["stations"].as_array().is_some_and(|s| s.iter().any(|s| s["name"] == "SIM FM 3" && s["rt"] == "RDS by algoglyph")));
+    let some: Vec<Value> = (0..30).map(|_| frame(&smooth)).collect();
+    let between: Vec<_> = some.iter().filter(|f| f["between"] == true).collect();
+    assert!((18..=22).contains(&between.len()), "two of three are only to draw: {}", between.len());
+    assert!(between[0]["peaks"] == json!([]) && between[0]["fft"].is_null() && between[0]["db"].as_array().unwrap().len() == 1024);
+
+    // another rate and size start the stream again
+    tune(&radio, json!({ "rate": 4_000_000, "fft": 1024 }));
+    let f = until(&smooth, "the new rate", |f| f["rate"] == 4_000_000 && f["fft"] == 1024);
+    assert_eq!(f["rbw"], 4e6 / 1024.0);
+}
+
+#[test]
+fn a_device_heard_is_in_the_frames_of_its_band_and_stays_over_a_retune() {
+    let radio = air(Times::default());
+    tune(&radio, json!({ "freq": 433_800_000, "rate": 2_000_000 }));
+    let frames = radio.read(Kind::Frames);
+    assert_eq!(frame(&frames)["devices"]["schema"], "waveglass-devices/1");
+    until(&frames, "a device", |f| f["devices"]["devices"].as_array().is_some_and(|d| !d.is_empty()));
+    tune(&radio, json!({ "freq": 433_900_000 }));
+    let f = until(&frames, "the new centre", |f| f["freq"] == 433_900_000);
+    assert!(!f["devices"]["devices"].as_array().unwrap().is_empty() && f["devices"]["lost"].is_u64());
+    tune(&radio, json!({ "rate": 4_000_000 }));
+    until(&frames, "the new rate", |f| f["rate"] == 4_000_000 && f["devices"].is_object());
+}
+
+/// What a made-up device does at each read, and what was done to it.
+#[derive(Clone, Default)]
+struct Fake {
+    opened: Arc<AtomicUsize>,
+    closed: Arc<AtomicUsize>,
+    did: Arc<Mutex<Vec<String>>>,
+    /// Samples a read gives; 0: nothing comes; more than a thousand and one: it says some were lost.
+    gives: Arc<AtomicUsize>,
+    refuses: Arc<AtomicUsize>,
+}
+impl Fake {
+    fn did(&self, what: String) -> Result<(), String> {
+        self.did.lock().unwrap().push(what);
+        Ok(())
+    }
+}
+impl Source for Fake {
+    fn rate(&mut self, rate: u32, _: f64) -> Result<(), String> { self.did(format!("rate {rate}")) }
+    fn freq(&mut self, hz: i64) -> Result<(), String> {
+        if self.refuses.load(SeqCst) > 0 { return Err("the device refused".into()); }
+        self.did(format!("freq {hz}"))
+    }
+    fn manual(&mut self) -> Result<(), String> { self.did("manual".into()) }
+    fn gain(&mut self, e: &str, db: i64) -> Result<(), String> { self.did(format!("{e} {db}")) }
+    fn setting(&mut self, k: &str, v: &str) -> Result<(), String> { self.did(format!("{k} {v}")) }
+    fn start(&mut self) -> Result<(), String> { self.did("start".into()) }
+    fn stop(&mut self) -> Result<(), String> { self.did("stop".into()) }
+    fn read(&mut self, into: &mut [C32]) -> Got {
+        std::thread::sleep(ms(2));
+        match self.gives.load(SeqCst) {
+            0 => Got::Nothing,
+            usize::MAX => Got::Lost(-4),
+            n => Got::Samples(n.min(into.len())),
+        }
+    }
+}
+impl Drop for Fake {
+    fn drop(&mut self) { self.closed.fetch_add(1, SeqCst); }
+}
+fn fake() -> (Radio, Fake) {
+    let f = Fake::default();
+    f.gives.store(8192, SeqCst);
+    let mut made = f.clone();
+    made.closed = Arc::default(); // it is never open itself
+    let closed = f.closed.clone();
+    let radio = Radio::new(set("rtlsdr", quick(), move || {
+        if made.opened.fetch_add(1, SeqCst) == 100 { return Err("busy".into()); }
+        let mut one = made.clone();
+        one.closed = closed.clone();
+        Ok(Box::new(one))
+    }));
+    (radio, f)
+}
+
+#[test]
+fn the_device_is_open_only_while_somebody_reads() {
+    let (radio, dev) = fake();
+    assert_eq!((radio.health(), dev.opened.load(SeqCst)), (json!({ "ok": true, "streaming": false, "error": null }), 0));
+    let (a, b) = (radio.read(Kind::Frames), radio.read(Kind::Iq));
+    frame(&a);
+    assert_eq!((radio.health()["streaming"].clone(), dev.opened.load(SeqCst)), (json!(true), 1), "one device for both");
+    drop((a, b));
+    std::thread::sleep(ms(50));
+    let c = radio.read(Kind::Frames);
+    frame(&c);
+    assert_eq!(dev.opened.load(SeqCst), 1, "who comes back at once finds it open");
+    drop(c);
+    soon("it is let go of", || dev.closed.load(SeqCst) == 1 && radio.health()["streaming"] == false);
+    assert_eq!(dev.did.lock().unwrap().join(", "), "rate 2400000, freq 98000000, manual, TUNER 30, biastee false, start, stop");
+    frame(&radio.read(Kind::Frames));
+    assert_eq!(dev.opened.load(SeqCst), 2);
+}
+
+#[test]
+fn a_radio_that_fails_says_so_and_is_tried_again() {
+    let (radio, dev) = fake();
+    let r = radio.read(Kind::Frames);
+    frame(&r);
+    dev.gives.store(usize::MAX, SeqCst);
+    let f = until(&r, "the failure", |f| f["error"].is_string());
+    assert_eq!(f, serde_json::from_str::<Value>(&wrong("the radio stopped sending samples")).unwrap());
+    dev.gives.store(8192, SeqCst);
+    until(&r, "a frame again", |f| f["db"].is_array());
+    assert_eq!((radio.health()["error"].clone(), dev.opened.load(SeqCst) >= 2), (Value::Null, true));
+
+    dev.refuses.store(1, SeqCst);
+    tune(&radio, json!({ "freq": 99_000_000 }));
+    until(&r, "the refusal", |f| f["error"] == "the device refused");
+    soon("tries are counted", || radio.state()["retries"].as_u64() > Some(0));
+    dev.refuses.store(0, SeqCst);
+    until(&r, "the new frequency", |f| f["freq"] == 99_000_000);
+
+    dev.opened.store(100, SeqCst);
+    dev.gives.store(0, SeqCst);
+    until(&r, "a device that does not open", |f| f["error"] == "busy");
+    drop(r);
+    soon("nobody waits for it", || radio.end(ms(1)));
+}
+
+#[test]
+fn a_short_read_is_heard_and_not_shown() {
+    let (radio, dev) = fake();
+    dev.gives.store(1000, SeqCst);
+    let r = radio.read(Kind::Frames);
+    assert!(r.next(ms(300)).is_none(), "a spectrum needs a whole block");
+    assert!(radio.health()["streaming"] == true && !radio.ready(WAIT).0, "it streams and shows nothing");
+    dev.gives.store(8192, SeqCst);
+    frame(&r);
+    soon("ready", || radio.ready(WAIT).0);
+}
+
+#[test]
+fn it_ends_when_told_even_while_somebody_reads() {
+    let (radio, dev) = fake();
+    let r = radio.read(Kind::Frames);
+    frame(&r);
+    assert!(radio.end(WAIT) && dev.closed.load(SeqCst) == 1);
+    while r.next(Duration::ZERO).is_some() {}
+    let late = radio.read(Kind::Frames);
+    assert!(late.next(ms(50)).is_none() && dev.opened.load(SeqCst) == 1, "over is over");
+}
+
+#[test]
+fn a_knob_turned_too_fast_is_told_and_nothing_of_it_is_kept() {
+    let (radio, _) = fake();
+    for n in 0..20 { tune(&radio, json!({ "freq": 98_000_000 + n })); }
+    assert_eq!(radio.tune(&json!({ "freq": 99_000_000 })), Err(No::Often));
+    assert!(matches!(radio.tune(&json!({ "freq": 0 })), Err(No::Wrong(_))));
+    assert_eq!(radio.tuning()["freq"], 98_000_019);
+    std::thread::sleep(ms(1010));
+    tune(&radio, json!({ "freq": 99_000_000 }));
+}
+
+#[test]
+fn it_says_who_it_is_and_what_is_plugged_in() {
+    let times = Arc::new(AtomicUsize::new(0));
+    let n = times.clone();
+    let mut s = set("rtlsdr", quick(), || Err("never".into()));
+    s.find = Box::new(move || { n.fetch_add(1, SeqCst); std::thread::sleep(ms(40)); if n.load(SeqCst) == 1 { Err("no library".into()) } else { Ok(json!([{ "driver": "rtlsdr" }])) } });
+    s.scout = false;
+    let radio = Radio::new(s);
+    assert_eq!(radio.about(), json!({ "id": "t", "name": "RTL-SDR", "driver": "rtlsdr", "device": "RTL-SDR", "simulated": false, "frame": "frame/1", "tune_needs_token": false }));
+    assert_eq!(radio.plugged(Duration::ZERO), json!([]), "it does not wait for a slow look");
+    assert_eq!(radio.ready(WAIT), (false, json!({ "ok": false, "device": { "error": "no library" }, "streaming": false })));
+    assert_eq!((radio.plugged(WAIT), times.load(SeqCst)), (json!([{ "error": "no library" }]), 1), "one look serves for a while");
+    std::thread::sleep(ms(60));
+    assert!(radio.ready(WAIT).0);
+    let status = radio.status();
+    assert_eq!((&status["driver"], &status["params"]["freq"], &status["limits"]["iq_rate"]), (&json!({ "id": "rtlsdr", "label": "RTL-SDR", "tested": true }), &json!(98_000_000), &json!(400_000)));
+    let mut named = set("sim", quick(), || Err("never".into()));
+    named.name = "Attic".into();
+    assert_eq!(Radio::new(named).about()["name"], "Attic");
+}
+
+#[test]
+fn without_the_scout_only_the_station_listened_to_is_named() {
+    let mut s = set("sim", Times::default(), || Ok(Box::new(Air::shipped()?)));
+    s.scout = false;
+    let radio = Radio::new(s);
+    tune(&radio, json!({ "freq": 98_500_000, "rate": 2_000_000 }));
+    let frames = radio.read(Kind::Frames);
+    let f = until(&frames, "a second of the band", |f| f["seq"].as_u64() > Some(12));
+    assert_eq!(f["stations"], json!([]));
+}

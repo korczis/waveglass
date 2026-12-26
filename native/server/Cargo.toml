@@ -25,6 +25,8 @@ path = "main.rs"
 algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b958960cdeafb949bb5588fccd8b5ae8ad68", default-features = false, features = ["dsp-abi"] }
 # What the radio showed, as questions (native/survey).
 waveglass-survey = { path = "../survey" }
+# The radio of a worker (native/radio).
+waveglass-radio = { path = "../radio" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The HTTP client: blocking, with TLS for a radio behind an HTTPS address.

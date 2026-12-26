@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 32,
+   "count": 34,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -2061,6 +2061,28 @@
   },
   {
    "kind": "feature",
+   "id": "rust-radio",
+   "title": "Radio in one program",
+   "summary": "Copy one program to the machine with the radio, start it, and it receives.",
+   "page": "https://korczis.github.io/waveglass/features/rust-radio/",
+   "api": "https://korczis.github.io/waveglass/api/features/rust-radio.json",
+   "app": "https://korczis.github.io/waveglass/app/?setup=1",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [
+     "spectrum"
+    ],
+    "operation": [
+     "get-api-spectrum"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "landing-matrix",
    "title": "Landing and existence matrix",
    "summary": "See what waveglass does, and the evidence that each part of it is tested, documented and served.",
@@ -2283,7 +2305,8 @@
    },
    "relations": {
     "feature": [
-     "spectrum-waterfall"
+     "spectrum-waterfall",
+     "rust-radio"
     ]
    }
   },
@@ -2812,7 +2835,9 @@
     "responses": "200 503"
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "rust-radio"
+    ]
    }
   },
   {

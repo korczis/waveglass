@@ -3,7 +3,7 @@
 // one from the command line while the other plays. Then the set-up view (src/setup.js): its key, found
 // devices, a radio's form, two operators, export and import, and the example on the static site.
 //
-//   scripts/native.sh && node test/many.cjs [--python python3] [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
+//   scripts/native.sh && node test/many.cjs [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran
 //
 // Exit 0 pass, 1 fail.
@@ -24,7 +24,7 @@ const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const PROGRAM = path.join(ROOT, 'server/native/waveglass');
 const state = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-many-'));
 const env = { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_PORT: '0', WAVEGLASS_ADDR: '', WAVEGLASS_ONLY: '', WAVEGLASS_TOKEN: '',
-  WAVEGLASS_PYTHON: flag('--python', process.env.WAVEGLASS_PYTHON || 'python3'), WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) };
+  WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) };
 
 let failures = 0;
 async function step(name, fn) {
@@ -33,13 +33,8 @@ async function step(name, fn) {
 }
 
 /** SoapySDR as the look for devices uses it: no radio is plugged in where this runs. */
-fs.writeFileSync(path.join(state, 'SoapySDR.py'), `class Device:
-    @staticmethod
-    def enumerate(*args):
-        return [{"driver": "hackrf", "label": "HackRF One", "serial": "0001"}, {"driver": "rtlsdr", "label": "Dongle", "serial": "77", "tuner": "R820T"},
-                {"driver": "audio", "label": "A microphone"}]
-`);
-env.PYTHONPATH = state;
+env.WAVEGLASS_SOAPYSDR = path.join(state, 'soapy.so');
+execFileSync('cc', ['-shared', '-fPIC', '-w', '-DMANY', '-o', env.WAVEGLASS_SOAPYSDR, path.join(ROOT, 'native/radio/tests/soapy.c'), '-lm']);
 
 /** The static site as the public Pages serve it. */
 function site() {

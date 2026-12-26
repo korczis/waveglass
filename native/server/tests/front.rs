@@ -40,11 +40,10 @@ fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     }
     let file = dir.0.join("radios.json");
     std::fs::write(&file, json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": radios }).to_string()).unwrap();
-    let py = std::env::var("WAVEGLASS_PYTHON").unwrap_or_else(|_| "python3".into());
     let times = Times { look: Duration::from_millis(100), pause: (Duration::from_millis(100), Duration::from_secs(1)), ..Times::default() };
     let drivers = Arc::new(Drivers::new(root.join("drivers"), dir.0.join("drivers")));
     let set = Settings { page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
-    let front = Front::new(set, Registry::open(file), supervised(times, root, py, drivers));
+    let front = Front::new(set, Registry::open(file), supervised(times, root, env!("CARGO_BIN_EXE_waveglass").into(), drivers));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
         let s = server.clone();
@@ -135,6 +134,8 @@ fn two_radios_are_one_server_and_each_answers_for_itself() {
 
     // frames, the snapshot, audio and IQ; two readers of a radio are one of the radio's own
     assert_eq!(frame(&format!("{}/api/stream?bridge=b", s.base))["freq"], 101_000_000);
+    assert_eq!(frame(&format!("{}/api/stream?smooth=1&bridge=b", s.base))["freq"], 101_000_000);
+    assert_eq!(frame(&format!("{}/api/stream?smooth=1&bridge=nowhere", s.base))["error"], "no radio bridge nowhere is known here");
     assert_eq!(get(&format!("{}/api/spectrum?bridge=a", s.base)).1["schema"], "frame/1");
     assert_eq!(get(&format!("{}/readyz?bridge=a", s.base)).0, 200);
     let mut readers: Vec<_> = (0..2).map(|_| {
@@ -287,8 +288,8 @@ fn found_devices_name_their_radio_and_what_each_driver_takes_is_told() {
     assert_eq!((status, found["devices"].as_array().unwrap().iter().map(|d| d["radio"].clone()).collect::<Vec<_>>()), (200, vec![json!("a"), Value::Null, json!("b")]));
     assert_eq!(get(&format!("{}/api/radios/found", s.base)).0, 401, "only with the key");
 
-    let c = find("/srv".into(), "py".into())();
-    assert_eq!((c.get_program(), c.get_args().collect::<Vec<_>>()), ("py".as_ref(), vec!["/srv/server/waveglass.py".as_ref(), "--find".as_ref()]));
+    let c = find("/srv/waveglass".into())();
+    assert_eq!((c.get_program(), c.get_args().collect::<Vec<_>>()), ("/srv/waveglass".as_ref(), vec!["find".as_ref()]));
 
     let all = manage(&s, "GET", "", Value::Null).1;
     assert_eq!(all["drivers"].as_object().unwrap().keys().collect::<Vec<_>>(), ["hackrf", "rtlsdr", "sim"]);
@@ -370,7 +371,7 @@ fn a_damaged_file_a_radio_that_does_not_start_and_half_a_body_are_said() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     std::fs::write(dir.0.join("admin.sha256"), digest(KEY) + "\n").unwrap();
     let env = |more: &'static [(&str, &str)]| move |name: &str| {
-        let all = [&[("WAVEGLASS_ADDR", "127.0.0.1, ::1"), ("WAVEGLASS_PORT", "0"), ("WAVEGLASS_PYTHON", "false")], more].concat();
+        let all = [&[("WAVEGLASS_ADDR", "127.0.0.1, ::1"), ("WAVEGLASS_PORT", "0"), ("WAVEGLASS_WORKER", "false")], more].concat();
         all.iter().rev().find(|(n, _)| *n == name).map_or(String::new(), |(_, v)| (*v).into())
     };
     let with = |site: Program, look: &dyn Fn(&str)| std::thread::scope(|all| {

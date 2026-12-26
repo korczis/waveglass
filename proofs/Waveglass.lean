@@ -22,3 +22,5 @@ import Waveglass.Drivers
 import Waveglass.Front
 import Waveglass.Setup
 import Waveglass.Decoder
+import Waveglass.Fan
+import Waveglass.Tuning

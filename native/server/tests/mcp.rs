@@ -125,9 +125,11 @@ fn ok(v: Value) -> (u16, Vec<u8>) {
 
 #[test]
 fn an_agent_drives_the_simulated_radio() {
-    let python = std::env::var("WAVEGLASS_PYTHON").unwrap_or_else(|_| "python3".into());
-    let mut sim = Running(Command::new(python).arg(format!("{ROOT}/server/waveglass.py")).args(["--port", "0", "--device", "driver=sim"])
-        .env("PYTHONUNBUFFERED", "1").stdout(Stdio::piped()).spawn().unwrap());
+    let state = std::env::temp_dir().join(format!("waveglass-mcp-{}", std::process::id()));
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(state.join("radios.json"), json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": [{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true }] }).to_string()).unwrap();
+    let mut sim = Running(Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("serve").env("WAVEGLASS_ROOT", ROOT).env("WAVEGLASS_STATE", &state).env("WAVEGLASS_PORT", "0")
+        .stdout(Stdio::piped()).spawn().unwrap());
     let mut line = String::new();
     BufReader::new(sim.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
     let url = line.split(' ').find(|w| w.starts_with("http://")).expect("the server says where it listens").to_string();
@@ -140,6 +142,7 @@ fn an_agent_drives_the_simulated_radio() {
     assert_eq!(a.ask("tools/list", json!({}))["result"]["tools"], read("mcp.json")["tools"]);
 
     // tuning: in megahertz, each refusal in the radio's own words
+    a.until(20, "status", |s| s.is_ok()).unwrap(); // the radio is a process that starts
     assert_eq!(a.tool("status", json!({})).unwrap()["simulated"], true);
     assert_eq!(a.tool("bridges", json!({})).unwrap()["bridges"].as_array().unwrap().len(), 1);
     let p = a.tool("tune", json!({ "freq_mhz": 98.5, "span_mhz": 8, "lna": 16, "vga": 20, "amp": false, "fft": 4096,

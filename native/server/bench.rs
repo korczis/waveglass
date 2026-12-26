@@ -139,6 +139,15 @@ fn main() {
     }), 100.0);
     server.stop();
     std::fs::remove_dir_all(&dir).expect("the bench's own folder");
+    let record = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../drivers/sim.json")).expect("a record");
+    figure("native/server/worker.rs: a radio's process starts, says its port and ends", fastest(5, || {
+        let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["worker", "a", "driver=sim"]).env("WAVEGLASS_WORKER_SECRET", "s").env("WAVEGLASS_DRIVER_RECORD", &record)
+            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().expect("it starts");
+        let mut byte = [0];
+        p.stdout.take().expect("its output").read_exact(&mut byte).expect("it says its port");
+        drop(p.stdin.take());
+        assert!(p.wait().expect("it ends").success());
+    }), 1000.0);
     if std::env::args().any(|a| a == "--check") && wrong > 0 {
         std::process::exit(1);
     }

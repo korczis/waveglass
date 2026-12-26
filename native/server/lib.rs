@@ -10,3 +10,4 @@ pub mod mcp;
 pub mod registry;
 pub mod supervisor;
 pub mod rendezvous;
+pub mod worker;

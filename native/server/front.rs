@@ -46,14 +46,20 @@ const DOCUMENTS: [(&str, &str); 5] = [("/openapi.json", "openapi.json"), ("/api/
 
 /// What a radio streams.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Kind { Frames, Audio, Iq }
+enum Kind {
+    Frames,
+    /// Frames, and three times as many to draw.
+    Smooth,
+    Audio,
+    Iq,
+}
 impl Kind {
     fn path(self) -> &'static str {
-        match self { Self::Frames => "/api/stream", Self::Audio => "/api/audio", Self::Iq => "/api/iq" }
+        match self { Self::Frames => "/api/stream", Self::Smooth => "/api/stream?smooth=1", Self::Audio => "/api/audio", Self::Iq => "/api/iq" }
     }
     fn media(self) -> &'static str {
         match self {
-            Self::Frames => "text/event-stream",
+            Self::Frames | Self::Smooth => "text/event-stream",
             Self::Audio => "audio/L16; rate=48000; channels=2",
             Self::Iq => "application/octet-stream",
         }
@@ -62,9 +68,17 @@ impl Kind {
     fn bounds(self) -> Bounds {
         match self {
             Self::Frames => Bounds { readers: 64, queue: 8, patience: 100 },
+            Self::Smooth => Bounds { readers: 64, queue: 24, patience: 300 },
             Self::Audio => Bounds { readers: 48, queue: 64, patience: 640 },
             Self::Iq => Bounds { readers: 16, queue: 128, patience: 1280 },
         }
+    }
+}
+
+impl Kind {
+    /// Whether its items are events, which can say what is wrong.
+    fn tells(self) -> bool {
+        matches!(self, Self::Frames | Self::Smooth)
     }
 }
 
@@ -116,7 +130,7 @@ pub fn digest(key: &str) -> String {
     Sha256::digest(key).iter().map(|b| format!("{b:02x}")).collect()
 }
 /// Whether two texts are one, in a time that does not say where they part.
-fn same(a: &str, b: &str) -> bool {
+pub fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |all, (x, y)| all | (x ^ y)) == 0
 }
 
@@ -230,7 +244,7 @@ impl Front {
                 let (status, said) = self.ask(&self.radio(&bridge, only)?, path, None)?;
                 Ok(Answer::new(status, JSON, said))
             }
-            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), Kind::Frames),
+            ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
             ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
             ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
             ("GET", _) => match DOCUMENTS.iter().find(|(p, _)| *p == path) {
@@ -320,8 +334,10 @@ impl Front {
         let (status, raw) = self.ask(radio, "/api/status", None)?;
         let mut said: Value = serde_json::from_slice(&raw).map_err(|e| (503, format!("the radio bridge {} said no status: {e}", radio.name)))?;
         if status == 200 {
-            for (key, kind) in [("viewers", Kind::Frames), ("listeners", Kind::Audio), ("iq_listeners", Kind::Iq)] {
-                said["radio"][key] = json!(lock(&self.hubs).get(&(radio.id.clone(), kind)).map_or(0, Hub::readers));
+            for (key, kinds) in [("viewers", &[Kind::Frames, Kind::Smooth][..]), ("listeners", &[Kind::Audio]), ("iq_listeners", &[Kind::Iq])] {
+                let hubs = lock(&self.hubs);
+                let all = kinds.iter().filter_map(|kind| hubs.get(&(radio.id.clone(), *kind)));
+                said["radio"][key] = json!(all.map(Hub::readers).sum::<usize>());
             }
             said["tune_needs_token"] = json!(!self.set.token.is_empty());
         } // untested: a radio that runs refuses its status to nobody
@@ -379,7 +395,7 @@ impl Front {
         match joined {
             Ok(reader) => Ok(Answer::flow(kind.media(), move |out| flow(&reader, kind, QUIET, out)).with("X-Accel-Buffering", "no")),
             // an EventSource gives up on any other answer than a stream: told in one, it asks again
-            Err((_, why)) if kind == Kind::Frames => Ok(Answer::new(200, kind.media(), said(&why))),
+            Err((_, why)) if kind.tells() => Ok(Answer::new(200, kind.media(), said(&why))),
             Err(why) => Err(why),
         }
     }
@@ -558,11 +574,11 @@ fn flow(reader: &Reader, kind: Kind, quiet: Duration, out: &mut dyn Write) -> io
                 out.write_all(&item)?;
             }
             Next::Quiet => match kind {
-                Kind::Frames => out.write_all(b": keepalive\n\n")?,
+                Kind::Frames | Kind::Smooth => out.write_all(b": keepalive\n\n")?,
                 Kind::Audio => out.write_all(&[0; 200])?,
                 Kind::Iq => {} // zeros would be demodulated as signal
             },
-            Next::Over if !any && kind == Kind::Frames => return out.write_all(said("the radio stopped before its first frame").as_bytes()),
+            Next::Over if !any && kind.tells() => return out.write_all(said("the radio stopped before its first frame").as_bytes()),
             Next::Over => return Ok(()),
         }
     }
@@ -576,7 +592,7 @@ fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed) -> Result<(), B
         return Ok(());
     }
     let mut from = BufReader::with_capacity(1 << 16, answer.into_body().into_reader());
-    if kind == Kind::Frames {
+    if kind.tells() {
         let mut line = Vec::new();
         while from.by_ref().take(ANSWER_MAX).read_until(b'\n', &mut line)? > 0 && line.ends_with(b"\n") {
             let stays = if line.starts_with(b"data: ") {
@@ -633,10 +649,10 @@ impl Site {
         }
         let admin = std::fs::read_to_string(state.join("admin.sha256")).unwrap_or_default().trim().to_owned();
         let page = or("WAVEGLASS_PAGE", &root.join("dist/app/index.html").display().to_string()).into();
-        let python3 = or("WAVEGLASS_PYTHON", "python3");
+        let program: PathBuf = or("WAVEGLASS_WORKER", &std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()).into();
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
-        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(root.clone(), python3.clone()) };
-        let supervisor = supervised(Default::default(), root, python3, drivers);
+        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
+        let supervisor = supervised(Default::default(), root, program, drivers);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
     pub fn ways(&self) -> impl Iterator<Item = (SocketAddr, &str)> {
@@ -654,31 +670,29 @@ impl Site {
     }
 }
 
-/// The look for devices, by the same interpreter as the radios.
-pub fn find(root: PathBuf, python: String) -> Find {
+/// The look for devices, by the program that is a radio too.
+pub fn find(program: PathBuf) -> Find {
     Box::new(move || {
-        let mut c = Command::new(&python);
-        c.arg(root.join("server/waveglass.py")).arg("--find");
+        let mut c = Command::new(&program);
+        c.arg("find");
         c
     })
 }
 
-/// The supervisor of Python radios that open what their drivers say.
-pub fn supervised(times: Times, root: PathBuf, python3: String, drivers: Arc<Drivers>) -> Supervisor {
+/// The supervisor of radios that open what their drivers say.
+pub fn supervised(times: Times, root: PathBuf, program: PathBuf, drivers: Arc<Drivers>) -> Supervisor {
     let of = drivers.clone();
-    Supervisor::with(times, move |r| of.hardware(&r.driver), python(root, python3, drivers))
+    Supervisor::with(times, move |r| of.hardware(&r.driver), worker(root, program, drivers))
 }
 
-/// The Python radio as a worker, until it is Rust too. What the server was told for itself it is not told:
-/// it asks nobody for a token and announces itself to nobody.
-pub fn python(root: PathBuf, python: String, drivers: Arc<Drivers>) -> impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static {
+/// A radio as a process: worker.rs, or another program that takes the same words. What the server was told
+/// for itself it is not told: it asks nobody for a token and announces itself to nobody.
+pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>) -> impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static {
     move |radio| {
         let record = drivers.record(&radio.driver)?;
-        let mut c = Command::new(&python);
-        c.arg(root.join("server/waveglass.py")).args(["--role", "bridge", "--addr", "127.0.0.1", "--port", "0"])
-            .args(["--bridge-id", &radio.id, "--device", &Drivers::arguments(&record, radio)])
-            .env("WAVEGLASS_STATION", &radio.name).env("PYTHONUNBUFFERED", "1")
-            .env("WAVEGLASS_DRIVER_RECORD", record.to_string());
+        let mut c = Command::new(&program);
+        c.args(["worker", &radio.id, &Drivers::arguments(&record, radio)])
+            .env("WAVEGLASS_ROOT", &root).env("WAVEGLASS_STATION", &radio.name).env(crate::worker::RECORD_ENV, record.to_string());
         for own in ["TOKEN", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE", "ADMIN_KEY"] {
             c.env_remove(format!("WAVEGLASS_{own}"));
         }
