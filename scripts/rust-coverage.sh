@@ -10,6 +10,9 @@ out=$(cd "$1" && pwd)
 # Without incremental compilation (CI turns it off) rustc copies small functions into the test programs of
 # other crates, and their own lines then count as never run though the tests call them. sccache refuses it.
 export CARGO_INCREMENTAL=1 RUSTC_WRAPPER=
+# One folder for all of them: four crates build the Rhai interpreter, and each built its own. Read this way
+# and apart, six crates gave the same lines, each run or not run alike (2026-12-26).
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/native/target/coverage}"
 # every crate git knows: a list written here left out native/core, and its lines had no reading
 crates=$(git -C "$root" ls-files 'native/Cargo.toml' 'native/*/Cargo.toml' | xargs -n1 dirname)
 # A server a test kills while it writes its reading leaves half a file: that one is left out, and a line only
