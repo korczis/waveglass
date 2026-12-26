@@ -119,11 +119,12 @@ function laws(r, d) { return Object.keys(d.knowledge.laws).filter((id) => r.fact
 // Which numbers a kind of wave is made with, and the control of each. What an axis of the figure counts, where
 // the record says no rate to count it in hertz by.
 const USES = { keyed: ['states', 'index'], position: [], phase: ['states', 'roll'], turning: ['roll'], quadrature: ['states', 'roll'], frequency: ['states', 'index', 'bt'],
-  am: ['index'], ssb: [], fm: ['index'], pm: ['index'], carriers: ['states'], chirp: ['states'], spread: [], hopping: ['states'] };
-const POINTS = { keyed: [2, 4, 8], phase: [2, 4, 8, 16], quadrature: [4, 16, 64, 256], frequency: [2, 4, 8] };
+  am: ['index'], ssb: [], fm: ['index'], pm: ['index'], carriers: ['states'], chirp: ['states'], spread: [], hopping: ['states'],
+  dsb: [], isb: [], vsb: [], offset: ['roll'], rings: ['states', 'roll'], pam: ['states'], pwm: [], precoded: ['states'], subcarrier: ['states'], afsk: [], sweep: [] };
+const POINTS = { keyed: [2, 4, 8], phase: [2, 4, 8, 16], quadrature: [4, 16, 64, 256], frequency: [2, 4, 8], rings: [16, 32, 64, 128, 256], pam: [2, 4, 8], subcarrier: [2, 4, 12] };
 const CONTROL = {
   states: (kind, v) => (kind === 'chirp' ? { type: 'select', label: 'Spreading factor', value: v.states, options: [6, 7, 8, 9, 10, 11, 12].map((n) => [2 ** n, String(n)]) }
-    : { type: 'select', label: { carriers: 'Carriers', hopping: 'Channels' }[kind] || 'States of a symbol', value: v.states, options: (POINTS[kind] || [v.states]).map((n) => [n, String(n)]) }),
+    : { type: 'select', label: { carriers: 'Carriers', precoded: 'Carriers', hopping: 'Channels', subcarrier: 'Half periods of the subcarrier in a chip' }[kind] || 'States of a symbol', value: v.states, options: (POINTS[kind] || [v.states]).map((n) => [n, String(n)]) }),
   index: (kind, v) => (/^(?:keyed|am)$/.test(kind) ? { type: 'range', label: 'Depth', min: 0, max: 1, step: 0.05, value: v.index, unit: '' }
     : { type: 'range', label: 'Modulation index', min: 0.05, max: 10, step: 0.01, value: Number(v.index.toFixed(2)), unit: '' }),
   bt: (_, v) => ({ type: 'range', label: 'Gaussian filter, BT (0 is none)', min: 0, max: 1, step: 0.05, value: v.bt, unit: '' }),
@@ -169,7 +170,7 @@ export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, 
     const said = [['From the record:', names(true)], ['Chosen for the picture:', names(false)]].filter(([, n]) => n.length).map(([w, n]) => `<span class="block">${w} ${joined(ctx, n)}.</span>`);
     return [{ type: 'figure', id: 'wave', kind: 'wave', wide: true, height: 'h-[36rem]', title: 'What it looks like',
       label: 'The computed wave: its samples on the plane, what carries the message over time, and its spectrum with the width that holds 99 % of the power',
-      controls: [...uses.filter((u) => !/^(?:carriers|hopping)$/.test(kind)).map((u) => ({ name: u, ...CONTROL[u](kind, value) })),
+      controls: [...uses.filter((u) => !/^(?:carriers|precoded|hopping)$/.test(kind)).map((u) => ({ name: u, ...CONTROL[u](kind, value) })),
         { type: 'range', name: 'snr', label: 'Signal to noise', min: 0, max: 60, step: 1, value: 40, unit: ' dB' }],
       readouts: [{ name: 'occupied', value: measures(r.wave, hertz).occupied, label: hertz ? 'the width that holds 99 % of the power' : WIDTH[unit] },
         { name: 'crest', value: measures(r.wave, hertz).crest, label: 'how far its strongest moment stands over the mean; 0 is a steady envelope' }],

@@ -1194,6 +1194,7 @@
   "RDS now": "RDS právě teď",
   "RDS {1} ago": "RDS před {1}",
   "Channels": "Kanály",
+  "Half periods of the subcarrier in a chip": "Půlperiody pomocné nosné na čip",
   "heard": "slyšeno",
   "on air": "vysílá",
   "Activity": "Provoz",
@@ -2355,7 +2356,8 @@
   "Shrink the map": "Zmenšit mapu",
   "The map could not load here; the sky panel shows the same aircraft.": "Mapu se zde nepodařilo načíst; táž letadla ukazuje panel Obloha.",
   "Aircraft with a known place: {1}.": "Letadla se známou polohou: {1}.",
-  "The aircraft heard, on a real map: each at its place on the ground, the way it came behind it.": "Zaslechnutá letadla na skutečné mapě: každé na svém místě na zemi a za ním cesta, kterou přiletělo."
+  "The aircraft heard, on a real map: each at its place on the ground, the way it came behind it.": "Zaslechnutá letadla na skutečné mapě: každé na svém místě na zemi a za ním cesta, kterou přiletělo.",
+  "devices, sky, map, density, activity, found": "zařízení, obloha, mapa, hustota, provoz, nalezené"
  },
  "same": [
   "OSCILLA ↗",

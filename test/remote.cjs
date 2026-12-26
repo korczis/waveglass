@@ -452,7 +452,7 @@ const pages = () => new Promise((resolve) => {
     assert.ok(await page.evaluate(() => { const top = (id) => document.getElementById(id).getBoundingClientRect().top; return top('remote') < top('address') && top('remote') < top('usb'); }));
     await page.click('#remote-list [data-remote="attic"]');
     await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.src.mayTune, null, { timeout: 30000 });
-    assert.equal(await page.evaluate(() => localStorage.getItem('waveglass.remote-key.attic')), KEY);
+    await page.waitForFunction((key) => localStorage.getItem('waveglass.remote-key.attic') === key, KEY); // kept once the radio has answered
     // the key as a parameter works too, and is gone from the address before the radio is called
     await page.evaluate(() => localStorage.clear());
     assert.equal((await fetch(`${host.url}/api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"listen":0}' })).status, 200);

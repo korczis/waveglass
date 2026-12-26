@@ -7,7 +7,7 @@
   'use strict';
   const NUMBERS = ['states', 'index', 'bt', 'roll'];
   const CARRIES = ['envelope', 'phase', 'frequency', 'inphase']; // Carries of native/waves/lib.rs
-  const DECIDED = /^(?:keyed|position|phase|turning|quadrature)$/; // the kinds whose symbol is read off the plane
+  const DECIDED = /^(?:keyed|position|phase|turning|quadrature|offset|rings|pam)$/; // the kinds whose symbol is read off the plane
 
   /** The drawing of a wave: `wasm` the exports of native/waves, `w` its numbers, `snr` in decibels. */
   function ask(wasm, w, snr) {
