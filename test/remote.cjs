@@ -365,6 +365,16 @@ const pages = () => new Promise((resolve) => {
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => /remote-key/.test(k))), []);
   });
 
+  await step('a connection whose way the browser does not know yet is told as soon as it does', async () => {
+    before = `<script>{ const real = Object.getPrototypeOf(new RTCPeerConnection()); const { getStats } = real; let early = true;
+      real.getStats = function () { if (!early) return getStats.call(this); early = false; document.getElementById('remote').style.display = 'none'; return Promise.resolve(new Map()); }; }</script>`;
+    // the open pane writes it anew each second, so it is out of sight here
+    await page.goto('about:blank');
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^connected directly · /);
+    before = '';
+  });
+
   await step('a link with the key lets whoever opens it tune, and the key goes to no server', async () => {
     const sent = [];
     const note = (r) => sent.push(`${r.url()} ${r.postData() || ''}`);
