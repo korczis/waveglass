@@ -18,16 +18,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
-    name: Unit, build, browser (sim + demo)
+  # The crates' tests and benchmarks, beside the browser: 12 crates under coverage took longer than the
+  # `test` job had left of its hour (run 51952759187).
+  rust:
+    name: Rust tests, coverage, costs
     runs-on: ubuntu-latest
-    timeout-minutes: 60  # measured: 40 min did not reach the last six steps (run 51914480471), about 45 in all
-    env:
-      NODECOV: ${{ github.workspace }}/../nodecov  # Node's coverage of scripts/, for the gate
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # the coverage gate diffs the change against its base
       - name: A TURN server, so the way through a relay is tested on a real one
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends coturn
@@ -38,13 +36,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.rust.outputs.version }}
-          targets: wasm32-unknown-unknown
           components: llvm-tools-preview
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: The receiver, from algoglyph's pinned revision (native library and wasm)
-        run: scripts/native.sh --no-tests
       - name: cargo llvm-cov, which says what the Rust tests ran
         run: cargo install cargo-llvm-cov --locked --version 0.9.1
       - name: The Rust tests, with their line coverage (they start the simulated radio)
@@ -74,6 +66,35 @@ jobs:
           cargo bench --quiet --manifest-path native/waves/Cargo.toml --locked -- --check
       - name: What the programs in Rust cost (native/server/bench.rs)
         run: cargo bench --quiet --manifest-path native/server/Cargo.toml --locked --bench mcp -- --check
+      - uses: actions/upload-artifact@v4  # what the coverage job reads
+        with:
+          name: rust-coverage
+          path: test/.out/rust/
+          include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
+          if-no-files-found: error
+
+  test:
+    name: Unit, build, browser (sim + demo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60  # measured: 40 min did not reach the last six steps (run 51914480471), about 45 in all
+    env:
+      NODECOV: ${{ github.workspace }}/../nodecov  # Node's coverage of scripts/, for the gate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the coverage gate diffs the change against its base
+      - name: Rust, at the version the repository pins (.rust-version)
+        id: rust
+        run: echo "version=$(tr -d '[:space:]' < .rust-version)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: The receiver, from algoglyph's pinned revision (native library and wasm)
+        run: scripts/native.sh --no-tests
       - name: Node dependencies
         run: yarn install --frozen-lockfile
       - name: Every package resolves from a public registry
@@ -219,17 +240,8 @@ jobs:
         run: NODE_V8_COVERAGE=$NODECOV node test/links.test.mjs
       - name: The coverage gate refuses what it must
         run: NODE_V8_COVERAGE=$NODECOV node test/coverage-gate.test.mjs
-      - name: Every changed line ran under the tests (rule project.new-code-tested)
-        env:
-          COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          # first the gate's own run, recorded, then the verdict that reads it
-          rust=$(printf -- '--rust %s ' test/.out/rust/*.lcov) # every crate scripts/rust-coverage.sh reads
-          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-many.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-profiles.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json $rust--node $NODECOV"
-          NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
-          node scripts/coverage.mjs $readings
-          # and the page's code whole, not only what the change touches
-          NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs --whole $readings
+      - name: Node's coverage of the scripts, kept for the coverage job
+        run: cp -R "$NODECOV" test/.out/nodecov
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -246,9 +258,49 @@ jobs:
         with:
           path: dist
 
+  # Reads what both jobs ran. Its checkout lies where theirs did, so the readings' paths are this tree's.
+  coverage:
+    name: Changed lines ran under tests
+    needs: [rust, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NODECOV: ${{ github.workspace }}/test/.out/nodecov
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the gate diffs the change against its base
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: test/.out
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-coverage
+          path: test/.out/rust
+      - name: Both jobs left their readings
+        run: |
+          crates=$(git ls-files 'native/Cargo.toml' 'native/*/Cargo.toml' | wc -l)
+          [ "$(ls test/.out/rust/*.lcov | wc -l)" -eq $((2 * crates)) ] || { echo "not two readings for each of $crates crates"; exit 1; }
+          ls "$NODECOV"/*.json > /dev/null
+      - name: Every changed line ran under the tests (rule project.new-code-tested)
+        env:
+          COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # first the gate's own run, recorded, then the verdict that reads it
+          rust=$(printf -- '--rust %s ' test/.out/rust/*.lcov) # every crate scripts/rust-coverage.sh reads
+          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-many.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-profiles.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json $rust--node $NODECOV"
+          NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
+          node scripts/coverage.mjs $readings
+          # and the page's code whole, not only what the change touches
+          NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs --whole $readings
+
   deploy:
     name: Deploy Pages
-    needs: test
+    needs: [rust, test, coverage]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
