@@ -5,7 +5,13 @@
   if (window.top !== window || window.__uiProbe) return;
   window.__uiProbe = true;
   const told = new Set();
+  // a link may open the published site, which serves another build: what stands there is not this one's
+  const foreign = () => {
+    const m = document.querySelector('meta[name=waveglass-revision]');
+    return !!(m && rules.build && m.content !== rules.build);
+  };
   const tell = (what, key, how) => {
+    if (foreign()) return;
     const line = `${what} ${key} ${how}`;
     if (told.has(line)) return;
     told.add(line);
