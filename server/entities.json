@@ -1121,6 +1121,17 @@
     "step_hz": 500
    },
    "relations": {
+    "band": [
+     "2-m-amateur",
+     "marine-vhf",
+     "433-mhz-ism",
+     "pmr446",
+     "gsm-900"
+    ],
+    "mode": [
+     "wfm",
+     "am"
+    ],
     "stage": [
      "window",
      "fft",
@@ -1133,13 +1144,6 @@
     ],
     "station": [
      "446-05625-mhz"
-    ],
-    "band": [
-     "2-m-amateur",
-     "marine-vhf",
-     "433-mhz-ism",
-     "pmr446",
-     "gsm-900"
     ],
     "guide": [
      "principle"

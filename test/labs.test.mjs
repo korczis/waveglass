@@ -490,3 +490,13 @@ test('horizon: 67 km, sixteen times less at twice the distance, 6 dB for twice t
   near(at('1', 100, 'window', 20).here - at('1', 100, 'window', 40).here, 40 * Math.log10(2), 0.01, 'twice as far'); near(at('1', 400, 'window', 60).here - at('1', 200, 'window', 60).here, 20 * Math.log10(2), 0.01, 'twice as high');
   near(at('1', 200, 'window', 40).here - at('1', 200, 'room', 40).here, 20, 0.1, 'the room');
 });
+test('fit: 43 dB in 12 kHz for either swing, a ship gains 5 dB with 16, and a narrow channel holds off a neighbour 30 dB stronger', () => {
+  const at = (far, width, level = -40, cn = 40, next = '12.5') => run('fit', { far, width, next, level, cn }).num;
+  near(at('2.5', 12).voice, 43, 0.6, 'a handheld'); assert.ok(at('2.5', 12).gain < 0.15); assert.ok(at('5', 16).voice - at('5', 12).voice > 5, 'a ship');
+  near(at('2.5', 12, 30).voice, 20, 0.6, 'the neighbour'); near(at('2.5', 6, 30).voice, 32, 0.6, 'kept out'); assert.ok(at('2.5', 7, -40, 6).voice > at('2.5', 12, -40, 6).voice + 3);
+});
+test('rival: the table of the article, 6 dB for twice the swing, and AM longest at the edge', () => {
+  const at = (cn, drive = 80) => run('rival', { cn, drive }).num;
+  for (const [cn, ...three] of [[30, 30, 31, 38], [20, 20, 21, 28], [12, 12, 13, 20], [6, 5, 3, 4], [2, 0, -9, -6]]) ['am', 'small', 'large'].forEach((k, i) => near(at(cn)[k], three[i], 0.6, `${k} at ${cn} dB`));
+  near(at(30).large - at(30).small, 20 * Math.log10(2), 0.8, 'twice the swing'); near(at(24).am - at(24, 20).am, 20 * Math.log10(4), 0.3, 'a quarter of the voice');
+});
