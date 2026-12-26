@@ -553,6 +553,24 @@ tunes. `?remote=attic#key=<key>` also brings a key: the owner's lets its reader 
 lets them do what the guest may. What stands after the `#` is not sent to a web server, and the page takes it
 out of the address and keeps it in that browser. No such key manages the radios.
 
+**Unlock tuning once on a trusted device.** In *Listen only*, click a station or choose *Enter key*.
+Paste the key or its entire private link for that radio. Check the target frequency and press *Verify*.
+If you chose a station, verification and tuning happen together. Escape cancels the pending selection.
+Under *Radio → Radios over the internet*, the status shows which radio has a saved key. *Forget key*
+removes it here. To revoke access on another device, revoke its guest key on the host.
+
+- A plain link such as `app/?remote=attic` loads that radio's saved key. A private link such as
+  `app/?remote=attic#key=EXAMPLE` tries its own key first. Use the copy button for correct URL
+  encoding. The legacy query form `?remote=attic&key=EXAMPLE` also works but reaches server logs.
+- The page strips the parameter as it reads it. Only a verified key replaces a saved key, including
+  a guest key with permission to listen only. An invalid replacement leaves the saved key intact.
+- Browser storage is readable by scripts on the same origin. On a shared computer, use a temporary
+  browser profile. A new hostname, protocol, port or browser profile has separate storage. Paste
+  the private link in the new site's key field to verify it there. Protect the clipboard as a secret.
+
+See the [access and tuning checks](docs/remote-access.md) for a reproducible browser experiment,
+the API and WebMCP examples, the Lean model and the benchmark.
+
 Do not hand out the owner's key. A guest gets one of its own, which can be taken back alone
 ([ADR 0018](.ai/repo/adrs/0018-a-guest-has-a-key-of-its-own.md)):
 

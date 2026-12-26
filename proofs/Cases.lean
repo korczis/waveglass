@@ -125,3 +125,15 @@ def main : IO Unit := do
   for x in [8999, 9000, 11299, 11300, 13999, 14000, 14001, 20049, 20050, 99999] do
     let found := match Allocations.find x plan with | some i => toString i | none => "null"
     IO.println s!"[\"block\",{ends},{x},{found}]"
+  -- All names below are fixed test symbols, including the empty (missing) value.
+  for previous in ["", "A"] do
+    for ticket in [1, 2, 3] do
+      for candidate in ["", "A", "B"] do
+        for verified in [false, true] do
+          for forget in [false, true] do
+            let k := RemoteKeys.after previous 2 ticket candidate verified forget
+            IO.println (s!"[\"remoteKey\",\"{previous}\",2,{ticket},\"{candidate}\"," ++
+              s!"{verified},{forget},\"{k}\"]")
+  for ticket in [1, 2, 3] do
+    let at_ := Pan.accepted 3 ticket 90200000 89600000
+    IO.println s!"[\"echo\",3,{ticket},90200000,89600000,{at_}]"

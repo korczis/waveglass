@@ -62,6 +62,21 @@ async function ask(at, good, why) {
     }, { id: RADIO, sim: simulated }, { timeout: Number(flag('--within', 60000)) })
       .catch(async () => { throw new Error(`the page did not get the radio's spectrum: ${await page.textContent('#remote-state')}`); });
     console.log(`ok   the page shows it: ${await page.textContent('#remote-state')}, ${JSON.stringify(await page.evaluate(() => window.__sdr.src.way()))}`);
+    // A clean browser connects without a credential. An attempted step must leave the
+    // real dial in place and lead straight to the key field, even when frames keep coming.
+    const assert = require('node:assert/strict');
+    await page.waitForSelector('#btn-unlock');
+    const dial = page.locator('#freq-display');
+    const before = await dial.textContent();
+    const url = page.url();
+    await page.click('#tune-up');
+    await page.waitForSelector('#in-remote-key:focus');
+    await page.waitForTimeout(450);
+    assert.equal(await dial.textContent(), before);
+    assert.equal(page.url(), url);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#radio-panel', { state: 'hidden' });
+    console.log('ok   a listener reaches the key form without moving the dial');
     if (flag('--out')) { mkdirSync(flag('--out'), { recursive: true }); await page.screenshot({ path: path.join(flag('--out'), 'gate-check.png') }); }
   } finally { await browser.close(); }
 })().catch((e) => { console.log(`FAIL ${e.message}`); process.exitCode = 1; });

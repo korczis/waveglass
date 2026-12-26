@@ -15,6 +15,7 @@ import '../src/flipper/link.js';
 import '../src/flipper/air.js';
 import '../src/flipper/view.js';
 import '../src/pan.js';
+import '../src/remote-keys.js';
 import '../src/rows.js';
 import '../src/bands.js';
 import '../src/survey.js';
@@ -142,6 +143,14 @@ export const FIGURES = [
   { module: 'src/band-tree.js', name: 'the signals under every branch', bound: 2e6, run: (i) => { for (const n of BRANCHES) sink += globalThis.WaveglassBandTree.heard(n.items, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 500 },
   { module: 'src/band-list.js', name: 'the list of bands drawn', bound: 500000, run: () => { sink += globalThis.WaveglassBandList.rows(BAND_ROWS, BAND_WORDS).length; }, rounds: 2000 },
   // each move of the pointer, 120 a second
+  { module: 'src/remote-keys.js', name: 'one radio credential decision', bound: 500,
+    run: (i) => {
+      sink += globalThis.WaveglassRemoteKeys.after('A', {
+        latest: 2, ticket: i % 3, candidate: 'B', verified: !!(i & 1), forget: !!(i & 2),
+      }).length;
+    } },
+  { module: 'src/pan.js', name: 'the latest tuning echo', bound: 500,
+    run: (i) => { sink += pan.accepted(i, i - (i & 1), 90200000, 89600000); } },
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
   // each frame, 30 a second

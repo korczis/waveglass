@@ -2,6 +2,7 @@
 <html lang="<!--LANG-->">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--SEO_HEAD-->
   <meta name="waveglass-revision" content="<!--REVISION-->">
@@ -112,12 +113,14 @@
           <p id="remote-share-help" class="mt-1 text-xs text-body">Whoever has the link can tune this radio until its owner changes the key.</p>
         </div>
         <form id="remote-key-form" class="hidden px-2 mt-1">
-          <label for="in-remote-key" class="block mb-1 text-sm font-medium text-heading">Key to tune it</label>
+          <label for="in-remote-key" class="block mb-1 text-sm font-medium text-heading">Radio key or private link</label>
+          <p id="remote-key-status" class="mb-1 text-xs text-body break-words" role="status"></p>
           <div class="flex gap-2">
-            <input id="in-remote-key" type="password" autocomplete="off" aria-describedby="remote-key-help" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand disabled:opacity-50">
-            <button type="submit" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Use</button>
+            <input id="in-remote-key" type="password" autocomplete="off" required aria-describedby="remote-key-status remote-key-help" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand disabled:opacity-50">
+            <button type="submit" class="min-h-11 px-3 text-sm font-medium rounded-base text-white bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium">Verify</button>
           </div>
-          <p id="remote-key-help" class="mt-1 text-xs text-body">It stays in this browser: the radio gets a proof of it, never the key. An empty field forgets it.</p>
+          <p id="remote-key-help" class="mt-1 text-xs text-body">Verified keys are saved in this browser for this site. Only use a trusted device.</p>
+          <button type="button" id="btn-remote-forget" class="hidden min-h-11 text-sm font-medium text-fg-danger hover:underline focus:ring-2 rounded-base">Forget key</button>
         </form>
         <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How it connects</summary><p class="pb-2">The browser and the radio connect directly and encrypted, through the NATs between them. Each side learns the other's public address.</p></details>
       </section>
@@ -365,6 +368,12 @@
 
     <main id="main-content" class="max-lg:invisible relative flex flex-col gap-3 p-3 lg:gap-2 lg:py-2 w-full min-w-0 bg-neutral-secondary pb-17 lg:pb-2 lg:ml-80 lg:h-[calc(100vh-4rem)] lg:overflow-hidden">
       <h1 class="sr-only">The waveglass radio: spectrum, waterfall and receiver</h1>
+      <div id="listen-only" class="hidden flex items-center gap-2 px-3 py-1 text-sm text-fg-warning rounded-base bg-warning-soft">
+        <svg class="shrink-0 size-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+        <span class="font-semibold">Listen only</span>
+        <span class="hidden sm:inline">Tuning changes the station for everyone and requires a key.</span>
+        <button id="btn-unlock" type="button" aria-controls="radio-panel" class="ms-auto px-3 min-h-11 lg:min-h-8 font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:text-fg-brand focus:ring-2 focus:ring-brand-medium">Enter key</button>
+      </div>
       <div id="demo-banner" class="hidden flex items-center gap-2 px-3 py-2 text-xs text-fg-warning rounded-base bg-warning-soft" role="status">
         <svg class="shrink-0 w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/></svg>
         <p class="line-clamp-2 sm:line-clamp-1" title="No receiver is attached to this page: the spectrum and the stations are simulated in your browser; algoglyph's transmitter puts the stations near the dial on the air as IQ and algoglyph's receiver, the server's own code compiled to wasm, demodulates them and decodes their stereo pilot and RDS. Run the waveglass server next to a HackRF to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations, transmitted and received by algoglyph's DSP (wasm) in your browser. Run the server next to a HackRF for the real band.</p>
@@ -793,6 +802,7 @@
   <script data-inline-src="./setup.js"></script>
   <script data-inline-src="./address.js"></script>
   <script data-inline-src="./patience.js"></script>
+  <script data-inline-src="./remote-keys.js"></script>
   <script data-inline-src="./remote.js"></script>
   <script data-inline-src="./front-end.js"></script>
   <script data-inline-src="./auto-gain.js"></script>
