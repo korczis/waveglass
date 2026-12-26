@@ -86,3 +86,7 @@ def main : IO Unit := do
     for k in List.range 90 do
       let db : Int := Int.ofNat k - 15
       IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
+  for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
+    IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
+  for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
+    IO.println s!"[\"hold\",{held},{Flipper.hold held}]"

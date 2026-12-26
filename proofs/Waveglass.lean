@@ -11,6 +11,7 @@ import Waveglass.Door
 import Waveglass.Drivers
 import Waveglass.Evidence
 import Waveglass.Fan
+import Waveglass.Flipper
 import Waveglass.Front
 import Waveglass.Guests
 import Waveglass.Hearing

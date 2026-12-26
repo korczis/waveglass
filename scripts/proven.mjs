@@ -48,7 +48,7 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, rows, gain, setup, patience }) {
+export async function differs(lines, { pan, cushion, rows, gain, setup, wire, air, patience }) {
   const wall = rows();
   const hand = cushion(48000);
   for (const line of lines) {
@@ -76,6 +76,12 @@ export async function differs(lines, { pan, cushion, rows, gain, setup, patience
       const [taken, i] = c;
       const id = (n) => (n ? `attic-${n + 1}` : 'attic');
       said = setup.idOf('Attic', taken.map(id)); proven = id(i);
+    } else if (kind === 'varint') {
+      const [n, bytes] = c;
+      const back = wire.readVarint(wire.varint(n), 0);
+      said = [...wire.varint(n), back.n, back.next]; proven = [...bytes, n, bytes.length];
+    } else if (kind === 'hold') {
+      said = air.hold(c[0]); proven = c[1];
     } else {
       const [event, ...answer] = c;
       if (event === 'd') hand.dry(); else hand.played(48000 * 60);
@@ -124,9 +130,12 @@ async function main() {
     await import('../src/cushion.js');
     await import('../src/rows.js');
     await import('../src/auto-gain.js');
+    await import('../src/flipper/wire.js');
+    await import('../src/flipper/air.js');
     await import('../src/patience.js');
     await import('../src/setup-model.js');
-    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience }) : 'proofs/Cases.lean gave no case';
+    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
+      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }
