@@ -27,6 +27,7 @@
     "echarts": "6.1.0",
     "elkjs": "0.12.2",
     "flowbite": "4.0.2",
+    "maplibre-gl": "4.7.1",
     "playwright-core": "1.65.0",
     "tailwindcss": "4.3.3"
   }
