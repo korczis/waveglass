@@ -1,6 +1,7 @@
 {
   "native/allocations/csv.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": { "none": "it splits text into fields; every table of the archive is read whole and every row is as wide as its header" }},
   "native/allocations/lib.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": "proofs/Waveglass/Allocations.lean" },
+  "native/allocations/remarks.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": { "none": "it reads a sentence of the regulator's; what it may say is held by the cases of the test and by the archive itself" } },
   "native/allocations/main.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": { "none": "it reads files, writes one and compares; what stands in them is proven in native/allocations/lib.rs" }},
   "native/server/gate.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Door.lean" },
   "native/server/http.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Bounds.lean" },

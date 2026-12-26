@@ -2,7 +2,7 @@
 use serde_json::json;
 use std::path::Path;
 use std::time::Instant;
-use waveglass_allocations::{csv, plan, tables, text};
+use waveglass_allocations::{csv, plan, remarks, tables, text};
 
 fn fastest<T>(n: usize, mut run: impl FnMut() -> T) -> f64 {
     (0..n).map(|_| {
@@ -25,6 +25,8 @@ fn main() {
     figure("native/allocations/csv.rs: 10 000 rows", fastest(10, || csv::cells(&table)), 100.0);
     let opened = tables(&zip).expect("tables");
     figure("native/allocations/lib.rs: the plan joined", fastest(10, || plan(&opened, &json!({}), &rules).expect("a plan")), 300.0);
+    let said: Vec<&str> = opened["plan_translation"].iter().filter_map(|r| r.get("additional_info")).map(String::as_str).collect();
+    figure("native/allocations/remarks.rs: every remark of the plan", fastest(10, || said.iter().map(|r| (remarks::channel(r), remarks::spacing(r))).collect::<Vec<_>>()), 50.0);
     figure("native/allocations/main.rs: from the archive to the file", fastest(5, || text(&plan(&tables(&zip).expect("tables"), &json!({}), &rules).expect("a plan"))), 1000.0);
     if wrong > 0 && std::env::args().any(|a| a == "--check") {
         std::process::exit(1);

@@ -2,6 +2,7 @@
 //! joins it, `text` writes it down; src/allocations.js asks it. Nothing here knows a frequency or a name: what
 //! is said comes from the regulator's tables, and what a use is to a listener from allocations/uses.rhai.
 pub mod csv;
+pub mod remarks;
 
 use csv::{rows, Row};
 use serde_json::{json, Map, Value};
@@ -98,6 +99,25 @@ fn end_to_end(blocks: &mut [(Span, String)]) -> Answer<Vec<Value>> {
     }
 }
 
+/// The channels of each use in the order they end. One that begins inside the one before begins where
+/// that ends, and is told; the same channel in two rows is one.
+fn beside(mut channels: Vec<(String, Span, String)>, told: &mut Vec<Value>) -> Answer<Vec<(String, Span, String)>> {
+    channels.sort_by(|a, b| (&a.0, a.1.to, a.1.from, &a.2).cmp(&(&b.0, b.1.to, b.1.from, &b.2)));
+    channels.dedup();
+    for i in 1..channels.len() {
+        let (before, own) = (channels[i - 1].clone(), &mut channels[i]);
+        if own.0 == before.0 && own.1.from < before.1.to {
+            if before.1.to == own.1.to {
+                return Err(format!("the channels {} and {} of the use {} are one place", before.2, own.2, own.0));
+            }
+            told.push(json!({ "from": own.1.from, "to": own.1.to, "channel": own.2, "begins": before.1.to }));
+            own.1.from = before.1.to;
+        }
+    }
+    channels.sort_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)));
+    Ok(channels)
+}
+
 /// Which kind each use is of, and how it is received: `{ use: { kind, mode?, panels? } }`.
 fn kinds(rules: &str, uses: &BTreeSet<String>) -> Answer<(Map<String, Value>, HashMap<String, Value>)> {
     let answer = waveglass_rhai::eval(rules);
@@ -163,6 +183,8 @@ pub fn plan(t: &Tables, source: &Value, rules: &str) -> Answer<Value> {
         }
     }
 
+    let remark = said(t, "plan", "additional_info")?;
+    let (mut channels, mut rasters) = (Vec::new(), BTreeMap::<(String, u64), Vec<Span>>::new());
     let mut spans: BTreeMap<(String, String), Vec<Span>> = BTreeMap::new();
     for row in table(t, "plan")? {
         let (block, id) = (within(cell(row, "frequency_id")?)?, cell(row, "application_id")?);
@@ -172,6 +194,16 @@ pub fn plan(t: &Tables, source: &Value, rules: &str) -> Answer<Value> {
         let span = Span { from: hertz(row, "section_start")?.unwrap_or(block.from), to: hertz(row, "section_end")?.unwrap_or(block.to) };
         if span.from > span.to {
             return Err(format!("the use {id} runs backwards from {} Hz", span.from));
+        }
+        let note = |lang: &str| remark.get(row.get("id").map_or("", String::as_str)).and_then(|r| r[lang].as_str()).unwrap_or("");
+        if let (Some(name), false) = (remarks::channel(note("cs")), cell(row, "section_start")?.is_empty()) {
+            if remarks::channel(note("en")).is_some_and(|en| en != name) {
+                return Err(format!("the row {} names the channel {name} in one language and another in the other", cell(row, "id")?));
+            }
+            channels.push((id.to_string(), span, name));
+        }
+        if let Some(hz) = remarks::spacing(note("cs")) {
+            rasters.entry((id.to_string(), hz)).or_default().push(span);
         }
         spans.entry((id.to_string(), cell(row, "licence_id")?.to_string())).or_default().push(span);
     }
@@ -208,7 +240,11 @@ pub fn plan(t: &Tables, source: &Value, rules: &str) -> Answer<Value> {
         json!({ "from": s.from, "to": s.to, "page": page.get(id).cloned().unwrap_or(json!({})), "services": services.remove(id.as_str()).unwrap_or_default() })
     }).collect();
     let places: Vec<Value> = places.iter().map(|(s, id, l)| if l.is_empty() { json!([s.from, s.to, id]) } else { json!([s.from, s.to, id, l]) }).collect();
-    let mut out = json!({ "source": source, "corrected": corrected, "kinds": labels, "services": names, "uses": uses, "licences": licences, "blocks": blocks, "places": places });
+    let channels: Vec<Value> = beside(channels, &mut corrected)?.into_iter().map(|(id, s, name)| json!([s.from, s.to, id, name])).collect();
+    let mut steps: Vec<(Span, String, u64)> = rasters.into_iter().flat_map(|((id, hz), l)| merged(l).into_iter().map(move |s| (s, id.clone(), hz))).collect();
+    steps.sort();
+    let steps: Vec<Value> = steps.into_iter().map(|(s, id, hz)| json!([s.from, s.to, id, hz])).collect();
+    let mut out = json!({ "source": source, "corrected": corrected, "kinds": labels, "services": names, "uses": uses, "licences": licences, "blocks": blocks, "places": places, "channels": channels, "steps": steps });
     let mut content = out.clone();
     content["source"] = Value::Null;
     let digest: String = Sha256::digest(content.to_string()).iter().map(|b| format!("{b:02x}")).collect();

@@ -130,4 +130,34 @@ theorem merge_holds_the_same (l : List Span) : ∀ (cur : Span) (x : Nat),
       simp only [List.mem_cons, exists_eq_or_imp] at this ⊢
       rw [this]
 
+/-- The channels of a use in the order they end (`beside` of native/allocations): one that begins below
+`edge`, where the one before it ends, begins there. -/
+def beside : Nat → List Span → List Span
+  | _, [] => []
+  | edge, s :: rest => ⟨max s.lo edge, s.hi⟩ :: beside s.hi rest
+
+theorem beside_begins_at_the_edge (l : List Span) : ∀ edge : Nat, (∀ s ∈ l, edge ≤ s.hi) →
+    l.Pairwise (fun a b => a.hi ≤ b.hi) → ∀ s ∈ beside edge l, edge ≤ s.lo := by
+  induction l with
+  | nil => intro _ _ _ s hs; cases hs
+  | cons t rest ih =>
+    intro edge he hp s hs
+    rw [List.pairwise_cons] at hp
+    rcases List.mem_cons.mp hs with rfl | hs
+    · exact Nat.le_max_right _ _
+    · exact Nat.le_trans (he t List.mem_cons_self) (ih t.hi hp.1 hp.2 s hs)
+
+/-- No frequency lies in two channels of one use, whatever edges the source has. -/
+theorem channels_do_not_overlap (l : List Span) : ∀ edge : Nat, l.Pairwise (fun a b => a.hi ≤ b.hi) →
+    (beside edge l).Pairwise (fun a b => a.hi ≤ b.lo) := by
+  induction l with
+  | nil => intro _ _; exact List.Pairwise.nil
+  | cons t rest ih =>
+    intro edge hp
+    rw [List.pairwise_cons] at hp
+    exact List.pairwise_cons.mpr ⟨beside_begins_at_the_edge rest t.hi hp.1 hp.2, ih t.hi hp.2⟩
+
+/-- Television channel 33 as the archive has it, from 556 MHz, beside channel 32. -/
+theorem channel_33 : beside 0 [⟨550, 558⟩, ⟨558, 566⟩, ⟨556, 574⟩] = [⟨550, 558⟩, ⟨558, 566⟩, ⟨566, 574⟩] := by decide
+
 end Waveglass.Allocations

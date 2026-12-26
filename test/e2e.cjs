@@ -1413,25 +1413,38 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124, listen_mhz: 124.45, mode: 'am' }));
     await page.waitForFunction(() => document.getElementById('plan-at').textContent === '124.450 MHz' && /Aeronautical mobile/.test(document.getElementById('plan-here').textContent));
     assert.match(await page.getAttribute('#plan-here a', 'href'), /^https:\/\/spektrum\.ctu\.gov\.cz\/en\//);
+    // a channel the regulator numbers is named, and is a channel of the view
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 226, listen_mhz: 227.36, mode: 'nfm' }));
+    await page.waitForFunction(() => /T-DAB\+ 12C/.test(document.getElementById('plan-here').textContent));
     await page.click('#plan-bands > summary');
-    await page.click('[data-kind="everybody"] > summary');
-    const row = page.locator('[data-kind="everybody"] button[data-band]').first();
+    await page.click('[data-kind="broadcast"] > summary');
+    const row = page.locator('[data-kind="broadcast"] button[data-band="cz-157-174000000-230000000"]');
     const id = await row.getAttribute('data-band');
     await row.click();
-    await page.waitForFunction((i) => document.getElementById('band-title').textContent === 'CB radio' && document.querySelector(`[data-band="${i}"]`).getAttribute('aria-pressed') === 'true', id, { timeout: 15000 });
-    assert.ok(await page.evaluate(() => window.__sdr.params.freq > 26.5e6 && window.__sdr.params.freq < 27.5e6 && window.__sdr.params.mode === 'nfm'));
+    await page.waitForFunction((i) => document.getElementById('band-title').textContent === 'T-DAB+' && document.querySelector(`[data-band="${i}"]`).getAttribute('aria-pressed') === 'true', id, { timeout: 15000 });
+    assert.ok(await page.evaluate(() => window.__sdr.params.freq > 174e6 && window.__sdr.params.freq < 230e6));
+    await page.click('#tab-channels');
+    assert.match(await page.textContent('#panel-channels'), /8C[\s\S]*9B/);
     // the view made from the plan is a script like any other: changed, it holds; put back, it is the plan's
     await page.click('#btn-band-edit');
     const script = await page.inputValue('#band-script');
-    assert.match(script, /label: "CB radio"/);
-    await page.fill('#band-script', script.replace('label: "CB radio"', 'label: "My CB"'));
+    assert.match(script, /label: "T-DAB\+"[\s\S]*width: 1536000/);
+    await page.fill('#band-script', script.replace('label: "T-DAB+"', 'label: "My DAB"'));
     await page.click('#band-apply');
-    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'My CB', null, { timeout: 15000 });
+    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'My DAB', null, { timeout: 15000 });
     await page.click('#band-reset');
-    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'CB radio', null, { timeout: 15000 });
+    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'T-DAB+', null, { timeout: 15000 });
     await page.click('#band-close');
     await pane(page, 'tune');
     await page.click('#plan-bands > summary');
+  });
+
+  await step('CB opens on channel 1 with its eighty channels, in the order of their numbers', async () => {
+    await pane(page, 'tune');
+    await page.click('[data-band="cb-radio"]');
+    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'CB radio' && window.__sdr.params.mode === 'nfm');
+    assert.equal(await page.evaluate(() => window.__sdr.params.listen), 26965000);
+    assert.match(await page.textContent('#panel-channels'), /Calling[\s\S]*Emergencies[\s\S]*Traffic news/);
   });
 
   await step('a band is its whole width: at 105 MHz the view is broadcast FM, with its stations', async () => {

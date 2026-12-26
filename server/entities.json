@@ -28,7 +28,7 @@
    "title": "Bands",
    "about": "The bands the radio's sidebar lists and the MCP tool presets answers: a centre, a mode, a tuning step, and a view of its own made of shared panels.",
    "source": "bands",
-   "count": 9,
+   "count": 10,
    "page": "https://korczis.github.io/waveglass/bands/",
    "api": "https://korczis.github.io/waveglass/api/bands.json"
   },
@@ -667,6 +667,30 @@
   },
   {
    "kind": "band",
+   "id": "cb-radio",
+   "title": "CB radio",
+   "summary": "CB radio: centred on 26.985 MHz, demodulated as NFM, tuned in steps of 10 kHz.",
+   "page": "https://korczis.github.io/waveglass/bands/cb-radio/",
+   "api": "https://korczis.github.io/waveglass/api/bands/cb-radio.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=nfm&step=10000",
+   "facts": {
+    "centre_mhz": 26.985,
+    "mode": "nfm",
+    "step_hz": 10000,
+    "span_mhz": 2,
+    "channels": 80,
+    "panels": "channels, activity, log"
+   },
+   "relations": {
+    "mode": [
+     "nfm"
+    ],
+    "station": [],
+    "protocol": []
+   }
+  },
+  {
+   "kind": "band",
    "id": "fm-broadcast",
    "title": "FM broadcast",
    "summary": "FM broadcast: centred on 98 MHz, demodulated as WFM, tuned in steps of 100 kHz.",
@@ -1121,6 +1145,7 @@
      "446-05625-mhz"
     ],
     "band": [
+     "cb-radio",
      "2-m-amateur",
      "marine-vhf",
      "433-mhz-ism",

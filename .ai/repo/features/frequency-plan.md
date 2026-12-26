@@ -15,7 +15,7 @@ tags: [ui, data, rhai]
 
 ## What it does
 
-It answers for the frequency on the dial: the services it is given to, those with priority in bold, the uses from the narrowest to the widest, and a link to the regulator's page. Below stand the bands of the plan by kind, from aviation to weather balloons. A click tunes there and opens a view, and **Edit this view** shows the script the view was made into.
+It answers for the frequency on the dial: the services it is given to, those with priority in bold, the uses from the narrowest to the widest, the numbered channel if there is one, such as digital radio block 12C, and a link to the regulator's page. Below stand the bands of the plan by kind, from aviation to weather balloons. A click tunes there and opens a view, and **Edit this view** shows the script the view was made into.
 
 ## What it does not do
 
