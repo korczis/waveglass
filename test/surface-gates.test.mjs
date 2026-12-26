@@ -354,7 +354,7 @@ await check('gates.yaml declares the surface gates, their stages and classes, an
   assert.match(test, /node scripts\/markdown\.mjs/);
   assert.match(test, /node test\/surface-gates\.test\.mjs/);
   assert.match(verify, /node scripts\/site-audit\.mjs --url "https:\/\//);
-  assert.match(ci.slice(ci.indexOf('\n  deploy:\n'), ci.indexOf('\n  verify:\n')), /needs: test/);
+  assert.match(ci.slice(ci.indexOf('\n  deploy:\n'), ci.indexOf('\n  verify:\n')), /needs: \[rust, test, coverage\]/);
   for (const h of ['pre-commit', 'pre-push']) {
     assert.match(readFileSync(join(ROOT, '.githooks', h), 'utf8'), new RegExp(`scripts/surface-hook\\.mjs" ${h}`));
   }

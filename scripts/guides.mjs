@@ -87,6 +87,23 @@ export function fill(text, values, path) {
 const list = (xs) => xs.join(', ');
 const mega = (hz) => String(hz / 1e6);
 
+/** The names of a workflow's jobs in the order they run: those that wait for nothing first, then those that need them. */
+export function stages(workflow) {
+  const jobs = new Map();
+  let job = null;
+  for (const t of workflow.slice(workflow.indexOf('\njobs:\n')).split('\n')) {
+    const id = /^ {2}([\w-]+):$/.exec(t);
+    if (id) jobs.set(id[1], job = { name: id[1], needs: [] });
+    const [, key, value] = (job && /^ {4}(name|needs): (.+)$/.exec(t)) || [];
+    if (key === 'name') job.name = value;
+    if (key === 'needs') job.needs = value.replace(/[[\]]/g, '').split(', ');
+  }
+  const depth = (j) => 1 + Math.max(-1, ...j.needs.map((n) => depth(jobs.get(n))));
+  const out = [];
+  for (const j of jobs.values()) (out[depth(j)] ||= []).push(j.name);
+  return out;
+}
+
 /**
  * Every fact a guide states that the repository gives: the radio's limits and defaults from the
  * server, the page's from src/, the multiplex from the simulator, the gains from the code that
@@ -119,7 +136,7 @@ export function facts(root) {
   const test = stations.find((s) => s.pilot && s.rds && 'right_tone_hz' in s);
   const algoglyph = pick(read(root, 'native/Cargo.toml'), /rev = "([0-9a-f]{40})"/, 'the algoglyph revision')[1];
   const deemphs = JSON.parse(read(root, 'server/openapi.json')).components.schemas.Params.properties.deemph.enum;
-  const jobs = [...read(root, '.github/workflows/ci.yml').matchAll(/^ {4}name: (.+)$/gm)].map((x) => x[1]);
+  const jobs = stages(read(root, '.github/workflows/ci.yml'));
   const v = {
     server_rates: list(rates.map(mega)), usb_rates: list(usbRates.map(mega)), fft_sizes: list(ffts),
     freq_min_mhz: mega(hackrf.freq.min), freq_max_ghz: String(hackrf.freq.max / 1e9),
@@ -146,7 +163,7 @@ export function facts(root) {
     service_user: pick(unit, /^User=(\S+)$/m, 'the unit\'s user')[1], service_group: pick(unit, /^Group=(\S+)$/m, 'the unit\'s group')[1],
     env_file: pick(unit, /^EnvironmentFile=-?(\S+)$/m, 'the unit\'s environment file')[1],
     band_count: String(bandList(root).length), panel_count: String(panels(root).length),
-    algoglyph_short: algoglyph.slice(0, 8), ci_jobs: jobs.map((j) => `"${j}"`).join(', then '),
+    algoglyph_short: algoglyph.slice(0, 8), ci_jobs: jobs.map((side) => side.map((j) => `"${j}"`).join(' beside ')).join(', then '),
   };
   // the figures' parameters, the same numbers the text states
   v.gain = { lna: { max: v.lna_max, step: lna.step, value: lna.default },

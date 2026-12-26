@@ -220,6 +220,12 @@ const pages = () => new Promise((resolve) => {
     assert.match(await page.textContent('#remote-key-form [type=submit]'), /Verify and tune to/);
     assert.deepEqual(await dial(), before);
     await page.keyboard.press('Escape');
+    // The full radio controls use the same permission check as the FM desk.
+    await pane(page, 'radio');
+    await page.click('#tune-form button[type=submit]');
+    await page.waitForSelector('#in-remote-key:focus');
+    assert.deepEqual(await dial(), before);
+    await page.keyboard.press('Escape');
     // a key it does not know
     await useKey('another key altogether');
     await state(/^the radio does not know this key: listening only$/);
