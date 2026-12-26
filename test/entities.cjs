@@ -270,6 +270,11 @@ async function step(name, fn) {
     assert.ok(await L(() => document.getElementById('entity-search-results').classList.contains('hidden')), 'Escape closes it');
     await page.fill('#entity-search', '');
     await page.waitForFunction(() => /Type to search/.test(document.getElementById('entity-search-results').textContent));
+    await page.fill('#entity-search', 'sim fm 3');
+    if (coverage) await coverage.keep(); // the page's counts, before it is left
+    await page.click('#entity-search-results a');
+    await page.waitForURL(at('stations/99-1-mhz/'));
+    await ready();
   });
 
   await step('in Czech the page is Czech where its scripts speak too: search, tables, a chart, a guide\'s figures; the switch keeps the page and its state', async () => {
