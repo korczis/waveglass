@@ -46,5 +46,5 @@ def main : IO Unit := do
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
-  for ms in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
-    IO.println s!"[\"hold\",{ms},{Flipper.hold ms}]"
+  for wait in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
+    IO.println s!"[\"hold\",{wait},{Flipper.hold wait}]"
