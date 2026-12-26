@@ -12,3 +12,5 @@ src/wasm/
 site/content/
 site/data/
 proofs/.lake/
+.envrc
+.envrc.local

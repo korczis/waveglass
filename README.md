@@ -557,6 +557,22 @@ waveglass remote
 printf '%s:%s\n' attic "$(printf %s "$WAVEGLASS_REMOTE_SECRET" | shasum -a 256 | cut -d' ' -f1)"
 ```
 
+**Keep the key in the Keychain.** On a Mac the key is stored once, [direnv](https://direnv.net) loads it when
+you enter the repository, and `just key` prints it. No file holds the value:
+
+```sh
+# store it: the command asks for the key, so it stands in no history and no process list
+security add-generic-password -U -a "$USER" -s korczis.waveglass.remote-key -w
+# load it: git ignores both files
+echo 'source_env_if_exists .envrc.local' > .envrc
+echo 'export WAVEGLASS_REMOTE_KEY="$(security find-generic-password -s korczis.waveglass.remote-key -w)"' >> .envrc.local
+direnv allow
+just key              # print it; `just key | pbcopy` copies it
+```
+
+It has to be the key the radio's side was started with, so a new key is set in both places.
+`just key_service=<name> key` reads another entry of the Keychain.
+
 **What a link and its key allow.** `https://korczis.github.io/waveglass/app/?remote=attic` opens the radio for
 everybody when `WAVEGLASS_REMOTE_LISTEN=all`: they see the spectrum and hear the sound. Nobody without a key
 tunes. `?remote=attic#key=<key>` also brings a key: the owner's lets its reader listen and tune, a guest's
