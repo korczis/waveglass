@@ -32,6 +32,8 @@
       ok: (v) => Array.isArray(v) && v.length <= 20 && v.every((r) => r && text(r.url) && /^https?:\/\//.test(r.url) && text(r.name)) },
     drivers: { about: 'Drivers of your own', start: [],
       ok: (v) => Array.isArray(v) && v.length <= 20 && v.every((d) => d && text(d.file) && typeof d.source === 'string' && d.source.length <= 65536) },
+    kinds: { about: 'The type you chose for a device', start: {},
+      ok: (v) => !!v && typeof v === 'object' && Object.keys(v).length <= 50 && Object.entries(v).every(([k, id]) => text(k) && text(id)) },
     tuning: { about: 'The tuning of the simulated radio', start: null,
       ok: (v) => v === null || (typeof v === 'object' && ['freq', 'rate', 'listen'].every((k) => Number.isFinite(v[k])) && text(v.mode)) },
   };

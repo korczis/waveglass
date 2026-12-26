@@ -252,7 +252,7 @@
         return;
       }
       if (e.status === 404 && !all) {
-        notice(say('This server runs the one radio it was started with. `waveglass serve` runs many and is set up here.'));
+        notice(say('This server runs the one radio it was started with. The command waveglass serve runs many, and they are set up here.'));
         return;
       }
       notice(heard(e.message));

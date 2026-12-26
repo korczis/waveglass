@@ -18,19 +18,19 @@
   const WAY = 'local';
 
   /** `drivers()` is what src/gear/types.js makes of the records and the code, `browser` holds the browser's
-   *  `usb` and `serial`, or not; `select()` is the choice of a receiver this is (src/radios.js), `take(source)` puts a source on the page and `leave()` gives the page its own back; `tell(text, bad)` says what no row can. */
-  g.WaveglassLocal = ({ gear, put, drivers, browser, context, say, word, heard, tell, select, take, leave, opened }) => {
+   *  `usb` and `serial`, or not; `select()` is the choice of a receiver this is (src/radios.js), `take(source)` puts a source on the page and `leave()` gives the page its own back; `tell(text, bad)` says what no row can.
+   *  `kinds` keeps, between visits, which type its reader chose for a device, by its numbers: two types may be for one device. */
+  g.WaveglassLocal = ({ gear, put, drivers, browser, kinds, context, say, word, heard, tell, select, take, leave, opened }) => {
     const known = new Map(); // id → { handle, driver, link, wanted }
     const names = new Map(); // a handle's id, the same for as long as the browser gives the same handle
     const counts = {};
     const made = new Map();
     const code = (driver) => { if (!made.has(driver.code)) made.set(driver.code, driver.code.make(context)); return made.get(driver.code); };
-    const chosen = new Map(); // a device's numbers → the type its reader chose for it: two types may be for one device
     const matches = (handle, d) => d.filters.some((f) => APIS[d.api].is(handle, f));
     const numbers = (api, handle) => { const n = APIS[api].numbers(handle); return `${api}:${n.join(':')}`; };
     function driverOf(api, handle) {
       const its = drivers().filter((d) => d.api === api && matches(handle, d));
-      return its.find((d) => d.id === chosen.get(numbers(api, handle))) || its[0];
+      return its.find((d) => d.id === kinds.get()[numbers(api, handle)]) || its[0];
     }
     const idOf = (handle, driver) => {
       if (!names.has(handle)) { counts[driver.id] = (counts[driver.id] || 0) + 1; names.set(handle, `${WAY}:${driver.id}-${counts[driver.id]}`); }
@@ -104,7 +104,8 @@
       const k = known.get(id);
       if (phase(id) !== 'idle') await disconnect(id);
       try { await k.handle.forget(); } catch (e) { tell(heard(e.message), true); return; }
-      chosen.delete(numbers(k.driver.api, k.handle));
+      const { [numbers(k.driver.api, k.handle)]: _, ...rest } = kinds.get();
+      kinds.set(rest);
       known.delete(id);
       names.delete(k.handle);
       await refresh();
@@ -129,7 +130,7 @@
         throw new Error(e.name === 'SecurityError' ? say('this page may not ask for it: the browser or its administrator forbids it') : e.message);
       }
       tell('');
-      chosen.set(numbers(api, handle), id);
+      kinds.set({ ...kinds.get(), [numbers(api, handle)]: id });
       await refresh();
       const at = names.get(handle);
       await connect(at, settings);

@@ -200,7 +200,7 @@ async function step(name, fn) {
       await page.click('#btn-waiting');
       await page.waitForSelector('#remote-list [data-remote="attic"]:focus');
       await page.click('#btn-find');
-      await page.waitForFunction((t) => document.getElementById('find-state').textContent.startsWith(t), lang ? 'na tomto počítači, na 127.0.0.1:8073, žádný' : 'no waveglass server answers on this computer, at 127.0.0.1:8073');
+      await page.waitForFunction((t) => document.getElementById('find-state').textContent.startsWith(t), lang ? 'Na tomto počítači, na 127.0.0.1:8073, žádný' : 'No waveglass server answers on this computer, at 127.0.0.1:8073');
       await page.click('details:has(#find-where) > summary');
       assert.match(await page.textContent('#find-where'), lang ? /UDP beacony/ : /UDP beacons/);
       await page.locator('#btn-find').scrollIntoViewIfNeeded();
@@ -241,6 +241,16 @@ async function step(name, fn) {
       await agree(page, 'Shed receiver', inUse);
       await press(page, 'shed', 'disconnect');
       await agree(page, lang ? 'Simulované rádio' : 'Simulated radio', inUse);
+      // the type chosen for the device is kept between visits, and forgotten with the device
+      const kinds = () => page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.state')).data.kinds || {});
+      assert.equal((await kinds())['usb:65261:1'], 'shed');
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 2, null, { timeout: 20000 });
+      await radios(page);
+      await page.waitForFunction(() => /Shed receiver/.test(document.querySelector('#local-list')?.textContent));
+      await press(page, 'shed', 'forget');
+      await page.waitForFunction(() => !/Shed receiver|Zorp/.test(document.querySelector('#local-list')?.textContent || ''));
+      assert.equal((await kinds())['usb:65261:1'], undefined);
       await radios(page);
       if (!(await page.isVisible('#add-device'))) await page.click('#btn-add');
       if (!(await page.isVisible('#own-file'))) await page.click('#own-drivers > summary');

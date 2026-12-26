@@ -156,13 +156,13 @@ function serve(args, env = {}) {
       await page.waitForFunction((x) => !document.getElementById('btn-find').disabled && new RegExp(x).test(document.getElementById('find-state').textContent), re.source, { timeout: 20000 })
         .catch(async () => { throw new Error(`asked for ${re}, it says: ${await page.textContent('#find-state')}`); });
     };
-    await find(/^no waveglass server answers on this computer, at 127\.0\.0\.1:8073: start one/);
+    await find(/^No waveglass server answers on this computer, at 127\.0\.0\.1:8073\. Start one with the command waveglass serve, /);
     to = shut;
-    await find(/^a server answers, but lets no page of this site in/);
+    await find(/^A server answers, but lets no page of this site in/);
     const cdp = await context.newCDPSession(page);
     await context.clearPermissions();
     for (const name of ['loopback-network', 'local-network-access']) await cdp.send('Browser.setPermission', { origin: SITE, permission: { name }, setting: 'denied' }).catch(() => {}); // the first is unknown to an older Chrome
-    await find(/^the browser keeps this page off your network/);
+    await find(/^The browser keeps this page off your network/);
     await context.clearPermissions();
     await allow();
     to = attic;

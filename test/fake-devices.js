@@ -3,8 +3,10 @@
 // page's own) and code as src/gear/local.js describes it, and nothing else in the page knows of them.
 (() => {
   const log = [];
-  const handle = (more) => ({ async forget() {}, ...more });
-  const api = (list, ask, h) => ({ addEventListener() {}, allowed: [], async [list]() { return this.allowed; }, async [ask]() { this.allowed = [h]; return h; } });
+  const handle = (more) => ({ async forget() { this.of.allow([]); }, ...more });
+  // what was allowed stays allowed on the next visit, as in a browser
+  const api = (list, ask, h) => { const a = { addEventListener() {}, allowed: sessionStorage.getItem(list) ? [h] : [], allow(l) { a.allowed = l; sessionStorage[l.length ? 'setItem' : 'removeItem'](list, 'yes'); },
+    async [list]() { return a.allowed; }, async [ask]() { a.allow([h]); return h; } }; h.of = a; return a; };
   const usb = handle({ vendorId: 0xfeed, productId: 1 });
   const port = handle({ getInfo: () => ({ usbVendorId: 0xfeed, usbProductId: 2 }) });
   Object.defineProperty(navigator, 'usb', { value: api('getDevices', 'requestDevice', usb) });

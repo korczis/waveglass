@@ -69,8 +69,12 @@ What is decided:
 What was not done: `src/setup.js` (the server owner's list of radios) keeps its own form. It edits what is stored,
 with a revision and a secret, and its fields are tested by their own names. It reads the same records.
 
-A type chosen for a device by hand is remembered for the visit only: after a reload an allowed device is listed under
-the first type that knows its USB numbers.
+A type chosen for a device by hand is kept on the blackboard (ADR 0008) by the device's USB numbers, so two devices of
+one model share it. **Forget** removes it with the device; without one, a device is listed under the first type that
+knows its numbers.
+
+A published link that names a type as its pane (`?pane=<type>`, from before the list) opens the list with that type
+chosen. The types are the registry's, so no old name is written in the page.
 
 ## Which source led to which choice
 

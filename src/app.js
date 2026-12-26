@@ -2359,7 +2359,7 @@
   } });
   let begun;
   const ready = new Promise((resolve) => { begun = resolve; }); // the page has a source of its own to give up
-  const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, say, word, heard, tell: tellLocal, leave: goHome, select: selectRadio,
+  const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, kinds: { get: () => board.get('kinds'), set: (all) => board.set('kinds', all) }, say, word, heard, tell: tellLocal, leave: goHome, select: selectRadio,
     async take(source) { await ready; return take(source); },
     context: { $, say, heard, danger, records: DEVICES.protocols,
       // the tuning goes along; another radio keeps its own stages and switches

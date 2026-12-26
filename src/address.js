@@ -4,6 +4,7 @@
 // addresses are kept on the board, in this browser alone, and are never put in the page's address.
 (function () {
   const PORT = '8073';
+  const sentence = (t) => t[0].toUpperCase() + t.slice(1);
   const HERE = `http://127.0.0.1:${PORT}`;
   /** "192.0.2.20", "attic.local:9000", "https://radio.example/" as the radio's base; '' for no address. */
   function base(text) {
@@ -93,8 +94,8 @@
         } catch (e) {
           here = null;
           paint();
-          said(e instanceof TypeError || e.name === 'TimeoutError'
-            ? await why(HERE, say('no waveglass server answers on this computer, at {1}: start one with `waveglass serve`, or add a radio by its address', host(HERE))) : heard(e.message), true);
+          said(sentence(e instanceof TypeError || e.name === 'TimeoutError'
+            ? await why(HERE, say('No waveglass server answers on this computer, at {1}. Start one with the command waveglass serve, or add a radio by its address.', host(HERE))) : heard(e.message)), true);
         }
       },
       /** The radio at an address somebody wrote. */

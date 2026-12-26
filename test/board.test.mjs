@@ -35,6 +35,7 @@ for (const f of [() => b.get('nothing'), () => b.set('nothing', 1), () => b.on('
 // a kept value the contract no longer takes is dropped alone; a key of nobody too
 assert.deepEqual([...['volume', 'squelch']].map((k) => create({ storage: store(record({ volume: 'loud', squelch: 9, gone: 1 })) }).get(k)), [0.8, 9]);
 assert.equal(KEYS.radios.ok([{ url: 'javascript:alert(1)', name: '' }]), false);
+assert.deepEqual([{ 'usb:1:2': 'attic' }, {}, null, { a: 1 }].map(KEYS.kinds.ok), [true, true, false, false]);
 // what the page kept before it had a board comes along, once
 const old = store({ 'waveglass.pane': 'sound', 'waveglass.pane.folded': '1' });
 assert.deepEqual([create({ storage: old }).get('pane'), create({ storage: store({ 'waveglass.pane.folded': '1' }) }).get('folded')], ['sound', true]);

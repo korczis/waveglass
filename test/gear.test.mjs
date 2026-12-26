@@ -229,13 +229,15 @@ function bench(options = {}) {
   let source = own;
   let pending;
   const select = () => { if (pending) pending.abort(); pending = new AbortController(); return pending.signal; }; // as src/radios.js has it
-  const local = Local({ gear: m.gear, put: (f) => put(f), drivers: () => drivers, browser: options.browser || { usb, serial }, context: {}, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), word: (t) => t, heard: (t) => t,
+  let kept = {};
+  const kinds = { get: () => kept, set: (all) => { kept = all; } };
+  const local = Local({ gear: m.gear, kinds, put: (f) => put(f), drivers: () => drivers, browser: options.browser || { usb, serial }, context: {}, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), word: (t) => t, heard: (t) => t,
     tell: (text, bad = false) => said.push([text, bad]), opened: (id) => log.push(`opened ${id}`), select,
     async take(s) { if (knobs.taking) knobs.taking(); const was = m.gear.get().current; source = s; m.gear.send({ type: 'show', id: s.id }); if (was) m.gear.send({ type: 'closed', id: was }); },
     async leave() { const was = source; source = own; await was.close(); m.gear.send({ type: 'closed', id: was.id }); } });
   const put = m.way('local', { choose() {}, acts: (d) => local.acts(d) });
   const row = (id) => m.picture().groups.flatMap((x) => x.devices).find((d) => d.id === `local:${id}`);
-  return { m, local, select, drivers, usb, serial, log, said, knobs, handle, row, act: (id, name) => local.acts(m.gear.get().devices.find((d) => d.id === `local:${id}`)).find((a) => a.act === name).run(id) };
+  return { m, local, kinds, select, drivers, usb, serial, log, said, knobs, handle, row, act: (id, name) => local.acts(m.gear.get().devices.find((d) => d.id === `local:${id}`)).find((a) => a.act === name).run(id) };
 }
 test('what was allowed before is listed without a question, what no driver knows is not', async () => {
   const b = bench();
@@ -329,6 +331,7 @@ test('a type is added with what was set: the one device at rest without a questi
   assert.equal(await b.local.add('twin', 'usb', { rate: 2 }), '');
   assert.deepEqual([b.usb.asked.length, b.knobs.given], [0, { settings: { rate: 2 }, limits: { rates: [2] } }]);
   assert.deepEqual([b.row('wave-1'), b.row('twin-1').name], [undefined, 'Its twin'], 'the row is named as it was chosen');
+  assert.deepEqual(b.kinds.get(), { 'usb:1:2': 'twin' }, 'and kept for the next visit');
   b.drivers.pop(); // its record is taken away while it runs
   await b.local.refresh();
   assert.equal(b.row('twin-1').name, 'Its twin');
@@ -340,7 +343,9 @@ test('a type is added with what was set: the one device at rest without a questi
   b.knobs.fail = new Error('busy');
   await assert.rejects(b.local.add('wave', 'usb', {}), /^Error: why: busy$/);
   assert.equal(b.usb.asked.length, 1);
+  assert.deepEqual(b.kinds.get(), { 'usb:1:2': 'wave' });
   await b.act('wave-3', 'forget');
+  assert.deepEqual(b.kinds.get(), {}, 'forgotten with the device');
   b.usb.allowed[0].forget = async () => { throw new Error('kept'); };
   await b.act('wave-2', 'forget');
   assert.deepEqual(b.said.at(-1), ['kept', true]);
