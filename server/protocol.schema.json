@@ -37,7 +37,8 @@
         "fixed": { "type": "integer", "minimum": 0 },
         "signed": { "type": "boolean" },
         "scale": { "type": "number", "minimum": 0.000001, "maximum": 1000 },
-        "add": { "type": "integer", "minimum": -100000, "maximum": 100000 }
+        "add": { "type": "integer", "minimum": -100000, "maximum": 100000 },
+        "tristate": { "type": "boolean" }
       } } },
     "example": { "type": "object", "required": ["values"], "additionalProperties": false, "properties": {
       "frames": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string", "minLength": 28, "maxLength": 28 } },

@@ -31,6 +31,7 @@ page, its controls, `/api/protocols` and the MCP tool `entity` follow by themsel
 | `base("coding/pairs")` | the record of a level under `base/` |
 | `compose([a, b, …])` | maps merged key by key, a later value wins |
 | `field(name, bits, #{ signed, scale, add })` | the next bits of the frame; the name is one of `server/kinds.json` |
+| `field(name, bits, #{ tristate: true })` | a tri-state field (PT2262 and its kin): every two elements are one digit, `0`, `1` or floating `F`, read as a string of digits |
 | `fixed(bits, value)` | bits that never change |
 | `agree(times)` | the check that so many rows are equal, at least 3 |
 

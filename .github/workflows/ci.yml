@@ -81,6 +81,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/protocols.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/protocols.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/waveform.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/front-end.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs
@@ -148,6 +149,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-sim.json node test/e2e.cjs --mode sim --engine worklet
       - name: Browser test, static demo
         run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
+      - name: A device page draws its burst without JavaScript, and the live figure replaces it
+        run: node test/static-waveform.test.mjs
       - name: Browser test, a web server and two radio bridges (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs --python python
       - name: Browser test, one server with many radios (it starts them itself)
