@@ -21,7 +21,7 @@ jobs:
   test:
     name: Unit, build, browser (sim + demo)
     runs-on: ubuntu-latest
-    timeout-minutes: 40  # measured 19 min before the Rust tests' coverage
+    timeout-minutes: 60  # measured: 40 min did not reach the last six steps (run 51914480471), about 45 in all
     env:
       NODECOV: ${{ github.workspace }}/../nodecov  # Node's coverage of scripts/, for the gate
     steps:
