@@ -2,7 +2,7 @@
 // the chart shows as a graphic image inside its grid. Cheap to update; ECharts keeps the axes. A frame at
 // another frequency slides the rows under it, so what was heard stays at its place in the band.
 (function () {
-  const { table, step } = window.WaveglassRamp;
+  const { table, step, RANGE_DB } = window.WaveglassRamp;
 
   window.WaveglassWaterfall = ({ rows, grid, chart, spectrum, ramp }) => {
     const canvas = document.createElement('canvas');

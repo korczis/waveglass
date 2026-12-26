@@ -51,7 +51,7 @@ test('a folder newly judged brings what it lacks once; from then on its list onl
 });
 test('the trunk\'s list is read from the trunk: none, the plain list of old, or by folder; and without a trunk nothing is judged', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wg-trunk-'));
-  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir, stdio: 'ignore' });
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir, stdio: 'ignore' });
   git('init', '-q', '-b', 'trunk');
   assert.throws(() => trunkBaseline(dir, 'trunk'), 'no commit to compare with');
   git('commit', '-q', '--allow-empty', '-m', 'none');

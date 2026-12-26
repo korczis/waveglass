@@ -294,8 +294,8 @@ async function step(name, fn) {
     await page.waitForFunction(() => document.querySelector('[data-figure="fm"][data-drawn]'), null, { timeout: 20000 });
     assert.deepEqual(await L(() => echarts.getInstanceByDom(document.querySelector('[data-figure="fm"]')).getOption().legend[0].data), ['vysláno', 'přečteno', 'spektrum']);
     await page.goto(at('cs/guides/topology/#?max=topology-frame'));
-    await page.waitForFunction(() => document.querySelector('[data-figure][data-drawn]'), null, { timeout: 20000 });
-    const names = await L(() => window.WaveglassEntity.figures[0].props.nodes.map((n) => n.label));
+    await page.waitForFunction(() => document.querySelector('#topology[data-drawn]'), null, { timeout: 20000 });
+    const names = await L(() => window.WaveglassEntity.figures.find((f) => f.props.nodes).props.nodes.map((n) => n.label));
     assert.ok(names.includes('Veřejné demo') || names.includes('Hostitel rádia: waveglass serve'), names.join());
   });
 
@@ -739,10 +739,10 @@ async function step(name, fn) {
     }, [fn.toString(), arg]);
     const view = () => graph((g) => ({ zoom: g.cy.zoom(), ...g.cy.pan() }));
     const says = () => page.textContent('[data-graph-says]');
-    const shown = (n = 0) => page.waitForFunction((k) => Number(document.querySelector('[data-figure]').dataset.drawn || 0) > k, n, { timeout: 15000 });
+    const shown = (n = 0) => page.waitForFunction((k) => Number(document.querySelector('#topology').dataset.drawn || 0) > k, n, { timeout: 15000 });
     // where a card or a connection stands on the screen, the box in view and still
     const spot = async (id) => {
-      await page.locator('[data-figure]').evaluate((el) => {
+      await page.locator('#topology').evaluate((el) => {
         el.scrollIntoView({ block: 'center', behavior: 'instant' });
         // Cytoscape reads the box's place again on the scroll event, which comes with the next frame
         return new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
@@ -827,7 +827,7 @@ async function step(name, fn) {
     assert.match(page.url(), /guides\/topology\//);
     // fingers: one is the page's, two pinch and move; in full screen one moves the drawing
     const touch = (steps) => page.evaluate((all2) => {
-      const el = document.querySelector('[data-figure]');
+      const el = document.querySelector('#topology');
       const r = el.getBoundingClientRect();
       for (const [type, points] of all2) {
         const touches = points.map(([x, y], i) => new Touch({ identifier: i, target: el, clientX: r.left + x, clientY: r.top + y }));
