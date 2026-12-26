@@ -1,5 +1,7 @@
 {
  "messages": {
+  "The readings of one frame": "Čtení jednoho rámce",
+  "None of them is taken for the right one, so no device is named.": "Žádné z nich nepovažujeme za správné, proto tu není jméno zařízení.",
   "An outdoor thermometer and hygrometer with eight channels. It sends three copies about once a minute, each with a digest.": "Venkovní teploměr a vlhkoměr s osmi kanály. Zhruba jednou za minutu pošle tři kopie, každou s kontrolním otiskem.",
   "An outdoor thermometer and hygrometer of newer Oregon Scientific weather stations, with a sum of its digits.": "Venkovní teploměr a vlhkoměr novějších meteostanic Oregon Scientific se součtem číslic.",
   "The wind sensor of newer Oregon Scientific weather stations: where the wind comes from, its speed and its gusts, with a sum of its digits.": "Větrné čidlo novějších meteostanic Oregon Scientific: odkud vítr vane, jeho rychlost a nárazy, se součtem číslic.",

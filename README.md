@@ -153,7 +153,8 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   `.sub` of raw pulses, or the samples HackRF, rtl_433 and URH write (cs8, cu8, cs16, cu16, cf32). The
   records and the decoder are those of the air. A name such as `g001_433.92M_250k.cu8` says the format, the
   rate and the centre; what is missing is asked for, not guessed. A Flipper's file of an already decoded key
-  is shown as a claim, not as a reading. The page reads the file itself and sends it nowhere
+  is shown as a claim, not as a reading. Where several records read one frame, a switch turns between their
+  readings and none is taken for the right one. The page reads the file itself and sends it nowhere
   (`native/recording.rs`).
 - **Remembers stations.** `S` or the star keeps the station you hear, with its mode and its RDS
   name, in your browser; a click recalls it (mode and step included), the cross forgets it, and

@@ -1895,6 +1895,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const said = await give('d.sub', Buffer.from(`${head('Ook650', 'RAW')}RAW_Data: ${both} -90000\n`), 'valid');
     assert.match(said, /23\.1 °C/);
     assert.match(said, /60 %/);
+    // a word three records read: the reader turns between the readings, and no number and no way to send it is there
+    const word = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'pt2262').example);
+    await give('e.sub', Buffer.from(`${head('Ook650', 'RAW')}RAW_Data: ${word.runs.map((us, k) => (k % 2 ? -us : us)).join(' ')} -90000\n`), 'ambiguous');
+    const turns = box.locator('[data-open] button');
+    const titles = await turns.allInnerTexts();
+    assert.ok(titles.includes('PT2262') && titles.includes('EV1527'), titles.join());
+    await turns.filter({ hasText: 'EV1527' }).click();
+    assert.match(await box.locator('[data-one]').innerText(), /EV1527/);
+    await turns.filter({ hasText: 'PT2262' }).click();
+    assert.match(await box.locator('[data-one]').innerText(), new RegExp(`PT2262[\\s\\S]*${word.values.button}`));
+    assert.doesNotMatch(await box.locator('[data-out]').innerText(), new RegExp(`\\b${word.values.id}\\b`), 'the wired address is left out');
     // the same frame as samples, whose rate and centre the name does not say
     const rate = 250000;
     const iq = Buffer.alloc(2 * Math.round(runs.reduce((a, b) => a + b, 60000) * rate / 1e6), 127);

@@ -5,7 +5,7 @@
 //     recorded(bytes, { name, format, rate, centre })  the answer, in time
 //     order(values)                                    its values as [name, text], for the reader
 (function () {
-  const { set, part, node, mhz } = window.WaveglassPanelKit;
+  const { set, part, node, mhz, BUTTON } = window.WaveglassPanelKit;
   const LONGEST = 256 * 1024 * 1024; // as native/recording.rs
   const FIELD = 'block w-full h-11 px-2 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand lg:h-9';
   window.WaveglassRecording = ({ root, say, heard, protocol, recorded, order }) => {
@@ -43,22 +43,42 @@
       }
       return el;
     }
+    /** One frame that several records read: the reader turns from one reading to the next. None is believed. */
+    function readings(candidates) {
+      const el = node('<div data-open class="p-2 rounded-base border border-default"><div role="group" class="flex flex-wrap gap-1"></div><div data-one></div><p class="mt-1 text-xs text-body"></p></div>');
+      el.firstChild.setAttribute('aria-label', say('The readings of one frame'));
+      set(el.lastChild, say('None of them is taken for the right one, so no device is named.'));
+      const buttons = candidates.map((c, i) => {
+        const b = node(`<button type="button" class="min-h-11 px-2 text-xs font-medium text-body lg:min-h-8 ${BUTTON}"></button>`);
+        set(b, heard(protocol(c.protocol).title));
+        b.addEventListener('click', () => turn(i));
+        return b;
+      });
+      function turn(i) {
+        buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+        part(el, 'one').replaceChildren(reading(candidates[i]));
+      }
+      el.firstChild.append(...buttons);
+      turn(0);
+      return el;
+    }
     function show(is) {
       const bursts = is.heard || [];
       const read = is.report ? is.report.devices : bursts.flatMap((b) => b.readings);
-      const unsure = is.report ? is.report.unsure || [] : bursts.filter((b) => b.status === 'ambiguous').map((b) => ({ protocols: b.candidates.map((c) => c.protocol) }));
+      const unsure = is.report ? is.report.unsure || [] : []; // samples: the receiver of the air names the records only
+      const open = new Map(bursts.filter((b) => b.status === 'ambiguous').map((b) => [JSON.stringify(b.candidates.map((c) => [c.protocol, c.values])), b.candidates.filter((c) => c.status === 'valid')]));
       const kinds = new Set(unsure.map((u) => u.protocols.map((id) => heard(protocol(id).title)).join(' / ')));
       const from = is.layers && is.layers[0] === 'iq' ? say('Read from samples: burst, pulses, bits, frame, check.') : is.layers && is.layers.length ? say('Read from pulses the Flipper measured: bits, frame, check. The signal itself is not in the file.') : '';
       out.dataset.status = is.status;
-      out.replaceChildren(line(VERDICT[is.status], 'font-semibold text-heading'), ...(is.why ? [line(heard(is.why))] : []), ...read.map(reading), ...[...kinds].map((k) => line(k)),
+      out.replaceChildren(line(VERDICT[is.status], 'font-semibold text-heading'), ...(is.why ? [line(heard(is.why))] : []), ...read.map(reading), ...[...kinds].map((k) => line(k)), ...[...open.values()].map(readings),
         ...(is.claimed ? [line(say('The file says: {1}, {2} bits.', is.claimed.protocol, is.claimed.bits || '?'))] : []),
         ...(from ? [line(`${is.hz ? `${mhz(is.hz)} MHz · ` : ''}${from}`, 'text-xs text-body')] : []));
     }
-    let turn = 0;
+    let asked = 0;
     async function read() {
       const file = form.elements.file.files[0];
       if (!file) return;
-      const mine = ++turn; // a file chosen meanwhile is the one that is shown
+      const mine = ++asked; // a file chosen meanwhile is the one that is shown
       const number = (name, times) => (form.elements[name].value ? Math.round(Number(form.elements[name].value) * times) : null);
       delete out.dataset.status;
       out.replaceChildren(line(say('Reading…')));
@@ -67,7 +87,7 @@
         is = file.size > LONGEST ? { status: 'error', why: `the file is longer than ${LONGEST / 1024 / 1024} MiB` }
           : await recorded(new Uint8Array(await file.arrayBuffer()), { name: file.name, format: form.elements.format.value, rate: number('rate', 1e3), centre: number('centre', 1e6) });
       } catch (e) { is = { status: 'error', why: e.message }; }
-      if (mine === turn) show(is);
+      if (mine === asked) show(is);
     }
     form.addEventListener('change', read);
     form.addEventListener('submit', (e) => { e.preventDefault(); read(); });

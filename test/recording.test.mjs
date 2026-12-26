@@ -43,9 +43,13 @@ test('a file is asked about with what is said of it, and its readings stand with
 });
 
 test('pulses are not called samples, and a claim is not called a reading', async () => {
-  const open = { status: 'ambiguous', candidates: [{ protocol: 'a' }, { protocol: 'b' }], readings: [] };
-  const raw = await panel(() => ({ status: 'ambiguous', why: null, layers: ['pulses'], heard: [open, open] })).choose({ name: 'a.sub' });
-  assert.match(raw, /does not say whichT-a \/ T-bRead from pulses the Flipper measured/);
+  const open = { status: 'ambiguous', candidates: [{ protocol: 'a', status: 'valid', values: { button: 78 } }, { protocol: 'c', status: 'partial', values: {} }, { protocol: 'b', status: 'valid', values: { button: 4 } }], readings: [] };
+  const both = panel(() => ({ status: 'ambiguous', why: null, layers: ['pulses'], heard: [open, open] }));
+  assert.match(await both.choose({ name: 'a.sub' }), /does not say whichT-aT-bT-abutton78None of them is taken[^.]*\.Read from pulses the Flipper measured/, 'one frame heard twice is shown once');
+  const [first, second] = both.out.querySelectorAll('[data-open] button');
+  second.click();
+  assert.match(both.out.querySelector('[data-one]').textContent, /^T-bbutton4$/);
+  assert.deepEqual([first, second].map((b) => b.getAttribute('aria-pressed')), ['false', 'true']);
   for (const [bits, says] of [[24, '24'], [null, '?']]) {
     const p = panel(() => ({ status: 'unsupported', why: 'only its word', layers: [], claimed: { protocol: 'Princeton', bits } }));
     assert.equal(await p.choose({ name: 'a.sub' }), `This cannot be read hereonly its wordThe file says: Princeton, ${says} bits.`);
