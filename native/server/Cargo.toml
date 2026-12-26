@@ -23,7 +23,7 @@ path = "main.rs"
 
 [dependencies]
 # The FFT; the revision is native/Cargo.toml's.
-algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "f19315059257ad3ee2a4871a9e5b97d24a678d26", default-features = false, features = ["dsp-abi"] }
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "a0a3f78dbc0e1baf497573af2ac07a544503eba7", default-features = false, features = ["dsp-abi"] }
 # What the radio showed, as questions (native/survey).
 waveglass-survey = { path = "../survey" }
 # The radio of a worker (native/radio).
