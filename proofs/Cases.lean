@@ -96,3 +96,14 @@ def main : IO Unit := do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
+  for n in [1, 2, 3, 4] do
+    for opened in [false, true] do
+      for connected in [false, true] do
+        for name in ["NetworkError", "SecurityError", "InvalidStateError", "Error"] do
+          let again := Flipper.retry n opened connected name
+          IO.println s!"[\"retry\",{n},{opened},{connected},\"{name}\",{again}]"
+  for kind in [4, 22, 33] do
+    for id in [0, 1, 300] do
+      for pending in [0, 1, 300] do
+        let to := Flipper.route kind id pending
+        IO.println s!"[\"route\",{kind},{id},{pending},\"{to}\"]"

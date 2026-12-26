@@ -70,7 +70,8 @@ const recorder = globalThis.WaveglassRecorder;
 const SPEECH = Int16Array.from({ length: 8192 }, (_, i) => 6000 * Math.sin((i >> 1) / 40) + ((i * 7919) % 97));
 const control = () => Object.assign(new EventTarget(), { setAttribute() {}, classList: { toggle() {} } });
 const CLIP = { $: control, say: (t) => t, rate: 48000, channels: 2, player: () => null, board: { get: () => 'wav' } };
-const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
+const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, menu() {},
+  serial: flipper.serial };
 export const FIGURES = [
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
@@ -89,6 +90,19 @@ export const FIGURES = [
   // once a file
   { module: 'src/flipper/air.js', name: 'what a recording says of itself', bound: 100000, run: () => { sink += air(null).facts(RECORDING).mhz; }, rounds: 2000 },
   // each request, the model's own answer included
+  { module: 'src/flipper/link.js', name: 'route a reply among screen frames', bound: 500,
+    run: (i) => { sink += open.route(i % 3 ? 22 : 4, i % 4, 1).length; } },
+  { module: 'src/flipper/view.js', name: 'decide whether to reopen a port', bound: 500,
+    run: (i) => { sink += Number(view.retry(i % 4 + 1, i % 2 === 0, true, 'NetworkError')); } },
+  { module: 'src/flipper/link.js', name: 'open, ping, inspect and release a simulated USB port',
+    bound: 5e6, rounds: 50, run: async () => {
+      const { port } = globalThis.fakeFlipper();
+      await port.open({ baudRate: 230400 });
+      const session = await open(port);
+      sink += (await session.info()).firmware_version.length;
+      await session.close();
+      await port.close();
+    } },
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
   // each row of the list, ten times a second
   { module: 'src/steady.js', name: 'may a row go', bound: 2000, run: (i) => { sink += steady.gone(i % 40, 100) ? 1 : 0; } },
