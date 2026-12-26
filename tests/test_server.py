@@ -478,7 +478,7 @@ class RetuneTest(unittest.TestCase):
             def readStream(self, *a, **k):
                 if self.coming and time.monotonic() >= self.until:
                     self.freq, self.coming = self.coming, None
-                return super().readStream(*a, **k)
+                return (super().readStream(*a, **k), time.sleep(0.07))[0]  # a busy machine: the block is handled late
 
         radio = layer.Radio("driver=sim")
         radio.scout = None
