@@ -44,6 +44,23 @@ await check('the burst label is translated on the Czech page', () => {
   assert.match(cs, /aria-label="burst[^"]+úseků za[^"]+ms"/, 'the Czech label, numbers kept');
 });
 
+await check('the On-the-air facts name each symbol in the order the chip keys it, not always pulse first', () => {
+  // a gap-first record states a pair as [gap, pulse]; the facts panel must read it in that order,
+  // not as the pulse-first "pulse X, gap Y" (the bug a browser caught: ht6p20 read "pulse 1 T, gap 2 T").
+  let sawGapFirst = false;
+  for (const p of ook) {
+    const u = p.line.unit ? 'T' : 'µs';
+    const [a, b] = p.line.zero;
+    const want = p.line.first === 'gap' ? `gap ${a} ${u}, pulse ${b} ${u}` : `pulse ${a} ${u}, gap ${b} ${u}`;
+    const wrong = p.line.first === 'gap' ? `pulse ${a} ${u}, gap ${b} ${u}` : `gap ${a} ${u}, pulse ${b} ${u}`;
+    const html = htmlOf(p);
+    assert.ok(html.includes(want), `${p.id}: "A zero" reads "${want}"`);
+    if (a !== b) assert.ok(!html.includes(wrong), `${p.id}: "A zero" is not mislabelled "${wrong}"`);
+    if (p.line.first === 'gap') sawGapFirst = true;
+  }
+  assert.ok(sawGapFirst, 'a gap-first record is in the build, so the gap-first ordering is exercised');
+});
+
 // ---- Part B: the live figure mounts over the static burst, with no console errors ----
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain', '.xml': 'application/xml' };
 const server = createServer((req, res) => {
@@ -91,7 +108,26 @@ try {
     assert.ok(reading.length > 0 && reading !== 'move a control to try it', `the decoder read the frame back: ${reading}`);
   });
 
-  await check('the entity page mounts without a console error or page error', () => {
+  const gap = ook.find((p) => p.line.first === 'gap');
+  await check('a gap-first live figure lays each field on its bit boundaries, not one gap late', async () => {
+    assert.ok(gap, 'a gap-first protocol is in the build, so the gap-first overlay is exercised');
+    await page.goto(`${origin}/protocols/${gap.id}/`, { waitUntil: 'load' });
+    await page.locator('[data-figure="frame"]').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => {
+      const box = document.querySelector('[data-figure="frame"]');
+      return box && box.querySelector('canvas') && box.dataset.drawn;
+    }, null, { timeout: 15000 });
+    const left = await page.evaluate(() => {
+      const box = document.querySelector('[data-figure="frame"]');
+      const el = [box, ...box.querySelectorAll('*')].find((n) => window.echarts.getInstanceByDom(n));
+      return window.echarts.getInstanceByDom(el).getOption().series[0].markArea.data[0][0].xAxis;
+    });
+    // a gap-first word opens on one sync pulse, so bit 0 (the first field) begins there, not one gap later
+    const sync = gap.example.runs[0] / 1000;
+    assert.ok(Math.abs(left - sync) < 0.05, `the first field begins at the sync (${sync.toFixed(3)} ms), not one gap later; got ${Number(left).toFixed(3)} ms`);
+  });
+
+  await check('the entity pages mount without a console error or page error', () => {
     assert.deepEqual(problems, [], `clean console; got: ${problems.join(' | ')}`);
   });
 
