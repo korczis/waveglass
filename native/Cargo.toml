@@ -25,6 +25,9 @@ serde_json = "1"
 # Which samples follow which: the core that knows no radio.
 spectrum-core = { path = "core" }
 
+# A saved cut, opened (replay.rs).
+sigmf = { path = "sigmf" }
+
 # cargo bench --manifest-path native/Cargo.toml [-- --check]
 [[bench]]
 name = "devices"

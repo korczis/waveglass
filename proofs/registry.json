@@ -3,6 +3,7 @@
   "native/core/ring.rs": { "test": "native/core/tests/ring.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Ring.lean" },
   "native/sigmf/lib.rs": { "test": "native/sigmf/tests/sigmf.rs", "bench": "native/sigmf/bench.rs", "proof": "proofs/Waveglass/Sigmf.lean" },
   "native/sigmf/tar.rs": { "test": "native/sigmf/tests/sigmf.rs", "bench": "native/sigmf/bench.rs", "proof": { "none": "a fixed header; that others read it is shown by the system's own tar in its test" } },
+  "native/replay.rs": { "test": "native/tests/replay.rs", "bench": "native/bench.rs", "proof": { "none": "it turns bytes into samples and hands them to the receiver; which samples follow which is proven in Block and Sigmf" } },
   "native/core/follow.rs": { "test": "native/core/tests/follow.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
   "native/core/ledger.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Evidence.lean" },
   "native/core/lib.rs": { "test": "native/core/tests/pure.rs", "bench": "native/core/bench.rs", "proof": { "none": "it only names the modules; the test holds them to no dependency, clock, thread, file or network" } },

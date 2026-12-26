@@ -3,6 +3,7 @@
 //   WaveglassDevices.receiver(wasm, rate, records) → { feed(iq, centreHz, now, first), report() }
 //   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
 //                                              { offer(i8, rate, freq), heard(rate, freq), close() }
+//   WaveglassDevices.replay(wasm, archive, records)  what a saved cut says (native/replay.rs), with no radio
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
 (function (g) {
   const RATE_MAX = 10000000; // as native/devices.rs: above this it costs more than half a core
@@ -79,6 +80,20 @@
     };
   }
 
+  /** What the devices said in a SigMF archive, its times in seconds from the first sample; throws why it cannot be heard. */
+  function replay(x, archive, records) {
+    const h = x.wg_devices_new(2000000); // the rate is the recording's own: this handle only holds the words
+    const put = (bytes, room) => { const at = room(); new Uint8Array(x.memory.buffer, at, bytes.length).set(bytes); };
+    const text = new TextEncoder().encode(JSON.stringify(records));
+    put(archive, () => x.wg_devices_input_i8(h, Math.ceil(archive.length / 2)));
+    put(text, () => x.wg_devices_text(h, text.length));
+    const n = x.wg_devices_replay(h);
+    const said = JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_devices_answer(h), n)));
+    x.wg_devices_free(h);
+    if (said.error) throw new Error(said.error);
+    return said;
+  }
+
   /** Each station with a protocol sends that record's own example, every `every_s` seconds. */
   function air(stations, records, rate, centreHz, random) {
     const senders = stations.map((st) => {
@@ -113,5 +128,5 @@
       return iq;
     };
   }
-  g.WaveglassDevices = { receiver, apart, air };
+  g.WaveglassDevices = { receiver, apart, replay, air };
 })(globalThis);

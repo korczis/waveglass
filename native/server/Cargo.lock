@@ -2319,6 +2319,7 @@ version = "0.3.0"
 dependencies = [
  "algoglyph-kernels",
  "serde_json",
+ "sigmf",
  "spectrum-core",
 ]
 
