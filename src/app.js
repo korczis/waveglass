@@ -318,7 +318,7 @@
     const p = state.params;
     const centre = (pending && pending.freq) || p.freq;
     const off = Math.abs(hz - centre);
-    if (off > p.rate * 0.45 || off < MODE[mode()].guard) {
+    if (off > window.WaveglassPan.reach(p.rate) || off < MODE[mode()].guard) {
       return { freq: Math.round((hz - RECENTRE) / 1000) * 1000, listen: hz };
     }
     return { listen: hz };
