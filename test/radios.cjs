@@ -306,7 +306,6 @@ function serve(args, env = {}) {
     assert.match(href, /^https:\/\/korczis\.github\.io\/waveglass\/app\/#radio=http%3A%2F%2F127\.0\.0\.1%3A\d+$/);
     await arrives(own, own.locator('#radio-public'));
     await own.keyboard.press('Escape');
-    await pane(own, 'tune'); // The footer is in the sidebar, folded in the FM view.
     await arrives(own, own.locator('footer a[href$="openapi.json"]'));
     // loading a shared radio's page again tunes nothing
     const listen = (await params(attic)).listen;
@@ -479,6 +478,44 @@ function serve(args, env = {}) {
     assert.doesNotMatch(await page.textContent('#page-title'), /Attic/);
     assert.equal(await page.isVisible('#token-form'), false);
     assert.equal((await kept()).radio, 'sim');
+  });
+
+  await step('the radio that plays stays the page\'s while another is called', async () => {
+    await connect(attic);
+    await name('Attic');
+    await gone();
+    // from now on no radio that is called answers
+    await page.evaluate(() => {
+      const { fetch } = window;
+      window.calls = [];
+      window.answerAgain = () => { window.fetch = fetch; };
+      window.fetch = (target, options) => (options && options.signal && /\/api\/status$/.test(target)
+        ? new Promise((_, no) => {
+          const call = { target, over: false };
+          window.calls.push(call);
+          options.signal.addEventListener('abort', () => { call.over = true; no(options.signal.reason); });
+        })
+        : fetch(target, options));
+    });
+    // the page asks the radio it shows by itself too, so only the calls to the other one are counted
+    const called = (made, over) => page.waitForFunction(([u, m, o]) => {
+      const its = window.calls.filter((c) => c.target.startsWith(u));
+      return its.length === m && its.filter((c) => c.over).length === o;
+    }, [shut, made, over]);
+    const attics = () => page.evaluate((url) => {
+      const row = document.querySelector(`[data-address="${url}"]`);
+      return { top: document.getElementById('radio-name').textContent, word: row.closest('li').querySelector('[data-word]').textContent, pressed: row.getAttribute('aria-pressed') };
+    }, attic);
+    await connect(shut);
+    await called(1, 0);
+    assert.deepEqual(await attics(), { top: 'Attic', word: 'in use', pressed: 'true' });
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n);
+    assert.deepEqual(await attics(), { top: 'Attic', word: 'in use', pressed: 'true' });
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await called(1, 1);
+    await page.evaluate(() => window.answerAgain());
   });
 
   await step('no script error', async () => assert.equal(errors.join('\n'), ''));

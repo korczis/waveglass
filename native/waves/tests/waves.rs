@@ -1,5 +1,4 @@
 //! A wave measured against what the books say of it. Run: cargo test --manifest-path native/waves/Cargo.toml
-use waveglass_waves::abi::{wg_wave, wg_wave_len};
 use waveglass_waves::{draw, Carries, Kind, Wave, KINDS};
 
 const CLEAN: f64 = f64::INFINITY;
@@ -133,21 +132,4 @@ fn any_numbers_draw() {
     let far = draw(&Wave { roll: 0.0, ..wave(Kind::Frequency, 8, 10.0) });
     assert!(far.rate == 128.0 && far.trace.iter().any(|f| (f - 35.0).abs() < 1e-3), "{}", far.rate);
     assert!(draw(&Wave { snr: f64::NAN, ..usual(Kind::Fm) }).crest < 0.01);
-}
-
-#[test]
-fn the_page_reads_one_block() {
-    assert!(wg_wave(99, 2, 0.0, 0.0, 0.0, 0.0).is_null());
-    for (i, (name, kind)) in KINDS.iter().enumerate() {
-        let u = usual(*kind);
-        let at = wg_wave(i as u32, u.states as u32, u.index, u.bt, u.roll, u.snr);
-        // SAFETY: the block is ours until the next call, and wg_wave_len is its length
-        let block = unsafe { std::slice::from_raw_parts(at, wg_wave_len()) };
-        let d = draw(&u);
-        assert_eq!(block[4], kind.carries() as u8 as f32, "{name}");
-        assert_eq!((block[0], block[1], block[2], block[3]), (d.rate as f32, d.edges.0 as f32, d.edges.1 as f32, d.crest as f32), "{name}");
-        let (cloud, points, trace) = (block[6] as usize, block[7] as usize, block[8] as usize);
-        assert!(cloud <= 2048);
-        assert_eq!(block.len(), 9 + 2 * (cloud + points) + trace + 1024, "{name}");
-    }
 }

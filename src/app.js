@@ -2450,7 +2450,13 @@
     return true;
   }
   const addresses = window.WaveglassAddresses({ board, say, heard, tell: teller('address-state'), at: serverSource, select: selectRadio,
-    calling: (url) => gear.send({ type: 'open', id: `address:${url}` }), failed: (url, why) => gear.send(why ? { type: 'failed', id: `address:${url}`, why } : { type: 'closed', id: `address:${url}` }),
+    calling: (url) => gear.send({ type: 'open', id: `address:${url}` }),
+    failed(url, why) {
+      const id = `address:${url}`;
+      if (why) gear.send({ type: 'failed', id, why });
+      // a call given up closes no radio that is on the page: that one plays until take() puts another there
+      else if (gear.get().current !== id) gear.send({ type: 'closed', id });
+    },
     async join(source, status) {
       if (await take(source, { status })) radios.close();
     } });
