@@ -992,8 +992,15 @@
     "fields": 2
    },
    "relations": {
+    "protocol": [
+     "ev1527",
+     "ht6p20"
+    ],
     "band": [
      "433-mhz-ism"
+    ],
+    "feature": [
+     "device-protocols"
     ]
    }
   },

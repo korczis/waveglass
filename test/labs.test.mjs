@@ -505,3 +505,26 @@ test('evtwins: the classic of 23 people holds, and 20 bits are even at about 120
   near(at(1206, '20').two, 50, 0.1, 'even'); near(at(200, '20').two, 100 * (1 - Math.exp((-200 * 199) / 2 ** 21)), 0.01, 'the approximation'); near(at(200, '20').mine, (100 * 199) / 2 ** 20, 1e-4, 'mine');
   assert.equal(at(300, '8').two, 100);
 });
+test('htword: every word is read from the gap, and from the pulse equal neighbours stand upside down', () => {
+  for (let word = 1; word < 4095; word++) {
+    const s = { address: word >> 4, buttons: word & 15 };
+    const { num, out } = run('htword', { ...s, first: 'gap' });
+    assert.ok(num.right, String(word)); const bits = word.toString(2).padStart(12, '0'); assert.equal(out.read, bits);
+    near(num.on, (100 * (1 + [...bits].reduce((a, b) => a + (b === '1' ? 1 : 2), 0))) / 73, 1e-9, bits);
+    if (word % 16 === 1) { const wrong = run('htword', { ...s, first: 'pulse' }).out.read; for (let i = 1; i < 12; i++) assert.equal(wrong[i], bits[i - 1] !== bits[i] ? '–' : bits[i] === '1' ? '0' : '1', bits); }
+  }
+  assert.equal(run('htword', { address: 163, buttons: 14, first: 'pulse' }).out.read, '0–––11–0000–');
+  assert.deepEqual([0, 4095].map((w) => run('htword', { address: w >> 4, buttons: w & 15, first: 'gap' }).num.whole), [false, false]);
+  assert.equal(labs.htword.option(run('htword', {}), {}, ui).tooltip.formatter([{ data: [3, 1] }]), '3: 1');
+});
+test('htpilot: the words part where 36 units reach the wait, and the example of the data sheet comes after 111 ms', () => {
+  const at = (unit, quiet, words) => run('htpilot', { unit, quiet, words }).num;
+  for (const quiet of [10, 25, 35]) for (let unit = 150; unit <= 1000; unit += 50) assert.equal(at(unit, quiet, 4).words, (36 * unit) / 1000 < quiet ? 4 : 1, `${unit} µs, ${quiet} ms`);
+  near(at(330, 25, 4).late, (4 * 73 - 36) * 0.33 + 25, 1e-9, 'the reading'); assert.ok(at(330, 25, 60).words * 73 * 0.33 <= 1250 + 36 * 0.33);
+  const { series: [{ markLine: { label } }] } = labs.htpilot.option(run('htpilot', {}), {}, ui);
+  assert.deepEqual([label.formatter({ data: { yAxis: 3 } }), label.formatter({ data: { xAxis: 1 } })], ['needed', '']);
+});
+test('htneighbours: twelve neighbours, as the article counts them', () => {
+  const at = (others, lazy, mine) => run('htneighbours', { others, lazy, mine }).num;
+  near(at(12, 30, 'factory').any, 98.7, 0.1, 'as they came'); near(at(12, 30, 'own').any, 100 * (1 - (1 - 0.7 / 256) ** 12), 1e-9, 'by chance'); near(at(1, 0, 'factory').each, 100 / 256, 1e-9, 'nobody left them');
+});

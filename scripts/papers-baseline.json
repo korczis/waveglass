@@ -7,7 +7,6 @@
     "docs/modes/am.md"
   ],
   "docs/protocols": [
-    "docs/protocols/ht12e.md",
     "docs/protocols/ht6p20.md",
     "docs/protocols/mode-s.md",
     "docs/protocols/nexus-th.md"
