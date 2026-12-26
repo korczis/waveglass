@@ -13,6 +13,7 @@ pub mod devices;
 pub mod look;
 pub mod rds_code;
 pub mod receiver;
+mod voice;
 pub mod replay;
 pub mod sim;
 pub mod spectrum;

@@ -11,7 +11,7 @@ use std::time::Instant;
 use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::C32;
 use waveglass_dsp::aside::Aside;
-use waveglass_dsp::receiver::{live_blocks, Channel, How, Receiver, AUDIO_RATE};
+use waveglass_dsp::receiver::{live_blocks, Channel, How, Receiver, AUDIO_RATE, Voice};
 use waveglass_dsp::spectrum::Analyzer;
 use waveglass_dsp::stations::Stations;
 
@@ -112,6 +112,16 @@ fn main() {
     clean.chunks(65_536).for_each(|b| r.process(b, &mut x));
     let share = t.elapsed().as_secs_f64();
     figure("native/receiver.rs: one sideband at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0 && x.len() > 47_000);
+    // native/voice.rs beside the bare receiver: a voice with its squelch, its AFC and its tone
+    let voice = Voice { squelch: 6, afc: 2_000, ctcss: true };
+    for (what, voice) in [("bare", Voice::default()), ("with squelch, AFC and CTCSS", voice)] {
+        let mut r = Receiver::new(RATE, OFFSET as f64, How::FmVoice { width: 12_000, deviation: 5_000, audio_cut: 3_500, voice }).expect("a receiver");
+        let mut x = Vec::new();
+        let t = Instant::now();
+        clean.chunks(65_536).for_each(|b| r.process(b, &mut x));
+        let share = t.elapsed().as_secs_f64();
+        figure(&format!("native/voice.rs: a voice at 8 MS/s {what}, share of one core"), 100.0 * share, "%", share < 1.0 && x.len() > 47_000);
+    }
     let t = Instant::now();
     let wrote: usize = (0..100).map(|_| live_blocks().len()).sum();
     let us = t.elapsed().as_secs_f64() * 1e6 / 100.0;

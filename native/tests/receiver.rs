@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 
 use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
-use waveglass_dsp::receiver::{live_blocks, pcm, reach, Channel, How, Receiver, AUDIO_RATE, WIDEST};
+use waveglass_dsp::receiver::{live_blocks, pcm, reach, Channel, How, Receiver, Voice, AUDIO_RATE, WIDEST};
 use waveglass_dsp::sim::Sim;
 use waveglass_profile::{blocks, Registry, Request};
 
@@ -169,8 +169,12 @@ fn every_block_builds_at_the_ends_of_its_contract() {
     let voice = blocks().into_iter().find(|b| b.id.ends_with("fm-voice")).unwrap();
     let range = |name: &str| voice.parameters[name].range().unwrap();
     for (deviation, audio_cut) in [(range("deviation").0, range("audio_cut").0), (range("deviation").1, range("audio_cut").1)] {
-        assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: deviation as u32, audio_cut: audio_cut as u32 }).is_ok());
+        assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: deviation as u32, audio_cut: audio_cut as u32, voice: Voice::default() }).is_ok());
     }
+    let most = |name: &str| range(name).1 as u32;
+    let voices = Voice { squelch: most("squelch"), afc: most("afc"), ctcss: true };
+    assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: 5_000, audio_cut: 3_500, voice: voices }).is_ok());
+    assert!(Receiver::new(2_000_000, 0.0, How::AmVoice { width: 10_000, voice: voices }).is_ok());
     let look: Request = serde_json::from_value(serde_json::json!({ "profile": "waveglass.profile.analysis.spectrum", "rate": 2_000_000, "target": "native" })).unwrap();
     assert_eq!(How::of(&Registry::shipped().resolve(&look).unwrap()), None, "what is only looked at has no receiver");
 }
@@ -200,7 +204,7 @@ fn a_profile_that_no_build_knew_is_received() {
         "parameters": { "width": { "min": 4000, "max": 10000, "default": 6000 }, "deviation": { "default": 2500 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 30000 } });
     let all = Registry::new("test", vec![waveglass_profile::Package { origin: "test".into(), file: "narrow".into(), record: Ok(package) }]).unwrap();
     let narrow = how(&all, "local.profile.analog.fm.voice-narrow");
-    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500 });
+    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500, voice: Voice { ctcss: true, ..Voice::default() } });
     // 1 kHz at 1.25 kHz of deviation is half of the narrow profile's scale and a quarter of the shipped one's
     let sent: Vec<C32> = (0..1_000_000).map(|n| {
         let t = f64::from(n) / 2e6;

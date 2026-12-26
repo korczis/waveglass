@@ -478,7 +478,7 @@
       },
       "post": {
         "summary": "Install a receive profile while the server runs",
-        "description": "The package is a Rhai script that answers a map (docs/examples/profiles). It is checked whole, against every other installed one, before anything is published; every radio of the server then has it. Needs the admin key: Authorization: Bearer <key>.",
+        "description": "The package is a Rhai script that answers a map (docs/examples/profiles). It is checked whole, against every other installed one, before anything is published; every radio of the server then has it. Needs the admin key: Authorization: Bearer <key>. A package with rules (expressions in the place of a decision) is refused with the code carries_rules, and its rules are in the refusal, until it is sent with accept_rules: whoever puts it in has seen them.",
         "requestBody": {
           "required": true,
           "content": {
@@ -491,6 +491,11 @@
                 "properties": {
                   "source": {
                     "type": "string"
+                  },
+                  "accept_rules": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "the rules the package carries have been read and are wanted"
                   }
                 }
               }
@@ -1509,6 +1514,71 @@
                   "null"
                 ],
                 "description": "RDS (algoglyph dsp::rds): synced, pi (hex), ps (name), rt (RadioText), pty, tp, ta, music, clock {mjd, hour, minute, offset_half_hours}, groups, blocks, block_errors (failed their check word), corrected (read after correcting a burst of one or two bits)"
+              },
+              "open": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "a voice receiver: whether its squelch is open; null without one"
+              },
+              "noise": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "a voice receiver: the noise above the voice against an empty channel's, dB; the more below 0, the stronger the carrier"
+              },
+              "off": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "a voice receiver: how far the carrier is from the tuned frequency, Hz; null where nobody is heard"
+              },
+              "moved": {
+                "type": "integer",
+                "description": "a voice receiver: how far the channel has followed its carrier, Hz"
+              },
+              "tone": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "narrowband FM: the CTCSS tone under the voice, Hz"
+              },
+              "wrong": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "why a rule of the profile was not followed; the usual decision stands"
+              }
+            }
+          },
+          "rules": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "the decisions the profile takes by expressions of its own, and why the one for the noise floor was not followed",
+            "properties": {
+              "for": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "floor",
+                    "squelch",
+                    "afc"
+                  ]
+                }
+              },
+              "wrong": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
@@ -1862,6 +1932,14 @@
               "type": "string"
             },
             "description": "The nodes in the order the signal runs through them"
+          },
+          "rules": {
+            "type": "object",
+            "description": "the decisions it takes by expressions of its own: floor, squelch or afc; absent where it takes none",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 256
+            }
           }
         }
       },
@@ -1999,6 +2077,13 @@
                   }
                 }
               }
+            }
+          },
+          "rules": {
+            "type": "object",
+            "description": "the profile's rules, as in Profile",
+            "additionalProperties": {
+              "type": "string"
             }
           }
         }

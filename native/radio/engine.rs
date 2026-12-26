@@ -2,6 +2,7 @@
 //! samples into frames, audio and IQ, and lets it go a few seconds after the last reader left, so that
 //! other software can have it. What takes long (the RDS of other stations, the devices heard) is beside
 //! that thread (native/aside.rs), which never waits for it.
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex};
@@ -82,10 +83,28 @@ pub struct Settings {
     pub scout: bool,
     /// server/protocols.json's records: what the devices heard are read by.
     pub protocols: Vec<Value>,
+    /// Makes a profile's rules askable (ADR 0026); the interpreter is the host's, not this crate's.
+    pub rules: Rules,
     /// Bytes of the channel's last samples kept to be cut out later; 0: none.
     pub keep: usize,
     /// How long things take.
     pub times: Times,
+}
+
+/// A profile's rules, asked by the decision's name: the answer, and what was wrong with the rule.
+pub type Answers = Box<dyn Fn(&str, &Value) -> Option<(Value, Option<String>)>>;
+/// From the expressions of a profile to what answers them; none where they will not do.
+pub type Rules = fn(&BTreeMap<String, String>) -> Option<Answers>;
+/// The rules in force, made again only when they change.
+#[derive(Default)]
+struct Ruled(BTreeMap<String, String>, Option<Answers>);
+impl Ruled {
+    fn of(&mut self, texts: &BTreeMap<String, String>, make: Rules) -> Option<&Answers> {
+        if self.0 != *texts {
+            (self.0, self.1) = (texts.clone(), make(texts));
+        }
+        self.1.as_ref()
+    }
 }
 
 /// A stream's name in the API.
@@ -180,6 +199,7 @@ struct Inner {
 ///     find: Box::new(|| Ok(json!([]))),
 ///     scout: false,
 ///     protocols: Vec::new(),
+///     rules: |_| None, // no profile here decides by itself
 ///     keep: 0,
 ///     times: Times::default(),
 /// });
@@ -383,7 +403,7 @@ fn channel_stays(a: &Tuning, b: &Tuning) -> bool {
     (a.rate, a.freq, a.listen) == (b.rate, b.freq, b.listen)
 }
 fn receiver_stays(a: &Tuning, b: &Tuning) -> bool {
-    channel_stays(a, b) && How::of(&a.plan).map(|h| h.at(0)) == How::of(&b.plan).map(|h| h.at(0))
+    channel_stays(a, b) && How::of(&a.plan).map(How::lasting) == How::of(&b.plan).map(How::lasting)
 }
 
 /// The scout beside the radio, and the station it is to read next.
@@ -400,6 +420,7 @@ struct Work<'a> {
     i: &'a Inner,
     look: Analyzer,
     receiver: Kept<Receiver>,
+    rules: Ruled,
     channel: Kept<Channel>,
     audio: Vec<f32>,
     /// The channel's IQ not yet sent: less than one block.
@@ -423,7 +444,7 @@ impl<'a> Work<'a> {
     fn new(i: &'a Inner, t: &Tuning) -> Result<Self, String> {
         let heard: Arc<Mutex<Value>> = Arc::default();
         Ok(Self {
-            i, look: analyzer(i, t)?, receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
+            i, look: analyzer(i, t)?, receiver: Kept(None), rules: Ruled::default(), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
             scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: i.epochs.fetch_add(1, Relaxed), taken: 0,
             settled: Instant::now(), cut: 0, heard,
         })
@@ -468,8 +489,15 @@ impl<'a> Work<'a> {
             let smooth = if i.between.readers() > 0 { BETWEEN } else { 1 };
             self.next = due(self.next, i.set.times.frame / smooth, asked);
             self.drawn = (self.drawn + 1) % smooth;
-            if let Some(seen) = self.look.look(iq, t.freq as f64, f64::from(t.rate)) {
-                self.frame(t, &seen);
+            if let Some(mut seen) = self.look.look(iq, t.freq as f64, f64::from(t.rate)) {
+                let ask = self.rules.of(&t.plan.rules, i.set.rules);
+                let said = ask.and_then(|ask| ask("floor", &json!({ "usual": seen.floors, "median": seen.floor })));
+                let wrong = said.and_then(|(floors, wrong)| {
+                    let floors: Vec<f32> = floors.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|f| f as f32).collect();
+                    if let Some(own) = self.look.stand(t.freq as f64, f64::from(t.rate), &floors) { seen = own; }
+                    wrong
+                });
+                self.frame(t, &seen, wrong);
             }
         }
         Ok(())
@@ -482,11 +510,10 @@ impl<'a> Work<'a> {
             return Ok(());
         };
         let r = self.receiver.of(t, receiver_stays, || Receiver::new(t.rate, (t.listen - t.freq) as f64, how))?;
-        if r.width() != how.width() {
-            r.set_width(how.width())?;
-        }
+        r.follow(how)?;
         self.audio.clear();
-        r.process(iq, &mut self.audio);
+        let rules = self.rules.of(&t.plan.rules, self.i.set.rules);
+        r.process_by(iq, &mut self.audio, &|name, given| rules.and_then(|ask| ask(name, given)));
         if !self.audio.is_empty() {
             let mut out = Vec::new();
             pcm(&self.audio, r.channels(), &mut out);
@@ -519,7 +546,7 @@ impl<'a> Work<'a> {
         Ok(())
     }
 
-    fn frame(&mut self, t: &Tuning, seen: &Look) {
+    fn frame(&mut self, t: &Tuning, seen: &Look, wrong: Option<String>) {
         let (i, now) = (self.i, unix());
         let seq = { let mut s = lock(&i.state); s.frames += 1; s.frames };
         let mut head = json!({ "schema": FRAME, "t": now, "seq": seq, "freq": t.freq, "rate": t.rate, "bins": seen.db.len(), "listen": t.listen,
@@ -539,6 +566,11 @@ impl<'a> Work<'a> {
             let near: Vec<Value> = stations.within(t.freq - half, t.freq + half).iter().map(shown).collect();
             (near, seen.peaks.iter().map(|p| json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "above": tenth(p.above), "name": stations.name_of(p) })).collect::<Vec<_>>())
         };
+        if !t.plan.rules.is_empty() {
+            // which decisions are the profile's, and why one of them is not followed
+            let wrong = wrong.or_else(|| receiver.and_then(Receiver::said).and_then(|s| s.wrong.clone()));
+            head["rules"] = json!({ "for": t.plan.rules.keys().collect::<Vec<_>>(), "wrong": wrong });
+        }
         head["fft"] = json!(t.fft);
         head["rbw"] = json!(f64::from(t.rate) / t.fft as f64);
         head["averages"] = json!(seen.averages);
@@ -578,6 +610,13 @@ fn shown(s: &Station) -> Value {
 /// What a frame says of the channel listened to.
 fn channel(r: &Receiver) -> Value {
     let mut c = json!({ "db": tenth(r.level_db()), "bandwidth": r.width() });
+    if let Some(s) = r.said() {
+        c["open"] = json!(s.open);
+        c["noise"] = s.noise_db.map(tenth).into();
+        c["off"] = s.off_hz.map(|hz| hz.round() as i64).into();
+        c["moved"] = json!(s.moved_hz.round() as i64);
+        c["tone"] = s.tone_hz.map(tenth).into();
+    }
     if let (Some(q), Some(rds)) = (r.quality(), r.rds()) {
         let more = json!({ "snr": tenth(q.snr), "cutoff": q.cutoff.round() as i64, "pilot": to(f64::from(q.pilot), 3), "separation": to(f64::from(q.separation), 2),
             "rds": serde_json::from_str::<Value>(&rds).unwrap_or_default() });

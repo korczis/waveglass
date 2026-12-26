@@ -105,7 +105,27 @@ impl Analyzer {
         let merged = size / seen.db().len();
         let lift = noise_quantile_db(seen.averages(), 0.5f64.powf(1.0 / merged as f64)) as f32;
         let floors: Vec<f32> = self.floor.points().iter().map(|f| f + lift).collect();
-        stretch(&floors, seen.floor_mut());
+        self.stand(freq, rate, &floors)
+    }
+    /// The last look again, its levels held against `floors` instead: for who decides on a floor of their
+    /// own. None before the first look, for no floors, and for one that is no number.
+    ///
+    /// ```
+    /// use waveglass_dsp::spectrum::Analyzer;
+    /// use waveglass_dsp::C32;
+    ///
+    /// let iq: Vec<C32> = (0..65_536).map(|k| { let (s, c) = (0.3 * k as f32).sin_cos(); C32::new(0.01 * c, 0.01 * s) }).collect();
+    /// let mut analyzer = Analyzer::new(4096, true).unwrap();
+    /// assert_eq!(analyzer.look(&iq, 100e6, 2e6).unwrap().peaks.len(), 1);
+    /// // under a floor of -20 dBFS the carrier is nothing
+    /// assert!(analyzer.stand(100e6, 2e6, &[-20.0]).unwrap().peaks.is_empty());
+    /// ```
+    pub fn stand(&mut self, freq: f64, rate: f64, floors: &[f32]) -> Option<Look> {
+        if floors.is_empty() || floors.iter().any(|f| !f.is_finite()) {
+            return None;
+        }
+        let seen = self.block.last()?;
+        stretch(floors, seen.floor_mut());
         let curve = seen.floor().to_vec();
         let hz = |at: f64| freq + rate * at;
         let mut peaks = Vec::with_capacity(RULES.count + 1);
@@ -117,8 +137,8 @@ impl Analyzer {
             peaks.insert(at, Peak { bin: i, hz: hz(bin_centre(i, db.len())), db: db[i], above: db[i] - curve[i] });
             peaks.truncate(RULES.count);
         }
-        let mut order = floors.clone();
+        let mut order = floors.to_vec();
         order.sort_unstable_by(f32::total_cmp);
-        Some(Look { db, averages: seen.averages(), floor: order[FLOORS / 2], floors, curve, peaks })
+        Some(Look { db, averages: seen.averages(), floor: order[order.len() / 2], floors: floors.to_vec(), curve, peaks })
     }
 }

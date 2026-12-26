@@ -17,7 +17,7 @@ const { window } = new JSDOM(read('src/index.html').toString().replace(/<script[
 const { document } = window;
 Object.assign(globalThis, { window, document });
 for (const k of ['localStorage', 'sessionStorage', 'location']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassCushion', 'WaveglassHush', 'WaveglassPatience', 'WaveglassDevices', 'WaveglassBands', 'WaveglassProfiles']) window[k] = globalThis[k];
+for (const k of ['WaveglassCushion', 'WaveglassHush', 'WaveglassPatience', 'WaveglassDevices', 'WaveglassBands', 'WaveglassProfiles', 'WaveglassFloor', 'WaveglassRules']) window[k] = globalThis[k];
 for (const k of ['addEventListener', 'removeEventListener']) globalThis[k] = window[k].bind(window);
 window.isSecureContext = true;
 document.body.insertAdjacentHTML('beforeend', `<script id="agdsp-wasm" type="text/plain">${read('src/wasm/agdsp.wasm').toString('base64')}</script>`);
@@ -38,6 +38,9 @@ const sent = Dsp.transmitter(x, 'wfm', RATE, 0, -20, 880, 40000).setStereo(0).se
 const rx = Dsp.receiver(x, how('wfm'), RATE, 0);
 rx.setStereo(true);
 const sideband = Dsp.receiver(x, how('usb'), RATE, 0);
+const voice = Dsp.receiver(x, how('nfm', { squelch: 6, afc: 2000 }), RATE, 0);
+const asks = window.WaveglassRules.of(new WebAssembly.Module(read('src/wasm/rhai.wasm')), window.WaveglassBands.asker)({ floor: 'higher(usual, median)' });
+const looked = { floor: -80, floors: Array.from({ length: 33 }, (_, i) => -90 + i) };
 const bytes = Int8Array.from({ length: 262144 }, (_, i) => 60 * Math.sin(i / 5) + (i % 3));
 const spectrum = Dsp.spectrum(x, 4096);
 
@@ -99,6 +102,8 @@ const FIGURES = [
   // ten times a second, while a station is heard
   { module: 'src/dsp.js', name: 'a tenth of a second of stereo received', bound: 60e6, rounds: 5, run: () => { sink += rx.frames(sent).length; } },
   { module: 'src/dsp.js', name: 'a tenth of a second of one sideband received', bound: 40e6, rounds: 5, run: () => { sink += sideband.frames(sent).length; } },
+  { module: 'src/dsp.js', name: 'a tenth of a second of a voice, with squelch, AFC and CTCSS', bound: 40e6, rounds: 5, run: () => { sink += voice.frames(sent).length; } },
+  { module: 'src/rules.js', name: "a look's floor decided by an expression", bound: 5e6, rounds: 50, run: () => { sink += window.WaveglassRules.floors(asks, looked).value.length; } },
   { module: 'src/dsp.js', name: 'a transfer in the spectrum, and a frame of it', bound: 40e6, rounds: 5, run: () => { spectrum.feed(bytes); sink += spectrum.take(98e6, 8e6).peaks.length; } },
   { module: 'src/audio.js', name: 'a tenth of a second written to the ring and played', bound: 2e6, rounds: 50, run: () => { ring.push(sound); ring.process(null, out); sink += out[0][0][9]; } },
   { module: 'src/audio.js', name: 'a tenth of a second made floats', bound: 1e6, rounds: 100, run: () => { sink += window.WaveglassAudio.int16ToFloat(pcm, null, 2).samples.length; } },

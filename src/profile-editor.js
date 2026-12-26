@@ -15,7 +15,7 @@
       await changed();
       return said;
     }
-    return { install: (source) => ask('POST', '', { source }), remove: (id) => ask('DELETE', `/${encodeURIComponent(id)}`) };
+    return { install: (source, accept) => ask('POST', '', { source, ...(accept && { accept_rules: true }) }), remove: (id) => ask('DELETE', `/${encodeURIComponent(id)}`) };
   }
 
   window.WaveglassProfileEditor = ({ $, say, word, heard, esc, start, target }) => {
@@ -37,16 +37,34 @@
         || `<li class="text-sm text-body">${esc(say('None yet. The text below is an example that works.'))}</li>`;
       $('profile-where').textContent = target().where;
     }
+    // A package that decides by its own expressions is shown with them first; the second press, on the same
+    // text, takes it.
+    let seen = null;
+    const asked = (source) => {
+      seen = source;
+      $('profile-put').textContent = say(source === null ? 'Check and add' : 'Add it with these expressions');
+    };
+    function warn(rules) {
+      says([say('This package decides by expressions of its own. They only compute: they cannot transmit, change the radio or reach a file or the network. Read them, then add it.'),
+        ...Object.entries(rules).map(([name, text]) => `${word(window.WaveglassProfiles.RULES[name] || name)}: ${text}`)]);
+    }
     async function put() {
       $('profile-put').disabled = true;
+      const source = $('profile-source').value;
       try {
-        const p = await target().install($('profile-source').value);
+        const p = await target().install(source, seen === source);
+        asked(null);
         says([say('{1} is in: choose it beside the dial.', p.label || p.id)], true);
-      } catch (e) { failed(e); }
+      } catch (e) {
+        const carries = (e.refusals || []).find((r) => r.code === 'carries_rules');
+        asked(carries ? source : null);
+        if (carries) warn(carries.value); else failed(e);
+      }
       $('profile-put').disabled = false;
       paint();
     }
     $('profile-put').addEventListener('click', put);
+    $('profile-source').addEventListener('input', () => { if (seen !== null) { asked(null); says([]); } });
     $('profile-list').addEventListener('click', async (e) => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -56,7 +74,7 @@
     });
     $('profile-file').addEventListener('change', async (e) => {
       const [file] = e.target.files;
-      if (file) $('profile-source').value = await file.text();
+      if (file) { $('profile-source').value = await file.text(); asked(null); }
       e.target.value = ''; // the same file again is a change too
       says([]);
     });

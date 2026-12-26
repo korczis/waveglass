@@ -116,6 +116,23 @@ await test('whatever is refused leaves the registry, the store and the watchers 
   assert.equal(JSON.stringify(storage.kept), kept);
 });
 
+await test('a package with rules gets in once they were accepted, and its receiver carries them', async () => {
+  const all = await page(store());
+  const ruled = read('docs/examples/profiles/only-our-group.rhai');
+  const id = 'local.profile.analog.fm.our-group';
+  await assert.rejects(all.install(ruled), (e) => { assert.deepEqual([e.refusals[0].code, Object.keys(e.refusals[0].value)], ['carries_rules', ['afc', 'squelch']]); return true; });
+  assert.equal(all.own().length, 0);
+  const p = await all.install(ruled, true);
+  assert.deepEqual([p.id, p.rules.squelch], [id, 'usual && tone_hz == 88.5']);
+  const radio = chosen(all);
+  radio.set(radio.ask({ profile: id }, AT));
+  assert.deepEqual([radio.how.rules, radio.how.values.squelch], [p.rules, 6]);
+  assert.deepEqual(of([p]).how({ mode: id, profile: id, parameters: {} }).rules, p.rules);
+  await assert.rejects(all.install(ruled.replace('tone_hz', 'tune_hz'), true), (e) => e.refusals[0].code === 'bad_rule');
+  const flat = await all.install(read('docs/examples/profiles/one-flat-floor.rhai'), true);
+  assert.deepEqual(flat.rules, { floor: 'median + 2' });
+});
+
 await test('a kept package this build no longer takes is said and kept, and the rest works', async () => {
   const storage = store();
   await (await page(storage)).install(PACKAGE);
@@ -140,7 +157,7 @@ await test('what is received: counted when it changes, planned without a change,
   const next = radio.ask({ mode: 'nfm', parameters: { deviation: 2500 } }, AT);
   assert.deepEqual([radio.preview(next).restarts, radio.preview(radio.ask({}, AT)).restarts, radio.told.mode], [true, false, 'wfm']);
   radio.set(next);
-  assert.deepEqual([radio.number, radio.how], [2, { block: 'waveglass.block.receiver.fm-voice', station: false, values: { audio_cut: 3500, deviation: 2500, width: 12000 } }]);
+  assert.deepEqual([radio.number, radio.how], [2, { block: 'waveglass.block.receiver.fm-voice', station: false, values: { afc: 0, audio_cut: 3500, ctcss: true, deviation: 2500, squelch: 0, width: 12000 } }]);
   assert.throws(() => radio.ask({ mode: 'ssb' }, AT), (e) => e.refusals[0].code === 'unknown_profile');
   assert.throws(() => radio.ask({}, { ...AT, offset: 3_999_000 }), /does not fit/);
   assert.throws(() => radio.ask({ parameters: 5 }, AT), (e) => { assert.deepEqual(e.refusals, []); return true; });
@@ -151,6 +168,9 @@ await test('a parameter is a control of its own kind, and what a package says is
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const html = controls({ parameters: { width: {}, a: { label: '<b>A', help: 'h', unit: 'Hz', min: 1, max: 9, step: 2, default: 3 }, b: { label: 'B', help: '', values: [50, 75], unit: 'us', default: 50 }, d: { label: 'D', help: '', values: ['x'], default: 'x' }, c: { label: 'C', help: '', default: true } } }, { esc, word: (x) => x });
   assert.ok(!html.includes('<b>') && html.includes('&lt;b&gt;A') && !html.includes('in-width'));
+  const own = controls({ parameters: { squelch: {} }, rules: { squelch: '1 < 2', other: 'x' } }, { esc, word: (x) => x });
+  assert.ok(own.includes('Squelch: <code class="break-words">1 &lt; 2</code>') && own.includes('other: ') && own.includes('rules-wrong') && !own.includes('in-squelch'));
+  assert.ok(!html.includes('rules-wrong'));
   assert.match(html, /<input id="in-a"[^>]*type="number"[^>]*min="1" max="9" step="2"/);
   assert.match(html, /<select id="in-b"[^>]*>.*<option value="75">75 us<\/option>/);
   assert.match(html, /<input id="in-c"[^>]*type="checkbox"/);

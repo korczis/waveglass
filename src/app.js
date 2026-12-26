@@ -157,6 +157,12 @@
       return partOf(file, waits.slice(1));
     }
   }
+  let interpreter = null;
+  window.WaveglassDsp.rules = () => {
+    interpreter = interpreter || partOf('rhai.wasm').then((bytes) => WebAssembly.compile(bytes));
+    interpreter.catch(() => { interpreter = null; });
+    return interpreter;
+  };
   // The registry of the radios of this page itself, loaded with the first of them.
   let own = null;
   const ownProfiles = () => {
@@ -584,9 +590,10 @@
       state.options = p;
       $('profile-name').textContent = word(p.label);
       $('profile-about').textContent = word(p.about);
-      $('profile-options').innerHTML = window.WaveglassProfiles.controls(p, { esc, word });
+      $('profile-options').innerHTML = window.WaveglassProfiles.controls(p, { esc, word, say });
     }
     window.WaveglassProfiles.fill($('profile-options'), state.params);
+    paintSquelch();
   }
   // A parameter as this radio takes it: a server older than profiles knows only the older names.
   const asParameter = (name, value) => (state.params.parameters ? { parameters: { [name]: value } } : { [name]: value });
@@ -1287,20 +1294,45 @@
     } else {
       const snr = read ? read.snr : Math.max(0, level - window.WaveglassFloor.at(frame, state.dial));
       state.snr = snr;
-      if (state.words) $('smeter-text').textContent = say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0));
+      if (state.words) $('smeter-text').textContent = [say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0)), ...voiceSaid(frame.channel)].join(' · ');
       $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
       $('smeter').setAttribute('aria-valuenow', snr.toFixed(1));
     }
     $('fm-level').firstElementChild.style.width = $('smeter-bar').style.width;
     applySquelch();
   }
+  /** What a voice receiver reads beside the level: its carrier's distance, how far it follows, the tone. */
+  const voiceSaid = (ch) => (!ch ? [] : [ch.off != null && Math.abs(ch.off) >= 50 && say('carrier {1} Hz', signed(ch.off)),
+    ch.moved ? say('follows {1} Hz', signed(ch.moved)) : null, ch.tone && say('tone {1} Hz', ch.tone.toFixed(1))].filter(Boolean));
+  // One squelch, two rules: a voice receiver reads the noise above the voice, for everybody who hears this
+  // radio; for the others this page goes by the signal's strength, for itself.
+  const noiseSquelch = () => profile().parameters.squelch || null;
+  const squelchNow = () => (noiseSquelch() ? (state.params.parameters || {}).squelch || 0 : state.squelch);
+  function setSquelch(v, done) {
+    if (!noiseSquelch()) { state.squelch = v; board.set('squelch', v); applySquelch(); writeUrl(); return; }
+    if (done) tune(asParameter('squelch', v)); else $('out-squelch').textContent = v ? `${v} dB` : say('off');
+  }
+  function paintSquelch() {
+    const spec = noiseSquelch();
+    const own = profile().rules || {};
+    $('in-squelch').min = '0';
+    $('in-squelch').max = String(spec ? spec.max : 40);
+    $('in-squelch').value = String(squelchNow());
+    $('squelch-rule').textContent = own.squelch ? say('by a rule') : spec ? say('by noise') : say('by level');
+    $('squelch-rule').title = own.squelch ? say('This receiver decides by an expression of its own when you hear it.')
+      : spec ? say('Opens when the signal quiets the noise above the voice by this much. The gain does not move it.') : say('Opens when the signal stands this far above the noise floor. It works in this page only.');
+  }
   function applySquelch() {
-    const open = !state.squelch || state.snr >= state.squelch;
-    state.sqOpen = open;
+    const spec = noiseSquelch();
+    const here = state.last && state.last.channel;
+    const open = spec ? !here || here.open !== false : !state.squelch || state.snr >= state.squelch;
+    // the receiver itself is silent where its own squelch is shut
+    state.sqOpen = spec ? true : open;
+    const set = squelchNow();
     $('squelch-state').textContent = open ? say('open') : say('closed');
-    $('out-squelch').textContent = state.squelch ? state.squelch + ' dB' : say('off');
+    if (document.activeElement !== $('in-squelch')) $('out-squelch').textContent = set ? set + ' dB' : say('off');
     const mark = $('squelch-mark');
-    mark.classList.toggle('hidden', !state.squelch);
+    mark.classList.toggle('hidden', !!spec || !state.squelch);
     mark.style.left = Math.min(100, (state.squelch / 50) * 100) + '%';
     applyVolume();
   }
@@ -1423,6 +1455,8 @@
       $('kpi-fps').textContent = (state.fps || 0).toFixed(0);
     }
     honesty(frame);
+    const broke = (frame.rules && frame.rules.wrong) || (frame.channel && frame.channel.wrong);
+    if ($('rules-wrong')) $('rules-wrong').textContent = broke ? say('The rule is not followed: {1}. The usual decision stands.', broke) : '';
     // the invented stations have pages; a real band's do not: links follow what is on the air
     if (frame.simulated !== state.airSim) { state.airSim = frame.simulated; memories.paint(); paintNow(); }
     if (state.explain) paintReadings();
@@ -1706,7 +1740,8 @@
     $('in-width').addEventListener('input', (e) => setWidth(parseInt(e.target.value, 10), false));
     $('in-width').addEventListener('change', (e) => setWidth(parseInt(e.target.value, 10)));
     $('btn-width-reset').addEventListener('click', () => setWidth(widthLimits().default));
-    $('in-squelch').addEventListener('input', (e) => { state.squelch = parseInt(e.target.value, 10); board.set('squelch', state.squelch); applySquelch(); writeUrl(); });
+    $('in-squelch').addEventListener('input', (e) => setSquelch(parseInt(e.target.value, 10), false));
+    $('in-squelch').addEventListener('change', (e) => setSquelch(parseInt(e.target.value, 10), true));
     $('signals-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-listen]');
       if (b) setDial(parseInt(b.dataset.listen, 10), true);

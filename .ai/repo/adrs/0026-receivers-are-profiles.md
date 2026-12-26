@@ -31,7 +31,8 @@ looks at (ADS-B, GSM, Wi-Fi) carried a mode all the same, as if they were demodu
 
 **A receive profile is a package of data.** A Rhai script answers one map: which compiled blocks receive and
 how they are joined, the range and default of each parameter, and how it is presented. The script runs once,
-when the package is checked. No script runs per sample.
+when the package is checked. No script runs per sample. Since the amendment below a package may also carry
+expressions, asked for a decision once a look or once a block.
 
 | Part | Where | What it settles |
 |---|---|---|
@@ -76,3 +77,37 @@ The server, HTTP, MCP and the page ask this one crate; the page has it as `profi
   an engine for graphs nobody can compose yet would be unproven code in the path of the samples.
 - **WASM packages with code of their own.** They would run per sample and need a sandbox with a time bound.
 - **A registry server or a marketplace.** A package is a file.
+
+## Amendment, 2026-12-27: an expression in the place of a decision
+
+The owner asked for software in which everything can be overridden, hooked, intercepted and injected with Rhai.
+The settings of a block do not reach what it decides while it runs: where the noise floor lies, when a channel
+is heard, how far a carrier is followed. So a package may carry `rules`: for each of these decisions one
+expression, which answers instead of the code.
+
+| Rule | Asked | Is given | Answers |
+|---|---|---|---|
+| `floor` | once a look | `usual` (the floor at its places along the band), `median` | such a list, or one number for all |
+| `squelch` | once a block | `usual`, `open`, `noise_db`, `level_db`, `tone_hz`, `off_hz`, `open_db`, `close_db` | whether the channel is heard |
+| `afc` | once a block | `usual`, `before`, `off_hz`, `tone_hz`, `heard` | the correction, Hz |
+
+`usual` is what would be decided without the rule. No rule at all is the usual decision, computed as before.
+
+- **It only computes.** An expression, not a script: no statement, no loop, no function of its own, no file, no
+  network, and no memory from one asking to the next. It has at most 256 bytes, 1,000 operations and a depth
+  of 24 (`native/rhai/rules.rs`).
+- **It cannot transmit and cannot change a device.** Its answer is one floor, one yes or no, or one number of
+  hertz, checked before it is used: a level from −200 to 50 dBFS, a correction of at most 4 kHz inside the
+  samples that are already there. No rule is asked for a gain, a frequency of the radio or anything sent.
+- **What fails changes nothing.** Each rule is tried on two samples when the package is checked, and refused with
+  the field `rules.<name>` when it is misspelt or answers a wrong type. One that fails later leaves the usual
+  decision; the frame carries why (`rules.wrong`, `channel.wrong`) and the page says it under **Sound**.
+- **It is shown before it is taken.** A package with rules is refused with `carries_rules`, and the expressions
+  are in the refusal, until it is sent again with `accept_rules`. The page lists them and asks for a second
+  press. A changed text is asked about again. A link names a profile by its id and carries no package.
+- **One answer everywhere.** The server links the crate and the page loads it as `rhai.wasm`;
+  `test/rule-cases.json` holds both to the same answers, and `proofs/Waveglass/Rules.lean` proves that the
+  result is always one that may be done.
+
+Not a rule: a filter, a detector or anything else per sample. The memory of a floor over time is signal
+processing and belongs to algoglyph.

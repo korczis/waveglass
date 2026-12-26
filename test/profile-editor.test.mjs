@@ -9,6 +9,7 @@ import { JSDOM } from 'jsdom';
 const at = (f) => new URL(`../${f}`, import.meta.url);
 const { window } = new JSDOM(readFileSync(at('src/index.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://radio.example/' });
 Object.assign(globalThis, { window, document: window.document, sessionStorage: window.sessionStorage });
+window.WaveglassProfiles = { RULES: { squelch: 'Squelch' } };
 await import('../src/profile-editor.js');
 
 const $ = (id) => document.getElementById(id);
@@ -25,7 +26,7 @@ let fails; // what the next change is refused with
 let asked;
 const change = async (...what) => { asked.push(what); if (fails) throw fails; };
 const target = { where: 'Kept here.', own: () => own,
-  install: async (source) => { await change('install', source); return source === 'nameless' ? { id: 'local.profile.x' } : { id: 'local.profile.x', label: 'Mine' }; },
+  install: async (source, accept) => { await change('install', source, ...(accept ? [true] : [])); return source === 'nameless' ? { id: 'local.profile.x' } : { id: 'local.profile.x', label: 'Mine' }; },
   remove: (id) => change('remove', id) };
 const dialog = $('profile-dialog');
 Object.assign(dialog, { showModal() { this.open = true; }, close() { this.open = false; } }); // jsdom has no dialog
@@ -69,6 +70,24 @@ test('a refusal says where, what and what helps', async () => {
   assert.deepEqual(await refused({ refusals: [{ field: 'id', message: 'taken', remedy: 'choose another' }, { message: 'too big' }] }), ['id: (taken) (choose another)', '(too big)']);
 });
 
+test('a package with expressions of its own is shown with them, and taken at the second press', async () => {
+  const rules = { squelch: 'usual && tone_hz == 88.5', other: '1' };
+  const carries = () => Object.assign(new Error('no'), { refusals: [{ code: 'carries_rules', value: rules }] });
+  const press = async (text) => { $('profile-source').value = text; await click($('profile-put')); return asked.at(-1); };
+  [fails, asked.length] = [carries(), 0];
+  assert.deepEqual([await press('mine'), good()], [['install', 'mine'], false]);
+  assert.deepEqual([lines().length, lines()[1], $('profile-put').textContent], [3, 'Squelch: usual && tone_hz == 88.5', 'Add it with these expressions']);
+  // another text is another package: it is asked about again
+  $('profile-source').value = 'mine, changed';
+  $('profile-source').dispatchEvent(new window.Event('input'));
+  assert.deepEqual([lines(), $('profile-put').textContent], [[], 'Check and add']);
+  $('profile-source').dispatchEvent(new window.Event('input'));
+  assert.equal((await press('mine, changed')).length, 2);
+  fails = null;
+  assert.equal((await press('mine, changed'))[2], true);
+  assert.deepEqual([good(), $('profile-put').textContent], [true, 'Check and add']);
+});
+
 test('what is there is listed as text, edited and removed', async () => {
   own = [{ id: 'local.profile.a', label: '<b>A', source: 'its source' }, { id: 'local.profile.b', broken: 'too old' }];
   await click($('btn-profiles'));
@@ -104,6 +123,8 @@ test('a server is asked with the admin key of this tab, and its refusal comes ba
   let told = 0;
   const server = window.WaveglassProfileEditor.onServer(async () => { told += 1; });
   assert.deepEqual(await server.install('text'), { id: 'local.profile.x' });
+  await server.install('text', true);
+  assert.equal(sent.pop()[3], '{"source":"text","accept_rules":true}');
   sessionStorage.setItem('waveglass.admin', 'key');
   await server.remove('local.profile.x/y');
   assert.deepEqual(sent, [['POST', 'api/profiles', { Authorization: 'Bearer ', 'Content-Type': 'application/json' }, '{"source":"text"}'],
@@ -112,5 +133,5 @@ test('a server is asked with the admin key of this tab, and its refusal comes ba
   await assert.rejects(server.install(''), { message: 'no', status: 400, refusals: [{ code: 'script' }] });
   answer = { ...answer, status: 502, json: async () => { throw new Error('no JSON'); } };
   await assert.rejects(server.install(''), { message: 'Bad Request', status: 502, refusals: [] });
-  assert.equal(told, 2);
+  assert.equal(told, 3);
 });

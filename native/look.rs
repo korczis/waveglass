@@ -13,6 +13,7 @@ struct Slot {
     bytes: Vec<i8>,
     iq: Vec<C32>,
     text: Vec<u8>,
+    floors: Vec<f32>,
 }
 thread_local! {
     static SLOTS: RefCell<Vec<Option<Slot>>> = const { RefCell::new(Vec::new()) };
@@ -29,7 +30,7 @@ fn with<T>(handle: u32, none: T, f: impl FnOnce(&mut Slot) -> T) -> T {
 #[no_mangle]
 pub extern "C" fn wg_look_new(size: usize, spike: u32) -> u32 {
     let Some(analyzer) = Analyzer::new(size, spike != 0) else { return 0 };
-    let slot = Some(Slot { analyzer, bytes: Vec::new(), iq: Vec::new(), text: Vec::new() });
+    let slot = Some(Slot { analyzer, bytes: Vec::new(), iq: Vec::new(), text: Vec::new(), floors: Vec::new() });
     SLOTS.with_borrow_mut(|s| {
         let k = s.iter().position(Option::is_none).unwrap_or_else(|| {
             s.push(None);
@@ -62,6 +63,22 @@ pub extern "C" fn wg_look_run(handle: u32) -> usize {
 pub extern "C" fn wg_look_take(handle: u32, freq: f64, rate: f64) -> usize {
     with(handle, 0, |s| {
         s.text = s.analyzer.take(freq, rate).map(|l| told(&l)).unwrap_or_default().into_bytes();
+        s.text.len()
+    })
+}
+/// Room for `n` floors along the band, dBFS, for [`wg_look_stand`].
+#[no_mangle]
+pub extern "C" fn wg_look_floors(handle: u32, n: usize) -> *mut f32 {
+    with(handle, std::ptr::null_mut(), |s| {
+        s.floors.resize(n, 0.0);
+        s.floors.as_mut_ptr()
+    })
+}
+/// The last look again, held against the floors last written: as [`wg_look_take`] answers.
+#[no_mangle]
+pub extern "C" fn wg_look_stand(handle: u32, freq: f64, rate: f64) -> usize {
+    with(handle, 0, |s| {
+        s.text = s.analyzer.stand(freq, rate, &s.floors).map(|l| told(&l)).unwrap_or_default().into_bytes();
         s.text.len()
     })
 }

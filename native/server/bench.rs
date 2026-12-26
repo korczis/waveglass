@@ -108,7 +108,7 @@ fn main() {
     let package = include_str!("../../docs/examples/profiles/voice-narrow.rhai");
     figure("native/rhai/profile.rs: a package evaluated on the shipped ones", fastest(50, || { waveglass_rhai::profile::registry("here", &waveglass_profile::shipped(), &[("a".to_owned(), package.to_owned())].into()).expect("it holds"); }), 100.0);
     figure("native/server/profiles.rs: a package checked, kept and read again", fastest(50, || {
-        let (own, file) = profiles.with(package).expect("it holds");
+        let (own, file) = profiles.with(package, true).expect("it holds");
         profiles.keep(&own, &file).expect("a disk");
         assert_eq!(profiles.read().0.profiles().count(), 5);
     }), 300.0);

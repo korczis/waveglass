@@ -62,14 +62,16 @@
   }
 
   // A port of dsp.find_peaks.
-  function findPeaks(db, freq, rate, count = 16, minSep = 8, margin = 6) {
+  // `under` is the floor of each bin, where it is not one number for all.
+  function findPeaks(db, freq, rate, under = null, count = 16, minSep = 8, margin = 6) {
     const bins = db.length;
     const sorted = db.slice().sort((a, b) => a - b);
     const floor = sorted[Math.floor(bins / 2)];
-    const order = db.map((v, i) => i).sort((a, b) => db[b] - db[a]);
+    const over = (i) => db[i] - (under ? under[i] : floor);
+    const order = db.map((v, i) => i).sort((a, b) => over(b) - over(a));
     const peaks = [];
     for (const i of order) {
-      if (db[i] < floor + margin || peaks.length >= count) break;
+      if (over(i) < margin || peaks.length >= count) break;
       if (Math.abs(i - bins / 2) <= 1) continue;
       if (db[i] < Math.max(db[i - 1] ?? -1e9, db[i + 1] ?? -1e9)) continue;
       if (peaks.some((q) => Math.abs(i - q.bin) < minSep)) continue;
@@ -142,6 +144,7 @@
     stations = stations.map((st) => (st.protocol ? { ...st, burst: burst(st) } : st));
     const ears = rng(11);
     const pick = window.WaveglassProfiles.chosen(all);
+    const asks = window.WaveglassRules.late(() => window.WaveglassDsp.rules());
     const HERE = { rate: DSP_RATE, offset: 0 };
     pick.set(pick.ask({}, HERE));
     let params = { ...DEFAULTS, ...pick.told };
@@ -159,10 +162,15 @@
     const frame = () => {
       seq += 1;
       const db = synthSpectrum(stations, params, 1024, r, performance.now() / 1000);
-      const { peaks, floor } = findPeaks(db, params.freq, params.rate);
+      const seen = findPeaks(db, params.freq, params.rate);
+      const { floor } = seen;
+      const { rules } = pick.how;
+      const by = window.WaveglassRules.floors(asks(rules), seen);
+      const floors = by && by.value;
+      const { peaks } = floors ? findPeaks(db, params.freq, params.rate, window.WaveglassFloor.bins({ bins: 1024, floor, floors })) : seen;
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: AVERAGES, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
-        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, peaks, db, devices: ear(params, ears, Date.now() / 1000),
+        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, ...(floors && { floors }), peaks, db, rules: window.WaveglassRules.said(rules, by), devices: ear(params, ears, Date.now() / 1000),
         channel: listening && quality && quality.listen === params.listen ? { bandwidth: params.width, ...quality } : null };
     };
     let quality = null; // the receiver's own reading, from the audio loop

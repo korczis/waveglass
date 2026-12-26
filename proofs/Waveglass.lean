@@ -61,6 +61,7 @@ import Waveglass.Remote
 import Waveglass.RemoteKeys
 import Waveglass.Ring
 import Waveglass.Rows
+import Waveglass.Rules
 import Waveglass.Scan
 import Waveglass.Setup
 import Waveglass.Sigmf
