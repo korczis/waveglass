@@ -1,0 +1,210 @@
+//! One radio behind its server's API: every answer, each refusal, and its end.
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+use waveglass::worker::{device, flow, found, radio, run, said, snapshot, Host, RECORD_ENV};
+use waveglass_radio::engine::Kind;
+use waveglass_radio::fan::Fan;
+use waveglass_radio::tuning::Record;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
+}
+fn record(name: &str) -> Value {
+    serde_json::from_slice(&std::fs::read(root().join(format!("drivers/{name}.json"))).unwrap()).unwrap()
+}
+/// An input that ends when its sender does.
+struct Held(Receiver<()>);
+impl Read for Held {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { let _ = self.0.recv(); Ok(0) }
+}
+struct Said(Sender<Vec<u8>>);
+impl Write for Said {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> { let _ = self.0.send(b.to_vec()); Ok(b.len()) }
+    fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+}
+struct Worker {
+    base: String,
+    input: Option<Sender<()>>,
+    done: Option<JoinHandle<Result<(), String>>>,
+}
+fn worker(record: Value, more: &'static [(&str, &str)]) -> Worker {
+    let ((input, held), (to, from)) = (channel(), channel());
+    let done = std::thread::spawn(move || {
+        let env = |name: &str| match name {
+            "WAVEGLASS_WORKER_SECRET" => "s3cret".into(),
+            RECORD_ENV => record.to_string(),
+            _ => more.iter().find(|(n, _)| *n == name).map_or(String::new(), |(_, v)| (*v).into()),
+        };
+        run("attic", "driver=sim", &env, &root(), Held(held), &mut Said(to))
+    });
+    let mut line = Vec::new();
+    while !line.ends_with(b"\n") { line.extend(from.recv_timeout(Duration::from_secs(10)).expect("it says its port")); }
+    let told: Value = serde_json::from_slice(&line).unwrap();
+    assert_eq!(told["waveglass"], "worker/1");
+    Worker { base: format!("http://127.0.0.1:{}", told["port"]), input: Some(input), done: Some(done) }
+}
+impl Worker {
+    fn send(&self, method: &str, path: &str, body: &str) -> (u16, ureq::Body) {
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        let r = ureq::http::Request::builder().method(method).uri(format!("{}{path}", self.base)).header("X-Waveglass-Worker", "s3cret");
+        let r = agent.run(r.body(body.to_owned()).unwrap()).unwrap();
+        (r.status().as_u16(), r.into_body())
+    }
+    fn get(&self, path: &str) -> (u16, Value) {
+        let (status, mut body) = self.send("GET", path, "");
+        (status, serde_json::from_reader(body.as_reader()).unwrap())
+    }
+    fn tune(&self, body: &str) -> (u16, Value) {
+        let (status, mut b) = self.send("POST", "/api/tune", body);
+        (status, serde_json::from_reader(b.as_reader()).unwrap())
+    }
+    fn end(&mut self) -> Result<(), String> {
+        self.input = None;
+        self.done.take().unwrap().join().unwrap()
+    }
+}
+
+#[test]
+fn the_server_gets_every_answer_and_a_stranger_none() {
+    let mut w = worker(record("sim"), &[("WAVEGLASS_STATION", "Attic"), ("WAVEGLASS_SERVICES", "a,b")]);
+    let refused = ureq::get(format!("{}/healthz", w.base)).config().http_status_as_error(false).build().call().unwrap();
+    assert_eq!(refused.status(), 401);
+    assert_eq!(w.get("/healthz"), (200, json!({ "ok": true, "streaming": false, "error": null })));
+    assert_eq!(w.get("/readyz").0, 200);
+    let one = &w.get("/api/bridges").1["bridges"][0];
+    assert_eq!((&one["id"], &one["name"], &one["source"], &one["default"]), (&json!("attic"), &json!("Attic"), &json!("self"), &json!(true)));
+    let s = w.get("/api/status").1;
+    assert_eq!((&s["name"], &s["station"], &s["services"], &s["driver"]["id"]), (&json!("waveglass"), &json!("Attic"), &json!({}), &json!("sim")));
+    assert!(s["kernel"].as_str().is_some_and(|k| !k.is_empty()) && s["limits"]["ffts"].is_array());
+
+    assert_eq!(w.tune(r#"{"freq":98500000,"rate":2000000,"listen":99100000}"#).1["listen"], 99_100_000);
+    assert_eq!(w.tune("").0, 200);
+    assert_eq!(w.tune("{").0, 400);
+    assert_eq!(w.tune(&"x".repeat(5000)), (400, json!({ "error": "the body did not come, or is over 4096 bytes" })));
+    assert_eq!(w.tune(r#"{"freq":1}"#), (400, json!({ "error": "freq must be within 1000000..6000000000 Hz" })));
+    assert_eq!(w.get("/api/params").1["freq"], 98_500_000);
+    assert_eq!((w.get("/api/nothing").0, w.send("POST", "/api/params", "").0), (404, 404));
+
+    let f = w.get("/api/spectrum").1;
+    assert_eq!((&f["schema"], f["db"].as_array().unwrap().len()), (&json!("frame/1"), 1024));
+    for (path, media) in [("/api/stream", "text/event-stream"), ("/api/stream?smooth=1", "text/event-stream"), ("/api/audio", "audio/L16; rate=48000; channels=2"), ("/api/iq", "application/octet-stream")] {
+        let (status, body) = w.send("GET", path, "");
+        let of = body.content_length().is_none() && body.mime_type() == media.split(';').next();
+        let mut some = [0; 4000];
+        body.into_reader().read_exact(&mut some).unwrap();
+        assert!(status == 200 && of && some.iter().any(|b| *b != 0), "{path}");
+    }
+    assert_eq!((0..30).map(|_| w.tune("{}").0).max(), Some(429));
+    assert_eq!(w.end(), Ok(()));
+}
+
+#[test]
+fn a_stream_with_nothing_to_say_says_that_and_iq_ends() {
+    let (fan, now) = (Fan::default(), Duration::from_millis(1));
+    /// Takes `left` writes, then the reader has left.
+    struct Few(usize, Vec<u8>);
+    impl Write for Few {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            if self.0 == 0 { return Err(std::io::ErrorKind::BrokenPipe.into()); }
+            self.0 -= 1;
+            self.1.extend(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    }
+    for (kind, want) in [(Kind::Frames, b"x: keepalive\n\n".to_vec()), (Kind::Audio, [&b"x"[..], &[0; 200]].concat())] {
+        let (r, mut out) = (fan.join(4), Few(2, Vec::new()));
+        fan.put(*b"x");
+        assert!(flow(&r, kind, now, &mut out).is_err());
+        assert_eq!(out.1, want);
+    }
+    let (r, mut out) = (fan.join(4), Few(9, Vec::new()));
+    fan.put(*b"x");
+    assert!(flow(&r, Kind::Iq, now, &mut out).is_ok() && out.1 == b"x", "made up samples would be heard");
+}
+
+#[test]
+fn a_radio_that_is_not_there_is_an_answer() {
+    let mut w = worker(record("hackrf"), &[("WAVEGLASS_SOAPYSDR", "/nowhere.so"), ("WAVEGLASS_SERVICES", "waveglass-of-no-machine"), ("WAVEGLASS_SCOUT", "0")]);
+    let (status, why) = w.get("/readyz");
+    assert!(status == 503 && why["device"]["error"].as_str().unwrap().contains("SoapySDR is not installed"), "{why}");
+    let f = w.get("/api/spectrum").1;
+    assert!(f["error"].as_str().unwrap().contains("SoapySDR is not installed"), "{f}");
+    let s = w.get("/api/status").1;
+    assert!(s["versions"]["libhackrf"].is_string() && s["services"]["waveglass-of-no-machine"].is_string() && s["station"] != "");
+    assert!(w.get("/healthz").1["error"].is_string());
+    assert_eq!(w.end(), Ok(()));
+}
+
+#[test]
+fn what_the_machine_says_is_read_with_a_bound() {
+    let sh = |line: &str| vec!["sh".to_owned(), "-c".into(), line.into()];
+    let most = Duration::from_millis(300);
+    assert_eq!((said(&sh("echo ' x '"), most), said(&sh("sleep 5; echo x"), most), said(&["/nowhere".into()], most), said(&[], most)), ("x".into(), String::new(), String::new(), String::new()));
+    let dir = std::env::temp_dir().join(format!("waveglass-host-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    assert_eq!(Host::of(&|_| String::new(), &dir).revision, "dev");
+    std::fs::write(dir.join("REVISION"), "abc\n").unwrap();
+    assert_eq!(Host::of(&|_| String::new(), &dir).revision, "abc");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn no_frame_in_time_is_said() {
+    let env = |n: &str| if n == RECORD_ENV { record("sim").to_string() } else { String::new() };
+    let (radio, _) = radio("a", "driver=sim", &env).unwrap();
+    let server = std::sync::Arc::new(waveglass::http::Server::bind("127.0.0.1:0").unwrap());
+    let (url, serving, of) = (format!("http://{}", server.addr()), server.clone(), radio.clone());
+    std::thread::spawn(move || serving.serve(&[], move |_| snapshot(&of, Duration::ZERO)));
+    let mut said = ureq::get(url).config().http_status_as_error(false).build().call().unwrap();
+    let why: Value = serde_json::from_reader(said.body_mut().as_reader()).unwrap();
+    assert_eq!((said.status().as_u16(), &why["error"], why["radio"]["viewers"].is_u64()), (503, &json!("no frame within 0 s"), true));
+    server.stop();
+    assert!(radio.end(Duration::from_secs(10)));
+}
+
+#[test]
+fn it_refuses_to_start_without_a_server_or_a_record() {
+    let start = |secret: &'static str, record: &'static str| {
+        let env = move |n: &str| match n { "WAVEGLASS_WORKER_SECRET" => secret, RECORD_ENV => record, _ => "" }.to_owned();
+        run("a", "", &env, &root(), std::io::empty(), &mut Vec::new()).unwrap_err()
+    };
+    assert!(start("", "").contains("waveglass serve"));
+    assert!(start("s", "{").starts_with(RECORD_ENV) && start("s", "{}").starts_with("the driver's record"));
+}
+
+/// A device through SoapySDR's C interface, made up for the tests of native/radio.
+#[test]
+fn a_device_is_opened_and_found_through_the_library() {
+    let lib = std::env::temp_dir().join(format!("waveglass-worker-soapy-{}.so", std::process::id()));
+    assert!(Command::new("cc").args(["-shared", "-fPIC", "-w", "-o"]).arg(&lib).arg(root().join("native/radio/tests/soapy.c")).arg("-lm").status().unwrap().success());
+    let rtl = Record::read(&record("rtlsdr")).unwrap();
+    let (open, find) = device(&rtl, "driver=fake", lib.to_str().unwrap());
+    assert!(open().is_ok());
+    assert_eq!(find().unwrap(), json!([{ "driver": "fake", "label": "Fake :: 1", "serial": "0001" }, { "driver": "fake" }]), "and none of its other words");
+    let bin = |args: &[&str], library: &str| Command::new(env!("CARGO_BIN_EXE_waveglass")).args(args).env("WAVEGLASS_SOAPYSDR", library).output().unwrap();
+    let out = bin(&["find"], lib.to_str().unwrap());
+    assert!(out.status.success() && serde_json::from_slice::<Value>(&out.stdout).unwrap()[0]["serial"] == "0001");
+    assert!(!bin(&["find"], "/nowhere.so").status.success() && !bin(&["worker"], "").status.success());
+    std::env::set_var("WAVEGLASS_SOAPYSDR", &lib);
+    assert_eq!(found().unwrap().as_array().unwrap().len(), 2);
+    std::fs::remove_file(lib).unwrap();
+}
+
+#[test]
+fn the_program_is_a_worker_and_ends_with_its_input() {
+    let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["worker", "a", "driver=sim"]).env("WAVEGLASS_WORKER_SECRET", "s").env(RECORD_ENV, record("sim").to_string())
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut line = String::new();
+    let mut out = BufReader::new(p.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
+    out.read_line(&mut line).unwrap();
+    assert!(line.starts_with(r#"{"waveglass":"worker/1","port":"#), "{line}");
+    drop(p.stdin.take());
+    assert!(p.wait().unwrap().success());
+}

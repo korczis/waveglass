@@ -26,7 +26,7 @@ It fetches nothing at build time and links no plate the snapshot does not list a
 - test: every DSP stage links to its live algoglyph plate
 - test: a stage links only to a live plate; planned and none are plain
 - test: --check: current is 0; a link that would break is 1
-- test: test_dsp_chain_serves_the_stages_and_their_algoglyph_plates
+- test: the_page_and_the_documents_are_served_and_other_sites_only_as_named
 - test: what_the_page_is_built_from_is_answered_without_a_radio
 - doc: ### Every stage, explained by an algoglyph plate
 - explained: A linked stage opens the algoglyph plate that explains it

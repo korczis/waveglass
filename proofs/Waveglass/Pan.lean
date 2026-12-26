@@ -73,4 +73,42 @@ theorem centre_off_spike (lo hi guard listen view : Int) (down : Bool)
   · cases down <;> simp <;> omega
   · omega
 
+/-- The centre a station is asked for with: the one wanted, or the nearest that reaches it. -/
+def placed (lo hi reach listen freq : Int) : Int :=
+  within lo hi (max (listen - reach) (min (listen + reach) freq))
+
+/-- Whatever centre was wanted, the receiver reaches the station from the one asked for, and the radio has it. -/
+theorem placed_reaches (lo hi reach listen freq : Int) (hr : 0 ≤ reach) (h : lo ≤ listen ∧ listen ≤ hi) :
+    let c := placed lo hi reach listen freq
+    c - listen ≤ reach ∧ listen - c ≤ reach ∧ lo ≤ c ∧ c ≤ hi := by
+  simp only [placed, within]; omega
+
+/-- A centre that does already stays. -/
+theorem placed_stays (lo hi reach listen freq : Int) (h : lo ≤ freq ∧ freq ≤ hi)
+    (k : freq - listen ≤ reach ∧ listen - freq ≤ reach) : placed lo hi reach listen freq = freq := by
+  unfold placed within; omega
+
+/-- The centre for a station picked in the view: `centred` of src/pan.js, away from the ends of the range and
+before the whole kHz. -/
+def centred (far guard listen freq : Int) : Int :=
+  if listen - freq > far then listen - far
+  else if freq - listen > far then listen + far
+  else if listen - freq < guard ∧ freq - listen < guard then
+    (if listen < freq then listen + guard else listen - guard)
+  else freq
+
+/-- The receiver reaches it, and the radio's own spike is not on it. -/
+theorem centred_receives (far guard listen freq : Int) (h : 0 ≤ guard ∧ guard ≤ far) :
+    let c := centred far guard listen freq
+    (c - listen ≤ far ∧ listen - c ≤ far) ∧ (guard ≤ c - listen ∨ guard ≤ listen - c) := by
+  simp only [centred]; split <;> (try split) <;> (try split) <;> (try split) <;> omega
+
+/-- The picture stays under the pointer: a pick inside the view (`half` a span from its centre) moves it by the
+guard or by the rim the receiver does not reach, whichever is more, and never further. -/
+theorem centred_moves_little (far guard half listen freq : Int) (hg : 0 ≤ guard) (hf : far ≤ half)
+    (h : listen - freq ≤ half ∧ freq - listen ≤ half) :
+    let c := centred far guard listen freq
+    c - freq ≤ max guard (half - far) ∧ freq - c ≤ max guard (half - far) := by
+  simp only [centred]; split <;> (try split) <;> (try split) <;> (try split) <;> omega
+
 end Waveglass.Pan

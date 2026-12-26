@@ -26,9 +26,8 @@ It never transmits: no code path sends anything to the air.
 - test: a signal click tunes the dial, Space plays the station
 - test: NFM: the PMR station plays its 1000 Hz tone
 - test: AM: the airband station plays its 700 Hz tone
-- test: test_recovers_the_station_tone
-- test: test_narrowband_fm_recovers_the_pmr_tone
-- test: test_am_recovers_the_airband_tone
+- test: every_mode_gives_the_tone_its_station_sends
+- test: every_rate_a_radio_offers_works_in_blocks_of_any_size
 - doc: **Listens.**
 - explained: Wideband FM: broadcast radio
 - ui: mode-group

@@ -15,7 +15,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "/usr/bin/python3 -m unittest discover -s tests -v",
+    "test": "scripts/native.sh",
     "e2e": "node test/e2e.cjs"
   },
   "devDependencies": {
@@ -27,6 +27,7 @@
     "echarts": "6.1.0",
     "elkjs": "0.12.2",
     "flowbite": "4.0.2",
+    "jsdom": "26.1.0",
     "playwright-core": "1.65.0",
     "tailwindcss": "4.3.3"
   }
