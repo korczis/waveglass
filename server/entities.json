@@ -1446,6 +1446,10 @@
     "plate": "none"
    },
    "relations": {
+    "stage": [
+     "fm-discriminator",
+     "high-blend"
+    ],
     "mode": [
      "wfm"
     ],
@@ -1470,6 +1474,15 @@
     "plate": "planned"
    },
    "relations": {
+    "stage": [
+     "fm-discriminator",
+     "de-emphasis",
+     "rds",
+     "channel-filter"
+    ],
+    "feature": [
+     "stereo-rds"
+    ],
     "mode": [
      "wfm"
     ],
@@ -1494,6 +1507,14 @@
     "plate": "none"
    },
    "relations": {
+    "stage": [
+     "pilot-pll",
+     "fm-discriminator",
+     "de-emphasis"
+    ],
+    "feature": [
+     "stereo-rds"
+    ],
     "mode": [
      "wfm"
     ],
@@ -1518,6 +1539,15 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "de-emphasis",
+     "fm-discriminator",
+     "pilot-pll",
+     "channel-filter"
+    ],
+    "feature": [
+     "high-blend"
+    ],
     "mode": [
      "wfm"
     ],
@@ -1540,6 +1570,11 @@
     "plate": "planned"
    },
    "relations": {
+    "stage": [
+     "fm-discriminator",
+     "pilot-pll",
+     "high-blend"
+    ],
     "mode": [
      "wfm",
      "nfm",

@@ -59,7 +59,7 @@ test('at every setting a lab draws finite numbers and says nothing odd', () => {
       const own = settings(lab, s);
       const d = lab.run(own);
       const { series, tooltip } = lab.option(d, own, ui);
-      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %| M| kHz)?$/, id);
+      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %| M| kHz|°)?$/, id);
       assert.ok(series.every((x) => x.data.length > 1 && x.data.every(([at, v]) => Number.isFinite(at) && (v === null || Number.isFinite(v)))), `${id} ${JSON.stringify(s)}`);
       assert.doesNotMatch(Object.values(d.out).join(' '), /NaN|Infinity|undefined/, `${id} ${JSON.stringify(s)}`);
     }
@@ -414,4 +414,68 @@ test('carrier: what waveglass lets through of a fade, and what a faster hold doe
   near(at('50', 1, 100).wander, 3.6, 0.05, 'the article'); near(at('50', 1, 100).harm, 1, 0.05, 'its distortion'); near(at('5', 1, 100).harm, 9.2, 0.1, 'too fast');
   near(at('1000', 1, 100).wander, 12, 0.2, 'too slow: the whole fade');
   for (const [tau, tone] of [['2', 100], ['5', 50], ['50', 50]]) near(at(tau, 1, tone).lost, 10 * Math.log10(1 + 1 / (2 * Math.PI * tone * Number(tau) / 1e3) ** 2), 0.6, `${tau} ms at ${tone} Hz`);
+});
+test('treble: both sides alike leave nothing, America in Europe is 3 dB too bright, and 48 kS/s is too slow for the filter', () => {
+  const at = (sent, read, rate = '400') => run('treble', { sent, read, rate }).num;
+  for (const tau of ['50', '75', '0']) { near(at(tau, tau).mid, 0, 0.03, tau); near(at(tau, tau).top, 0, 0.03, tau); }
+  near(at('75', '50').mid, 3.3, 0.05, 'too bright'); near(at('50', '75').mid, -3.3, 0.05, 'too dull'); near(at('50', '50', '48').top, 1.4, 0.05, 'too slow');
+  near(at('50', '50').hiss, 10.2, 0.05, 'Europe'); near(at('75', '75').hiss, 13.2, 0.05, 'America'); assert.equal(at('50', '0').hiss, 0);
+});
+test('bargain: the noise saved is the closed form, an orchestra pays little and an even programme nearly all', () => {
+  const at = (fall, tau) => run('bargain', { fall, tau }).num;
+  for (const tau of [50, 75, 150]) { const b = 2 * Math.PI * tau * 1e-6; const w = 15e3; near(at(6, tau).gain, 10 * Math.log10((w ** 3 / 3) / ((w - Math.atan(b * w) / b) / b ** 2)), 0.01, `${tau} µs`); }
+  near(at(9, 50).cost, 0.8, 0.05, 'an orchestra'); near(at(0, 50).cost, 9.2, 0.05, 'an even programme'); assert.equal(at(9, 0).left, 0);
+});
+test('lock: the loop of waveglass is there in a thirtieth of a second and trembles as its equation says', () => {
+  const at = (hz, off, over) => run('lock', { hz, off, over }).num;
+  assert.ok(at('20', 2, 20).time < 1e3 / 30); assert.equal(at('2', 10, 20).time, Infinity);
+  for (const hz of ['5', '20', '50']) for (const over of [10, 20, 30]) {
+    const door = Math.PI * Number(hz) * (Math.SQRT1_2 + 1 / (4 * Math.SQRT1_2));
+    const said = (Math.sqrt((door / 1e3) * 10 ** (-over / 10)) * 180) / Math.PI;
+    assert.ok(Math.abs(at(hz, 2, over).shake / said - 1) < 0.3, `${hz} Hz at ${over} dB: ${at(hz, 2, over).shake} of ${said}`);
+  }
+});
+test('share: what waveglass takes keeps 38 dB, and full stereo needs 59', () => {
+  const at = (snr, part) => run('share', { snr, part }).num;
+  for (const snr of [40, 45, 50, 55]) { const { own } = at(snr, 0); near(at(snr, own).left, 38, 1e-6, `${snr} dB`); }
+  near(at(50, 0).own, 36, 0.5, 'the article'); near(at(38, 100).left, 17.3, 0.05, 'all of it on a weak station'); near(at(50, 36).apart, 6.5, 0.1, 'how far apart');
+  assert.equal(at(35, 0).own, 0); assert.equal(at(59, 0).own, 100); assert.ok(at(58, 0).own < 100);
+});
+test('block: each single hit is mended to what was sent, each block of two hits is found, and one pair in nine is mended wrongly', () => {
+  const at = (hits, a = 5, b = 16, mend = 'yes') => run('block', { hits, at: a, and: b, mend });
+  assert.equal(at('0').num.state, 'whole'); assert.equal(at('0').out.text, 'OK'); assert.equal(at('0').out.rest, '0000000000');
+  for (let a = 1; a < 26; a++) { assert.equal(at('1', a).num.state, 'mended'); assert.equal(at('1', a).out.text, 'OK'); assert.equal(at('1', a, 16, 'no').num.state, 'lost'); }
+  let [pairs, wrong] = [0, 0];
+  for (let a = 1; a < 26; a++) for (let b = a + 2; b < 26; b++) { const { num } = at('2', a, b); assert.notEqual(num.state, 'whole'); pairs++; if (num.state === 'mended') wrong++; }
+  assert.deepEqual([pairs, wrong], [276, 31]);
+  const { tooltip: { formatter }, series: [{ itemStyle: { color } }] } = labs.block.option(at('1'), {}, ui);
+  assert.deepEqual([4, 5, 6, 7].map((dataIndex) => color({ dataIndex })), ['b', 'b', 'a', 'a'], 'the bits hit at 5 and 6');
+  assert.deepEqual([formatter([{ data: [3, 1] }]), formatter([{ data: [4, -1] }])], ['3: 1', '4: 0']);
+});
+test('letters: a bit equals the noise at 50 dB in mono, twice the swing is 6 dB, and the name comes as the article says', () => {
+  const at = (snr, swing, mend) => run('letters', { snr, swing, mend }).num;
+  near(at(50, 2, 'no').over, 0, 0.05, 'even'); near(at(50, 4, 'no').over, 6.02, 0.05, 'twice the swing'); near(1 / at(50, 2, 'no').p, 12.7, 0.1, 'one in 13');
+  near(at(54, 2, 'no').blocks, 71, 0.5, 'whole'); near(at(54, 2, 'yes').blocks, 95, 0.5, 'mended'); near(at(54, 2, 'no').name, 3, 0.1, 'without mending'); near(at(54, 2, 'yes').name, 1.2, 0.05, 'with it');
+  assert.ok(at(48, 2, 'yes').name > 120); near(at(70, 2, 'yes').name, 0.876, 0.001, 'nothing wrong'); assert.equal(run('letters', { snr: 40, swing: 1 }).out.name, '> 600 s');
+});
+test('hush: nothing at 38 dB, 4.8 kHz at 30, and never below 3 kHz', () => {
+  const at = (snr, tau = '50') => run('hush', { snr, tau }).num;
+  assert.equal(at(38).corner, 15e3); assert.equal(at(38).gain, 0); near(at(30).corner, 4800, 60, '30 dB'); near(at(30).after, 36.8, 0.05, 'after'); assert.equal(at(22).corner, 3e3); near(at(22).gain, 10.7, 0.05, 'the most');
+  for (const tau of ['50', '75']) for (let s = 20.5; s <= 45; s += 0.5) assert.ok(at(s, tau).corner >= at(s - 0.5, tau).corner, `${s} dB`);
+});
+test('breath: slower times move the treble less, longer bars move it more, and it stays between 3 and 15 kHz', () => {
+  const at = (cut, open, bar) => run('breath', { cut, open, bar }).num;
+  for (const bar of [0.5, 1, 2, 4]) { assert.ok(at('0.5', '2', bar).swing < at('0.1', '0.1', bar).swing); assert.ok(at('0.1', '0.1', bar).low >= 3); assert.ok(at('0.1', '0.1', bar).high <= 15); }
+  assert.ok(at('0.5', '2', 4).swing > at('0.5', '2', 1).swing);
+});
+test('images: the held sample is the formula of the article, a line its square, and the filter leaves nothing', () => {
+  const at = (tone, how) => run('images', { tone, how }).num;
+  near(at(10, 'hold').worst, 20 * Math.log10(Math.abs(Math.sin((3 * Math.PI * 70) / 240) / (3 * Math.sin((Math.PI * 70) / 240)))), 0.01, 'held'); near(at(10, 'line').worst, 2 * at(10, 'hold').worst, 0.01, 'a line'); assert.equal(at(10, 'line').at, 22);
+  near(at(1, 'line').worst, -73, 0.6, 'a low tone'); for (let f = 1; f <= 15; f++) { assert.ok(at(f, 'filter').worst < -72); near(at(f, 'filter').kept, 0, 0.1, `${f} kHz`); } assert.ok(at(19, 'filter').kept < -72);
+  assert.equal(run('images', { tone: 30, how: 'line' }).out.kept, '–');
+});
+test('ratio: three to five with 307 numbers and 4.9 million, and a disc costs memory instead of work', () => {
+  const at = (rate, stop = 18.5, atten = '72') => run('ratio', { rate, stop, atten }).num;
+  assert.deepEqual([at('80').up, at('80').down, at('80').stored, at('80').each], [3, 5, 307, 103]); near(at('80').work, 4.94, 0.01, 'the work'); assert.equal(at('80', 33).stored, 61); assert.equal(at('80', 18.5, '96').stored, 422);
+  assert.deepEqual([at('44.1').up, at('44.1').down], [160, 147]); assert.ok(at('44.1').stored > 25 * at('80').stored); assert.ok(at('44.1').work < at('80').work);
 });
