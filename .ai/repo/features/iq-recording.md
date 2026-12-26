@@ -35,7 +35,7 @@ It keeps samples only while somebody watches or hears the radio, and only of the
 
 ## Existence
 
-- ui: not applicable, the page has no control for it yet; a program asks the address (ADR 0022 plans the button)
+- ui: not applicable, the page has no control for it yet; a program asks the address
 - explained: not applicable, nothing in the page shows it yet; the operation's own page and the SigMF extension document explain it
 - deployed: not applicable, a radio's server keeps the samples and the public Pages serves no server; CI runs the route's tests before every deploy
 - api_mcp: not applicable, the HTTP route has it (`/api/recording`); an MCP tool answers a model, and a model reads no samples
