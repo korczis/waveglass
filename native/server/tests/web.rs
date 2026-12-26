@@ -13,7 +13,8 @@ use waveglass::web::{announce, elsewhere, listen, origins, run, Beacons, Own, Ra
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const SITE: &str = "https://a.example";
 
-struct Program(Child, String);
+/// A program, its address, and its output, held: one whose reader left dies of its next line.
+struct Program(Child, String, #[allow(dead_code)] BufReader<std::process::ChildStdout>);
 impl Drop for Program {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -29,9 +30,10 @@ fn command(args: &[&str]) -> Command {
 fn start(args: &[&str], token: &str) -> Program {
     let mut child = command(args).env("WAVEGLASS_TOKEN", token).stdout(Stdio::piped()).spawn().unwrap();
     let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    out.read_line(&mut line).unwrap();
     let at = line.split_whitespace().find(|w| w.starts_with("http://")).unwrap_or_else(|| panic!("{line:?}")).to_owned();
-    Program(child, at)
+    Program(child, at, out)
 }
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(20))).build().into()

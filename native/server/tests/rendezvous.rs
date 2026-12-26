@@ -227,7 +227,8 @@ fn the_program_listens_where_it_is_told() {
         .env("WAVEGLASS_ADDR", "127.0.0.1").env("PORT", port).env("WAVEGLASS_RADIOS", radios).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let mut child = run(&enrolled(), "0");
     let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
+    out.read_line(&mut line).unwrap();
     let base = line.trim().strip_prefix("rendezvous on ").unwrap().to_owned();
     assert_eq!(ask("GET", &format!("{base}/radios"), "", "").0, 200);
     let taken = base.rsplit(':').next().unwrap();
