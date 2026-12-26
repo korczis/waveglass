@@ -204,6 +204,22 @@ const tcpPort = () => new Promise((resolve) => {
     await frames(n);
   });
 
+  await step('a bridge lost during selection keeps its place and recovers', async () => {
+    await radios(page);
+    await listed(2);
+    await stop(first.child);
+    await page.click('[data-bridge="configured-1"]');
+    await page.waitForFunction(() =>
+      /status unavailable/.test(document.getElementById('station-list').textContent));
+    assert.match(page.url(), /bridge=configured-1/);
+    assert.equal(await page.getAttribute('[data-bridge="configured-1"]', 'aria-pressed'), 'true');
+    first = await attic();
+    await title('Attic');
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n);
+    assert.doesNotMatch(await page.textContent('#station-list'), /status unavailable/);
+  });
+
   await step('a page opened while its bridge is away waits for it', async () => {
     await stop(first.child);
     await page.goto(`${URL}?bridge=configured-1`);

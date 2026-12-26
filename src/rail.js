@@ -9,7 +9,8 @@
     const folded = () => document.documentElement.classList.contains('pane-folded');
     let open = kinds.includes(board.get('pane')) ? board.get('pane') : kinds[0];
     function paint() {
-      const seen = wide.matches ? !folded() : !!drawer() && drawer().isVisible();
+      const desk = document.documentElement.classList.contains('fm-desk');
+      const seen = wide.matches ? !folded() && !desk : !!drawer() && drawer().isVisible();
       for (const p of panes) p.classList.toggle('hidden', p.dataset.pane !== open);
       for (const b of buttons) b.setAttribute('aria-expanded', String(seen && b.dataset.paneOpen === open));
     }
@@ -20,6 +21,7 @@
     }
     /** Brings a pane in view, wherever the page stands. */
     function show(kind) {
+      if (document.documentElement.classList.contains('fm-desk')) board.set('fmDesk', false);
       open = kind;
       board.set('pane', kind);
       if (wide.matches) { if (folded()) fold(false); } else if (drawer() && !drawer().isVisible()) drawer().show();

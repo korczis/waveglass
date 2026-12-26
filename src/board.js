@@ -17,6 +17,7 @@
   const text = (v) => typeof v === 'string' && v.length <= 300;
   const KEYS = {
     pane: { about: 'The pane beside the rail', start: 'tune', ok: text },
+    fmDesk: { about: 'FM listening view', start: true, ok: (v) => typeof v === 'boolean' },
     folded: { about: 'Whether that pane is folded away', start: false, ok: (v) => typeof v === 'boolean' },
     panels: { about: 'The panel open in each band', start: {}, ok: (v) => !!v && typeof v === 'object' && Object.values(v).every(text) },
     order: { about: 'The order of the stations', start: 'name', ok: text },

@@ -9,17 +9,52 @@
 //     radios.paint({ name, state, tone })   what the button says
 //     radios.open(), radios.close(), radios.isOpen()
 (function () {
-  const ROW = `<button type="button" class="flex w-full min-h-12 items-center gap-3 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-brand-softer aria-pressed:ring-1 aria-pressed:ring-brand">
+  const ROW = `<button type="button" class="flex w-full min-h-12 items-center gap-3 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:inset-ring aria-pressed:inset-ring-brand">
       <span data-dot aria-hidden="true"></span>
       <span class="flex-1 min-w-0"><span data-name class="block truncate text-sm font-semibold text-heading"></span><span data-about class="block truncate text-xs text-body"></span></span></button>`;
   // told apart by shape as well as by colour: a disc, a ring, a square
   const DOT = { on: 'rounded-full bg-success', idle: 'rounded-full border-2 border-warning', off: 'rounded-xs bg-danger' };
   const dot = (tone) => `inline-block w-2.5 h-2.5 shrink-0 ${DOT[tone]}`;
   const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  // Every route to a spectrum source shares this cancellation signal. Choosing
+  // another source cancels pending work, leaving the playing radio alone until
+  // its replacement answers. A companion (Flipper) never enters this queue.
+  globalThis.WaveglassRadioChoice = () => {
+    let pending;
+    return () => {
+      pending?.abort();
+      pending = new AbortController();
+      return pending.signal;
+    };
+  };
+
+  function paintRow(button, { name, about, tone }) {
+    set(button.querySelector('[data-name]'), name);
+    set(button.querySelector('[data-about]'), about);
+    button.querySelector('[data-dot]').className = dot(tone);
+  }
+
+  // Local radios have a stable button and a connect/disconnect action. A companion
+  // can be connected without being the source of the spectrum.
+  globalThis.WaveglassRadioAction = (button, name, transport) => {
+    const template = document.createElement('template');
+    template.innerHTML = ROW;
+    const row = template.content.firstChild;
+    button.className = row.className + ' disabled:opacity-50 disabled:cursor-not-allowed';
+    button.replaceChildren(...row.childNodes);
+    const label = document.createElement('span');
+    label.className = 'shrink-0 text-sm font-medium text-fg-brand';
+    label.dataset.action = '';
+    button.append(label);
+    return (action, tone) => {
+      paintRow(button, { name, about: transport, tone });
+      set(label, action);
+    };
+  };
 
   /** Rows kept by id and changed in place: a refresh neither moves one nor takes the focus from it.
    *  A new one goes to the end; one that `keep` names stays although it is no longer among them. */
-  window.WaveglassRadioRows = ({ list, attr, onChoose }) => {
+  globalThis.WaveglassRadioRows = ({ list, attr, onChoose }) => {
     const rows = new Map();
     list.addEventListener('click', (ev) => {
       const b = ev.target.closest(`button[data-${attr}]`);
@@ -37,16 +72,26 @@
           rows.set(x.id, li);
         }
         const li = rows.get(x.id);
-        set(li.querySelector('[data-name]'), x.name);
-        set(li.querySelector('[data-about]'), x.about);
-        li.querySelector('[data-dot]').className = dot(x.tone);
+        paintRow(li.firstChild, x);
         li.firstChild.setAttribute('aria-pressed', String(!!x.current));
       }
       return rows;
     };
   };
 
-  window.WaveglassRadios = ({ $, wide }) => {
+  // Indices refer only to visible, enabled controls. -1 means no row has focus.
+  function destination(key, at, size) {
+    if (!size) return -1;
+    switch (key) {
+      case 'Home': return 0;
+      case 'End': return size - 1;
+      case 'ArrowDown': return at + 1 === size ? 0 : at + 1;
+      case 'ArrowUp': return at <= 0 ? size - 1 : at - 1;
+      default: return -1;
+    }
+  }
+
+  globalThis.WaveglassRadios = ({ $, wide, onClose }) => {
     const button = $('btn-radio');
     const panel = $('radio-panel');
     const isOpen = () => !panel.classList.contains('hidden');
@@ -59,14 +104,23 @@
     function open() {
       if (isOpen()) return;
       show(true);
-      (panel.querySelector('[aria-pressed="true"]') || panel).focus();
+      panel.scrollTop = 0;
+      const active = panel.querySelector('[aria-pressed="true"]');
+      (active || panel).focus({ preventScroll: true });
+      if (active) active.scrollIntoView({ block: 'nearest' });
     }
     function close(focus = true) {
       if (!isOpen()) return;
       show(false);
+      onClose();
       if (focus) button.focus();
     }
     button.addEventListener('click', () => (isOpen() ? close() : open()));
+    $('radio-usb-shortcut').addEventListener('click', () => {
+      const usb = $('usb');
+      usb.scrollIntoView({ block: 'start' });
+      (usb.querySelector('li > button:first-child:enabled') || usb).focus({ preventScroll: true });
+    });
     $('radio-panel-close').addEventListener('click', () => close());
     $('radio-backdrop').addEventListener('click', () => close());
     wide.addEventListener('change', () => { if (isOpen()) show(true); });
@@ -78,10 +132,10 @@
       if (ev.target.closest('input')) return;
       const all = buttons();
       const at = all.indexOf(document.activeElement);
-      const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? all.length - 1 : at - 1, Home: 0, End: all.length - 1 }[ev.key];
-      if (to === undefined || !all.length) return;
+      const to = destination(ev.key, at, all.length);
+      if (to < 0) return;
       ev.preventDefault();
-      all[(to + all.length) % all.length].focus();
+      all[to].focus();
     });
     return { open, close, isOpen,
       paint({ name, state, tone }) {
@@ -91,4 +145,5 @@
         button.title = `${name}: ${state}`;
       } };
   };
+  globalThis.WaveglassRadios.destination = destination;
 })();

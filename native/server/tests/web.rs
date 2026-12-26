@@ -125,16 +125,20 @@ fn a_bridge_and_a_web_server_are_two_programs() {
         std::fs::create_dir_all(page.join(dir)).unwrap();
         std::fs::write(page.join(dir).join("index.html"), text).unwrap();
     }
+    std::fs::create_dir_all(page.join("dist/assets")).unwrap();
+    std::fs::write(page.join("dist/assets/maplibre-gl.js"), "map").unwrap();
+    std::fs::write(page.join("dist/assets/maplibre-gl.css"), "style").unwrap();
     std::fs::write(page.join("dist/app/rhai.wasm"), "wasm").unwrap();
     std::fs::write(page.join("dist/app/profile.wasm"), "profiles").unwrap();
-    std::fs::create_dir_all(page.join("dist/assets")).unwrap();
-    std::fs::write(page.join("dist/assets/maplibre-gl.css"), "the map").unwrap();
     let web = start(&["web", "--bridges", &format!(" {},", bridge.1), "--port", "0", "--page", page.join("dist/app/index.html").to_str().unwrap()], "");
     let all = listed(&web.1, |all| all[0]["online"] == true);
     assert_eq!((&all[0]["id"], &all[0]["source"], all.as_array().unwrap().len()), (&json!("configured-1"), &json!("config"), 1));
     answers_as_a_radio(&web.1, &token);
     let text = |path: &str| agent().get(format!("{}{path}", web.1)).call().unwrap().body_mut().read_to_string().unwrap();
-    assert_eq!([text("/"), text("/?lang=cs"), text("/?lang=xx"), text("/rhai.wasm"), text("/profile.wasm"), text("/assets/maplibre-gl.css")], ["the page", "stránka", "the page", "wasm", "profiles", "the map"]);
+    assert_eq!([text("/"), text("/?lang=cs"), text("/?lang=xx"), text("/rhai.wasm"), text("/profile.wasm")], ["the page", "stránka", "the page", "wasm", "profiles"]);
+    assert_eq!(text("/assets/maplibre-gl.js"), "map");
+    assert_eq!(text("/assets/maplibre-gl.css"), "style");
+    assert_eq!(get(&bridge.1, "/assets/maplibre-gl.js").0, 404);
     std::fs::remove_dir_all(page).unwrap();
 
     // the bridge is gone: a stream says so in the stream, and the rest with 503
@@ -220,13 +224,24 @@ fn a_radio_and_its_web_server_end_when_they_are_told() {
     // a token goes to a bridge of the settings alone, never to one that was only heard
     let (known, _) = elsewhere(&[format!("http://{}", at[0])], None, Default::default()).unwrap();
     let (there, set) = (Arc::new(listen("127.0.0.1", 0).unwrap()), Arc::new(listen("127.0.0.1", 0).unwrap()));
-    let threads = [(set.clone(), web(known, None)), (near.clone(), web(Radios::Own(Box::new(own)), None)), (there.clone(), web(far, Some("/nowhere/app/index.html".into())))]
+    let dist = std::env::temp_dir().join(format!("waveglass-map-{}", std::process::id()));
+    std::fs::create_dir(&dist).unwrap();
+    std::fs::create_dir(dist.join("assets")).unwrap();
+    std::fs::write(dist.join("assets/maplibre-gl.js"), "map").unwrap();
+    let threads = [
+        (set.clone(), web(known, None)),
+        (near.clone(), web(Radios::Own(Box::new(own)), None)),
+        (there.clone(), web(far, Some(dist.join("app/index.html")))),
+    ]
         .map(|(servers, web)| std::thread::spawn(move || run(web, &servers)));
     let says = announce(&json!({ "id": id, "name": "n", "driver": "sim", "device": "d", "simulated": true, "frame": "frame/1", "tune_needs_token": false }), &at, beacons).unwrap();
     assert!(!says.is_empty());
     let far = format!("http://{}", there[0].addr());
     listed(&far, |all| all[0]["id"] == id.as_str());
     assert_eq!((get(&far, "/api/params").0, get(&far, "/").0), (200, 404));
+    assert_eq!(some(&far, "/assets/maplibre-gl.js", 3), ("text/javascript".into(), b"map".to_vec()));
+    assert_eq!(get(&far, "/assets/maplibre-gl.css").0, 404);
+    std::fs::remove_dir_all(dist).unwrap();
     let set_far = format!("http://{}", set[0].addr());
     listed(&set_far, |all| all[0]["online"] == true);
     for at in [&format!("http://{}", at[0]), &set_far] {

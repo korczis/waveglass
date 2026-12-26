@@ -36,7 +36,6 @@
   "src/panels/sky.js",
   "src/panels/stations.js",
   "src/pulse.js",
-  "src/radios.js",
   "src/rail-early.js",
   "src/rail.js",
   "src/remote.js",
