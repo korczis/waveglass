@@ -925,9 +925,11 @@
   window.WaveglassSurvey({ wasm: Uint8Array.from(atob($('survey-wasm').textContent), (c) => c.charCodeAt(0)), bands: BANDS }).then((s) => { survey = s; });
 
   // ---- the view of the band ---------------------------------------------------------------------------
+  /** The records of the device that `id` reads a message of: itself alone, or all that name the same device. */
+  const messagesOf = (id) => { const one = DEVICES.protocols.find((p) => p.id === id); return one.device ? DEVICES.protocols.filter((p) => p.device === one.device) : [one]; };
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     heard, recorded: async (bytes, said) => window.WaveglassDevices.recorded(await window.WaveglassDsp.module(), DEVICES.protocols, bytes, said),
-    kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
+    kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: messagesOf(id).flatMap((p) => p.fields).map((f) => f.name).filter((n, i, all) => n && !DEVICES.kinds[n].personal && all.indexOf(n) === i) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
     onChange: (id, band) => { Object.assign(BANDS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });

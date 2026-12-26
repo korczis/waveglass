@@ -65,6 +65,29 @@ check('server/protocols.json is what the scripts say, and every field kind has a
   assert.equal(kinds.id.personal, true, 'a device number is personal');
 });
 const bursts = protocols.filter((p) => p.radio.kind === 'ook');
+
+// Frames other people printed of their own devices, as their bits stand on the air: bits nobody knows the
+// meaning of are in them too, so no example can be one. Each is keyed by this file, not by the encoder.
+const published = {
+  'oregon-thgr810': [ // R. W. Lakes, ArduinoWeatherOS: MainWeather_09.ino and SampleDump.txt
+    ['f14283d192400211a', { channel: 1, id: 188, battery_ok: true, temperature: 24.9, humidity: 40 }],
+    ['f1428cb004808e3a2', { channel: 1, id: 211, battery_ok: true, temperature: 12, humidity: 71 }],
+  ],
+  'oregon-wgr800': [['89120170003e00200c2', { id: 232, battery_ok: true, wind_from: 0, gust: 2.52, wind: 1.44 }]],
+  'ambient-f007th': [ // the posts of three people: two sensors, one read before the check was known
+    ['45e814642289', { id: 232, channel: 2, temperature: 22.4, humidity: 34 }],
+    ['454f044b0b52', { id: 79, channel: 1, temperature: 21.1, humidity: 11 }],
+    ['454f044f0d0f', { id: 79, channel: 1, temperature: 21.3, humidity: 13 }],
+  ],
+};
+for (const [id, frames] of Object.entries(published)) check(`${id}: the frames its sources print are read`, () => {
+  const p = protocols.find((x) => x.id === id);
+  for (const [raw, values] of frames) {
+    const { reading, status } = examine(keyedByHand(p, bitsOf({ example: { raw }, frame: p.frame })));
+    assert.equal(status, 'valid', raw);
+    assert.deepEqual([reading.protocol, reading.values], [id, values], raw);
+  }
+});
 for (const p of bursts) {
   const values = p.example.values;
   check(`${p.id}: every field is read back at both its ends`, () => {
@@ -162,8 +185,8 @@ check('noise made of the right pulses is a reading as seldom as the check allows
     for (let i = 0; i < tries; i += 1) {
       const bits = Array.from({ length: head(p) + p.frame.bits }, (_, k) => k < head(p) || random() < 0.5);
       // a row with a mark opens with it, and a pulse closes its last bit
-      const runs = bits.flatMap((b, k) => (p.line.mark && !k ? p.line.mark : p.line[b ? 'one' : 'zero']));
-      read += examine(p.line.mark ? [...runs, 400] : runs.slice(0, -1), [p]).status === 'valid';
+      const runs = p.line.code ? keyedByHand(p, bits.map(Number)) : bits.flatMap((b, k) => (p.line.mark && !k ? p.line.mark : p.line[b ? 'one' : 'zero']));
+      read += examine(p.line.code ? runs : p.line.mark ? [...runs, 400] : runs.slice(0, -1), [p]).status === 'valid';
     }
     console.log(`     ${p.id}: ${read} of ${tries} random frames`);
     assert.ok(read / tries < 1 / 256 / 8, `${read} of ${tries}`); // the eight bits of the sum, and the constant bits

@@ -1,4 +1,4 @@
-// The reading of a file under the devices heard (src/panels/recording.js) in jsdom, over the receiver the
+// The reading of a file under the devices heard (src/recording.js) in jsdom, over the receiver the
 // page ships with. The same in a real browser, in its Worker: test/e2e.cjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom';
 const { window } = new JSDOM('<main></main>');
 Object.assign(globalThis, { window, document: window.document });
 await import('../src/panels/kit.js');
-await import('../src/panels/recording.js');
+await import('../src/recording.js');
 
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
 const settled = () => new Promise((done) => { setTimeout(done, 5); });
@@ -43,7 +43,7 @@ test('a file is asked about with what is said of it, and its readings stand with
 });
 
 test('pulses are not called samples, and a claim is not called a reading', async () => {
-  const open = { status: 'ambiguous', candidates: [{ protocol: 'a' }, { protocol: 'b' }], reading: null };
+  const open = { status: 'ambiguous', candidates: [{ protocol: 'a' }, { protocol: 'b' }], readings: [] };
   const raw = await panel(() => ({ status: 'ambiguous', why: null, layers: ['pulses'], heard: [open, open] })).choose({ name: 'a.sub' });
   assert.match(raw, /does not say whichT-a \/ T-bRead from pulses the Flipper measured/);
   for (const [bits, says] of [[24, '24'], [null, '?']]) {

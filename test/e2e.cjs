@@ -1885,6 +1885,13 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(pulses, /Nexus[\s\S]*-1\.2 °C[\s\S]*pulses the Flipper measured/);
     assert.doesNotMatch(pulses, new RegExp(`\\b${nexus.example.values.id}\\b`), 'its own number is left out');
     assert.match(await give('b.sub', Buffer.from(`${head('Ook650', 'Princeton')}Bit: 24\n`), 'unsupported'), /The file says: Princeton, 24 bits/);
+    // a device that says its parts in two messages, both in one burst
+    const parts = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.filter((p) => p.device === 'lacrosse-tx3').map((p) => p.example.runs));
+    assert.equal(parts.length, 2);
+    const both = [...parts[0], 9000, ...parts[1]].map((us, k) => (k % 2 ? -us : us)).join(' ');
+    const said = await give('d.sub', Buffer.from(`${head('Ook650', 'RAW')}RAW_Data: ${both} -90000\n`), 'valid');
+    assert.match(said, /23\.1 °C/);
+    assert.match(said, /60 %/);
     // the same frame as samples, whose rate and centre the name does not say
     const rate = 250000;
     const iq = Buffer.alloc(2 * Math.round(runs.reduce((a, b) => a + b, 60000) * rate / 1e6), 127);

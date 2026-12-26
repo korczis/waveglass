@@ -38,7 +38,7 @@
    "title": "Device protocols",
    "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
    "source": "protocols",
-   "count": 30,
+   "count": 35,
    "page": "https://korczis.github.io/waveglass/protocols/",
    "api": "https://korczis.github.io/waveglass/api/protocols.json"
   },
@@ -815,6 +815,7 @@
      "acurite-609txc",
      "alecto-v1-rain",
      "alecto-v1",
+     "ambient-f007th",
      "auriol-afw2a1",
      "bresser-3ch",
      "dooya",
@@ -825,8 +826,12 @@
      "ht12e",
      "ht6p20",
      "klikaanklikuit",
+     "lacrosse-tx3-humidity",
+     "lacrosse-tx3",
      "nexus-th",
      "opus-xt300",
+     "oregon-thgr810",
+     "oregon-wgr800",
      "paradox-magellan",
      "prologue",
      "rubicson",
@@ -1019,6 +1024,27 @@
     "frequency_mhz": 433.92,
     "bits": 36,
     "rows": 7,
+    "fields": 4
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "ambient-f007th",
+   "title": "Ambient F007TH",
+   "summary": "An outdoor thermometer and hygrometer with eight channels. It sends three copies about once a minute, each with a digest.",
+   "page": "https://korczis.github.io/waveglass/protocols/ambient-f007th/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/ambient-f007th.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 48,
+    "rows": 1,
     "fields": 4
    },
    "relations": {
@@ -1239,6 +1265,48 @@
   },
   {
    "kind": "protocol",
+   "id": "lacrosse-tx3-humidity",
+   "title": "LaCrosse TX3 humidity",
+   "summary": "The second message of an older LaCrosse outdoor sensor: how humid the air is. It stands in one row with the temperature the sensor sends beside it.",
+   "page": "https://korczis.github.io/waveglass/protocols/lacrosse-tx3-humidity/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/lacrosse-tx3-humidity.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 44,
+    "rows": 1,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "lacrosse-tx3",
+   "title": "LaCrosse TX3",
+   "summary": "The outdoor sensors of older LaCrosse weather stations. The temperature and the humidity are two messages, each with a parity bit and a sum.",
+   "page": "https://korczis.github.io/waveglass/protocols/lacrosse-tx3/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/lacrosse-tx3.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 44,
+    "rows": 1,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
    "id": "mode-s",
    "title": "Mode S",
    "summary": "The transponder of an aircraft. It says its flight, height, speed and place to anyone in sight of it, a part in each message, several times a second.",
@@ -1296,6 +1364,48 @@
     "bits": 40,
     "rows": 1,
     "fields": 3
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "oregon-thgr810",
+   "title": "Oregon THGR810",
+   "summary": "An outdoor thermometer and hygrometer of newer Oregon Scientific weather stations, with a sum of its digits.",
+   "page": "https://korczis.github.io/waveglass/protocols/oregon-thgr810/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/oregon-thgr810.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 68,
+    "rows": 1,
+    "fields": 5
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "oregon-wgr800",
+   "title": "Oregon WGR800",
+   "summary": "The wind sensor of newer Oregon Scientific weather stations: where the wind comes from, its speed and its gusts, with a sum of its digits.",
+   "page": "https://korczis.github.io/waveglass/protocols/oregon-wgr800/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/oregon-wgr800.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 76,
+    "rows": 1,
+    "fields": 5
    },
    "relations": {
     "band": [

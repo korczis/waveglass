@@ -136,8 +136,8 @@ fn flipper(text: &str, records: &[Value]) -> Value {
     for (at, runs) in &bursts {
         let burst = json!({ "hz": hz, "runs": runs });
         let mut one = match protocol::examine(records, &burst) {
-            Ok(said) => json!({ "status": said["status"], "reading": shown(&said["reading"]), "candidates": said["candidates"].as_array().into_iter().flatten().map(shown).collect::<Vec<_>>() }),
-            Err(why) => json!({ "status": "error", "why": why, "reading": null, "candidates": [] }),
+            Ok(said) => json!({ "status": said["status"], "readings": said["readings"].as_array().into_iter().flatten().map(shown).collect::<Vec<_>>(), "candidates": said["candidates"].as_array().into_iter().flatten().map(shown).collect::<Vec<_>>() }),
+            Err(why) => json!({ "status": "error", "why": why, "readings": [], "candidates": [] }),
         };
         (one["at"], one["runs"]) = (json!((at * 1e3).round() / 1e3), json!(runs.len()));
         told.push(one);
@@ -157,7 +157,7 @@ fn flipper(text: &str, records: &[Value]) -> Value {
 fn shown(c: &Value) -> Value {
     let mut values = c["values"].as_object().cloned().unwrap_or_default();
     let numbered = values.remove("id").is_some();
-    if c.is_null() { Value::Null } else { json!({ "protocol": c["protocol"], "status": c["status"], "why": c["why"], "integrity": c["integrity"], "count": c["count"], "numbered": numbered, "values": values }) }
+    json!({ "protocol": c["protocol"], "status": c["status"], "why": c["why"], "integrity": c["integrity"], "count": c["count"], "numbered": numbered, "values": values })
 }
 
 /// The bursts of a file's RAW_Data: when each began, in seconds, and its pulses and gaps in turn, in

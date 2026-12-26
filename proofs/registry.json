@@ -10,7 +10,7 @@
   "native/survey/page.rs": { "test": "native/survey/tests/survey.rs", "bench": "native/survey/bench.rs", "proof": { "none": "it reads a request and hands it to lib.rs" } },
   "native/core/sweep.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
   "native/recording.rs": { "test": "native/tests/recording.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Recording.lean" },
-  "src/panels/recording.js": { "test": "test/recording.test.mjs", "bench": "bench/recording.mjs", "proof": { "none": "it asks for a file and shows the answer; what the file holds is decided in native/recording.rs, which is proven" } },
+  "src/recording.js": { "test": "test/recording.test.mjs", "bench": "bench/recording.mjs", "proof": { "none": "it asks for a file and shows the answer; what the file holds is decided in native/recording.rs, which is proven" } },
   "native/aside.rs": { "test": "native/tests/aside.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Aside.lean" },
   "native/receiver.rs": { "test": "native/tests/receiver.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Width.lean" },
   "native/spectrum.rs": { "test": "native/tests/spectrum.rs", "bench": "native/bench_receiver.rs", "proof": { "none": "it passes on algoglyph's levels and orders peaks by floating-point level; the test holds every bin to the transform's definition" } },

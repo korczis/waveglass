@@ -37,7 +37,7 @@ fn candidate(record: &Value, runs: &[f64]) -> Option<Value> {
         };
         let status = if why.is_null() { "valid" } else { "partial" };
         let evidence = if integrity == "passed" { "checksum" } else { "repeats" };
-        Some(json!({ "protocol": record["id"], "status": status, "why": why, "integrity": integrity, "evidence": evidence,
+        Some(json!({ "protocol": record["id"], "device": record["device"], "status": status, "why": why, "integrity": integrity, "evidence": evidence,
             "values": values, "raw": hex(row), "count": count, "short": if sound { need.saturating_sub(*count) } else { 0 } }))
     };
     // the most repeated row that is a reading; else the most repeated that is nearly one
@@ -47,7 +47,15 @@ fn candidate(record: &Value, runs: &[f64]) -> Option<Value> {
     (!all.is_empty()).then(|| all.swap_remove(best))
 }
 
-/// What a burst is by these records: `status` valid with the `reading`, ambiguous when more than one
+/// Whether these readings are the messages of one device in one burst: their records name the same
+/// `device`, and no two of them read the same row.
+fn parts_of_one(readings: &[&Value]) -> bool {
+    let other = |i: usize, r: &Value| readings[..i].iter().all(|x| x["raw"] != r["raw"]);
+    readings.len() > 1 && readings.iter().enumerate().all(|(i, r)| r["device"].is_string() && r["device"] == readings[0]["device"] && other(i, r))
+}
+
+/// What a burst is by these records: `status` valid with the `reading` (and
+/// `readings`, more than one where a device says its parts in one burst), ambiguous when more than one
 /// record reads it with the same strength of proof, partial when one nearly does, or no_match. The
 /// `candidates` say what each record made of it. A sum that holds outweighs a frame that has none; the
 /// order of the records never decides. `hz` is the burst's carrier; without it no record is left out.
@@ -63,12 +71,13 @@ pub fn examine(records: &[Value], burst: &Value) -> Result<Value, String> {
     let candidates: Vec<Value> = records.iter().filter(near).filter_map(|r| candidate(r, &runs)).collect();
     let valid: Vec<&Value> = candidates.iter().filter(|c| c["status"] == "valid").collect();
     let passed: Vec<&Value> = valid.iter().copied().filter(|c| c["integrity"] == "passed").collect();
-    let (status, reading) = match (valid.as_slice(), passed.as_slice()) {
-        (_, [one]) | ([one], _) => ("valid", (*one).clone()),
-        ([], _) => (if candidates.is_empty() { "no_match" } else { "partial" }, Value::Null),
-        _ => ("ambiguous", Value::Null),
+    let (status, readings) = match (valid.as_slice(), passed.as_slice()) {
+        (_, [one]) | ([one], _) => ("valid", vec![*one]),
+        ([], _) => (if candidates.is_empty() { "no_match" } else { "partial" }, Vec::new()),
+        (_, parts) if parts_of_one(parts) => ("valid", parts.to_vec()),
+        _ => ("ambiguous", Vec::new()),
     };
-    Ok(json!({ "status": status, "reading": reading, "candidates": candidates }))
+    Ok(json!({ "status": status, "reading": readings.first(), "readings": readings, "candidates": candidates }))
 }
 
 /// Every record that reads the burst, whichever of them is right: `examine` weighs them.
@@ -121,6 +130,31 @@ mod tests {
             let e = examine(&[station()], &json!({ "runs": hurt })).unwrap();
             assert_eq!((&e["status"], &e["reading"], &e["candidates"][0]["integrity"]), (&json!("partial"), &Value::Null, &json!("failed")), "bit {bit}: {e}");
         }
+    }
+
+    #[test]
+    fn two_messages_of_one_device_in_a_burst_are_two_readings() {
+        // the same frame but for a constant that says which message it is
+        let message = |id: &str, kind: u64, device: Value| {
+            let mut r = station();
+            (r["id"], r["device"], r["fields"][0]["fixed"]) = (json!(id), device, json!(kind));
+            r
+        };
+        let of = |a: Value, b: Value| {
+            let (a, b) = (message("a", 4, a), message("b", 5, b));
+            let row = |r: &Value| sent(r, json!({ "temperature": 21.5, "humidity": 60 }));
+            let runs = [row(&a), vec![9000.0], row(&b)].concat();
+            examine(&[a, b], &json!({ "runs": runs })).unwrap()
+        };
+        let one = of(json!("d"), json!("d"));
+        assert_eq!((&one["status"], &one["reading"], one["readings"].as_array().unwrap().len()), (&json!("valid"), &one["readings"][0], 2));
+        for (a, b) in [(json!("d"), json!("e")), (Value::Null, Value::Null)] {
+            assert_eq!(of(a, b)["status"], "ambiguous", "two devices");
+        }
+        // one row two records read is still open, whatever they call the device
+        let (a, b) = (message("a", 4, json!("d")), message("b", 4, json!("d")));
+        let runs = sent(&a, json!({ "temperature": 21.5, "humidity": 60 }));
+        assert_eq!(examine(&[a, b], &json!({ "runs": runs })).unwrap()["status"], "ambiguous");
     }
 
     #[test]

@@ -50,7 +50,7 @@ A device's own number is left out of the answer.
 | `compose([a, b, …])` | maps merged key by key, a later value wins |
 | `field(name, bits, #{ signed, scale, add })` | the next bits of the frame; the name is one of `server/kinds.json` |
 | `field(name, bits, #{ tristate: true })` | a tri-state field (PT2262 and its kin): every two elements are one digit, `0`, `1` or floating `F`, read as a string of digits |
-| `field(name, bits, #{ magnitude: true })` | a value whose first bit is its sign and the rest how much |
+| `field(name, bits, #{ magnitude: true })` | a value whose first bit is its sign and the rest how much, in decimal digits too with `bcd` |
 | `field(name, bits, #{ absent: 255 })` | the number that means "not measured": the value is left out, never shown as a zero |
 | `field(name, bits, #{ lsb, little, bcd })` | a number sent lowest bit first, lowest byte first, or four bits a digit |
 | `field(name, 1, #{ flip: true })` | a bit that says the opposite: a battery that is low |
@@ -68,7 +68,9 @@ A device's own number is left out of the answer.
 | `parity(#{ over: [from, bits], odd })` | one bit that makes the ones even in number, or odd |
 
 A record needs a check in its frame or three equal rows. `frame.lead: [fewest, most]` is a preamble of ones before a lone row,
-`frame.tail` the bits some makes add after a frame with a `crc`. `models` are the names it is sold under: a
+`frame.tail` the bits some makes add after a frame with a `crc`. `device: "<id>"` names the device
+where it sends its values in messages of several kinds: each kind is a record, and their values stand in one row.
+`models` are the names it is sold under: a
 name is no new decoder.
 
 ### Which coding

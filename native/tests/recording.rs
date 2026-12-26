@@ -27,9 +27,9 @@ fn a_flippers_recording_is_read_from_its_pulses_and_names_no_device_number() {
         let is = read(raw(&runs, OOK).as_bytes(), "x.sub", Given::default(), &records());
         assert_eq!((&is["status"], &is["format"], &is["bursts"], &is["layers"][0]), (&json!("valid"), &json!("flipper-raw"), &json!(1), &json!("pulses")), "{is}");
         let one = &is["heard"][0];
-        assert_eq!((&one["reading"]["protocol"], &one["reading"]["numbered"], &one["at"]), (&json!(id), &json!(!values["id"].is_null()), &json!(0.08)), "{is}");
+        assert_eq!((&one["readings"][0]["protocol"], &one["readings"][0]["numbered"], &one["at"]), (&json!(id), &json!(!values["id"].is_null()), &json!(0.08)), "{is}");
         for (k, v) in values.as_object().unwrap().iter().filter(|(k, _)| *k != "id") {
-            assert_eq!(one["reading"]["values"][k].as_f64(), v.as_f64(), "{k}: {is}");
+            assert_eq!(one["readings"][0]["values"][k].as_f64(), v.as_f64(), "{k}: {is}");
         }
         assert!(!is.to_string().contains("\"id\"") && !is.to_string().contains("\"raw\""), "{is}");
     }
