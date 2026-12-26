@@ -75,7 +75,14 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   carries the view with it, and `,` and `.` move it by a quarter; the radio is tuned after it, and
   what the waterfall has drawn stays at its frequency. The station plays on while the receiver
   reaches it, then goes along at the edge. Where the page itself scrolls (a phone), one finger
-  sideways moves the band. Ctrl and the wheel zoom.
+  sideways moves the band. Ctrl and the wheel zoom. The arrows beside the zoom readout pan
+  by a quarter of the visible span. Press the readout to see the full span again.
+  **Bands** opens the band list. Expand the panel beside the spectrum for a larger view of the
+  channels, activity, devices or other panels the band provides.
+  In the FM station list, filter by name, frequency or RadioText, or select **With RDS** or **Saved**.
+  **Pin** keeps a reference frequency. **Details** compares the levels above the noise floor.
+  The waterfall menu also offers persistence and maximum versus mean power. **Pause** lets
+  you inspect individual spectra from up to 24 seconds in the same span.
 - **Moves smoothly.** The page asks for `/api/stream?smooth=1`: about 30 spectra a second, two of
   three only to draw. A row of the waterfall is 1/30 s at any pace, so its 24 seconds never drift
   ([proven](proofs/Waveglass/Rows.lean)). A reader who prefers reduced motion gets ten. The radio on
@@ -89,7 +96,7 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   band's `stay`. A band wider than the span is walked part by part, and **Skip** passes over one for
   the rest of the scan. Under it, a row of presets: what you kept in this band and the channels its
   plan gives a job, on Shift+1 to Shift+9.
-- **Fits one screen.** From a laptop screen up (1024 px wide and more), the page does not scroll: the
+- **Fits one screen.** On a laptop (at least 1024 by 680 px), the page does not scroll: the
   receiver strip on top (dial, RDS, audio, S-meter, squelch, recorder), spectrum and waterfall
   sharing the rest, and at the left a rail with one pane open beside it: tuning (the bands and the
   signals in view), your memories, the radio, its sound, and about. `B` folds the pane away and the

@@ -566,6 +566,90 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.selectOption('#stations-order', 'name');
   });
 
+  if (simulated) await step('station filters, zoom, persistence and paused RF history follow the dial', async () => {
+    const input = '#panel-stations input[type=search]';
+    const rows = '#panel-stations li button';
+    await page.click('#btn-bands');
+    assert.ok(await page.isVisible('#bands-list'));
+    await page.click('#btn-expand-panel');
+    assert.equal(await page.getAttribute('#btn-expand-panel', 'aria-pressed'), 'true');
+    await page.click('#btn-expand-panel');
+    await page.fill(input, '99,1');
+    await page.waitForFunction((q) => document.querySelectorAll(q).length === 1, rows);
+    assert.match(await page.textContent(rows), /99\.100/);
+    await page.fill(input, 'no match with a station');
+    assert.ok(await page.getByText('No matching stations.').isVisible());
+    await page.fill(input, '');
+    for (const k of ['saved', 'rds', 'all']) {
+      const selector = `#panel-stations [data-filter="${k}"]`;
+      await page.click(selector);
+      assert.equal(await page.getAttribute(selector, 'aria-pressed'), 'true');
+    }
+    await page.waitForFunction((q) => document.querySelectorAll(q).length > 2, rows);
+    await page.click('#btn-pin');
+    const dial = await page.evaluate(() => window.__sdr.dial);
+    const zoom = () => page.evaluate(() => window.__sdr.zoom);
+    await page.click('#zoom-in');
+    await page.click('#zoom-in');
+    const [from, to] = await zoom();
+    assert.ok(Math.abs(to - from - 25) < 0.01);
+    await page.click('#pan-back');
+    assert.ok((await zoom())[0] < from);
+    await page.click('#pan-forward');
+    assert.equal(await page.evaluate(() => window.__sdr.dial), dial);
+    await page.click('#zoom-out');
+    await page.click('#zoom-fit');
+    assert.deepEqual(await zoom(), [0, 100]);
+    await page.locator('#chart-waterfall').dispatchEvent('wheel', {
+      ctrlKey: true, deltaY: -120, clientX: 710,
+    });
+    assert.ok((await zoom())[1] - (await zoom())[0] < 100);
+    await page.click('#zoom-fit');
+    const options = () => page.evaluate(() =>
+      echarts.getInstanceByDom(document.getElementById('chart-analysis')).getOption().series
+        .map((s) => s.data));
+    await page.selectOption('#scope-view', 'density');
+    await page.waitForSelector('#chart-analysis canvas');
+    assert.match(await page.textContent('#plot-key'), /Rare to frequent/);
+    await page.selectOption('#scope-view', 'envelope');
+    const [peak, mean] = await options();
+    assert.equal(peak.length, 1024);
+    assert.ok(peak.every(([f, x], i) => mean[i][0] === f && mean[i][1] <= x + 1e-6));
+    await page.click('#zoom-in');
+    await page.click('#zoom-in');
+    await page.click('#zoom-in');
+    const size = page.viewportSize();
+    try {
+      await page.setViewportSize({ width: 1200, height: 680 });
+      const bottom = await page.locator(rows).filter({ hasNotText: '99.100' }).last()
+        .locator('[data-mhz]').textContent();
+      const hz = Math.round(Number(bottom) * 1e6);
+      await page.click(`#signals-list button[data-listen="${hz}"]`);
+      await page.waitForFunction(() => document.getElementById('band-panels').scrollTop > 0);
+    } finally { await page.setViewportSize(size); }
+    await page.waitForFunction((hz) => window.__sdr.dial !== hz, dial);
+    await page.click('#btn-detail');
+    assert.equal(await page.inputValue('#scope-view'), 'history');
+    assert.match(await page.textContent('#plot-ref'), /Reference .*Δ/);
+    const tracks = await options();
+    assert.equal(tracks.length, 2);
+    assert.ok(tracks.every((l) => l.length && l.at(-1)[0] === 0));
+    await page.locator('#chart-analysis').hover();
+    await page.click('#chart-analysis');
+    await page.click('#btn-pause');
+    await page.focus('#review-time');
+    await page.keyboard.press('Home');
+    assert.match(await page.textContent('#review-age'), /^-/);
+    assert.match(await page.textContent('#rf-median'), /dB$/);
+    await page.click('#btn-pause');
+    await page.click('#btn-detail');
+    await page.click('#btn-pin');
+    await page.click('#zoom-fit');
+    await page.locator(rows).filter({ hasText: '99.100' }).click();
+    await page.waitForFunction((hz) => window.__sdr.params.listen === hz, dial);
+    assert.ok(await page.isVisible('#chart-waterfall'));
+  });
+
   // The station the next steps listen to, playing: a band with nothing to hear, or a centre that leaves the
   // station outside, stops the sound on purpose.
   const hearAgain = async (mhz) => {

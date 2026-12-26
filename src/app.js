@@ -335,6 +335,13 @@
     state.dial = hz;
     renderDial();
     const u = listenUpdate(hz);
+    const [start, end] = state.zoom;
+    const pos = 50 + 100 * (hz - (u.freq || state.params.freq)) / state.params.rate;
+    if (end - start < 100 && (pos < start || pos > end)) {
+      const from = Math.max(0, Math.min(100 - (end - start), pos - (end - start) / 2));
+      charts['chart-spectrum'].dispatchAction({ type: 'dataZoom', start: from,
+        end: from + (end - start) });
+    }
     if (now) return tune(u);
     tuneSoon(u);
     return Promise.resolve(true);
@@ -381,7 +388,7 @@
     const intStr = String(mhzPart);
     for (let i = 0; i < intStr.length; i++) digits.push({ d: intStr[i], place: 6 + intStr.length - 1 - i });
     const html = digits.map((x) => `<span data-place="${x.place}" class="cursor-ns-resize hover:text-fg-brand">${x.d}</span>`).join('') +
-      '<span class="text-body-subtle">.</span>' +
+      '<span class="text-body-subtle">' + (LANG === 'cs' ? ',' : '.') + '</span>' +
       rest.split('').map((d, i) => {
         const place = 5 - i;
         const small = place < 3 ? ' text-2xl sm:text-3xl text-body' : '';
@@ -389,6 +396,7 @@
         return `${gap}<span data-place="${place}" class="cursor-ns-resize hover:text-fg-brand${small}">${d}</span>`;
       }).join('');
     const box = $('freq-display');
+    box.classList.toggle('whole-khz', hz % 1000 === 0 && state.step >= 1000);
     box.innerHTML = html;
     box.setAttribute('aria-valuetext', mhz(hz).replace('.000 ', ' '));
     box.setAttribute('aria-valuenow', String(hz));
@@ -662,12 +670,182 @@
   }
   const waterfall = window.WaveglassWaterfall({ rows: WATERFALL_ROWS, grid: GRID, ramp: () => tokens().ramp,
     chart: () => charts['chart-waterfall'], spectrum: () => charts['chart-spectrum'] });
-  const drawWaterfall = () => { state.wfWindow = waterfall.draw(state.last, state.dial); };
+  // The upper trace, waterfall and persistence plot share one horizontal window.
+  const view = () => $('scope-view').value;
+  const local = new Intl.NumberFormat(LANG, { maximumFractionDigits: 1 });
+  const signed = (v) => (v > 0 ? '+' : '') + local.format(v);
+  const frames = waterfall.history;
+  let pinned = null;
+  let reviewing = null;
+  let analysisAt = 0;
+  let previousDial = 0;
+  const reference = () => pinned && pinned !== state.dial
+    ? [{ xAxis: pinned / 1e6, lineStyle: { color: tokens().accent, type: 'dotted', width: 2 } }]
+    : [];
+  function readouts(frame) {
+    const { level } = window.WaveglassSignals;
+    const { dc_spike: spike } = state.limits;
+    const half = width() / 2;
+    const peak = level(frame, state.dial - half, state.dial + half, spike);
+    const sorted = waterfall.levels(state.dial, width(), spike)
+      .map(([, db]) => db).filter(Number.isFinite).sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const median = (sorted[mid] + sorted[Math.ceil(sorted.length / 2) - 1]) / 2;
+    const station = air.at(state.dial);
+    const age = station && Date.now() - station.at * 1000;
+    const broadcast = bandNow()?.card === 'station';
+    $('rf-source').textContent = broadcast ? 'RDS' : say('Signals');
+    $('rf-age').textContent = broadcast
+      ? station ? age < 15000 ? say('now') : window.WaveglassPanelKit.ago(age, say) : '–'
+      : String(state.signals.filter((s) => s.live).length);
+    $('rf-peak').textContent = peak === null ? '–' : local.format(peak) + ' dBFS';
+    $('rf-floor').textContent = local.format(frame.floor) + ' dBFS';
+    $('rf-signal').textContent = peak === null ? '–' : signed(peak - frame.floor) + ' dB';
+    $('rf-median').textContent = sorted.length ? signed(median) + ' dB' : '–';
+    const ref = pinned && level(frame, pinned - half, pinned + half, spike);
+    const delta = ref !== null && peak !== null ? signed(peak - ref) + ' dB' : say('outside the band');
+    $('plot-ref').textContent = pinned
+      ? say('Reference {1}', mhz(pinned)) + ' · Δ ' + signed((state.dial - pinned) / 1000) +
+        ' kHz · ' + delta : '';
+    $('plot-info').classList.toggle('hidden', !pinned && view() === 'waterfall');
+    $('plot-info').classList.toggle('flex', !!pinned || view() !== 'waterfall');
+  }
+  function analysis(force) {
+    if (!frames.length || view() === 'waterfall') return;
+    if (!force && performance.now() - analysisAt < 250) return;
+    analysisAt = performance.now();
+    const chart = charts['chart-analysis'];
+    const t = tokens();
+    const frame = frames.at(-1);
+    const [left, right] = state.wfWindow;
+    const time = view() === 'history';
+    const min = Math.round(state.yMin);
+    const max = Math.round(state.yMax);
+    const axis = { type: 'value', splitNumber: 4, axisLabel: { color: t.muted },
+      splitLine: { lineStyle: { color: t.grid } } };
+    const seconds = Math.max(1, frame.t - frames[0].t);
+    const line = (name, data, color) => ({ name, data, type: 'line', showSymbol: false,
+      lineStyle: { width: 1.6, color }, itemStyle: { color } });
+    const series = [];
+    let graphic = [];
+    if (time) {
+      const track = (hz, color) => series.push(line(mhz(hz),
+        waterfall.levels(hz, width(), state.limits.dc_spike), color));
+      track(state.dial, t.series);
+      if (pinned && pinned !== state.dial) track(pinned, t.accent);
+    } else {
+      if (view() === 'density') {
+        const image = waterfall.persistence(min, max);
+        const w = chart.getWidth() - GRID.left - GRID.right;
+        const h = Math.max(1, chart.getHeight() - 34);
+        const x = (frame.freq - frame.rate / 2) / 1e6;
+        const scale = w / (right - left);
+        graphic = [{ type: 'group', silent: true, x: GRID.left, y: 12,
+          clipPath: { type: 'rect', shape: { width: w, height: h } },
+          children: [{ type: 'image', silent: true, z: -1, style: { image,
+            x: (x - left) * scale, y: 0, width: frame.rate / 1e6 * scale, height: h } }] }];
+        series.push(line(say('Persistence'), [], t.series));
+      } else {
+        const [high, mean] = waterfall.envelope();
+        series.push(line(say('Maximum'), high, t.accent), line(say('Mean power'), mean, t.series));
+      }
+      series[0].markLine = { symbol: 'none', silent: true, label: { show: false },
+        lineStyle: { color: t.listen }, data: [{ xAxis: state.dial / 1e6 }, ...reference()] };
+    }
+    const key = view() === 'density' ? say('Rare to frequent') :
+      series.map((s) => s.name).join(' / ') + (time ? ' · dB' : ' · dBFS');
+    $('plot-key').textContent = key + ' · ' + local.format(frame.t - frames[0].t) + ' s';
+    chart.setOption({ grid: { ...GRID, top: 12, bottom: 22 }, graphic, series,
+      animation: false, tooltip: { trigger: 'axis', confine: true, valueFormatter: (v) =>
+        local.format(v) + (time ? ' dB' : ' dBFS') },
+      xAxis: { ...axis, min: time ? -seconds : left, max: time ? 0 : right,
+        axisLabel: { color: t.muted, hideOverlap: true, formatter: (v) =>
+          time ? local.format(v) + ' s' : v.toFixed(3) } },
+      yAxis: { ...axis, min: time ? 'dataMin' : min, max: time ? 'dataMax' : max,
+        axisLabel: { color: t.muted, formatter: (v) => local.format(v) } },
+    }, { notMerge: true });
+  }
+  function drawWaterfall(force = false) {
+    const s = charts['chart-spectrum'];
+    const seen = (x) => s.convertFromPixel({ gridIndex: 0 }, [x, 40])[0];
+    state.wfWindow = view() === 'waterfall'
+      ? waterfall.draw(state.last, state.dial, reference())
+      : [seen(GRID.left), seen(s.getWidth() - GRID.right)];
+    analysis(force);
+  }
+  function showView() {
+    const lower = view() !== 'waterfall';
+    $('chart-waterfall').classList.toggle('hidden', lower);
+    $('chart-analysis').classList.toggle('hidden', !lower);
+    $('btn-detail').setAttribute('aria-pressed', String(view() === 'history'));
+    $('plot-key').textContent = '';
+    if (lower && !charts['chart-analysis']) {
+      ecInit('chart-analysis').__drawn = true;
+      clickToListen('chart-analysis');
+    }
+    charts[lower ? 'chart-analysis' : 'chart-waterfall'].resize();
+    if (state.last) render(state.last, true);
+  }
+  function zoomBy(factor, anchor) {
+    const [start, end] = state.zoom;
+    const size = Math.min(100, Math.max(1, (end - start) / factor));
+    const at = anchor ?? 0.5;
+    let from = start + (end - start - size) * at;
+    if (anchor === undefined && state.last) {
+      const dial = 50 + (state.dial - state.last.freq) / state.last.rate * 100;
+      if (dial >= start && dial <= end) from = dial - size / 2;
+    }
+    from = Math.min(100 - size, Math.max(0, from));
+    charts['chart-spectrum'].dispatchAction({ type: 'dataZoom', start: from, end: from + size });
+  }
+  function plotControls() {
+    $('btn-bands').onclick = () => {
+      rail.show('tune');
+      const list = $('bands-list');
+      ($('bands-find') || list.querySelector('button'))?.focus();
+    };
+    $('btn-expand-panel').onclick = () => {
+      const wide = $('main-content').classList.toggle('panel-wide');
+      $('btn-expand-panel').setAttribute('aria-pressed', String(wide));
+    };
+    $('scope-view').onchange = showView;
+    $('btn-detail').onclick = () => {
+      $('scope-view').value = view() === 'history' ? 'waterfall' : 'history';
+      showView();
+    };
+    $('btn-pin').onclick = () => {
+      pinned = pinned ? null : state.dial;
+      $('btn-pin').setAttribute('aria-pressed', String(!!pinned));
+      $('btn-pin').querySelector('span').textContent = pinned ? say('Unpin') : say('Pin');
+      if (state.last) render(state.last, true);
+    };
+    $('zoom-in').onclick = () => zoomBy(2);
+    $('zoom-out').onclick = () => zoomBy(0.5);
+    $('zoom-fit').onclick = () => zoomBy(0);
+    const move = (dir) => panBy(dir * (state.zoom[1] - state.zoom[0]) / 400);
+    $('pan-back').onclick = () => move(-1);
+    $('pan-forward').onclick = () => move(1);
+    for (const id of ['chart-waterfall', 'chart-analysis']) {
+      $(id).addEventListener('wheel', (ev) => {
+        if (!ev.ctrlKey || (id === 'chart-analysis' && view() === 'history')) return;
+        ev.preventDefault();
+        const rect = $(id).getBoundingClientRect();
+        const part = (ev.clientX - rect.left - GRID.left) / (rect.width - GRID.left - GRID.right);
+        zoomBy(ev.deltaY < 0 ? 1.25 : 0.8, Math.max(0, Math.min(1, part)));
+      }, { passive: false, capture: true });
+    }
+    $('review-time').oninput = () => {
+      reviewing = frames[Number($('review-time').value)];
+      $('review-age').textContent = local.format(reviewing.t - frames.at(-1).t) + ' s';
+      render(state.last, true);
+    };
+  }
   // A click anywhere in either chart listens there: to the signal under the pointer, else on the tuning step.
   const AIM_PX = 8;
   function clickToListen(id) {
     const chart = charts[id];
     chart.getZr().on('click', (ev) => {
+      if (id === 'chart-analysis' && view() === 'history') return;
       if (!chart.containPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY])) return;
       const [x] = chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY]);
       const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX + AIM_PX, ev.offsetY])[0] - x) * 1e6;
@@ -683,15 +861,18 @@
     waterfall.retheme();
     clickToListen('chart-spectrum');
     clickToListen('chart-waterfall');
+    plotControls();
     charts['chart-spectrum'].on('datazoom', () => {
       const z = charts['chart-spectrum'].getOption().dataZoom[0];
       state.zoom = [z.start, z.end];
-      if (state.last) drawWaterfall();
+      $('zoom-fit').textContent = local.format(100 / (z.end - z.start)) + '×';
+      if (state.last) drawWaterfall(true);
     });
     const plot = () => charts['chart-spectrum'].getWidth() - GRID.left - GRID.right;
-    panning = window.WaveglassPan.gestures({ surfaces: [$('chart-spectrum'), $('chart-waterfall')],
+    panning = window.WaveglassPan.gestures({ surfaces: [$('chart-spectrum'), $('chart-waterfall'), $('chart-analysis')],
       onMove: (px) => panBy((px / plot()) * ((state.zoom[1] - state.zoom[0]) / 100)),
-      grabbed: (ev) => $('chart-spectrum').contains(ev.target) && nearEdge(charts['chart-spectrum'], { offsetX: ev.clientX - $('chart-spectrum').getBoundingClientRect().left }),
+      grabbed: (ev) => (view() === 'history' && $('chart-analysis').contains(ev.target)) ||
+        $('chart-spectrum').contains(ev.target) && nearEdge(charts['chart-spectrum'], { offsetX: ev.clientX - $('chart-spectrum').getBoundingClientRect().left }),
       scrolls: () => !state.maximized && document.scrollingElement.scrollHeight > window.innerHeight + 1 });
     for (const c of Object.values(charts)) c.__drawn = true;
   }
@@ -716,6 +897,7 @@
     });
   function render(frame, force) {
     if (!charts['chart-waterfall']) return; // a frame may come before the charts are made; the next one draws
+    if (reviewing && force) frame = reviewing;
     const n = frame.bins;
     const rows = force ? 0 : rowsOf.of(frame.t);
     const start = (frame.freq - frame.rate / 2) / 1e6;
@@ -724,10 +906,11 @@
     const step = frame.rate / n / 1e6;
     const pts = frame.db.map((v, i) => [start + step * (i + 0.5), v]);
     if (!hold || hold.length !== n || hold.freq !== frame.freq) { hold = frame.db.slice(); hold.freq = frame.freq; }
-    else for (let i = 0; i < n; i++) hold[i] = Math.max(frame.db[i], hold[i] - 0.1 * rows);
+    else if (!force) for (let i = 0; i < n; i++) hold[i] = Math.max(frame.db[i], hold[i] - 0.1 * rows);
     const top = Math.max(...frame.db);
     state.scale = window.WaveglassStations.scale(state.scale, frame.floor, top);
     [state.yMin, state.yMax] = state.scale;
+    const t = tokens();
     const dial = state.dial / 1e6;
     const half = width() / 2e6;
     const inBand = state.dial && Math.abs(state.dial - centre) < frame.rate / 2;
@@ -736,16 +919,23 @@
       yAxis: { min: Math.round(state.yMin), max: Math.round(state.yMax) },
       series: [
         { id: 'live', data: pts,
-          markLine: { data: inBand ? [{ xAxis: dial }, edge(dial - half), edge(dial + half)] : [] },
+          markLine: { data: [...inBand ? [{ xAxis: dial }, edge(dial - half),
+            edge(dial + half)] : [], ...reference()] },
           markArea: { data: inBand ? [[{ xAxis: dial - half }, { xAxis: dial + half }]] : [] } },
         { id: 'parts', markArea: { data: partsIn(left, left + frame.rate / 1e6) } },
-        { id: 'hold', data: hold.map((v, i) => [start + step * (i + 0.5), v]) },
-        { id: 'peaks', data: state.signals.map((s) => ({ value: [s.at / 1e6, s.db], name: nameAt(s.hz), itemStyle: { opacity: s.live ? 1 : 0.4 } })) },
+        { id: 'hold', data: reviewing ? [] : hold.map((v, i) => [start + step * (i + 0.5), v]) },
+        { id: 'peaks', data: reviewing ? [] : state.signals.map((s) => ({ value: [s.at / 1e6, s.db], name: nameAt(s.hz), itemStyle: { opacity: s.live ? 1 : 0.4,
+          ...s.hz === state.dial && { color: t.listen } } })) },
       ],
     });
     paintEdges(inBand ? [dial - half, dial + half] : []);
     if (!force) state.wfRows = waterfall.push(frame, rows);
-    drawWaterfall();
+    if (!force && !frame.between) waterfall.remember(frame);
+    if (force || (!frame.between && (state.words || previousDial !== state.dial))) {
+      readouts(frame);
+      previousDial = state.dial;
+    }
+    drawWaterfall(force);
   }
 
   // The S-meter: the strongest bin inside the channel, the radio's own spike at the centre left
@@ -925,7 +1115,9 @@
   window.WaveglassSurvey({ wasm: Uint8Array.from(atob($('survey-wasm').textContent), (c) => c.charCodeAt(0)), bands: BANDS }).then((s) => { survey = s; });
 
   // ---- the view of the band ---------------------------------------------------------------------------
-  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
+  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
+    saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
+    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
@@ -1023,6 +1215,13 @@
   }
   function pause() {
     state.paused = !state.paused;
+    reviewing = null;
+    const review = state.paused && frames.length > 1;
+    $('review').classList.toggle('hidden', !review);
+    $('review').classList.toggle('flex', review);
+    $('review-time').max = frames.length - 1;
+    $('review-time').value = frames.length - 1;
+    $('review-age').textContent = '0 s';
     $('btn-pause').textContent = state.paused ? say('Resume') : say('Pause');
     if (state.paused) { state.close(); state.close = null; badge(say('paused'), 'gray'); } else connect();
   }

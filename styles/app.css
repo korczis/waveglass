@@ -181,3 +181,196 @@
     box-shadow: 0 0 0 4px var(--color-brand-medium);
   }
 }
+
+/* Live radio workspace. The receiver and plots shrink together, the station list scrolls
+   independently and its controls stay within reach even at the bottom of a busy band. */
+#receiver, #frame-spectrum, #band-view { min-width: 0; }
+#freq-display { white-space: nowrap; letter-spacing: -.035em; min-width: 0; }
+#freq-display::after {
+  content: 'MHz';
+  margin-left: .35rem;
+  font: 500 .875rem var(--font-sans);
+  letter-spacing: normal;
+  color: var(--color-body);
+  vertical-align: middle;
+}
+#freq-display.whole-khz:not(:focus) :is(.w-2, [data-place="0"], [data-place="1"], [data-place="2"]) {
+  display: none;
+}
+#rf-strip dl { grid-template-columns: .9fr 1.15fr 1.15fr .95fr 1fr; }
+#rf-strip dd { color: var(--color-heading); font-weight: 600; white-space: nowrap; }
+#rf-strip #rf-signal { color: var(--color-fg-success); }
+#rf-strip dt { margin-bottom: .125rem; }
+#rf-strip { border-top: 1px solid var(--color-default); padding-top: .375rem; }
+#btn-detail[aria-pressed=false] {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: white;
+}
+#btn-detail:hover { filter: brightness(1.12); }
+#frame-spectrum > div:first-child > div:first-child { align-items: center; gap: .625rem; }
+#plot-actions button { padding-inline: .5rem; }
+#zoom-fit { min-width: 3.25rem; font-variant-numeric: tabular-nums; color: var(--color-fg-brand); }
+#plot-stats { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#plot-info { justify-content: space-between; }
+#chart-analysis { cursor: crosshair; }
+#band-panels { overscroll-behavior: contain; scroll-padding-top: 8rem; }
+#panel-stations { height: auto; }
+#panel-stations .station-tools { padding-bottom: 0; }
+#panel-stations .station-grid {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr) 3.75rem 3.75rem;
+  column-gap: .375rem;
+  align-items: center;
+  border-radius: 0;
+}
+#panel-stations .station-grid > :is(:nth-child(3), :nth-child(4)) { text-align: right; }
+#panel-stations [data-says] { grid-column: 1 / -1; color: var(--color-fg-brand); }
+#panel-stations [aria-pressed=false] [data-says] { display: none; }
+#panel-stations .station-grid[aria-pressed=true] {
+  box-shadow: inset 3px 0 var(--color-brand);
+  color: var(--color-fg-brand);
+}
+#panel-stations .station-grid[aria-pressed=true] :is([data-mhz], [data-name]) { color: inherit; }
+#panel-stations button:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
+@media (min-width: 1024px) {
+  #main-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(19rem, 24vw, 26rem);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: .5rem .75rem;
+    padding-inline: .625rem;
+  }
+  #main-content:has(#demo-banner.hidden) { grid-template-rows: 0 auto minmax(0, 1fr); padding-top: 0; }
+  #workspace { display: contents; }
+  #demo-banner { grid-area: 1 / 1 / 2 / 3; }
+  #main-content.panel-wide { grid-template-columns: minmax(0, 1fr) min(42%, 48rem); }
+  #main-content.panel-wide #receiver { grid-column-end: 3; }
+  #main-content.panel-wide #band-view { grid-row-start: 3; }
+  #receiver { padding-block: .25rem; grid-area: 2 / 1 / 3 / 3; container-type: inline-size; }
+  #frame-spectrum { grid-area: 3 / 1 / 4 / 2; container-type: inline-size; }
+  #band-view { grid-area: 3 / 2 / 4 / 3; padding-inline: .625rem; }
+  #band-tabs { flex-shrink: 0; flex-wrap: wrap; }
+  #band-tabs button { padding-inline: .5rem; }
+  #band-view:has(#panel-stations:not(.hidden)) #band-about { display: none; }
+  #crumbs { flex: 1 1 0; }
+  #receiver > div:first-child > :last-child { flex: 1 1 12rem; }
+  #in-width { min-width: 2rem; }
+  #btn-width-reset { flex-shrink: 0; }
+  #receiver > .grid {
+    grid-template-columns: auto minmax(0, 1fr) minmax(13rem, 25%);
+    grid-template-rows: 5.25rem 2.5rem;
+    gap: .25rem .75rem;
+  }
+  #hearing { grid-area: 1 / 3 / 3 / 4; }
+  #hearing input { min-width: 0; }
+  #rf-strip { grid-area: 2 / 1 / 3 / 3; }
+  #freq-display { font: 600 clamp(1.625rem, 3.8cqw, 2.5rem)/1.2 var(--font-sans); }
+  #freq-display:not(.whole-khz), #freq-display:focus { font-size: 1.375rem; }
+  #freq-display [data-place] { font-size: inherit; }
+  #now-playing {
+    height: 100%;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  #rds-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: .5rem; }
+  #rds-row.hidden { display: none; }
+  #rds-row > * { min-width: 0; margin: 0; }
+  #rds-row > div { max-width: 100%; }
+  #rds-row > #rds-rt { order: 1; flex-basis: 100%; }
+  #rds-row > p:last-child { flex: 1; }
+  #rds-ps { font-size: 1.25rem; }
+  #stereo-badge { width: auto; padding-inline: .375rem; }
+  #quality-row { margin-top: 0; row-gap: 0; }
+  #plot-stats { flex: 1; }
+  #frame-spectrum > div:first-child { flex-wrap: nowrap; }
+  #frame-spectrum > div:first-child > div:first-child { flex-wrap: nowrap; flex: 1; }
+  #plot-actions { gap: .375rem; }
+  #btn-skip.invisible, #scan-state:empty { display: none; }
+  @container (width < 810px) {
+    #rf-strip button svg { display: none; }
+    #rf-strip { grid-column-end: 4; }
+    #hearing { grid-row-end: 2; }
+    #hearing > :nth-child(2) { position: absolute; width: 7rem; bottom: .375rem; right: 0; }
+    #presets { margin-right: 7.5rem; }
+    #hearing > :first-child { margin-bottom: 0; }
+    #hearing, #hearing > :last-child [data-hear] { margin: 0; }
+    #hearing > :last-child [data-hear] > :first-child { margin-bottom: 0; }
+    #hearing canvas#scope, #hearing [data-hear=sound] #btn-record,
+    #hearing #btn-record-format { min-height: 1.625rem; height: 1.625rem; }
+    #btn-width-reset { flex-shrink: 0; }
+    #crumbs { max-width: 19cqw; }
+    #receiver > div:first-child { column-gap: .375rem; }
+    #mode-group button { padding-inline: .375rem; }
+    #rf-strip dl { gap: .25rem; }
+    #rf-strip button { padding-inline: .375rem; }
+    #now-playing #stereo-badge { max-width: 7rem; overflow: hidden; }
+    #receiver > .grid { column-gap: .5rem; }
+    #in-width { min-width: 2rem; }
+    #freq-display { font-size: 1.5rem; }
+    #freq-display:not(.whole-khz), #freq-display:focus { font-size: 1.125rem; }
+  }
+  @container (width < 640px) {
+    #plot-stats { display: none; }
+    #plot-actions button { padding-inline: .375rem; }
+  }
+  @container (width < 540px) {
+    #frame-spectrum > div:first-child { flex-wrap: wrap; }
+    #frame-spectrum > div:first-child > div:first-child { flex-basis: 100%; }
+    #plot-actions { width: 100%; justify-content: space-between; }
+    #plot-stats { display: block; }
+  }
+}
+@media (min-width: 1152px) {
+  .pane-folded #receiver { grid-column-end: 2; }
+  .pane-folded #band-view { grid-row-start: 2; }
+}
+@media (min-width: 1440px) {
+  #receiver { grid-column-end: 2; }
+  #band-view { grid-row-start: 2; }
+}
+@media (min-width: 1024px) and (height < 680px) {
+  #main-content { overflow-y: auto; }
+  #frame-spectrum { min-height: 23rem; }
+  #band-view { min-height: 23rem; }
+}
+@media (max-width: 1023px) {
+  #main-content { gap: .5rem; }
+  #main-content.panel-wide #band-panels { height: 65svh; }
+  #btn-bands { position: absolute; right: .75rem; top: .25rem; }
+  #demo-banner:not(.hidden) ~ #receiver #btn-bands { position: static; align-self: flex-start; }
+  #crumbs { max-width: calc(100% - 7rem); }
+  #demo-banner:not(.hidden) ~ #receiver #crumbs { margin-top: -3.25rem; margin-left: 7rem; }
+  #band-tabs { flex-wrap: wrap; flex-shrink: 0; }
+  #now-playing:has(#rds-row) { min-height: 0; padding-block: .5rem; }
+  #rds-row { min-height: 0; }
+  #rds-row > p { min-height: 0; height: auto; }
+  #rds-row > p:empty, #quality-row.invisible { display: none; }
+  #rf-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; padding: .5rem;
+    background: var(--color-neutral-primary-soft); border: 0; border-radius: var(--radius-base); }
+  #rf-strip dl { display: contents; }
+  #rf-strip dd { white-space: normal; }
+  #rf-strip button svg { display: none; }
+  #rf-strip > div { grid-column: span 3; }
+  #rf-strip button { flex: 1; }
+  #rf-strip #btn-pin svg, #rf-strip #btn-detail svg { display: block; }
+  #plot-stats { display: none; }
+  #plot-actions { display: contents; }
+  #frame-spectrum > div:first-child { display: grid; grid-template-columns: 1fr auto auto; }
+  #frame-spectrum > div:first-child > div:first-child { display: contents; }
+  #spectrum-title { grid-column: 1; }
+  #scope-view { grid-column: 2 / 4; max-width: 100%; min-width: 0; }
+  #plot-actions > div { grid-column: 1 / 4; }
+  #plot-actions > div button { flex: 1; }
+  #btn-pause { grid-column: 1 / 3; justify-content: center; }
+  #btn-max { justify-content: center; }
+  #frame-spectrum:not(.viz-max) .viz-grow { height: clamp(10rem, 22svh, 16rem); }
+  #freq-display { font-size: clamp(1.125rem, 7vw, 2rem); }
+  #freq-display:not(.whole-khz), #freq-display:focus { font-size: 4.3vw; }
+  #freq-display [data-place] { font-size: inherit; }
+  #panel-stations .station-grid { grid-template-columns: 4rem minmax(0, 1fr) 4rem 4rem; }
+  #band-panels { overscroll-behavior: auto; }
+}

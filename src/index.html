@@ -364,6 +364,9 @@
       <script data-inline-src="./banner-early.js"></script>
       <section id="receiver" aria-labelledby="receiver-title" class="max-lg:contents shrink-0 p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm">
         <div class="max-lg:contents flex items-center gap-x-3 lg:mb-1">
+            <button id="btn-bands" type="button" aria-controls="pane-tune" class="inline-flex shrink-0 items-center justify-center gap-2 min-h-11 px-2 lg:min-h-8 rounded-base bg-brand-softer hover:bg-neutral-tertiary-medium text-fg-brand-strong font-medium text-xs">
+              <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h6v5H3zM6 9v10h7M6 13h7m0-3h8v5h-8zm0 7h8v5h-8z"/></svg>Bands
+            </button>
             <nav id="crumbs" class="min-w-0 -my-2 text-sm lg:my-0 lg:text-xs" aria-label="Breadcrumb">
               <ol class="relative flex min-h-11 items-center gap-x-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] lg:min-h-6">
                 <li class="inline-flex items-center">
@@ -435,6 +438,23 @@
           <section id="now-playing" aria-label="On the dial" class="order-1 min-w-0 p-3 min-h-52 bg-neutral-secondary-soft border border-default rounded-base lg:order-none lg:h-32 lg:min-h-0 lg:py-1 lg:overflow-hidden">
           </section>
 
+          <div id="rf-strip" class="order-1 flex items-center gap-2 text-xs">
+            <dl class="flex-1 grid grid-cols-5 gap-x-2 tabular-nums text-body">
+              <div><dt>Signal</dt><dd id="rf-signal" class="text-fg-success">–</dd></div>
+              <div><dt>Peak</dt><dd id="rf-peak">–</dd></div>
+              <div><dt>Noise floor</dt><dd id="rf-floor">–</dd></div>
+              <div><dt>Median</dt><dd id="rf-median">–</dd></div>
+              <div><dt id="rf-source">RDS</dt><dd id="rf-age">–</dd></div>
+            </dl>
+            <div class="inline-flex -space-x-px">
+              <button id="btn-pin" type="button" aria-pressed="false" title="Pin this frequency for comparison" class="inline-flex items-center justify-center gap-1 px-2 text-xs font-medium text-heading border border-default-medium bg-neutral-primary-soft hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:z-10 focus:ring-2 focus:ring-brand min-h-11 lg:min-h-8 rounded-s-base aria-pressed:bg-brand-softer aria-pressed:text-fg-brand-strong">
+                <svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3l6 6-3 1-4 5v4l-9-9h4l5-4zM9 15l-6 6"/></svg><span>Pin</span>
+              </button>
+              <button id="btn-detail" type="button" aria-pressed="false" aria-controls="chart-analysis" class="inline-flex items-center justify-center gap-1 px-2 text-xs font-medium text-heading border border-default-medium bg-neutral-primary-soft hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:z-10 focus:ring-2 focus:ring-brand min-h-11 lg:min-h-8 rounded-e-base aria-pressed:bg-brand-softer aria-pressed:text-fg-brand-strong">
+                <svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Details
+              </button>
+            </div>
+          </div>
           <div id="hearing" class="order-3 min-w-0 space-y-2 lg:order-none lg:space-y-1 max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
             <div class="grid grid-cols-1 *:[grid-area:1/1]">
               <div data-hear="sound">
@@ -500,18 +520,32 @@
         </div>
       </section>
 
-      <div class="max-lg:contents grid gap-3 lg:gap-2 lg:flex-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_21rem]">
+      <div id="workspace" class="max-lg:contents grid gap-3 lg:gap-2 lg:flex-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_21rem]">
       <section id="frame-spectrum" aria-labelledby="spectrum-title" class="order-2 lg:order-none flex flex-col p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm lg:flex-1 lg:min-h-0">
         <div class="flex flex-wrap justify-between items-center gap-2 mb-1 xl:flex-nowrap">
           <div class="flex flex-wrap items-baseline gap-x-3 min-w-0 xl:flex-nowrap">
-            <h2 id="spectrum-title" class="text-sm font-semibold whitespace-nowrap text-heading">Spectrum and waterfall</h2>
-            <p class="max-sm:min-h-12 text-xs text-body xl:truncate">
+            <h2 id="spectrum-title" class="font-semibold text-sm text-heading">Spectrum</h2>
+            <label for="scope-view" class="sr-only">Spectrum view</label>
+            <select id="scope-view" class="h-11 lg:h-8 py-0 ps-2 pe-7 text-xs font-semibold bg-neutral-secondary-medium border border-default-medium rounded-base text-heading focus:ring-brand">
+              <option value="waterfall">Waterfall</option>
+              <option value="density">Persistence</option>
+              <option value="envelope">Max and average</option>
+              <option value="history">Signal history</option>
+            </select>
+            <p id="plot-stats" class="text-xs text-body xl:truncate">
               <span id="kpi-center" class="tabular-nums">–</span>, span <span id="kpi-span" class="tabular-nums">–</span> ·
               <span id="kpi-fps" class="inline-block min-w-[2ch] tabular-nums">–</span> fps ·
               floor <span id="kpi-floor" class="inline-block min-w-[9ch] tabular-nums">–</span>
             </p>
           </div>
-          <div class="flex shrink-0 gap-2">
+          <div id="plot-actions" class="flex shrink-0 gap-2">
+            <div class="inline-flex -space-x-px" role="group" aria-label="Spectrum navigation">
+              <button id="pan-back" type="button" class="inline-flex items-center justify-center gap-1 px-2 text-xs font-medium text-heading border border-default-medium bg-neutral-primary-soft hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:z-10 focus:ring-2 focus:ring-brand min-h-11 lg:min-h-8 rounded-s-base min-w-11 lg:min-w-8" title="Move down the band" aria-label="Move down the band"><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+              <button id="zoom-out" type="button" class="inline-flex items-center justify-center gap-1 px-2 text-xs font-medium text-heading border border-default-medium bg-neutral-primary-soft hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:z-10 focus:ring-2 focus:ring-brand min-h-11 lg:min-h-8  min-w-11 lg:min-w-8" title="Zoom out" aria-label="Zoom out"><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+              <button id="zoom-fit" type="button" class="inline-flex items-center justify-center gap-1 px-2 text-xs font-medium text-heading border border-default-medium bg-neutral-primary-soft hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:z-10 focus:ring-2 focus:ring-brand min-h-11 lg:min-h-8  min-w-11 lg:min-w-8" title="Show the full span" aria-label="Show the full span">1×</button>
+              <button id="zoom-in" type="button" class="inline-flex items-center justify-center gap-1 px-2 text-xs font-medium text-heading border border-default-medium bg-neutral-primary-soft hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:z-10 focus:ring-2 focus:ring-brand min-h-11 lg:min-h-8  min-w-11 lg:min-w-8" title="Zoom in" aria-label="Zoom in"><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+              <button id="pan-forward" type="button" class="inline-flex items-center justify-center gap-1 px-2 text-xs font-medium text-heading border border-default-medium bg-neutral-primary-soft hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:z-10 focus:ring-2 focus:ring-brand min-h-11 lg:min-h-8 rounded-e-base min-w-11 lg:min-w-8" title="Move up the band" aria-label="Move up the band"><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+            </div>
             <button id="btn-pause" type="button" title="Pause the display (P)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-brand-medium lg:min-h-8">Pause</button>
             <button id="btn-max" type="button" aria-pressed="false" title="Fill the screen (F), Escape restores" class="inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-brand-medium lg:min-h-8">Maximize</button>
           </div>
@@ -528,8 +562,17 @@
             <p>The server keeps trying, and the spectrum appears here by itself. <a id="no-radio-demo" class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline" href="?demo=1">Open the simulated radio meanwhile</a></p>
           </div>
         </div>
+        <div id="plot-info" class="hidden flex-wrap gap-x-4 text-xs tabular-nums text-body">
+          <span id="plot-key"></span><span id="plot-ref" class="font-medium text-fg-brand"></span>
+        </div>
+        <div id="review" class="hidden items-center gap-3 text-xs text-body">
+          <label for="review-time">Frame</label>
+          <input id="review-time" type="range" min="0" max="0" class="min-w-0 flex-1 h-11 lg:h-6">
+          <output for="review-time" id="review-age" class="tabular-nums"></output>
+        </div>
         <div id="chart-spectrum" class="relative z-1 touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to, as wide as its filter; drag its edges to change the width, or the spectrum itself to move along the band"></div>
         <div id="chart-waterfall" class="touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Waterfall: power over frequency and the last frames, newest at the top"></div>
+        <div id="chart-analysis" class="hidden touch-pan-y w-full h-72 viz-grow lg:h-auto" role="img" aria-label="Measurements from recent spectrum frames"></div>
         <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs tabular-nums text-body">
           <p id="honesty" class="min-h-8 line-clamp-2 tabular-nums min-w-0 basis-full lg:min-h-4 lg:line-clamp-1">–</p>
         </div>
@@ -537,6 +580,10 @@
       <section id="band-view" aria-labelledby="band-title" class="order-5 lg:order-none flex flex-col p-3 bg-neutral-primary-soft rounded-base shadow-sm lg:min-h-0 lg:py-2">
         <div class="flex items-center gap-2">
           <h2 id="band-title" class="flex-1 min-w-0 truncate text-sm font-semibold text-heading">Band</h2>
+          <button id="btn-expand-panel" type="button" aria-controls="band-view" aria-pressed="false" title="Expand band panels" class="inline-flex shrink-0 h-11 w-11 items-center justify-center rounded-base hover:bg-neutral-tertiary-medium text-body hover:text-fg-brand lg:h-8 lg:w-8 aria-pressed:bg-brand-softer aria-pressed:text-fg-brand">
+            <span class="sr-only">Expand band panels</span>
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h18v18H3zM10 3v18m6-12-3 3 3 3"/></svg>
+          </button>
           <button id="btn-band-edit" type="button" class="shrink-0 inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary lg:min-h-8">Edit this view</button>
         </div>
         <p id="band-about" class="mt-1 text-xs text-body lg:min-h-8 lg:line-clamp-2"></p>
