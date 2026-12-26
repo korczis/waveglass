@@ -7,12 +7,12 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
 use crate::hub::{Next, Reader};
-use crate::jobs::{guard, At, Event, Frame, Job};
+use crate::jobs::{guard, At, Event, Frame, Job, Reason};
 use crate::registry::Radio;
 use crate::supervisor::{Process, View, Way};
 
@@ -61,8 +61,23 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// How a job fares: what is said of it.
 struct Seen {
     at: At,
-    why: Option<String>,
+    /// When its state began, in seconds since 1970.
+    since: f64,
+    why: Option<Why>,
     last: Option<Value>,
+}
+type Why = (Reason, String);
+impl Seen {
+    fn be(&mut self, at: At, why: Option<Why>) {
+        if at.word() != self.at.word() {
+            self.since = unix();
+        }
+        (self.at, self.why) = (at, why);
+    }
+}
+/// The time, to a millisecond.
+fn unix() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as f64 / 1e3
 }
 
 enum Order {
@@ -80,7 +95,7 @@ struct Shift {
 impl Shift {
     fn new(radio: &Radio, reach: Arc<dyn Reach>, times: Times) -> Self {
         let (tell, orders) = channel();
-        let seen = Arc::new(Mutex::new(Seen { at: At::Off, why: None, last: None }));
+        let seen = Arc::new(Mutex::new(Seen { at: At::Off, since: unix(), why: None, last: None }));
         let mut work = Work { radio: radio.clone(), reach, times, at: At::Off, seen: seen.clone(), way: None, reader: None, quiet: None, band: (0.0, 0.0), heard: Instant::now(), other: false };
         let thread = std::thread::spawn(move || work.run(&orders));
         Self { radio: radio.clone(), tell, seen, thread: Some(thread) }
@@ -90,7 +105,8 @@ impl Shift {
         let mut seen = lock(&self.seen);
         if let Some(event) = event {
             // said at once; its own thread comes to it within a frame
-            (seen.at, seen.why) = (seen.at.after(event), None);
+            let next = seen.at.after(event);
+            seen.be(next, None);
         }
         let _ = self.tell.send(Order::Be(Box::new(radio.clone()), event));
     }
@@ -140,17 +156,19 @@ impl Runner {
         }
     }
 
-    /// How a radio's job fares: `{ "state", "why", "last" }`, the last two when there is something to say.
+    /// How a radio's job fares: `{ "state", "since", "code", "why", "last" }`, a reason with its code and the last
+    /// result when there is one.
     pub fn told(&self, id: &str) -> Option<Value> {
         let shifts = lock(&self.shifts);
         let shift = shifts.get(id)?;
         let seen = lock(&shift.seen);
-        let mut told = json!({ "state": seen.at.word() });
-        let off = (!shift.radio.enabled && shift.radio.job.as_ref().is_some_and(Job::wanted)).then(|| "its radio is switched off".to_owned());
-        for (name, value) in [("why", off.or_else(|| seen.why.clone()).map(Value::String)), ("last", seen.last.clone())] {
-            if let Some(value) = value {
-                told[name] = value;
-            }
+        let mut told = json!({ "state": seen.at.word(), "since": seen.since });
+        let off = (!shift.radio.enabled && shift.radio.job.as_ref().is_some_and(Job::wanted)).then(|| (Reason::SwitchedOff, "its radio is switched off".to_owned()));
+        if let Some((reason, why)) = off.or_else(|| seen.why.clone()) {
+            (told["code"], told["why"]) = (json!(reason.word()), json!(why));
+        }
+        if let Some(last) = &seen.last {
+            told["last"] = last.clone();
         }
         Some(told)
     }
@@ -212,7 +230,7 @@ impl Work {
         }
     }
 
-    fn go(&mut self, event: Event, why: Option<String>) {
+    fn go(&mut self, event: Event, why: Option<Why>) {
         let next = self.at.after(event);
         if next == self.at && why.is_none() {
             return;
@@ -224,13 +242,12 @@ impl Work {
         if next == At::Off {
             self.way = None; // which process runs is looked at anew when it is wanted again
         }
-        let mut seen = lock(&self.seen);
-        (seen.at, seen.why) = (next, why);
+        lock(&self.seen).be(next, why);
     }
 
     /// Why it is where it is.
-    fn say(&self, why: &str) {
-        lock(&self.seen).why = Some(why.into());
+    fn say(&self, reason: Reason, why: String) {
+        lock(&self.seen).why = Some((reason, why));
     }
 
     /// One look at the radio.
@@ -239,10 +256,10 @@ impl Work {
         let Some(way) = view.as_ref().and_then(|v| v.way.clone()) else {
             self.way = None;
             return match view {
-                Some(View { process: Process::Failed, error, .. }) => self.go(Event::Lose, error),
+                Some(View { process: Process::Failed, error, .. }) => self.go(Event::Lose, error.map(|why| (Reason::ProcessFailed, why))),
                 _ => {
                     self.go(Event::Down, None);
-                    self.say("its radio is starting");
+                    self.say(Reason::RadioStarting, "its radio is starting".into());
                 }
             };
         };
@@ -255,7 +272,7 @@ impl Work {
             At::Waiting => {
                 if self.reach.readers(&self.radio.id) > 0 {
                     self.quiet = None;
-                    return self.say("somebody uses the radio: it starts when they have left");
+                    return self.say(Reason::InUse, "somebody uses the radio: it starts when they have left".into());
                 }
                 if self.quiet.get_or_insert_with(Instant::now).elapsed() >= self.times.left {
                     self.tune(Event::Free);
@@ -271,7 +288,9 @@ impl Work {
         self.go(event, None);
         let Some(job) = self.radio.job.clone() else { return }; // untested: a radio without a job has no thread here
         // looked at again: its driver may say something else now than when the job was saved
-        if let Err(why) = self.reach.record(&self.radio).and_then(|record| guard(&job, &record)) {
+        let allowed = self.reach.record(&self.radio).map_err(|why| (Reason::NoDriver, why))
+            .and_then(|record| guard(&job, &record).map_err(|why| (Reason::NotAllowed, why)));
+        if let Err(why) = allowed {
             return self.go(Event::Refuse, Some(why));
         }
         match self.reach.tune(&self.radio.id, &Value::Object(job.tuning)) {
@@ -279,8 +298,8 @@ impl Work {
                 (self.band, self.heard, self.other) = ((freq, rate), Instant::now(), false);
                 self.reader = self.reach.read(&self.radio.id);
             }
-            Tuned::Refused(why) => self.go(Event::Refuse, Some(why)),
-            Tuned::Again(why) => self.go(Event::Again, Some(why)),
+            Tuned::Refused(why) => self.go(Event::Refuse, Some((Reason::TuningRefused, why))),
+            Tuned::Again(why) => self.go(Event::Again, Some((Reason::NoAnswer, why))),
         }
     }
 
@@ -288,7 +307,8 @@ impl Work {
     fn look(&mut self) {
         match self.reader.as_ref().map(|r| r.next(self.times.look)) {
             Some(Next::Item { item, .. }) => match Frame::read(&item) {
-                Ok(Frame { error: Some(why), .. }) | Err(why) => self.go(Event::Break, Some(why)),
+                Ok(Frame { error: Some(why), .. }) => self.go(Event::Break, Some((Reason::Device, why))),
+                Err(why) => self.go(Event::Break, Some((Reason::Unreadable, why))),
                 Ok(frame) if (frame.freq, frame.rate) == self.band => {
                     self.heard = Instant::now();
                     let kind = self.radio.job.as_ref().and_then(|j| j.kind().ok());
@@ -307,7 +327,7 @@ impl Work {
         }
         if self.at.reads() && self.at != At::Deaf && self.heard.elapsed() > self.times.late {
             let event = if self.at == At::Tuning && self.other { Event::Late } else { Event::Break };
-            self.go(event, (event == Event::Break).then(|| "its radio sends nothing".into()));
+            self.go(event, (event == Event::Break).then(|| (Reason::Silent, "its radio sends nothing".into())));
         }
     }
 }

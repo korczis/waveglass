@@ -1,5 +1,5 @@
-/-! A radio's job: `At::after`, `powers` and `guard` of native/server/jobs.rs, `strongest` of
-native/server/jobs/watch.rs, and the table of native/server/runner.rs. -/
+/-! A radio's job: `At::after`, `powers` and `guard` of native/server/jobs.rs, `strongest`, `cell`
+and `row` of native/server/jobs/watch.rs, and the table of native/server/runner.rs. -/
 namespace Waveglass.Jobs
 
 inductive At | off | due | stranded | waiting | tuning | running | elsewhere | deaf | refused
@@ -211,5 +211,88 @@ theorem strongest_highest (all : List Int) (top : Int) (h : strongest all = some
       rcases List.mem_cons.mp hy with rfl | hy
       · exact a
       · exact b y hy
+
+/-- Which of at most `most` values a bin of `n` falls in: a function, so in exactly one. -/
+def cell (n most i : Nat) : Nat := i * min n most / n
+
+theorem cell_lt (n most i : Nat) (h : i < n) (hm : 0 < most) : cell n most i < min n most := by
+  unfold cell
+  have hk : 0 < min n most := by omega
+  rw [Nat.div_lt_iff_lt_mul (by omega), Nat.mul_comm (min n most) n]
+  exact Nat.mul_lt_mul_of_pos_right h hk
+
+/-- The values follow the band: a later bin is never in an earlier value. -/
+theorem cell_ordered (n most i j : Nat) (h : i ≤ j) : cell n most i ≤ cell n most j :=
+  Nat.div_le_div_right (Nat.mul_le_mul_right _ h)
+
+/-- No value is without a bin. -/
+theorem cell_used (n most c : Nat) (h : c < min n most) : ∃ i, i < n ∧ cell n most i = c := by
+  unfold cell
+  generalize hk : min n most = k at h ⊢
+  have hkn : k ≤ n := by omega
+  have hpos : 0 < k := by omega
+  refine ⟨(c * n + (k - 1)) / k, ?_, ?_⟩
+  · rw [Nat.div_lt_iff_lt_mul hpos]
+    have : (c + 1) * n ≤ k * n := Nat.mul_le_mul_right n h
+    rw [Nat.succ_mul, Nat.mul_comm k n] at this
+    omega
+  · have low := Nat.div_add_mod (c * n + (k - 1)) k
+    have less := Nat.mod_lt (c * n + (k - 1)) hpos
+    generalize (c * n + (k - 1)) / k = i at low ⊢
+    generalize (c * n + (k - 1)) % k = r at low less
+    rw [Nat.mul_comm i k]
+    apply Nat.div_eq_of_lt_le
+    · omega
+    · rw [Nat.succ_mul]; omega
+
+/-- The levels of the bins of one value. -/
+def binsOf (db : List Int) (most c : Nat) : List Int :=
+  (db.zipIdx.filter fun p => cell db.length most p.2 = c).map (·.1)
+
+/-- A frame as a coarse row: of each value's bins, the strongest. -/
+def row (db : List Int) (most : Nat) : List (Option Int) :=
+  (List.range (min db.length most)).map fun c => strongest (binsOf db most c)
+
+theorem row_length (db : List Int) (most : Nat) : (row db most).length = min db.length most := by
+  simp [row]
+
+/-- No signal is averaged away: each bin's value is at least as strong as the bin. -/
+theorem row_covers (db : List Int) (most i : Nat) (hm : 0 < most) (hi : i < db.length) :
+    ∃ v, some v ∈ row db most ∧ db[i] ≤ v ∧ v ∈ db := by
+  have here : db[i] ∈ binsOf db most (cell db.length most i) := by
+    simp only [binsOf, List.mem_map, List.mem_filter]
+    exact ⟨(db[i], i), ⟨List.mem_zipIdx_iff_getElem?.mpr (by simp [hi]), by simp⟩, rfl⟩
+  cases found : strongest (binsOf db most (cell db.length most i)) with
+  | none =>
+    cases empty : binsOf db most (cell db.length most i) with
+    | nil => rw [empty] at here; simp at here
+    | cons x rest => rw [empty] at found; simp [strongest] at found
+  | some v =>
+    have top := strongest_highest _ _ found
+    refine ⟨v, ?_, top.2 _ here, ?_⟩
+    · simp only [row, List.mem_map, List.mem_range]
+      exact ⟨_, cell_lt _ _ _ hi hm, found⟩
+    · have := top.1
+      simp only [binsOf, List.mem_map, List.mem_filter] at this
+      obtain ⟨p, ⟨hp, _⟩, rfl⟩ := this
+      exact List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hp)
+
+/-- The strongest of the frame is in the row. -/
+theorem row_has_strongest (db : List Int) (most : Nat) (top : Int) (hm : 0 < most) (h : strongest db = some top) :
+    some top ∈ row db most := by
+  obtain ⟨isin, highest⟩ := strongest_highest db top h
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp isin
+  obtain ⟨v, inrow, above, ofdb⟩ := row_covers db most i hm hi
+  have := highest v ofdb
+  rwa [show db[i] = v by omega]
+
+/-- When a state began, after a job came to a place at `now`: `since` moves only when the word does. -/
+def since (was next : At) (began now : Nat) : Nat := if was.word = next.word then began else now
+
+theorem since_stays (was next : At) (began now : Nat) (h : was.word = next.word) : since was next began now = began := by
+  simp [since, h]
+
+theorem since_moves (was next : At) (began now : Nat) (h : was.word ≠ next.word) : since was next began now = now := by
+  simp [since, h]
 
 end Waveglass.Jobs

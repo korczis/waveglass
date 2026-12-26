@@ -11,7 +11,7 @@
     },
     {
       "name": "bridges",
-      "description": "The radios this waveglass server reaches, each with its id, name, device, whether it is simulated and whether it answers; `chosen` marks the one the other tools ask. One entry for a server with its own radio, several for a web server that finds radio bridges on the network, none on a page that runs its own radio. To ask another one, start the MCP server with WAVEGLASS_BRIDGE=<id>, name it in the address of the one over HTTP (/mcp?bridge=<id>), or open the page with ?bridge=<id>.",
+      "description": "The radios this waveglass server reaches, each with its id, name, device, whether it is simulated and whether it answers; `chosen` marks the one the other tools ask, and `job` says what a radio is for while nobody asks it for anything else and how that fares. One entry for a server with its own radio, several for a web server that finds radio bridges on the network, none on a page that runs its own radio. To ask another one, start the MCP server with WAVEGLASS_BRIDGE=<id>, name it in the address of the one over HTTP (/mcp?bridge=<id>), or open the page with ?bridge=<id>.",
       "inputSchema": {
         "type": "object",
         "properties": {}

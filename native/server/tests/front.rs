@@ -429,7 +429,7 @@ fn a_job_that_powers_an_antenna_or_says_what_it_may_not_is_never_saved() {
     // a job from a file is kept stopped; one this radio has already goes on
     let mine = watch(json!({ "switches": { "biastee": false } }));
     let (_, all) = manage(&s, "PATCH", "/r", json!({ "revision": 0, "job": mine }));
-    assert_eq!((&all["radios"][0]["job"], &all["radios"][0]["state"]["job"]), (&mine, &json!({ "state": "off", "why": "its radio is switched off" })));
+    assert_eq!((&all["radios"][0]["job"], &all["radios"][0]["state"]["job"]), (&mine, &json!({ "state": "off", "since": all["radios"][0]["state"]["job"]["since"], "code": "switched-off", "why": "its radio is switched off" })));
     let r = json!({ "id": "r", "name": "R", "driver": "rtlsdr", "job": mine });
     let (_, all) = manage(&s, "PUT", "", json!({ "revision": 2, "radios": [r, radio(&watch(json!({})))] }));
     assert_eq!((all["radios"][0]["job"].get("on"), &all["radios"][1]["job"]["on"]), (None, &json!(false)));

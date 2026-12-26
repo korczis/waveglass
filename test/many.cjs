@@ -379,6 +379,46 @@ function site() {
       assert.equal(await set.$('#add-admin-key'), null, 'the key it took is not asked for twice');
     });
 
+    await step('a radio does its job with no page open, waits for a page that listens, and says when it was tuned elsewhere', async () => {
+      const job = async () => ((await (await fetch(`${url}/api/bridges`)).json()).bridges.find((b) => b.id === 'cellar') || {}).job || {};
+      const is = async (state) => {
+        const end = Date.now() + 30000;
+        let now = await job();
+        while (now.state !== state && Date.now() < end) { await new Promise((ok) => { setTimeout(ok, 100); }); now = await job(); }
+        assert.equal(now.state, state, JSON.stringify(now));
+        return now;
+      };
+      const watch = (mhz) => radio('job', 'cellar', 'watch', `freq=${mhz * 1e6}`, 'rate=2000000');
+      radio('add', 'cellar', 'sim', 'name=Cellar');
+      radio('on', 'cellar');
+      watch(433.92);
+      const { last } = await is('running');
+      assert.ok(last.at > 1.7e9 && last.floor_dbfs < 0, JSON.stringify(last));
+      // a page that opens finds the band the job stands on, and moves it only when it is told to
+      const page = await open('?bridge=cellar');
+      const at = (mhz) => page.waitForFunction((f) => window.__sdr.last && window.__sdr.last.freq === f, mhz * 1e6, { timeout: 25000 });
+      await at(433.92);
+      await is('running');
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98 }));
+      await at(98);
+      await is('elsewhere');
+      watch(446);
+      assert.match((await is('starting')).why || 'somebody uses the radio', /somebody uses the radio/);
+      await page.waitForTimeout(6000);
+      await frames(page);
+      assert.equal(await page.evaluate(() => window.__sdr.last.freq), 98e6, 'not taken from who looks at it');
+      await is('starting');
+      assert.match(radio('job', 'cellar', 'start'), /^watch 446\.0000 MHz: starting/);
+      await at(446);
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98 }));
+      await is('elsewhere');
+      watch(868);
+      await page.close();
+      await is('running');
+      radio('remove', 'cellar');
+      assert.deepEqual(await job(), {});
+    });
+
     await step('no page errors', async () => assert.deepEqual(errors, []));
     if (coverage) {
       const lines = await coverage.stop();

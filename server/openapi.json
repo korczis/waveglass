@@ -189,7 +189,7 @@
         }
       },
       "put": {
-        "summary": "Import the radios in place of all: a new one starts switched off, and no switch that powers an antenna is taken over (admin key)",
+        "summary": "Import the radios in place of all: a new one starts switched off, a job it did not have is kept stopped, and no switch that powers an antenna is taken over (admin key)",
         "security": [
           {
             "bearer": []
@@ -307,7 +307,7 @@
     },
     "/api/radios/{id}": {
       "patch": {
-        "summary": "Change what is named of a radio: its name, driver, device, whether it is on, and the tuning it starts with (admin key)",
+        "summary": "Change what is named of a radio: its name, driver, device, whether it is on, the tuning it starts with, and its job, which work starts and stops (admin key)",
         "security": [
           {
             "bearer": []
@@ -353,6 +353,24 @@
                   },
                   "start": {
                     "type": "object"
+                  },
+                  "job": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Job"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "What the radio is for from now on; null: nothing. It starts when nobody has read the radio for 5 s"
+                  },
+                  "work": {
+                    "enum": [
+                      "start",
+                      "stop"
+                    ],
+                    "description": "start: its job begins now and tunes the radio, whoever reads it; stop: it lets the radio go"
                   }
                 }
               }
@@ -451,7 +469,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "$ref": "#/components/schemas/JobShown"
+                    }
+                  }
                 }
               }
             }
@@ -1578,6 +1601,214 @@
           "start": {
             "type": "object",
             "description": "The tuning it starts with: any part of TuneUpdate"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "description": "What a radio is for: the server does it with no page open. It never powers an antenna and never transmits: a tuning that would is refused",
+        "required": [
+          "kind",
+          "tuning"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "watch"
+            ],
+            "description": "watch: the radio stands on a band"
+          },
+          "tuning": {
+            "type": "object",
+            "required": [
+              "freq"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "freq": {
+                "type": "integer",
+                "description": "The middle of the band, Hz"
+              },
+              "rate": {
+                "type": "integer",
+                "description": "Its width, Hz; left out, what the radio has then"
+              },
+              "fft": {
+                "type": "integer"
+              },
+              "gains": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "switches": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "on": {
+            "type": "boolean",
+            "default": true,
+            "description": "false: stopped, and so after a restart"
+          }
+        },
+        "example": {
+          "kind": "watch",
+          "tuning": {
+            "freq": 433920000,
+            "rate": 2000000
+          }
+        }
+      },
+      "JobState": {
+        "type": "object",
+        "description": "How a job fares",
+        "required": [
+          "state",
+          "since"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "off",
+              "starting",
+              "running",
+              "elsewhere",
+              "failed"
+            ],
+            "description": "elsewhere: somebody tuned the radio to another band; it returns only when it is started again. More states may come (paused, by whom and until when): show one you do not know by its name"
+          },
+          "since": {
+            "type": "number",
+            "description": "When this state began, in seconds since 1970; a new reason alone does not move it"
+          },
+          "code": {
+            "enum": [
+              "switched-off",
+              "radio-starting",
+              "process-failed",
+              "in-use",
+              "no-answer",
+              "tuning-refused",
+              "not-allowed",
+              "no-driver",
+              "device",
+              "unreadable",
+              "silent"
+            ],
+            "description": "The reason in a word that stays, for a program; there exactly when why is. device: the radio or its driver says it in its own words"
+          },
+          "why": {
+            "type": "string",
+            "description": "Why it waits or failed, in an English sentence; absent when there is nothing to say"
+          },
+          "last": {
+            "type": "object",
+            "description": "The one result it keeps, of its newest frame; absent before the first. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz",
+            "properties": {
+              "hz": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "The edges of the row, from and to"
+              },
+              "row": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 64,
+                "description": "Levels in dBFS from the lower edge to the upper, each the strongest of its bins"
+              },
+              "at": {
+                "type": "number"
+              },
+              "floor_dbfs": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "strongest": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "hz": {
+                    "type": "integer"
+                  },
+                  "dbfs": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "JobShown": {
+        "description": "A radio's job and how it fares; absent from a radio that has none",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/JobState"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "tuning"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "tuning": {
+                "type": "object"
+              },
+              "on": {
+                "type": "boolean"
+              }
+            }
+          }
+        ],
+        "example": {
+          "kind": "watch",
+          "tuning": {
+            "freq": 433920000,
+            "rate": 2000000
+          },
+          "state": "running",
+          "since": 1766700000.25,
+          "last": {
+            "hz": [
+              432920000,
+              434920000
+            ],
+            "row": [
+              -80,
+              -60,
+              -41,
+              -81
+            ],
+            "at": 1766700000.5,
+            "floor_dbfs": -81.2,
+            "strongest": {
+              "hz": 433950000,
+              "dbfs": -40.5
+            }
           }
         }
       },
@@ -1638,6 +1869,9 @@
                         },
                         "starts": {
                           "type": "integer"
+                        },
+                        "job": {
+                          "$ref": "#/components/schemas/JobState"
                         }
                       }
                     }
@@ -1727,6 +1961,9 @@
           "chosen": {
             "type": "boolean",
             "description": "The one this request's ?bridge= names, else the default"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobShown"
           }
         }
       },

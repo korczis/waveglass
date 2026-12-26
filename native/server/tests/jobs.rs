@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use waveglass::hub::{Bounds, Hub, Reader};
-use waveglass::jobs::watch::strongest;
-use waveglass::jobs::{guard, powers, At, Event, Frame, Job, Peak, KINDS};
+use waveglass::jobs::watch::{row, strongest, ROW};
+use waveglass::jobs::{guard, powers, At, Event, Frame, Job, Peak, Reason, KINDS};
 use waveglass::registry::Radio;
 use waveglass::runner::{Reach, Runner, Times, Tuned};
 use waveglass::supervisor::{Device, Process, View, Way};
@@ -29,7 +29,7 @@ fn tee() -> Value {
 fn the_states_are_the_proven_ones() {
     let all_at = [At::Off, At::Due, At::Stranded, At::Waiting, At::Tuning, At::Running, At::Elsewhere, At::Deaf, At::Refused];
     let events = [Event::Save, Event::Start, Event::Stop, Event::Up, Event::Down, Event::Lose, Event::Free, Event::Own, Event::Other, Event::Late, Event::Break, Event::Refuse, Event::Again];
-    let mut seen = [0; 3];
+    let mut seen = [0; 4];
     for line in include_str!("data/proven.jsonl").lines() {
         let case: Vec<Value> = serde_json::from_str(line).unwrap();
         match case[0].as_str().unwrap() {
@@ -45,6 +45,11 @@ fn the_states_are_the_proven_ones() {
                 assert_eq!((powers(&record, &said).is_some(), powers(&record, &json!({ "switches": said })).is_some()), (case[3] == true, case[3] == true), "{line}");
                 seen[1] += 1;
             }
+            "row" => {
+                let db: Vec<f64> = serde_json::from_value(case[1].clone()).unwrap();
+                assert_eq!(json!(row(&db, case[2].as_u64().unwrap() as usize)), case[3], "{line}");
+                seen[3] += 1;
+            }
             _ => {
                 let peaks: Vec<Peak> = case[1].as_array().unwrap().iter().map(|db| Peak { hz: 1.0, db: db.as_f64().unwrap() }).collect();
                 assert_eq!(strongest(&peaks).map(|p| p.db), case[2].as_f64(), "{line}");
@@ -52,7 +57,7 @@ fn the_states_are_the_proven_ones() {
             }
         }
     }
-    assert_eq!(seen, [117, 8, 6]);
+    assert_eq!(seen, [117, 8, 6, 21]);
 }
 
 #[test]
@@ -130,7 +135,7 @@ impl Fake {
         self.tuned.lock().unwrap().len()
     }
     fn frame(&self, freq: f64) {
-        self.send(json!({ "t": 1_766_700_000.5, "freq": freq, "rate": BAND.1, "floor": -81.2, "peaks": [{ "hz": 433_920_000, "db": -60.0, "name": null }, { "hz": 433_950_000, "db": -40.5 }], "db": [-80.0] }));
+        self.send(json!({ "t": 1_766_700_000.5, "freq": freq, "rate": BAND.1, "floor": -81.2, "peaks": [{ "hz": 433_920_000, "db": -60.0, "name": null }, { "hz": 433_950_000, "db": -40.5 }], "db": [-80.4, -60.0, -40.5, -81.2] }));
     }
     fn send(&self, f: Value) {
         self.say.lock().unwrap().send(Some(f)).unwrap();
@@ -193,8 +198,14 @@ impl Stage {
         s.is("running");
         s
     }
+    /// Its job as the server says it, at the time of test/job-states.json.
     fn shown(&self) -> Value {
-        self.runner.shown(&self.radio).unwrap()
+        let mut shown = self.runner.shown(&self.radio).unwrap();
+        assert_eq!(shown.get("code").is_some(), shown.get("why").is_some(), "a reason has a code, and a code a reason");
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        assert!((0.0..60.0).contains(&(now - shown["since"].as_f64().unwrap())), "{shown}");
+        shown["since"] = json!(1_766_700_000.25);
+        shown
     }
 }
 
@@ -221,6 +232,49 @@ fn the_example_of_each_state_is_what_the_server_says() {
     s.is("failed");
     said.insert("failed".into(), s.shown());
     assert_eq!(Value::Object(said), file["states"]);
+}
+
+#[test]
+fn a_state_began_when_it_changed_and_not_when_its_reason_did() {
+    let s = Stage::new();
+    *s.fake.view.lock().unwrap() = None;
+    *s.fake.others.lock().unwrap() = 1;
+    s.save();
+    let since = |t: &Value| t["since"].as_f64().unwrap();
+    let first = s.until("no process yet", |t| t["code"] == "radio-starting");
+    std::thread::sleep(ms(20));
+    *s.fake.view.lock().unwrap() = running(1); // due, then tuning: it is still starting
+    s.until("tuned", |_| s.fake.tunes() == 1);
+    assert_eq!((since(&s.told()), &s.told()["state"]), (since(&first), &json!("starting")));
+    s.fake.frame(BAND.0);
+    let runs = s.is("running");
+    assert!(since(&runs) >= since(&first) + 0.02);
+    std::thread::sleep(ms(20));
+    s.fake.frame(BAND.0);
+    std::thread::sleep(ms(20));
+    assert_eq!(since(&s.told()), since(&runs));
+}
+
+#[test]
+fn a_result_is_small_whatever_a_frame_holds() {
+    let frame = |db: Vec<f64>| Frame { freq: 433_920_000.0, rate: 2_000_000.0, db, ..Frame::default() };
+    let mut db = vec![-90.4; 1024];
+    db[700] = -31.6; // one narrow signal
+    let told = (KINDS[0].result)(&frame(db));
+    let mut row = vec![-90; ROW];
+    row[700 / 16] = -32;
+    assert_eq!((&told["row"], &told["hz"]), (&json!(row), &json!([432_920_000, 434_920_000])));
+    for (level, most) in [(-120.3, 420), (f64::MIN, 1600)] {
+        let size = (KINDS[0].result)(&frame(vec![level; 65_536])).to_string().len();
+        assert!(size <= most, "{size} bytes of a frame at {level}");
+    }
+}
+
+#[test]
+fn each_reason_has_one_word_and_the_api_document_names_them_all() {
+    let words: Vec<_> = Reason::ALL.iter().map(|r| r.word()).collect();
+    let api: Value = serde_json::from_str(include_str!("../../../server/openapi.json")).unwrap();
+    assert_eq!(api["components"]["schemas"]["JobState"]["properties"]["code"]["enum"], json!(words));
 }
 
 #[test]
@@ -274,7 +328,7 @@ fn a_job_that_is_elsewhere_or_stopped_lets_the_device_go_and_never_returns_by_it
     s.radio.job.as_mut().unwrap().on = None;
     s.radio.enabled = false;
     s.save();
-    assert_eq!((&s.told()["state"], &s.told()["why"]), (&json!("off"), &json!("its radio is switched off")));
+    assert_eq!((&s.told()["state"], &s.told()["code"], &s.told()["why"]), (&json!("off"), &json!("switched-off"), &json!("its radio is switched off")));
     s.radio.enabled = true;
     s.save();
     s.until("on again, it runs again", |_| s.fake.tunes() == 3);
@@ -306,7 +360,8 @@ fn it_starts_again_with_its_radios_process() {
     let mut dead = running(1).unwrap();
     (dead.process, dead.error, dead.way) = (Process::Failed, Some("the worker ended".into()), None);
     *s.fake.view.lock().unwrap() = Some(dead);
-    assert_eq!(s.is("failed")["why"], "the worker ended");
+    let failed = s.is("failed");
+    assert_eq!((&failed["code"], &failed["why"]), (&json!("process-failed"), &json!("the worker ended")));
     *s.fake.view.lock().unwrap() = running(1);
     s.fake.frame(BAND.0);
     s.is("running");
@@ -325,12 +380,14 @@ fn it_starts_again_with_its_radios_process() {
 #[test]
 fn a_radio_that_gives_nothing_is_said_and_heard_when_it_is_back() {
     let s = Stage::runs();
-    assert_eq!(s.is("failed")["why"], "its radio sends nothing");
+    let failed = s.is("failed");
+    assert_eq!((&failed["code"], &failed["why"]), (&json!("silent"), &json!("its radio sends nothing")));
     assert!(s.fake.reads(), "it goes on asking");
     s.fake.frame(BAND.0);
     assert!(s.is("running").get("why").is_none());
     s.fake.send(json!({ "freq": "no number" }));
-    assert!(s.is("failed")["why"].as_str().unwrap().starts_with("the radio sent a frame nobody can read"));
+    let failed = s.is("failed");
+    assert!(failed["code"] == "unreadable" && failed["why"].as_str().unwrap().starts_with("the radio sent a frame nobody can read"), "{failed}");
     // its stream ends, and another one is asked for
     s.fake.say.lock().unwrap().send(None).unwrap();
     std::thread::sleep(ms(30));
@@ -356,13 +413,14 @@ fn a_tuning_the_radio_or_its_driver_refuses_is_not_asked_again() {
     let s = Stage::new();
     *s.fake.answer.lock().unwrap() = Box::new(|| Tuned::Refused("freq must be within 1..2 Hz".into()));
     s.save();
-    assert_eq!(s.is("failed")["why"], "freq must be within 1..2 Hz");
+    let failed = s.is("failed");
+    assert_eq!((&failed["code"], &failed["why"]), (&json!("tuning-refused"), &json!("freq must be within 1..2 Hz")));
     std::thread::sleep(ms(50));
     assert_eq!((s.fake.tunes(), s.fake.reads()), (1, false));
     // one that does not answer is asked again, and so is one that is asked too often
     *s.fake.answer.lock().unwrap() = Box::new(|| Tuned::Again("its radio does not answer".into()));
     s.start();
-    s.until("asked again", |_| s.fake.tunes() > 3);
+    s.until("asked again", |t| s.fake.tunes() > 3 && t["code"] == "no-answer");
     *s.fake.answer.lock().unwrap() = Box::new(|| Tuned::Band(BAND.0, BAND.1));
     s.fake.frame(BAND.0);
     s.is("running");
@@ -371,20 +429,21 @@ fn a_tuning_the_radio_or_its_driver_refuses_is_not_asked_again() {
     let mut s = Stage::new();
     s.radio.job.as_mut().unwrap().tuning.insert("switches".into(), json!({ "biastee": true }));
     s.start();
+    assert_eq!(s.is("failed")["code"], "not-allowed");
     assert_eq!(s.is("failed")["why"], "Bias tee: no job switches this on, it can damage what is connected");
     *s.fake.record.lock().unwrap() = Err("the driver of Attic is not readable: gone".into());
     s.start();
-    s.until("nobody can say which switch is guarded", |t| t["why"] == "the driver of Attic is not readable: gone");
+    s.until("nobody can say which switch is guarded", |t| t["code"] == "no-driver" && t["why"] == "the driver of Attic is not readable: gone");
     assert_eq!((s.fake.tunes(), s.fake.reads()), (0, false));
     assert!(!s.shown().to_string().contains("the worker's secret"));
 }
 
 #[test]
-fn another_job_forgets_what_the_last_one_received_and_a_frame_is_read_without_its_spectrum() {
+fn another_job_forgets_what_the_last_one_received_and_a_frame_may_hold_no_signal() {
     let mut s = Stage::runs();
     s.radio.job.as_mut().unwrap().tuning.insert("rate".into(), json!(4_000_000));
     s.save();
     s.until("forgotten", |t| t.get("last").is_none());
     let f = Frame::read(b"data: {\"t\":1.5,\"freq\":2,\"rate\":3,\"floor\":null,\"peaks\":[],\"db\":[-1,-2]}\n\n").unwrap();
-    assert_eq!((KINDS[0].result)(&f), json!({ "at": 1.5, "floor_dbfs": null, "strongest": null }));
+    assert_eq!((KINDS[0].result)(&f), json!({ "hz": [1, 4], "row": [-1, -2], "at": 1.5, "floor_dbfs": null, "strongest": null }));
 }

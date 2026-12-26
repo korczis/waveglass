@@ -171,12 +171,14 @@ fn main() {
     figure("native/server/drivers.rs: a driver of one's own is read", fastest(50, || {
         assert_eq!(drivers.read("mine.rhai", mine).expect("a record")["switches"], json!([]));
     }), 10.0);
-    // a job reads each frame of its radio, ten a second: the widest one there is
+    // a job reads each frame of its radio, ten a second: 16 times the bins a radio sends
     let event = format!("data: {}\n\n", json!({ "t": 1.5, "freq": 433_920_000, "rate": 2_000_000, "floor": -81.2, "peaks": (0..40).map(|i| json!({ "hz": 433_000_000 + i, "db": -20 - i, "name": null })).collect::<Vec<_>>(), "db": vec![-81.2; 16_384] }));
     figure("native/server/jobs/watch.rs: what a job keeps of a frame of 16384 bins", fastest(200, || {
         let frame = waveglass::jobs::Frame::read(event.as_bytes()).expect("a frame");
         assert_eq!((waveglass::jobs::watch::KIND.result)(&frame)["strongest"]["dbfs"], -20.0);
     }), 5.0);
+    let levels: Vec<f64> = (0..1024).map(|i| -80.0 - f64::from(i % 7)).collect();
+    figure("native/server/jobs/watch.rs: 100 frames of 1024 bins as rows of 64", fastest(100, || (0..100).for_each(|_| assert_eq!(waveglass::jobs::watch::row(std::hint::black_box(&levels), 64).len(), 64))), 5.0);
     let job: waveglass::jobs::Job = serde_json::from_value(json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "switches": { "biastee": false } } })).expect("a job");
     let record = serde_json::from_str(include_str!("../../drivers/rtlsdr.json")).expect("a record");
     figure("native/server/jobs.rs: 1000 jobs judged before they run", fastest(50, || (0..1000).for_each(|_| waveglass::jobs::guard(&job, &record).expect("it may run"))), 20.0);

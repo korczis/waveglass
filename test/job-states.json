@@ -1,35 +1,42 @@
 {
- "about": "What the server says of a radio's job, one example a state: `job` of a radio in GET /api/bridges, and of GET /api/status. The job's record comes first (kind, tuning, and on: false when it was stopped), then its state; why and last are there when there is something to say. native/server/tests/jobs.rs compares it with what the server answers. A later state, paused, will say who holds the radio and until when in a field of its own, held; a page shows a state it does not know by its name.",
+ "about": "What the server says of a radio's job, one example a state: `job` of a radio in GET /api/bridges, and of GET /api/status. The job's record comes first (kind, tuning, and on: false when it was stopped), then its state and since, when that state began; code (one of a closed list) and why (its sentence) come together or not at all, last when a frame came: hz are the edges of its row, at most 64 values, each the strongest of its bins. This radio is an invented one with four bins. native/server/tests/jobs.rs compares it with what the server answers. A later state, paused, will say who holds the radio and until when in a field of its own, held; a page shows a state it does not know by its name.",
  "states": {
   "off": {
    "kind": "watch",
    "tuning": { "freq": 433920000, "rate": 2000000 },
    "on": false,
    "state": "off",
-   "last": { "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
+   "since": 1766700000.25,
+   "last": { "hz": [432920000, 434920000], "row": [-80, -60, -41, -81], "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
   },
   "starting": {
    "kind": "watch",
    "tuning": { "freq": 433920000, "rate": 2000000 },
    "state": "starting",
+   "since": 1766700000.25,
+   "code": "in-use",
    "why": "somebody uses the radio: it starts when they have left"
   },
   "running": {
    "kind": "watch",
    "tuning": { "freq": 433920000, "rate": 2000000 },
    "state": "running",
-   "last": { "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
+   "since": 1766700000.25,
+   "last": { "hz": [432920000, 434920000], "row": [-80, -60, -41, -81], "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
   },
   "elsewhere": {
    "kind": "watch",
    "tuning": { "freq": 433920000, "rate": 2000000 },
    "state": "elsewhere",
-   "last": { "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
+   "since": 1766700000.25,
+   "last": { "hz": [432920000, 434920000], "row": [-80, -60, -41, -81], "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
   },
   "failed": {
    "kind": "watch",
    "tuning": { "freq": 433920000, "rate": 2000000 },
    "state": "failed",
+   "since": 1766700000.25,
+   "code": "device",
    "why": "no device found"
   }
  }

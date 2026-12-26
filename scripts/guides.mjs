@@ -147,6 +147,8 @@ export function facts(root) {
     display_bins: String(constant(root, 'native/spectrum.rs', 'BINS')),
     frame_hz: String(Math.round(1 / time('frame'))),
     idle_release_s: String(time('idle')),
+    job_left_s: find(root, 'native/server/runner.rs', /\bleft: Duration::from_secs\((\d+)\)/, 'how long nobody reads a radio before its job starts')[1],
+    job_row: String(constant(root, 'native/server/jobs/watch.rs', 'ROW')),
     port: find(root, 'native/server/main.rs', /"WAVEGLASS_PORT", default_value_t = (\d+)/, 'the default port')[1],
     discovery_port: discovery('PORT'),
     beacon_every_s: discovery('EVERY'),
@@ -213,6 +215,22 @@ export function panels(root) {
     const text = read(root, `src/panels/${id}.js`);
     return { id, label: pick(text, /title: \(say\) => say\('([^']+)'\)/, `the title of src/panels/${id}.js`)[1], says: headline(text) };
   });
+}
+
+/**
+ * How a radio's job goes from state to state: every case of the Lean proof
+ * (native/server/tests/data/proven.jsonl) whose state has another name afterwards. The first
+ * state of all is Off, and an event is named as native/server/jobs.rs names it.
+ */
+export function jobSteps(root) {
+  const cases = read(root, 'native/server/tests/data/proven.jsonl').trim().split('\n').map((l) => JSON.parse(l)).filter(([kind]) => kind === 'job');
+  const word = new Map([['Off', 'off'], ...cases.map(([, , , to, name]) => [to, name])]);
+  const steps = new Map();
+  for (const [, from, event, to] of cases) {
+    const [a, b] = [word.get(from), word.get(to)];
+    if (a !== b) steps.set(`${a}-${b}-${event}`, { from: a, to: b, event });
+  }
+  return { states: [...new Set(word.values())], steps: [...steps.values()] };
 }
 
 /** The bands as their scripts say (server/bands.json). */

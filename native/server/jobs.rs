@@ -105,7 +105,7 @@ pub fn guard(job: &Job, record: &Value) -> Result<(), String> {
     }
 }
 
-/// What a job reads of a frame. Its spectrum is passed over, which is most of it.
+/// What a job reads of a frame.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Frame {
@@ -115,6 +115,8 @@ pub struct Frame {
     pub rate: f64,
     pub floor: Option<f64>,
     pub peaks: Vec<Peak>,
+    /// The levels over the band, in dBFS.
+    pub db: Vec<f64>,
     /// Why there is no spectrum.
     pub error: Option<String>,
 }
@@ -151,6 +153,48 @@ pub enum At {
     Deaf,
     /// The radio does not take its tuning, or may not.
     Refused,
+}
+
+/// Why it waits or failed, in a word that stays: the sentence beside it is for people. There are no others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    SwitchedOff,
+    /// Its radio's process is not there yet, or ended.
+    RadioStarting,
+    ProcessFailed,
+    /// Somebody reads the radio.
+    InUse,
+    /// The radio did not answer its tuning, and is asked again.
+    NoAnswer,
+    /// The radio does not take the tuning.
+    TuningRefused,
+    /// The tuning powers an antenna, or names what its kind does not take.
+    NotAllowed,
+    /// The record of its driver is not readable.
+    NoDriver,
+    /// The radio, or its driver, says itself why it receives nothing.
+    Device,
+    Unreadable,
+    Silent,
+}
+impl Reason {
+    pub const ALL: [Self; 11] = [Self::SwitchedOff, Self::RadioStarting, Self::ProcessFailed, Self::InUse, Self::NoAnswer, Self::TuningRefused, Self::NotAllowed, Self::NoDriver, Self::Device, Self::Unreadable, Self::Silent];
+    /// `code` in the API.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::SwitchedOff => "switched-off",
+            Self::RadioStarting => "radio-starting",
+            Self::ProcessFailed => "process-failed",
+            Self::InUse => "in-use",
+            Self::NoAnswer => "no-answer",
+            Self::TuningRefused => "tuning-refused",
+            Self::NotAllowed => "not-allowed",
+            Self::NoDriver => "no-driver",
+            Self::Device => "device",
+            Self::Unreadable => "unreadable",
+            Self::Silent => "silent",
+        }
+    }
 }
 
 /// What happens to it.

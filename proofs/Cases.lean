@@ -123,6 +123,12 @@ def main : IO Unit := do
   for db in [([] : List Int), [-40], [-40, -30, -50], [-30, -30], [-90, -80, -70], [-1, -2, -3]] do
     let best := match Jobs.strongest db with | some x => toString x | none => "null"
     IO.println s!"[\"strongest\",{db},{best}]"
+  -- a frame's levels as a row of at most so many values
+  for n in [0, 1, 3, 4, 5, 10, 37] do
+    for most in [1, 4, 64] do
+      let db : List Int := (List.range n).map fun k => -100 + Int.ofNat ((k * 31) % 47)
+      let told := (Jobs.row db most).map fun v => match v with | some x => toString x | none => "null"
+      IO.println s!"[\"row\",{db},{most},{told}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for n in [0, 1, 2, 5, 32] do
