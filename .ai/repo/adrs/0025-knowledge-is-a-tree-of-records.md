@@ -41,7 +41,7 @@ page written by hand is read once; a decoder cannot be made from it.
 - **The frequency plan is a witness.** A signal names the uses of the plan it belongs to, and is refused
   when it does not lie there.
 - **A wave is computed, not drawn.** A record says how its wave is made (`wave`), once for a family;
-  `native/waves` makes it from the record's own facts. The converter measures it and refuses a record
+  `native/waves` makes it, with the modulators of algoglyph (ADR 0002), from the record's own facts. The converter measures it and refuses a record
   whose envelope is not what it claims, and the page draws the same samples from the same code as wasm.
   A number no source gives is named on the page as chosen for the picture.
 - **One output**, `server/knowledge.json`, `"schema": "knowledge/1"`. Pages, API, tools and later

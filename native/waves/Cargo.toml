@@ -16,6 +16,11 @@ bench = false # its bench is bench.rs
 # the page's module is a cdylib of it (scripts/native.sh): named here too, two builds of one run would
 # write the same file (rust-lang/cargo#6313)
 
+[dependencies]
+# A revision of its own until algoglyph's main holds both its modulators and the burst receiver of
+# native/Cargo.toml; then one revision again. Cargo.lock pins it.
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "7a7549034d2ed8d53aaa7601bb01b7a35e1e5a44", default-features = false, features = ["dsp"] }
+
 [[test]]
 name = "waves"
 path = "tests/waves.rs"
