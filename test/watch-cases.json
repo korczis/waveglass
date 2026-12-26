@@ -16,5 +16,11 @@
     { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -70, "simulated": false, "peaks": [{ "hz": 99100000, "db": -20 }] },
     { "freq": 434000000, "rate": 2000000, "rbw": 500, "floor": -80, "simulated": false, "peaks": [] }
    ],
-   "told": { "centre_mhz": 434, "span_mhz": 2, "simulated": false, "frames": 1, "retuned": true, "floor_dbfs": { "lowest": -80, "highest": -80 }, "signals": [], "more": 0 } }
+   "told": { "centre_mhz": 434, "span_mhz": 2, "simulated": false, "frames": 1, "retuned": true, "floor_dbfs": { "lowest": -80, "highest": -80 }, "signals": [], "more": 0 } },
+ { "name": "a station whose peak swings with its sound is one, another transmitter of its name is not",
+   "frames": [
+    { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -80, "simulated": false, "peaks": [ { "hz": 99062000, "db": -29, "name": "NET" }, { "hz": 96500000, "db": -50, "name": "NET" } ] },
+    { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -80, "simulated": false, "peaks": [ { "hz": 99121000, "db": -30, "name": "NET" } ] },
+    { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -80, "simulated": false, "peaks": [ { "hz": 99190000, "db": -60, "name": null } ] }],
+   "told": { "centre_mhz": 98, "span_mhz": 8, "simulated": false, "frames": 3, "retuned": false, "floor_dbfs": { "lowest": -80, "highest": -80 }, "signals": [ { "mhz": 99.062, "dbfs": -29, "above_floor_db": 51, "present_percent": 67, "station": "NET" }, { "mhz": 96.5, "dbfs": -50, "above_floor_db": 30, "present_percent": 33, "station": "NET" }, { "mhz": 99.19, "dbfs": -60, "above_floor_db": 20, "present_percent": 33, "station": null } ], "more": 0 } }
 ]
