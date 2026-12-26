@@ -79,7 +79,7 @@ jobs:
   # A new browser suite goes into the shortest part; the coverage job finds its reading by itself
   # (scripts/readings.mjs).
   build:
-    name: Build the receiver and the page
+    name: Receiver, page (one build)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -156,7 +156,7 @@ jobs:
           include-hidden-files: true  # .out is a hidden name: without this nothing is uploaded
 
   test:
-    name: Unit, gates, browser (remote and local radios, landing)
+    name: Unit, gates, browser (remote radio, selector, landing)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
