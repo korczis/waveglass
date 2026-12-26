@@ -156,55 +156,52 @@ const audioProbe = async (page) => page.evaluate(async () => {
   }
 
   if (MODE === 'demo') await step('local band order and a direct match by protocol', async () => {
-    const start = page.url();
-    try {
-      for (const language of ['cs', 'en']) {
-        const route = new globalThis.URL(URL);
-        route.pathname = route.pathname.replace(/(?:cs\/)?app\/$/,
-          language === 'cs' ? 'cs/app/' : 'app/');
-        await page.goto(route.href + '?demo=1&f=98.000&sr=8&m=wfm');
-        await page.waitForFunction(() => window.__sdr?.frames > 3);
-        await page.click('#btn-bands');
-        assert.equal(await page.getAttribute('html', 'lang'), language);
-        const levels = await page.evaluate(() => {
-          const byName = new Intl.Collator(document.documentElement.lang, { numeric: true });
-          const errors = [];
-          const menus = document.querySelectorAll('#bands-list, #bands-list ul');
-          for (const menu of menus) {
-            const labels = [...menu.children].map((li) => {
-              const label = li.querySelector(
-                ':scope > details > summary > span, :scope > button > span > span');
-              return label.textContent.trim();
-            });
-            for (let i = 1; i < labels.length; i++) {
-              const pair = labels.slice(i - 1, i + 1);
-              const numbers = pair.map((v) => parseFloat(v));
-              const after = pair.every((v) => /^[\d.,–-]+$/.test(v))
-                ? numbers[0] > numbers[1] : byName.compare(...pair) > 0;
-              if (after) errors.push(pair);
-            }
+    for (const language of ['cs', 'en']) {
+      const route = new globalThis.URL(URL);
+      route.pathname = route.pathname.replace(/(?:cs\/)?app\/$/,
+        language === 'cs' ? 'cs/app/' : 'app/');
+      await page.goto(route.href + '?demo=1&f=98.000&sr=8&m=wfm');
+      await page.waitForFunction(() => window.__sdr?.frames > 3);
+      await page.click('#btn-bands');
+      assert.equal(await page.getAttribute('html', 'lang'), language);
+      const levels = await page.evaluate(() => {
+        const byName = new Intl.Collator(document.documentElement.lang, { numeric: true });
+        const errors = [];
+        const menus = document.querySelectorAll('#bands-list, #bands-list ul');
+        for (const menu of menus) {
+          const labels = [...menu.children].map((li) => {
+            const label = li.querySelector(
+              ':scope > details > summary > span, :scope > button > span > span');
+            return label.textContent.trim();
+          });
+          for (let i = 1; i < labels.length; i++) {
+            const pair = labels.slice(i - 1, i + 1);
+            const numbers = pair.map((v) => parseFloat(v));
+            const after = pair.every((v) => /^[\d.,–-]+$/.test(v))
+              ? numbers[0] > numbers[1] : byName.compare(...pair) > 0;
+            if (after) errors.push(pair);
           }
-          return { branches: menus.length, errors };
-        });
-        assert.ok(levels.branches > 5);
-        assert.deepEqual(levels.errors, []);
-        const choices = [
-          ['433,92', '433-mhz-ism'], ['446', 'pmr446'], ['FM', 'fm-broadcast'],
-          ['PMR', 'pmr446'], ['adsb', 'ads-b'], ['Mode S', 'ads-b'], ['wifi', 'wi-fi-2-4-ghz'],
-          ['Nexus', '433-mhz-ism'], ['EV1527', '433-mhz-ism'], ['HT12E', '433-mhz-ism'],
-        ];
-        for (const [needle, id] of choices) {
-          await page.fill('#bands-find', needle);
-          assert.equal(await page.getAttribute('#band-choice', 'data-band'), id, needle);
         }
-        if (language === 'cs') await page.press('#bands-find', 'Enter');
-        else await page.click('#band-choice');
-        await page.waitForSelector('#tab-devices');
-        await page.waitForFunction(() => window.__sdr.last.freq === 434e6);
-        await page.fill('#bands-find', '');
-        assert.ok(await page.isHidden('#band-choice'));
+        return { branches: menus.length, errors };
+      });
+      assert.ok(levels.branches > 5);
+      assert.deepEqual(levels.errors, []);
+      const choices = [
+        ['433,92', '433-mhz-ism'], ['446', 'pmr446'], ['FM', 'fm-broadcast'],
+        ['PMR', 'pmr446'], ['adsb', 'ads-b'], ['Mode S', 'ads-b'], ['wifi', 'wi-fi-2-4-ghz'],
+        ['Nexus', '433-mhz-ism'], ['EV1527', '433-mhz-ism'], ['HT12E', '433-mhz-ism'],
+      ];
+      for (const [needle, id] of choices) {
+        await page.fill('#bands-find', needle);
+        assert.equal(await page.getAttribute('#band-choice', 'data-band'), id, needle);
       }
-    } finally { await page.goto(start); }
+      if (language === 'cs') await page.press('#bands-find', 'Enter');
+      else await page.click('#band-choice');
+      await page.waitForSelector('#tab-devices');
+      await page.waitForFunction(() => window.__sdr.last.freq === 434e6);
+      await page.fill('#bands-find', '');
+      assert.ok(await page.isHidden('#band-choice'));
+    }
   });
 
   if (simulated) await step('a link restores the spectrum zoom around the selected frequency', async () => {

@@ -617,7 +617,8 @@ async function step(name, fn) {
     await ready();
     await page.locator('#wave').scrollIntoViewIfNeeded();
     await drawn(0);
-    assert.equal((await out()).occupied, '9.6 kHz');
+    // Measured occupied bandwidth of the AIS waveform, distinct from its bit rate.
+    assert.equal((await out()).occupied, '9.45 kHz');
     const n = await L(() => Number(document.getElementById('wave').dataset.drawn));
     await page.$eval('[data-fig-control="index"]', (c) => { c.value = '2'; c.dispatchEvent(new Event('input', { bubbles: true })); });
     await drawn(n);
