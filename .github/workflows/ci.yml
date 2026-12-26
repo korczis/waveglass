@@ -21,7 +21,7 @@ jobs:
   # The crates' tests and benchmarks, beside the browser: 12 crates under coverage took longer than the
   # `test` job had left of its hour (run 51952759187).
   rust:
-    name: Rust tests, coverage and costs
+    name: Rust tests, coverage, costs
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -260,7 +260,7 @@ jobs:
 
   # Reads what both jobs ran. Its checkout lies where theirs did, so the readings' paths are this tree's.
   coverage:
-    name: Every changed line ran under the tests
+    name: Changed lines ran under tests
     needs: [rust, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
