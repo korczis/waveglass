@@ -4,6 +4,8 @@
 //! times whole milliseconds the caller gives.
 //! [`block::Block`] says which samples are which, for all that keeps state between them;
 //! [`ring::Ring`] keeps the last of them.
+#![deny(missing_docs)]
+
 pub mod block;
 pub mod follow;
 pub mod ledger;

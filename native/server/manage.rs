@@ -1,14 +1,17 @@
 //! `waveglass radio ...`: the radios of a running server, managed from its command line over the same API as the page.
 use serde_json::{json, Map, Value};
 
-pub const USAGE: &str = "waveglass radio list
+/// What is printed for words nobody knows.
+const USAGE: &str = "waveglass radio list
        waveglass radio add <id> <driver> [name=<name>] [<key>=<value> ...]   switched off; serial=<serial> tells its device
        waveglass radio on|off|remove <id>
        waveglass radio keep <id>    starts with the tuning it has now";
 
 /// A server and the key to manage it.
 pub struct Server {
+    /// Its address, `http://<host>:<port>`.
     pub url: String,
+    /// The admin key itself, not its digest. It goes in the header of every request, so over plain http too.
     pub key: String,
 }
 

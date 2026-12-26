@@ -165,9 +165,11 @@ function factory(root) {
   }
   function receiver(x, { block, values }, rate, offset) {
     if (block.startsWith(LIVE)) {
-      const r = new Live(x, x.ag_dsp_modem_new(rate, offset), block).open(block.slice(LIVE.length));
-      r.setWidth(values.width);
-      return r;
+      const r = new Live(x, x.ag_dsp_modem_new(rate, offset), block);
+      try {
+        r.open(block.slice(LIVE.length)).setWidth(values.width);
+        return r;
+      } catch (e) { r.free(); throw e; } // a receiver that is not handed on is nobody's to free
     }
     if (!RECEIVER[block]) throw new Error('this receiver gives nothing to hear');
     return new Receiver(x, RECEIVER[block](x, rate, offset, values), block);

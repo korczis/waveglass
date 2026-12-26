@@ -12,11 +12,15 @@ pub const LOOK_MS: i64 = 1_000;
 /// One spectrum of a radio.
 #[derive(Clone, Copy)]
 pub struct Frame<'a> {
+    /// When it was taken.
     pub at: i64,
+    /// The centre of the window, Hz.
     pub freq: i64,
+    /// The width of the window, Hz.
     pub rate: i64,
     /// Levels across the whole window, dBFS, lowest frequency first.
     pub db: &'a [f32],
+    /// What stood out in it.
     pub hits: &'a [Hit],
 }
 struct Open {
@@ -33,8 +37,11 @@ pub fn used(rate: i64) -> (i64, i64) {
     (rate * 2 / 5, rate / 512)
 }
 
+/// The memory a radio's frames go into.
 pub struct Watch {
+    /// What was looked at.
     pub ledger: Ledger,
+    /// Who was there.
     pub signals: Signals,
     open: Option<Open>,
     /// How far from a frequency a peak may stand and still be the signal there.

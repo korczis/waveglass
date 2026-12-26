@@ -68,12 +68,12 @@
       if (last) paint(last);
     }
     search.oninput = update;
-    choice.addEventListener('change', () => { board.set('order', choice.value); paint(last); });
+    choice.addEventListener('change', () => { board.set('order', choice.value); if (last) paint(last); }); // before the first frame there is nothing to order
     function paint(view) {
       last = view;
       const { signals, dial, now, settled } = view;
       set(empty, settled ? say('No station stands out in this span. Move the centre, or raise the gain.') : say('Reading the band…'));
-      const query = search.value.toLowerCase().trim().replace(',', '.');
+      const query = search.value.toLowerCase().trim().replace(/^(\d+),/, '$1.'); // 99,1 is 99.1; a comma between words is one
       const kept = filter === 'saved' ? new Set(saved()) : null;
       const matches = signals.map((s) => ({ ...s, name: name(s.hz) })).filter((s) => {
         if (kept && !kept.has(s.hz)) return false;

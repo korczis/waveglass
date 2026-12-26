@@ -4,15 +4,16 @@
 // addresses are kept on the board, in this browser alone, and are never put in the page's address.
 (function () {
   const PORT = '8073';
-  /** "192.0.2.20", "attic.local:9000", "https://radio.example/" as the radio's base; '' for no address. */
+  /** "192.0.2.20", "attic.local:9000", "https://radio.example/" as the radio's base; '' for no address.
+   *  A URL leaves http's own port 80 unsaid, and read again that would mean 8073, so here it is said. */
   function base(text) {
     const t = String(text).trim();
     if (!t) return '';
     let u;
     try { u = new URL(/^https?:\/\//i.test(t) ? t : `http://${t}`); } catch (_) { return ''; }
     if (!/^[\w.-]+$|^\[[0-9a-f:]+\]$/i.test(u.hostname)) return '';
-    if (!u.port && u.protocol === 'http:' && !/:80(\/|$)/.test(t)) u.port = PORT;
-    return u.origin;
+    if (u.port || u.protocol !== 'http:') return u.origin;
+    return `${u.origin}:${/^(https?:\/\/)?[^/?#\\]*:0*80($|[/?#\\])/i.test(t) ? '80' : PORT}`;
   }
   // An https page may ask for a plain http address only where the browser can tell from the address
   // itself that it is a local one.
@@ -90,8 +91,9 @@
     board.on('radios', paint);
     paint();
     return { choose, paint, base, permission, remote,
-      /** An address that came with the page's own (#radio=…): shown for a yes, never opened by itself. */
-      offer(text) { input.value = base(text); input.focus(); if (input.value) tell(say('A link brought this address. Connect opens it.')); } };
+      /** An address that came with the page's own (#radio=…): shown for a yes, never opened by itself. It is
+       *  the origin of a radio's page, so one without a port is on port 80. */
+      offer(text) { input.value = base(/^http:\/\/([^/:]+|\[[^\]]+\])\/?$/i.test(text) ? `${text.replace(/\/$/, '')}:80` : text); input.focus(); if (input.value) tell(say('A link brought this address. Connect opens it.')); } };
   };
   window.WaveglassAddresses.base = base;
 })();

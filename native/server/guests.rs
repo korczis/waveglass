@@ -22,14 +22,23 @@ pub const MOST: usize = 64;
 /// Bytes of chance in a key.
 const CHANCE: usize = 24;
 
-#[derive(Clone, Debug, PartialEq)]
+/// One entry of the list.
+#[derive(Clone, PartialEq)]
 pub struct Guest {
+    /// What the owner calls them, and revokes them by.
     pub name: String,
+    /// The key itself, not a digest: what a caller proves is an HMAC under it.
     pub key: String,
     /// It may tune; else it sees and hears.
     pub tune: bool,
     /// Seconds since 1970; None has no end.
     pub until: Option<u64>,
+}
+impl std::fmt::Debug for Guest {
+    /// Without the key: what is printed ends in a log.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Guest").field("name", &self.name).field("tune", &self.tune).field("until", &self.until).finish_non_exhaustive()
+    }
 }
 impl Guest {
     fn read(of: &Value) -> Option<Self> {
@@ -45,6 +54,7 @@ impl Guest {
     }
 }
 
+/// Seconds since 1970, as [`Guest::until`] counts them.
 pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(u64::MAX, |d| d.as_secs()) // a clock before 1970: every end has passed
 }
@@ -54,6 +64,7 @@ pub fn now() -> u64 {
 pub struct Guests(Option<PathBuf>);
 
 impl Guests {
+    /// The list in `file`, which need not be there yet; an empty name is no list.
     pub fn new(file: &str) -> Self {
         Self((!file.is_empty()).then(|| file.into()))
     }

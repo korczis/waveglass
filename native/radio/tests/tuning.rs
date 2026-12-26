@@ -76,6 +76,7 @@ fn a_mode_brings_its_width_and_a_retune_leaves_a_channel_it_cannot_reach() {
 fn a_record_that_contradicts_itself_is_refused() {
     let with = |key: &str, v: Value| { let mut r = raw("hackrf"); r[key] = v; Record::read(&r).unwrap_err() };
     assert!(with("rates", json!("many")).starts_with("the driver's record: invalid type"));
+    assert!(with("freq", json!({ "min": 2, "max": 1 })).contains("freq.min is above freq.max"));
     assert!(with("default_rate", json!(3)).contains("multiples of 400000"));
     assert!(with("rates", json!([8_000_000, 1_000_000])).contains("multiples of 400000"));
     assert!(with("gains", json!([{ "id": "g", "element": "G", "label": "G", "min": 0, "max": 9, "step": 2, "default": 3 }])).contains("the default of g"));

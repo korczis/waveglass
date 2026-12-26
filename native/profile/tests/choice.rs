@@ -1,7 +1,7 @@
 //! What a listener chose and what a request makes of it, as Rust and as the page asks it.
 use serde_json::{json, Value};
 use waveglass_profile::choice::{call, chooses, Choice, Place};
-use waveglass_profile::{shipped, Registry};
+use waveglass_profile::{blocks, shipped, Registry};
 
 const HERE: Place = Place { rate: 2_000_000, offset: 0, target: "native" };
 fn narrow() -> Value {
@@ -44,6 +44,25 @@ fn a_choice_that_does_not_fit_stays_behind_and_one_refused_changes_nothing() {
     assert_eq!(no(json!({ "stereo": "yes" })), ("stereo must be true or false".into(), Some("bad_value")));
     let gone = Choice { profile: "local.profile.gone".into(), ..Choice::default() };
     assert_eq!((all.choose(&gone, &Default::default()).unwrap_err().refusals[0].code, all.plan(&gone, HERE).unwrap_err().refusals[0].code), ("unknown_profile", "unknown_profile"));
+}
+/// `elsewhere` of proofs/Waveglass/Profile.lean over every width there is and beyond: what a profile without a width
+/// keeps is what the first block that takes it makes of it, and what none takes the first one refuses.
+#[test]
+fn a_width_is_kept_where_any_block_takes_it_and_refused_where_none_does() {
+    let all = Registry::shipped();
+    let mut known = blocks();
+    known.sort_by(|a, b| a.id.cmp(&b.id));
+    let widths: Vec<_> = known.iter().filter_map(|b| b.parameters.get("width")).collect();
+    let look = chosen(&all, &all.first(), json!({ "profile": "waveglass.profile.analysis.spectrum" }));
+    let (mut kept, mut refused) = (0, 0);
+    for hz in (0..=270_000).step_by(50).map(|hz| json!(hz)) {
+        let got = all.choose(&look, json!({ "width": hz }).as_object().unwrap());
+        match widths.iter().find_map(|w| w.take(&hz).ok()) {
+            Some(taken) => { kept += 1; assert_eq!(got.unwrap().wishes["width"], taken, "{hz}"); }
+            None => { refused += 1; assert_eq!(got.unwrap_err().why, format!("width {}", widths[0].take(&hz).unwrap_err()), "{hz}"); }
+        }
+    }
+    assert!(kept > 1_000 && refused > 100, "{kept} {refused}");
 }
 #[test]
 fn the_page_gets_the_same_answers() {

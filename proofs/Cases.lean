@@ -114,9 +114,9 @@ def main : IO Unit := do
   for n in [0, 1, 2, 5, 32] do
     for pos in List.range (n + 1) do
       let i := Int.ofNat pos - 1
-      for (key, name) in [(Selector.Key.home, "Home"), (.last, "End"),
+      for (key, name) in [(Radios.Key.home, "Home"), (.last, "End"),
           (.up, "ArrowUp"), (.down, "ArrowDown"), (.other, "Tab")] do
-        let to := Selector.destination key i n
+        let to := Radios.destination key i n
         IO.println s!"[\"selector\",\"{name}\",{i},{n},{to}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"

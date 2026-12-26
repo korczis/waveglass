@@ -92,6 +92,27 @@ theorem always_a_whole_one (holds : α → Prop) (now : α) (h : holds now) (tri
       | ok new => exact built new (List.mem_cons_self ..)
     · exact fun new hn => built new (List.mem_cons_of_mem _ hn)
 
+/-! ### Who judges a value that the profile chosen has no parameter for (`elsewhere`, native/profile/choice.rs) -/
+
+/-- The first block that takes the value; where none does, the first that has the parameter says why. `blocks` are
+those that have it. -/
+def elsewhere (take : β → Option α) (blocks : List β) : Option β :=
+  (blocks.find? fun b => (take b).isSome).or blocks.head?
+
+/-- A value that any block takes is kept, whichever blocks come before it: a new block refuses nothing that was taken. -/
+theorem kept_where_one_takes (take : β → Option α) (blocks : List β) (b : β) (m : b ∈ blocks) (h : (take b).isSome) :
+    ∃ c ∈ blocks, elsewhere take blocks = some c ∧ (take c).isSome := by
+  cases e : blocks.find? fun b => (take b).isSome with
+  | none => exact absurd h (List.find?_eq_none.1 e b m)
+  | some c => exact ⟨c, List.mem_of_find?_eq_some e, by simp [elsewhere, e], List.find?_some (p := fun b => (take b).isSome) e⟩
+
+/-- What no block takes is refused, by one that has the parameter. -/
+theorem refused_where_none_takes (take : β → Option α) (blocks : List β) (h : ∀ b ∈ blocks, take b = none) :
+    elsewhere take blocks = blocks.head? ∧ ∀ c, elsewhere take blocks = some c → take c = none := by
+  have e : (blocks.find? fun b => (take b).isSome) = none := List.find?_eq_none.2 fun b m => by simp [h b m]
+  have r : elsewhere take blocks = blocks.head? := by simp [elsewhere, e]
+  exact ⟨r, fun c hc => h c (List.mem_of_head? (r ▸ hc))⟩
+
 /-! ### Where a channel lies beside the dial (span, src/profiles.js) -/
 
 inductive Side where | both | upper | lower
@@ -109,5 +130,18 @@ theorem the_dial_is_never_outside (s : Side) (w : Int) (h : 0 ≤ w) : (span s w
 /-- What one sideband takes the other leaves: nothing but the dial is in both. -/
 theorem sidebands_share_only_the_dial (w v x : Int) (up : (span .upper w).1 ≤ x) (low : x ≤ (span .lower v).2) : x = 0 := by
   simp only [span] at up low; omega
+
+/-- The same by the word a block says of its side. -/
+def edges : String → Int → Int × Int
+  | "upper", w => span .upper w
+  | "lower", w => span .lower w
+  | _, w => span .both w
+
+-- what the page's own code is held to as well (test/guards.mjs)
+#guard edges "" 12000 = (-12000, 12000)
+#guard edges "" 2801 = (-2801, 2801)
+#guard edges "upper" 2800 = (0, 5600)
+#guard edges "lower" 2800 = (-5600, 0)
+#guard edges "upper" 0 = (0, 0)
 
 end Waveglass.Profile

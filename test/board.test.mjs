@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/board.js';
+import { guards } from './guards.mjs';
 
 const { create, KEYS, RECORD, VERSION } = globalThis.WaveglassBoard;
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,6 +55,24 @@ const visit = create({ storage: blocked });
 assert.ok(visit.set('folded', true) && visit.get('folded'));
 const full = { getItem: () => null, setItem() { throw new Error('full'); } };
 assert.ok(create({ storage: full }).set('volume', 0.2));
+
+// what each key takes and refuses
+const radio = { url: 'http://attic.example:8073', name: 'Attic' };
+for (const [key, takes, refuses] of [['panels', [{ fm: 'stations' }], [null, 'fm', { fm: 1 }]], ['branches', [{ 'aviation/ads-b': true, devices: false }], [null, 'aviation', { devices: 1 }, { ['x'.repeat(301)]: true }]], ['order', ['level'], [7, 'x'.repeat(301)]], ['receiver', ['server', 'browser'], ['cloud']],
+  ['radios', [[radio]], [radio, [null], [{ ...radio, url: 'javascript:1' }], [{ url: radio.url }], [{ name: 'x' }], Array(21).fill(radio)]],
+  ['tuning', [null, { freq: 1, rate: 2, listen: 0, mode: 'wfm' }], [1, { freq: 1, rate: 2, listen: 0 }, { freq: 1, rate: '2', listen: 0, mode: 'wfm' }]]]) {
+  const page = create({ storage: store() });
+  for (const v of takes) { assert.equal(page.set(key, v), true, key); assert.deepEqual(page.get(key), v); }
+  for (const v of refuses) { assert.equal(page.set(key, v), false, `${key} ${JSON.stringify(v)}`); assert.deepEqual(page.get(key), takes.at(-1)); }
+}
+
+// what a component reads after what was left and what was written: the proven cases (proofs/Waveglass/Board.lean)
+const TOLD = [['volume', (n) => n / 100], ['squelch', (n) => n], ['folded', (n) => (n > 1 ? n : n === 1)]];
+for (const [[left, writes], is, why] of guards('Board', 'reads')) {
+  const page = create({ storage: store(record(Object.fromEntries(left.map(([k, v]) => [TOLD[k][0], TOLD[k][1](v)])))) });
+  for (const [k, v] of writes) page.set(TOLD[k][0], TOLD[k][1](v));
+  assert.deepEqual(TOLD.map(([key]) => page.get(key)), is.map((v, k) => TOLD[k][1](v)), why);
+}
 
 // one place keeps the page's state: these keep records of their own, with their reason
 const OWN = { 'board.js': 'the board', 'rail-early.js': 'reads the board before the first paint', 'theme.js': 'Flowbite\'s own key, shared with the site',

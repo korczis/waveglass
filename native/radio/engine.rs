@@ -22,7 +22,8 @@ use crate::fan::{lock, Fan, Item, Reader};
 use crate::source::{configure, Got, Source};
 use crate::tuning::{Record, Tuning, Wrong, TUNES_PER_SECOND};
 
-pub const FRAME: &str = "frame/1";
+/// The schema of a frame, named in each.
+const FRAME: &str = "frame/1";
 /// Frames of a smooth stream for each look, the look among them.
 const BETWEEN: u32 = 3;
 /// Bytes of a second of the channel: 16-bit I and Q.
@@ -32,6 +33,7 @@ const IQ_BLOCK: usize = CHANNEL_BYTES / 50;
 /// Spectra in one read: enough for an average, short enough to be a moment.
 const SPECTRA: usize = 8;
 
+/// How long the radio's thread waits for things. The tests shorten them.
 #[derive(Clone, Copy, Debug)]
 pub struct Times {
     /// Between two looks: frames with peaks, stations and devices.
@@ -54,15 +56,24 @@ impl Default for Times {
     }
 }
 
+/// Opens the device. The radio's own thread calls it, at every start and again after every failure, so it may
+/// block; the error is what a reader is told.
 pub type Open = Box<dyn Fn() -> Result<Box<dyn Source>, String> + Send + Sync>;
+/// Looks for the devices plugged in: a JSON list. It may take seconds; [`Radio::plugged`] calls it in a thread
+/// of its own, one at a time.
 pub type Find = Box<dyn Fn() -> Result<Value, String> + Send + Sync>;
 
+/// What a [`Radio`] is made from.
 pub struct Settings {
+    /// What requests and beacons name it by.
     pub id: String,
+    /// What people read; the record's label when empty.
     pub name: String,
+    /// What its hardware can do.
     pub record: Record,
     /// What can be received here at the start; `Radio::install` changes it.
     pub profiles: Registry,
+    /// Opens its device.
     pub open: Open,
     /// The devices plugged in that `open` could open.
     pub find: Find,
@@ -72,23 +83,31 @@ pub struct Settings {
     pub protocols: Vec<Value>,
     /// Bytes of the channel's last samples kept to be cut out later; 0: none.
     pub keep: usize,
+    /// How long things take.
     pub times: Times,
 }
 
-/// A streams' name in the API.
+/// A stream's name in the API.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
+    /// Looks: the spectrum with its peaks, stations and devices, about ten a second. An item is a whole
+    /// server-sent event of a `frame/1`, or of one that carries only `error`.
     Frames,
     /// Frames, and spectra only to draw between them.
     Smooth,
+    /// The channel listened to: 16-bit little-endian samples at 48 kHz, left and right. Nothing comes while
+    /// `listen` is 0.
     Audio,
+    /// The same channel before its demodulation: 16-bit little-endian I and Q at 400 kS/s, 20 ms an item.
     Iq,
 }
 
 /// Why a tuning was not done.
 #[derive(Debug, PartialEq)]
 pub enum No {
+    /// The request asks for what this radio cannot do; `Wrong` says why, for whoever asked.
     Wrong(Wrong),
+    /// More than [`TUNES_PER_SECOND`] in the last second. The request itself was right.
     Often,
     /// Somebody tuned since the number the request was made for; the number now.
     Stale(u64),
@@ -137,9 +156,43 @@ struct Inner {
     /// How often the samples were counted anew.
     epochs: AtomicU32,
 }
+/// A radio and its thread, if it has one now. A clone is the same radio.
+///
+/// Making one opens nothing: the device is opened when the first [`Reader`] comes, and let go of
+/// [`Times::idle`] after the last has left.
+///
+/// ```
+/// use std::time::Duration;
+/// use serde_json::json;
+/// use waveglass_profile::Registry;
+/// use waveglass_radio::engine::{Kind, Radio, Settings, Times};
+/// use waveglass_radio::source::{Air, Source};
+/// use waveglass_radio::tuning::Record;
+///
+/// let sim = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../drivers/sim.json"));
+/// let radio = Radio::new(Settings {
+///     id: "attic".into(),
+///     name: String::new(),
+///     record: Record::read(&serde_json::from_str(sim).unwrap()).unwrap(),
+///     profiles: Registry::shipped(),
+///     open: Box::new(|| Ok(Box::new(Air::shipped()?) as Box<dyn Source>)),
+///     find: Box::new(|| Ok(json!([]))),
+///     scout: false,
+///     protocols: Vec::new(),
+///     keep: 0,
+///     times: Times::default(),
+/// });
+/// assert_eq!(radio.health()["streaming"], false);
+///
+/// let reader = radio.read(Kind::Frames); // now the simulated air is opened
+/// let event = reader.next(Duration::from_secs(20)).expect("a frame");
+/// assert!(event.starts_with(b"data: {"));
+/// assert!(radio.end(Duration::from_secs(5)));
+/// ```
 #[derive(Clone)]
 pub struct Radio(Arc<Inner>);
 
+/// Seconds since 1970; 0 on a clock before it.
 pub fn unix() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }
@@ -169,6 +222,7 @@ pub fn wrong(why: &str) -> String {
 }
 
 impl Radio {
+    /// The radio at its record's defaults, with nothing opened yet.
     pub fn new(set: Settings) -> Self {
         let tuning = Mutex::new(set.record.defaults(&set.profiles));
         let profiles = Mutex::new(Arc::new(set.profiles.clone()));
@@ -186,10 +240,13 @@ impl Radio {
         let name = if s.name.is_empty() { &s.record.label } else { &s.name };
         json!({ "id": s.id, "name": name, "driver": s.record.driver(), "device": s.record.label, "simulated": self.0.simulated(), "frame": FRAME, "tune_needs_token": false })
     }
+    /// Whether its thread streams, and the last failure since it did: the answer of a worker's `/healthz`. `ok` is
+    /// always true; it says that the process answers, not that the device does.
     pub fn health(&self) -> Value {
         let s = lock(&self.0.state);
         json!({ "ok": true, "streaming": s.streaming, "error": s.error })
     }
+    /// The tuning in force, as [`Record::shown`] writes it.
     pub fn tuning(&self) -> Value {
         self.0.shown(&lock(&self.0.tuning))
     }
@@ -220,6 +277,9 @@ impl Radio {
         *lock(&self.0.profiles) = Arc::new(new);
         Ok(())
     }
+    /// Changes what `update` names, or nothing at all, and answers with the whole tuning. It does not wait for
+    /// the device: the radio's thread takes the change over before its next read, and what the device then refuses
+    /// is told to the readers of frames. A request that is [`No::Wrong`] does not count towards [`No::Often`].
     pub fn tune(&self, update: &Value) -> Result<Value, No> {
         let mut now = lock(&self.0.tuning);
         let mut update = update.clone();

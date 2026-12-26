@@ -37,11 +37,12 @@
     }
     async function apply() {
       const source = $('band-script').value;
-      const { band, wrong } = await run(id, source);
-      if (wrong) { says(wrong); return; }
-      store({ ...kept(), [id]: source });
-      says([say('The view runs your version. It stays in this browser.')], true);
-      onChange(id, band);
+      const of = id; // another band may be open by the time the interpreter is there
+      const { band, wrong } = await run(of, source);
+      if (of === id) says(wrong || [say('The view runs your version. It stays in this browser.')], !wrong);
+      if (wrong) return;
+      store({ ...kept(), [of]: source });
+      onChange(of, band);
     }
     async function reset() {
       const { [id]: _, ...rest } = kept();

@@ -219,7 +219,7 @@ enum Driver {
 }
 #[derive(Args)]
 struct Issuer {
-    /// The file with the guests' keys, as they are (ADR 0018)
+    /// The file with the guests' keys as they are, so as secret as the keys themselves (ADR 0018)
     #[arg(long, env = "WAVEGLASS_REMOTE_GUESTS", default_value = "")]
     guests: String,
     /// The radio a link opens

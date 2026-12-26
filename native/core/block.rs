@@ -3,7 +3,14 @@
 
 /// How a sample is written: I and Q, one after the other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format { F32, I8, I16 }
+pub enum Format {
+    /// 32-bit floats.
+    F32,
+    /// Signed bytes.
+    I8,
+    /// Signed 16-bit integers.
+    I16,
+}
 
 impl Format {
     /// By its number in the C ABI.
@@ -19,16 +26,19 @@ impl Format {
 /// Samples with no gap among them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Block {
+    /// Whose they are: a number the caller gives each radio.
     pub source: u32,
     /// Another one means that samples were lost and nobody knows how many: `first` counts anew.
     pub epoch: u32,
     /// The number of its first sample, counted from the start of the epoch, lost ones included.
     pub first: u64,
+    /// How many samples.
     pub count: u32,
     /// Samples a second.
     pub rate: u32,
     /// Hertz.
     pub centre: i64,
+    /// How each is written.
     pub format: Format,
 }
 

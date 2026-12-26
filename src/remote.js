@@ -144,7 +144,7 @@
       for (let n = 0; ; n++) {
         onState(n < LONG ? 'reconnecting' : 'away');
         await nap(pauseAfter(n, chance()));
-        if (closed) return;
+        if (closed) break;
         try {
           const [next, hello] = await greeted(config, id, key);
           if (closed) { next.close(); return; }
@@ -156,10 +156,7 @@
           keep();
           return;
         } catch (e) {
-          if (!final(e)) continue;
-          closed = true;
-          onEnd(e);
-          return;
+          if (final(e)) { closed = true; onEnd(e); return; }
         }
       }
     }
@@ -396,7 +393,7 @@
     if (!config.rendezvous) {
       set($('remote-none'), say('This page has no public meeting place yet, so no radio can wait for it here. With a rendezvous of your own it works today: the README says how.'));
       $('remote-fit').disabled = true;
-      return { choose: async () => { tell(say('this page has no rendezvous to call that radio at'), true); return false; }, chosen, wanted: () => '', letGo, dropped() {} };
+      return { choose: async () => { tell(say('this page has no rendezvous to call that radio at'), true); return false; }, chosen, wanted: () => '', letGo, focusCurrent() {}, dropped() {} };
     }
     // the rendezvous is asked while its list is looked at, and not before
     setInterval(() => {

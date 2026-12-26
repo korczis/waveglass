@@ -28,6 +28,8 @@
   const IN_FLIGHT = 4; // transfers the radio may fill at once
   const QUEUE = 8; // blocks the receiver may hold before new ones are dropped
   const BINS = 1024;
+  // what a tuning sets on the radio, in this order: a new rate narrows the filter by itself
+  const SETS = [['rate', 'setRate'], ['freq', 'setFreq'], ['lna', 'setLna'], ['vga', 'setVga'], ['amp', 'setAmp']];
 
   // ---- the protocol, as bytes ------------------------------------------------------------------------
   const le32 = (a, b) => { const v = new DataView(new ArrayBuffer(8)); v.setUint32(0, a, true); v.setUint32(4, b, true); return v.buffer; };
@@ -49,6 +51,10 @@
   // An opened HackRF: its requests, and the bulk stream of samples while it receives.
   async function open(device) {
     await device.open();
+    // a device this page does not drive is given back: another program may want it
+    try { return await driven(device); } catch (e) { await device.close().catch(() => {}); throw e; }
+  }
+  async function driven(device) {
     if (!device.configuration || device.configuration.configurationValue !== 1) await device.selectConfiguration(1);
     const iface = device.configuration.interfaces[0];
     const alt = iface.alternates[0];
@@ -118,13 +124,23 @@
   // The same client the page has for the server and the demo: status, tune, connect (frames)
   // and audioSource (the receiver), for an opened radio.
   async function createUsbRadio(device, start, records, all) {
+    const radio = await open(device);
+    const pick = window.WaveglassProfiles.chosen(all);
+    try { return await client(radio, start, records, all, pick); } catch (e) { pick.leave(); await radio.close(); throw e; }
+  }
+  // the levels its chips have, of whatever is asked for
+  const onSteps = ({ gains, ...u }) => {
+    const all = { ...u, ...gains };
+    if ('lna' in all) all.lna = lnaGain(all.lna);
+    if ('vga' in all) all.vga = vgaGain(all.vga);
+    return all;
+  };
+  async function client(radio, start, records, all, pick) {
     const demo = window.WaveglassDemo;
     const limits = { ...demo.LIMITS, rates: RATES };
-    const radio = await open(device);
     // it starts where the page was; the front end of another radio stays with that one
     const own = Object.fromEntries(Object.entries(start).filter(([k]) => k in demo.DEFAULTS));
-    const first = demo.validate(demo.DEFAULTS, { ...own, rate: RATES.includes(start.rate) ? start.rate : 8e6 }, limits);
-    const pick = window.WaveglassProfiles.chosen(all);
+    const first = demo.validate(demo.DEFAULTS, { ...onSteps(own), rate: RATES.includes(start.rate) ? start.rate : 8e6 }, limits);
     const at = (p) => ({ rate: p.rate, offset: p.listen ? p.listen - p.freq : 0 });
     // a receiver this page does not know, or knows otherwise, stays with the radio it was on
     try { pick.set(pick.ask({ profile: start.profile, parameters: start.parameters }, at(first))); } catch (_) { pick.set(pick.ask({}, at(first))); }
@@ -132,11 +148,9 @@
     const wish = (u) => {
       const { radio: its, choice, expect } = window.WaveglassProfiles.parted(u);
       if (expect !== undefined && expect !== pick.number) throw new Error('somebody tuned since: read the plan again');
-      const p = demo.validate(params, its, limits);
+      const p = demo.validate(params, onSteps(its), limits);
       return [p, pick.ask(choice, at(p))];
     };
-    params.lna = lnaGain(params.lna);
-    params.vga = vgaGain(params.vga);
     await radio.setRate(params.rate);
     await radio.setFreq(params.freq);
     await radio.setLna(params.lna);
@@ -177,6 +191,11 @@
         devices: ear.heard(params.rate, params.freq),
         usb: { bps: Math.round(usb.bps), drops: usb.drops }, channel: null };
     };
+    const use = (p, next) => {
+      if (p.fft !== params.fft || p.rate !== params.rate || p.freq !== params.freq) { look.free(); look = window.WaveglassDsp.spectrum(wasm, p.fft, BINS); count = 0; }
+      pick.set(next);
+      params = { ...p, ...pick.told };
+    };
     const stop = radio.start(take, (e) => { failure = e; });
     const timer = setInterval(() => {
       if (failure) { for (const s of subs) s.onState(`the radio stopped: ${failure.message}`); return; }
@@ -198,16 +217,15 @@
       },
       async tune(u) {
         const [p, next] = wish(u);
-        p.lna = lnaGain(p.lna);
-        p.vga = vgaGain(p.vga);
-        if (p.rate !== params.rate) await radio.setRate(p.rate);
-        if (p.freq !== params.freq) await radio.setFreq(p.freq);
-        if (p.lna !== params.lna) await radio.setLna(p.lna);
-        if (p.vga !== params.vga) await radio.setVga(p.vga);
-        if (p.amp !== params.amp) await radio.setAmp(p.amp);
-        if (p.fft !== params.fft || p.rate !== params.rate || p.freq !== params.freq) { look.free(); look = window.WaveglassDsp.spectrum(wasm, p.fft, BINS); count = 0; }
-        pick.set(next);
-        params = { ...p, ...pick.told };
+        const taken = {};
+        try {
+          for (const [k, set] of SETS) if (p[k] !== params[k]) { await radio[set](p[k]); taken[k] = p[k]; }
+        } catch (e) {
+          const q = demo.validate(params, taken, limits); // what the radio took before it refused the rest is where it is now
+          use(q, pick.ask({}, at(q)));
+          throw e;
+        }
+        use(p, next);
         return { ...params };
       },
       async plan(u) { return u ? pick.preview(wish(u)[1]) : pick.plan(); },

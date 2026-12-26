@@ -9,6 +9,7 @@ use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::C32;
 use waveglass_profile::Plan;
 
+/// The sample rate of every receiver's audio, per channel, whatever its mode and the radio's rate.
 pub const AUDIO_RATE: u32 = 48_000;
 /// The rate a channel is brought down to; every rate of a radio is a multiple of it.
 pub const COMPOSITE_RATE: u32 = 400_000;
@@ -20,13 +21,38 @@ pub const WIDEST: u32 = 260_000;
 /// A receiver and what it is built with; widths are the whole channel in Hz.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum How {
-    /// `blend` cuts the treble of a weak station; `stereo` gives left and right interleaved.
-    Broadcast { width: u32, deemphasis_us: u32, blend: bool, stereo: bool },
-    /// `deviation` gives full loudness; the audio passes up to `audio_cut`.
-    FmVoice { width: u32, deviation: u32, audio_cut: u32 },
-    AmVoice { width: u32 },
+    /// A broadcast station in wideband FM.
+    Broadcast {
+        /// The channel filter, Hz.
+        width: u32,
+        /// The time constant the transmitter raised the treble with, microseconds: 50 in Europe, 75 in the Americas.
+        deemphasis_us: u32,
+        /// Cut the treble of a weak station.
+        blend: bool,
+        /// Left and right interleaved.
+        stereo: bool,
+    },
+    /// Speech in narrowband FM.
+    FmVoice {
+        /// The channel filter, Hz.
+        width: u32,
+        /// The deviation that gives full loudness, Hz.
+        deviation: u32,
+        /// The audio passes up to here, Hz.
+        audio_cut: u32,
+    },
+    /// Speech in AM.
+    AmVoice {
+        /// The channel filter, Hz.
+        width: u32,
+    },
     /// A modulation by algoglyph's name of it ([`live_blocks`]).
-    Live { row: &'static str, width: u32 },
+    Live {
+        /// Algoglyph's name.
+        row: &'static str,
+        /// The channel filter, Hz; of a sideband, how far it reaches from the dial.
+        width: u32,
+    },
 }
 
 /// What stands before algoglyph's name of a modulation in the id of its block.
@@ -68,6 +94,7 @@ impl How {
             other => heard_live().find(|l| other.strip_prefix(LIVE) == Some(l.id)).map(|l| Self::Live { row: l.id, width: n("width") }),
         })
     }
+    /// The channel filter it is built with, Hz.
     pub fn width(&self) -> u32 {
         match *self { Self::Broadcast { width, .. } | Self::FmVoice { width, .. } | Self::AmVoice { width } | Self::Live { width, .. } => width }
     }
@@ -112,7 +139,9 @@ pub struct Quality<'a> {
     pub pilot: f32,
     /// How much stereo is let in, 0 to 1.
     pub separation: f32,
+    /// Whether the RDS decoder has found where the blocks begin and still holds it.
     pub synced: bool,
+    /// All that RDS has said since the receiver was made. It outlives a loss of `synced`.
     pub rds: &'a RdsState,
 }
 
@@ -145,6 +174,7 @@ impl Receiver {
         };
         Ok(Self { how, chain })
     }
+    /// The channel filter's whole width now, Hz: what was asked for, on the mode's step.
     pub fn width(&self) -> u32 {
         self.how.width()
     }
@@ -216,6 +246,8 @@ pub struct Channel {
     room: Vec<C32>,
 }
 impl Channel {
+    /// The channel `offset` Hz from the centre of IQ at `rate`. An error for a rate that is no multiple of
+    /// [`COMPOSITE_RATE`] and for an offset past [`reach`].
     pub fn new(rate: u32, offset: f64) -> Result<Self, String> {
         whole(rate)?;
         let pass = f64::from(WIDEST) / 2.0;
@@ -223,6 +255,8 @@ impl Channel {
             .map_err(|e| format!("no channel {offset} Hz from the centre at {rate} S/s: {e:?}"))?;
         Ok(Self { block, room: Vec::new() })
     }
+    /// Adds the channel of `iq` to `out`, 4 bytes a sample. The filter keeps its state between calls, so blocks of
+    /// any length join without a seam; what is over full scale is clipped.
     pub fn process(&mut self, iq: &[C32], out: &mut Vec<u8>) {
         self.room.clear();
         self.block.process(iq, &mut self.room);

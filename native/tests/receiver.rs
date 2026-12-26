@@ -216,6 +216,11 @@ fn a_profile_that_no_build_knew_is_received() {
 #[test]
 fn the_live_blocks_are_current() {
     assert_eq!(live_blocks(), include_str!("../profile/live.json"), "run the example `blocks` again");
+    // and the example that writes them says the same; built here, as `cargo llvm-cov` does not build it
+    let me = std::env::current_exe().unwrap(); // <target>/debug/deps/receiver-<hash>
+    let said = std::process::Command::new(env!("CARGO")).args(["run", "--quiet", "--locked", "--profile", "test", "--example", "blocks", "--manifest-path"])
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).arg("--target-dir").arg(me.ancestors().nth(3).unwrap()).output().unwrap();
+    assert!(said.status.success() && said.stdout == live_blocks().as_bytes(), "{}", String::from_utf8_lossy(&said.stderr));
 }
 /// A carrier 1 kHz above the dial is a tone of 1 kHz in the upper sideband and nothing in the lower one,
 /// also after the filter was changed as it runs.

@@ -81,7 +81,8 @@
     const hz = listen || freq;
     const holds = (b) => {
       const edges = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
-      return edges.length > 0 && hz >= Math.min(...edges) * 1e6 && hz <= Math.max(...edges) * 1e6;
+      // 512.0125 * 1e6 is a hair over 512012500: whole Hz, or a band's own edge lies outside it
+      return edges.length > 0 && hz >= Math.round(Math.min(...edges) * 1e6) && hz <= Math.round(Math.max(...edges) * 1e6);
     };
     return own.find(holds) || own.find((b) => Math.abs(b.mhz * 1e6 - freq) < rate * 0.45);
   }

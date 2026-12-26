@@ -11,11 +11,14 @@ pub const HANG_MS: i64 = 2_500;
 /// In a new window, before it counts as empty.
 pub const LOOK_MS: i64 = 3_000;
 
+/// A band to follow the transmissions of, in Hz.
 #[derive(Clone, Debug)]
 pub struct Band {
     /// Its lowest and highest frequency; None for one that is all in any window.
     pub edges: Option<(i64, i64)>,
+    /// How wide a channel is.
     pub width: i64,
+    /// How far apart the channels stand.
     pub step: i64,
     /// How long one that never stops is listened to, ms.
     pub stay: i64,
@@ -41,6 +44,7 @@ impl Band {
     }
 }
 
+/// The plan that goes from one transmission to the next.
 pub struct Follow {
     band: Band,
     on: bool,
@@ -54,9 +58,11 @@ pub struct Follow {
     skipped: BTreeSet<i64>,
 }
 impl Follow {
+    /// Begins with the lowest transmission of `band`.
     pub fn new(band: Band) -> Self {
         Self { band, on: true, target: None, past: 0, since: 0, quiet: None, looking: false, skipped: BTreeSet::new() }
     }
+    /// Whether it still follows: false once anybody else has moved the dial.
     pub fn on(&self) -> bool {
         self.on
     }

@@ -6,12 +6,14 @@
 //! for questions, puts them to the rendezvous and brings the answers back. Radios do not pass here; they
 //! wait at the rendezvous directly.
 //!
+//! ```text
 //!   GET  /healthz              the gate answers, and whether home is there
 //!   GET  /radios[?…]           passed home
 //!   POST /radios/<id>/call     passed home
 //!   POST /uplink/next          from home, with its secret: {"worker", "greet"?} -> {"n", "method", "path",
 //!                              "body"}, or 204 when nothing came within the hold; a greeting is not held
 //!   POST /uplink/answer        from home, with its secret: {"n", "status", "body"}
+//! ```
 //!
 //! Both halves let nothing else through, so neither has to trust the other's filter.
 use std::collections::{HashMap, VecDeque};
@@ -33,7 +35,8 @@ const HELD_MAX: usize = 80;
 const OPEN_MAX: usize = 32;
 /// Uplink workers. A call holds one for up to 20 s, and a radio takes four calls at once.
 pub const WORKERS: u64 = 8;
-pub const SECRET_MIN: usize = 32;
+/// Characters of the uplink's secret, at least.
+const SECRET_MIN: usize = 32;
 /// The commit this program was built from: what a deployment is checked by.
 const REVISION: &str = match option_env!("WAVEGLASS_REVISION") {
     Some(commit) => commit,
@@ -47,6 +50,7 @@ pub struct Times {
     pub hold: Duration,
     /// Home that has not asked for this long past a hold is gone.
     pub grace: Duration,
+    /// How long a page waits for the list of radios.
     pub list: Duration,
     /// A call: past the 20 s the rendezvous gives a radio, so that its own words arrive.
     pub call: Duration,
@@ -63,9 +67,20 @@ impl Default for Times {
 /// What may pass: the list of radios, and a call to one.
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Kind {
+    /// `GET /radios`, with or without a query.
     List,
+    /// `POST /radios/<id>/call`, without one.
     Call,
 }
+/// Which of the two a request is; None for all others, which go no further. Both halves ask this.
+///
+/// ```
+/// use waveglass::gate::{passes, Kind};
+///
+/// assert_eq!(passes("GET", "/radios?mode=wfm"), Some(Kind::List));
+/// assert_eq!(passes("POST", "/radios/attic/call"), Some(Kind::Call));
+/// assert_eq!(passes("POST", "/radios/attic/wait"), None); // a radio's own question
+/// ```
 pub fn passes(method: &str, path: &str) -> Option<Kind> {
     let (at, query) = path.split_once('?').unwrap_or((path, ""));
     let plain = |s: &str| s.len() <= 200 && s.bytes().all(|b| b.is_ascii_graphic() && b != b'#');
@@ -91,6 +106,7 @@ struct Desk {
     count: u64,
 }
 
+/// The public half: the questions on their way home, and who waits for each.
 pub struct Gate {
     digest: String,
     times: Times,
@@ -241,6 +257,8 @@ enum Lost {
 }
 
 impl Uplink {
+    /// `gate` is the public half's address, https unless it is on 127.0.0.1; `home` the rendezvous's. An error
+    /// for another address and for a secret under 32 characters. Nothing is asked before [`Uplink::run`].
     pub fn new(gate: &str, secret: &str, home: &str, times: Times) -> Result<Self, String> {
         let base = |s: &str| s.trim_end_matches('/').to_owned();
         let local = gate.starts_with("http://127.0.0.1:");

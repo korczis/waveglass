@@ -2,7 +2,13 @@
 (function () {
   const { mhz, keyed, set, part, node, BUTTON } = window.WaveglassPanelKit;
   const FULL_DB = 50;
-  window.WaveglassPanels.channels = { title: (say) => say('Channels'), make({ root, say, word, esc, listen }) {
+  /** The plan first, each channel in its place; what nobody planned comes after it. */
+  const order = (a, b) => b.planned - a.planned || a.hz - b.hz;
+  /** The width of a level's bar in percent, in steps of five: noise does not shake it. */
+  const bar = (snr) => Math.round(Math.min(1, snr / FULL_DB) * 20) * 5;
+  /** How far to scroll box `b` for tile `a` to stand in its middle; 0 where all of it is seen. */
+  const scroll = (a, b) => (a.top < b.top || a.bottom > b.bottom ? a.top - b.top - (b.height - a.height) / 2 : 0);
+  window.WaveglassPanels.channels = { title: (say) => say('Channels'), order, bar, scroll, make({ root, say, word, esc, listen }) {
     const grid = node('<ul class="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5"></ul>');
     root.append(grid);
     const paintTiles = keyed(grid, (c) => {
@@ -16,23 +22,19 @@
     });
     let seen = null;
     return { paint({ channels, dial }) {
-      // the plan first, each channel in its place; what nobody planned comes after it
-      paintTiles([...channels].sort((a, b) => b.planned - a.planned || a.hz - b.hz), (c) => c.hz, (li, c) => {
+      paintTiles([...channels].sort(order), (c) => c.hz, (li, c) => {
         const b = li.firstChild;
         set(part(li, 'name'), c.name ? word(c.name) : say('heard'));
         set(part(li, 'state'), c.open ? say('on air') : '');
-        part(li, 'bar').style.width = `${Math.round(Math.min(1, c.snr / FULL_DB) * 20) * 5}%`; // in steps: noise does not shake it
+        part(li, 'bar').style.width = `${bar(c.snr)}%`;
         b.dataset.open = String(c.open);
         b.setAttribute('aria-pressed', String(c.hz === dial));
       });
       // the channel on the dial comes into view once, when it is chosen
       const now = dial !== seen && grid.querySelector('[aria-pressed="true"]');
       seen = dial;
-      if (now && grid.closest('.overflow-y-auto')) {
-        const box = grid.closest('.overflow-y-auto');
-        const [a, b] = [now.getBoundingClientRect(), box.getBoundingClientRect()];
-        if (a.top < b.top || a.bottom > b.bottom) box.scrollTop += a.top - b.top - (b.height - a.height) / 2;
-      }
+      const box = now && grid.closest('.overflow-y-auto');
+      if (box) box.scrollTop += scroll(now.getBoundingClientRect(), box.getBoundingClientRect());
     } };
   } };
 })();

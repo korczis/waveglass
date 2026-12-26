@@ -56,8 +56,11 @@ pub fn said(command: &[String], most: Duration) -> String {
 
 /// The machine around the radio, for the station card.
 pub struct Host {
+    /// The commit it was built from, or `dev`.
     pub revision: String,
+    /// The name it is shown by: `WAVEGLASS_STATION`, else this machine's own.
     pub station: String,
+    /// The systemd units whose state the station card shows.
     pub services: Vec<String>,
 }
 impl Host {
