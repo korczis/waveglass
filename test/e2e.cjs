@@ -1670,6 +1670,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.keyboard.press('Tab');
     await page.waitForFunction(() => document.getElementById('tip').matches(':popover-open'));
     assert.equal(await tip.textContent(), words);
+    // the browser may report the pointer between the focus and the tip: the tip opens all the same
+    await page.keyboard.press('Shift+Tab');
+    await page.evaluate(() => document.addEventListener('focusin', () => queueMicrotask(() => document.body.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))), { once: true }));
+    await page.keyboard.press('Tab');
+    await page.waitForFunction((w) => { const t = document.getElementById('tip'); return t.matches(':popover-open') && t.textContent === w; }, words, { timeout: 3000, polling: 10 });
     await page.evaluate(() => { document.getElementById('btn-max').title = 'new words'; });
     await page.keyboard.press('Shift+Tab');
     assert.equal(await button.getAttribute('title'), 'new words', 'what a script said meanwhile stands');
