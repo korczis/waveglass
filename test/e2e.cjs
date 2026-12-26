@@ -2013,7 +2013,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // The hover tip temporarily owns the title of the row under the pointer.
     await page.mouse.move(0, 0);
     await page.waitForFunction(() => !document.querySelector('#bands-list [aria-describedby="tip"]'));
-    const read = (p) => p.$eval('#bands-list button', (l) => (document.querySelectorAll('#bands-list details').forEach((d) => { d.open = true; }), l).map((b) => ({ id: b.dataset.band, text: b.textContent.replace(/\s+/g, ' ').trim(), reach: b.dataset.reach, title: b.title, height: b.offsetHeight,
+    const read = (p) => p.$$eval('#bands-list button', (l) => (document.querySelectorAll('#bands-list details').forEach((d) => { d.open = true; }), l).map((b) => ({ id: b.dataset.band, text: b.textContent.replace(/\s+/g, ' ').trim(), reach: b.dataset.reach, title: b.title, height: b.offsetHeight,
       cut: [...b.querySelectorAll('span')].some((s) => s.offsetWidth && s.scrollWidth > s.clientWidth + 1 && !s.classList.contains('sr-only')) })));
     const rows = await read(page);
     for (const b of bands) assert.ok(rows.some((r) => r.id === b.id), b.id);
@@ -2021,10 +2021,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(branches, [...branches].sort((x, y) => x.localeCompare(y, 'en')), 'the kinds go by the alphabet');
     assert.ok(branches.length > 5, branches.join());
     for (const r of rows) {
-      assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, r.id);
+      assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, JSON.stringify(r));
       assert.match(r.title, /^[\d.–]+ MHz\. ./, r.id);
       // the medium waves begin under the radio's first megahertz
-      assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], r.id);
+      assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], JSON.stringify(r));
     }
     // another system's font is wider, the one on the CI's Linux too: a name takes a second line before it loses a letter
     assert.deepEqual(await growing(page), [], 'and no row grows, so nothing under it moves');
