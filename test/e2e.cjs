@@ -196,6 +196,40 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await page.locator('#btn-remember').count(), 1);
   });
 
+  if (MODE === 'sim') await step('replay a server IQ recording in the page', async () => {
+    const { recording, error } = await page.evaluate(async () => {
+      const response = await fetch('/api/recording?seconds=0.02');
+      if (!response.ok) throw new Error('IQ recording failed, HTTP ' + response.status);
+      const iq = new Uint8Array(await response.arrayBuffer());
+      const records = JSON.parse(document.getElementById('protocols-data').textContent).protocols;
+      const wasm = await window.WaveglassDsp.load();
+      const cut = window.WaveglassDevices.replay(wasm, iq, records);
+      let error = '';
+      try { window.WaveglassDevices.replay(wasm, new Uint8Array(600), records); }
+      catch (e) { error = e.message; }
+      return { recording: cut.recording, error };
+    });
+    assert.equal(recording.seconds, 0.02);
+    assert.ok(recording.parts.length > 0);
+    assert.match(error, /not a tar archive/);
+  });
+
+  if (MODE === 'demo') await step('a narrower plan keeps exactly the referenced uses', async () => {
+    const result = await page.evaluate(() => {
+      const plan = JSON.parse(document.getElementById('plan-data').textContent);
+      const limit = 108e6;
+      const cut = window.WaveglassAllocations.trim(plan, limit);
+      const used = [...new Set(cut.places.map((p) => p[2]))].sort();
+      return {
+        all: plan.places.length, kept: cut.places.length, used, ids: Object.keys(cut.uses).sort(),
+        limited: cut.blocks.every((b) => b.from < limit)
+          && [cut.places, cut.steps, cut.channels].every((rows) => rows.every(([f]) => f < limit)),
+      };
+    });
+    assert.ok(result.limited && result.kept > 0 && result.kept < result.all);
+    assert.deepEqual(result.ids, result.used);
+  });
+
   if (MODE === 'demo') await step('local band order and a direct match by protocol', async () => {
     for (const language of ['cs', 'en']) {
       const route = new globalThis.URL(URL);

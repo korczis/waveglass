@@ -195,7 +195,11 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
         assert!(heads.contains(&("content-type".into(), mime.into())));
         assert_eq!(reply.read_to_vec().unwrap(), body.as_bytes());
     }
-    assert_eq!(page("assets/other.js").0, 404);
+    // Only the two map assets are served, and a missing bundle is still a 404.
+    std::fs::remove_file(s.dir.0.join("assets/maplibre-gl.css")).unwrap();
+    for path in ["assets/maplibre-gl.css", "assets/other.js", "assets/site.css", "assets/../app/index.html"] {
+        assert_eq!(page(path).0, 404, "{path}");
+    }
     for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/protocols", "protocols"), ("api/entities", "kinds")] {
         assert!(!page(path).1[key].is_null(), "{path}");
     }

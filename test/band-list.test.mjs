@@ -62,3 +62,11 @@ test('a row says the name, the limits and what one does there; one out of range 
   assert.deepEqual([/gap-1.5 ps-6.5 /.test(of(band(), { inset: true })), /gap-1.5 ps-6.5 /.test(of(band()))], [true, false]);
   assert.equal(rows(bands, WORDS).match(/<li /g).length, bands.length);
 });
+
+test('both translations of the waterway band reserve four lines before the font loads', () => {
+  for (const label of ['Komunikace na vodních cestách', 'Inland waterway communications']) {
+    const row = rows([band({ label })], { ...WORDS, inset: true });
+    assert.match(row, /lg:min-h-16/);
+    assert.ok(row.includes(label));
+  }
+});
