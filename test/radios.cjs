@@ -160,6 +160,27 @@ function serve(args, env = {}) {
     await page.screenshot({ path: path.join(OUT, 'radios-1366.png') });
   });
 
+  await step('a radio elsewhere takes its receivers from who runs it, and one older than profiles is read by its modes', async () => {
+    await pane(page, 'sound');
+    await page.click('#btn-profiles');
+    assert.match(await page.textContent('#profile-where'), /stands elsewhere/);
+    await page.click('#profile-put');
+    await page.waitForFunction(() => /who runs it adds its receivers/.test(document.getElementById('profile-errors').textContent));
+    await page.click('#profile-close');
+    await page.route(`${attic}/api/status`, async (route) => {
+      const res = await route.fetch();
+      const { limits: { profiles, ...limits }, ...status } = await res.json();
+      await route.fulfill({ response: res, json: { ...status, limits: { ...limits, modes: Object.fromEntries(profiles.filter((p) => p.aliases.length).map((p) => [p.aliases[0],
+        { bandwidth: p.parameters.width.default, min: p.parameters.width.min, max: p.parameters.width.max - p.parameters.width.step, step: p.parameters.width.step }])) } } });
+    });
+    await page.goto(APP);
+    await name('Attic');
+    await frames();
+    assert.deepEqual(await page.$$eval('#mode-group button', (all) => all.map((b) => b.textContent.trim())), ['WFM', 'NFM', 'AM']);
+    assert.equal(Number(await page.getAttribute('#in-width', 'max')), 250000, 'its own limit');
+    await page.unrouteAll({ behavior: 'wait' });
+  });
+
   await step('the page remembers it: the same radio again, silent, and tuned as its listeners left it', async () => {
     assert.equal((await kept()).radio, `at:${attic}`);
     await fetch(`${attic}/api/tune`, { method: 'POST', headers: { Authorization: 'Bearer opensesame' }, body: JSON.stringify({ listen: 97.7e6 }) });

@@ -224,3 +224,12 @@ fn a_radio_told_to_keep_nothing_says_so() {
     assert!(status == 404 && said["error"].as_str().unwrap().starts_with("nothing is kept yet"), "{said}");
     assert_eq!(w.end(), Ok(()));
 }
+
+#[test]
+fn packages_come_whole_or_are_refused() {
+    let w = worker(record("sim"), &[]);
+    for body in ["", "{", "{}", r#"{"own":[]}"#, r#"{"own":{"a":1}}"#] {
+        assert_eq!(w.send("POST", "/api/profiles", body).0, 400, "{body}");
+    }
+    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), 4);
+}

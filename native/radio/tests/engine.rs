@@ -369,6 +369,13 @@ fn a_profile_installed_while_it_runs_is_received() {
     let old = radio.plan();
     assert_eq!((&old["plan"]["registry"], &old["plan"]["profile"]), (&json!(before), &json!("waveglass.profile.analog.fm.voice")), "what runs stays as it was built");
     let at = old["configuration"].as_u64().unwrap();
+    // what a request would come to is said, and nothing is tuned
+    let next = |update: Value| radio.preview(&update);
+    assert_eq!(next(json!({})).unwrap()["restarts"], false);
+    let would = next(json!({ "profile": "local.profile.narrow" })).unwrap();
+    assert_eq!((&would["restarts"], &would["plan"]["parameters"]["width"]["value"]), (&json!(true), &json!(6000)), "{would}");
+    assert!(matches!(next(json!({ "mode": "ssb" })), Err(No::Wrong(_))));
+    assert_eq!(radio.plan(), old);
     assert!(matches!(radio.tune(&json!({ "mode": "am", "expect": at - 1 })), Err(No::Stale(now)) if now == at));
     let said = radio.tune(&json!({ "profile": "local.profile.narrow", "expect": at })).unwrap();
     assert_eq!((radio.plan()["configuration"].as_u64(), &said["parameters"]["deviation"]), (Some(at + 1), &json!(2500)));

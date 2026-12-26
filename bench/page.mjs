@@ -13,6 +13,7 @@ import '../src/pan.js';
 import '../src/rows.js';
 import '../src/bands.js';
 import '../src/survey.js';
+import '../src/profiles.js';
 import '../test/fake-flipper.js';
 import { page as flipperPage } from '../test/fake-dom.mjs';
 import '../src/patience.js';
@@ -71,7 +72,18 @@ const SPEECH = Int16Array.from({ length: 8192 }, (_, i) => 6000 * Math.sin((i >>
 const control = () => Object.assign(new EventTarget(), { setAttribute() {}, classList: { toggle() {} } });
 const CLIP = { $: control, say: (t) => t, rate: 48000, channels: 2, player: () => null, board: { get: () => 'wav' } };
 const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
+const part = (f) => async () => readFileSync(fileURLToPath(new URL(`../src/wasm/${f}.wasm`, import.meta.url)));
+const receivers = await globalThis.WaveglassProfiles.local({ wasm: part('profile'), rhai: part('rhai'), storage: { getItem: () => null, setItem() {} } });
+const kinds = globalThis.WaveglassProfiles.of(receivers.registry.profiles);
+const PACKAGE = readFileSync(fileURLToPath(new URL('../docs/examples/profiles/voice-narrow.rhai', import.meta.url)), 'utf8');
+await receivers.install(PACKAGE);
 export const FIGURES = [
+  // each drag of the width, 60 a second
+  { module: 'src/profiles.js', name: 'a request resolved', bound: 5e6, run: () => { sink += receivers.choose(null, { mode: 'nfm', width: 9000 }, { rate: 8e6, offset: 1e5, target: 'wasm' }).plan.nodes.length; }, rounds: 200 },
+  // each paint of a station
+  { module: 'src/profiles.js', name: 'a receiver looked up', bound: 5000, run: (i) => { sink += kinds.get(i % 2 ? 'wfm' : 'am').label.length; } },
+  // once a package
+  { module: 'src/profiles.js', name: 'a package put in', bound: 100e6, run: () => receivers.install(PACKAGE), rounds: 10 },
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },

@@ -2873,8 +2873,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.waitForFunction(() => /needs the access token/.test(document.getElementById('station-list').textContent));
       assert.equal(await p.evaluate(() => localStorage.getItem('waveglass.token')), null);
     } finally {
-      await p.unroute('**/api/status');
-      await p.unroute('**/api/tune');
+      await p.unrouteAll({ behavior: 'wait' }); // an answer on its way still arrives
       // the refusals asked for here are this step's own
       for (const m of consoleErrors.filter((e) => /status of 401/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
     }

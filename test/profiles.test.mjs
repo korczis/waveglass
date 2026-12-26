@@ -61,6 +61,7 @@ await test('what one radio offers is looked up by id and by older name, and what
   assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM'], [LOOK]]);
   assert.deepEqual([kinds.get('wfm').id, kinds.name(FM), kinds.kin(FM), kinds.kin(LOOK), kinds.kin('x')], [FM, 'wfm', 'wfm', null, null]);
   assert.deepEqual([kinds.hears('am'), kinds.hears(LOOK), kinds.hears('x'), kinds.has('x'), kinds.name('x')], [true, false, false, false, 'x']);
+  assert.equal(kinds.name(LOOK), LOOK, 'one with no older name keeps its id');
   const gone = kinds.get('local.profile.gone');
   assert.deepEqual([gone.missing, gone.short, gone.parameters, gone.gives], [true, 'gone', {}, []]);
   assert.deepEqual(kinds.how({ mode: 'wfm', width: 150000, parameters: { stereo: false } }), { block: 'waveglass.block.receiver.fm-broadcast', station: true, values: { blend: true, deemph: 50, stereo: false, width: 150000 } });
@@ -141,15 +142,16 @@ await test('what is received: counted when it changes, planned without a change,
   assert.deepEqual([radio.number, radio.how], [2, { block: 'waveglass.block.receiver.fm-voice', station: false, values: { audio_cut: 3500, deviation: 2500, width: 12000 } }]);
   assert.throws(() => radio.ask({ mode: 'ssb' }, AT), (e) => e.refusals[0].code === 'unknown_profile');
   assert.throws(() => radio.ask({}, { ...AT, offset: 3_999_000 }), /does not fit/);
+  assert.throws(() => radio.ask({ parameters: 5 }, AT), (e) => { assert.deepEqual(e.refusals, []); return true; });
   radio.leave();
 });
 
 await test('a parameter is a control of its own kind, and what a package says is text, not markup', () => {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const html = controls({ parameters: { width: {}, a: { label: '<b>A', help: 'h', unit: 'Hz', min: 1, max: 9, step: 2, default: 3 }, b: { label: 'B', help: '', values: [50, 75], default: 50 }, c: { label: 'C', help: '', default: true } } }, { esc, word: (x) => x });
+  const html = controls({ parameters: { width: {}, a: { label: '<b>A', help: 'h', unit: 'Hz', min: 1, max: 9, step: 2, default: 3 }, b: { label: 'B', help: '', values: [50, 75], unit: 'us', default: 50 }, d: { label: 'D', help: '', values: ['x'], default: 'x' }, c: { label: 'C', help: '', default: true } } }, { esc, word: (x) => x });
   assert.ok(!html.includes('<b>') && html.includes('&lt;b&gt;A') && !html.includes('in-width'));
   assert.match(html, /<input id="in-a"[^>]*type="number"[^>]*min="1" max="9" step="2"/);
-  assert.match(html, /<select id="in-b"[^>]*>.*<option value="75">75<\/option>/);
+  assert.match(html, /<select id="in-b"[^>]*>.*<option value="75">75 us<\/option>/);
   assert.match(html, /<input id="in-c"[^>]*type="checkbox"/);
   assert.deepEqual([{ type: 'checkbox', checked: false }, { tagName: 'SELECT', value: '75' }, { tagName: 'SELECT', value: 'x' }, { type: 'number', value: '5' }].map(valueOf), [false, 75, 'x', 5]);
   const boxes = [{ type: 'checkbox', dataset: { parameter: 'c' } }, { type: 'number', dataset: { parameter: 'a' } }];

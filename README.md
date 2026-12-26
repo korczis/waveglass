@@ -708,8 +708,9 @@ bounds whatever the network does; the search for a gain never asks a stage for m
 stays where a signal is near full scale; a call the gate lets through names one radio and no other
 path; a radio gets no more calls in any minute than it may; a radio's record says nothing its schema
 does not name; a radio heard on the network keeps its id whoever else claims it, and nobody is asked who
-they are more often than set; every port of a range is tried; the server's connections and bodies stay within their limits; and no bin of the spectrum is lost
-when MCP gives it in fewer points. The gate also holds the page's code to what the proven
+they are more often than set; every port of a range is tried; the server's connections and bodies stay within their limits; no bin of the spectrum is lost
+when MCP gives it in fewer points; and a receive profile never leaves the range of the receiver it sets, no
+link between blocks relabels a rate, and what is published is always a whole registry. The gate also holds the page's code to what the proven
 definitions answer; the Rust modules' proofs are of their written definitions, not yet held to the code. The modules older than the rule are listed in `scripts/proven-baseline.json`, which only shrinks.
 
 ## Tests
@@ -721,7 +722,9 @@ definitions answer; the Rust modules' proofs are of their written definitions, n
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | Radio bridges in Chrome: a web server, two bridges and the picker; a bridge that goes away and comes back | `node test/bridges.cjs` | processes it starts itself, with `driver=sim` |
 | The radio selector in Chrome: a public https page opens a radio on the local network by its address, each way it can fail, the board across visits, a phone | `node test/radios.cjs` | a server it starts itself, with `driver=sim` |
-| A stream with lost, repeated and retuned blocks of samples: one report in Rust and in wasm | `cargo test --manifest-path native/Cargo.toml --test blocks`, `node test/blocks.test.mjs` |
+| A stream with lost, repeated and retuned blocks of samples: one report in Rust and in wasm | `cargo test --manifest-path native/Cargo.toml --test blocks`, `node test/blocks.test.mjs` | the radio's code and the wasm module |
+| A receiver nobody knew at the build, added while it runs: on a server the page, HTTP, MCP and WebMCP tell one story of it; on the public page the browser keeps it and the server says it has none; its tone is measured, and the program and the page stay the same bytes | `node test/profiles.cjs` | a server it starts itself, with `driver=sim`, and the public page |
+| The registry in the page and in the radio is one, and whatever is refused changes nothing | `node test/profiles.test.mjs`, `cargo test --manifest-path native/profile/Cargo.toml` | the wasm modules and the crate |
 | Every device protocol: both ends of each field, a clock 15 % off, damaged rows, 10,000 random bursts without a reading, the time of a decode, and what the build refuses | `node test/protocols.test.mjs` | the wasm module |
 | The page's blackboard: its contract, broken, newer and blocked storage, no state kept beside it, the time of a write | `node test/board.test.mjs` | the module |
 | The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |

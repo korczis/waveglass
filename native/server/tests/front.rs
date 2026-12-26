@@ -666,6 +666,14 @@ fn a_radio_whose_receiver_is_gone_starts_without_it_and_says_so() {
     until("and no more", || !of("a").to_string().contains("without the receiver"));
 }
 
+/// With no radio switched on, a server still says what the next one starts with.
+#[test]
+fn what_can_be_received_is_known_before_a_radio_runs() {
+    let s = site("idle", json!([{ "id": "off", "name": "Shelf", "driver": "sim" }]), "", "");
+    let (status, all) = get(&format!("{}/api/profiles", s.base));
+    assert_eq!((status, all["profiles"].as_array().unwrap().len()), (200, 4), "{all}");
+}
+
 /// A package that no longer holds is left out by itself when a server starts, and said.
 #[test]
 fn a_server_starts_without_the_package_that_broke() {

@@ -104,6 +104,14 @@ async function serve() {
     assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500 }]);
     assert.equal(await page.inputValue('#in-width'), '11000');
     assert.equal(await page.inputValue('#in-deviation'), '5000');
+    await pane(page, 'sound');
+    await page.fill('#in-audio_cut', '3000');
+    await page.press('#in-audio_cut', 'Enter');
+    await page.waitForFunction(() => window.__sdr.params.parameters.audio_cut === 3000);
+    assert.equal(new URL(page.url()).searchParams.get('p.audio_cut'), '3000', 'and a link says it');
+    await page.fill('#in-audio_cut', '3500');
+    await page.press('#in-audio_cut', 'Enter');
+    await page.waitForFunction(() => window.__sdr.params.parameters.audio_cut === 3500);
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the page');
   });
 
@@ -111,6 +119,9 @@ async function serve() {
     const was = await get('/api/profiles');
     await editor();
     assert.match(await page.textContent('#profile-where'), /this server/);
+    const [guide] = await Promise.all([context.waitForEvent('page'), page.click('#profile-dialog a')]);
+    assert.match(guide.url() || '', /^(about:blank|https:\/\/github\.com\/korczis\/waveglass\/.*profiles\/README\.md)/);
+    await guide.close();
     assert.match(await put(PACKAGE), /admin key/, 'nobody adds a receiver without it');
     await page.evaluate((k) => sessionStorage.setItem('waveglass.admin', k), KEY);
     assert.match(await put(PACKAGE.replace('max: 10000', 'max: 90000')), /width/);
@@ -269,10 +280,8 @@ async function serve() {
   });
 
   await step('a part of the page that does not come is asked for again, and then said', async () => {
-    const tab = await browser.newContext();
-    await publicPage(tab);
     let asked = 0;
-    const p = await tab.newPage();
+    const p = page; // the page whose coverage is read
     const drops = (n) => p.route('**/profile.wasm', (route) => (++asked > n ? route.fallback() : route.fulfill({ status: 503, body: '' })));
     await drops(1);
     await open(`${SITE}/app/`, p);
@@ -281,7 +290,7 @@ async function serve() {
     await drops(Infinity);
     await p.reload();
     await p.waitForFunction(() => /did not load \(profile\.wasm: 503\)/.test(document.getElementById('tune-error').textContent));
-    await tab.close();
+    await p.unroute('**/profile.wasm');
   });
 
   await step('neither the program nor the page changed a byte, and no script failed', async () => {

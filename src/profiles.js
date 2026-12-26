@@ -16,7 +16,7 @@
 
   const nameOf = (p) => p.aliases[0] || p.id;
   // The block that makes something to hear or to show of the band: the first of a profile.
-  const receiverOf = (p) => p.compose[(p.order || Object.keys(p.compose))[0]].block;
+  const receiverOf = (p) => p.compose[p.order[0]].block;
 
   function of(list) {
     const by = new Map(list.flatMap((p) => [p.id, ...p.aliases].map((name) => [name, p])));

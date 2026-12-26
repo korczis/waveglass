@@ -1007,7 +1007,7 @@
   let mine = null; // this browser's registry, once a radio of this page runs
   window.WaveglassProfileEditor({ $, say, word, heard, esc, start: $('profile-example').textContent.trim(), target: () => (state.src === live
     ? { where: say('For everybody who uses this server\'s radio.'), own: added, ...onServer }
-    : state.src.remote ? { where: say('This radio stands elsewhere: who runs it adds its receivers.'), own: added, install: elsewhereOnly, remove: elsewhereOnly }
+    : state.src.remote || state.src.address ? { where: say('This radio stands elsewhere: who runs it adds its receivers.'), own: added, install: elsewhereOnly, remove: elsewhereOnly }
       : { where: say('Kept in this browser, for the simulated radio and a HackRF on this computer.'), own: () => mine.own().map((p) => ({ ...p, label: kinds.has(p.id) ? kinds.get(p.id).label : p.id })), install: mine.install, remove: mine.remove }) });
   async function elsewhereOnly() { throw new Error(say('This radio stands elsewhere: who runs it adds its receivers.')); }
   const signalList = window.WaveglassSignals({ list: $('signals-list'), count: $('signals-count'), genre, name: (hz) => nameAt(hz),
@@ -1863,7 +1863,7 @@
   const homeRows = window.WaveglassRadioRows({ list: $('home-list'), attr: 'home', async onChoose(id) {
     if (id === 'server') return goHome();
     const last = board.get('tuning');
-    await take(state.home.simulated ? state.home : demoSource());
+    await take(state.home.simulated ? state.home : await demoSource());
     if (last) await tune({ ...last });
     radios.close();
     return true;

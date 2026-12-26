@@ -1,4 +1,6 @@
 {
+  "src/profiles.js": { "test": "test/profiles.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Profile.lean" },
+  "src/profile-editor.js": { "test": "test/profile-editor.test.mjs", "bench": "bench/setup.mjs", "proof": { "none": "it draws and asks; what may be put in is decided in native/profile and published by src/profiles.js, which are proven" } },
   "native/profile/lib.rs": { "test": "native/profile/tests/profile.rs", "bench": "native/profile/bench.rs", "proof": "proofs/Waveglass/Profile.lean" },
   "native/profile/choice.rs": { "test": "native/profile/tests/choice.rs", "bench": "native/profile/bench.rs", "proof": "proofs/Waveglass/Profile.lean" },
   "native/rhai/profile.rs": { "test": "native/rhai/tests/profile.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Profile.lean" },
