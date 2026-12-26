@@ -73,10 +73,11 @@
       audible, card: v.card || (!audible ? 'traffic' : station ? 'station' : 'channel'), stay: v.stay || usual.stay, ...(v.hear ? { hear: v.hear } : {}), ...(v.start ? { start: v.start } : {}) };
   }
   /** The band a tuning is in: the one whose parts or plan hold the channel on the dial (the centre,
-   *  when none is), else the one whose centre is in view. Its mode is the receiver's in both; a band
-   *  nobody can hear is looked at whatever is received. */
+   *  when none is), else the one whose centre is in view. Its mode is the receiver's in both, or the one
+   *  it is heard in when somebody listens; any other band nobody can hear comes after those. */
   function at(bands, { freq, listen, rate, mode }) {
-    const own = [...bands.filter((b) => b.mode === mode), ...bands.filter((b) => b.mode !== mode && !b.audible)];
+    const its = (b) => b.mode === mode || b.hear === mode;
+    const own = [...bands.filter(its), ...bands.filter((b) => !its(b) && !b.audible)];
     const hz = listen || freq;
     const holds = (b) => {
       const edges = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
