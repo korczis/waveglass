@@ -30,6 +30,5 @@
   "src/radios.js",
   "src/remote.js",
   "src/usb.js",
-  "src/waterfall.js",
-  "src/webmcp.js"
+  "src/waterfall.js"
 ]
