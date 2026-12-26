@@ -217,8 +217,10 @@ impl Server {
                 return;
             }
             let Ok(stream) = stream else {
-                std::thread::sleep(Duration::from_millis(50)); // no descriptor is free: one will be
+                // untested-begin: it needs a process without a free descriptor, which no other test would survive
+                std::thread::sleep(Duration::from_millis(50)); // one will be free
                 continue;
+                // untested-end
             };
             let place = Open(open.clone());
             if open.fetch_add(1, Ordering::SeqCst) >= CONNECTIONS_MAX {
@@ -238,5 +240,21 @@ impl Server {
     pub fn stop(&self) {
         self.over.store(true, Ordering::SeqCst);
         let _ = TcpStream::connect(self.addr()); // the listener wakes and sees it
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reader_that_is_late_reads_nothing_even_when_bytes_are_there() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut sender = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        sender.write_all(b"late").unwrap();
+        let stream = listener.accept().unwrap().0;
+        let mut late = Until(stream.try_clone().unwrap(), Instant::now());
+        assert_eq!(late.read(&mut [0; 4]).unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert_eq!(Until(stream, Instant::now() + SEND).read(&mut [0; 4]).unwrap(), 4);
     }
 }

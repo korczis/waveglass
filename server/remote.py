@@ -46,6 +46,7 @@ SECRET_MIN = 32
 BLOCK = 3840          # 20 ms of audio: whole samples of both sides, so a dropped block shifts nothing
 BEHIND = 256 * 1024   # bytes not yet sent on a channel: past it, what is live is dropped, not queued
 HELD_S = 40           # the rendezvous holds a question for 25 s
+CLOSE_S = 5           # a relay that does not answer keeps no connection from ending
 CONNECT_S = 30        # a caller that has not connected by then is let go
 RETRY_S = (2, 60)     # after the rendezvous did not answer: the first pause and the longest
 STREAMS = ("frames", "audio")
@@ -227,6 +228,7 @@ class Caller:
         self.gone = threading.Event()
         self.over = asyncio.Event()
         self.holds = False
+        self.closing = False
         self.pumps = {}
         self.pc.on("datachannel", self._channel)
         self.pc.on("connectionstatechange", self._changed)
@@ -255,7 +257,14 @@ class Caller:
             await self.over.wait()
         finally:
             self.gone.set()
-            await self.pc.close()
+            await self.close()
+
+    async def close(self):
+        """Once: a close that was cancelled never ends for aiortc, and a second would wait for it."""
+        if not self.closing:
+            self.closing = True
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self.pc.close(), CLOSE_S)
 
     def _channel(self, channel):
         if channel.label == "api":
@@ -336,7 +345,7 @@ class Reception:
             pass  # the rendezvous went away between the two
         finally:
             self.here.discard(caller)
-            await caller.pc.close()
+            await caller.close()
 
     async def run(self):
         if self.ports:

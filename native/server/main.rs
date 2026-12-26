@@ -75,9 +75,11 @@ fn mcp() -> Result<(), String> {
 fn gate() -> Result<(), String> {
     let gate = Arc::new(Gate::new(&env("WAVEGLASS_GATE_UPLINK"), Times::default())?);
     let server = Server::bind(&format!("0.0.0.0:{}", or(env("PORT"), "8076"))).map_err(|e| e.to_string())?;
+    // untested-begin: a gate ends by a signal, which writes no reading; the_two_programs_meet runs these lines
     println!("gate on http://{}", server.addr());
     gate::serve(&server, &gate);
     Ok(())
+    // untested-end
 }
 
 fn uplink() -> Result<(), String> {

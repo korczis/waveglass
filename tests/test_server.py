@@ -22,6 +22,7 @@ sys.path[:0] = [str(ROOT / "server"), str(ROOT / "tests")]
 import contract  # noqa: E402
 import fm  # noqa: E402
 import procs  # noqa: E402
+import sim as layer_sim  # noqa: E402
 import radio as layer  # noqa: E402  (a test's own `radio` is a Radio)
 import waveglass  # noqa: E402
 import web  # noqa: E402
@@ -465,6 +466,35 @@ class RetuneTest(unittest.TestCase):
             layer.fm.Demod = kept
             radio.frames.remove(frames)
             radio.audio.remove(audio)
+
+    def test_no_frame_shows_the_old_frequency_under_the_new_ones_name(self):
+        """Measured on an RTL-SDR: its buffers hold up to a frame of the old frequency after a retune."""
+        class Late(layer_sim.SimDevice):
+            until, coming = 0.0, None
+
+            def setFrequency(self, _dir, _ch, freq):
+                self.until, self.coming = time.monotonic() + 0.1, float(freq)
+
+            def readStream(self, *a, **k):
+                if self.coming and time.monotonic() >= self.until:
+                    self.freq, self.coming = self.coming, None
+                return super().readStream(*a, **k)
+
+        radio = layer.Radio("driver=sim")
+        radio.scout = None
+        radio.driver.open = lambda _args: (Late(paced=True), layer_sim.SOAPY_SDR_RX)
+        radio.tune({"freq": 98_100_000, "rate": 4_000_000})
+        frames = radio.subscribe(radio.frames)
+        try:
+            for hz in (98_600_000, 98_100_000, 98_600_000):
+                time.sleep(0.4)
+                radio.tune({"freq": hz})
+                frame = {}
+                while frame.get("freq") != hz:
+                    frame = json.loads(frames.get(timeout=10))
+                self.assertTrue(any(abs(p["hz"] - 99_100_000) < 60_000 for p in frame["peaks"]), frame["peaks"])
+        finally:
+            radio.frames.remove(frames)
 
 
 class WorkerTest(unittest.TestCase):

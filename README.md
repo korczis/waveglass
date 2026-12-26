@@ -71,6 +71,14 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   noise off the antenna outgrows the converter's own, or before a strong station fills it. On a
   real HackRF near 433.92 MHz, LNA 24 with VGA 24 dB caught 2 bursts in two and a half minutes, and
   LNA 32 with VGA 30 dB caught 674, among them two thermometers it read.
+- **Moves along the band.** The wheel, a trackpad or a drag over the spectrum or the waterfall
+  carries the view with it, and `,` and `.` move it by a quarter; the radio is tuned after it, and
+  what the waterfall has drawn stays at its frequency. The station plays on while the receiver
+  reaches it, then goes along at the edge. Where the page itself scrolls (a phone), one finger
+  sideways moves the band. Ctrl and the wheel zoom.
+- **Plays through a network that pauses.** The player keeps 0.6 s of audio in hand, more than the pauses measured on a home Wi-Fi. When a pause
+  runs it dry it fills half as deep again, up to 1.5 s, before it plays on, so the next pause of that
+  length is not heard; calm minutes shrink it back.
 - **Scans the band.** `A` or **Scan** takes the dial from one transmission to the next. The radio
   sees its whole span at once, so the scan never waits on an empty channel: it stays while somebody
   speaks, waits a moment for the reply, and moves on; from one that never stops it moves after the
@@ -573,6 +581,18 @@ also holds the bands the sidebar lists), and answers them from the radio it show
 demo an agent tunes, reads RDS and listens to algoglyph's receiver with no server at all. Reading
 tools say they are read-only; `receiver` and `listen` say their content comes off the air. The
 sidebar shows whether this browser registered them.
+
+## Proofs and benchmarks
+
+Every new module of `src/` and `native/` is covered whole by its test, held to a bound by its benchmark
+and proven in Lean 4 (`proofs/`), or it does not land: `node scripts/proven.mjs` (rule
+`project.proven-and-measured`). Proven so far: a move along the band never asks for a frequency the
+radio lacks, nor for a station outside the receiver's reach; the audio in hand stays between its
+bounds whatever the network does; the search for a gain never asks a stage for more than it has, nor
+stays where a signal is near full scale; a call the gate lets through names one radio and no other
+path; the server's connections and bodies stay within their limits; and no bin of the spectrum is lost
+when MCP gives it in fewer points. The gate also holds the page's code to what the proven
+definitions answer; the Rust modules' proofs are of their written definitions, not yet held to the code. The modules older than the rule are listed in `scripts/proven-baseline.json`, which only shrinks.
 
 ## Tests
 

@@ -485,6 +485,27 @@ class RemoteTest(unittest.TestCase):
             return caller.gone.is_set()
         self.assertTrue(asyncio.run(go()))
 
+    def test_a_close_that_was_cancelled_or_never_ends_holds_nobody(self):
+        async def go():
+            begun = asyncio.Event()
+
+            async def never():
+                begun.set()
+                await asyncio.sleep(60)
+            caller, other = remote.Caller(mock.Mock(), []), remote.Caller(mock.Mock(), [])
+            with mock.patch.object(caller.pc, "close", never), mock.patch.object(remote, "CONNECT_S", 0):
+                leaving = asyncio.create_task(caller.stay())
+                await begun.wait()
+                leaving.cancel()  # the program ends while the page leaves
+                with self.assertRaises(asyncio.CancelledError):
+                    await leaving
+                await asyncio.wait_for(caller.close(), 1)
+            with mock.patch.object(other.pc, "close", never), mock.patch.object(remote, "CLOSE_S", 0.05):
+                await asyncio.wait_for(other.close(), 1)
+            await caller.pc.close()
+            await other.pc.close()
+        asyncio.run(go())
+
     def test_the_answer_without_the_key_names_no_address_inside(self):
         sdp = "v=0\r\na=candidate:1 1 udp 9 198.51.100.9 5 typ host\r\na=candidate:2 1 udp 9 192.0.2.7 5 typ srflx raddr 198.51.100.9 rport 5\r\n"
         self.assertNotIn("198.51.100.9", remote.public(sdp))

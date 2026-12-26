@@ -13,7 +13,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
 const { pane, radios } = require('./panes.cjs');
 
@@ -154,8 +154,24 @@ const pages = () => new Promise((resolve) => {
     await page.click('[data-remote="cellar"]');
     await state(/^could not connect: this radio needs its key$/);
     assert.equal(await page.evaluate(() => window.__sdr.src.simulated), true);
-    await stop(cellar);
     await page.screenshot({ path: path.join(OUT, 'remote-list.png') });
+  });
+
+  await step('the outside check of the gate passes on a radio a visitor gets, and says what is missing', async () => {
+    const check = (...args) => new Promise((resolve) => {
+      execFile(process.execPath, [path.join(ROOT, 'scripts/gate-check.cjs'), '--gate', door.url, '--chrome', CHROME, '--named', '--local', ...args],
+        (e, out) => resolve([e ? e.code : 0, out]));
+    });
+    const [code, out] = await check('--url', site.url, '--radio', 'attic', '--out', OUT);
+    assert.equal(code, 0, out);
+    assert.match(out, /home is connected\n.*waiting: .*Attic.*\n.*the page shows it: connected directly/);
+    const [refused, why] = await check('--url', site.url, '--radio', 'cellar', '--within', '4000');
+    assert.equal(refused, 1);
+    assert.match(why, /FAIL the page did not get the radio: could not connect: this radio needs its key/);
+    const [absent, who] = await check('--radio', 'nobody', '--tries', '2', '--wait', '50');
+    assert.equal(absent, 1);
+    assert.match(who, /FAIL the radio nobody does not wait/);
+    await stop(cellar);
   });
 
   await step('anyone sees and hears a radio behind NAT, and only its key tunes it', async () => {
@@ -172,7 +188,10 @@ const pages = () => new Promise((resolve) => {
     assert.equal(await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99 }).then(() => 'tuned', (e) => e.message)), 'tuning this radio needs its key');
     // a key it does not know
     await useKey('another key altogether');
-    await state(/^(the radio does not know this key: listening only|connected directly · \d+ ms · listening only.*)$/);
+    await state(/^the radio does not know this key: listening only$/);
+    await page.waitForTimeout(2500); // the figures come every second, and the reason is still there to read
+    assert.equal(await page.textContent('#remote-state'), 'the radio does not know this key: listening only');
+    await state(/^connected directly · \d+ ms · listening only/); // then they return
     assert.equal(await page.evaluate(() => window.__sdr.src.mayTune), false);
     await useKey(KEY);
     await state(/^connected directly · \d+ ms · you may tune it$/);

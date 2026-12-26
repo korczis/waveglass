@@ -23,10 +23,7 @@
   const TONE = { up: 'rounded-full bg-success', starting: 'rounded-full border-2 border-warning', stopping: 'rounded-full border-2 border-warning', failed: 'rounded-xs bg-danger', off: 'rounded-full border-2 border-default-strong' };
   const NOTICE = { bad: ['border-danger-subtle', 'bg-danger-soft', 'text-fg-danger-strong'], good: ['border-success-subtle', 'bg-success-soft', 'text-fg-success-strong'] };
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
-  const sorted = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
-  /** What an operator sets of a radio. */
-  const own = ({ id, name, driver, device = {}, enabled = false, start = {} }) => ({ id, name, driver, device, enabled, start });
+  const { own, same, changed, idOf, standing, plan } = window.WaveglassSetupModel;
 
   window.WaveglassSetup = ({ $, say, word, heard, covered, server, onToggle, openRadio }) => {
     const view = $('setup');
@@ -106,7 +103,6 @@
     function read(card) {
       const { li, base } = card;
       const f = li.querySelector('form');
-      if (!f) return own(base);
       const d = driver(base.driver);
       const start = structuredClone(card.taken || base.start);
       const was = structuredClone(start);
@@ -162,8 +158,10 @@
       if (on) card.li.insertAdjacentHTML('beforeend', form(card.base));
     }
 
-    const fields = (a, b) => [['name', say('Name')], ['device', say('Device')], ['start', say('It starts with')], ['enabled', say('On')]].filter(([k]) => !same(a[k], b[k]))
-      .map(([k, label]) => `${label}: ${k === 'start' || k === 'device' ? summary(b[k]) : k === 'enabled' ? (b[k] ? say('yes') : say('no')) : b[k]}`);
+    const LABELS = () => ({ name: say('Name'), driver: say('Kind'), device: say('Device'), start: say('It starts with'), enabled: say('On') });
+    const VALUES = { name: String, driver: (id) => word(driver(id).label), device: summary, start: summary, enabled: (on) => (on ? say('yes') : say('no')) };
+    /** The fields `keys` as a radio has them, in words. */
+    const fields = (keys, r) => keys.map((k) => `${LABELS()[k]}: ${VALUES[k](own(r)[k])}`);
     /** A tuning in a line: whatever is in it. */
     function summary(v) {
       const parts = Object.entries(v).flatMap(([k, x]) => (x && typeof x === 'object' ? Object.entries(x) : [[k, x]]))
@@ -173,9 +171,10 @@
 
     /** Somebody saved this radio while its draft was open: both are shown. */
     function clash(card, now) {
+      if (card.theirs && card.theirs.revision === now.revision) return; // shown already
       card.theirs = now;
       const box = card.li.querySelector('[data-theirs]');
-      box.innerHTML = `<p class="font-semibold">${say('Somebody changed this radio meanwhile.')}</p><ul class="my-2 list-disc ps-5">${fields(own(card.base), own(now)).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+      box.innerHTML = `<p class="font-semibold">${say('Somebody changed this radio meanwhile.')}</p><ul class="my-2 list-disc ps-5">${fields(changed(card.base, now), now).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
         <div class="flex flex-wrap gap-2"><button type="button" data-do="theirs" class="${SECOND}">${say('Take theirs')}</button><button type="button" data-do="mine" class="${SECOND}">${say('Keep mine and save it')}</button></div>`;
       box.classList.remove('hidden');
     }
@@ -202,11 +201,11 @@
           list.append(li);
           card = { li, base: r };
           cards.set(r.id, card);
-        } else if (card.base.revision !== r.revision) {
-          const open = card.li.querySelector('form');
-          if (open && !same(read(card), own(card.base)) && !same(own(card.base), own(r))) {
-            if (!card.theirs || card.theirs.revision !== r.revision) clash(card, r);
-          } else {
+        } else {
+          const open = !!card.li.querySelector('form');
+          const now = standing(open && read(card), card.base, r);
+          if (now === 'clash') clash(card, r);
+          if (now === 'renew') {
             card.base = r;
             if (open) unfold(card, true);
           }
@@ -258,14 +257,8 @@
       side.classList.toggle('hidden', !html);
     }
     const CLOSE = () => `<button type="button" data-do="aside-close" class="${SECOND}">${say('Cancel')}</button>`;
-    /** An id nobody has, from a name. */
-    function idOf(name) {
-      const base = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28).replace(/-+$/, '') || 'radio';
-      const ids = [base, ...all.radios.map((_, n) => `${base}-${n + 2}`)]; // one more than there are radios
-      return ids.find((id) => !all.radios.some((r) => r.id === id));
-    }
     async function add(name, kind, device) {
-      const id = idOf(name);
+      const id = idOf(name, all.radios.map((r) => r.id));
       if (!(await change(() => to.ask('POST', '', { id, name, driver: kind, device }), say('{1} is added and switched off: look at its settings, then switch it on.', name)))) return;
       aside('');
       const card = cards.get(id);
@@ -325,15 +318,9 @@
         notice(say('{1} is not an export of radios.', file.name));
         return;
       }
-      const was = new Map(all.radios.map((r) => [r.id, own(r)]));
-      const lines = next.radios.map((r) => {
-        const old = was.get(r.id);
-        was.delete(r.id);
-        if (!old) return say('{1} is added, switched off', r.name);
-        const what = fields(old, own(r));
-        return what.length ? say('{1} changes: {2}', old.name, what.join('; ')) : say('{1} stays as it is', old.name);
-      });
-      for (const r of was.values()) lines.push(say('{1} is removed', r.name));
+      const LINE = { added: (l) => say('{1} is added, switched off', l.radio.name), removed: (l) => say('{1} is removed', l.old.name),
+        same: (l) => say('{1} stays as it is', l.old.name), changed: (l) => say('{1} changes: {2}', l.old.name, fields(l.fields, l.radio).join('; ')) };
+      const lines = plan(all.radios, next.radios).map((l) => LINE[l.what](l));
       aside(`<h3 class="text-lg font-semibold text-heading">${say('This import changes the radios')}</h3><ul class="my-3 list-disc ps-5 text-sm text-body">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
         <p class="mb-3 text-sm text-body">${say('No import switches a voltage on an antenna on.')}</p><div class="flex gap-2"><button type="button" data-do="import" class="${FIRST}">${say('Import')}</button>${CLOSE()}</div>`, 'import');
       const at = all.revision;

@@ -1,0 +1,49 @@
+// The gate of project.proven-and-measured refuses what it must. Run: node test/proven.test.mjs
+import assert from 'node:assert/strict';
+import '../src/cushion.js';
+import '../src/pan.js';
+import '../src/auto-gain.js';
+import '../src/setup-model.js';
+import { differs, judge } from '../scripts/proven.mjs';
+
+const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
+const text = { 'bench/b.mjs': 'src/a.js', 'proofs/A.lean': '/-- no sorry here -/\ntheorem a : True := trivial' };
+const good = { files: ['src/a.js', 'src/old.js', 'test/a.mjs', 'bench/b.mjs', 'proofs/A.lean', 'native/tests/x.rs'], baseline: ['src/old.js'], was: ['src/old.js'],
+  registry: { 'src/a.js': { test: 'test/a.mjs', bench: 'bench/b.mjs', proof: 'proofs/A.lean' } }, read: (f) => text[f] };
+const refused = (change, why) => assert.match(judge({ ...good, ...change }).join('\n'), why);
+const entry = (e) => ({ registry: { 'src/a.js': { ...good.registry['src/a.js'], ...e } } });
+
+check('a module with its test, benchmark and proof passes, and one with a reason for no proof', () => {
+  assert.deepEqual(judge(good), []);
+  assert.deepEqual(judge({ ...good, ...entry({ proof: { none: 'it only draws' } }), was: null }), []);
+});
+check('a new module without them is refused', () => refused({ files: [...good.files, 'native/new.rs'] }, /native\/new\.rs: no test, benchmark and proof/));
+check('the baseline only shrinks', () => {
+  refused({ was: [] }, /added to/);
+  refused({ files: good.files.filter((f) => f !== 'src/old.js') }, /src\/old\.js: gone/);
+  refused({ baseline: ['src/old.js', 'src/a.js'], was: null }, /registered, so it leaves/);
+});
+check('a missing test, benchmark, figure, proof or module is refused', () => {
+  refused(entry({ test: 'test/no.mjs' }), /its test test\/no\.mjs is not there/);
+  refused(entry({ bench: 'bench/no.mjs' }), /its bench bench\/no\.mjs is not there/);
+  refused({ read: (f) => (f === 'bench/b.mjs' ? '' : text[f]) }, /has no figure of it/);
+  refused(entry({ proof: 'proofs/No.lean' }), /its proof proofs\/No\.lean is not there/);
+  refused({ files: good.files.filter((f) => f !== 'src/a.js') }, /no module of the repository/);
+});
+check('a proof with a hole, or without a theorem, is refused', () => {
+  const lean = (s) => ({ read: (f) => (f.endsWith('.lean') ? s : text[f]) });
+  refused(lean('theorem a : False := by sorry'), /says sorry/);
+  refused(lean('axiom a : False\ntheorem b : False := a'), /says axiom/);
+  refused(lean('def a := 1'), /proves nothing/);
+});
+await check('an answer other than the proven one is named', async () => {
+  const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel };
+  const pan = '["pan",99700000,2400000,99200000,24000000,1766000000,100000,0,1,99700000,99200000]';
+  assert.equal(await differs([pan, '["cushion","d",43200,0,24001]', '["cushion","c",38880,0,24001]'], page), '');
+  assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
+  const climb = '["climb",[[-90,-70],[-90,-60],[-90,-5]],1,"strong"]';
+  assert.equal(await differs(['["gain",0,8,16,[0,0,8,16]]'.replace('0,0,8,16', '0,0,0,0,8,8,8,8,8,8,16,16,16,16'), climb], page), '');
+  assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
+  assert.equal(await differs(['["id",[0,2],1]', '["id",[],0]'], page), '');
+  assert.match(await differs(['["id",[0],2]'], page), /the page says attic-2/);
+});

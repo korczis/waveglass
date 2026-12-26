@@ -222,7 +222,17 @@ fn stand_in(answers: &'static [(u16, &'static str)]) -> (String, Arc<Mutex<Vec<(
 #[test]
 fn the_uplink_carries_out_nothing_but_a_page_s_questions_and_ends_when_it_is_refused() {
     let (home, asked) = rendezvous();
-    let (gate, kept) = stand_in(&[(500, ""), (200, "no json"), (204, ""), (200, r#"{"n":"1","method":"POST","path":"/radios/attic/wait","body":"{}"}"#), (401, "")]);
+    // "nothing" three times for each worker, at once: another uplink asks under its number, and it waits a moment
+    const NOTHING: (u16, &str) = (204, "");
+    static SAID: [(u16, &str); 28] = {
+        let mut said = [NOTHING; 28];
+        said[0] = (500, "");
+        said[1] = (200, "no json");
+        said[26] = (200, r#"{"n":"1","method":"POST","path":"/radios/attic/wait","body":"{}"}"#);
+        said[27] = (401, "");
+        said
+    };
+    let (gate, kept) = stand_in(&SAID);
     let why = Uplink::new(&gate, SECRET, &home, quick()).unwrap().run();
     assert_eq!(why, "the gate refuses this uplink's secret");
     let answers: Vec<Value> = kept.lock().unwrap().iter().filter(|(path, _)| path == "/uplink/answer").map(|(_, said)| said.clone()).collect();
@@ -344,4 +354,19 @@ fn only_so_many_connections_are_kept_and_the_rest_are_closed() {
     assert_eq!(one_more.read(&mut [0; 1]).unwrap_or(0), 0); // closed at once, not held
     drop(silent);
     until("a place", || TcpStream::connect(host).and_then(|mut s| { s.write_all(b"GET /healthz HTTP/1.1\r\n\r\n")?; let mut b = [0; 4]; s.read_exact(&mut b)?; Ok(b) }).is_ok());
+}
+
+#[test]
+fn a_gate_that_holds_all_it_can_says_so() {
+    let door = Door::new();
+    let host = door.1.strip_prefix("http://").unwrap();
+    let slow: Vec<_> = (0..80).map(|_| {
+        let mut s = TcpStream::connect(host).unwrap();
+        s.write_all(b"POST /radios/attic/call HTTP/1.1\r\nContent-Length: 2\r\n\r\n").unwrap();
+        s
+    }).collect();
+    let status = || ask("GET", &format!("{}/healthz", door.1), "", "").0;
+    until("full", || status() == 429);
+    drop(slow);
+    until("free again", || status() == 200);
 }

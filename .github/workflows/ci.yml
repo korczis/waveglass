@@ -54,7 +54,7 @@ jobs:
         run: python server/fmbench.py --check
       - name: Weak bursts read, noise not, and what it costs (native/bench.rs)
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench devices -- --check
-      - name: What the MCP server costs (native/server/bench.rs)
+      - name: What the programs in Rust cost (native/server/bench.rs)
         run: cargo bench --quiet --manifest-path native/server/Cargo.toml --locked --bench mcp -- --check
       - name: Unit and server tests (simulated radio), with line coverage of server/
         run: mkdir -p test/.out && WAVEGLASS_NEEDS_RTC=1 python test/pycov.py test/.out/cov-python.json
@@ -99,6 +99,19 @@ jobs:
         env:
           SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/python.mjs
+      - name: Lean 4, at the version the repository pins (proofs/lean-toolchain)
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/elan-init.sh" https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Every module is covered whole, measured and proven in Lean 4 (rule project.proven-and-measured)
+        run: |
+          NODE_V8_COVERAGE=$NODECOV node test/proven.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node scripts/proven.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/pan.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/cushion.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/auto-gain.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/arrived.test.mjs
       - name: Existence matrix, and its gate refuses a planted gap (rule project.landing-is-derived)
         env:
           EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -108,6 +121,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/release-notes.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/release.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/release.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/gate-deploy.test.mjs
       - name: Every entity has its own page, and every link of dist/ resolves (rule project.every-entity-has-a-page)
         run: |
           NODE_V8_COVERAGE=$NODECOV node scripts/routes.mjs --check
@@ -139,7 +153,7 @@ jobs:
       - name: Browser test, one server with many radios (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-many.json node test/many.cjs --python python
       - name: Browser test, a radio behind NAT over WebRTC (it starts the radio, its remote side and the rendezvous itself)
-        run: WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs --python python
+        run: NODE_V8_COVERAGE=$NODECOV WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs --python python
       - name: Browser test, the radio selector and the board (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs --python python
       - name: Browser test, the landing
