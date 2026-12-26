@@ -45,7 +45,7 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, gain, patience, wire, air, gear, params }) {
+export async function differs(lines, { pan, cushion, gain, patience, wire, air, gear, params, finder }) {
   const hand = cushion(48000);
   for (const line of lines) {
     const [kind, ...c] = JSON.parse(line);
@@ -73,6 +73,9 @@ export async function differs(lines, { pan, cushion, gain, patience, wire, air, 
     } else if (kind === 'snap') {
       const [min, max, step, v, held] = c;
       said = params.snap({ min, max, step }, v); proven = held;
+    } else if (kind === 'mark') {
+      const [length, least, from, to, start, width] = c;
+      said = finder.fitted(length, least, from, to); proven = { start, width };
     } else if (kind === 'needs') {
       const [needs, works] = c;
       const list = needs.map((n, i) => ({ key: `k${i}`, ...(n && { needs: { key: `k${n[0]}`, is: [n[1]] } }) }));
@@ -131,8 +134,10 @@ async function main() {
     await import('../src/flipper/air.js');
     await import('../src/gear/state.js');
     await import('../src/gear/params.js');
+    await import('../src/bands.js');
+    await import('../src/finder.js');
     const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain,
-      patience: globalThis.WaveglassPatience, wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams }) : 'proofs/Cases.lean gave no case';
+      patience: globalThis.WaveglassPatience, wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, finder: globalThis.WaveglassFinder }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
   }

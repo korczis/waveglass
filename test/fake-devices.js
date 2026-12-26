@@ -14,7 +14,7 @@
       const inner = window.WaveglassDemo.createDemo([]);
       const { limits: known } = await inner.status();
       const own = { gains: { frob: 6 }, switches: { hum: false }, settings: { taper: 'hann', trim: 0.5 } };
-      const limits = { ...known, gains: [{ id: 'frob', label: 'Frob gain', min: 0, max: 21, step: 3, default: 6 }], switches: [{ id: 'hum', label: 'Hum filter', default: false }],
+      const limits = { ...known, freq: [24e6, 1766e6], gains: [{ id: 'frob', label: 'Frob gain', min: 0, max: 21, step: 3, default: 6 }], switches: [{ id: 'hum', label: 'Hum filter', default: false }],
         params: [{ key: 'taper', name: 'Taper', kind: 'choice', options: [{ value: 'hann', name: 'Hann' }, { value: 'flat', name: 'Flat top' }], default: 'hann' },
           { key: 'trim', name: 'Trim', kind: 'range', min: -2, max: 2, step: 0.25, unit: 'ppm', default: 0.5, advanced: true, needs: { key: 'taper', is: ['flat'] } }, { key: 'broken', name: 'Broken', kind: 'range', min: 5, max: 1, step: 1 }] };
       const all = (p) => ({ ...p, ...own, gains: { ...own.gains }, switches: { ...own.switches }, settings: { ...own.settings } });

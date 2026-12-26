@@ -12,6 +12,9 @@ import '../src/flipper/view.js';
 import '../src/gear/state.js';
 import '../src/gear/params.js';
 import '../src/gear/page.js';
+import '../src/bands.js';
+import '../src/finder.js';
+import { page as tiny } from '../test/tiny-dom.mjs';
 import '../src/pan.js';
 import '../src/patience.js';
 import '../test/fake-flipper.js';
@@ -36,7 +39,16 @@ const hand = cushion(48000);
 const STAGES = [{ id: 'lna', min: 0, max: 40, step: 8 }, { id: 'vga', min: 0, max: 62, step: 2 }];
 const shown = { classList: { remove() { sink += 1; } } };
 const arrived = new Function('document', readFileSync(fileURLToPath(new URL('../src/arrived.js', import.meta.url)), 'utf8'));
-const { WaveglassFlipperWire: wire, WaveglassFlipperAir: air, WaveglassFlipperLink: open, WaveglassDrivers: [handheld], WaveglassGear: gear, WaveglassParams: params, WaveglassDevicesPage: devices, WaveglassLocal: local } = globalThis;
+const { WaveglassFlipperWire: wire, WaveglassFlipperAir: air, WaveglassFlipperLink: open, WaveglassDrivers: [handheld], WaveglassGear: gear, WaveglassParams: params, WaveglassDevicesPage: devices, WaveglassLocal: local, WaveglassFinder: finder } = globalThis;
+const BANDS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
+const PLACES = finder.index(BANDS);
+globalThis.window = globalThis;
+await import('../src/panels/kit.js');
+await import('../src/bands-menu.js');
+const tune = tiny({ 'pane-tune': { 'band-finder': { 'find-form': { 'find-band': {} }, 'band-ruler': {}, 'band-here': {}, 'find-state': {}, 'find-list': { }, 'bands-list': {} } } });
+tune.$('find-list').hidden = true;
+const menu = globalThis.WaveglassBandsMenu({ $: tune.$, say: (s) => s, word: (s) => s, esc: String, page: () => '', parse: () => 0, pick() {} });
+menu.draw(BANDS);
 const FRAME = wire.main(1, wire.KIND.frame, wire.block(1, new Uint8Array(1024)));
 const RECORDING = new TextEncoder().encode(`Frequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\nProtocol: RAW\n${'RAW_Data: 97 -2250 65\n'.repeat(2000)}`);
 const flipper = globalThis.fakeFlipper();
@@ -80,6 +92,10 @@ export const FIGURES = [
   { module: 'src/gear/page.js', name: 'the picture of twenty devices', bound: 500000, run: () => { sink += list.picture().groups.length; }, rounds: 2000 },
   // once a page
   { module: 'src/gear/local.js', name: 'the drivers made ready', bound: 200000, run: () => { sink += local(HERE).ways().length; }, rounds: 2000 },
+  // three times a second
+  { module: 'src/bands-menu.js', name: 'the bands and what is on the air', bound: 2000000, run: (i) => { menu.paint({ here: 'marine-vhf', dial: 156e6 + i, reach: [24e6, 1766e6], channels: [] }); sink += 1; }, rounds: 200 },
+  // each letter typed
+  { module: 'src/finder.js', name: 'a word looked up in every channel', bound: 5000000, run: () => { sink += finder.find(PLACES, 'marine dis').length; }, rounds: 500 },
   // once a page
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
 ];

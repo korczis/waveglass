@@ -255,10 +255,14 @@ const tcpPort = () => new Promise((resolve) => {
     await pane(page, 'tune');
     await page.click('[data-band="airband"]');
     await page.waitForFunction(() => window.__sdr.params.freq === 125e6 && window.__sdr.params.rate === 2.4e6);
-    // out of its range: said, and nothing changes
+    // out of its range: said before anybody presses it, in the list and in what is found
     await pane(page, 'tune');
-    await page.click('[data-band="wi-fi-2-4-ghz"]');
-    await page.waitForSelector('#tune-error:not(.hidden)');
+    const wifi = '#bands-list [data-band="wi-fi-2-4-ghz"]';
+    assert.deepEqual([await page.isDisabled(wifi), await page.textContent(`${wifi} [data-range]`)], [true, 'out of reach']);
+    await page.click('#find-band');
+    await page.keyboard.type('wi-fi');
+    assert.ok(await page.isDisabled('#find-list li:first-child button'));
+    await page.keyboard.press('Escape');
     // a link carries this radio's controls
     await page.goto(`${URL}?bridge=stick&f=98.000&tuner=20&biastee=0`);
     await frames();

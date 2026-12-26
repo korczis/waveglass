@@ -317,13 +317,11 @@
 
   // Where the centre must go so that `hz` is inside the band and off the DC spike.
   function listenUpdate(hz) {
-    const p = state.params;
-    const centre = (pending && pending.freq) || p.freq;
+    return centred(hz, (pending && pending.freq) || state.params.freq, state.params.rate, mode());
+  }
+  function centred(hz, centre, rate, m) {
     const off = Math.abs(hz - centre);
-    if (off > window.WaveglassPan.reach(p.rate) || off < MODE[mode()].guard) {
-      return { freq: Math.round((hz - RECENTRE) / 1000) * 1000, listen: hz };
-    }
-    return { listen: hz };
+    return off > window.WaveglassPan.reach(rate) || off < MODE[m].guard ? { freq: Math.round((hz - RECENTRE) / 1000) * 1000, listen: hz } : { listen: hz };
   }
   function setDial(hz, now) {
     const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
@@ -419,7 +417,11 @@
     $('goto-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
       const hz = parseFrequency($('goto').value);
-      if (hz) { setDial(hz, true); $('goto').value = ''; $('goto').blur(); }
+      if (hz) { setDial(hz, true); $('goto').value = ''; $('goto').blur(); return; }
+      if (!$('goto').value.trim()) return;
+      rail.show('tune'); // a name: the field of the bands knows it
+      bandsMenu.look($('goto').value);
+      $('goto').value = '';
     });
   }
   // "99.2", "99,2", "446.00625", "1090", "145500k", "2.437G", "98 MHz"
@@ -533,15 +535,23 @@
     $('kpi-span').textContent = span(p.rate);
     renderDial();
     paintModes();
-    const here = bandNow();
-    for (const b of document.querySelectorAll('#bands-list button')) {
-      const on = !!here && here.id === b.dataset.band;
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.classList.toggle('bg-neutral-tertiary', on);
-    }
+    paintBands();
     paintNow();
   }
   const bandNow = () => window.WaveglassBands.at(BANDS, state.params);
+  function paintBands() {
+    const here = bandNow();
+    bandsMenu.paint({ here: here ? here.id : '', dial: state.dial, reach: state.limits.freq, channels: here ? bandView.activity.channels() : [] });
+  }
+  /** A band as its script sets the radio, or `hz` in it; a frequency of no band keeps the mode there is. */
+  function openBand({ band, hz }) {
+    if (!band) { setDial(hz, true); return; }
+    setStep(band.step);
+    if (!band.audible) stopAudio(); // there is nothing to hear in it
+    const rate = rateFor(band.rate);
+    tune({ rate, mode: band.mode, freq: Math.round(band.mhz * 1e6), listen: Math.round((band.start || 0) * 1e6), ...(hz && centred(hz, Math.round(band.mhz * 1e6), rate, band.mode)) });
+  }
+  const bandsMenu = window.WaveglassBandsMenu({ $, say, word: (s) => word(s), esc: (s) => esc(s), page: (b) => pageIcon(bandOf(b)), parse: parseFrequency, pick: openBand });
   // Outside every band the view is that of a band nobody described.
   const elsewhere = () => window.WaveglassBands.complete('', { label: say('Outside the bands'), mhz: state.params.freq / 1e6, mode: mode(), step: state.step, panels: ['activity', 'log', 'density'] });
   // The choices the source allows: another source (a radio over USB) allows others.
@@ -587,17 +597,7 @@
   }
   function buildForm(limits) {
     paintLimits(limits);
-    $('bands-list').innerHTML = BANDS.map((p) => `<li class="flex items-center gap-1"><button type="button" data-band="${p.id}" data-mhz="${p.mhz}" data-mode="${p.mode}"
-      class="flex flex-1 min-w-0 min-h-11 items-center justify-between px-2 text-sm font-normal text-heading rounded-base transition duration-75 hover:bg-neutral-tertiary-medium lg:min-h-9">
-      <span>${esc(word(p.label))}</span><span class="text-xs text-body">${MODE[p.mode].label}</span></button>${pageIcon(bandOf(p))}</li>`).join('');
-    $('bands-list').addEventListener('click', (ev) => {
-      const b = ev.target.closest('button[data-mhz]');
-      if (!b) return;
-      const band = BANDS.find((x) => x.id === b.dataset.band);
-      setStep(band.step);
-      if (!band.audible) stopAudio(); // there is nothing to hear in it
-      tune({ freq: Math.round(band.mhz * 1e6), rate: rateFor(band.rate), mode: band.mode, listen: Math.round((band.start || 0) * 1e6) });
-    });
+    bandsMenu.draw(BANDS);
     $('btn-auto-gain').addEventListener('click', autoGain);
     $('tune-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
@@ -887,7 +887,7 @@
     const band = bandNow() || elsewhere();
     bandView.show(band);
     bandView.frame(frame, state.signals, state.dial, air.settled());
-    if (state.words) { paintNowPlaying(frame); paintHearing(band); }
+    if (state.words) { paintNowPlaying(frame); paintHearing(band); paintBands(); }
     tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
   }
 
@@ -896,9 +896,9 @@
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
-    onChange: (id, band) => { Object.assign(BANDS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });
+    onChange: (id, band) => { Object.assign(BANDS.find((b) => b.id === id), band); bandsMenu.draw(BANDS); if (state.last) bandView.show(bandNow() || elsewhere()); } });
   $('btn-band-edit').addEventListener('click', () => bandEditor.open(bandNow().id));
-  if (localStorage.getItem('waveglass.bands')) bandEditor.own().then((own) => { for (const [id, band] of Object.entries(own)) Object.assign(BANDS.find((b) => b.id === id), band); });
+  if (localStorage.getItem('waveglass.bands')) bandEditor.own().then((own) => { for (const [id, band] of Object.entries(own)) Object.assign(BANDS.find((b) => b.id === id), band); bandsMenu.draw(BANDS); });
   const signalList = window.WaveglassSignals({ list: $('signals-list'), count: $('signals-count'), genre, name: (hz) => nameAt(hz),
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
   function stepSignal(dir) {
@@ -1207,6 +1207,7 @@
     { keys: ['M'], what: say('Mute'), run: () => toggleMute() },
     { keys: ['S'], what: say('Keep the station in memories, or forget it'), run: () => toggleRemember() },
     { keys: ['R'], what: say('Record a clip of what you hear (WAV)'), run: () => toggleRecord() },
+    { keys: ['G'], what: say('Find a band, a channel or a frequency'), run: () => { rail.show('tune'); $('find-band').focus(); } },
     { keys: ['/'], what: say('Go to a frequency'), run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
     { keys: ['F'], what: say('Spectrum full screen'), run: () => setMax(!state.maximized) },
     { keys: ['B'], what: say('Fold the pane beside the rail, or open it'), run: () => rail.press(rail.open()) },

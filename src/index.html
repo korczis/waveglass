@@ -187,8 +187,17 @@
     <aside id="sidebar" class="fixed top-0 left-0 z-20 hidden lg:flex lg:translate-x-0 lg:left-16 flex-col flex-shrink-0 pt-16 pb-14 lg:pb-0 w-80 max-w-full lg:w-64 h-full" aria-label="Sidebar">
       <div class="relative flex-1 min-h-0 bg-neutral-primary-soft border-r border-default">
           <div data-pane="tune" id="pane-tune" class="calm-scroll h-full overflow-y-auto px-2 py-3 flex flex-col">
-          <section aria-labelledby="bands-title" class="shrink-0">
-            <h2 id="bands-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Bands</h2>
+          <section id="band-finder" aria-labelledby="bands-title" class="shrink-0">
+            <h2 id="bands-title" class="sr-only">Bands</h2>
+            <form id="find-form" role="search" aria-label="Bands" class="sticky -top-3 z-30 -mx-2 -mt-3 px-2 pt-3 pb-2 bg-neutral-primary-soft">
+              <label for="find-band" class="sr-only">Find a band, a channel or a frequency</label>
+              <svg class="absolute start-5 top-6.5 w-4 h-4 text-body pointer-events-none lg:top-5.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+              <input id="find-band" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-controls="find-list" placeholder="Band, channel or MHz" class="block w-full h-11 ps-9 pe-2 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand placeholder:text-body lg:h-9">
+            </form>
+            <div id="band-ruler" aria-hidden="true" class="relative h-8 mx-2"></div>
+            <p id="band-here" class="h-5 px-2 mb-1 truncate text-xs text-body"></p>
+            <p id="find-state" role="status" class="px-2 mb-1 text-xs text-body empty:hidden"></p>
+            <ul id="find-list" hidden></ul>
             <ul id="bands-list"><!--BAND_ROWS--></ul>
           </section>
 
@@ -682,6 +691,8 @@
   <script data-inline-src="./waterfall.js"></script>
   <script data-inline-src="./pan.js"></script>
   <script data-inline-src="./bands.js"></script>
+  <script data-inline-src="./finder.js"></script>
+  <script data-inline-src="./bands-menu.js"></script>
   <script data-inline-src="./activity.js"></script>
   <!--SCRIPTS:cards-->
   <script data-inline-src="./scanner.js"></script>

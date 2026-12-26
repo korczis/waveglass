@@ -67,6 +67,12 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   tuning step per service, arrow keys, `[` and `]` to step through the signals in view, a click
   anywhere on the spectrum or waterfall to listen there, `/` to type a frequency. Space plays and
   stops. `?` lists every shortcut.
+- **Finds a band or a channel by typing.** `G`, or the field above the bands, takes a name, a purpose, a
+  channel's number or MHz, in English or Czech and without accents: `16` is marine channel 16 first while
+  you are in the marine band, `distress` finds it by what it is for, `145.5` is a frequency. Nothing is
+  tuned before you choose. A ruler shows where each band lies in the spectrum and where the dial stands;
+  a channel says when it was last heard only in the band the radio hears. All of it comes from the bands'
+  scripts.
 - **Finds its gain.** **Find the gain** on the radio's pane climbs from the least gain and stops where the
   noise off the antenna outgrows the converter's own, or before a strong station fills it. On a
   real HackRF near 433.92 MHz, LNA 24 with VGA 24 dB caught 2 bursts in two and a half minutes, and
@@ -625,6 +631,8 @@ definitions answer; the Rust modules' proofs are of their written definitions, n
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | Radio bridges in Chrome: a web server, two bridges and the picker; a bridge that goes away and comes back | `node test/bridges.cjs` | processes it starts itself, with `driver=sim` |
 | Devices nobody has heard of, in Chrome: listed, connected, their own settings drawn and set by pointer and keys, on a phone and a desktop, light and dark, in Czech | `node test/devices.cjs` | two invented drivers (`test/fake-devices.js`) |
+| The bands menu in Chrome: every band tuned by its row, channels found by number, name and purpose, keys, a radio that does not reach a band, on a phone and a desktop, light and dark, in Czech | `node test/bands-menu.cjs` | the simulated band of the page |
+| Finding a band, a channel or a frequency: random words and frequencies with a printed seed, the ruler's marks | `node --test test/finder.test.mjs test/bands-menu.test.mjs` | `src/finder.js`, `src/bands-menu.js` |
 | The device store: what each event allows, random runs of events, settings kept to their steps, two invented drivers | `node --test test/gear.test.mjs` | the modules of `src/gear/` |
 | The radio selector in Chrome: a public https page opens a radio on the local network by its address, each way it can fail, the board across visits, a phone | `node test/radios.cjs` | a server it starts itself, with `driver=sim` |
 | Every device protocol: both ends of each field, a clock 15 % off, damaged rows, 10,000 random bursts without a reading, the time of a decode, and what the build refuses | `node test/protocols.test.mjs` | the wasm module |

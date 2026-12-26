@@ -43,6 +43,12 @@ def main : IO Unit := do
     for k in List.range 60 do
       let v := lo - 20 + (k : Int) * 7
       IO.println s!"[\"snap\",{lo},{lo + width},{step},{v},{Params.snap lo width step v}]"
+  -- a band's mark on the ruler
+  for least in [(1 : Nat), 14, 60] do
+    for a in List.range 21 do
+      for w in [(0 : Nat), 3, 14, 15, 200] do
+        let (from_, to_) := (a * 50, Nat.min 1000 (a * 50 + w))
+        IO.println s!"[\"mark\",1000,{least},{from_},{to_},{Ruler.start 1000 least from_ to_},{Ruler.width least from_ to_}]"
   -- settings that need others: the place of the needed one, and whether it holds a value that is needed
   for seed in List.range 200 do
     let mut x := seed * 6151 + 1

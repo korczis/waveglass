@@ -742,7 +742,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await assertEntityLink(page.locator('#now-mode'), 'mode:wfm');
     // every band of the sidebar links to its page
     const bands = page.locator('#bands-list a[data-entity]');
-    assert.equal(await bands.count(), await page.locator('#bands-list button[data-mhz]').count());
+    assert.equal(await bands.count(), await page.locator('#bands-list button[data-band]').count());
     for (const b of await bands.all()) assert.match(await b.getAttribute('data-entity'), /^band:/);
     await followEntityLink(page.locator('#now-mode'), 'mode:wfm');
     await followEntityLink(page.locator('#crumb-band a'), 'band:fm-broadcast');
@@ -1386,7 +1386,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, listen_mhz: 0, mode: 'wfm' }));
     await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && document.getElementById('band-title').textContent === 'FM broadcast');
     assert.ok(await page.isVisible('#panel-stations'));
-    assert.equal(await page.getAttribute('[data-band="fm-broadcast"]', 'aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('[data-band="fm-broadcast"]', 'aria-current'), 'true');
   });
 
   await step('the meter reads no signal at the centre when only the radio itself is there', async () => {
@@ -1834,7 +1834,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(page.url(), /[?&]listen=1090(\.0+)?(&|$)/); // where every aircraft sends
     // a band of data is looked at, not listened to: the player stops
     await page.waitForFunction(() => !window.__sdr.player && document.getElementById('play-label').textContent === 'Listen');
-    assert.equal(await page.getAttribute('#bands-list button[data-band="ads-b"]', 'aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('#bands-list button[data-band="ads-b"]', 'aria-current'), 'true');
     await pane(page, 'sound');
     assert.ok(await page.isVisible('#deemph-none'));
     assert.ok(!(await page.isVisible('#deemph-row')));

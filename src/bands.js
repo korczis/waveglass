@@ -74,16 +74,21 @@
       rate: v.rate || RATE, width: v.width || MODES[v.mode].width, plan, parts: v.parts || [], panels,
       audible, card: v.card || (!audible ? 'traffic' : v.mode === 'wfm' ? 'station' : 'channel'), stay: v.stay || STAY[v.mode], ...(v.start ? { start: v.start } : {}), ...(v.order ? { order: v.order } : {}) };
   }
+  /** Where a band begins and ends, in MHz: its parts and its channels, else its centre alone. */
+  function edges(b) {
+    const all = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
+    return all.length ? [Math.min(...all), Math.max(...all)] : [b.mhz, b.mhz];
+  }
   /** The band a tuning is in: the one whose parts or plan hold the channel on the dial (the centre,
    *  when none is), else the one whose centre is in view. Its mode is the receiver's in both. */
   function at(bands, { freq, listen, rate, mode }) {
     const own = bands.filter((b) => b.mode === mode);
     const hz = listen || freq;
     const holds = (b) => {
-      const edges = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
-      return edges.length > 0 && hz >= Math.min(...edges) * 1e6 && hz <= Math.max(...edges) * 1e6;
+      const [from, to] = edges(b);
+      return hz >= from * 1e6 && hz <= to * 1e6;
     };
     return own.find(holds) || own.find((b) => Math.abs(b.mhz * 1e6 - freq) < rate * 0.45);
   }
-  g.WaveglassBands = { interpreter, check, complete, at };
+  g.WaveglassBands = { interpreter, check, complete, edges, at };
 })(globalThis);

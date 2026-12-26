@@ -10,3 +10,4 @@ import Waveglass.Decoder
 import Waveglass.Flipper
 import Waveglass.Params
 import Waveglass.Gear
+import Waveglass.Ruler

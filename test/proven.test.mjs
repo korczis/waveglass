@@ -6,6 +6,8 @@ import '../src/pan.js';
 import '../src/auto-gain.js';
 import '../src/gear/state.js';
 import '../src/gear/params.js';
+import '../src/bands.js';
+import '../src/finder.js';
 import { differs, judge } from '../scripts/proven.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
@@ -45,7 +47,7 @@ await check('an answer other than the proven one is named', async () => {
   assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
   assert.equal(await differs(['["pause",0,999,1001]'], page), '');
   assert.match(await differs(['["pause",9,0,16000]'], page), /the page says 15000/);
-  Object.assign(page, { gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams });
+  Object.assign(page, { gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, finder: globalThis.WaveglassFinder });
   assert.equal(await differs(['["snap",0,40,8,13,16]', '["gear",[["seen",1],["open",1],["show",1],["unseen",1],["tick",0]],"- opening74 - 1"]', '["gear",[["seen",2],["open",2],["show",2]],"- - opening75 -"]'], page), '');
   assert.match(await differs(['["snap",0,40,8,13,8]'], page), /the page says 16/);
   const climb = '["climb",[[-90,-70],[-90,-60],[-90,-5]],1,"strong"]';
