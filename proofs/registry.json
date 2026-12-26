@@ -8,10 +8,15 @@
   "src/arrived.js": { "test": "test/arrived.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "one statement that shows the page; it computes and decides nothing" }},
   "src/auto-gain.js": { "test": "test/auto-gain.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoGain.lean" },
   "src/cushion.js": { "test": "test/cushion.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
+  "src/patience.js": { "test": "test/patience.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Patience.lean" },
   "src/flipper/air.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Flipper.lean" },
   "src/flipper/link.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it passes messages on and waits for their answers; what it reads and writes is proven in src/flipper/wire.js" }},
   "src/flipper/share.js": { "test": "test/share.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Share.lean" },
   "src/flipper/view.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it shows what the device says and passes clicks on; what may be sent is decided in src/flipper/air.js" }},
   "src/flipper/wire.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Flipper.lean" },
+  "src/gear/local.js": { "test": "test/gear.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it asks the browser and passes answers on; what may follow what is decided in src/gear/state.js" }},
+  "src/gear/page.js": { "test": "test/gear.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it words what src/gear/state.js decided; that every surface reads one picture is a property test" }},
+  "src/gear/params.js": { "test": "test/gear.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Params.lean" },
+  "src/gear/state.js": { "test": "test/gear.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Gear.lean" },
   "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" }
 }

@@ -1,49 +1,17 @@
-// The radio selector in the top bar: which radio this page shows, how it fares, and every way to
-// another one in a single panel. It knows no radio itself: each way (this page's server, its
-// bridges, an address, the internet, USB, the simulator) is a section of the panel with rows made by
-// WaveglassRadioRows, and src/app.js moves the page from one to the other.
+// The list of devices in the top bar: a dialog that opens, closes and is worked by keys. What stands in
+// it is drawn by Alpine from $store.gear (src/gear/page.js); this file knows no device.
 //
-//   rows = WaveglassRadioRows({ list, attr, onChoose })     rows(items, { keep }) paints them
-//     item: { id, name, about, tone: 'on' | 'off' | 'idle', current }; onChoose(id, button)
-//   radios = WaveglassRadios({ $, say, wide })
-//     radios.paint({ name, state, tone })   what the button says
-//     radios.open(), radios.close(), radios.isOpen()
+//   rows = WaveglassRadioRows({ attr, title, onChoose, acts })   a way to radios; rows(items) says which there are
+//     item: { id, name, about, tone: 'on' | 'off' }              'off': it does not answer now
+//   radios = WaveglassRadios({ $, wide })   radios.open(), radios.close(), radios.isOpen(), radios.add(on)
 (function () {
-  const ROW = `<button type="button" class="flex w-full min-h-12 items-center gap-3 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-brand-softer aria-pressed:ring-1 aria-pressed:ring-brand">
-      <span data-dot aria-hidden="true"></span>
-      <span class="flex-1 min-w-0"><span data-name class="block truncate text-sm font-semibold text-heading"></span><span data-about class="block truncate text-xs text-body"></span></span></button>`;
-  // told apart by shape as well as by colour: a disc, a ring, a square
-  const DOT = { on: 'rounded-full bg-success', idle: 'rounded-full border-2 border-warning', off: 'rounded-xs bg-danger' };
-  const dot = (tone) => `inline-block w-2.5 h-2.5 shrink-0 ${DOT[tone]}`;
-  const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  const devices = window.WaveglassDevicesPage;
+  const TRANSPORT = { home: 'page', remote: 'webrtc' }; // the other ways are a server's address
 
-  /** Rows kept by id and changed in place: a refresh neither moves one nor takes the focus from it.
-   *  A new one goes to the end; one that `keep` names stays although it is no longer among them. */
-  window.WaveglassRadioRows = ({ list, attr, onChoose }) => {
-    const rows = new Map();
-    list.addEventListener('click', (ev) => {
-      const b = ev.target.closest(`button[data-${attr}]`);
-      if (b && b.getAttribute('aria-pressed') !== 'true') onChoose(b.getAttribute(`data-${attr}`), b);
-    });
-    return (items, { keep } = {}) => {
-      for (const [id, li] of rows) if (id !== keep && !items.some((x) => x.id === id)) { li.remove(); rows.delete(id); }
-      for (const x of items) {
-        if (!rows.has(x.id)) {
-          const li = document.createElement('li');
-          li.className = 'flex items-center gap-1';
-          li.innerHTML = ROW;
-          li.firstChild.setAttribute(`data-${attr}`, x.id);
-          list.append(li);
-          rows.set(x.id, li);
-        }
-        const li = rows.get(x.id);
-        set(li.querySelector('[data-name]'), x.name);
-        set(li.querySelector('[data-about]'), x.about);
-        li.querySelector('[data-dot]').className = dot(x.tone);
-        li.firstChild.setAttribute('aria-pressed', String(!!x.current));
-      }
-      return rows;
-    };
+  window.WaveglassRadioRows = ({ attr, title, list, onChoose, acts }) => {
+    const { gear } = devices;
+    const put = devices.way(attr, { title, list, acts, choose: (id) => { if (gear.get().current !== `${attr}:${id}`) onChoose(id); } });
+    return (items) => put(items.map((x) => ({ id: x.id, name: x.name, kind: 'radio', transport: TRANSPORT[attr] || 'http', here: x.tone !== 'off', about: x.about })));
   };
 
   window.WaveglassRadios = ({ $, wide }) => {
@@ -55,7 +23,12 @@
       $('radio-backdrop').classList.toggle('hidden', !on || wide.matches);
       button.setAttribute('aria-expanded', String(on));
     }
-    const buttons = () => [...panel.querySelectorAll('li > button:first-child, [data-way]')].filter((b) => b.offsetParent && !b.disabled);
+    /** The ways to one more device, folded away until they are asked for. */
+    function add(on) {
+      $('add-device').classList.toggle('hidden', !on);
+      $('btn-add').setAttribute('aria-expanded', String(on));
+    }
+    const buttons = () => [...panel.querySelectorAll('li button:first-child, [data-way]')].filter((b) => b.offsetParent && !b.disabled);
     function open() {
       if (isOpen()) return;
       show(true);
@@ -67,11 +40,13 @@
       if (focus) button.focus();
     }
     button.addEventListener('click', () => (isOpen() ? close() : open()));
+    $('btn-add').addEventListener('click', () => add($('btn-add').getAttribute('aria-expanded') !== 'true'));
+    $('btn-devices').addEventListener('click', open);
     $('radio-panel-close').addEventListener('click', () => close());
     $('radio-backdrop').addEventListener('click', () => close());
     wide.addEventListener('change', () => { if (isOpen()) show(true); });
     document.addEventListener('pointerdown', (ev) => { if (isOpen() && !panel.contains(ev.target) && !button.contains(ev.target)) close(false); });
-    // the page's own keys move the dial: in here they move between the radios
+    // the page's own keys move the dial: in here they move between the devices
     panel.addEventListener('keydown', (ev) => {
       ev.stopPropagation();
       if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
@@ -83,12 +58,6 @@
       ev.preventDefault();
       all[(to + all.length) % all.length].focus();
     });
-    return { open, close, isOpen,
-      paint({ name, state, tone }) {
-        set($('radio-name'), name);
-        set($('conn-badge'), state);
-        $('radio-dot').className = dot(tone);
-        button.title = `${name}: ${state}`;
-      } };
+    return { open, close, isOpen, add };
   };
 })();

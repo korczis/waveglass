@@ -1,0 +1,152 @@
+// Devices nobody has heard of, in a real browser (test/fake-devices.js): the page lists them, connects
+// them, draws the controls they describe and sets them, by the pointer and by keys, on a phone and a
+// desktop, light and dark. Nothing in the page knows their names (rule project.devices-are-data).
+//
+//   node test/devices.cjs [--chrome <path>] [--out test/.out]     WG_COVERAGE=<file> as in test/e2e.cjs
+//
+// Exit 0 pass, 1 fail.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+const { pane, radios, row, press, agree } = require('./panes.cjs');
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
+const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
+const DIST = path.join(__dirname, '../dist');
+const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+let failures = 0; let passed = 0;
+async function step(name, fn) {
+  try { await fn(); passed += 1; console.log(`ok   ${name}`); } catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`); }
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const readings = [];
+  for (const [width, height, theme, lang] of [[1280, 900, 'light', ''], [390, 844, 'dark', 'cs/'], [1440, 900, 'dark', ''], [390, 844, 'light', '']]) {
+    const at = `${width} ${theme}${lang && ' cs'}`;
+    const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, hasTouch: width < 600 });
+    await context.route('https://waveglass.test/**', (r) => { const f = path.join(DIST, new URL(r.request().url()).pathname, 'index.html');
+      return fs.existsSync(f) ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(f) }) : r.fulfill({ status: 404, body: '' }); });
+    const page = await context.newPage();
+    const coverage = process.env.WG_COVERAGE && width === 1280 ? await require('./browser-coverage.cjs').record(page) : null;
+    const errors = []; const warned = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()); });
+    await page.addInitScript({ path: path.join(__dirname, 'fake-devices.js') });
+    await page.goto(`https://waveglass.test/${lang}app/`);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 2, null, { timeout: 20000 });
+    const log = () => page.evaluate(() => window.__devices.log);
+    const last = async (want) => { await page.waitForFunction((w) => window.__devices.log.at(-1) === w, want, { timeout: 5000 }).catch(async () => { throw new Error(`the last word was ${(await log()).at(-1)}, not ${want}`); }); };
+    const inUse = lang ? 'na stránce' : 'in use';
+    const well = async (what) => {
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+      const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+      assert.ok(wide[0] <= wide[1], `${what}: ${wide}`);
+      if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ content: AXE });
+      assert.deepEqual(await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+        .then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`))), [], what);
+      const small = await page.$$eval('#radio-panel :is(button, select, summary, input:not([type=checkbox])), #pane-radio :is(button, select, summary, input:not([type=checkbox]))', (l, least) => l.filter((e) => e.offsetParent)
+        .map((e) => [e.id || e.textContent.trim().slice(0, 24), Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < least), width < 600 ? 44 : 24);
+      assert.deepEqual(small, [], `${what}: a target too small`);
+      await page.screenshot({ path: path.join(OUT, `devices-${width}-${theme}-${what}.png`) });
+    };
+    const shown = async (id) => { if (!(await page.isVisible(`#pane-${id}`)) && width < 600) await page.click('#toggleSidebarMobile'); await pane(page, id); };
+
+    await step(`${at}: one way to add a device, worked by keys, offers what this browser reaches`, async () => {
+      await page.click('#btn-radio');
+      await well('list');
+      await page.focus('#btn-add');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.getAttribute('#btn-add', 'aria-expanded'), 'true');
+      assert.deepEqual(await page.$$eval('[data-add]', (l) => l.map((b) => b.dataset.add)), ['usb', 'serial'], 'one for each window of the browser, however many products');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.add), 'usb');
+      await well('add');
+      await page.keyboard.press('Enter');
+      await agree(page, 'Zorp 9000', inUse);
+      assert.deepEqual((await row(page, 'zorp')).acts, ['disconnect']);
+      assert.equal((await row(page, 'zorp')).about, 'Zorp 9000 · serial 7');
+    });
+    await step(`${at}: the receiver's own settings are drawn, set, kept to their steps and put back`, async () => {
+      await shown('radio');
+      assert.deepEqual(await page.$$eval('#front-end [data-param]', (l) => l.map((e) => e.dataset.param)), ['frob', 'hum', 'taper', 'trim']);
+      assert.ok(warned.some((w) => /^a setting left out: broken/.test(w)), 'a wrong one is named, and takes no other with it');
+      assert.equal(await page.isVisible('#in-trim'), false, 'an advanced one is folded away');
+      await page.focus('#in-frob');
+      await page.keyboard.press('ArrowRight');
+      await last('{"gains":{"frob":9}}');
+      await page.fill('#in-frob-number', '1000');
+      await page.press('#in-frob-number', 'Tab');
+      await last('{"gains":{"frob":21}}');
+      assert.equal(await page.inputValue('#in-frob'), '21');
+      await page.focus('#in-hum');
+      await page.keyboard.press('Space');
+      await last('{"switches":{"hum":true}}');
+      await page.selectOption('#in-taper', 'flat');
+      await last('{"settings":{"taper":"flat"}}');
+      await page.click('#in-advanced summary');
+      await page.fill('#in-trim-number', '1.1');
+      await page.press('#in-trim-number', 'Enter');
+      await last('{"settings":{"trim":1}}');
+      await page.waitForFunction(() => /frob=21/.test(location.search) && /hum=1/.test(location.search) && /taper=flat/.test(location.search));
+      await well('settings');
+      await page.click('#in-defaults');
+      await last('{"gains":{"frob":6},"switches":{"hum":false},"settings":{"taper":"hann","trim":0.5}}');
+      assert.ok(await page.isDisabled('#in-defaults'));
+      assert.equal(await page.inputValue('#in-frob-number'), '6');
+    });
+    await step(`${at}: a second device stands beside it, with its own controls`, async () => {
+      await radios(page);
+      await page.click('[data-add="serial"]');
+      await page.waitForSelector('#unit-params [data-param="level"]');
+      await agree(page, 'Zorp 9000', inUse);
+      assert.equal(await page.isVisible('#tune-form'), false);
+      assert.equal(await page.isVisible('#unit-screen'), false, 'it says of no screen');
+      await page.focus('#unit-level');
+      await page.keyboard.press('ArrowLeft');
+      await last('{"level":35}');
+      await page.click('label:has(#unit-on)');
+      await last('{"on":false}');
+      await page.click('#unit-blink');
+      await last('{"blink":true}');
+      const said = (await log()).length;
+      await page.click('#unit-wipe');
+      assert.equal((await log()).length, said, 'what cannot be taken back asks first');
+      await page.click('#unit-wipe-yes');
+      await last('{"wipe":true}');
+      assert.equal(await page.isVisible('#unit-wipe-ask'), false);
+      await page.fill('#unit-level-number', '100');
+      await page.press('#unit-level-number', 'Tab');
+      await page.waitForFunction(() => document.getElementById('unit-state').textContent === 'too bright' && document.getElementById('unit-level').value === '35');
+      await well('second');
+      await page.click('#device-switch button >> nth=0');
+      await page.waitForSelector('#tune-form');
+      assert.equal(await page.isVisible('#unit-params'), false);
+    });
+    await step(`${at}: a loss is said everywhere at once, and Disconnect gives the page its own radio back`, async () => {
+      await page.evaluate(() => window.__zorp.stop('the cable is gone'));
+      await agree(page, 'Zorp 9000', lang ? 'zastaveno' : 'stopped');
+      assert.equal((await row(page, 'zorp')).why, 'the cable is gone');
+      assert.equal(await page.textContent('#conn-badge'), 'the cable is gone');
+      await press(page, 'zorp', 'disconnect');
+      await agree(page, lang ? 'Simulované rádio' : 'Simulated radio', inUse);
+      assert.ok((await log()).includes('closed'));
+      await page.waitForFunction(() => !/frob|hum|taper/.test(location.search), null, { timeout: 10000 }); // its settings leave the address with it
+      await press(page, 'lamp', 'disconnect');
+      await page.waitForFunction(() => window.__devices.log.at(-1) === 'dark');
+      assert.equal(await page.isVisible('#device-switch'), false);
+      assert.equal(errors.join('\n'), '');
+    });
+    if (coverage) readings.push(await coverage.stop());
+    await context.close();
+  }
+  if (process.env.WG_COVERAGE) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(readings[0]));
+  await browser.close();
+  console.log(failures ? `devices: ${failures} failed` : `devices: all ${passed} passed`);
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

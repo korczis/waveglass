@@ -157,7 +157,7 @@ function factory(root) {
 // transmitters (offset, level, tone, deviation, stereo, RDS, noise), made here and paced `lead`
 // seconds ahead of the Worker's clock as a radio's stream would be; or `url`, the server's
 // channel (/api/iq: 16-bit I and Q at the plan's rate), paced by the network; or `feed`, the
-// page's own radio (a HackRF over USB, src/usb.js): 8-bit I and Q at the radio's rate, the station
+// page's own radio (a receiver over USB, src/usb.js): 8-bit I and Q at the radio's rate, the station
 // `offset` Hz from its centre, posted by the page as it arrives. Each block is answered with its
 // audio (transferred) and the receiver's readings.
 function air(self) {

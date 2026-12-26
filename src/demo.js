@@ -83,7 +83,7 @@
   }
 
   // A tuning request `u` applied to `params`, checked as the server checks it: the result, or an
-  // error saying what is wrong. Another receiver of this page (the HackRF over USB) uses it with
+  // error saying what is wrong. Another receiver of this page (a radio over USB) uses it with
   // its own limits.
   function validate(params, u, limits = LIMITS) {
     u = { ...u, ...u.gains, ...u.switches }; // both forms of the front end, as a server takes them
@@ -101,8 +101,8 @@
     p.width = Math.round(p.width / m.step) * m.step; // on the mode's step, as the server keeps it
     if (!(p.freq >= limits.freq[0] && p.freq <= limits.freq[1])) throw new Error(`freq must be within ${limits.freq[0]}..${limits.freq[1]} Hz`);
     if (!limits.rates.includes(p.rate)) throw new Error('rate must be one of ' + limits.rates.join(', '));
-    if (p.listen && Math.abs(p.listen - p.freq) > p.rate * 0.45) {
-      if ('listen' in u) throw new Error('listen must lie inside the tuned band (centre ± 45% of the span)');
+    if (p.listen && Math.abs(p.listen - p.freq) > Math.min(p.rate * 0.45, p.rate / 2 - 190000)) { // reach() of src/pan.js
+      if ('listen' in u) throw new Error('listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)');
       p.listen = 0;
     }
     return p;
@@ -168,7 +168,7 @@
         const meta = document.querySelector('meta[name="waveglass-revision"]');
         return { name: 'waveglass', revision: meta ? meta.content : 'dev', station: 'demo', kernel: 'browser', simulated: true,
           devices: [{ driver: 'sim', label: 'Simulated radio (in this page)' }], services: {},
-          versions: { libhackrf: '' }, radio: { streaming: subs.size > 0, viewers: subs.size, listeners: 0, overflows: 0 },
+          versions: {}, radio: { streaming: subs.size > 0, viewers: subs.size, listeners: 0, overflows: 0 },
           params, limits: LIMITS, tune_needs_token: false };
       },
       async tune(u) { params = validate(params, u); return { ...params }; },

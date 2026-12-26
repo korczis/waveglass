@@ -22,28 +22,16 @@
   }
   const remote = (url) => location.protocol === 'https:' && /^http:/.test(url);
 
-  /** `servers.at(url)` makes the source of a radio, `join(source)` puts it on the page, `shown()`
-   *  is the address the page shows now, and `busy(text)` is told that a connection is on its way. */
-  window.WaveglassAddresses = ({ $, board, say, heard, danger, at, join, shown }) => {
+  /** `servers.at(url)` makes the source of a radio, `join(source)` puts it on the page, and
+   *  `calling(url)` and `failed(url, why)` say how a kept one fares. */
+  window.WaveglassAddresses = ({ $, board, say, heard, danger, at, join, calling, failed }) => {
     const input = $('in-address');
     const tell = (text, error = false) => { $('address-state').textContent = text; danger($('address-state'), error); };
     const host = (url) => url.replace(/^https?:\/\//, '');
     let turn = 0;
-    const rows = window.WaveglassRadioRows({ list: $('address-list'), attr: 'address', onChoose: (url) => choose(url) });
-    function paint() {
-      const all = board.get('radios');
-      const made = rows(all.map((r) => ({ id: r.url, name: r.name || host(r.url), about: host(r.url), tone: r.url === shown() ? 'on' : 'idle', current: r.url === shown() })));
-      for (const [url, li] of made) {
-        if (li.children.length > 1) continue;
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-fg-danger hover:bg-neutral-tertiary-medium';
-        b.setAttribute('aria-label', say('Forget {1}', host(url)));
-        b.innerHTML = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-        b.addEventListener('click', () => { board.set('radios', board.get('radios').filter((r) => r.url !== url)); input.focus(); });
-        li.append(b);
-      }
-    }
+    const rows = window.WaveglassRadioRows({ attr: 'address', title: say('At an address'), onChoose: (url) => choose(url), acts: () => [{ act: 'forget', label: say('Forget'), run: forget }] });
+    const paint = () => rows(board.get('radios').map((r) => ({ id: r.url, name: r.name || host(r.url), about: host(r.url) })));
+    function forget(url) { board.set('radios', board.get('radios').filter((r) => r.url !== url)); }
     /** Why nothing came from there, in the words of what to do about it. */
     async function why(url) {
       if (remote(url)) {
@@ -62,19 +50,20 @@
       turn += 1;
       const mine = turn;
       tell(remote(url) && await permission() === 'prompt' ? say('The browser asks whether this page may reach your network: allow it.') : say('connecting…'));
+      calling(url);
       const source = at(url);
       let status;
       try { status = await source.status(AbortSignal.timeout(60000)); } catch (e) {
         const said = e instanceof TypeError || e.name === 'TimeoutError' ? await why(url) : heard(e.message);
+        failed(url, said);
         if (mine === turn) tell(said, true);
         return false;
       }
-      if (mine !== turn) return false; // another one was chosen meanwhile
+      if (mine !== turn) { failed(url, ''); return false; } // another one was chosen meanwhile
       const name = String(status.station || '').slice(0, 80);
       board.set('radios', [...board.get('radios').filter((r) => r.url !== url), { url, name }].slice(-20));
       await join(source);
       tell('');
-      paint();
       return true;
     }
     $('address-form').addEventListener('submit', (ev) => {

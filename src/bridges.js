@@ -5,10 +5,11 @@
 (function () {
   const EVERY_MS = 5000;
 
-  window.WaveglassBridges = ({ box, list, say, word, shown, onChange }) => {
+  window.WaveglassBridges = ({ help, say, word, shown, showing, onChange }) => {
     const names = new Map(); // as each was last heard
     let last = null;
-    const rows = window.WaveglassRadioRows({ list, attr: 'bridge', onChoose: pick });
+    const rows = window.WaveglassRadioRows({ attr: 'bridge', list: 'bridges-list', title: say('Radios on this network'), onChoose: pick });
+    let several = false;
     // The default radio's id when the address names none and it stands behind a bridge, not in the
     // server's own process: requests name it too, so a token never follows a changing default.
     let far = '';
@@ -31,12 +32,14 @@
       // the chosen one stays in its place while it is gone, so it is seen to be
       const gone = !chosen && names.has(asked()) ? asked() : null;
       last = bridges;
-      const all = bridges.map((b) => ({ id: b.id, name: word(b.name), tone: b.online ? 'on' : 'off', current: b.chosen && shown(),
+      const all = bridges.map((b) => ({ id: b.id, name: word(b.name), tone: b.online ? 'on' : 'off',
         about: [!b.online && say('does not answer'), b.simulated && say('simulated'), b.device !== b.name && word(b.device)].filter(Boolean).join(' · ') }));
-      if (gone) all.push({ id: gone, name: names.get(gone), about: say('no longer heard'), tone: 'off', current: shown() });
+      if (gone) all.push({ id: gone, name: names.get(gone), about: say('no longer heard'), tone: 'off' });
       for (const b of all) names.set(b.id, b.name);
-      rows(all);
-      box.classList.toggle('hidden', bridges.length < 2 && !(bridges.length && !chosen));
+      several = bridges.length > 1 || (bridges.length > 0 && !chosen);
+      rows(several ? all : []);
+      help.classList.toggle('hidden', !several);
+      if (shown()) showing();
       return chosen && chosen.online ? chosen.id : '';
     }
     // `onChange` says whether the radio answered; one that did not is asked again when it is back
@@ -68,6 +71,8 @@
       await refresh();
     }
     return { path, key, known, start, far: () => !!far,
-      several: () => !box.classList.contains('hidden'), repaint: () => last && paint(last) };
+      several: () => several, repaint: () => last && paint(last),
+      /** The radio's id in the list: the one asked for, or the server's default. */
+      chosen: () => asked() || (last && (last.find((b) => b.chosen) || {}).id) || '' };
   };
 })();

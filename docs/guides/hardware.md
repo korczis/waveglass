@@ -61,7 +61,7 @@ Each spectrum frame says the gains it was taken with, so a reading can always be
 The sample rate is the width of the spectrum you see, centred on the frequency you tune:
 {{server_rates}} MS/s through the server. The server sets the radio's baseband filter to
 {{baseband_pct}} % of the rate, and a channel you listen to must lie within {{listen_pct}} % of
-the span either side of the centre. Past {{filter_edge_pct}} % the filter already weakens it, so
+the span either side of the centre, less at a low rate, where the widest channel filter must still fit. Past {{filter_edge_pct}} % the filter already weakens it, so
 centre the span nearer to a weak station. The receiver then decimates
 whatever the rate is to its {{dsp_rate_ks}} kS/s channel, so the span you choose changes what
 you see around the station, not the channel the receiver demodulates. The FFT size sets the resolution bandwidth, the rate over the

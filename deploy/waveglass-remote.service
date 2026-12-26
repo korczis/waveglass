@@ -9,7 +9,7 @@ Group=nogroup
 WorkingDirectory=/opt/waveglass
 # The radio's id at the rendezvous, its secret, its key and who may listen: outside the repository.
 EnvironmentFile=/etc/waveglass-remote.env
-# aiortc lives in an environment of its own: python3 -m venv /opt/waveglass-rtc && .../pip install aiortc
+# aiortc lives in an environment of its own: python3 -m venv /opt/waveglass-rtc && .../pip install aiortc==1.18.0 aioice==0.15.1
 ExecStart=/opt/waveglass-rtc/bin/python /opt/waveglass/server/remote.py
 Restart=always
 RestartSec=10

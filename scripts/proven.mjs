@@ -45,7 +45,7 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, gain, wire, air }) {
+export async function differs(lines, { pan, cushion, gain, patience, wire, air, gear, params }) {
   const hand = cushion(48000);
   for (const line of lines) {
     const [kind, ...c] = JSON.parse(line);
@@ -58,6 +58,9 @@ export async function differs(lines, { pan, cushion, gain, wire, air }) {
       const [min, step, max, at] = c;
       said = gain.levels([{ id: 'g', min, max, step }]).map((l) => l.g);
       proven = at.filter((g, i) => g !== at[i - 1]); // a level that changes nothing is not tried twice
+    } else if (kind === 'pause') {
+      const [n, u, ms] = c;
+      said = patience.pause(n, u); proven = ms;
     } else if (kind === 'climb') {
       const [seen, k, why] = c;
       const at = (g) => { const [floor, top] = seen[g.g] || [0, 0]; return { floor, top }; };
@@ -67,6 +70,19 @@ export async function differs(lines, { pan, cushion, gain, wire, air }) {
       const [n, bytes] = c;
       const back = wire.readVarint(wire.varint(n), 0);
       said = [...wire.varint(n), back.n, back.next]; proven = [...bytes, n, bytes.length];
+    } else if (kind === 'snap') {
+      const [min, max, step, v, held] = c;
+      said = params.snap({ min, max, step }, v); proven = held;
+    } else if (kind === 'gear') {
+      // what is found is told one device at a time there, a whole list at a time here
+      const found = new Set();
+      let s = gear.START;
+      for (const [type, id] of c[0]) {
+        if (type === 'seen') found.add(id); else if (type === 'unseen') found.delete(id);
+        s = gear.next(s, /seen$/.test(type) ? { type: 'seen', way: 'w', devices: [...found].map((n) => ({ id: n, name: 'n', can: n < 2 ? [gear.SPECTRUM] : [] })) } : { type, id });
+      }
+      const at = (d) => (d ? d.phase + (d.phase === 'opening' ? d.left : '') : '-');
+      said = [...[0, 1, 2].map((n) => at(gear.find(s, n))), s.current ?? '-'].join(' '); proven = c[1];
     } else if (kind === 'hold') {
       said = air.hold(c[0]); proven = c[1];
     } else {
@@ -105,10 +121,13 @@ async function main() {
     await import('../src/pan.js');
     await import('../src/cushion.js');
     await import('../src/auto-gain.js');
+    await import('../src/patience.js');
     await import('../src/flipper/wire.js');
     await import('../src/flipper/air.js');
+    await import('../src/gear/state.js');
+    await import('../src/gear/params.js');
     const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain,
-      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir }) : 'proofs/Cases.lean gave no case';
+      patience: globalThis.WaveglassPatience, wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
   }
