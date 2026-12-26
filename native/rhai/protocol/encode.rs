@@ -16,7 +16,7 @@ pub fn encode(record: &Value, given: &Value) -> Result<Value, String> {
         if n == 0 || bits.len() + n > MAX_BITS {
             return Err(format!("a frame has 1 to {MAX_BITS} bits"));
         }
-        bits.extend(field::bits(f, given)?);
+        bits.extend(field::bits(&record["line"], f, given)?);
     }
     // a check may cover another that stands behind it, so they are made until none changes
     let places = carried(record);

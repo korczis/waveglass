@@ -71,6 +71,7 @@
   "native/rhai/protocol/bits.rs": { "test": "native/rhai/protocol/bits.rs", "bench": "native/bench_protocol.rs", "proof": "proofs/Waveglass/Fields.lean" },
   "native/rhai/protocol/field.rs": { "test": "native/rhai/protocol/field.rs", "bench": "native/bench_protocol.rs", "proof": "proofs/Waveglass/Fields.lean" },
   "native/rhai/protocol/frame.rs": { "test": "native/rhai/protocol/frame.rs", "bench": "native/bench_protocol.rs", "proof": { "none": "it copies the numbers a record states; the test holds every one of them" } },
+  "native/rhai/protocol/states.rs": { "test": "native/rhai/protocol/states.rs", "bench": "native/bench_protocol.rs", "proof": "proofs/Waveglass/States.lean" },
   "native/rhai/protocol/burst.rs": { "test": "native/rhai/protocol/burst.rs", "bench": "native/bench_protocol.rs", "proof": "proofs/Waveglass/Framing.lean" },
   "native/rhai/protocol/encode.rs": { "test": "native/rhai/protocol/encode.rs", "bench": "native/bench_protocol.rs", "proof": "proofs/Waveglass/Decoder.lean" },
   "native/rhai/protocol/coding/mod.rs": { "test": "native/rhai/protocol/coding/mod.rs", "bench": "native/bench_protocol.rs", "proof": { "none": "it hands a burst to the coding the record names; what each reads is proven in Decoder.lean and Cells.lean" } },

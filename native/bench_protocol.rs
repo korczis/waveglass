@@ -51,6 +51,15 @@ fn main() {
             figure("native/rhai/protocol/mod.rs and native/rhai/protocol/burst.rs, with native/rhai/protocol/check/mod.rs and native/rhai/protocol/coding/mod.rs: a burst weighed by 25 records", least(&|| { let _ = examine(&many, &burst); }), 20_000.0);
         }
     }
+    // twelve pins of three states, two bits each, and a list: a remote with code wheels
+    let wheels = [json!({ "id": "w", "line": { "zero": [1, 3], "one": [3, 1], "mark": [1, 31], "unit": [150, 600], "tolerance": 0.35, "open": 1 },
+        "frame": { "bits": 24, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }],
+        "fields": [{ "name": "id", "bits": 16, "digits": [0, 1, 2], "lsb": true }, { "bits": 4, "fixed": 1 }, { "name": "on", "bits": 4, "of": [4, 5] }] })];
+    let v = json!({ "id": 6020, "on": true });
+    let burst = json!({ "runs": encode(&wheels[0], &v).expect("the record encodes")["runs"] });
+    assert_eq!(examine(&wheels, &burst).expect("a burst")["reading"]["values"], v);
+    figure("native/rhai/protocol/states.rs, twelve pins: a burst read", least(&|| { let _ = examine(&wheels, &burst); }), 2000.0);
+    figure("native/rhai/protocol/states.rs, twelve pins: a burst made", least(&|| { let _ = encode(&wheels[0], &v); }), 2000.0);
     if wrong > 0 && std::env::args().any(|a| a == "--check") {
         std::process::exit(1);
     }

@@ -35,6 +35,7 @@ import Waveglass.Rows
 import Waveglass.Setup
 import Waveglass.Signals
 import Waveglass.Spectrum
+import Waveglass.States
 import Waveglass.Steady
 import Waveglass.Supervisor
 import Waveglass.Tuning
