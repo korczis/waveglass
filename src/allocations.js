@@ -83,7 +83,7 @@
     const services = block.services.map((s) => `<span class="${s.primary ? 'font-medium text-heading' : ''}">${esc(plan.services[s.service][lang])}</span>`);
     const line = (word, text) => (text ? `<div class="flex gap-2"><dt class="shrink-0 w-20 text-body">${esc(word)}</dt><dd class="min-w-0 text-body">${text}</dd></div>` : '');
     // what the signals there are: each opens its page, with its facts, its sources and its computed wave
-    const told = signals(known, hz, near).slice(0, 4).map((id) => `<a class="inline-flex min-h-11 items-center me-3 font-medium text-fg-brand hover:underline lg:min-h-6" target="_blank" rel="noopener" href="${esc(page(id))}">${esc(known.names[id][lang])}${newTab}</a>`).join('');
+    const told = signals(known, hz, near).slice(0, 4).map((id) => `<a class="inline-flex min-h-11 min-w-11 items-center me-3 font-medium text-fg-brand hover:underline lg:min-h-6" target="_blank" rel="noopener" href="${esc(page(id))}">${esc(known.names[id][lang])}${newTab}</a>`).join('');
     return `<dl class="space-y-1">${line(say('Given to'), [...new Set(services)].join(', '))}${line(say('Used by'), uses.map((u) => esc(plan.uses[u.id].name[lang])).join(', '))}${line(say('Learn about'), told)}</dl>
       <a class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline lg:min-h-8" target="_blank" rel="noopener" href="${esc(plan.source.page[lang] + encodeURI(block.page[lang]))}">${esc(plan.source.authority[lang])}${newTab}</a>`;
   }

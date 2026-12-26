@@ -1412,7 +1412,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await pane(page, 'tune');
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124, listen_mhz: 124.45, mode: 'am' }));
     await page.waitForFunction(() => document.getElementById('plan-at').textContent === '124.450 MHz' && /Aeronautical mobile/.test(document.getElementById('plan-here').textContent));
-    assert.match(await page.getAttribute('#plan-here a', 'href'), /^https:\/\/spektrum\.ctu\.gov\.cz\/en\//);
+    assert.match(await page.getAttribute('#plan-here > a', 'href'), /^https:\/\/spektrum\.ctu\.gov\.cz\/en\//);
     await page.click('#plan-bands > summary');
     await page.click('[data-kind="everybody"] > summary');
     const row = page.locator('[data-kind="everybody"] button[data-band]').first();
