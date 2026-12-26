@@ -1424,7 +1424,6 @@
   "Whoever has the link can tune this radio until its owner changes the key.": "Kdo má odkaz, smí toto rádio ladit, dokud majitel nezmění klíč.",
   "link copied: whoever has it can tune this radio": "odkaz zkopírován: kdo ho má, smí toto rádio ladit",
   "the browser did not let the link be copied": "prohlížeč nedovolil odkaz zkopírovat",
-  "Use": "Použít",
   "Verified keys are saved in this browser for this site. Only use a trusted device.": "Ověřené klíče se uloží v prohlížeči pro tento web. Používejte jen důvěryhodné zařízení.",
   "The browser and the radio connect directly and encrypted, through the NATs between them. Each side learns the other's public address.": "Prohlížeč a rádio se spojí přímo a šifrovaně, skrz NAT mezi nimi. Každá strana se dozví veřejnou adresu té druhé.",
   "the HTTP API, on the radio's own machine": "HTTP API na počítači rádia",

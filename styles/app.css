@@ -431,10 +431,11 @@
   #rds-row > #rds-rt { order: 1; }
   #rds-row > p { min-height: 0; height: auto; }
   #rds-row > p:empty, #quality-row.invisible { display: none; }
-  #rf-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; padding: .5rem;
+  #rf-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; padding: .375rem .5rem;
     background: var(--color-neutral-primary-soft); border: 0; border-radius: var(--radius-base); }
   #rf-strip dl { display: contents; }
-  #rf-strip dd { white-space: normal; }
+  #rf-strip dt { line-height: 1rem; margin-bottom: 0; }
+  #rf-strip dd { white-space: normal; line-height: 1.125rem; }
   #rf-strip button svg { display: none; }
   #rf-strip > div { grid-column: span 3; }
   #rf-strip button { flex: 1; }
