@@ -2,12 +2,12 @@
   "schema": "waveglass.algoglyph-plates/v1",
   "source": "https://korczis.github.io/algoglyph/catalogue.json",
   "base": "https://korczis.github.io/algoglyph/",
-  "revision": "e45ff4717d0524ebe6541e764cb3b610c948f363",
-  "last_modified": "2026-12-13T08:06:17.000Z",
-  "fetched": "2026-12-14",
+  "revision": "0f8c0c7ccb290fc04ab0a5f75e9d9b04c8311715",
+  "last_modified": "2026-12-25T22:14:54.000Z",
+  "fetched": "2026-12-26",
   "catalogue": {
-    "entries": 2220,
-    "live": 447
+    "entries": 2224,
+    "live": 459
   },
   "entries": {
     "window-leakage": {
@@ -31,11 +31,11 @@
       "title": "Polyphase rational resampling"
     },
     "window-method-fir": {
-      "status": "planned",
+      "status": "live",
       "title": "Window-method FIR design"
     },
     "fm-quadrature-demodulation": {
-      "status": "planned",
+      "status": "live",
       "title": "FM quadrature demodulation"
     },
     "am-envelope-detector": {
@@ -126,8 +126,8 @@
       "plate": {
         "id": "window-method-fir",
         "title": "Window-method FIR design",
-        "status": "planned",
-        "url": null
+        "status": "live",
+        "url": "https://korczis.github.io/algoglyph/#/p/window-method-fir"
       }
     },
     {
@@ -142,8 +142,8 @@
       "plate": {
         "id": "fm-quadrature-demodulation",
         "title": "FM quadrature demodulation",
-        "status": "planned",
-        "url": null
+        "status": "live",
+        "url": "https://korczis.github.io/algoglyph/#/p/fm-quadrature-demodulation"
       }
     },
     {
