@@ -31,7 +31,7 @@ fn main() {
     figure("native/profile/lib.rs: a registry of 512 made", 5, 500_000.0, &mut || { black_box(Registry::with("here", most.clone()).expect("they hold")); });
     let (few, many) = (Registry::shipped(), Registry::with("here", most.clone()).expect("they hold"));
     let ask = |profile: &str| Request { profile: profile.into(), parameters: json!({ "width": 11_000 }).as_object().expect("a map").clone(), saved: Default::default(), rate: 8_000_000, offset: 300_000, target: "native".into() };
-    let (ours, theirs) = (ask("nfm"), ask("local.profile.p507"));
+    let (ours, theirs) = (ask("nfm"), ask(&format!("local.profile.p{}", most.len() - 1)));
     figure("native/profile/lib.rs: a request resolved", 5_000, 500.0, &mut || { black_box(few.resolve(&ours).expect("it runs")); });
     figure("native/profile/lib.rs: a request resolved among 512", 5_000, 500.0, &mut || { black_box(many.resolve(&theirs).expect("it runs")); });
     let (first, update) = (many.first(), json!({ "profile": "local.profile.p9", "parameters": { "deviation": 2500 } }));
