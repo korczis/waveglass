@@ -4,7 +4,7 @@
 #                                          both with the devices heard (native/devices.rs)
 #   src/wasm/agdsp.wasm                    the page's, inlined by scripts/build.mjs (base64)
 #   src/wasm/rhai.wasm                     the interpreter of bands/*.rhai (native/rhai)
-#   server/native/waveglass                waveglass's own program (native/server): `waveglass mcp`
+#   server/native/waveglass                waveglass's own program (native/server): mcp, rendezvous, gate, uplink
 # --no-tests leaves the crates' tests to scripts/rust-coverage.sh, which runs them too (CI).
 # All are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
 set -euo pipefail

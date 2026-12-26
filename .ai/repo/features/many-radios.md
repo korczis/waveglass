@@ -1,0 +1,40 @@
+---
+schema: feature/v1
+id: many-radios
+kind: feature
+title: Many radios on one server, added, switched and set up in the page
+short_title: Many radios
+headline: Plug in another radio, press Find devices, and it plays beside the first one.
+summary: One server runs every radio you configure, each as a process of its own, so one that breaks or is changed leaves the others playing. The page finds the devices plugged in, adds, names, switches and removes radios, gives each the tuning it starts with, exports and imports the set, and keeps all of it over a restart. Managing takes the server's admin key; listening and tuning do not.
+status: stable
+weight: 136
+rules: [project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
+docs: [README.md, .ai/repo/adrs/0015-one-server-many-radios.md]
+tags: [server, ui]
+---
+
+## What it does
+
+The view opens from the radio's panel in the top bar. A radio's form comes from its driver's record, so a new driver needs no code in the page. A form is a draft until it is saved, and how the radio fares is read beside it, never into it. When somebody else saved the same radio meanwhile, both versions are shown and you choose. An import says what it would change before it does. Any number of people listen to one radio, because the server hands each stream on. On the public page, which has no server, the view works on invented radios.
+
+## What it does not do
+
+It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
+
+## Evidence
+
+- test: a found device becomes a radio: its form comes from its driver, a wrong frequency is refused, and it is saved
+- test: a radio added by hand is switched on, keeps the tuning it has, and opens from its card
+- test: two operators at one radio: both versions are shown, and nothing is lost unseen
+- test: an export comes back as an import, shown before it is done, and starts nothing new
+- test: without a server the view is an example, on a phone too, in Czech too, light and dark
+- test: the static page sets up invented radios: it finds a device and adds it, saying it is an example
+- test: a radio plays while another is switched off, and it comes back to its reader by itself
+- test: radios_are_added_changed_switched_and_removed_while_the_others_play_and_a_restart_remembers
+- test: an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna
+- doc: **Or set them up in the page.**
+- explained: Each radio runs as a process of its own, so changing one leaves the others playing.
+- ui: btn-setup
+- api: /api/radios
+- mcp: bridges
+- opens: ?setup=1

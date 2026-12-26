@@ -34,6 +34,10 @@ def main : IO Unit := do
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
+  -- the numbers taken of one name: 0 is the name itself, n is the name and n + 1
+  for taken in [([] : List Nat), [0], [0, 1], [1], [0, 2], [0, 1, 2, 3], [3, 1, 0]] do
+    if let some i := Setup.pick (List.range (taken.length + 1)) taken then
+      IO.println s!"[\"id\",{taken},{i}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for ms in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do

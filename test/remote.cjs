@@ -68,10 +68,10 @@ const pages = () => new Promise((resolve) => {
   const site = await pages();
   const radio = (port) => start('waveglass.py', ['--port', port, '--device', 'driver=sim'], { WAVEGLASS_STATION: 'private-host' }, /http:\/\/[\d.]+:\d+/);
   let host = await radio('0');
-  const desk = await start('rendezvous.py', ['--addr', '127.0.0.1', '--port', '0'],
-    { WAVEGLASS_RADIOS: ['attic', 'cellar', 'booth', CONFIG.radio].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
-  // what the page asks passes a gate, as in public; the radio waits at the rendezvous itself
   const WAVEGLASS = path.join(ROOT, 'server/native/waveglass');
+  const desk = await run(WAVEGLASS, ['rendezvous'], { WAVEGLASS_ADDR: '127.0.0.1', PORT: '0',
+    WAVEGLASS_RADIOS: ['attic', 'cellar', 'booth', CONFIG.radio].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
+  // what the page asks passes a gate, as in public; the radio waits at the rendezvous itself
   const door = await run(WAVEGLASS, ['gate'], { PORT: '0', WAVEGLASS_GATE_UPLINK: createHash('sha256').update(SECRET).digest('hex') }, /http:\/\/[\d.]+:\d+/);
   door.url = door.url.replace('0.0.0.0', '127.0.0.1');
   await run(WAVEGLASS, ['uplink'], { WAVEGLASS_GATE: door.url, WAVEGLASS_GATE_SECRET: SECRET, WAVEGLASS_GATE_HOME: desk.url }, /connected to/);
@@ -363,6 +363,16 @@ const pages = () => new Promise((resolve) => {
     await useKey('');
     await state(/jen poslech/);
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => /remote-key/.test(k))), []);
+  });
+
+  await step('a connection whose way the browser does not know yet is told as soon as it does', async () => {
+    before = `<script>{ const real = Object.getPrototypeOf(new RTCPeerConnection()); const { getStats } = real; let early = true;
+      real.getStats = function () { if (!early) return getStats.call(this); early = false; document.getElementById('remote').style.display = 'none'; return Promise.resolve(new Map()); }; }</script>`;
+    // the open pane writes it anew each second, so it is out of sight here
+    await page.goto('about:blank');
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^connected directly · /);
+    before = '';
   });
 
   await step('a link with the key lets whoever opens it tune, and the key goes to no server', async () => {

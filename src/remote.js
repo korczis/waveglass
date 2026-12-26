@@ -1,4 +1,4 @@
-// A radio behind NAT as the page's source: found at the rendezvous (server/rendezvous.py), reached
+// A radio behind NAT as the page's source: found at the rendezvous (native/server/rendezvous.rs), reached
 // directly over WebRTC, spoken to over data channels by the names server/remote.py answers. The same
 // client the page has for the server, the demo and USB: status, tune, connect and audioSource.
 (function () {
@@ -259,7 +259,9 @@
       if (!source) return;
       const s = source;
       const before = told;
-      const w = await s.way();
+      let w = await s.way();
+      // the browser names the pair a moment after the connection stands
+      while (!w && s === source && told === before) { await pause(100); w = await s.way(); }
       if (s !== source || told !== before || !w) return;
       tell([w.type === 'relay' ? say('connected through a relay') : say('connected directly'), `${w.rtt.toFixed(0)} ms`, s.mayTune ? say('you may tune it') : say('listening only: tuning needs its key')].join(' · '));
     }

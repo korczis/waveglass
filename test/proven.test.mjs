@@ -4,6 +4,7 @@ import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/pan.js';
 import '../src/auto-gain.js';
+import '../src/setup-model.js';
 import { differs, judge } from '../scripts/proven.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
@@ -37,7 +38,7 @@ check('a proof with a hole, or without a theorem, is refused', () => {
   refused(lean('def a := 1'), /proves nothing/);
 });
 await check('an answer other than the proven one is named', async () => {
-  const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain, patience: globalThis.WaveglassPatience };
+  const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience };
   const pan = '["pan",99700000,2400000,99200000,24000000,1766000000,100000,0,1,99700000,99200000]';
   assert.equal(await differs([pan, '["cushion","d",43200,0,24001]', '["cushion","c",38880,0,24001]'], page), '');
   assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
@@ -46,4 +47,6 @@ await check('an answer other than the proven one is named', async () => {
   const climb = '["climb",[[-90,-70],[-90,-60],[-90,-5]],1,"strong"]';
   assert.equal(await differs(['["gain",0,8,16,[0,0,8,16]]'.replace('0,0,8,16', '0,0,0,0,8,8,8,8,8,8,16,16,16,16'), climb], page), '');
   assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
+  assert.equal(await differs(['["id",[0,2],1]', '["id",[],0]'], page), '');
+  assert.match(await differs(['["id",[0],2]'], page), /the page says attic-2/);
 });

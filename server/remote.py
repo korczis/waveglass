@@ -1,6 +1,6 @@
 """The radio's side of a connection from anywhere: WebRTC to a page, HTTP to the radio beside it.
 
-It asks the rendezvous (rendezvous.py) for callers and answers each with a direct, encrypted
+It asks the rendezvous (waveglass rendezvous) for callers and answers each with a direct, encrypted
 connection through the NATs between them (ICE with STUN). It knows no hardware: it reaches the radio
 as the web server does, by a bridge's HTTP API (gateway.Bridge), and offers a caller five things and
 no address: the status, the tuning, the frames, the audio, and, with the key, a tune.
@@ -187,7 +187,7 @@ class Relay:
 
 
 class Rendezvous:
-    """The radio's questions to rendezvous.py. `about` is what it says of itself."""
+    """The radio's questions to the rendezvous. `about` is what it says of itself."""
 
     def __init__(self, base, secret, about):
         self.base, self.secret, self.about = f"{base.rstrip('/')}/radios/{about['id']}/", secret, about

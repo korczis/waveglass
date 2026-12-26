@@ -136,3 +136,10 @@ def number(key, value):
         return int(round(float(value)))
     except (TypeError, ValueError, OverflowError):
         raise ParamError(f"{key} must be a number") from None
+
+
+def found():
+    """The devices SoapySDR sees now that a record drives: its driver, label and what tells it apart."""
+    import SoapySDR
+    seen = [{k: str(d[k]) for k in ("driver", "label", "serial") if k in d} for d in SoapySDR.Device.enumerate()]
+    return [d for d in seen if d.get("driver") in names()]

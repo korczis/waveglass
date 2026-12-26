@@ -195,7 +195,7 @@
     if (q.has('m') && MODE[q.get('m')]) out.mode = q.get('m');
     if (q.has('bw')) out.width = Math.round(num('bw') * 1e3);
     return {
-      tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1',
+      tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
       squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : q.has('f') ? 0 : board.get('squelch'),
       remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
@@ -223,6 +223,7 @@
     if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     if (state.explain) q.set('explain', '1'); else q.delete('explain');
+    if (setup.isOpen()) q.set('setup', '1'); else q.delete('setup');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
     paintSwitch(q);
   }
@@ -1216,6 +1217,7 @@
       `<kbd class="px-2 py-1 text-xs font-semibold text-heading bg-neutral-tertiary-medium border border-default-medium rounded-base">${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(s.what)}</dd>`).join('');
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.maximized) { setMax(false); return; }
+      if (setup.isOpen()) { if (e.key === 'Escape') setup.close(); return; } // the radio's keys are under it
       if (e.key === 'Escape' && state.explain) { setExplain(false); return; }
       const t = e.target;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1765,6 +1767,11 @@
 
   // ---- the selector in the top bar, and the radios kept by their address ---------------------------
   const radios = window.WaveglassRadios({ $, wide: window.matchMedia('(min-width: 1024px)') });
+  const setup = window.WaveglassSetup({ $, say, word, heard, covered: () => [$('sidebar'), $('rail'), $('main-content'), $('explain')],
+    // the public page has no server: an example answers there
+    server: () => (state.home && state.home.simulated ? window.WaveglassSetupDemo.create(JSON.parse($('drivers').textContent)) : null),
+    onToggle: () => writeUrl(), openRadio(id) { setup.close(); bridges.choose(id); } });
+  $('btn-setup').addEventListener('click', () => { radios.close(false); setup.open(); });
   const homeRows = window.WaveglassRadioRows({ list: $('home-list'), attr: 'home', async onChoose(id) {
     if (id === 'server') return goHome();
     const last = board.get('tuning');
@@ -1869,6 +1876,7 @@
     applySquelch();
     paintPlay();
     if (url.explain) setExplain(true, true);
+    if (url.setup) setup.open();
     setTimeout(() => {
       initCharts();
       if (url.max) setMax(true, true);

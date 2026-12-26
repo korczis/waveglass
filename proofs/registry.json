@@ -1,16 +1,27 @@
 {
+  "native/server/examples/worker.rs": { "test": "native/server/tests/supervisor.rs", "bench": "native/server/bench.rs", "proof": { "none": "an example that answers with fixed words; what it must do is the supervisor's to check" }},
+  "native/server/front.rs": { "test": "native/server/tests/front.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Front.lean" },
+  "native/server/contract.rs": { "test": "native/server/tests/rendezvous.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Contract.lean" },
   "native/server/gate.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Door.lean" },
   "native/server/http.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Bounds.lean" },
+  "native/server/hub.rs": { "test": "native/server/tests/hub.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Hub.lean" },
   "native/server/lib.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": { "none": "the list of the modules" }},
   "native/server/main.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": { "none": "it reads the environment and starts a program; the programs are proven in their own modules" }},
+  "native/server/manage.rs": { "test": "native/server/tests/front.rs", "bench": "native/server/bench.rs", "proof": { "none": "it turns words of the command line into requests; the server decides" }},
   "native/server/mcp.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Spectrum.lean" },
+  "native/server/registry.rs": { "test": "native/server/tests/registry.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Registry.lean" },
+  "native/server/supervisor.rs": { "test": "native/server/tests/supervisor.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Supervisor.lean" },
+  "native/server/rendezvous.rs": { "test": "native/server/tests/rendezvous.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Calls.lean" },
   "src/arrived.js": { "test": "test/arrived.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "one statement that shows the page; it computes and decides nothing" }},
   "src/auto-gain.js": { "test": "test/auto-gain.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoGain.lean" },
   "src/cushion.js": { "test": "test/cushion.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
+  "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" },
   "src/flipper/air.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Flipper.lean" },
   "src/flipper/link.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it passes messages on and waits for their answers; what it reads and writes is proven in src/flipper/wire.js" }},
   "src/flipper/view.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it shows what the device says and passes clicks on; what may be sent is decided in src/flipper/air.js" }},
   "src/flipper/wire.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Flipper.lean" },
   "src/patience.js": { "test": "test/patience.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Patience.lean" },
-  "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" }
+  "src/setup-demo.js": { "test": "test/setup.test.mjs", "bench": "bench/setup.mjs", "proof": { "none": "an example that keeps a list; what it answers is the server's contract, which test/many.cjs holds the view to" }},
+  "src/setup-model.js": { "test": "test/setup-model.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Setup.lean" },
+  "src/setup.js": { "test": "test/setup.test.mjs", "bench": "bench/setup.mjs", "proof": { "none": "it draws and asks; what it decides is in src/setup-model.js, which is proven" }}
 }

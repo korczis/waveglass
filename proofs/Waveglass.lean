@@ -4,7 +4,14 @@ import Waveglass.Patience
 import Waveglass.Budget
 import Waveglass.AutoGain
 import Waveglass.Bounds
+import Waveglass.Calls
+import Waveglass.Contract
 import Waveglass.Door
 import Waveglass.Spectrum
+import Waveglass.Registry
+import Waveglass.Hub
+import Waveglass.Supervisor
+import Waveglass.Front
+import Waveglass.Setup
 import Waveglass.Decoder
 import Waveglass.Flipper

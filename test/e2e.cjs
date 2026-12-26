@@ -1075,8 +1075,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await page.locator('#spectrum-title').click();
         await page.keyboard.press('-');
         await page.waitForFunction(() => window.__sdr.params.width === 210000 && window.__sdr.last.channel.bandwidth === 210000);
-        await page.waitForTimeout(1000);
-        const after = await page.evaluate(() => window.__sdr.local.rds.blocks);
+        // on a busy machine the blocks come slower, but a receiver that kept its RDS never counts back
+        const after = await (await page.waitForFunction((n) => { const now = window.__sdr.local.rds?.blocks ?? 0; return (now < n || now >= n + 20) && { now }; }, blocks, { polling: 20 })).evaluate((x) => x.now);
         assert.ok(after >= blocks + 20, `RDS blocks ${blocks}, then ${after}`);
         await page.click('#btn-width-reset');
         await page.waitForFunction(() => window.__sdr.params.width === 220000);
@@ -2532,6 +2532,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.unroute('**/api/stream');
     }
     await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
+  });
+
+  if (MODE === 'demo') await step('the static page sets up invented radios: it finds a device and adds it, saying it is an example', async () => {
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await p.goto(`${URL}?setup=1`);
+      await p.waitForSelector('#setup-list [data-radio="garden"]');
+      assert.ok(await p.isVisible('#setup-demo'));
+      await p.click('#setup-find');
+      await p.click('[data-found="2"]');
+      await p.waitForSelector('#setup-list [data-radio^="rtl-sdr"]');
+    } finally {
+      await p.close();
+    }
   });
 
   await step('no console errors', async () => {
