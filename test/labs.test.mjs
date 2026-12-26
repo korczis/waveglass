@@ -500,3 +500,14 @@ test('rival: the table of the article, 6 dB for twice the swing, and AM longest 
   for (const [cn, ...three] of [[30, 30, 31, 38], [20, 20, 21, 28], [12, 12, 13, 20], [6, 5, 3, 4], [2, 0, -9, -6]]) ['am', 'small', 'large'].forEach((k, i) => near(at(cn)[k], three[i], 0.6, `${k} at ${cn} dB`));
   near(at(30).large - at(30).small, 20 * Math.log10(2), 0.8, 'twice the swing'); near(at(24).am - at(24, 20).am, 20 * Math.log10(4), 0.3, 'a quarter of the voice');
 });
+test('pair: AM keeps the second voice as much weaker as its carrier, FM pushes it down, and equal ones spoil FM', () => {
+  const at = (weak, apart = 0) => run('pair', { weak, apart }).num;
+  for (const w of [-3, -6, -10, -20]) { near(at(w).am, w, 0.02, `${w} dB in AM`); assert.ok(at(w).fm < w - 12, `${w} dB in FM`); }
+  near(at(-6, 300).am, -8.2, 0.5, 'beside the whistle'); near(at(-6, 300).whistle, -4.4, 0.2, 'the whistle'); near(at(-6, 300).rest, -9.2, 0.2, 'the rest'); near(at(-6, 300).fm, -21.4, 2, 'the second in FM'); assert.ok(at(0, 1000).rest > 0);
+});
+test('hollow: what the two ways leave is the formula of the article, and a hollow on the carrier folds the voice', () => {
+  const at = (late, weak, angle, tone = 500, depth = 60) => run('hollow', { late, weak, angle, tone, depth }).num;
+  const a = (db) => 10 ** (-db / 20);
+  for (const w of [1, 3, 6]) { near(at(1, w, 180).carrier, 20 * Math.log10(1 - a(w)), 0.01, `${w} dB, the carrier`); near(at(1, w, 0).loud, 20 * Math.log10((1 - a(w)) / (1 + a(w))), 0.02, `${w} dB, the voice`); }
+  near(at(1, 1, 0).loud, -25, 0.3, 'the voice in the hollow'); near(at(1, 6, 180).harm, 39, 0.5, 'nearly four tenths'); near(at(1, 3, 180).harm, 74, 0.5, 'more than two thirds'); assert.ok(at(0, 1, 180).harm < 0.01, 'the whole channel sinks');
+});

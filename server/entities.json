@@ -1165,6 +1165,10 @@
     "step_hz": 500
    },
    "relations": {
+    "band": [
+     "airband",
+     "ads-b"
+    ],
     "stage": [
      "window",
      "fft",
@@ -1175,12 +1179,11 @@
      "am-envelope",
      "resampler"
     ],
+    "mode": [
+     "nfm"
+    ],
     "station": [
      "124-45-mhz"
-    ],
-    "band": [
-     "airband",
-     "ads-b"
     ],
     "guide": [
      "principle"

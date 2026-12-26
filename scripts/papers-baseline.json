@@ -1,9 +1,7 @@
 {
   "docs/guides": [],
   "docs/stages": [],
-  "docs/modes": [
-    "docs/modes/am.md"
-  ],
+  "docs/modes": [],
   "docs/protocols": [
     "docs/protocols/ev1527.md",
     "docs/protocols/ht12e.md",
