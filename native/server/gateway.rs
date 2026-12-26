@@ -76,6 +76,8 @@ impl Refused {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Kind {
     Frames,
+    /// The frames and those between them, marked `between`: a spectrum to draw.
+    Smooth,
     Audio,
     Iq,
 }
@@ -187,11 +189,12 @@ impl Bridge {
     pub fn stream(&self, kind: Kind) -> Result<Stream, Refused> {
         let path = match kind {
             Kind::Frames => "/api/stream",
+            Kind::Smooth => "/api/stream?smooth=1",
             Kind::Audio => "/api/audio",
             Kind::Iq => "/api/iq",
         };
         let answer = self.agent.get(format!("{}{path}", self.base)).call().ok().filter(|a| a.status() == 200).ok_or_else(|| self.silent())?;
-        Ok(Stream { from: BufReader::with_capacity(1 << 16, answer.into_body().into_reader()), frames: kind == Kind::Frames })
+        Ok(Stream { from: BufReader::with_capacity(1 << 16, answer.into_body().into_reader()), frames: matches!(kind, Kind::Frames | Kind::Smooth) })
     }
 }
 

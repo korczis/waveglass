@@ -131,6 +131,20 @@ fn only_an_address_is_a_bridge() {
     assert!(Gateway::new(&["radio.example"], Arc::default(), quick()).is_err());
 }
 
+#[test]
+fn a_smooth_stream_is_asked_for_and_read_as_frames() {
+    let s = TcpListener::bind("127.0.0.1:0").unwrap();
+    let b = Bridge::new(&format!("http://{}", s.local_addr().unwrap()), "x", true, false, &Times::default()).unwrap();
+    let radio = spawn(move || {
+        let (mut conn, mut asked) = (s.accept().unwrap().0, [0; 4096]);
+        let n = conn.read(&mut asked).unwrap();
+        conn.write_all(&answer(200, "data: {\"between\":true}\n\n")).unwrap();
+        String::from_utf8_lossy(&asked[..n]).lines().next().unwrap().to_owned()
+    });
+    assert_eq!(b.stream(Kind::Smooth).unwrap().collect::<Vec<_>>(), [Some(b"{\"between\":true}".to_vec())]);
+    assert_eq!(radio.join().unwrap(), "GET /api/stream?smooth=1 HTTP/1.1");
+}
+
 /// A machine of the network with an HTTP server that says it is `about`, and keeps what it was asked.
 struct Machine {
     about: Arc<Mutex<Value>>,
