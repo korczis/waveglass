@@ -587,9 +587,9 @@ async function step(name, fn) {
             assert.equal(await task.locator('output').textContent(), found);
             count += 1;
           }
-          // the chart answers the pointer
-          await page.locator(`#${lab.id} canvas`).first().hover({ position: { x: 160, y: 120 } });
-          await page.locator(`#${lab.id} canvas`).first().hover({ position: { x: 170, y: 122 } });
+          // the chart answers the pointer, whichever of its canvases lies on top
+          await page.locator(`#${lab.id}`).hover({ position: { x: 160, y: 120 } });
+          await page.locator(`#${lab.id}`).hover({ position: { x: 170, y: 122 } });
           await page.waitForFunction((x) => [...document.querySelectorAll(`#${x} > div`)].some((d) => /\d/.test(d.textContent) && getComputedStyle(d).visibility === 'visible'), lab.id, { timeout: 5000 });
         }
         // the address holds the last answer of each lab: opened again, those tasks are found at once

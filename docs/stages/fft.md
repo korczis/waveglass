@@ -175,8 +175,8 @@ the best block is as long as the pulse.
 The radio runs at {{default_rate_ms}} MS/s with blocks of {{default_fft}} samples.
 
 - One picture takes {{spectra}} blocks, which is {{block_samples}} samples or {{block_ms}} ms of signal.
-- There are {{frame_hz}} pictures a second, so 80 transforms a second. By equation [(7)](#eq-four) that is 15 million operations a second. By the definition it would be 11 thousand million.
-- The pictures look at 4 percent of the signal. The rest goes by unseen, though not unheard: the sound is made from every sample.
+- There are {{frame_hz}} pictures a second, so {{ffts_s}} transforms a second. By equation [(7)](#eq-four) that is 15 million operations a second. By the definition it would be 11 thousand million.
+- The pictures look at {{seen_pct}} percent of the signal. The rest goes by unseen, though not unheard: the sound is made from every sample.
 - To look at all of it would take 1953 transforms a second, 372 million operations. A computer of today can do that. A line of the picture for each of them could not be seen by anybody.
 - The {{default_fft}} bins are then shown as {{display_bins}} columns, each with the highest of its four.
 

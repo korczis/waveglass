@@ -143,8 +143,7 @@
     return {
       ink: v('--viz-ink'), muted: v('--viz-muted'), grid: v('--viz-grid'),
       series: dark ? '#3987e5' : '#2a78d6', accent: dark ? '#d95926' : '#eb6834', listen: dark ? '#199e70' : '#1baf7a',
-      ramp: dark ? ['#0b1220', '#1e3a8a', '#3987e5', '#199e70', '#c98500', '#fff3c4']
-        : ['#f8fafc', '#bfdbfe', '#2a78d6', '#1baf7a', '#eda100', '#7c2d12'],
+      ramp: window.WaveglassRamp.RAMPS[dark ? 'dark' : 'light'],
     };
   }
 

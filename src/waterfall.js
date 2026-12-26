@@ -1,8 +1,8 @@
-// The waterfall's pixels: each frame's rows (src/rows.js) in an offscreen canvas, shifted down, which
+// The waterfall's pixels: each frame's rows (src/rows.js) in the colours of src/ramp.js, in an offscreen canvas, shifted down, which
 // the chart shows as a graphic image inside its grid. Cheap to update; ECharts keeps the axes. A frame at
 // another frequency slides the rows under it, so what was heard stays at its place in the band.
 (function () {
-  const RANGE_DB = 48; // from the noise floor to the ramp's last colour
+  const { table, step } = window.WaveglassRamp;
 
   window.WaveglassWaterfall = ({ rows, grid, chart, spectrum, ramp }) => {
     const canvas = document.createElement('canvas');
@@ -10,15 +10,7 @@
     let filled = 0;
     let at = null; // the frequency and the rate the canvas stands at
     let carry = 0; // of a column: slides round, and their rounding does not add up
-    function retheme() {
-      const stops = ramp().map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
-      lut = new Uint8ClampedArray(256 * 3);
-      for (let i = 0; i < 256; i++) {
-        const x = (i / 255) * (stops.length - 1);
-        const a = Math.floor(x); const b = Math.min(stops.length - 1, a + 1); const f = x - a;
-        for (let c = 0; c < 3; c++) lut[i * 3 + c] = stops[a][c] + (stops[b][c] - stops[a][c]) * f;
-      }
-    }
+    const retheme = () => { lut = table(ramp()); };
     function slide(ctx, frame) {
       const exact = ((frame.freq - at.freq) * frame.bins) / frame.rate + carry;
       const by = Math.round(exact);
@@ -43,9 +35,8 @@
       if (!by) return filled;
       ctx.drawImage(canvas, 0, 0, n, rows - by, 0, by, n, rows - by);
       const img = ctx.createImageData(n, 1);
-      const lo = frame.floor - 3;
       for (let i = 0; i < n; i++) {
-        const k = Math.max(0, Math.min(255, Math.round(((frame.db[i] - lo) / RANGE_DB) * 255)));
+        const k = step(frame.db[i], frame.floor);
         img.data[i * 4] = lut[k * 3]; img.data[i * 4 + 1] = lut[k * 3 + 1];
         img.data[i * 4 + 2] = lut[k * 3 + 2]; img.data[i * 4 + 3] = 255;
       }

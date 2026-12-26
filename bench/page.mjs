@@ -10,6 +10,7 @@ import '../src/flipper/link.js';
 import '../src/flipper/air.js';
 import '../src/flipper/view.js';
 import '../src/pan.js';
+import '../src/ramp.js';
 import '../src/rows.js';
 import '../src/bands.js';
 import '../src/survey.js';
@@ -79,6 +80,9 @@ export const FIGURES = [
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
   // each frame, 30 a second
   { module: 'src/rows.js', name: 'the rows of a frame', bound: 500, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
+  // each level of each frame, 1024 of them; and a change of theme
+  { module: 'src/ramp.js', name: 'the colours of a row', bound: 200e3, run: (i) => { for (let k = 0; k < 1024; k++) sink += WaveglassRamp.step(-90 + (k % 60), -80 - (i % 3)); } },
+  { module: 'src/ramp.js', name: 'the table of a theme', bound: 500e3, run: () => { sink += WaveglassRamp.table(WaveglassRamp.RAMPS.dark)[700]; } },
   // each 128 samples of sound, 375 a second, on the audio thread
   { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
   // once a search
@@ -114,7 +118,7 @@ export const FIGURES = [
   { module: 'src/watch.js', name: 'a frame of 40 peaks taken', bound: 200000, run: () => watch.take(BAND), rounds: 2000 },
   // each move of a control in an article; a page redraws within a frame or two
   { module: 'src/labs/kit.js', name: 'a spectrum of 1024 samples', bound: 5e6, run: () => { sink += globalThis.WaveglassLabKit.spectrum(TONE, TONE)[1]; }, rounds: 50 },
-  ...[['src/labs/deemphasis.js', 10e6], ['src/labs/folding.js', 20e6], ['src/labs/budget.js', 20e6], ['src/labs/ways.js', 5e6], ['src/labs/butterfly.js', 5e6], ['src/labs/patience.js', 200e6], ['src/labs/taper.js', 10e6], ['src/labs/between.js', 10e6], ['src/labs/glimpse.js', 20e6], ['src/labs/alarm.js', 60e6], ['src/labs/calls.js', 10e6], ['src/labs/headroom.js', 400e6], ['src/labs/cascade.js', 10e6], ['src/labs/recall.js', 60e6], ['src/labs/uplink.js', 10e6], ['src/labs/readers.js', 50e6], ['src/labs/cushion.js', 60e6], ['src/labs/leakage.js', 30e6], ['src/labs/sampling.js', 10e6], ['src/labs/stereo.js', 5e6], ['src/labs/threshold.js', 100e6]]
+  ...[['src/labs/deemphasis.js', 10e6], ['src/labs/folding.js', 20e6], ['src/labs/budget.js', 20e6], ['src/labs/ways.js', 5e6], ['src/labs/butterfly.js', 5e6], ['src/labs/patience.js', 200e6], ['src/labs/shades.js', 5e6], ['src/labs/dwell.js', 200e6], ['src/labs/taper.js', 10e6], ['src/labs/between.js', 10e6], ['src/labs/glimpse.js', 20e6], ['src/labs/alarm.js', 60e6], ['src/labs/calls.js', 10e6], ['src/labs/headroom.js', 400e6], ['src/labs/cascade.js', 10e6], ['src/labs/recall.js', 60e6], ['src/labs/uplink.js', 10e6], ['src/labs/readers.js', 50e6], ['src/labs/cushion.js', 60e6], ['src/labs/leakage.js', 30e6], ['src/labs/sampling.js', 10e6], ['src/labs/stereo.js', 5e6], ['src/labs/threshold.js', 100e6]]
     .map(([module, bound]) => { const lab = labs[module.slice(9, -3)]; return { module, name: 'the lab run once', bound, run: () => { sink += Object.keys(lab.run(settings(lab)).out).length; }, rounds: 10 }; }),
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
 ];

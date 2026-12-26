@@ -240,7 +240,8 @@
     lab(p, s, chart, f, lab) {
       const own = Object.fromEntries(Object.entries(s).map(([k, v]) => [k.slice(p.lab.length + 1), v]));
       const d = lab.run(own);
-      chart.setOption(lab.option(d, own, { axis: (x) => axis({ type: 'value', ...x }), say, color: pal(), ink: token('--viz-ink'), muted: token('--viz-muted') }), { notMerge: true });
+      chart.setOption(lab.option(d, own, { axis: (x) => axis({ type: 'value', ...x }), say, color: pal(), ink: token('--viz-ink'), muted: token('--viz-muted'),
+        ramp: window.WaveglassRamp && window.WaveglassRamp.RAMPS[document.documentElement.classList.contains('dark') ? 'dark' : 'light'] }), { notMerge: true });
       for (const task of f.frame.querySelectorAll('[data-lab-task]:not([data-found])')) {
         if (!lab.tasks[task.dataset.labTask].done(d.num, own)) continue;
         task.dataset.found = '';

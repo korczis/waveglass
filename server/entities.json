@@ -1254,6 +1254,15 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "nco"
+    ],
+    "band": [
+     "airband",
+     "433-mhz-ism"
+    ],
     "mode": [
      "wfm",
      "nfm",

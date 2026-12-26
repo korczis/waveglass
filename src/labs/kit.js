@@ -69,6 +69,12 @@
   function gainAt(h, f) { const mid = (h.length - 1) / 2; return h.reduce((a, v, i) => a + v * Math.cos(2 * Math.PI * f * (i - mid)), 0) ** 2; }
   /** Where a tone of `f` appears among samples taken at `rate`: the alias in [-rate/2, rate/2) (proofs/Waveglass/Alias.lean). */
   const alias = (f, rate) => f - Math.floor((2 * f + rate) / (2 * rate)) * rate;
-  g.WaveglassLabKit = { alias, gauss, fft, WINDOWS, spectrum, ordered, db, bessel, lowpass, gainAt };
+  /** How light a colour of three bytes looks: L* of CIELAB, from 0 for black to 100 for white. */
+  function lightness(rgb) {
+    const [r, gr, b] = Array.from(rgb, (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    const y = 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+    return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (y * 24389) / 27;
+  }
+  g.WaveglassLabKit = { alias, lightness, gauss, fft, WINDOWS, spectrum, ordered, db, bessel, lowpass, gainAt };
   g.WaveglassLabs = g.WaveglassLabs || {};
 })(globalThis);

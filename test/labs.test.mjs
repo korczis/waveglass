@@ -9,7 +9,7 @@ import { files, labSpec, labs, settings } from '../scripts/labs.mjs';
 
 const { WaveglassLabKit: kit } = globalThis;
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
-const ui = { axis: (x) => x, say: (x) => x, color: ['a', 'b', 'c', 'd'], ink: 'i', muted: 'm' };
+const ui = { axis: (x) => x, say: (x) => x, color: ['a', 'b', 'c', 'd'], ink: 'i', muted: 'm', ramp: ['#000000', '#ffffff'] };
 const run = (id, s) => labs[id].run(settings(labs[id], s));
 // every setting a reader can reach, evenly thinned to at most `most` a control
 const reach = (c, most = 5) => {
@@ -301,4 +301,26 @@ test('the FFT in single precision is wrong by less than the article says', () =>
     if (process.env.SAY) console.log(n, db);
     assert.ok(db < -135, `${n}: ${db} dB`);
   }
+});
+test('dwell: tones part at 2.7 bins, pulses at half a block, as the article says', () => {
+  for (const [size, tones] of [['256', 14], ['512', 6], ['1024', 4]]) {
+    const bins = (tones * 1e3 * Number(size)) / 1e6;
+    assert.ok(bins > 2.7 && run('dwell', { size, tones, pulses: 1 }).num.tones >= 3, `${size}: ${bins} bins part`);
+    assert.ok(run('dwell', { size: String(size / 2), tones, pulses: 1 }).num.tones < 3, `${size / 2}: ${bins / 2} bins do not`);
+  }
+  for (const [size, pulses] of [['512', 0.3], ['1024', 0.6]]) {
+    assert.ok(run('dwell', { size, tones: 40, pulses }).num.pulses >= 3, `${size}: ${pulses} ms part`);
+    assert.ok(run('dwell', { size: String(size * 2), tones: 40, pulses }).num.pulses < 3, `${size * 2}: ${pulses} ms do not`);
+  }
+  const d = run('dwell', { size: '512' });
+  const { tooltip } = labs.dwell.option(d, settings(labs.dwell, { size: '512' }), ui);
+  assert.match(tooltip.formatter({ data: d.cells[40] }), /^-?\d+ dBFS$/);
+});
+test('shades: the bars wear the waterfall\'s own colours, and only the rainbow turns back', () => {
+  for (const ramp of ['dark', 'light', 'grey', 'rainbow']) assert.equal(run('shades', { ramp }).num.back > 0.1, ramp === 'rainbow', ramp);
+  const own = settings(labs.shades, { ramp: 'light' });
+  const [bars] = labs.shades.option(labs.shades.run(own), own, ui).series;
+  assert.equal(bars.itemStyle.color({ dataIndex: 0 }), 'rgb(248,250,252)');
+  near(kit.lightness([255, 255, 255]), 100, 1e-3, 'white'); assert.equal(kit.lightness([0, 0, 0]), 0);
+  near(kit.lightness([119, 119, 119]), 50, 0.1, 'the middle grey');
 });
