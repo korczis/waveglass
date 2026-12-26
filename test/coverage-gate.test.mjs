@@ -24,8 +24,10 @@ const check = (name, fn) => {
   try { fn(); console.log(`ok   ${name}`); } catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message}`); }
 };
 
-// The newest commit from whose parent on the page's code changed: a change of comments alone is not judged.
-const code = readFileSync(join(ROOT, 'src/app.js'), 'utf8').split('\n').map((l) => !/^\s*(?:\/\/.*)?$/.test(l));
+// The newest commit from whose parent on the page's code changed: a change of comments alone, or of a line with a reason, is not refused.
+const page = readFileSync(join(ROOT, 'src/app.js'), 'utf8');
+const { exempt: excused } = exemptions(page, false);
+const code = page.split('\n').map((l, i) => !/^\s*(?:\/\/.*)?$/.test(l) && !excused.has(i + 1));
 const base = git('log', '-50', '--format=%H^', '--', 'src/app.js').split('\n')
   .find((c) => [...(changedLines(c).get('src/app.js') || [])].some((n) => code[n - 1]));
 const none = join(tmp, 'none.json');
