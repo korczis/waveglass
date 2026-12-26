@@ -619,6 +619,7 @@ definitions answer; the Rust modules' proofs are of their written definitions, n
 | Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --python …` | the readings below |
+| Every line of the page's code ran in a browser | `node scripts/coverage.mjs --whole --browser …` | the readings of all eight browser suites |
 
 Receiver quality is measured, not judged by ear: `python3 server/fmbench.py` sends a synthetic
 stereo broadcast (pre-emphasised tones on L and R, 19 kHz pilot, 38 kHz L-R) with and without a
@@ -630,7 +631,8 @@ in the page and in every Worker it starts (`WG_COVERAGE=<file>`: V8 block covera
 attached over CDP and mapped back to `src/dsp.js`); `test/pycov.py` records `server/*.py` over the
 unit suite, the MCP server's subprocess included; Node records `scripts/`. `scripts/coverage.mjs`
 then refuses any changed line none of them ran, by file and line, unless the line says why it
-cannot run (`// untested: <reason>`, listed in every run). `test/coverage-gate.test.mjs` proves it
+cannot run (`// untested: <reason>`, listed in every run). With `--whole` it judges the page's code
+whole: every line of `src/**/*.js` ran in Chrome, or says why not. `test/coverage-gate.test.mjs` proves it
 refuses what it must.
 
 CI runs the unit suite, the existence gate and the browser tests (the radio in both legs, the
