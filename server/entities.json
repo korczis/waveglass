@@ -118,7 +118,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 20,
+   "count": 21,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -128,7 +128,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 29,
+   "count": 30,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -358,8 +358,8 @@
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 5,
-    "cites": 8
+    "sections": 6,
+    "cites": 10
    },
    "relations": {
     "band": [
@@ -367,16 +367,18 @@
      "fm-broadcast"
     ],
     "feature": [
-     "many-radios",
-     "device-protocols"
+     "device-protocols",
+     "many-radios"
     ],
     "operation": [
      "patch-api-radios-id",
      "get-api-bridges",
-     "get-api-status"
+     "get-api-status",
+     "get-api-readings"
     ],
     "tool": [
-     "bridges"
+     "bridges",
+     "readings"
     ]
    }
   },
@@ -7933,12 +7935,14 @@
    },
    "relations": {
     "tool": [
-     "bridges"
+     "bridges",
+     "readings"
     ],
     "operation": [
      "get-api-radios",
      "post-api-radios",
-     "put-api-radios"
+     "put-api-radios",
+     "get-api-readings"
     ],
     "guide": [
      "jobs"
@@ -8279,6 +8283,26 @@
    "relations": {
     "feature": [
      "device-protocols"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "readings",
+   "title": "readings",
+   "summary": "What the radio's decode job kept while nobody watched: the devices of known protocols and what each said, with times, the newest first.",
+   "page": "https://korczis.github.io/waveglass/tools/readings/",
+   "api": "https://korczis.github.io/waveglass/api/tools/readings.json",
+   "app": null,
+   "facts": {
+    "arguments": 1
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ],
+    "guide": [
+     "jobs"
     ]
    }
   },
@@ -8731,6 +8755,28 @@
    "relations": {
     "feature": [
      "shared-server"
+    ],
+    "guide": [
+     "jobs"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-readings",
+   "title": "GET /api/readings",
+   "summary": "What a radio's decode job kept: its devices and their readings, the newest first",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-readings/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-readings.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/readings",
+    "responses": "200 400 404 503"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
     ],
     "guide": [
      "jobs"

@@ -305,10 +305,12 @@ impl Host {
             // what runs, or what a request would come to: nothing changes, so anybody may ask
             Some("plan") if ask["update"].is_object() => self.bridge.plan(&ask["update"]),
             Some("plan") => self.bridge.read("/api/plan"),
+            // the newest only: the answer is one message
+            Some("readings") => self.bridge.read("/api/readings?limit=100"),
             Some("tune") if !self.tunes(who) => Err(Refused::new(401, "tuning this radio needs its key")),
             Some("tune") if !ask["update"].is_object() => Err(Refused::new(400, "a tune carries what to change")),
             Some("tune") => self.bridge.tune(&ask["update"], &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
-            _ => Err(Refused::new(400, "ask for hello, status, tuning, plan or tune")),
+            _ => Err(Refused::new(400, "ask for hello, status, tuning, plan, readings or tune")),
         }
     }
 

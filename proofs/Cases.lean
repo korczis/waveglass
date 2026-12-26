@@ -123,6 +123,12 @@ def main : IO Unit := do
   for db in [([] : List Int), [-40], [-40, -30, -50], [-30, -30], [-90, -80, -70], [-1, -2, -3]] do
     let best := match Jobs.strongest db with | some x => toString x | none => "null"
     IO.println s!"[\"strongest\",{db},{best}]"
+  -- what a decode job keeps of the readings that came at these times, at 100
+  for came in [([] : List Nat), [100], [50, 60, 70, 80, 90, 100], [100, 90, 95, 95, 20], [10, 20]] do
+    for number in [1, 3, 100] do
+      for age in [10, 1000] do
+        let kept := Readings.keep number age 100 (came.foldl (fun all t => Readings.put t all) [])
+        IO.println s!"[\"keep\",{number},{age},100,{came},{kept}]"
   -- a frame's levels as a row of at most so many values
   for n in [0, 1, 3, 4, 5, 10, 37] do
     for most in [1, 4, 64] do

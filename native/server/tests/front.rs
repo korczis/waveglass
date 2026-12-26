@@ -358,6 +358,7 @@ fn a_radio_does_its_job_with_no_page_open_and_says_when_it_was_tuned_elsewhere()
     assert_eq!(watched(), json!([2, 1, 0]));
     drop(page);
     until("the page left", || watched() == json!([1, 1, 0]));
+    assert_eq!(get(&format!("{}/api/readings?bridge=a", s.base)), (404, json!({ "error": "the radio Attic has no job that keeps readings" })));
     // an agent reads it with the tools it had
     for name in ["bridges", "status"] {
         let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": {} } })).1.to_string();
@@ -510,10 +511,20 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     // each example is a job a radio takes and does
     for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/jobs")).unwrap().map(|f| f.unwrap().path()) {
         let given = radio(&["job", "a", file.to_str().unwrap()]);
-        assert!(given.0 && given.1.starts_with("watch "), "{file:?}: {given:?}");
+        let kind = file.file_name().unwrap().to_str().unwrap().split('-').next().unwrap();
+        assert!(given.0 && given.1.starts_with(&format!("{kind} 43")), "{file:?}: {given:?}");
         assert!(radio(&["job", "a", "start"]).0);
-        until("the example runs", || radio(&["job", "a"]).1.contains(": running, noise -"));
+        until("the example runs", || { let now = radio(&["job", "a"]).1; now.contains(": running, noise -") || now.contains(": running, devices ") });
     }
+    // a job in words, its own fields among them, and what it received
+    let words = ["job", "a", "decode", "freq=434000000", "rate=2000000", "protocols=nexus-th,ev1527", "keep.readings=500"];
+    assert!(radio(&words).1.starts_with("decode 434.0000 MHz: starting"));
+    assert_eq!(radio(&["readings", "a"]), (true, "nothing was received yet".into()));
+    assert!(radio(&["job", "a", "start"]).0);
+    until("two devices are heard", || { let now = radio(&["job", "a"]).1; now.contains(": running, devices 2, readings ") && now.contains("the newest from device ") });
+    until("the newest alone", || { let now = radio(&["readings", "a", "1"]).1; now.starts_with("older ones kept: ") && now.contains("  0.0 s  device ") });
+    assert!(radio(&["readings", "a"]).1.contains("nexus-th "));
+    assert!(radio(&["job", "a", "decode", "freq=433920000", "rate=2000000", "protocols=keeloq"]).1.contains("no protocol keeloq is known here"));
     let broken = std::env::temp_dir().join(format!("waveglass-job-{}.json", std::process::id()));
     std::fs::write(&broken, "{").unwrap();
     for file in [broken.to_str().unwrap(), "nowhere.json"] {
@@ -849,4 +860,54 @@ fn a_server_starts_without_the_package_that_broke() {
     for k in 0..512 { std::fs::write(dir.0.join(format!("m{k}.rhai")), NARROW.replace(NARROW_ID, &format!("local.profile.m{k}"))).unwrap(); }
     let (r, out) = all.read();
     assert!(r.profiles().count() == 511 && out.iter().any(|w| w.code == "too_many"), "512 fitted, and one of them does not hold");
+}
+
+#[test]
+fn a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what_it_kept() {
+    let decode = json!({ "kind": "decode", "tuning": { "freq": 434_000_000, "rate": 2_000_000 }, "protocols": ["nexus-th", "ev1527"] });
+    let radios = json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true }, { "id": "b", "name": "Garden", "driver": "sim", "enabled": true, "job": decode }]);
+    let s = site("decode", radios, "", &digest(KEY));
+    let mut now = Value::Null;
+    until("both devices are heard", || { now = job_of(&s.base, "b"); now["last"]["devices"] == 2 && now["last"]["readings"].as_u64() > Some(2) });
+    let last = &now["last"];
+    assert!(last["newest"]["at"].as_f64().unwrap() > 1.7e9 && last["newest"]["values"].get("id").is_none() && last.get("row").is_none(), "{now}");
+    let read = |base: &str, more: &str| get(&format!("{base}/api/readings?bridge=b{more}"));
+    let (status, all) = read(&s.base, "");
+    assert_eq!((status, &all["schema"], &all["keep"]), (200, &json!("waveglass-readings/1"), &json!({ "readings": 1000, "age_s": 86400 })));
+    let mut heard: Vec<_> = all["devices"].as_array().unwrap().iter().map(|d| d["protocol"].as_str().unwrap()).collect();
+    heard.sort_unstable();
+    assert_eq!(heard, ["ev1527", "nexus-th"]);
+    // the numbers these two send on the air stay with the radio
+    let text = all.to_string();
+    assert!(!text.contains("\"id\"") && !text.contains("370085"), "{text}");
+    let (_, one) = read(&s.base, "&limit=1");
+    assert!(one["readings"].as_array().unwrap().len() == 1 && one["more"].as_u64() > Some(1), "{one}");
+    assert_eq!(read(&s.base, "&limit=all"), (400, json!({ "error": "limit takes a whole number" })));
+    // a guest's address reads it, a server that passes this one on too, and so does an agent
+    assert_eq!((read(&s.only, "").0, get(&format!("{}/api/readings?bridge=a", s.only)).0), (200, 503));
+    let mut far = std::process::Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["web", "--bridges", &s.only, "--port", "0"]).env("WAVEGLASS_ROOT", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        .stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut said = BufReader::new(far.stdout.take().unwrap());
+    let mut line = String::new();
+    said.read_line(&mut line).unwrap();
+    let at = line.split_whitespace().find(|w| w.starts_with("http://")).unwrap();
+    until("the other server found it", || get(&format!("{at}/api/bridges")).1["bridges"][0]["online"] == true);
+    let count = |more: &str| get(&format!("{at}/api/readings{more}")).1["readings"].as_array().map_or(0, Vec::len);
+    let counts = (count("?limit=1"), count("") > 1);
+    far.kill().unwrap();
+    far.wait().unwrap();
+    assert_eq!(counts, (1, true));
+    let agent = |args: Value| {
+        let told = post(&format!("{}/mcp?bridge=b", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "readings", "arguments": args } })).1;
+        told["result"]["content"][0]["text"].as_str().unwrap().to_owned()
+    };
+    assert!(agent(json!({ "limit": 1 })).contains("waveglass-readings/1"));
+    assert_eq!(agent(json!({ "count": 1 })), "unknown argument(s): count");
+    // the other radio is free for whoever comes
+    up(&s, &["a"]);
+    assert_eq!(post(&format!("{}/api/tune?bridge=a", s.base), &[], json!({ "freq": 98_000_000 })).0, 200);
+    assert_eq!(job_of(&s.base, "b")["state"], "running");
+    // a band without a device is said before it is saved
+    let (status, why) = manage(&s, "PATCH", "/a", json!({ "revision": 0, "job": { "kind": "decode", "tuning": { "freq": 98_000_000, "rate": 2_000_000 } } }));
+    assert_eq!((status, &why["error"]), (400, &json!("radio a: no protocol known here sends in this band; they send at 433.92, 1090 MHz")));
 }

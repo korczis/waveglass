@@ -359,6 +359,11 @@ impl Front {
             }
             ("GET", "/api/bridges") => self.bridges(&bridge, only),
             ("GET", "/api/status") => self.status(&self.radio(&bridge, only)?),
+            ("GET", "/api/readings") => {
+                let radio = self.radio(&bridge, only)?;
+                let most = match query(&whole, "limit") { all if all.is_empty() => usize::MAX, n => n.parse().map_err(|_| (400, "limit takes a whole number".to_owned()))? };
+                self.jobs.readings(&radio.id, most).map(|v| say(200, &v)).ok_or_else(|| (404, format!("the radio {} has no job that keeps readings", radio.name)))
+            }
             ("GET", "/api/profiles") => match self.radio(&bridge, only).and_then(|r| self.ask(&r, path, None)) {
                 Ok((status, said)) => Ok(Answer::new(status, JSON, said)),
                 Err(_) => Ok(say(200, &self.set.profiles.read().0.shown())), // no radio runs: what the next one starts with

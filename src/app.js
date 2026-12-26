@@ -98,6 +98,7 @@
       status: (signal) => api('api/status', { signal }),
       tune: (u) => api('api/tune', { body: u }),
       plan: (u) => api('api/plan', { body: u }),
+      readings: (limit) => api(`api/readings?limit=${limit}`),
       connect(onFrame, onState) {
         const es = new EventSource(at(REDUCED ? 'api/stream' : 'api/stream?smooth=1'));
         es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
@@ -2186,6 +2187,11 @@
       return { ...await state.src.status(), page: { usb: !!browser.usb, serial: !!browser.serial, devices } };
     },
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
+    readings(a) {
+      onlyKnown('readings', a);
+      if (!state.src.readings) throw new Error('this radio has no job: a server gives one to a radio of its own');
+      return state.src.readings(Math.max(1, Math.min(1000, parseInt(a.limit || 100, 10))));
+    },
     presets: () => PRESETS,
     dsp_chain: () => DSP_CHAIN,
     // as native/server/mcp.rs answers it: the kinds, one kind's entities, or one entity

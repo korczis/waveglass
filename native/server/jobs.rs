@@ -1,7 +1,7 @@
 //! What a radio is for, when it is for something: its job (ADR 0028).
 //!
 //! A job is data in the radio's record: `{ "kind": "watch", "tuning": { "freq": 433920000 } }`. The kinds are a
-//! registry ([`KINDS`]), each a record and its code in a file of its own (jobs/watch.rs), so a new one is a new
+//! registry ([`KINDS`]), each a record and its code in a file of its own (jobs/watch.rs, jobs/decode.rs), so a new one is a new
 //! file and a line there, and no branch anywhere else. The server runs the job with no page open (runner.rs).
 //!
 //! A job never puts a voltage on an antenna and never transmits, whatever it says: it names only what its kind
@@ -15,13 +15,14 @@
 //! assert_eq!(job.check(), Ok(()));
 //! assert_eq!(serde_json::to_string(&job).unwrap(), r#"{"kind":"watch","tuning":{"freq":433920000}}"#);
 //! ```
+pub mod decode;
 pub mod watch;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 /// The kinds of job there are.
-pub static KINDS: &[&Kind] = &[&watch::KIND];
+pub static KINDS: &[&Kind] = &[&watch::KIND, &decode::KIND];
 
 /// A kind of job: what it takes, and what it keeps of what its radio receives.
 pub struct Kind {
@@ -33,8 +34,20 @@ pub struct Kind {
     pub fields: &'static [&'static str],
     /// What else has to hold before it is saved.
     pub check: fn(&Job) -> Result<(), String>,
-    /// The one small result it keeps, from the newest frame. It takes the place of the one before.
-    pub result: fn(&Frame) -> Value,
+    /// What keeps its results while it is this job; another one begins with nothing.
+    pub keeper: fn(&Job) -> Box<dyn Keep>,
+}
+
+/// The results of one job, in memory: a restart of the server forgets them.
+pub trait Keep: Send {
+    /// The newest frame of its band.
+    fn take(&mut self, frame: Frame);
+    /// `last` in the API: a small one for a card, at `now` in seconds since 1970. None before the first frame.
+    fn last(&self, now: f64) -> Option<Value>;
+    /// All it keeps, the newest `most` of it; None for a kind that keeps only the last.
+    fn all(&self, _now: f64, _most: usize) -> Option<Value> {
+        None
+    }
 }
 
 /// A radio's job as it is configured.
@@ -87,6 +100,27 @@ impl Job {
     }
 }
 
+/// Whether its tuning names a band: it has a centre, and every value is of its kind. Whether the radio reaches it,
+/// the radio says.
+fn band(job: &Job) -> Result<(), String> {
+    let whole = |v: &Value| v.as_u64().is_some_and(|n| n > 0);
+    if !job.tuning.get("freq").is_some_and(whole) {
+        return Err(format!("a job of the kind {} needs tuning.freq, the middle of its band in whole Hz", job.kind));
+    }
+    let each = |v: &Value, holds: fn(&Value) -> bool| v.as_object().is_some_and(|o| o.values().all(holds));
+    for (name, value) in &job.tuning {
+        let (holds, wrong) = match name.as_str() {
+            "gains" => (each(value, Value::is_number), format!("tuning.{name} takes numbers in dB by the gain's name")),
+            "switches" => (each(value, Value::is_boolean), format!("tuning.{name} takes true or false by the switch's name")),
+            _ => (whole(value), format!("tuning.{name} takes a whole number")),
+        };
+        if !holds {
+            return Err(wrong);
+        }
+    }
+    Ok(())
+}
+
 /// The switch that `update` turns on and that puts a voltage on the antenna, by its label.
 pub fn powers(record: &Value, update: &Value) -> Option<String> {
     let guarded = record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true);
@@ -117,6 +151,8 @@ pub struct Frame {
     pub peaks: Vec<Peak>,
     /// The levels over the band, in dBFS.
     pub db: Vec<f64>,
+    /// What the devices of the band said, where some protocol sends in it.
+    pub devices: Option<decode::Table>,
     /// Why there is no spectrum.
     pub error: Option<String>,
 }

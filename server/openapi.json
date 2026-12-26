@@ -511,6 +511,47 @@
         ]
       }
     },
+    "/api/readings": {
+      "get": {
+        "summary": "What a radio's decode job kept: its devices and their readings, the newest first",
+        "responses": {
+          "200": {
+            "description": "readings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "limit is no whole number"
+          },
+          "404": {
+            "description": "the radio has no job that keeps readings"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "At most so many, the newest; without it, all that is kept"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
+      }
+    },
     "/api/params": {
       "get": {
         "summary": "Current tuning",
@@ -1639,9 +1680,10 @@
         "properties": {
           "kind": {
             "enum": [
-              "watch"
+              "watch",
+              "decode"
             ],
-            "description": "watch: the radio stands on a band"
+            "description": "watch: the radio stands on a band. decode: it stands on one and keeps what its devices said"
           },
           "tuning": {
             "type": "object",
@@ -1652,11 +1694,11 @@
             "properties": {
               "freq": {
                 "type": "integer",
-                "description": "The middle of the band, Hz"
+                "description": "The middle of the band, Hz. The radio's own spike stands there, so a decode job is tuned beside the frequency its devices send at"
               },
               "rate": {
                 "type": "integer",
-                "description": "Its width, Hz; left out, what the radio has then"
+                "description": "Its width, Hz; left out, what the radio has then. A decode job needs it, from 250000 to 10000000"
               },
               "fft": {
                 "type": "integer"
@@ -1672,6 +1714,34 @@
                 "additionalProperties": {
                   "type": "boolean"
                 }
+              }
+            }
+          },
+          "protocols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "decode only: the ids of /api/protocols it keeps, each of which has to send in the band; left out, all that do"
+          },
+          "keep": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "decode only: how much it keeps. The oldest reading goes first",
+            "properties": {
+              "readings": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4000,
+                "default": 1000
+              },
+              "age_s": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 604800,
+                "default": 86400,
+                "description": "None older than this, in seconds, is kept or told"
               }
             }
           },
@@ -1734,7 +1804,7 @@
           },
           "last": {
             "type": "object",
-            "description": "The one result it keeps, of its newest frame; absent before the first. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz",
+            "description": "The small result of its kind; absent before the first frame. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz. Of a decode: at, how many devices and readings it keeps, and the newest reading or null; /api/readings has them all",
             "properties": {
               "hz": {
                 "type": "array",
@@ -1773,6 +1843,35 @@
                   },
                   "dbfs": {
                     "type": "number"
+                  }
+                }
+              },
+              "devices": {
+                "type": "integer",
+                "description": "Of a decode: devices with a reading that is kept"
+              },
+              "readings": {
+                "type": "integer",
+                "description": "Of a decode: readings that are kept"
+              },
+              "newest": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Of a decode: the newest reading",
+                "properties": {
+                  "at": {
+                    "type": "number"
+                  },
+                  "device": {
+                    "type": "integer"
+                  },
+                  "protocol": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "type": "object"
                   }
                 }
               }
@@ -2280,6 +2379,178 @@
               }
             }
           }
+        }
+      },
+      "Readings": {
+        "type": "object",
+        "description": "What a decode job kept. In memory: a restart of the server forgets it, and so does another job",
+        "required": [
+          "schema",
+          "keep",
+          "devices",
+          "readings",
+          "more"
+        ],
+        "properties": {
+          "schema": {
+            "const": "waveglass-readings/1"
+          },
+          "keep": {
+            "type": "object",
+            "properties": {
+              "readings": {
+                "type": "integer"
+              },
+              "age_s": {
+                "type": "integer"
+              }
+            },
+            "description": "The bound in force"
+          },
+          "devices": {
+            "type": "array",
+            "description": "Those the readings below are of, the latest heard first",
+            "items": {
+              "type": "object",
+              "properties": {
+                "device": {
+                  "type": "integer",
+                  "description": "The number this job gave it, in the order they were heard. What it sends of itself on the air is never given out, so after its radio started again it is a new device"
+                },
+                "protocol": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "object",
+                  "description": "What it said last, by kind"
+                },
+                "hz": {
+                  "type": "number"
+                },
+                "level_db": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Height of its pulses, dBFS"
+                },
+                "snr_db": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "first": {
+                  "type": "number",
+                  "description": "When the oldest of its readings below came, Unix time, s"
+                },
+                "last": {
+                  "type": "number",
+                  "description": "When it was heard last, the same reading again included, Unix time, s"
+                },
+                "readings": {
+                  "type": "integer",
+                  "description": "How many of the readings below are its own"
+                }
+              }
+            }
+          },
+          "readings": {
+            "type": "array",
+            "description": "The newest first",
+            "items": {
+              "type": "object",
+              "required": [
+                "at",
+                "device",
+                "values"
+              ],
+              "properties": {
+                "at": {
+                  "type": "number",
+                  "description": "Unix time, s"
+                },
+                "device": {
+                  "type": "integer"
+                },
+                "values": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "more": {
+            "type": "integer",
+            "description": "How many older ones are kept and were left out by limit"
+          }
+        },
+        "example": {
+          "schema": "waveglass-readings/1",
+          "keep": {
+            "readings": 3,
+            "age_s": 3600
+          },
+          "devices": [
+            {
+              "device": 1,
+              "protocol": "nexus-th",
+              "values": {
+                "battery_ok": true,
+                "channel": 2,
+                "humidity": 40,
+                "temperature": 21.5
+              },
+              "hz": 433920000,
+              "level_db": -35.2,
+              "snr_db": 14.1,
+              "first": 1766699938.5,
+              "last": 1766699999.5,
+              "readings": 2
+            },
+            {
+              "device": 2,
+              "protocol": "ev1527",
+              "values": {
+                "button": 8
+              },
+              "hz": 433820000,
+              "level_db": -30.1,
+              "snr_db": null,
+              "first": 1766699968.5,
+              "last": 1766699968.5,
+              "readings": 1
+            }
+          ],
+          "readings": [
+            {
+              "at": 1766699998.5,
+              "device": 1,
+              "values": {
+                "battery_ok": true,
+                "channel": 2,
+                "humidity": 40,
+                "temperature": 21.5
+              }
+            },
+            {
+              "at": 1766699968.5,
+              "device": 2,
+              "values": {
+                "button": 8
+              }
+            },
+            {
+              "at": 1766699938.5,
+              "device": 1,
+              "values": {
+                "battery_ok": true,
+                "channel": 2,
+                "humidity": 41,
+                "temperature": 21.4
+              }
+            }
+          ],
+          "more": 0
         }
       }
     }

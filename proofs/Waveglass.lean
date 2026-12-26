@@ -29,6 +29,7 @@ import Waveglass.Hearing
 import Waveglass.Hub
 import Waveglass.Hush
 import Waveglass.Jobs
+import Waveglass.Readings
 import Waveglass.Name
 import Waveglass.Order
 import Waveglass.Pan

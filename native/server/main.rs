@@ -208,6 +208,8 @@ enum Manage {
     Off { id: String },
     /// It starts with the tuning it has now
     Keep { id: String },
+    /// What its job received and kept, the newest last
+    Readings { id: String, #[arg(default_value = "20")] count: String },
     /// What it is for: shown, set by a kind and its tuning (watch freq=433920000) or by a file (job.json), or start, stop, remove
     Job { id: String, #[arg(value_name = "WHAT")] what: Vec<String> },
     Remove { id: String },
@@ -355,6 +357,7 @@ fn manage(at: &At, what: &Manage) -> Result<(), String> {
         Manage::Off { id } => vec!["off", id],
         Manage::Keep { id } => vec!["keep", id],
         Manage::Job { id, what } => ["job", id].into_iter().chain(what.iter().map(String::as_str)).collect(),
+        Manage::Readings { id, count } => vec!["readings", id, count],
         Manage::Remove { id } => vec!["remove", id],
     };
     println!("{}", waveglass::manage::Server { url: at.url.clone(), key: env("WAVEGLASS_ADMIN_KEY") }.run(&words)?);

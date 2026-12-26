@@ -38,6 +38,7 @@
   "native/server/http.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Bounds.lean" },
   "native/server/hub.rs": { "test": "native/server/tests/hub.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Hub.lean" },
   "native/server/jobs.rs": { "test": "native/server/tests/jobs.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Jobs.lean" },
+  "native/server/jobs/decode.rs": { "test": "native/server/tests/jobs.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Readings.lean" },
   "native/server/jobs/watch.rs": { "test": "native/server/tests/jobs.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Jobs.lean" },
   "native/server/runner.rs": { "test": "native/server/tests/jobs.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Jobs.lean" },
   "native/server/lib.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": { "none": "the list of the modules" } },

@@ -1,5 +1,6 @@
 /-! A radio's job: `At::after`, `powers` and `guard` of native/server/jobs.rs, `strongest`, `cell`
-and `row` of native/server/jobs/watch.rs, and the table of native/server/runner.rs. -/
+and `row` of native/server/jobs/watch.rs, and the table of native/server/runner.rs. What a job
+keeps is in Readings.lean. -/
 namespace Waveglass.Jobs
 
 inductive At | off | due | stranded | waiting | tuning | running | elsewhere | deaf | refused

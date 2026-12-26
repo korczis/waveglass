@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use waveglass::hub::{Bounds, Hub, Reader};
+use waveglass::jobs::decode::{receives, AGE_MAX_S, AGE_S, READINGS, READINGS_MAX};
 use waveglass::jobs::watch::{row, strongest, ROW};
-use waveglass::jobs::{guard, powers, At, Event, Frame, Job, Peak, Reason, KINDS};
+use waveglass::jobs::{guard, powers, At, Event, Frame, Job, Keep, Peak, Reason, KINDS};
 use waveglass::registry::Radio;
 use waveglass::runner::{Reach, Runner, Times, Tuned};
 use waveglass::supervisor::{Device, Process, View, Way};
@@ -29,7 +30,7 @@ fn tee() -> Value {
 fn the_states_are_the_proven_ones() {
     let all_at = [At::Off, At::Due, At::Stranded, At::Waiting, At::Tuning, At::Running, At::Elsewhere, At::Deaf, At::Refused];
     let events = [Event::Save, Event::Start, Event::Stop, Event::Up, Event::Down, Event::Lose, Event::Free, Event::Own, Event::Other, Event::Late, Event::Break, Event::Refuse, Event::Again];
-    let mut seen = [0; 4];
+    let mut seen = [0; 5];
     for line in include_str!("data/proven.jsonl").lines() {
         let case: Vec<Value> = serde_json::from_str(line).unwrap();
         match case[0].as_str().unwrap() {
@@ -50,6 +51,17 @@ fn the_states_are_the_proven_ones() {
                 assert_eq!(json!(row(&db, case[2].as_u64().unwrap() as usize)), case[3], "{line}");
                 seen[3] += 1;
             }
+            "keep" => {
+                // each time is a device's one reading, in the order they came
+                let (at, now) = (|v: &Value| v.as_u64().unwrap() as f64, case[3].as_u64().unwrap() as f64);
+                let mut kept = keeper(json!({ "keep": { "readings": case[1], "age_s": case[2] } }));
+                kept.take(heard(0.0, vec![]));
+                kept.take(heard(now, case[4].as_array().unwrap().iter().enumerate().map(|(n, t)| device(n as u64, at(t), &[(at(t), json!({}))])).collect()));
+                let all = kept.all(now, usize::MAX).unwrap();
+                let times: Vec<u64> = all["readings"].as_array().unwrap().iter().rev().map(|r| r["at"].as_f64().unwrap() as u64).collect();
+                assert_eq!((json!(times), &kept.last(now).unwrap()["readings"]), (case[5].clone(), &json!(times.len())), "{line}");
+                seen[4] += 1;
+            }
             _ => {
                 let peaks: Vec<Peak> = case[1].as_array().unwrap().iter().map(|db| Peak { hz: 1.0, db: db.as_f64().unwrap() }).collect();
                 assert_eq!(strongest(&peaks).map(|p| p.db), case[2].as_f64(), "{line}");
@@ -57,7 +69,24 @@ fn the_states_are_the_proven_ones() {
             }
         }
     }
-    assert_eq!(seen, [117, 8, 6, 21]);
+    assert_eq!(seen, [117, 8, 6, 21, 30]);
+}
+
+/// What keeps the results of a decode job on 433.92 MHz with these fields.
+fn keeper(more: Value) -> Box<dyn Keep> {
+    let mut whole = json!({ "kind": "decode", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    whole.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    let job = job(whole);
+    assert_eq!(job.check(), Ok(()));
+    (job.kind().unwrap().keeper)(&job)
+}
+/// A device of the radio's table, as native/devices.rs reports it.
+fn device(number: u64, first: f64, said: &[(f64, Value)]) -> Value {
+    json!({ "device": number, "protocol": "nexus-th", "values": {}, "hz": 433_920_000.0, "level_db": -35.2, "snr_db": 14.1, "first": first, "last": said.last().map_or(first, |s| s.0),
+        "readings": said.len(), "trend": said.iter().map(|(at, values)| json!({ "at": at, "values": values })).collect::<Vec<_>>() })
+}
+fn heard(t: f64, devices: Vec<Value>) -> Frame {
+    serde_json::from_value(json!({ "t": t, "freq": BAND.0, "rate": BAND.1, "devices": { "schema": "waveglass-devices/1", "bursts": 9, "read": 9, "devices": devices } })).unwrap()
 }
 
 #[test]
@@ -70,7 +99,7 @@ fn a_job_is_read_back_as_it_was_and_what_it_may_not_say_is_named() {
     // nothing that transmits or powers an antenna has a name here
     assert_eq!(no(json!({ "kind": "watch", "tuning": { "freq": 1, "tx": true, "biastee": true } })), "the tuning of a job of the kind watch takes no tx, biastee");
     let secret = no(json!({ "kind": "opensesame", "tuning": band }));
-    assert_eq!(secret, "there is no such kind of job; there is watch");
+    assert_eq!(secret, "there is no such kind of job; there is watch, decode");
     for (tuning, why) in [
         (json!({}), "a job of the kind watch needs tuning.freq, the middle of its band in whole Hz"),
         (json!({ "freq": "433920000" }), "a job of the kind watch needs tuning.freq, the middle of its band in whole Hz"),
@@ -83,7 +112,7 @@ fn a_job_is_read_back_as_it_was_and_what_it_may_not_say_is_named() {
     }
     assert!(serde_json::from_value::<Job>(json!({ "tuning": band })).unwrap_err().to_string().contains("kind"));
     let ids: Vec<_> = KINDS.iter().map(|k| (k.id, k.about.is_empty())).collect();
-    assert_eq!(ids, [("watch", false)]);
+    assert_eq!(ids, [("watch", false), ("decode", false)]);
 }
 
 #[test]
@@ -260,12 +289,13 @@ fn a_result_is_small_whatever_a_frame_holds() {
     let frame = |db: Vec<f64>| Frame { freq: 433_920_000.0, rate: 2_000_000.0, db, ..Frame::default() };
     let mut db = vec![-90.4; 1024];
     db[700] = -31.6; // one narrow signal
-    let told = (KINDS[0].result)(&frame(db));
+    let watched = |f: Frame| { let mut kept = (KINDS[0].keeper)(&job(json!({ "kind": "watch", "tuning": {} }))); kept.take(f); assert_eq!(kept.all(0.0, 9), None); kept.last(0.0).unwrap() };
+    let told = watched(frame(db));
     let mut row = vec![-90; ROW];
     row[700 / 16] = -32;
     assert_eq!((&told["row"], &told["hz"]), (&json!(row), &json!([432_920_000, 434_920_000])));
     for (level, most) in [(-120.3, 420), (f64::MIN, 1600)] {
-        let size = (KINDS[0].result)(&frame(vec![level; 65_536])).to_string().len();
+        let size = watched(frame(vec![level; 65_536])).to_string().len();
         assert!(size <= most, "{size} bytes of a frame at {level}");
     }
 }
@@ -446,5 +476,169 @@ fn another_job_forgets_what_the_last_one_received_and_a_frame_may_hold_no_signal
     s.save();
     s.until("forgotten", |t| t.get("last").is_none());
     let f = Frame::read(b"data: {\"t\":1.5,\"freq\":2,\"rate\":3,\"floor\":null,\"peaks\":[],\"db\":[-1,-2]}\n\n").unwrap();
-    assert_eq!((KINDS[0].result)(&f), json!({ "hz": [1, 4], "row": [-1, -2], "at": 1.5, "floor_dbfs": null, "strongest": null }));
+    let mut kept = (KINDS[0].keeper)(s.radio.job.as_ref().unwrap());
+    assert_eq!(kept.last(0.0), None);
+    kept.take(f);
+    assert_eq!(kept.last(0.0).unwrap(), json!({ "hz": [1, 4], "row": [-1, -2], "at": 1.5, "floor_dbfs": null, "strongest": null }));
+}
+
+
+#[test]
+fn a_decode_job_names_what_it_cannot_hear_or_keep_before_it_is_saved() {
+    let whole = json!({ "kind": "decode", "tuning": { "freq": 433_920_000, "rate": 2_000_000 }, "protocols": ["nexus-th", "ev1527"], "keep": { "readings": READINGS_MAX, "age_s": AGE_MAX_S } });
+    assert_eq!((job(whole.clone()).check(), json!(job(whole.clone()))), (Ok(()), whole.clone()));
+    let with = |change: Value| { let mut j = whole.clone(); j.as_object_mut().unwrap().extend(change.as_object().unwrap().clone()); job(j).check() };
+    for fine in [json!({ "protocols": ["ev1527"], "keep": {} }), json!({ "keep": { "readings": 1 } }), json!({ "keep": { "age_s": 1 } }), json!({ "tuning": { "freq": 1_090_000_000, "rate": 2_000_000 }, "protocols": ["mode-s"] })] {
+        assert_eq!(with(fine.clone()), Ok(()), "{fine}");
+    }
+    let rate = "a job of the kind decode needs tuning.rate, the width of its band, from 250000 to 10000000 Hz";
+    let list = "protocols takes a list of protocol ids; left out, every one that sends in the band is kept";
+    for (change, why) in [
+        (json!({ "tuning": { "rate": 2_000_000 } }), "a job of the kind decode needs tuning.freq, the middle of its band in whole Hz"),
+        (json!({ "tuning": { "freq": 433_920_000 } }), rate),
+        (json!({ "tuning": { "freq": 433_920_000, "rate": 20_000_000 } }), rate),
+        (json!({ "tuning": { "freq": 433_920_000, "rate": 2_000_000, "tx": true } }), "the tuning of a job of the kind decode takes no tx"),
+        (json!({ "keys": true }), "a job of the kind decode has no keys"),
+        (json!({ "protocols": "nexus-th" }), list),
+        (json!({ "protocols": [] }), list),
+        (json!({ "protocols": ["nexus-th", 5] }), list),
+        (json!({ "protocols": ["nexus-th", "keeloq"] }), "no protocol keeloq is known here; there are ev1527, ht12e, ht6p20, mode-s, nexus-th"),
+        (json!({ "protocols": ["mode-s"] }), "mode-s sends at 1090 MHz, outside this band"),
+        (json!({ "keep": 5 }), "keep takes readings and age_s"),
+        (json!({ "keep": { "bytes": 5 } }), "keep has no bytes; it takes readings and age_s"),
+        (json!({ "keep": { "readings": 0 } }), "keep.readings takes a whole number from 1 to 4000"),
+        (json!({ "keep": { "readings": READINGS_MAX + 1 } }), "keep.readings takes a whole number from 1 to 4000"),
+        (json!({ "keep": { "age_s": 0.5 } }), "keep.age_s takes a whole number from 1 to 604800"),
+        (json!({ "keep": { "age_s": AGE_MAX_S + 1 } }), "keep.age_s takes a whole number from 1 to 604800"),
+    ] {
+        assert_eq!(with(change).unwrap_err(), why);
+    }
+    let no = job(json!({ "kind": "decode", "tuning": { "freq": 100_000_000, "rate": 2_000_000 } })).check().unwrap_err();
+    assert_eq!(no, "no protocol known here sends in this band; they send at 433.92, 1090 MHz");
+}
+
+/// The server judges a band by the records alone; the radio's decoder is the one that hears it.
+#[test]
+fn a_band_is_taken_exactly_when_the_decoder_receives_it() {
+    use waveglass_dsp::devices::Devices;
+    let all: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).unwrap();
+    let records = all["protocols"].as_array().unwrap();
+    let mut heard = 0;
+    for rate in [249_999, 250_000, 1_000_000, 2_000_000, 2_400_000, 10_000_000, 10_000_001] {
+        for freq in (-8..=8).flat_map(|n| [433_920_000 + n * 312_500, 1_090_000_000 + n * 1_250_000, 98_000_000 + n]) {
+            let there = Devices::receives(records, rate, freq as f64) && Devices::new(rate, records.clone()).is_some();
+            assert_eq!(receives(freq as u64, u64::from(rate)), there, "{freq} Hz, {rate} wide");
+            heard += u32::from(there);
+        }
+    }
+    assert!((20..200).contains(&heard), "both are among them: {heard}");
+}
+
+#[test]
+fn a_reading_is_kept_once_and_a_radio_that_began_anew_gives_new_devices() {
+    let mut kept = keeper(json!({}));
+    assert_eq!(kept.last(0.0), None);
+    let told = |kept: &dyn Keep| { let all = kept.all(200.0, usize::MAX).unwrap(); json!([all["readings"].as_array().unwrap().iter().map(|r| json!([r["at"], r["device"], r["values"]["t"]])).collect::<Vec<_>>(), all["devices"].as_array().unwrap().len()]) };
+    let t = |n: i32| json!({ "t": n });
+    // what the radio heard before the job is not the job's
+    kept.take(heard(100.0, vec![device(1, 90.0, &[(90.0, t(1)), (95.0, t(2))])]));
+    assert_eq!((told(&*kept), kept.last(100.0).unwrap()), (json!([[], 0]), json!({ "at": 100.0, "devices": 0, "readings": 0, "newest": null })));
+    // the same table comes with every frame
+    for _ in 0..3 {
+        kept.take(heard(103.0, vec![device(2, 101.0, &[(101.0, t(5))]), device(1, 90.0, &[(90.0, t(1)), (95.0, t(2)), (102.0, t(3))])]));
+        assert_eq!(told(&*kept), json!([[[102.0, 2, 3], [101.0, 1, 5]], 2]));
+    }
+    // an aircraft goes on filling the reading it has
+    kept.take(heard(103.1, vec![device(1, 90.0, &[(102.0, t(4))]), device(2, 101.0, &[(101.0, t(5))])]));
+    assert_eq!(told(&*kept), json!([[[102.0, 2, 4], [101.0, 1, 5]], 2]));
+    // the radio started again: its numbers begin at 1 with another beginning, and one it did not hear yet is not lost
+    kept.take(heard(110.0, vec![]));
+    kept.take(heard(111.0, vec![device(1, 110.5, &[(110.5, t(6))])]));
+    assert_eq!(told(&*kept), json!([[[110.5, 3, 6], [102.0, 2, 4], [101.0, 1, 5]], 3]));
+    // a frame without a table, as of a radio that has just begun
+    kept.take(Frame { t: 112.0, freq: BAND.0, rate: BAND.1, ..Frame::default() });
+    assert_eq!((&kept.last(112.0).unwrap()["at"], &kept.last(112.0).unwrap()["newest"]["protocol"]), (&json!(112.0), &json!("nexus-th")));
+    // the newest of them, and how many are left out
+    let two = kept.all(200.0, 2).unwrap();
+    assert_eq!((two["readings"].as_array().unwrap().len(), &two["more"], two["devices"].as_array().unwrap().len(), &two["keep"]), (2, &json!(1), 2, &json!({ "readings": READINGS, "age_s": AGE_S })));
+}
+
+#[test]
+fn only_its_band_and_its_protocols_are_kept_and_what_is_dropped_never_returns() {
+    let mut other = device(2, 5.0, &[(5.0, json!({}))]);
+    other["protocol"] = json!("ev1527");
+    let mut far = device(3, 5.0, &[(5.0, json!({}))]);
+    far["hz"] = json!(1_090_000_000.0); // heard by this radio on another band
+    let mine = device(1, 5.0, &[(5.0, json!({})), (6.0, json!({}))]);
+    let count = |more: Value| { let mut kept = keeper(more); kept.take(heard(0.0, vec![])); kept.take(heard(7.0, vec![mine.clone(), other.clone(), far.clone()])); kept.last(7.0).unwrap()["readings"].clone() };
+    assert_eq!((count(json!({})), count(json!({ "protocols": ["nexus-th"] })), count(json!({ "protocols": ["ht12e"] }))), (json!(3), json!(2), json!(0)));
+
+    let mut kept = keeper(json!({ "keep": { "readings": 2, "age_s": 10 } }));
+    kept.take(heard(0.0, vec![]));
+    let table = |t: f64| heard(t, vec![device(1, 1.0, &[(1.0, json!({})), (2.0, json!({})), (3.0, json!({}))]), device(2, 4.0, &[(4.0, json!({}))])]);
+    let times = |kept: &dyn Keep, now: f64| kept.all(now, usize::MAX).unwrap()["readings"].as_array().unwrap().iter().map(|r| (r["at"].as_f64().unwrap(), r["device"].as_u64().unwrap())).collect::<Vec<_>>();
+    for _ in 0..3 {
+        kept.take(table(5.0));
+        assert_eq!(times(&*kept, 5.0), [(4.0, 2), (3.0, 1)]);
+    }
+    // the age counts when it is read too, with no frame since: a job that is elsewhere keeps nothing for longer
+    assert_eq!((times(&*kept, 13.5), times(&*kept, 15.0), kept.last(15.0).unwrap()["newest"].clone()), (vec![(4.0, 2)], vec![], Value::Null));
+    kept.take(table(15.0));
+    assert_eq!(times(&*kept, 5.0), []);
+    kept.take(heard(16.0, vec![device(2, 4.0, &[(4.0, json!({})), (15.5, json!({}))])]));
+    assert_eq!(times(&*kept, 16.0), [(15.5, 2)], "known by its number, though nothing of it was kept");
+    // and one the radio knows no more is forgotten with its last reading
+    kept.take(heard(30.0, vec![]));
+    kept.take(heard(31.0, vec![device(2, 4.0, &[(30.5, json!({}))])]));
+    assert_eq!(times(&*kept, 31.0), [(30.5, 3)]);
+}
+
+#[test]
+fn a_decode_job_is_what_its_example_says_and_a_stopped_one_keeps_what_it_heard() {
+    let file: Value = serde_json::from_str(include_str!("../../../test/job-states.json")).unwrap();
+    let example = &file["decode"];
+    let mut s = Stage::new();
+    *s.fake.answer.lock().unwrap() = Box::new(|| Tuned::Band(434e6, 2e6));
+    let given: serde_json::Map<String, Value> = ["kind", "tuning", "keep"].iter().map(|k| ((*k).to_owned(), example["running"][*k].clone())).collect();
+    s.radio.job = Some(job(Value::Object(given)));
+    s.save();
+    // the example's times, as of now: what is older than the job keeps is not said
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as f64;
+    let ago = |v: &Value| now - (1_766_700_000.0 - v.as_f64().unwrap());
+    let list = |of: &str| example["readings"][of].as_array().unwrap().clone();
+    let table: Vec<Value> = list("devices").into_iter().map(|mut d| {
+        let its = list("readings").into_iter().rev().filter(|r| r["device"] == d["device"]);
+        d["trend"] = its.map(|r| json!({ "at": ago(&r["at"]), "values": r["values"] })).collect();
+        (d["first"], d["last"]) = (json!(ago(&d["first"])), json!(ago(&d["last"])));
+        d
+    }).collect();
+    let frame = |t: f64, devices: Vec<Value>| json!({ "t": t, "freq": 434e6, "rate": 2e6, "devices": { "devices": devices } });
+    s.fake.send(frame(now - 100.0, vec![]));
+    s.fake.send(frame(now + 0.5, table));
+    s.until("both frames", |t| t["last"]["devices"] == 2);
+    fn back(v: &mut Value, by: f64) {
+        match v {
+            Value::Number(n) if n.as_f64().unwrap() > 1.6e9 => *v = json!(n.as_f64().unwrap() + by),
+            Value::Array(all) => all.iter_mut().for_each(|v| back(v, by)),
+            Value::Object(all) => all.values_mut().for_each(|v| back(v, by)),
+            _ => {}
+        }
+    }
+    let by = 1_766_700_000.0 - now;
+    let mut shown = s.shown();
+    back(&mut shown["last"], by);
+    let mut all = s.runner.readings("a", usize::MAX).unwrap();
+    back(&mut all, by);
+    // a whole number and its float are one in JSON
+    let plain = |v: &Value| serde_json::from_str::<Value>(&v.to_string().replace(".0,", ",").replace(".0}", "}")).unwrap();
+    assert_eq!((plain(&shown), plain(&all)), (plain(&example["running"]), plain(&example["readings"])));
+
+    s.radio.job.as_mut().unwrap().on = Some(false);
+    s.save();
+    assert_eq!((s.told()["state"].clone(), s.runner.readings("a", 1).unwrap()["more"].clone()), (json!("off"), json!(2)));
+    // another bound is another job, and it begins with nothing; a watch keeps no list, and no radio keeps none
+    s.radio.job.as_mut().unwrap().more.insert("keep".into(), json!({ "readings": 9 }));
+    s.save();
+    s.until("forgotten", |t| t.get("last").is_none());
+    assert!(Stage::runs().runner.readings("a", 9).is_none() && s.runner.readings("b", 9).is_none());
 }

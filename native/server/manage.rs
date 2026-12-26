@@ -1,14 +1,18 @@
 //! `waveglass radio ...`: the radios of a running server, managed from its command line over the same API as the page.
 use serde_json::{json, Map, Value};
 
+use crate::jobs::KINDS;
+
 pub const USAGE: &str = "waveglass radio list
        waveglass radio add <id> <driver> [name=<name>] [<key>=<value> ...]   switched off; serial=<serial> tells its device
        waveglass radio on|off|remove <id>
        waveglass radio keep <id>    starts with the tuning it has now
        waveglass radio job <id>     what it is for, and how that fares
        waveglass radio job <id> watch freq=<Hz> [rate=<Hz>] [gains.<name>=<dB>] ...
+       waveglass radio job <id> decode freq=<Hz> rate=<Hz> [protocols=<id>,<id>] [keep.readings=<n>] [keep.age_s=<s>] ...
        waveglass radio job <id> <file>.json     as examples/jobs/ has them
-       waveglass radio job <id> start|stop|remove";
+       waveglass radio job <id> start|stop|remove
+       waveglass radio readings <id> [<n>]   what its job received and kept, the newest last";
 
 /// A server and the key to manage it.
 pub struct Server {
@@ -83,15 +87,34 @@ impl Server {
                         let job: Value = serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))?;
                         self.change(id, json!({ "job": job }))
                     }
-                    [kind, more @ ..] => self.change(id, json!({ "job": { "kind": kind, "tuning": tuning(more)? } })),
+                    [kind, more @ ..] => self.change(id, json!({ "job": of_kind(kind, more)? })),
                 }?;
                 let one = all["radios"].as_array().and_then(|rs| rs.iter().find(|r| r["id"] == *id));
                 return one.map(job).ok_or_else(|| format!("no radio {id} is configured"));
+            }
+            ["readings", id, count] => {
+                let kept = self.ask("GET", &format!("/api/readings?bridge={id}&limit={count}"), &Value::Null)?;
+                return Ok(readings(&kept));
             }
             _ => return Err(format!("usage: {USAGE}")),
         }?;
         Ok(table(&now))
     }
+}
+
+/// A job of a kind from `freq=433920000 protocols=nexus-th,ev1527 keep.readings=500`: what is no field of the kind's
+/// own is its tuning, and a field's words are a list.
+fn of_kind(kind: &str, pairs: &[&str]) -> Result<Value, String> {
+    let fields = KINDS.iter().find(|k| k.id == kind).map_or(&[][..], |k| k.fields);
+    let (own, band): (Vec<&str>, Vec<&str>) = pairs.iter().copied().partition(|p| fields.iter().any(|f| p.split(['=', '.']).next() == Some(*f)));
+    let mut job = tuning(&own)?;
+    for value in job.as_object_mut().into_iter().flat_map(Map::values_mut) {
+        if let Some(words) = value.as_str() {
+            *value = words.split(',').collect();
+        }
+    }
+    (job["kind"], job["tuning"]) = (json!(kind), tuning(&band)?);
+    Ok(job)
 }
 
 /// A job's tuning from `freq=433920000 gains.lna=16`: a dot names what is inside.
@@ -127,7 +150,35 @@ fn job(r: &Value) -> String {
     if let Some(level) = last["strongest"]["dbfs"].as_f64() {
         line += &format!(", strongest {level} dBFS at {}", mhz(&last["strongest"]["hz"]));
     }
+    if let Some(kept) = last["readings"].as_u64() {
+        line += &format!(", devices {}, readings {kept}", last["devices"]);
+    }
+    if last["newest"].is_object() {
+        line += &format!(", the newest from {}", said(&last["newest"], &last["newest"]["protocol"]));
+    }
     line
+}
+
+/// What a device said, in words: `device 1 nexus-th temperature 21.5, humidity 40`.
+fn said(reading: &Value, protocol: &Value) -> String {
+    let values: Vec<String> = reading["values"].as_object().into_iter().flatten().map(|(k, v)| format!("{k} {v}")).collect();
+    format!("device {} {} {}", reading["device"], protocol.as_str().unwrap_or_default(), values.join(", "))
+}
+
+/// A line for each reading, the newest last, by how long before the newest it came.
+fn readings(kept: &Value) -> String {
+    let list = |of: &str| kept[of].as_array().cloned().unwrap_or_default();
+    let (all, devices) = (list("readings"), list("devices"));
+    let at = |r: &Value| r["at"].as_f64().unwrap_or(0.0);
+    let newest = all.first().map_or(0.0, at);
+    let mut lines: Vec<String> = all.iter().rev().map(|r| {
+        let protocol = devices.iter().find(|d| d["device"] == r["device"]).map_or(&Value::Null, |d| &d["protocol"]);
+        format!("{:>9.1} s  {}", at(r) - newest, said(r, protocol))
+    }).collect();
+    if let Some(more) = kept["more"].as_u64().filter(|n| *n > 0) {
+        lines.insert(0, format!("older ones kept: {more}"));
+    }
+    if lines.is_empty() { "nothing was received yet".into() } else { lines.join("\n") }
 }
 
 /// One line for a radio: its id, how it fares, its driver and name, why it is not up, and its job.

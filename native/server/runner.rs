@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 
 use crate::hub::{Next, Reader};
-use crate::jobs::{guard, At, Event, Frame, Job, Reason};
+use crate::jobs::{guard, At, Event, Frame, Job, Keep, Reason};
 use crate::registry::Radio;
 use crate::supervisor::{Process, View, Way};
 
@@ -65,7 +65,7 @@ struct Seen {
     /// When its state began, in seconds since 1970.
     since: f64,
     why: Option<Why>,
-    last: Option<Value>,
+    kept: Option<Box<dyn Keep>>,
 }
 type Why = (Reason, String);
 impl Seen {
@@ -79,6 +79,11 @@ impl Seen {
 /// The time, to a millisecond.
 fn unix() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as f64 / 1e3
+}
+
+/// What keeps the results of a radio's job.
+fn keeper(radio: &Radio) -> Option<Box<dyn Keep>> {
+    radio.job.as_ref().and_then(|job| Some((job.kind().ok()?.keeper)(job)))
 }
 
 enum Order {
@@ -98,7 +103,7 @@ struct Shift {
 impl Shift {
     fn new(radio: &Radio, reach: Arc<dyn Reach>, times: Times) -> Self {
         let (tell, orders) = channel();
-        let seen = Arc::new(Mutex::new(Seen { at: At::Off, since: unix(), why: None, last: None }));
+        let seen = Arc::new(Mutex::new(Seen { at: At::Off, since: unix(), why: None, kept: keeper(radio) }));
         let reads = Arc::new(AtomicBool::new(false));
         let mut work = Work { radio: radio.clone(), reach, times, at: At::Off, seen: seen.clone(), way: None, reader: None, reads: reads.clone(), quiet: None, band: (0.0, 0.0), heard: Instant::now(), other: false };
         let thread = std::thread::spawn(move || work.run(&orders));
@@ -171,10 +176,17 @@ impl Runner {
         if let Some((reason, why)) = off.or_else(|| seen.why.clone()) {
             (told["code"], told["why"]) = (json!(reason.word()), json!(why));
         }
-        if let Some(last) = &seen.last {
-            told["last"] = last.clone();
+        if let Some(last) = seen.kept.as_ref().and_then(|k| k.last(unix())) {
+            told["last"] = last;
         }
         Some(told)
+    }
+
+    /// The newest `most` of all that a radio's job keeps; None where it keeps no list, or there is no job.
+    pub fn readings(&self, id: &str, most: usize) -> Option<Value> {
+        let shifts = lock(&self.shifts);
+        let seen = lock(&shifts.get(id)?.seen);
+        seen.kept.as_ref()?.all(unix(), most)
     }
 
     /// How many of a radio's readers are jobs: somebody uses it when there are more readers than these.
@@ -225,7 +237,7 @@ impl Work {
             match order {
                 Ok(Order::Be(radio, event)) => {
                     if !self.radio.job.as_ref().is_some_and(|was| radio.job.as_ref().is_some_and(|job| job.same(was))) {
-                        lock(&self.seen).last = None; // of another band
+                        lock(&self.seen).kept = keeper(&radio); // what is there is another job's
                     }
                     self.radio = *radio;
                     if let Some(event) = event {
@@ -322,8 +334,9 @@ impl Work {
                 Err(why) => self.go(Event::Break, Some((Reason::Unreadable, why))),
                 Ok(frame) if (frame.freq, frame.rate) == self.band => {
                     self.heard = Instant::now();
-                    let kind = self.radio.job.as_ref().and_then(|j| j.kind().ok());
-                    lock(&self.seen).last = kind.map(|k| (k.result)(&frame));
+                    if let Some(kept) = &mut lock(&self.seen).kept {
+                        kept.take(frame);
+                    }
                     self.go(Event::Own, None);
                 }
                 Ok(_) => {

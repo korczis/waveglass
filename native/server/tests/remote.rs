@@ -75,6 +75,7 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
             "limits": { "freq": [1_000_000, 6_000_000_000_u64], "iq_rate": [1], "modes": { "wfm": {}, "am": {} } } }),
         "/api/params" => json!({ "freq": 98_000_000 }),
         "/api/plan" => json!({ "configuration": 7 }),
+        "/api/readings?limit=100" => json!({ "schema": "waveglass-readings/1", "readings": [] }),
         "/api/tune" => json!({ "listen": 99_100_000 }),
         _ => {
             let mut n = 0_u8;
@@ -248,6 +249,7 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     assert_eq!((&status["devices"][0]["label"], &status["station"]), (&json!("Simulated radio"), &json!("Simulated radio")));
     assert_eq!(page.ask("tuning", Value::Null)["ok"]["freq"], 98_000_000);
     assert_eq!(page.ask("tune", json!({ "freq": 1 })), json!({ "n": 4, "error": "tuning this radio needs its key", "code": 401 }));
+    assert_eq!(page.ask("readings", Value::Null)["ok"]["schema"], "waveglass-readings/1", "a guest without a key reads them");
     let frames = page.opens("frames");
     let (text, frame) = page.hears(&*frames, 3).remove(2);
     assert!(text && serde_json::from_slice::<Value>(&frame).unwrap()["schema"] == "frame/1");

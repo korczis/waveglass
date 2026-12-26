@@ -56,6 +56,12 @@ async-trait = "0.1"
 bytes = "1"
 hmac = "0.12"
 
+# The radio's decoder: what a `decode` job may be saved for is compared with it, and its cost is measured. The server
+# itself reaches it only through the radio's process.
+[dev-dependencies]
+waveglass-dsp = { path = ".." }
+spectrum-core = { path = "../core" }
+
 [[test]]
 name = "remote"
 path = "tests/remote.rs"
