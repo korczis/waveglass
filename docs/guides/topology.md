@@ -146,7 +146,9 @@ radio all the while: share `app/?remote=<radio>`, and it opens the radio wheneve
 
 To let somebody tune, connect with the key and press "Copy a link with the key". The link is
 `app/?remote=<radio>#key=<key>`. A browser sends what stands after the `#` to no server; the page reads it,
-takes it out of the address bar and keeps it for that tab. The link is the key itself: whoever gets it can
+takes it out of the address bar and, once the radio has taken it, keeps it in that browser, so the next
+visit needs only `app/?remote=<radio>`. `?remote=<radio>&key=<key>` works too, but a key written that way
+reaches the web server that serves the page. The link is the key itself: whoever gets it can
 tune, and pass it on, until the owner sets another `WAVEGLASS_REMOTE_KEY` and starts the radio's side again.
 
 Who may do what is the owner's choice. With `WAVEGLASS_REMOTE_LISTEN=all` everyone sees the

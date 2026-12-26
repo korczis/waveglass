@@ -32,6 +32,7 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: servers_that_do_not_answer_leave_the_direct_way
 - test: a shared link calls a radio that is away until it answers, and lets go when told to
 - test: a link with the key lets whoever opens it tune, and the key goes to no server
+- test: the landing leads to the real radio, and a link to the root with the key lets a friend tune it
 - test: a listener who leaves makes room at once for the next one who waits
 - test: everybody_sees_and_hears_and_only_the_key_tunes
 - test: a_radio_for_the_key_alone_refuses_the_others_and_gives_a_place_back

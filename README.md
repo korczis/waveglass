@@ -273,8 +273,8 @@ that a link broke.
 | 3 | [Waterfall](https://korczis.github.io/algoglyph/#/p/stft-spectrogram) | Stacks the spectra over time, newest on top: a spectrogram (short-time Fourier transform). | spectrum | [Spectrogram](https://korczis.github.io/algoglyph/#/p/stft-spectrogram) |
 | 4 | NCO | A numerically controlled oscillator mixes the channel you listen to down to 0 Hz. | every mode | planned in algoglyph: *Direct digital synthesis* (`direct-digital-synthesis`) |
 | 5 | Polyphase decimation | Brings the sample rate down in stages to 400 kS/s, each stage rejecting by 90 dB what would fold into the channel. | every mode | planned in algoglyph: *Polyphase rational resampling* (`polyphase-resampler`) |
-| 6 | Channel filter | A linear-phase FIR designed by the window method (Kaiser), as wide as the Width you set. | every mode | planned in algoglyph: *Window-method FIR design* (`window-method-fir`) |
-| 7 | FM discriminator | Reads the frequency deviation from the phase step between successive IQ samples. | WFM, NFM | planned in algoglyph: *FM quadrature demodulation* (`fm-quadrature-demodulation`) |
+| 6 | [Channel filter](https://korczis.github.io/algoglyph/#/p/window-method-fir) | A linear-phase FIR designed by the window method (Kaiser), as wide as the Width you set. | every mode | [Window-method FIR design](https://korczis.github.io/algoglyph/#/p/window-method-fir) |
+| 7 | [FM discriminator](https://korczis.github.io/algoglyph/#/p/fm-quadrature-demodulation) | Reads the frequency deviation from the phase step between successive IQ samples. | WFM, NFM | [FM quadrature demodulation](https://korczis.github.io/algoglyph/#/p/fm-quadrature-demodulation) |
 | 8 | AM envelope detector | The magnitude of the IQ, normalised by the carrier: the modulation, whatever the signal's level. | AM | planned in algoglyph: *AM envelope detection* (`am-envelope-detector`) |
 | 9 | De-emphasis | A one-pole low-pass (50 or 75 µs) that undoes the broadcaster's treble boost and cuts the hiss with it. | WFM | no algoglyph plate yet |
 | 10 | Stereo pilot PLL | A phase-locked loop on the 19 kHz pilot gives the 38 kHz carrier of L-R and the 57 kHz carrier of RDS. | WFM | planned in algoglyph: *Digital phase-locked loop* (`digital-pll`) |
@@ -282,7 +282,7 @@ that a link broke.
 | 12 | [High blend](https://korczis.github.io/algoglyph/#/p/biquad-filters) | A second-order Butterworth low-pass (a biquad) that cuts a weak station's treble until the audio reaches 38 dB SNR. | WFM | [Biquad filters, poles and zeros](https://korczis.github.io/algoglyph/#/p/biquad-filters) |
 | 13 | Rational resampler | Up by L, filter, down by M: from the channel's rate to the 48 kHz you hear. | every mode | planned in algoglyph: *Polyphase rational resampling* (`polyphase-resampler`) |
 
-*Derived by `node scripts/plates.mjs` from `server/dsp-chain.json` and algoglyph's [catalogue](https://korczis.github.io/algoglyph/catalogue.json) (revision `e45ff47`, fetched 2026-12-14); a stage links only to a plate the catalogue lists as live, and CI checks the links against the live catalogue (`--check`).*
+*Derived by `node scripts/plates.mjs` from `server/dsp-chain.json` and algoglyph's [catalogue](https://korczis.github.io/algoglyph/catalogue.json) (revision `0f8c0c7`, fetched 2026-12-26); a stage links only to a plate the catalogue lists as live, and CI checks the links against the live catalogue (`--check`).*
 <!-- dsp-chain:end -->
 
 ## The signal, explained

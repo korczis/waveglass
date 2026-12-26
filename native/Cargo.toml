@@ -1,6 +1,6 @@
 # The receiver's DSP for waveglass: algoglyph's dsp kernels and their streaming C ABI
-# (ag_dsp_*), built twice from one pinned revision: a native library the server loads through
-# ctypes (server/agdsp.py) and a wasm32 module the page runs. The one thing implemented here is
+# (ag_dsp_*), built twice from one pinned revision: into the server's program (native/server) and
+# into the wasm32 module the page runs. The one thing implemented here is
 # devices.rs: the bursts of a band read by the protocol records and kept as devices.
 #
 #   scripts/native.sh   build both

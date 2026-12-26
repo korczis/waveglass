@@ -175,6 +175,7 @@ export function renderLanding({ root, features, matrix, steps, units, revision, 
     ...shellModel({ r, from: '', repo, t, head: { path: '', title: t(TITLE), description, ext, ld } }),
     topology: prepare(topologyFigure(ctx, ''), ctx),
     values: {
+      radio: JSON.parse(readFileSync(join(root, 'server/remote.json'), 'utf8')).radio, // the one the landing offers
       features: String(features.length), cells_hold: String(count('yes')), cells_na: String(count('na')),
       cells_gap: String(count('gap')), revision, revision_short: revision.slice(0, 7), repo,
       algoglyph, algoglyph_short: algoglyph.slice(0, 8),

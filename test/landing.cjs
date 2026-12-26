@@ -334,7 +334,8 @@ async function step(name, fn) {
   await step('every link into the radio opens it at the state it names, with no refusal', async () => {
     await page.goto(URL);
     await ready();
-    const hrefs = [...new Set(await page.$$eval('a[href^="app/"]', (a) => a.map((x) => x.href)))];
+    // the radio over the internet stands at somebody's home: test/remote.cjs follows that link to one of its own
+    const hrefs = [...new Set(await page.$$eval('a[href^="app/"]', (a) => a.map((x) => x.href)))].filter((h) => !/[?&]remote=/.test(h));
     assert.ok(hrefs.length >= 3, `${hrefs.length} links into the radio`);
     for (const href of hrefs) {
       const q = new globalThis.URL(href).searchParams;
