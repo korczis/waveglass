@@ -64,3 +64,9 @@ equals wins.
 
 1. feature/modules as it is, after #112. 2. Private operation. 3. The kind `usecase`, its first two pages and the
 landing, after feature/guides-are-papers and feature/articles-stay-here. 4. The paper. 5. Gaps 2 to 6.
+
+## Shared with weapon
+
+The boundary between the three tools and the list of refused words are weapon's (`review-weapon-session.md`) and are
+used here unchanged. A use case names its neighbour on the other site by a stable id and an absolute address; each
+site's build checks its own side.

@@ -37,10 +37,12 @@ import { entitiesJson, href, inLanguage, link, load, routes } from './routes.mjs
 import { RADIO, THEME_TOGGLE, radioFooter, radioLinks, radioHead, radioSwitch, siteModel } from './shell.mjs';
 import { records, version } from './release.mjs';
 import { renderSite } from './zola.mjs';
+import { alone } from './one-build.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
 const dist = join(root, 'dist');
+alone(join(nm, '.cache/build.lock'));
 
 /** The radio's template with every part of a folder of src/ where it says <!--SCRIPTS:<folder>-->: a
  *  panel or a card is one file, and being in its folder is what puts it in the page. A file the
