@@ -9,3 +9,4 @@ import Waveglass.Spectrum
 import Waveglass.Decoder
 import Waveglass.Flipper
 import Waveglass.Framing
+import Waveglass.FramingEdges

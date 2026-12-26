@@ -21,6 +21,14 @@ Built green under `proofs/` (`lake build`, Lean `v4.36.0`, no Mathlib). Verified
   opening sync pulse (`start = 1` for a gap-first record, `0` otherwise) and grouping the runs two at
   a time recovers exactly the encoded pairs, so a one-row burst decodes back to its bits; and a
   mark-delimited burst of `n` copies of one word parses into exactly `n` copies of the sent bit-row.
+- `frame_decode_tail`, `frame_tail_robust` (`proofs/Waveglass/FramingEdges.lean`) — the two
+  pulse-first length edges — **depend only on `propext`** (no `sorry`, no `Classical.choice`, no
+  `Quot.sound`). A pulse-first row (`gap_first = 0`) can end in a lone trailing carrier-on pulse — an
+  odd run count; `chunks(2)` drops it and the whole-pair prefix still decodes (`frame_decode_tail`).
+  And a received pulse-first burst whose runs land within the sent bits' windows, plus that lone
+  tail, decodes bit for bit through the framing shift (`frame_tail_robust`) — the tolerance round
+  trip carried through `rows()`, with the one window-disjointness fact re-proven here without `omega`
+  so the whole lift stays `Quot.sound`-free.
 
 The theorems, verbatim:
 
@@ -42,6 +50,14 @@ theorem rows_recover (L : Line) (wf : WF L) (hm : accepts L.mark L.mark.nom)
     (start : Nat) (s : Int) (bs : List Bool) (n : Nat) (hb : 0 < bs.length) :
     rowsModel L bs.length (frame start (List.replicate start s ++ flatPairs (burst L bs n)))
       = List.replicate n bs
+
+-- Waveglass.FramingEdges (the two pulse-first length edges):
+theorem frame_decode_tail (L : Line) (wf : WF L) (bs : List Bool) (a : Int) :
+    decBits L (frame 0 (flatPairs (encBits L bs) ++ [a])) = bs
+
+theorem frame_tail_robust (L : Line) (h : WFWin L) (ps : List Pair) (bs : List Bool)
+    (a : Int) (hrel : InWindows L ps bs) :
+    decBits L (frame 0 (flatPairs ps ++ [a])) = bs
 ```
 
 In words: for any record whose line coding `L` is **well-formed** (`WF L`), the decoder is the exact
@@ -123,6 +139,8 @@ Honest TODO — the statements to prove next, none faked with `sorry`:
   sync pulse, group the runs two at a time) and the split on marks recover exactly `n` copies of the
   sent bit-row, for whole-pair bursts — the gap-first case and the clean pulse-first case. What
   remains is only `reading()`'s selection — that the **most-repeated** row is the sent one, with the
-  noise guard (rows all one value dropped), tying to the `agree(n)` evidence check — and the two
-  pulse-first length edges (the pulse that closes a row, and a last bit whose gap ran into the
-  silence after the burst), which are the tolerance concern of `classify_robust`, not the framing.
+  noise guard (rows all one value dropped), tying to the `agree(n)` evidence check. The two
+  pulse-first length edges — the lone trailing pulse that `chunks(2)` drops, and a received burst
+  read under tolerance through the framing shift — are now proven in
+  `proofs/Waveglass/FramingEdges.lean` (`frame_decode_tail`, `frame_tail_robust`; axiom-clean,
+  `propext` only).
