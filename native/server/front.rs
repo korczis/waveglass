@@ -18,6 +18,8 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::drivers::Drivers;
+use crate::profiles::{self, Own, Profiles};
+use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
 use crate::mcp;
@@ -30,6 +32,8 @@ const FRAME: &str = "frame/1";
 const JSON: &str = "application/json";
 /// A tuning, and a management body: every radio with its device and start-up tuning fits.
 pub(crate) const TUNE_MAX: usize = 4096;
+/// One package of a profile, in JSON.
+const PACKAGE_MAX: usize = 1 << 17;
 const RADIOS_BODY_MAX: usize = 256 * 1024;
 /// One answer of a worker; the largest is a frame of 16384 bins.
 const ANSWER_MAX: u64 = 4 << 20;
@@ -100,6 +104,8 @@ pub struct Settings {
     pub root: PathBuf,
     /// What each radio can do: the shipped records and one's own.
     pub drivers: Arc<Drivers>,
+    /// What they can receive: the shipped profiles and one's own.
+    pub profiles: Arc<Profiles>,
     /// Sites whose pages may read this server and tune it.
     pub origins: Vec<String>,
     /// The token a tuning needs; "" for none.
@@ -237,6 +243,13 @@ impl Front {
             self.admin(asked)?;
             return self.manage(asked, path, &whole);
         }
+        if only.is_none() && asked.method != "GET" && (path == "/api/profiles" || path.starts_with("/api/profiles/")) {
+            if !own {
+                return Err((403, "only this server's own page manages its profiles".into()));
+            }
+            self.admin(asked)?;
+            return self.packages(asked, path);
+        }
         match (asked.method.as_str(), path) {
             ("OPTIONS", _) if !named => Err((403, "this site may not use this radio: --origins names those that may".into())),
             ("OPTIONS", _) => Ok(Answer::empty(204).with("Access-Control-Allow-Methods", "GET, POST")
@@ -254,20 +267,74 @@ impl Front {
             ("POST", "/mcp") => self.agent(asked, &bridge),
             (_, "/mcp") => Err((405, "an agent posts its messages here, one a request".into())),
             ("GET", "/" | "/index.html") => page(&self.set.page, &query(&whole, "lang")),
-            ("GET", "/rhai.wasm") => file(&self.set.page.with_file_name("rhai.wasm"), "application/wasm"),
+            ("GET", "/rhai.wasm" | "/profile.wasm") => file(&self.set.page.with_file_name(&path[1..]), "application/wasm"),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
             ("GET", "/api/bridges") => self.bridges(&bridge, only),
             ("GET", "/api/status") => self.status(&self.radio(&bridge, only)?),
-            ("GET", "/api/params" | "/api/spectrum" | "/readyz") => {
+            ("GET", "/api/profiles") => match self.radio(&bridge, only).and_then(|r| self.ask(&r, path, None)) {
+                Ok((status, said)) => Ok(Answer::new(status, JSON, said)),
+                Err(_) => Ok(say(200, &self.set.profiles.read().0.shown())), // no radio runs: what the next one starts with
+            },
+            // a plan is only looked at: whoever may see the radio may ask what it would do
+            ("POST", "/api/plan") => {
+                let sent = body(asked, TUNE_MAX)?;
+                let (status, said) = self.ask(&self.radio(&bridge, only)?, path, Some(&sent))?;
+                Ok(Answer::new(status, JSON, said))
+            }
+            ("GET", "/api/params" | "/api/plan" | "/api/spectrum" | "/readyz") => {
                 let (status, said) = self.ask(&self.radio(&bridge, only)?, path, None)?;
                 Ok(Answer::new(status, JSON, said))
             }
             ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
             ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
             ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
+            ("GET", "/api/recording") => self.recording(&self.radio(&bridge, only)?, &query(&whole, "seconds")),
             ("GET", _) => document(&self.set.root, path).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
         }
+    }
+
+    // ---- what can be received ---------------------------------------------------------------------
+
+    /// A package of one's own put in, or taken out: every running radio tries it first, and only when none
+    /// refuses is it kept and taken. A radio that starts meanwhile reads the files.
+    fn packages(&self, asked: &mut Asked, path: &str) -> Result<Answer, No> {
+        let id = path.strip_prefix("/api/profiles").unwrap_or_default().trim_start_matches('/').to_owned();
+        let all = &self.set.profiles;
+        let _turn = lock(&self.applying);
+        let next = match (asked.method.as_str(), id.as_str()) {
+            ("POST", "") => {
+                if !asked.header("content-type").starts_with(JSON) {
+                    return Err((415, "a package is sent as application/json".into()));
+                }
+                let sent: Value = serde_json::from_slice(&body(asked, PACKAGE_MAX)?).map_err(|e| (400, e.to_string()))?;
+                all.with(sent["source"].as_str().ok_or((400, "source: the package's script".to_owned()))?)
+            }
+            ("DELETE", id) if !id.is_empty() => {
+                // a radio that starts with it would never start again
+                if let Some(r) = self.registry.radios().map_err(refused)?.radios.iter().find(|r| r.start.get("profile").is_some_and(|p| p == id)) {
+                    return Err((409, format!("{} starts with this profile: keep another tuning of it first", r.name)));
+                }
+                all.without(id)
+            }
+            _ => return Err((405, "a package is posted here, or deleted by its id".into())),
+        };
+        let (own, file) = match next { Ok(next) => next, Err(no) => return Ok(say(400, &profiles::told(&no))) };
+        let running: Vec<Radio> = self.on(None)?.into_iter().filter(|r| self.way(r).is_ok()).collect();
+        for r in &running {
+            let (status, said) = self.hand(r, &own, false)?;
+            if status != 200 {
+                return Ok(Answer::new(status, JSON, said));
+            }
+        }
+        all.keep(&own, &file).map_err(|e| (500, format!("the package is not kept: {e}")))?;
+        let behind: Vec<&str> = running.iter().filter(|r| !self.hand(r, &own, true).is_ok_and(|(status, _)| status == 200)).map(|r| r.id.as_str()).collect();
+        let mut said = all.read().0.shown();
+        said["behind"] = json!(behind); // these go on with what they had until they start again
+        Ok(say(200, &said))
+    }
+    fn hand(&self, radio: &Radio, own: &Own, commit: bool) -> Result<(u16, Vec<u8>), No> {
+        self.ask(radio, "/api/profiles", Some(json!({ "authority": self.set.profiles.authority(), "own": own, "commit": commit }).to_string().as_bytes()))
     }
 
     // ---- the radios as the page sees them ---------------------------------------------------------
@@ -301,6 +368,13 @@ impl Front {
         }.map_err(silent)?;
         let said = answer.body_mut().with_config().limit(ANSWER_MAX).read_to_vec().map_err(silent)?;
         Ok((answer.status().as_u16(), said))
+    }
+
+    /// The radio's last seconds as a file, passed on as they come.
+    fn recording(&self, radio: &Radio, seconds: &str) -> Result<Answer, No> {
+        let way = self.way(radio)?;
+        let asked = self.agent.get(format!("{}{}", way.base, back(seconds))).config().timeout_recv_response(Some(ASK)).build();
+        asked.header(SECRET_HEADER, &way.secret).call().map(passed).map_err(|_| (503, format!("the radio bridge {} does not answer", radio.name)))
     }
 
     fn driver(&self, id: &str) -> Value {
@@ -709,8 +783,10 @@ impl Site {
         let page = or("WAVEGLASS_PAGE", &root.join("dist/app/index.html").display().to_string()).into();
         let program: PathBuf = or("WAVEGLASS_WORKER", &std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()).into();
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
-        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
-        let supervisor = supervised(Default::default(), root, program, drivers);
+        let profiles = Arc::new(Profiles::open(state.join("profiles")).map_err(|e| format!("{}: {e}", state.join("profiles").display()))?);
+        profiles.read().1.iter().for_each(|r| eprintln!("waveglass: a profile is left out: {}", r.message));
+        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
+        let supervisor = supervised(Default::default(), root, program, drivers, profiles);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
     pub fn ways(&self) -> impl Iterator<Item = (SocketAddr, &str)> {
@@ -738,19 +814,20 @@ pub fn find(program: PathBuf) -> Find {
 }
 
 /// The supervisor of radios that open what their drivers say.
-pub fn supervised(times: Times, root: PathBuf, program: PathBuf, drivers: Arc<Drivers>) -> Supervisor {
+pub fn supervised(times: Times, root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>) -> Supervisor {
     let of = drivers.clone();
-    Supervisor::with(times, move |r| of.hardware(&r.driver), worker(root, program, drivers))
+    Supervisor::with(times, move |r| of.hardware(&r.driver), worker(root, program, drivers, profiles))
 }
 
 /// A radio as a process: worker.rs, or another program that takes the same words. What the server was told
 /// for itself it is not told: it asks nobody for a token and announces itself to nobody.
-pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>) -> impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static {
+pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: Arc<Profiles>) -> impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static {
     move |radio| {
         let record = drivers.record(&radio.driver)?;
         let mut c = Command::new(&program);
         c.args(["worker", &radio.id, &Drivers::arguments(&record, radio)])
-            .env("WAVEGLASS_ROOT", &root).env("WAVEGLASS_STATION", &radio.name).env(crate::worker::RECORD_ENV, record.to_string());
+            .env("WAVEGLASS_ROOT", &root).env("WAVEGLASS_STATION", &radio.name).env(crate::worker::RECORD_ENV, record.to_string())
+            .env(profiles::DIR_ENV, profiles.dir()).env(profiles::AUTHORITY_ENV, profiles.authority());
         for own in ["TOKEN", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE", "ADMIN_KEY"] {
             c.env_remove(format!("WAVEGLASS_{own}"));
         }
@@ -762,12 +839,31 @@ pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>) -> impl Fn
 mod tests {
     use super::*;
 
-    /// What a reader of a radio that says nothing gets, then its end.
+    /// Bytes for a reader, and word of each write.
+    struct Told(Vec<u8>, std::sync::mpsc::Sender<()>);
+    impl Write for Told {
+        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+            self.0.extend_from_slice(b);
+            let _ = self.1.send(());
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// What a reader of a radio that says nothing gets, then its end: the radio stops when the reader had its
+    /// first word, however slow the machine is, or after a second when it gets none.
     fn silent(kind: Kind) -> Vec<u8> {
-        let hub = Hub::new(kind.bounds(), |_| std::thread::sleep(Duration::from_millis(60)));
-        let mut out = Vec::new();
-        flow(&hub.join().unwrap(), kind, Duration::from_millis(40), &mut out).unwrap();
-        out
+        let (tell, told) = std::sync::mpsc::channel();
+        let told = Mutex::new(told);
+        let hub = Hub::new(kind.bounds(), move |_| {
+            let _ = told.lock().unwrap().recv_timeout(Duration::from_secs(1));
+        });
+        let mut out = Told(Vec::new(), tell);
+        flow(&hub.join().unwrap(), kind, Duration::from_millis(600), &mut out).unwrap();
+        out.flush().unwrap();
+        out.0
     }
 
     #[test]

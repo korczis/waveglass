@@ -4,7 +4,7 @@ version: 1
 kind: rule
 title: Every entity the radio's data holds has one derived page, linked, indexed and served for programs
 description: scripts/routes.mjs derives one route per entity of the data and is the only list of pages; scripts/build.mjs renders each from data-driven component specs with canonical, OpenGraph and JSON-LD, and derives the sitemap, robots.txt, llms.txt, the search index and the static JSON API from the same routes; the MCP tool entity and GET /api/entities answer from server/entities.json; a unit gate and a browser gate hold it.
-statement: Yield every entity of the data (the guides, stations, bands, modes, DSP stages, features, MCP tools and API operations) from scripts/routes.mjs and nowhere else; link every mention of an entity through its link function; render each page from component specs whose static markup carries every fact; derive sitemap.xml, robots.txt, llms.txt, search.json and the static API with its OpenAPI document from the same routes; keep server/entities.json current (node scripts/routes.mjs --check) so the MCP tool entity, WebMCP and GET /api/entities answer what the pages show; and keep the CI steps "Every entity has its own page" and "The entity pages in a real browser" green, with Verify production opening a sample of the pages on production.
+statement: Yield every entity of the data (every kind of its KINDS: the guides, stations, bands, device protocols, the knowledge base's modulations, signals, laws and sources, modes, DSP stages, features, MCP tools and API operations) from scripts/routes.mjs and nowhere else; link every mention of an entity through its link function; render each page from component specs whose static markup carries every fact; derive sitemap.xml, robots.txt, llms.txt, search.json and the static API with its OpenAPI document from the same routes; keep server/entities.json current (node scripts/routes.mjs --check) so the MCP tool entity, WebMCP and GET /api/entities answer what the pages show; and keep the CI steps "Every entity has its own page" and "The entity pages in a real browser" green, with Verify production opening a sample of the pages on production.
 status: active
 class: blocking
 depends_on: [fleet.every-entity-has-a-page@1, project.new-code-tested@1, project.landing-is-derived@1]
@@ -28,15 +28,16 @@ searched for or found by a search engine. This rule says how waveglass meets the
   to an entity that does not exist, fails the build.
 - **The kinds, and what is left out.** Guides (`docs/guides/*.md`: their relations are the entities
   their text links, and every entity a guide explains lists it under "Explained in"), stations
-  (`sim/stations.json`), bands (`server/mcp.json`
-  presets), modes (`native/receiver.rs` MODES), DSP stages (`server/dsp-chain.json` with
+  (`sim/stations.json`), bands (`bands/*.rhai`,
+  evaluated into `server/bands.json`), device protocols (`protocols/*.rhai`), the knowledge base's modulations,
+  signals, laws and sources (`knowledge/`), modes (the shipped receive profiles, `profiles/receive/`), DSP stages (`server/dsp-chain.json` with
   `server/algoglyph-plates.json`), features (`.ai/repo/features/*.md`, stable), MCP tools
   (`server/mcp.json`) and HTTP API operations (`server/openapi.json`). Declared out: algoglyph's
   plates (algoglyph's own entities with their own pages; a stage links to its plate), the API's
   schemas (shown on the operations that use them), and the tests, rules and figures (evidence
-  about the product, linked from the feature pages). The radio's own page does not link to the
-  entity pages, because the radio is also served by `waveglass serve`, where they do not
-  exist; the entity pages link into the radio instead. Charts are drawn where the data has a
+  about the product, linked from the feature pages). The radio's page is also served by `waveglass serve`,
+  where the entity pages do not exist, so it links to them by their address on the site and in a new tab; the
+  entity pages link into the radio. Charts are drawn where the data has a
   shape across entities (the stations' levels, the bands' centres, the features' existence per
   surface); the other kinds are facts, tables and relations.
 - **Data-driven components.** A page is a list of specs rendered by `site/templates/components.html`
@@ -66,7 +67,7 @@ nowhere, or the link function, the clash check, the OpenAPI document or the READ
 misbehave. `node scripts/routes.mjs --check` exits 1 on a stale `server/entities.json`.
 `node test/entities.cjs` exits 1 when a route fails to load or to mount a component, a page
 lacks its canonical address, OpenGraph or JSON-LD, an interaction or a link into the radio
-fails, axe finds a WCAG 2.1 AA violation or the page scrolls sideways, or the console reports an
+fails, axe finds a WCAG 2.2 AA violation or the page scrolls sideways, or the console reports an
 error. Each runs in the CI job the deploy needs; Verify production runs the browser test on a
 sample of every kind against production.
 

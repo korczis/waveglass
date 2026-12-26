@@ -118,3 +118,12 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
 The Python DSP in `server/fm.py` stops being the receiver once slice 1 lands; it stays only as a
 test oracle until then. Verification on hardware is limited by an 8-bit ADC and a 17 dB channel:
 the numbers above 45 dB are proved on synthetic signals, quantised to int8, and say so.
+
+## Since
+
+- Superseded on 2026-12-26: no Python is left. The measuring is `native/bench_receiver.rs`, the simulator with its
+  own RDS encoder `native/sim.rs`, and the server calls the receiver in Rust. `server/fm.py`, `server/fmbench.py`
+  and `server/sim.py` are gone.
+- The kernels run in a Web Worker (`src/dsp.js`); the AudioWorklet only plays what the Worker returns.
+- The clip format `waveglass.iq/1` was not built, nor a tool that captures a clip in the page. Saved samples are
+  SigMF archives (ADR 0022).

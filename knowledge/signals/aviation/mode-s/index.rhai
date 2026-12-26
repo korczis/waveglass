@@ -1,0 +1,45 @@
+#{
+  name: #{ en: "Mode S (secondary radar replies)", cs: "Mód S (odpovědi sekundárního radaru)" },
+  summary: #{
+    en: "A ground radar asks and the aircraft answers with a digital reply that contains its unique 24-bit address and, for example, its altitude.",
+    cs: "Pozemní radar se zeptá a letadlo odpoví číslicovou zprávou, která obsahuje jeho jedinečnou 24bitovou adresu a například výšku.",
+  },
+  modulation: ["ppm"],
+  frequencies: [
+    #{ from: 1090000000.0, to: 1090000000.0, what: #{ en: "Aircraft replies (downlink)", cs: "Odpovědi letadel (sestupný směr)" },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.2.1", quote: "transmissions) from transponders with Mode S capabilities shall be 1 090 plus or minus 1 MHz" } },
+    #{ from: 1030000000.0, to: 1030000000.0, what: #{ en: "Ground radar interrogations (uplink)", cs: "Dotazy pozemního radaru (vzestupný směr)" },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.1.1", quote: "be 1 030 plus or minus 0.01 MHz, except during the phase reversal" } },
+  ],
+  facts: [
+    #{ key: "bit_rate", value: 1000000,
+       note: #{ en: "Replies are pulse-position modulated at one megabit a second.", cs: "Odpovědi používají pulzně polohovou modulaci rychlostí jeden megabit za sekundu." },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.2.4", quote: "binary pulse-position modulated at a 1 megabit per second data rate" } },
+    #{ key: "frame_bits", value: #{ one_of: [56, 112] },
+       note: #{ en: "A reply has either 56 or 112 bits.", cs: "Odpověď má buď 56, nebo 112 bitů." },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.2.5", quote: "block in Mode S replies shall consist of either 56 or 112 information bits" } },
+    #{ key: "crc_polynomial", value: "1 + x^3 + x^10 + x^12 + x^13 + x^14 + x^15 + x^16 + x^17 + x^18 + x^19 + x^20 + x^21 + x^22 + x^23 + x^24",
+       note: #{ en: "Every message ends with 24 parity bits made by this polynomial.", cs: "Každou zprávu uzavírá 24 paritních bitů vytvořených tímto polynomem." },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.3.3.1.2 (end of the formula; it begins G(x) = 1 + x3 + x10 + x12 + x13)", quote: "+ x14 + x15 + x16 + x17 + x18 + x19 + x20 + x21 + x22 + x23 + x24" } },
+  ],
+  statements: [
+    #{ text: #{ en: "A Mode S reply opens with four pulses; the second, third and fourth start 1, 3.5 and 4.5 microseconds after the first.", cs: "Odpověď módu S otevírají čtyři impulsy; druhý, třetí a čtvrtý začínají 1, 3,5 a 4,5 mikrosekundy po prvním." },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.2.5.1.1", quote: "transmitted pulse to the second, third and fourth transmitted pulses shall be 1, 3.5 and4.5 microseconds, respectively" } },
+    #{ text: #{ en: "Each pulse of the Mode S preamble lasts half a microsecond.", cs: "Každý impuls úvodní sekvence módu S trvá půl mikrosekundy." },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.2.5.1.1", quote: "The preamble shall consist of four pulses, each with a duration of 0.5 microsecond." } },
+    #{ text: #{ en: "The data of a Mode S reply starts 8 microseconds after the first pulse.", cs: "Data odpovědi módu S začínají 8 mikrosekund po prvním impulsu." },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.2.5.1.2", quote: "The reply data block shall begin 8 microseconds after the leading edge of the first transmitted pulse." } },
+    #{ text: #{ en: "In a Mode S reply a pulse in the first half of the bit interval means one, in the second half zero.", cs: "V odpovědi módu S znamená impuls v první polovině bitového intervalu jedničku, ve druhé polovině nulu." },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.3.1.2", quote: "interval shall represent a binary ONE whereas a pulse transmitted in the second half shall represent a binary ZERO" } },
+    #{ text: #{ en: "Mode S parity is combined with the aircraft address or the radar code, so a reply can be checked only by someone who knows which was used.", cs: "Parita módu S je sloučena s adresou letadla nebo kódem radaru, odpověď tedy ověří jen ten, kdo použitou hodnotu zná." },
+       cite: #{ source: "caam-cad10-v4", at: "3.1.2.3.3.1.1", quote: "The 24 parity check bits shall be combined with either the address coding or the interrogator identifier coding" } },
+  ],
+  recognise: #{
+    en: "Clicks at 1090 MHz lasting 64 or 120 microseconds, far too short to see on a slow waterfall; many of them look like a sprinkle of dots about 2 MHz wide.",
+    cs: "Pulsy na 1090 MHz trvající 64 nebo 120 mikrosekund, na pomalém vodopádu téměř nepostřehnutelné; ve větším počtu vypadají jako roztroušené tečky.",
+  },
+  gaps: [
+    #{ en: "The values come from a Malaysian national directive based on ICAO Annex 10, because the ICAO original was not available.", cs: "Hodnoty pocházejí z malajsijského předpisu založeného na příloze ICAO 10, protože originál ICAO nebyl dostupný." },
+    #{ en: "The reply lengths of 64 and 120 microseconds are calculated from the bit rate, not quoted.", cs: "Délky odpovědi 64 a 120 mikrosekund jsou vypočteny z přenosové rychlosti, ne citovány." },
+  ],
+}

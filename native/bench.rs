@@ -80,6 +80,18 @@ fn main() {
     let sum = (0..1_000_000u32).fold(0, |s, d| s ^ rds_code::block(d as u16, rds_code::OFFSETS[(d % 4) as usize]));
     let ns = t.elapsed().as_secs_f64() * 1e3;
     figure("native/rds_code.rs: a block", ns, "ns", ns < 200.0 && sum < 1 << 26);
+    // the half minute a radio keeps, saved and heard again
+    let mut ring = spectrum_core::ring::Ring::new(48_000_000);
+    let bytes: std::sync::Arc<[u8]> = (0..32_000u32).map(|n| (n.wrapping_mul(2_654_435_761) >> 27) as u8).collect::<Vec<_>>().into();
+    for n in 0..1_500 {
+        ring.put(Block { source: 0, epoch: 0, first: n * 8_000, count: 8_000, rate: 400_000, centre: 433_920_000, format: Format::I16 }, bytes.clone()).expect("taken");
+    }
+    let mut cut = Vec::new();
+    sigmf::write(&mut cut, &ring.last(u64::MAX), &sigmf::About { name: "cut", ..Default::default() }).expect("written");
+    let t = Instant::now();
+    let said = waveglass_dsp::replay::replay(&cut, records.clone()).expect("it is heard");
+    let took = t.elapsed().as_secs_f64();
+    figure("native/replay.rs: a saved half minute heard again", took * 1e3, "ms", took < 6.0 && said["recording"]["seconds"] == 30.0);
     let mut quiet = Keyers::new(f64::from(RATE));
     quiet.set_noise(-42.0, 9);
     let mut d = Devices::new(RATE, records).expect("the rate is taken");

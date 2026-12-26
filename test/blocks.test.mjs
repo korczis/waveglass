@@ -52,3 +52,33 @@ test('a stream with gaps is read in the page as it is in Rust', async (t) => { f
     rx.free();
   }
 }); });
+
+/** A tar of these files, as SigMF asks for one. */
+function tar(files) {
+  const parts = files.flatMap(([name, bytes]) => {
+    const head = Buffer.alloc(512);
+    head.write(name); head.write(`${bytes.length.toString(8).padStart(11, '0')}\0`, 124); head.write(' '.repeat(8), 148); head.write('0', 156); head.write('ustar\x0000', 257);
+    head.write(`${head.reduce((a, b) => a + b, 0).toString(8).padStart(6, '0')}\0 `, 148);
+    return [head, bytes, Buffer.alloc((512 - (bytes.length % 512)) % 512)];
+  });
+  return new Uint8Array(Buffer.concat([...parts, Buffer.alloc(1024)]));
+}
+test('a saved cut opened in the page says what the stream itself said', () => {
+  const missing = 3 * d.block;
+  const meta = { global: { 'core:datatype': 'ci8', 'core:version': '1.2.6', 'core:sample_rate': d.rate }, captures: [
+    { 'core:sample_start': 0, 'core:frequency': d.centre }, { 'core:sample_start': d.block, 'core:global_index': d.block + missing, 'core:frequency': d.centre }], annotations: [] };
+  const archive = tar([['a.sigmf-meta', Buffer.from(JSON.stringify(meta))], ['a.sigmf-data', Buffer.from(iq.buffer)]]);
+  const { recording, ...again } = globalThis.WaveglassDevices.replay(exports, archive, records);
+  const rx = globalThis.WaveglassDevices.receiver(exports, d.rate, records);
+  for (let k = 0; k < d.blocks; k += 1) {
+    const first = k * d.block + (k ? missing : 0);
+    rx.feedBytes(iq.subarray(2 * k * d.block, 2 * (k + 1) * d.block), d.centre, (first + d.block) / d.rate, first);
+  }
+  const live = rx.report();
+  assert.ok(live.devices.length > 0 && live.gaps === 1);
+  // the pieces are cut elsewhere, so a time may differ in its last bits
+  const near = (r) => JSON.parse(JSON.stringify(r), (_, v) => (typeof v === 'number' ? Number(v.toPrecision(6)) : v));
+  assert.deepEqual(near(again), near(live));
+  assert.deepEqual([recording.parts.length, recording.rate], [2, d.rate]);
+  assert.throws(() => globalThis.WaveglassDevices.replay(exports, new Uint8Array(600), records), /not a tar archive/);
+});

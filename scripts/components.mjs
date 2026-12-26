@@ -42,7 +42,7 @@ const options = (c) => (c.options ? { ...c, options: c.options.map(([value, labe
 const PREPARE = {
   facts: () => ({}),
   stats: (s) => ({ cols: COLS[Math.min(4, s.items.length)] }),
-  table: (s) => ({ count: String(s.rows.length) }),
+  table: (s) => ({ count: String(s.rows.length), few: s.rows.length < 8 }), // a few rows are read, not searched
   chart: (s) => ({ json: json(s.props) }),
   related: () => ({}),
   prose: () => ({}),
@@ -59,7 +59,16 @@ export function prepare(spec, ctx) {
 }
 
 /** The tab title: the page, its kind, the product, each once (a catalogue's kind is the product). */
-export const pageTitle = (...parts) => [...new Set(parts.filter(Boolean))].join(' · ');
+// A search result shows about 65 characters: a longer title leaves out the kind, then the end of the name.
+export const TITLE_MAX = 65;
+export function pageTitle(...parts) {
+  const all = [...new Set(parts.filter(Boolean))];
+  const said = all.join(' · ');
+  if (said.length <= TITLE_MAX || all.length < 2) return said;
+  const [name, last] = [all[0], ` · ${all[all.length - 1]}`];
+  const room = TITLE_MAX - last.length;
+  return (name.length <= room ? name : `${name.slice(0, room - 1).replace(/[\s,;:(–-]+\S*$/, '')}…`) + last;
+}
 
 /** The model of a catalogue's or an entity's page: what site/templates/entity.html renders. */
 export function pageModel(p, ctx) {
@@ -80,6 +89,6 @@ export function pageModel(p, ctx) {
   return { ...shellModel({ r, from, repo: ctx.repo, t, head: { path: p.path, title: pageTitle(title, t(p.kindTitle), NAME), ogTitle: title,
     description: about, ld, ext: ctx.ext } }),
   search: true, trail: p.breadcrumbs.map((b) => ({ title: b.title, href: href(r, b.path, from) })),
-  badge: p.badge, name: p.name === true, title: p.title, summary: prose(p.summary), actions: p.actions, prev: near(p.prev), next: near(p.next),
+  badge: p.badge, quoted: !!p.quoted, name: p.name === true, title: p.title, summary: prose(p.summary), actions: p.actions, prev: near(p.prev), next: near(p.next),
   charts: p.specs.some((s) => s.type === 'chart'), specs: p.specs.map((s) => prepare(s, ctx)) };
 }

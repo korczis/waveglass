@@ -67,6 +67,14 @@ fn listed(at: &str, is: impl Fn(&Value) -> bool) -> Value {
         std::thread::sleep(Duration::from_millis(100));
     }
 }
+/// The last samples of a radio, as a file with a name.
+fn kept(at: &str, path: &str) {
+    let answer = agent().get(format!("{at}{path}")).call().unwrap();
+    let name = answer.headers()["content-disposition"].to_str().unwrap().to_owned();
+    assert!(answer.status() == 200 && name.starts_with("attachment; filename=\"waveglass-99100000-20") && name.ends_with(".sigmf\""), "{name}");
+    let file = answer.into_body().read_to_vec().unwrap();
+    assert_eq!(sigmf::read(&file).unwrap().runs.iter().map(|r| r.0.count).sum::<u32>(), 8_000);
+}
 /// Everything a page asks of a radio, and what only its token changes.
 fn answers_as_a_radio(at: &str, token: &[(&str, &str)]) {
     assert_eq!(get(at, "/healthz"), (200, json!({ "ok": true })));
@@ -85,9 +93,17 @@ fn answers_as_a_radio(at: &str, token: &[(&str, &str)]) {
     // a station is chosen: until then there is no sound to send
     assert_eq!(some(at, "/api/audio", 4096).0, "audio/L16; rate=48000; channels=2");
     assert_eq!(some(at, "/api/iq", 4096).0, "application/octet-stream");
+    kept(at, "/api/recording?seconds=0.02");
+    assert_eq!(get(at, "/api/recording?seconds=a%26b").0, 400);
     assert_eq!(get(at, "/api/params").1["freq"].as_f64(), Some(98.4e6));
     assert_eq!(tune(at, "/api/tune", "{", token).0, 400);
     assert_eq!(tune(at, "/api/tune", r#"{"freq":1}"#, token).0, 400);
+    // what a tuning would come to is asked with no token: it changes nothing
+    let (status, next) = tune(at, "/api/plan", r#"{"profile":"am"}"#, &[]);
+    assert_eq!((status, &next["plan"]["profile"], &next["restarts"]), (200, &json!("waveglass.profile.analog.am.voice"), &json!(true)), "{next}");
+    assert_eq!((tune(at, "/api/plan", "{", &[]).0, tune(at, "/api/plan", r#"{"profile":"ssb"}"#, &[]).0), (400, 400));
+    assert_eq!(get(at, "/api/plan").1["plan"]["profile"], "waveglass.profile.analog.fm.broadcast");
+    assert_eq!(get(at, "/api/profiles").1["profiles"].as_array().unwrap().len(), 4);
     for path in ["/api/nothing", "/api/radios"] {
         assert_eq!(get(at, path).0, 404, "{path}");
     }
@@ -110,19 +126,20 @@ fn a_bridge_and_a_web_server_are_two_programs() {
         std::fs::write(page.join(dir).join("index.html"), text).unwrap();
     }
     std::fs::write(page.join("dist/app/rhai.wasm"), "wasm").unwrap();
+    std::fs::write(page.join("dist/app/profile.wasm"), "profiles").unwrap();
     let web = start(&["web", "--bridges", &format!(" {},", bridge.1), "--port", "0", "--page", page.join("dist/app/index.html").to_str().unwrap()], "");
     let all = listed(&web.1, |all| all[0]["online"] == true);
     assert_eq!((&all[0]["id"], &all[0]["source"], all.as_array().unwrap().len()), (&json!("configured-1"), &json!("config"), 1));
     answers_as_a_radio(&web.1, &token);
     let text = |path: &str| agent().get(format!("{}{path}", web.1)).call().unwrap().body_mut().read_to_string().unwrap();
-    assert_eq!([text("/"), text("/?lang=cs"), text("/?lang=xx"), text("/rhai.wasm")], ["the page", "stránka", "the page", "wasm"]);
+    assert_eq!([text("/"), text("/?lang=cs"), text("/?lang=xx"), text("/rhai.wasm"), text("/profile.wasm")], ["the page", "stránka", "the page", "wasm", "profiles"]);
     std::fs::remove_dir_all(page).unwrap();
 
     // the bridge is gone: a stream says so in the stream, and the rest with 503
     drop(bridge);
     let (kind, raw) = some(&web.1, "/api/stream", 105);
     assert!(kind == "text/event-stream" && String::from_utf8_lossy(&raw).contains("does not answer"), "{}", String::from_utf8_lossy(&raw));
-    for path in ["/api/audio", "/api/iq", "/api/status", "/readyz"] {
+    for path in ["/api/audio", "/api/iq", "/api/recording", "/api/status", "/readyz"] {
         assert_eq!(get(&web.1, path).0, 503, "{path}");
     }
 }

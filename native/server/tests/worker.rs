@@ -100,6 +100,13 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
         body.into_reader().read_exact(&mut some).unwrap();
         assert!(status == 200 && of && some.iter().any(|b| *b != 0), "{path}");
     }
+    // what is over is still there, as a file any program opens
+    let (status, body) = w.send("GET", "/api/recording?seconds=0.05", "");
+    let file = body.into_with_config().limit(1 << 20).read_to_vec().unwrap();
+    let cut = sigmf::read(&file).unwrap();
+    assert_eq!((status, cut.runs.iter().map(|r| r.0.count).sum::<u32>(), cut.runs[0].0.rate), (200, 20_000, 400_000));
+    assert_eq!((&cut.meta["global"]["core:recorder"], cut.runs.last().unwrap().0.centre), (&json!("waveglass"), w.get("/api/params").1["listen"].as_i64().unwrap()));
+    for seconds in ["0", "-1", "x", "NaN", ""] { assert_eq!(w.get(&format!("/api/recording?seconds={seconds}")).0, 400, "{seconds}"); }
     assert_eq!((0..30).map(|_| w.tune("{}").0).max(), Some(429));
     assert_eq!(w.end(), Ok(()));
 }
@@ -229,4 +236,22 @@ fn a_recording_is_read_without_a_radio() {
     std::fs::remove_dir_all(&dir).unwrap();
     let gone = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("read").arg(dir.join("a.sub")).output().unwrap();
     assert!(!gone.status.success() && String::from_utf8(gone.stderr).unwrap().contains("a.sub"));
+}
+
+#[test]
+fn a_radio_told_to_keep_nothing_says_so() {
+    let mut w = worker(record("sim"), &[("WAVEGLASS_KEEP_S", "0")]);
+    assert_eq!(w.get("/api/spectrum").0, 200);
+    let (status, said) = w.get("/api/recording");
+    assert!(status == 404 && said["error"].as_str().unwrap().starts_with("nothing is kept yet"), "{said}");
+    assert_eq!(w.end(), Ok(()));
+}
+
+#[test]
+fn packages_come_whole_or_are_refused() {
+    let w = worker(record("sim"), &[]);
+    for body in ["", "{", "{}", r#"{"own":[]}"#, r#"{"own":{"a":1}}"#] {
+        assert_eq!(w.send("POST", "/api/profiles", body).0, 400, "{body}");
+    }
+    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), 4);
 }

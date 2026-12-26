@@ -2,7 +2,9 @@
 //! of a request and the limits a page builds its controls from. Another radio is another record.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use waveglass_dsp::receiver::{reach, Mode, AUDIO_RATE, COMPOSITE_RATE, MODES};
+use waveglass_dsp::receiver::{reach, AUDIO_RATE, COMPOSITE_RATE};
+use waveglass_profile::choice::{chooses, Choice, Place};
+use waveglass_profile::{Plan, Profile, Registry};
 
 pub const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
 /// Tunings a second: a knob turned by hand; the page puts them together to about 8.
@@ -10,6 +12,7 @@ pub const TUNES_PER_SECOND: usize = 20;
 /// The request fields older than `gains` and `switches`: a radio with a stage or a switch of that name
 /// takes and answers both forms.
 const FLAT: [&str; 3] = ["lna", "vga", "amp"];
+pub use waveglass_profile::choice::Wrong;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Record {
@@ -87,11 +90,9 @@ pub struct Tuning {
     pub fft: usize,
     /// The channel listened to, Hz; 0 for none.
     pub listen: i64,
-    pub deemph: u32,
-    pub mode: &'static Mode,
-    pub blend: bool,
-    pub stereo: bool,
-    pub width: u32,
+    /// What is received and how, with nothing left open.
+    pub plan: Plan,
+    pub choice: Choice,
     /// In the record's order.
     pub gains: Vec<i64>,
     pub switches: Vec<bool>,
@@ -108,6 +109,9 @@ fn on(key: &str, value: &Value) -> Result<bool, String> {
 fn one_of<T: Copy + TryFrom<i64> + PartialEq + std::fmt::Display>(key: &str, n: i64, all: &[T]) -> Result<T, String> {
     let listed = || all.iter().map(T::to_string).collect::<Vec<_>>().join(", ");
     T::try_from(n).ok().filter(|n| all.contains(n)).ok_or_else(|| format!("{key} must be one of {}", listed()))
+}
+fn place(rate: u32, listen: i64, freq: i64) -> Place<'static> {
+    Place { rate, offset: if listen == 0 { 0 } else { listen - freq }, target: "native" }
 }
 /// Whether a channel at `listen` can be received from a band around `freq` (proofs/Waveglass/Tuning.lean).
 pub fn inside(listen: i64, freq: i64, rate: u32) -> bool {
@@ -129,50 +133,46 @@ impl Record {
     pub fn driver(&self) -> &str {
         self.matches.get("driver").and_then(Value::as_str).unwrap_or_default()
     }
-    pub fn defaults(&self) -> Tuning {
-        let mode = &MODES[0];
+    pub fn defaults(&self, all: &Registry) -> Tuning {
+        let choice = all.first();
+        let plan = all.plan(&choice, place(self.default_rate, 0, 0)).expect("the first profile runs as it is");
         Tuning {
-            freq: 98_000_000.clamp(self.freq.min, self.freq.max), rate: self.default_rate, fft: 4096, listen: 0, deemph: 50, mode,
-            blend: true, stereo: true, width: mode.width,
+            freq: 98_000_000.clamp(self.freq.min, self.freq.max), rate: self.default_rate, fft: 4096, listen: 0, plan, choice,
             gains: self.gains.iter().map(|g| g.default).collect(), switches: self.switches.iter().map(|s| s.default).collect(),
         }
     }
 
     /// `now` with what `update` asks for, every part of it checked: all of it holds, or none.
-    pub fn tune(&self, now: &Tuning, update: &Value) -> Result<Tuning, String> {
+    pub fn tune(&self, now: &Tuning, update: &Value, all: &Registry) -> Result<Tuning, Wrong> {
         let update = update.as_object().ok_or("body must be a JSON object")?;
-        let (mut t, mut width) = (now.clone(), None);
+        let mut t = now.clone();
+        t.choice = all.choose(&now.choice, update)?;
         for (key, value) in update {
             match key.as_str() {
-                "mode" => t.mode = Mode::of(value.as_str().unwrap_or_default())?,
-                "blend" => t.blend = on(key, value)?,
-                "stereo" => t.stereo = on(key, value)?,
+                its if chooses(its) => {}
                 "freq" => {
                     t.freq = whole(key, value)?;
                     if !(self.freq.min..=self.freq.max).contains(&t.freq) {
-                        return Err(format!("freq must be within {}..{} Hz", self.freq.min, self.freq.max));
+                        return Err(format!("freq must be within {}..{} Hz", self.freq.min, self.freq.max).into());
                     }
                 }
                 "rate" => t.rate = one_of(key, whole(key, value)?, &self.rates)?,
                 "fft" => t.fft = one_of(key, whole(key, value)?, &FFTS)?,
-                "deemph" => t.deemph = one_of(key, whole(key, value)?, &[50, 75]).map_err(|_| "deemph must be 50 (Europe) or 75 (Americas) microseconds")?,
                 "listen" => t.listen = whole(key, value)?,
-                "width" => width = Some(u32::try_from(whole(key, value)?).unwrap_or(0)),
                 "gains" | "switches" => for (id, value) in value.as_object().ok_or_else(|| format!("{key} must be an object"))? {
                     self.front(&mut t, id, value, Some(key == "gains"))?;
                 },
                 flat if FLAT.contains(&flat) => self.front(&mut t, flat, value, None)?,
-                _ => return Err(format!("unknown parameter: {key}")),
+                _ => return Err(format!("unknown parameter: {key}").into()),
             }
         }
-        // another mode's width means nothing here: start from the new mode's own
-        t.width = t.mode.width(width.unwrap_or(if t.mode.id == now.mode.id { now.width } else { t.mode.width }))?;
         if t.listen != 0 && !inside(t.listen, t.freq, t.rate) {
             if update.contains_key("listen") {
                 return Err("listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)".into());
             }
             t.listen = 0; // a retune left the channel behind
         }
+        t.plan = all.plan(&t.choice, place(t.rate, t.listen, t.freq))?;
         Ok(t)
     }
     /// One stage or switch; `stage` says which of the two was asked for, None: either.
@@ -208,9 +208,9 @@ impl Record {
         self.switches.iter().zip(&t.switches).map(|(s, on)| (s.id.clone(), json!(on)))
     }
     /// The tuning as the API answers it.
-    pub fn shown(&self, t: &Tuning) -> Value {
-        let mut all = json!({ "freq": t.freq, "fft": t.fft, "listen": t.listen, "deemph": t.deemph, "mode": t.mode.id, "blend": t.blend,
-            "stereo": t.stereo, "width": t.width, "rate": t.rate });
+    pub fn shown(&self, t: &Tuning, known: &Registry) -> Value {
+        let mut all = json!({ "freq": t.freq, "fft": t.fft, "listen": t.listen, "rate": t.rate });
+        all.as_object_mut().into_iter().for_each(|a| a.extend(known.told(&t.choice, &t.plan)));
         for (id, value) in self.front_end(t).into_iter().filter(|(id, _)| FLAT.contains(&id.as_str())) {
             all[id] = value;
         }
@@ -219,10 +219,15 @@ impl Record {
         all
     }
     /// What a page builds its controls from.
-    pub fn limits(&self) -> Value {
-        let mode = |m: &Mode| (m.id.to_owned(), json!({ "bandwidth": m.width, "min": m.min, "max": m.max, "step": m.step, "label": m.label }));
+    pub fn limits(&self, all: &Registry) -> Value {
+        // the form older pages read: the profiles that have an older name
+        let mode = |p: &&Profile| {
+            let w = p.parameters.get("width").filter(|_| !p.aliases.is_empty())?;
+            Some((p.mode().to_owned(), json!({ "bandwidth": w.default, "min": w.min, "max": w.max, "step": w.step, "label": p.label })))
+        };
         json!({ "rates": self.rates, "freq": [self.freq.min, self.freq.max], "dc_spike": self.dc_spike, "gains": self.gains, "switches": self.switches,
             "ffts": FFTS, "audio_rate": AUDIO_RATE, "audio_channels": 2, "iq_rate": COMPOSITE_RATE, "tunes_per_second": TUNES_PER_SECOND,
-            "modes": MODES.iter().map(mode).collect::<Map<_, _>>() })
+            "modes": all.offered().iter().filter_map(mode).collect::<Map<_, _>>(),
+            "registry": { "authority": all.authority(), "revision": all.revision() }, "profiles": all.offered() })
     }
 }

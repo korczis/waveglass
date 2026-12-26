@@ -106,7 +106,7 @@ export function facts(root) {
   const [lna, vga] = ['lna', 'vga'].map((id) => hackrf.gains.find((g) => g.id === id));
   const amp = hackrf.switches.find((s) => s.id === 'amp').gain.on;
   const bandwidth = hackrf.usable_bandwidth;
-  const listen = Number(find(root, 'native/receiver.rs', /i64::from\(rate\) \* (\d+) \/ 100/, 'where a channel may lie')[1]) / 100;
+  const listen = constant(root, 'native/profile/lib.rs', 'USABLE') / 100;
   const pilot = constant(root, 'native/sim.rs', 'PILOT');
   const dspRate = Number(pick(demo, /const DSP_RATE = (\d+)/, 'DSP_RATE')[1]);
   const usbRates = pick(usb, /const RATES = \[([^\]]+)\]/, 'the WebUSB rates')[1].split(',').map(Number);
@@ -206,7 +206,9 @@ export function readmeTable(root, heading) {
   const readme = read(root, 'README.md');
   const at = readme.indexOf(`\n## ${heading}\n`);
   if (at < 0) throw new Error(`README.md has no section ${heading}`);
-  const rows = readme.slice(at).split(/\n## /)[1].split('\n').filter((l) => l.startsWith('|'))
+  // the first run of table lines: a section may hold more tables under its ### headings
+  const [table] = /(?:^\|.*\n)+/m.exec(readme.slice(at).split(/\n## /)[1]) || [''];
+  const rows = table.split('\n').filter(Boolean)
     .map((l) => l.slice(1, -1).split('|').map((c) => c.trim()));
   return { columns: rows[0], rows: rows.slice(2) };
 }

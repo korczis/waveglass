@@ -127,6 +127,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sigmf"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "spectrum-core",
+]
+
+[[package]]
 name = "spectrum-core"
 version = "0.1.0"
 
@@ -153,7 +161,17 @@ version = "0.3.0"
 dependencies = [
  "algoglyph-kernels",
  "serde_json",
+ "sigmf",
  "spectrum-core",
+ "waveglass-profile",
+]
+
+[[package]]
+name = "waveglass-profile"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -165,6 +183,7 @@ dependencies = [
  "serde_json",
  "spectrum-core",
  "waveglass-dsp",
+ "waveglass-profile",
 ]
 
 [[package]]

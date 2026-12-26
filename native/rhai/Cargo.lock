@@ -431,12 +431,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "waveglass-profile"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "waveglass-rhai"
 version = "0.3.0"
 dependencies = [
  "json-abi",
  "rhai",
  "serde_json",
+ "waveglass-profile",
 ]
 
 [[package]]

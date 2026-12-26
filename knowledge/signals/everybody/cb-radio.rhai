@@ -1,0 +1,47 @@
+#{
+  name: #{ en: "CB radio", cs: "Občanské radiostanice CB" },
+  summary: #{
+    en: "Public radio on 27 MHz, used mainly by truck drivers and hobbyists. It needs no exam.",
+    cs: "Veřejně dostupné spojení na 27 MHz, které používají hlavně řidiči nákladních vozů a zájemci o rádio. Nevyžaduje zkoušku.",
+  },
+  wave: #{ kind: "fm", index: 1.0 },
+  modulation: ["fm", "am-dsb", "ssb"],
+  uses: ["79"],
+  frequencies: [
+    #{ from: 26960000.0, to: 27410000.0, what: #{ en: "CB band in Europe; the Czech register refers to the same decision", cs: "Pásmo CB v Evropě; český registr odkazuje na totéž rozhodnutí" },
+       cite: #{ source: "ecc-dec-11-03", at: "decides 2, PDF page 4", quote: "shall designate the frequency band 26.960-27.410 MHz (10 kHz channel separation)" } },
+  ],
+  facts: [
+    #{ key: "channel_spacing", value: 10000,
+       note: #{ en: "Channels are 10 kHz apart.", cs: "Kanály jsou od sebe 10 kHz." },
+       cite: #{ source: "etsi-en-300433", at: "clause 4.4, PDF page 12", quote: "The channel separation is 10 kHz" } },
+    #{ key: "deviation", value: 2000,
+       note: #{ en: "With FM the frequency may swing by at most 2 kHz.", cs: "Při FM smí být kmitočtový zdvih nejvýše 2 kHz." },
+       cite: #{ source: "etsi-en-300433", at: "clause 7.3.3, PDF page 19", quote: "The maximum permissible frequency deviation shall be ±2 kHz" } },
+    #{ key: "transmit_power", value: 4,
+       note: #{ en: "A CB radio may use up to 4 W with FM.", cs: "Občanská radiostanice smí s FM používat až 4 W." },
+       cite: #{ source: "etsi-en-300433", at: "clause 7.2.3, PDF page 18", quote: "4 W (carrier power) for angle modulation signals" } },
+  ],
+  statements: [
+    #{ text: #{ en: "Channel 1 is at 26.965 MHz.", cs: "Kanál 1 je na 26,965 MHz." },
+       cite: #{ source: "etsi-en-300433", at: "table 1, PDF page 12", quote: "26,965 MHz 1" } },
+    #{ text: #{ en: "Channel 40 is at 27.405 MHz.", cs: "Kanál 40 je na 27,405 MHz." },
+       cite: #{ source: "etsi-en-300433", at: "table 1, PDF page 12", quote: "27,405 MHz 40" } },
+    #{ text: #{ en: "Five frequencies inside the band are left out of the CB channels.", cs: "Pět kmitočtů uvnitř pásma mezi kanály CB nepatří." },
+       cite: #{ source: "ecc-dec-11-03", at: "decides 2, PDF page 4", quote: "excluding the channels with central frequencies 26.995 MHz, 27.045 MHz, 27.095 MHz, 27.145 MHz and 27.195 MHz" } },
+    #{ text: #{ en: "A CB radio may use up to 4 W of carrier power with AM.", cs: "Občanská radiostanice smí mít při AM výkon nosné až 4 W." },
+       cite: #{ source: "etsi-en-300433", at: "clause 7.2.3, PDF page 18", quote: "4 W (carrier power) for DSB amplitude modulated signals" } },
+    #{ text: #{ en: "A CB radio may use up to 12 W of peak envelope power with SSB.", cs: "Občanská radiostanice smí mít při SSB špičkový výkon obálky až 12 W." },
+       cite: #{ source: "etsi-en-300433", at: "clause 7.2.3, PDF page 18", quote: "12 W PEP for SSB amplitude modulated signals" } },
+    #{ text: #{ en: "Both sides talk in turn on the same channel.", cs: "Obě strany mluví střídavě na stejném kanálu." },
+       cite: #{ source: "etsi-en-300433", at: "clause 4.4, PDF page 12", quote: "Transmission and reception takes place on the same channel (single frequency simplex mode)" } },
+  ],
+  recognise: #{
+    en: "Speech on channels 10 kHz apart. AM shows a steady carrier line with a mirror image on each side, FM a line that spreads when somebody speaks, and SSB only one side without a carrier.",
+    cs: "Řeč na kanálech po 10 kHz. AM má stálou čáru nosné a zrcadlově stejné strany, FM čáru, která se při řeči rozšiřuje, a SSB jen jednu stranu bez nosné.",
+  },
+  gaps: [
+    #{ en: "Czech power limits may differ from the European standard; the national authorisation (VO-R/7) was not read.", cs: "České výkonové limity se mohou od evropské normy lišit; národní oprávnění (VO-R/7) nebylo prostudováno." },
+    #{ en: "The Czech register prints the lower edge of the band as 26,560 kHz, while the European decision says 26,960 kHz; the European figure is used here.", cs: "Český registr uvádí dolní okraj pásma 26 560 kHz, evropské rozhodnutí 26 960 kHz; zde je použit evropský údaj." },
+  ],
+}

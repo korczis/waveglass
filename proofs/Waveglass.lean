@@ -20,6 +20,9 @@ import Waveglass.Fan
 import Waveglass.Fields
 import Waveglass.Flac
 import Waveglass.Flipper
+import Waveglass.Allocations
+import Waveglass.Knowledge
+import Waveglass.Waves
 import Waveglass.Framing
 import Waveglass.Front
 import Waveglass.Guests
@@ -29,12 +32,15 @@ import Waveglass.Hush
 import Waveglass.Name
 import Waveglass.Order
 import Waveglass.Pan
+import Waveglass.Profile
 import Waveglass.Rds
 import Waveglass.Recorder
 import Waveglass.Recording
 import Waveglass.Registry
+import Waveglass.Ring
 import Waveglass.Rows
 import Waveglass.Setup
+import Waveglass.Sigmf
 import Waveglass.Signals
 import Waveglass.Spectrum
 import Waveglass.States
@@ -47,3 +53,7 @@ import Waveglass.Ways
 import Waveglass.Web
 import Waveglass.Width
 import Waveglass.Ws
+import Waveglass.Reading
+import Waveglass.FramingEdges
+import Waveglass.Bands
+import Waveglass.Tree

@@ -93,7 +93,7 @@ pub extern "C" fn wg_devices_input_i8(handle: u32, n: usize) -> *mut i8 {
 /// they gave, or -1 without records or for another format.
 #[no_mangle]
 pub extern "C" fn wg_devices_run(handle: u32, format: u32, epoch: u32, first: f64, centre_hz: f64, now: f64) -> i32 {
-    let Some(format) = Format::of(format) else { return -1 };
+    let Some(format @ (Format::F32 | Format::I8)) = Format::of(format) else { return -1 };
     with(handle, -1, |s| {
         if format == Format::I8 {
             s.iq.clear();
@@ -110,6 +110,20 @@ pub extern "C" fn wg_devices_run(handle: u32, format: u32, epoch: u32, first: f6
 pub extern "C" fn wg_devices_report(handle: u32) -> usize {
     with(handle, 0, |s| {
         s.text = s.devices.as_ref().map(|d| d.report().to_string().into_bytes()).unwrap_or_default();
+        s.text.len()
+    })
+}
+
+/// Hears a saved cut (native/replay.rs): the archive's bytes in the room of `wg_devices_input_i8`, the
+/// JSON array of records in the text. The length of the report, or of `{"error": why}`; the receiver
+/// of this handle stays as it was.
+#[no_mangle]
+pub extern "C" fn wg_devices_replay(handle: u32) -> usize {
+    with(handle, 0, |s| {
+        let archive: Vec<u8> = s.bytes.iter().map(|b| *b as u8).collect();
+        let records = serde_json::from_slice(&s.text).map_err(|e| e.to_string());
+        let said = records.and_then(|r| crate::replay::replay(&archive, r)).unwrap_or_else(|why| serde_json::json!({ "error": why }));
+        s.text = said.to_string().into_bytes();
         s.text.len()
     })
 }
@@ -212,6 +226,7 @@ mod tests {
         assert_eq!((wg_devices_run(f, 0, 0, 0.0, 433.8e6, 9.0), wg_devices_run(b, 1, 0, 0.0, 433.8e6, 9.0)), (1, 1));
         assert_eq!(report(f)["devices"][0]["values"], report(b)["devices"][0]["values"]);
         assert_eq!(wg_devices_run(f, 0, 0, 0.0, 433.8e6, 9.5), 0, "the same samples again are refused");
+        assert_eq!(wg_devices_run(f, 2, 0, 1e6, 433.8e6, 9.5), -1, "16 bits have no room here");
         assert_eq!(report(f)["devices"][0]["readings"], 1);
         wg_devices_run(f, 0, 0, 1.5 * f64::from(RATE), 433.8e6, 10.5);
         assert_eq!((&report(f)["gaps"], &report(f)["missing_s"]), (&serde_json::json!(1), &serde_json::json!(1.0)));
@@ -249,5 +264,32 @@ mod tests {
             assert_eq!((wg_devices_records(none), wg_devices_run(none, 0, 0, 0.0, 0.0, 0.0), wg_devices_run(none, 1, 0, 0.0, 0.0, 0.0), wg_devices_report(none)), (-1, -1, -1, 0));
             wg_devices_free(none);
         }
+    }
+
+    #[test]
+    fn a_saved_cut_is_heard_through_the_abi() {
+        let archive = |bytes: &[u8]| {
+            let mut ring = spectrum_core::ring::Ring::new(1 << 20);
+            let block = Block { source: 0, epoch: 0, first: 0, count: bytes.len() as u32 / 2, rate: RATE, centre: 433_800_000, format: Format::I8 };
+            ring.put(block, bytes.to_vec()).unwrap();
+            let mut out = Vec::new();
+            sigmf::write(&mut out, &ring.last(u64::MAX), &sigmf::About { name: "a", ..Default::default() }).unwrap();
+            out
+        };
+        let h = wg_devices_new(RATE);
+        let said = |bytes: &[u8], records: &str| {
+            let at = wg_devices_input_i8(h, bytes.len().div_ceil(2));
+            // SAFETY: there is room for at least `bytes.len()`
+            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr().cast(), at, bytes.len()) };
+            write(h, records);
+            let n = wg_devices_replay(h);
+            // SAFETY: the answer stands there with that length until the next call with `h`
+            serde_json::from_slice::<Value>(unsafe { std::slice::from_raw_parts(wg_devices_answer(h), n) }).unwrap()
+        };
+        assert_eq!(said(&archive(&[0; 4000]), "[]")["recording"]["seconds"], 0.001);
+        assert_eq!(said(&[1; 600], "[]")["error"], "this is not a tar archive");
+        assert!(said(&[], "{")["error"].is_string());
+        wg_devices_free(h);
+        assert_eq!(wg_devices_replay(h), 0);
     }
 }

@@ -40,5 +40,6 @@ fn an_empty_block_and_the_last_number_there_is() {
 #[test]
 fn missing_samples_are_counted_where_they_are_known() {
     assert_eq!([Join::Start, Join::Next, Join::Gap(3), Join::Retuned(4), Join::Restarted, Join::Behind(5)].map(Join::missing), [0, 0, 3, 4, 0, 0]);
-    assert_eq!([0, 1, 2].map(Format::of), [Some(Format::F32), Some(Format::I8), None]);
+    assert_eq!([0, 1, 2, 3].map(Format::of), [Some(Format::F32), Some(Format::I8), Some(Format::I16), None]);
+    assert_eq!([Format::F32, Format::I8, Format::I16].map(Format::size), [8, 2, 4]);
 }

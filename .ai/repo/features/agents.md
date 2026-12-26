@@ -15,7 +15,7 @@ tags: [agents]
 
 ## What it does
 
-It offers status, tune, spectrum, peaks, watch, presets, receiver and listen to an agent, over stdio, over HTTP and in the page. Watching says what came and went on a band, and where a program reads the same without an end.
+It offers an agent the tools of `server/mcp.json` over stdio, over HTTP and in the page: tune, read the spectrum and the stations, choose and plan a receiver, hear the devices of a band, look up any entity, and ask what was seen, what is new and why. Watching says what came and went on a band, and where a program reads the same without an end.
 
 ## What it does not do
 
@@ -33,4 +33,5 @@ It grants no transmit tool, and tuning needs the bearer token when the server se
 - ui: webmcp-state
 - api: /mcp
 - mcp: watch
+- mcp: receiver_apply
 - opens: #agents

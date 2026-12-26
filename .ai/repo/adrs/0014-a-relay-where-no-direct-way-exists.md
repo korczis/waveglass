@@ -41,7 +41,7 @@ without a relay's address; why is not known. All were made from the home network
    caller, and names it in its answer beside the direct ones. ICE takes a direct way where there is one.
 2. Only the radio's side uses the service. A page gets no credential and needs none.
 3. The service is a setting (`WAVEGLASS_RELAY_KEY`, `WAVEGLASS_RELAY_TOKEN`). Without it, or when it does not
-   answer within 5 s, the caller is answered with the direct ways alone.
+   answer within 5 s, the caller is answered with the direct ways alone. The 5 s bound the question for a credential.
    Since 2026-12-26 the answer goes out as soon as one public address and one at the relay are known, and waits
    at most 2 s for the first and 4 s for the second. An address no STUN server answers holds nobody up: on the
    owner's machine five of six answered within 18 ms and Tailscale's never did, so every caller waited 5 s.

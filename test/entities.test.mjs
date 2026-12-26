@@ -12,7 +12,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMPONENTS, pageTitle, prepare } from '../scripts/components.mjs';
+import { COMPONENTS, pageTitle, TITLE_MAX, prepare } from '../scripts/components.mjs';
 import { blocks, decisions, guideSpecs, inline } from '../scripts/guide-render.mjs';
 import { records } from '../scripts/release.mjs';
 import { audiences, facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
@@ -39,7 +39,9 @@ check('one page per entity of each source', () => {
     stations: json('sim/stations.json').stations.length,
     bands: readdirSync(join(ROOT, 'bands')).filter((n) => n.endsWith('.rhai')).length,
     protocols: readdirSync(join(ROOT, 'protocols')).filter((n) => n.endsWith('.rhai')).length,
-    modes: (readFileSync(join(ROOT, 'native/receiver.rs'), 'utf8').match(/^ {4}Mode \{ id:/gm) || []).length,
+    ...Object.fromEntries(['modulations', 'signals', 'laws', 'sources'].map((k) => [k, readdirSync(join(ROOT, 'knowledge', k), { recursive: true })
+      .filter((n) => n.endsWith('.rhai') && n !== 'index.rhai').length])),
+    modes: readdirSync(join(ROOT, 'profiles/receive'), { recursive: true }).filter((f) => String(f).endsWith('manifest.rhai')).length,
     stages: json('server/dsp-chain.json').stages.length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
       .filter((n) => /^status: stable$/m.test(readFileSync(join(ROOT, '.ai/repo/features', n), 'utf8'))).length,
@@ -53,7 +55,9 @@ check('one page per entity of each source', () => {
     k.entities.forEach((e, i) => {
       assert.equal(e.prev, i ? k.entities[i - 1].key : null, `${e.key}: previous`);
       assert.equal(e.next, i < k.count - 1 ? k.entities[i + 1].key : null, `${e.key}: next`);
-      assert.deepEqual(e.breadcrumbs.map((b) => b.path), ['', k.path, e.path]);
+      const up = []; // a record of the knowledge base stands under its families, as its folder does
+      for (let x = e; x.data.parent && x.data.depth > 1; up.unshift(x.path)) x = r.byKey.get(`${k.kind}:${x.data.parent}`);
+      assert.deepEqual(e.breadcrumbs.map((b) => b.path), ['', k.path, ...up, e.path]);
       assert.deepEqual(e.search, { t: e.title, k: e.kind, s: e.summary, p: e.path });
     });
   }
@@ -63,6 +67,10 @@ check('a tab title names the page, its kind and the product, each once', () => {
   assert.equal(pageTitle('Stations', 'waveglass', 'waveglass'), 'Stations · waveglass');
   assert.equal(pageTitle('Sim FM 3, 99.1 MHz', 'Stations', 'waveglass'), 'Sim FM 3, 99.1 MHz · Stations · waveglass');
   assert.equal(pageTitle('', undefined, 'waveglass'), 'waveglass');
+  // too long for a search result: first the kind goes, then the end of the name, at a word
+  const name = 'Meteor LRPT (low rate picture transmission) of the weather';
+  assert.equal(pageTitle(name.slice(0, 50), 'Signals', 'waveglass'), `${name.slice(0, 50)} · waveglass`);
+  assert.equal(pageTitle(`${name} satellites`, 'Signals', 'waveglass'), 'Meteor LRPT (low rate picture transmission) of the… · waveglass');
 });
 
 check('the build wrote exactly one page and one API file per entity, and the sitemap lists them', () => {
@@ -80,6 +88,7 @@ check('the build wrote exactly one page and one API file per entity, and the sit
     const t = readFileSync(join(DIST, path, 'index.html'), 'utf8').match(/<title>([^<]*)<\/title>/)[1].split(' · ');
     assert.equal(new Set(t).size, t.length, `${path}: the title repeats a part: ${t.join(' · ')}`);
     assert.equal(t[t.length - 1], 'waveglass', `${path}: the title ends with the product`);
+    assert.ok(t.join(' · ').replace(/&\w+;/g, '&').length <= TITLE_MAX, `${path}: ${t.join(' · ')}`);
   }
   const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
@@ -290,7 +299,8 @@ check('README.md lists every kind and entity through the link function', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   const region = /<!-- entities:begin -->\n([\s\S]*?)\n<!-- entities:end -->/.exec(readme)[1];
   assert.equal(region, markdownIndex(r));
-  for (const e of r.entities) assert.ok(region.includes(`](${r.site}${e.path})`), e.key);
+  // a kind too long to read here is named with its count and linked whole
+  for (const k of r.kinds) for (const e of k.count > 60 ? [k] : k.entities) assert.ok(region.includes(`](${r.site}${e.path})`), e.key);
 });
 
 check('a guide\'s numbers, tables and links are derived, and a bad one fails the build', () => {
@@ -405,6 +415,9 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.throws(() => facts(dir), /native\/radio\/tuning\.rs: cannot read FFTS/);
   writeFileSync(join(dir, 'README.md'), '# nothing\n');
   assert.throws(() => readmeTable(dir, 'Run it next to your radio'), /README.md has no section Run it next to your radio/);
+  // the first table of the section, not those under its later ### headings
+  writeFileSync(join(dir, 'README.md'), '# x\n\n## Run\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n### More\n\n| C | D |\n|---|---|\n| 3 | 4 |\n');
+  assert.deepEqual(readmeTable(dir, 'Run'), { columns: ['A', 'B'], rows: [['1', '2']] });
 });
 
 check('server/entities.json is current, and --check refuses a stale one', () => {

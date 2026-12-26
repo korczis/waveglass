@@ -3,12 +3,16 @@
 
 /// How a sample is written: I and Q, one after the other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format { F32, I8 }
+pub enum Format { F32, I8, I16 }
 
 impl Format {
     /// By its number in the C ABI.
     pub fn of(code: u32) -> Option<Self> {
-        [Self::F32, Self::I8].get(code as usize).copied()
+        [Self::F32, Self::I8, Self::I16].get(code as usize).copied()
+    }
+    /// Bytes of one sample, I and Q.
+    pub fn size(self) -> usize {
+        match self { Self::F32 => 8, Self::I8 => 2, Self::I16 => 4 }
     }
 }
 
