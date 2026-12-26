@@ -127,8 +127,26 @@ fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>> {
     let mut at = 0;
     for f in list(record, "fields") {
         let n = width(f);
-        let raw = read(row.get(at..at + n)?);
+        let slice = row.get(at..at + n)?;
         at += n;
+        // a tri-state field (PT2262 and its kin): every two elements are one digit, 0, 1 or F (float)
+        if f["tristate"] == true {
+            let mut code = String::new();
+            for p in slice.chunks(2) {
+                if p.len() != 2 {
+                    return None;
+                }
+                code.push(match (p[0], p[1]) {
+                    (false, false) => '0',
+                    (true, true) => '1',
+                    (false, true) => 'F',
+                    (true, false) => return None, // a wide-then-narrow pair keys no tri-state digit
+                });
+            }
+            out.insert(f["name"].as_str()?.into(), json!(code));
+            continue;
+        }
+        let raw = read(slice);
         if let Some(fixed) = f["fixed"].as_u64() {
             if raw != fixed {
                 return None;
@@ -187,6 +205,22 @@ pub fn encode(record: &Value, given: &Value) -> Result<Value, String> {
         if n == 0 || bits.len() + n > MAX_BITS {
             return Err(format!("a frame has 1 to {MAX_BITS} bits"));
         }
+        if f["tristate"] == true {
+            let name = f["name"].as_str().unwrap_or_default();
+            let code = given[name].as_str().ok_or_else(|| format!("{name} has no value"))?;
+            if code.chars().count() * 2 != n {
+                return Err(format!("{name} does not fit its {n} bits"));
+            }
+            for c in code.chars() {
+                bits.extend(match c {
+                    '0' => [false, false],
+                    '1' => [true, true],
+                    'F' | 'f' => [false, true],
+                    _ => return Err(format!("{name} is not a tri-state code of 0, 1 and F")),
+                });
+            }
+            continue;
+        }
         let raw = match f["fixed"].as_u64() {
             Some(v) => v,
             None => {
@@ -232,6 +266,12 @@ mod tests {
         json!({ "id": "r", "line": { "zero": [1, 3], "one": [3, 1], "mark": [1, 31], "unit": [150, 600], "tolerance": 0.4 },
             "frame": { "bits": 8, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }], "fields": [{ "name": "id", "bits": 8 }] })
     }
+    fn keyfob() -> Value {
+        // a tri-state remote (PT2262-style): every two elements are one 0/1/F digit
+        json!({ "id": "k", "line": { "zero": [1, 3], "one": [3, 1], "mark": [1, 31], "unit": [150, 600], "tolerance": 0.4 },
+            "frame": { "bits": 24, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }],
+            "fields": [{ "name": "address", "bits": 16, "tristate": true }, { "name": "data", "bits": 8, "tristate": true }] })
+    }
     fn sent(r: &Value, v: Value) -> Vec<f64> {
         encode(r, &v).unwrap()["runs"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()
     }
@@ -254,6 +294,18 @@ mod tests {
             assert_eq!(heard(&remote(), &runs)[0]["raw"], "a5", "at a clock {clock} times the usual");
         }
         assert_eq!(heard(&remote(), &sky.iter().map(|r| r * 4.0).collect::<Vec<_>>()), json!([]), "a unit no such chip has");
+    }
+
+    #[test]
+    fn a_tri_state_code_is_read_back() {
+        let v = json!({ "address": "0F1F0F10", "data": "1F0F" });
+        let got = heard(&keyfob(), &sent(&keyfob(), v.clone()));
+        assert_eq!(got[0]["values"]["address"], json!("0F1F0F10"), "{got}");
+        assert_eq!(got[0]["values"]["data"], json!("1F0F"), "{got}");
+        assert_eq!(got[0]["count"], json!(4));
+        // a code of the wrong length, and a digit that is no tri-state digit, are refused
+        assert!(encode(&keyfob(), &json!({ "address": "0F1F0F1", "data": "1F0F" })).unwrap_err().contains("does not fit"));
+        assert!(encode(&keyfob(), &json!({ "address": "0F1F0FX0", "data": "1F0F" })).unwrap_err().contains("tri-state code"));
     }
 
     #[test]
