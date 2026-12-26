@@ -72,3 +72,11 @@ knew one radio, and the HackRF's rates, gains and range were constants in the co
   limits before.
 - The RTL-SDR's record was unproven until one was connected, on 2026-12-25: it received broadcast FM
   with stereo and RDS from the record as it was written, with no change to the code.
+
+## Since
+
+- Superseded on 2026-12-26: the layers are Rust. The contract is `native/server/contract.rs`, the radio
+  `native/radio`, the web `native/server/web.rs`, the gateway `native/server/gateway.rs`, the beacons
+  `native/server/discovery.rs`; `native/server/tests/layers.rs` refuses a layer that reaches further.
+- The roles are commands: `waveglass serve`, `waveglass bridge` and `waveglass web` (ADR 0012).
+- A page may also reach a radio by its address, without a web server between (ADR 0008).

@@ -1,0 +1,22 @@
+// What has to be tried in a real browser before a change lands (rule project.every-control-tested).
+// The controls are never listed here: test/ui-probe.js finds them in the running pages. This says
+// what counts as a control, which gesture proves it, and what tells two controls apart.
+#{
+  // the first kind whose selector matches is the control's; `proof` is any one of these events.
+  // `set` kinds are changed by the browser's own picker, which a test sets without the mouse
+  kinds: [
+    #{ kind: "link",   selector: "a[href]",                                      proof: ["click"] },
+    #{ kind: "choice", selector: "input[type=checkbox], input[type=radio]",      proof: ["click", "change"] },
+    #{ kind: "slider", selector: "input[type=range]",                            proof: ["input", "change", "keydown"], set: true },
+    #{ kind: "picker", selector: "select, input[type=file], input[type=color]",  proof: ["change", "input"], set: true },
+    #{ kind: "field",  selector: "input:not([type=hidden]), textarea",           proof: ["input", "change", "keydown"] },
+    #{ kind: "button", selector: "button, summary, [role=button], [role=tab], [role=option], [role=menuitem]", proof: ["click"] },
+    #{ kind: "form",   selector: "form",                                         proof: ["submit"] },
+  ],
+  // an attribute whose every value is a control of its own; any other data-* names one control a list repeats
+  each: [],
+  // what names one row of a list: a control of the row is the same control in every row
+  rows: ["data-radio"],
+  // a control, address parameter or page that cannot be tried says why; one that is tried must leave
+  untried: #{},
+}

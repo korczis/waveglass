@@ -74,6 +74,7 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
             "devices": [{ "driver": "sim", "label": "Simulated radio", "serial": "0001" }], "services": { "x": "active" },
             "limits": { "freq": [1_000_000, 6_000_000_000_u64], "iq_rate": [1], "modes": { "wfm": {}, "am": {} } } }),
         "/api/params" => json!({ "freq": 98_000_000 }),
+        "/api/plan" => json!({ "configuration": 7 }),
         "/api/tune" => json!({ "listen": 99_100_000 }),
         _ => {
             let mut n = 0_u8;
@@ -257,6 +258,7 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     assert!(sdp.contains("typ host") && said["proof"] == proof(KEY, "radio", sdp), "the radio proves the key too");
     assert_eq!(owner.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
     assert!(radio.asked().to_lowercase().contains("/api/tune authorization: bearer hush {\"listen\":99100000}"));
+    assert_eq!(owner.ask("plan", Value::Null)["ok"]["configuration"], 7, "what runs, and what would");
     assert_eq!(owner.ask("tune", json!(3))["error"], "a tune carries what to change");
     assert_eq!(owner.ask("dance", Value::Null)["code"], 400);
     assert_eq!(owner.send("no question"), json!({ "n": null, "error": "a question is a JSON object with n and do", "code": 400 }));

@@ -53,6 +53,9 @@ provenance:
     (`scripts/markdown.mjs`, `markdown.named`). A guide named `server/waveglass.py` by hand, and nothing would have
     noticed when it was gone.
 
+What items 1 and 5 call later is done with item 9: every part named there is a command of the one program, and the
+tests run against the simulator in Rust (`native/sim.rs`).
+
 ## Alternatives rejected
 
 - **All layers in one change:** 3,400 lines with no step to go back to.

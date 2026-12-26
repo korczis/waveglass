@@ -174,7 +174,14 @@
       <div class="relative flex-1 min-h-0 bg-neutral-primary-soft border-r border-default">
           <div data-pane="tune" id="pane-tune" class="calm-scroll h-full overflow-y-auto px-2 py-3 flex flex-col">
           <section aria-labelledby="bands-title" class="shrink-0">
-            <h2 id="bands-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Bands</h2>
+            <div class="flex items-baseline gap-2 ps-2 pe-23 mb-1 text-xs text-body lg:pe-13">
+              <h2 id="bands-title" class="font-semibold tracking-wide uppercase">Bands</h2><span class="ms-auto">MHz</span>
+            </div>
+            <div class="sticky -top-3 z-10 px-2 py-1 bg-neutral-primary-soft">
+              <label for="bands-find" class="sr-only">Find a band</label>
+              <input id="bands-find" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Name, 446 or 148-150" class="block w-full h-11 px-3 text-sm text-heading bg-neutral-secondary-medium border border-default-medium rounded-base placeholder:text-body focus:ring-brand focus:border-brand lg:h-8">
+              <p id="bands-found" role="status" class="px-1 text-xs text-body empty:hidden"></p>
+            </div>
             <ul id="bands-list"><!--BAND_ROWS--></ul>
           </section>
 
@@ -186,6 +193,13 @@
             <ul id="signals-list" class="calm-scroll flex-1 min-h-0 space-y-0.5 overflow-y-auto">
               <li class="px-2 py-2 text-sm text-body">Waiting for the first frame…</li>
             </ul>
+          </section>
+
+          <section id="plan" aria-labelledby="plan-title" class="shrink-0 pt-3 mt-2 border-t border-default">
+            <div class="flex items-baseline justify-between gap-2 px-2 mb-1 text-xs text-body">
+              <h2 id="plan-title" class="font-semibold tracking-wide uppercase">Frequency plan</h2><span id="plan-at" class="tabular-nums"></span>
+            </div>
+            <div id="plan-here" class="px-2 text-xs"></div>
           </section>
           </div>
           <div data-pane="memories" id="pane-memories" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
@@ -238,26 +252,12 @@
               <p class="mt-1 text-xs text-body">Both run the same algoglyph receiver. In this browser, the server sends the channel itself at 400 kS/s and the receiver, compiled to wasm, demodulates it in a Worker on your machine: the stereo, RDS and SNR under the frequency are then your browser's own readings. Under the spectrum, Receiver shows its share of real time and the network's rate; a stream that breaks is opened again, and after three failures in a row the server's receiver takes over.</p>
             </fieldset>
             <p id="width-explained" class="mb-3 text-xs text-body"><span class="font-medium text-heading">Channel width.</span> The shaded channel is as wide as the receiver's filter: drag its edges, use the Width slider or <kbd class="px-1 font-semibold">−</kbd> <kbd class="px-1 font-semibold">+</kbd>. Narrower rejects a close neighbour and its hiss; wider keeps a strong station whole. Narrower than the station's own deviation, the audio distorts and stereo fades: the audio SNR and the STEREO share show it.</p>
-            <div id="deemph-row">
-              <label for="in-deemph" class="block mb-1 text-sm font-medium text-heading">De-emphasis</label>
-              <select id="in-deemph" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 ps-2 pe-9">
-                <option value="50">50 µs (Europe, most of the world)</option>
-                <option value="75">75 µs (Americas, Korea)</option>
-              </select>
-              <label class="inline-flex min-h-11 items-center gap-3 mt-1 cursor-pointer">
-                <input id="in-blend" type="checkbox" class="sr-only peer" checked>
-                <span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></span>
-                <span class="text-sm font-medium text-heading">High blend</span>
-              </label>
-              <p class="mt-1 text-xs text-body">A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.</p>
-              <label class="inline-flex min-h-11 items-center gap-3 mt-1 cursor-pointer">
-                <input id="in-stereo" type="checkbox" class="sr-only peer" checked>
-                <span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></span>
-                <span class="text-sm font-medium text-heading">Stereo</span>
-              </label>
-              <p class="mt-1 text-xs text-body">L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.</p>
+            <div class="mb-3">
+              <h3 id="profile-name" class="text-sm font-medium text-heading">Receiver</h3>
+              <p id="profile-about" class="mb-2 text-xs text-body"></p>
+              <div id="profile-options"></div>
+              <button id="btn-profiles" type="button" class="inline-flex min-h-11 items-center px-3 text-sm font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:ring-neutral-tertiary lg:min-h-9">Receivers…</button>
             </div>
-            <p id="deemph-none" class="hidden text-xs text-body">NFM and AM have no de-emphasis, stereo or RDS: the receiver filters the channel and limits the audio to speech bandwidth.</p>
           <dl id="audio-facts" class="grid gap-1 mt-3 pt-3 text-xs text-body border-t border-default">
             <div class="flex justify-between gap-2"><dt>Buffered</dt><dd id="audio-latency" class="min-w-[7ch] text-right tabular-nums font-medium text-heading">–</dd></div>
             <div class="flex justify-between gap-2"><dt>Underruns</dt><dd id="audio-underruns" class="min-w-[4ch] text-right tabular-nums font-medium text-heading">0</dd></div>
@@ -363,7 +363,7 @@
 
       <script data-inline-src="./banner-early.js"></script>
       <section id="receiver" aria-labelledby="receiver-title" class="max-lg:contents shrink-0 p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm">
-        <div class="max-lg:contents flex items-center gap-x-3 lg:mb-1">
+        <div class="max-lg:contents flex flex-wrap items-center gap-x-3 gap-y-1 lg:mb-1">
             <button id="btn-bands" type="button" aria-controls="pane-tune" class="inline-flex shrink-0 items-center justify-center gap-2 min-h-11 px-2 lg:min-h-8 rounded-base bg-brand-softer hover:bg-neutral-tertiary-medium text-fg-brand-strong font-medium text-xs">
               <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h6v5H3zM6 9v10h7M6 13h7m0-3h8v5h-8zm0 7h8v5h-8z"/></svg>Bands
             </button>
@@ -389,13 +389,11 @@
               </ol>
             </nav>
 
-            <div class="order-4 flex items-center gap-2 lg:order-none lg:ml-auto max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
+            <div class="order-4 flex flex-wrap items-center gap-2 lg:order-none lg:ml-auto max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
               <h2 id="receiver-title" class="sr-only">Receiver</h2>
-              <div id="mode-group" class="inline-flex rounded-base shadow-xs" role="group" aria-label="Demodulation mode">
-                <button type="button" data-mode="wfm" title="Wideband FM: broadcast radio (1)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium border rounded-s-base focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">WFM</button>
-                <button type="button" data-mode="nfm" title="Narrowband FM: PMR446, 2 m, marine (2)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium border-t border-b focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">NFM</button>
-                <button type="button" data-mode="am" title="AM: airband, shortwave (3)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium border rounded-e-base focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">AM</button>
-              </div>
+              <div id="mode-group" class="inline-flex rounded-base shadow-xs" role="group" aria-label="Receiver"></div>
+              <label for="in-profile" class="sr-only">More receivers</label>
+              <select id="in-profile" title="Every other receiver this radio has" class="pe-8 bg-neutral-secondary-medium border border-default-medium text-heading text-xs rounded-base focus:ring-brand focus:border-brand block w-24 max-lg:min-w-0 max-lg:flex-1 h-11 py-0 px-2 lg:h-8"></select>
               <label for="in-step" class="sr-only">Tuning step</label>
               <select id="in-step" title="Tuning step for the arrows and the +/- buttons" class="pe-8 bg-neutral-secondary-medium border border-default-medium text-heading text-xs rounded-base focus:ring-brand focus:border-brand block max-lg:min-w-0 max-lg:flex-1 h-11 py-0 px-2 lg:h-8">
                 <option value="1000">step 1 kHz</option><option value="5000">step 5 kHz</option>
@@ -410,10 +408,10 @@
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
               </a>
             </div>
-            <div class="order-4 flex min-w-0 items-center gap-2 text-xs lg:order-none lg:flex-1 lg:max-w-64 max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
+            <div class="order-4 flex min-w-0 items-center gap-2 text-xs lg:order-none lg:flex-1 lg:min-w-48 lg:max-w-64 max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
               <label for="in-width" class="font-medium text-heading" title="The channel filter: narrower rejects a close neighbour and hiss, wider keeps a strong station whole">Width</label>
-              <input id="in-width" type="range" min="100000" max="260000" step="10000" value="220000" aria-describedby="width-hint" class="flex-1 min-w-24 h-11 cursor-pointer lg:h-6">
-              <button id="btn-width-reset" type="button" title="The mode's default width" class="inline-flex min-h-11 w-20 items-center justify-end tabular-nums text-body hover:text-fg-brand hover:underline lg:min-h-6 lg:w-16"><span id="out-width">220 kHz</span></button>
+              <input id="in-width" type="range" min="100000" max="260000" step="10000" value="220000" aria-describedby="width-hint" class="flex-1 min-w-24 h-11 cursor-pointer lg:h-6 lg:min-w-12">
+              <button id="btn-width-reset" type="button" title="The mode's default width" class="inline-flex min-h-11 w-20 shrink-0 items-center whitespace-nowrap justify-end tabular-nums text-body hover:text-fg-brand hover:underline lg:min-h-6 lg:w-16"><span id="out-width">220 kHz</span></button>
               <p id="width-hint" class="sr-only">The channel filter's whole width. Drag the shaded channel's edges in the spectrum, or press minus and plus; the number resets it to the mode's default.</p>
             </div>
         </div>
@@ -622,6 +620,21 @@
     </div>
   </dialog>
 
+  <dialog id="profile-dialog" aria-labelledby="profile-dialog-title" class="m-auto w-[min(48rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] p-4 text-body bg-neutral-primary-soft rounded-base shadow backdrop:bg-dark-backdrop/70">
+    <h3 id="profile-dialog-title" class="text-lg font-semibold text-heading">Your own receivers</h3>
+    <p class="mb-2 text-sm">A receiver is a short Rhai script that answers a map: which block receives, its values and their ranges, and how it is shown. It takes effect at once. <span id="profile-where" class="font-medium text-heading"></span></p>
+    <ul id="profile-list" class="mb-2 divide-y divide-default"></ul>
+    <label for="profile-source" class="block mb-1 text-sm font-medium text-heading">The package</label>
+    <textarea id="profile-source" spellcheck="false" autocapitalize="off" autocomplete="off" class="block w-full h-[36dvh] p-2.5 font-mono text-base text-heading bg-neutral-secondary-medium border border-default-medium rounded-base focus:ring-brand focus:border-brand lg:text-sm"></textarea>
+    <ul id="profile-errors" role="status" class="mt-2 min-h-10 text-sm"></ul>
+    <div class="flex flex-wrap items-center gap-2 mt-2">
+      <button id="profile-put" type="button" title="Ctrl+Enter" class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-white bg-brand rounded-base hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium">Check and add</button>
+      <label for="profile-file" class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base cursor-pointer hover:bg-neutral-tertiary-medium focus-within:ring-4 focus-within:ring-neutral-tertiary">Open a file<input id="profile-file" type="file" accept=".rhai" class="sr-only"></label>
+      <a class="inline-flex min-h-11 items-center text-sm font-medium text-fg-brand hover:underline" href="https://github.com/korczis/waveglass/blob/main/profiles/README.md" target="_blank" rel="noopener">What a package can say</a>
+      <button id="profile-close" type="button" class="ml-auto inline-flex min-h-11 items-center px-4 text-sm font-medium text-heading rounded-base hover:bg-neutral-tertiary-medium">Close</button>
+    </div>
+  </dialog>
+
   <div id="shortcuts-modal" tabindex="-1" aria-hidden="true" class="hidden overflow-y-auto overflow-x-hidden fixed top-0 right-0 left-0 z-50 justify-center items-center w-full md:inset-0 h-[calc(100%-1rem)] max-h-full">
     <div class="relative p-4 w-full max-w-lg max-h-full">
       <div class="relative bg-neutral-primary-soft rounded-base shadow">
@@ -642,7 +655,7 @@
     <div class="mx-auto max-w-screen-lg space-y-4 p-4 pb-16 lg:p-6">
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0"><h2 id="setup-title" class="text-2xl font-bold text-heading">Radios of this server</h2>
-          <p class="mt-1 text-sm text-body">Each radio runs as a process of its own, so changing one leaves the others playing. The server is one program and needs no Python. What you save here is there after a restart.</p></div>
+          <p class="mt-1 text-sm text-body">Each radio runs as a process of its own, so changing one leaves the others playing. The server is one program. What you save here is there after a restart.</p></div>
         <button id="setup-close" type="button" title="Close (Escape)" class="inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus:ring-4 focus:ring-neutral-tertiary">
           <span class="sr-only">Back to the radio</span>
           <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -706,7 +719,10 @@
   <script id="survey-wasm" type="application/wasm;base64"><!--SURVEY_WASM--></script>
   <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>
   <script id="mcp-spec" type="application/json" translate="no"><!--MCP--></script>
+  <script id="profiles-spec" type="application/json" translate="no"><!--PROFILES--></script>
+  <script id="profile-example" type="text/plain" translate="no"><!--PROFILE_EXAMPLE--></script>
   <script id="bands-data" type="application/json" translate="no"><!--BANDS--></script>
+  <script id="plan-data" type="application/json" translate="no"><!--PLAN--></script>
   <script id="protocols-data" type="application/json" translate="no"><!--PROTOCOLS--></script>
   <script id="band-scripts" type="application/json" translate="no"><!--BAND_SCRIPTS--></script>
   <script id="band-schema" type="application/json" translate="no"><!--BAND_SCHEMA--></script>
@@ -758,7 +774,12 @@
   <script data-inline-src="./waterfall.js"></script>
   <script data-inline-src="./pan.js"></script>
   <script data-inline-src="./bands.js"></script>
+  <script data-inline-src="./profiles.js"></script>
   <script data-inline-src="./survey.js"></script>
+  <script data-inline-src="./band-list.js"></script>
+  <script data-inline-src="./allocations.js"></script>
+  <script data-inline-src="./tree.js"></script>
+  <script data-inline-src="./band-tree.js"></script>
   <script data-inline-src="./activity.js"></script>
   <!--SCRIPTS:cards-->
   <script data-inline-src="./scanner.js"></script>
@@ -767,6 +788,7 @@
   <!--SCRIPTS:panels-->
   <script data-inline-src="./band-view.js"></script>
   <script data-inline-src="./band-editor.js"></script>
+  <script data-inline-src="./profile-editor.js"></script>
   <script data-inline-src="./app.js"></script>
 </body>
 </html>

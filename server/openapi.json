@@ -452,6 +452,213 @@
         ]
       }
     },
+    "/api/profiles": {
+      "get": {
+        "summary": "The receive profiles and blocks a radio has",
+        "responses": {
+          "200": {
+            "description": "the registry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registry"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
+      },
+      "post": {
+        "summary": "Install a receive profile while the server runs",
+        "description": "The package is a Rhai script that answers a map (docs/examples/profiles). It is checked whole, against every other installed one, before anything is published; every radio of the server then has it. Needs the admin key: Authorization: Bearer <key>.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "source"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "installed: the new revision, and the radios that lag behind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "string"
+                    },
+                    "authority": {
+                      "type": "string"
+                    },
+                    "behind": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "refused, nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusals"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "no admin key, or a wrong one"
+          },
+          "403": {
+            "description": "asked from another site: only this server's own page manages its profiles"
+          },
+          "415": {
+            "description": "not application/json"
+          }
+        }
+      }
+    },
+    "/api/profiles/{id}": {
+      "delete": {
+        "summary": "Take one's own receive profile out",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9.-]{0,95}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "taken out: the new revision"
+          },
+          "400": {
+            "description": "no package of one's own by that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusals"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "no admin key, or a wrong one"
+          },
+          "403": {
+            "description": "asked from another site: only this server's own page manages its profiles"
+          },
+          "409": {
+            "description": "a radio receives with it, or starts with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusals"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plan": {
+      "get": {
+        "summary": "What runs: the profile, its blocks, each value and whose it is",
+        "responses": {
+          "200": {
+            "description": "the plan that runs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
+      },
+      "post": {
+        "summary": "What a tuning would come to, with nothing changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the plan it would run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "why it cannot run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusals"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
+      }
+    },
     "/api/dsp-chain": {
       "get": {
         "summary": "The receiver's DSP stages and the algoglyph plate that explains each (server/algoglyph-plates.json; also the MCP tool dsp_chain)",
@@ -506,10 +713,31 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["bands"],
+                  "required": [
+                    "bands"
+                  ],
                   "properties": {
-                    "about": {"type": "string"},
-                    "bands": {"type": "array", "items": {"type": "object", "required": ["id", "label", "mhz", "mode", "step", "rate", "width", "plan", "parts", "panels"]}}
+                    "about": {
+                      "type": "string"
+                    },
+                    "bands": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label",
+                          "mhz",
+                          "mode",
+                          "step",
+                          "rate",
+                          "width",
+                          "plan",
+                          "parts",
+                          "panels"
+                        ]
+                      }
+                    }
                   }
                 }
               }
@@ -528,10 +756,28 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["protocols"],
+                  "required": [
+                    "protocols"
+                  ],
                   "properties": {
-                    "about": {"type": "string"},
-                    "protocols": {"type": "array", "items": {"type": "object", "required": ["id", "label", "category", "radio", "fields", "example", "sources"]}}
+                    "about": {
+                      "type": "string"
+                    },
+                    "protocols": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label",
+                          "category",
+                          "radio",
+                          "fields",
+                          "example",
+                          "sources"
+                        ]
+                      }
+                    }
                   }
                 }
               }
@@ -619,6 +865,16 @@
           "403": {
             "description": "sent by a page of a site the radio does not know (--origins); a program names no site and is not asked"
           },
+          "409": {
+            "description": "expect names an older configuration: somebody tuned since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusals"
+                }
+              }
+            }
+          },
           "429": {
             "description": "too many tunes per second"
           },
@@ -700,6 +956,43 @@
           }
         },
         "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
+      }
+    },
+    "/api/recording": {
+      "get": {
+        "summary": "The last seconds of the channel at `listen`, though they are over: one SigMF archive (sigmf.org) of the same samples as /api/iq. A radio keeps the newest 30 s (WAVEGLASS_KEEP_S) while somebody watches or hears it. A retune and lost samples begin a capture, whose core:global_index says how many are missing; docs/waveglass.sigmf-ext.md describes a loss nobody counted",
+        "responses": {
+          "200": {
+            "description": "SigMF archive",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "description": "seconds is no number above 0"
+          },
+          "404": {
+            "description": "nothing is kept yet"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        },
+        "parameters": [
+          {
+            "name": "seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "description": "How far back; without it, all that is kept"
+          },
           {
             "$ref": "#/components/parameters/bridge"
           }
@@ -869,7 +1162,7 @@
           },
           "amp": {
             "type": "boolean",
-            "description": "HackRF: the RF amplifier, +14 dB; the same value as switches.amp"
+            "description": "HackRF: the RF amplifier, about +11 dB (SoapySDR names the step 14 dB); the same value as switches.amp"
           },
           "gains": {
             "type": "object",
@@ -895,30 +1188,38 @@
               50,
               75
             ],
-            "description": "FM de-emphasis, microseconds (50 Europe, 75 Americas)"
+            "description": "FM de-emphasis, microseconds (50 Europe, 75 Americas); the same value as parameters.deemph"
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "wfm",
-              "nfm",
-              "am"
-            ],
-            "description": "Demodulation of the listened channel: wideband FM, narrowband FM, AM"
+            "description": "The receive profile by its older name (wfm, nfm, am), or by its id where it has none. An update may say this or profile"
           },
           "blend": {
             "type": "boolean",
-            "description": "WFM high blend: when the audio SNR falls below 38 dB, cut the treble as far as the noise asks (algoglyph dsp::blend)"
+            "description": "WFM high blend: when the audio SNR falls below 38 dB, cut the treble as far as the noise asks (algoglyph dsp::blend); the same value as parameters.blend"
           },
           "stereo": {
             "type": "boolean",
-            "description": "WFM stereo: L-R from the pilot, mixed in only as far as the audio SNR leaves room for its extra noise (algoglyph dsp::stereo)"
+            "description": "WFM stereo: L-R from the pilot, mixed in only as far as the audio SNR leaves room for its extra noise (algoglyph dsp::stereo); the same value as parameters.stereo"
           },
           "width": {
             "type": "integer",
-            "minimum": 2000,
-            "maximum": 260000,
-            "description": "The channel filter's whole width, Hz, within the mode's range (status limits.modes: WFM 100000..260000, NFM 4000..16000, AM 2000..16000); rounded to the mode's step (10000 WFM, 500 NFM and AM); a change of mode without width starts from that mode's default"
+            "description": "The same value as parameters.width: the channel filter's whole width, Hz, within the profile's range and on its step; a change of profile without a width starts from that profile's default"
+          },
+          "profile": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]{0,95}$",
+            "description": "The receive profile's id: one of GET /api/profiles"
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "boolean"
+              ]
+            },
+            "description": "What the profile's parameters are set to, by name; an update may name any subset, each within the range and step GET /api/profiles gives. Asked values go before kept ones, and those before the profile's own"
           }
         }
       },
@@ -980,27 +1281,96 @@
       },
       "Devices": {
         "type": "object",
-        "required": ["schema", "bursts", "read", "devices"],
+        "required": [
+          "schema",
+          "bursts",
+          "read",
+          "devices"
+        ],
         "properties": {
-          "schema": {"const": "waveglass-devices/1"},
-          "bursts": {"type": "integer", "description": "Bursts of an on-off keyed carrier received since the band was tuned"},
-          "read": {"type": "integer", "description": "Readings they gave"},
-          "lost": {"type": "integer", "description": "Blocks of samples the receiver had no time for"},
-          "devices": {"type": "array", "description": "The latest heard first", "items": {
-            "type": "object",
-            "properties": {
-              "device": {"type": "integer", "description": "Its place in this list since the band was tuned; a device's own number is never given out"},
-              "protocol": {"type": "string", "description": "The record that read it (/api/protocols)"},
-              "values": {"type": "object", "description": "What it said last, by kind"},
-              "hz": {"type": "number"},
-              "level_db": {"type": "number", "description": "Height of its pulses, dBFS"},
-              "snr_db": {"type": ["number", "null"], "description": "How far they stand out of the gaps, dB; null where the receiver measures no gaps (aircraft)"},
-              "first": {"type": "number", "description": "Unix time, s"},
-              "last": {"type": "number", "description": "Unix time, s"},
-              "readings": {"type": "integer"},
-              "trend": {"type": "array", "items": {"type": "object", "properties": {"at": {"type": "number"}, "values": {"type": "object"}}}}
+          "schema": {
+            "const": "waveglass-devices/1"
+          },
+          "bursts": {
+            "type": "integer",
+            "description": "Bursts of an on-off keyed carrier received since the band was tuned"
+          },
+          "read": {
+            "type": "integer",
+            "description": "Readings they gave"
+          },
+          "gaps": {
+            "type": "integer",
+            "description": "Times samples were missing in the stream; no transmission is put together over one"
+          },
+          "missing_s": {
+            "type": "number",
+            "description": "How long the missing samples last where their number is known, s"
+          },
+          "lost": {
+            "type": "integer",
+            "description": "Blocks of samples the receiver had no time for"
+          },
+          "devices": {
+            "type": "array",
+            "description": "The latest heard first",
+            "items": {
+              "type": "object",
+              "properties": {
+                "device": {
+                  "type": "integer",
+                  "description": "Its place in this list since the band was tuned; a device's own number is never given out"
+                },
+                "protocol": {
+                  "type": "string",
+                  "description": "The record that read it (/api/protocols)"
+                },
+                "values": {
+                  "type": "object",
+                  "description": "What it said last, by kind"
+                },
+                "hz": {
+                  "type": "number"
+                },
+                "level_db": {
+                  "type": "number",
+                  "description": "Height of its pulses, dBFS"
+                },
+                "snr_db": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "How far they stand out of the gaps, dB; null where the receiver measures no gaps (aircraft)"
+                },
+                "first": {
+                  "type": "number",
+                  "description": "Unix time, s"
+                },
+                "last": {
+                  "type": "number",
+                  "description": "Unix time, s"
+                },
+                "readings": {
+                  "type": "integer"
+                },
+                "trend": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "number"
+                      },
+                      "values": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
             }
-          }}
+          }
         }
       },
       "Frame": {
@@ -1077,7 +1447,14 @@
             "description": "The stations heard in the tuned band by RDS, lowest frequency first: from whoever listens, and from the scout, which reads the other strong stations in the background"
           },
           "devices": {
-            "oneOf": [{"$ref": "#/components/schemas/Devices"}, {"type": "null"}],
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Devices"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "The devices heard near a frequency of the protocol records; null where none could be"
           },
           "db": {
@@ -1310,6 +1687,300 @@
           "chosen": {
             "type": "boolean",
             "description": "The one this request's ?bridge= names, else the default"
+          }
+        }
+      },
+      "Refusals": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "configuration": {
+            "type": "integer",
+            "description": "With 409: the number of the configuration that runs now"
+          },
+          "refusals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "entity",
+                "field",
+                "message",
+                "remedy"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "entity": {
+                  "type": "string",
+                  "description": "The package, profile, block or node"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "value": {},
+                "message": {
+                  "type": "string"
+                },
+                "remedy": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Parameter": {
+        "type": "object",
+        "description": "A whole number on a step in a range, one of some values, or a switch",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "help": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "min": {
+            "type": "integer"
+          },
+          "max": {
+            "type": "integer"
+          },
+          "step": {
+            "type": "integer"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "default": {
+            "type": [
+              "integer",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "Profile": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "label",
+          "parameters",
+          "gives",
+          "origin",
+          "compose"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]{0,95}$"
+          },
+          "version": {
+            "type": "string"
+          },
+          "short": {
+            "type": "string"
+          },
+          "about": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gives": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What it puts out: audio, level, station, spectrum"
+          },
+          "origin": {
+            "type": "string",
+            "description": "shipped, or the authority of the server that installed it"
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Parameter"
+            }
+          },
+          "presentation": {
+            "type": "object"
+          },
+          "label": {
+            "type": "string"
+          },
+          "group": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "compose": {
+            "type": "object",
+            "description": "Its nodes by name: the block of each and what feeds it"
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The nodes in the order the signal runs through them"
+          }
+        }
+      },
+      "Registry": {
+        "type": "object",
+        "required": [
+          "authority",
+          "revision",
+          "profiles",
+          "blocks"
+        ],
+        "properties": {
+          "authority": {
+            "type": "string",
+            "description": "Whose registry: one name for a server for good"
+          },
+          "revision": {
+            "type": "string",
+            "description": "A fingerprint of what is installed; equal contents have an equal one"
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Profile"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The receive blocks this build can run, each with its contract"
+          }
+        }
+      },
+      "Plan": {
+        "type": "object",
+        "required": [
+          "configuration",
+          "plan"
+        ],
+        "properties": {
+          "configuration": {
+            "type": "integer",
+            "description": "Counts the tunings; send it back as expect"
+          },
+          "restarts": {
+            "type": "boolean",
+            "description": "A preview only: whether the receiver would start anew"
+          },
+          "plan": {
+            "type": "object",
+            "required": [
+              "authority",
+              "registry",
+              "profile",
+              "version",
+              "parameters",
+              "nodes"
+            ],
+            "properties": {
+              "authority": {
+                "type": "string"
+              },
+              "registry": {
+                "type": "string",
+                "description": "The registry's revision it was made from"
+              },
+              "profile": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9.-]{0,95}$"
+              },
+              "version": {
+                "type": "string"
+              },
+              "target": {
+                "enum": [
+                  "native",
+                  "wasm"
+                ]
+              },
+              "rate": {
+                "type": "integer"
+              },
+              "offset": {
+                "type": "integer"
+              },
+              "guard": {
+                "type": "integer"
+              },
+              "gives": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "requested": {},
+                    "value": {},
+                    "unit": {
+                      "type": "string"
+                    },
+                    "origin": {
+                      "enum": [
+                        "request",
+                        "saved",
+                        "profile"
+                      ],
+                      "description": "Whose value it is"
+                    }
+                  }
+                }
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "node": {
+                      "type": "string"
+                    },
+                    "block": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

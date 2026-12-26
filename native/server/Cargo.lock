@@ -1894,6 +1894,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "sigmf"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "spectrum-core",
+]
+
+[[package]]
 name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2295,9 +2303,11 @@ dependencies = [
  "serde_json",
  "sha1 0.10.7",
  "sha2",
+ "sigmf",
  "socket2",
  "tokio",
  "ureq",
+ "waveglass-profile",
  "waveglass-radio",
  "waveglass-rhai",
  "waveglass-survey",
@@ -2310,6 +2320,17 @@ version = "0.3.0"
 dependencies = [
  "algoglyph-kernels",
  "serde_json",
+ "sigmf",
+ "spectrum-core",
+ "waveglass-profile",
+]
+
+[[package]]
+name = "waveglass-profile"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2319,7 +2340,9 @@ dependencies = [
  "libloading",
  "serde",
  "serde_json",
+ "spectrum-core",
  "waveglass-dsp",
+ "waveglass-profile",
 ]
 
 [[package]]
@@ -2329,6 +2352,7 @@ dependencies = [
  "json-abi",
  "rhai",
  "serde_json",
+ "waveglass-profile",
 ]
 
 [[package]]

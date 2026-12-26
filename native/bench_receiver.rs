@@ -11,7 +11,7 @@ use std::time::Instant;
 use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::C32;
 use waveglass_dsp::aside::Aside;
-use waveglass_dsp::receiver::{Channel, Listen, Receiver, AUDIO_RATE};
+use waveglass_dsp::receiver::{Channel, How, Receiver, AUDIO_RATE};
 use waveglass_dsp::spectrum::Analyzer;
 use waveglass_dsp::stations::Stations;
 
@@ -91,7 +91,7 @@ fn main() {
     send(&mut crowded, &station(&NEIGHBOUR, &NEIGHBOUR), OFFSET + 1_900_000, -10.0);
 
     for (scene, iq, floor) in [("alone", &clean, 60.0), ("beside a neighbour 20 dB stronger", &crowded, 55.0)] {
-        let mut r = Receiver::new(RATE, OFFSET as f64, "wfm", Listen::default()).expect("a receiver");
+        let mut r = Receiver::new(RATE, OFFSET as f64, How::BROADCAST).expect("a receiver");
         let mut x = Vec::new();
         let t = Instant::now();
         iq.chunks(65_536).for_each(|b| r.process(b, &mut x));

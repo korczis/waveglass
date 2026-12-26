@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use algoglyph_kernels::dsp::C32;
 use serde_json::{json, Value};
+use spectrum_core::block::{Block, Format};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
 use waveglass_dsp::sim::Sim;
@@ -53,12 +54,14 @@ fn heard(rate: u32, freq: i64, blocks: usize, len: usize) -> Value {
     let told = report.clone();
     let mut a = Aside::new(blocks, LONG, move || {
         let (mut d, told) = (Devices::new(rate, records()).unwrap(), told.clone());
-        Box::new(move |(at, iq): (f64, Vec<C32>)| { d.process(&iq, freq as f64, at); *told.lock().unwrap() = d.report(); })
+        Box::new(move |(end, iq): (usize, Vec<C32>)| {
+            let block = Block { source: 0, epoch: 0, first: (end - iq.len()) as u64, count: iq.len() as u32, rate, centre: freq, format: Format::F32 };
+            d.process(&block, &iq, end as f64 / f64::from(rate)); *told.lock().unwrap() = d.report(); })
     });
     for n in 1..=blocks {
         let mut iq = vec![C32::new(0.0, 0.0); len];
         air.read(&mut iq);
-        assert!(a.offer(((n * len) as f64 / f64::from(rate), iq)));
+        assert!(a.offer((n * len, iq)));
     }
     let end = std::time::Instant::now() + LONG;
     let last = |v: &Value| v["devices"].as_array().map_or(0, Vec::len);

@@ -1,7 +1,8 @@
 //! Rust answers the cases of the proven definitions as they do (proofs/Cases.lean writes them,
 //! scripts/proven.mjs refuses a file that is not the newest).
 use serde_json::Value;
-use waveglass_dsp::{rds_code, receiver::MODES, sim};
+use waveglass_dsp::{rds_code, sim};
+use waveglass_profile::Registry;
 
 #[test]
 fn rust_answers_as_the_proven_definitions_do() {
@@ -14,8 +15,9 @@ fn rust_answers_as_the_proven_definitions_do() {
             assert_eq!(i64::from(rds_code::remainder(n(3) as u32)), n(2), "{line}");
             seen.0 += 1;
         } else if c[0] == "width" {
-            let mode = MODES.iter().find(|m| i64::from(m.min) == n(1)).expect("a mode");
-            assert_eq!(mode.width(n(2) as u32).map(i64::from), Ok(n(3)), "{line}");
+            let all = Registry::shipped();
+            let width = all.profiles().filter_map(|p| p.parameters.get("width")).find(|w| w.min == Some(n(1))).expect("a width");
+            assert_eq!(width.take(&c[2]), Ok(c[3].clone()), "{line}");
             seen.2 += 1;
         } else {
             assert_eq!(sim::turn(n(1), n(2), n(3)), n(4) as f64 / n(3) as f64, "{line}");

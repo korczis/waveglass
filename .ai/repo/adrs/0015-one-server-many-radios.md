@@ -82,3 +82,8 @@ gone with the process.
    stay those of `waveglass mcp` and of the page; the agent uses its own token and gains nothing from the server.
 5. In algoglyph, what compares receivers honestly: the oscillator's offset from a known carrier, and noise floor
    and gain between two radios.
+
+## Since
+
+- Superseded on 2026-12-26: the worker is Rust (`waveglass worker`, ADR 0017) and keeps the same contract. No part
+  of the server is Python.

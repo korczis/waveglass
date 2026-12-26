@@ -9,6 +9,7 @@ pub mod guests;
 pub mod http;
 pub mod hub;
 pub mod manage;
+pub mod profiles;
 pub mod mcp;
 pub mod registry;
 pub mod remote;

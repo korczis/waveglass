@@ -8,11 +8,12 @@ description: How waveglass is built: the processes, the one receiver written onc
 - **The radio host's server**, `waveglass serve`: an HTTP server with a process for each radio, which
   owns the device, cuts its samples into spectrum frames and feeds the receiver of the channel
   being listened to. It serves the page, [the HTTP API](catalogue:operations) and its OpenAPI document.
-  `waveglass bridge` and `waveglass web` are the radio's half and the page's on two machines
-  ([radio bridges](feature:sdr-bridges)).
-- **The MCP server**, `waveglass mcp`: a separate process an agent starts over stdio; it
-  answers [the MCP tools](catalogue:tools) through the radio host's HTTP API, and the DSP chain and the
-  site's entities from the files the site is built from.
+  `waveglass bridge` is one radio with the same API, and `waveglass web` the page over radios on other machines
+  ([radio bridges](feature:sdr-bridges)). `waveglass remote`, `rendezvous`, `gate` and `uplink` open a radio
+  behind NAT ([the topology guide](guide:topology)). All of them are one program.
+- **The MCP server**, `waveglass mcp`: a separate process an agent starts over stdio (`waveglass serve`
+  answers the same tools over HTTP at `/mcp`); it answers [the MCP tools](catalogue:tools) through the radio
+  host's HTTP API, and the DSP chain and the site's entities from the files the site is built from.
 - **The page** has three threads of its own: the main thread draws the spectrum with ECharts and
   the waterfall on a canvas and runs the controls; a Web Worker runs algoglyph's receiver (and, in
   the demo, its transmitter) as wasm; an AudioWorklet plays the audio from a ring buffer. Where
@@ -24,19 +25,21 @@ Each layer is a module that knows only the contract of the next
 ([native/server/contract.rs](file:native/server/contract.rs)), and a test reads the imports and refuses one that
 reaches further ([ADR 0005](file:.ai/repo/adrs/0005-radio-web-and-bridges.md)).
 
-- **The radio**, [native/radio/engine.rs](file:native/radio/engine.rs): the device, the shared worker, the tuning
+- **The radio**, [native/radio/engine.rs](file:native/radio/engine.rs): the device, its one thread, the tuning
   and its checks. It speaks no HTTP.
 - **The drivers**, one JSON record per radio in `drivers/` ({{drivers}}), checked against
-  [server/driver.schema.json](file:server/driver.schema.json): the sample rates, the tuning range,
-  the gain stages and switches, the filter's share of the rate, whether there is a spike at the
-  centre. Another SoapySDR radio is another record. The RTL-SDR's record has run on the hardware, a dongle with the R820T tuner:
-  every sample rate, stereo and RDS. The page draws its gain sliders and toggles from the same record.
-- **The web**, [native/server/web.rs](file:native/server/web.rs) for one radio and [native/server/front.rs](file:native/server/front.rs) for several: the page, the HTTP API and its streams, over any
-  radio that keeps the contract. Neither knows a device or a DSP kernel.
-- **The gateway**, [native/server/gateway.rs](file:native/server/gateway.rs): a radio behind another server's HTTP API,
-  as the same contract, and the list of those the web server may reach.
-- **Discovery**, [native/server/discovery.rs](file:native/server/discovery.rs): the beacon a bridge sends and the
-  table of those heard, bounded, checked and soon forgotten.
+  [server/driver.schema.json](file:server/driver.schema.json): the sample rates, the tuning range, the gain
+  stages and switches, the filter's share of the rate, whether there is a spike at the centre. Another
+  SoapySDR radio is another record, or a script of yours. The RTL-SDR's record has run on the hardware, a
+  dongle with the R820T tuner: every sample rate, stereo and RDS. The page draws its gain sliders and toggles
+  from the same record.
+- **The web**, [native/server/web.rs](file:native/server/web.rs) for one radio and
+  [native/server/front.rs](file:native/server/front.rs) for several: the page, the HTTP API and its streams,
+  over any radio that keeps the contract. Neither knows a device or a DSP kernel.
+- **The gateway**, [native/server/gateway.rs](file:native/server/gateway.rs): a radio behind another server's
+  HTTP API, as the same contract, and the list of those the web server may reach.
+- **Discovery**, [native/server/discovery.rs](file:native/server/discovery.rs): the beacon a bridge sends and
+  the table of those heard, bounded, checked and soon forgotten.
 
 ## One receiver, written once
 
@@ -45,13 +48,36 @@ The receiver is algoglyph's `dsp` kernels, pinned by revision in
 [scripts/native.sh](file:scripts/native.sh) builds the same Rust twice: into the
 server's program ([native/receiver.rs](file:native/receiver.rs)), and into the wasm module the page
 carries ([src/dsp.js](file:src/dsp.js), over the C ABI `ag_dsp_*`). Both
-keep their state across blocks, so the audio never clicks.
+keep their state across blocks, so a block's edge is not heard.
 [ADR 0002](file:.ai/repo/adrs/0002-dsp-in-algoglyph.md) records why the DSP moved into algoglyph: the
 first prototype's one-stage decimator folded a neighbour into the channel, and there is to be one
 implementation of the receiver, the one algoglyph's plates show, which the server uses natively
 and never as a second copy. Each stage links to the algoglyph plate that
 explains it ([the DSP chain](feature:dsp-chain-plates), also served to agents as
 [a tool](tool:dsp-chain) and [an operation](operation:get-api-dsp-chain)).
+
+## What is a record, not code
+
+Most of what waveglass knows is data, checked when it is read, so it can be changed without touching the
+program:
+
+- **Receivers.** A [receive profile](feature:receive-profiles) is a short script that names a compiled
+  receiver and the range of its settings. A new one can be put in while the server runs
+  ([profiles/README.md](file:profiles/README.md)).
+- **Bands and device protocols.** [Bands](guide:bands) say what a view shows, and
+  [protocol records](feature:device-protocols) how a thermometer, a remote or an aircraft is read.
+- **The frequency plan.** [What each frequency is given to](feature:frequency-plan), made from the regulator's
+  own tables ([allocations/README.md](file:allocations/README.md)).
+- **The knowledge base.** [Modulations, signals and laws](feature:knowledge-base), each number with the words
+  of its source ([knowledge/README.md](file:knowledge/README.md)).
+
+## What is remembered
+
+The radio keeps the last seconds of the channel it is tuned to listen to, in memory, and
+[the recording](operation:get-api-recording) gives them as a SigMF archive
+([native/sigmf](file:native/sigmf/lib.rs)). What was looked at and what was found is counted by
+[one memory](feature:survey) that the page, the agents' tools and the command line share
+([native/survey](file:native/survey/lib.rs)).
 
 ## The data flow
 
@@ -92,8 +118,8 @@ meets [the site bar](feature:site-bar).
 ## CI and the done gate
 
 CI runs its jobs in order, each only after the one before passed: {{ci_jobs}}. The first builds
-the receiver from the pinned revision, measures its quality, runs the crates' tests and every
-browser test with coverage, and refuses any changed line no test ran; the deploy needs it; the
+the receiver from the pinned revision, measures its quality, runs the crates' tests and the
+browser tests with coverage, and refuses any changed line no test ran; the deploy needs it; the
 last opens production in a real browser. Work is done only when it is on main, production serves
 it and that check passed there: [scripts/done.mjs](file:scripts/done.mjs) answers that question
 for the supervisor ([done means deployed and verified](feature:done-gate)).

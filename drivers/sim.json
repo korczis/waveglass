@@ -15,6 +15,6 @@
   { "id": "vga", "element": "VGA", "label": "VGA gain", "min": 0, "max": 62, "step": 2, "default": 20 }
  ],
  "switches": [
-  { "id": "amp", "label": "RF amplifier (+14 dB)", "default": false, "gain": { "element": "AMP", "on": 14, "off": 0 } }
+  { "id": "amp", "label": "RF amplifier (about +11 dB)", "default": false, "gain": { "element": "AMP", "on": 14, "off": 0 } }
  ]
 }

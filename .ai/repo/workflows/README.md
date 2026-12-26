@@ -24,3 +24,4 @@ and the workflows show when to apply them.
 | [`release.md`](release.md) | a version is published, or a published one lacks its record |
 | [`plan.md`](plan.md) | the repository has a plan under `../project/` and work is taken from it |
 | [`continuity.md`](continuity.md) | resuming after a session ended, or leaving work for one that has not begun |
+| [`use-cases.md`](use-cases.md) | a change touches a capability that a use case under `../use-cases/` names |

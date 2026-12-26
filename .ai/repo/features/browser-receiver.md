@@ -5,7 +5,7 @@ kind: feature
 title: Move the receiver from the server into the page, as algoglyph wasm in a Web Worker
 short_title: Demodulate in the browser
 headline: Let your own browser demodulate the station while the server only sends the channel.
-summary: rx=browser makes the server send the listened channel at the receiver's rate as 16-bit IQ; a Web Worker runs the same algoglyph receiver compiled to wasm and the page plays what it returns, falling back to the server after three broken streams.
+summary: rx=browser makes the server send the listened channel at the receiver's rate as 16-bit IQ; a Web Worker runs the same algoglyph receiver compiled to wasm and the page plays what it returns, falling back to the server when a broken stream does not come back after three more tries.
 status: stable
 weight: 90
 rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]

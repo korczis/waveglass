@@ -6,32 +6,27 @@
 //   rhai(source)                      { ok: value } | { error: { message, line, column } }
 //   rhai.call({ op, ... })            the same answer to a request to the protocol host (native/rhai/lib.rs)
 //   WaveglassBands.check(value, schema)   what breaks the contract, one sentence each; [] when none
-//   WaveglassBands.complete(id, value)    the band with every convention filled in
+//   WaveglassBands.complete(id, value, kinds)   the band with every convention filled in; kinds are the
+//                                         profiles that can be received (WaveglassProfiles.of)
 (function (g) {
-  const MODES = {
-    wfm: { step: 100000, width: 220000 },
-    nfm: { step: 12500, width: 12500 },
-    am: { step: 25000, width: 10000 },
-  };
   const RATE = 8000000;
-  const STAY = { wfm: 8, nfm: 30, am: 30 }; // seconds of a scan on one that never stops
 
+  /** A question in JSON to a wasm module of native/json: one of its entries, `by`. */
+  const asker = (x, by) => (text) => {
+    const script = new TextEncoder().encode(text);
+    const at = x.wg_alloc(script.length);
+    new Uint8Array(x.memory.buffer, at, script.length).set(script);
+    const out = by(at, script.length);
+    x.wg_free(at, script.length);
+    const length = new DataView(x.memory.buffer).getUint32(out, true);
+    const answer = JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, out + 4, length)));
+    x.wg_free(out, length + 4);
+    return answer;
+  };
   async function interpreter(bytes) {
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    const x = instance.exports;
-    const ask = (by) => (text) => {
-      const script = new TextEncoder().encode(text);
-      const at = x.wg_alloc(script.length);
-      new Uint8Array(x.memory.buffer, at, script.length).set(script);
-      const out = by(at, script.length);
-      x.wg_free(at, script.length);
-      const length = new DataView(x.memory.buffer).getUint32(out, true);
-      const answer = JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, out + 4, length)));
-      x.wg_free(out, length + 4);
-      return answer;
-    };
-    const request = ask(x.wg_call);
-    return Object.assign(ask(x.wg_eval), { call: (q) => request(JSON.stringify(q)) });
+    const x = (await WebAssembly.instantiate(bytes, {})).instance.exports;
+    const request = asker(x, x.wg_call);
+    return Object.assign(asker(x, x.wg_eval), { call: (q) => request(JSON.stringify(q)) });
   }
 
   const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
@@ -66,19 +61,22 @@
     return out;
   }
 
-  function complete(id, v) {
+  function complete(id, v, kinds) {
+    const { presentation: usual, gives } = kinds.get(v.mode);
+    const station = gives.includes('station');
     const plan = v.plan || [];
-    const own = v.panels || (v.mode === 'wfm' ? ['stations'] : plan.length ? ['channels', 'activity', 'log'] : ['activity', 'log']);
+    const own = v.panels || (station ? ['stations'] : plan.length ? ['channels', 'activity', 'log'] : ['activity', 'log']);
     const panels = own.includes('found') ? own : [...own, 'found']; // every band has a memory
-    const audible = v.audible !== false;
-    return { id, label: v.label, about: v.about || '', mhz: v.mhz, mode: v.mode, step: v.step || MODES[v.mode].step,
-      rate: v.rate || RATE, width: v.width || MODES[v.mode].width, plan, parts: v.parts || [], panels,
-      audible, card: v.card || (!audible ? 'traffic' : v.mode === 'wfm' ? 'station' : 'channel'), stay: v.stay || STAY[v.mode], ...(v.start ? { start: v.start } : {}), ...(v.order ? { order: v.order } : {}) };
+    const audible = v.audible !== false && gives.includes('audio');
+    return { id, label: v.label, ...(v.kind ? { kind: v.kind } : {}), about: v.about || '', mhz: v.mhz, mode: v.mode, step: v.step || usual.step,
+      rate: v.rate || RATE, width: v.width || usual.occupied, plan, parts: v.parts || [], panels,
+      audible, card: v.card || (!audible ? 'traffic' : station ? 'station' : 'channel'), stay: v.stay || usual.stay, ...(v.hear ? { hear: v.hear } : {}), ...(v.start ? { start: v.start } : {}) };
   }
   /** The band a tuning is in: the one whose parts or plan hold the channel on the dial (the centre,
-   *  when none is), else the one whose centre is in view. Its mode is the receiver's in both. */
+   *  when none is), else the one whose centre is in view. Its mode is the receiver's in both; a band
+   *  nobody can hear is looked at whatever is received. */
   function at(bands, { freq, listen, rate, mode }) {
-    const own = bands.filter((b) => b.mode === mode);
+    const own = [...bands.filter((b) => b.mode === mode), ...bands.filter((b) => b.mode !== mode && !b.audible)];
     const hz = listen || freq;
     const holds = (b) => {
       const edges = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
@@ -86,5 +84,5 @@
     };
     return own.find(holds) || own.find((b) => Math.abs(b.mhz * 1e6 - freq) < rate * 0.45);
   }
-  g.WaveglassBands = { interpreter, check, complete, at };
+  g.WaveglassBands = { asker, interpreter, check, complete, at };
 })(globalThis);
