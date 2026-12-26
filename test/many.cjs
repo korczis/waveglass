@@ -399,6 +399,8 @@ function site() {
       const at = (mhz) => page.waitForFunction((f) => window.__sdr.last && window.__sdr.last.freq === f, mhz * 1e6, { timeout: 25000 });
       await at(433.92);
       await is('running');
+      // the page is somebody, the job is not
+      await page.waitForFunction(() => /\b[01] viewer\(s\) · 1 job\(s\) · /.test(document.getElementById('station-list').textContent), null, { timeout: 25000 });
       await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98 }));
       await at(98);
       await is('elsewhere');

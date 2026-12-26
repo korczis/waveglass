@@ -494,7 +494,8 @@ server/native/waveglass radio job garden stop     # and start, remove
 The job comes back after a restart of the server or of the radio's process, unless you stopped it. A job saved
 while somebody uses the radio waits until they have been gone for 5 seconds; `start` does not wait. Whoever may
 tune still may: the job then says `elsewhere`, lets the device go, and returns to its band when it is started
-again. A radio at work holds its device and counts as one of its viewers. No job transmits or puts a voltage on
+again. A radio at work holds its device and counts as one of its `viewers`; `job_viewers` in its status says how many of
+them are jobs, so equal numbers mean that nobody watches. No job transmits or puts a voltage on
 an antenna: one that says so is refused when it is saved and again before it runs
 ([the proof for the antenna](proofs/Waveglass/Jobs.lean)). In the API a job is `job` of a radio, set with `PATCH /api/radios/<id>`
 and the admin key; anybody who sees the radio reads it and its state in `/api/bridges` and `/api/status`, an agent

@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "status",
-      "description": "Device, versions, worker state, current tuning and limits. WebMCP also reports the devices this browser may use in page.devices, by type and state, without opening one.",
+      "description": "Device, versions, worker state, current tuning and limits. WebMCP also reports the devices this browser may use in page.devices, by type and state, without opening one. In radio, viewers counts everybody who reads the frames and job_viewers those of them that are jobs: when both are the same, nobody watches the radio.",
       "inputSchema": {
         "type": "object",
         "properties": {}

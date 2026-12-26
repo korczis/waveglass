@@ -306,7 +306,7 @@ fn a_job_that_is_elsewhere_or_stopped_lets_the_device_go_and_never_returns_by_it
     assert!(s.fake.reads());
     s.fake.frame(98e6);
     s.is("elsewhere");
-    s.until("the device is let go", |_| !s.fake.reads());
+    s.until("the device is let go", |_| !s.fake.reads() && s.runner.readers("a") == 0);
     std::thread::sleep(ms(200));
     s.save(); // nothing changed
     std::thread::sleep(ms(50));
@@ -380,6 +380,7 @@ fn it_starts_again_with_its_radios_process() {
 #[test]
 fn a_radio_that_gives_nothing_is_said_and_heard_when_it_is_back() {
     let s = Stage::runs();
+    assert_eq!((s.runner.readers("a"), s.runner.readers("b")), (1, 0));
     let failed = s.is("failed");
     assert_eq!((&failed["code"], &failed["why"]), (&json!("silent"), &json!("its radio sends nothing")));
     assert!(s.fake.reads(), "it goes on asking");

@@ -4,6 +4,7 @@
 //! (hub.rs), so the engine keeps the device; stopped, elsewhere or refused, it reads nothing and the device is
 //! let go as ever. A radio has one job or none, so it has one such thread or none.
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -90,15 +91,18 @@ struct Shift {
     radio: Radio,
     tell: Sender<Order>,
     seen: Arc<Mutex<Seen>>,
+    /// Whether its job reads the radio now.
+    reads: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 impl Shift {
     fn new(radio: &Radio, reach: Arc<dyn Reach>, times: Times) -> Self {
         let (tell, orders) = channel();
         let seen = Arc::new(Mutex::new(Seen { at: At::Off, since: unix(), why: None, last: None }));
-        let mut work = Work { radio: radio.clone(), reach, times, at: At::Off, seen: seen.clone(), way: None, reader: None, quiet: None, band: (0.0, 0.0), heard: Instant::now(), other: false };
+        let reads = Arc::new(AtomicBool::new(false));
+        let mut work = Work { radio: radio.clone(), reach, times, at: At::Off, seen: seen.clone(), way: None, reader: None, reads: reads.clone(), quiet: None, band: (0.0, 0.0), heard: Instant::now(), other: false };
         let thread = std::thread::spawn(move || work.run(&orders));
-        Self { radio: radio.clone(), tell, seen, thread: Some(thread) }
+        Self { radio: radio.clone(), tell, seen, reads, thread: Some(thread) }
     }
     fn be(&mut self, radio: &Radio, event: Option<Event>) {
         self.radio = radio.clone();
@@ -173,6 +177,11 @@ impl Runner {
         Some(told)
     }
 
+    /// How many of a radio's readers are jobs: somebody uses it when there are more readers than these.
+    pub fn readers(&self, id: &str) -> usize {
+        lock(&self.shifts).get(id).map_or(0, |s| usize::from(s.reads.load(Relaxed)))
+    }
+
     /// A radio's job with how it fares, as whoever may see the radio reads it.
     pub fn shown(&self, radio: &Radio) -> Option<Value> {
         let mut shown = json!(radio.job.as_ref()?);
@@ -193,6 +202,7 @@ struct Work {
     /// The process it knows: another one has forgotten its tuning.
     way: Option<Way>,
     reader: Option<Reader>,
+    reads: Arc<AtomicBool>,
     /// Since when nobody reads the radio.
     quiet: Option<Instant>,
     band: (f64, f64),
@@ -205,6 +215,7 @@ struct Work {
 impl Work {
     fn run(&mut self, orders: &Receiver<Order>) {
         loop {
+            self.reads.store(self.reader.is_some(), Relaxed);
             // a job that is off does nothing at all; one that reads waits for its frames instead
             let order = match self.at {
                 At::Off => orders.recv().map_err(|_| RecvTimeoutError::Disconnected),

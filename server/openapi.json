@@ -471,6 +471,27 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "radio": {
+                      "type": "object",
+                      "properties": {
+                        "viewers": {
+                          "type": "integer",
+                          "description": "How many read its frames, a job among them"
+                        },
+                        "job_viewers": {
+                          "type": "integer",
+                          "description": "How many of the viewers are jobs: when both are the same, nobody watches the radio. Left out by a radio without jobs"
+                        },
+                        "listeners": {
+                          "type": "integer",
+                          "description": "How many listen to its sound"
+                        },
+                        "iq_listeners": {
+                          "type": "integer",
+                          "description": "How many read its channel's IQ"
+                        }
+                      }
+                    },
                     "job": {
                       "$ref": "#/components/schemas/JobShown"
                     }

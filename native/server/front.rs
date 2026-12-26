@@ -517,6 +517,8 @@ impl Front {
             for (key, kinds) in [("viewers", &[Kind::Frames, Kind::Smooth][..]), ("listeners", &[Kind::Audio]), ("iq_listeners", &[Kind::Iq])] {
                 said["radio"][key] = json!(self.streams.readers(&radio.id, kinds));
             }
+            // a job is one of the viewers: without this nobody could tell that the radio is free
+            said["radio"]["job_viewers"] = json!(self.jobs.readers(&radio.id).min(self.streams.readers(&radio.id, &[Kind::Frames])));
             if let Some(job) = self.jobs.shown(radio) {
                 said["job"] = job;
             }

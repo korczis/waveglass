@@ -350,6 +350,14 @@ fn a_radio_does_its_job_with_no_page_open_and_says_when_it_was_tuned_elsewhere()
     let status = |id: &str| get(&format!("{}/api/status?bridge={id}", s.base)).1;
     let of_a = status("a");
     assert_eq!((&of_a["job"]["state"], &of_a["radio"]["streaming"], &of_a["radio"]["viewers"], &of_a["params"]["freq"]), (&json!("running"), &json!(true), &json!(1), &json!(433_920_000)));
+    // the job alone, with a page beside it, and alone again: `viewers` counts both, and the job is told apart
+    let watched = || { let r = &status("a")["radio"]; json!([r["viewers"], r["job_viewers"], r["listeners"]]) };
+    assert_eq!(watched(), json!([1, 1, 0]));
+    let mut page = send("GET", &format!("{}/api/stream?bridge=a", s.base), &[], "").2.into_reader();
+    page.read_exact(&mut [0; 2000]).unwrap();
+    assert_eq!(watched(), json!([2, 1, 0]));
+    drop(page);
+    until("the page left", || watched() == json!([1, 1, 0]));
     // an agent reads it with the tools it had
     for name in ["bridges", "status"] {
         let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": {} } })).1.to_string();
@@ -364,6 +372,7 @@ fn a_radio_does_its_job_with_no_page_open_and_says_when_it_was_tuned_elsewhere()
     assert_eq!(tune(98_000_000), 200);
     job_is(&s.base, "a", "elsewhere");
     until("the device is let go", || status("a")["radio"]["streaming"] == false);
+    assert_eq!(watched(), json!([0, 0, 0]));
     assert_eq!(status("a")["params"]["freq"], 98_000_000);
     let revision = |id: &str| manage(&s, "GET", "", Value::Null).1["radios"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap()["revision"].clone();
     let change = |id: &str, mut body: Value| { body["revision"] = revision(id); manage(&s, "PATCH", &format!("/{id}"), body) };
