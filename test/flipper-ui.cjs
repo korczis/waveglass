@@ -147,6 +147,16 @@ async function catalogue(page) {
     assert.deepEqual([its.usb, its.serial, its.devices.map((d) => [d.type, d.state])], [true, true, [['hackrf', 'idle']]]);
     assert.equal(await page.evaluate(() => window.__flipper.opens), 0);
   }
+  // a link published before the types had a list leads to the same place, in both languages
+  for (const app of ['app/', 'cs/app/']) {
+    await page.goto(new URL(app + '?pane=flipper', root).href);
+    await page.waitForSelector('[data-type="flipper"] #add-form', { state: 'visible' });
+    assert.ok(await page.isChecked('[data-type="flipper"] > label input'));
+    assert.equal(await page.evaluate(() => window.__flipper.opens), 0);
+  }
+  await page.goto(new URL('app/?pane=none-such', root).href);
+  await page.waitForFunction(() => window.__sdr?.frames > 1);
+  assert.equal(await page.isVisible('#radio-panel'), false, 'a pane nobody knows opens nothing');
   await page.setViewportSize({ width: 1512, height: 844 });
   await page.goto(new URL('app/?f=434&m=nfm', root).href);
   await page.waitForFunction(() => window.__sdr?.frames > 1);

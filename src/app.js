@@ -1853,10 +1853,11 @@
       wide.addEventListener('change', () => { if (drawer.isVisible()) drawer.hide(); else column(); rail.paint(); });
       column();
       rail.paint();
-      if (requested.get('pane') === 'radios') {
-        radios.open();
-        if (requested.has('type')) { radios.add(true); adding.choose(requested.get('type')); }
-      }
+      // a link of before the types had a list names a type where a pane stood (?pane=<type>): it leads to the same place
+      const pane = requested.get('pane');
+      const known = adding.choose(pane === 'radios' ? requested.get('type') : pane);
+      if (known || pane === 'radios') radios.open();
+      if (known) radios.add(true);
     });
   }
 

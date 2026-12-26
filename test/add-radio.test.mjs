@@ -194,9 +194,9 @@ test('Connect hands over what was set, once, and says what went wrong', async ()
   go('address');
   await send();
   assert.deepEqual([$('add-state').textContent, document.activeElement.id], ['Address is needed.', 'add-radio-address']);
-  add.choose('none-such'); // a link may name anything
+  assert.equal(add.choose('none-such'), false); // a link may name anything
   assert.ok(row('sim').contains($('add-form')));
-  add.choose('flipper');
+  assert.equal(add.choose('flipper'), true);
   assert.ok(row('flipper').contains($('add-form')));
   add.offer('http://192.0.2.20:8073');
   assert.deepEqual([$('add-radio-address').value, row(T.ANY).contains($('add-form')), $('add-state').textContent], ['http://192.0.2.20:8073', true, 'A link brought this address. Connect opens it.']);

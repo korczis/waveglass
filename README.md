@@ -840,7 +840,8 @@ tabs contending for the port. It never transmits. See `.ai/repo/adrs/0016-the-ra
 
 [Open the selector](https://korczis.github.io/waveglass/app/?pane=radios) or
 [open it with the Flipper chosen](https://korczis.github.io/waveglass/app/?pane=radios&type=flipper).
-Neither link grants access to USB or changes the tuning. To compare a signal on two receivers,
+Neither link grants access to USB or changes the tuning. An older link that names a type as its pane
+(`?pane=<type>`) opens the same list with that type chosen. To compare a signal on two receivers,
 choose **433 MHz ISM** on the spectrum source, open **Edit this view**, paste the
 [Rhai example](examples/bands/433-mhz-ism.rhai) and apply it. The density panel opens first.
 In the pane **Device** choose **Start listening** at 433.92 MHz. The script describes the spectrum
