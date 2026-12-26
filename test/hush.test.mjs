@@ -49,12 +49,22 @@ test('it rises from nothing, and is whole after that', () => {
   assert.ok(hush.pass(block(1)).every((v) => v === 0));
   assert.equal(hush.heard('a'), false, 'a last frame of the old one is no change back');
   assert.equal(hush.heard('b'), false);
-  t.ms += Hush.SETTLE_MS;
+  for (let k = 0; k < Hush.SETTLE_MS; k += BLOCK) { assert.ok(hush.pass(block(1)).every((v) => v === 0)); t.ms += BLOCK; }
   const x = hush.pass(block(1));
   assert.equal(x[0], 0);
   for (let i = 2; i < x.length; i++) assert.ok(x[i] >= x[i - 2] && x[i] <= 1);
   assert.ok(hush.pass(block(1)).every((v) => v === 1));
   assert.equal(hush.heard('a'), true, 'now it is a change back');
+});
+test('sound that was held up and comes late, all at once, is silenced as well: the wait is counted in sound too', () => {
+  const { t, hush } = made();
+  hush.tuned('a');
+  hush.tuned('b');
+  hush.heard('b');
+  t.ms += 500; // nothing came for half a second, and now what the radio still held of the old one
+  for (let k = 0; k < 7; k++) assert.ok(hush.pass(block(9)).every((v) => v === 0), `block ${k}`);
+  assert.ok(hush.pass(block(9)).every((v) => v === 0), '160 ms of it, over the 150 asked for');
+  assert.ok(hush.pass(block(2)).at(-1) > 0.9);
 });
 test('a radio that sends no frames is not silent for ever', () => {
   const { heard } = change({ own: true, answer: 20, lag: 0, stale: 120, frames: false });
