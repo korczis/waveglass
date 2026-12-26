@@ -5,7 +5,7 @@ use spectrum_core::sweep::{Cycle, Stalest, Sweep, Tour, Windows};
 
 fn windows() -> Windows { Windows::new(88_000_000, 108_000_000, 2_400_000, 20_000).unwrap() }
 fn sight(now: i64, freq: i64, settled: bool, seen: &Ledger) -> Sight<'_> {
-    Sight { now, dial: 0, freq, rate: 2_400_000, settled, planned: &[], live: &[], seen }
+    Sight { now, dial: 0, freq, rate: 2_400_000, reach: 1_010_000, settled, planned: &[], live: &[], seen }
 }
 
 #[test]

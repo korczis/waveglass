@@ -5,7 +5,7 @@
 //! let windows = Windows::new(88_000_000, 108_000_000, 2_000_000, 20_000).unwrap();
 //! let mut plan = Person::default().or(Sweep::new(windows, 100, Cycle::default().mixed(7, 3, Stalest)));
 //! let seen = Ledger::new(10_000);
-//! let now = Sight { now: 0, dial: 0, freq: 0, rate: 2_000_000, settled: true, planned: &[], live: &[], seen: &seen };
+//! let now = Sight { now: 0, dial: 0, freq: 0, rate: 2_000_000, reach: 810_000, settled: true, planned: &[], live: &[], seen: &seen };
 //! assert!(matches!(plan.next(&now), Want::Go(_)));
 //! plan.first.0 = true; // somebody listens
 //! assert_eq!(plan.next(&now), Want::Stay);
@@ -20,6 +20,8 @@ pub struct Sight<'a> {
     pub dial: i64,
     pub freq: i64,
     pub rate: i64,
+    /// How far from the centre a channel can be received.
+    pub reach: i64,
     /// The radio is where it was last sent.
     pub settled: bool,
     /// The channels of the band plan somebody transmits on, and the signals beside them.

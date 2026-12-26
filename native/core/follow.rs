@@ -26,11 +26,12 @@ impl Band {
         4 * (a - b).abs() < 3 * self.width.max(self.step)
     }
     /// The windows that cover it, lowest first: the centre, and where its part begins. None when
-    /// it fits in one. Nine tenths of a window are used.
-    pub fn windows(&self, rate: i64) -> Vec<(i64, i64)> {
+    /// it fits in one. The edge of a part stays in `reach` of its centre, which is rounded to a kHz
+    /// (proofs/Waveglass/Plan.lean).
+    pub fn windows(&self, reach: i64) -> Vec<(i64, i64)> {
         let Some((low, high)) = self.edges else { return Vec::new() };
         let (low, wide) = (low as f64, (high - low) as f64);
-        let count = (wide / (rate as f64 * 0.9)).ceil();
+        let count = (wide / (2 * reach - 1000) as f64).ceil();
         if count < 2.0 {
             return Vec::new();
         }
@@ -107,7 +108,7 @@ impl Plan for Follow {
         if let Some(&hz) = open.iter().find(|hz| **hz > self.past && (self.looking || other(**hz))) {
             return self.go(hz, None, s.now);
         }
-        let windows = self.band.windows(s.rate);
+        let windows = self.band.windows(s.reach);
         if let Some(&(freq, from)) = windows.iter().find(|w| w.1 > self.past + 1).or(windows.first()) {
             let go = self.go(from, Some(freq), s.now);
             self.past = from - 1; // one that stands on the edge is still to come

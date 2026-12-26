@@ -32,6 +32,13 @@ theorem covered (low half hole hz : Int) (h : 0 < half) (hh : 2 * hole < half) (
       simp only [Sees, centre, ↓reduceIte, Int.mul_add]
       omega
 
+/-- A part of a band no wider than twice the reach less a kHz stays in reach of its centre, though
+the centre is rounded to the nearest kHz: every channel of a scan's window can be received. -/
+theorem heard (part reach middle centre hz : Int) (h : part ≤ 2 * reach - 1000)
+    (round : -500 ≤ centre - middle ∧ centre - middle ≤ 500) (inside : 2 * middle - part ≤ 2 * hz ∧ 2 * hz ≤ 2 * middle + part) :
+    centre - reach ≤ hz ∧ hz ≤ centre + reach := by
+  omega
+
 /-- What a plan wants of the radio. -/
 inductive Want where
   | free

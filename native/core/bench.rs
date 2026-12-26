@@ -29,14 +29,14 @@ fn main() {
     figure("native/core/ledger.rs: a survey of the whole range", t.elapsed().as_secs_f64() * 1e6 / 20.0, 50_000.0);
     let mut plan = Person(false).or(Sweep::new(windows, 0, Cycle::default().mixed(7, 3, Stalest)));
     let t = Instant::now();
-    for now in 0..2_000 { black_box(plan.next(&Sight { now, dial: 0, freq: 0, rate: 2_400_000, settled: true, planned: &[], live: &[], seen: &seen })); }
+    for now in 0..2_000 { black_box(plan.next(&Sight { now, dial: 0, freq: 0, rate: 2_400_000, reach: 1_010_000, settled: true, planned: &[], live: &[], seen: &seen })); }
     figure("native/core/plan.rs, native/core/sweep.rs: the next window", t.elapsed().as_secs_f64() * 1e6 / 2e3, 2_000.0);
     let mut follow = Follow::new(Band { edges: Some((446_000_000, 446_200_000)), width: 12_500, step: 12_500, stay: 1_000 });
     let open: Vec<i64> = (0..16).map(|k| 446_006_250 + k * 12_500).collect();
     let mut dial = 0;
     let t = Instant::now();
     for now in 0..100_000 {
-        if let spectrum_core::plan::Want::Go(s) = follow.next(&Sight { now, dial, freq: 446_100_000, rate: 2_000_000, settled: true, planned: &open, live: &[], seen: &seen }) { dial = s.listen.unwrap_or(dial); }
+        if let spectrum_core::plan::Want::Go(s) = follow.next(&Sight { now, dial, freq: 446_100_000, rate: 2_000_000, reach: 810_000, settled: true, planned: &open, live: &[], seen: &seen }) { dial = s.listen.unwrap_or(dial); }
     }
     figure("native/core/follow.rs: a reading", t.elapsed().as_secs_f64() * 10.0, 20.0);
     if check && past > 0 { std::process::exit(1); }
