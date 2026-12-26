@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "server"))
 
 import contract  # noqa: E402
 import fm  # noqa: E402
+import sim as layer_sim  # noqa: E402
 import radio as layer  # noqa: E402  (a test's own `radio` is a Radio)
 import waveglass  # noqa: E402
 import web  # noqa: E402
@@ -464,6 +465,35 @@ class RetuneTest(unittest.TestCase):
             radio.frames.remove(frames)
             radio.audio.remove(audio)
 
+    def test_no_frame_shows_the_old_frequency_under_the_new_ones_name(self):
+        """Measured on an RTL-SDR: its buffers hold up to a frame of the old frequency after a retune."""
+        class Late(layer_sim.SimDevice):
+            until, coming = 0.0, None
+
+            def setFrequency(self, _dir, _ch, freq):
+                self.until, self.coming = time.monotonic() + 0.1, float(freq)
+
+            def readStream(self, *a, **k):
+                if self.coming and time.monotonic() >= self.until:
+                    self.freq, self.coming = self.coming, None
+                return super().readStream(*a, **k)
+
+        radio = layer.Radio("driver=sim")
+        radio.scout = None
+        radio.driver.open = lambda _args: (Late(paced=True), layer_sim.SOAPY_SDR_RX)
+        radio.tune({"freq": 98_100_000, "rate": 4_000_000})
+        frames = radio.subscribe(radio.frames)
+        try:
+            for hz in (98_600_000, 98_100_000, 98_600_000):
+                time.sleep(0.4)
+                radio.tune({"freq": hz})
+                frame = {}
+                while frame.get("freq") != hz:
+                    frame = json.loads(frames.get(timeout=10))
+                self.assertTrue(any(abs(p["hz"] - 99_100_000) < 60_000 for p in frame["peaks"]), frame["peaks"])
+        finally:
+            radio.frames.remove(frames)
+
 
 class WorkerTest(unittest.TestCase):
     def test_a_slow_reader_loses_its_oldest_items_and_no_one_elses(self):
@@ -636,6 +666,36 @@ class OriginsTest(unittest.TestCase):
             self.assertEqual(self.ask(base, "/api/tune", self.SITE, "OPTIONS")[0], 403)
         finally:
             server.shutdown()
+
+    def test_a_strangers_page_does_not_tune_the_radio_of_the_browser_that_opened_it(self):
+        server, radio, base = start()
+        try:
+            here = base.removeprefix("http://")
+            was = radio.params["freq"]
+            tune = b'{"freq": 99000000, "switches": {}}'
+            for origin in (self.SITE, "null", "http://other.example", f"http://{here}.other.example", "http://[", f"ftp://{here}"):
+                with self.subTest(origin=origin):
+                    self.assertEqual(self.ask(base, "/api/tune", origin, "POST", tune)[0], 403)
+            self.assertEqual(radio.params["freq"], was)
+            # the radio's own page, and a program, which names no site
+            for origin in (base, ""):
+                self.assertEqual(self.ask(base, "/api/tune", origin, "POST", tune)[0], 200)
+            self.assertEqual(radio.params["freq"], 99_000_000)
+        finally:
+            server.shutdown()
+
+    def test_a_page_is_the_radios_own_only_under_a_name_no_stranger_can_own(self):
+        for origin, host, own in (
+                ("http://192.0.2.5:8073", "192.0.2.5:8073", True), ("http://[2001:db8::1]:8073", "[2001:db8::1]:8073", True),
+                ("http://localhost:8073", "localhost:8073", True), ("http://attic", "attic", True),
+                ("http://attic.local:8073", "Attic.local:8073", True), ("http://attic.tail1.ts.net", "attic.tail1.ts.net", True),
+                ("https://radio.example:8443", "radio.example:8443", True),
+                # a stranger's name pointed at this machine, and one made to look like it
+                ("http://stranger.example:8073", "stranger.example:8073", False), ("http://192.0.2.5.example", "192.0.2.5.example", False),
+                ("http://attic.local.example", "attic.local.example", False), ("https://other.example", "radio.example", False),
+                ("http://192.0.2.5:8080", "192.0.2.5:8073", False), ("http://192.0.2.5", "", False)):
+            with self.subTest(origin=origin, host=host):
+                self.assertIs(web.own_page(origin, host), own)
 
 
 if __name__ == "__main__":

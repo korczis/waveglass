@@ -37,6 +37,7 @@ FFT_SIZES = (1024, 2048, 4096, 8192, 16384)
 DEFAULTS = {"freq": 98_000_000, "fft": 4096, "listen": 0, "deemph": 50, "mode": "wfm", "blend": True, "stereo": True,
             "width": fm.MODES["wfm"]["bandwidth"]}
 FRAME_INTERVAL = 0.1
+SETTLE_S = 0.12  # after a retune the device's buffers still hold the old frequency: an RTL-SDR's one frame, measured
 IDLE_RELEASE_S = 3.0
 TUNE_PER_SECOND = 20  # a knob turned by hand; the page coalesces to about 8 per second
 RETRY_S = 2.0
@@ -261,6 +262,8 @@ class Radio:
                     if restart:
                         dev.deactivateStream(stream)
                     self.driver.configure(dev, RX, p, was)
+                    if p["freq"] != was["freq"]:
+                        next_frame = time.monotonic() + SETTLE_S
                     if restart:
                         look = dsp.Analyzer(p["fft"], self.driver.record["dc_spike"])
                         chunk = np.empty(p["fft"] * 8, np.complex64)

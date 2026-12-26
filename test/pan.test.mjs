@@ -1,0 +1,110 @@
+// Moving along the band (src/pan.js). Run: node --test test/pan.test.mjs
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import '../src/pan.js';
+
+const { along, inZoom, paced, gestures } = globalThis.WaveglassPan;
+const BASE = { rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 0, dir: 1 };
+
+test('the station stays while the receiver reaches it, then goes along on the grid', () => {
+  assert.deepEqual(along({ ...BASE, centre: 99.7e6 }), { view: 99.7e6, freq: 99.7e6, listen: 99.2e6 });
+  assert.deepEqual(along({ ...BASE, centre: 101e6 }), { view: 101e6, freq: 101e6, listen: 100e6 });
+  assert.deepEqual(along({ ...BASE, centre: 97e6, dir: -1 }), { view: 97e6, freq: 97e6, listen: 98e6 });
+});
+test('nothing tuned stays so, and the radio\'s range ends the way', () => {
+  assert.deepEqual(along({ ...BASE, listen: 0, centre: 99.7e6 }), { view: 99.7e6, freq: 99.7e6, listen: 0 });
+  assert.equal(along({ ...BASE, centre: 1 }).freq, 24e6);
+  assert.equal(along({ ...BASE, centre: 9e9 }).freq, 1766e6);
+});
+test('the radio goes past its own spike the way the view moves', () => {
+  const g = { ...BASE, guard: 150000, centre: 99.21e6 };
+  assert.deepEqual(along(g), { view: 99.21e6, freq: 99.35e6, listen: 99.2e6 });
+  assert.equal(along({ ...g, dir: -1 }).freq, 99.05e6);
+});
+test('any move the page may make is one the server takes', () => {
+  let seed = 7;
+  const r = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  for (let i = 0; i < 50000; i++) {
+    const rate = [1200000, 2000000, 2400000, 8000000, 20000000][r(5)];
+    const listen = 24e6 + r(1742000000);
+    const a = along({ ...BASE, rate, listen, step: [500, 12500, 25000, 100000][r(4)], guard: [0, 30000, 150000][r(3)],
+      dir: r(2) ? 1 : -1, centre: listen + (r(4e7) - 2e7) });
+    assert.ok(Math.abs(a.listen - a.freq) <= rate * 0.45 && a.freq >= 24e6 && a.freq <= 1766e6 && a.listen >= 24e6 && a.listen <= 1766e6, JSON.stringify(a));
+  }
+});
+test('a zoomed window moves first, and the radio takes what is left', () => {
+  assert.deepEqual(inZoom([0, 100], 0.25), { zoom: [0, 100], rest: 0.25 });
+  assert.deepEqual(inZoom([25, 50], 0.25), { zoom: [50, 75], rest: 0 });
+  assert.deepEqual(inZoom([25, 50], -0.5), { zoom: [0, 25], rest: -0.25 });
+});
+test('only the newest is sent, one at a time, and a failure does not end it', async () => {
+  const sent = [];
+  let fail = false;
+  const p = paced(async (x) => { sent.push(x); if (fail) throw new Error('away'); }, 5);
+  const first = p.go(1);
+  p.go(2);
+  p.go(3);
+  assert.equal(p.busy(), true);
+  await first;
+  assert.deepEqual(sent, [1, 3]);
+  assert.equal(p.busy(), false);
+  fail = true;
+  await assert.rejects(p.go(4), /away/);
+  assert.equal(p.busy(), false);
+});
+
+function stage({ grabbed = () => false, scrolls = () => false } = {}) {
+  const on = (map) => (type, fn) => { map[type] = fn; };
+  const el = {}; const win = {}; const frames = []; const moved = [];
+  globalThis.addEventListener = on(win);
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  const held = gestures({ surfaces: [{ addEventListener: on(el) }], onMove: (px) => moved.push(px), grabbed, scrolls }).held;
+  const wheel = (e) => { let kept = false; el.wheel({ deltaX: 0, deltaY: 0, deltaMode: 0, preventDefault: () => { kept = true; }, ...e }); return kept; };
+  const press = (x, e) => el.pointerdown({ isPrimary: true, button: 0, clientX: x, ...e });
+  const to = (x, e) => win.pointermove({ isPrimary: true, clientX: x, ...e });
+  return { moved, held, wheel, press, to, up: () => win.pointerup(), frame: () => frames.splice(0).forEach((f) => f()) };
+}
+test('the wheel: up and right are higher, moves add up to one a frame', () => {
+  const s = stage();
+  assert.equal(s.wheel({ deltaY: -40 }), true);
+  s.wheel({ deltaX: 10, deltaY: 1 });
+  s.wheel({ deltaY: 1, deltaMode: 1 });
+  s.frame();
+  assert.deepEqual(s.moved, [40 + 10 - 33]);
+  s.wheel({ deltaY: 5 });
+  s.wheel({ deltaY: -5 });
+  s.frame();
+  assert.equal(s.moved.length, 1, 'there and back is no move');
+});
+test('the wheel is the zoom\'s with Ctrl, and the page\'s where the page scrolls', () => {
+  const s = stage({ scrolls: () => true });
+  assert.deepEqual([s.wheel({ deltaY: 9, ctrlKey: true }), s.wheel({ deltaY: 9, metaKey: true }), s.wheel({ deltaY: 9 }), s.wheel({ deltaX: 9 })], [false, false, false, true]);
+});
+test('a drag carries the band with the pointer; a click and a pinch do not', () => {
+  const s = stage();
+  s.to(50);
+  s.press(100);
+  s.to(97);
+  assert.equal(s.held(), false, 'a click may tremble');
+  s.to(80);
+  assert.equal(s.held(), true);
+  s.to(0, { isPrimary: false });
+  s.frame();
+  assert.deepEqual(s.moved, [20]);
+  s.up();
+  assert.equal(s.held(), false);
+  s.press(100);
+  s.press(120, { isPrimary: false });
+  s.to(10);
+  s.press(100, { button: 2 });
+  s.to(10);
+  s.frame();
+  assert.equal(s.moved.length, 1);
+});
+test('a press on the channel\'s edge is the edge\'s', () => {
+  const s = stage({ grabbed: () => true });
+  s.press(100);
+  s.to(10);
+  s.frame();
+  assert.deepEqual(s.moved, []);
+});

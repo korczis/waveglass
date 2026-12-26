@@ -1,0 +1,90 @@
+// Moving along the band: the wheel, a trackpad, a drag of the spectrum or the waterfall and the
+// , and . keys carry the view with them, and the radio is tuned after it. The arithmetic is along(),
+// in whole Hz, as proofs/Waveglass/Pan.lean states and proves it; the rest is the gesture.
+(function (g) {
+  const DRAG_PX = 5; // less is a click, which listens there (ECharts lets one move 4 px)
+  const LINE_PX = 33; // a wheel that counts in lines
+
+  /** Where the radio goes when the view's centre goes to `centre`: { view, freq, listen }. The station
+   *  stays as long as the receiver reaches it (45 % of the rate either side); then it is taken along,
+   *  on the tuning grid, by the edge. `guard` keeps it off the radio's own spike at the centre: the
+   *  radio goes past it the way the view moves (`dir`), while the view itself moves on evenly. */
+  function along({ centre, rate, listen, lo, hi, step, guard, dir }) {
+    const within = (x) => Math.max(lo, Math.min(hi, x));
+    const view = within(Math.round(centre / 1000) * 1000);
+    if (!listen) return { view, freq: view, listen: 0 };
+    const reach = Math.floor((rate * 9) / 20);
+    let freq = view;
+    if (Math.abs(view - listen) < guard) freq = within(listen + (dir < 0 ? -guard : guard));
+    let at = listen;
+    if (freq - at > reach) at = Math.ceil((freq - reach) / step) * step;
+    else if (at - freq > reach) at = Math.floor((freq + reach) / step) * step;
+    return { view, freq, listen: within(at) };
+  }
+
+  /** Splits a move of `share` of the span between a zoomed window [start, end] (%) and the radio. */
+  function inZoom([start, end], share) {
+    const by = Math.max(-start, Math.min(100 - end, share * 100));
+    return { zoom: [start + by, end + by], rest: share - by / 100 };
+  }
+
+  /** Sends the newest of what it is given, one at a time and `gap` ms apart. */
+  function paced(send, gap) {
+    let next = null;
+    let busy = false;
+    const go = async (what) => {
+      next = what;
+      if (busy) return;
+      busy = true;
+      try {
+        while (next) {
+          const now = next;
+          next = null;
+          await send(now);
+          await new Promise((r) => { setTimeout(r, gap); });
+        }
+      } finally { busy = false; }
+    };
+    return { go, busy: () => busy };
+  }
+
+  /** The gestures over `surfaces`. onMove(px) is called at most once a frame, px > 0 toward higher
+   *  frequencies; `grabbed(ev)` says that something else takes this press; `scrolls()` that the page
+   *  itself scrolls, and an upright wheel is the page's. */
+  function gestures({ surfaces, onMove, grabbed, scrolls }) {
+    let drag = null;
+    let px = 0;
+    let asked = false;
+    const move = (by) => {
+      px += by;
+      if (asked) return;
+      asked = true;
+      g.requestAnimationFrame(() => { asked = false; const all = px; px = 0; if (all) onMove(all); });
+    };
+    for (const el of surfaces) {
+      el.addEventListener('wheel', (ev) => {
+        if (ev.ctrlKey || ev.metaKey) return; // the zoom's
+        const sideways = Math.abs(ev.deltaX) > Math.abs(ev.deltaY);
+        if (!sideways && scrolls()) return;
+        ev.preventDefault();
+        // up is higher, as over the dial
+        move((sideways ? ev.deltaX : -ev.deltaY) * (ev.deltaMode ? LINE_PX : 1));
+      }, { passive: false, capture: true }); // before the chart, which keeps a wheel to itself
+      el.addEventListener('pointerdown', (ev) => {
+        // a second finger is a pinch, not a drag
+        drag = ev.isPrimary && !ev.button && !grabbed(ev) ? { x: ev.clientX, on: false } : null;
+      });
+    }
+    g.addEventListener('pointermove', (ev) => {
+      if (!drag || !ev.isPrimary) return;
+      if (!drag.on && Math.abs(ev.clientX - drag.x) < DRAG_PX) return;
+      drag.on = true;
+      move(drag.x - ev.clientX);
+      drag.x = ev.clientX;
+    });
+    for (const end of ['pointerup', 'pointercancel']) g.addEventListener(end, () => { drag = null; });
+    return { held: () => !!(drag && drag.on) };
+  }
+
+  g.WaveglassPan = { along, inZoom, paced, gestures };
+})(globalThis);

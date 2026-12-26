@@ -49,5 +49,5 @@
     if (best && !await set(best.gains)) return null;
     return best;
   }
-  window.WaveglassAutoGain = { levels, search, WAIT_MS };
+  globalThis.WaveglassAutoGain = { levels, search, WAIT_MS };
 })();

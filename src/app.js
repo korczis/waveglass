@@ -34,7 +34,7 @@
 
   const state = {
     params: null, limits: null, frames: 0, last: null, paused: false, close: null, src: null,
-    wfRows: 0, yMin: -100, yMax: -20, scale: null, texted: 0, maximized: false, demo: false, player: null, audio: null,
+    view: null, zoom: [0, 100], wfRows: 0, yMin: -100, yMax: -20, scale: null, texted: 0, maximized: false, demo: false, player: null, audio: null,
     fps: 0, signals: [], dial: 0, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
     rxWhere: 'server', local: null, localBlocks: 0, perf: null, fellBack: null,
   };
@@ -275,7 +275,7 @@
   function adopt(params, before) {
     state.params = params;
     const moved = !before || before.freq !== params.freq || before.rate !== params.rate;
-    if (moved) waterfall.clear();
+    if (!before) { waterfall.clear(); state.view = wanted = null; } // another radio; a retune slides the rows (src/waterfall.js)
     if (params.listen) state.dial = params.listen;
     else if (!state.dial || moved) state.dial = params.freq;
     if (state.demo) board.set('tuning', { freq: params.freq, rate: params.rate, listen: params.listen || 0, mode: params.mode, width: params.width });
@@ -332,6 +332,38 @@
     if (now) return tune(u);
     tuneSoon(u);
     return Promise.resolve(true);
+  }
+
+  // ---- moving along the band (src/pan.js) ------------------------------------------------------------
+  // The view goes at once and the radio after it, a tune every PAN_MS at most: each one interrupts the
+  // receiver, and a browser takes about three addresses a second.
+  const PAN_MS = 350;
+  let wanted = null; // the last tune a gesture asked for
+  const radioFollows = window.WaveglassPan.paced(async (u) => {
+    const ok = await tune(u);
+    if (!ok) { state.view = wanted = null; if (state.last) render(state.last, true); return; }
+    if (wanted && wanted.listen) { state.dial = wanted.listen; renderDial(); } // the gesture is ahead of the answer
+  }, PAN_MS);
+  function panBy(share) {
+    const p = state.params;
+    if (!p || !state.last || !state.limits) return;
+    const { zoom, rest } = window.WaveglassPan.inZoom(state.zoom, share);
+    if (zoom[0] !== state.zoom[0]) charts['chart-spectrum'].dispatchAction({ type: 'dataZoom', start: zoom[0], end: zoom[1] });
+    if (Math.abs(rest) * p.rate < 1) return;
+    const [lo, hi] = state.limits.freq;
+    const from = state.view === null ? p.freq : state.view;
+    const to = window.WaveglassPan.along({ centre: from + rest * p.rate, rate: p.rate, listen: wanted ? wanted.listen : p.listen, lo, hi,
+      step: state.step, guard: state.limits.dc_spike ? MODE[mode()].guard : 0, dir: rest });
+    state.view = to.view;
+    wanted = { freq: to.freq, listen: to.listen };
+    if (to.listen) { state.dial = to.listen; renderDial(); }
+    render(state.last, true);
+    radioFollows.go(wanted);
+  }
+  // The gesture is over and the radio is there: the view is the radio's again.
+  function settleView(frame) {
+    if (state.view === null || panning.held() || radioFollows.busy()) return;
+    if (frame.freq === state.params.freq) state.view = wanted = null;
   }
 
   // ---- the frequency display ----------------------------------------------------------------------
@@ -591,7 +623,7 @@
       xAxis: { type: 'value', name: 'MHz', nameLocation: 'start', nameGap: 8, nameTextStyle: { color: t.muted, align: 'right', verticalAlign: 'top', padding: [6, 0, 0, 0] }, axisLabel: { color: t.muted,
         formatter: (v) => v.toFixed(2) }, axisLine: { lineStyle: { color: t.grid } }, splitLine: { lineStyle: { color: t.grid } } },
       yAxis: { type: 'value', name: 'dBFS', splitNumber: 4, axisLabel: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } } },
-      dataZoom: [{ type: 'inside', xAxisIndex: 0, zoomOnMouseWheel: 'ctrl', moveOnMouseWheel: false }],
+      dataZoom: [{ type: 'inside', xAxisIndex: 0, zoomOnMouseWheel: 'ctrl', moveOnMouseWheel: false, moveOnMouseMove: false }],
       series: [
         { id: 'live', name: say('Power'), type: 'line', showSymbol: false, sampling: 'lttb', lineStyle: { width: 1.2, color: t.series },
           areaStyle: { color: t.series, opacity: 0.12, origin: 'start' }, data: [],
@@ -635,13 +667,23 @@
       setDial(snap(x * 1e6, state.step), true);
     });
   }
+  let panning = null;
   function initCharts() {
     ecInit('chart-spectrum').setOption(spectrumBase());
     ecInit('chart-waterfall').setOption(waterfallBase());
     waterfall.retheme();
     clickToListen('chart-spectrum');
     clickToListen('chart-waterfall');
-    charts['chart-spectrum'].on('datazoom', () => { if (state.last) drawWaterfall(); });
+    charts['chart-spectrum'].on('datazoom', () => {
+      const z = charts['chart-spectrum'].getOption().dataZoom[0];
+      state.zoom = [z.start, z.end];
+      if (state.last) drawWaterfall();
+    });
+    const plot = () => charts['chart-spectrum'].getWidth() - GRID.left - GRID.right;
+    panning = window.WaveglassPan.gestures({ surfaces: [$('chart-spectrum'), $('chart-waterfall')],
+      onMove: (px) => panBy((px / plot()) * ((state.zoom[1] - state.zoom[0]) / 100)),
+      grabbed: (ev) => $('chart-spectrum').contains(ev.target) && nearEdge(charts['chart-spectrum'], { offsetX: ev.clientX - $('chart-spectrum').getBoundingClientRect().left }),
+      scrolls: () => !state.maximized && document.scrollingElement.scrollHeight > window.innerHeight + 1 });
     for (const c of Object.values(charts)) c.__drawn = true;
   }
   function retheme() {
@@ -667,6 +709,8 @@
     if (!charts['chart-waterfall']) return; // a frame may come before the charts are made; the next one draws
     const n = frame.bins;
     const start = (frame.freq - frame.rate / 2) / 1e6;
+    const centre = state.view === null ? frame.freq : state.view; // a gesture is ahead of the frames
+    const left = (centre - frame.rate / 2) / 1e6;
     const step = frame.rate / n / 1e6;
     const pts = frame.db.map((v, i) => [start + step * (i + 0.5), v]);
     if (!hold || hold.length !== n || hold.freq !== frame.freq) { hold = frame.db.slice(); hold.freq = frame.freq; }
@@ -676,15 +720,15 @@
     [state.yMin, state.yMax] = state.scale;
     const dial = state.dial / 1e6;
     const half = width() / 2e6;
-    const inBand = state.dial && Math.abs(state.dial - frame.freq) < frame.rate / 2;
+    const inBand = state.dial && Math.abs(state.dial - centre) < frame.rate / 2;
     charts['chart-spectrum'].setOption({
-      xAxis: { min: start, max: start + frame.rate / 1e6 },
+      xAxis: { min: left, max: left + frame.rate / 1e6 },
       yAxis: { min: Math.round(state.yMin), max: Math.round(state.yMax) },
       series: [
         { id: 'live', data: pts,
           markLine: { data: inBand ? [{ xAxis: dial }, edge(dial - half), edge(dial + half)] : [] },
           markArea: { data: inBand ? [[{ xAxis: dial - half }, { xAxis: dial + half }]] : [] } },
-        { id: 'parts', markArea: { data: partsIn(start, start + frame.rate / 1e6) } },
+        { id: 'parts', markArea: { data: partsIn(left, left + frame.rate / 1e6) } },
         { id: 'hold', data: hold.map((v, i) => [start + step * (i + 0.5), v]) },
         { id: 'peaks', data: state.signals.map((s) => ({ value: [s.at / 1e6, s.db], name: nameAt(s.hz), itemStyle: { opacity: s.live ? 1 : 0.4 } })) },
       ],
@@ -806,7 +850,8 @@
       state.fps = (state.stamps.length - 1) / ((now - state.stamps[0]) / 1000);
     }
     badge(frame.simulated ? say('streaming') : say('live'), 'green'); // the SIMULATED badge says the rest
-    if (!state.params) return; // the radio just came back, and its status is on the way
+    // the radio just came back and its status is on the way, or it answered before the charts were made
+    if (!state.params || !charts['chart-spectrum']) return;
     // while this page demodulates, what it shows of the channel is its own receiver's reading
     if (browserListening() && state.local && state.local.listen === frame.listen) frame.channel = { bandwidth: state.params.width, ...state.local };
     air.hear(frame);
@@ -827,7 +872,12 @@
     const p = state.params;
     if (p && ['freq', 'rate', 'listen', 'mode'].some((k) => frame[k] !== p[k])) follow();
     if (p && (frame.freq !== p.freq || frame.rate !== p.rate)) return;
+    // a radio's buffers hold a last frame of the old frequency, named as the new one
+    const settling = !frame.simulated && frame.freq !== state.settled;
+    state.settled = frame.freq;
+    if (settling) return;
     state.signals = air.signals(frame, { step: state.step, occupied: MODE[mode()].occupied });
+    settleView(frame);
     render(frame, false);
     meter(frame);
     signalList.paint(state.signals, state.dial, air.settled());
@@ -1126,6 +1176,7 @@
       run: (e) => setDial(snap(state.dial, state.step) + (e.key === 'ArrowRight' ? 1 : -1) * state.step * (e.shiftKey ? 10 : 1)) },
     { keys: ['Shift', '←/→'], what: say('Tune ten steps'), match: () => false },
     { keys: ['[', ']'], what: say('Previous or next signal'), match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
+    { keys: [',', '.'], what: say('Move a quarter of the view down or up the band; the wheel and a drag over the spectrum move it too'), run: (e) => panBy(e.key === '.' ? 0.25 : -0.25) },
     { keys: ['A'], what: say('Scan the band, or stop the scan'), run: () => tuner.toggle() },
     { keys: ['Shift', '1–9'], what: say('A preset of this band'), match: (e) => e.shiftKey && /^Digit[1-9]$/.test(e.code), run: (e) => tuner.go(Number(e.code.slice(5)) - 1) },
     { keys: ['−', '+'], what: say('Narrow or widen the channel filter'), match: (e) => ['-', '+', '='].includes(e.key),

@@ -457,8 +457,8 @@
             <p>The server keeps trying, and the spectrum appears here by itself. <a id="no-radio-demo" class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline" href="?demo=1">Open the simulated radio meanwhile</a></p>
           </div>
         </div>
-        <div id="chart-spectrum" class="w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to, as wide as its filter; drag its edges to change the width"></div>
-        <div id="chart-waterfall" class="w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Waterfall: power over frequency and the last frames, newest at the top"></div>
+        <div id="chart-spectrum" class="touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to, as wide as its filter; drag its edges to change the width, or the spectrum itself to move along the band"></div>
+        <div id="chart-waterfall" class="touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Waterfall: power over frequency and the last frames, newest at the top"></div>
         <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs tabular-nums text-body">
           <p id="honesty" class="min-h-8 line-clamp-2 tabular-nums min-w-0 basis-full lg:min-h-4 lg:line-clamp-1">–</p>
         </div>
@@ -563,6 +563,7 @@
   <script data-inline-src="./tips.js"></script>
   <script data-inline-src="alpinejs/dist/cdn.min.js"></script>
   <script data-inline-src="echarts/dist/echarts.min.js"></script>
+  <script data-inline-src="./cushion.js"></script>
   <script data-inline-src="./audio.js"></script>
   <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./devices.js"></script>
@@ -582,6 +583,7 @@
   <script data-inline-src="./front-end.js"></script>
   <script data-inline-src="./auto-gain.js"></script>
   <script data-inline-src="./waterfall.js"></script>
+  <script data-inline-src="./pan.js"></script>
   <script data-inline-src="./bands.js"></script>
   <script data-inline-src="./activity.js"></script>
   <!--SCRIPTS:cards-->
