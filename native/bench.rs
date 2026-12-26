@@ -16,7 +16,7 @@ const EVERY_S: f64 = 1.5;
 const SECONDS: usize = 30;
 
 /// A block of a stream that lost nothing: its last sample is the `end`th.
-fn block(rate: u32, centre: f64, end: usize, iq: &[C32]) -> Block {
+fn part(rate: u32, centre: f64, end: usize, iq: &[C32]) -> Block {
     Block { source: 0, epoch: 0, first: (end - iq.len()) as u64, count: iq.len() as u32, rate, centre: centre as i64, format: Format::F32 }
 }
 
@@ -44,7 +44,7 @@ fn main() {
             let t = Instant::now();
             for b in iq.chunks(65_536) {
                 heard += b.len(); // the clock of the samples
-                read += d.process(&block(RATE, CENTRE, heard, b), b, heard as f64 / f64::from(RATE));
+                read += d.process(&part(RATE, CENTRE, heard, b), b, heard as f64 / f64::from(RATE));
             }
             took += t.elapsed().as_secs_f64();
         }
@@ -72,7 +72,7 @@ fn main() {
     let read: usize = (1..=SECONDS).map(|s| {
         iq.clear();
         quiet.process(RATE as usize, &mut iq);
-        d.process(&block(RATE, CENTRE, s * iq.len(), &iq), &iq, s as f64)
+        d.process(&part(RATE, CENTRE, s * iq.len(), &iq), &iq, s as f64)
     }).sum();
     figure("false readings in noise alone", read as f64, "", read == 0);
     // a crowded sky at the widest rate the server gives the receiver
@@ -90,7 +90,7 @@ fn main() {
         iq.clear();
         sky.process(WIDE as usize / 5, &mut iq);
         let t = Instant::now();
-        d.process(&block(WIDE, 1_092_000_000.0, s as usize * iq.len(), &iq), &iq, f64::from(s) / 5.0);
+        d.process(&part(WIDE, 1_092_000_000.0, s as usize * iq.len(), &iq), &iq, f64::from(s) / 5.0);
         took = took.min(t.elapsed().as_secs_f64());
     }
     let report = d.report();
