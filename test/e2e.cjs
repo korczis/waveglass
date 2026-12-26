@@ -82,6 +82,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (process.env.WG_WAIT_MS) page.setDefaultTimeout(Number(process.env.WG_WAIT_MS)); // a shorter wait for a missing element, while a change is in work
   // a HackRF over WebUSB, modelled (test/fake-hackrf.js): the browser cannot be handed a real one
   if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
+  if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') }); // and a Flipper Zero, over Web Serial
   // WG_COVERAGE=<file>: the page's and its Workers' coverage of src/*.js, for scripts/coverage.mjs
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
@@ -2084,7 +2085,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await fake(reset);
         assert.equal(await page.textContent('#btn-usb'), 'Connect a HackRF', `${re}: the page keeps its source`);
       };
-      await refused({ cancel: true }, /^no radio chosen: No device selected\.$/);
+      await refused({ cancel: true }, /^no radio chosen: plug it in, and choose it in the browser's window$/);
       await refused({ board: 7 }, /^could not open the radio: board id 7 is not a HackRF One/);
       await refused({ noBulk: true }, /no bulk IN endpoint/);
       await refused({ fail: 14 }, /request 14 answered stall/);
@@ -2150,6 +2151,147 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.reload();
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
       assert.equal(await page.isDisabled('#btn-usb'), false);
+    });
+  }
+
+  if (simulated) {
+    const flipper = (fn, arg) => page.evaluate(fn, arg);
+    const log = () => flipper(() => window.__flipper.log);
+    const reads = (id, re) => page.waitForFunction(([i, r]) => new RegExp(r).test(document.getElementById(i).textContent), [id, re.source], { timeout: 20000 }); // two tries of 5 s each, at most
+    const connect = async (re) => { await page.click('#btn-flipper'); await reads('flipper-state', re); };
+    const knobs = (k) => flipper((x) => window.__flipper.set(x), k);
+    // the way a reader takes: the list of radios in the top bar
+    const fromList = async (re, k = {}) => { await knobs(k); await selector(page); await page.click('#btn-radio-flipper'); await reads('radio-flipper-state', re); };
+    const settled = () => page.waitForFunction(() => !document.getElementById('btn-radio-flipper').disabled);
+    const choose = (name) => page.click(`#flipper-files button:has-text("${name}")`);
+    await step('the list of radios connects a Flipper, and says what to do each time it cannot', async () => {
+      const red = () => page.$eval('#radio-flipper-state', (e) => e.classList.contains('text-fg-danger'));
+      await selector(page);
+      const box = await page.locator('#btn-radio-flipper').boundingBox();
+      assert.ok(box && box.height >= 44, 'it stands in the list, a target of 44 px');
+      await fromList(/^no Flipper chosen: plug it in/, { cancel: true });
+      assert.equal(await red(), false, 'closing the browser\'s window is no error');
+      assert.ok(await page.isVisible('#radio-panel'), 'the list stays, for the next try');
+      await fromList(/may not use serial ports/, { cancel: false, forbidden: true });
+      assert.equal(await red(), true);
+      await fromList(/another program or tab holds the Flipper: close qFlipper/, { forbidden: false, held: 2 });
+      await fromList(/^the Flipper was unplugged$/, { drop: await flipper(() => window.WaveglassFlipperWire.KIND.power) });
+      await flipper(() => { window.__flipper.port.connected = true; });
+      await settled();
+      await fromList(/close qFlipper, or plug it in again$/, { drop: 0, mute: 2 });
+      await settled();
+      // the browser's window is open: nothing can be pressed twice
+      await flipper(() => window.__flipper.port.forget());
+      await fromList(/^choose the Flipper in the browser's window…$/, { choosing: true, held: 1 });
+      assert.ok(await page.isDisabled('#btn-radio-flipper') && await page.isDisabled('#btn-flipper'));
+      await flipper(() => window.__flipper.choose());
+      await reads('radio-flipper-state', /^Testing · firmware fake-1 · battery 87 %$/); // at the second opening
+      await page.waitForSelector('#pane-flipper');
+      assert.equal(await page.isVisible('#radio-panel'), false, 'connected: the list makes way for the pane');
+      assert.ok(await page.isVisible('#flipper-screen'));
+    });
+    await step('a Flipper comes back when it is plugged in again, opens without a question, and is forgotten', async () => {
+      const asked = async () => (await log()).filter((l) => l.startsWith('asked')).length;
+      const before = await asked();
+      await flipper(() => window.__flipper.unplug());
+      await reads('flipper-state', /^the Flipper was unplugged$/);
+      assert.equal(await page.isVisible('#flipper-device'), false);
+      await flipper(() => window.__flipper.plug());
+      await reads('flipper-state', /^Testing/);
+      await selector(page);
+      assert.equal(await page.textContent('#btn-radio-flipper'), 'Disconnect the Flipper');
+      await page.click('#btn-radio-flipper');
+      await reads('radio-flipper-state', /^disconnected$/);
+      await page.click('#btn-radio-flipper');
+      await page.waitForSelector('#pane-flipper #flipper-files button');
+      assert.equal(await asked(), before, 'the browser was not asked again');
+      await page.click('#btn-flipper-forget');
+      await reads('flipper-state', /^forgotten: the browser asks again next time$/);
+      assert.ok((await log()).includes('forget'));
+      await knobs({ choosing: false });
+    });
+    await step('a Flipper on USB: its screen, its buttons and its card', async () => {
+      await pane(page, 'flipper');
+      await connect(/^Testing · firmware fake-1 · battery 87 %$/);
+      await page.waitForSelector('#flipper-files button');
+      const dark = () => flipper(() => { const d = document.getElementById('flipper-screen').getContext('2d').getImageData(0, 0, 128, 64).data; for (let x = 0; x < 128; x++) if (d[x * 4] === 0) return x; return -1; });
+      assert.equal(await dark(), 0, 'its screen is drawn');
+      await page.click('[data-flipper-key="ok"]');
+      await page.click('[data-flipper-key="up"]', { delay: 500 });
+      await page.focus('#flipper-screen');
+      const dial = await flipper(() => window.__sdr.dial);
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Shift+Backspace');
+      await page.keyboard.press('Shift');
+      await page.waitForFunction(() => window.__flipper.log.includes('key 5 1'));
+      assert.deepEqual((await log()).filter((l) => /^key \d [23]/.test(l)), ['key 4 2', 'key 0 3', 'key 2 2', 'key 5 3']);
+      assert.equal(await flipper(() => window.__sdr.dial), dial, 'the arrows are the Flipper\'s, not the dial\'s');
+      assert.equal(await dark(), 16, 'the screen follows its short presses');
+      await page.click('#flipper-large');
+      await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.id === 'flipper-stage');
+      await flipper(() => document.exitFullscreen());
+      await page.locator('#pane-flipper').screenshot({ path: path.join(OUT, `${TAG}-flipper.png`) });
+    });
+    await step('the Flipper listens on 433.92 MHz: what it hears is listed, repeats are counted, and its screen comes back', async () => {
+      await pane(page, 'flipper');
+      if (!(await page.isVisible('#flipper-listen'))) await connect(/^Testing/);
+      const sent = (await log()).filter((l) => l === 'on the air').length;
+      assert.equal(await page.inputValue('#flipper-mhz'), '433.92');
+      await page.click('#btn-flipper-listen');
+      await reads('flipper-ear', /^listening on 433\.92 MHz/);
+      assert.equal(await page.isVisible('#flipper-screen'), false);
+      const gate = 'Princeton 24bit\r\nKey:0x005A5A5A\r\nYek:0x005A5A5A\r\nSn:0x5A5A5 Btn:A (4b)\r\nTe:400us  GT:Te*30\r\n';
+      await flipper((x) => window.__flipper.hears(x), gate + gate);
+      await reads('flipper-heard', /^Princeton · 24 bit005A5A5A.*433\.92 MHz×2$/);
+      await flipper(() => window.__flipper.hears('Holtek 40bit\r\nKey:0x1234567890\r\n'));
+      await reads('flipper-heard', /^Holtek · 40 bit1234567890/);
+      await page.click('#btn-flipper-listen');
+      await page.waitForSelector('#flipper-screen');
+      await page.fill('#flipper-mhz', '100');
+      await page.click('#btn-flipper-listen');
+      await reads('flipper-ear', /cannot listen on this frequency/);
+      await page.waitForSelector('#flipper-screen');
+      assert.equal((await log()).filter((l) => l === 'on the air').length, sent, 'it transmitted nothing');
+    });
+    await step('a recording is sent only after a yes, once, and Stop ends it', async () => {
+      await choose('remote');
+      await choose('bad.sub');
+      await reads('flipper-air', /^not sent from here: this file names no frequency/);
+      await choose('Up a folder');
+      await choose('roll.sub');
+      await reads('flipper-air', /a rolling code/);
+      assert.ok(await page.isDisabled('#btn-flipper-send'));
+      await choose('gate.sub');
+      await reads('flipper-facts', /^433\.92 MHz · Ook650 · Princeton$/);
+      await page.click('#btn-flipper-send');
+      assert.ok(!(await log()).includes('on the air'), 'one click sends nothing');
+      await flipper(() => window.__flipper.set({ late: 1 }));
+      await page.fill('#flipper-seconds', '10');
+      await page.click('#btn-flipper-now');
+      await page.waitForFunction(() => window.__flipper.log.includes('on the air'));
+      await page.click('#btn-flipper-stop');
+      await reads('flipper-air', /^sent$/);
+      assert.deepEqual((await log()).slice(-5), ['start Sub-GHz RPC', 'load /ext/subghz/gate.sub', 'on the air', 'off the air', 'exit']);
+      assert.ok(!(await page.isVisible('#btn-flipper-now')), 'the next one needs a new yes');
+      await page.click('#btn-flipper-send');
+      await flipper(() => window.__flipper.set({ refuse: { [window.WaveglassFlipperWire.KIND.start]: 17 } }));
+      await page.click('#btn-flipper-now');
+      await reads('flipper-air', /an app is open on the Flipper/);
+      await page.click('#btn-flipper');
+      await reads('flipper-state', /^disconnected$/);
+      assert.equal((await log()).at(-1), 'close');
+      assert.equal(await page.isVisible('#flipper-device'), false);
+      await connect(/^Testing/);
+      await flipper(() => window.__flipper.unplug());
+      await reads('flipper-state', /unplugged/);
+      await flipper(() => sessionStorage.setItem('fake-serial', 'absent'));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3, null, { timeout: 20000 });
+      await reads('flipper-state', /^this browser has no Web Serial/);
+      assert.ok(await page.isDisabled('#btn-flipper'));
+      await flipper(() => sessionStorage.removeItem('fake-serial'));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3, null, { timeout: 20000 });
     });
   }
 
@@ -2337,6 +2479,55 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => document.getElementById('conn-badge').textContent === 'připojuji se znovu');
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');
       await page.waitForSelector('#no-radio:not(.hidden)');
+    } finally {
+      await page.unroute('**/api/stream');
+    }
+    await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
+    // the tooltip of the spectrum: in the colours of the page, under a notice, and silent while no radio answers
+    const tip = () => page.evaluate(() => {
+      const el = [...document.querySelectorAll('#chart-spectrum > div')].find((d) => /MHz/.test(d.textContent));
+      return !!el && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0' && getComputedStyle(el).display !== 'none'
+        ? getComputedStyle(el).backgroundColor : null;
+    });
+    const hover = async () => {
+      const box = await page.locator('#chart-spectrum').boundingBox();
+      await page.mouse.move(box.x + 90, box.y + 90);
+      await page.mouse.move(box.x + 100, box.y + 100, { steps: 3 });
+    };
+    for (const [dark, color] of [[true, 'rgb(17, 24, 39)'], [false, 'rgb(255, 255, 255)']]) {
+      await page.evaluate((d) => { if (document.documentElement.classList.contains('dark') !== d) window.Alpine.store('theme').toggle(); }, dark);
+      await hover();
+      for (let i = 0; i < 40 && await tip() !== color; i++) await page.waitForTimeout(100);
+      assert.equal(await tip(), color, dark ? 'dark' : 'light');
+    }
+    // the radio goes away under a curve already drawn, with the pointer on it: the tooltip lay over the notice
+    const [over, under] = await page.evaluate(() => ['no-radio', 'chart-spectrum'].map((id) => Number(getComputedStyle(document.getElementById(id)).zIndex)));
+    assert.ok(over > under, `the notice (${over}) stands over the chart and its tooltip (${under})`);
+    const frame = await page.evaluate(async () => {
+      const reader = (await fetch('api/stream')).body.getReader();
+      const words = new TextDecoder();
+      for (let text = ''; ;) {
+        text += words.decode((await reader.read()).value, { stream: true });
+        const one = /data: (\{.*\})\n\n/.exec(text);
+        if (one) { reader.cancel(); return one[1]; }
+      }
+    });
+    let lost = false;
+    await page.route('**/api/stream', (route) => route.fulfill({ contentType: 'text/event-stream',
+      body: `retry: 150\ndata: ${lost ? '{"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}' : frame}\n\n` }));
+    try {
+      await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      await hover();
+      for (let i = 0; i < 40 && !await tip(); i++) await page.waitForTimeout(100);
+      assert.ok(await tip(), 'the curve is read out while the radio answers');
+      lost = true;
+      await page.waitForSelector('#no-radio:not(.hidden)');
+      for (let i = 0; i < 20 && await tip(); i++) await page.waitForTimeout(100);
+      assert.equal(await tip(), null, 'the tooltip goes when the radio does');
+      await hover();
+      await page.waitForTimeout(400);
+      assert.equal(await tip(), null, 'nothing is read out while no radio answers');
     } finally {
       await page.unroute('**/api/stream');
     }
