@@ -38,7 +38,7 @@ regex = { version = "1", default-features = false, features = ["std", "unicode-p
 
 # The radio's side of a connection from anywhere (remote.rs): WebRTC with its TURN client, and the proof of the key.
 webrtc = "0.21.5"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 async-trait = "0.1"
 bytes = "1"
 hmac = "0.12"
@@ -46,6 +46,10 @@ hmac = "0.12"
 [[test]]
 name = "remote"
 path = "tests/remote.rs"
+
+[[test]]
+name = "guests"
+path = "tests/guests.rs"
 
 [[test]]
 name = "gateway"

@@ -13,6 +13,7 @@
   "climb": { "label": "Climb", "type": "integer", "unit": "ft/min", "order": 66 },
   "latitude": { "label": "Latitude", "type": "number", "unit": "°", "digits": 2, "order": 70 },
   "longitude": { "label": "Longitude", "type": "number", "unit": "°", "digits": 2, "order": 72 },
-  "battery_ok": { "label": "Battery", "type": "boolean", "order": 90 }
+  "battery_ok": { "label": "Battery", "type": "boolean", "order": 90 },
+  "anticode": { "label": "Anti-code", "type": "integer", "order": 95 }
  }
 }

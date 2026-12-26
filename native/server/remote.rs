@@ -16,15 +16,17 @@
 //!
 //! What a caller without the key learns is what WAVEGLASS_REMOTE_LISTEN=all gives everybody: the spectrum, the
 //! sound, the public name, and, as with any direct connection, this network's public address. The addresses
-//! inside the network go only to a caller with the key.
+//! inside the network go only to a caller with the main key. A guest (guests.rs) has a key of its own, which may tune or
+//! only listen, may have an end and can be revoked, which ends the connection of who is here.
 use std::collections::HashSet;
+use std::future::pending;
 use std::hash::{BuildHasher, RandomState};
 use std::net::UdpSocket;
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::BytesMut;
 use hmac::{Hmac, Mac};
@@ -43,6 +45,7 @@ use webrtc::peer_connection::{
 
 use crate::contract::check;
 use crate::gateway::{self, Bridge, Kind, Refused};
+use crate::guests::Guests;
 
 /// Characters of a key: a proof can be tried offline by whoever holds one.
 pub const KEY_MIN: usize = 16;
@@ -51,6 +54,8 @@ pub const SECRET_MIN: usize = 32;
 pub const BLOCK: usize = 3840;
 /// Bytes not yet sent on a channel: past it, what is live is dropped, not queued.
 const BEHIND: usize = 256 * 1024;
+/// How often the ways found so far are looked at.
+const LOOK: Duration = Duration::from_millis(20);
 pub const RELAY_API: &str = "https://rtc.live.cloudflare.com/v1/turn/keys";
 /// How long one caller's way through the relay may last.
 pub const RELAY_TTL_S: u64 = 86400;
@@ -60,9 +65,11 @@ pub const RELAY_TTL_S: u64 = 86400;
 pub struct Times {
     /// The rendezvous holds a question for 25 s.
     pub held: Duration,
-    /// A STUN server that does not answer keeps no caller waiting.
+    /// What the public address is waited for: a STUN server that does not answer keeps no caller waiting.
+    pub stun: Duration,
+    /// What all the ways, the one at the relay among them, are waited for.
     pub gather: Duration,
-    /// A caller that has not connected by then is let go.
+    /// A caller that has not connected by then is let go; its page gives up after 12 s.
     pub connect: Duration,
     /// A relay that does not answer keeps no connection from ending.
     pub close: Duration,
@@ -70,16 +77,32 @@ pub struct Times {
     pub retry: (Duration, Duration),
     /// Without an answer by then the caller is answered without a relay.
     pub relay: Duration,
+    /// How often a guest who is here is looked up again: a revoked key ends the connection.
+    pub guest: Duration,
 }
 impl Default for Times {
     fn default() -> Self {
         let s = Duration::from_secs;
-        Self { held: s(40), gather: s(5), connect: s(30), close: s(5), retry: (s(2), s(60)), relay: s(5) }
+        Self { held: s(40), stun: s(2), gather: s(4), connect: s(14), close: s(5), retry: (s(2), s(60)), relay: s(5), guest: s(2) }
     }
 }
 
 fn shows(line: &str, kind: &str) -> bool {
     line.trim_start().starts_with(kind)
+}
+
+/// The offer without the page's `.local` names. A browser hides its addresses at home behind them, and a page
+/// elsewhere cannot be found by one: with a relay to meet at, nobody is looked for by name.
+pub fn without_names(sdp: &str) -> String {
+    sdp.split_inclusive('\n').filter(|l| !(l.starts_with("a=candidate:") && l.contains(".local "))).collect()
+}
+
+/// Whether the ways found so far are worth answering with, `past` after the search began: a public address and one at
+/// the relay, each where one is asked for and until its time is over. An address of this machine that no STUN server
+/// answers (a VPN's, a bridge's) else holds every caller up, although another has been answered.
+pub fn enough(sdp: &str, stun: bool, relay: bool, past: Duration, times: &Times) -> bool {
+    let has = |kind| sdp.lines().any(|l| l.starts_with("a=candidate:") && l.contains(kind));
+    (!stun || has(" typ srflx") || past >= times.stun) && (!relay || has(" typ relay") || past >= times.gather)
 }
 
 /// What identifies one end of a connection: the hashes of its certificate.
@@ -156,6 +179,8 @@ pub struct Settings {
     pub ports: String,
     pub secret: String,
     pub key: String,
+    /// The file with the guests' keys (guests.rs); none when empty.
+    pub guests: String,
     /// What the radio itself asks for before it tunes.
     pub token: String,
     pub relay_api: String,
@@ -214,24 +239,46 @@ impl Rendezvous {
     }
 }
 
+/// Who a caller has proved to be.
+enum Who {
+    Anybody,
+    Owner,
+    /// A guest, by its key.
+    Guest(String),
+}
+
 /// The radio as callers get it: what is shown of it, and who may do what.
 struct Host {
     bridge: Bridge,
     about: Value,
     key: String,
+    guests: Guests,
     token: String,
 }
 impl Host {
-    /// Whether a caller holds the key; refused when it needs one and has none.
-    fn admit(&self, sdp: &str, given: &str) -> Result<bool, Refused> {
+    /// Whose key a caller holds; refused when it needs one and has none.
+    fn admit(&self, sdp: &str, given: &str) -> Result<Who, Refused> {
         if fingerprints(sdp).is_empty() { // it could be no encrypted connection, and a proof would prove nothing
             return Err(Refused::new(400, "that offer names no certificate"));
         }
-        let holds = !self.key.is_empty() && same(given, &proof(&self.key, "page", sdp));
-        if !holds && self.about["listen"] == "key" {
-            return Err(Refused::new(401, "this radio needs its key"));
+        let proves = |key: &str| same(given, &proof(key, "page", sdp));
+        if !self.key.is_empty() && proves(&self.key) {
+            return Ok(Who::Owner);
         }
-        Ok(holds)
+        match self.guests.who(proves) {
+            Some(guest) => Ok(Who::Guest(guest.key)),
+            None if self.about["listen"] == "key" => Err(Refused::new(401, "this radio needs its key")),
+            None => Ok(Who::Anybody),
+        }
+    }
+
+    /// Whether a caller may tune now. A guest is looked up at each question: a key can be revoked meanwhile.
+    fn tunes(&self, who: &Who) -> bool {
+        match who {
+            Who::Anybody => false,
+            Who::Owner => true,
+            Who::Guest(key) => self.guests.still(key).is_some_and(|g| g.tune),
+        }
     }
 
     /// The radio's status without its machine: no host name, kernel, service or serial number.
@@ -250,24 +297,24 @@ impl Host {
     }
 
     /// The answer to one question on the channel `api`.
-    fn answer(&self, ask: &Value, holds: bool) -> Result<Value, Refused> {
+    fn answer(&self, ask: &Value, who: &Who) -> Result<Value, Refused> {
         match ask["do"].as_str() {
-            Some("hello") => Ok(json!({ "radio": self.about, "tune": holds })),
+            Some("hello") => Ok(json!({ "radio": self.about, "tune": self.tunes(who) })),
             Some("status") => self.status(),
             Some("tuning") => self.bridge.tuning(),
-            Some("tune") if !holds => Err(Refused::new(401, "tuning this radio needs its key")),
+            Some("tune") if !self.tunes(who) => Err(Refused::new(401, "tuning this radio needs its key")),
             Some("tune") if !ask["update"].is_object() => Err(Refused::new(400, "a tune carries what to change")),
             Some("tune") => self.bridge.tune(&ask["update"], &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
             _ => Err(Refused::new(400, "ask for hello, status, tuning or tune")),
         }
     }
 
-    fn said(&self, text: &[u8], holds: bool) -> String {
+    fn said(&self, text: &[u8], who: &Who) -> String {
         let ask = serde_json::from_slice::<Value>(text).unwrap_or_default();
         let Some(n) = ask.get("n") else {
             return json!({ "n": null, "error": "a question is a JSON object with n and do", "code": 400 }).to_string();
         };
-        match self.answer(&ask, holds) {
+        match self.answer(&ask, who) {
             Ok(ok) => json!({ "n": n, "ok": ok }),
             Err(no) => json!({ "n": n, "error": no.error, "code": no.status }),
         }.to_string()
@@ -277,7 +324,7 @@ impl Host {
 /// The page's end of the connection, as it changes.
 struct Line {
     host: Arc<Host>,
-    holds: bool,
+    who: Arc<Who>,
     state: watch::Sender<RTCPeerConnectionState>,
     gathered: watch::Sender<bool>,
     streams: Arc<Mutex<HashSet<Kind>>>,
@@ -291,7 +338,7 @@ impl PeerConnectionEventHandler for Line {
         self.state.send_replace(state);
     }
     async fn on_data_channel(&self, channel: Arc<dyn DataChannel>) {
-        let (host, holds, streams, state) = (self.host.clone(), self.holds, self.streams.clone(), self.state.clone());
+        let (host, who, streams, state) = (self.host.clone(), self.who.clone(), self.streams.clone(), self.state.clone());
         tokio::spawn(async move {
             let kind = match channel.label().await.as_deref() {
                 Ok("api") => None,
@@ -310,9 +357,9 @@ impl PeerConnectionEventHandler for Line {
                         thread::spawn(move || pump(&host, kind, &*channel, &left, &on));
                     }
                     (DataChannelEvent::OnMessage(asked), None) => {
-                        let (host, channel) = (host.clone(), channel.clone());
+                        let (host, channel, who) = (host.clone(), channel.clone(), who.clone());
                         tokio::spawn(async move {
-                            let said = spawn_blocking(move || host.said(&asked.data, holds)).await.unwrap_or_default();
+                            let said = spawn_blocking(move || host.said(&asked.data, &who)).await.unwrap_or_default();
                             let _ = channel.send_text(&said).await; // it may have left
                         });
                     }
@@ -389,7 +436,7 @@ impl Reception {
         println!("remote: {} waits for callers at {} (listen: {})", about["name"].as_str().unwrap_or(""), s.rendezvous, s.listen);
         let agent = |within, plain| Agent::config_builder().user_agent("waveglass/1").timeout_global(Some(within)).http_status_as_error(plain).build().into();
         Ok(Self {
-            host: Arc::new(Host { bridge, about, key: s.key.clone(), token: s.token.clone() }),
+            host: Arc::new(Host { bridge, about, key: s.key.clone(), guests: Guests::new(&s.guests), token: s.token.clone() }),
             desk: Rendezvous { base: format!("{}/radios/{}/", s.rendezvous.trim_end_matches('/'), s.id), secret: s.secret.clone(), agent: agent(times.held, false) },
             stun: s.stun.split(',').filter(|u| !u.is_empty()).map(String::from).collect(),
             ports,
@@ -426,17 +473,36 @@ impl Reception {
         Err(why)
     }
 
-    /// The answer to an offer.
-    async fn answer(&self, pc: &dyn PeerConnection, sdp: &str, holds: bool, mut gathered: watch::Receiver<bool>) -> Result<Value, String> {
+    /// The answer to an offer. The addresses inside this network are for the owner alone.
+    async fn answer(&self, pc: &dyn PeerConnection, sdp: &str, who: &Who, relayed: bool, gathered: watch::Receiver<bool>) -> Result<Value, String> {
         let said = async {
             pc.set_remote_description(RTCSessionDescription::offer(sdp.into())?).await?;
             let answer = pc.create_answer(None).await?;
             pc.set_local_description(answer).await?;
-            let _ = timeout(self.times.gather, gathered.wait_for(|all| *all)).await; // with what was found by then
-            Ok::<_, webrtc::error::Error>(pc.local_description().await)
+            let (began, asks) = (Instant::now(), relayed || !self.stun.is_empty());
+            loop {
+                let (now, past) = (pc.local_description().await, began.elapsed());
+                let found = asks && now.as_ref().is_some_and(|d| enough(&d.sdp, !self.stun.is_empty(), relayed, past, &self.times));
+                if found || *gathered.borrow() || past >= self.times.gather {
+                    return Ok::<_, webrtc::error::Error>(pc.local_description().await);
+                }
+                sleep(LOOK).await;
+            }
         };
         let sdp = said.await.map_err(|e| e.to_string())?.ok_or("no answer")?.sdp;
-        Ok(if holds { json!({ "proof": proof(&self.host.key, "radio", &sdp), "sdp": sdp }) } else { json!({ "sdp": public(&sdp) }) })
+        Ok(match who {
+            Who::Owner => json!({ "proof": proof(&self.host.key, "radio", &sdp), "sdp": sdp }),
+            Who::Guest(key) => json!({ "proof": proof(key, "radio", &sdp), "sdp": public(&sdp) }),
+            Who::Anybody => json!({ "sdp": public(&sdp) }),
+        })
+    }
+
+    /// Until a guest's key opens nothing any more; for anybody else, never.
+    async fn revoked(&self, who: &Who) {
+        let Who::Guest(key) = who else { return pending().await };
+        while self.host.guests.still(key).is_some() {
+            sleep(self.times.guest).await;
+        }
     }
 
     /// One caller, from the call to its leaving.
@@ -448,15 +514,15 @@ impl Reception {
             async move { spawn_blocking(move || me.desk.post("answer", &said)).await.is_ok_and(|told| told.is_ok()) }
         };
         let sdp = call["sdp"].as_str().unwrap_or("");
-        let holds = match self.host.admit(sdp, call["proof"].as_str().unwrap_or("")) {
-            Ok(holds) => holds,
+        let who = match self.host.admit(sdp, call["proof"].as_str().unwrap_or("")) {
+            Ok(who) => Arc::new(who),
             Err(no) => {
                 tell(json!({ "error": no.error, "code": no.status })).await;
                 return;
             }
         };
         // strangers cannot fill the radio to the last place: one is kept for who holds the key
-        let kept = if holds { self.kept.clone().try_acquire_owned().ok() } else { None };
+        let kept = if matches!(*who, Who::Owner) { self.kept.clone().try_acquire_owned().ok() } else { None };
         let Some(_place) = kept.or_else(|| self.room.clone().try_acquire_owned().ok()) else {
             tell(json!({ "error": "as many listeners as this radio takes: try again later", "code": 429 })).await;
             return;
@@ -464,7 +530,8 @@ impl Reception {
         let me = self.clone();
         let relay = spawn_blocking(move || me.relay.as_ref().map(Relay::servers).unwrap_or_default()).await.unwrap_or_default();
         let ((state, mut now), (gathered, all)) = (watch::channel(RTCPeerConnectionState::New), watch::channel(false));
-        let line = Arc::new(Line { host: self.host.clone(), holds, state, gathered, streams: Arc::default() });
+        let relayed = relay.iter().any(|s| s.urls.iter().any(|u| u.starts_with("turn")));
+        let line = Arc::new(Line { host: self.host.clone(), who: who.clone(), state, gathered, streams: Arc::default() });
         let pc = match self.open(line, relay).await {
             Ok(pc) => pc,
             Err(why) => {
@@ -473,12 +540,15 @@ impl Reception {
                 return;
             }
         };
-        let said = self.answer(&*pc, sdp, holds, all).await;
+        let said = self.answer(&*pc, &if relayed { without_names(sdp) } else { sdp.into() }, &who, relayed, all).await;
         let answered = said.is_ok(); // else the fault is the caller's
         let told = tell(said.unwrap_or_else(|_| json!({ "error": "that offer cannot be answered", "code": 400 }))).await;
         use RTCPeerConnectionState::{Closed, Connected, Failed};
         if answered && told && timeout(self.times.connect, now.wait_for(|s| matches!(s, Connected | Failed | Closed))).await.is_ok() {
-            let _ = now.wait_for(|s| matches!(s, Failed | Closed)).await;
+            tokio::select! {
+                _ = now.wait_for(|s| matches!(s, Failed | Closed)) => {}
+                () = self.revoked(&who) => {}
+            }
         }
         let _ = timeout(self.times.close, pc.close()).await;
     }

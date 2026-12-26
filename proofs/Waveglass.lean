@@ -1,11 +1,15 @@
 import Waveglass.Asking
 import Waveglass.AutoGain
 import Waveglass.Bounds
+import Waveglass.Budget
 import Waveglass.Calls
 import Waveglass.Contract
 import Waveglass.Cushion
+import Waveglass.Decoder
 import Waveglass.Door
+import Waveglass.Guests
 import Waveglass.Hearing
 import Waveglass.Pan
+import Waveglass.Patience
 import Waveglass.Spectrum
 import Waveglass.Ways

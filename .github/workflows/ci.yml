@@ -81,7 +81,9 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/protocols.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/protocols.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/waveform.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/front-end.test.mjs
+          node test/budget.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/board.test.mjs
@@ -148,10 +150,14 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-sim.json node test/e2e.cjs --mode sim --engine worklet
       - name: Browser test, static demo
         run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
+      - name: A device page draws its burst without JavaScript, and the live figure replaces it
+        run: node test/static-waveform.test.mjs
       - name: Browser test, a web server and two radio bridges (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs --python python
       - name: Browser test, a radio behind NAT over WebRTC (it starts the radio, its remote side and the rendezvous itself)
         run: NODE_V8_COVERAGE=$NODECOV WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs --python python
+      - name: Browser test, a guest's link from the command that prints it until it is revoked
+        run: node test/guest.cjs --python python
       - name: Browser test, the radio selector and the board (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs --python python
       - name: Browser test, the landing
@@ -180,6 +186,8 @@ jobs:
           readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json --python test/.out/cov-python.json --rust test/.out/rust/native.lcov --rust test/.out/rust/native-rhai.lcov --rust test/.out/rust/native-server.lcov --node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
+          # and the page's code whole, not only what the change touches
+          NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs --whole $readings
       - uses: actions/upload-artifact@v4
         if: always()
         with:

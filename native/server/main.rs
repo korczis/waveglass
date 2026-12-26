@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use waveglass::gate::{self, Gate, Times, Uplink};
+use waveglass::guests::{self, Guests};
 use waveglass::remote::{self, Reception};
 use waveglass::rendezvous::{self, Desk};
 
@@ -23,10 +24,15 @@ const USAGE: &str = "usage: waveglass mcp    the MCP server over stdio
   WAVEGLASS_REMOTE_NAME     its public name (the radio's label)
   WAVEGLASS_REMOTE_LISTEN   who may see and hear it: all or key (key)
   WAVEGLASS_REMOTE_KEY      the key that tunes, 16 characters or more
+  WAVEGLASS_REMOTE_GUESTS   the file with the guests' keys (none)
   WAVEGLASS_REMOTE_CALLERS  how many at once (4)
   WAVEGLASS_REMOTE_PORTS    the UDP ports it uses, as 60100-60199 (any)
   WAVEGLASS_RELAY_KEY, _TOKEN, _API  a TURN key, its secret, and where its credentials are asked for
   WAVEGLASS_TOKEN           the token the radio asks for before it tunes
+       waveglass guest add <name> [--listen] [--days <n>]   a key of a guest's own; prints the link with it
+       waveglass guest list | revoke <name>              who holds one; a revoked key opens nothing at once
+  WAVEGLASS_REMOTE_GUESTS, WAVEGLASS_REMOTE_ID   the file, and the radio the link opens
+  WAVEGLASS_PAGE            the page (https://korczis.github.io/waveglass/app/)
        waveglass gate   the public door of a rendezvous that runs at home
   PORT                   where it listens (8076)
   WAVEGLASS_GATE_UPLINK  the SHA-256 of the uplink's secret
@@ -72,12 +78,19 @@ fn remote() -> Result<(), String> {
         ports: env("WAVEGLASS_REMOTE_PORTS"),
         secret: env("WAVEGLASS_REMOTE_SECRET"),
         key: env("WAVEGLASS_REMOTE_KEY"),
+        guests: env("WAVEGLASS_REMOTE_GUESTS"),
         token: env("WAVEGLASS_TOKEN"),
         relay_api: or(env("WAVEGLASS_RELAY_API"), remote::RELAY_API),
         relay_key: env("WAVEGLASS_RELAY_KEY"),
         relay_token: env("WAVEGLASS_RELAY_TOKEN"),
     };
     Err(Reception::new(&settings, remote::Times::default())?.run())
+}
+
+fn guest(args: &[&str]) -> Result<(), String> {
+    let page = or(env("WAVEGLASS_PAGE"), "https://korczis.github.io/waveglass/app/");
+    println!("{}", guests::command(args, &Guests::new(&env("WAVEGLASS_REMOTE_GUESTS")), &page, &env("WAVEGLASS_REMOTE_ID"))?);
+    Ok(())
 }
 
 fn gate() -> Result<(), String> {
@@ -97,13 +110,15 @@ fn uplink() -> Result<(), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let what = args.join(" ");
-    let done = match what.as_str() {
-        "mcp" => mcp(),
-        "rendezvous" => rendezvous(),
-        "remote" => remote(),
-        "gate" => gate(),
-        "uplink" => uplink(),
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let what = args.first().copied().unwrap_or_default();
+    let done = match args[..] {
+        ["mcp"] => mcp(),
+        ["rendezvous"] => rendezvous(),
+        ["remote"] => remote(),
+        ["gate"] => gate(),
+        ["guest", ..] => guest(&args[1..]),
+        ["uplink"] => uplink(),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

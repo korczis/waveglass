@@ -394,9 +394,21 @@ waveglass remote
 printf '%s:%s\n' attic "$(printf %s "$WAVEGLASS_REMOTE_SECRET" | shasum -a 256 | cut -d' ' -f1)"
 ```
 
+Do not hand out that key. A guest gets one of its own, which can be taken back alone
+([ADR 0018](.ai/repo/adrs/0018-a-guest-has-a-key-of-its-own.md)):
+
+```sh
+export WAVEGLASS_REMOTE_GUESTS=/var/lib/waveglass/guests.json   # the same for `waveglass remote`
+waveglass guest add petr               # prints the link to send; it tunes and has no end
+waveglass guest add eva --listen --days 7
+waveglass guest list
+waveglass guest revoke petr            # the link opens nothing, and who is connected by it is let go
+```
+
 `waveglass remote` is one program and no other file, built by `scripts/native.sh`.
 `deploy/waveglass-remote.service` runs it under systemd with `/etc/waveglass-remote.env`. On the page
-it is under *Radio*, *Radios over the internet*, and `?remote=attic` opens it from a link. The
+it is under *Radio*, *Radios over the internet*, and `?remote=attic` opens it from a link; with the key,
+*Copy a link with the key* gives one that also lets its reader tune (`?remote=attic#key=…`). The
 rendezvous is `waveglass rendezvous`, one program and no other file: run it on a public https host with
 the line above in `WAVEGLASS_RADIOS`, name it in `server/remote.json` and build the page. The published
 page asks the project's own, which takes only the radios enrolled there. `GET /radios?covers=98&mode=wfm` lists the radios that receive a frequency.
@@ -429,6 +441,7 @@ settings below, the radio also waits at a relay, which passes on what it cannot 
 | Its public name | `WAVEGLASS_REMOTE_NAME` | the radio's label |
 | The secret it proves itself with (32 characters or more) | `WAVEGLASS_REMOTE_SECRET` | none: required |
 | The key to tune (16 characters or more) | `WAVEGLASS_REMOTE_KEY` | none: nobody tunes |
+| The file with the guests' keys | `WAVEGLASS_REMOTE_GUESTS` | none: no guests |
 | Who may listen: `all` or `key` | `WAVEGLASS_REMOTE_LISTEN` | `key` |
 | Callers at once; one more place is kept for who holds the key | `WAVEGLASS_REMOTE_CALLERS` | `4` |
 | The UDP ports it uses, for a firewall that must let them in | `WAVEGLASS_REMOTE_PORTS` | any |
@@ -592,6 +605,7 @@ definitions answer; the Rust modules' proofs are of their written definitions, n
 | Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --python …` | the readings below |
+| Every line of the page's code ran in a browser | `node scripts/coverage.mjs --whole --browser …` | the readings of all eight browser suites |
 
 Receiver quality is measured, not judged by ear: `python3 server/fmbench.py` sends a synthetic
 stereo broadcast (pre-emphasised tones on L and R, 19 kHz pilot, 38 kHz L-R) with and without a
@@ -603,7 +617,8 @@ in the page and in every Worker it starts (`WG_COVERAGE=<file>`: V8 block covera
 attached over CDP and mapped back to `src/dsp.js`); `test/pycov.py` records `server/*.py` over the
 unit suite, the MCP server's subprocess included; Node records `scripts/`. `scripts/coverage.mjs`
 then refuses any changed line none of them ran, by file and line, unless the line says why it
-cannot run (`// untested: <reason>`, listed in every run). `test/coverage-gate.test.mjs` proves it
+cannot run (`// untested: <reason>`, listed in every run). With `--whole` it judges the page's code
+whole: every line of `src/**/*.js` ran in Chrome, or says why not. `test/coverage-gate.test.mjs` proves it
 refuses what it must.
 
 CI runs the unit suite, the existence gate and the browser tests (the radio in both legs, the
@@ -776,7 +791,7 @@ answered in English in both.
 - **[Guides](https://korczis.github.io/waveglass/guides/)** (5, from `docs/guides`): [The principle: from radio waves to sound](https://korczis.github.io/waveglass/guides/principle/), [The topology: who connects to what](https://korczis.github.io/waveglass/guides/topology/), [The architecture: processes and data flow](https://korczis.github.io/waveglass/guides/architecture/), [The hardware: connecting a HackRF](https://korczis.github.io/waveglass/guides/hardware/), [The bands: a view for each, as a script](https://korczis.github.io/waveglass/guides/bands/)
 - **[Stations](https://korczis.github.io/waveglass/stations/)** (16, from `sim/stations.json`): [Sim FM 1, 96.3 MHz](https://korczis.github.io/waveglass/stations/96-3-mhz/), [Sim FM 2, 97.7 MHz](https://korczis.github.io/waveglass/stations/97-7-mhz/), [Sim FM 3, 99.1 MHz](https://korczis.github.io/waveglass/stations/99-1-mhz/), [Sim FM 4, 101.5 MHz](https://korczis.github.io/waveglass/stations/101-5-mhz/), [Sim FM 5, 103.9 MHz](https://korczis.github.io/waveglass/stations/103-9-mhz/), [Sim airband, 124.45 MHz](https://korczis.github.io/waveglass/stations/124-45-mhz/), [Sim 2 m beacon, 144.8 MHz](https://korczis.github.io/waveglass/stations/144-8-mhz/), [Sim marine 16, 156.8 MHz](https://korczis.github.io/waveglass/stations/156-8-mhz/), [Sim door contact, 433.82 MHz](https://korczis.github.io/waveglass/stations/433-82-mhz/), [Sim thermometer, 433.92 MHz](https://korczis.github.io/waveglass/stations/433-92-mhz/), [Sim PMR, 446.05625 MHz](https://korczis.github.io/waveglass/stations/446-05625-mhz/), [Sim GSM 1, 942.4 MHz](https://korczis.github.io/waveglass/stations/942-4-mhz/), [Sim GSM 2, 950.2 MHz](https://korczis.github.io/waveglass/stations/950-2-mhz/), [Sim ADS-B, 1090 MHz](https://korczis.github.io/waveglass/stations/1090-mhz/), [Sim Wi-Fi 5, 2432 MHz](https://korczis.github.io/waveglass/stations/2432-mhz/), [Sim Wi-Fi 7, 2442 MHz](https://korczis.github.io/waveglass/stations/2442-mhz/)
 - **[Bands](https://korczis.github.io/waveglass/bands/)** (9, from `bands`): [FM broadcast](https://korczis.github.io/waveglass/bands/fm-broadcast/), [Airband](https://korczis.github.io/waveglass/bands/airband/), [2 m amateur](https://korczis.github.io/waveglass/bands/2-m-amateur/), [Marine VHF](https://korczis.github.io/waveglass/bands/marine-vhf/), [433 MHz ISM](https://korczis.github.io/waveglass/bands/433-mhz-ism/), [PMR446](https://korczis.github.io/waveglass/bands/pmr446/), [GSM 900](https://korczis.github.io/waveglass/bands/gsm-900/), [ADS-B](https://korczis.github.io/waveglass/bands/ads-b/), [Wi-Fi 2.4 GHz](https://korczis.github.io/waveglass/bands/wi-fi-2-4-ghz/)
-- **[Device protocols](https://korczis.github.io/waveglass/protocols/)** (3, from `protocols`): [EV1527](https://korczis.github.io/waveglass/protocols/ev1527/), [Mode S](https://korczis.github.io/waveglass/protocols/mode-s/), [Nexus-TH](https://korczis.github.io/waveglass/protocols/nexus-th/)
+- **[Device protocols](https://korczis.github.io/waveglass/protocols/)** (5, from `protocols`): [EV1527](https://korczis.github.io/waveglass/protocols/ev1527/), [HT12E](https://korczis.github.io/waveglass/protocols/ht12e/), [HT6P20](https://korczis.github.io/waveglass/protocols/ht6p20/), [Mode S](https://korczis.github.io/waveglass/protocols/mode-s/), [Nexus-TH](https://korczis.github.io/waveglass/protocols/nexus-th/)
 - **[Modes](https://korczis.github.io/waveglass/modes/)** (3, from `server/fm.py`): [WFM](https://korczis.github.io/waveglass/modes/wfm/), [NFM](https://korczis.github.io/waveglass/modes/nfm/), [AM](https://korczis.github.io/waveglass/modes/am/)
 - **[DSP stages](https://korczis.github.io/waveglass/stages/)** (13, from `server/dsp-chain.json`): [Blackman-Harris window](https://korczis.github.io/waveglass/stages/window/), [FFT](https://korczis.github.io/waveglass/stages/fft/), [Waterfall](https://korczis.github.io/waveglass/stages/waterfall/), [NCO](https://korczis.github.io/waveglass/stages/nco/), [Polyphase decimation](https://korczis.github.io/waveglass/stages/decimation/), [Channel filter](https://korczis.github.io/waveglass/stages/channel-filter/), [FM discriminator](https://korczis.github.io/waveglass/stages/fm-discriminator/), [AM envelope detector](https://korczis.github.io/waveglass/stages/am-envelope/), [De-emphasis](https://korczis.github.io/waveglass/stages/de-emphasis/), [Stereo pilot PLL](https://korczis.github.io/waveglass/stages/pilot-pll/), [RDS decoder](https://korczis.github.io/waveglass/stages/rds/), [High blend](https://korczis.github.io/waveglass/stages/high-blend/), [Rational resampler](https://korczis.github.io/waveglass/stages/resampler/)
 - **[Features](https://korczis.github.io/waveglass/features/)** (31, from `.ai/repo/features`): [Spectrum and waterfall](https://korczis.github.io/waveglass/features/spectrum-waterfall/), [Scan and presets](https://korczis.github.io/waveglass/features/scan-presets/), [WFM, NFM and AM receiver](https://korczis.github.io/waveglass/features/receiver/), [Station names](https://korczis.github.io/waveglass/features/station-names/), [Band views](https://korczis.github.io/waveglass/features/band-views/), [Device protocols](https://korczis.github.io/waveglass/features/device-protocols/), [Stereo and RDS](https://korczis.github.io/waveglass/features/stereo-rds/), [High blend for weak stations](https://korczis.github.io/waveglass/features/high-blend/), [Channel width](https://korczis.github.io/waveglass/features/channel-width/), [Tunes like a radio](https://korczis.github.io/waveglass/features/tuning/), [Memories](https://korczis.github.io/waveglass/features/memories/), [Remembers the page](https://korczis.github.io/waveglass/features/page-memory/), [Recorder](https://korczis.github.io/waveglass/features/recorder/), [One screen, deep links](https://korczis.github.io/waveglass/features/one-screen/), [Sidebar for every reader](https://korczis.github.io/waveglass/features/sidebar-a11y/), [Demodulate in the browser](https://korczis.github.io/waveglass/features/browser-receiver/), [HackRF over WebUSB](https://korczis.github.io/waveglass/features/webusb-hackrf/), [DSP chain, explained by algoglyph](https://korczis.github.io/waveglass/features/dsp-chain-plates/), [Agents, MCP and WebMCP](https://korczis.github.io/waveglass/features/agents/), [The public demo](https://korczis.github.io/waveglass/features/public-demo/), [One radio, shared](https://korczis.github.io/waveglass/features/shared-server/), [Radio bridges](https://korczis.github.io/waveglass/features/sdr-bridges/), [Radio over the internet](https://korczis.github.io/waveglass/features/remote-radio/), [Radio selector](https://korczis.github.io/waveglass/features/radio-selector/), [Landing and existence matrix](https://korczis.github.io/waveglass/features/landing-matrix/), [Entity pages](https://korczis.github.io/waveglass/features/entity-pages/), [Guides](https://korczis.github.io/waveglass/features/guides/), [The radio explains itself](https://korczis.github.io/waveglass/features/app-explained/), [Done means deployed and verified](https://korczis.github.io/waveglass/features/done-gate/), [The site bar](https://korczis.github.io/waveglass/features/site-bar/), [English and Czech](https://korczis.github.io/waveglass/features/two-languages/)
