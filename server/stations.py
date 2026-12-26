@@ -106,7 +106,7 @@ class Scout:
             return None
         due = []
         for hz in candidates(peaks, floor):
-            if hz == listening or abs(hz - freq) > rate * 0.45 or abs(hz - freq) < STEP_HZ:
+            if hz == listening or abs(hz - freq) > fm.reach(rate) or abs(hz - freq) < STEP_HZ:
                 continue
             left = self.tried.get(hz)
             known = self.stations.at(hz)

@@ -132,6 +132,13 @@ encrypts it. Frames, audio and questions are three data channels; what is late i
 queued. Between two networks whose NATs both change the port for each peer (many mobile networks do) there is
 no direct way; there the radio's side can wait at a TURN relay, which passes on what it cannot read.
 
+The page does not give up. A radio that is away, restarting or full is called again after 1, 2, 5 and
+10 seconds and then every 12 to 15, and at once when the browser says the network is back; the pauses are
+[proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Patience.lean) to keep one page under six calls a minute, of the 30 a rendezvous
+lets one radio have. Only a refusal that a new call cannot change ends it: a wrong key, or a radio that
+wants one. A page that is left says so, and its place is free for the next listener. The link keeps the
+radio all the while: share `app/?remote=<radio>`, and it opens the radio whenever the radio is there.
+
 Who may do what is the owner's choice. With `WAVEGLASS_REMOTE_LISTEN=all` everyone sees the
 spectrum and hears the sound; a tune always needs the key. The key stays in the browser: it signs
 the fingerprint of that browser's own end of the encrypted connection, so the proof is of no use to

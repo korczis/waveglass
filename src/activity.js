@@ -44,7 +44,7 @@
     function echo(frame, s) {
       return frame.peaks.some((p) => p.db - s.db >= ECHO_DB && ECHOES.some((k) => {
         const off = (s.hz - frame.freq - k * (p.hz - frame.freq)) / frame.rate;
-        return Math.abs(off - Math.round(off)) * frame.bins <= 3;
+        return Math.abs(off - Math.round(off)) * frame.bins <= Math.max(3, 1 + Math.abs(k)); // a harmonic wanders k times as far
       }));
     }
     function add(hz, name, about, planned) {

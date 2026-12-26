@@ -796,7 +796,7 @@
           },
           "listen": {
             "type": "integer",
-            "description": "FM channel to demodulate, Hz; 0 = off; within the centre ± 45% of the span"
+            "description": "FM channel to demodulate, Hz; 0 = off; within the centre ± 45% of the span, and 190 kHz from its edge"
           },
           "deemph": {
             "type": "integer",
