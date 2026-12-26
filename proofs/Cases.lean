@@ -1,9 +1,20 @@
 import Waveglass
 /-! What the proven definitions answer, one JSON array a line, for scripts/proven.mjs to hold the
-page's own code to: `lake env lean --run Cases.lean`. -/
+page's own code to: `lake env lean --run Cases.lean`. The cases of Rust are kept in
+native/tests/data/proven.jsonl, which its tests read. -/
 open Waveglass
 
+/-- Data words of all kinds: single bits, runs of them, and a walk through the rest. -/
+def words : List Nat := (List.range 16).map (2 ^ ·) ++ (List.range 17).map (2 ^ · - 1) ++ (List.range 60).map (· * 40503 % 65536)
+
 def main : IO Unit := do
+  for d in words do
+    for o in [0x0FC, 0x198, 0x168, 0x1B4] do
+      IO.println s!"[\"rds\",{d},{o},{(Rds.block (BitVec.ofNat 26 (d * 1024)) (BitVec.ofNat 26 o)).toNat}]"
+  for hz in [(-3999999 : Int), -80000, 0, 19000, 660, 9999999] do
+    for rate in [(2000000 : Int), 2400000, 20000000] do
+      for k in [(0 : Int), 1, 1999999, 28800000123, 1728000000077] do
+        IO.println s!"[\"turn\",{hz},{k},{rate},{Turn.turn hz k rate}]"
   let lo := 24000000; let hi := 1766000000
   for (rate, step, guard) in [((2400000 : Int), (100000 : Int), (0 : Int)), (8000000, 100000, 150000), (2000000, 12500, 30000)] do
     let reach := rate * 9 / 20

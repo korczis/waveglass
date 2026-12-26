@@ -9,11 +9,12 @@
 //     own; and the page's code answers what the proven definitions answer (proofs/Cases.lean)
 //   --list   the registry and the baseline alone, for a hook
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const RUST_CASES = 'native/tests/data/proven.jsonl';
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
 const HELPER = /(^|\/)(tests?\/|bench\.rs$|build\.rs$)/;
 
@@ -89,13 +90,18 @@ async function main() {
     }
     for (const bench of new Set(pages.map(([, r]) => r.bench))) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check']));
     run('Lean refuses the proofs', 'lake', ['build', '--wfail'], join(ROOT, 'proofs'));
-    const cases = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
+    const said = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
+    // the cases of Rust are read by its own tests: here only that they are the ones just proven
+    const rust = said.filter((l) => /^\["(rds|turn)"/.test(l)).join('\n') + '\n';
+    if (process.argv.includes('--write')) writeFileSync(join(ROOT, RUST_CASES), rust);
+    if (readFileSync(join(ROOT, RUST_CASES), 'utf8') !== rust) wrong.push(`${RUST_CASES} is not what proofs/Cases.lean says: node scripts/proven.mjs --write`);
+    const cases = said.filter((l) => !/^\["(rds|turn)"/.test(l));
     await import('../src/pan.js');
     await import('../src/cushion.js');
     await import('../src/rows.js');
     const off = cases.length ? differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
-    else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
+    else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }
   for (const w of wrong) console.error(`proven: ${w}`);
   console.log(`proven: ${Object.keys(registry).length} module(s) tested whole, measured and proven, ${json('scripts/proven-baseline.json').length} older than the rule`);

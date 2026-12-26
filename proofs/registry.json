@@ -1,4 +1,6 @@
 {
+  "native/rds_code.rs": { "test": "native/tests/proven.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Rds.lean" },
+  "native/sim.rs": { "test": "native/tests/sim.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Turn.lean" },
   "src/cushion.js": { "test": "test/cushion.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
   "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" },
   "src/rows.js": { "test": "test/rows.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Rows.lean" }

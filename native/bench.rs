@@ -5,6 +5,7 @@ use std::time::Instant;
 use algoglyph_kernels::dsp::synth::{Aircraft, Keyer, Keyers, Squitters};
 use serde_json::Value;
 use waveglass_dsp::devices::{protocol, Devices};
+use waveglass_dsp::{rds_code, sim::Sim};
 
 const RATE: u32 = 2_000_000;
 const CENTRE: f64 = 434_000_000.0;
@@ -44,6 +45,19 @@ fn main() {
         figure(&format!("{id}, read at 12 dB"), 100.0 * read as f64 / sent, "%", read as f64 >= 0.9 * sent);
         figure(&format!("{id}, share of one core at 2 MS/s"), 100.0 * took / SECONDS as f64, "%", took < 0.6 * SECONDS as f64);
     }
+    // the simulated FM band, five stations of which one is stereo with RDS
+    let band: Value = serde_json::from_str(include_str!("../sim/stations.json")).expect("the stations are JSON");
+    let mut air = Sim::new(&band, &all, 7).expect("the stations are read");
+    air.tune(98_800_000, 8_000_000);
+    let mut block = vec![algoglyph_kernels::dsp::C32::new(0.0, 0.0); 32_768];
+    let t = Instant::now();
+    for _ in 0..500 { air.read(&mut block); }
+    let share = t.elapsed().as_secs_f64() / (500.0 * 32_768.0 / 8e6);
+    figure("native/sim.rs: the FM band at 8 MS/s, share of one core", 100.0 * share, "%", share < 0.6);
+    let t = Instant::now();
+    let sum = (0..1_000_000u32).fold(0, |s, d| s ^ rds_code::block(d as u16, rds_code::OFFSETS[(d % 4) as usize]));
+    let ns = t.elapsed().as_secs_f64() * 1e3;
+    figure("native/rds_code.rs: a block", ns, "ns", ns < 200.0 && sum < 1 << 26);
     let mut quiet = Keyers::new(f64::from(RATE));
     quiet.set_noise(-42.0, 9);
     let mut d = Devices::new(RATE, records).expect("the rate is taken");
