@@ -143,9 +143,9 @@
   const usb = {
     async requestDevice(opts) {
       log.push({ requestDevice: opts.filters });
-      if (knobs.cancel) throw new DOMException('No device selected.', 'NotFoundError');
+      if (knobs.cancel) throw new DOMException("Failed to execute 'requestDevice' on 'USB': No device selected.", 'NotFoundError');
       if (!opts.filters.some((f) => f.vendorId === device.vendorId && f.productId === device.productId)) {
-        throw new DOMException('No device selected.', 'NotFoundError');
+        throw new DOMException("Failed to execute 'requestDevice' on 'USB': No device selected.", 'NotFoundError');
       }
       return device;
     },

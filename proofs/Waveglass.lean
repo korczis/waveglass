@@ -7,8 +7,10 @@ import Waveglass.Name
 import Waveglass.Width
 import Waveglass.Aside
 import Waveglass.Patience
+import Waveglass.Budget
 import Waveglass.AutoGain
 import Waveglass.Bounds
 import Waveglass.Door
 import Waveglass.Spectrum
 import Waveglass.Decoder
+import Waveglass.Flipper
