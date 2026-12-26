@@ -554,3 +554,27 @@ test('htpcounter: only the fixed word is worth something twice, and the window i
     assert.deepEqual(at('count', missed, window), { own: missed < window, again: false, open: window }); // m < n = m + missed + 1 <= m + window
   }
 });
+test('nexusword: the example of the record is its word, five bits are guarded and each other one is believed or out of range', () => {
+  assert.equal(run('nexusword', { warm: 21.5, wet: 45, bit: 0 }).out.raw, '5a90d7f2d');
+  const off = Array.from({ length: 36 }, (_, i) => run('nexusword', { warm: 21.5, wet: 45, bit: i + 1 }).num);
+  for (const i of [10, 25, 26, 27, 28]) assert.equal(off[i - 1].read, false, String(i));
+  for (let i = 0; i < 12; i++) if (off[12 + i].read) near(off[12 + i].off, 2 ** (11 - i) / 10, 1e-9, `temperature bit ${i}`);
+  for (let i = 0; i < 8; i++) if (off[28 + i].read) assert.equal(Math.abs(off[28 + i].wetter), 2 ** (7 - i));
+  assert.equal(run('nexusword', { warm: -1, wet: 63, bit: 0 }).out.warm, '-1.0 °C');
+  const { tooltip: { formatter }, series: [{ itemStyle: { color } }] } = labs.nexusword.option(run('nexusword', {}), {}, ui);
+  assert.deepEqual([formatter([{ data: [3, 1] }]), formatter([{ data: [4, -1] }])], ['3: 1', '4: 0']); assert.deepEqual([0, 8, 30].map((dataIndex) => color({ dataIndex })), ['m', 'c', 'a']);
+});
+test('nexusair: with all words needed it is the channel of Abramson, and with three it is what drawn moments give', () => {
+  const at = (devices, every, need) => run('nexusair', { devices, every, need }).num.read;
+  near(at(30, 60, 12), 100 * Math.exp((-2 * 29 * 0.942) / 60), 1e-9, 'Abramson');
+  let seed = 3; const draw = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  const [L, rate] = [0.942, 29 / 60]; let [free, N] = [0, 1e5];
+  for (let i = 0; i < N; i++) { const [a, b] = [-Math.log(draw()) / rate, -Math.log(draw()) / rate]; if (Math.max(0, L - a) + Math.max(0, L - b) <= L - 3 * 0.0785) free++; } // the last one before ends L after it began
+  near(at(30, 60, 3), (100 * free) / N, 0.6, 'three of twelve'); near(at(30, 60, 3), 76, 0.5, 'the article');
+  assert.match(run('nexusair', { devices: 100, every: 10, need: 12 }).out.wait, /1 h/);
+});
+test('nexusrange: free space is the formula of Friis, and both examples of the article come out', () => {
+  const at = (s) => run('nexusrange', { power: 0, fall: 2, walls: 0, noise: 6, ...s }).num;
+  const metre = 20 * Math.log10((4 * Math.PI) / (299.792458 / 433.92)); near(at({}).far, 10 ** ((-metre + 174 - 6 - 55.4) / 20), 40, 'more than 20 km');
+  near(at({ fall: 2.8, walls: 20, noise: 15 }).far, 122, 1, 'about a hundred metres'); near(at({ walls: 10 }).spare, at({}).spare - 10, 1e-9, 'a wall is what it takes');
+});

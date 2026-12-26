@@ -1074,6 +1074,12 @@
    "relations": {
     "band": [
      "433-mhz-ism"
+    ],
+    "protocol": [
+     "ev1527"
+    ],
+    "feature": [
+     "device-protocols"
     ]
    }
   },
