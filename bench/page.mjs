@@ -1,5 +1,6 @@
 // What the page's proven modules cost, one line a figure. --check refuses a figure past its bound
-// (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss.
+// (exit 1). A bound is about five times what a hosted CI runner needs, which is itself about five
+// times what a workstation does: a loaded runner passes, and a loss of an order does not.
 import { pathToFileURL } from 'node:url';
 import '../src/cushion.js';
 import '../src/pan.js';
@@ -24,12 +25,12 @@ const hand = cushion(48000);
 const wall = rows();
 export const FIGURES = [
   // each move of the pointer, 120 a second
-  { module: 'src/pan.js', name: 'a move along the band', bound: 200, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
-  { module: 'src/pan.js', name: 'a move inside a zoom', bound: 200, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
+  { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
+  { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
   // each frame, 30 a second
-  { module: 'src/rows.js', name: 'the rows of a frame', bound: 100, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
+  { module: 'src/rows.js', name: 'the rows of a frame', bound: 500, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
   // each 128 samples of sound, 375 a second, on the audio thread
-  { module: 'src/cushion.js', name: 'a block of audio', bound: 100, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
+  { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
 ];
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

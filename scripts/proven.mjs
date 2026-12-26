@@ -77,8 +77,8 @@ async function main() {
   try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
   const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
   if (!process.argv.includes('--list') && !wrong.length) {
-    const run = (what, cmd, args, cwd = ROOT) => {
-      const r = spawnSync(cmd, args, { cwd, encoding: 'utf8' });
+    const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
+      const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
       if (r.status !== 0) wrong.push(`${what}:\n${r.error ? r.error.message : (r.stdout + r.stderr).trim().split('\n').slice(-30).join('\n')}`);
       return r.stdout || '';
     };
@@ -87,7 +87,10 @@ async function main() {
       run(`${f}: ${test} does not cover all of it`, process.execPath, ['--test', '--experimental-test-coverage', `--test-coverage-include=${f}`,
         '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100', test]);
     }
-    for (const bench of new Set(pages.map(([, r]) => r.bench))) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check']));
+    // V8 that counts what ran is several times slower: a figure is taken without it. Empty, not
+    // left out: Node hands the variable on to a child whose environment lacks it.
+    const plain = { ...process.env, NODE_V8_COVERAGE: '' };
+    for (const bench of new Set(pages.map(([, r]) => r.bench))) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check'], ROOT, plain));
     run('Lean refuses the proofs', 'lake', ['build', '--wfail'], join(ROOT, 'proofs'));
     const cases = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
     await import('../src/pan.js');
