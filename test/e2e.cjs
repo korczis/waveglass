@@ -1761,10 +1761,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     list.querySelectorAll('details').forEach((d) => { d.open = true; });
     const rows = [...list.querySelectorAll('button')];
     const was = rows.map((b) => b.offsetHeight);
-    list.style.letterSpacing = '0.15em';
+    Object.assign(list.style, { letterSpacing: '0.15em', fontFamily: 'Verdana, "DejaVu Sans"' }); // the wide fonts of a Mac and of a Linux
     const cut = (b) => [...b.querySelectorAll('span')].some((s) => s.offsetWidth && s.scrollWidth > s.clientWidth + 1 && !s.classList.contains('sr-only'));
     const grew = rows.filter((b, n) => b.offsetHeight !== was[n] || cut(b)).map((b) => `${b.dataset.band}: ${b.offsetHeight}`);
-    list.style.letterSpacing = '';
+    Object.assign(list.style, { letterSpacing: '', fontFamily: '' });
     return rows.length > 20 && was.every(Boolean) ? grew : [`only ${rows.length} rows to judge`];
   });
 
