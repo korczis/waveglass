@@ -68,7 +68,9 @@ pub(super) fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>>
             if !known.contains(&json!(raw)) {
                 return None;
             }
-            continue;
+            if f["name"].is_null() {
+                continue;
+            }
         }
         if f["absent"].as_u64() == Some(raw) {
             continue; // the device says that it does not measure this: no value, and not a zero
@@ -112,7 +114,7 @@ pub(super) fn bits(f: &Value, given: &Value) -> Result<Vec<bool>, String> {
     let raw = match f["fixed"].as_u64() {
         Some(v) => v,
         None if f["check"] == true || f["spare"] == true => 0, // the one is made of the others below; the other is not known
-        None if f["of"].is_array() => f["of"][0].as_u64().unwrap_or(0),
+        None if f["of"].is_array() && f["name"].is_null() => f["of"][0].as_u64().unwrap_or(0),
         None if f["absent"].is_u64() && given[f["name"].as_str().unwrap_or_default()].is_null() => f["absent"].as_u64().unwrap_or(0),
         None => {
             let name = f["name"].as_str().unwrap_or_default();
@@ -126,6 +128,9 @@ pub(super) fn bits(f: &Value, given: &Value) -> Result<Vec<bool>, String> {
                 () if f["magnitude"] == true => 1 - half..half,
                 () => 0..1i64 << n,
             };
+            if f["of"].as_array().is_some_and(|known| !known.contains(&json!(raw))) {
+                return Err(format!("{name} is none of the numbers it can be"));
+            }
             if !range.contains(&raw) {
                 return Err(format!("{name} does not fit its {n} bits"));
             }
@@ -181,6 +186,17 @@ mod tests {
         assert!(encode(&keyfob(), &json!({ "address": "0F1F0FX0", "data": "1F0F" })).unwrap_err().contains("tri-state code"));
     }
 
+    #[test]
+    fn a_named_field_may_be_one_of_a_few_numbers() {
+        let r = json!({ "id": "f", "line": { "zero": [500, 1000], "one": [500, 2000], "mark": [500, 4000], "tolerance": 0.25 },
+            "frame": { "bits": 8, "repeats": 3 }, "checks": [{ "kind": "agree", "times": 3 }], "fields": [{ "name": "button", "bits": 8, "of": [17, 85] }] });
+        let runs = sent(&r, json!({ "button": 85 }));
+        assert_eq!(heard(&r, &runs)[0]["values"], json!({ "button": 85 }));
+        assert!(encode(&r, &json!({ "button": 18 })).unwrap_err().contains("none of the numbers"));
+        let mut other = r.clone();
+        other["fields"][0]["of"] = json!([17, 18]);
+        assert_eq!(examine(&[other], &json!({ "runs": runs })).unwrap()["status"], "no_match");
+    }
     #[test]
     fn every_way_to_write_a_field_is_encoded_and_read_back() {
         let r = |fields: Value, checks: Value, bits: u64| json!({ "id": "f", "line": { "zero": [500, 1000], "one": [500, 2000], "mark": [500, 4000], "tolerance": 0.25 },

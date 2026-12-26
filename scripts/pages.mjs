@@ -130,7 +130,7 @@ const SPECS = {
       const from = at;
       at += f.bits;
       const k = f.name && told(f);
-      const range = !k ? '' : 'max' in f ? `${f.min} to ${f.max} ${k.unit}` : f.bits === 1 ? 'yes or no' : `${f.add || 0} to ${2 ** f.bits - 1 + (f.add || 0)}`;
+      const range = !k ? '' : 'max' in f ? `${f.min} to ${f.max} ${k.unit}` : f.bits === 1 ? 'yes or no' : f.of ? f.of.join(', ') : `${f.add || 0} to ${2 ** f.bits - 1 + (f.add || 0)}`;
       return [cell(f.bits === 1 ? `${from}` : `${from}–${at - 1}`, from), cell(String(f.bits)), cell(k ? k.label : f.check ? 'Check' : f.spare ? 'Not known' : 'Constant'),
         cell(k ? range : f.check ? 'made of the other bits' : f.spare ? '' : f.of ? f.of.map((v) => code(bitsOf({ ...f, fixed: v }))).join(', ') : code(bitsOf(f))), cell(k && k.personal ? 'personal: it tells one device from another' : '')];
     });
@@ -138,6 +138,7 @@ const SPECS = {
       const k = told(f);
       const value = p.example.values[f.name];
       if (f.bits === 1) return { type: 'checkbox', name: f.name, label: k.label, value };
+      if (f.of) return { type: 'radio', name: f.name, label: k.label, options: f.of.map((v) => [String(v), String(v)]), value: String(value) };
       const low = f.signed ? -(2 ** (f.bits - 1)) : f.magnitude ? 1 - 2 ** (f.bits - 1) : 0;
       const real = (raw) => { const v = (raw + (f.add || 0)) * (f.scale || 1); return Math.round((f.fahrenheit ? (v - 32) / 1.8 : v) * 1e6) / 1e6; };
       return { type: 'range', name: f.name, label: k.label, min: Math.max(f.min ?? -Infinity, real(low)), max: Math.min(f.max ?? Infinity, real(f.magnitude ? -low : f.bcd ? 10 ** (f.bits / 4) - 1 : low + 2 ** f.bits - 1)),

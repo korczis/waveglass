@@ -22,7 +22,8 @@ function named(r, kinds, more = () => []) {
   const seen = new Set();
   r.fields.forEach((f, i) => {
     const at = `fields[${i}]`;
-    const silent = ['check', 'spare', 'of'].find((k) => k in f);
+    const silent = ['check', 'spare', 'of'].find((k) => k in f && !(k === 'of' && 'name' in f));
+    if (!silent && 'of' in f && (Object.keys(f).some((k) => !['name', 'bits', 'of'].includes(k)) || f.of.some((v) => v >= 2 ** f.bits))) out.push(`${at} is one of its numbers: it has a name, bits and numbers that fit them`);
     if (silent) {
       if (Object.keys(f).some((k) => !['bits', silent].includes(k))) out.push(`${at} is ${{ check: 'the check', spare: 'spare', of: 'one of its numbers' }[silent]}: it has bits and nothing else`);
       if (silent === 'of' && f.of.some((v) => v >= 2 ** f.bits)) out.push(`${at}: not every number of it fits its ${f.bits} bits`);

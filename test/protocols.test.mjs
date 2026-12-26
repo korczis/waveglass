@@ -69,7 +69,7 @@ for (const p of bursts) {
   const values = p.example.values;
   check(`${p.id}: every field is read back at both its ends`, () => {
     for (const f of p.fields.filter((x) => x.name)) {
-      const ends = f.bits === 1 ? [false, true] : (() => {
+      const ends = f.bits === 1 ? [false, true] : f.of ? f.of : (() => {
         const step = f.scale || 1;
         const low = f.signed ? -(2 ** (f.bits - 1)) : f.magnitude ? 1 - 2 ** (f.bits - 1) : 0;
         const high = f.magnitude ? 2 ** (f.bits - 1) - 1 : f.bcd ? 10 ** (f.bits / 4) - 1 : low + 2 ** f.bits - 1;
@@ -432,19 +432,26 @@ check('Dooya is read from the row its author walks through, and from the command
   // [350, -700] is a 0, [700, -350] a 1; about 9.7 ms end a row
   const sky = (bits) => [4900, 1480, ...bits.flatMap((b) => (b ? [700, 350] : [350, 700])).slice(0, -1), 9700];
   const row = [...'0101010011101101001111001111101011101110'].map(Number);
-  assert.deepEqual(read(times(4, sky(row)).slice(0, -1)), [['dooya', '54ed3cfaee', 4, { id: 0x54ed3cfa, button: 14 }]]);
+  assert.deepEqual(read(times(4, sky(row)).slice(0, -1)), [['dooya', '54ed3cfaee', 4, { id: 0x54ed3cfa, button: 0xee }]]);
   // Xmit_433.0: a zero is 720 on and 360 off, and closing is CC three times, then C3 five times: the row sent more often is read
   const close = (command) => [4740, 1480, ...binary(`a1b2c3dc${command}`, 40).flatMap((b) => (b ? [360, 720] : [720, 360])).slice(0, -1), 9000];
-  assert.deepEqual(read([...times(3, close('cc')), ...times(5, close('c3'))].slice(0, -1)), [['dooya', '5e4d3c233c', 5, { id: 0x5e4d3c23, button: 3 }]]);
+  assert.deepEqual(read([...times(3, close('cc')), ...times(5, close('c3'))].slice(0, -1)), [['dooya', '5e4d3c233c', 5, { id: 0x5e4d3c23, button: 0x3c }]]);
   // the other controller's own times of a pulse and a gap
   const up = [4910, 1636, ...binary('123456761e', 40).flatMap((b) => (b ? [545, 454] : [272, 864])).slice(0, -1), 8000];
-  assert.deepEqual(read(times(3, up).slice(0, -1)), [['dooya', '123456761e', 3, { id: 0x12345676, button: 1 }]]);
+  assert.deepEqual(read(times(3, up).slice(0, -1)), [['dooya', '123456761e', 3, { id: 0x12345676, button: 0x1e }]]);
 });
 check('an UM3750 is an HT12E on the air: it has no record of its own', () => {
   // its data sheet, page 2-6, at 100 kHz: 35 units low, a pulse of one, then a bit each 0.96 ms, low first
   const T = 320;
   const word = [T, ...binary('a3e', 12).flatMap((b) => (b ? [2 * T, T] : [T, 2 * T]))];
   assert.deepEqual(read([...times(3, [...word, 35 * T]), ...word]), [['ht12e', 'a3e', 4, { id: 163, button: 14 }]]);
+});
+check('a named field that is one of a few numbers says no more than its bits and numbers that fit', () => {
+  const p = protocols.find((x) => x.id === 'dooya');
+  const says = (change) => { const r = structuredClone(p); change(r.fields.find((x) => x.of)); return wrong(r, kinds).join(' | '); };
+  assert.equal(says(() => {}), '');
+  assert.match(says((x) => { x.of = [17, 300]; }), /is one of its numbers/);
+  assert.match(says((x) => { x.scale = 2; }), /is one of its numbers/);
 });
 check('equal rows of random bits: a frame without a check is as good as its constants, and is asked for three times', () => {
   // the worst case for these: every pulse is right and the row comes four times over, only the bits are random
@@ -461,7 +468,7 @@ check('equal rows of random bits: a frame without a check is as good as its cons
     return [id, got / 20000];
   }));
   assert.equal(rates.klikaanklikuit, 0, 'a random row is no pairs of complements');
-  assert.ok(rates.dooya > 0.33 && rates.dooya < 0.42, 'six numbers of sixteen');
+  assert.ok(rates.dooya > 0.03 && rates.dooya < 0.05, 'ten numbers of 256');
   assert.ok(rates['visonic-powercode'] > 0.05 && rates['visonic-powercode'] < 0.075, 'four bits of check');
 });
 console.log(failed ? `protocols: ${failed} failed` : `protocols: ${held} cases held`);

@@ -1073,7 +1073,7 @@
    "kind": "protocol",
    "id": "dooya",
    "title": "Dooya",
-   "summary": "Remotes of motors for blinds and curtains, sold under many names. The button is 1 or 14 to open, 5 or 10 to stop, 3 or 12 to close: two kinds of remote send the opposite bits.",
+   "summary": "Remotes of motors for blinds and curtains, sold under many names. The button is 17, 30, 225 or 238 to open, 85 or 170 to stop, 51, 60, 195 or 204 to close: two kinds of remote send the opposite bits.",
    "page": "https://korczis.github.io/waveglass/protocols/dooya/",
    "api": "https://korczis.github.io/waveglass/api/protocols/dooya.json",
    "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",

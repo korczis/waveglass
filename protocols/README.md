@@ -56,7 +56,7 @@ A device's own number is left out of the answer.
 | `field(name, 1, #{ flip: true })` | a bit that says the opposite: a battery that is low |
 | `field(name, bits, #{ fahrenheit: true })` | sent in Fahrenheit, shown in Celsius |
 | `fixed(bits, value)` | bits that never change |
-| `one_of(bits, [a, b])` | bits that are one of these numbers |
+| `one_of(bits, [a, b])` | bits that are one of these numbers; with a name, `field("button", 8, #{ of: [17, 85] })` |
 | `spare(bits)` | bits nobody here knows the meaning of |
 | `check(bits)` | where the frame carries a `crc` or a `sum`, in their order |
 | `agree(times)` | the check that so many rows are equal, at least 3 |
