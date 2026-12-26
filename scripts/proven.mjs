@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
-const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
+const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
   'native/radio/tests/data/proven.jsonl': ['fan', 'step'] };
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
 const HELPER = /(^|\/)(tests?\/|bench(_\w+)?\.rs$|build\.rs$)/;
@@ -49,7 +49,7 @@ export function judge({ files, registry, baseline, was, read }) {
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, selector,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, selector, carrier,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -101,6 +101,11 @@ export async function differs(lines, {
       const band = { mhz: centre / 1e6, plan: [], parts: [{ from: a / 1e6, to: b / 1e6 }] };
       const opened = list.opens(band, [lo, hi]);
       said = [list.reach(band, [lo, hi]), opened && opened.freq]; proven = answer;
+    } else if (kind === 'opened') {
+      const [hz, need, rate, centre, answer] = c;
+      const [mhz, within] = [hz / 1e6, need / 1e6];
+      const opened = carrier.place({ freq: centre }, { mhz, plan: [], parts: [] }, [{ mhz, within }], { rate, rates: [rate], freq: [0, 6e9] });
+      said = [opened.freq, carrier.reads({ mhz, within }, rate, opened.freq)]; proven = [answer, true];
     } else if (kind === 'block') {
       const [ends, x, i] = c;
       const blocks = ends.map(([from, to]) => ({ from, to }));
@@ -173,11 +178,12 @@ async function main() {
     await import('../src/bands.js');
     await import('../src/band-list.js');
     await import('../src/allocations.js');
+    await import('../src/carrier.js');
     const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
       selector: globalThis.WaveglassRadios,
-      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations }) : 'proofs/Cases.lean gave no case';
+      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations, carrier: globalThis.WaveglassCarrier }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }

@@ -1,4 +1,7 @@
 {
+  "src/carrier.js": { "test": "test/carrier.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Carrier.lean" },
+  "native/carrier.rs": { "test": "native/tests/carrier.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Carrier.lean" },
+  "src/panels/devices.js": { "test": "test/devices-panel.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it writes out what the receiver put together and what src/carrier.js says is missing; it decides nothing: which device sent what is settled in native/devices.rs, and where a device can be read is proven in proofs/Waveglass/Carrier.lean" } },
   "src/profiles.js": { "test": "test/profiles.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Profile.lean" },
   "src/profile-editor.js": { "test": "test/profile-editor.test.mjs", "bench": "bench/setup.mjs", "proof": { "none": "it draws and asks; what may be put in is decided in native/profile and published by src/profiles.js, which are proven" } },
   "native/profile/lib.rs": { "test": "native/profile/tests/profile.rs", "bench": "native/profile/bench.rs", "proof": "proofs/Waveglass/Profile.lean" },

@@ -1457,6 +1457,16 @@
             ],
             "description": "The devices heard near a frequency of the protocol records; null where none could be"
           },
+          "devices_need": {
+            "type": ["object", "null"],
+            "description": "What the band lacks where a device's carrier is in view and its receiver cannot work: aircraft need 1 MHz of the span on each side of 1090 MHz. Null where nothing is lacking",
+            "required": ["hz", "rates", "centre"],
+            "properties": {
+              "hz": { "type": "integer", "description": "The carrier, Hz" },
+              "rates": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2, "description": "The narrowest and the widest sample rate it is read at, S/s" },
+              "centre": { "type": ["array", "null"], "items": { "type": "integer" }, "minItems": 2, "maxItems": 2, "description": "From where to where the centre may stand at this rate, Hz; null at a rate that does not suit" }
+            }
+          },
           "db": {
             "type": "array",
             "items": {

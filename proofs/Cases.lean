@@ -38,6 +38,15 @@ def main : IO Unit := do
   for v in List.range 45 ++ [100, 999, 1000, 1001, 3000, 3001, 70000] do
     for h in [0, 1, 7] do
       IO.println s!"[\"use\",{v},{h},{told (Evidence.usage v h)}]"
+  -- the centre of a band at every rate a radio offers and two that suit nobody, and what is read from there
+  for (carrier, need) in [((1090000000 : Int), (1000000 : Int)), (433920000, 150000)] do
+    for rate in [(250000 : Int), 1200000, 1600000, 2000000, 2400000, 4000000, 8000000, 10000000, 16000000] do
+      for off in [(-2000000 : Int), -1000000, -200001, -200000, 0, 1, 200000, 200001, 850000, 2000000, 3000001] do
+        let centre := carrier + off
+        let read := decide (Carrier.reads 10000000 rate need carrier centre)
+        IO.println s!"[\"reads\",{carrier},{need},{rate},{centre},{read}]"
+        if 2 * need ≤ rate ∧ rate ≤ 10000000 then
+          IO.println s!"[\"opened\",{carrier},{need},{rate},{centre},{Carrier.place rate need carrier centre}]"
   for (least, most, step) in [(100000, 260000, 10000), (4000, 16000, 500), (2000, 16000, 500)] do
     for k in List.range 60 do
       let width := least + k * (most - least) / 59

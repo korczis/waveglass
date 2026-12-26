@@ -874,7 +874,7 @@
       if (locked()) { askKey(); return; }
       setStep(band.step);
       if (!band.audible) stopAudio(); // there is nothing to hear in it
-      tune({ ...at, rate: rateFor(band.rate), ...receiveIn(band) }).then((ok) => { if (ok) { state.opened = band; paintOpen(); } });
+      tune({ ...window.WaveglassCarrier.place(at, band, DEVICES.protocols.map((p) => p.radio), { ...state.limits, rate: rateFor(band.rate) }), ...receiveIn(band) }).then((ok) => { if (ok) { state.opened = band; paintOpen(); } });
     });
     $('btn-auto-gain').addEventListener('click', autoGain);
     $('tune-form').addEventListener('submit', (ev) => {
@@ -2199,6 +2199,7 @@
     },
     async devices() {
       const f = await freshFrame();
+      if (f.devices_need) throw new Error(window.WaveglassCarrier.why(f.devices_need));
       if (!f.devices) throw new Error('no device of a known protocol sends in this span: tune freq_mhz 434, span_mhz 2');
       return { centre_mhz: f.freq / 1e6, simulated: f.simulated, ...f.devices };
     },
