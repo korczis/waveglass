@@ -17,11 +17,13 @@ Everything left out follows a convention:
 | --- | --- | --- |
 | `label` | the name in the list | required |
 | `mhz` | the centre the radio tunes to | required |
-| `mode` | `wfm`, `nfm` or `am` | required |
+| `mode` | what receives it: `wfm`, `nfm`, `am` or the id of a [profile](../profiles/README.md); `waveglass.profile.analysis.spectrum` for a band only looked at | required |
+| `hear` | for a band only looked at: what **Listen anyway** receives it with | none |
+| `kind` | the branch of the tree it stands in, a kind of [`allocations/uses.rhai`](../allocations/uses.rhai) | that of the plan's use with the nearest limits |
 | `about` | one or two sentences for the view | none |
 | `step` | the tuning step, Hz | the mode's: 100 kHz, 12.5 kHz, 25 kHz |
 | `rate` | the span to open, Hz | 8 MHz |
-| `width` | how wide one signal is, Hz | the mode's: 220 kHz, 12.5 kHz, 10 kHz |
+| `width` | how wide one signal is, Hz | what the profile says a signal occupies: 220 kHz, 12.5 kHz, 10 kHz |
 | `plan` | the band's channels, `[#{ name, mhz, about? }]` | none: what is heard makes its own |
 | `parts` | named parts of the band, drawn over the spectrum | none |
 | `panels` | the panels of the view, first one open | `stations` for `wfm`; with a plan `channels`, `activity`, `log`; else `activity`, `log`; `found` joins them everywhere |
@@ -29,15 +31,22 @@ Everything left out follows a convention:
 | `card` | the card beside the dial: `station`, `channel` or `traffic` | `traffic` when not audible, `station` for `wfm`, else `channel` |
 | `start` | where the dial lands when the band opens, MHz | nowhere: the band is looked at |
 | `stay` | how long a scan stays on one that never stops, seconds | 8 for `wfm`, 30 otherwise |
-| `order` | the place in the list | after the others, by frequency |
+
+The list in the radio is a tree ([how it works](../docs/tree.md); `src/tree.js`, `src/band-tree.js`): kinds by the
+alphabet, in each its bands and the uses of the frequency plan. Each band stands with its limits in MHz, taken from `plan` and `parts` (from `mhz` when it has
+neither), and with what one does there: listen in its mode, read `data` (a view with the `devices`
+panel) or `view` the spectrum. A band the chosen radio does not receive carries a crossed circle. Where the radio
+looks, a number says how many signals stand in the band; a band out of view gets none, because
+nobody looked.
 
 A script has the whole of [Rhai](https://rhai.rs) and three helpers: `channels(#{ from, to, step,
 first, prefix })` for a raster, `channel(name, mhz)` and `segment(from, to, name)`. It has no files,
 no network and no clock, and it ends after a million operations.
 
 The panels are components, each in a file of its own under `src/panels/`, and any band may use any
-of them: `stations`, `channels`, `activity`, `log`, `found`, `occupancy`, `density`, `devices`, `sky`. The cards beside the dial
-live the same way under `src/cards/`.
+of them: `stations`, `channels`, `activity`, `log`, `found`, `occupancy`, `density`, `devices`, `sky`,
+`map`. `devices`, `sky` and `map` show what the decoders read from the samples; the others stand on the
+spectrum. The cards beside the dial live the same way under `src/cards/`.
 
 Two more things come from the plan alone. A channel with an `about` is a preset: it gets a button in
 the tuning bar and a key, Shift+1 to Shift+9. The scan walks from the lowest to the highest of

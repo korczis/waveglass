@@ -1,0 +1,46 @@
+#{
+  name: #{ en: "VOR (VHF omnidirectional range)", cs: "VOR (všesměrový radiomaják)" },
+  summary: #{
+    en: "A ground beacon that tells an aircraft in which direction from the beacon it is. The receiver compares two 30 Hz signals; their phase difference is the bearing.",
+    cs: "Pozemní maják, který letadlu sdělí, v jakém směru od majáku se nachází. Přijímač porovnává dva signály 30 Hz a jejich fázový rozdíl je přímo směrník.",
+  },
+  modulation: ["am-dsb", "fm"],
+  uses: ["164"],
+  frequencies: [
+    #{ from: 111975000.0, to: 117975000.0, what: #{ en: "Main VOR band", cs: "Hlavní pásmo VOR" },
+       cite: #{ source: "caan-car10-v1", at: "3.3.2.1", quote: "The VOR shall operate in the band 111.975 MHz to 117.975 MHz" } },
+    #{ from: 108000000.0, to: 111975000.0, what: #{ en: "Also allowed for VOR, shared with ILS localizers", cs: "Pro VOR rovněž přípustné, sdílené s kurzovými majáky ILS" },
+       cite: #{ source: "caan-car10-v1", at: "3.3.2.1", quote: "except that frequencies in the band 108 MHz to 111.975 MHz may be used" } },
+  ],
+  facts: [
+    #{ key: "subcarrier", value: 9960,
+       note: #{ en: "One of the two signals rides on a 9960 Hz subcarrier.", cs: "Jeden ze dvou signálů je na pomocné nosné 9960 Hz." },
+       cite: #{ source: "caan-car10-v1", at: "3.3.5.5", quote: "The subcarrier modulation mid-frequency shall be 9 960 Hz within plus or minus 1 per cent." } },
+    #{ key: "channel_spacing", value: 50000,
+       note: #{ en: "Channels are 50 kHz apart.", cs: "Kanály mají rozteč 50 kHz." },
+       cite: #{ source: "caan-car10-v1", at: "3.3.2.1", quote: "shall be in increments of 50 kHz referred to the highest assignable frequency" } },
+  ],
+  statements: [
+    #{ text: #{ en: "A VOR receiver compares two signals, both with a frequency of 30 Hz.", cs: "Přijímač VOR porovnává dva signály, oba o kmitočtu 30 Hz." },
+       cite: #{ source: "caan-car10-v1", at: "3.3.5.4", quote: "The variable and reference phase modulation frequencies shall be 30 Hz within plus or minus 1 per cent." } },
+    #{ text: #{ en: "One 30 Hz tone frequency-modulates the VOR subcarrier with a deviation ratio of 16 (15 to 17).", cs: "Jeden tón 30 Hz kmitočtově moduluje pomocnou nosnou VOR s poměrem zdvihu 16 (15 až 17)." },
+       cite: #{ source: "caan-car10-v1", at: "3.3.5.1 a) 1)", quote: "shall have a deviation ratio of 16 plus or minus 1 (i.e. 15 to 17)" } },
+    #{ text: #{ en: "Each of the two VOR signals modulates the carrier to a nominal depth of 28 to 32 %.", cs: "Každý ze dvou signálů VOR moduluje nosnou do jmenovité hloubky 28 až 32 %." },
+       cite: #{ source: "caan-car10-v1", at: "3.3.5.2", quote: "9 960 Hz shall be within the limits of 28 per cent and 32 per cent" } },
+    #{ text: #{ en: "The beacon identifies itself in Morse code with a 1020 Hz tone.", cs: "Maják se ohlašuje morseovkou tónem 1020 Hz." },
+       cite: #{ source: "caan-car10-v1", at: "3.3.6.5", quote: "the modulation tone shall be 1 020 Hz within plus or minus 50 Hz" } },
+    #{ text: #{ en: "The two- or three-letter identification repeats at least every 30 seconds.", cs: "Dvou- až třípísmenná značka se opakuje nejméně každých 30 sekund." },
+       cite: #{ source: "caan-car10-v1", at: "3.3.6.5", quote: "The signal shall be repeated at least once every 30 seconds" } },
+    #{ text: #{ en: "The phase difference between the two 30 Hz signals equals the bearing from the beacon.", cs: "Fázový rozdíl obou signálů 30 Hz se rovná směrníku od majáku." },
+       cite: #{ source: "caan-car10-v1", at: "3.3.1.2", quote: "reference phase by an angle equal to the bearing of the point of observation with respect to the VOR" } },
+  ],
+  recognise: #{
+    en: "A steady carrier with a pair of bands about 10 kHz on each side; in an AM receiver a continuous hum with slow Morse code.",
+    cs: "Stálá nosná s dvojicí pásem asi 10 kHz na každé straně; v přijímači AM nepřetržité hučení s pomalou morseovkou.",
+    source: "caan-car10-v1",
+  },
+  gaps: [
+    #{ en: "The values come from a Nepalese national requirement based on ICAO Annex 10, because the ICAO original was not available.", cs: "Hodnoty pocházejí z nepálského předpisu založeného na příloze ICAO 10, protože originál ICAO nebyl dostupný." },
+    #{ en: "The sound in a receiver is inferred from the modulation, not quoted.", cs: "Zvuk v přijímači je odvozen z modulace, ne citován." },
+  ],
+}

@@ -5,7 +5,7 @@
 //! reaches the radio as the web server does, by a bridge's HTTP API (gateway.rs), and offers a caller five
 //! things and no address: the status, the tuning, the frames, the audio, and, with the key, a tune.
 //!
-//!   the channel `api`     {"n", "do": "hello" | "status" | "tuning" | "tune", "update"?} -> {"n", "ok"} or
+//!   the channel `api`     {"n", "do": "hello" | "status" | "tuning" | "plan" | "tune", "update"?} -> {"n", "ok"} or
 //!                         {"n", "error", "code"}
 //!   the channel `frames`  frame/1 JSON, one message a frame, while it is open
 //!   the channel `audio`   48 kHz stereo 16-bit PCM, BLOCK bytes a message, while it is open
@@ -302,10 +302,13 @@ impl Host {
             Some("hello") => Ok(json!({ "radio": self.about, "tune": self.tunes(who) })),
             Some("status") => self.status(),
             Some("tuning") => self.bridge.tuning(),
+            // what runs, or what a request would come to: nothing changes, so anybody may ask
+            Some("plan") if ask["update"].is_object() => self.bridge.plan(&ask["update"]),
+            Some("plan") => self.bridge.read("/api/plan"),
             Some("tune") if !self.tunes(who) => Err(Refused::new(401, "tuning this radio needs its key")),
             Some("tune") if !ask["update"].is_object() => Err(Refused::new(400, "a tune carries what to change")),
             Some("tune") => self.bridge.tune(&ask["update"], &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
-            _ => Err(Refused::new(400, "ask for hello, status, tuning or tune")),
+            _ => Err(Refused::new(400, "ask for hello, status, tuning, plan or tune")),
         }
     }
 

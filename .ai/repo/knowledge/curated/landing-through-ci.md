@@ -50,8 +50,8 @@ worktree, then `majordomus finish` with a note carrying `# Objective`, `# Curren
 fails its claim. A deleted worktree takes its open tasks with it.
 
 **A page move needs its unit.** Since PR #6 `dist/index.html` is the landing and the radio is
-`dist/app/index.html`. The radio host's service reads `WAVEGLASS_PAGE`; the deploy installs
-`deploy/waveglass.service` with the code, or the host serves the landing as the radio. The radio
+`dist/app/index.html`. The radio host's service runs `waveglass bridge` and reads `WAVEGLASS_PAGE`; the deploy
+installs `deploy/waveglass.service` with the code, or the host serves the landing as the radio. The radio
 host reports its commit as `revision` in `api/status`; it serves no `revision.txt`.
 
 **The mesh declaration is public.** `.ai/repo/mesh/mesh.yaml` lives in a public repository: keys

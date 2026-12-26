@@ -15,7 +15,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const os = require('node:os');
 const { chromium } = require('playwright-core');
-const { pane, radios } = require('./panes.cjs');
+const { chooseBand, pane, radios, tuneForm, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -96,6 +96,7 @@ const tcpPort = () => new Promise((resolve) => {
     await listed(2);
     const now = await page.evaluate(() => document.getElementById('signals').getBoundingClientRect().top + document.getElementById('memories').getBoundingClientRect().top);
     assert.equal(now, top);
+    await unfolds(page, '#bridges');
     assert.deepEqual(await rows(), [['configured-1', 'Attic', 'simulated · Simulated radio (sim/stations.json)', 'true'],
       ['garden', 'Garden', 'simulated · Simulated radio (sim/stations.json)', 'false']]);
     assert.doesNotMatch(page.url(), /bridge=/);
@@ -251,20 +252,23 @@ const tcpPort = () => new Promise((resolve) => {
     assert.deepEqual(await controls(), ['tuner', 'biastee']);
     assert.doesNotMatch(page.url(), /[?&](lna|vga|amp)=/, 'the last radio\'s gains left the address');
     assert.deepEqual(await page.$$eval('#in-rate option', (o) => o.map((x) => Number(x.value))), [1.2e6, 1.6e6, 2e6, 2.4e6]);
-    await page.evaluate(() => { const i = document.getElementById('in-tuner'); i.value = '12'; i.dispatchEvent(new Event('input')); document.getElementById('in-biastee').checked = true; });
+    await tuneForm(page, { 'in-tuner': 12, 'in-biastee': true });
     assert.equal(await page.textContent('#out-tuner'), '12 dB');
-    await pane(page, 'radio');
-    await page.click('#tune-form button[type="submit"]');
     await page.waitForFunction(() => window.__sdr.last.gain.tuner === 12 && window.__sdr.last.gain.biastee === true
       && /TUNER 12 dB · BIASTEE/.test(document.getElementById('honesty').textContent));
     // a band wider than this radio: the widest span it has
     await pane(page, 'tune');
-    await page.click('[data-band="airband"]');
+    await chooseBand(page, 'airband');
     await page.waitForFunction(() => window.__sdr.params.freq === 125e6 && window.__sdr.params.rate === 2.4e6);
     // out of its range: said, and nothing changes
     await pane(page, 'tune');
-    await page.click('[data-band="wi-fi-2-4-ghz"]');
+    assert.equal(await page.getAttribute('[data-band="wi-fi-2-4-ghz"]', 'data-reach'), 'no', 'the list says it before a click');
+    assert.match(await page.textContent('[data-band="wi-fi-2-4-ghz"]'), /out of range/);
+    assert.equal(await page.getAttribute('[data-band="airband"]', 'data-reach'), 'all');
+    await chooseBand(page, 'wi-fi-2-4-ghz');
     await page.waitForSelector('#tune-error:not(.hidden)');
+    assert.match(await page.textContent('#tune-error'), /Wi-Fi 2\.4 GHz lies at 2400–2483\.5 MHz\. This radio receives [\d.]+ to 1766 MHz\./);
+    assert.equal(await page.evaluate(() => window.__sdr.params.freq), 125e6, 'the radio stays where it was');
     // a link carries this radio's controls
     await page.goto(`${URL}?bridge=stick&f=98.000&tuner=20&biastee=0`);
     await frames();

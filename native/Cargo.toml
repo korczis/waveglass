@@ -22,6 +22,15 @@ algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b
 # The devices heard (devices.rs) are records in and JSON out.
 serde_json = "1"
 
+# Which samples follow which: the core that knows no radio.
+spectrum-core = { path = "core" }
+
+# What is to be received and how (receiver.rs builds what a plan says).
+waveglass-profile = { path = "profile" }
+
+# A saved cut, opened (replay.rs).
+sigmf = { path = "sigmf" }
+
 # cargo bench --manifest-path native/Cargo.toml [-- --check]
 [[bench]]
 name = "devices"

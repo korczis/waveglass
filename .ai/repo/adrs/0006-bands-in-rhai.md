@@ -50,3 +50,11 @@ channels, airband a timeline of short calls and 433 MHz a log of bursts.
   link cannot carry a script.
 - The panels see what the frames show, ten looks a second. A burst between two looks is missed, so
   the ADS-B and 433 MHz views show a sample of the traffic and not a count of it.
+
+## Since
+
+- As of 2026-12-26 the server still runs no band's script, but it runs Rhai for drivers (ADR 0015) and for
+  receive profiles (ADR 0026).
+- The interpreter has grown: `src/wasm/rhai.wasm` is about 3.4 MB. It is still loaded only on use.
+- The ten looks a second hold for panels drawn from the spectrum. Devices and aircraft are read from the samples
+  (ADR 0010, ADR 0011), so the ADS-B and 433 MHz views no longer show only a sample of the traffic.
