@@ -171,6 +171,11 @@ check('every page has a description of 50 to 170 characters, its own card, and a
     if (path === '404.html') assert.match(html, /<meta name="robots" content="noindex">/);
     else assert.match(html, new RegExp(`<link rel="canonical" href="${r.site}${path}">`), `${path}: canonical`);
   }
+  // a table long enough to search has its filter; a short one has none, not a hidden one
+  const tables = pages.filter((p) => !p.endsWith('.html')).flatMap((p) => readFileSync(join(DIST, p, 'index.html'), 'utf8').split('data-component="table"').slice(1)
+    .map((x) => ({ p, rows: x.slice(0, x.indexOf('</table>')).split('<tr').length - 2, filter: x.slice(0, x.indexOf('</section>')).includes('data-table-search=') })));
+  assert.ok(tables.some((x) => x.filter) && tables.some((x) => !x.filter), 'tables of both kinds');
+  assert.deepEqual(tables.filter((x) => x.filter !== (x.rows >= 8)), []);
   // the 404 page leads home from any depth: every link of it is absolute or under the site's path
   const notFound = readFileSync(join(DIST, '404.html'), 'utf8');
   const rel = [...notFound.matchAll(/\s(?:href|src)="([^"#][^"]*)"/g)].map((m) => m[1]).filter((h) => !/^(?:[a-z]+:|\/)/.test(h));

@@ -68,6 +68,11 @@ test('every view keeps the contract of a band, and says where it lies and what i
   assert.ok(all.every((b) => b.mhz >= 1), 'no radio tunes to the long waves');
   assert.ok(!all.some((b) => b.label === 'FM sound analogue'), 'what has a script of its own is not said twice');
   assert.ok(!all.some((b) => b.audible && b.mhz > 900 && b.mode === 'am'), 'data of aviation at 1 GHz is not speech');
+  const tuning = { freq: 433.8e6, listen: 0, rate: 2e6, mode: 'nfm' };
+  const shared = at(all, tuning);
+  assert.notEqual(shared.id, '433-mhz-ism');
+  assert.equal(at([...BANDS, ...all], tuning).id, '433-mhz-ism');
+  assert.equal(at([shared, ...BANDS, ...all], tuning).id, shared.id);
   assert.equal(at([...BANDS, ...all], { freq: 98e6, listen: 99.1e6, rate: 8e6, mode: 'wfm' }).id, 'fm-broadcast');
   assert.equal(at([...BANDS, ...all], { freq: 27.2e6, listen: 27.205e6, rate: 2e6, mode: 'nfm' }).label, 'CB radio');
 });

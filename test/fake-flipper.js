@@ -16,6 +16,7 @@
   const FILES = { '/ext/subghz/gate.sub': sub('Princeton'), '/ext/subghz/roll.sub': sub('KeeLoq'), '/ext/subghz/remote/bad.sub': 'nothing of the kind' };
   function make() {
     const log = [];
+    let opens = 0;
     let knobs = { cancel: false, silent: false, late: 0, refuse: {}, mute: 0, held: 0, known: false, forbidden: false };
     const refusal = (name, call, text) => new DOMException(`Failed to execute '${call}: ${text}`, name);
     const heard = {};
@@ -87,6 +88,8 @@
       getInfo: () => ({ usbVendorId: 0x0483, usbProductId: 0x5740 }),
       async forget() { log.push('forget'); knobs.known = false; },
       async open(o) {
+        opens += 1;
+        if (knobs.openError) throw refusal(knobs.openError, "open' on 'SerialPort'", 'Cannot open.');
         if (port.readable) throw refusal('InvalidStateError', "open' on 'SerialPort'", 'The port is already open.');
         if (knobs.held > 0) { knobs.held -= 1; throw refusal('NetworkError', "open' on 'SerialPort'", 'Failed to open serial port.'); }
         quiet = knobs.mute > 0;
@@ -102,13 +105,17 @@
         port.readable = null; port.writable = null;
       },
     };
-    const device = { log, port, set: (k) => { knobs = { ...knobs, ...k }; }, say,
+    const device = { log, port, get opens() { return opens; },
+      set: (k) => { knobs = { ...knobs, ...k }; }, say,
       hears: (text) => { say(text.slice(0, 9)); say(text.slice(9)); }, // USB cuts it where it likes
       end() { const o = out; out = null; o.close(); },
       garbage(on) { garbled = on; },
       jam() { const close = port.close; port.close = async () => { port.close = close; await close(); throw new Error('the port is gone'); }; },
       unplug(e = new DOMException('The device has been lost.', 'NetworkError')) { const o = out; out = null; port.connected = false; o.error(e); },
-      plug() { port.connected = true; for (const fn of heard.connect || []) fn(); },
+      plug(target = port) {
+        port.connected = true;
+        for (const fn of heard.connect || []) fn({ target });
+      },
       serial: {
         addEventListener: (type, fn) => { (heard[type] = heard[type] || []).push(fn); },
         // one of another make is allowed too, and is not taken for a Flipper
@@ -125,7 +132,8 @@
     return device;
   }
   g.fakeFlipper = make;
-  if (!g.navigator || !g.sessionStorage || !g.document) return;
+  // The WebRTC suite also navigates through opaque about:blank documents.
+  if (!g.document || g.location.protocol === 'about:') return;
   const absent = g.sessionStorage.getItem('fake-serial') === 'absent';
   g.__flipper = make();
   Object.defineProperty(g.navigator, 'serial', { value: absent ? undefined : g.__flipper.serial, configurable: true });
