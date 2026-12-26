@@ -9,7 +9,6 @@
 //   use(band)                   'listen', 'data' (devices are decoded) or 'view'
 //   range(band), brief(band)    its limits in MHz, exact and as short as a row needs
 //   rows(bands, on)             the list's items as HTML
-//   tree(kinds, on)             the same under their branches: kind, use, band (groups of src/allocations.js)
 (function (g) {
   function edges(band) {
     const all = [...band.parts.flatMap((p) => [p.from, p.to]), ...band.plan.map((c) => c.mhz)];
@@ -50,30 +49,21 @@
   // Not received: a sign with a shape of its own, beside the word a screen reader says.
   const NO = '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="m6 6 12 12M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>';
   /** `word` gives a band's text in the page's language, `say` the page's own; `page(band)` is the link to its
-   *  page. Under a heading that names them (`named: false`) the limits stand in the place of the name. */
-  function rows(bands, { say, word, esc, modes, limits, page = () => '', named = true }) {
+   *  page. Under a heading that names them (`named: false`) the limits stand in the place of the name;
+   *  `inset` lines the names up with those of the branches beside them. */
+  function rows(bands, { say, word, esc, modes, limits, page = () => '', named = true, inset = false }) {
     return bands.map((b) => {
       const at = reach(b, limits);
       const link = page(b);
       const does = { listen: modes[b.mode].label, data: say('data'), view: say('view') }[use(b)];
       const why = at === 'no' ? say('This radio does not receive it') : at === 'part' ? say('This radio receives a part of it') : word(b.about);
       return `<li class="group relative flex items-center"><button type="button" data-band="${b.id}" data-mhz="${b.mhz}" data-mode="${b.mode}" data-reach="${at}" aria-pressed="false" title="${esc(`${range(b)} MHz. ${why}`)}"
-        class="flex flex-1 min-w-0 min-h-11 items-center gap-2 ps-2 ${link ? 'pe-12' : 'pe-2'} text-sm text-heading rounded-base border-s-2 border-transparent hover:bg-neutral-tertiary-medium aria-pressed:border-brand aria-pressed:bg-neutral-tertiary aria-pressed:font-medium lg:min-h-8 lg:pe-2">
-        <span class="min-w-0 text-start leading-tight${at === 'no' ? ' text-body' : ''}">${named ? esc(word(b.label)) : `${range(b)} MHz`}</span><span data-heard class="shrink-0 text-xs font-medium tabular-nums text-fg-brand" hidden></span>
-        <span class="ms-auto shrink-0 text-xs font-normal tabular-nums text-body">${named ? brief(b) : ''}</span>
-        <span class="flex shrink-0 w-9 justify-end text-xs font-normal text-body${link ? ' lg:group-hover:invisible lg:group-focus-within:invisible' : ''}">${at === 'no' ? `${NO}<span class="sr-only">${esc(say('out of range'))}</span>` : esc(does)}</span></button>
+        class="flex flex-1 min-w-0 min-h-11 items-center ${inset ? 'gap-1.5 ps-6.5' : 'gap-2 ps-2'} ${link ? 'pe-12' : 'pe-2'} text-sm text-heading rounded-base border-s-2 border-transparent hover:bg-neutral-tertiary-medium aria-pressed:border-brand aria-pressed:bg-neutral-tertiary aria-pressed:font-medium lg:min-h-8 lg:pe-2">
+        <span class="min-w-0 text-start leading-tight${at === 'no' ? ' text-body' : ''}">${named ? esc(word(b.label)) : `<span class="tabular-nums">${range(b)}</span>`}</span><span data-heard class="shrink-0 text-xs font-medium tabular-nums text-fg-brand" hidden></span>
+        ${named ? `<span class="ms-auto shrink-0 text-xs font-normal tabular-nums text-body">${brief(b)}</span>` : ''}
+        <span class="${named ? '' : 'ms-auto '}flex shrink-0 w-9 justify-end text-xs font-normal text-body${link ? ' lg:group-hover:invisible lg:group-focus-within:invisible' : ''}">${at === 'no' ? `${NO}<span class="sr-only">${esc(say('out of range'))}</span>` : esc(does)}</span></button>
         ${link && `<span class="absolute end-0 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">${link}</span>`}</li>`;
     }).join('');
   }
-  const TURNS = '<svg class="w-3 h-3 shrink-0 text-body transition-transform motion-reduce:transition-none [details[open]>summary>&]:rotate-90" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>';
-  /** A branch is a `details`, so it opens by mouse, touch and keys without a script; `open` holds the keys of
-   *  those that stand open. A use with one place is that place: nobody opens a branch to find one leaf. */
-  function tree(kinds, { open = new Set(), ...on }) {
-    const { esc } = on;
-    const branch = (key, label, count, inside) => `<li><details data-branch="${key}"${open.has(key) ? ' open' : ''}><summary class="flex min-h-11 items-center gap-2 px-2 text-sm text-heading rounded-base cursor-pointer hover:bg-neutral-tertiary-medium lg:min-h-8">${
-      TURNS}<span class="min-w-0">${esc(label)}</span><span class="ms-auto text-xs tabular-nums text-body">${count}</span></summary><ul class="ms-3 border-s border-default">${inside}</ul></details></li>`;
-    return kinds.map((k) => branch(k.id, k.label, k.count, k.items.map((i) => (i.bands.length === 1 ? rows(i.bands, on)
-      : branch(`${k.id}/${i.id}`, i.label, i.bands.length, rows(i.bands, { ...on, named: false })))).join(''))).join('');
-  }
-  g.WaveglassBandList = { edges, reach, opens, heard, use, range, brief, rows, tree };
+  g.WaveglassBandList = { edges, reach, opens, heard, use, range, brief, rows, NO };
 })(globalThis);

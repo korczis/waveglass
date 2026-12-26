@@ -31,7 +31,7 @@ Everything left out follows a convention:
 | `start` | where the dial lands when the band opens, MHz | nowhere: the band is looked at |
 | `stay` | how long a scan stays on one that never stops, seconds | 8 for `wfm`, 30 otherwise |
 
-The list in the radio is a tree (`groups` of `src/allocations.js`, drawn by `src/band-list.js`): kinds by the
+The list in the radio is a tree ([how it works](../docs/tree.md); `src/tree.js`, `src/band-tree.js`): kinds by the
 alphabet, in each its bands and the uses of the frequency plan. Each band stands with its limits in MHz, taken from `plan` and `parts` (from `mhz` when it has
 neither), and with what one does there: listen in its mode, read `data` (a view with the `devices`
 panel) or `view` the spectrum. A band the chosen radio does not receive carries a crossed circle. Where the radio

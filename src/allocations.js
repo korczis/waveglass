@@ -8,8 +8,6 @@
 //   views(plan, lang, bands)       a band (src/bands.js) for each place of the plan a receiver has a use for
 //   script(band)                   the Rhai script that says the same band, to be changed in the page
 //   here(plan, lang, hz, say, esc) the answer for one frequency, as HTML
-//   kindOf(plan, band)             the branch a band stands in: its own word, else that of the nearest use
-//   groups(plan, lang, bands, word) every band as a tree, by the alphabet: [{ id, label, count, items: [{ id, label, bands }] }]
 (function (g) {
   const { complete } = g.WaveglassBands;
   const { edges } = g.WaveglassBandList;
@@ -94,31 +92,5 @@
     return `<dl class="space-y-1">${line(say('Given to'), [...new Set(services)].join(', '))}${line(say('Used by'), uses.map((u) => esc(plan.uses[u.id].name[lang])).join(', '))}${line(say('Channel'), channels.map((c) => `${esc(plan.uses[c.id].name[lang])} ${esc(c.name)}`).join(', '))}</dl>
       <a class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline lg:min-h-8" target="_blank" rel="noopener" href="${esc(plan.source.page[lang] + encodeURI(block.page[lang]))}">${esc(plan.source.authority[lang])}${newTab}</a>`;
   }
-
-  /** The branch of a band that names none: the kind of the use whose limits are nearest to its own, first of
-   *  those that lie over it. */
-  function kindOf(plan, band) {
-    const { from, to } = edges(band);
-    const far = ([a, b]) => (a <= to && b >= from ? 0 : TOP * 2) + Math.abs(a - from) + Math.abs(b - to);
-    return band.kind || plan.uses[plan.places.reduce((best, p) => (far(p) < far(best) ? p : best))[2]].kind;
-  }
-
-  /** The tree of every band there is: kinds by their name, in each its bands and uses by theirs, and the places
-   *  of one use as they lie in the spectrum. The alphabet is the language's own. */
-  function groups(plan, lang, bands, word = (t) => t) {
-    const { compare } = new Intl.Collator(lang, { numeric: true });
-    const byLabel = (a, b) => compare(a.label, b.label);
-    const kinds = new Map();
-    for (const b of [...bands].sort((a, b) => edges(a).from - edges(b).from)) {
-      const kind = kindOf(plan, b);
-      if (!kinds.has(kind)) kinds.set(kind, new Map());
-      const items = kinds.get(kind);
-      const id = b.use || b.id;
-      if (!items.has(id)) items.set(id, { id, label: word(b.label), bands: [] });
-      items.get(id).bands.push(b);
-    }
-    return [...kinds].map(([id, items]) => ({ id, label: plan.kinds[id][lang], items: [...items.values()].sort(byLabel),
-      count: [...items.values()].reduce((n, x) => n + x.bands.length, 0) })).sort(byLabel);
-  }
-  g.WaveglassAllocations = { trim, ask, views, script, here, kindOf, groups };
+  g.WaveglassAllocations = { trim, ask, views, script, here };
 })(globalThis);

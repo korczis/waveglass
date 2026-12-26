@@ -176,6 +176,11 @@
             <div class="flex items-baseline gap-2 ps-2 pe-23 mb-1 text-xs text-body lg:pe-13">
               <h2 id="bands-title" class="font-semibold tracking-wide uppercase">Bands</h2><span class="ms-auto">MHz</span>
             </div>
+            <div class="sticky -top-3 z-10 px-2 py-1 bg-neutral-primary-soft">
+              <label for="bands-find" class="sr-only">Find a band</label>
+              <input id="bands-find" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Name, 446 or 148-150" class="block w-full h-11 px-3 text-sm text-heading bg-neutral-secondary-medium border border-default-medium rounded-base placeholder:text-body focus:ring-brand focus:border-brand lg:h-8">
+              <p id="bands-found" role="status" class="px-1 text-xs text-body empty:hidden"></p>
+            </div>
             <ul id="bands-list"><!--BAND_ROWS--></ul>
           </section>
 
@@ -666,6 +671,8 @@
   <script data-inline-src="./bands.js"></script>
   <script data-inline-src="./band-list.js"></script>
   <script data-inline-src="./allocations.js"></script>
+  <script data-inline-src="./tree.js"></script>
+  <script data-inline-src="./band-tree.js"></script>
   <script data-inline-src="./activity.js"></script>
   <!--SCRIPTS:cards-->
   <script data-inline-src="./scanner.js"></script>

@@ -122,7 +122,8 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   busy, ADS-B and Wi-Fi the density of the spectrum. A band is one short Rhai script in
   [`bands/`](bands/README.md) that names its channels, parts and panels; three keys are enough,
   because conventions fill the rest, and a contract refuses a mistake. The bands stand in one
-  tree by the alphabet, kind, use and place, with every band of the frequency plan among them. The tree
+  tree by the alphabet, kind, use and place, with every band of the frequency plan among them, and a
+  field finds one by its name or its frequency. The [tree](docs/tree.md) is one typed protocol. The tree
   says of each where it lies in MHz, what one does there, and, while the radio
   looks at it, how many signals are heard; a band the chosen radio does not receive is marked before
   you click it. The card beside the dial
@@ -698,7 +699,7 @@ same data to a program.
 | [Scan and presets](.ai/repo/features/scan-presets.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-scan-presets) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
 | [WFM, NFM and AM receiver](.ai/repo/features/receiver.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-receiver) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Station names](.ai/repo/features/station-names.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-station-names) | [yes](test/e2e.cjs) | [yes](src/cards/station.js) | [yes](src/index.html) | [yes](server/openapi.json) |
-| [Frequency plan](.ai/repo/features/frequency-plan.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-frequency-plan) | [yes](test/e2e.cjs) | [yes](src/app.js) | [yes](src/index.html) | n/a |
+| [Frequency plan](.ai/repo/features/frequency-plan.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-frequency-plan) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
 | [Band views](.ai/repo/features/band-views.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-band-views) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Device protocols](.ai/repo/features/device-protocols.md) | [yes](test/protocols.test.mjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-device-protocols) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Stereo and RDS](.ai/repo/features/stereo-rds.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-stereo-rds) | [yes](test/e2e.cjs) | [yes](src/cards/station.js) | [yes](src/index.html) | [yes](server/openapi.json) |

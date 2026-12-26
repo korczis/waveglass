@@ -1398,7 +1398,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     for (const r of rows) {
       assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, r.id);
       assert.match(r.title, /^[\d.–]+ MHz\. ./, r.id);
-      assert.deepEqual([r.reach, r.cut], ['all', false], r.id);
+      // the medium waves begin under the radio's first megahertz
+      assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], r.id);
     }
     // another system's font is wider: a name takes a second line before it loses a letter
     await page.evaluate(() => { document.getElementById('bands-list').style.letterSpacing = '0.06em'; });
@@ -1429,7 +1430,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction((i) => document.getElementById('band-title').textContent === 'T-DAB+' && document.querySelector(`[data-band="${i}"]`).getAttribute('aria-pressed') === 'true', id, { timeout: 15000 });
     assert.ok(await page.evaluate(() => window.__sdr.params.freq > 174e6 && window.__sdr.params.freq < 230e6));
     await page.click('#tab-channels');
-    assert.match(await page.textContent('#panel-channels'), /8C[\s\S]*9B/);
+    await page.waitForFunction(() => /8C[\s\S]*9B/.test(document.getElementById('panel-channels').textContent), null, { timeout: 15000 });
     // the view made from the plan is a script like any other: changed, it holds; put back, it is the plan's
     await page.click('#btn-band-edit');
     const script = await page.inputValue('#band-script');
@@ -1450,9 +1451,46 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await branch.evaluate((d) => d.open), false);
   });
 
+  await step('a band is found by its name or its frequency, and the tree remembers what a hand opened', async () => {
+    await pane(page, 'tune');
+    const shown = () => page.$$eval('#bands-list button[data-band]', (l) => l.filter((b) => b.offsetParent).map((b) => b.dataset.band));
+    const open = () => page.$$eval('#bands-list details[open]', (l) => l.map((d) => d.dataset.branch));
+    const professional = page.locator('details[data-branch="professional"]');
+    if (!(await open()).includes('professional')) await professional.locator('> summary').click();
+    const before = await open();
+    assert.ok(before.includes('professional'));
+    await page.fill('#bands-find', 'handheld 446.1');
+    assert.deepEqual(await shown(), ['pmr446']);
+    assert.match(await page.textContent('#bands-found'), /^1 of \d+ bands$/);
+    await page.fill('#bands-find', 'nothing like it');
+    assert.deepEqual([await shown(), (await page.textContent('#bands-found')).slice(0, 4)], [[], '0 of']);
+    await page.press('#bands-find', 'Enter');
+    await page.press('#bands-find', 'Escape');
+    assert.deepEqual([await page.inputValue('#bands-find'), await page.textContent('#bands-found'), await open()], ['', '', before], 'the tree is as it was');
+    await page.press('#bands-find', 'Escape');
+    await page.fill('#bands-find', '1090');
+    await page.press('#bands-find', 'Enter');
+    await page.waitForFunction(() => window.__sdr.last.freq === 1090e6 || window.__sdr.params.freq > 900e6);
+    await page.press('#bands-find', 'Escape');
+    // a closed branch says how many signals are heard under it, once the radio looks there
+    await chooseBand(page, 'fm-broadcast');
+    const broadcast = page.locator('details[data-branch="broadcast"]');
+    await broadcast.locator('> summary').click();
+    if (simulated) await page.waitForFunction(() => /^[1-9]\d*$/.test(document.querySelector('[data-heard-in="broadcast"]').textContent), null, { timeout: 15000 });
+    assert.match(await broadcast.locator('> summary [title^="Bands: "]').getAttribute('title'), /^Bands: \d+, between 0\.5265 and 694 MHz$/);
+    assert.deepEqual(await page.evaluate(() => { const b = JSON.parse(localStorage.getItem('waveglass.state')).data.branches; return [b.broadcast]; }), [false]);
+    await professional.locator('> summary').click(); // closed by a hand, then opened by it
+    await professional.locator('> summary').click();
+    await page.reload();
+    await page.waitForFunction(() => window.__sdr && window.__sdr.last);
+    await pane(page, 'tune');
+    assert.ok((await open()).includes('professional'), 'over a reload too');
+    await professional.locator('> summary').click();
+  });
+
   await step('CB opens on channel 1 with its eighty channels, in the order of their numbers', async () => {
     await pane(page, 'tune');
-    await page.click('[data-band="cb-radio"]');
+    await chooseBand(page, 'cb-radio');
     await page.waitForFunction(() => document.getElementById('band-title').textContent === 'CB radio' && window.__sdr.params.mode === 'nfm');
     assert.equal(await page.evaluate(() => window.__sdr.params.listen), 26965000);
     assert.match(await page.textContent('#panel-channels'), /Calling[\s\S]*Emergencies[\s\S]*Traffic news/);
