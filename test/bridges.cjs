@@ -15,7 +15,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const os = require('node:os');
 const { chromium } = require('playwright-core');
-const { pane, radios } = require('./panes.cjs');
+const { pane, radios, tuneForm, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -96,6 +96,7 @@ const tcpPort = () => new Promise((resolve) => {
     await listed(2);
     const now = await page.evaluate(() => document.getElementById('signals').getBoundingClientRect().top + document.getElementById('memories').getBoundingClientRect().top);
     assert.equal(now, top);
+    await unfolds(page, '#bridges');
     assert.deepEqual(await rows(), [['configured-1', 'Attic', 'simulated · Simulated radio (sim/stations.json)', 'true'],
       ['garden', 'Garden', 'simulated · Simulated radio (sim/stations.json)', 'false']]);
     assert.doesNotMatch(page.url(), /bridge=/);
@@ -251,10 +252,8 @@ const tcpPort = () => new Promise((resolve) => {
     assert.deepEqual(await controls(), ['tuner', 'biastee']);
     assert.doesNotMatch(page.url(), /[?&](lna|vga|amp)=/, 'the last radio\'s gains left the address');
     assert.deepEqual(await page.$$eval('#in-rate option', (o) => o.map((x) => Number(x.value))), [1.2e6, 1.6e6, 2e6, 2.4e6]);
-    await page.evaluate(() => { const i = document.getElementById('in-tuner'); i.value = '12'; i.dispatchEvent(new Event('input')); document.getElementById('in-biastee').checked = true; });
+    await tuneForm(page, { 'in-tuner': 12, 'in-biastee': true });
     assert.equal(await page.textContent('#out-tuner'), '12 dB');
-    await pane(page, 'radio');
-    await page.click('#tune-form button[type="submit"]');
     await page.waitForFunction(() => window.__sdr.last.gain.tuner === 12 && window.__sdr.last.gain.biastee === true
       && /TUNER 12 dB · BIASTEE/.test(document.getElementById('honesty').textContent));
     // a band wider than this radio: the widest span it has
