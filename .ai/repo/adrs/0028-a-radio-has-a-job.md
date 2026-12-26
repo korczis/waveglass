@@ -46,9 +46,10 @@ the first is listened to, and nothing is received with no page open.
    registry, so a new kind adds a record and its code, and no branch in the page. A radio has one job or none.
 2. **The server runs the job, with no page open.** The job is a reader like any other, so the engine keeps the
    device. It starts again after a restart of the server or a replug. Its state is one of: off, starting, running,
-   paused, failed with a reason.
+   paused, elsewhere, failed with a reason. Off is stored with the job (`on: false`), so a stopped job stays stopped.
    A job never transmits and never switches an antenna's voltage, whatever its parameters say. Saving a job takes
-   no radio from somebody who uses it: the job waits until they are gone.
+   no radio from somebody who uses it: the job waits until they are gone for 5 s, so
+   that a page loaded again does not count as gone.
 3. **Results outlive the page.** What a job decoded, heard or recorded is kept within a bound of size and age that
    the job names, and is read through the API, MCP and the page. `watch` keeps its last spectrum summary and the time.
 4. **A tuning belongs to the job.** Retuning a radio that has a running job is refused with the job's name, over
@@ -108,5 +109,18 @@ Each step is a pull request of its own, with its tests in a real browser and its
 
 - The host at home has to run the Rust server for both radios. That replacement is the owner's to approve and is
   asked separately.
-- A radio with a job holds its device and its USB bandwidth all the time, not only while somebody listens.
+- A radio whose job runs holds its device and its USB bandwidth, not only while somebody listens. A job that is
+  off, elsewhere or refused lets the device go.
 - Links that name a tuning keep working; on a radio with a job they offer the take-over instead of tuning.
+
+## Since
+
+What building `watch` showed (2026-12-26, `feature/radio-jobs-watch`):
+
+- A job is **elsewhere** when the radio's centre or sample rate is another one. A change of the gain or of the FFT's
+  size leaves it running.
+- After the radio's process started again the job begins at once, beside an open page too: the process forgot what the
+  page had tuned, and after a restart nobody holds a radio.
+- A job is one of the radio's readers, so the number of `viewers` alone does not say that nobody uses the radio. The
+  status says how many of them are jobs.
+- Results are kept in memory until step 4. A job that comes with an import comes stopped.
