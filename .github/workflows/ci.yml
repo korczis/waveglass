@@ -152,6 +152,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs --python python
       - name: Browser test, a radio behind NAT over WebRTC (it starts the radio, its remote side and the rendezvous itself)
         run: NODE_V8_COVERAGE=$NODECOV WG_COVERAGE=test/.out/cov-remote.json node test/remote.cjs --python python
+      - name: Browser test, a guest's link from the command that prints it until it is revoked
+        run: node test/guest.cjs --python python
       - name: Browser test, the radio selector and the board (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs --python python
       - name: Browser test, the landing

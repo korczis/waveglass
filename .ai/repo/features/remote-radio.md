@@ -35,6 +35,7 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: the_answer_without_the_key_names_no_address_inside
 - test: a_guest_gets_what_its_key_allows_and_no_address_inside
 - test: a_guest_has_a_key_of_its_own_until_it_is_revoked
+- test: revoked, a guest is let go at once and the link opens nothing, and the other guest stays
 - test: a_radio_that_asks_anew_gets_the_caller_not_its_older_question
 - doc: **Opens a radio at home from anywhere.**
 - explained: The browser and the radio connect directly and encrypted
