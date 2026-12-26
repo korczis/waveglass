@@ -122,7 +122,7 @@ async function step(name, fn) {
           return c ? Math.min(c.getWidth(), c.getHeight() * 2) : 0;
         });
         const tables = [...document.querySelectorAll('[data-table]')].map((el) => ({
-          rows: el.querySelectorAll('tbody tr').length, said: el.querySelector('[data-table-count]').textContent }));
+          rows: el.querySelectorAll('tbody tr').length, said: el.querySelector('[data-table-count]')?.textContent ?? null })); // a few rows are not counted
         const ld = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
         return { h1: document.querySelector('h1').textContent.trim(), canonical: document.querySelector('link[rel="canonical"]').href,
           og: meta('meta[property="og:url"]'), title: meta('meta[property="og:title"]'), ld, charts, tables,
@@ -139,7 +139,7 @@ async function step(name, fn) {
       else assert.equal(trail, flat, `${route}: breadcrumbs`);
       assert.ok(got.components >= 2, `${route}: ${got.components} components`);
       for (const w of got.charts) assert.ok(w > 200, `${route}: a chart drawn ${w} px (the lesser of its width and twice its height)`);
-      for (const t of got.tables) assert.equal(t.said, route.startsWith('cs/') ? `zobrazeno ${t.rows}` : `${t.rows} shown`, `${route}: the table says its rows`);
+      for (const t of got.tables) assert.equal(t.said, t.rows < 8 ? null : route.startsWith('cs/') ? `zobrazeno ${t.rows}` : `${t.rows} shown`, `${route}: the table says its rows`);
     });
     assert.ok(routes.length >= byKind.size * 2, `${routes.length} routes`);
   });
@@ -200,21 +200,33 @@ async function step(name, fn) {
   });
 
   await step('a chart\'s bar opens the page it stands for, and the station in focus is highlighted', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(at('stations/99-1-mhz/'));
     await ready();
     const props = JSON.parse(await page.textContent('#station-levels-props'));
     assert.equal(props.categories[props.highlight], '99.1 MHz');
     const target = at(`stations/99-1-mhz/${props.hrefs[0]}`);
-    // the navigation is caught before it leaves, so this document's coverage stays readable
-    const isTarget = (u) => u.href === target;
-    await page.route(isTarget, (route) => route.abort('aborted'));
-    try {
-      const [req] = await Promise.all([page.waitForRequest((q) => q.url() === target, { timeout: 10000 }),
-        L(() => echarts.getInstanceByDom(document.getElementById('station-levels')).trigger('click', { componentType: 'series', seriesIndex: 0, dataIndex: 0 }))]);
-      assert.equal(req.url(), target);
-    } finally {
-      await page.unroute(isTarget);
-    }
+    // Aborting a request after navigation discards the original coverage in Chromium.
+    // Keep the first click in this document, then follow the same link normally.
+    const chart = page.locator('#station-levels');
+    await chart.scrollIntoViewIfNeeded();
+    const position = await chart.evaluate(el => {
+      const plot = window.echarts.getInstanceByDom(el);
+      const bar = plot.getModel().getSeriesByIndex(0).getData().getItemLayout(0);
+      window.navigation.addEventListener('navigate', e => {
+        window.destination = e.destination.url;
+        e.preventDefault();
+      }, { once: true });
+      return { x: bar.x + bar.width / 2, y: bar.y + bar.height / 2 };
+    });
+    await chart.click({ position });
+    await page.waitForFunction(() => window.destination !== undefined);
+    assert.equal(await L(() => window.destination), target);
+    if (coverage) await coverage.keep();
+    await Promise.all([page.waitForURL(target), chart.click({ position })]);
+    await ready();
+    assert.equal(page.url(), target);
+    await page.emulateMedia({ reducedMotion: null });
   });
 
   await step('maximize fills the viewport, survives a reload, and Escape restores and returns focus', async () => {

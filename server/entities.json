@@ -7740,15 +7740,27 @@
    "summary": "Use a Flipper Zero from the page, even one with a broken display, and send its own recordings.",
    "page": "https://korczis.github.io/waveglass/features/flipper-zero/",
    "api": "https://korczis.github.io/waveglass/api/features/flipper-zero.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=433.920&m=nfm",
+   "app": "https://korczis.github.io/waveglass/app/?pane=flipper",
    "facts": {
     "status": "stable",
-    "holds": 7,
-    "not_applicable": 1
+    "holds": 8,
+    "not_applicable": 0,
+    "connection": {
+     "role": "companion",
+     "transport": "Web Serial",
+     "permission": "user gesture",
+     "local_status": "WebMCP status.page.flipper",
+     "control": "in the page only"
+    }
    },
    "relations": {
-    "tool": [],
-    "operation": []
+    "tool": [
+     "entity",
+     "status"
+    ],
+    "operation": [
+     "get-api-entities"
+    ]
    }
   },
   {
@@ -7899,7 +7911,7 @@
    "kind": "feature",
    "id": "remote-radio",
    "title": "Radio over the internet",
-   "summary": "Open the radio you left at home from any browser, with no port forwarded and no VPN.",
+   "summary": "Open your home radio, see who can tune and save a verified key for the next visit.",
    "page": "https://korczis.github.io/waveglass/features/remote-radio/",
    "api": "https://korczis.github.io/waveglass/api/features/remote-radio.json",
    "app": null,
@@ -7920,18 +7932,25 @@
    "summary": "Open your own radio from the public page, straight over your network or VPN, with no server between them.",
    "page": "https://korczis.github.io/waveglass/features/radio-selector/",
    "api": "https://korczis.github.io/waveglass/api/features/radio-selector.json",
-   "app": null,
+   "app": "https://korczis.github.io/waveglass/app/?pane=radios",
    "facts": {
     "status": "stable",
     "holds": 8,
-    "not_applicable": 0
+    "not_applicable": 0,
+    "connection": {
+     "role": "selector",
+     "sources": "server, bridge, address, WebRTC, WebUSB, simulator",
+     "companion": "flipper-zero"
+    }
    },
    "relations": {
     "tool": [
-     "bridges"
+     "bridges",
+     "entity"
     ],
     "operation": [
-     "get-api-bridges"
+     "get-api-bridges",
+     "get-api-entities"
     ],
     "guide": [
      "topology"
@@ -8123,6 +8142,7 @@
    },
    "relations": {
     "feature": [
+     "flipper-zero",
      "shared-server"
     ],
     "guide": [
@@ -8396,6 +8416,8 @@
    "relations": {
     "feature": [
      "knowledge-base",
+     "flipper-zero",
+     "radio-selector",
      "entity-pages",
      "guides",
      "app-explained"
@@ -8834,6 +8856,8 @@
    "relations": {
     "feature": [
      "knowledge-base",
+     "flipper-zero",
+     "radio-selector",
      "entity-pages",
      "guides",
      "app-explained"

@@ -198,6 +198,10 @@ jobs:
           WAVEGLASS_STATE="$RUNNER_TEMP/state" WAVEGLASS_PORT=8075 server/native/waveglass serve &
           node scripts/serve.mjs dist 8076 &
           for i in $(seq 1 30); do curl -fsS 127.0.0.1:8075/api/status && curl -fsS -o /dev/null 127.0.0.1:8076/ && break; sleep 1; done
+      - name: The selector and Flipper example agrees over HTTP and stdio MCP
+        run: node examples/flipper.mjs http://127.0.0.1:8075
+      - name: Flipper in both languages, cold start and USB recovery in Chrome
+        run: WG_COVERAGE=test/.out/cov-flipper.json node test/flipper-ui.cjs http://127.0.0.1:8076/
       - name: Browser test, simulated server
         run: WG_COVERAGE=test/.out/cov-sim.json node test/e2e.cjs --mode sim --engine worklet
       - name: Browser test, static demo
@@ -293,6 +297,7 @@ jobs:
           # first the gate's own run, recorded, then the verdict that reads it
           rust=$(printf -- '--rust %s ' test/.out/rust/*.lcov) # every crate scripts/rust-coverage.sh reads
           readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-many.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-profiles.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json $rust--node $NODECOV"
+          readings="$readings --browser test/.out/cov-flipper.json"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
           # and the page's code whole, not only what the change touches
@@ -335,6 +340,8 @@ jobs:
           echo "production serves '$served', expected ${{ github.sha }}"; exit 1
       - name: The production page works in a real browser
         run: node test/e2e.cjs --mode demo --engine worklet --tag production --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/app/"
+      - name: Flipper on the production site in both languages
+        run: node test/flipper-ui.cjs "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
       - uses: actions/download-artifact@v4
         with:
           name: server-native

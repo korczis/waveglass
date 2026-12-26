@@ -1,12 +1,22 @@
 {% extends "base.html" %}
 {# The landing, from the model of scripts/landing.mjs (rule project.landing-is-derived). #}
-{% block head %}<script>
+{% block head %}<meta name="referrer" content="no-referrer">
+  <script>
     // A link to the root that carries the radio's state (a query, or a hash that names no section
     // of this page) was a link to the radio before the landing came: it opens the radio.
     (function () {
       var ids = /*LANDING_IDS*/[];
       var h = location.hash.slice(1).split('?')[0];
-      if (location.search || (h && ids.indexOf(h) < 0)) location.replace('app/' + location.search + location.hash);
+      if (!location.search && (!h || ids.indexOf(h) >= 0)) return;
+      var app = new URL('app/' + location.search + location.hash, location.href);
+      // A legacy query already reached this site. Never repeat it on the next request.
+      if (app.searchParams.has('key')) {
+        var fragment = new URLSearchParams(app.hash.slice(1));
+        if (!fragment.has('key')) fragment.set('key', app.searchParams.get('key'));
+        app.searchParams.delete('key');
+        app.hash = fragment;
+      }
+      location.replace(app.href);
     })();
   </script>{% endblock head %}
 {% block main %}<main id="main">
