@@ -16,7 +16,8 @@ contract.RadioPort. So it runs where there is no radio, no NumPy and no SoapySDR
   GET  /api/entities      every entity of the site, each with its page (server/entities.json)
   POST /api/tune          change tuning (validated; shared: last change wins; token if configured)
   GET  /api/spectrum      the latest frame (frame/1), for scripts and agents
-  GET  /api/stream        Server-Sent Events, one frame/1 JSON per event, about 10 per second
+  GET  /api/stream        Server-Sent Events, one frame/1 JSON per event, about 10 per second; with ?smooth=1 about 30,
+                          the ones between marked `between`: a spectrum to draw, with no peaks or stations
   GET  /api/audio         the channel at `listen`, demodulated in `mode`, 48 kHz stereo PCM (audio/L16, L then R), while connected
   GET  /api/iq            the channel at `listen` itself, 400 kS/s little-endian 16-bit I and Q, for a receiver in the browser
   GET  /openapi.json      this API, described
@@ -44,7 +45,11 @@ DOCUMENTS = {"/openapi.json": "openapi.json", "/api/dsp-chain": "algoglyph-plate
              "/api/protocols": "protocols.json"}
 # One item of a stream as it goes out; None is the radio saying nothing, sent on so that a reader
 # that left is noticed. The IQ has no such filler: zeros would be demodulated as signal.
-WIRE = {"frames": lambda f: b": keepalive\n\n" if f is None else b"data: " + f.encode() + b"\n\n",
+def event(f):
+    return b": keepalive\n\n" if f is None else b"data: " + f.encode() + b"\n\n"
+
+
+WIRE = {"frames": event, "smooth": event,
         "audio": lambda b: b"\x00\x00" * 100 if b is None else b,
         "iq": lambda b: b}
 
@@ -149,8 +154,9 @@ def make_handler(directory, page_path=None, origins=()):
             return directory.find(self._bridge())
 
         def do_GET(self):
-            path = urlsplit(self.path).path
-            streams = {"/api/stream": "frames", "/api/audio": "audio", "/api/iq": "iq"}
+            path, query = urlsplit(self.path)[2:4]
+            smooth = parse_qs(query).get("smooth") == ["1"]
+            streams = {"/api/stream": "smooth" if smooth else "frames", "/api/audio": "audio", "/api/iq": "iq"}
             try:
                 if path in ("/", "/index.html") and page_path:
                     self._send(200, page_in(page_path, self.path).read_bytes(), "text/html; charset=utf-8")
@@ -207,7 +213,7 @@ def make_handler(directory, page_path=None, origins=()):
             try:
                 items = self._radio().stream(kind)
             except Absent as exc:
-                if kind != "frames":
+                if kind not in ("frames", "smooth"):
                     raise
                 # an EventSource gives up on any other answer than a stream: told in one, it asks again
                 items = (f for f in [json.dumps({"schema": FRAME, "error": str(exc)})])

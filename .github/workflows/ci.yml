@@ -37,8 +37,12 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends coturn
           sudo systemctl disable --now coturn || true
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust, at the version the repository pins (.rust-version)
+        id: rust
+        run: echo "version=$(tr -d '[:space:]' < .rust-version)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ steps.rust.outputs.version }}
           targets: wasm32-unknown-unknown
           components: llvm-tools-preview
       - uses: actions/setup-node@v4
@@ -54,6 +58,8 @@ jobs:
         run: python server/fmbench.py --check
       - name: Weak bursts read, noise not, and what it costs (native/bench.rs)
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench devices -- --check
+      - name: The receiver in Rust on the same broadcast, and what it costs (native/bench_receiver.rs)
+        run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench receiver -- --check
       - name: What the programs in Rust cost (native/server/bench.rs)
         run: cargo bench --quiet --manifest-path native/server/Cargo.toml --locked --bench mcp -- --check
       - name: Unit and server tests (simulated radio), with line coverage of server/

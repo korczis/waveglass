@@ -1,9 +1,24 @@
 import Waveglass
 /-! What the proven definitions answer, one JSON array a line, for scripts/proven.mjs to hold the
-page's own code to: `lake env lean --run Cases.lean`. -/
+page's own code to: `lake env lean --run Cases.lean`. The cases of Rust are kept in
+native/tests/data/proven.jsonl, which its tests read. -/
 open Waveglass
 
+/-- Data words of all kinds: single bits, runs of them, and a walk through the rest. -/
+def words : List Nat := (List.range 16).map (2 ^ ·) ++ (List.range 17).map (2 ^ · - 1) ++ (List.range 60).map (· * 40503 % 65536)
+
 def main : IO Unit := do
+  for (least, most, step) in [(100000, 260000, 10000), (4000, 16000, 500), (2000, 16000, 500)] do
+    for k in List.range 60 do
+      let width := least + k * (most - least) / 59
+      IO.println s!"[\"width\",{least},{width},{Width.onStep step width}]"
+  for d in words do
+    for o in [0x0FC, 0x198, 0x168, 0x1B4] do
+      IO.println s!"[\"rds\",{d},{o},{(Rds.block (BitVec.ofNat 26 (d * 1024)) (BitVec.ofNat 26 o)).toNat}]"
+  for hz in [(-3999999 : Int), -80000, 0, 19000, 660, 9999999] do
+    for rate in [(2000000 : Int), 2400000, 20000000] do
+      for k in [(0 : Int), 1, 1999999, 28800000123, 1728000000077] do
+        IO.println s!"[\"turn\",{hz},{k},{rate},{Turn.turn hz k rate}]"
   let lo := 24000000; let hi := 1766000000
   for (rate, step, guard) in [((2400000 : Int), (100000 : Int), (0 : Int)), (8000000, 100000, 150000), (2000000, 12500, 30000)] do
     let reach := min (rate * 9 / 20) (rate / 2 - 190000)
@@ -14,6 +29,16 @@ def main : IO Unit := do
           let freq := Pan.centre lo hi guard listen view down
           let at_ := Pan.station lo hi reach step listen freq
           IO.println s!"[\"pan\",{view},{rate},{listen},{lo},{hi},{step},{guard},{if down then -1 else 1},{freq},{at_}]"
+  -- frames at 30, 24 and 10 a second, two at once, a pause, and a clock set back
+  let mut ms : Int := 1766700000123
+  let mut next := Rows.row ms - 1
+  for k in List.range 400 do
+    let (rows, after) := Rows.fill next (Rows.row ms)
+    IO.println s!"[\"rows\",{ms},{rows}]"
+    next := after
+    let step : Int := if k % 97 = 96 then -5000 else if k % 61 = 60 then 700 else if k % 23 = 22 then 1
+      else if k < 150 then 27 + Int.ofNat (k * 7 % 14) else if k < 280 then 42 else 93 + Int.ofNat (k * 5 % 15)
+    ms := ms + step
   -- the stages of a HackRF and of an RTL-SDR in tenths of a decibel, then climbs of every kind
   for (min, step, steps) in [((0 : Nat), (8 : Nat), (5 : Nat)), (0, 2, 31), (0, 14, 1), (10, 5, 93)] do
     let at_ := (List.range 14).map (AutoGain.level min step steps 13)
@@ -36,5 +61,5 @@ def main : IO Unit := do
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
-  for ms in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
-    IO.println s!"[\"hold\",{ms},{Flipper.hold ms}]"
+  for wait in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
+    IO.println s!"[\"hold\",{wait},{Flipper.hold wait}]"

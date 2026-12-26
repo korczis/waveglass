@@ -133,6 +133,12 @@ class TwoProcessesTest(unittest.TestCase):
                     self.assertGreaterEqual(self.radio(self.one)[count], 1)
                 wait_for(lambda: self.radio(self.one)[count] == 0, 10)
 
+    def test_a_smooth_stream_comes_through_the_gateway(self):
+        with urllib.request.urlopen(self.web + "/api/stream?smooth=1&bridge=garden", timeout=15) as res:
+            lines = (line for line in res if line.startswith(b"data: "))
+            seen = [json.loads(next(lines)[6:]).get("between", False) for _ in range(9)]
+        self.assertGreaterEqual(sum(seen), 5, seen)
+
     def test_zz_a_bridge_that_vanishes_is_said(self):
         """The last test: it stops the bridge."""
         with urllib.request.urlopen(self.web + "/api/stream?bridge=garden", timeout=15) as res:

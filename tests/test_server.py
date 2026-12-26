@@ -465,6 +465,26 @@ class RetuneTest(unittest.TestCase):
             radio.frames.remove(frames)
             radio.audio.remove(audio)
 
+    def test_a_smooth_stream_has_two_spectra_between_looks_and_changes_no_other(self):
+        radio = layer.Radio("driver=sim")
+        smooth, plain = radio.stream("smooth"), radio.stream("frames")
+        try:
+            self.assertFalse(json.loads(next(plain)).get("between", False))
+            seen = [json.loads(next(smooth)) for _ in range(31)]
+            looks = [i for i, f in enumerate(seen) if not f.get("between")]
+            self.assertEqual({b - a for a, b in zip(looks[1:], looks[2:])}, {3})
+            drawn = next(f for f in seen if f.get("between"))
+            self.assertEqual((len(drawn["db"]), drawn["peaks"], drawn["schema"]), (drawn["bins"], [], "frame/1"))
+            self.assertNotIn("devices", drawn)
+            pace = 30 / (seen[-1]["t"] - seen[0]["t"])
+            self.assertTrue(20 < pace < 45, pace)
+            self.assertEqual(len(radio.frames), 2)
+            self.assertFalse(any(json.loads(next(plain)).get("between") for _ in range(4)))
+        finally:
+            smooth.close()
+            plain.close()
+        self.assertEqual((len(radio.frames), len(radio.between)), (0, 0))
+
     def test_no_frame_shows_the_old_frequency_under_the_new_ones_name(self):
         """Measured on an RTL-SDR: its buffers hold up to a frame of the old frequency after a retune."""
         class Late(layer_sim.SimDevice):

@@ -13,7 +13,8 @@ from typing import Protocol
 FRAME = "frame/1"           # the spectrum frame's schema
 BEACON = "waveglass-bridge/1"  # what a bridge announces (bridge-beacon.schema.json)
 # What each stream carries: RadioPort.stream(kind), and the media type the web sends it as.
-STREAMS = {"frames": "text/event-stream", "audio": "audio/L16; rate=48000; channels=2",
+STREAMS = {"frames": "text/event-stream", "smooth": "text/event-stream",
+           "audio": "audio/L16; rate=48000; channels=2",
            "iq": "application/octet-stream"}
 # What a radio says of itself in about(): the beacon's fields but its schema and port.
 ABOUT = ("id", "name", "driver", "device", "simulated", "frame", "tune_needs_token")
@@ -67,7 +68,7 @@ class RadioPort(Protocol):
 
     def stream(self, kind):
         """An iterator with close(): the items of STREAMS[kind], None when none came for a while.
-        frames gives JSON text, audio and iq give bytes; it ends when the radio has no more."""
+        frames and smooth give JSON text, audio and iq give bytes; it ends when the radio has no more."""
 
 
 class Directory(Protocol):

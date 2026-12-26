@@ -9,13 +9,14 @@
 //     own; and the page's code answers what the proven definitions answer (proofs/Cases.lean)
 //   --list   the registry and the baseline alone, for a hook
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const RUST_CASES = 'native/tests/data/proven.jsonl';
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
-const HELPER = /(^|\/)(tests?\/|bench\.rs$|build\.rs$)/;
+const HELPER = /(^|\/)(tests?\/|bench(_\w+)?\.rs$|build\.rs$)/;
 
 /** What the lists get wrong. `files`: those of the repository; `read(file)`: its text; `was`: the
  *  baseline on the trunk, or null where there is none yet. */
@@ -45,7 +46,8 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, gain, wire, air, patience }) {
+export async function differs(lines, { pan, cushion, rows, gain, wire, air, patience }) {
+  const wall = rows();
   const hand = cushion(48000);
   for (const line of lines) {
     const [kind, ...c] = JSON.parse(line);
@@ -54,6 +56,8 @@ export async function differs(lines, { pan, cushion, gain, wire, air, patience }
       const [centre, rate, listen, lo, hi, step, guard, dir, ...answer] = c;
       const a = pan.along({ centre, rate, listen, lo, hi, step, guard, dir });
       said = [a.freq, a.listen]; proven = answer;
+    } else if (kind === 'rows') {
+      said = wall.of(c[0] / 1000); proven = c[1];
     } else if (kind === 'gain') {
       const [min, step, max, at] = c;
       said = gain.levels([{ id: 'g', min, max, step }]).map((l) => l.g);
@@ -92,8 +96,8 @@ async function main() {
   try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
   const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
   if (!process.argv.includes('--list') && !wrong.length) {
-    const run = (what, cmd, args, cwd = ROOT) => {
-      const r = spawnSync(cmd, args, { cwd, encoding: 'utf8' });
+    const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
+      const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
       if (r.status !== 0) wrong.push(`${what}:\n${r.error ? r.error.message : (r.stdout + r.stderr).trim().split('\n').slice(-30).join('\n')}`);
       return r.stdout || '';
     };
@@ -102,19 +106,28 @@ async function main() {
       run(`${f}: ${test} does not cover all of it`, process.execPath, ['--test', '--experimental-test-coverage', `--test-coverage-include=${f}`,
         '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100', test]);
     }
-    for (const bench of new Set(pages.map(([, r]) => r.bench))) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check']));
+    // V8 that counts what ran is several times slower: a figure is taken without it. Empty, not
+    // left out: Node hands the variable on to a child whose environment lacks it.
+    const plain = { ...process.env, NODE_V8_COVERAGE: '' };
+    for (const bench of new Set(pages.map(([, r]) => r.bench))) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check'], ROOT, plain));
     run('Lean refuses the proofs', 'lake', ['build', '--wfail'], join(ROOT, 'proofs'));
-    const cases = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
+    const said = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
+    // the cases of Rust are read by its own tests: here only that they are the ones just proven
+    const rust = said.filter((l) => /^\["(rds|turn|width)"/.test(l)).join('\n') + '\n';
+    if (process.argv.includes('--write')) writeFileSync(join(ROOT, RUST_CASES), rust);
+    if (readFileSync(join(ROOT, RUST_CASES), 'utf8') !== rust) wrong.push(`${RUST_CASES} is not what proofs/Cases.lean says: node scripts/proven.mjs --write`);
+    const cases = said.filter((l) => !/^\["(rds|turn|width)"/.test(l));
     await import('../src/pan.js');
     await import('../src/cushion.js');
+    await import('../src/rows.js');
     await import('../src/auto-gain.js');
     await import('../src/flipper/wire.js');
     await import('../src/flipper/air.js');
     await import('../src/patience.js');
-    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain,
+    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, patience: globalThis.WaveglassPatience }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
-    else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
+    else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }
   for (const w of wrong) console.error(`proven: ${w}`);
   console.log(`proven: ${Object.keys(registry).length} module(s) tested whole, measured and proven, ${json('scripts/proven-baseline.json').length} older than the rule`);

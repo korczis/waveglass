@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/pan.js';
+import '../src/rows.js';
 import '../src/auto-gain.js';
 import { differs, judge } from '../scripts/proven.mjs';
 
@@ -37,9 +38,10 @@ check('a proof with a hole, or without a theorem, is refused', () => {
   refused(lean('def a := 1'), /proves nothing/);
 });
 await check('an answer other than the proven one is named', async () => {
-  const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain, patience: globalThis.WaveglassPatience };
+  const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, patience: globalThis.WaveglassPatience };
   const pan = '["pan",99700000,2400000,99200000,24000000,1766000000,100000,0,1,99700000,99200000]';
-  assert.equal(await differs([pan, '["cushion","d",43200,0,24001]', '["cushion","c",38880,0,24001]'], page), '');
+  assert.equal(await differs([pan, '["cushion","d",43200,0,24001]', '["cushion","c",38880,0,24001]', '["rows",1000,1]', '["rows",1100,3]'], page), '');
+  assert.match(await differs(['["rows",1000,2]'], page), /the page says 1/);
   assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
   assert.equal(await differs(['["pause",0,999,1001]'], page), '');
   assert.match(await differs(['["pause",9,0,16000]'], page), /the page says 15000/);

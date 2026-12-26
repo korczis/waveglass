@@ -169,7 +169,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(last.floor < -20 && last.floor > -140, `plausible noise floor ${last.floor}`);
     assert.match(await page.textContent('#conn-badge'), simulated ? /streaming/ : /live/);
     const fps = parseFloat(await page.textContent('#kpi-fps'));
-    assert.ok(fps > 2 && fps < 20, `frame rate ${fps}`);
+    assert.ok(fps > 2 && fps < 45, `frame rate ${fps}`);
+  });
+
+  await step('the picture moves three times as often as the panels count, and the waterfall keeps its 24 seconds', async () => {
+    const seen = await page.evaluate(async () => {
+      const s = window.__sdr; const [n, t] = [s.frames, performance.now()];
+      await new Promise((r) => setTimeout(r, 3000));
+      const axis = echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getOption().yAxis[0];
+      return { looks: ((s.frames - n) * 1000) / (performance.now() - t), drawn: s.fps, oldest: axis.axisLabel.formatter(axis.max), first: axis.axisLabel.formatter(axis.interval) };
+    });
+    assert.ok(seen.drawn > 2 * seen.looks, JSON.stringify(seen));
+    assert.deepEqual([seen.first, seen.oldest], ['5 s', '24 s']);
   });
 
   await step('the page says what it measures, and whether it is simulated', async () => {
@@ -2460,7 +2471,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (MODE === 'sim') await step('a missing radio: the page says so, with the cause and what to check, and shows the spectrum by itself when the radio is back', async () => {
     try {
       // the server's own words without a device (server/radio.py, DeviceErrorTest)
-      await page.route('**/api/stream', (route) => route.fulfill({ contentType: 'text/event-stream',
+      await page.route('**/api/stream*', (route) => route.fulfill({ contentType: 'text/event-stream',
         body: 'retry: 500\ndata: {"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}\n\n' }));
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');
       await page.waitForSelector('#no-radio:not(.hidden)');
@@ -2480,7 +2491,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');
       await page.waitForSelector('#no-radio:not(.hidden)');
     } finally {
-      await page.unroute('**/api/stream');
+      await page.unroute('**/api/stream*');
     }
     await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
     // the tooltip of the spectrum: in the colours of the page, under a notice, and silent while no radio answers
@@ -2513,7 +2524,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       }
     });
     let lost = false;
-    await page.route('**/api/stream', (route) => route.fulfill({ contentType: 'text/event-stream',
+    await page.route('**/api/stream*', (route) => route.fulfill({ contentType: 'text/event-stream',
       body: `retry: 150\ndata: ${lost ? '{"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}' : frame}\n\n` }));
     try {
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');
@@ -2529,7 +2540,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForTimeout(400);
       assert.equal(await tip(), null, 'nothing is read out while no radio answers');
     } finally {
-      await page.unroute('**/api/stream');
+      await page.unroute('**/api/stream*');
     }
     await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
   });

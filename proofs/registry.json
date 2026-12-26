@@ -1,4 +1,10 @@
 {
+  "native/aside.rs": { "test": "native/tests/aside.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Aside.lean" },
+  "native/receiver.rs": { "test": "native/tests/receiver.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Width.lean" },
+  "native/spectrum.rs": { "test": "native/tests/spectrum.rs", "bench": "native/bench_receiver.rs", "proof": { "none": "it passes on algoglyph's levels and orders peaks by floating-point level; the test holds every bin to the transform's definition" } },
+  "native/stations.rs": { "test": "native/tests/stations.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Name.lean" },
+  "native/rds_code.rs": { "test": "native/tests/proven.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Rds.lean" },
+  "native/sim.rs": { "test": "native/tests/sim.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Turn.lean" },
   "native/server/gate.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Door.lean" },
   "native/server/http.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Bounds.lean" },
   "native/server/lib.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": { "none": "the list of the modules" }},
@@ -7,6 +13,7 @@
   "src/arrived.js": { "test": "test/arrived.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "one statement that shows the page; it computes and decides nothing" }},
   "src/auto-gain.js": { "test": "test/auto-gain.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoGain.lean" },
   "src/cushion.js": { "test": "test/cushion.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
+  "src/rows.js": { "test": "test/rows.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Rows.lean" },
   "src/flipper/air.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Flipper.lean" },
   "src/flipper/link.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it passes messages on and waits for their answers; what it reads and writes is proven in src/flipper/wire.js" }},
   "src/flipper/view.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it shows what the device says and passes clicks on; what may be sent is decided in src/flipper/air.js" }},

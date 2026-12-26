@@ -28,6 +28,11 @@ name = "devices"
 path = "bench.rs"
 harness = false
 
+[[bench]]
+name = "receiver"
+path = "bench_receiver.rs"
+harness = false
+
 [profile.release]
 opt-level = 3
 lto = true
