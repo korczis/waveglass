@@ -1,6 +1,6 @@
 // The devices heard, in this page: native/devices.rs as wasm, the same Rust the server runs.
 //
-//   WaveglassDevices.receiver(wasm, rate, records) → { feed(iq, centreHz, now), retuned(), report() }
+//   WaveglassDevices.receiver(wasm, rate, records) → { feed(iq, centreHz, now, first), report() }
 //   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
 //                                              { offer(i8, rate, freq), heard(rate, freq), close() }
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
@@ -11,15 +11,14 @@
   /** The Worker's whole program: made of this text, so it uses nothing from around it. */
   // untested-begin: runs once as the Worker starts, before the browser test's profiler can attach
   function program(receiver) {
-    let x = null; let records = null; let rx = null; let tuned = [];
+    let x = null; let records = null; let rx = null; let at = 0;
   // untested-end
     onmessage = async ({ data }) => {
       if (data.module) { records = data.records; x = (await WebAssembly.instantiate(data.module, {})).exports; return; }
-      const { iq, rate, freq, now } = data;
+      const { iq, rate, freq, now, first } = data;
       if (x) {
-        if (rate !== tuned[0]) { if (rx) rx.free(); rx = receiver(x, rate, records); } else if (freq !== tuned[1]) rx.retuned();
-        tuned = [rate, freq];
-        rx.feedBytes(iq, freq, now);
+        if (rate !== at) { if (rx) rx.free(); rx = receiver(x, rate, records); at = rate; }
+        rx.feedBytes(iq, freq, now, first);
       }
       postMessage(rx && rx.report());
     };
@@ -29,16 +28,18 @@
     const worker = new Worker(url);
     URL.revokeObjectURL(url);
     worker.postMessage({ module, records });
-    let waiting = 0; let lost = 0; let latest = null;
+    let waiting = 0; let lost = 0; let count = 0; let latest = null;
     worker.onmessage = ({ data }) => { waiting -= 1; latest = data || latest; };
     const receives = (rate, freq) => rate <= RATE_MAX && records.some((r) => Math.abs(r.radio.mhz * 1e6 - freq) < rate / 2);
     return {
       offer(i8, rate, freq) {
+        const first = count;
+        count += i8.length / 2; // a lost block has its numbers too, so the receiver sees the gap
         if (!receives(rate, freq)) return;
         if (waiting >= QUEUE) { lost += 1; return; }
         waiting += 1;
         const iq = i8.slice();
-        worker.postMessage({ iq, rate, freq, now: Date.now() / 1000 }, [iq.buffer]);
+        worker.postMessage({ iq, rate, freq, now: Date.now() / 1000, first }, [iq.buffer]);
       },
       /** What a frame says of this band: null where no record has a device. */
       heard: (rate, freq) => (receives(rate, freq) ? { ...(latest || { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [] }), lost } : null),
@@ -53,20 +54,23 @@
     const at = x.wg_devices_text(h, text.length); // first: it may grow the memory
     new Uint8Array(x.memory.buffer, at, text.length).set(text);
     x.wg_devices_records(h);
+    let next = 0;
+    const run = (format, n, centreHz, now, first, epoch) => { next = first + n; return x.wg_devices_run(h, format, epoch, first, centreHz, now); };
     return {
-      /** Interleaved I and Q as floats around `centreHz`, the last of them at `now` seconds. */
-      feed(iq, centreHz, now) {
+      /** Interleaved I and Q as floats around `centreHz`, the last of them at `now` seconds. `first`
+       *  is the number of the first one (native/core/block.rs), by itself the very next; another
+       *  `epoch` says that some were lost uncounted. */
+      feed(iq, centreHz, now, first = next, epoch = 0) {
         const p = x.wg_devices_input(h, iq.length / 2);
         new Float32Array(x.memory.buffer, p, iq.length).set(iq);
-        return x.wg_devices_run(h, centreHz, now);
+        return run(0, iq.length / 2, centreHz, now, first, epoch);
       },
       /** The same from a radio's own 8-bit samples. */
-      feedBytes(i8, centreHz, now) {
+      feedBytes(i8, centreHz, now, first = next, epoch = 0) {
         const p = x.wg_devices_input_i8(h, i8.length / 2);
         new Int8Array(x.memory.buffer, p, i8.length).set(i8);
-        return x.wg_devices_run_i8(h, centreHz, now);
+        return run(1, i8.length / 2, centreHz, now, first, epoch);
       },
-      retuned() { x.wg_devices_retuned(h); },
       free() { x.wg_devices_free(h); },
       report() {
         const n = x.wg_devices_report(h);

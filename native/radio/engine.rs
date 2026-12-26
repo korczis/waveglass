@@ -7,6 +7,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
+use spectrum_core::block::{Block, Format};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
 use waveglass_dsp::receiver::{pcm, Channel, Listen, Receiver, AUDIO_RATE, COMPOSITE_RATE};
@@ -288,7 +289,10 @@ struct Work<'a> {
     /// Frames since the last look.
     drawn: u32,
     scout: Option<Scouting>,
-    devices: Aside<(Tuning, f64, Vec<C32>)>,
+    devices: Aside<(Block, f64, Vec<C32>)>,
+    /// Which samples come next: another epoch after some were lost that nobody counted.
+    epoch: u32,
+    taken: u64,
     heard: Arc<Mutex<Value>>,
 }
 
@@ -297,21 +301,28 @@ impl<'a> Work<'a> {
         let heard: Arc<Mutex<Value>> = Arc::default();
         Ok(Self {
             i, look: analyzer(i, t)?, receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
-            scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), heard,
+            scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: 0, taken: 0, heard,
         })
+    }
+
+    /// The stream broke, and how many samples are missing is not known.
+    fn broken(&mut self) {
+        (self.epoch, self.taken) = (self.epoch.wrapping_add(1), 0);
     }
 
     /// Everything one block of the radio gives. A block asked for while the radio still settled may come
     /// long after it has: when it was asked for says whether its frequency is the new one.
     fn block(&mut self, t: &Tuning, iq: &[C32], asked: Instant) -> Result<(), String> {
         let i = self.i;
+        let which = Block { source: 0, epoch: self.epoch, first: self.taken, count: iq.len() as u32, rate: t.rate, centre: t.freq, format: Format::F32 };
+        self.taken += iq.len() as u64;
         if i.frames.readers() > 0 {
             if let Some((aside, target)) = &mut self.scout {
                 let of = lock(target).filter(|of| (of.rate, of.freq) == (t.rate, t.freq));
                 of.map(|of| aside.offer(ForScout::Block(of, iq.to_vec())));
             }
             if Devices::receives(&i.set.protocols, t.rate, t.freq as f64) {
-                self.devices.offer((t.clone(), unix(), iq.to_vec()));
+                self.devices.offer((which, unix(), iq.to_vec())); // one there is no room for leaves its numbers out
             }
         }
         if t.listen != 0 && i.audio.readers() > 0 {
@@ -454,21 +465,17 @@ fn scout(stations: Arc<Mutex<Stations>>) -> (Aside<ForScout>, Arc<Mutex<Option<T
 }
 /// The devices heard in a thread of their own. Their table outlives a retune, not a pause: who comes
 /// back later starts with an empty one.
-fn devices(protocols: Vec<Value>, heard: Arc<Mutex<Value>>) -> Aside<(Tuning, f64, Vec<C32>)> {
+fn devices(protocols: Vec<Value>, heard: Arc<Mutex<Value>>) -> Aside<(Block, f64, Vec<C32>)> {
     Aside::new(32, Duration::from_secs(3), move || {
         let (protocols, heard) = (protocols.clone(), heard.clone());
         *lock(&heard) = Value::Null;
-        let mut now: Option<(u32, i64, Devices)> = None;
-        Box::new(move |(t, at, iq): (Tuning, f64, Vec<C32>)| {
-            if now.as_ref().is_none_or(|n| n.0 != t.rate) {
-                now = Devices::new(t.rate, protocols.clone()).map(|d| (t.rate, t.freq, d));
+        let mut now: Option<(u32, Devices)> = None;
+        Box::new(move |(which, at, iq): (Block, f64, Vec<C32>)| {
+            if now.as_ref().is_none_or(|n| n.0 != which.rate) {
+                now = Devices::new(which.rate, protocols.clone()).map(|d| (which.rate, d));
             }
-            let Some((_, freq, d)) = &mut now else { return };
-            if *freq != t.freq {
-                d.retuned();
-                *freq = t.freq;
-            }
-            d.process(&iq, t.freq as f64, at);
+            let Some((_, d)) = &mut now else { return };
+            d.process(&which, &iq, at);
             *lock(&heard) = d.report();
         })
     })
@@ -538,6 +545,7 @@ impl Inner {
                 got => {
                     if matches!(got, Got::Lost(_)) {
                         lock(&self.state).overflows += 1;
+                        work.broken();
                     }
                     if heard.elapsed() > self.set.times.silent {
                         return Err("the radio stopped sending samples".into());
@@ -561,6 +569,7 @@ impl Inner {
             work.look = analyzer(self, new)?;
             room.resize(new.fft * SPECTRA, C32::new(0.0, 0.0));
             dev.start()?;
+            work.broken();
         }
         Ok(())
     }

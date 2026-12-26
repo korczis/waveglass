@@ -1,0 +1,13 @@
+{
+  "about": "One stream of whole-number samples, cut into blocks some of which are lost: native/tests/blocks.rs and test/blocks.test.mjs make it alike, and the receiver built for each must report the same.",
+  "rate": 2000000, "centre": 433795000, "block": 65536, "blocks": 48, "record": "ev1527", "sends_at": [100000, 1300000, 2300000], "seed": 7, "noise": 10,
+  "carrier": [90, 83, 64, 34, 0, -34, -64, -83, -90, -83, -64, -34, 0, 34, 64, 83],
+  "cases": [
+    { "name": "every block arrives" },
+    { "name": "a block is lost in the silence between two transmissions", "lost": [10] },
+    { "name": "the middle of a transmission is lost", "lost": [21, 22] },
+    { "name": "blocks are lost and nobody knows how many", "lost": [21, 22], "epochs": [23] },
+    { "name": "a block comes twice", "twice": [5, 36] },
+    { "name": "the radio is tuned 100 kHz higher in the middle of a transmission", "retuned": 22 }
+  ]
+}

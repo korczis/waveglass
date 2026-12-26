@@ -80,6 +80,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "spectrum-core"
+version = "0.1.0"
+
+[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -102,6 +106,7 @@ version = "0.3.0"
 dependencies = [
  "algoglyph-kernels",
  "serde_json",
+ "spectrum-core",
 ]
 
 [[package]]

@@ -2310,6 +2310,7 @@ version = "0.3.0"
 dependencies = [
  "algoglyph-kernels",
  "serde_json",
+ "spectrum-core",
 ]
 
 [[package]]
@@ -2319,6 +2320,7 @@ dependencies = [
  "libloading",
  "serde",
  "serde_json",
+ "spectrum-core",
  "waveglass-dsp",
 ]
 

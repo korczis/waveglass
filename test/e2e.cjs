@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
-const { pane, radios: selector } = require('./panes.cjs');
+const { pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -824,6 +824,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     for (const p of parts) assert.ok(p.links.length > 0 && p.links.every((k) => pageOf(k)), `${p.name}: ${p.links}`);
     assert.ok(parts.find((p) => p.name === 'Squelch').links.includes('mode:wfm'), 'squelch: the mode in force');
     for (const a of await page.locator('#explain-parts a[data-entity]').all()) await assertEntityLink(a, await a.getAttribute('data-entity'));
+    await arrives(page, page.locator('#explain-parts a[data-entity^="mode:"]').first());
+    await arrives(page, page.locator('#explain-guides a[data-entity]').first());
     // how the page is connected, in the topology guide's words, and every guide, its figure opening on the radio's state
     const ways = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'guides', 'topology.json'), 'utf8')).modes;
     const way = ways.find((w) => w.id === { sim: 'sim', demo: 'pages', live: 'radio-host' }[MODE]);
@@ -877,6 +879,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal((await page.textContent('#crumb-band a')).replace(/\s*\(its page.*$/, ''), band.title);
     assert.equal(await page.getAttribute('#crumbs li[aria-current="page"]', 'aria-current'), 'page');
     assert.equal(await page.getAttribute('#crumb-home', 'href'), SITE);
+    const [home] = await Promise.all([page.context().waitForEvent('page'), page.click('#crumb-home', { modifiers: ['ControlOrMeta'] })]);
+    await home.waitForURL(SITE, { waitUntil: 'commit' });
+    await home.close();
     await assertEntityLink(page.locator('#now-mode'), 'mode:wfm');
     // every band of the sidebar links to its page
     const bands = page.locator('#bands-list a[data-entity]');
@@ -1345,6 +1350,37 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(wav.name, /^waveglass-\d+\.\d{4}MHz-(wfm|nfm|am)-\d{8}T\d{6}\.wav$/);
     assert.equal(await page.getAttribute('#oscilla-link', 'href'), 'https://korczis.github.io/oscilla/#m=analyzer');
     assert.equal(await page.isVisible('#oscilla-link'), true);
+    const [saved] = await Promise.all([page.waitForEvent('download'), page.click('#clip-link')]);
+    assert.equal(saved.suggestedFilename(), wav.name);
+    await page.context().route('https://korczis.github.io/oscilla/**', (r) => r.fulfill({ contentType: 'text/html', body: 'oscilla' }));
+    const [scope] = await Promise.all([page.waitForEvent('popup'), page.click('#oscilla-link')]);
+    await scope.waitForURL(/oscilla\/#m=analyzer$/);
+    await scope.close();
+    await page.click('#clip-close');
+    assert.equal(await page.isVisible('#clip-link'), false);
+  });
+
+  await step('the step, the de-emphasis and the shortcuts, each by its own control', async () => {
+    await page.selectOption('#in-step', '25000');
+    await page.waitForFunction(() => /[?&]step=25000/.test(location.search));
+    await page.selectOption('#in-step', '100000');
+    // only wideband FM has a de-emphasis, and an earlier step left another mode
+    const mode = await page.evaluate(() => window.__sdr.params.mode);
+    await page.click('#mode-group button[data-mode="wfm"]');
+    await pane(page, 'sound');
+    const kept = await page.inputValue('#in-deemph');
+    const other = kept === '50' ? '75' : '50';
+    await page.selectOption('#in-deemph', other);
+    await page.waitForFunction((v) => String(window.__sdr.params.deemph) === v, other);
+    await page.selectOption('#in-deemph', kept);
+    await page.waitForFunction((v) => String(window.__sdr.params.deemph) === v, kept);
+    await pane(page, 'tune');
+    await page.click(`#mode-group button[data-mode="${mode}"]`);
+    await page.waitForFunction((m) => window.__sdr.params.mode === m, mode);
+    await page.click('#btn-shortcuts');
+    await page.waitForSelector('#shortcuts-list dt');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#shortcuts-modal', { state: 'hidden' });
   });
 
   await step('the arrow beside Record offers the formats, by mouse and keyboard; each one records a file that plays, and the choice is kept', async () => {
@@ -1428,6 +1464,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !window.__sdr.player);
     assert.match(await page.textContent('#btn-play'), /Listen/);
+  });
+
+  await step('a link with a squelch opens the radio with it', async () => {
+    const back = page.url();
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1&sq=25' + (/[?&]demo=1/.test(back) ? '&demo=1' : ''));
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '25');
+    await page.goto(back);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
   });
 
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
@@ -1792,6 +1836,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const known = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.filter((p) => p.radio.mhz > 433 && p.radio.mhz < 435).map((p) => `protocol:${p.id}`));
     assert.deepEqual(links.map((l) => l[0]).sort(), known.sort());
     for (const [key, href] of links) assert.ok(href.endsWith(`/protocols/${key.split(':')[1]}/`), href);
+    await arrives(page, page.locator('#band-devices a').first());
     await page.click('#bands-list button[data-band="pmr446"]');
     await page.waitForFunction(() => document.getElementById('band-devices').classList.contains('hidden'));
   });
@@ -1829,7 +1874,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await button.getAttribute('title'), 'new words', 'what a script said meanwhile stands');
     await button.evaluate((el, w) => { el.title = w; }, words);
     // one that has a description of its own keeps it; one at the foot of the window gets its tip above
-    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<p id="own-words">own</p><button id="low" title="low" aria-describedby="own-words" style="position:fixed;bottom:0;right:0">x</button>'));
+    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<p id="own-words">own</p><button id="low" data-of-the-test title="low" aria-describedby="own-words" style="position:fixed;bottom:0;right:0">x</button>'));
     await page.hover('#low');
     await page.waitForFunction(() => document.getElementById('tip').textContent === 'low');
     assert.equal(await page.getAttribute('#low', 'aria-describedby'), 'own-words tip');
@@ -1881,6 +1926,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(!JSON.stringify(told).includes(String(id)), 'its address stays in the receiver');
     const row = page.locator('#panel-devices li', { hasText: example.values.callsign });
     assert.match(await row.innerText(), /36[,.\s]?000 ft[\s\S]*450 kt[\s\S]*dBFS/);
+    await arrives(page, row.locator('a').first());
     await page.click('#tab-sky');
     const map = () => page.evaluate(() => {
       const c = echarts.getInstanceByDom(document.querySelector('#panel-sky [role="img"]'));
@@ -2125,6 +2171,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.last.freq === 446100000, null, { timeout: 15000 });
     await page.click('#btn-band-edit');
     assert.equal(await page.textContent('#band-file'), 'bands/pmr446.rhai');
+    await arrives(page, page.locator('#band-dialog a'));
     const original = await page.inputValue('#band-script');
     await page.fill('#band-script', '#{\n label: }');
     await page.click('#band-apply');
@@ -2296,13 +2343,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       throw new Error(`usb-state reads "${await page.textContent('#usb-state')}", expected ${re}: ${e.message.split('\n')[0]}`);
     });
     const le = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24];
-    const tuneForm = (fill) => page.evaluate((f) => {
-      for (const [id, v] of Object.entries(f)) {
-        const el = document.getElementById(id);
-        if (el.type === 'checkbox') el.checked = v; else el.value = String(v);
-      }
-      document.getElementById('tune-form').requestSubmit();
-    }, fill);
+    const tuneForm = (fill) => fillTuneForm(page, fill);
 
     await step('a HackRF over WebUSB: opened by a click, tuned with libhackrf\'s requests, its spectrum drawn here', async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
@@ -2391,6 +2432,24 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // another centre and another rate: the receiver follows
       await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 433.8 }));
       await page.waitForFunction((n) => window.__sdr.last.freq === 433.8e6 && window.__sdr.last.devices.devices[0].readings > n, d.readings, { timeout: 30000 });
+    });
+
+    await step('a block lost on its way is said, and the devices are heard on', async () => {
+      const { gaps, devices: [{ readings }] } = await page.evaluate(() => window.__sdr.last.devices);
+      assert.equal(gaps, 0, 'a retune is no loss');
+      await page.click('#tab-devices');
+      const sum = page.locator('#panel-devices > p').last();
+      await page.waitForFunction(() => /^Bursts heard: \d+, read: \d+$/.test(document.querySelector('#panel-devices > p:last-of-type').textContent));
+      await page.evaluate(() => { // the next block for the devices' Worker never arrives there
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (data, ...rest) {
+          if (data.first === undefined) return post.call(this, data, ...rest);
+          Worker.prototype.postMessage = post;
+          return undefined;
+        };
+      });
+      await page.waitForFunction((n) => { const d = window.__sdr.last.devices; return d.gaps === 1 && d.missing_s > 0 && d.devices[0].readings > n; }, readings, { timeout: 30000 });
+      assert.match(await sum.textContent(), /samples lost 1 times: a transmission cut there counts as two$/);
       await page.evaluate(() => { window.__fakeHackrf.set({ keys: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 8, mode: 'wfm' }); });
       await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });
@@ -2544,6 +2603,13 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await reads('flipper-state', /^forgotten: the browser asks again next time$/);
       assert.ok((await log()).includes('forget'));
       await knobs({ choosing: false });
+      // the list of the radios forgets it as well
+      await fromList(/^Testing/);
+      await selector(page);
+      await page.click('#btn-radio-flipper-forget');
+      await reads('radio-flipper-state', /^forgotten: the browser asks again next time$/);
+      for (const box of ['#remote', '#address', '#usb']) await unfolds(page, box);
+      await page.keyboard.press('Escape');
     });
     await step('a Flipper on USB: its screen, its buttons and its card', async () => {
       await pane(page, 'flipper');
@@ -2812,6 +2878,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await page.textContent('#no-radio-why'), 'počítač se serverem nevidí žádné zařízení hackrf');
       assert.equal(await page.getAttribute('#no-radio-demo', 'href'), '?demo=1&lang=cs');
       await page.waitForFunction(() => document.getElementById('conn-badge').textContent === 'připojuji se znovu');
+      await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await page.waitForSelector('#no-radio:not(.hidden)');
+      await page.click('#no-radio-demo');
+      await page.waitForURL(/[?&]demo=1/);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.demo && window.__sdr.frames > 1);
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');
       await page.waitForSelector('#no-radio:not(.hidden)');
     } finally {
