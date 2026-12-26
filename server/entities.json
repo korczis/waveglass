@@ -243,13 +243,18 @@
    "app": null,
    "facts": {
     "audience": "integrate, learn",
-    "sections": 7,
-    "cites": 10
+    "sections": 9,
+    "cites": 17
    },
    "relations": {
     "feature": [
      "sdr-bridges",
      "dsp-chain-plates",
+     "receive-profiles",
+     "device-protocols",
+     "frequency-plan",
+     "knowledge-base",
+     "survey",
      "entity-pages",
      "landing-matrix",
      "site-bar",
@@ -257,6 +262,7 @@
     ],
     "guide": [
      "topology",
+     "bands",
      "principle"
     ],
     "tool": [
@@ -264,6 +270,7 @@
     ],
     "operation": [
      "get-api-dsp-chain",
+     "get-api-recording",
      "get-api-entities"
     ]
    }
@@ -272,7 +279,7 @@
    "kind": "guide",
    "id": "hardware",
    "title": "The hardware: connecting a HackRF",
-   "summary": "How to put a HackRF, or another SoapySDR device, behind waveglass: the packages, the systemd unit and its settings, HTTPS for the audio, the front end's gains and the sample rate, and the WebUSB path with no server.",
+   "summary": "How to put a HackRF or an RTL-SDR behind waveglass: the packages, the systemd unit and its settings, HTTPS for the audio, the front end's gains and the sample rate, and the WebUSB path with no server.",
    "page": "https://korczis.github.io/waveglass/guides/hardware/",
    "api": "https://korczis.github.io/waveglass/api/guides/hardware.json",
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&step=100000",
@@ -335,6 +342,9 @@
     ],
     "tool": [
      "presets"
+    ],
+    "guide": [
+     "architecture"
     ]
    }
   },
@@ -6345,7 +6355,7 @@
    "kind": "stage",
    "id": "rds",
    "title": "RDS decoder",
-   "summary": "BPSK at 57 kHz, biphase symbols, block sync by the syndrome: the station's name and RadioText.",
+   "summary": "BPSK at 57 kHz, biphase symbols, block sync by the syndrome: the station's name, RadioText, programme type and code.",
    "page": "https://korczis.github.io/waveglass/stages/rds/",
    "api": "https://korczis.github.io/waveglass/api/stages/rds.json",
    "app": null,
@@ -6369,7 +6379,7 @@
    "kind": "stage",
    "id": "high-blend",
    "title": "High blend",
-   "summary": "A second-order Butterworth low-pass (a biquad) that cuts a weak station's treble until the audio reaches 38 dB SNR.",
+   "summary": "A second-order Butterworth low-pass (a biquad) that cuts a weak station's treble until the audio reaches 38 dB SNR, but never below 3 kHz.",
    "page": "https://korczis.github.io/waveglass/stages/high-blend/",
    "api": "https://korczis.github.io/waveglass/api/stages/high-blend.json",
    "app": null,
@@ -6472,7 +6482,10 @@
    },
    "relations": {
     "tool": [],
-    "operation": []
+    "operation": [],
+    "guide": [
+     "architecture"
+    ]
    }
   },
   {
@@ -6517,6 +6530,9 @@
     "operation": [
      "get-api-profiles",
      "post-api-profiles"
+    ],
+    "guide": [
+     "architecture"
     ]
    }
   },
@@ -6557,7 +6573,10 @@
    },
    "relations": {
     "tool": [],
-    "operation": []
+    "operation": [],
+    "guide": [
+     "architecture"
+    ]
    }
   },
   {
@@ -6604,6 +6623,9 @@
     ],
     "operation": [
      "get-api-entities"
+    ],
+    "guide": [
+     "architecture"
     ]
    }
   },
@@ -6628,6 +6650,7 @@
      "get-api-protocols"
     ],
     "guide": [
+     "architecture",
      "bands"
     ]
    }
@@ -8080,7 +8103,10 @@
     "responses": "200 400 404 503"
    },
    "relations": {
-    "feature": []
+    "feature": [],
+    "guide": [
+     "architecture"
+    ]
    }
   },
   {

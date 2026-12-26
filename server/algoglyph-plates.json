@@ -198,7 +198,7 @@
       "modes": [
         "wfm"
       ],
-      "does": "BPSK at 57 kHz, biphase symbols, block sync by the syndrome: the station's name and RadioText.",
+      "does": "BPSK at 57 kHz, biphase symbols, block sync by the syndrome: the station's name, RadioText, programme type and code.",
       "plate": {
         "id": null,
         "title": null,
@@ -213,7 +213,7 @@
       "modes": [
         "wfm"
       ],
-      "does": "A second-order Butterworth low-pass (a biquad) that cuts a weak station's treble until the audio reaches 38 dB SNR.",
+      "does": "A second-order Butterworth low-pass (a biquad) that cuts a weak station's treble until the audio reaches 38 dB SNR, but never below 3 kHz.",
       "plate": {
         "id": "biquad-filters",
         "title": "Biquad filters, poles and zeros",
