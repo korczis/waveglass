@@ -569,16 +569,21 @@ async function step(name, fn) {
       assert.equal(first.rows, String(record.frame.repeats));
       assert.match(first.reading, /: .+ · /, 'the reading names its fields');
       const field = record.fields.find((f) => f.name && f.bits > 1).name;
-      await set(field, 5);
+      // 5, or the least its control goes to where that is not 5: a channel may end at 3
+      const to = await page.$eval(`#frame-frame [data-fig-control="${field}"]`, (c) => (Number(c.max) >= 5 && Number(c.min) <= 5 ? 5 : c.value === c.min ? Number(c.min) + Number(c.step) : Number(c.min)));
+      await set(field, to);
       const changed = await out();
       assert.notEqual(changed.raw, first.raw);
-      assert.match(changed.reading, /: 5\b/);
-      await set('lost', record.frame.repeats - 2);
-      assert.doesNotMatch((await out()).reading, / · /, 'two whole rows prove nothing');
-      assert.equal(new URLSearchParams(await L(() => location.hash.split('?')[1])).get('lost'), String(record.frame.repeats - 2));
+      assert.match(changed.reading, new RegExp(`: ${to}\\b`), id);
+      // one whole row fewer than the record asks for; one is enough where the frame carries a check
+      const need = (record.checks.find((c) => c.kind === 'agree') || { times: 1 }).times;
+      const lost = String(record.frame.repeats - need + 1);
+      await set('lost', lost);
+      assert.doesNotMatch((await out()).reading, / · /, `${id}: ${need - 1} whole rows prove nothing`);
+      assert.equal(new URLSearchParams(await L(() => location.hash.split('?')[1])).get('lost'), lost);
       await set('lost', 0);
-      await set('clock', 10);
-      assert.equal((await out()).reading, changed.reading, 'a clock 10 % slow is still read');
+      await set('clock', record.line.code ? 2 : 10);
+      assert.equal((await out()).reading, changed.reading, `${id}: a clock a little slow is still read`);
       const box = await L(() => [...document.querySelectorAll('[data-fig-control][type=checkbox]')].map((c) => c.dataset.figControl));
       for (const name of box) {
         const was = await out();

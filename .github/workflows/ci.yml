@@ -51,6 +51,8 @@ jobs:
         run: scripts/rust-coverage.sh test/.out/rust
       - name: Weak bursts read, noise not, and what it costs (native/bench.rs)
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench devices -- --check
+      - name: What each part of the protocol decoder costs (native/bench_protocol.rs)
+        run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench protocol -- --check
       - name: Receiver quality on a synthetic stereo broadcast with a strong neighbour, and what it costs (native/bench_receiver.rs)
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench receiver -- --check
       - name: What the scanner's core costs (native/core/bench.rs)

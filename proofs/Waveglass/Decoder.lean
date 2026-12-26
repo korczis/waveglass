@@ -1,4 +1,4 @@
-/-! The device decoder of `native/rhai/protocol.rs` (ADR 0009), proven once over a faithful model.
+/-! The device decoder of `native/rhai/protocol/` (ADR 0009), proven once over a faithful model.
 
 One decoder reads every protocol record. This module proves, for ALL records that are well-formed,
 that the decoder is the exact left inverse of the encoder on a row of bits: `decode (encode bs) = bs`.
@@ -6,7 +6,7 @@ Because the theorem is parameterised by the record's `Line`, every protocol disc
 instance — no per-protocol proof. The obligation a record owes is `WF` below: its three symbols'
 acceptance windows are pairwise disjoint and each nominal pulse/gap sits in its own window.
 
-Faithfulness to `protocol.rs`:
+Faithfulness to `coding/pairs.rs`:
 - `symbol()` classifies a measured pulse/gap by `near(x, want) = |x - want*unit| ≤ want*unit*tol`,
   which is exactly membership of `x` in the closed interval `[want*unit*(1-tol), want*unit*(1+tol)]`.
   We model each symbol directly by that interval (`Window`), so the model is linear and the proof
@@ -23,7 +23,7 @@ structure Pair where
   gap : Int
 deriving DecidableEq
 
-/-- The acceptance interval of one run, `[lo, hi]`: the `near` window of `protocol.rs`. -/
+/-- The acceptance interval of one run, `[lo, hi]`: the `near` window of `coding/pairs.rs`. -/
 structure Window where
   lo : Int
   hi : Int
@@ -53,7 +53,7 @@ def accepts (s : SymSpec) (p : Pair) : Prop := inWin s.pulse p.pulse ∧ inWin s
 instance (s : SymSpec) (p : Pair) : Decidable (accepts s p) := by
   unfold accepts; exact inferInstance
 
-/-- The decoder's classification of one pulse/gap, in the exact priority of `protocol.rs::symbol`:
+/-- The decoder's classification of one pulse/gap, in the exact priority of `coding/pairs.rs::symbol`:
     mark (a row delimiter) first, then zero, then one; anything else is no bit. -/
 def classify (L : Line) (p : Pair) : Option Bool :=
   if accepts L.mark p then none
@@ -121,7 +121,7 @@ theorem decode_encode (L : Line) (wf : WF L) (bs : List Bool) :
 /-! ## Tolerance within the window (robustness)
 
 `WF` witnesses the symbols' disjointness only at the three nominal points the encoder sends, which
-is all `decode_encode` needs. Robustness is the stronger fact `protocol.rs` relies on when it reads a
+is all `decode_encode` needs. Robustness is the stronger fact `coding/pairs.rs` relies on when it reads a
 real receiver: a measured run never lands exactly on the nominal — it wanders with the transmitter's
 clock (the tests push it ±15 %). What must hold is that the decoder reads the right bit for ANY run
 inside the sent symbol's `near` window, not only at its centre. That follows once the symbols are

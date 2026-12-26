@@ -38,7 +38,7 @@
    "title": "Device protocols",
    "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
    "source": "protocols",
-   "count": 7,
+   "count": 25,
    "page": "https://korczis.github.io/waveglass/protocols/",
    "api": "https://korczis.github.io/waveglass/api/protocols.json"
   },
@@ -812,12 +812,30 @@
      "433-82-mhz"
     ],
     "protocol": [
+     "acurite-609txc",
+     "alecto-v1-rain",
+     "alecto-v1",
+     "auriol-afw2a1",
+     "bresser-3ch",
+     "eurochron-efth-800",
      "ev1527",
+     "gt-wt-03",
+     "hollarm",
      "ht12e",
      "ht6p20",
      "nexus-th",
+     "opus-xt300",
+     "paradox-magellan",
+     "prologue",
      "rubicson",
-     "wh2"
+     "thermopro-tx-2",
+     "tx141w",
+     "wh0530",
+     "wh1050",
+     "wh1080",
+     "wh2",
+     "wh2a",
+     "wh5"
     ],
     "guide": [
      "bands"
@@ -943,6 +961,132 @@
   },
   {
    "kind": "protocol",
+   "id": "acurite-609txc",
+   "title": "Acurite 609TXC",
+   "summary": "An outdoor thermometer and hygrometer of AcuRite. It sends each reading six times, with a sum of its bytes.",
+   "page": "https://korczis.github.io/waveglass/protocols/acurite-609txc/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/acurite-609txc.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 40,
+    "rows": 6,
+    "fields": 4
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "alecto-v1-rain",
+   "title": "Alecto V1 rain",
+   "summary": "The rain gauge of an older weather station: how much rain fell since it was started, with a short sum.",
+   "page": "https://korczis.github.io/waveglass/protocols/alecto-v1-rain/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/alecto-v1-rain.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 36,
+    "rows": 8,
+    "fields": 3
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "alecto-v1",
+   "title": "Alecto V1",
+   "summary": "The thermometer and hygrometer of an older weather station. It repeats each reading, with a short sum.",
+   "page": "https://korczis.github.io/waveglass/protocols/alecto-v1/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/alecto-v1.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 36,
+    "rows": 7,
+    "fields": 4
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "auriol-afw2a1",
+   "title": "Auriol AFW2A1",
+   "summary": "A thermometer and hygrometer whose frame has the shape of a Nexus-TH and another constant in the middle.",
+   "page": "https://korczis.github.io/waveglass/protocols/auriol-afw2a1/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/auriol-afw2a1.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 36,
+    "rows": 12,
+    "fields": 6
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "bresser-3ch",
+   "title": "Bresser 3CH",
+   "summary": "A thermometer and hygrometer with three channels. It repeats each reading, with a sum of its bytes.",
+   "page": "https://korczis.github.io/waveglass/protocols/bresser-3ch/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/bresser-3ch.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 40,
+    "rows": 15,
+    "fields": 5
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "eurochron-efth-800",
+   "title": "Eurochron EFTH-800",
+   "summary": "An outdoor thermometer and hygrometer. It sends each reading two times or more, with a check.",
+   "page": "https://korczis.github.io/waveglass/protocols/eurochron-efth-800/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/eurochron-efth-800.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 48,
+    "rows": 5,
+    "fields": 4
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
    "id": "ev1527",
    "title": "EV1527",
    "summary": "The learning-code chip in doorbells, door contacts, motion sensors and cheap remotes. It sends the same number every time, so whoever has heard it once knows it for good.",
@@ -954,6 +1098,48 @@
     "frequency_mhz": 433.92,
     "bits": 24,
     "rows": 4,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "gt-wt-03",
+   "title": "GT-WT-03",
+   "summary": "A thermometer and hygrometer that repeats each reading more than twenty times.",
+   "page": "https://korczis.github.io/waveglass/protocols/gt-wt-03/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/gt-wt-03.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 41,
+    "rows": 23,
+    "fields": 6
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "hollarm",
+   "title": "Hollarm",
+   "summary": "A remote control with a number that never changes and a sum of its bytes.",
+   "page": "https://korczis.github.io/waveglass/protocols/hollarm/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/hollarm.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 40,
+    "rows": 15,
     "fields": 2
    },
    "relations": {
@@ -1051,6 +1237,69 @@
   },
   {
    "kind": "protocol",
+   "id": "opus-xt300",
+   "title": "Opus XT300",
+   "summary": "A soil moisture probe. It sends how wet and how warm the soil is, with a sum of its bytes.",
+   "page": "https://korczis.github.io/waveglass/protocols/opus-xt300/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/opus-xt300.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 40,
+    "rows": 1,
+    "fields": 3
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "paradox-magellan",
+   "title": "Paradox Magellan",
+   "summary": "Door contacts and smoke detectors of a house alarm. Each sends its number and its state, with a check. This page only listens: nothing here can send or silence one.",
+   "page": "https://korczis.github.io/waveglass/protocols/paradox-magellan/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/paradox-magellan.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "security",
+    "frequency_mhz": 433.92,
+    "bits": 32,
+    "rows": 4,
+    "fields": 4
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "prologue",
+   "title": "Prologue",
+   "summary": "Thermometers with or without a hygrometer. A frame has no check: only equal rows prove a reading.",
+   "page": "https://korczis.github.io/waveglass/protocols/prologue/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/prologue.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 36,
+    "rows": 7,
+    "fields": 6
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
    "id": "rubicson",
    "title": "Rubicson",
    "summary": "Room and garden thermometers without a hygrometer, sold under many names in Europe. One sends its reading twelve times in a row, with a check.",
@@ -1072,11 +1321,158 @@
   },
   {
    "kind": "protocol",
+   "id": "thermopro-tx-2",
+   "title": "ThermoPro TX-2",
+   "summary": "The outdoor thermometer and hygrometer of a room station. Its frame is that of a Prologue with one more bit and the battery flag turned over.",
+   "page": "https://korczis.github.io/waveglass/protocols/thermopro-tx-2/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/thermopro-tx-2.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 37,
+    "rows": 7,
+    "fields": 6
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "tx141w",
+   "title": "TX141W",
+   "summary": "An outdoor thermometer and hygrometer of LaCrosse. It sends each reading three times or more, with a check.",
+   "page": "https://korczis.github.io/waveglass/protocols/tx141w/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/tx141w.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 64,
+    "rows": 3,
+    "fields": 5
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "wh0530",
+   "title": "WH0530",
+   "summary": "A rain gauge with a thermometer. It sends how much rain fell since it was started, with a check.",
+   "page": "https://korczis.github.io/waveglass/protocols/wh0530/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/wh0530.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 56,
+    "rows": 1,
+    "fields": 4
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "wh1050",
+   "title": "WH1050",
+   "summary": "The mast of a weather station without a wind vane: temperature, humidity, wind and rain in one frame, with a check.",
+   "page": "https://korczis.github.io/waveglass/protocols/wh1050/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/wh1050.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 72,
+    "rows": 1,
+    "fields": 6
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "wh1080",
+   "title": "WH1080",
+   "summary": "The mast of a weather station with a wind vane: temperature, humidity, wind, its direction and rain in one frame, with a check.",
+   "page": "https://korczis.github.io/waveglass/protocols/wh1080/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/wh1080.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 79,
+    "rows": 1,
+    "fields": 7
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
    "id": "wh2",
    "title": "WH2",
    "summary": "The outdoor thermometer of cheap weather stations, with or without a hygrometer. It sends one frame about every 48 seconds, with a check that a damaged frame does not pass.",
    "page": "https://korczis.github.io/waveglass/protocols/wh2/",
    "api": "https://korczis.github.io/waveglass/api/protocols/wh2.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 40,
+    "rows": 1,
+    "fields": 3
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "wh2a",
+   "title": "WH2A",
+   "summary": "An outdoor thermometer like the WH2 that adds a sum of its bytes after the check, so nothing else is taken for it.",
+   "page": "https://korczis.github.io/waveglass/protocols/wh2a/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/wh2a.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 48,
+    "rows": 1,
+    "fields": 3
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "wh5",
+   "title": "WH5",
+   "summary": "A thermometer and hygrometer whose frame is that of a WH2 with another meaning of the temperature. Where the two cannot be told apart, no temperature is shown.",
+   "page": "https://korczis.github.io/waveglass/protocols/wh5/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/wh5.json",
    "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
    "facts": {
     "category": "weather",

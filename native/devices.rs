@@ -10,7 +10,7 @@ use algoglyph_kernels::dsp::mode_s::{Frame, ModeSReceiver};
 use algoglyph_kernels::dsp::C32;
 use serde_json::{json, Map, Value};
 
-#[path = "rhai/protocol.rs"]
+#[path = "rhai/protocol/mod.rs"]
 #[allow(dead_code)] // the encoder is the simulator's
 pub mod protocol;
 

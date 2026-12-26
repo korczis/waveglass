@@ -4,6 +4,8 @@ import Waveglass.AutoGain
 import Waveglass.Bounds
 import Waveglass.Budget
 import Waveglass.Calls
+import Waveglass.Cells
+import Waveglass.Checks
 import Waveglass.Contract
 import Waveglass.Cushion
 import Waveglass.Decoder
@@ -11,6 +13,7 @@ import Waveglass.Door
 import Waveglass.Drivers
 import Waveglass.Evidence
 import Waveglass.Fan
+import Waveglass.Fields
 import Waveglass.Flac
 import Waveglass.Flipper
 import Waveglass.Framing

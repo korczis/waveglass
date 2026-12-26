@@ -29,6 +29,11 @@ path = "bench.rs"
 harness = false
 
 [[bench]]
+name = "protocol"
+path = "bench_protocol.rs"
+harness = false
+
+[[bench]]
 name = "receiver"
 path = "bench_receiver.rs"
 harness = false

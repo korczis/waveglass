@@ -15,6 +15,8 @@
 //!   agree(times)                                     a check: so many rows are the same
 //!   crc(width, poly, init, #{ over: [from, bits] })  a check: the remainder of these bits (pad, xor)
 //!   sum(width, unit, #{ over: [from, bits] })        a check: these bits added up (add, minus, lsb)
+//!   xor(width, #{ over })  parity(#{ over })         checks: the exclusive or of these bits; one bit (odd)
+//!   lfsr(width, gen, key, #{ over })                 a check: a digest by a shift register (last, xor)
 //!   check(bits)                                      where in the frame that remainder or sum stands
 //!   spare(bits)                                      bits nobody here knows the meaning of
 //!   one_of(bits, [a, b])                             bits that are one of these numbers
@@ -88,6 +90,13 @@ fn compose(levels: Array) -> Answer<Map> {
     }
     Ok(out)
 }
+/// A check in the frame: its kind, its numbers and what else it states.
+fn rule(kind: &str, numbers: &[(&str, i64)], more: Map) -> Map {
+    let mut out = Map::from([("kind".into(), kind.into())]);
+    out.extend(numbers.iter().map(|(k, v)| ((*k).into(), (*v).into())));
+    out.extend(more);
+    out
+}
 fn field(name: &str, bits: i64, more: Map) -> Answer<Map> {
     if let Some(k) = ["name", "bits", "fixed"].iter().find(|k| more.contains_key(**k)) {
         return Err(format!("field {name} states its {k} twice").into());
@@ -120,17 +129,12 @@ fn engine(bases: Rc<Value>, path: Vec<String>) -> Engine {
     e.register_fn("agree", |times: i64| Map::from([("kind".into(), "agree".into()), ("times".into(), times.into())]));
     e.register_fn("spare", |bits: i64| Map::from([("bits".into(), bits.into()), ("spare".into(), true.into())]));
     e.register_fn("one_of", |bits: i64, values: rhai::Array| Map::from([("bits".into(), bits.into()), ("of".into(), values.into())]));
-    e.register_fn("sum", |width: i64, unit: i64, more: Map| {
-        let mut out = Map::from([("kind".into(), "sum".into()), ("width".into(), width.into()), ("unit".into(), unit.into())]);
-        out.extend(more);
-        out
-    });
+    e.register_fn("sum", |width: i64, unit: i64, more: Map| rule("sum", &[("width", width), ("unit", unit)], more));
+    e.register_fn("xor", |width: i64, more: Map| rule("xor", &[("width", width)], more));
+    e.register_fn("parity", |more: Map| rule("parity", &[("width", 1)], more));
+    e.register_fn("lfsr", |width: i64, gen: i64, key: i64, more: Map| rule("lfsr", &[("width", width), ("gen", gen), ("key", key)], more));
     e.register_fn("check", |bits: i64| Map::from([("bits".into(), bits.into()), ("check".into(), true.into())]));
-    e.register_fn("crc", |width: i64, poly: i64, init: i64, more: Map| {
-        let mut out = Map::from([("kind".into(), "crc".into()), ("width".into(), width.into()), ("poly".into(), poly.into()), ("init".into(), init.into())]);
-        out.extend(more);
-        out
-    });
+    e.register_fn("crc", |width: i64, poly: i64, init: i64, more: Map| rule("crc", &[("width", width), ("poly", poly), ("init", init)], more));
     e.register_fn("base", move |name: &str| -> Answer<Dynamic> {
         let Some(source) = bases[name].as_str() else { return Err(format!("no base {name}").into()) };
         if path.iter().any(|p| p == name) {
@@ -247,6 +251,12 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_check_is_its_kind_and_its_numbers() {
+        let v = eval("[sum(8, 4, #{ over: [0, 8] }), xor(8, #{ over: [0, 8] }), parity(#{ odd: true }), lfsr(8, 152, 241, #{ last: true }), crc(8, 7, 0, #{ reflect: true })]");
+        assert_eq!(v["ok"], json!([{ "kind": "sum", "width": 8, "unit": 4, "over": [0, 8] }, { "kind": "xor", "width": 8, "over": [0, 8] }, { "kind": "parity", "width": 1, "odd": true },
+            { "kind": "lfsr", "width": 8, "gen": 152, "key": 241, "last": true }, { "kind": "crc", "width": 8, "poly": 7, "init": 0, "reflect": true }]), "{v}");
+    }
     #[test]
     fn a_request_is_answered_or_refused() {
         let ask = |q: Value| call(&q.to_string());

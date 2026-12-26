@@ -42,12 +42,29 @@ page, its controls, `/api/protocols` and the MCP tool `entity` follow by themsel
 | `spare(bits)` | bits nobody here knows the meaning of |
 | `check(bits)` | where the frame carries a `crc` or a `sum`, in their order |
 | `agree(times)` | the check that so many rows are equal, at least 3 |
-| `crc(width, poly, init, #{ over: [from, bits], pad, xor })` | the check that the remainder of these bits is the one in the frame, nothing reflected |
+| `crc(width, poly, init, #{ over: [from, bits], pad, xor, reflect })` | the check that the remainder of these bits is the one in the frame; `reflect: true` for the CRCs the catalogues call reflected |
 | `sum(width, unit, #{ over: [from, bits], add, minus, lsb })` | the check that these bits, 4 or 8 at a time, add up to the one in the frame |
+| `xor(width, #{ over: [from, bits], xor })` | the check that these bits, `width` at a time, make this exclusive or |
+| `lfsr(width, gen, key, #{ over: [from, bits], last, xor })` | the check by a shift register: each bit that is a one adds a key of its own, and the next key is the last one shifted; `last: true` starts at the end |
+| `parity(#{ over: [from, bits], odd })` | one bit that makes the ones even in number, or odd |
 
 A record needs a check in its frame or three equal rows. `frame.lead: [fewest, most]` is a preamble of ones before a lone row,
 `frame.tail` the bits some makes add after a frame with a `crc`. `models` are the names it is sold under: a
 name is no new decoder.
+
+### Which coding
+
+| Level | A bit is | The record states |
+|---|---|---|
+| `coding/pairs`, `coding/pulses` | a pulse and a gap of lengths of their own (PPM, PWM) | `zero`, `one`, `mark` or `frame.lead` |
+| `coding/manchester` | two halves, the carrier changing between them | `cell` (half a bit), `gap`, `first: "gap"` when a one begins without the carrier |
+| `coding/nrz` | the carrier on or off for one length (NRZ, PCM) | `cell` (a bit), `gap` |
+
+A line of cells has no mark, so `frame.after: [bits, number]` names the bits right before the frame, and only a
+check in the frame proves it. A preamble may be longer than what `after` states.
+
+The decoder is one file for each of these parts, in [`native/rhai/protocol/`](../native/rhai/protocol/mod.rs)
+([ADR 0024](../.ai/repo/adrs/0024-the-decoder-is-one-file-a-part.md)).
 
 The times of `line` are microseconds, or multiples of a `unit: [shortest, longest]` that the decoder
 measures in each burst. A script has no files, no network and no clock.

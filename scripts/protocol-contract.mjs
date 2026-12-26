@@ -1,5 +1,5 @@
 // What a device protocol must be beyond its schema (ADR 0009), and what a complete one carries.
-// scripts/protocols.mjs refuses a record by it. Decoding itself is the host's (native/rhai/protocol.rs).
+// scripts/protocols.mjs refuses a record by it. Decoding itself is the host's (native/rhai/protocol/).
 //
 // How a carrier is keyed (`radio.kind`) decides who reads it and what a record has to say of it:
 // on-off keyed bursts are read by the record's own timing, frame and checks; Mode S by algoglyph's
@@ -64,17 +64,36 @@ export function wrong(r, kinds) {
   return out.length ? out : k.wrong(r, kinds);
 }
 
+/** What a line says of its coding: pairs of a pulse and a gap, or cells of one length. */
+function lined(r) {
+  const cells = 'code' in r.line;
+  const [needs, may] = cells ? [['cell', 'gap'], r.line.code === 'manchester' ? ['first'] : []] : [['zero', 'one'], ['mark', 'unit', 'first']];
+  const what = cells ? r.line.code : 'a line of pairs';
+  const out = [...needs.filter((k) => !(k in r.line)).map((k) => `${what} needs line.${k}`),
+    ...Object.keys(r.line).filter((k) => !['code', 'tolerance', ...needs, ...may].includes(k)).map((k) => `${what} has no line.${k}`)];
+  if (!cells) return [...out, ...('after' in r.frame ? ['frame.after is for a coding of cells: pairs have a mark or a lead'] : [])];
+  if (!('after' in r.frame)) out.push(`${what} needs frame.after: the bits right before the frame`);
+  else if (r.frame.after[0] < 4 || r.frame.after[0] > 32 || r.frame.after[1] < 1 || r.frame.after[1] >= 2 ** r.frame.after[0]) out.push('frame.after is 4 to 32 bits, one of them a one, and the number they are');
+  for (const k of ['lead', 'tail']) if (k in r.frame) out.push(`${what} has no frame.${k}`);
+  if (r.line.gap > 64 * r.line.cell || r.line.gap < 3 * r.line.cell) out.push('line.gap is 3 to 64 cells: the silence between two rows, longer than any in one');
+  if (!r.checks.some((c) => c.kind !== 'agree')) out.push(`${what} has no mark that ends a row: only a check in the frame proves one`);
+  return out;
+}
+
 function bursts(r, kinds) {
   const out = r.fields.flatMap((f, i) => ('bits' in f ? [] : [`fields[${i}].bits is missing`]));
   if (out.length) return out;
   const bits = r.fields.reduce((n, f) => n + f.bits, 0);
   if (bits !== r.frame.bits) out.push(`the fields hold ${bits} bits, the frame ${r.frame.bits}`);
+  out.push(...lined(r));
+  if (out.length) return out;
   const pairs = ['zero', 'one', 'mark'].filter((k) => k in r.line);
   pairs.forEach((a, i) => pairs.slice(i + 1).forEach((b) => {
     if (r.line[a].every((x, k) => meet(x, r.line[b][k], r.line.tolerance))) out.push(`${a} and ${b} cannot be told apart at a tolerance of ${r.line.tolerance}`);
   }));
-  if (!('mark' in r.line) && (r.frame.repeats > 1 || r.line.first === 'gap')) out.push('without a mark a frame is one row, its pulse first');
-  if (!('mark' in r.line) && r.line.zero[0] === r.line.one[0]) out.push('without a mark a bit is told by its pulse: the last gap is lost in the silence');
+  const bare = !r.line.code && !('mark' in r.line);
+  if (bare && (r.frame.repeats > 1 || r.line.first === 'gap')) out.push('without a mark a frame is one row, its pulse first');
+  if (bare && r.line.zero[0] === r.line.one[0]) out.push('without a mark a bit is told by its pulse: the last gap is lost in the silence');
   if (r.frame.lead && ('mark' in r.line || r.frame.lead[0] > r.frame.lead[1])) out.push('frame.lead is the fewest and the most ones before a row without a mark');
   const first = r.fields[0];
   if (r.frame.lead && !(first.fixed < 2 ** (first.bits - 1))) out.push('after frame.lead comes a constant that begins with a zero: that is where the ones end');
@@ -92,7 +111,8 @@ function summed(r, bits) {
   const [crcs, places] = [r.checks.filter((c) => c.kind !== 'agree'), r.fields.filter((f) => f.check)];
   const out = [];
   for (const c of r.checks) {
-    const [needs, may] = { crc: [['width', 'poly', 'init', 'over'], ['pad', 'xor', 'lsb']], sum: [['width', 'unit', 'over'], ['add', 'minus', 'lsb']], agree: [['times'], []] }[c.kind];
+    const [needs, may] = { crc: [['width', 'poly', 'init', 'over'], ['pad', 'xor', 'reflect', 'lsb', 'little']], sum: [['width', 'unit', 'over'], ['add', 'minus', 'lsb', 'little']], xor: [['width', 'over'], ['xor', 'lsb', 'little']],
+      lfsr: [['width', 'gen', 'key', 'over'], ['last', 'xor', 'lsb', 'little']], parity: [['width', 'over'], ['odd']], agree: [['times'], []] }[c.kind];
     for (const k of needs) if (!(k in c)) out.push(`the check ${c.kind} needs ${k}`);
     for (const k of Object.keys(c)) if (k !== 'kind' && ![...needs, ...may].includes(k)) out.push(`the check ${c.kind} has no ${k}`);
   }
@@ -102,7 +122,12 @@ function summed(r, bits) {
     const at = r.fields.slice(0, r.fields.indexOf(places[i])).reduce((n, f) => n + f.bits, 0);
     const [from, to] = [c.over[0], c.over[0] + c.over[1]];
     if (places[i].bits !== c.width) out.push(`the sum has ${c.width} bits, its place ${places[i].bits}`);
-    for (const k of ['poly', 'init', 'xor', 'add']) if (c[k] >= 2 ** c.width) out.push(`${k} does not fit ${c.width} bits`);
+    for (const k of ['poly', 'init', 'xor', 'add', 'gen', 'key']) if (c[k] >= 2 ** c.width) out.push(`${k} does not fit ${c.width} bits`);
+    if (c.kind === 'parity' && c.width !== 1) out.push('a parity is one bit');
+    if (c.kind !== 'parity' && c.width < 4) out.push(`the check ${c.kind} has 4 bits at least`);
+    if (c.kind === 'xor' && c.over[1] % c.width) out.push(`the xor takes ${c.width} bits at a time, and covers ${c.over[1]}`);
+    if (c.reflect && c.over[1] % 8) out.push('a reflected remainder is of whole bytes');
+    if (c.little && (c.lsb || c.width % 8)) out.push('the lowest byte comes first in whole bytes, in one order');
     if (c.kind === 'sum' && c.over[1] % c.unit) out.push(`the sum adds ${c.unit} bits at a time, and covers ${c.over[1]}`);
     if (to > bits || (from < at + places[i].bits && to > at)) out.push('the sum covers itself, or bits the frame has not');
   });

@@ -13,6 +13,7 @@ import { prefix } from './i18n.mjs';
 import { esc, href, inLanguage, link, STATION_MODE } from './routes.mjs';
 import { alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
+import { keyed, proves } from './protocol-air.mjs';
 
 const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced', landing: 'Landing',
   deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
@@ -123,12 +124,6 @@ const SPECS = {
       { type: 'stats', title: 'The example', items: [{ value: senders.length, label: 'invented aircraft' }, { value: p.example.frames.length, label: 'messages' }] },
       ...whole];
     }
-    const unit = p.line.unit ? ' T' : ' µs';
-    // a gap-first record states each pair as [gap, pulse] (the chip keys the gap before the pulse),
-    // so name them in the order the air carries them, not the pulse-first [pulse, gap] order
-    const symbol = p.line.first === 'gap'
-      ? ([gap, pulse]) => `gap ${gap}${unit}, pulse ${pulse}${unit}`
-      : ([on, off]) => `pulse ${on}${unit}, gap ${off}${unit}`;
     const bitsOf = (f) => f.fixed.toString(2).padStart(f.bits, '0');
     let at = 0;
     const rows = p.fields.map((f) => {
@@ -150,11 +145,9 @@ const SPECS = {
     });
     return [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
       ['Frequency', mhz(p.radio.mhz)], ['Keying', 'the carrier is switched on and off (OOK)'],
-      ['A zero', symbol(p.line.zero)], ['A one', symbol(p.line.one)], ...(p.line.mark ? [['A row starts with', symbol(p.line.mark)]] : []),
-      ...(p.frame.lead ? [['Before the frame', `${p.frame.lead[0]} to ${p.frame.lead[1]} ones`]] : []),
-      ...(p.line.unit ? [['One unit, T', `${p.line.unit[0]} to ${p.line.unit[1]} µs, measured in each burst`]] : []),
+      ...keyed(p),
       ['A frame', p.frame.repeats === 1 ? `${p.frame.bits} bits, sent once` : `${p.frame.bits} bits, sent ${p.frame.repeats} times in a row`],
-      ['What proves a reading', p.checks.map((c) => (c.kind === 'crc' ? `a check of ${c.width} bits in the frame` : c.kind === 'sum' ? `a sum of ${c.width} bits in the frame` : `${c.times} equal rows`)).join(', ')],
+      ['What proves a reading', proves(p.checks)],
       ...(p.models ? [['Sold as', p.models.map((m) => `<span translate="no">${esc(m)}</span>`).join(', ')]] : [])] },
     { type: 'table', id: 'fields', title: 'What the bits hold', source: 'server/kinds.json', columns: ['Bits', 'Width', 'Field', 'Range', 'Privacy'], rows },
     { type: 'figure', id: 'frame', kind: 'frame', wide: true, height: 'h-72', title: 'Send a frame and read it back',
@@ -169,7 +162,7 @@ const SPECS = {
         { name: 'reading', label: 'what the receiver reads', value: 'move a control to try it', wide: true }],
       props: { record: JSON.stringify({ id: p.id, line: p.line, frame: p.frame, checks: p.checks, fields: p.fields }), names: Object.fromEntries(p.fields.filter((f) => f.name)
         .map((f) => [f.name, { label: told(f).label, ...(told(f).unit ? { unit: told(f).unit } : {}) }])) },
-      source: 'native/rhai/protocol.rs',
+      source: 'native/rhai/protocol/mod.rs',
       caption: 'Computed in your browser by the decoder every protocol shares. It draws the frame a receiver would hear; nothing is transmitted. The settings live in the address.' },
     ...whole];
   },
