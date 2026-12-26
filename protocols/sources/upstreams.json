@@ -1,0 +1,11 @@
+{
+ "about": "The projects whose lists of decoders are the denominator of this library, each at one commit. Only facts are taken: the name of a decoder, its file, its keying, the bands it states. No code, table or comment of theirs is in this repository (ADR 0009). scripts/sources.mjs reads them; a build does not.",
+ "read": "2026-12-26",
+ "upstreams": {
+  "rtl_433": { "url": "https://github.com/merbanan/rtl_433", "commit": "1b6212f572062397ee0ee0f64eec0309db594db3", "licence": "GPL-2.0-or-later", "use": "facts only" },
+  "flipper": { "url": "https://github.com/flipperdevices/flipperzero-firmware", "commit": "7185455fe47e09ecb45457dc4cf73f3dba1c129d", "licence": "GPL-3.0-only", "use": "facts only" },
+  "mayhem": { "url": "https://github.com/portapack-mayhem/mayhem-firmware", "commit": "d2be3bcfe40c3e0e25561182baa59e2dab1e0221", "licence": "GPL-3.0-only", "use": "facts only" },
+  "urh": { "url": "https://github.com/jopohl/urh", "commit": "1403d92987cc3d01d41aff64250955ce455dabd2", "licence": "GPL-3.0-only", "use": "a tool for analysis: it has no list of decoders" },
+  "rtl_433_tests": { "url": "https://github.com/merbanan/rtl_433_tests", "commit": "b10ed32dc7453d1e5b433d57ddda144a541901d5", "licence": null, "use": "recordings without a licence: read on a developer's machine, never redistributed" }
+ }
+}

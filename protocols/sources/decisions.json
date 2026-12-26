@@ -1,0 +1,66 @@
+{
+ "about": "What a person decided about a decoder of an upstream, over what its source states. `covers`: the variant of ours that reads the same frame. `out`: why it is not for this library. A key is <upstream>:<symbol>.",
+ "covers": {
+  "rtl_433:nexus": "nexus-th",
+  "mayhem:w-nexus-th": "nexus-th",
+  "rtl_433:rubicson": "rubicson",
+  "rtl_433:solight_te44": "rubicson",
+  "mayhem:w-solight_te44": "rubicson",
+  "rtl_433:fineoffset_WH2": "wh2",
+  "mayhem:w-fineoffset-ook": "wh2",
+  "flipper:princeton": "ev1527",
+  "mayhem:s-princeton": "ev1527",
+  "flipper:holtek_ht12x": "ht12e",
+  "mayhem:s-holtek_ht12x": "ht12e",
+  "mayhem:s-holtek_ht6p20b": "ht6p20"
+ },
+ "out": {
+  "a rolling code": [
+   "rtl_433:hcs200",
+   "rtl_433:hcs200_fsk",
+   "rtl_433:jarolift",
+   "rtl_433:hcs361_txwak_0_bsel_0",
+   "rtl_433:hcs361_txwak_0_bsel_1",
+   "rtl_433:hcs361_txwak_1_bsel_0",
+   "rtl_433:hcs361_txwak_1_bsel_1",
+   "rtl_433:hcs361_vpwm_1_bsel_0",
+   "rtl_433:hcs361_vpwm_1_bsel_1",
+   "rtl_433:hcs362_pwm",
+   "rtl_433:hcs362_pwm_slow",
+   "rtl_433:hcs362_mc",
+   "rtl_433:secplus_v1",
+   "rtl_433:secplus_v2",
+   "rtl_433:nice_flor_s",
+   "rtl_433:somfy_rts",
+   "rtl_433:somfy_iohc",
+   "rtl_433:kinggates_stylo4k",
+   "rtl_433:ditec_gol4",
+   "rtl_433:phoenix_v2",
+   "rtl_433:elero",
+   "rtl_433:ido",
+   "rtl_433:twogig_key2e",
+   "rtl_433:came_atomo",
+   "flipper:phoenix_v2",
+   "mayhem:s-phoenix_v2"
+  ],
+  "a car key": [
+   "rtl_433:fordremote",
+   "rtl_433:gm_car_remote",
+   "rtl_433:hondaremote",
+   "rtl_433:code_alarm_frdpc2000_car_remote",
+   "rtl_433:continental_car_remote",
+   "rtl_433:honda_keyfob",
+   "rtl_433:six_sc_two_car_remote",
+   "rtl_433:nidec_car_remote",
+   "rtl_433:opel_mokka",
+   "rtl_433:siemens_5wy72xx_car_remote",
+   "rtl_433:chrysler_car_remote"
+  ],
+  "protected content": [
+   "rtl_433:hormann_bisecur",
+   "rtl_433:vivint",
+   "rtl_433:simplisafe_gen3",
+   "rtl_433:ikea_sparsnas"
+  ]
+ }
+}
