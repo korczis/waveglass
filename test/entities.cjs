@@ -281,7 +281,7 @@ async function step(name, fn) {
     await page.goto(at('cs/guides/topology/#?max=topology-frame'));
     await page.waitForFunction(() => document.querySelector('[data-figure][data-drawn]'), null, { timeout: 20000 });
     const names = await L(() => window.WaveglassEntity.figures[0].props.nodes.map((n) => n.label));
-    assert.ok(names.includes('Veřejné demo') || names.includes('Hostitel rádia: waveglass serve'), names.join());
+    assert.ok(names.includes('Veřejné demo') || names.includes('Hostitel rádia: server/waveglass.py'), names.join());
   });
 
   await step('the radio in Czech: its controls, readings, messages and the explain view, links to the Czech pages, an agent answered in English, and the switch that keeps the tuning', async () => {
