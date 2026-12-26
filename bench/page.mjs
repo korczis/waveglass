@@ -16,8 +16,13 @@ import '../src/pan.js';
 import '../test/fake-flipper.js';
 import { page as flipperPage } from '../test/fake-dom.mjs';
 import '../src/patience.js';
+import '../src/wave.js';
 
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassPatience: patience } = globalThis;
+const wave = globalThis.WaveglassWave;
+const waves = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(fileURLToPath(new URL('../src/wasm/waves.wasm', import.meta.url))))).exports;
+const GMSK = { code: 5, states: 2, index: 0.5, bt: 0.4, roll: 0 };
+const LOOK = { kind: 'frequency', hertz: 9600, channel: 25000, labels: {} };
 const ROUNDS = 200000;
 
 /** Nanoseconds a call, the fastest of seven runs: what else a machine does only ever adds to a run, so the
@@ -75,6 +80,8 @@ export const FIGURES = [
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
   // once a page
   { module: 'src/flipper/view.js', name: 'the pane made ready', bound: 200000, run: () => { view(PANE); sink += 1; }, rounds: 2000 },
+  // each step of a slider: the wave asked for, computed and made into a drawing
+  { module: 'src/wave.js', name: 'the wave of AIS, computed and laid out', bound: 60e6, run: () => { sink += wave.option(wave.ask(waves, GMSK, 40), LOOK, { colours: ['a', 'b', 'c'] }, { width: 900, height: 576 }).series.length; }, rounds: 40 },
   // once an attempt to reach a radio, twelve seconds apart
   { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
   // once a page

@@ -1,0 +1,48 @@
+#{
+  name: #{ en: "NAVTEX (maritime safety text)", cs: "NAVTEX (textové námořní zprávy)" },
+  summary: #{
+    en: "Coastal stations send navigational warnings and weather to ships as slow text that a small receiver prints or shows.",
+    cs: "Pobřežní stanice vysílají lodím navigační výstrahy a počasí jako pomalý text, který malý přijímač vytiskne nebo zobrazí.",
+  },
+  wave: #{ kind: "frequency", index: 1.7 },
+  modulation: ["fsk"],
+  uses: ["42"],
+  frequencies: [
+    #{ from: 518000.0, to: 518000.0, what: #{ en: "International NAVTEX in English", cs: "Mezinárodní NAVTEX v angličtině" },
+       cite: #{ source: "itu-r-m540", at: "Annex I, § 1", quote: "the frequency 518 kHz has been designated for world-wide use in the international NAVTEX service" } },
+    #{ from: 490000.0, to: 490000.0, what: #{ en: "National NAVTEX", cs: "Národní NAVTEX" },
+       cite: #{ source: "imo-navtex-manual", at: "§ 4.3", quote: "The provisions of the NAVTEX Manual apply to National NAVTEX services on 490 kHz" } },
+    #{ from: 4209500.0, to: 4209500.0, what: #{ en: "National NAVTEX on short wave", cs: "Národní NAVTEX na krátkých vlnách" },
+       cite: #{ source: "imo-navtex-manual", at: "§ 4.3", quote: "National NAVTEX services on 490 kHz or 4209.5 kHz" } },
+  ],
+  facts: [
+    #{ key: "symbol_rate", value: 100,
+       note: #{ en: "Text runs at 100 baud.", cs: "Text běží rychlostí 100 Bd." },
+       cite: #{ source: "itu-r-m476", at: "Annex I, § 1.2", quote: "FSK modulation is used on the radio link at 100 Bd." } },
+  ],
+  statements: [
+    #{ text: #{ en: "The letters ZCZC end the phasing period and open a NAVTEX message.", cs: "Písmena ZCZC ukončují fázování a otevírají zprávu NAVTEX." },
+       cite: #{ source: "itu-r-m540", at: "Annex II, § 3", quote: "ZCZC defines the end of the phasing period" } },
+    #{ text: #{ en: "A NAVTEX message is labelled by four characters: B1 is the station, B2 the type of message, B3 and B4 its number.", cs: "Zprávu NAVTEX označují čtyři znaky: B1 je stanice, B2 druh zprávy, B3 a B4 její číslo." },
+       cite: #{ source: "itu-r-m540", at: "Annex II, § 3", quote: "the B1 character is a letter (A-Z) identifying the transmitter coverage area" } },
+    #{ text: #{ en: "A NAVTEX transmitter must hold both of its frequencies within 10 Hz.", cs: "Vysílač NAVTEX musí oba své kmitočty udržet v toleranci 10 Hz." },
+       cite: #{ source: "itu-r-m540", at: "Annex II, § 10", quote: "The transmitter frequency tolerance for the mark and the space signals should be better than ± 10 Hz." } },
+    #{ text: #{ en: "The two NAVTEX frequencies are 170 Hz apart.", cs: "Oba kmitočty NAVTEX jsou od sebe vzdálené 170 Hz." },
+       cite: #{ source: "itu-r-m476", at: "Annex I, § 1.4", quote: "The class of emission is F1B or J2B with a frequency shift on the radio link of 170 Hz." } },
+    #{ text: #{ en: "Every NAVTEX character is sent twice, 280 ms apart.", cs: "Každý znak NAVTEX se vysílá dvakrát s odstupem 280 ms." },
+       cite: #{ source: "itu-r-m476", at: "Annex I, § 3.2.1.1", quote: "diversity reception at 280 ms time space" } },
+    #{ text: #{ en: "A NAVTEX character has 7 bits chosen so that an error can be recognised.", cs: "Znak NAVTEX má 7 bitů zvolených tak, aby šlo poznat chybu." },
+       cite: #{ source: "itu-r-m476", at: "Annex I, § 1.1", quote: "7-unit error-detecting code as listed in § 2 of this Annex" } },
+    #{ text: #{ en: "Each station has 10 minutes every 4 hours, because all share one frequency.", cs: "Každá stanice má 10 minut každé 4 hodiny, protože všechny sdílejí jeden kmitočet." },
+       cite: #{ source: "imo-navtex-manual", at: "§ 5.2", quote: "transmission time of 10 minutes every 4 hours" } },
+    #{ text: #{ en: "A transmitter is designed for a range of up to about 400 nautical miles.", cs: "Vysílač je navržen pro dosah nejvýše asi 400 námořních mil." },
+       cite: #{ source: "imo-navtex-manual", at: "§ 5.2.3", quote: "NAVTEX transmissions have a designed maximum range of about 400 nautical miles." } },
+  ],
+  recognise: #{
+    en: "Two close lines 170 Hz apart flickering for up to ten minutes; in an SSB receiver a steady fast chirping of two tones.",
+    cs: "Dvě blízké čáry vzdálené 170 Hz, které se střídají až deset minut; v přijímači SSB stálé rychlé cvrlikání dvou tónů.",
+  },
+  gaps: [
+    #{ en: "The group of letters that ends a message is not given, because it could not be confirmed in the text of the sources read.", cs: "Skupina písmen, která zprávu ukončuje, zde není, protože se ji v textu použitých zdrojů nepodařilo potvrdit." },
+  ],
+}

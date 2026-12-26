@@ -4,6 +4,7 @@
 #                                          both with the devices heard (native/devices.rs)
 #   src/wasm/agdsp.wasm                    the page's, inlined by scripts/build.mjs (base64)
 #   src/wasm/rhai.wasm                     the interpreter of bands/*.rhai (native/rhai)
+#   src/wasm/waves.wasm                    the waves of the knowledge base (native/waves)
 #   server/native/waveglass                waveglass's own program (native/server): `waveglass mcp`
 # --no-tests leaves the crates' tests to scripts/rust-coverage.sh, which runs them too (CI).
 # All are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
@@ -30,6 +31,9 @@ node -e '
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/rhai/Cargo.toml --locked
 cargo rustc --quiet --manifest-path native/rhai/Cargo.toml --release --locked --lib --crate-type cdylib --target wasm32-unknown-unknown
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_rhai.wasm" src/wasm/rhai.wasm
+# The waves the knowledge pages draw (native/waves); scripts/rust-coverage.sh runs their tests.
+cargo rustc --quiet --manifest-path native/waves/Cargo.toml --release --locked --lib --crate-type cdylib --target wasm32-unknown-unknown
+cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_waves.wasm" src/wasm/waves.wasm
 # waveglass's own program (native/server, ADR 0012); its tests start the simulated radio.
 cargo build --quiet --manifest-path native/server/Cargo.toml --release --locked
 cp "$CARGO_TARGET_DIR/release/waveglass" server/native/waveglass

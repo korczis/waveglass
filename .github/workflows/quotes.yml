@@ -1,0 +1,24 @@
+# A source moves, changes or goes. Once a week every quotation of the knowledge base is looked for again in
+# the document it is cited from; a run is red when one is no longer there. A site that refuses the runner
+# is named and judges nothing.
+name: Quotations
+
+on:
+  schedule:
+    - cron: '47 5 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quotes:
+    name: Do the sources still say it?
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - run: node scripts/quotes.mjs

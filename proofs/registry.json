@@ -2,11 +2,18 @@
   "native/allocations/csv.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": { "none": "it splits text into fields; every table of the archive is read whole and every row is as wide as its header" }},
   "native/allocations/lib.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": "proofs/Waveglass/Allocations.lean" },
   "native/allocations/main.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": { "none": "it reads files, writes one and compares; what stands in them is proven in native/allocations/lib.rs" }},
+  "native/knowledge/lib.rs": { "test": "native/knowledge/tests/contract.rs", "bench": "native/knowledge/bench.rs", "proof": "proofs/Waveglass/Knowledge.lean" },
+  "native/knowledge/main.rs": { "test": "native/knowledge/tests/contract.rs", "bench": "native/knowledge/bench.rs", "proof": { "none": "it reads files, writes one and compares; what stands in them is proven in native/knowledge/lib.rs" }},
+  "native/knowledge/record.rs": { "test": "native/knowledge/tests/contract.rs", "bench": "native/knowledge/bench.rs", "proof": { "none": "types alone: what a file may say; that nothing else is accepted is tested field by field" }},
+  "native/knowledge/wave.rs": { "test": "native/knowledge/tests/contract.rs", "bench": "native/knowledge/bench.rs", "proof": "proofs/Waveglass/Waves.lean" },
   "native/server/gate.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Door.lean" },
   "native/server/http.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Bounds.lean" },
   "native/server/lib.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": { "none": "the list of the modules" }},
   "native/server/main.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": { "none": "it reads the environment and starts a program; the programs are proven in their own modules" }},
   "native/server/mcp.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Spectrum.lean" },
+  "native/waves/abi.rs": { "test": "native/waves/tests/waves.rs", "bench": "native/waves/bench.rs", "proof": { "none": "it lays numbers side by side; what they are is proven in native/waves/lib.rs" }},
+  "native/waves/lib.rs": { "test": "native/waves/tests/waves.rs", "bench": "native/waves/bench.rs", "proof": "proofs/Waveglass/Waves.lean" },
+  "native/waves/spectrum.rs": { "test": "native/waves/tests/waves.rs", "bench": "native/waves/bench.rs", "proof": { "none": "arithmetic of real numbers, which Lean without a library of analysis cannot say; it is tested against the widths the books give" }},
   "src/allocations.js": { "test": "test/allocations.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Allocations.lean" },
   "src/arrived.js": { "test": "test/arrived.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "one statement that shows the page; it computes and decides nothing" }},
   "src/auto-gain.js": { "test": "test/auto-gain.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoGain.lean" },
@@ -16,6 +23,7 @@
   "src/flipper/link.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it passes messages on and waits for their answers; what it reads and writes is proven in src/flipper/wire.js" }},
   "src/flipper/view.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it shows what the device says and passes clicks on; what may be sent is decided in src/flipper/air.js" }},
   "src/flipper/wire.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Flipper.lean" },
+  "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" },
   "src/patience.js": { "test": "test/patience.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Patience.lean" },
-  "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" }
+  "src/wave.js": { "test": "test/wave.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it reads numbers and lays out a drawing; how they come about is proven in native/waves/lib.rs" }}
 }

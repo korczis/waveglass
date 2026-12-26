@@ -11,6 +11,8 @@
 //   stations     sim/stations.json             the invented stations the simulators put on the air
 //   bands        bands/*.rhai                  the bands and their views (server/bands.json)
 //   protocols    protocols/*.rhai              the devices a burst can be read as (server/protocols.json)
+//   modulations, signals, laws, sources   server/knowledge.json   the knowledge base, made from
+//                                              knowledge/**/*.rhai by native/knowledge
 //   modes        server/fm.py MODES            the demodulators and their channel width ranges
 //   stages       server/algoglyph-plates.json  the DSP stages (server/dsp-chain.json) and their plates
 //   features     .ai/repo/features/*.md        the stable capabilities of the existence matrix
@@ -28,6 +30,7 @@
 //                                                   live API and WebMCP answer from it)
 //   node scripts/routes.mjs [--root <dir>] --check  exit 1 when the committed file is stale
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { KNOWLEDGE, loadKnowledge } from './knowledge.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
@@ -76,6 +79,10 @@ export function load(root = ROOT) {
   const m = matrix(root);
   return {
     guides: loadGuides(root),
+    knowledge: loadKnowledge(root),
+    bandId: (b) => slug(b.label),
+    query: appQuery,
+    plan: JSON.parse(read(root, 'server/allocations/cz.json')), // whose uses a signal belongs to
     stations: JSON.parse(read(root, 'sim/stations.json')).stations,
     bands: JSON.parse(read(root, 'server/bands.json')).bands,
     protocols: JSON.parse(read(root, 'server/protocols.json')).protocols,
@@ -180,6 +187,7 @@ export const KINDS = [
       return b ? appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: b.mode, step: b.step }) : null;
     },
   },
+  ...KNOWLEDGE,
   {
     kind: 'mode', plural: 'modes', name: 'Modes', source: 'server/fm.py',
     about: 'The demodulators of the receiver, each with the range of channel widths it builds.',
@@ -263,17 +271,19 @@ export function routes(root = ROOT, data = load(root)) {
   const byKey = new Map();
   const byPath = new Map();
   const home = { title: 'waveglass', path: '' };
-  for (const k of KINDS) {
-    const catalogue = { kind: k.kind, plural: k.plural, title: k.name, about: k.about, source: k.source,
+  for (const kind of KINDS) {
+    const k = { ...kind, about: typeof kind.about === 'function' ? kind.about(data) : kind.about };
+    const catalogue = { kind: k.kind, plural: k.plural, title: k.name, about: k.about, source: k.source, kept: k.kept || [], // the columns that hold names
       path: `${k.plural}/`, key: k.plural, entities: [], description: description(k.about, `Every one of the ${inSentence(k.name)} of waveglass.`) };
     const items = k.items(data);
     items.forEach((item) => {
       const id = k.id(item);
       const e = { kind: k.kind, plural: k.plural, id, key: `${k.kind}:${id}`, path: `${k.plural}/${id}/`,
-        title: k.title(item), name: !!k.names, summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
+        title: k.title(item), name: !!k.names, quoted: !!k.quoted, summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
         app: k.app(item, data), source: k.source, data: item };
       e.description = description(e.summary, `${e.title}: one of the ${inSentence(k.name)} of waveglass, with its own page.`);
-      e.breadcrumbs = [home, { title: k.name, path: catalogue.path }, { title: e.title, path: e.path }];
+      const up = k.above && byKey.get(`${k.kind}:${k.above(item, data)}`); // the tree is in order, so a family is there before its members
+      e.breadcrumbs = [...(up ? up.breadcrumbs : [home, { title: k.name, path: catalogue.path }]), { title: e.title, path: e.path }];
       e.search = { t: e.title, k: k.kind, s: e.summary, p: e.path };
       if (byPath.has(e.path)) throw new Error(`routes: two entities have the path ${e.path}`);
       byPath.set(e.path, e);
@@ -339,7 +349,8 @@ export function link(r, key, from, { label, cls = 'font-medium text-fg-brand und
 /** The README's region: every kind and every entity, linked on the site. */
 export function markdownIndex(r) {
   return r.kinds.map((k) => `- **[${k.title}](${href(r, k.path, null)})** (${k.count}, from \`${k.source}\`): `
-    + k.entities.map((e) => `[${e.title}](${href(r, e.path, null)})`).join(', ')).join('\n');
+    // a long kind is read in its catalogue: a hundred links here would hide the rest
+    + (k.count > 60 ? 'each on a page of its own, all in the catalogue' : k.entities.map((e) => `[${e.title}](${href(r, e.path, null)})`).join(', '))).join('\n');
 }
 
 /** The README's list of the guides: each with its readers, its summary and what it explains. */

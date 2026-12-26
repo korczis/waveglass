@@ -39,6 +39,8 @@ check('one page per entity of each source', () => {
     stations: json('sim/stations.json').stations.length,
     bands: readdirSync(join(ROOT, 'bands')).filter((n) => n.endsWith('.rhai')).length,
     protocols: readdirSync(join(ROOT, 'protocols')).filter((n) => n.endsWith('.rhai')).length,
+    ...Object.fromEntries(['modulations', 'signals', 'laws', 'sources'].map((k) => [k, readdirSync(join(ROOT, 'knowledge', k), { recursive: true })
+      .filter((n) => n.endsWith('.rhai') && n !== 'index.rhai').length])),
     modes: (readFileSync(join(ROOT, 'server/fm.py'), 'utf8').match(/^ {4}"\w+": \{"bandwidth"/gm) || []).length,
     stages: json('server/dsp-chain.json').stages.length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
@@ -53,7 +55,9 @@ check('one page per entity of each source', () => {
     k.entities.forEach((e, i) => {
       assert.equal(e.prev, i ? k.entities[i - 1].key : null, `${e.key}: previous`);
       assert.equal(e.next, i < k.count - 1 ? k.entities[i + 1].key : null, `${e.key}: next`);
-      assert.deepEqual(e.breadcrumbs.map((b) => b.path), ['', k.path, e.path]);
+      const up = []; // a record of the knowledge base stands under its families, as its folder does
+      for (let x = e; x.data.parent && x.data.depth > 1; up.unshift(x.path)) x = r.byKey.get(`${k.kind}:${x.data.parent}`);
+      assert.deepEqual(e.breadcrumbs.map((b) => b.path), ['', k.path, ...up, e.path]);
       assert.deepEqual(e.search, { t: e.title, k: e.kind, s: e.summary, p: e.path });
     });
   }
@@ -290,7 +294,8 @@ check('README.md lists every kind and entity through the link function', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   const region = /<!-- entities:begin -->\n([\s\S]*?)\n<!-- entities:end -->/.exec(readme)[1];
   assert.equal(region, markdownIndex(r));
-  for (const e of r.entities) assert.ok(region.includes(`](${r.site}${e.path})`), e.key);
+  // a kind too long to read here is named with its count and linked whole
+  for (const k of r.kinds) for (const e of k.count > 60 ? [k] : k.entities) assert.ok(region.includes(`](${r.site}${e.path})`), e.key);
 });
 
 check('a guide\'s numbers, tables and links are derived, and a bad one fails the build', () => {
