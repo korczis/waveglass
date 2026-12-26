@@ -99,11 +99,13 @@
     for (const tr of rows) body.appendChild(tr);
     table.querySelectorAll('th[aria-sort]').forEach((th, i) => th.setAttribute('aria-sort', i === col ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
   }
-  for (const input of document.querySelectorAll('[data-table-search]')) {
+  // a page may have several tables: the first one's search is `q` in the address, another's `q-<table>`
+  const searches = [...document.querySelectorAll('[data-table-search]')].map((input, i) => ({ input, param: i ? `q-${input.dataset.tableSearch}` : 'q' }));
+  for (const { input, param } of searches) {
     const id = input.dataset.tableSearch;
     input.addEventListener('input', () => {
       filterTable(id, input.value);
-      setParam('q', input.value);
+      setParam(param, input.value);
     });
     for (const b of $(id).querySelectorAll('[data-sort]')) {
       b.addEventListener('click', () => {
@@ -204,14 +206,17 @@
       const [got] = ask.call({ op: 'decode', records: [record], burst: { runs } }).ok;
       const c = pal();
       const first = [];
-      const starts = [];
+      const tAt = []; // time (ms) at the start of each run of the first row, then the row's end
       let t = 0;
-      runs.slice(0, row).forEach((x, i) => { if (i % 2 === 0) starts.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
-      starts.push(t);
-      let at = 1; // the mark comes before the first bit
+      runs.slice(0, row).forEach((x, i) => { tAt.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
+      tAt.push(t);
+      // a gap-first word opens on a single sync pulse, a pulse-first word on a pulse and its gap, so
+      // the first bit starts one or two runs in; each bit is two runs, and a field spans its own bits
+      const lead = record.line.first === 'gap' ? 1 : 2;
+      let bit = 0;
       const areas = record.fields.map((x, i) => {
-        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: starts[at], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: starts[at + x.bits] }];
-        at += x.bits;
+        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: tAt[lead + 2 * bit], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: tAt[lead + 2 * (bit + x.bits)] }];
+        bit += x.bits;
         return area;
       });
       chart.setOption({
@@ -388,10 +393,10 @@
   // ---- the view the address carries
   drawAll();
   const start = state();
-  const firstTable = document.querySelector('[data-table-search]');
-  if (start.get('q') && firstTable) {
-    firstTable.value = start.get('q');
-    filterTable(firstTable.dataset.tableSearch, start.get('q'));
+  for (const { input, param } of searches) {
+    if (!start.get(param)) continue;
+    input.value = start.get(param);
+    filterTable(input.dataset.tableSearch, input.value);
   }
   const sorted = /^([\w-]+)\.(\d+)\.(asc|desc)$/.exec(start.get('sort') || '');
   if (sorted && $(sorted[1])) sortTable(sorted[1], Number(sorted[2]), sorted[3] === 'asc' ? 1 : -1);
