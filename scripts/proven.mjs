@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RUST_CASES = 'native/tests/data/proven.jsonl';
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
-const HELPER = /(^|\/)(tests?\/|bench\.rs$|build\.rs$)/;
+const HELPER = /(^|\/)(tests?\/|bench(_\w+)?\.rs$|build\.rs$)/;
 
 /** What the lists get wrong. `files`: those of the repository; `read(file)`: its text; `was`: the
  *  baseline on the trunk, or null where there is none yet. */
@@ -92,10 +92,10 @@ async function main() {
     run('Lean refuses the proofs', 'lake', ['build', '--wfail'], join(ROOT, 'proofs'));
     const said = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
     // the cases of Rust are read by its own tests: here only that they are the ones just proven
-    const rust = said.filter((l) => /^\["(rds|turn)"/.test(l)).join('\n') + '\n';
+    const rust = said.filter((l) => /^\["(rds|turn|width)"/.test(l)).join('\n') + '\n';
     if (process.argv.includes('--write')) writeFileSync(join(ROOT, RUST_CASES), rust);
     if (readFileSync(join(ROOT, RUST_CASES), 'utf8') !== rust) wrong.push(`${RUST_CASES} is not what proofs/Cases.lean says: node scripts/proven.mjs --write`);
-    const cases = said.filter((l) => !/^\["(rds|turn)"/.test(l));
+    const cases = said.filter((l) => !/^\["(rds|turn|width)"/.test(l));
     await import('../src/pan.js');
     await import('../src/cushion.js');
     await import('../src/rows.js');

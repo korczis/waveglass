@@ -2,6 +2,10 @@
 pub use algoglyph_kernels::dsp::abi::*;
 
 pub mod abi;
+pub mod aside;
 pub mod devices;
 pub mod rds_code;
+pub mod receiver;
 pub mod sim;
+pub mod spectrum;
+pub mod stations;

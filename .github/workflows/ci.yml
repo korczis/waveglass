@@ -45,6 +45,8 @@ jobs:
         run: python server/fmbench.py --check
       - name: Weak bursts read, noise not, and what it costs (native/bench.rs)
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench devices -- --check
+      - name: The receiver in Rust on the same broadcast, and what it costs (native/bench_receiver.rs)
+        run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench receiver -- --check
       - name: Unit and server tests (simulated radio), with line coverage of server/
         run: mkdir -p test/.out && WAVEGLASS_NEEDS_RTC=1 python test/pycov.py test/.out/cov-python.json
       - name: Node dependencies

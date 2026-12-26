@@ -8,6 +8,10 @@ open Waveglass
 def words : List Nat := (List.range 16).map (2 ^ ·) ++ (List.range 17).map (2 ^ · - 1) ++ (List.range 60).map (· * 40503 % 65536)
 
 def main : IO Unit := do
+  for (least, most, step) in [(100000, 260000, 10000), (4000, 16000, 500), (2000, 16000, 500)] do
+    for k in List.range 60 do
+      let width := least + k * (most - least) / 59
+      IO.println s!"[\"width\",{least},{width},{Width.onStep step width}]"
   for d in words do
     for o in [0x0FC, 0x198, 0x168, 0x1B4] do
       IO.println s!"[\"rds\",{d},{o},{(Rds.block (BitVec.ofNat 26 (d * 1024)) (BitVec.ofNat 26 o)).toNat}]"

@@ -1,4 +1,8 @@
 {
+  "native/aside.rs": { "test": "native/tests/aside.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Aside.lean" },
+  "native/receiver.rs": { "test": "native/tests/receiver.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Width.lean" },
+  "native/spectrum.rs": { "test": "native/tests/spectrum.rs", "bench": "native/bench_receiver.rs", "proof": { "none": "it passes on algoglyph's levels and orders peaks by floating-point level; the test holds every bin to the transform's definition" } },
+  "native/stations.rs": { "test": "native/tests/stations.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Name.lean" },
   "native/rds_code.rs": { "test": "native/tests/proven.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Rds.lean" },
   "native/sim.rs": { "test": "native/tests/sim.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Turn.lean" },
   "src/cushion.js": { "test": "test/cushion.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
