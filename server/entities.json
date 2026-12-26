@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 38,
+   "count": 39,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -6786,6 +6786,26 @@
   },
   {
    "kind": "feature",
+   "id": "iq-recording",
+   "title": "Samples to keep",
+   "summary": "A short transmission is gone before you react; ask the radio for the seconds just past.",
+   "page": "https://korczis.github.io/waveglass/features/iq-recording/",
+   "api": "https://korczis.github.io/waveglass/api/features/iq-recording.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 4,
+    "not_applicable": 4
+   },
+   "relations": {
+    "tool": [],
+    "operation": [
+     "get-api-recording"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "one-screen",
    "title": "One screen, deep links",
    "summary": "Everything on one screen, the charts full screen on F, and every view a link.",
@@ -6925,7 +6945,8 @@
    },
    "relations": {
     "tool": [
-     "watch"
+     "watch",
+     "receiver-apply"
     ],
     "operation": [
      "post-mcp"
@@ -7469,7 +7490,8 @@
    },
    "relations": {
     "feature": [
-     "receive-profiles"
+     "receive-profiles",
+     "agents"
     ]
    }
   },
@@ -8080,7 +8102,9 @@
     "responses": "200 400 404 503"
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "iq-recording"
+    ]
    }
   },
   {
