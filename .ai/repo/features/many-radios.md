@@ -15,7 +15,7 @@ tags: [server, ui]
 
 ## What it does
 
-The view opens from the radio's panel in the top bar. A radio's form comes from its driver's record, so a new driver needs no code in the page. A form is a draft until it is saved, and how the radio fares is read beside it, never into it. When somebody else saved the same radio meanwhile, both versions are shown and you choose. An import says what it would change before it does. Any number of people listen to one radio, because the server hands each stream on. On the public page, which has no server, the view works on invented radios.
+The view opens from the radio's panel in the top bar. A radio's form comes from its driver's record, so a new driver needs no code in the page. A driver of your own is a script in Rhai that may stand on a shipped one; `waveglass driver check` says what is wrong with it, with line and column. A form is a draft until it is saved, and how the radio fares is read beside it, never into it. When somebody else saved the same radio meanwhile, both versions are shown and you choose. An import says what it would change before it does. Any number of people listen to one radio, because the server hands each stream on. On the public page, which has no server, the view works on invented radios.
 
 ## What it does not do
 
@@ -32,6 +32,8 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - test: a radio plays while another is switched off, and it comes back to its reader by itself
 - test: radios_are_added_changed_switched_and_removed_while_the_others_play_and_a_restart_remembers
 - test: an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna
+- test: a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why
+- test: what_would_do_damage_or_is_no_record_is_refused_with_its_reason
 - doc: **Or set them up in the page.**
 - explained: Each radio runs as a process of its own, so changing one leaves the others playing.
 - ui: btn-setup

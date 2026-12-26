@@ -1050,7 +1050,7 @@
           },
           "driver": {
             "type": "string",
-            "description": "A record of drivers/"
+            "description": "A record of drivers/, or a driver of one's own"
           },
           "device": {
             "type": "object",
@@ -1136,7 +1136,14 @@
           },
           "drivers": {
             "type": "object",
-            "description": "By driver: its label, rates, range, gains and switches"
+            "description": "By driver, shipped or one's own: its label, rates, range, gains and switches"
+          },
+          "broken": {
+            "type": "object",
+            "description": "By driver of one's own that makes no record: what is wrong, with file, line and column",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },

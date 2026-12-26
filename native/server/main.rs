@@ -19,6 +19,8 @@ const USAGE: &str = "usage: waveglass serve  the page and the API over the radio
   WAVEGLASS_ROOT, WAVEGLASS_PAGE, WAVEGLASS_PYTHON  the installation, its page, the radios' interpreter
        waveglass admin-key   makes the key that manages the radios, and shows it this once
        waveglass radio list|add|on|off|keep|remove   manages them (WAVEGLASS_URL, WAVEGLASS_ADMIN_KEY)
+       waveglass driver list          every driver there is, one's own in WAVEGLASS_STATE/drivers/*.rhai
+       waveglass driver check [file]  whether one's own make a record, or what is wrong and where
        waveglass mcp    the MCP server over stdio
   WAVEGLASS_URL     the radio's address (http://127.0.0.1:8073)
   WAVEGLASS_BRIDGE  which radio of a web server that reaches several
@@ -55,10 +57,14 @@ fn admin_key() -> Result<(), String> {
     Ok(())
 }
 
-fn serve() -> Result<(), String> {
+fn root() -> PathBuf {
     let exe = std::env::current_exe().ok().and_then(|e| e.canonicalize().ok());
     let here = exe.as_deref().and_then(|e| e.ancestors().nth(3)).map(|r| r.display().to_string()).unwrap_or_default(); // <root>/server/native/waveglass
-    let site = Site::open(&env, &state(), PathBuf::from(or(env("WAVEGLASS_ROOT"), &here)))?;
+    PathBuf::from(or(env("WAVEGLASS_ROOT"), &here))
+}
+
+fn serve() -> Result<(), String> {
+    let site = Site::open(&env, &state(), root())?;
     // untested-begin: it ends by a signal, which writes no reading; the_program_makes_a_key_serves_and_manages runs these lines
     site.ways().for_each(|(addr, what)| println!("waveglass on http://{addr} ({what})"));
     site.run();
@@ -69,6 +75,12 @@ fn serve() -> Result<(), String> {
 fn radio(args: &[String]) -> Result<(), String> {
     let server = waveglass::manage::Server { url: or(env("WAVEGLASS_URL"), "http://127.0.0.1:8073"), key: env("WAVEGLASS_ADMIN_KEY") };
     println!("{}", server.run(&args.iter().map(String::as_str).collect::<Vec<_>>())?);
+    Ok(())
+}
+
+fn driver(args: &[String]) -> Result<(), String> {
+    let drivers = waveglass::drivers::Drivers::new(root().join("drivers"), state().join("drivers"));
+    println!("{}", waveglass::drivers::command(&drivers, &args.iter().map(String::as_str).collect::<Vec<_>>())?);
     Ok(())
 }
 
@@ -110,6 +122,7 @@ fn main() -> ExitCode {
         "serve" => serve(),
         "admin-key" => admin_key(),
         _ if args.first().is_some_and(|a| a == "radio") => radio(&args[1..]),
+        _ if args.first().is_some_and(|a| a == "driver") => driver(&args[1..]),
         "mcp" => mcp(),
         "rendezvous" => rendezvous(),
         "gate" => gate(),

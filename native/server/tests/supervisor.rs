@@ -194,3 +194,23 @@ fn a_radio_that_waits_for_a_device_or_has_an_order_unread_ends_at_once() {
         assert!(s.view("a").is_none());
     }
 }
+
+#[test]
+fn two_drivers_for_one_hardware_do_not_share_its_device() {
+    let s = Supervisor::with(QUICK, |_| "rtlsdr".into(), |r| if r.driver == "bad" { Err("no record".into()) } else { Ok(Command::new(worker())) });
+    let one = |id: &str, driver: &str| -> Radio { serde_json::from_value(json!({ "id": id, "name": id, "driver": driver, "enabled": true })).unwrap() };
+    let says = |id: &str, what: &str| {
+        let until = Instant::now() + Duration::from_secs(20);
+        while !s.view(id).unwrap().error.is_some_and(|e| e.contains(what)) {
+            assert!(Instant::now() < until, "{:?}", s.view(id));
+            std::thread::sleep(ms(10));
+        }
+    };
+    s.apply(&[one("bad", "bad")]);
+    says("bad", "no record");
+    s.apply(&[one("a", "mine")]);
+    let until = Instant::now() + Duration::from_secs(20);
+    while s.view("a").unwrap().process != Process::Up && Instant::now() < until { std::thread::sleep(ms(10)); }
+    s.apply(&[one("a", "mine"), one("b", "rtlsdr")]);
+    says("b", "a has this device");
+}

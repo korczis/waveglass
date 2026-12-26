@@ -5,10 +5,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use waveglass::front::{digest, find, own_page, python, Front, Settings, Site as Program};
+use waveglass::front::{digest, find, own_page, supervised, Front, Settings, Site as Program};
 use waveglass::http::Server;
 use waveglass::registry::Registry;
-use waveglass::supervisor::{Supervisor, Times};
+use waveglass::drivers::Drivers;
+use waveglass::supervisor::Times;
 
 const KEY: &str = "the admin key";
 const TOKEN: &str = "opensesame";
@@ -41,8 +42,9 @@ fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     std::fs::write(&file, json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": radios }).to_string()).unwrap();
     let py = std::env::var("WAVEGLASS_PYTHON").unwrap_or_else(|_| "python3".into());
     let times = Times { look: Duration::from_millis(100), pause: (Duration::from_millis(100), Duration::from_secs(1)), ..Times::default() };
-    let set = Settings { page: dir.0.join("app/index.html"), root: root.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
-    let front = Front::new(set, Registry::open(file), Supervisor::new(times, python(root, py)));
+    let drivers = Arc::new(Drivers::new(root.join("drivers"), dir.0.join("drivers")));
+    let set = Settings { page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
+    let front = Front::new(set, Registry::open(file), supervised(times, root, py, drivers));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
         let s = server.clone();
@@ -266,6 +268,7 @@ fn radios_are_added_changed_switched_and_removed_while_the_others_play_and_a_res
     // what an export gives, an import takes back
     let mut now = manage(&s, "GET", "", Value::Null).1;
     now.as_object_mut().unwrap().remove("drivers");
+    now.as_object_mut().unwrap().remove("broken");
     now["radios"].as_array_mut().unwrap().iter_mut().for_each(|r| { r.as_object_mut().unwrap().remove("state"); });
     assert_eq!(manage(&s, "PUT", "", now.clone()).0, 200);
     let kept = Registry::open(s.dir.0.join("radios.json")).radios().unwrap();
@@ -322,7 +325,7 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     };
     let text = |mut c: Command| {
         let out = c.output().unwrap();
-        (out.status.success(), String::from_utf8(out.stdout).unwrap().trim().to_owned() + &String::from_utf8(out.stderr).unwrap())
+        (out.status.success(), String::from_utf8(out.stdout).unwrap().trim().to_owned() + String::from_utf8(out.stderr).unwrap().as_str())
     };
     let made = run(&["admin-key"], "", &root).output().unwrap();
     let key = String::from_utf8(made.stdout).unwrap().trim().to_owned();
@@ -405,4 +408,55 @@ fn a_damaged_file_a_radio_that_does_not_start_and_half_a_body_are_said() {
     for (more, why) in [(&[("WAVEGLASS_ONLY", "a")][..], "WAVEGLASS_ONLY is"), (&[("WAVEGLASS_ADDR", "192.0.2.1")], "192.0.2.1:0: ")] {
         assert!(Program::open(&env(more), &dir.0, root.clone()).err().unwrap().starts_with(why));
     }
+}
+
+/// A radio by a driver of one's own starts as its record says; a driver that breaks stops its next
+/// start, says why, and guards by refusing.
+#[test]
+fn a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why() {
+    let radios = json!([{ "id": "a", "name": "Attic", "driver": "fm-only", "enabled": true }, { "id": "bad", "name": "Bad", "driver": "typo", "enabled": true }]);
+    let s = site("own-drivers", radios, "", &digest(KEY));
+    let own = s.dir.0.join("drivers");
+    std::fs::create_dir_all(&own).unwrap();
+    let write = |id: &str, text: &str| std::fs::write(own.join(format!("{id}.rhai")), text).unwrap();
+    write("fm-only", "compose([base(\"sim\"), #{ label: \"FM only\", freq: #{ min: 88_000_000, max: 108_000_000 } }])");
+    write("typo", "#{ label: }");
+    let auth = format!("Bearer {KEY}");
+    let get = |path: &str| -> Value { serde_json::from_str(&send("GET", &format!("{}{path}", s.base), &[("Authorization", &auth)], "").2.read_to_string().unwrap()).unwrap() };
+    let tune = |body: &str| send("POST", &format!("{}/api/tune?bridge=a", s.base), &[("Content-Type", "application/json")], body);
+    let end = Instant::now() + Duration::from_secs(40);
+    let status = loop {
+        let status = get("/api/status?bridge=a");
+        if status["limits"].is_object() { break status; }
+        assert!(Instant::now() < end, "{status}");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert_eq!(status["limits"]["freq"], json!([88_000_000, 108_000_000]));
+    let all = get("/api/radios");
+    assert_eq!((&all["drivers"]["fm-only"]["label"], &all["drivers"]["typo"]), (&json!("FM only"), &Value::Null));
+    assert!(all["broken"]["typo"].as_str().unwrap().contains("typo.rhai:1:"), "{all}");
+    until("the radio says what is wrong with its driver", || get("/api/radios")["radios"][1]["state"]["error"].as_str().is_some_and(|e| e.contains("typo.rhai:1:")));
+    assert_eq!(tune("{\"freq\": 100000000}").0, 200);
+    write("fm-only", "nonsense(");
+    let (code, _, mut why) = tune("{\"freq\": 101000000}");
+    assert_eq!(code, 409);
+    assert!(why.read_to_string().unwrap().contains("not readable"));
+    // an import that names such a driver keeps nothing of its start-up tuning
+    let body = json!({ "revision": all["revision"], "radios": [{ "id": "bad", "name": "Bad", "driver": "typo", "start": { "switches": { "biastee": true } } }] });
+    let (code, _, mut said) = send("PUT", &format!("{}/api/radios", s.base), &[("Authorization", &auth), ("Content-Type", "application/json")], &body.to_string());
+    assert_eq!(code, 200, "{}", said.read_to_string().unwrap());
+    assert!(get("/api/radios")["radios"][0]["start"].as_object().is_none_or(|m| m.is_empty()));
+}
+
+/// Two drivers for one device: the second radio is refused it, and what is found names a driver.
+#[test]
+fn two_drivers_for_one_device_are_one_device() {
+    let s = site("one-device", json!([{ "id": "a", "name": "Attic", "driver": "attic", "device": { "serial": "7" } }]), "", &digest(KEY));
+    std::fs::create_dir_all(s.dir.0.join("drivers")).unwrap();
+    std::fs::write(s.dir.0.join("drivers/attic.rhai"), "base(\"rtlsdr\")").unwrap();
+    std::fs::write(s.dir.0.join("found"), json!([{ "driver": "rtlsdr", "serial": "7" }, { "driver": "audio" }]).to_string()).unwrap();
+    let (code, _, mut said) = send("GET", &format!("{}/api/radios/found", s.base), &[("Authorization", &format!("Bearer {KEY}"))], "");
+    assert_eq!(code, 200);
+    let said: Value = serde_json::from_str(&said.read_to_string().unwrap()).unwrap();
+    assert_eq!(said["devices"], json!([{ "driver": "rtlsdr", "serial": "7", "radio": "a" }]));
 }

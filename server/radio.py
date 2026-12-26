@@ -140,7 +140,8 @@ class Radio:
 
     def __init__(self, device_args="driver=hackrf", bridge_id=""):
         self.device_args = device_args
-        self.driver = Driver(driver_of(device_args))
+        given = os.environ.get("WAVEGLASS_DRIVER_RECORD")
+        self.driver = Driver(driver_of(device_args), record=json.loads(given) if given else None)
         self.simulated = self.driver.id == "sim"
         self.id = bridge_id or secrets.token_hex(4)  # says nothing of the machine
         self.token = os.environ.get("WAVEGLASS_TOKEN", "")

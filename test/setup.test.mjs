@@ -280,6 +280,17 @@ test('found devices are added, and one that has a radio says which', async () =>
   assert.deepEqual([said(), $('setup-find').disabled], ['no SoapySDR', false]);
 });
 
+test('a driver of one\'s own that makes no record is named where a radio is added', async () => {
+  const ask = radio.ask;
+  radio.ask = async (method, ...more) => { const said = await ask(method, ...more); return method === 'GET' ? { ...said, broken: { typo: 'typo.rhai:1:4: <b>' } } : said; };
+  await later();
+  await click($('setup-close'));
+  await setup.open();
+  await later();
+  await click($('setup-add'));
+  assert.match($('setup-side').textContent, /Drivers of your own that make no record\s*typo typo\.rhai:1:4: <b>/);
+});
+
 test('added by hand, removed when asked twice, and an empty server says how to begin', async () => {
   drivers.kit = { ...drivers.sim, label: 'Kit', tested: false };
   await later();

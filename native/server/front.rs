@@ -17,10 +17,11 @@ use std::time::Duration;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
+use crate::drivers::Drivers;
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
-use crate::supervisor::{Process, Supervisor, Way, SECRET_HEADER};
+use crate::supervisor::{Process, Supervisor, Times, Way, SECRET_HEADER};
 
 /// The schema of a frame (server/contract.py).
 const FRAME: &str = "frame/1";
@@ -70,8 +71,10 @@ impl Kind {
 pub struct Settings {
     /// The radio's page; the build wrote the other languages beside it.
     pub page: PathBuf,
-    /// The repository's `server/`, and `drivers/` beside it.
+    /// The repository's `server/`.
     pub root: PathBuf,
+    /// What each radio can do: the shipped records and one's own.
+    pub drivers: Arc<Drivers>,
     /// Sites whose pages may read this server and tune it.
     pub origins: Vec<String>,
     /// The token a tuning needs; "" for none.
@@ -272,8 +275,7 @@ impl Front {
     }
 
     fn driver(&self, id: &str) -> Value {
-        let path = self.set.root.join("drivers").join(format!("{id}.json"));
-        std::fs::read(path).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default()
+        self.set.drivers.record(id).unwrap_or_default()
     }
 
     /// Who a radio is: its own words, or what is known while it does not run.
@@ -285,7 +287,7 @@ impl Front {
         let asked = self.ask(radio, "/api/bridges", None).ok().and_then(|(_, raw)| serde_json::from_slice::<Value>(&raw).ok());
         let label = self.driver(&radio.driver)["label"].as_str().unwrap_or(&radio.driver).to_owned();
         let mut about = json!({ "id": radio.id, "name": radio.name, "driver": radio.driver, "device": label,
-            "simulated": radio.driver == "sim", "frame": FRAME, "tune_needs_token": !self.set.token.is_empty() });
+            "simulated": self.set.drivers.hardware(&radio.driver) == "sim", "frame": FRAME, "tune_needs_token": !self.set.token.is_empty() });
         if let Some(said) = asked.as_ref().and_then(|a| a["bridges"].get(0)) {
             for key in ["device", "simulated", "frame"] {
                 about[key] = said[key].clone();
@@ -333,7 +335,7 @@ impl Front {
         }
         let update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
         if !admin {
-            if let Some(label) = self.powers(radio, &update) {
+            if let Some(label) = self.powers(radio, &update)? {
                 return Err((401, format!("{label}: only with the admin key, it can damage what is connected")));
             }
         }
@@ -341,18 +343,23 @@ impl Front {
         Ok(Answer::new(status, JSON, said))
     }
     /// The switch that this tuning turns on and that puts voltage on the antenna.
-    fn powers(&self, radio: &Radio, update: &Value) -> Option<String> {
-        let record = self.driver(&radio.driver);
-        let guarded = record["switches"].as_array()?.iter().filter(|s| s["powers_antenna"] == true);
+    fn powers(&self, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
+        // a driver nobody can read any more guards nothing, so nobody without the key tunes by it
+        let record = self.set.drivers.record(&radio.driver).map_err(|why| (409, format!("the driver of {} is not readable: {why}", radio.name)))?;
+        let guarded = record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true);
         // the radio takes a switch by itself or among `switches`; anything but a plain "off" counts as on
         let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
-        guarded.filter(|s| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id))))
-            .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next()
+        Ok(guarded.filter(|s| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id))))
+            .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next())
     }
 
     /// Takes out of a radio's start-up tuning every switch that powers the antenna.
     fn unpower(&self, radio: &mut Radio) {
-        for s in self.driver(&radio.driver)["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true) {
+        let Ok(record) = self.set.drivers.record(&radio.driver) else {
+            radio.start.clear(); // which of it is such a switch, nobody can say
+            return;
+        };
+        for s in record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true) {
             let id = s["id"].as_str().unwrap_or_default();
             radio.start.remove(id);
             if let Some(Value::Object(switches)) = radio.start.get_mut("switches") {
@@ -477,20 +484,21 @@ impl Front {
             }
             v
         }).collect();
-        say(200, &json!({ "schema": all.schema, "revision": all.revision, "radios": radios, "drivers": self.drivers() }))
+        say(200, &json!({ "schema": all.schema, "revision": all.revision, "radios": radios, "drivers": self.drivers(), "broken": self.broken() }))
     }
 
     /// What each driver takes, for who fills in a radio: the records without what only the radio needs.
     fn drivers(&self) -> Value {
-        let files = std::fs::read_dir(self.set.root.join("drivers")).into_iter().flatten().flatten().map(|f| f.path());
-        let mut ids: Vec<String> = files.filter(|p| p.extension().is_some_and(|x| x == "json")).filter_map(|p| Some(p.file_stem()?.to_str()?.to_owned())).collect();
-        ids.sort();
         const TOLD: [&str; 8] = ["label", "tested", "note", "rates", "default_rate", "freq", "gains", "switches"];
-        ids.into_iter().map(|id| {
-            let record = self.driver(&id);
+        self.set.drivers.ids().into_iter().filter_map(|id| {
+            let record = self.set.drivers.record(&id).ok()?;
             let told: Map<_, _> = TOLD.iter().filter(|k| !record[**k].is_null()).map(|k| ((*k).to_owned(), record[*k].clone())).collect();
-            (id, Value::Object(told))
+            Some((id, Value::Object(told)))
         }).collect::<Map<_, _>>().into()
+    }
+    /// The drivers of one's own that make no record, each with what is wrong and where.
+    fn broken(&self) -> Value {
+        self.set.drivers.ids().into_iter().filter_map(|id| Some((id.clone(), json!(self.set.drivers.record(&id).err()?)))).collect::<Map<_, _>>().into()
     }
 
     /// The devices plugged in that a driver knows, each with the radio that is configured for it.
@@ -511,9 +519,11 @@ impl Front {
         let line = text.lines().last().unwrap_or_default(); // a driver may print above it
         let mut all: Vec<Value> = serde_json::from_str(line).map_err(|_| (503, "the look for devices found no answer: is SoapySDR installed for the server's Python?".to_owned()))?;
         let radios = self.registry.radios().map_err(refused)?.radios;
+        all.retain(|d| d["driver"].as_str().is_some_and(|h| self.set.drivers.of(h).is_some()));
         for d in &mut all {
-            let its = |r: &&Radio| d["driver"] == r.driver.as_str() && r.device.get("serial").is_none_or(|s| d["serial"] == s.as_str());
+            let its = |r: &&Radio| d["driver"] == self.set.drivers.hardware(&r.driver).as_str() && r.device.get("serial").is_none_or(|s| d["serial"] == s.as_str());
             let radio = radios.iter().find(its).map(|r| r.id.clone());
+            d["driver"] = json!(self.set.drivers.of(d["driver"].as_str().unwrap_or_default()));
             d["radio"] = json!(radio);
         }
         Ok(say(200, &json!({ "devices": all })))
@@ -624,8 +634,9 @@ impl Site {
         let admin = std::fs::read_to_string(state.join("admin.sha256")).unwrap_or_default().trim().to_owned();
         let page = or("WAVEGLASS_PAGE", &root.join("dist/app/index.html").display().to_string()).into();
         let python3 = or("WAVEGLASS_PYTHON", "python3");
-        let set = Settings { page, root: root.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(root.clone(), python3.clone()) };
-        let supervisor = Supervisor::new(Default::default(), python(root, python3));
+        let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
+        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(root.clone(), python3.clone()) };
+        let supervisor = supervised(Default::default(), root, python3, drivers);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
     pub fn ways(&self) -> impl Iterator<Item = (SocketAddr, &str)> {
@@ -652,20 +663,26 @@ pub fn find(root: PathBuf, python: String) -> Find {
     })
 }
 
+/// The supervisor of Python radios that open what their drivers say.
+pub fn supervised(times: Times, root: PathBuf, python3: String, drivers: Arc<Drivers>) -> Supervisor {
+    let of = drivers.clone();
+    Supervisor::with(times, move |r| of.hardware(&r.driver), python(root, python3, drivers))
+}
+
 /// The Python radio as a worker, until it is Rust too. What the server was told for itself it is not told:
 /// it asks nobody for a token and announces itself to nobody.
-pub fn python(root: PathBuf, python: String) -> impl Fn(&Radio) -> Command + Send + Sync + 'static {
+pub fn python(root: PathBuf, python: String, drivers: Arc<Drivers>) -> impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static {
     move |radio| {
-        let mut args = vec![format!("driver={}", radio.driver)];
-        args.extend(radio.device.iter().map(|(k, v)| format!("{k}={v}")));
+        let record = drivers.record(&radio.driver)?;
         let mut c = Command::new(&python);
         c.arg(root.join("server/waveglass.py")).args(["--role", "bridge", "--addr", "127.0.0.1", "--port", "0"])
-            .args(["--bridge-id", &radio.id, "--device", &args.join(",")])
-            .env("WAVEGLASS_STATION", &radio.name).env("PYTHONUNBUFFERED", "1");
+            .args(["--bridge-id", &radio.id, "--device", &Drivers::arguments(&record, radio)])
+            .env("WAVEGLASS_STATION", &radio.name).env("PYTHONUNBUFFERED", "1")
+            .env("WAVEGLASS_DRIVER_RECORD", record.to_string());
         for own in ["TOKEN", "DISCOVERY", "BRIDGES", "ORIGINS", "PAGE", "ADMIN_KEY"] {
             c.env_remove(format!("WAVEGLASS_{own}"));
         }
-        c
+        Ok(c)
     }
 }
 

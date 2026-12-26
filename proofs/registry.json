@@ -1,5 +1,6 @@
 {
   "native/server/examples/worker.rs": { "test": "native/server/tests/supervisor.rs", "bench": "native/server/bench.rs", "proof": { "none": "an example that answers with fixed words; what it must do is the supervisor's to check" }},
+  "native/server/drivers.rs": { "test": "native/server/tests/drivers.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Drivers.lean" },
   "native/server/front.rs": { "test": "native/server/tests/front.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Front.lean" },
   "native/server/contract.rs": { "test": "native/server/tests/rendezvous.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Contract.lean" },
   "native/server/gate.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Door.lean" },
