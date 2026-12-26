@@ -22,7 +22,7 @@ fn load(of: &Path) -> Result<Soapy, String> {
 
 #[test]
 fn what_is_no_soapysdr_is_refused_in_words() {
-    assert!(load(&"/nowhere/lib.so".into()).err().unwrap().contains("not installed"));
+    assert!(load(Path::new("/nowhere/lib.so")).err().unwrap().contains("not installed"));
     let (old, bare) = (library("old", &["-DABI=\"0.7\""]), library("bare", &["-DBARE"]));
     let near = library("near", &["-DABI=\"0.81\""]);
     assert_eq!(load(&old).err().unwrap(), "SoapySDR's interface is 0.7: waveglass knows 0.8 and 0.9");
