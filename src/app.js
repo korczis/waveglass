@@ -1484,7 +1484,7 @@
     if (e) a.href = pageOf(e); else a.removeAttribute('href');
     a.dataset.entity = e ? `${e.kind}:${e.id}` : '';
     a.innerHTML = e ? `${esc(word(e.title))}${NEW_TAB}` : '';
-    a.title = e ? word(e.title) : ''; // the bar may have no room for all of it
+    if (e) a.title = word(e.title); else a.removeAttribute('title'); // the bar may have no room for all of it
   }
 
   // ---- explain: what each part of the screen shows, and the mode's signal chain, live ------------
