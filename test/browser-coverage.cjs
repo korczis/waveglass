@@ -58,7 +58,7 @@ async function record(page) {
   const pending = new Map();
   const send = (sessionId, method, params = {}) => new Promise((resolve) => {
     const n = ++id;
-    pending.set(n, resolve);
+    pending.set(n, { sessionId, resolve });
     cdp.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: n, method, params }) }).catch(() => resolve(null));
   });
   const take = async (sessionId) => {
@@ -74,7 +74,7 @@ async function record(page) {
   };
   cdp.on('Target.receivedMessageFromTarget', (e) => {
     const msg = JSON.parse(e.message);
-    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id).resolve(msg); pending.delete(msg.id); }
   });
   cdp.on('Target.attachedToTarget', async (e) => {
     if (e.targetInfo.type !== 'worker') return;
@@ -84,7 +84,11 @@ async function record(page) {
     await send(e.sessionId, 'Profiler.startPreciseCoverage', { callCount: true, detailed: true });
     await send(e.sessionId, 'Runtime.runIfWaitingForDebugger');
   });
-  cdp.on('Target.detachedFromTarget', (e) => workers.delete(e.sessionId));
+  cdp.on('Target.detachedFromTarget', (e) => {
+    workers.delete(e.sessionId);
+    // a Worker that ended answers nothing more: whoever waits for it would wait for ever
+    for (const [n, p] of pending) if (p.sessionId === e.sessionId) { pending.delete(n); p.resolve(null); }
+  });
   await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: false });
   const poll = setInterval(() => { for (const s of workers.keys()) take(s); }, 200);
   // A document left behind takes its coverage with it: read it before every navigation.

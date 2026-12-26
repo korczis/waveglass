@@ -167,7 +167,7 @@ jobs:
       - name: Every page opens, and a link of each kind on each kind of page arrives
         run: WG_COVERAGE=test/.out/cov-ui.json node test/ui.cjs
       - name: The gate over the controls refuses what it must
-        run: NODE_V8_COVERAGE=$NODECOV node test/ui-tested.test.mjs
+        run: NODE_V8_COVERAGE=$NODECOV node test/ui-tested.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/browser-coverage.test.mjs
       - name: Every control was used by a test in a real browser (rule project.every-control-tested)
         run: NODE_V8_COVERAGE=$NODECOV node scripts/ui-tested.mjs test/.out/cov-*.ui.json
       - name: The owner's site audit on this build, served under /waveglass/, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)

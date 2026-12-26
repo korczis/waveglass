@@ -14,7 +14,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane, radios, tuneForm } = require('./panes.cjs');
+const { pane, radios, tuneForm, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -89,6 +89,7 @@ const tcpPort = () => new Promise((resolve) => {
     await listed(2);
     const now = await page.evaluate(() => document.getElementById('signals').getBoundingClientRect().top + document.getElementById('memories').getBoundingClientRect().top);
     assert.equal(now, top);
+    await unfolds(page, '#bridges');
     assert.deepEqual(await rows(), [['configured-1', 'Attic', 'simulated · Simulated radio (sim/stations.json)', 'true'],
       ['garden', 'Garden', 'simulated · Simulated radio (sim/stations.json)', 'false']]);
     assert.doesNotMatch(page.url(), /bridge=/);

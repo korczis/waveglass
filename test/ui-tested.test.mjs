@@ -7,7 +7,7 @@ import { join as path } from 'node:path';
 import test from 'node:test';
 import { join, judge } from '../scripts/ui-tested.mjs';
 
-const whole = (control) => ({ page: { home: true }, address: { 'home ?q': true }, control });
+const whole = (control) => ({ page: { home: true }, address: { 'home q': true }, control });
 
 test('a control one suite used is used, whichever suite it was', () => {
   const all = join([whole({ 'home button #go': false }), whole({ 'home button #go': true })]);
@@ -15,9 +15,9 @@ test('a control one suite used is used, whichever suite it was', () => {
   assert.deepEqual(judge(all, {}).counts.control, { all: 1, used: 1 });
 });
 test('what nobody used is refused by name: a control, a page, a parameter', () => {
-  const { findings } = judge(join([{ page: { home: false }, address: { 'home ?q': false }, control: { 'home button #go': false } }]), {});
+  const { findings } = judge(join([{ page: { home: false }, address: { 'home q': false }, control: { 'home button #go': false } }]), {});
   assert.deepEqual(findings, ['page home: never opened by a test in a browser', 'control home button #go: never used by a test in a browser',
-    'address home ?q: never given in an address by a test in a browser']);
+    'address home q: never given in an address by a test in a browser']);
 });
 test('a reason lets a control pass, and is listed', () => {
   const r = judge(join([whole({ 'home button #usb': false })]), { untried: { 'control home button #usb': 'needs the device' } });
