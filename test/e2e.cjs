@@ -1891,6 +1891,28 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  if (simulated) await step('another span of the same centre begins its peaks anew: none stands where nothing sends', async () => {
+    const was = await page.evaluate(() => window.__sdr.params.rate);
+    const other = was === 10000000 ? 8000000 : 10000000;
+    try {
+      await fillTuneForm(page, { 'in-rate': other });
+      await page.waitForFunction((r) => window.__sdr.last.rate === r, other);
+      const n = await page.evaluate(() => window.__sdr.frames);
+      await page.waitForFunction((k) => window.__sdr.frames > k + 2, n); // drawn, not only heard
+      const alone = await page.evaluate(() => {
+        const { series } = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption();
+        const [live, hold] = ['live', 'hold'].map((id) => series.find((s) => s.id === id).data.map(([, db]) => db));
+        const { floor } = window.__sdr.last;
+        return hold.filter((db, i) => db > floor + 25 && !live.slice(Math.max(0, i - 8), i + 9).some((x) => x > floor + 12)).length;
+      });
+      assert.equal(alone, 0, `${alone} old peaks stand at another frequency`);
+    } finally {
+      await fillTuneForm(page, { 'in-rate': was });
+      await page.waitForFunction((r) => window.__sdr.last.rate === r, was);
+      await pane(page, 'tune');
+    }
+  });
+
   await step('Space pressed again while the player is being made starts no second one', async () => {
     if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
     await page.locator('#spectrum-title').click();

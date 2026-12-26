@@ -1221,7 +1221,7 @@
     const left = (centre - frame.rate / 2) / 1e6;
     const step = frame.rate / n / 1e6;
     const pts = frame.db.map((v, i) => [start + step * (i + 0.5), v]);
-    if (!hold || hold.length !== n || hold.freq !== frame.freq) { hold = frame.db.slice(); hold.freq = frame.freq; }
+    if (!hold || hold.length !== n || hold.freq !== frame.freq || hold.rate !== frame.rate) { hold = frame.db.slice(); hold.freq = frame.freq; hold.rate = frame.rate; }
     else if (!force) for (let i = 0; i < n; i++) hold[i] = Math.max(frame.db[i], hold[i] - 0.1 * rows);
     const top = Math.max(...frame.db);
     state.scale = window.WaveglassStations.scale(state.scale, frame.floor, top);
