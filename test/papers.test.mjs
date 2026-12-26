@@ -37,7 +37,7 @@ test('what is not a paper is told what it lacks, and the list cannot hide one', 
 test('every work of the list is cited by an article, whole, and named as its entry says', () => {
   const cited = new Set(guides.flatMap((g) => parts(g.body).cites));
   assert.deepEqual(Object.keys(known).filter((k) => !cited.has(k)), []);
-  for (const [k, w] of Object.entries(known)) for (const f of ['authors', 'title', 'in', 'volume', 'issue', 'pages', 'year', 'doi']) assert.ok(w[f] && w[f].length !== 0, `${k}: ${f}`);
+  for (const [k, w] of Object.entries(known)) for (const f of ['authors', 'title', 'in', ...(w.number ? ['number'] : ['volume', 'issue', 'pages']), 'year', 'doi']) assert.ok(w[f] && w[f].length !== 0, `${k}: ${f}`);
   assert.equal(citation({ authors: ['C. E. Shannon'], year: 1949 }), 'Shannon, 1949');
   assert.equal(citation({ authors: ['J. W. Cooley', 'J. W. Tukey'], year: 1965 }), 'Cooley and Tukey, 1965');
   assert.equal(citation({ authors: ['A. One', 'B. Two', 'C. Three'], year: 2000 }), 'One et al., 2000');

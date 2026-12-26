@@ -161,14 +161,14 @@
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 10,
-    "cites": 16
+    "sections": 21,
+    "cites": 17
    },
    "relations": {
     "guide": [
      "hardware",
-     "principle",
-     "architecture"
+     "architecture",
+     "principle"
     ],
     "feature": [
      "shared-server",

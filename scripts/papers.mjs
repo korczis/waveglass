@@ -36,6 +36,8 @@ export const works = (root) => JSON.parse(readFileSync(join(root, FILE), 'utf8')
 const surname = (author) => author.replace(/^(?:\S+\. )+/, '');
 /** The list of works in an article's Markdown, between its markers; the page renders its own. */
 export const REFERENCES = /(<!-- references:begin -->\n)[\s\S]*?(<!-- references:end -->)/;
+/** Where in its journal or series a work stands. */
+const place = (w) => w.number || `${w.volume}(${w.issue}), ${w.pages}`;
 /** How a text names a work: "Shannon, 1949", "Cooley and Tukey, 1965", "Rice et al., 1948". */
 export function citation({ authors, year }) {
   const [a, b, c] = authors.map(surname);
@@ -78,7 +80,7 @@ const doi = (w) => `https://doi.org/${w.doi}`;
 export function referencesSpec(cites, known, cls) {
   const item = (key) => {
     const w = known[key];
-    return `<li id="ref-${key}">${esc(w.authors.join(', '))}: <a class="${cls}" href="${esc(doi(w))}">${esc(w.title)}</a>. <cite>${esc(w.in)}</cite> ${esc(w.volume)}(${esc(w.issue)}), ${esc(w.pages)}, ${w.year}.</li>`;
+    return `<li id="ref-${key}">${esc(w.authors.join(', '))}: <a class="${cls}" href="${esc(doi(w))}">${esc(w.title)}</a>. <cite>${esc(w.in)}</cite> ${esc(place(w))}, ${w.year}.</li>`;
   };
   return { type: 'prose', id: 'references', anchor: true, wide: true, title: 'References', source: FILE,
     html: `<ol translate="no" lang="en">${cites.map(item).join('')}</ol>` };
@@ -86,7 +88,7 @@ export function referencesSpec(cites, known, cls) {
 /** An article's Markdown with its list of works written anew; one without a list stays as it is. */
 export const withReferences = (text, known) => text.replace(REFERENCES, (_, a, b) => `${a}${parts(text).cites.map((k, i) => {
   const w = known[k];
-  return `${i + 1}. <a id="ref-${k}"></a>${w.authors.join(', ')}: [${w.title}](${doi(w)}). *${w.in}* ${w.volume}(${w.issue}), ${w.pages}, ${w.year}.\n`;
+  return `${i + 1}. <a id="ref-${k}"></a>${w.authors.join(', ')}: [${w.title}](${doi(w)}). *${w.in}* ${place(w)}, ${w.year}.\n`;
 }).join('')}${b}`);
 /** Each article's list written anew in its file, or with `check` only told of; how many were stale. */
 export function writeReferences(root, paths, check) {

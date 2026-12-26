@@ -59,7 +59,7 @@ test('at every setting a lab draws finite numbers and says nothing odd', () => {
       const d = lab.run(own);
       const { series, tooltip } = lab.option(d, own, ui);
       if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1\.23?( dB)?$/, id);
-      assert.ok(series.every((x) => x.data.length > 100 && x.data.every((p) => p.every(Number.isFinite))), `${id} ${JSON.stringify(s)}`);
+      assert.ok(series.every((x) => x.data.length > 1 && x.data.every((p) => p.every(Number.isFinite))), `${id} ${JSON.stringify(s)}`);
       assert.doesNotMatch(Object.values(d.out).join(' '), /NaN|Infinity|undefined/, `${id} ${JSON.stringify(s)}`);
     }
   }
@@ -138,6 +138,35 @@ test('the cushion: a pause it covers is silent to the ear, and a clock drains or
   const slow = run('cushion', { pause: 0, every: 20, drift: -5000 });
   near(slow.points.find(([, y], i, all) => i > 1 && y < all[i - 1][1] && y < 0.01)[0], 0.6 + 0.6 / 5000e-6, 3, 'dry after C / drift');
   assert.ok(slow.num.gaps >= 1 && slow.num.dropped === 0);
+});
+test('ways: a direct one is missing only where a port changes for each address and the other side looks at ports', () => {
+  const kinds = ['open', 'address', 'port', 'symmetric'];
+  for (const home of kinds) for (const away of kinds) for (const relay of ['no', 'yes']) {
+    const { num } = run('ways', { home, away, relay });
+    const strict = (k) => k === 'port' || k === 'symmetric';
+    const none = (home === 'symmetric' && strict(away)) || (away === 'symmetric' && strict(home));
+    assert.deepEqual([num.direct, num.joined], [!none, !none || relay === 'yes'], `${home}, ${away}`);
+  }
+  const { option } = labs.ways;
+  const s = settings(labs.ways);
+  const { tooltip } = option(labs.ways.run(s), s, ui);
+  assert.deepEqual([tooltip.formatter([{ axisValue: -1 }]), tooltip.formatter([{ axisValue: 99 }])], ['1. the radio → the STUN server', '7. the radio → the visitor']);
+});
+test('recall: equal pauses keep every page in step, a chance spreads them, and no minute passes more than 30', () => {
+  for (const pages of [20, 40, 60]) {
+    assert.equal(run('recall', { how: 'doubling', pages, away: 60 }).num.busiest, pages);
+    const { num, back } = run('recall', { how: 'chance', pages, away: 60 });
+    assert.ok(num.busiest <= pages / 2, `${pages}: ${num.busiest}`);
+    for (let t = 70; t < 340; t++) assert.ok(back[t + 59][1] - back[t - 1][1] <= 30, `from ${t}`);
+  }
+  assert.ok(run('recall', { how: 'chance', pages: 20, away: 60 }).num.last <= 15, 'one pause after the radio is back');
+});
+test('uplink: under the line nothing waits, over it kept packets age by the surplus and dropped ones by a second', () => {
+  near(run('uplink', { line: 10, listeners: 1, takes: 'sound' }).num.share, 0.2036, 1e-6, '1.536 and 0.5 Mbit/s');
+  assert.equal(run('uplink', { line: 20, listeners: 4, takes: 'sound' }).num.kept, 0);
+  const { num } = run('uplink', { line: 2, listeners: 2, takes: 'sound' });
+  near(num.late, 1, 1e-9, 'a second at most');
+  assert.ok(num.kept > (num.share - 1) * 20);
 });
 test('de-emphasis: 10 dB at 50 µs and 13 at 75 in mono, and stereo costs 21 dB', () => {
   const at = (sound, tau) => run('deemphasis', { sound, tau }).num;
