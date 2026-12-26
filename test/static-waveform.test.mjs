@@ -127,6 +127,28 @@ try {
     assert.ok(Math.abs(left - sync) < 0.05, `the first field begins at the sync (${sync.toFixed(3)} ms), not one gap later; got ${Number(left).toFixed(3)} ms`);
   });
 
+  await check('a real input on a gap-first figure control flows through encode and decode to a new reading', async () => {
+    // still on the gap-first page: move a control with a real input event, and the decoder, over the
+    // gap-first runs, must read the frame back with the new value — a control exercised with real input
+    const before = (await page.textContent('[data-fig-out="reading"]')).trim();
+    const moved = await page.evaluate(() => {
+      const el = document.querySelector('[data-fig-control="button"]');
+      if (!el) return null;
+      const [min, max, cur] = [Number(el.min), Number(el.max), Number(el.value)];
+      el.value = String(cur === max ? min : max); // a different, in-range value
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return el.value;
+    });
+    assert.ok(moved !== null, 'the gap-first figure offers a Button control');
+    await page.waitForFunction((prev) => {
+      const o = document.querySelector('[data-fig-out="reading"]');
+      return o && o.textContent.trim() && o.textContent.trim() !== prev;
+    }, before, { timeout: 15000 });
+    const after = (await page.textContent('[data-fig-out="reading"]')).trim();
+    assert.notEqual(after, before, 'the reading changed after the real input');
+    assert.match(after, /\d/, `the decoder re-read the frame with the moved control: ${after}`);
+  });
+
   await check('the entity pages mount without a console error or page error', () => {
     assert.deepEqual(problems, [], `clean console; got: ${problems.join(' | ')}`);
   });
