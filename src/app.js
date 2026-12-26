@@ -1800,6 +1800,15 @@
     await addresses.choose(at);
   }
 
+  /** A link to a radio over the internet; its key, after the #, leaves the address bar once it is read. */
+  function openRemote(id) {
+    const key = new URLSearchParams(location.hash.slice(1)).get('key');
+    if (key) history.replaceState(null, '', location.pathname + location.search);
+    if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
+    radios.open();
+    remotes.choose(id, key);
+  }
+
   // ---- boot -----------------------------------------------------------------------------------------
   async function pickSource(url) {
     if (url.demo && !url.remote) return demoSource();
@@ -1856,7 +1865,9 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote && /^[a-z0-9-]{1,32}$/.test(url.remote)) { radios.open(); remotes.choose(url.remote); }
+    if (url.remote) openRemote(url.remote);
+    // the same link pasted into this tab differs after the # only, and the browser loads nothing
+    window.addEventListener('hashchange', () => { if (/^#key=/.test(location.hash)) openRemote(readUrl().remote); });
     paintRadios();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));

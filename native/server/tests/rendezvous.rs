@@ -176,6 +176,17 @@ fn calls_are_bounded() {
     until("a minute later it may be called again", || p.call(json!({ "sdp": OFFER })).0 == 503);
 }
 
+/// The pages that wait for a place would else keep out the one who calls when it is free.
+#[test]
+fn a_radio_that_is_full_does_not_use_up_its_calls() {
+    let p = Arc::new(place(quick()));
+    for _ in 0..PER_MINUTE + 5 {
+        let radio = p.radio(json!({ "error": "as many listeners as this radio takes" }));
+        assert_eq!(p.call(json!({ "sdp": OFFER })), (429, json!({ "error": "as many listeners as this radio takes" })));
+        radio.join().unwrap();
+    }
+}
+
 #[test]
 fn it_answers_any_page_and_refuses_what_is_no_request() {
     let p = place(quick());
