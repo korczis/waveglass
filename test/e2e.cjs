@@ -2565,7 +2565,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       }
     });
     let lost = false;
-    await page.route('**/api/stream', (route) => route.fulfill({ contentType: 'text/event-stream',
+    await page.route('**/api/stream*', (route) => route.fulfill({ contentType: 'text/event-stream',
       body: `retry: 150\ndata: ${lost ? '{"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}' : frame}\n\n` }));
     try {
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');
@@ -2581,7 +2581,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForTimeout(400);
       assert.equal(await tip(), null, 'nothing is read out while no radio answers');
     } finally {
-      await page.unroute('**/api/stream');
+      await page.unroute('**/api/stream*');
     }
     await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
   });

@@ -298,10 +298,10 @@
           onEnd: (e) => letGo(heard(e.message), true) });
         if (mine !== turn) { next.close(); return false; }
         source = next;
+        const [asked, unknown] = [keyOf(id), keyOf(id) && !next.mayTune];
+        kept(id, key, next.mayTune); // before the page says that it may tune: who leaves then has the key
         await join(next);
-        $('in-remote-key').value = keyOf(id);
-        const unknown = keyOf(id) && !next.mayTune;
-        kept(id, key, next.mayTune);
+        $('in-remote-key').value = next.mayTune ? key : asked;
         if (unknown) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
         refresh();
         return true;
