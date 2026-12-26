@@ -78,7 +78,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 11,
+   "count": 12,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -88,7 +88,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 20,
+   "count": 22,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -1851,10 +1851,10 @@
    },
    "relations": {
     "tool": [
-     "status"
+     "watch"
     ],
     "operation": [
-     "get-api-status"
+     "post-mcp"
     ]
    }
   },
@@ -2160,7 +2160,6 @@
    },
    "relations": {
     "feature": [
-     "agents",
      "shared-server"
     ],
     "guide": [
@@ -2256,6 +2255,23 @@
    "relations": {
     "feature": [
      "device-protocols"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "watch",
+   "title": "watch",
+   "summary": "What came and went on the tuned band in `seconds` of watching: each signal with its strongest level, the share of the time it was there and its station's name, the noise floor's range, and where a program reads the same without an end (SSE and WebSocket of the server; none on a page that runs its own radio).",
+   "page": "https://korczis.github.io/waveglass/tools/watch/",
+   "api": "https://korczis.github.io/waveglass/api/tools/watch.json",
+   "app": null,
+   "facts": {
+    "arguments": 1
+   },
+   "relations": {
+    "feature": [
+     "agents"
     ]
    }
   },
@@ -2541,7 +2557,6 @@
    },
    "relations": {
     "feature": [
-     "agents",
      "shared-server"
     ]
    }
@@ -2760,6 +2775,42 @@
     "guide": [
      "principle",
      "topology"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-ws",
+   "title": "GET /api/ws",
+   "summary": "Several streams of several radios on one WebSocket, from waveglass serve. Send {\"subscribe\": {\"id\": 1, \"stream\": \"frames\", \"bridge\": \"attic\"}} (stream: frames, audio or iq; id: a number of yours; at most 8 at once) and {\"unsubscribe\": 1}. A frame comes as text, {id, seq, missed, frame}. Audio and IQ come as binary: 24 bytes little-endian (id u32, seq u32, missed u32, samples a second u32, position u64 in samples since the subscription, the lost ones included), then the samples as /api/audio and /api/iq send them",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-ws/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-ws.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/ws",
+    "responses": "101 400 403"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "post-mcp",
+   "title": "POST /mcp",
+   "summary": "The tools of waveglass mcp for an agent over HTTP (MCP Streamable HTTP without sessions, from waveglass serve): one JSON-RPC message a request. Tuning needs the token as everywhere, in Authorization",
+   "page": "https://korczis.github.io/waveglass/operations/post-mcp/",
+   "api": "https://korczis.github.io/waveglass/api/operations/post-mcp.json",
+   "app": null,
+   "facts": {
+    "method": "POST",
+    "path": "/mcp",
+    "responses": "200 202 400 403 415"
+   },
+   "relations": {
+    "feature": [
+     "agents"
     ]
    }
   }

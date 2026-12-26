@@ -34,7 +34,7 @@ fn told(bounds: Bounds) -> (Hub, Sender<Option<u8>>, Arc<AtomicUsize>, Arc<Atomi
 }
 fn item(r: &Reader) -> (u8, u64) {
     match r.next(SOON) {
-        Next::Item { item, missed } => (item[0], missed),
+        Next::Item { item, missed, skipped } if skipped == missed * item.len() as u64 => (item[0], missed),
         other => panic!("{other:?}"),
     }
 }

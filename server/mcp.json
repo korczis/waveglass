@@ -11,7 +11,7 @@
     },
     {
       "name": "bridges",
-      "description": "The radios this waveglass server reaches, each with its id, name, device, whether it is simulated and whether it answers; `chosen` marks the one the other tools ask. One entry for a server with its own radio, several for a web server that finds radio bridges on the network, none on a page that runs its own radio. To ask another one, start the MCP server with WAVEGLASS_BRIDGE=<id>, or open the page with ?bridge=<id>.",
+      "description": "The radios this waveglass server reaches, each with its id, name, device, whether it is simulated and whether it answers; `chosen` marks the one the other tools ask. One entry for a server with its own radio, several for a web server that finds radio bridges on the network, none on a page that runs its own radio. To ask another one, start the MCP server with WAVEGLASS_BRIDGE=<id>, name it in the address of the one over HTTP (/mcp?bridge=<id>), or open the page with ?bridge=<id>.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -120,7 +120,22 @@
       }
     },
     {
-      "name": "presets",
+      "name": "watch",
+   "description": "What came and went on the tuned band in `seconds` of watching: each signal with its strongest level, the share of the time it was there and its station's name, the noise floor's range, and where a program reads the same without an end (SSE and WebSocket of the server; none on a page that runs its own radio). One frame shows a moment; this finds a burst and tells a steady carrier from one that comes and goes.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "seconds": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 30,
+      "default": 5
+     }
+    }
+   }
+  },
+  {
+   "name": "presets",
       "description": "Named bands the page offers, with their centre frequency.",
       "inputSchema": {
         "type": "object",

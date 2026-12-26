@@ -311,6 +311,24 @@ function site() {
       await frames(two);
     });
 
+    await step('a page reads two radios and sound over one WebSocket', async () => {
+      const tuned = await one.evaluate(async () => (await fetch('api/tune?bridge=garden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"freq": 99600000}' })).status);
+      assert.equal(tuned, 200);
+      const got = await one.evaluate(() => new Promise((resolve, reject) => {
+        const ws = new WebSocket(new URL('api/ws', location.href).href.replace(/^http/, 'ws'), 'waveglass.v1');
+        ws.binaryType = 'arraybuffer';
+        const seen = { protocol: '', frames: {}, sound: 0, rate: 0 };
+        setTimeout(() => reject(new Error(JSON.stringify(seen))), 20000);
+        ws.onopen = () => { seen.protocol = ws.protocol; [['frames', 'attic'], ['frames', 'garden'], ['audio', 'attic']].forEach(([stream, bridge], id) => ws.send(JSON.stringify({ subscribe: { id, stream, bridge } }))); };
+        ws.onmessage = ({ data }) => {
+          if (typeof data === 'string') { const m = JSON.parse(data); if (m.frame) seen.frames[m.id] = m.frame.freq; } else { seen.sound += data.byteLength - 24; seen.rate = new DataView(data).getUint32(12, true); }
+          if (Object.keys(seen.frames).length === 2 && seen.sound > 50000) { ws.onclose = (e) => resolve({ ...seen, clean: e.wasClean, code: e.code }); ws.close(1000); }
+        };
+      }));
+      assert.deepEqual([got.protocol, got.rate, got.clean, got.code, got.frames[0]], ['waveglass.v1', 48000, true, 1000, 98e6]);
+      assert.equal(got.frames[1], 99.6e6);
+    });
+
     await step('a page of another site neither tunes nor manages', async () => {
       const other = await browser.newPage();
       await other.route('http://stranger.example/', (r) => r.fulfill({ contentType: 'text/html', body: '<title>stranger</title>' }));

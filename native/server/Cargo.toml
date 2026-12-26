@@ -34,6 +34,8 @@ waveglass-rhai = { path = "../rhai" }
 # The gate: the head of a request (http.rs), and the digest of the uplink's secret.
 httparse = "1"
 sha2 = "0.10"
+# The answer to a WebSocket's handshake (ws.rs).
+sha1 = "0.10"
 # The patterns of server/*.schema.json (contract.rs).
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 
@@ -48,6 +50,14 @@ path = "tests/drivers.rs"
 [[test]]
 name = "rendezvous"
 path = "tests/rendezvous.rs"
+
+[[test]]
+name = "ws"
+path = "tests/ws.rs"
+
+[[test]]
+name = "watch"
+path = "tests/watch.rs"
 
 [[test]]
 name = "mcp"

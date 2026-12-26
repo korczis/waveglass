@@ -179,6 +179,18 @@
       box.classList.remove('hidden');
     }
 
+    /** Where a program reads this radio, or an agent uses it. */
+    function ways(id) {
+      const base = to.demo ? 'http://127.0.0.1:8073/' : window.location.href;
+      const at = (path) => new URL(`${path}?bridge=${encodeURIComponent(id)}`, base).href;
+      const rows = [[say('Spectrum, as server-sent events'), at('api/stream')], [say('Sound, 16-bit PCM at 48 kHz, left and right'), at('api/audio')],
+        [say('Several streams on one connection, WebSocket'), new URL('api/ws', base).href.replace(/^http/, 'ws')],
+        [say('and then send'), JSON.stringify({ subscribe: { id: 1, stream: 'frames', bridge: id } })],
+        [say('An agent, over MCP'), `claude mcp add --transport http waveglass-${id} ${at('mcp')}`]];
+      return `<details data-ways class="mt-2"><summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium text-fg-brand">${say('Addresses for programs and agents')}</summary>
+        <dl class="space-y-3 pb-2">${rows.map(([what, where]) => `<div><dt class="text-sm text-body">${what}</dt><dd class="mt-1"><code class="block select-all rounded-base bg-neutral-secondary-medium px-3 py-2 text-sm text-heading [overflow-wrap:anywhere]">${esc(where)}</code></dd></div>`).join('')}</dl></details>`;
+    }
+
     /** An answer in full: the server leaves out what is empty. */
     const whole = (answer) => ({ ...answer, radios: answer.radios.map((r) => ({ ...r, ...own(r) })) });
     function paint(answer) {
@@ -197,7 +209,7 @@
                 <span class="relative h-6 w-11 rounded-full border border-default-medium bg-neutral-quaternary peer-checked:bg-brand peer-focus-visible:ring-4 peer-focus-visible:ring-brand-medium after:absolute after:start-0.5 after:top-0.5 after:h-4.5 after:w-4.5 after:rounded-full after:bg-white after:transition-transform motion-reduce:after:transition-none peer-checked:after:translate-x-5" aria-hidden="true"></span>${say('On')}</label>
               <button type="button" data-do="open" class="${SECOND}">${say('Listen')}</button>
               <button type="button" data-do="edit" aria-expanded="false" class="${SECOND}">${say('Settings')}</button>
-            </div><p data-why class="hidden mt-2 text-sm text-fg-danger-strong [overflow-wrap:anywhere]"></p>`;
+            </div><p data-why class="hidden mt-2 text-sm text-fg-danger-strong [overflow-wrap:anywhere]"></p>${ways(r.id)}`;
           list.append(li);
           card = { li, base: r };
           cards.set(r.id, card);
@@ -416,7 +428,12 @@
     async function open() {
       if (isOpen()) return;
       from = document.activeElement;
+      const before = to;
       to = server() || here;
+      if (before.demo !== to.demo) { // the cards name the addresses of where they came from
+        cards.forEach((c) => c.li.remove());
+        cards.clear();
+      }
       $('setup-demo').classList.toggle('hidden', !to.demo);
       view.classList.remove('hidden');
       for (const el of covered()) el.inert = true;

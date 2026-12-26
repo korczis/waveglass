@@ -29,6 +29,8 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - test: an export comes back as an import, shown before it is done, and starts nothing new
 - test: without a server the view is an example, on a phone too, in Czech too, light and dark
 - test: the static page sets up invented radios: it finds a device and adds it, saying it is an example
+- test: a page reads two radios and sound over one WebSocket
+- test: one_websocket_carries_two_radios_and_a_strange_page_none
 - test: a radio plays while another is switched off, and it comes back to its reader by itself
 - test: radios_are_added_changed_switched_and_removed_while_the_others_play_and_a_restart_remembers
 - test: an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna
