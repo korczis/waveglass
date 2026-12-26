@@ -66,7 +66,8 @@
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); put(); }
     });
     $('btn-profiles').addEventListener('click', () => {
-      $('profile-source').value = $('profile-source').value || start;
+      const text = $('profile-source');
+      if (!text.value) { text.value = start; text.setSelectionRange(0, 0); } // read from its first line
       says([]);
       paint();
       box.showModal();

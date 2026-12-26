@@ -40,6 +40,7 @@ beforeEach(async () => {
 test('it opens with an example, keeps what was written, and closes', async () => {
   assert.deepEqual([dialog.open, $('profile-source').value, $('profile-where').textContent, lines()], [true, 'an example', 'Kept here.', []]);
   assert.match($('profile-list').textContent, /None yet/);
+  assert.equal($('profile-source').selectionStart, 0, 'it is read from its start');
   $('profile-source').value = 'mine';
   await click($('profile-close'));
   assert.equal(dialog.open, false);
