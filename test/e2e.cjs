@@ -2426,10 +2426,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await refused({ fail: 14 }, /request 14 answered stall/);
       await refused({ fail: 16 }, /request 16 answered stall/);
       await refused({ refuseGain: true }, /the radio refused a gain of \d+ dB/);
-      // a stream that stalls: the page says the radio stopped
+      // a tuning the radio takes in part: the frames say where it is
       await selector(page);
       await page.click('#btn-usb');
       await usbState(/^HackRF One/);
+      await fake({ fail: 17 });
+      const half = await page.evaluate(() => window.__sdr.src.tune({ freq: 101e6, amp: !window.__sdr.last.gain.amp }).then(() => 'accepted', (e) => e.message));
+      assert.equal(half, 'request 17 answered stall');
+      await page.waitForFunction(() => window.__fakeHackrf.radio.freq === 101e6 && window.__sdr.last.freq === 101e6, null, { timeout: 10000 });
+      await fake(reset);
+      // a stream that stalls: the page says the radio stopped
       await fake({ stall: true });
       await page.waitForFunction(() => /^the radio stopped: the stream answered stall$/.test(document.getElementById('conn-badge').textContent),
         null, { timeout: 10000 });
