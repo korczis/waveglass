@@ -434,10 +434,8 @@
   #rf-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; padding: .375rem .5rem;
     background: var(--color-neutral-primary-soft); border: 0; border-radius: var(--radius-base); }
   #rf-strip dl { display: contents; }
-  /* two tight lines each, so that the spectrum itself is on a phone's first screen */
-  #rf-strip dt { line-height: 1rem; }
-  #rf-strip dd { line-height: 1.125rem; }
-  #rf-strip dd { white-space: normal; }
+  #rf-strip dt { line-height: 1rem; margin-bottom: 0; }
+  #rf-strip dd { white-space: normal; line-height: 1.125rem; }
   #rf-strip button svg { display: none; }
   #rf-strip > div { grid-column: span 3; }
   #rf-strip button { flex: 1; }

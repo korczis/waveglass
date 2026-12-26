@@ -1368,6 +1368,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => !window.__sdr.player);
     const heardThen = await page.evaluate(() => window.WaveglassApp.AGENT.listen({ seconds: 0.5 }));
     assert.equal(heardThen.listen_mhz, await page.evaluate(() => window.__sdr.params.listen / 1e6));
+    const errorsBefore = consoleErrors.length;
     const why = await page.evaluate(async () => {
       const s = window.__sdr;
       const was = s.last;
@@ -1376,6 +1377,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       finally { delete s.last; s.last = was; }
     });
     assert.equal(why, 'no frame of the current tuning arrived');
+    assert.deepEqual(consoleErrors.slice(errorsBefore), [], 'the waterfall draws its own frame');
     // a mode no receiver knows is refused by name, not by the wasm
     assert.equal(await page.evaluate(() => { try { return window.WaveglassDsp.receiver({}, { block: 'nobody', values: {} }); } catch (e) { return e.message; } }), 'this receiver gives nothing to hear');
     if (playing) await page.click('#btn-play');

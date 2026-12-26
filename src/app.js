@@ -1048,11 +1048,11 @@
         axisLabel: { color: t.muted, formatter: (v) => local.format(v) } },
     }, { notMerge: true });
   }
-  function drawWaterfall(force = false) {
+  function drawWaterfall(frame, force = false) {
     const s = charts['chart-spectrum'];
     const seen = (x) => s.convertFromPixel({ gridIndex: 0 }, [x, 40])[0];
     state.wfWindow = view() === 'waterfall'
-      ? waterfall.draw(state.last, state.dial, reference())
+      ? waterfall.draw(frame, state.dial, reference())
       : [seen(GRID.left), seen(s.getWidth() - GRID.right)];
     const [left, right] = state.wfWindow;
     const visible = (right - left) * 1e6;
@@ -1062,7 +1062,7 @@
     set($('kpi-center'), dialText(state.dial));
     set($('kpi-span'), spanText);
     if (state.words || force) {
-      const low = Math.round(state.last.floor - 3);
+      const low = Math.round(frame.floor - 3);
       set($('fm-low'), String(low));
       set($('fm-high'), (low + waterfall.range) + ' dBFS');
       const ramp = $('fm-low').nextElementSibling;
@@ -1187,7 +1187,7 @@
       else params.delete('zoom');
       history.replaceState(null, '', location.pathname + '?' + params + location.hash);
       paintSwitch(params);
-      if (state.last) drawWaterfall(true);
+      if (state.last) drawWaterfall(state.last, true);
     });
     const plot = () => charts['chart-spectrum'].getWidth() - GRID.left - GRID.right;
     panning = window.WaveglassPan.gestures({ surfaces: [$('chart-spectrum'), $('chart-waterfall'), $('chart-analysis')],
@@ -1256,7 +1256,7 @@
       readouts(frame);
       previousDial = state.dial;
     }
-    drawWaterfall(force);
+    drawWaterfall(frame, force);
     if (initialZoom > 1) {
       zoomBy(initialZoom);
       initialZoom = 0;
