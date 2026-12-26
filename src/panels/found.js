@@ -33,7 +33,7 @@
     const paintRows = keyed(list, (s) => {
       const li = node(`<li class="flex flex-wrap items-center"><button type="button" class="flex flex-1 min-w-0 min-h-11 items-center gap-2 px-2 text-xs ${BUTTON}">
         <span data-dot class="h-2 w-2 shrink-0 rounded-full"></span><span data-name class="flex-1 min-w-0 truncate font-semibold text-heading"></span>
-        <span data-when class="shrink-0 text-right tabular-nums text-body"></span><span data-level class="shrink-0 w-12 text-right tabular-nums text-body"></span></button>
+        <span data-when class="shrink-0 text-right tabular-nums text-body"></span><span data-level class="shrink-0 min-w-12 whitespace-nowrap text-right tabular-nums text-body"></span></button>
         <button type="button" data-ask aria-expanded="false" class="shrink-0 min-h-11 min-w-11 px-2 text-xs font-medium text-fg-brand rounded-base hover:underline"></button>
         <dl data-why class="hidden w-full grid-cols-[auto_1fr] gap-x-2 px-2 pb-2 text-xs"></dl></li>`);
       const why = part(li, 'why');
