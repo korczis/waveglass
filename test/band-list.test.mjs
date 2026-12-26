@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import '../src/band-list.js';
 
-const { edges, reach, opens, heard, use, range, brief, rows } = globalThis.WaveglassBandList;
+const { edges, reach, opens, heard, use, range, brief, rows, tree } = globalThis.WaveglassBandList;
 const { bands } = JSON.parse(readFileSync(new URL('../server/bands.json', import.meta.url), 'utf8'));
 const band = (more) => ({ id: 'x', label: 'X', about: 'About X.', mhz: 100, mode: 'am', plan: [], parts: [], panels: ['log'], audible: true, ...more });
 const RTL = [24e6, 1766e6];
@@ -59,4 +59,13 @@ test('a row says the name, the limits and what one does there; one out of range 
   assert.match(of(band({ parts: [{ from: 122, to: 123.05 }] }), { named: false }), />122–123\.05 MHz<\/span>/);
   assert.doesNotMatch(of(band(), { named: false }), />X</);
   assert.equal(rows(bands, WORDS).match(/<li /g).length, bands.length);
+});
+test('the tree has a branch for a kind and for a use with several places, and keeps open what was open', () => {
+  const item = (id, ...bands) => ({ id, label: `<${id}`, bands });
+  const html = tree([{ id: 'talk', label: 'Talk', count: 3, items: [item('one', band()), item('two', band({ id: 'y' }), band({ id: 'z' }))] }], { ...WORDS, open: new Set(['talk/two']) });
+  assert.deepEqual([...html.matchAll(/data-branch="([^"]+)"( open)?/g)].map((m) => [m[1], !!m[2]]), [['talk', false], ['talk/two', true]]);
+  assert.deepEqual([...html.matchAll(/data-band="(\w)"/g)].map((m) => m[1]), ['x', 'y', 'z']);
+  assert.match(html, />X<\/span>[\s\S]*&lt;two<\/span>[\s\S]*>2<\/span>[\s\S]*>100 MHz<\/span>/);
+  assert.doesNotMatch(html, /&lt;one/);
+  assert.doesNotMatch(tree([{ id: 'a', label: 'A', count: 0, items: [] }], WORDS), / open>/);
 });

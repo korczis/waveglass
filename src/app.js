@@ -540,7 +540,12 @@
   }
   function paintOpen() {
     const here = bandNow();
-    for (const b of $('pane-tune').querySelectorAll('button[data-band]')) b.setAttribute('aria-pressed', String(!!here && here.id === b.dataset.band));
+    for (const b of $('pane-tune').querySelectorAll('button[data-band]')) {
+      const now = !!here && here.id === b.dataset.band;
+      // the branch opens when the dial comes into the band; closed by hand, it stays closed
+      if (now && b.getAttribute('aria-pressed') === 'false') for (let d = b.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+      b.setAttribute('aria-pressed', String(now));
+    }
   }
   // bands of the plan lie over each other: the one that was opened stays until the dial leaves it
   const bandNow = () => {
@@ -553,18 +558,15 @@
   // The choices the source allows: another source (a radio over USB) allows others.
   // A band's span on this radio: its own, else the widest this radio has below it.
   const rateFor = (rate) => Math.max(...state.limits.rates.filter((r) => r <= rate), Math.min(...state.limits.rates));
-  const OPENS = '<svg class="w-3 h-3 shrink-0 text-body transition-transform motion-reduce:transition-none group-open/kind:rotate-90" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>';
   function paintLimits(limits) {
     frontEnd.paint(limits);
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
     // another radio receives other bands
-    const rows = (bands, how) => window.WaveglassBandList.rows(bands, { say, word, esc, modes: MODE, limits: limits.freq, ...how });
-    $('bands-list').innerHTML = rows(BANDS, { page: (b) => pageIcon(bandOf(b)) });
-    const kinds = window.WaveglassAllocations.groups(PLAN, LANG, PLANNED);
-    $('plan-count').textContent = say('Every band of the plan: {1}', PLANNED.length);
-    $('plan-kinds').innerHTML = kinds.map((k) => `<details data-kind="${k.id}" class="group/kind"><summary class="flex min-h-11 items-center gap-2 px-2 text-sm text-heading rounded-base cursor-pointer hover:bg-neutral-tertiary-medium lg:min-h-8">${OPENS}${esc(k.label)}<span class="ms-auto text-xs tabular-nums text-body">${k.count}</span></summary>
-      ${k.uses.map((u) => `<h3 class="px-2 pt-2 pb-1 text-xs text-body">${esc(u.label)}</h3><ul>${rows(u.bands, { named: false })}</ul>`).join('')}</details>`).join('');
+    const list = $('bands-list');
+    const open = new Set([...list.querySelectorAll('details[open]')].map((d) => d.dataset.branch));
+    list.innerHTML = window.WaveglassBandList.tree(window.WaveglassAllocations.groups(PLAN, LANG, VIEWS, word),
+      { say, word, esc, open, modes: MODE, limits: limits.freq, page: (b) => (b.use ? '' : pageIcon(bandOf(b))) });
   }
   /** How many signals stand in each band the radio looks at; nothing beside a band it does not see. */
   function paintHeard(frame) {

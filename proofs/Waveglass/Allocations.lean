@@ -160,4 +160,21 @@ theorem channels_do_not_overlap (l : List Span) : ∀ edge : Nat, l.Pairwise (fu
 /-- Television channel 33 as the archive has it, from 556 MHz, beside channel 32. -/
 theorem channel_33 : beside 0 [⟨550, 558⟩, ⟨558, 566⟩, ⟨556, 574⟩] = [⟨550, 558⟩, ⟨558, 566⟩, ⟨566, 574⟩] := by decide
 
+/-- The tree of bands (`groups` of src/allocations.js): a branch for each kind, in it what is of that kind. -/
+def tree {α κ : Type} [DecidableEq κ] (kind : α → κ) (kinds : List κ) (bands : List α) : List (κ × List α) :=
+  kinds.map fun k => (k, bands.filter fun b => kind b = k)
+
+/-- No band is lost: each stands in the tree when its kind has a branch. -/
+theorem every_band_has_a_branch {α κ : Type} [DecidableEq κ] (kind : α → κ) (kinds : List κ) (bands : List α) (b : α)
+    (hb : b ∈ bands) (hk : kind b ∈ kinds) : ∃ t ∈ tree kind kinds bands, b ∈ t.2 :=
+  ⟨(kind b, bands.filter fun x => kind x = kind b), List.mem_map.mpr ⟨kind b, hk, rfl⟩, by simp [hb]⟩
+
+/-- And none stands in two, nor in one that is not its own. -/
+theorem a_band_has_one_branch {α κ : Type} [DecidableEq κ] (kind : α → κ) (kinds : List κ) (bands : List α) (b : α) :
+    ∀ t ∈ tree kind kinds bands, b ∈ t.2 → t.1 = kind b := by
+  intro t ht hb
+  obtain ⟨k, _, rfl⟩ := List.mem_map.mp ht
+  simp only [List.mem_filter, decide_eq_true_eq] at hb
+  exact hb.2.symm
+
 end Waveglass.Allocations

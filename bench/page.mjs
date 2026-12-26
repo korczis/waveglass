@@ -48,8 +48,10 @@ globalThis.addEventListener = () => {};
 const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
 const BAND_ROWS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
 const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [24e6, 1766e6] };
-const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 }));
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
+const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS)];
+const BRANCHES = globalThis.WaveglassAllocations.groups(PLAN, 'cs', EVERY_BAND);
+const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 }));
 export const FIGURES = [
   // each change of the frequency
   { module: 'src/allocations.js', name: 'what one frequency is for', bound: 200000, run: (i) => { sink += globalThis.WaveglassAllocations.ask(PLAN, 1e6 + (i * 7919e3) % 5.9e9, 6250).uses.length; }, rounds: 5000 },
@@ -58,6 +60,8 @@ export const FIGURES = [
   // each frame, thirty a second at most: every band asked what is heard in it
   { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
   // once a radio is chosen
+  { module: 'src/allocations.js', name: 'the tree of every band', bound: 20e6, run: () => { sink += globalThis.WaveglassAllocations.groups(PLAN, 'cs', EVERY_BAND).length; }, rounds: 50 },
+  { module: 'src/band-list.js', name: 'the tree drawn', bound: 20e6, run: () => { sink += globalThis.WaveglassBandList.tree(BRANCHES, BAND_WORDS).length; }, rounds: 100 },
   { module: 'src/band-list.js', name: 'the list of bands drawn', bound: 500000, run: () => { sink += globalThis.WaveglassBandList.rows(BAND_ROWS, BAND_WORDS).length; }, rounds: 2000 },
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 200, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },

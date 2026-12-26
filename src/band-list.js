@@ -9,6 +9,7 @@
 //   use(band)                   'listen', 'data' (devices are decoded) or 'view'
 //   range(band), brief(band)    its limits in MHz, exact and as short as a row needs
 //   rows(bands, on)             the list's items as HTML
+//   tree(kinds, on)             the same under their branches: kind, use, band (groups of src/allocations.js)
 (function (g) {
   function edges(band) {
     const all = [...band.parts.flatMap((p) => [p.from, p.to]), ...band.plan.map((c) => c.mhz)];
@@ -64,5 +65,15 @@
         ${link && `<span class="absolute end-0 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">${link}</span>`}</li>`;
     }).join('');
   }
-  g.WaveglassBandList = { edges, reach, opens, heard, use, range, brief, rows };
+  const TURNS = '<svg class="w-3 h-3 shrink-0 text-body transition-transform motion-reduce:transition-none [details[open]>summary>&]:rotate-90" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>';
+  /** A branch is a `details`, so it opens by mouse, touch and keys without a script; `open` holds the keys of
+   *  those that stand open. A use with one place is that place: nobody opens a branch to find one leaf. */
+  function tree(kinds, { open = new Set(), ...on }) {
+    const { esc } = on;
+    const branch = (key, label, count, inside) => `<li><details data-branch="${key}"${open.has(key) ? ' open' : ''}><summary class="flex min-h-11 items-center gap-2 px-2 text-sm text-heading rounded-base cursor-pointer hover:bg-neutral-tertiary-medium lg:min-h-8">${
+      TURNS}<span class="min-w-0">${esc(label)}</span><span class="ms-auto text-xs tabular-nums text-body">${count}</span></summary><ul class="ms-3 border-s border-default">${inside}</ul></details></li>`;
+    return kinds.map((k) => branch(k.id, k.label, k.count, k.items.map((i) => (i.bands.length === 1 ? rows(i.bands, on)
+      : branch(`${k.id}/${i.id}`, i.label, i.bands.length, rows(i.bands, { ...on, named: false })))).join(''))).join('');
+  }
+  g.WaveglassBandList = { edges, reach, opens, heard, use, range, brief, rows, tree };
 })(globalThis);

@@ -7,7 +7,7 @@ import '../src/bands.js';
 import '../src/band-list.js';
 import '../src/allocations.js';
 
-const { trim, ask, views, script, here, groups } = globalThis.WaveglassAllocations;
+const { trim, ask, views, script, here, groups, kindOf } = globalThis.WaveglassAllocations;
 const { check, complete, at, interpreter } = globalThis.WaveglassBands;
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url));
 const CZ = JSON.parse(read('server/allocations/cz.json'));
@@ -48,7 +48,7 @@ test('every view keeps the contract of a band, and says where it lies and what i
     assert.ok(all.length > 50, `${all.length}`);
     assert.equal(new Set(all.map((b) => b.id)).size, all.length);
     for (const b of all) {
-      const { id, kind, card, ...own } = b;
+      const { id, use, kind, card, ...own } = b;
       assert.deepEqual(check({ ...own, label: own.label.slice(0, 40), parts: own.parts.map((p) => ({ ...p, name: p.name.slice(0, 40) })) }, SCHEMA), [], id);
       assert.ok(CZ.kinds[kind] && card);
       assert.ok(b.parts[0].from <= b.mhz && b.mhz <= b.parts[0].to, id);
@@ -72,10 +72,10 @@ test('the script made of a view runs, and says the same view', async (t) => {
   let wasm;
   try { wasm = read('src/wasm/rhai.wasm'); } catch { t.skip('scripts/native.sh has not built the interpreter'); return; }
   const rhai = await interpreter(wasm);
-  for (const { kind, ...b } of views(CZ, 'cs', BANDS)) {
+  for (const { use, ...b } of views(CZ, 'cs', BANDS)) {
     const { ok, error } = rhai(script(b));
     assert.equal(error, undefined, `${b.id}: ${JSON.stringify(error)}`);
-    assert.deepEqual(complete(b.id, ok), b, kind);
+    assert.deepEqual(complete(b.id, ok), b, use);
   }
 });
 const SMALL = { source: { country: 'xx', page: { en: 'https://example.org/' }, authority: { en: 'Office' } }, kinds: { talk: { en: 'Talk' }, none: { en: 'None' } },
@@ -90,12 +90,29 @@ test('a place is a view once, with its single frequencies as channels, and only 
   assert.deepEqual([v.id, v.mhz, v.plan, v.step], ['xx-5-10000000-12000000', 11, [{ name: '11', mhz: 11 }], 12500], 'two spacings that do not agree are none');
   const [n] = views({ ...SMALL, channels: [[11e6, 11e6, '5', 'A'], [11.2e6, 11.4e6, '5', 'B'], [11.9e6, 12.1e6, '5', 'C']], steps: [] }, 'en', []);
   assert.deepEqual([n.plan, n.width], [[{ name: 'A', mhz: 11 }, { name: 'B', mhz: 11.3 }], 200000], 'a number stands for the frequency; what reaches out of the band is not its channel');
-  const all = views(CZ, 'en', BANDS);
-  const kinds = groups(CZ, 'en', all);
-  assert.equal(kinds.reduce((n, k) => n + k.uses.reduce((m, u) => m + u.bands.length, 0), 0), all.length, 'every view stands in one group');
-  for (const u of kinds.flatMap((k) => k.uses)) u.bands.reduce((a, b) => { assert.ok(a.label === b.label && a.parts[0].from <= b.parts[0].from, u.label); return b; });
   assert.match(script(v), /plan: \[\n {4}channel\("11", 11\.000000\),/);
-  assert.deepEqual(groups(SMALL, 'en', [v]).map((k) => [k.id, k.label, k.count, k.uses.map((u) => u.label)]), [['talk', 'Talk', 1, ['Hand']]]);
+});
+test('every band stands once in the tree, under its kind and its use, by the alphabet of the language', () => {
+  const kind = Object.fromEntries(BANDS.map((b) => [b.id, kindOf(CZ, b)]));
+  assert.deepEqual(kind, { 'cb-radio': 'everybody', 'fm-broadcast': 'broadcast', airband: 'aviation', '2-m-amateur': 'amateur', 'marine-vhf': 'maritime',
+    '433-mhz-ism': 'devices', pmr446: 'everybody', 'gsm-900': 'networks', 'ads-b': 'aviation', 'wi-fi-2-4-ghz': 'devices' });
+  for (const lang of ['cs', 'en']) {
+    const all = [...BANDS, ...views(CZ, lang, BANDS)];
+    const kinds = groups(CZ, lang, all);
+    const leaves = kinds.flatMap((k) => k.items.flatMap((i) => i.bands.map((b) => b.id)));
+    assert.deepEqual([...leaves].sort(), all.map((b) => b.id).sort());
+    const { compare } = new Intl.Collator(lang, { numeric: true });
+    const sorted = (l) => assert.deepEqual(l, [...l].sort(compare));
+    sorted(kinds.map((k) => k.label));
+    for (const k of kinds) {
+      sorted(k.items.map((i) => i.label));
+      assert.equal(k.count, k.items.reduce((n, i) => n + i.bands.length, 0));
+      for (const i of k.items) i.bands.reduce((x, y) => { assert.ok(x.parts[0].from <= y.parts[0].from, i.label); return y; });
+    }
+  }
+  const at = (mhz) => kindOf({ uses: { 1: { kind: 'near' }, 2: { kind: 'over' } }, places: [[20e6, 21e6, '1'], [1e6, 19e6, '2']] }, { parts: [], plan: [], mhz });
+  assert.deepEqual([at(18.9), at(30)], ['over', 'near'], 'one that lies over it comes first, then the nearest');
+  assert.deepEqual(groups(SMALL, 'en', [{ id: 'a', label: 'x', kind: 'talk', parts: [], plan: [], mhz: 1 }], (w) => w.toUpperCase()).map((k) => [k.label, k.items[0].label]), [['Talk', 'X']]);
 });
 test('the answer names who has the frequency, who uses it and where it is written', () => {
   const html = here(SMALL, 'en', 11e6, words);
