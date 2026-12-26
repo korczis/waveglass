@@ -169,7 +169,7 @@
     if (!box || box.offsetWidth === 0 || box.offsetParent === null) {
       throw new Error('ecInit: ' + id + ' is hidden or has no width'); // untested: a mistake in the page's own code; every chart is made in a box that shows
     }
-    const chart = echarts.init(box, null, { renderer: 'canvas' });
+    const chart = echarts.init(box, window.WaveglassTheme.chart, { renderer: 'canvas' });
     const setOption = chart.setOption.bind(chart);
     chart.setOption = (opt, ...rest) => setOption(Object.assign({
       // Live data: animation would lag the stream, so only the first draw animates.
@@ -619,7 +619,7 @@
     return {
       backgroundColor: 'transparent',
       grid: { ...GRID, top: 26, bottom: 24 },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'line' },
+      tooltip: { show: $('no-radio').classList.contains('hidden'), trigger: 'axis', axisPointer: { type: 'line' },
         formatter: (ps) => { const p = ps[0]; return p ? [`${p.value[0].toFixed(4)} MHz`, `${p.value[1].toFixed(1)} dBFS`, ...partsAt(p.value[0])].join('<br>') : ''; } },
       xAxis: { type: 'value', name: 'MHz', nameLocation: 'start', nameGap: 8, nameTextStyle: { color: t.muted, align: 'right', verticalAlign: 'top', padding: [6, 0, 0, 0] }, axisLabel: { color: t.muted,
         formatter: (v) => v.toFixed(2) }, axisLine: { lineStyle: { color: t.grid } }, splitLine: { lineStyle: { color: t.grid } } },
@@ -835,6 +835,18 @@
     const p = state.params;
     if (frame.freq === p.freq && frame.rate === p.rate && frame.freq === state.settled && !document.hidden) render(frame, false);
   }
+
+  /** The notice that no radio answers. The curve under it is the last one heard, so it is not read out:
+   * a tooltip over it would name a level nobody measures now. */
+  function radioNotice(shown) {
+    if ($('no-radio').classList.contains('hidden') !== shown) return;
+    $('no-radio').classList.toggle('hidden', !shown);
+    const chart = charts['chart-spectrum'];
+    if (!chart) return; // it reads the notice when it is made
+    chart.dispatchAction({ type: 'hideTip' });
+    chart.setOption({ tooltip: { show: !shown } });
+  }
+
   function onFrame(frame) {
     if (frame.error) {
       const raw = String(frame.error).replace(/^\w+: /, ''); // without Python's exception class
@@ -845,10 +857,10 @@
       $('no-radio-check').classList.toggle('hidden', /radio bridge/.test(raw)); // it is not at this server's computer
       const lang = new URLSearchParams(location.search).get('lang'); // the server picks the page by it
       $('no-radio-demo').href = `?demo=1${lang ? `&lang=${encodeURIComponent(lang)}` : ''}`;
-      $('no-radio').classList.remove('hidden');
+      radioNotice(true);
       return;
     }
-    $('no-radio').classList.add('hidden');
+    radioNotice(false);
     if (!frame.between) { state.frames += 1; state.last = frame; }
     const now = performance.now();
     state.stamps = (state.stamps || []).filter((t) => now - t < 3000).concat(now);
@@ -1698,7 +1710,7 @@
     try {
       device = await usb.request();
     } catch (e) {
-      paintUsb(say('no radio chosen: {1}', heard(e.message)), true);
+      paintUsb(e.name === 'NotFoundError' ? say('no radio chosen: plug it in, and choose it in the browser\'s window') : say('no radio chosen: {1}', heard(e.message)), e.name !== 'NotFoundError');
       return;
     }
     try {
@@ -1786,6 +1798,15 @@
     await addresses.choose(at);
   }
 
+  /** A link to a radio over the internet; its key, after the #, leaves the address bar once it is read. */
+  function openRemote(id) {
+    const key = new URLSearchParams(location.hash.slice(1)).get('key');
+    if (key) history.replaceState(null, '', location.pathname + location.search);
+    if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
+    radios.open();
+    remotes.choose(id, key);
+  }
+
   // ---- boot -----------------------------------------------------------------------------------------
   async function pickSource(url) {
     if (url.demo && !url.remote) return demoSource();
@@ -1817,6 +1838,7 @@
     initBoard();
     initToken();
     initUsb();
+    window.WaveglassFlipperView({ $, say, heard, danger, serial: navigator.serial, onOpen() { radios.close(); rail.show('flipper'); } });
     initExplain();
     state.params = s ? s.params : null;
     paintRxWhere();
@@ -1841,7 +1863,9 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote && /^[a-z0-9-]{1,32}$/.test(url.remote)) { radios.open(); remotes.choose(url.remote); }
+    if (url.remote) openRemote(url.remote);
+    // the same link pasted into this tab differs after the # only, and the browser loads nothing
+    window.addEventListener('hashchange', () => { if (/^#key=/.test(location.hash)) openRemote(readUrl().remote); });
     paintRadios();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));

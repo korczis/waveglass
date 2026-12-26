@@ -109,6 +109,9 @@ blend, which would cost a 34 dB station about 20 dB more noise without it.
    Then the live page too ([its round](../../../docs/consensus/2026-12-14-browser-receiver/decision.md)):
    `/api/iq` sends the listened channel at 400 kS/s as 16-bit IQ, and a switch puts the receiver
    in the page's Worker; the server's demodulation stays the default.
+   What comes after was put to a council on 2026-12-26
+   ([its round](../../../docs/consensus/2026-12-26-advanced-dsp/decision.md)): a local noise floor, a
+   squelch in the receiver, the carrier's offset and AFC, CTCSS, then DC and IQ once measured.
 
 ## Consequences
 
