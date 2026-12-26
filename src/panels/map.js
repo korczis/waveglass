@@ -47,7 +47,7 @@
     const box = node('<div class="w-full h-64 lg:h-[calc(100%-2.5rem)] lg:min-h-28 rounded-base overflow-hidden border border-default bg-neutral-secondary-soft" role="img"></div>');
     box.setAttribute('aria-label', say('The aircraft heard, on a map: each at its place, its course behind it'));
     // Flowbite-styled control: enlarge to the whole viewport, Escape to come back.
-    const grow = node(`<button type="button" data-map-max class="absolute right-2 top-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-base border border-default bg-neutral-primary-soft text-body shadow-sm hover:bg-neutral-secondary-medium hover:text-heading focus:outline-none focus:ring-4 focus:ring-neutral-tertiary"></button>`);
+    const grow = node(`<button type="button" data-map-max class="absolute left-2 top-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-base border border-default bg-neutral-primary-soft text-body shadow-sm hover:bg-neutral-secondary-medium hover:text-heading focus:outline-none focus:ring-4 focus:ring-neutral-tertiary"></button>`);
     grow.innerHTML = '<svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3H3v4M13 3h4v4M7 17H3v-4M13 17h4v-4"/></svg>';
     const note = node('<p class="mt-1 text-xs text-body"></p>');
     root.append(box, grow, note);
@@ -151,7 +151,7 @@
         }
         m.popup.setHTML(said(d.values, d.device).map((t) => esc(t)).join('<br>'));
         m.el.querySelector('path').setAttribute('fill', series);
-        m.el.style.transform = `rotate(${d.values.track || 0}deg)`;
+        m.el.querySelector('svg').style.transform = `rotate(${d.values.track || 0}deg)`;
         m.el.setAttribute('title', said(d.values, d.device).slice(0, 2).join(' · '));
       }
       for (const [dev, m] of markers) if (!seen.has(dev)) { m.popup.remove(); m.marker.remove(); markers.delete(dev); }

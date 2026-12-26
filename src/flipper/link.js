@@ -16,6 +16,11 @@
   const KEYS = { up: 0, down: 1, right: 2, left: 3, ok: 4, back: 5 };
   const DOWN = 0; const UP = 1; const SHORT = 2; const LONG = 3;
   const say = (text) => text; // said in English here; the page shows it in its reader's language (heard)
+  // An unsolicited screen update can arrive between any two parts of an RPC reply.
+  function route(kind, id, pending) {
+    if (kind === W.KIND.frame) return 'frame';
+    return pending !== 0 && id === pending ? 'reply' : 'ignore';
+  }
   // the firmware's refusals (PB.CommandStatus), those a reader can act on
   const REFUSED = { 4: say('the Flipper is busy with something else'), 7: say('the file is not on the card'), 5: say('the Flipper has no card'),
     16: say('the app did not start'), 17: say('an app is open on the Flipper: leave it first'), 21: say('the app does not answer'), 22: say('the app refused it') };
@@ -26,6 +31,7 @@
     const frames = W.framer();
     let talk = null; // the command line's text so far, until the session starts
     let hear = null; // who waits for bytes of the command line
+    let interrupted = null; // stop waiting for the prompt as soon as the port goes away
     let asked = null; // the request under way: { id, bodies, done, fail }
     let last = Promise.resolve();
     let id = 0;
@@ -34,8 +40,9 @@
     function take(bytes) {
       if (talk !== null) { talk += String.fromCharCode(...bytes); if (hear) hear(); return; }
       for (const m of frames(bytes)) {
-        if (m.kind === W.KIND.frame) onFrame(W.value(m.body, 1, new Uint8Array(0)), W.value(m.body, 2, 0));
-        else if (asked && m.id === asked.id) {
+        const to = route(m.kind, m.id, asked ? asked.id : 0);
+        if (to === 'frame') onFrame(W.value(m.body, 1, new Uint8Array(0)), W.value(m.body, 2, 0));
+        else if (to === 'reply') {
           if (m.status) asked.fail(Object.assign(new Error(REFUSED[m.status] || say('the Flipper refused it')), { status: m.status }));
           else { asked.bodies.push(m.body); if (!m.more) asked.done(asked.bodies); }
         }
@@ -52,6 +59,7 @@
       } catch (e) { if (e.name !== 'NetworkError') ended = e; } // that one is the browser's word for a cable pulled out
       ended = ended || new Error(say('the Flipper was unplugged'));
       if (asked) asked.fail(ended);
+      if (interrupted) interrupted(ended);
       if (closing) return;
       reader.releaseLock(); // a port still held refuses to close, and then to open again
       writer.releaseLock();
@@ -64,11 +72,20 @@
     };
     /** Sends a line to the command line and waits for one of `tokens` in what it says. */
     async function line(send, ...tokens) {
+      if (ended) throw ended;
       talk = '';
-      const heard = new Promise((done) => { hear = () => { if (tokens.some((x) => talk.includes(x))) done(); }; });
-      await writer.write(new TextEncoder().encode(send));
-      await within(heard, say('the Flipper does not answer: close qFlipper, or plug it in again'));
-      hear = null;
+      const heard = new Promise((done, fail) => {
+        interrupted = fail;
+        hear = () => { if (tokens.some((x) => talk.includes(x))) done(); };
+      });
+      try {
+        const wrote = writer.write(new TextEncoder().encode(send));
+        await within(Promise.all([wrote, heard]),
+          say('the Flipper does not answer: close qFlipper, or plug it in again'));
+      } finally {
+        hear = null;
+        interrupted = null;
+      }
     }
     function ask(kind, body) {
       const turn = last.then(() => {
@@ -76,8 +93,9 @@
         if (talk !== null) throw new Error(say('the Flipper is listening: stop that first')); // the command line would take it as typing
         id += 1;
         const answer = new Promise((done, fail) => { asked = { id, bodies: [], done, fail }; });
-        answer.catch(() => {}); // the race below hears it; a late one has no one left to tell
-        return writer.write(W.main(id, kind, body)).then(() => within(answer, say('the Flipper does not answer')));
+        const wrote = writer.write(W.main(id, kind, body));
+        return within(Promise.all([wrote, answer]), say('the Flipper does not answer'))
+          .then(([, bodies]) => bodies);
       }).finally(() => { asked = null; });
       last = turn.catch(() => {});
       return turn;
@@ -148,4 +166,5 @@
       },
     };
   };
+  g.WaveglassFlipperLink.route = route;
 })(globalThis);

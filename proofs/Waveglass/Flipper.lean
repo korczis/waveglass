@@ -1,6 +1,34 @@
-/-! What a Flipper Zero is sent: the varint of src/flipper/wire.js, and the word and the hold of
-src/flipper/air.js. -/
+/-! The connection policy (view.js), RPC replies (link.js), the varint (wire.js)
+and the word and hold (air.js) of a Flipper Zero. -/
 namespace Waveglass.Flipper
+
+/-- Attempts are numbered from one. The browser reports a busy port as a network error. -/
+def retry (attempt : Nat) (opened connected : Bool) (name : String) : Bool :=
+  connected && name != "SecurityError" &&
+    (if opened then attempt < 2 else name == "NetworkError" && attempt < 3)
+
+theorem retry_bounded {n : Nat} {opened connected : Bool} {name : String}
+    (h : retry n opened connected name) :
+    connected = true ∧ name ≠ "SecurityError" ∧ n < 3 := by
+  cases opened <;> simp [retry] at h <;> grind
+
+theorem retry_open_only_for_network {n : Nat} {connected : Bool} {name : String}
+    (h : retry n false connected name) : name = "NetworkError" := by
+  simp [retry] at h
+  exact h.2.1
+
+/-- Zero means there is no outstanding request. PB.Main field 22 is a screen frame. -/
+def route (kind id pending : Nat) : String :=
+  if kind = 22 then "frame"
+  else if pending ≠ 0 ∧ id = pending then "reply" else "ignore"
+
+theorem reply_iff (kind id pending : Nat) :
+    route kind id pending = "reply" ↔ kind ≠ 22 ∧ pending ≠ 0 ∧ id = pending := by
+  unfold route
+  split <;> simp_all
+
+theorem frame_never_completes_request (id pending : Nat) :
+    route 22 id pending = "frame" := by simp [route]
 
 /-- Seven bits a byte, the least first; the top bit says that more follow. -/
 def varint (n : Nat) : List Nat :=

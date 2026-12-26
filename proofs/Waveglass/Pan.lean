@@ -111,4 +111,22 @@ theorem centred_moves_little (far guard half listen freq : Int) (hg : 0 ≤ guar
     c - freq ≤ max guard (half - far) ∧ freq - c ≤ max guard (half - far) := by
   simp only [centred]; split <;> (try split) <;> (try split) <;> (try split) <;> omega
 
+def accepted (latest ticket : Nat) (dial echo : Int) : Int :=
+  if ticket = latest then echo else dial
+
+theorem stale_echo_stays (latest ticket : Nat) (dial echo : Int)
+    (h : ticket < latest) : accepted latest ticket dial echo = dial := by
+  simp [accepted, Nat.ne_of_lt h]
+
+theorem newest_stays (latest : Nat) (dial applied : Int)
+    (older : List (Nat × Int)) (h : ∀ a ∈ older, a.1 < latest) :
+    older.foldl (fun x a => accepted latest a.1 x a.2)
+      (accepted latest latest dial applied) = applied := by
+  simp only [accepted, ↓reduceIte]
+  induction older with
+  | nil => rfl
+  | cons a rest ih =>
+    rw [List.foldl_cons, ite_eq_right (Nat.ne_of_lt (h a (by simp)))]
+    exact ih (fun b hb => h b (by simp [hb]))
+
 end Waveglass.Pan

@@ -99,7 +99,17 @@ bar says what each part is.
   carries the view with it, and `,` and `.` move it by a quarter; the radio is tuned after it, and
   what the waterfall has drawn stays at its frequency. The station plays on while the receiver
   reaches it, then goes along at the edge. Where the page itself scrolls (a phone), one finger
-  sideways moves the band. Ctrl and the wheel zoom.
+  sideways moves the band. Ctrl and the wheel zoom. The arrows beside the zoom readout pan
+  by a quarter of the visible span. Press the readout to see the full span again.
+  **Bands** opens the band list. Expand the panel beside the spectrum for a larger view of the
+  channels, activity, devices or other panels the band provides.
+  On desktop, broadcast FM opens in **FM view** with the dial, full-height station list,
+  1×, 2× and 4× zoom and the audio controls below the plots. **All controls** restores
+  the receiver settings and band tree. The choice is kept in this browser.
+  In the FM station list, filter by name, frequency or RadioText, or select **With RDS** or **Saved**.
+  **Pin** keeps a reference frequency. **Details** compares the levels above the noise floor.
+  The waterfall menu also offers persistence and maximum versus mean power. **Pause** lets
+  you inspect individual spectra from up to 24 seconds in the same span.
 - **Moves smoothly.** The page asks for `/api/stream?smooth=1`: about 30 spectra a second, two of
   three only to draw. A row of the waterfall is 1/30 s at any pace, so its 24 seconds never drift
   ([proven](proofs/Waveglass/Rows.lean)). A reader who prefers reduced motion gets ten. The radio on
@@ -114,7 +124,7 @@ bar says what each part is.
   band's `stay`. A band wider than the span is walked part by part, and **Skip** passes over one for
   the rest of the scan. Under it, a row of presets: what you kept in this band and the channels its
   plan gives a job, on Shift+1 to Shift+9.
-- **Fits one screen.** From a laptop screen up (1024 px wide and more), the page does not scroll: the
+- **Fits one screen.** On a laptop (at least 1024 by 680 px), the page does not scroll: the
   receiver strip on top (dial, RDS, audio, S-meter, squelch, recorder), spectrum and waterfall
   sharing the rest, and at the left a rail with one pane open beside it: tuning (the bands and the
   signals in view), your memories, the radio, its sound, and about. `B` folds the pane away and the
@@ -512,6 +522,13 @@ over a VPN such as Tailscale when the radio is behind another NAT. The page spea
 other client ([OpenAPI](server/openapi.json)), so the spectrum, the sound, RDS, the gains and this browser's
 own receiver all work.
 
+When you pick another radio while a connection is pending, the latest choice wins.
+The selector shares one cancellation signal across HTTP, WebRTC, WebUSB and local sources.
+An address supplies its first status to `take()` in `src/app.js`. An obsolete USB connection
+releases its handle. Each switch has its own version so a late status or tune cannot change
+the new display. The Flipper has a separate session and can stay open across switches.
+`test/radios.cjs` delays a network reply and a USB claim in turn to check both orders.
+
 A page of any other site is refused a tune, with or without a token: only the radio's own page and the sites
 of `--origins` may send one. Behind a proxy that changes the `Host` header, name the page's address there
 too. Programs such as `curl` name no site, so nothing changes for them.
@@ -542,6 +559,24 @@ everybody when `WAVEGLASS_REMOTE_LISTEN=all`: they see the spectrum and hear the
 tunes. `?remote=attic#key=<key>` also brings a key: the owner's lets its reader listen and tune, a guest's
 lets them do what the guest may. What stands after the `#` is not sent to a web server, and the page takes it
 out of the address and keeps it in that browser. No such key manages the radios.
+
+**Unlock tuning once on a trusted device.** In *Listen only*, click a station or choose *Enter key*.
+Paste the key or its entire private link for that radio. Check the target frequency and press *Verify*.
+If you chose a station, verification and tuning happen together. Escape cancels the pending selection.
+Under *Radio → Radios over the internet*, the status shows which radio has a saved key. *Forget key*
+removes it here. To revoke access on another device, revoke its guest key on the host.
+
+- A plain link such as `app/?remote=attic` loads that radio's saved key. A private link such as
+  `app/?remote=attic#key=EXAMPLE` tries its own key first. Use the copy button for correct URL
+  encoding. The legacy query form `?remote=attic&key=EXAMPLE` also works but reaches server logs.
+- The page strips the parameter as it reads it. Only a verified key replaces a saved key, including
+  a guest key with permission to listen only. An invalid replacement leaves the saved key intact.
+- Browser storage is readable by scripts on the same origin. On a shared computer, use a temporary
+  browser profile. A new hostname, protocol, port or browser profile has separate storage. Paste
+  the private link in the new site's key field to verify it there. Protect the clipboard as a secret.
+
+See the [access and tuning checks](docs/remote-access.md) for a reproducible browser experiment,
+the API and WebMCP examples, the Lean model and the benchmark.
 
 Do not hand out the owner's key. A guest gets one of its own, which can be taken back alone
 ([ADR 0018](.ai/repo/adrs/0018-a-guest-has-a-key-of-its-own.md)):
@@ -729,11 +764,13 @@ unplug and Forget. No run with a real HackRF is recorded yet. Decision and revie
 
 ### A Flipper Zero on this computer (Web Serial)
 
-**Radio → Connect a Flipper** in the top bar, or the **Flipper** pane, opens a Flipper Zero on your computer's
-USB port from the page itself, in Chrome or Edge, with no server and no app. Close qFlipper first: one program
-holds the port. The page shows the Flipper's live screen, so one with a broken display is usable again. Its
-buttons are on the page, and on the keyboard once the screen has the focus: the arrows, Enter and Backspace,
-with Shift for a long press. **Recordings on its card** lists the Sub-GHz files.
+Open the radio selector in the top bar (shortcut **C**) and choose **USB devices → Flipper Zero**,
+or use **Connect a Flipper** in the **Flipper** pane. Both open the same session in Chrome or Edge.
+The HackRF feeds the spectrum when selected. The Flipper works alongside the current radio, even
+one playing over WebRTC. **Show controls** returns to its pane without reopening the port. The page
+shows the Flipper's live screen, so one with a broken display is usable again. Its buttons are on the
+page, and on the keyboard once the screen has the focus: the arrows, Enter and Backspace, with Shift for a
+long press. **Recordings on its card** lists the Sub-GHz files.
 
 Choose a file to see its frequency, modulation and protocol. **Transmit…** says what will go on the air, and
 **Transmit now** sends it, for 0.1 to 10 seconds; one agreement is good for one send, and Stop ends it
@@ -744,15 +781,45 @@ only what is yours, on a frequency you may use. The device's own menus can trans
 749–962 MHz). Each packet the Flipper decodes (AM: remotes, doorbells, sensors) is listed with its
 protocol, length, key and time; a repeat is counted. It only receives, and the screen rests meanwhile.
 
-A Flipper this browser was allowed to use before opens without a question, and one unplugged while in use
-comes back when it is plugged in. When it cannot connect, the page says what to do: nothing chosen,
-another program or tab holding the port, no answer (tried twice), or a browser that forbids it.
+With one permitted Flipper plugged in, the page reuses its port. Otherwise the browser asks which
+one. Only one program or tab can hold it. If opening fails with `NetworkError`, the page makes up to
+three attempts. Disconnect it in the other tab or quit qFlipper, then try again. **Choose USB port…**
+opens the chooser directly. If the device opens but stays silent through a second handshake, unplug
+the data cable and reconnect it. The page can reopen a permitted device after a cable change.
+**Disconnect** stops recovery. A missing card leaves the screen and buttons usable.
 
-The browser test drives a model of the device (`test/fake-flipper.js`). `node test/flipper-real.cjs`
-drives a real one on a Mac, through Chrome's own Web Serial: it connected six times in a row, mirrored
-the screen, pressed its buttons, listened, and told a second tab who holds the port (Momentum mntm-011,
-2026-12-26). CI has no Flipper, so it does not run there. No packet heard and no transmission by a real
-device is recorded yet. Decision: `.ai/repo/adrs/0016-the-radio-is-bidirectional.md`.
+CI runs `node test/flipper-ui.cjs http://127.0.0.1:8076/` on the build and repeats it on the published
+site. It reaches Chrome's own chooser in both languages with the server response held back.
+`test/fake-flipper.js` supplies the serial streams for repeatable failure and recovery tests.
+`test/remote.cjs` checks that the WebRTC radio keeps playing. On a Mac with a connected Flipper,
+`node test/flipper-real.cjs` exercises real Web Serial, the display, card, keys, listening and two
+tabs contending for the port. It never transmits. See `.ai/repo/adrs/0016-the-radio-is-bidirectional.md`.
+
+#### Connection examples
+
+[Open the selector](https://korczis.github.io/waveglass/app/?pane=radios) or
+[open the Flipper controls](https://korczis.github.io/waveglass/app/?pane=flipper).
+Neither link grants access to USB or changes the tuning. To compare a signal on two receivers,
+choose **433 MHz ISM** on the spectrum source, open **Edit this view**, paste the
+[Rhai example](examples/bands/433-mhz-ism.rhai) and apply it. The density panel opens first.
+In the Flipper pane choose **Start listening** at 433.92 MHz. The script describes the spectrum
+view only. It has no USB access. Reset the view in the editor to restore the original.
+
+The [Flipper record](https://korczis.github.io/waveglass/api/features/flipper-zero.json)
+and [selector record](https://korczis.github.io/waveglass/api/features/radio-selector.json)
+carry the connection details in `facts.connection` and the page link in `app`. The same records
+are in `GET /api/entities` and the MCP tool `entity`. With a matching local server running,
+[this example](examples/flipper.mjs) compares the two responses.
+
+```sh
+node examples/flipper.mjs http://127.0.0.1:8073
+```
+
+In an MCP client, call `entity` with `{"kind":"feature","id":"flipper-zero"}` or substitute
+`radio-selector`. Only the browser's WebMCP `status` tool can also report the current session.
+Its `page.flipper` object contains four flags, `supported`, `busy`, `connected` and `listening`.
+The tool reads memory without opening a port. No screen, file, device identifier, button press
+or transmission is exposed through these tools.
 
 ### Tools for agents (MCP)
 
@@ -795,6 +862,13 @@ tools say they are read-only; `receiver` and `listen` say their content comes of
 sidebar shows whether this browser registered them.
 
 ## Proofs and benchmarks
+
+The selector and all four Flipper modules require 100% line, branch and function coverage in
+their unit suites. The browser suite also checks the actual focus order, both USB entry points
+and recovery while another source plays. Lean checks the bounds on keyboard navigation and USB
+retries, and how replies are separated from screen updates. The gate compares the same cases
+with the JavaScript implementation. Benchmarks include updating 32 rows, replacing a pending
+selection, decoding a frame and opening, querying and releasing a model serial port.
 
 Every new module of `src/` and `native/` is covered whole by its test, held to a bound by its benchmark and
 proven in Lean 4 (`proofs/`), or it does not land: `node scripts/proven.mjs` (rule
@@ -933,7 +1007,7 @@ same data to a program.
 | [Sidebar for every reader](.ai/repo/features/sidebar-a11y.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-sidebar-a11y) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
 | [Demodulate in the browser](.ai/repo/features/browser-receiver.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-browser-receiver) | n/a | [yes](src/app.js) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [HackRF over WebUSB](.ai/repo/features/webusb-hackrf.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-webusb-hackrf) | [yes](test/e2e.cjs) | [yes](src/app.js) | [yes](src/index.html) | n/a |
-| [Flipper Zero](.ai/repo/features/flipper-zero.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-flipper-zero) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
+| [Flipper Zero](.ai/repo/features/flipper-zero.md) | [yes](test/flipper-ui.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-flipper-zero) | [yes](test/flipper-ui.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [DSP chain, explained by algoglyph](.ai/repo/features/dsp-chain-plates.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-dsp-chain-plates) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Agents, MCP and WebMCP](.ai/repo/features/agents.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-agents) | [yes](test/e2e.cjs) | [yes](src/app.js) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [The public demo](.ai/repo/features/public-demo.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-public-demo) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
@@ -941,7 +1015,7 @@ same data to a program.
 | [Radio bridges](.ai/repo/features/sdr-bridges.md) | [yes](test/bridges.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-sdr-bridges) | n/a | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Many radios](.ai/repo/features/many-radios.md) | [yes](test/many.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-many-radios) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Radio over the internet](.ai/repo/features/remote-radio.md) | [yes](test/remote.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-remote-radio) | n/a | [yes](src/index.html) | [yes](src/index.html) | n/a |
-| [Radio selector](.ai/repo/features/radio-selector.md) | [yes](test/radios.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-radio-selector) | [yes](test/radios.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
+| [Radio selector](.ai/repo/features/radio-selector.md) | [yes](test/radios.test.mjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-radio-selector) | [yes](test/flipper-ui.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Radio in one program](.ai/repo/features/rust-radio.md) | [yes](native/radio/tests/soapy.rs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-rust-radio) | n/a | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Landing and existence matrix](.ai/repo/features/landing-matrix.md) | [yes](test/landing.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-landing-matrix) | [yes](test/landing.cjs) | [yes](site/templates/index.html) | [yes](site/templates/index.html) | n/a |
 | [Entity pages](.ai/repo/features/entity-pages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-entity-pages) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](site/templates/index.html) | [yes](server/openapi.json) |

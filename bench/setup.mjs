@@ -10,6 +10,7 @@ await import('../src/setup-model.js');
 window.WaveglassSetupModel = globalThis.WaveglassSetupModel;
 await import('../src/setup-demo.js');
 await import('../src/setup.js');
+await import('../src/radios.js');
 
 const drivers = Object.fromEntries(['hackrf', 'rtlsdr', 'sim'].map((id) => [id, JSON.parse(readFileSync(at(`drivers/${id}.json`), 'utf8'))]));
 const server = window.WaveglassSetupDemo.create(drivers);
@@ -28,8 +29,19 @@ const own = Array.from({ length: 64 }, (_, n) => ({ id: `local.profile.own-${n}`
 window.WaveglassProfileEditor({ $: (id) => window.document.getElementById(id), say: String, word: String, heard: String, esc: String, start: '', target: () => ({ where: '', own: () => own }) });
 const dialog = window.document.getElementById('profile-dialog');
 Object.assign(dialog, { showModal() {}, close() {} }); // jsdom has no dialog
+const paintRows = globalThis.WaveglassRadioRows({
+  list: document.getElementById('home-list'), attr: 'home', onChoose() {},
+});
+const items = Array.from({ length: 32 }, (_, i) => ({
+  id: String(i), name: 'Radio ' + i, about: 'WebRTC', tone: 'on', current: i === 1,
+}));
+const select = globalThis.WaveglassRadioChoice();
 const FIGURES = [
   ['src/profile-editor.js: opened over 64 packages', 500, 10, () => { window.document.getElementById('btn-profiles').click(); }],
+  ['src/radios.js: refresh 32 rows and supersede a selection', 100, 20, () => {
+    select();
+    return paintRows(items);
+  }],
   ['src/setup-demo.js: 32 radios answered', 20, 50, () => server.ask('GET', '')],
   ['src/setup.js: opened and closed over 32 radios', 500, 10, async () => { await setup.open(); setup.close(); }],
 ];
@@ -41,4 +53,5 @@ for (const [name, bound, n, run] of FIGURES) {
 }
 if (window.document.querySelectorAll('#setup-list > li').length !== 32) throw new Error('the radios were not drawn');
 if (window.document.querySelectorAll('#profile-list > li').length !== 64) throw new Error('the packages were not drawn');
+if (document.querySelectorAll('#home-list [data-home]').length !== 32) throw new Error('missing rows');
 if (process.argv.includes('--check') && past) process.exit(1);
