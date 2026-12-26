@@ -205,6 +205,16 @@
 #zoom-fit { min-width: 3.25rem; font-variant-numeric: tabular-nums; color: var(--color-fg-brand); }
 #plot-stats { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #plot-info { justify-content: space-between; }
+#plot-ref:not(:empty)::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 1.25rem;
+  margin-right: .25rem;
+  border-top: 2px dashed var(--color-orange-500);
+}
+#plot-key { white-space: pre-wrap; }
+#band-view, #receiver { scroll-margin-block-start: 4.5rem; }
 #chart-analysis { cursor: crosshair; }
 #band-panels { overscroll-behavior: contain; scroll-padding-top: 8rem; }
 #panel-stations { height: auto; }
@@ -236,7 +246,8 @@
   #main-content:has(#demo-banner.hidden) { grid-template-rows: 0 auto minmax(0, 1fr); padding-top: 0; }
   #workspace { display: contents; }
   #demo-banner { grid-area: 1 / 1 / 2 / 3; }
-  #main-content.panel-wide { grid-template-columns: minmax(0, 1fr) min(42%, 48rem); }
+  #main-content.panel-wide { grid-template-columns: minmax(0, 1fr) clamp(22rem, 44%, 48rem); }
+  #main-content.panel-wide #band-view { padding-inline: 1rem; }
   #main-content.panel-wide #receiver { grid-column-end: 3; }
   #main-content.panel-wide #band-view { grid-row-start: 3; }
   #receiver { position: relative; padding-block: .25rem; grid-area: 2 / 1 / 3 / 3; container-type: inline-size; }
@@ -245,6 +256,13 @@
   #band-tabs { flex-shrink: 0; flex-wrap: wrap; }
   #band-tabs button { padding-inline: .5rem; }
   #band-about { min-height: 0; flex-shrink: 0; }
+  #now-playing { container-type: inline-size; }
+  @container (width < 310px) {
+    #now-playing dl { grid-template-columns: max-content minmax(0, 1fr); }
+    #now-playing dl dd { min-width: 0; }
+    #now-playing #rds-row > div { flex-wrap: wrap; height: auto; }
+    #now-playing #rds-row > div #stereo-badge { margin-left: 0; }
+  }
   #now-playing [data-about] { margin: 0; min-height: 1.125rem; line-height: 1.125rem; }
   #now-playing [data-count], #now-playing [data-name] { font-size: 1.125rem; }
   #now-playing > :first-child:not(#rds-row) > .h-8 { height: 1.5rem; }
@@ -286,6 +304,8 @@
   #quality-row { margin-top: 0; row-gap: 0; }
   #plot-stats { flex: 1; }
   #frame-spectrum > div:first-child { flex-wrap: nowrap; }
+  #frame-spectrum #plot-stats { min-width: 0; }
+  #frame-spectrum.viz-max #plot-stats { display: block; }
   #frame-spectrum > div:first-child > div:first-child { flex-wrap: nowrap; flex: 1; }
   #plot-actions { gap: .375rem; }
   #btn-skip.invisible, #scan-state:empty { display: none; }
@@ -293,8 +313,10 @@
     #rf-strip button svg { display: none; }
     #rf-strip { grid-column-end: 4; }
     #hearing { grid-row-end: 2; }
-    #hearing > :nth-child(2) { position: absolute; width: 7rem; bottom: .375rem; right: 0; }
-    #presets { margin-right: 7.5rem; }
+    #hearing > :nth-child(2) { position: absolute; width: 12.5rem; bottom: .375rem; right: .75rem; }
+    #presets { margin-right: 13rem; }
+    #btn-scan { width: 5rem; }
+    #scan-state { width: 4rem; }
     #hearing > :first-child { margin-bottom: 0; }
     #hearing, #hearing > :last-child [data-hear] { margin: 0; }
     #hearing > :last-child [data-hear] > :first-child { margin-bottom: 0; }
@@ -339,10 +361,12 @@
 @media (max-width: 1023px) {
   #main-content { gap: .5rem; }
   #main-content.panel-wide #band-panels { height: 65svh; }
-  #btn-bands { position: absolute; right: .75rem; top: .25rem; }
-  #demo-banner:not(.hidden) ~ #receiver #btn-bands { position: static; align-self: flex-start; }
-  #crumbs { max-width: calc(100% - 7rem); }
-  #demo-banner:not(.hidden) ~ #receiver #crumbs { margin-top: -3.25rem; margin-left: 7rem; }
+  #btn-bands { align-self: flex-start; }
+  #jump-panels { margin-top: -3.25rem; align-self: flex-end; }
+  #crumbs { margin: -3.25rem 5rem 0 6.25rem; }
+  #freq-display { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  #freq-display [data-place] { line-height: 44px; }
+  #band-view { order: 2; }
   #band-tabs { flex-wrap: wrap; flex-shrink: 0; }
   #now-playing { height: 7rem; min-height: 0; padding-block: .5rem; overflow-y: auto; }
   #rds-row { min-height: 0; }
@@ -382,8 +406,15 @@
 
 @media (max-width: 375px) {
   #frame-spectrum > div:first-child { display: flex; flex-wrap: wrap; }
-  #frame-spectrum #plot-actions { display: flex; flex-wrap: wrap; justify-content: space-between; }
-  #plot-actions > div { flex-basis: 100%; }
+  #frame-spectrum #plot-actions {
+    display: flex;
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  #plot-actions > div { flex-basis: 100%; min-width: 0; }
   #btn-pause, #btn-max { flex: 1; }
   #freq-display { padding: 0; font-size: 6vw; }
   #freq-display:not(.whole-khz) { font-size: 3.4vw; }

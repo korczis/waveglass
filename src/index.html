@@ -367,6 +367,7 @@
             <button id="btn-bands" type="button" aria-controls="pane-tune" class="inline-flex shrink-0 items-center justify-center gap-2 min-h-11 px-2 lg:min-h-8 rounded-base bg-brand-softer hover:bg-neutral-tertiary-medium text-fg-brand-strong font-medium text-xs">
               <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h6v5H3zM6 9v10h7M6 13h7m0-3h8v5h-8zm0 7h8v5h-8z"/></svg>Bands
             </button>
+            <button type="button" id="jump-panels" aria-controls="band-view" class="inline-flex lg:hidden min-h-11 items-center gap-1 px-2 text-sm text-fg-brand font-medium rounded-base hover:bg-neutral-tertiary-medium">Panels</button>
             <nav id="crumbs" class="min-w-0 -my-2 text-sm lg:my-0 lg:text-xs" aria-label="Breadcrumb">
               <ol class="relative flex min-h-11 items-center gap-x-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] lg:min-h-6">
                 <li class="inline-flex items-center">
@@ -564,7 +565,7 @@
           </div>
         </div>
         <div id="plot-info" class="hidden flex-wrap gap-x-4 text-xs tabular-nums text-body">
-          <span id="plot-key"></span><span id="plot-ref" class="font-medium text-fg-brand"></span>
+          <span id="plot-key"></span><span id="plot-ref" class="font-medium text-heading"></span>
         </div>
         <div id="review" class="hidden items-center gap-3 text-xs text-body">
           <label for="review-time">Frame</label>

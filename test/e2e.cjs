@@ -648,7 +648,13 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const tracks = await options();
     assert.equal(tracks.length, 2);
     assert.ok(tracks.every((l) => l.length && l.at(-1)[0] === 0));
+    const before = await page.evaluate(() => [window.__sdr.params.freq, ...window.__sdr.zoom]);
     await page.locator('#chart-analysis').hover();
+    await page.mouse.wheel(0, 120);
+    await page.evaluate(() => new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    assert.deepEqual(await page.evaluate(() =>
+      [window.__sdr.params.freq, ...window.__sdr.zoom]), before);
     await page.click('#chart-analysis');
     await page.click('#btn-pause');
     await page.focus('#review-time');
@@ -657,11 +663,34 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(await page.textContent('#rf-median'), /dB$/);
     await page.click('#btn-pause');
     await page.click('#btn-detail');
+    assert.equal(await page.inputValue('#scope-view'), 'envelope');
+    await page.selectOption('#scope-view', 'waterfall');
     await page.click('#btn-pin');
     await page.click('#zoom-fit');
     await page.locator(rows).filter({ hasText: '99.100' }).click();
     await page.waitForFunction((hz) => window.__sdr.params.listen === hz, dial);
     assert.ok(await page.isVisible('#chart-waterfall'));
+    try {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      const panelWidth = () => page.locator('#band-view').evaluate((el) => el.clientWidth);
+      const small = await panelWidth();
+      await page.click('#btn-expand-panel');
+      assert.ok(await panelWidth() > small);
+      await page.click('#btn-expand-panel');
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.click('#btn-bands');
+        await page.waitForSelector('#pane-tune');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#sidebar', { state: 'hidden' });
+        await page.click('#jump-panels');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'tab-stations');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+    } finally {
+      await page.setViewportSize(size);
+      await page.evaluate(() => scrollTo(0, 0));
+    }
   });
 
   // The station the next steps listen to, playing: a band with nothing to hear, or a centre that leaves the

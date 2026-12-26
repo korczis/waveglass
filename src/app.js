@@ -547,8 +547,7 @@
     $('in-blend').checked = p.blend !== false;
     $('in-stereo').checked = p.stereo !== false;
     paintWidth();
-    $('kpi-center').textContent = mhz(p.freq);
-    $('kpi-span').textContent = span(p.rate);
+    $('plot-stats').title = mhz(p.freq) + ' · ' + span(p.rate);
     renderDial();
     paintModes();
     const here = bandNow();
@@ -684,7 +683,12 @@
   let pinned = null;
   let reviewing = null;
   let analysisAt = 0;
+  let priorView = 'waterfall';
   let previousDial = 0;
+  const frequency = new Intl.NumberFormat(LANG, {
+    minimumFractionDigits: 3, maximumFractionDigits: 6, useGrouping: false,
+  });
+  const dialText = (hz) => frequency.format(hz / 1e6) + ' MHz';
   let initialZoom = Number(new URLSearchParams(location.search).get('zoom'));
   const reference = () => pinned && pinned !== state.dial
     ? [{ xAxis: pinned / 1e6, lineStyle: { color: tokens().accent, type: 'dotted', width: 2 } }]
@@ -712,7 +716,7 @@
     const ref = pinned && level(frame, pinned - half, pinned + half, spike);
     const delta = ref !== null && peak !== null ? signed(peak - ref) + ' dB' : say('outside the band');
     $('plot-ref').textContent = pinned
-      ? say('Reference {1}', mhz(pinned)) + ' · Δ ' + signed((state.dial - pinned) / 1000) +
+      ? say('Reference {1}', dialText(pinned)) + ' · Δ ' + signed((state.dial - pinned) / 1000) +
         ' kHz · ' + delta : '';
     $('plot-info').classList.toggle('hidden', !pinned && view() === 'waterfall');
     $('plot-info').classList.toggle('flex', !!pinned || view() !== 'waterfall');
@@ -732,14 +736,17 @@
       splitLine: { lineStyle: { color: t.grid } } };
     const seconds = Math.max(1, frame.t - frames[0].t);
     const line = (name, data, color) => ({ name, data, type: 'line', showSymbol: false,
-      lineStyle: { width: 1.6, color }, itemStyle: { color } });
+      lineStyle: { width: 1.6, color, type: color === t.accent ? 'dashed' : 'solid' },
+      itemStyle: { color } });
     const series = [];
     let graphic = [];
     if (time) {
-      const track = (hz, color) => series.push(line(mhz(hz),
+      const track = (hz, color) => series.push(line(dialText(hz),
         waterfall.levels(hz, width(), state.limits.dc_spike), color));
       track(state.dial, t.series);
       if (pinned && pinned !== state.dial) track(pinned, t.accent);
+      if (reviewing) series[0].markLine = { symbol: 'none', silent: true, label: { show: false },
+        lineStyle: { color: t.ink }, data: [{ xAxis: reviewing.t - frame.t }] };
     } else {
       if (view() === 'density') {
         const image = waterfall.persistence(min, max);
@@ -759,16 +766,28 @@
       series[0].markLine = { symbol: 'none', silent: true, label: { show: false },
         lineStyle: { color: t.listen }, data: [{ xAxis: state.dial / 1e6 }, ...reference()] };
     }
-    const key = view() === 'density' ? say('Rare to frequent') :
-      series.map((s) => s.name).join(' / ') + (time ? ' · dB' : ' · dBFS');
-    $('plot-key').textContent = key + ' · ' + local.format(frame.t - frames[0].t) + ' s';
+    const key = $('plot-key');
+    const duration = ' · ' + local.format(frame.t - frames[0].t) + ' s';
+    key.replaceChildren();
+    for (const trace of series) {
+      const swatch = document.createElement('span');
+      swatch.className = 'inline-block align-middle w-5 border-t-2 me-1';
+      swatch.style.borderColor = trace.lineStyle.color;
+      swatch.style.borderTopStyle = trace.lineStyle.type;
+      if (view() === 'density') swatch.style.cssText =
+        'display:inline-block;width:4rem;height:.4rem;background:linear-gradient(to right,' +
+        t.ramp.join(',') + ')';
+      key.append(swatch, view() === 'density' ? say('Rare to frequent') : trace.name, '  ');
+    }
+    key.append((time ? 'dB' : view() === 'density' ? '' : 'dBFS') + duration);
     chart.setOption({ grid: { ...GRID, top: 12, bottom: 22 }, graphic, series,
       animation: false, tooltip: { trigger: 'axis', confine: true, valueFormatter: (v) =>
         local.format(v) + (time ? ' dB' : ' dBFS') },
       xAxis: { ...axis, min: time ? -seconds : left, max: time ? 0 : right,
         axisLabel: { color: t.muted, hideOverlap: true, formatter: (v) =>
           time ? local.format(v) + ' s' : v.toFixed(3) } },
-      yAxis: { ...axis, min: time ? 'dataMin' : min, max: time ? 'dataMax' : max,
+      yAxis: { ...axis, min: time ? (v) => Math.floor(v.min - 1) : min,
+        max: time ? (v) => Math.ceil(v.max + 1) : max, minInterval: 0.1,
         axisLabel: { color: t.muted, formatter: (v) => local.format(v) } },
     }, { notMerge: true });
   }
@@ -778,10 +797,18 @@
     state.wfWindow = view() === 'waterfall'
       ? waterfall.draw(state.last, state.dial, reference())
       : [seen(GRID.left), seen(s.getWidth() - GRID.right)];
+    const [left, right] = state.wfWindow;
+    const visible = (right - left) * 1e6;
+    const spanText = visible < 1e6 ? local.format(visible / 1000) + ' kHz' :
+      local.format(visible / 1e6) + ' MHz';
+    const set = window.WaveglassPanelKit.set;
+    set($('kpi-center'), dialText(state.dial));
+    set($('kpi-span'), spanText);
     analysis(force);
   }
   function showView() {
     const lower = view() !== 'waterfall';
+    if (view() !== 'history') priorView = view();
     $('chart-waterfall').classList.toggle('hidden', lower);
     $('chart-analysis').classList.toggle('hidden', !lower);
     $('btn-detail').setAttribute('aria-pressed', String(view() === 'history'));
@@ -806,6 +833,10 @@
     charts['chart-spectrum'].dispatchAction({ type: 'dataZoom', start: from, end: from + size });
   }
   function plotControls() {
+    $('jump-panels').onclick = () => {
+      $('band-view').scrollIntoView({ block: 'start' });
+      $('band-tabs').querySelector('[aria-selected=true]')?.focus({ preventScroll: true });
+    };
     $('btn-bands').onclick = () => {
       rail.show('tune');
       const list = $('bands-list');
@@ -817,7 +848,7 @@
     };
     $('scope-view').onchange = showView;
     $('btn-detail').onclick = () => {
-      $('scope-view').value = view() === 'history' ? 'waterfall' : 'history';
+      $('scope-view').value = view() === 'history' ? priorView : 'history';
       showView();
     };
     $('btn-pin').onclick = () => {
@@ -834,7 +865,12 @@
     $('pan-forward').onclick = () => move(1);
     for (const id of ['chart-waterfall', 'chart-analysis']) {
       $(id).addEventListener('wheel', (ev) => {
-        if (!ev.ctrlKey || (id === 'chart-analysis' && view() === 'history')) return;
+        // The horizontal axis here is time. A wheel must never retune the receiver.
+        if (id === 'chart-analysis' && view() === 'history') {
+          ev.stopImmediatePropagation();
+          return;
+        }
+        if (!ev.ctrlKey) return;
         ev.preventDefault();
         const rect = $(id).getBoundingClientRect();
         const part = (ev.clientX - rect.left - GRID.left) / (rect.width - GRID.left - GRID.right);
@@ -1460,7 +1496,13 @@
     window.addEventListener('load', () => {
       drawer = window.FlowbiteInstances.getInstance('Drawer', 'sidebar');
       drawer.updateOnShow(() => { paint(true); rail.paint(); });
-      drawer.updateOnHide(() => { paint(false); column(); rail.paint(); });
+      drawer.updateOnHide(() => {
+        const returnFocus = $('sidebar').contains(document.activeElement);
+        paint(false);
+        column();
+        rail.paint();
+        if (returnFocus && !wide.matches) $('btn-bands').focus({ preventScroll: true });
+      });
       $('sidebarBackdrop').addEventListener('click', () => drawer.hide());
       // past the breakpoint the column shows anyway: drop the drawer, so back below it is closed
       wide.addEventListener('change', () => { if (drawer.isVisible()) drawer.hide(); else column(); rail.paint(); });
