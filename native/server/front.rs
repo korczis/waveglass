@@ -18,6 +18,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::drivers::Drivers;
+use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
 use crate::mcp;
@@ -265,6 +266,7 @@ impl Front {
             ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
             ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
             ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
+            ("GET", "/api/recording") => self.recording(&self.radio(&bridge, only)?, &query(&whole, "seconds")),
             ("GET", _) => document(&self.set.root, path).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
         }
@@ -301,6 +303,13 @@ impl Front {
         }.map_err(silent)?;
         let said = answer.body_mut().with_config().limit(ANSWER_MAX).read_to_vec().map_err(silent)?;
         Ok((answer.status().as_u16(), said))
+    }
+
+    /// The radio's last seconds as a file, passed on as they come.
+    fn recording(&self, radio: &Radio, seconds: &str) -> Result<Answer, No> {
+        let way = self.way(radio)?;
+        let asked = self.agent.get(format!("{}{}", way.base, back(seconds))).config().timeout_recv_response(Some(ASK)).build();
+        asked.header(SECRET_HEADER, &way.secret).call().map(passed).map_err(|_| (503, format!("the radio bridge {} does not answer", radio.name)))
     }
 
     fn driver(&self, id: &str) -> Value {

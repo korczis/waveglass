@@ -706,6 +706,43 @@
         ]
       }
     },
+    "/api/recording": {
+      "get": {
+        "summary": "The last seconds of the channel at `listen`, though they are over: one SigMF archive (sigmf.org) of the same samples as /api/iq. A radio keeps the newest 30 s (WAVEGLASS_KEEP_S) while somebody watches or hears it. A retune and lost samples begin a capture, whose core:global_index says how many are missing; docs/waveglass.sigmf-ext.md describes a loss nobody counted",
+        "responses": {
+          "200": {
+            "description": "SigMF archive",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "description": "seconds is no number above 0"
+          },
+          "404": {
+            "description": "nothing is kept yet"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        },
+        "parameters": [
+          {
+            "name": "seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "description": "How far back; without it, all that is kept"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ]
+      }
+    },
     "/api/audio": {
       "get": {
         "summary": "Audio of the channel at `listen`, demodulated in `mode` by algoglyph's kernels: 48 kHz stereo (left then right; mono modes send the same sample twice), signed 16-bit little-endian",

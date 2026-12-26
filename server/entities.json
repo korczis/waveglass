@@ -88,7 +88,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 22,
+   "count": 23,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -2917,6 +2917,23 @@
     "guide": [
      "topology"
     ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-recording",
+   "title": "GET /api/recording",
+   "summary": "The last seconds of the channel at `listen`, though they are over: one SigMF archive (sigmf.org) of the same samples as /api/iq. A radio keeps the newest 30 s (WAVEGLASS_KEEP_S) while somebody watches or hears it. A retune and lost samples begin a capture, whose core:global_index says how many are missing; docs/waveglass.sigmf-ext.md describes a loss nobody counted",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-recording/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-recording.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/recording",
+    "responses": "200 400 404 503"
+   },
+   "relations": {
+    "feature": []
    }
   },
   {

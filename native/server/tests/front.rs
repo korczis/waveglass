@@ -148,6 +148,12 @@ fn two_radios_are_one_server_and_each_answers_for_itself() {
     let radio = get(&format!("{}/api/status?bridge=a", s.base)).1["radio"].clone();
     assert_eq!((&radio["listeners"], &radio["iq_listeners"], &radio["streaming"]), (&json!(2), &json!(0), &json!(true)));
     send("GET", &format!("{}/api/iq?bridge=a", s.base), &[], "").2.into_reader().read_exact(&mut [0; 40_000]).unwrap();
+    let (status, heads, body) = send("GET", &format!("{}/api/recording?bridge=a&seconds=0.02", s.base), &[], "");
+    assert!(status == 200 && heads.iter().any(|(n, v)| n == "content-disposition" && v.contains(".sigmf")), "{heads:?}");
+    let mut file = Vec::new();
+    body.into_reader().read_to_end(&mut file).unwrap();
+    assert_eq!(sigmf::read(&file).unwrap().runs.iter().map(|r| r.0.count).sum::<u32>(), 8_000);
+    assert_eq!(get(&format!("{}/api/recording?bridge=nowhere", s.base)).0, 503);
     drop(readers);
     until("a reader that left is not counted", || get(&format!("{}/api/status?bridge=a", s.base)).1["radio"]["listeners"] == 0);
 

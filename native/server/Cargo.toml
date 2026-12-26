@@ -28,6 +28,7 @@ algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b
 waveglass-survey = { path = "../survey" }
 # The radio of a worker (native/radio).
 waveglass-radio = { path = "../radio" }
+sigmf = { path = "../sigmf" }
 # The command line: every setting is an option and a variable of the environment (main.rs).
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }

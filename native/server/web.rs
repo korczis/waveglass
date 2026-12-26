@@ -137,6 +137,7 @@ fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> R
         "/api/stream" => stream(bridge, if query(&asked.path, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
         "/api/audio" => stream(bridge, Kind::Audio),
         "/api/iq" => stream(bridge, Kind::Iq),
+        "/api/recording" => bridge.and_then(|b| b.recording(&query(&asked.path, "seconds"))).unwrap_or_else(|why| refuse(&why)),
         _ => return Err((404, "not found".into())),
     })
 }

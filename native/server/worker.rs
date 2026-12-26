@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
+use sigmf::About;
 use waveglass_radio::engine::{CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settings};
 use waveglass_radio::fan::Reader;
 use waveglass_radio::soapy::{self, Soapy};
@@ -165,8 +166,26 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
         ("GET", "/api/stream") => stream(radio, if query.split('&').any(|q| q == "smooth=1") { Kind::Smooth } else { Kind::Frames }),
         ("GET", "/api/audio") => stream(radio, Kind::Audio),
         ("GET", "/api/iq") => stream(radio, Kind::Iq),
+        ("GET", "/api/recording") => recording(radio, query),
         _ => error(404, "not found"),
     }
+}
+/// The last seconds of the channel as one SigMF archive: what is over is still there.
+fn recording(radio: &Radio, query: &str) -> Answer {
+    let asked = query.split('&').find_map(|q| q.strip_prefix("seconds="));
+    let Some(seconds) = asked.map_or(Some(f64::MAX), |s| s.parse().ok()).filter(|s: &f64| *s > 0.0) else {
+        return error(400, "seconds is how far back to go, more than 0");
+    };
+    let (cut, ended) = radio.last(seconds);
+    let Some(last) = cut.last() else {
+        return error(404, "nothing is kept yet: a radio keeps the channel listened to while somebody watches or hears it");
+    };
+    let when: String = sigmf::when(ended).chars().filter(|c| c.is_ascii_digit()).take(14).collect();
+    let name = format!("waveglass-{}-{when}", last.block.centre);
+    let hardware = radio.about()["device"].as_str().unwrap_or_default().to_owned();
+    let file = format!("attachment; filename=\"{name}.sigmf\"");
+    Answer::flow("application/octet-stream", move |out| sigmf::write(out, &cut, &About { name: &name, recorder: "waveglass", hardware: &hardware, ended }))
+        .with("Content-Disposition", &file).with("Cache-Control", "no-store").with("X-Accel-Buffering", "no")
 }
 /// The next frame, or how the radio fares when none comes in time.
 pub fn snapshot(radio: &Radio, most: Duration) -> Answer {
