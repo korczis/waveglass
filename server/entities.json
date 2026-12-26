@@ -1300,7 +1300,7 @@
    "facts": {
     "part": "receiver",
     "modes": "every mode",
-    "plate": "planned"
+    "plate": "live"
    },
    "relations": {
     "mode": [
@@ -1327,7 +1327,7 @@
      "wfm",
      "nfm"
     ],
-    "plate": "planned"
+    "plate": "live"
    },
    "relations": {
     "mode": [

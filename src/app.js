@@ -1035,10 +1035,15 @@
     await setRxWhere('server', true);
     $('radio-state').textContent = say('back on the server\'s receiver: {1}', heard(why));
   }
+  /** What Listen tunes while nothing is chosen: on a radio far away its strongest signal, else the dial. */
+  function firstStation() {
+    const [best] = state.src.remote ? [...state.signals].sort((a, b) => b.db - a.db) : [];
+    return best ? best.hz : state.dial || state.params.freq;
+  }
   async function togglePlay() {
     if (state.player) return stopAudio();
     if (!state.params) return undefined; // no radio has answered yet
-    if (!state.params.listen && !(await setDial(state.dial || state.params.freq, true))) {
+    if (!state.params.listen && !(await setDial(firstStation(), true))) {
       $('radio-state').textContent = heard(state.refused);
       return undefined;
     }
@@ -1811,13 +1816,25 @@
     await addresses.choose(at);
   }
 
-  /** A link to a radio over the internet; its key, after the #, leaves the address bar once it is read. */
-  function openRemote(id) {
-    const key = new URLSearchParams(location.hash.slice(1)).get('key');
-    if (key) history.replaceState(null, '', location.pathname + location.search);
+  /** The key a link carries, after the # or as a parameter; it leaves the address bar as it is read. */
+  function takeKey() {
+    const q = new URLSearchParams(location.search);
+    const h = new URLSearchParams(location.hash.slice(1));
+    const inHash = h.has('key');
+    const key = h.get('key') || q.get('key') || '';
+    if (!inHash && !q.has('key')) return '';
+    q.delete('key');
+    h.delete('key'); // what else stands after the # is not this key's to clear
+    const rest = inHash ? (h.size ? '#' + h : '') : location.hash;
+    history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + rest);
+    return key;
+  }
+  /** A link to a radio over the internet. */
+  async function openRemote(id, key) {
     if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
     radios.open();
-    remotes.choose(id, key);
+    // who came by a link came for the radio: the list that lies over it goes, unless its key was not taken
+    if (await remotes.choose(id, key) && (!key || state.src.mayTune)) radios.close();
   }
 
   // ---- boot -----------------------------------------------------------------------------------------
@@ -1834,6 +1851,7 @@
   async function boot() {
     initTheme();
     initSidebar();
+    const key = takeKey(); // first: nothing the page asks for carries it
     const url = readUrl();
     state.rxWhere = url.rxWhere;
     state.src = await pickSource(url);
@@ -1877,9 +1895,9 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) openRemote(url.remote);
+    if (url.remote) openRemote(url.remote, key);
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
-    window.addEventListener('hashchange', () => { if (/^#key=/.test(location.hash)) openRemote(readUrl().remote); });
+    window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
