@@ -56,7 +56,7 @@ schema's front matter, its body carries what no tool can infer:
 - `## What it does` and `## What it does not do`: the narrative.
 - `## Evidence`: one anchor per line, each of which must resolve or the gate refuses it:
   `- test:` a step name (or part of one) of `test/*.cjs`, a `check` name of `test/*.test.mjs` or
-  such a file by its path (`test/done.test.mjs`), or a `test_` function of `tests/*.py`;
+  such a file by its path (`test/done.test.mjs`), or a `#[test]` function of `native/`;
   `- doc:` a phrase of README.md; `- explained:` text of `src/*.html|js` or `site/templates/*.html`; `- ui:` an element id of
   `src/*.html` or `site/templates/*.html` that a test in `test/` drives (`#id`); `- api:` a path of `server/openapi.json`;
   `- mcp:` a tool of `server/mcp.json`; `- opens:` the app query (`?f=…`) or landing anchor

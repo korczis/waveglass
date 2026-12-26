@@ -18,7 +18,7 @@
 //
 //   node scripts/build.mjs        exit 0 built, 1 failed
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,9 +82,12 @@ rmSync(tmp, { recursive: true });
 
 // algoglyph's DSP as wasm32 (scripts/native.sh builds it from the pinned revision): the page's
 // receiver and transmitter, inlined as base64 so the page stays one file.
-let wasm;
-try { wasm = readFileSync(join(root, 'src/wasm/agdsp.wasm')).toString('base64'); }
-catch { throw new Error('src/wasm/agdsp.wasm is missing: run scripts/native.sh first'); }
+const inlined = (file) => {
+  if (!existsSync(join(root, file))) throw new Error(`${file} is missing: run scripts/native.sh first`);
+  return readFileSync(join(root, file)).toString('base64');
+};
+const wasm = inlined('src/wasm/agdsp.wasm');
+const surveyWasm = inlined('src/wasm/survey.wasm'); // what the radio showed, remembered (native/survey)
 // The bands and the agent tools, the same file the MCP server reads.
 const mcp = JSON.stringify(JSON.parse(readFileSync(join(root, 'server/mcp.json'), 'utf8')));
 const algoglyph = readFileSync(join(root, 'native/Cargo.toml'), 'utf8').match(/rev = "([0-9a-f]{40})"/)[1];
@@ -93,7 +96,7 @@ const algoglyph = readFileSync(join(root, 'native/Cargo.toml'), 'utf8').match(/r
 const plates = current(root);
 const chainHtml = renderChainHtml(plates.stages);
 const chainJson = JSON.stringify(plates);
-// The invented stations the in-page simulator plays: the same file the Python simulator reads.
+// The invented stations the in-page simulator plays: the same file the server's simulator reads.
 const stations = JSON.stringify(JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8'))).replace(/</g, '\\u003c');
 // Every entity, one route each (scripts/routes.mjs); the radio's WebMCP tool `entity` answers from it.
 const data = load(root);
@@ -128,7 +131,8 @@ const ctx = { ...inLang(langs[0]), langs };
 // the page's own scripts, as src/index.html loads them: each file's texts are translated
 const radioTemplate = withParts(readFileSync(join(root, 'src/index.html'), 'utf8'), (dir) => readdirSync(join(root, 'src', dir)));
 const radioScripts = [...radioTemplate.matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
-const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'src/remote.js', 'server/remote.py', 'server/rendezvous.py', 'server/radio.py', 'server/drivers.py', 'server/web.py', 'server/gateway.py', 'server/fm.py']);
+const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'src/remote.js', 'native/server/remote.rs', 'native/server/rendezvous.rs', 'native/server/gate.rs', 'native/server/http.rs', 'native/server/web.rs', 'native/server/gateway.rs', 'native/receiver.rs',
+  'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/radio/source.rs', 'native/radio/soapy.rs', 'native/server/worker.rs', 'native/server/front.rs', 'native/server/registry.rs', 'native/server/supervisor.rs']);
 const radioLabels = readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')))
   .flatMap((d) => [d.label, ...d.gains.map((g) => g.label), ...d.switches.map((x) => x.label)]);
 const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\}/.test(s))];
@@ -161,9 +165,11 @@ function radio(tr) {
     .replace('<!--REMOTE-->', () => JSON.stringify(JSON.parse(readFileSync(join(root, 'server/remote.json'), 'utf8'))))
     .replace('<!--STATIONS-->', () => stations)
     .replace('<!--AGDSP_WASM-->', () => wasm)
+    .replace('<!--SURVEY_WASM-->', () => surveyWasm)
     .replace('<!--ALGOGLYPH-->', () => algoglyph)
     .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
     .replace('<!--BANDS-->', () => inPage(bandData))
+    .replace('<!--DRIVERS-->', () => inPage(Object.fromEntries(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => [n.slice(0, -5), JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8'))]))))
     .replace('<!--PROTOCOLS-->', () => inPage(deviceData))
     // the rows' names at their height before any script runs, so nothing under the list moves
     .replace('<!--BAND_ROWS-->', () => bandData.map((b) => `<li class="flex min-h-11 items-center px-2 text-sm text-heading lg:min-h-9">${b.label}</li>`).join(''))

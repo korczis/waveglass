@@ -4,17 +4,17 @@
     {
       "id": "radio-host",
       "label": "A radio host",
-      "about": "A machine next to the radio runs server/waveglass.py: every browser, script and agent on the network shares its one radio, the browsers through a TLS proxy for the low-latency audio path."
+      "about": "A machine next to the radio runs waveglass serve: every browser, script and agent on the network shares its radios, the browsers through a TLS proxy for the low-latency audio path."
     },
     {
       "id": "bridges",
       "label": "Radio bridges and a web server",
-      "about": "The radio and the page on two machines: each radio's machine runs server/waveglass.py --role bridge, one web server runs --role web and finds the bridges by UDP broadcast or by its configuration; the page picks the radio."
+      "about": "The radio and the page on two machines: each radio's machine runs waveglass bridge, one web server runs waveglass web and finds the bridges by UDP broadcast or by its configuration; the page picks the radio."
     },
     {
       "id": "sim",
       "label": "The simulated radio",
-      "about": "The same server started with --device driver=sim: the seeded simulator answers the server's SoapySDR calls with the invented stations, for CI and development without hardware."
+      "about": "The same server with the driver sim: the seeded simulator puts the invented stations on the air, for CI and development without hardware."
     },
     {
       "id": "pages",
@@ -50,17 +50,17 @@
     },
     {
       "id": "server",
-      "label": "Radio host: server/waveglass.py",
+      "label": "Radio host: waveglass serve",
       "link": "operations"
     },
     {
       "id": "bridge",
-      "label": "Radio bridge: --role bridge",
+      "label": "Radio bridge: waveglass bridge",
       "link": "feature:sdr-bridges"
     },
     {
       "id": "web",
-      "label": "Web server: --role web",
+      "label": "Web server: waveglass web",
       "link": "operation:get-api-bridges"
     },
     {
@@ -110,7 +110,7 @@
     },
     {
       "id": "remote",
-      "label": "Radio's side: server/remote.py",
+      "label": "Radio's side: waveglass remote",
       "link": "operations"
     },
     {

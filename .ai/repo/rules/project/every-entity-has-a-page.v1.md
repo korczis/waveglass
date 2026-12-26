@@ -29,13 +29,13 @@ searched for or found by a search engine. This rule says how waveglass meets the
 - **The kinds, and what is left out.** Guides (`docs/guides/*.md`: their relations are the entities
   their text links, and every entity a guide explains lists it under "Explained in"), stations
   (`sim/stations.json`), bands (`server/mcp.json`
-  presets), modes (`server/fm.py` MODES), DSP stages (`server/dsp-chain.json` with
+  presets), modes (`native/receiver.rs` MODES), DSP stages (`server/dsp-chain.json` with
   `server/algoglyph-plates.json`), features (`.ai/repo/features/*.md`, stable), MCP tools
   (`server/mcp.json`) and HTTP API operations (`server/openapi.json`). Declared out: algoglyph's
   plates (algoglyph's own entities with their own pages; a stage links to its plate), the API's
   schemas (shown on the operations that use them), and the tests, rules and figures (evidence
   about the product, linked from the feature pages). The radio's own page does not link to the
-  entity pages, because the radio is also served by `server/waveglass.py`, where they do not
+  entity pages, because the radio is also served by `waveglass serve`, where they do not
   exist; the entity pages link into the radio instead. Charts are drawn where the data has a
   shape across entities (the stations' levels, the bands' centres, the features' existence per
   surface); the other kinds are facts, tables and relations.
@@ -76,6 +76,6 @@ sample of every kind against production.
 node scripts/build.mjs
 node scripts/routes.mjs --check
 node test/entities.test.mjs
-(cd dist && python3 -m http.server 8076 --bind 127.0.0.1) &
+node scripts/serve.mjs dist 8076 &
 WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
 ```

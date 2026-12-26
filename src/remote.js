@@ -1,5 +1,5 @@
-// A radio behind NAT as the page's source: found at the rendezvous (server/rendezvous.py), reached
-// directly over WebRTC, spoken to over data channels by the names server/remote.py answers. The same
+// A radio behind NAT as the page's source: found at the rendezvous (native/server/rendezvous.rs), reached
+// directly over WebRTC, spoken to over data channels by the names native/server/remote.rs answers. The same
 // client the page has for the server, the demo and USB: status, tune, connect and audioSource.
 (function () {
   const { pause: pauseAfter, final, nap, chance, NOT_IT, LONG } = window.WaveglassPatience;
@@ -298,10 +298,10 @@
           onEnd: (e) => letGo(heard(e.message), true) });
         if (mine !== turn) { next.close(); return false; }
         source = next;
+        const [asked, unknown] = [keyOf(id), keyOf(id) && !next.mayTune];
+        kept(id, key, next.mayTune); // before the page says that it may tune: who leaves then has the key
         await join(next);
-        $('in-remote-key').value = keyOf(id);
-        const unknown = keyOf(id) && !next.mayTune;
-        kept(id, key, next.mayTune);
+        $('in-remote-key').value = next.mayTune ? key : asked;
         if (unknown) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
         refresh();
         return true;

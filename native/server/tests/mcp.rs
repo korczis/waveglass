@@ -106,7 +106,7 @@ impl Fake {
                 let mut body = vec![0; size];
                 lines.read_exact(&mut body).unwrap();
                 let path = head.split(' ').nth(1).unwrap_or_default().to_string();
-                log.lock().unwrap().push(head + &String::from_utf8(body).unwrap());
+                log.lock().unwrap().push(head + String::from_utf8(body).unwrap().as_str());
                 let (status, body) = answers(path.split('?').next().unwrap());
                 let length = body.len() + if cut { 100 } else { 0 };
                 let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
@@ -125,9 +125,11 @@ fn ok(v: Value) -> (u16, Vec<u8>) {
 
 #[test]
 fn an_agent_drives_the_simulated_radio() {
-    let python = std::env::var("WAVEGLASS_PYTHON").unwrap_or_else(|_| "python3".into());
-    let mut sim = Running(Command::new(python).arg(format!("{ROOT}/server/waveglass.py")).args(["--port", "0", "--device", "driver=sim"])
-        .env("PYTHONUNBUFFERED", "1").stdout(Stdio::piped()).spawn().unwrap());
+    let state = std::env::temp_dir().join(format!("waveglass-mcp-{}", std::process::id()));
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(state.join("radios.json"), json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": [{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true }] }).to_string()).unwrap();
+    let mut sim = Running(Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("serve").env("WAVEGLASS_ROOT", ROOT).env("WAVEGLASS_STATE", &state).env("WAVEGLASS_PORT", "0")
+        .stdout(Stdio::piped()).spawn().unwrap());
     let mut line = String::new();
     BufReader::new(sim.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
     let url = line.split(' ').find(|w| w.starts_with("http://")).expect("the server says where it listens").to_string();
@@ -140,6 +142,7 @@ fn an_agent_drives_the_simulated_radio() {
     assert_eq!(a.ask("tools/list", json!({}))["result"]["tools"], read("mcp.json")["tools"]);
 
     // tuning: in megahertz, each refusal in the radio's own words
+    a.until(20, "status", |s| s.is_ok()).unwrap(); // the radio is a process that starts
     assert_eq!(a.tool("status", json!({})).unwrap()["simulated"], true);
     assert_eq!(a.tool("bridges", json!({})).unwrap()["bridges"].as_array().unwrap().len(), 1);
     let p = a.tool("tune", json!({ "freq_mhz": 98.5, "span_mhz": 8, "lna": 16, "vga": 20, "amp": false, "fft": 4096,
@@ -156,6 +159,14 @@ fn an_agent_drives_the_simulated_radio() {
     assert_eq!((f["db"].as_array().unwrap().len(), &f["span_mhz"]), (100, &json!(2.0)));
     let peaks = a.until(20, "peaks", |p| p.as_ref().is_ok_and(|p| !p["peaks"].as_array().unwrap().is_empty())).unwrap();
     assert!(peaks["peaks"].as_array().unwrap().iter().any(|p| (p["mhz"].as_f64().unwrap() - 99.1).abs() < 0.15), "{peaks}");
+
+    // and what was seen is remembered
+    let told = a.tool("emissions", json!({ "seconds": 3, "from_mhz": 99, "to_mhz": 99.2 })).unwrap();
+    assert_eq!((&told["emissions"][0]["band"], &told["emissions"][0]["state"]), (&json!("FM broadcast"), &json!("active")), "{told}");
+    assert_eq!(a.tool("survey", json!({ "seconds": 0, "from_mhz": 200, "to_mhz": 300 })).unwrap()["seen"], 0.0);
+    let run = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["explain", "--mhz", "99.1", "--seconds", "2"]).env("WAVEGLASS_URL", &url).output().unwrap();
+    assert!(run.status.success());
+    assert!(serde_json::from_slice::<Value>(&run.stdout).unwrap()["emission"]["mhz"].as_f64().is_some_and(|m| (m - 99.1).abs() < 0.15));
 
     // the station's tone, on the left alone
     let heard = a.tool("listen", json!({ "listen_mhz": 99.1, "seconds": 1.5 })).unwrap();
@@ -251,8 +262,12 @@ fn a_radio_that_answers_badly_is_named_never_believed() {
     }
     // a stream of frames: the last one counts, a keepalive and a broken line do not
     let radio = Fake::new(false, |_| (200, b": keepalive\n\ndata: {\"n\":1}\n\ndata: {\"n\":2}\n\ndata: {\n\n".into()));
-    assert_eq!(Api::new(&radio.url, "", "").watch(1.0), Ok(json!({ "n": 2 })));
-    assert_eq!(Api::new(&Fake::new(false, |_| (200, vec![])).url, "", "").watch(1.0), Err("the radio sent no spectrum".into()));
+    let mut last = Value::Null;
+    assert_eq!(Api::new(&radio.url, "", "").watch(1.0, |f| last = f.clone()), Ok(()));
+    assert_eq!(last, json!({ "n": 2 }));
+    assert_eq!(Api::new(&Fake::new(false, |_| (200, vec![])).url, "", "").watch(1.0, |_| ()), Err("the radio sent no spectrum".into()));
+    let broken = Fake::new(false, |_| (200, b"data: {\"error\": \"the device is gone\"}\n\n".into()));
+    assert_eq!(Api::new(&broken.url, "", "").watch(1.0, |_| ()), Err("the device is gone".into()));
     assert!(Api::new("http://127.0.0.1:9", "", "").audio(0.5).unwrap_err().starts_with("the radio does not answer"));
     // audio that breaks off is described as far as it came: here not far enough
     let radio = Fake::new(true, |path| if path == "/api/audio" { (200, vec![0; 401]) } else { ok(json!({ "listen": 1 })) });
@@ -300,7 +315,7 @@ fn it_says_how_it_is_used_and_when_it_cannot_go_on() {
     let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_waveglass")).args(args).output().unwrap();
     let told = run(&["fly"]);
     assert_eq!(told.status.code(), Some(2));
-    assert!(String::from_utf8(told.stderr).unwrap().starts_with("usage: waveglass mcp"));
+    assert!(String::from_utf8(told.stderr).unwrap().contains("Usage: waveglass"));
     // input that is no text ends it, with the reason
     let mut child = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("mcp").stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     child.stdin.take().unwrap().write_all(b"\xff\xfe\n").unwrap();

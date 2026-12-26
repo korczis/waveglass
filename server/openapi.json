@@ -53,6 +53,16 @@
                     "schema": {
                       "const": "waveglass-bridges/1"
                     },
+                    "speaks": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "websocket",
+                          "mcp"
+                        ]
+                      },
+                      "description": "What else this server speaks: /api/ws and /mcp; absent from one that speaks neither"
+                    },
                     "bridges": {
                       "type": "array",
                       "items": {
@@ -70,6 +80,326 @@
             "$ref": "#/components/parameters/bridge"
           }
         ]
+      }
+    },
+    "/api/radios": {
+      "get": {
+        "summary": "The radios this server runs, each with its settings and how it fares, and what every driver takes (the server of many radios; admin key)",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the radios",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Radios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "the admin key is missing or wrong"
+          },
+          "403": {
+            "description": "sent by a page that is not this server's own, or no admin key was made yet (waveglass admin-key)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a radio (admin key)",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Radio"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the radios now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Radios"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "refused, with the reason"
+          },
+          "401": {
+            "description": "the admin key is missing or wrong"
+          },
+          "403": {
+            "description": "sent by a page that is not this server's own, or no admin key was made yet (waveglass admin-key)"
+          }
+        }
+      },
+      "put": {
+        "summary": "Import the radios in place of all: a new one starts switched off, and no switch that powers an antenna is taken over (admin key)",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision",
+                  "radios"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "radios": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Radio"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the radios now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Radios"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "refused, with the reason"
+          },
+          "401": {
+            "description": "the admin key is missing or wrong"
+          },
+          "403": {
+            "description": "sent by a page that is not this server's own, or no admin key was made yet (waveglass admin-key)"
+          },
+          "409": {
+            "description": "changed since: the revision is not the one in force"
+          }
+        }
+      }
+    },
+    "/api/radios/found": {
+      "get": {
+        "summary": "The devices plugged in that a driver knows, each with the radio set up for it; it takes seconds (admin key)",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "devices"
+                  ],
+                  "properties": {
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "driver": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "serial": {
+                            "type": "string"
+                          },
+                          "radio": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "the admin key is missing or wrong"
+          },
+          "403": {
+            "description": "sent by a page that is not this server's own, or no admin key was made yet (waveglass admin-key)"
+          },
+          "503": {
+            "description": "nothing could look, with the reason"
+          }
+        }
+      }
+    },
+    "/api/radios/{id}": {
+      "patch": {
+        "summary": "Change what is named of a radio: its name, driver, device, whether it is on, and the tuning it starts with (admin key)",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The radio, by its id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "description": "The radio's revision this change was made from"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "driver": {
+                    "type": "string"
+                  },
+                  "device": {
+                    "type": "object"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "start": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the radios now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Radios"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "refused, with the reason"
+          },
+          "401": {
+            "description": "the admin key is missing or wrong"
+          },
+          "403": {
+            "description": "sent by a page that is not this server's own, or no admin key was made yet (waveglass admin-key)"
+          },
+          "404": {
+            "description": "no such radio"
+          },
+          "409": {
+            "description": "changed since: the revision is not the one in force"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a radio (admin key)",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The radio, by its id"
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the radios now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Radios"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "refused, with the reason"
+          },
+          "401": {
+            "description": "the admin key is missing or wrong"
+          },
+          "403": {
+            "description": "sent by a page that is not this server's own, or no admin key was made yet (waveglass admin-key)"
+          },
+          "404": {
+            "description": "no such radio"
+          },
+          "409": {
+            "description": "changed since: the revision is not the one in force"
+          }
+        }
       }
     },
     "/api/status": {
@@ -330,7 +660,7 @@
     },
     "/api/stream": {
       "get": {
-        "summary": "Server-Sent Events: one Frame per event, about 10 per second",
+        "summary": "Server-Sent Events: one Frame per event, about 10 per second, or about 30 with smooth=1",
         "responses": {
           "200": {
             "description": "event stream; a radio or a bridge that does not answer is an event with `error` and no `db`",
@@ -340,6 +670,15 @@
           }
         },
         "parameters": [
+          {
+            "name": "smooth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "1"
+            },
+            "description": "Two more spectra after each frame, marked `between`: only to draw, with no peaks, stations, devices or channel"
+          },
           {
             "$ref": "#/components/parameters/bridge"
           }
@@ -386,6 +725,78 @@
             "$ref": "#/components/parameters/bridge"
           }
         ]
+      }
+    },
+    "/api/ws": {
+      "get": {
+        "summary": "Several streams of several radios on one WebSocket, from waveglass serve. Send {\"subscribe\": {\"id\": 1, \"stream\": \"frames\", \"bridge\": \"attic\"}} (stream: frames, smooth, audio or iq; id: a number of yours; at most 8 at once) and {\"unsubscribe\": 1}. A frame comes as text, {id, seq, missed, frame}. Audio and IQ come as binary: 24 bytes little-endian (id u32, seq u32, missed u32, samples a second u32, position u64 in samples since the subscription, the lost ones included), then the samples as /api/audio and /api/iq send them",
+        "responses": {
+          "101": {
+            "description": "the connection is a WebSocket; its first message is hello, with the protocol waveglass.v1"
+          },
+          "400": {
+            "description": "no WebSocket handshake of version 13"
+          },
+          "403": {
+            "description": "a page of a site that --origins does not name"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "summary": "The tools of waveglass mcp for an agent over HTTP (MCP Streamable HTTP without sessions, from waveglass serve): one JSON-RPC message a request. Tuning needs the token as everywhere, in Authorization",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "jsonrpc",
+                  "method"
+                ],
+                "properties": {
+                  "jsonrpc": {
+                    "const": "2.0"
+                  },
+                  "id": {},
+                  "method": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the JSON-RPC answer",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "202": {
+            "description": "a notification, taken"
+          },
+          "400": {
+            "description": "no single message, or an MCP version this server does not speak"
+          },
+          "403": {
+            "description": "a page of a site that --origins does not name"
+          },
+          "415": {
+            "description": "not application/json"
+          }
+        }
       }
     }
   },
@@ -614,6 +1025,10 @@
           "seq": {
             "type": "integer"
           },
+          "between": {
+            "type": "boolean",
+            "description": "true on a frame of a smooth stream that is only to draw"
+          },
           "freq": {
             "type": "integer"
           },
@@ -707,6 +1122,122 @@
                 ],
                 "description": "RDS (algoglyph dsp::rds): synced, pi (hex), ps (name), rt (RadioText), pty, tp, ta, music, clock {mjd, hour, minute, offset_half_hours}, groups, blocks, block_errors (failed their check word), corrected (read after correcting a burst of one or two bits)"
               }
+            }
+          }
+        }
+      },
+      "Radio": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "driver"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Small letters, digits and dashes; what ?bridge= names"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "driver": {
+            "type": "string",
+            "description": "A record of drivers/, or a driver of one's own"
+          },
+          "device": {
+            "type": "object",
+            "description": "What tells the device apart, as its serial",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "start": {
+            "type": "object",
+            "description": "The tuning it starts with: any part of TuneUpdate"
+          }
+        }
+      },
+      "Radios": {
+        "type": "object",
+        "required": [
+          "schema",
+          "revision",
+          "radios",
+          "drivers"
+        ],
+        "properties": {
+          "schema": {
+            "const": "waveglass-radios/1"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "radios": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Radio"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "state": {
+                      "type": "object",
+                      "properties": {
+                        "process": {
+                          "enum": [
+                            "off",
+                            "starting",
+                            "up",
+                            "failed",
+                            "stopping"
+                          ]
+                        },
+                        "device": {
+                          "enum": [
+                            "unknown",
+                            "idle",
+                            "streaming",
+                            "failing",
+                            "taken"
+                          ]
+                        },
+                        "error": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "starts": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "drivers": {
+            "type": "object",
+            "description": "By driver, shipped or one's own: its label, rates, range, gains and switches"
+          },
+          "broken": {
+            "type": "object",
+            "description": "By driver of one's own that makes no record: what is wrong, with file, line and column",
+            "additionalProperties": {
+              "type": "string"
             }
           }
         }

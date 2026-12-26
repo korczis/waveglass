@@ -15,7 +15,7 @@ tags: [dsp]
 
 ## What it does
 
-It runs the page with no server, labelled SIMULATED everywhere, from the same stations the Python simulator and CI use.
+It runs the page with no server, labelled SIMULATED everywhere, from the same stations the server's simulator and CI use.
 
 ## What it does not do
 
@@ -24,7 +24,7 @@ It plays no recording of a real place: every station is invented.
 ## Evidence
 
 - test: demo: the air runs in a Worker
-- test: test_stations_appear_where_they_are_declared
+- test: its_stations_stand_where_they_are_declared_and_an_empty_band_has_only_noise
 - doc: The public demo has no radio
 - explained: No receiver is attached to this page
 - ui: demo-banner

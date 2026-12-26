@@ -1,0 +1,563 @@
+//! The server of many radios over real sockets, each radio a real process of the simulated one.
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use waveglass::front::{digest, find, own_page, supervised, Front, Settings, Site as Program};
+use waveglass::http::Server;
+use waveglass::registry::Registry;
+use waveglass::drivers::Drivers;
+use waveglass::supervisor::Times;
+
+const KEY: &str = "the admin key";
+const TOKEN: &str = "opensesame";
+const SITE: &str = "https://site.example";
+
+struct Dir(PathBuf);
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+struct Site { base: String, only: String, servers: Vec<Arc<Server>>, front: Option<Arc<Front>>, dir: Dir }
+impl Drop for Site {
+    fn drop(&mut self) {
+        self.servers.iter().for_each(|s| s.stop());
+        drop(self.front.take());
+    }
+}
+
+/// A server with the radios of `radios`; `only` is its address that is the radio "b" alone.
+fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    let dir = Dir(std::env::temp_dir().join(format!("waveglass-front-{name}-{}", std::process::id())));
+    for (path, text) in [("app/index.html", "the page"), ("cs/app/index.html", "stránka"), ("app/rhai.wasm", "\0asm")] {
+        let path = dir.0.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let file = dir.0.join("radios.json");
+    std::fs::write(&file, json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": radios }).to_string()).unwrap();
+    let times = Times { look: Duration::from_millis(100), pause: (Duration::from_millis(100), Duration::from_secs(1)), ..Times::default() };
+    let drivers = Arc::new(Drivers::new(root.join("drivers"), dir.0.join("drivers")));
+    let set = Settings { page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
+    let front = Front::new(set, Registry::open(file), supervised(times, root, env!("CARGO_BIN_EXE_waveglass").into(), drivers));
+    let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
+        let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
+        let s = server.clone();
+        std::thread::spawn(move || s.serve(&[], move |asked| front.answer(asked, only)));
+        server
+    }).collect();
+    let at = |i: usize| format!("http://{}", servers[i].addr());
+    Site { base: at(0), only: at(1), front: Some(front), dir, servers }
+}
+/// The look for devices as a program that prints what the test wrote.
+fn looks(file: PathBuf) -> waveglass::front::Find {
+    Box::new(move || {
+        let mut c = std::process::Command::new("cat");
+        c.arg(&file);
+        c
+    })
+}
+fn two() -> Value {
+    json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "start": { "freq": 98_000_000, "listen": 98_800_000 } },
+           { "id": "b", "name": "Garden", "driver": "sim", "enabled": true, "start": { "freq": 99_600_000 } },
+           { "id": "off", "name": "Shelf", "driver": "sim" }])
+}
+
+type Heads = Vec<(String, String)>;
+fn send(method: &str, url: &str, headers: &[(&str, &str)], body: &str) -> (u16, Heads, ureq::Body) {
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).allow_non_standard_methods(true).build().into();
+    let mut b = ureq::http::Request::builder().method(method).uri(url);
+    for (n, v) in headers { b = b.header(*n, *v); }
+    let (parts, body) = agent.run(b.body(body.to_owned()).unwrap()).unwrap().into_parts();
+    (parts.status.as_u16(), parts.headers.iter().map(|(n, v)| (n.to_string(), v.to_str().unwrap().into())).collect(), body)
+}
+fn said(answer: (u16, Heads, ureq::Body)) -> (u16, Value) {
+    let (status, _, mut body) = answer;
+    let text = body.read_to_string().unwrap();
+    (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+}
+fn get(url: &str) -> (u16, Value) {
+    said(send("GET", url, &[], ""))
+}
+fn post(url: &str, headers: &[(&str, &str)], body: Value) -> (u16, Value) {
+    said(send("POST", url, headers, &body.to_string()))
+}
+fn manage(s: &Site, method: &str, path: &str, body: Value) -> (u16, Value) {
+    let key = format!("Bearer {KEY}");
+    said(send(method, &format!("{}/api/radios{path}", s.base), &[("Authorization", &key), ("Content-Type", "application/json")], &if body.is_null() { String::new() } else { body.to_string() }))
+}
+fn until(what: &str, mut holds: impl FnMut() -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !holds() {
+        assert!(Instant::now() < end, "{what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+fn up(s: &Site, ids: &[&str]) {
+    until("the radios come up", || {
+        let all = get(&format!("{}/api/bridges", s.base)).1;
+        ids.iter().all(|id| all["bridges"].as_array().unwrap().iter().any(|b| b["id"] == *id && b["online"] == true))
+    });
+}
+/// The first frame of a radio's stream.
+fn frame(url: &str) -> Value {
+    for line in BufReader::new(send("GET", url, &[], "").2.into_reader()).lines() {
+        if let Some(text) = line.unwrap().strip_prefix("data: ") {
+            return serde_json::from_str(text).unwrap();
+        }
+    }
+    panic!("the stream ended without a frame")
+}
+
+#[test]
+fn two_radios_are_one_server_and_each_answers_for_itself() {
+    let s = site("two", two(), "", "");
+    up(&s, &["a", "b"]);
+    let all = get(&format!("{}/api/bridges?bridge=b", s.base)).1;
+    let of = |k: &str| all["bridges"].as_array().unwrap().iter().map(|b| b[k].clone()).collect::<Vec<_>>();
+    assert_eq!((of("id"), of("name")), (vec![json!("a"), json!("b")], vec![json!("Attic"), json!("Garden")]));
+    assert_eq!((of("default"), of("chosen")), (vec![json!(true), json!(false)], vec![json!(false), json!(true)]));
+    assert_eq!((of("source"), of("frame"), of("simulated")), (vec![json!("config"); 2], vec![json!("frame/1"); 2], vec![json!(true); 2]));
+
+    // each keeps its own tuning, the default is the first, and one is tuned without the other
+    let params = |q: &str| get(&format!("{}/api/params{q}", s.base)).1["freq"].clone();
+    assert_eq!((params(""), params("?bridge=a"), params("?bridge=b")), (json!(98_000_000), json!(98_000_000), json!(99_600_000)));
+    assert_eq!(post(&format!("{}/api/tune?bridge=b", s.base), &[], json!({ "freq": 101_000_000 })).0, 200);
+    assert_eq!((params("?bridge=a"), params("?bridge=b")), (json!(98_000_000), json!(101_000_000)));
+    assert_eq!(post(&format!("{}/api/tune", s.base), &[], json!({ "freq": 1 })).0, 400);
+    assert_eq!(said(send("POST", &format!("{}/api/tune", s.base), &[], "{")).0, 400);
+    assert_eq!(send("POST", &format!("{}/api/tune", s.base), &[], &"x".repeat(5000)).0, 413);
+
+    // frames, the snapshot, audio and IQ; two readers of a radio are one of the radio's own
+    assert_eq!(frame(&format!("{}/api/stream?bridge=b", s.base))["freq"], 101_000_000);
+    assert_eq!(frame(&format!("{}/api/stream?smooth=1&bridge=b", s.base))["freq"], 101_000_000);
+    assert_eq!(frame(&format!("{}/api/stream?smooth=1&bridge=nowhere", s.base))["error"], "no radio bridge nowhere is known here");
+    assert_eq!(get(&format!("{}/api/spectrum?bridge=a", s.base)).1["schema"], "frame/1");
+    assert_eq!(get(&format!("{}/readyz?bridge=a", s.base)).0, 200);
+    let mut readers: Vec<_> = (0..2).map(|_| {
+        let (status, heads, body) = send("GET", &format!("{}/api/audio?bridge=a", s.base), &[], "");
+        assert_eq!(status, 200);
+        assert!(heads.contains(&("content-type".into(), "audio/L16; rate=48000; channels=2".into())));
+        body.into_reader()
+    }).collect();
+    for r in &mut readers { r.read_exact(&mut [0; 40_000]).unwrap(); }
+    let radio = get(&format!("{}/api/status?bridge=a", s.base)).1["radio"].clone();
+    assert_eq!((&radio["listeners"], &radio["iq_listeners"], &radio["streaming"]), (&json!(2), &json!(0), &json!(true)));
+    send("GET", &format!("{}/api/iq?bridge=a", s.base), &[], "").2.into_reader().read_exact(&mut [0; 40_000]).unwrap();
+    drop(readers);
+    until("a reader that left is not counted", || get(&format!("{}/api/status?bridge=a", s.base)).1["radio"]["listeners"] == 0);
+
+    // the address for internet guests is one radio and has no management
+    let (_, one) = get(&format!("{}/api/bridges", s.only));
+    assert_eq!((one["bridges"].as_array().unwrap().len(), &one["bridges"][0]["id"], &one["bridges"][0]["source"]), (1, &json!("b"), &json!("self")));
+    assert_eq!(get(&format!("{}/api/params?bridge=a", s.only)).0, 503);
+    assert_eq!(get(&format!("{}/api/radios", s.only)).0, 404);
+
+    // no such radio, or one switched off: a stream says so in itself, so that a page asks again
+    for id in ["none", "off"] {
+        assert_eq!(get(&format!("{}/api/status?bridge={id}", s.base)), (503, json!({ "error": format!("no radio bridge {id} is known here") })));
+        assert_eq!(get(&format!("{}/api/audio?bridge={id}", s.base)).0, 503);
+        assert_eq!(frame(&format!("{}/api/stream?bridge={id}", s.base))["error"], format!("no radio bridge {id} is known here"));
+    }
+    // without a key nobody manages
+    assert_eq!(get(&format!("{}/api/radios", s.base)).0, 403);
+}
+
+#[test]
+fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
+    let s = site("page", json!([]), "", "");
+    let page = |q: &str| get(&format!("{}/{q}", s.base));
+    assert_eq!((page("").1, page("index.html?lang=cs").1), (json!("the page"), json!("stránka")));
+    for lang in ["?lang=de", "?lang=..", "?lang=%2e%2E", "?lang=%", "?lang=c+s"] {
+        assert_eq!(page(lang).1, "the page");
+    }
+    let (_, heads, mut wasm) = send("GET", &format!("{}/rhai.wasm", s.base), &[], "");
+    assert!(heads.contains(&("content-type".into(), "application/wasm".into())) && heads.contains(&("cache-control".into(), "no-store".into())));
+    assert_eq!(wasm.read_to_vec().unwrap(), b"\0asm");
+    for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/protocols", "protocols"), ("api/entities", "kinds")] {
+        assert!(!page(path).1[key].is_null(), "{path}");
+    }
+    assert_eq!((page("healthz").1, page("nowhere").0, send("PUT", &format!("{}/healthz", s.base), &[], "").0), (json!({ "ok": true }), 404, 404));
+    assert_eq!(page("api/bridges").1["bridges"], json!([]));
+    assert_eq!(page("api/status"), (503, json!({ "error": "no radio is switched on here" })));
+
+    let ask = |method: &str, origin: &str| {
+        let (status, heads, _) = send(method, &format!("{}/api/tune", s.base), &[("Origin", origin)], "");
+        (status, heads.iter().find(|(n, _)| n == "access-control-allow-origin").map(|(_, v)| v.clone()))
+    };
+    assert_eq!((ask("OPTIONS", SITE), ask("OPTIONS", "https://other.example")), ((204, Some(SITE.into())), (403, None)));
+    // named and the server's own page get as far as the radio, which is not there; another site does not
+    assert_eq!((ask("POST", SITE).0, ask("POST", &s.base).0, ask("POST", "https://other.example").0), (503, 503, 403));
+}
+
+#[test]
+fn a_page_is_the_servers_own_only_under_a_name_no_stranger_can_own() {
+    for (origin, host, own) in [
+        ("http://192.0.2.5:8073", "192.0.2.5:8073", true), ("http://[2001:db8::1]:8073", "[2001:db8::1]:8073", true),
+        ("http://localhost:8073", "localhost:8073", true), ("http://attic", "attic", true), ("http://attic.local:8073", "Attic.local:8073", true),
+        ("http://attic.tail1.ts.net", "attic.tail1.ts.net", true), ("https://radio.example:8443", "radio.example:8443", true),
+        ("http://stranger.example:8073", "stranger.example:8073", false), ("http://192.0.2.5.example", "192.0.2.5.example", false),
+        ("https://other.example", "radio.example", false), ("http://192.0.2.5:8080", "192.0.2.5:8073", false), ("http://192.0.2.5", "", false),
+        ("null", "null", false), ("ftp://attic", "attic", false), ("http://", "", false), ("http://[::1", "[::1", false),
+    ] {
+        assert_eq!(own_page(origin, host), own, "{origin} at {host}");
+    }
+}
+
+#[test]
+fn a_token_guards_the_tuning_and_the_admin_key_the_antennas_voltage() {
+    let radios = json!([{ "id": "a", "name": "A", "driver": "sim", "enabled": true }, { "id": "r", "name": "R", "driver": "rtlsdr", "enabled": true }]);
+    let s = site("token", radios, TOKEN, &digest(KEY));
+    up(&s, &["a"]);
+    let tune = |q: &str, key: &str, body: Value| post(&format!("{}/api/tune?bridge={q}", s.base), &[("Authorization", &format!("Bearer {key}"))], body);
+    assert_eq!(post(&format!("{}/api/tune", s.base), &[], json!({})).0, 401);
+    assert_eq!((tune("a", "opensesamo", json!({})).0, tune("a", TOKEN, json!({ "freq": 98_800_000 })).0, tune("a", KEY, json!({})).0), (401, 200, 200));
+    let bridges = get(&format!("{}/api/bridges", s.base)).1;
+    assert_eq!((&bridges["bridges"][0]["tune_needs_token"], &get(&format!("{}/api/status", s.base)).1["tune_needs_token"]), (&json!(true), &json!(true)));
+    // the switch by itself or among the others; off is anybody's
+    for body in [json!({ "biastee": true }), json!({ "switches": { "biastee": true } }), json!({ "switches": { "biastee": 1 } })] {
+        let (status, why) = tune("r", TOKEN, body);
+        assert_eq!(status, 401);
+        assert!(why["error"].as_str().unwrap().contains("only with the admin key"), "{why}");
+    }
+    assert_ne!(tune("r", TOKEN, json!({ "switches": { "biastee": false } })).0, 401);
+    assert_ne!(tune("r", KEY, json!({ "switches": { "biastee": true } })).0, 401); // no such radio is plugged in: never reaches one
+}
+
+#[test]
+fn radios_are_added_changed_switched_and_removed_while_the_others_play_and_a_restart_remembers() {
+    let s = site("manage", two(), "", &digest(KEY));
+    up(&s, &["a", "b"]);
+    let list = manage(&s, "GET", "", Value::Null).1;
+    assert_eq!((&list["revision"], &list["radios"][2]["state"]["process"], &list["radios"][0]["state"]["process"]), (&json!(1), &json!("off"), &json!("up")));
+
+    // who may not: no key, a wrong one, another site's page (a named one too), a body no page may send unasked
+    let url = format!("{}/api/radios", s.base);
+    let key = format!("Bearer {KEY}");
+    let json_kind = ("Content-Type", "application/json");
+    assert_eq!((get(&url).0, said(send("GET", &url, &[("Authorization", "Bearer no")], "")).0), (401, 401));
+    assert_eq!((send("GET", &url, &[("Authorization", &key), ("Origin", SITE)], "").0, send("GET", &url, &[("Authorization", &key), ("Origin", &s.base)], "").0), (403, 200));
+    assert_eq!(send("POST", &url, &[("Authorization", &key), ("Content-Type", "text/plain")], "{}").0, 415);
+    assert_eq!(send("POST", &url, &[("Authorization", &key), json_kind], "[]").0, 400);
+
+    // one stream of a plays through every change to the others
+    let mut playing = send("GET", &format!("{}/api/audio?bridge=a", s.base), &[], "").2.into_reader();
+    let mut plays = || playing.read_exact(&mut [0; 20_000]).unwrap();
+    plays();
+    let (status, now) = manage(&s, "POST", "", json!({ "id": "c", "name": "Cellar", "driver": "sim", "enabled": true, "start": { "freq": 105_000_000 } }));
+    assert_eq!((status, &now["revision"]), (200, &json!(2)));
+    up(&s, &["c"]);
+    assert_eq!(manage(&s, "POST", "", json!({ "id": "c", "name": "Again", "driver": "sim" })).0, 400);
+    assert_eq!(manage(&s, "PATCH", "/c", json!({ "revision": 1, "name": "Late" })).0, 409);
+    assert_eq!(manage(&s, "PATCH", "/c", json!({ "name": "No revision" })).0, 400);
+    assert_eq!(manage(&s, "PATCH", "/c", json!({ "revision": 2, "volume": 3 })).0, 400);
+    assert_eq!(manage(&s, "PATCH", "/c", json!({ "revision": 2, "enabled": "yes" })).0, 400);
+    assert_eq!(manage(&s, "PATCH", "/none", json!({ "revision": 2 })).0, 404);
+    let all = json!({ "revision": 2, "name": "Vault", "driver": "sim", "device": { "serial": "7" }, "start": { "freq": 104_000_000 }, "enabled": true });
+    assert_eq!(manage(&s, "PATCH", "/c", all).1["radios"][3]["name"], "Vault");
+    until("the changed radio starts with its new tuning", || get(&format!("{}/api/params?bridge=c", s.base)).1["freq"] == 104_000_000);
+    assert_eq!(manage(&s, "PATCH", "/b", json!({ "revision": 0, "enabled": false })).0, 200);
+    assert_eq!(get(&format!("{}/api/params?bridge=b", s.base)).0, 503);
+    assert_eq!((manage(&s, "DELETE", "/c", Value::Null).0, manage(&s, "DELETE", "/c?revision=1", Value::Null).0, manage(&s, "DELETE", "/c?revision=3", Value::Null).0), (400, 409, 200));
+    assert_eq!((manage(&s, "DELETE", "", Value::Null).0, manage(&s, "PUT", "", json!({ "revision": 5 })).0), (405, 400));
+    plays();
+
+    // what an export gives, an import takes back
+    let mut now = manage(&s, "GET", "", Value::Null).1;
+    now.as_object_mut().unwrap().remove("drivers");
+    now.as_object_mut().unwrap().remove("broken");
+    now["radios"].as_array_mut().unwrap().iter_mut().for_each(|r| { r.as_object_mut().unwrap().remove("state"); });
+    assert_eq!(manage(&s, "PUT", "", now.clone()).0, 200);
+    let kept = Registry::open(s.dir.0.join("radios.json")).radios().unwrap();
+    assert_eq!(kept.radios.iter().map(|r| (r.id.as_str(), r.enabled)).collect::<Vec<_>>(), [("a", true), ("b", false), ("off", false)]);
+    plays();
+}
+
+#[test]
+fn found_devices_name_their_radio_and_what_each_driver_takes_is_told() {
+    let radios = json!([{ "id": "a", "name": "Attic", "driver": "hackrf", "device": { "serial": "1" } }, { "id": "b", "name": "Any", "driver": "rtlsdr" }]);
+    let s = site("found", radios, "", &digest(KEY));
+    assert_eq!(manage(&s, "GET", "/found", Value::Null).0, 503, "nothing answered");
+    let devices = json!([{ "driver": "hackrf", "serial": "1" }, { "driver": "hackrf", "serial": "2" }, { "driver": "rtlsdr", "serial": "3" }]);
+    std::fs::write(s.dir.0.join("found"), format!("a driver's own words\n{devices}\n")).unwrap();
+    let (status, found) = manage(&s, "GET", "/found", Value::Null);
+    assert_eq!((status, found["devices"].as_array().unwrap().iter().map(|d| d["radio"].clone()).collect::<Vec<_>>()), (200, vec![json!("a"), Value::Null, json!("b")]));
+    assert_eq!(get(&format!("{}/api/radios/found", s.base)).0, 401, "only with the key");
+
+    let c = find("/srv/waveglass".into())();
+    assert_eq!((c.get_program(), c.get_args().collect::<Vec<_>>()), ("/srv/waveglass".as_ref(), vec!["find".as_ref()]));
+
+    let all = manage(&s, "GET", "", Value::Null).1;
+    assert_eq!(all["drivers"].as_object().unwrap().keys().collect::<Vec<_>>(), ["hackrf", "rtlsdr", "sim"]);
+    assert_eq!((&all["drivers"]["rtlsdr"]["switches"][0]["powers_antenna"], &all["drivers"]["hackrf"]["library"]), (&json!(true), &Value::Null));
+}
+
+#[test]
+fn an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna() {
+    let s = site("import", json!([]), "", &digest(KEY));
+    let start = json!({ "freq": 98_000_000, "biastee": true, "switches": { "biastee": true } });
+    let (status, now) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [{ "id": "n", "name": "New", "driver": "rtlsdr", "enabled": true, "start": start }] }));
+    assert_eq!((status, &now["radios"][0]["enabled"], &now["radios"][0]["start"]), (200, &json!(false), &json!({ "freq": 98_000_000, "switches": {} })));
+}
+
+/// The program as an operator uses it: a key, a server, radios from the command line, a restart.
+#[test]
+fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
+    use std::process::{Child, Command, Stdio};
+    struct Running(Child);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let dir = Dir(std::env::temp_dir().join(format!("waveglass-program-{}", std::process::id())));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let run = |args: &[&str], key: &str, root: &Path| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_waveglass"));
+        c.args(args).env("WAVEGLASS_STATE", dir.0.join("state")).env("WAVEGLASS_ROOT", root).env("WAVEGLASS_PORT", port.to_string())
+            .env("WAVEGLASS_ONLY", "a=127.0.0.1:0").env("WAVEGLASS_ADMIN_KEY", key).env("WAVEGLASS_URL", format!("http://127.0.0.1:{port}")).env_remove("WAVEGLASS_ADDR");
+        c
+    };
+    let text = |mut c: Command| {
+        let out = c.output().unwrap();
+        (out.status.success(), String::from_utf8(out.stdout).unwrap().trim().to_owned() + String::from_utf8(out.stderr).unwrap().as_str())
+    };
+    let made = run(&["admin-key"], "", &root).output().unwrap();
+    let key = String::from_utf8(made.stdout).unwrap().trim().to_owned();
+    assert_eq!((key.len(), std::fs::read_to_string(dir.0.join("state/admin.sha256")).unwrap()), (64, digest(&key)));
+    let start = || {
+        let mut child = run(&["serve"], "", &root).stdout(Stdio::piped()).spawn().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        assert_eq!(lines.next().unwrap().unwrap(), format!("waveglass on http://127.0.0.1:{port} (every radio)"));
+        assert!(lines.next().unwrap().unwrap().ends_with("(a)"));
+        Running(child)
+    };
+    let radio = |args: &[&str]| text(run(&[&["radio"], args].concat(), &key, &root));
+    assert!(!radio(&["list"]).0, "no server runs yet");
+    let server = start();
+    assert_eq!(radio(&["list"]), (true, "no radio is configured".into()));
+    assert!(radio(&["add", "a", "sim", "name=Attic", "serial=1"]).1.contains("Attic"));
+    assert!(radio(&["on", "a"]).0);
+    until("the radio is up", || radio(&["list"]).1.contains(" up "));
+    let url = format!("http://127.0.0.1:{port}/api/tune");
+    assert_eq!(post(&url, &[], json!({ "freq": 101_000_000 })).0, 200);
+    assert!(radio(&["keep", "a"]).0);
+    for wrong in [vec!["on", "none"], vec!["remove", "none"], vec!["add", "b", "sim", "serial"], vec!["add", "a", "sim"], vec!["dance"], vec![]] {
+        assert!(!radio(&wrong).0, "{wrong:?}");
+    }
+    assert!(!text(run(&["radio", "list"], "no key", &root)).0);
+    drop(server);
+    let _server = start();
+    until("the radio comes back as it was kept", || get(&format!("http://127.0.0.1:{port}/api/params")).1["freq"] == 101_000_000);
+    let off = radio(&["off", "a"]).1;
+    assert!(off.contains(" stopping ") || off.contains(" off "), "{off}");
+    until("the radio is off", || radio(&["list"]).1.contains(" off "));
+    assert_eq!(radio(&["remove", "a"]), (true, "no radio is configured".into()));
+    // a taken address, and a folder without waveglass
+    assert!(!text(run(&["serve"], "", &root)).0);
+    assert!(text(run(&["serve"], "", &dir.0)).1.contains("WAVEGLASS_ROOT"));
+}
+
+#[test]
+fn a_damaged_file_a_radio_that_does_not_start_and_half_a_body_are_said() {
+    let dir = Dir(std::env::temp_dir().join(format!("waveglass-broken-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    std::fs::write(dir.0.join("admin.sha256"), digest(KEY) + "\n").unwrap();
+    let env = |more: &'static [(&str, &str)]| move |name: &str| {
+        let all = [&[("WAVEGLASS_ADDR", "127.0.0.1, ::1"), ("WAVEGLASS_PORT", "0"), ("WAVEGLASS_WORKER", "false")], more].concat();
+        all.iter().rev().find(|(n, _)| *n == name).map_or(String::new(), |(_, v)| (*v).into())
+    };
+    let with = |site: Program, look: &dyn Fn(&str)| std::thread::scope(|all| {
+        let base = format!("http://{}", site.ways().next().unwrap().0);
+        all.spawn(|| site.run());
+        let seen = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| look(&base)));
+        site.stop();
+        seen.unwrap();
+    });
+    let key = format!("Bearer {KEY}");
+    std::fs::write(dir.0.join("radios.json"), "{ damaged").unwrap();
+    let site = Program::open(&env(&[]), &dir.0, root.clone()).unwrap();
+    assert_eq!(site.ways().map(|(a, what)| (a.is_ipv6(), what.to_owned())).collect::<Vec<_>>(), [(false, "every radio".into()), (true, "every radio".into())]);
+    with(site, &|base| {
+        let (status, why) = said(send("GET", &format!("{base}/api/radios"), &[("Authorization", &key)], ""));
+        assert_eq!(status, 500);
+        assert!(why["error"].as_str().unwrap().contains("damaged and was left as it is"), "{why}");
+        // the head promises more than comes
+        use std::io::Write;
+        let mut half = std::net::TcpStream::connect(base.trim_start_matches("http://")).unwrap();
+        half.write_all(b"POST /api/tune HTTP/1.1\r\nContent-Length: 9\r\n\r\n{").unwrap();
+        half.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut told = String::new();
+        half.read_to_string(&mut told).unwrap();
+        assert!(told.starts_with("HTTP/1.1 400") && told.contains("the body broke off"), "{told}");
+    });
+    assert_eq!(std::fs::read_to_string(dir.0.join("radios.json")).unwrap(), "{ damaged");
+
+    let one = json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": [{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true }] });
+    std::fs::write(dir.0.join("radios.json"), one.to_string()).unwrap();
+    with(Program::open(&env(&[]), &dir.0, root.clone()).unwrap(), &|base| until("the reason is said", || {
+        let (status, why) = get(&format!("{base}/api/status"));
+        status == 503 && why["error"].as_str().unwrap().starts_with("the radio bridge Attic does not answer: the worker ended")
+    }));
+    for (more, why) in [(&[("WAVEGLASS_ONLY", "a")][..], "WAVEGLASS_ONLY is"), (&[("WAVEGLASS_ADDR", "192.0.2.1")], "192.0.2.1:0: ")] {
+        assert!(Program::open(&env(more), &dir.0, root.clone()).err().unwrap().starts_with(why));
+    }
+}
+
+/// A radio by a driver of one's own starts as its record says; a driver that breaks stops its next
+/// start, says why, and guards by refusing.
+#[test]
+fn a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why() {
+    let radios = json!([{ "id": "a", "name": "Attic", "driver": "fm-only", "enabled": true }, { "id": "bad", "name": "Bad", "driver": "typo", "enabled": true }]);
+    let s = site("own-drivers", radios, "", &digest(KEY));
+    let own = s.dir.0.join("drivers");
+    std::fs::create_dir_all(&own).unwrap();
+    let write = |id: &str, text: &str| std::fs::write(own.join(format!("{id}.rhai")), text).unwrap();
+    write("fm-only", "compose([base(\"sim\"), #{ label: \"FM only\", freq: #{ min: 88_000_000, max: 108_000_000 } }])");
+    write("typo", "#{ label: }");
+    let auth = format!("Bearer {KEY}");
+    let get = |path: &str| -> Value { serde_json::from_str(&send("GET", &format!("{}{path}", s.base), &[("Authorization", &auth)], "").2.read_to_string().unwrap()).unwrap() };
+    let tune = |body: &str| send("POST", &format!("{}/api/tune?bridge=a", s.base), &[("Content-Type", "application/json")], body);
+    let end = Instant::now() + Duration::from_secs(40);
+    let status = loop {
+        let status = get("/api/status?bridge=a");
+        if status["limits"].is_object() { break status; }
+        assert!(Instant::now() < end, "{status}");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert_eq!(status["limits"]["freq"], json!([88_000_000, 108_000_000]));
+    let all = get("/api/radios");
+    assert_eq!((&all["drivers"]["fm-only"]["label"], &all["drivers"]["typo"]), (&json!("FM only"), &Value::Null));
+    assert!(all["broken"]["typo"].as_str().unwrap().contains("typo.rhai:1:"), "{all}");
+    until("the radio says what is wrong with its driver", || get("/api/radios")["radios"][1]["state"]["error"].as_str().is_some_and(|e| e.contains("typo.rhai:1:")));
+    assert_eq!(tune("{\"freq\": 100000000}").0, 200);
+    write("fm-only", "nonsense(");
+    let (code, _, mut why) = tune("{\"freq\": 101000000}");
+    assert_eq!(code, 409);
+    assert!(why.read_to_string().unwrap().contains("not readable"));
+    // an import that names such a driver keeps nothing of its start-up tuning
+    let body = json!({ "revision": all["revision"], "radios": [{ "id": "bad", "name": "Bad", "driver": "typo", "start": { "switches": { "biastee": true } } }] });
+    let (code, _, mut said) = send("PUT", &format!("{}/api/radios", s.base), &[("Authorization", &auth), ("Content-Type", "application/json")], &body.to_string());
+    assert_eq!(code, 200, "{}", said.read_to_string().unwrap());
+    assert!(get("/api/radios")["radios"][0]["start"].as_object().is_none_or(|m| m.is_empty()));
+}
+
+/// Two drivers for one device: the second radio is refused it, and what is found names a driver.
+#[test]
+fn two_drivers_for_one_device_are_one_device() {
+    let s = site("one-device", json!([{ "id": "a", "name": "Attic", "driver": "attic", "device": { "serial": "7" } }]), "", &digest(KEY));
+    std::fs::create_dir_all(s.dir.0.join("drivers")).unwrap();
+    std::fs::write(s.dir.0.join("drivers/attic.rhai"), "base(\"rtlsdr\")").unwrap();
+    std::fs::write(s.dir.0.join("found"), json!([{ "driver": "rtlsdr", "serial": "7" }, { "driver": "audio" }]).to_string()).unwrap();
+    let (code, _, mut said) = send("GET", &format!("{}/api/radios/found", s.base), &[("Authorization", &format!("Bearer {KEY}"))], "");
+    assert_eq!(code, 200);
+    let said: Value = serde_json::from_str(&said.read_to_string().unwrap()).unwrap();
+    assert_eq!(said["devices"], json!([{ "driver": "rtlsdr", "serial": "7", "radio": "a" }]));
+}
+
+/// A client's side of a handshake; the answer's head, and the connection.
+fn shake(url: &str, more: &str) -> (String, BufReader<std::net::TcpStream>) {
+    use std::io::Write;
+    let at = url.strip_prefix("http://").unwrap();
+    let mut s = std::net::TcpStream::connect(at).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    write!(s, "GET /api/ws HTTP/1.1\r\nHost: {at}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n{more}\r\n").unwrap();
+    let (mut from, mut head) = (BufReader::new(s), String::new());
+    while !head.ends_with("\r\n\r\n") { assert!(from.read_line(&mut head).unwrap() > 0, "{head}"); }
+    (head, from)
+}
+fn heard(from: &mut BufReader<std::net::TcpStream>) -> (u8, Vec<u8>) {
+    let mut head = [0; 2];
+    from.read_exact(&mut head).unwrap();
+    let wide = match head[1] { 126 => 2, 127 => 8, _ => 0 };
+    let mut n = vec![0; wide];
+    from.read_exact(&mut n).unwrap();
+    let mut data = vec![0; if wide == 0 { head[1] as usize } else { n.iter().fold(0, |n, b| n << 8 | *b as usize) }];
+    from.read_exact(&mut data).unwrap();
+    (head[0] & 15, data)
+}
+fn asks(from: &mut BufReader<std::net::TcpStream>, what: Value) {
+    use std::io::Write;
+    let text = what.to_string();
+    let mut raw = vec![0x81, 0x80 | text.len() as u8, 0, 0, 0, 0]; // a mask of zeros is a mask
+    raw.extend(text.bytes());
+    from.get_mut().write_all(&raw).unwrap();
+}
+
+#[test]
+fn one_websocket_carries_two_radios_and_a_strange_page_none() {
+    let s = site("socket", two(), "", "");
+    up(&s, &["a", "b"]);
+    let (head, mut from) = shake(&s.base, "Sec-WebSocket-Protocol: other, waveglass.v1\r\n");
+    assert!(head.starts_with("HTTP/1.1 101") && head.contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") && head.contains("Sec-WebSocket-Protocol: waveglass.v1") && head.contains("Connection: Upgrade"), "{head}");
+    for (id, stream, bridge) in [(1, "frames", "a"), (2, "frames", "b"), (3, "audio", "a")] {
+        asks(&mut from, json!({ "subscribe": { "id": id, "stream": stream, "bridge": bridge } }));
+    }
+    let (mut centre, mut sound) = ([0.0; 3], 0);
+    while centre[1] == 0.0 || centre[2] == 0.0 || sound < 20_000 {
+        let (kind, data) = heard(&mut from);
+        if kind == 2 { sound += data.len(); continue; }
+        if kind != 1 { continue; }
+        let said: Value = serde_json::from_slice(&data).unwrap();
+        assert!(said["error"].is_null(), "{said}");
+        if let Some(id) = said["id"].as_u64() { centre[id as usize] = said["frame"]["freq"].as_f64().unwrap(); }
+    }
+    assert_eq!((centre[1], centre[2]), (98e6, 99.6e6));
+    for (bridge, stream, says) in [("off", "frames", "no radio bridge off"), ("a", "video", "no stream")] {
+        asks(&mut from, json!({ "subscribe": { "id": 9, "stream": stream, "bridge": bridge } }));
+        loop {
+            let (kind, data) = heard(&mut from);
+            if kind == 1 && data.starts_with(b"{\"error") { assert!(String::from_utf8_lossy(&data).contains(says)); break; }
+        }
+    }
+    // an address that is one radio knows no other; without the offer no protocol is named
+    let (head, mut from) = shake(&s.only, "");
+    assert!(!head.contains("Sec-WebSocket-Protocol"));
+    heard(&mut from);
+    asks(&mut from, json!({ "subscribe": { "id": 1, "bridge": "a" } }));
+    assert!(String::from_utf8(heard(&mut from).1).unwrap().contains("no radio bridge a"));
+    assert!(shake(&s.base, "Origin: http://stranger.example\r\n").0.starts_with("HTTP/1.1 403"));
+    assert!(shake(&s.base, &format!("Origin: {SITE}\r\n")).0.starts_with("HTTP/1.1 101"));
+    assert_eq!(get(&format!("{}/api/ws", s.base)).0, 400);
+}
+
+#[test]
+fn an_agent_uses_the_radios_over_http_with_its_own_token() {
+    let s = site("agent", two(), TOKEN, &digest(KEY));
+    up(&s, &["a", "b"]);
+    let post = |url: &str, more: &[(&str, &str)], body: &str| -> (u16, Value) {
+        let mut heads = vec![("Content-Type", "application/json")];
+        heads.extend(more);
+        let (code, _, mut said) = send("POST", url, &heads, body);
+        (code, serde_json::from_str(&said.read_to_string().unwrap()).unwrap_or_default())
+    };
+    let url = format!("{}/mcp?bridge=b", s.base);
+    let tool = |more: &[(&str, &str)], name: &str, args: Value| {
+        let (code, said) = post(&url, more, &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string());
+        assert_eq!(code, 200, "{said}");
+        (said["result"]["isError"] == true, said["result"]["content"][0]["text"].as_str().unwrap().to_owned())
+    };
+    let (code, hello) = post(&url, &[("Mcp-Protocol-Version", "2025-06-18")], r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}"#);
+    assert_eq!((code, &hello["result"]["serverInfo"]["name"]), (200, &json!("waveglass")));
+    assert_eq!(post(&url, &[], r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).0, 202);
+    let (wrong, seen) = tool(&[], "watch", json!({ "seconds": 1 }));
+    let seen: Value = serde_json::from_str(&seen).unwrap();
+    assert!(!wrong && seen["frames"].as_u64() > Some(1) && seen["centre_mhz"] == 99.6 && seen["streams"]["websocket"] == "/api/ws", "{seen}");
+    let (wrong, why) = tool(&[], "tune", json!({ "freq_mhz": 101 }));
+    assert!(wrong && why.contains("bearer token"), "{why}");
+    let bearer = format!("Bearer {TOKEN}");
+    assert!(!tool(&[("Authorization", &bearer)], "tune", json!({ "freq_mhz": 101 })).0);
+    assert_eq!(get(&format!("{}/api/params?bridge=b", s.base)).1["freq"], 101_000_000);
+    assert_eq!(post(&url, &[("Origin", "http://stranger.example")], "{}").0, 403);
+    assert_eq!(post(&url, &[("Mcp-Protocol-Version", "1999-01-01")], "{}").0, 400);
+    assert_eq!((post(&url, &[], "[]").0, post(&url, &[], "{").0), (400, 400));
+    assert_eq!(send("POST", &url, &[("Content-Type", "text/plain")], "{}").0, 415);
+    assert_eq!(send("GET", &url, &[], "").0, 405);
+}

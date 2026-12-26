@@ -29,16 +29,22 @@ At home the router does not return packets to its own public address, and the ma
 came in. Asked for one rule, UDP 60100-60199 from the home network alone, the owner answered: **"Ano, jen z
 LAN (Recommended)"**.
 
+The service was switched on on 2026-12-26 in the same session. Asked whether to accept its terms and charges
+above the free 1,000 GB a month, the owner answered: **"Ano, aktivovat (Recommended)"**. With the relay as the
+only way left in the answer, a browser without the radio's key was connected in 0.3 s; of 13 ordinary calls
+without the key 12 connected, in about half a second. The one that did not, soon after a restart, got an answer
+without a relay's address; why is not known. All were made from the home network.
+
 ## Decision
 
-1. `server/remote.py` opens an address at a TURN service for each caller, with a credential made for that
+1. `waveglass remote` opens an address at a TURN service for each caller, with a credential made for that
    caller, and names it in its answer beside the direct ones. ICE takes a direct way where there is one.
 2. Only the radio's side uses the service. A page gets no credential and needs none.
 3. The service is a setting (`WAVEGLASS_RELAY_KEY`, `WAVEGLASS_RELAY_TOKEN`). Without it, or when it does not
    answer within 5 s, the caller is answered with the direct ways alone.
-   Since 2026-12-26 the relay is asked twice, 2 s each time, and only the address the way out leads from is
-   asked for its public one. aioice asks every address and waits 5 s for all; on the owner's machine five of
-   six answered within 18 ms and Tailscale's never did, so every caller waited the 5 s.
+   Since 2026-12-26 the answer goes out as soon as one public address and one at the relay are known, and waits
+   at most 2 s for the first and 4 s for the second. An address no STUN server answers holds nobody up: on the
+   owner's machine five of six answered within 18 ms and Tailscale's never did, so every caller waited 5 s.
 4. `WAVEGLASS_REMOTE_PORTS` keeps the radio's sockets in a range that a firewall can name.
 
 ## Alternatives rejected

@@ -32,7 +32,12 @@ jobs:
         id: due
         run: |
           if [ "${{ github.event_name }}" != schedule ] || [ "$(date -u +%u)" = 1 ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; fi
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust, at the version the repository pins (.rust-version)
+        id: rust
+        run: echo "version=$(tr -d '[:space:]' < .rust-version)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
         if: steps.due.outputs.yes
       - name: Build the program from this commit
         if: steps.due.outputs.yes

@@ -1,0 +1,567 @@
+//! One radio shared by whoever reads it: a thread that opens the device for the first reader, cuts its
+//! samples into frames, audio and IQ, and lets it go a few seconds after the last reader left, so that
+//! other software can have it. What takes long (the RDS of other stations, the devices heard) is beside
+//! that thread (native/aside.rs), which never waits for it.
+use std::fmt::Write as _;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde_json::{json, Value};
+use waveglass_dsp::aside::Aside;
+use waveglass_dsp::devices::Devices;
+use waveglass_dsp::receiver::{pcm, Channel, Listen, Receiver, AUDIO_RATE, COMPOSITE_RATE};
+use waveglass_dsp::spectrum::{Analyzer, Look, Peak};
+use waveglass_dsp::stations::{Scout, Seen, Station, Stations, Target};
+use waveglass_dsp::C32;
+
+use crate::fan::{lock, Fan, Item, Reader};
+use crate::source::{configure, Got, Source};
+use crate::tuning::{Record, Tuning, TUNES_PER_SECOND};
+
+pub const FRAME: &str = "frame/1";
+/// Frames of a smooth stream for each look, the look among them.
+const BETWEEN: u32 = 3;
+/// 20 ms of the channel's IQ in bytes: a queue's length is then its age.
+const IQ_BLOCK: usize = COMPOSITE_RATE as usize / 50 * 4;
+/// Spectra in one read: enough for an average, short enough to be a moment.
+const SPECTRA: usize = 8;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Times {
+    /// Between two looks: frames with peaks, stations and devices.
+    pub frame: Duration,
+    /// After a retune the device's buffers still hold the old frequency.
+    pub settle: Duration,
+    /// The device is let go of this long after the last reader.
+    pub idle: Duration,
+    /// Until a radio that failed is tried again.
+    pub retry: Duration,
+    /// A radio that sends nothing for this long is gone.
+    pub silent: Duration,
+    /// How often the devices plugged in are looked for, at most.
+    pub look: Duration,
+}
+impl Default for Times {
+    fn default() -> Self {
+        let ms = Duration::from_millis;
+        Self { frame: ms(100), settle: ms(120), idle: ms(3000), retry: ms(2000), silent: ms(3000), look: ms(10_000) }
+    }
+}
+
+pub type Open = Box<dyn Fn() -> Result<Box<dyn Source>, String> + Send + Sync>;
+pub type Find = Box<dyn Fn() -> Result<Value, String> + Send + Sync>;
+
+pub struct Settings {
+    pub id: String,
+    pub name: String,
+    pub record: Record,
+    pub open: Open,
+    /// The devices plugged in that `open` could open.
+    pub find: Find,
+    /// Reads the names of the stations nobody listens to.
+    pub scout: bool,
+    /// server/protocols.json's records: what the devices heard are read by.
+    pub protocols: Vec<Value>,
+    pub times: Times,
+}
+
+/// A streams' name in the API.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Frames,
+    /// Frames, and spectra only to draw between them.
+    Smooth,
+    Audio,
+    Iq,
+}
+
+/// Why a tuning was not done.
+#[derive(Debug, PartialEq)]
+pub enum No {
+    Wrong(String),
+    Often,
+}
+
+#[derive(Clone, Default)]
+struct State {
+    streaming: bool,
+    frames: u64,
+    overflows: u64,
+    error: Option<String>,
+    since: Option<f64>,
+    retries: u64,
+    audio: f64,
+    iq: f64,
+    /// When the last whole frame went out.
+    last: Option<Instant>,
+}
+#[derive(Default)]
+struct Plugged {
+    at: Option<Instant>,
+    list: Value,
+    looking: bool,
+}
+
+struct Inner {
+    set: Settings,
+    tuning: Mutex<Tuning>,
+    tunes: Mutex<Vec<Instant>>,
+    frames: Fan,
+    between: Fan,
+    audio: Fan,
+    iq: Fan,
+    /// Whether the thread is there, and whether it is over for good.
+    thread: Mutex<(bool, bool)>,
+    ended: Condvar,
+    state: Mutex<State>,
+    stations: Arc<Mutex<Stations>>,
+    plugged: Mutex<Plugged>,
+    found: Condvar,
+}
+#[derive(Clone)]
+pub struct Radio(Arc<Inner>);
+
+pub fn unix() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+}
+fn to(x: f64, digits: i32) -> f64 {
+    let p = 10f64.powi(digits);
+    (x * p).round() / p
+}
+fn tenth(x: f32) -> f64 {
+    to(f64::from(x), 1)
+}
+/// `head` with the spectrum as its last field: a thousand levels, a decimal each.
+fn with_levels(head: &Value, db: &[f32]) -> String {
+    let mut out = head.to_string();
+    out.pop();
+    out.push_str(",\"db\":[");
+    for (i, x) in db.iter().enumerate() {
+        let _ = write!(out, "{}{x:.1}", if i == 0 { "" } else { "," });
+    }
+    out + "]}"
+}
+fn event(text: &str) -> Item {
+    format!("data: {text}\n\n").into_bytes().into()
+}
+/// A frame that only says what is wrong.
+pub fn wrong(why: &str) -> String {
+    json!({ "schema": FRAME, "error": why }).to_string()
+}
+
+impl Radio {
+    pub fn new(set: Settings) -> Self {
+        let tuning = Mutex::new(set.record.defaults());
+        Self(Arc::new(Inner {
+            set, tuning, tunes: Mutex::default(), frames: Fan::default(), between: Fan::default(), audio: Fan::default(), iq: Fan::default(),
+            thread: Mutex::default(), ended: Condvar::new(), state: Mutex::default(), stations: Arc::default(), plugged: Mutex::default(), found: Condvar::new(),
+        }))
+    }
+
+    /// What it says of itself among others.
+    pub fn about(&self) -> Value {
+        let s = &self.0.set;
+        let name = if s.name.is_empty() { &s.record.label } else { &s.name };
+        json!({ "id": s.id, "name": name, "driver": s.record.driver(), "device": s.record.label, "simulated": self.0.simulated(), "frame": FRAME, "tune_needs_token": false })
+    }
+    pub fn health(&self) -> Value {
+        let s = lock(&self.0.state);
+        json!({ "ok": true, "streaming": s.streaming, "error": s.error })
+    }
+    pub fn tuning(&self) -> Value {
+        self.0.set.record.shown(&lock(&self.0.tuning))
+    }
+    pub fn tune(&self, update: &Value) -> Result<Value, No> {
+        let mut now = lock(&self.0.tuning);
+        let new = self.0.set.record.tune(&now, update).map_err(No::Wrong)?;
+        let mut tunes = lock(&self.0.tunes);
+        tunes.retain(|t| t.elapsed() < Duration::from_secs(1));
+        if tunes.len() >= TUNES_PER_SECOND {
+            return Err(No::Often);
+        }
+        tunes.push(Instant::now());
+        *now = new;
+        Ok(self.0.set.record.shown(&now))
+    }
+
+    /// A reader from now on, with the radio running for it.
+    pub fn read(&self, kind: Kind) -> Reader {
+        let i = &self.0;
+        let reader = match kind {
+            Kind::Frames => i.frames.join(4),
+            Kind::Smooth => i.frames.join(12).and(&i.between),
+            Kind::Audio => i.audio.join(64),
+            Kind::Iq => i.iq.join(128),
+        };
+        let mut thread = lock(&i.thread);
+        if *thread == (false, false) {
+            thread.0 = true;
+            let inner = i.clone();
+            std::thread::spawn(move || inner.run());
+        }
+        reader
+    }
+
+    /// The devices plugged in as last seen. A look takes SoapySDR seconds while one is missing, so one
+    /// thread looks, now and then, and a caller waits `wait` for it, not to its end.
+    pub fn plugged(&self, wait: Duration) -> Value {
+        let i = &self.0;
+        let mut seen = lock(&i.plugged);
+        if !seen.looking && seen.at.is_none_or(|at| at.elapsed() > i.set.times.look) {
+            seen.looking = true;
+            let inner = i.clone();
+            std::thread::spawn(move || {
+                let list = (inner.set.find)().unwrap_or_else(|why| json!([{ "error": why }]));
+                *lock(&inner.plugged) = Plugged { at: Some(Instant::now()), list, looking: false };
+                inner.found.notify_all();
+            });
+        }
+        let seen = i.found.wait_timeout_while(seen, wait, |s| s.looking).unwrap_or_else(std::sync::PoisonError::into_inner).0;
+        if seen.list.is_null() { json!([]) } else { seen.list.clone() }
+    }
+    /// Whether the radio is there and, while it streams, delivers; and what that was said by.
+    pub fn ready(&self, wait: Duration) -> (bool, Value) {
+        let devices = self.plugged(wait);
+        let (first, s) = (&devices[0], lock(&self.0.state).clone());
+        let ok = if s.streaming { s.last.is_some_and(|at| at.elapsed() < Duration::from_secs(5)) } else { first.is_object() && first["error"].is_null() };
+        (ok, json!({ "ok": ok, "device": first, "streaming": s.streaming }))
+    }
+    /// The worker's state and its readers.
+    pub fn state(&self) -> Value {
+        let (i, s) = (&self.0, lock(&self.0.state).clone());
+        json!({ "streaming": s.streaming, "frames": s.frames, "overflows": s.overflows, "error": s.error, "since": s.since, "retries": s.retries,
+            "audio_seconds": s.audio, "iq_seconds": s.iq, "viewers": i.frames.readers(), "listeners": i.audio.readers(), "iq_listeners": i.iq.readers() })
+    }
+    /// The radio's part of GET /api/status.
+    pub fn status(&self) -> Value {
+        let r = &self.0.set.record;
+        json!({ "simulated": self.0.simulated(), "devices": self.plugged(Duration::from_millis(300)), "driver": { "id": r.driver(), "label": r.label, "tested": r.tested },
+            "radio": self.state(), "params": self.tuning(), "limits": r.limits(), "tune_needs_token": false })
+    }
+
+    /// Lets the device go for good, and waits for it `most`; whether it was let go of.
+    pub fn end(&self, most: Duration) -> bool {
+        let mut thread = lock(&self.0.thread);
+        thread.1 = true;
+        !self.0.ended.wait_timeout_while(thread, most, |t| t.0).unwrap_or_else(std::sync::PoisonError::into_inner).0 .0
+    }
+}
+
+/// What is made for one tuning and kept while it stands.
+struct Kept<T>(Option<(Tuning, T)>);
+impl<T> Kept<T> {
+    /// The one for `t`, made anew when what it depends on changed.
+    fn of(&mut self, t: &Tuning, same: impl Fn(&Tuning, &Tuning) -> bool, make: impl FnOnce() -> Result<T, String>) -> Result<&mut T, String> {
+        if !self.0.as_ref().is_some_and(|(was, _)| same(was, t)) {
+            self.0 = Some((t.clone(), make()?));
+        }
+        self.0.as_mut().map(|k| &mut k.1).ok_or_else(String::new)
+    }
+}
+fn channel_stays(a: &Tuning, b: &Tuning) -> bool {
+    // both frequencies: a retune that keeps their distance would keep the last station's name
+    (a.rate, a.freq, a.listen) == (b.rate, b.freq, b.listen)
+}
+fn receiver_stays(a: &Tuning, b: &Tuning) -> bool {
+    channel_stays(a, b) && (a.mode.id, a.deemph, a.blend, a.stereo) == (b.mode.id, b.deemph, b.blend, b.stereo)
+}
+
+/// The scout beside the radio, and the station it is to read next.
+type Scouting = (Aside<ForScout>, Arc<Mutex<Option<Target>>>);
+
+/// What the scout's thread is given.
+enum ForScout {
+    Look { peaks: Vec<Peak>, floor: f32, rate: u32, freq: i64, listening: Option<i64> },
+    Block(Target, Vec<C32>),
+}
+
+/// The work of one opening of the device.
+struct Work<'a> {
+    i: &'a Inner,
+    look: Analyzer,
+    receiver: Kept<Receiver>,
+    channel: Kept<Channel>,
+    audio: Vec<f32>,
+    /// The channel's IQ not yet sent: less than one block.
+    held: Vec<u8>,
+    next: Instant,
+    /// Frames since the last look.
+    drawn: u32,
+    scout: Option<Scouting>,
+    devices: Aside<(Tuning, f64, Vec<C32>)>,
+    heard: Arc<Mutex<Value>>,
+}
+
+impl<'a> Work<'a> {
+    fn new(i: &'a Inner, t: &Tuning) -> Result<Self, String> {
+        let heard: Arc<Mutex<Value>> = Arc::default();
+        Ok(Self {
+            i, look: analyzer(i, t)?, receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
+            scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), heard,
+        })
+    }
+
+    /// Everything one block of the radio gives. A block asked for while the radio still settled may come
+    /// long after it has: when it was asked for says whether its frequency is the new one.
+    fn block(&mut self, t: &Tuning, iq: &[C32], asked: Instant) -> Result<(), String> {
+        let i = self.i;
+        if i.frames.readers() > 0 {
+            if let Some((aside, target)) = &mut self.scout {
+                let of = lock(target).filter(|of| (of.rate, of.freq) == (t.rate, t.freq));
+                of.map(|of| aside.offer(ForScout::Block(of, iq.to_vec())));
+            }
+            if Devices::receives(&i.set.protocols, t.rate, t.freq as f64) {
+                self.devices.offer((t.clone(), unix(), iq.to_vec()));
+            }
+        }
+        if t.listen != 0 && i.audio.readers() > 0 {
+            self.listen(t, iq)?;
+        } else {
+            self.receiver = Kept(None);
+        }
+        if t.listen != 0 && i.iq.readers() > 0 {
+            self.cut(t, iq)?;
+        } else {
+            self.channel = Kept(None);
+        }
+        if asked >= self.next && iq.len() >= t.fft {
+            let smooth = if i.between.readers() > 0 { BETWEEN } else { 1 };
+            self.next = due(self.next, i.set.times.frame / smooth, asked);
+            self.drawn = (self.drawn + 1) % smooth;
+            if let Some(seen) = self.look.look(iq, t.freq as f64, f64::from(t.rate)) {
+                self.frame(t, &seen);
+            }
+        }
+        Ok(())
+    }
+
+    /// One receiver for every listener, fed every sample.
+    fn listen(&mut self, t: &Tuning, iq: &[C32]) -> Result<(), String> {
+        let how = Listen { deemphasis_us: f64::from(t.deemph), blend: t.blend, stereo: t.stereo, width: Some(t.width) };
+        let r = self.receiver.of(t, receiver_stays, || Receiver::new(t.rate, (t.listen - t.freq) as f64, t.mode.id, how))?;
+        if r.width() != t.width {
+            r.set_width(t.width)?;
+        }
+        self.audio.clear();
+        r.process(iq, &mut self.audio);
+        if !self.audio.is_empty() {
+            let mut out = Vec::new();
+            pcm(&self.audio, r.channels(), &mut out);
+            lock(&self.i.state).audio += out.len() as f64 / 4.0 / f64::from(AUDIO_RATE);
+            self.i.audio.put(out);
+        }
+        Ok(())
+    }
+    /// The channel itself, for receivers in browsers, in blocks of 20 ms whatever the radio's own are.
+    fn cut(&mut self, t: &Tuning, iq: &[C32]) -> Result<(), String> {
+        if self.channel.0.as_ref().is_none_or(|(was, _)| !channel_stays(was, t)) {
+            self.held.clear();
+        }
+        self.channel.of(t, channel_stays, || Channel::new(t.rate, (t.listen - t.freq) as f64))?.process(iq, &mut self.held);
+        let whole = self.held.len() / IQ_BLOCK * IQ_BLOCK;
+        for block in self.held.drain(..whole).as_slice().chunks(IQ_BLOCK) {
+            self.i.iq.put(block);
+        }
+        lock(&self.i.state).iq += whole as f64 / 4.0 / f64::from(COMPOSITE_RATE);
+        Ok(())
+    }
+
+    fn frame(&mut self, t: &Tuning, seen: &Look) {
+        let (i, now) = (self.i, unix());
+        let seq = { let mut s = lock(&i.state); s.frames += 1; s.frames };
+        let mut head = json!({ "schema": FRAME, "t": now, "seq": seq, "freq": t.freq, "rate": t.rate, "bins": seen.db.len(), "listen": t.listen,
+            "mode": t.mode.id, "simulated": i.simulated(), "floor": tenth(seen.floor), "peaks": [] });
+        if self.drawn != 0 {
+            head["between"] = json!(true);
+            return i.between.put(event(&with_levels(&head, &seen.db)));
+        }
+        let receiver = self.receiver.0.as_ref().map(|(_, r)| r);
+        let (near, peaks) = {
+            let mut stations = lock(&i.stations);
+            if let Some(q) = receiver.and_then(Receiver::quality) {
+                stations.hear(t.listen, q.rds, now);
+            }
+            let half = i64::from(t.rate / 2);
+            let near: Vec<Value> = stations.within(t.freq - half, t.freq + half).iter().map(shown).collect();
+            (near, seen.peaks.iter().map(|p| json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "name": stations.name_of(p) })).collect::<Vec<_>>())
+        };
+        head["fft"] = json!(t.fft);
+        head["rbw"] = json!(f64::from(t.rate) / t.fft as f64);
+        head["averages"] = json!(seen.averages);
+        head["gain"] = i.set.record.front_end(t).into();
+        head["channel"] = receiver.map(channel).into();
+        head["peaks"] = peaks.into();
+        head["stations"] = near.into();
+        head["devices"] = Devices::receives(&i.set.protocols, t.rate, t.freq as f64).then(|| {
+            let mut said = lock(&self.heard).clone();
+            if said.is_null() {
+                said = json!({ "schema": "waveglass-devices/1", "bursts": 0, "read": 0, "devices": [] });
+            }
+            said["lost"] = json!(self.devices.lost());
+            said
+        }).into();
+        if let Some((aside, _)) = &mut self.scout {
+            // the station listened to is the receiver's only while somebody listens
+            let listening = receiver.map(|_| t.listen);
+            aside.offer(ForScout::Look { peaks: seen.peaks.clone(), floor: seen.floor, rate: t.rate, freq: t.freq, listening });
+        }
+        i.frames.put(event(&with_levels(&head, &seen.db)));
+        lock(&i.state).last = Some(Instant::now());
+    }
+}
+
+/// When the next frame is due: on a grid, so that a block's length does not add to each interval, and
+/// at once when the radio is behind it (proofs/Waveglass/Tuning.lean).
+fn due(next: Instant, every: Duration, now: Instant) -> Instant {
+    (next + every).max(now)
+}
+fn analyzer(i: &Inner, t: &Tuning) -> Result<Analyzer, String> {
+    Analyzer::new(t.fft, i.set.record.dc_spike).ok_or_else(|| format!("no spectrum of {} samples", t.fft))
+}
+fn shown(s: &Station) -> Value {
+    json!({ "hz": s.hz, "pi": format!("{:04X}", s.pi), "name": s.name, "pty": s.pty, "rt": s.text, "at": to(s.at, 1) })
+}
+/// What a frame says of the channel listened to.
+fn channel(r: &Receiver) -> Value {
+    let mut c = json!({ "db": tenth(r.level_db()), "bandwidth": r.width() });
+    if let (Some(q), Some(rds)) = (r.quality(), r.rds()) {
+        let more = json!({ "snr": tenth(q.snr), "cutoff": q.cutoff.round() as i64, "pilot": to(f64::from(q.pilot), 3), "separation": to(f64::from(q.separation), 2),
+            "rds": serde_json::from_str::<Value>(&rds).unwrap_or_default() });
+        c.as_object_mut().into_iter().for_each(|c| c.extend(more.as_object().cloned().unwrap_or_default()));
+    }
+    c
+}
+
+/// The scout in its own thread: what it has read stays with the radio, `target` is what it wants now.
+fn scout(stations: Arc<Mutex<Stations>>) -> (Aside<ForScout>, Arc<Mutex<Option<Target>>>) {
+    let (target, scout) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(Scout::default())));
+    let wanted = target.clone();
+    let aside = Aside::new(8, Duration::from_secs(3), move || {
+        let (stations, scout, wanted) = (stations.clone(), scout.clone(), wanted.clone());
+        Box::new(move |item| {
+            let mut scout = lock(&scout);
+            match item {
+                ForScout::Look { peaks, floor, rate, freq, listening } => scout.look(Seen { peaks: &peaks, floor, rate, freq, listening }, &lock(&stations), unix()),
+                ForScout::Block(of, iq) => {
+                    let hear = |rds: &_, at| { let mut s = lock(&stations); s.hear(of.hz, rds, at); s.at(of.hz) };
+                    let _ = scout.read(&iq, of, unix(), hear); // a station it cannot receive is left by the next look
+                }
+            }
+            *lock(&wanted) = scout.target();
+        })
+    });
+    (aside, target)
+}
+/// The devices heard in a thread of their own. Their table outlives a retune, not a pause: who comes
+/// back later starts with an empty one.
+fn devices(protocols: Vec<Value>, heard: Arc<Mutex<Value>>) -> Aside<(Tuning, f64, Vec<C32>)> {
+    Aside::new(32, Duration::from_secs(3), move || {
+        let (protocols, heard) = (protocols.clone(), heard.clone());
+        *lock(&heard) = Value::Null;
+        let mut now: Option<(u32, i64, Devices)> = None;
+        Box::new(move |(t, at, iq): (Tuning, f64, Vec<C32>)| {
+            if now.as_ref().is_none_or(|n| n.0 != t.rate) {
+                now = Devices::new(t.rate, protocols.clone()).map(|d| (t.rate, t.freq, d));
+            }
+            let Some((_, freq, d)) = &mut now else { return };
+            if *freq != t.freq {
+                d.retuned();
+                *freq = t.freq;
+            }
+            d.process(&iq, t.freq as f64, at);
+            *lock(&heard) = d.report();
+        })
+    })
+}
+
+impl Inner {
+    fn simulated(&self) -> bool {
+        self.set.record.driver() == "sim"
+    }
+    fn readers(&self) -> usize {
+        self.frames.readers() + self.audio.readers() + self.iq.readers()
+    }
+    fn over(&self) -> bool {
+        lock(&self.thread).1
+    }
+
+    /// The thread: from the first reader to a while after the last, over every failure between.
+    fn run(&self) {
+        loop {
+            let said = self.receive();
+            lock(&self.state).streaming = false;
+            if let Err(why) = said {
+                { let mut s = lock(&self.state); s.error = Some(why.clone()); s.retries += 1; }
+                self.frames.put(event(&wrong(&why)));
+                let until = Instant::now() + self.set.times.retry;
+                while Instant::now() < until && self.readers() > 0 && !self.over() {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+            // a reader that comes now waits for this lock, and finds no thread
+            let mut thread = lock(&self.thread);
+            if thread.1 || self.readers() == 0 {
+                thread.0 = false;
+                self.ended.notify_all();
+                return;
+            }
+        }
+    }
+
+    /// Opens the device and serves it until nobody reads; an error is what went wrong with it.
+    fn receive(&self) -> Result<(), String> {
+        let mut t = lock(&self.tuning).clone();
+        let mut dev = (self.set.open)()?;
+        configure(&mut *dev, &self.set.record, &t, None)?;
+        dev.start()?;
+        *lock(&self.state) = State { streaming: true, since: Some(unix()), ..State::default() };
+        let mut work = Work::new(self, &t)?;
+        let mut room = vec![C32::new(0.0, 0.0); t.fft * SPECTRA];
+        let (mut heard, mut idle) = (Instant::now(), None);
+        while !self.over() {
+            if self.readers() > 0 {
+                idle = None;
+            } else if idle.get_or_insert_with(Instant::now).elapsed() > self.set.times.idle {
+                break;
+            }
+            let new = lock(&self.tuning).clone();
+            if new != t {
+                self.retune(&mut *dev, &mut work, &mut room, &t, &new)?;
+                t = new;
+            }
+            let asked = Instant::now();
+            match dev.read(&mut room) {
+                Got::Samples(n) => {
+                    heard = Instant::now();
+                    work.block(&t, &room[..n], asked)?;
+                }
+                got => {
+                    if matches!(got, Got::Lost(_)) {
+                        lock(&self.state).overflows += 1;
+                    }
+                    if heard.elapsed() > self.set.times.silent {
+                        return Err("the radio stopped sending samples".into());
+                    }
+                }
+            }
+        }
+        dev.stop()
+    }
+
+    fn retune(&self, dev: &mut dyn Source, work: &mut Work, room: &mut Vec<C32>, was: &Tuning, new: &Tuning) -> Result<(), String> {
+        let restart = (was.rate, was.fft) != (new.rate, new.fft);
+        if restart {
+            dev.stop()?;
+        }
+        configure(dev, &self.set.record, new, Some(was))?;
+        if new.freq != was.freq {
+            work.next = Instant::now() + self.set.times.settle;
+        }
+        if restart {
+            work.look = analyzer(self, new)?;
+            room.resize(new.fft * SPECTRA, C32::new(0.0, 0.0));
+            dev.start()?;
+        }
+        Ok(())
+    }
+}

@@ -15,6 +15,6 @@
   { "id": "tuner", "element": "TUNER", "label": "Tuner gain", "min": 0, "max": 49, "step": 1, "default": 30 }
  ],
  "switches": [
-  { "id": "biastee", "label": "Bias tee (4.5 V on the antenna)", "default": false, "setting": { "key": "biastee", "on": "true", "off": "false" } }
+  { "id": "biastee", "label": "Bias tee (4.5 V on the antenna)", "powers_antenna": true, "default": false, "setting": { "key": "biastee", "on": "true", "off": "false" } }
  ]
 }

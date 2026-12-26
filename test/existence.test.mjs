@@ -44,7 +44,7 @@ const E2E = [
   "await page.click('#alpha-knob'); await page.click('#beta-knob'); await page.click('#gamma-knob');",
 ].join('\n');
 const CI = ['jobs:', '  test:', '    name: Unit and browser', '    steps:',
-  '      - run: python -m unittest discover -s tests', '      - name: gate (rule project.r)',
+  '      - run: scripts/rust-coverage.sh out', '      - name: gate (rule project.r)',
   '        run: node test/e2e.cjs --mode sim', '      - run: node test/e2e.cjs --mode demo',
   '  verify:', '    name: Verify production', '    steps:', '      - run: node test/e2e.cjs --mode demo --url x', ''].join('\n');
 
@@ -60,7 +60,7 @@ function fixture(change = {}) {
     '.ai/repo/rules/project/notes.md': 'no front matter\n',
     '.github/workflows/ci.yml': CI,
     'test/e2e.cjs': E2E,
-    'tests/test_a.py': 'def test_alpha():\n    pass\n\ndef test_beta():\n    pass\n',
+    'native/a.rs': '#[test]\nfn test_alpha() {}\n#[test]\nfn test_beta() {}\n',
     'README.md': 'The alpha paragraph.\nThe beta paragraph.\n',
     'src/index.html': '<div id="alpha-knob" title="How alpha works"></div><div id="beta-knob">How beta works</div>',
     'server/openapi.json': JSON.stringify({ paths: { '/api/tune': {} } }, null, 1),
@@ -88,10 +88,9 @@ check('the fixture holds, and the gate passes it', () => {
 });
 
 check('a #[test] of native/ is evidence, where CI runs them; a function that is no test is none', () => {
-  const files = { 'native/server/tests/a.rs': '#[test]\nfn it_holds() {}\nfn helper() {}\n',
-    '.github/workflows/ci.yml': CI.replace(/python3? test\/pycov\.py[^\n]*/, 'scripts/rust-coverage.sh out') };
+  const files = { 'native/server/tests/a.rs': '#[test]\nfn it_holds() {}\nfn helper() {}\n' };
   assert.deepEqual(unitTests(fixture(files)).map((t) => `${t.file}:${t.line} ${t.name}`),
-    ['tests/test_a.py:1 test_alpha', 'tests/test_a.py:4 test_beta', 'native/server/tests/a.rs:2 it_holds']);
+    ['native/a.rs:2 test_alpha', 'native/a.rs:4 test_beta', 'native/server/tests/a.rs:2 it_holds']);
   const names = (test) => matrix(fixture({ ...files, '.ai/repo/features/beta.md': FEATURE('beta', [`test: ${test}`]) }))
     .rows.find((r) => r.id === 'beta');
   assert.equal(names('it_holds').errors.some((e) => e.startsWith('test:')), false);
@@ -196,12 +195,12 @@ check('modes: a step only the server or the simulator runs is no production chec
   assert.match(out, /beta\.md: deployed: a new gap/);
   // with no workflow at all nothing is enforced or deployed
   assert.deepEqual(parseCi(fixture({ '.github/workflows/ci.yml': null })).jobs, []);
-  const bare = matrix(fixture({ '.github/workflows/ci.yml': null, 'tests/test_a.py': null }));
+  const bare = matrix(fixture({ '.github/workflows/ci.yml': null, 'native/a.rs': null }));
   assert.deepEqual(gapsOf(bare).alpha, ['enforced', 'deployed']);
 });
 
 check('a test the CI never runs enforces nothing', () => {
-  const root = fixture({ '.github/workflows/ci.yml': CI.replace(/\n {6}- run: python -m unittest discover -s tests/, '')
+  const root = fixture({ '.github/workflows/ci.yml': CI.replace(/\n {6}- run: scripts\/rust-coverage\.sh out/, '')
     .replace('node test/e2e.cjs --mode sim', 'echo'), '.ai/repo/features/beta.md': FEATURE('beta',
     FULL('beta').map((e) => e.replace('test: beta plays', 'test: delta plays'))) });
   assert.ok(findings(root).some((f) => /beta\.md: enforced: a new gap/.test(f)));

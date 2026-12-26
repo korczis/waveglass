@@ -276,7 +276,7 @@ const DERIVED = {
   modules: (e, ctx) => ({ type: 'table', id: 'modules', wide: true, title: 'Every module, in its own words', source: 'scripts/guides.mjs',
     columns: ['Module', 'Runs in', 'What its header says'],
     rows: modules(ctx.root).map((m) => [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, m.file))}"><code>${esc(m.file)}</code></a>`, m.file),
-      cell(esc(m.layer)), cell(quoted(esc(m.says)), m.says)]) }),
+      cell(esc(m.layer)), cell(quoted(esc(m.says).replace(/`([^`]+)`/g, '<code>$1</code>')), m.says)]) }),
   adrs: (e, ctx) => ({ type: 'table', id: 'adrs', wide: true, title: 'The decisions behind it', source: ADRS,
     columns: ['Decision', 'Status'],
     rows: decisions(ctx.root).map((d) => [cell(`<a class="${CELL_LINK}" href="${esc(repoUrl(ctx, d.path))}">${quoted(esc(d.name))}</a>`, d.name),

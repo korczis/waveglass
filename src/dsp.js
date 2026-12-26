@@ -1,6 +1,6 @@
 // algoglyph's DSP in the page: the wasm32 module scripts/native.sh builds from the revision
 // native/Cargo.toml pins, inlined by scripts/build.mjs. The same ag_dsp_* ABI the server calls
-// through ctypes (server/agdsp.py): receivers (WFM with stereo and RDS, NFM, AM) and the
+// through ctypes (native/): receivers (WFM with stereo and RDS, NFM, AM) and the
 // transmitter the public demo runs its invented stations through.
 //
 // The page compiles the module once; the demo's air (its transmitters and the receiver) runs in a
@@ -92,7 +92,7 @@ function factory(root) {
   }
 
   // Averaged power spectra of `size` samples each, shown as `bins` levels in dBFS, from a radio's
-  // 8-bit IQ. The rules of the peaks are the server's (server/dsp.py).
+  // 8-bit IQ. The rules of the peaks are the server's (native/spectrum.rs).
   class Spectrum extends Block {
     // Whole blocks only, so nothing of one moment is joined to the next; returns how many there were.
     feed(i8) {
@@ -136,7 +136,7 @@ function factory(root) {
     }
   }
 
-  // The receivers, with the server's own parameters (server/fm.py): a channel filter `width` Hz
+  // The receivers, with the server's own parameters (native/receiver.rs): a channel filter `width` Hz
   // wide in all; WFM passes half of it either side and stops 60 kHz further.
   function receiver(x, mode, rate, offset, deemphUs, width) {
     const half = width / 2;

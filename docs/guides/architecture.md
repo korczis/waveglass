@@ -5,10 +5,10 @@ description: How waveglass is built: the processes, the one receiver written onc
 
 ## The processes
 
-- **The radio host's server**, `server/waveglass.py`: an HTTP server with one radio worker that
+- **The radio host's server**, `waveglass serve`: an HTTP server with a process for each radio, which
   owns the device, cuts its samples into spectrum frames and feeds the receiver of the channel
   being listened to. It serves the page, [the HTTP API](catalogue:operations) and its OpenAPI document.
-  `--role bridge` and `--role web` make it two processes, the radio's and the page's
+  `waveglass bridge` and `waveglass web` are the radio's half and the page's on two machines
   ([radio bridges](feature:sdr-bridges)).
 - **The MCP server**, `waveglass mcp`: a separate process an agent starts over stdio; it
   answers [the MCP tools](catalogue:tools) through the radio host's HTTP API, and the DSP chain and the
@@ -21,30 +21,30 @@ description: How waveglass is built: the processes, the one receiver written onc
 ## The server's layers
 
 Each layer is a module that knows only the contract of the next
-([server/contract.py](file:server/contract.py)), and a test reads the imports and refuses one that
+([native/server/contract.rs](file:native/server/contract.rs)), and a test reads the imports and refuses one that
 reaches further ([ADR 0005](file:.ai/repo/adrs/0005-radio-web-and-bridges.md)).
 
-- **The radio**, [server/radio.py](file:server/radio.py): the device, the shared worker, the tuning
+- **The radio**, [native/radio/engine.rs](file:native/radio/engine.rs): the device, the shared worker, the tuning
   and its checks. It speaks no HTTP.
 - **The drivers**, one JSON record per radio in `drivers/` ({{drivers}}), checked against
   [server/driver.schema.json](file:server/driver.schema.json): the sample rates, the tuning range,
   the gain stages and switches, the filter's share of the rate, whether there is a spike at the
   centre. Another SoapySDR radio is another record. The RTL-SDR's record has run on the hardware, a dongle with the R820T tuner:
   every sample rate, stereo and RDS. The page draws its gain sliders and toggles from the same record.
-- **The web**, [server/web.py](file:server/web.py): the page, the HTTP API and its streams, over any
-  radio that keeps the contract. It imports no NumPy, no SoapySDR and no DSP.
-- **The gateway**, [server/gateway.py](file:server/gateway.py): a radio behind another server's HTTP API,
+- **The web**, [native/server/web.rs](file:native/server/web.rs) for one radio and [native/server/front.rs](file:native/server/front.rs) for several: the page, the HTTP API and its streams, over any
+  radio that keeps the contract. Neither knows a device or a DSP kernel.
+- **The gateway**, [native/server/gateway.rs](file:native/server/gateway.rs): a radio behind another server's HTTP API,
   as the same contract, and the list of those the web server may reach.
-- **Discovery**, [server/discovery.py](file:server/discovery.py): the beacon a bridge sends and the
+- **Discovery**, [native/server/discovery.rs](file:native/server/discovery.rs): the beacon a bridge sends and the
   table of those heard, bounded, checked and soon forgotten.
 
 ## One receiver, written once
 
 The receiver is algoglyph's `dsp` kernels, pinned by revision in
 [native/Cargo.toml](file:native/Cargo.toml) (now `{{algoglyph_short}}`).
-[scripts/native.sh](file:scripts/native.sh) builds the same Rust into two targets: the native
-library the server loads through ctypes ([server/agdsp.py](file:server/agdsp.py)), and the wasm
-module the page carries ([src/dsp.js](file:src/dsp.js)). Both speak one C ABI, `ag_dsp_*`, and
+[scripts/native.sh](file:scripts/native.sh) builds the same Rust twice: into the
+server's program ([native/receiver.rs](file:native/receiver.rs)), and into the wasm module the page
+carries ([src/dsp.js](file:src/dsp.js), over the C ABI `ag_dsp_*`). Both
 keep their state across blocks, so the audio never clicks.
 [ADR 0002](file:.ai/repo/adrs/0002-dsp-in-algoglyph.md) records why the DSP moved into algoglyph: the
 first prototype's one-stage decimator folded a neighbour into the channel, and there is to be one
@@ -60,9 +60,9 @@ file that orders them: IQ from the radio splits into the spectrum (window, FFT, 
 frames) and the receiver (from the NCO to the resampler, the audio). Follow a mode to see which
 stages it runs; a stage opens its page.
 
-Both halves are algoglyph's code from one pinned revision: a native library in the server, the same
+Both halves are algoglyph's code from one pinned revision: compiled into the server, the same
 Rust as wasm in the page when a HackRF hangs on its USB. The tests compare the server's spectrum with
-one reckoned by NumPy, at every FFT size the page offers.
+one reckoned from the definition of the transform.
 
 <!-- spec:figure -->
 
@@ -92,7 +92,7 @@ meets [the site bar](feature:site-bar).
 ## CI and the done gate
 
 CI runs its jobs in order, each only after the one before passed: {{ci_jobs}}. The first builds
-the receiver from the pinned revision, measures its quality, runs the unit suite and every
+the receiver from the pinned revision, measures its quality, runs the crates' tests and every
 browser test with coverage, and refuses any changed line no test ran; the deploy needs it; the
 last opens production in a real browser. Work is done only when it is on main, production serves
 it and that check passed there: [scripts/done.mjs](file:scripts/done.mjs) answers that question

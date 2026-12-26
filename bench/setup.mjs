@@ -1,0 +1,37 @@
+// What the set-up view costs with as many radios as a server takes, one line a figure. --check refuses a
+// figure past its bound (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss.
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const at = (f) => new URL(`../${f}`, import.meta.url);
+const { window } = new JSDOM(readFileSync(at('src/index.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://radio.example/' });
+Object.assign(globalThis, { window, document: window.document, sessionStorage: window.sessionStorage });
+await import('../src/setup-model.js');
+window.WaveglassSetupModel = globalThis.WaveglassSetupModel;
+await import('../src/setup-demo.js');
+await import('../src/setup.js');
+
+const drivers = Object.fromEntries(['hackrf', 'rtlsdr', 'sim'].map((id) => [id, JSON.parse(readFileSync(at(`drivers/${id}.json`), 'utf8'))]));
+const server = window.WaveglassSetupDemo.create(drivers);
+for (let n = 0; n < 30; n += 1) await server.ask('POST', '', { id: `r-${n}`, name: `Radio ${n}`, driver: 'rtlsdr', device: { serial: String(n) } });
+const setup = window.WaveglassSetup({ $: (id) => window.document.getElementById(id), say: String, word: String, heard: String, covered: () => [],
+  server: () => server, onToggle() {}, openRadio() {} });
+
+/** Milliseconds a call, the fastest of `n`: the others measure the machine's other work. */
+async function fastest(n, run) {
+  let best = Infinity;
+  for (let i = 0; i < n; i += 1) { const t = performance.now(); await run(); best = Math.min(best, performance.now() - t); }
+  return best;
+}
+const FIGURES = [
+  ['src/setup-demo.js: 32 radios answered', 20, 50, () => server.ask('GET', '')],
+  ['src/setup.js: opened and closed over 32 radios', 500, 10, async () => { await setup.open(); setup.close(); }],
+];
+let past = 0;
+for (const [name, bound, n, run] of FIGURES) {
+  const ms = await fastest(n, run);
+  if (ms > bound) past += 1;
+  console.log(`${name}: ${ms.toFixed(2)} ms of ${bound}${ms <= bound ? '' : '  <- past its bound'}`);
+}
+if (window.document.querySelectorAll('#setup-list > li').length !== 32) throw new Error('the radios were not drawn');
+if (process.argv.includes('--check') && past) process.exit(1);

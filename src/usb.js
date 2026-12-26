@@ -132,7 +132,7 @@
     await radio.setVga(params.vga);
     await radio.setAmp(params.amp);
     const subs = new Set();
-    // the spectrum: algoglyph's analyser, the one the server runs (server/dsp.py)
+    // the spectrum: algoglyph's analyser, the one the server runs (native/spectrum.rs)
     const wasm = await window.WaveglassDsp.load();
     let look = window.WaveglassDsp.spectrum(wasm, params.fft, BINS);
     const ear = window.WaveglassDevices.apart(await window.WaveglassDsp.module(), records);

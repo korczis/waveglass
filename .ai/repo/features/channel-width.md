@@ -24,7 +24,7 @@ It does not go below or above the range each mode takes; a link outside it opens
 ## Evidence
 
 - test: the channel width: the range, - and +
-- test: test_the_channel_width_decides_what_a_close_neighbour_leaves_in_the_channel
+- test: the_width_decides_what_a_close_neighbour_leaves_in_the_channel
 - doc: **A channel filter you set.**
 - explained: The channel filter: narrower rejects a close neighbour
 - ui: in-width

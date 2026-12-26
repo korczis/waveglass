@@ -5,7 +5,7 @@
 //                                              { offer(i8, rate, freq), heard(rate, freq), close() }
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
 (function (g) {
-  const RATE_MAX = 10000000; // as server/devices.py: above this it costs more than half a core
+  const RATE_MAX = 10000000; // as native/devices.rs: above this it costs more than half a core
   const QUEUE = 8;           // blocks on their way to the Worker before one is lost
 
   /** The Worker's whole program: made of this text, so it uses nothing from around it. */

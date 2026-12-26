@@ -39,12 +39,13 @@ test('the shortest band works: conventions fill the rest', () => {
   const { ok } = rhai('#{ label: "CB radio", mhz: 27.205, mode: "am" }');
   assert.deepEqual(check(ok, schema), []);
   assert.deepEqual(complete('cb-radio', ok), { id: 'cb-radio', label: 'CB radio', about: '', mhz: 27.205, mode: 'am', step: 25000,
-    rate: 8000000, width: 10000, plan: [], parts: [], panels: ['activity', 'log'],
+    rate: 8000000, width: 10000, plan: [], parts: [], panels: ['activity', 'log', 'found'],
     audible: true, card: 'channel', stay: 30 });
   assert.deepEqual([complete('x', { ...ok, mode: 'wfm' }), complete('x', { ...ok, audible: false }), complete('x', { ...ok, card: 'station', start: 27.2, stay: 5 })]
     .map((b) => [b.card, b.audible, b.stay, b.start]), [['station', true, 8, undefined], ['traffic', false, 30, undefined], ['station', true, 5, 27.2]]);
-  assert.deepEqual(complete('x', { ...ok, mode: 'wfm' }).panels, ['stations']);
-  assert.deepEqual(complete('x', { ...ok, plan: [{ name: '1', mhz: 27 }], order: 3 }).panels, ['channels', 'activity', 'log']);
+  assert.deepEqual(complete('x', { ...ok, mode: 'wfm' }).panels, ['stations', 'found']);
+  assert.deepEqual(complete('x', { ...ok, plan: [{ name: '1', mhz: 27 }], order: 3 }).panels, ['channels', 'activity', 'log', 'found']);
+  assert.deepEqual(complete('x', { ...ok, panels: ['found', 'log'] }).panels, ['found', 'log']);
 });
 test('a band is known by its whole width, not by its centre alone', () => {
   const { at } = globalThis.WaveglassBands;

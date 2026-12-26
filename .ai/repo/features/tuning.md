@@ -32,7 +32,7 @@ It does not scan or search the band on its own.
 - test: a click on the spectrum listens there
 - test: the wheel, a drag and the . key move along the band, and the radio follows
 - test: ? opens the shortcuts dialog
-- test: test_tune_validates_and_answers_the_tuning_in_force
+- test: each_refusal_says_what_would_be_taken
 - test: Find the gain climbs until the strongest signal has just room enough, and says why it stopped
 - test: the gain is found where the noise off the antenna stands over the one of the converter
 - test: a channel is found by its number, in the band in use first, and says when it is on air

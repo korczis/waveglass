@@ -10,6 +10,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use serde_json::json;
+use sha2::{Digest, Sha256};
+
 const HEAD_MAX: usize = 16 * 1024;
 const HEADERS_MAX: usize = 64;
 /// Connections at once; one more is closed unanswered.
@@ -18,6 +21,36 @@ const CONNECTIONS_MAX: usize = 256;
 const SEND: Duration = Duration::from_secs(10);
 /// The time a reader gets to close first: closed under unread bytes, a connection loses its last answer.
 const LINGER: Duration = Duration::from_secs(1);
+
+/// The headers of an answer in JSON that any page may read: nothing here depends on cookies.
+pub const ANY_PAGE: &[(&str, &str)] = &[
+    ("Content-Type", "application/json"), ("Cache-Control", "no-store"), ("X-Robots-Tag", "noindex"),
+    ("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Content-Type"), ("Access-Control-Max-Age", "86400"),
+];
+
+/// A status and its JSON; None is an answer without a body.
+pub type Said = (u16, Option<String>);
+pub fn refused(status: u16, why: &str) -> Said {
+    (status, Some(json!({ "error": why }).to_string()))
+}
+
+/// The SHA-256 of a secret, in hex: what a public host is told of it.
+pub fn digest(secret: &str) -> String {
+    Sha256::digest(secret).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Works on so many requests at once, and tells one more to come later.
+pub struct Held(AtomicUsize, usize);
+impl Held {
+    pub fn new(most: usize) -> Self {
+        Self(AtomicUsize::new(0), most)
+    }
+    pub fn run(&self, work: impl FnOnce() -> Said) -> Said {
+        let said = if self.0.fetch_add(1, Ordering::SeqCst) < self.1 { work() } else { refused(429, "too many requests at once") };
+        self.0.fetch_sub(1, Ordering::SeqCst);
+        said
+    }
+}
 
 /// The stream until a moment, whatever the number of reads.
 struct Until(TcpStream, Instant);
@@ -29,6 +62,58 @@ impl Read for Until {
         }
         self.0.set_read_timeout(Some(left))?;
         self.0.read(buf)
+    }
+}
+
+/// What a stream writes with until its reader leaves; every write is on its way when it returns.
+pub type Flow = Box<dyn FnOnce(&mut dyn Write) -> io::Result<()> + Send>;
+/// What speaks on a connection that left HTTP; it is given what came behind the head.
+pub type Talk = Box<dyn FnOnce(TcpStream, Vec<u8>) -> io::Result<()> + Send>;
+enum Body {
+    None,
+    Whole(Vec<u8>),
+    Flow(Flow),
+    Talk(Talk),
+}
+
+/// An answer: a status, headers of its own, and a body or a stream.
+pub struct Answer {
+    status: u16,
+    headers: Vec<(&'static str, String)>,
+    body: Body,
+}
+impl Answer {
+    pub fn new(status: u16, kind: &str, body: impl Into<Vec<u8>>) -> Self {
+        Self { status, headers: Vec::new(), body: Body::Whole(body.into()) }.with("Content-Type", kind)
+    }
+    pub fn empty(status: u16) -> Self {
+        Self { status, headers: Vec::new(), body: Body::None }
+    }
+    /// A stream: it ends with the connection.
+    pub fn flow(kind: &str, flow: impl FnOnce(&mut dyn Write) -> io::Result<()> + Send + 'static) -> Self {
+        Self { status: 200, headers: Vec::new(), body: Body::Flow(Box::new(flow)) }.with("Content-Type", kind)
+    }
+    /// The connection goes on in another protocol, by `name` (101).
+    pub fn talk(name: &str, talk: impl FnOnce(TcpStream, Vec<u8>) -> io::Result<()> + Send + 'static) -> Self {
+        Self { status: 101, headers: Vec::new(), body: Body::Talk(Box::new(talk)) }.with("Upgrade", name)
+    }
+    /// A header; what would end its line is left out.
+    pub fn with(mut self, name: &'static str, value: &str) -> Self {
+        self.headers.push((name, value.chars().filter(|c| !c.is_control()).collect()));
+        self
+    }
+}
+impl From<(u16, Option<String>)> for Answer {
+    fn from((status, body): (u16, Option<String>)) -> Self {
+        Self { status, headers: Vec::new(), body: body.map_or(Body::None, |b| Body::Whole(b.into_bytes())) }
+    }
+}
+
+/// One connection among those open; dropped, by a panic too, its place is free.
+struct Open(Arc<AtomicUsize>);
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -72,6 +157,11 @@ impl Asked {
     /// A header by its name in lower case, or "".
     pub fn header(&self, name: &str) -> &str {
         self.headers.iter().find(|(n, _)| n == name).map_or("", |(_, v)| v)
+    }
+
+    /// This server's own address, as the asker reached it.
+    pub fn here(&self) -> io::Result<SocketAddr> {
+        self.stream.0.local_addr()
     }
 
     fn more(&mut self) -> Result<(), Unread> {
@@ -118,20 +208,35 @@ impl Asked {
         }
     }
 
-    fn answer(mut self, status: u16, headers: &[(&str, &str)], body: Option<&str>) {
-        let mut text = format!("HTTP/1.1 {status} \r\nConnection: close\r\n");
-        for (name, value) in headers {
-            text += &format!("{name}: {value}\r\n");
+    fn answer(mut self, headers: &[(&str, &str)], answer: Answer) {
+        let status = answer.status;
+        let mut head = format!("HTTP/1.1 {status} \r\nConnection: {}\r\n", if status == 101 { "Upgrade" } else { "close" });
+        for (name, value) in headers.iter().copied().chain(answer.headers.iter().map(|(n, v)| (*n, v.as_str()))) {
+            head += &format!("{name}: {value}\r\n");
         }
-        if status != 204 {
-            text += &format!("Content-Length: {}\r\n", body.map_or(0, str::len));
+        let (body, flow, talk) = match answer.body {
+            Body::None => (Vec::new(), None, None),
+            Body::Whole(b) => (b, None, None),
+            Body::Flow(f) => (Vec::new(), Some(f), None),
+            Body::Talk(t) => (Vec::new(), None, Some(t)),
+        };
+        if status != 204 && flow.is_none() && talk.is_none() {
+            head += &format!("Content-Length: {}\r\n", body.len());
         }
-        text += "\r\n";
-        text += body.unwrap_or("");
+        let mut raw = (head + "\r\n").into_bytes();
+        raw.extend(body);
         let stream = &mut self.stream;
         let _ = stream.0.set_write_timeout(Some(SEND));
+        // small items go out as they come, and are not held back for a fuller packet
+        let _ = stream.0.set_nodelay(true);
+        if let Some(talk) = talk {
+            let rest = std::mem::take(&mut self.rest);
+            let _ = stream.0.write_all(&raw).and_then(|()| stream.0.try_clone()).and_then(|s| talk(s, rest));
+            return;
+        }
         // the reader may have left: then every step says so and none matters
-        if stream.0.write_all(text.as_bytes()).is_ok() && stream.0.shutdown(Shutdown::Write).is_ok() {
+        let sent = stream.0.write_all(&raw).and_then(|()| flow.map_or(Ok(()), |f| f(&mut stream.0)));
+        if sent.is_ok() && stream.0.shutdown(Shutdown::Write).is_ok() {
             stream.1 = Instant::now() + LINGER;
             let _ = io::copy(stream, &mut io::sink());
         }
@@ -151,10 +256,11 @@ impl Server {
         self.listener.local_addr().expect("a bound listener has an address")
     }
 
-    /// Answers with what `answer` says of each request, a status and a body, until `stop`.
-    pub fn serve<F>(&self, headers: &'static [(&'static str, &'static str)], answer: F)
+    /// Answers with what `answer` says of each request until `stop`; `headers` go with every answer.
+    pub fn serve<F, A>(&self, headers: &'static [(&'static str, &'static str)], answer: F)
     where
-        F: Fn(&mut Asked) -> (u16, Option<String>) + Send + Sync + 'static,
+        F: Fn(&mut Asked) -> A + Send + Sync + 'static,
+        A: Into<Answer>,
     {
         let (answer, open) = (Arc::new(answer), Arc::new(AtomicUsize::new(0)));
         for stream in self.listener.incoming() {
@@ -167,17 +273,17 @@ impl Server {
                 continue;
                 // untested-end
             };
+            let place = Open(open.clone());
             if open.fetch_add(1, Ordering::SeqCst) >= CONNECTIONS_MAX {
-                open.fetch_sub(1, Ordering::SeqCst);
                 continue;
             }
-            let (answer, open) = (answer.clone(), open.clone());
+            let answer = answer.clone();
             std::thread::spawn(move || {
+                let _place = place;
                 if let Some(mut asked) = Asked::read(stream) {
-                    let (status, body) = answer(&mut asked);
-                    asked.answer(status, headers, body.as_deref());
+                    let said = answer(&mut asked).into();
+                    asked.answer(headers, said);
                 }
-                open.fetch_sub(1, Ordering::SeqCst);
             });
         }
     }

@@ -1,5 +1,5 @@
 [Unit]
-Description=waveglass: where a page and this radio find each other (server/rendezvous.py), on this machine alone
+Description=waveglass: where a page and this radio find each other (waveglass rendezvous), on this machine alone
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0
@@ -7,10 +7,10 @@ StartLimitIntervalSec=0
 [Service]
 User=waveglass
 Group=nogroup
-WorkingDirectory=/opt/waveglass
+Environment=WAVEGLASS_ADDR=127.0.0.1 PORT=8077
 # WAVEGLASS_RADIOS=<id>:<sha256 of the radio's secret>: outside the repository.
 EnvironmentFile=/etc/waveglass-rendezvous.env
-ExecStart=/usr/bin/python3 /opt/waveglass/server/rendezvous.py --addr 127.0.0.1 --port 8077
+ExecStart=/opt/waveglass-gate/waveglass rendezvous
 Restart=always
 RestartSec=10
 NoNewPrivileges=true

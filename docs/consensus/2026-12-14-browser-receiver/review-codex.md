@@ -31,4 +31,4 @@ Two runs, both from the brief and the diff.
 
 **Defect — medium:**
 
-- [server/waveglass.py](../../../server/waveglass.py): `_run` publishes all of `held` once it reaches `IQ_BLOCK`; it does not split output into 20 ms chunks. Channelizer output size depends on the radio read size, so the 128-item IQ queue can hold several seconds of data, despite the 2.5-second comment. A slow listener can accumulate stale IQ and then hear delayed or dropped audio. Split output into fixed-size blocks before publishing.
+- [server/waveglass.py](https://github.com/korczis/waveglass/blob/e089fc53fec3076a82ad8d4c07ce58323ef0f889/server/waveglass.py): `_run` publishes all of `held` once it reaches `IQ_BLOCK`; it does not split output into 20 ms chunks. Channelizer output size depends on the radio read size, so the 128-item IQ queue can hold several seconds of data, despite the 2.5-second comment. A slow listener can accumulate stale IQ and then hear delayed or dropped audio. Split output into fixed-size blocks before publishing.

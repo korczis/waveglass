@@ -3,7 +3,10 @@
 // rest of .ai/ is the agents' and not judged here) has no
 // relative link to a file that is not in the repository, no #anchor that no heading or id of its
 // target defines, and no heading that skips a level. Judged against scripts/markdown-baseline.json,
-// which only shrinks (scripts/surface-baseline.mjs). A figure stale against its data is the
+// which only shrinks (scripts/surface-baseline.mjs). What readers are told to open or run is there:
+// a source file the README, a guide, a feature, a rule or a service's unit names exists, and so does a
+// command of `waveglass` (native/server/main.rs). The decisions and consensus records tell history and may name
+// what is gone. A figure stale against its data is the
 // other half of the gate: node scripts/figures.mjs --check.
 //
 //   node scripts/markdown.mjs [--root <dir>] [--baseline <file>]
@@ -22,8 +25,29 @@ import { atBase, judge, readBaseline, report } from './surface-baseline.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BASELINE = 'scripts/markdown-baseline.json';
-export const CHECKS = ['markdown.link', 'markdown.anchor', 'markdown.heading'];
+export const CHECKS = ['markdown.link', 'markdown.anchor', 'markdown.heading', 'markdown.named'];
 export const published = (f) => f === 'README.md' || /^(docs\/.+|\.ai\/repo\/adrs\/\d{4}-.+)\.md$/.test(f);
+
+/** What tells a reader what to open or run now, history apart. */
+export const instructs = (f) => /^(?:README\.md|docs\/guides\/.+\.(?:md|json)|\.ai\/repo\/(?:features|rules\/project)\/.+\.md|deploy\/.+|package\.json|\.github\/workflows\/.+)$/.test(f);
+const BUILT = /^(?:server\/native|src\/wasm|test\/\.out)\//; // build outputs, never committed
+
+/** The source files a text names: [{ line, path }]. */
+export function named(text) {
+  const path = /(?<![\w./-])(?:(?:server|scripts|native|src|tests?|bench|bands|protocols|drivers|deploy|proofs|sim|site)\/[\w./-]*\w\.(?:py|mjs|cjs|js|rs|rhai|json|sh|md|lean|service|html))\b/g;
+  return text.split('\n').flatMap((l, i) => [...l.matchAll(path)].map((m) => ({ line: i + 1, path: m[0] }))).filter((n) => !BUILT.test(n.path));
+}
+
+/** The commands of the program: the variants of `enum What` and the questions of native/survey. */
+export function commands(main, survey) {
+  const body = /enum What \{([\s\S]*?)\n\}/.exec(main)[1];
+  const kebab = (s) => s.replace(/(?!^)[A-Z]/g, (c) => `-${c}`).toLowerCase();
+  return new Set(['help', ...[...body.matchAll(/^ {4}([A-Z]\w+)/gm)].map((m) => kebab(m[1])), ...[...survey.matchAll(/\bname: "(\w+)"/g)].map((m) => m[1])]);
+}
+
+/** The commands of `waveglass` a text shows (in Markdown its code alone: a sentence may begin with the name): [{ line, command }]. */
+export const ran = (text, markdown) => (markdown ? code(text) : text).split('\n').flatMap((l, i) => [...l.matchAll(/(?:(?:^|[`&(=;]|\|\|)\s*(?:\w+=\S+ )*|[\w./-]*\/)waveglass ([a-z][\w-]*)/g)]
+  .map((m) => ({ line: i + 1, command: m[1] })));
 
 /** The text with code (fences, spans) and HTML comments blanked, line breaks kept. */
 export function prose(text) {
@@ -39,6 +63,12 @@ export function prose(text) {
     if (f) { fence = f[1]; return ''; }
     return line.replace(/(`+)[^`]*?\1/g, keep);
   }).join('\n');
+}
+
+/** What `prose` blanks: the code of a text, each piece on its own line. */
+function code(text) {
+  const kept = prose(text).split('\n');
+  return text.split('\n').map((l, i) => (kept[i] === '' ? l : [...l.matchAll(/`[^`]+`/g)].map((m) => m[0]).join(' '))).join('\n');
 }
 
 /** GitHub's anchor of a heading's text. */
@@ -108,6 +138,12 @@ export function findings(paths, read) {
   const out = [];
   const add = (check, file, line, finding) => out.push({ check, finding: `${file}: ${finding}`,
     where: `${file}:${line}` });
+  const known = files.has('native/server/main.rs') && commands(read('native/server/main.rs'), read('native/survey/lib.rs'));
+  for (const file of paths.filter(instructs).sort()) {
+    const text = read(file);
+    for (const n of named(text)) if (!files.has(n.path)) add('markdown.named', file, n.line, `names ${n.path}, which is no file of the repository`);
+    for (const n of known ? ran(text, file.endsWith('.md')) : []) if (!known.has(n.command)) add('markdown.named', file, n.line, `runs waveglass ${n.command}, which is no command of it`);
+  }
   for (const file of paths.filter(published).sort()) {
     const text = read(file);
     let prev = 0;

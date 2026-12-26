@@ -2,10 +2,10 @@
 schema: feature/v1
 id: shared-server
 kind: feature
-title: One small Python process shares the radio with every browser, script and agent
+title: One small program shares the radio with every browser, script and agent
 short_title: One radio, shared
 headline: Run one server next to your HackRF and everyone on your network tunes the same radio.
-summary: server/radio.py opens the device when the first viewer or listener arrives, streams frames, audio and IQ, validates and rate-limits tuning, asks for a bearer token when one is set, and releases the device a few seconds after the last one leaves.
+summary: waveglass serve opens the device when the first viewer or listener arrives, streams frames, audio and IQ, validates and rate-limits tuning, asks for a bearer token when one is set, and releases the device a few seconds after the last one leaves.
 status: stable
 weight: 130
 rules: [project.new-code-tested, fleet.capability-exists-on-every-surface]
@@ -26,12 +26,12 @@ It does not transmit, and it does not record anything to disk.
 - test: station card names the device and the served revision
 - test: one radio for all: a page follows what another viewer tunes
 - test: a radio with an access token
-- test: test_status_describes_the_simulated_station
-- test: test_tuning_needs_the_bearer_token_when_one_is_set
-- test: test_a_missing_radio_is_reported_to_viewers
-- test: test_an_unplugged_radio_is_reported_and_picked_up_again
+- test: a_bridge_and_a_web_server_are_two_programs
+- test: a_token_guards_the_tuning_and_the_admin_key_the_antennas_voltage
+- test: a_radio_that_is_not_there_is_an_answer
+- test: a_radio_that_fails_says_so_and_is_tried_again
 - test: a missing radio: the page says so
-- test: test_page_serves_the_app_by_default
+- test: the_page_and_the_documents_are_served_and_other_sites_only_as_named
 - doc: **Shares one radio.**
 - explained: Where the receiver runs
 - ui: station-list

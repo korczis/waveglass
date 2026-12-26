@@ -1,6 +1,8 @@
 # waveglass's programs in Rust, taking over from server/*.py layer by layer (ADR 0012):
 #
 #   waveglass mcp      the MCP server over stdio (mcp.rs)
+#   waveglass rendezvous  where a page and a radio behind NAT find each other (rendezvous.rs)
+#   waveglass remote   the radio's side of a connection from anywhere (remote.rs)
 #   waveglass gate     the public door of a rendezvous at home, and
 #   waveglass uplink   the half beside that rendezvous (gate.rs, ADR 0013)
 #
@@ -22,21 +24,105 @@ path = "main.rs"
 [dependencies]
 # The FFT; the revision is native/Cargo.toml's.
 algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b958960cdeafb949bb5588fccd8b5ae8ad68", default-features = false, features = ["dsp-abi"] }
+# What the radio showed, as questions (native/survey).
+waveglass-survey = { path = "../survey" }
+# The radio of a worker (native/radio).
+waveglass-radio = { path = "../radio" }
+# The command line: every setting is an option and a variable of the environment (main.rs).
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The HTTP client: blocking, with TLS for a radio behind an HTTPS address.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
+# The interpreter of one's own drivers (drivers.rs), the one the bands run in.
+waveglass-rhai = { path = "../rhai" }
+
 # The gate: the head of a request (http.rs), and the digest of the uplink's secret.
 httparse = "1"
 sha2 = "0.10"
+# The answer to a WebSocket's handshake (ws.rs).
+sha1 = "0.10"
+# A beacon by multicast on the loopback, and several listeners on one port (discovery.rs).
+socket2 = { version = "0.6", features = ["all"] }
+# The patterns of server/*.schema.json (contract.rs).
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+
+# The radio's side of a connection from anywhere (remote.rs): WebRTC with its TURN client, and the proof of the key.
+webrtc = "0.21.5"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+async-trait = "0.1"
+bytes = "1"
+hmac = "0.12"
+
+[[test]]
+name = "remote"
+path = "tests/remote.rs"
+
+[[test]]
+name = "guests"
+path = "tests/guests.rs"
+
+[[test]]
+name = "gateway"
+path = "tests/gateway.rs"
+
+[[test]]
+name = "discovery"
+path = "tests/discovery.rs"
+
+[[test]]
+name = "layers"
+path = "tests/layers.rs"
+
+[[test]]
+name = "web"
+path = "tests/web.rs"
 
 [[test]]
 name = "gate"
 path = "tests/gate.rs"
 
 [[test]]
+name = "drivers"
+path = "tests/drivers.rs"
+
+[[test]]
+name = "rendezvous"
+path = "tests/rendezvous.rs"
+
+[[test]]
+name = "ws"
+path = "tests/ws.rs"
+
+[[test]]
+name = "watch"
+path = "tests/watch.rs"
+
+[[test]]
 name = "mcp"
 path = "tests/mcp.rs"
+
+[[test]]
+name = "hub"
+path = "tests/hub.rs"
+
+[[test]]
+name = "registry"
+path = "tests/registry.rs"
+
+[[test]]
+name = "front"
+path = "tests/front.rs"
+
+[[test]]
+name = "supervisor"
+path = "tests/supervisor.rs"
+
+# The smallest worker (supervisor.rs); the tests run it.
+[[example]]
+name = "worker"
+path = "examples/worker.rs"
 
 # cargo bench --manifest-path native/server/Cargo.toml [-- --check]
 [[bench]]

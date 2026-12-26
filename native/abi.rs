@@ -1,6 +1,6 @@
 //! The C ABI of the devices (`wg_devices_*`), in the shape of algoglyph's: a handle per thread, the
 //! caller writes into a buffer it asked for and reads the answer from one it is given. The server
-//! calls it through ctypes and the page as wasm.
+//! links it as Rust and the page calls it as wasm.
 use std::cell::RefCell;
 
 use algoglyph_kernels::dsp::C32;
