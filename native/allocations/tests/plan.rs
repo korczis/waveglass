@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use waveglass_allocations::csv::{cells, rows};
+use waveglass_allocations::remarks::{channel, spacing};
 use waveglass_allocations::{merged, plan, tables, text, Span, Tables};
 
 fn root() -> PathBuf {
@@ -18,7 +19,7 @@ fn rules() -> String {
     fs::read_to_string(root().join("allocations/uses.rhai")).expect("the kinds")
 }
 
-const SMALL: [(&str, &str); 13] = [
+const SMALL: [(&str, &str); 14] = [
     ("frequency", "id,start,end\n1,0,100\n2,100,300\n"),
     ("frequency_translation", "translatable_id,url,locale\n1,0-100-hz,cs\n1,0-100-hz-en,en\n"),
     ("service", "id\n7\n"),
@@ -28,6 +29,7 @@ const SMALL: [(&str, &str); 13] = [
     ("application", "id\n5\n"),
     ("application_translation", "translatable_id,name,locale\n5,\" Věc, \"\"A\"\"\",cs\n5,Thing,en\n"),
     ("plan", "id,frequency_id,application_id,licence_id,section_start,section_end\n1,1,5,,,\n2,2,5,,,\n3,2,5,3,150,150\n4,2,,,,\n"),
+    ("plan_translation", "translatable_id,additional_info,locale\n1,\"Simplex, kanálová rozteč 25 kHz\",cs\n2,,cs\n"),
     ("licence", "id\n3\n"),
     ("licence_translation", "translatable_id,name,document_url,locale\n3,VO-R/1,https://example.org/1,cs\n3,VO-R/1,https://example.org/1,en\n"),
     ("empty", "id\n"),
@@ -61,9 +63,21 @@ fn the_official_plan_is_whole_and_every_name_it_uses_is_there() {
         assert!(u["name"]["en"].is_string() && p["kinds"][u["kind"].as_str().expect("a kind")]["cs"].is_string(), "{place}");
         assert!(place.get(3).is_none_or(|l| p["licences"][l.as_str().expect("a number")]["url"].is_string()), "{place}");
     }
+    // the channels the regulator numbers: every block of DAB and every one of television, none twice
+    let named = |id: &str| p["channels"].as_array().expect("channels").iter().filter(|c| c[2] == *id).cloned().collect::<Vec<Value>>();
+    let (dab, tv, ships) = (named("157"), named("34"), named("172"));
+    assert_eq!((dab.len(), &dab[0], &dab[31]), (32, &json!([174160000, 175696000, "157", "5A"]), &json!([228304000, 229840000, "157", "12D"])));
+    assert_eq!(tv.iter().map(|c| c[3].as_str().and_then(|n| n.parse::<u64>().ok())).collect::<Vec<_>>(), (21..=48).map(Some).collect::<Vec<_>>());
+    for (i, c) in tv.iter().enumerate() {
+        assert_eq!((&c[0], &c[1]), (&json!(470_000_000 + 8_000_000 * i), &json!(478_000_000 + 8_000_000 * i)), "{c}");
+    }
+    assert!(ships.contains(&json!([157025000, 157025000, "172", "80"])) && ships.contains(&json!([156500000, 156500000, "172", "10"])));
+    assert!(p["steps"].as_array().expect("steps").contains(&json!([146000000, 156000000, "96", 12500])), "{}", p["steps"]);
+    // the archive has channel 33 begin 2 MHz early, inside channel 32
+    assert_eq!(p["corrected"].as_array().expect("corrections").iter().filter(|c| c["channel"].is_string()).collect::<Vec<_>>(), [&json!({ "from": 556000000, "to": 574000000, "channel": "33", "begins": 566000000 })]);
     // a correction is looked at by a person: another number of them is news
     let told = p["corrected"].as_array().expect("corrections");
-    assert_eq!((told.len(), told.iter().filter(|c| c["empty"] == true).count()), (9, 8));
+    assert_eq!((told.len(), told.iter().filter(|c| c["empty"] == true).count()), (10, 8));
 }
 
 #[test]
@@ -81,6 +95,39 @@ fn a_small_plan_is_joined_as_it_stands() {
     assert_eq!(p["source"]["digest"], other["source"]["digest"]);
     let moved = plan(&small(&[("frequency", "id,start,end\n1,0,90\n2,90,300\n")]), &json!({}), RULES).expect("a plan");
     assert_ne!(p["source"]["digest"], moved["source"]["digest"]);
+}
+
+#[test]
+fn a_remark_names_one_channel_or_none() {
+    for (remark, name) in [("T-DAB blok 5A MOS, ZLI Příděl, síť R10", Some("5A")), ("T-DAB blok 12C - BOHEMIA.", Some("12C")), ("IV. TV pásmo, kanál 21. Skupinová přidělení", Some("21")),
+        ("Kanál č. 80, duplex 4,6 MHz, párový", Some("80")), ("Channel No. 80, duplex", Some("80")), ("kanál 8, dříve kanál 8.", Some("8")), ("kanály 21-34", None), ("Kanály 1 až 12 také", None),
+        ("2x6 kanálů 29 MHz širokých", None), ("jeden kanál.", None), ("kanál 8 a kanál 9", None), ("kanál 1234", None), ("blok 5AB", None), ("", None)] {
+        assert_eq!(channel(remark).as_deref(), name, "{remark}");
+    }
+}
+
+#[test]
+fn a_spacing_is_read_where_the_sentence_says_one() {
+    for (remark, hz) in [("Simplex, kanálová rozteč 25 kHz, max. šířka zabraného pásma 16 kHz.", Some(25_000)), ("Kanálová rozteč je 25 kHz.", Some(25_000)), ("raster 25 kHz", None),
+        ("základní kanálová rozteč 25 kHz a doplňková kanálová rozteč 12,5 KHz, výkon", Some(12_500)), ("Kanálové rozteče 3,5 MHz, 7 MHz, 28 MHz a 56 MHz.", Some(3_500_000)),
+        ("kanálová rozteč >200 kHz", None), ("rozteč 20 kHz nebo 25 kHz", None), ("Kanálová rozteč 56 MHz nebo 7 nebo 3,5 MHz", None), ("rozteč 0 kHz", None), ("rozteč", None)] {
+        assert_eq!(spacing(remark), hz, "{remark}");
+    }
+}
+
+#[test]
+fn channels_lie_beside_each_other_and_a_wrong_edge_is_told() {
+    let row = "id,frequency_id,application_id,licence_id,section_start,section_end\n";
+    let with = |plan_rows: &str, remarks: &str| {
+        let (rows, said) = (format!("{row}{plan_rows}"), format!("translatable_id,additional_info,locale\n{remarks}"));
+        plan(&small(&[("plan", rows.as_str()), ("plan_translation", said.as_str())]), &json!({}), RULES)
+    };
+    let p = with("1,2,5,,100,150\n2,2,5,,140,200\n3,2,5,3,140,200\n4,1,5,,,\n", "1,kanál 1,cs\n2,kanál 2,cs\n2,channel 2,en\n3,kanál 2,cs\n4,\"kanál 3, rozteč 25 kHz\",cs\n").expect("a plan");
+    assert_eq!(p["channels"], json!([[100, 150, "5", "1"], [150, 200, "5", "2"]]), "a row without limits of its own is no channel");
+    assert_eq!(p["corrected"].as_array().expect("corrections").last(), Some(&json!({ "from": 140, "to": 200, "channel": "2", "begins": 150 })));
+    assert_eq!(p["steps"], json!([[0, 100, "5", 25000]]));
+    assert!(with("1,2,5,,100,200\n2,2,5,,140,200\n", "1,kanál 1,cs\n2,kanál 2,cs\n").expect_err("one place").contains("the channels 1 and 2 of the use 5 are one place"));
+    assert!(with("1,2,5,,100,200\n", "1,kanál 1,cs\n1,channel 2,en\n").expect_err("two names").contains("names the channel 1 in one language"));
 }
 
 #[test]

@@ -32,8 +32,17 @@ was there.
 
 ## The list says it before a click
 
-The list in the radio is drawn from the same scripts. The bands stand from the lowest frequency up,
-each with its limits in MHz and with what one does there: listen in its mode, read the data of
+Every band stands in one tree: its kind, its use, its place, each branch by the alphabet of the
+page's language and the places of one use from the lowest frequency up. The branch of the band
+on the dial opens by itself.
+
+The field over the tree finds a band by its name, its kind, its mode or its frequency, such as
+`446` or `148-150`, in either language and without accents. Escape brings the tree back as it
+was. A closed branch says how many bands it has and how many signals are heard under it now.
+What you opened by hand stays open on your next visit.
+
+The list in the radio is drawn from the same scripts and from the frequency plan. Each band stands
+with its limits in MHz and with what one does there: listen in its mode, read the data of
 devices, or view the spectrum. The number beside a name is how many signals stand in the band now. It
 is there only while the radio looks at the band, because of the others nothing is known. A crossed
 circle marks a band the chosen radio does not receive; a click on it says what the radio's range is

@@ -540,7 +540,25 @@
   }
   function paintOpen() {
     const here = bandNow();
-    for (const b of $('pane-tune').querySelectorAll('button[data-band]')) b.setAttribute('aria-pressed', String(!!here && here.id === b.dataset.band));
+    const id = here ? here.id : null;
+    for (const b of $('bands-list').querySelectorAll('button[data-band]')) {
+      const now = b.dataset.band === id;
+      b.setAttribute('aria-pressed', String(now));
+      if (!now) continue;
+      const over = branchesOf(b);
+      // the dial that comes into a band opens its branches; closed by hand, they stay closed until it leaves
+      if (openBranch !== id && !$('bands-find').value.trim()) {
+        const kept = board.get('branches');
+        for (const d of over) if (kept[d.dataset.branch] !== false) d.open = true;
+        if (over.every((d) => d.open) && b.offsetParent) b.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    if (openBranch !== id) {
+      // a branch closed by hand was closed for this visit of the band only
+      const kept = board.get('branches');
+      if (openBranch !== null && Object.values(kept).includes(false)) board.set('branches', Object.fromEntries(Object.entries(kept).filter(([, open]) => open)));
+      openBranch = id;
+    }
   }
   // bands of the plan lie over each other: the one that was opened stays until the dial leaves it
   const bandNow = () => {
@@ -553,27 +571,62 @@
   // The choices the source allows: another source (a radio over USB) allows others.
   // A band's span on this radio: its own, else the widest this radio has below it.
   const rateFor = (rate) => Math.max(...state.limits.rates.filter((r) => r <= rate), Math.min(...state.limits.rates));
-  const OPENS = '<svg class="w-3 h-3 shrink-0 text-body transition-transform motion-reduce:transition-none group-open/kind:rotate-90" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>';
   function paintLimits(limits) {
     frontEnd.paint(limits);
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
     // another radio receives other bands
-    const rows = (bands, how) => window.WaveglassBandList.rows(bands, { say, word, esc, modes: MODE, limits: limits.freq, ...how });
-    $('bands-list').innerHTML = rows(BANDS, { page: (b) => pageIcon(bandOf(b)) });
-    const kinds = window.WaveglassAllocations.groups(PLAN, LANG, PLANNED);
-    $('plan-count').textContent = say('Every band of the plan: {1}', PLANNED.length);
-    $('plan-kinds').innerHTML = kinds.map((k) => `<details data-kind="${k.id}" class="group/kind"><summary class="flex min-h-11 items-center gap-2 px-2 text-sm text-heading rounded-base cursor-pointer hover:bg-neutral-tertiary-medium lg:min-h-8">${OPENS}${esc(k.label)}<span class="ms-auto text-xs tabular-nums text-body">${k.count}</span></summary>
-      ${k.uses.map((u) => `<h3 class="px-2 pt-2 pb-1 text-xs text-body">${esc(u.label)}</h3><ul>${rows(u.bands, { named: false })}</ul>`).join('')}</details>`).join('');
+    paintBands();
   }
+  const NO_RADIO = window.WaveglassBandList.NO;
+  const AIR = '<svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2.5" d="M12 12v9M8.5 15.5a5 5 0 1 1 7 0M5.6 18.4a9 9 0 1 1 12.8 0"/></svg>';
+  /** Every band there is, as a tree; with something to find, only what holds it, each branch open. */
+  function paintBands() {
+    const { source, sum } = window.WaveglassBandTree;
+    const tree = window.WaveglassTree.create(source(PLAN, { lang: LANG, word, modes: MODE }), { lang: LANG });
+    const asked = $('bands-find').value.trim();
+    const found = asked ? tree.search(VIEWS, asked) : VIEWS;
+    const now = new Set([...$('bands-list').querySelectorAll('details[open]')].map((d) => d.dataset.branch));
+    if (asked) openBefore ??= now;
+    const open = openBefore || now;
+    if (!asked) openBefore = null;
+    const kept = board.get('branches');
+    const limits = state.limits.freq;
+    $('bands-list').innerHTML = window.WaveglassTree.html(tree.branches(found), { esc, open: (id) => !!asked || open.has(id) || !!kept[id],
+      row: (leaf, parent) => window.WaveglassBandList.rows([leaf.item], { say, word, esc, modes: MODE, limits, inset: true,
+        named: leaf.label !== parent.label, page: (b) => (b.use ? '' : pageIcon(bandOf(b))) }),
+      beside(branch) {
+        branchBands.set(branch.id, branch.items);
+        const { count, out, from, to } = sum(branch.items, limits);
+        const none = out === count ? `<span title="${esc(say('This radio does not receive it'))}">${NO_RADIO}<span class="sr-only">${esc(say('out of range'))}</span></span>` : '';
+        return `<span data-heard-in="${esc(branch.id)}" class="flex items-center gap-1 font-medium text-fg-brand" hidden></span>${none}<span title="${
+          esc(say('Bands: {1}, between {2} and {3} MHz', count, from / 1e6, to / 1e6))}">${count}</span>`;
+      } });
+    $('bands-found').textContent = asked ? say('{1} of {2} bands', found.length, VIEWS.length) : '';
+    openBranch = null;
+    if (state.params) paintOpen(); // the limits come before the dial
+  }
+  /** The branches over a band's row. */
+  const branchesOf = (el) => { const all = []; for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) all.push(d); return all; };
+  const branchBands = new Map(); // what hangs on each branch
+  let openBefore = null; // the branches that stood open when a search began
+  let openBranch = null; // the band whose branches the dial has opened
   /** How many signals stand in each band the radio looks at; nothing beside a band it does not see. */
   function paintHeard(frame) {
     for (const el of $('pane-tune').querySelectorAll('[data-heard]')) {
-      const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.parentElement.dataset.band), state.signals, frame);
+      const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), state.signals, frame);
       const text = n ? String(n) : '';
       if (el.textContent === text) continue;
       el.textContent = text;
       el.hidden = !n;
+      el.title = n ? say('Signals in view: {1}', n) : '';
+    }
+    for (const el of $('bands-list').querySelectorAll('[data-heard-in]')) {
+      const n = window.WaveglassBandTree.heard(branchBands.get(el.dataset.heardIn), state.signals, frame) || 0;
+      if (el.dataset.n === String(n)) continue;
+      el.dataset.n = String(n);
+      el.hidden = !n;
+      el.innerHTML = n ? `${AIR}${n}` : '';
       el.title = n ? say('Signals in view: {1}', n) : '';
     }
   }
@@ -612,6 +665,16 @@
   }
   function buildForm(limits) {
     paintLimits(limits);
+    $('bands-find').addEventListener('input', paintBands);
+    $('bands-find').addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && $('bands-find').value) { ev.preventDefault(); ev.stopPropagation(); $('bands-find').value = ''; paintBands(); }
+      if (ev.key === 'Enter') { const first = $('bands-list').querySelector('button[data-band]'); if (first && $('bands-find').value.trim()) first.click(); }
+    });
+    // what a hand opened or closed is remembered; while something is searched for, nothing is
+    $('bands-list').addEventListener('click', (ev) => {
+      const branch = ev.target.closest('summary') && ev.target.closest('details');
+      if (branch && !$('bands-find').value.trim()) board.set('branches', { ...board.get('branches'), [branch.dataset.branch]: !branch.open });
+    });
     $('pane-tune').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-band]');
       if (!b) return;

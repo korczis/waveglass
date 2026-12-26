@@ -91,6 +91,8 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/board.test.mjs
+          yarn --silent types # the protocol of the trees (docs/tree.md)
+          NODE_V8_COVERAGE=$NODECOV node test/tree.test.mjs
       - name: Build the page
         env:
           WAVEGLASS_REVISION: ${{ github.sha }}

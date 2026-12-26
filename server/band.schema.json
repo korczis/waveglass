@@ -8,6 +8,7 @@
   "properties": {
     "label": { "type": "string", "minLength": 1, "maxLength": 40 },
     "about": { "type": "string", "maxLength": 400 },
+    "kind": { "enum": ["broadcast", "aviation", "maritime", "amateur", "everybody", "professional", "networks", "devices", "programme", "links", "satellites", "science", "radar", "defence"] },
     "order": { "$comment": "no longer read, the list goes by frequency; accepted for the scripts kept in browsers", "type": "integer", "minimum": 1 },
     "mhz": { "type": "number", "minimum": 1, "maximum": 6000 },
     "mode": { "enum": ["wfm", "nfm", "am"] },

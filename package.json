@@ -16,7 +16,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "/usr/bin/python3 -m unittest discover -s tests -v",
-    "e2e": "node test/e2e.cjs"
+    "e2e": "node test/e2e.cjs",
+    "types": "tsc -p tsconfig.json"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.3",
@@ -28,6 +29,7 @@
     "elkjs": "0.12.2",
     "flowbite": "4.0.2",
     "playwright-core": "1.65.0",
-    "tailwindcss": "4.3.3"
+    "tailwindcss": "4.3.3",
+    "typescript": "7.0.2"
   }
 }
