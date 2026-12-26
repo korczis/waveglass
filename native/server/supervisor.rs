@@ -100,7 +100,9 @@ impl View {
 }
 
 /// The program that serves a radio.
-pub type Program = dyn Fn(&Radio) -> Command + Send + Sync;
+pub type Program = dyn Fn(&Radio) -> Result<Command, String> + Send + Sync;
+/// The hardware a radio is for: two drivers may be for one device.
+pub type Hardware = dyn Fn(&Radio) -> String + Send + Sync;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -108,29 +110,30 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// The devices of the radios that run.
 #[derive(Default)]
-struct Claims(Mutex<Vec<Radio>>);
+struct Claims(Mutex<Vec<(String, Radio)>>);
 impl Claims {
     /// Whether two radios may mean one device. One without a serial may be any of its driver.
-    fn meet(a: &Radio, b: &Radio) -> bool {
+    fn meet((on, a): &(String, Radio), (to, b): &(String, Radio)) -> bool {
         let serial = |r: &Radio| r.device.get("serial").cloned();
-        a.driver == b.driver && a.driver != "sim" && match (serial(a), serial(b)) {
+        on == to && on != "sim" && match (serial(a), serial(b)) {
             (Some(a), Some(b)) => a == b,
             _ => true,
         }
     }
-    fn take(self: &Arc<Self>, radio: &Radio) -> Result<Claim, String> {
+    fn take(self: &Arc<Self>, hardware: String, radio: &Radio) -> Result<Claim, String> {
+        let one = (hardware, radio.clone());
         let mut all = lock(&self.0);
-        if let Some(other) = all.iter().find(|r| Self::meet(r, radio)) {
-            return Err(format!("{} has this device; give each radio its own serial, or switch one off", other.name));
+        if let Some(other) = all.iter().find(|r| Self::meet(r, &one)) {
+            return Err(format!("{} has this device; give each radio its own serial, or switch one off", other.1.name));
         }
-        all.push(radio.clone());
+        all.push(one);
         Ok(Claim(self.clone(), radio.id.clone()))
     }
 }
 struct Claim(Arc<Claims>, String);
 impl Drop for Claim {
     fn drop(&mut self) {
-        lock(&self.0 .0).retain(|r| r.id != self.1);
+        lock(&self.0 .0).retain(|(_, r)| r.id != self.1);
     }
 }
 
@@ -151,6 +154,7 @@ struct Owner {
 
 pub struct Supervisor {
     program: Arc<Program>,
+    hardware: Arc<Hardware>,
     times: Times,
     claims: Arc<Claims>,
     owners: Mutex<BTreeMap<String, Owner>>,
@@ -158,7 +162,12 @@ pub struct Supervisor {
 
 impl Supervisor {
     pub fn new(times: Times, program: impl Fn(&Radio) -> Command + Send + Sync + 'static) -> Self {
-        Self { program: Arc::new(program), times, claims: Arc::default(), owners: Mutex::default() }
+        Self::with(times, |r| r.driver.clone(), move |r| Ok(program(r)))
+    }
+
+    /// The same, where a radio's driver may be for another's hardware or may not be readable.
+    pub fn with(times: Times, hardware: impl Fn(&Radio) -> String + Send + Sync + 'static, program: impl Fn(&Radio) -> Result<Command, String> + Send + Sync + 'static) -> Self {
+        Self { program: Arc::new(program), hardware: Arc::new(hardware), times, claims: Arc::default(), owners: Mutex::default() }
     }
 
     /// Makes what runs what is configured. A radio whose process would not differ keeps running.
@@ -186,7 +195,7 @@ impl Supervisor {
         let (tell, orders) = channel();
         let view = Arc::new(Mutex::new(View::off()));
         let start = Arc::new(Mutex::new(radio.start.clone()));
-        let life = Life { start: start.clone(), program: self.program.clone(), times: self.times, claims: self.claims.clone(), orders, view: view.clone(), agent: agent(self.times.answer) };
+        let life = Life { start: start.clone(), program: self.program.clone(), hardware: self.hardware.clone(), times: self.times, claims: self.claims.clone(), orders, view: view.clone(), agent: agent(self.times.answer) };
         let first = radio.clone();
         let thread = std::thread::spawn(move || life.run(first));
         Owner { radio: radio.clone(), start, tell, view, thread: Some(thread) }
@@ -254,6 +263,7 @@ enum Left {
 struct Life {
     start: Arc<Mutex<Map<String, Value>>>,
     program: Arc<Program>,
+    hardware: Arc<Hardware>,
     times: Times,
     claims: Arc<Claims>,
     orders: Receiver<Order>,
@@ -275,7 +285,7 @@ impl Life {
                 continue;
             }
             let began = Instant::now();
-            let left = match self.claims.take(&radio) {
+            let left = match self.claims.take((self.hardware)(&radio), &radio) {
                 Ok(claim) => {
                     let left = self.serve(&radio);
                     drop(claim); // after its process is gone
@@ -405,7 +415,7 @@ impl Life {
     #[allow(clippy::type_complexity)]
     fn start(&self, radio: &Radio) -> Result<(String, Running, Receiver<Result<u16, String>>), String> {
         let secret = secret().map_err(|e| format!("no secret for the worker: {e}"))?;
-        let mut command = (self.program)(radio);
+        let mut command = (self.program)(radio)?;
         let mut child = command.env(SECRET_ENV, &secret).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
             .spawn().map_err(|e| format!("{:?} does not start: {e}", command.get_program()))?;
         let (out, err) = (child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));

@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use serde_json::json;
 use waveglass::contract::check;
+use waveglass::drivers::Drivers;
 use waveglass::gate::passes;
 use waveglass::http::Server;
 use waveglass::front::{digest, Front, Settings};
@@ -103,6 +104,11 @@ fn main() {
         let now = registry.change(From::One("r-7", at), |all| { let r = all.find_mut("r-7")?; r.enabled = !r.enabled; Ok(()) }).expect("it is kept");
         at = now.radios[7].revision;
     }), 500.0);
+    let drivers = Drivers::new(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../drivers"), dir.join("drivers"));
+    let mine = include_str!("../../examples/drivers/hackrf-behind-lna.rhai");
+    figure("native/server/drivers.rs: a driver of one's own is read", fastest(50, || {
+        assert_eq!(drivers.read("mine", mine).expect("a record")["switches"], json!([]));
+    }), 10.0);
     // the smallest worker there is (examples/worker.rs), so the figure is the supervisor's own
     let me = std::env::current_exe().expect("this program");
     let target = me.ancestors().nth(3).expect("the folder of the build").to_owned();
@@ -122,7 +128,7 @@ fn main() {
         }
     }), 2000.0);
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let set = Settings { page: dir.join("index.html"), root, origins: Vec::new(), token: String::new(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
+    let set = Settings { page: dir.join("index.html"), drivers: Arc::new(Drivers::new(root.join("drivers"), dir.join("drivers"))), root, origins: Vec::new(), token: String::new(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
     let front = Front::new(set, registry, supervisor);
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
     let (url, serving) = (format!("http://{}", server.addr()), server.clone());

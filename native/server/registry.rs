@@ -89,7 +89,7 @@ impl std::fmt::Display for Refused {
     }
 }
 
-fn is_id(id: &str) -> bool {
+pub fn is_id(id: &str) -> bool {
     let inside = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     !id.is_empty() && id.len() <= ID_MAX && id.chars().all(inside) && !id.starts_with('-') && !id.ends_with('-')
 }

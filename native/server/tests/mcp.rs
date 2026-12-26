@@ -106,7 +106,7 @@ impl Fake {
                 let mut body = vec![0; size];
                 lines.read_exact(&mut body).unwrap();
                 let path = head.split(' ').nth(1).unwrap_or_default().to_string();
-                log.lock().unwrap().push(head + &String::from_utf8(body).unwrap());
+                log.lock().unwrap().push(head + String::from_utf8(body).unwrap().as_str());
                 let (status, body) = answers(path.split('?').next().unwrap());
                 let length = body.len() + if cut { 100 } else { 0 };
                 let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");

@@ -9,5 +9,6 @@ import Waveglass.Spectrum
 import Waveglass.Registry
 import Waveglass.Hub
 import Waveglass.Supervisor
+import Waveglass.Drivers
 import Waveglass.Front
 import Waveglass.Setup

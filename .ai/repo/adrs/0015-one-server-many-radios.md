@@ -75,7 +75,9 @@ gone with the process.
 1. Guarded writes, the radios' file, the hubs, the supervisor, the front: two radios in the selector, managed by
    API and command line.
 2. The configuration page, found devices, import and export.
-3. Drivers in Rhai, `waveglass driver check`, a folder for one's own, three examples.
+3. Drivers in Rhai, `waveglass driver check`, a folder for one's own, three examples. The shipped records stay
+   JSON, which a script stands on by name, so the page, the guides and the Python worker read them as before. A
+   script may not drop the mark of a switch that powers the antenna (`proofs/Waveglass/Drivers.lean`).
 4. WebSocket and MCP over HTTP.
 5. In algoglyph, what compares receivers honestly: the oscillator's offset from a known carrier, and noise floor
    and gain between two radios.

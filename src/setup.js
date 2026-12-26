@@ -287,10 +287,12 @@
     }
     function byHand() {
       const kinds = Object.entries(all.drivers).map(([id, d]) => `<option value="${esc(id)}">${esc(word(d.label))}${d.tested ? '' : ` (${say('not tested on hardware')})`}</option>`).join('');
+      const broken = Object.entries(all.broken || {}).map(([id, why]) => `<li class="py-1"><code>${esc(id)}</code> ${esc(why)}</li>`).join('');
       aside(`<h3 class="text-lg font-semibold text-heading">${say('A new radio')}</h3><form id="setup-new" class="mt-3 space-y-4" novalidate><div class="grid gap-4 sm:grid-cols-2">
           <div><label for="setup-new-name" class="${LABEL}">${say('Name')}</label><input id="setup-new-name" maxlength="64" class="${INPUT}"></div>
           <div><label for="setup-new-driver" class="${LABEL}">${say('Kind')}</label><select id="setup-new-driver" class="${INPUT}">${kinds}</select></div></div>
-        <div class="flex gap-2"><button type="submit" class="${FIRST}">${say('Add')}</button>${CLOSE()}</div></form>`, 'new');
+        <div class="flex gap-2"><button type="submit" class="${FIRST}">${say('Add')}</button>${CLOSE()}</div></form>
+        ${broken && `<div class="mt-4 rounded-base border border-warning-subtle bg-warning-soft p-4 text-sm text-fg-warning"><p class="font-medium">${say('Drivers of your own that make no record')}</p><ul class="mt-1 break-words">${broken}</ul></div>`}`, 'new');
       $('setup-new').addEventListener('submit', (ev) => {
         ev.preventDefault();
         const name = $('setup-new-name').value.trim();

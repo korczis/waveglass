@@ -14,7 +14,9 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/native/target}"
 cargo build --quiet --manifest-path native/Cargo.toml --release --locked
 mkdir -p server/native src/wasm
 for f in libwaveglass_dsp.so libwaveglass_dsp.dylib; do
-  [ -f "$CARGO_TARGET_DIR/release/$f" ] && cp "$CARGO_TARGET_DIR/release/$f" "server/native/libagdsp.${f##*.}"
+  [ -f "$CARGO_TARGET_DIR/release/$f" ] || continue
+  rm -f "server/native/libagdsp.${f##*.}" # macOS kills whoever loads a library that was written over in place
+  cp "$CARGO_TARGET_DIR/release/$f" "server/native/libagdsp.${f##*.}"
 done
 cargo build --quiet --manifest-path native/Cargo.toml --release --locked --target wasm32-unknown-unknown
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_dsp.wasm" src/wasm/agdsp.wasm
@@ -28,7 +30,7 @@ node -e '
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/Cargo.toml --locked
 # The band views' scripting host (native/rhai, ADR 0006): its tests, then the module the build and the page run.
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/rhai/Cargo.toml --locked
-cargo build --quiet --manifest-path native/rhai/Cargo.toml --release --locked --target wasm32-unknown-unknown
+cargo rustc --quiet --manifest-path native/rhai/Cargo.toml --release --locked --target wasm32-unknown-unknown --lib --crate-type cdylib
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_rhai.wasm" src/wasm/rhai.wasm
 # waveglass's own program (native/server, ADR 0012); its tests start the simulated radio.
 cargo build --quiet --manifest-path native/server/Cargo.toml --release --locked

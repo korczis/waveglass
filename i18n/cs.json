@@ -1726,6 +1726,8 @@
   "Add": "Přidat",
   "Devices plugged in": "Připojená zařízení",
   "None was found. Check the cable, and that no other program holds the device.": "Žádné se nenašlo. Zkontrolujte kabel a to, zda zařízení nepoužívá jiný program.",
+  "the driver of {1} is not readable: {2}": "ovladač rádia {1} nejde přečíst: {2}",
+  "Drivers of your own that make no record": "Vaše vlastní ovladače, ze kterých nevznikl záznam",
   "not tested on hardware": "nevyzkoušeno na hardwaru",
   "A new radio": "Nové rádio",
   "Kind": "Druh",

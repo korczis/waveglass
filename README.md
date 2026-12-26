@@ -501,7 +501,7 @@ a broadcast to a whole network has been tested on one machine only.
 `drivers/sim.json`, `drivers/rtlsdr.json`. A record holds the sample rates, the tuning range, the
 gain stages and switches with SoapySDR's names for them, the filter's share of the rate and whether
 the radio leaves a spike at the centre; `server/driver.schema.json` checks it at start, and
-`GET /api/status` gives the page its limits from it. To add a radio, write its record. A tune sets any stage by
+`GET /api/status` gives the page its limits from it. A tune sets any stage by
 its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF's `lna`, `vga` and
 `amp` stay as they were.
 
@@ -511,6 +511,25 @@ with no RDS block in error and no overflow. Its bias tee has not been tried, and
 fit for the band: with a poor one, neither stereo nor RDS came. The tests run the record against a
 stand-in for SoapySDR (`tests/test_drivers.py`). The page draws its
 sliders and toggles from the record too, so the tuner's gain is in the form without a line of code.
+
+**A driver of your own is a script**, in [Rhai](https://rhai.rs), in the server's folder:
+`~/.local/state/waveglass/drivers/<name>.rhai` (`WAVEGLASS_STATE` moves it). It ends with a record, and it may
+stand on another one:
+
+```rhai
+compose([base("rtlsdr"), #{ label: "Attic FM dongle", tested: false, rates: [2_400_000] }])
+```
+
+```sh
+server/native/waveglass driver check attic-fm.rhai   # the record it makes, or what is wrong, with line and column
+server/native/waveglass driver list                  # every driver there is
+```
+
+It is then a kind of radio like the others, in the page too, and a change counts from the radio's next start.
+Three to start from are in `examples/drivers/`: a dongle held to the FM band, a HackRF behind a mast amplifier,
+and an Airspy Mini, for which waveglass ships no record and which nobody has run yet. A script computes data
+and reaches nothing: no file, no network, no program. A switch the shipped record says powers the antenna keeps
+that mark and stays off by default, so your driver cannot take the admin key off it by accident.
 
 ## For scripts and agents
 
