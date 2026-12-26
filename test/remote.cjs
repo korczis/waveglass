@@ -96,7 +96,7 @@ const pages = () => new Promise((resolve) => {
     window.__pcs = [];
     window.RTCPeerConnection = function (config) { const pc = new Real({ ...config, iceServers: [] }); window.__pcs.push(pc); return pc; };
     window.__quickly = (fn) => { // the pauses between two attempts, a hundred times shorter
-      const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms >= 1000 && ms <= 15000 ? ms / 100 : ms, ...a); fn(); };
+      const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms >= 1000 && ms <= 20000 ? ms / 100 : ms, ...a); fn(); };
   });
   const page = await context.newPage();
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
@@ -240,6 +240,27 @@ const pages = () => new Promise((resolve) => {
     await page.waitForFunction(() => window.__sdr.src.simulated);
     assert.doesNotMatch(page.url(), /remote=/);
     await frames(n);
+  });
+
+  await step('a first call that finds no way is made once more, and then it is said', async () => {
+    attic = await remote('attic', 'Attic', 'all');
+    let calls = 0;
+    let bad = 1; // answers whose secret is wrong: neither end's questions are taken
+    forge = (said) => { if (!said.sdp) return said; calls += 1; return calls > bad ? said : { ...said, sdp: said.sdp.replace(/a=ice-pwd:.*/g, `a=ice-pwd:${'x'.repeat(24)}`) }; };
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^connected directly/, 60000);
+    assert.equal(calls, 2);
+    await radios(page);
+    await page.click('#btn-remote-leave');
+    await state(/^disconnected$/);
+    [calls, bad] = [0, 9];
+    // pressed by the page itself: with short pauses the list is read too often for a pointer to rest on it
+    await page.evaluate(() => window.__quickly(() => document.querySelector('[data-remote="attic"]').click()));
+    await state(/^could not connect: no direct way to that radio/);
+    assert.equal(calls, 2);
+    assert.equal(await page.evaluate(() => window.__sdr.src.simulated), true);
+    forge = (said) => said;
+    await stop(attic);
   });
 
   await step('a link opens the radio, on a phone and in Czech, and Disconnect gives the page back', async () => {

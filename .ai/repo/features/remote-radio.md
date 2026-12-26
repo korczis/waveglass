@@ -15,7 +15,7 @@ tags: [server, remote, webrtc]
 
 ## What it does
 
-It lists the radios waiting now with what each covers, on request only those that receive what is tuned, and connects to the one you choose. The spectrum, the sound, the station's data and the radio's own gains work as they do beside it, and with its key so do tuning and scanning. The page shows the round trip, reconnects by itself, and gives you back what you had when you disconnect. The address keeps the radio, so a link opens it.
+It lists the radios waiting now with what each covers, on request only those that receive what is tuned, and connects to the one you choose. The spectrum, the sound, the station's data and the radio's own gains work as they do beside it, and with its key so do tuning and scanning. The page shows the round trip, calls once more when the first call finds no way, reconnects by itself, and gives you back what you had when you disconnect. The address keeps the radio, so a link opens it.
 
 ## What it does not do
 
@@ -27,6 +27,7 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: a page with no rendezvous asks nobody and says so
 - test: anyone sees and hears a radio behind NAT, and only its key tunes it
 - test: a lost connection comes back by itself, and a radio that is gone is said
+- test: a first call that finds no way is made once more, and then it is said
 - test: everybody_sees_and_hears_and_only_the_key_tunes
 - test: a_radio_for_the_key_alone_refuses_the_others_and_gives_a_place_back
 - test: two_networks_without_a_direct_way_meet_at_the_relay

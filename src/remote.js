@@ -17,10 +17,12 @@
     const mac = await crypto.subtle.sign('HMAC', k, enc.encode(`waveglass ${side}\n${fingerprints(sdp)}`));
     return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
+  /** The error of a call that was answered and found no way: another call may find one. */
+  const noWay = () => Object.assign(new Error('no direct way to that radio: both networks keep it closed'), { noWay: true });
   /** `promise`, or an error saying `why` after `ms`. */
   function within(promise, ms, why) {
     let timer;
-    return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error(why)), ms); })]).finally(() => clearTimeout(timer));
+    return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(why instanceof Error ? why : new Error(why)), ms); })]).finally(() => clearTimeout(timer));
   }
   const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -90,8 +92,8 @@
       // the radio proves the key too: whoever stands between the two could not
       if (said.proof && said.proof !== await proof(key, 'radio', said.sdp)) throw new Error('that is not the radio this key belongs to');
       await pc.setRemoteDescription({ type: 'answer', sdp: said.sdp });
-      await within(Promise.race([new Promise((r) => { api.onopen = r; }), over.then(() => { throw new Error('no direct way to that radio: both networks keep it closed'); })]),
-        OPEN_MS, 'no direct way to that radio: both networks keep it closed');
+      await within(Promise.race([new Promise((r) => { api.onopen = r; }), over.then(() => { throw noWay(); })]),
+        OPEN_MS, noWay());
       return { ask, open, way, close, over };
     } catch (e) {
       close();
@@ -102,7 +104,8 @@
   /** The radio `id` as a source. `onState(text)` says how the connection fares; `onEnd(error)` that it is gone. */
   async function createRemote(config, id, { key, onState, onEnd }) {
     let closed = false;
-    let now = await link(config, id, key);
+    // measured: one answer of thirteen lacked the relay's address, and the next call had it
+    let now = await link(config, id, key).catch((e) => { if (!e.noWay) throw e; return link(config, id, key); });
     let { radio, tune: mayTune } = await now.ask('hello');
     const subs = new Set(); // each takes the stream anew from every connection
     const attach = (s) => { s.stop = now.open(s.kind, s.onItem, () => {}); };
