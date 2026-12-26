@@ -26,6 +26,7 @@ const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const NAMED = fs.readFileSync(path.join(ROOT, 'server/remote.json'), 'utf8');
 const CONFIG = { ...JSON.parse(NAMED), rendezvous: 'https://rendezvous.example' };
 let spec = CONFIG; // what the served page says of its rendezvous
+let turned = null; // what a provider answers in the gate's place: { status, type, body }
 let before = ''; // a script the served page runs before its own
 const SECRET = 's'.repeat(40);
 const KEY = 'correct horse battery';
@@ -67,14 +68,14 @@ const pages = () => new Promise((resolve) => {
   const site = await pages();
   const host = await start('waveglass.py', ['--port', '0', '--device', 'driver=sim'], { WAVEGLASS_STATION: 'private-host' }, /http:\/\/[\d.]+:\d+/);
   const desk = await start('rendezvous.py', ['--addr', '127.0.0.1', '--port', '0'],
-    { WAVEGLASS_RADIOS: ['attic', 'cellar'].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
+    { WAVEGLASS_RADIOS: ['attic', 'cellar', 'booth'].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
   // what the page asks passes a gate, as in public; the radio waits at the rendezvous itself
   const WAVEGLASS = path.join(ROOT, 'server/native/waveglass');
   const door = await run(WAVEGLASS, ['gate'], { PORT: '0', WAVEGLASS_GATE_UPLINK: createHash('sha256').update(SECRET).digest('hex') }, /http:\/\/[\d.]+:\d+/);
   door.url = door.url.replace('0.0.0.0', '127.0.0.1');
   await run(WAVEGLASS, ['uplink'], { WAVEGLASS_GATE: door.url, WAVEGLASS_GATE_SECRET: SECRET, WAVEGLASS_GATE_HOME: desk.url }, /connected to/);
-  const remote = (id, name, listen) => start('remote.py', [], { WAVEGLASS_REMOTE_RADIO: host.url, WAVEGLASS_RENDEZVOUS: desk.url, WAVEGLASS_STUN: '',
-    WAVEGLASS_REMOTE_ID: id, WAVEGLASS_REMOTE_NAME: name, WAVEGLASS_REMOTE_SECRET: SECRET, WAVEGLASS_REMOTE_KEY: KEY, WAVEGLASS_REMOTE_LISTEN: listen }, /waits for callers/);
+  const remote = (id, name, listen, more = {}) => start('remote.py', [], { WAVEGLASS_REMOTE_RADIO: host.url, WAVEGLASS_RENDEZVOUS: desk.url, WAVEGLASS_STUN: '',
+    WAVEGLASS_REMOTE_ID: id, WAVEGLASS_REMOTE_NAME: name, WAVEGLASS_REMOTE_SECRET: SECRET, WAVEGLASS_REMOTE_KEY: KEY, WAVEGLASS_REMOTE_LISTEN: listen, ...more }, /waits for callers/);
   const APP = `${site.url}app/`;
 
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required',
@@ -85,6 +86,7 @@ const pages = () => new Promise((resolve) => {
   let forge = (said) => said;
   await context.route(`${CONFIG.rendezvous}/**`, async (route) => {
     if (away) { await route.abort(); return; }
+    if (turned && /\/call$/.test(route.request().url())) { await route.fulfill({ status: turned.status, contentType: turned.type, headers: { 'Access-Control-Allow-Origin': '*' }, body: turned.body }); return; }
     const req = route.request();
     const res = await fetch(req.url().replace(CONFIG.rendezvous, door.url), { method: req.method(), body: req.postData() || undefined,
       headers: { 'Content-Type': 'application/json' } }).catch(() => null);
@@ -107,7 +109,9 @@ const pages = () => new Promise((resolve) => {
     .catch(async (e) => { throw new Error(`remote-state reads "${await page.textContent('#remote-state')}", expected ${re}: ${e.message.split('\n')[0]}`); });
   const rows = () => page.$$eval('#remote-list button', (bs) => bs.map((b) => [b.dataset.remote, b.querySelector('[data-name]').textContent,
     b.querySelector('[data-about]').textContent, b.getAttribute('aria-pressed')]));
-  const listed = (n) => page.waitForFunction((k) => document.querySelectorAll('#remote-list button').length === k, n, { timeout: 40000 });
+  const listed = (n) => page.waitForFunction( // a radio that left is listed for up to a minute, and the list is read every 15
+    (k) => document.querySelectorAll('#remote-list button').length === k, n, { timeout: 60000 })
+    .catch(async () => { throw new Error(`the list holds ${JSON.stringify(await rows())}, expected ${n}; the pane ${await page.isVisible('#remote') ? 'shows' : 'is closed'}, ${await page.evaluate(() => document.visibilityState)}`); });
   const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
   const useKey = async (key) => { await radios(page); await page.fill('#in-remote-key', key); await page.click('#remote-key-form button'); };
   let attic;
@@ -243,7 +247,7 @@ const pages = () => new Promise((resolve) => {
     assert.equal(await page.evaluate(() => window.__sdr.src.remote), 'attic', 'the connection it had stays');
   });
 
-  await step('a lost connection comes back by itself, and a radio that is gone is said', async () => {
+  await step('a lost connection comes back by itself, however long the radio is away', async () => {
     await stop(attic);
     attic = await remote('attic', 'Attic', 'all');
     await state(/^reconnecting$/);
@@ -252,10 +256,63 @@ const pages = () => new Promise((resolve) => {
     await frames(n); // the spectrum runs on over the new connection
     n = await page.evaluate(() => { window.__quickly(() => {}); return window.__sdr.frames; });
     await stop(attic);
-    await state(/^the radio is gone$/, 60000);
+    await state(/^the radio does not answer now: it is called until it does$/, 60000);
+    assert.equal(await page.evaluate(() => window.__sdr.src.remote), 'attic', 'no invented stations in its place');
+    assert.match(page.url(), /[?&]remote=attic/);
+    attic = await remote('attic', 'Attic', 'all');
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await frames(n);
+    // a radio that answers and refuses is not called again
+    turned = { status: 401, type: 'application/json', body: '{"error":"this radio needs its key"}' };
+    await page.evaluate(() => window.__pcs.at(-1).close());
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await state(/^this radio needs its key$/);
+    turned = null;
     await page.waitForFunction(() => window.__sdr.src.simulated);
     assert.doesNotMatch(page.url(), /remote=/);
-    await frames(n);
+  });
+
+  await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
+    await stop(attic);
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^could not connect yet: that radio is not here now\. It is called again until it answers\.$/, 60000);
+    turned = { status: 429, type: 'text/html', body: '<h1>Too Many Requests</h1>' };
+    await state(/^could not connect yet: the meeting place does not answer now\./, 60000);
+    turned = null;
+    away = true;
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await state(/^could not connect yet: the meeting place does not answer now\./, 60000);
+    away = false;
+    // the link outlives a reload: tuning the simulator meanwhile does not take the radio out of it
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98.4 }));
+    await page.waitForFunction(() => /f=98\.4/.test(location.search));
+    assert.match(page.url(), /[?&]remote=attic/);
+    await page.screenshot({ path: path.join(OUT, 'remote-calling.png') });
+    await page.click('#btn-remote-leave');
+    await state(/^disconnected$/);
+    assert.equal(await page.isVisible('#btn-remote-leave'), false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online'))); // and the call that was due is not made
+    await page.waitForTimeout(500);
+    assert.equal(await page.textContent('#remote-state'), 'disconnected');
+    // another radio chosen ends the calls too
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^could not connect yet/, 60000);
+    await page.click('[data-home="sim"]');
+    await state(/^$/);
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^could not connect yet/, 60000);
+    attic = await remote('attic', 'Attic', 'all');
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+    // a first answer that leads nowhere, and a second that connects
+    let calls = 0;
+    forge = (said) => { if (!said.sdp) return said; calls += 1; return calls > 1 ? said : { ...said, sdp: said.sdp.replace(/a=ice-pwd:.*/g, `a=ice-pwd:${'x'.repeat(24)}`) }; };
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^could not connect yet: no direct way to that radio/, 60000);
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    assert.equal(calls, 2);
+    forge = (said) => said;
+    await stop(attic);
   });
 
   await step('a link opens the radio, on a phone and in Czech, and Disconnect gives the page back', async () => {
@@ -276,10 +333,25 @@ const pages = () => new Promise((resolve) => {
     await page.waitForFunction(() => window.__sdr.src.simulated);
     assert.equal(await page.isVisible('#btn-remote-leave'), false);
     // the key is forgotten with an empty field, for the one radio in the list
+    await radios(page); // the list is asked for while it is looked at
     await listed(1);
     await useKey('');
     await state(/jen poslech/);
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => /remote-key/.test(k))), []);
+  });
+
+  await step('a listener who leaves makes room at once for the next one who waits', async () => {
+    const booth = await remote('booth', 'Booth', 'all', { WAVEGLASS_REMOTE_CALLERS: '1' });
+    const other = await context.newPage();
+    await other.goto(`${APP}?remote=booth`);
+    await other.waitForFunction(() => window.__sdr && window.__sdr.src.remote === 'booth', null, { timeout: 30000 });
+    await page.goto(`${APP}?remote=booth`);
+    await state(/^could not connect yet: as many listeners as this radio takes: try again later\./, 60000);
+    await other.close({ runBeforeUnload: true });
+    const left = Date.now();
+    await page.waitForFunction(() => window.__sdr.src.remote === 'booth', null, { timeout: 25000 });
+    assert.ok(Date.now() - left < 20000, `${Date.now() - left} ms`);
+    await stop(booth);
   });
 
   assert.deepEqual(errors, [], 'errors on the page');

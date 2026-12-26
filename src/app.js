@@ -220,7 +220,7 @@
     q.set('step', String(state.step));
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
     if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
-    if (state.src.remote) q.set('remote', state.src.remote); else q.delete('remote');
+    if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     if (state.explain) q.set('explain', '1'); else q.delete('explain');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
@@ -1635,12 +1635,12 @@
   // answered (each way asks it first), and is let go of here, whichever way it came.
   async function take(src, again = false) {
     const old = state.src;
+    if (!src.remote && !again) remotes.dropped();
     if (old === src && !again) return true;
     const answered = await useSource(src);
     if (answered && state.params) adopt(state.params, null);
     if (old !== src && old.close) await old.close();
     if (old.usb) paintUsb('');
-    if (old.remote && !src.remote) remotes.dropped();
     board.set('radio', src.address ? `at:${src.address}` : src.simulated ? 'sim' : '');
     paintRadios();
     return answered;
@@ -1654,7 +1654,7 @@
   function paintRadios() {
     const own = state.home === live;
     homeRows([...(own && !bridges.several() ? [{ id: 'server', name: state.src === live ? radioName() : say('This server\'s radio'), about: say('beside the server of this page'), tone: 'on', current: state.src === live }] : []),
-      { id: 'sim', name: WAYS.sim, about: say('invented stations, received by the real receiver'), tone: 'on', current: state.demo }]);
+      { id: 'sim', name: WAYS.sim, about: say('invented stations, received by the real receiver'), tone: 'on', current: state.demo && !remotes.wanted() }]);
     bridges.repaint();
     addresses.paint();
     $('radio-public').classList.toggle('hidden', !own);
@@ -1745,7 +1745,7 @@
     async join(source) {
       await take(source);
     },
-    leave: goHome });
+    leave: goHome, changed: () => paintRadios() });
 
   // ---- the selector in the top bar, and the radios kept by their address ---------------------------
   const radios = window.WaveglassRadios({ $, wide: window.matchMedia('(min-width: 1024px)') });
