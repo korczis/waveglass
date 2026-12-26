@@ -1329,6 +1329,25 @@
   const genre = (pty) => (pty ? PTY[pty] || `PTY ${pty}` : '');
   // A station's name wherever the page shows one: what RDS said, else an invented station's own.
   const air = window.WaveglassStations.create();
+  // Lines that look like interference, by their even row (src/interference.js). A signal is judged where its
+  // peak stands, not at the channel step its row is named by.
+  const lines = window.WaveglassInterference.create();
+  function lineAt(hz) {
+    const signal = state.last && state.signals.find((s) => s.hz === hz);
+    return lines.at(signal ? signal.at : hz, signal ? (2 * state.last.rate) / state.last.bins : state.step / 2);
+  }
+  /** What a line is, in few words for a row, and with its evidence where there is room. */
+  const lineWords = (n) => (n.coarse ? say('cannot tell it from interference') : say('looks like interference'));
+  function lineWhy(n) {
+    const apart = local.format(n.spacing / 1e3);
+    return n.coarse ? say('Cannot tell whether this is interference: one of {1} steady lines {2} kHz apart, and the display is too coarse to show modulation. A lower sample rate shows more.', n.lines, apart)
+      : say('Looks like interference: one of {1} steady lines {2} kHz apart, without modulation.', n.lines, apart);
+  }
+  function paintLines() {
+    const text = lines.rows().map((r) => (r.coarse ? say('{1} lines {2} kHz apart: the display is too coarse to tell whether they are interference.', r.at.length, local.format(r.spacing / 1e3))
+      : say('{1} lines look like interference: steady, {2} kHz apart, without modulation.', r.at.length, local.format(r.spacing / 1e3)))).join(' ');
+    if ($('signals-lines').textContent !== text) $('signals-lines').textContent = text;
+  }
   function nameAt(hz, m) {
     const s = air.at(hz);
     const e = s && s.name ? null : stationAt(hz, m);
@@ -1338,7 +1357,7 @@
     // a frame from before a retune says nothing about the frequency now on the dial
     const here = frame.listen === state.dial && frame.channel;
     const station = air.at(state.dial);
-    bandView.dialCard({ dial: state.dial, name: nameAt(state.dial, mode()), station: profile().gives.includes('station') ? station : null, channel: here,
+    bandView.dialCard({ dial: state.dial, name: nameAt(state.dial, mode()), station: profile().gives.includes('station') ? station : null, channel: here, line: lineAt(state.dial),
       playing: !!state.player && !!state.params.listen,
       quality: hasQuality(here) ? qualityText(here) : null });
     if (here && station) memories.learn(state.dial, mode(), station.name);
@@ -1431,6 +1450,8 @@
     state.settled = frame.freq;
     if (settling) return;
     state.signals = air.signals(frame, { step: state.step, occupied: profile().presentation.occupied });
+    lines.read(frame, { step: state.step, occupied: profile().presentation.occupied, named: (hz) => !!(air.at(hz) || {}).name });
+    if (state.words) paintLines();
     settleView(frame);
     render(frame, false);
     meter(frame);
@@ -1450,7 +1471,7 @@
   // ---- the view of the band ---------------------------------------------------------------------------
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
-    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
+    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
     wasm: () => partOf('rhai.wasm'), kinds: () => kinds,
@@ -1466,7 +1487,7 @@
     : state.src.remote || state.src.address ? { where: say('This radio stands elsewhere: who runs it adds its receivers.'), own: added, install: elsewhereOnly, remove: elsewhereOnly }
       : { where: say('Kept in this browser, for the simulated radio and a HackRF on this computer.'), own: () => mine.own().map((p) => ({ ...p, label: kinds.has(p.id) ? kinds.get(p.id).label : p.id })), install: mine.install, remove: mine.remove }) });
   async function elsewhereOnly() { throw new Error(say('This radio stands elsewhere: who runs it adds its receivers.')); }
-  const signalList = window.WaveglassSignals({ list: $('signals-list'), count: $('signals-count'), genre, name: (hz) => nameAt(hz),
+  const signalList = window.WaveglassSignals({ list: $('signals-list'), count: $('signals-count'), genre, name: (hz) => nameAt(hz), line: (hz) => { const n = lineAt(hz); return n && { words: lineWords(n), why: lineWhy(n) }; },
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
   function stepSignal(dir) {
     const list = state.signals.map((s) => s.hz);
@@ -1915,6 +1936,8 @@
       text: say('The station\'s name, programme type, PI and RadioText, decoded from 57 kHz; RDS blocks counts those received without error.') },
     { name: say('Audio SNR and treble'), links: [['stage', 'high-blend']],
       text: say('The receiver\'s own reading of the audio; below 38 dB SNR the high blend cuts the treble as far as the noise asks.') },
+    { name: say('Lines that look like interference'), links: [['feature', 'interference']],
+      text: say('A power supply or a USB cable makes a row of lines: evenly spaced, always there, with nothing on any of them. Five or more such lines say so with their spacing; none is hidden, and a lone carrier or a channel raster is never marked.') },
   ];
   // What the receiver reads at a stage, for the chain: the frame's and the channel's own figures.
   const READINGS = {
@@ -2140,7 +2163,13 @@
     return describeAudio(all.subarray(0, need), rate);
   }
   const peaksOf = (f) => f.peaks.map((p) => ({ mhz: Math.round(p.hz / 100) / 1e4, dbfs: p.db,
-    above_floor_db: Math.round((p.db - f.floor) * 10) / 10, station: (air.at(p.hz) || {}).name || null }));
+    above_floor_db: Math.round((p.db - f.floor) * 10) / 10, station: (air.at(p.hz) || {}).name || null, interference: judged(p.hz, f) }));
+  // as native/radio/engine.rs says it: null where it cannot tell, or has not looked long enough
+  function judged(hz, f) {
+    const n = lines.at(hz, (2 * f.rate) / f.bins);
+    return n ? !n.coarse || null : lines.judged() ? false : null;
+  }
+  const evenRows = () => (lines.judged() ? lines.rows().map((r) => ({ spacing: r.spacing, coarse: r.coarse, at: r.at, why: window.WaveglassInterference.why(r) })) : null);
   async function agentTune(update) {
     if (locked()) throw new Error('tuning this radio needs its key');
     if (!(await tune(update))) throw new Error(state.refused || 'superseded');
@@ -2204,7 +2233,7 @@
     },
     async peaks() {
       const f = await freshFrame();
-      return { centre_mhz: f.freq / 1e6, floor_dbfs: f.floor, peaks: peaksOf(f), simulated: f.simulated };
+      return { centre_mhz: f.freq / 1e6, floor_dbfs: f.floor, peaks: peaksOf(f), interference: evenRows(), simulated: f.simulated };
     },
     async watch(a) {
       const end = performance.now() + Math.max(1, Math.min(30, Number(a.seconds || 5))) * 1000;
@@ -2216,7 +2245,7 @@
         await new Promise((r) => setTimeout(r, 20));
       }
       const speaks = state.src === live ? (await bridges.known()).speaks || [] : null;
-      return { ...seen.told(), streams: speaks && { frames: '/api/stream', audio: '/api/audio', ...(speaks.includes('websocket') ? { websocket: '/api/ws' } : {}) } };
+      return { ...seen.told(), interference: evenRows(), streams: speaks && { frames: '/api/stream', audio: '/api/audio', ...(speaks.includes('websocket') ? { websocket: '/api/ws' } : {}) } };
     },
     async spectrum(a) {
       const f = await freshFrame();
@@ -2227,7 +2256,7 @@
         db.push(Math.round(Math.max(...f.db.slice(lo, Math.max(hi, lo + 1))) * 10) / 10);
       }
       return { centre_mhz: f.freq / 1e6, span_mhz: f.rate / 1e6, rbw_hz: f.rbw, averages: f.averages,
-        floor_dbfs: f.floor, simulated: f.simulated, peaks: peaksOf(f), db };
+        floor_dbfs: f.floor, simulated: f.simulated, peaks: peaksOf(f), interference: evenRows(), db };
     },
     async receiver() {
       const f = await freshFrame();

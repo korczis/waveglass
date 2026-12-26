@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use spectrum_core::block::{Block, Format};
+use spectrum_core::interference::{Interference, Row, Sight};
 use spectrum_core::ring::{Piece, Ring};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
@@ -328,6 +329,11 @@ fn receiver_stays(a: &Tuning, b: &Tuning) -> bool {
     channel_stays(a, b) && How::of(&a.plan).map(|h| h.at(0)) == How::of(&b.plan).map(|h| h.at(0))
 }
 
+/// A row of lines as a frame says it.
+fn evenly(r: &Row) -> Value {
+    json!({ "spacing": r.spacing, "coarse": r.coarse, "at": r.at, "why": r.why() })
+}
+
 /// The scout beside the radio, and the station it is to read next.
 type Scouting = (Aside<ForScout>, Arc<Mutex<Option<Target>>>);
 
@@ -341,6 +347,8 @@ enum ForScout {
 struct Work<'a> {
     i: &'a Inner,
     look: Analyzer,
+    /// Which lines look like interference: judged on the frames readers get.
+    lines: Interference,
     receiver: Kept<Receiver>,
     channel: Kept<Channel>,
     audio: Vec<f32>,
@@ -365,7 +373,7 @@ impl<'a> Work<'a> {
     fn new(i: &'a Inner, t: &Tuning) -> Result<Self, String> {
         let heard: Arc<Mutex<Value>> = Arc::default();
         Ok(Self {
-            i, look: analyzer(i, t)?, receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
+            i, look: analyzer(i, t)?, lines: Interference::default(), receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
             scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: i.epochs.fetch_add(1, Relaxed), taken: 0,
             settled: Instant::now(), cut: 0, heard,
         })
@@ -478,8 +486,23 @@ impl<'a> Work<'a> {
             }
             let half = i64::from(t.rate / 2);
             let near: Vec<Value> = stations.within(t.freq - half, t.freq + half).iter().map(shown).collect();
-            (near, seen.peaks.iter().map(|p| json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "name": stations.name_of(p) })).collect::<Vec<_>>())
+            (near, {
+                let (step, occupied) = lock(&i.profiles).profile(&t.plan.profile).map_or((0, 0), |p| (p.presentation.step, i64::from(p.presentation.occupied)));
+                let sight = Sight { freq: t.freq, rate: i64::from(t.rate), fft: t.fft, db: &seen.db, floor: seen.floor, step, occupied };
+                // a peak stands for a line within two bins, for a station by name as anywhere else
+                let bin = i64::from(t.rate) / seen.db.len() as i64;
+                self.lines.see(&sight, seen.peaks.iter().map(|p| (p.hz, p.db)), |hz| {
+                    seen.peaks.iter().any(|p| (p.hz as i64 - hz).abs() <= 2 * bin && stations.name_of(p).is_some())
+                });
+                let judged = self.lines.rows().is_some();
+                let said = |hz: f64| match self.lines.at(hz as i64, 2 * bin) {
+                    Some(r) => (!r.coarse).then_some(true),
+                    None => judged.then_some(false),
+                };
+                seen.peaks.iter().map(|p| json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "name": stations.name_of(p), "interference": said(p.hz) })).collect::<Vec<_>>()
+            })
         };
+        head["interference"] = self.lines.rows().map(|rows| rows.iter().map(evenly).collect::<Vec<_>>()).into();
         head["fft"] = json!(t.fft);
         head["rbw"] = json!(f64::from(t.rate) / t.fft as f64);
         head["averages"] = json!(seen.averages);

@@ -1245,6 +1245,13 @@
               "null"
             ],
             "description": "The station's name, where RDS gave one"
+          },
+          "interference": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it is one of a row of lines that look like interference; null where that cannot be told, or not yet"
           }
         }
       },
@@ -1437,6 +1444,37 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Peak"
+            }
+          },
+          "interference": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Rows of lines that look like interference: evenly spaced, always there, none wider than a bare line. null until the band was watched for 50 frames, about five seconds",
+            "items": {
+              "type": "object",
+              "properties": {
+                "spacing": {
+                  "type": "integer",
+                  "description": "From one line to the next, Hz"
+                },
+                "coarse": {
+                  "type": "boolean",
+                  "description": "true: the display is too coarse to show modulation, so it cannot be told whether the row is interference"
+                },
+                "at": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "description": "The lines, Hz, lowest first"
+                },
+                "why": {
+                  "type": "string",
+                  "description": "The evidence in words"
+                }
+              }
             }
           },
           "stations": {

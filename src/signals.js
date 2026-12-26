@@ -27,7 +27,7 @@
     return best === null ? own : best;
   }
 
-  window.WaveglassSignals = ({ list, count, empty, reading, page, genre, name }) => {
+  window.WaveglassSignals = ({ list, count, empty, reading, page, genre, name, line }) => {
     const rows = new Map();
     const held = window.WaveglassPanelKit.hold(list);
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -64,8 +64,9 @@
         const mhz = (s.hz / 1e6).toFixed(3);
         const called = name(s.hz);
         set(r.first, called || mhz);
-        set(r.second, [called && `${mhz} MHz`, s.station && genre(s.station.pty), s.station && s.station.rt].filter(Boolean).join(' · '));
-        r.button.title = (s.station && s.station.rt) || '';
+        const note = line(s.hz);
+        set(r.second, [called && `${mhz} MHz`, note && note.words, s.station && genre(s.station.pty), s.station && s.station.rt].filter(Boolean).join(' · '));
+        r.button.title = note ? note.why : (s.station && s.station.rt) || '';
         set(r.level, `+${s.level} dB`);
         r.button.classList.toggle('opacity-60', !s.live); // heard a moment ago
         r.bar.style.width = `${Math.min(100, (s.level / FULL_DB) * 100).toFixed(0)}%`;

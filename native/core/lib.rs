@@ -6,6 +6,7 @@
 //! [`ring::Ring`] keeps the last of them.
 pub mod block;
 pub mod follow;
+pub mod interference;
 pub mod ledger;
 pub mod plan;
 pub mod ring;

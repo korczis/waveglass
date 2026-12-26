@@ -2,7 +2,7 @@
 (function () {
   const { mhz, keyed, set, part, node, lasted, BUTTON } = window.WaveglassPanelKit;
   const SHOWN = 60;
-  window.WaveglassPanels.log = { title: (say) => say('Log'), make({ root, say, word, name, listen }) {
+  window.WaveglassPanels.log = { title: (say) => say('Log'), make({ root, say, word, name, listen, lineAt, lineWords }) {
     const list = node('<ol class="divide-y divide-default"></ol>');
     const empty = node('<p class="p-2 text-sm text-body"></p>');
     empty.textContent = say('Every transmission is written here with its time, length and strength.');
@@ -20,8 +20,9 @@
       empty.classList.toggle('hidden', log.length > 0);
       paintRows(log.slice(0, SHOWN), (e) => `${e.hz}/${e.from}`, (li, e) => {
         const called = e.name ? word(e.name) : name(e.hz);
-        set(part(li, 'name'), called ? `${called} · ${mhz(e.hz)}` : mhz(e.hz));
-        set(part(li, 'length'), e.to ? lasted(e.to - e.from, say) : say('on air'));
+        const line = lineAt(e.hz);
+        set(part(li, 'name'), [called, mhz(e.hz), line && lineWords(line)].filter(Boolean).join(' · '));
+        set(part(li, 'length'), e.to ? lasted(e.to - e.from, say) : line && !line.coarse ? '' : say('on air'));
         set(part(li, 'level'), `+${Math.round(e.snr)} dB`);
       });
     } };

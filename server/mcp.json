@@ -84,7 +84,7 @@
     },
     {
       "name": "spectrum",
-      "description": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin reduced to exactly `points` values (the strongest bin of each group).",
+      "description": "One fresh spectrum frame, summarised: centre, span, RBW, floor, peaks, and the power per bin reduced to exactly `points` values (the strongest bin of each group). `interference` holds the rows of lines that look like interference and why; it is null until the band was watched for five seconds, so ask `watch` for 6 or more.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -99,7 +99,7 @@
     },
     {
       "name": "peaks",
-      "description": "The strongest signals in the tuned band, with level above the noise floor, and the station's name where RDS gave one.",
+      "description": "The strongest signals in the tuned band, with level above the noise floor, and the station's name where RDS gave one. `interference` holds the rows of lines that look like interference and why; it is null until the band was watched for five seconds, so ask `watch` for 6 or more.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -122,7 +122,7 @@
     },
     {
       "name": "watch",
-      "description": "What came and went on the tuned band in `seconds` of watching: each signal with its strongest level, the share of the time it was there and its station's name, the noise floor's range, and where a program reads the same without an end (SSE and WebSocket of the server; none on a page that runs its own radio). One frame shows a moment; this finds a burst and tells a steady carrier from one that comes and goes.",
+      "description": "What came and went on the tuned band in `seconds` of watching: each signal with its strongest level, the share of the time it was there and its station's name, the noise floor's range, and where a program reads the same without an end (SSE and WebSocket of the server; none on a page that runs its own radio). One frame shows a moment; this finds a burst and tells a steady carrier from one that comes and goes. `interference` holds the rows of lines that look like interference and why; it is null under about six seconds.",
       "inputSchema": {
         "type": "object",
         "properties": {
