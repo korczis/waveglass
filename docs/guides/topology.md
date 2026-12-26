@@ -119,7 +119,7 @@ reached from outside. Four programs take part:
 - **The radio's side** (`server/remote.py`), beside a radio host. It asks the rendezvous for callers
   and holds the question open, so it only ever connects outwards. It reaches the radio by
   [the HTTP API](catalogue:operations), as a web server does.
-- **The rendezvous** (`server/rendezvous.py`), a small program that may run at home too. It keeps the list of
+- **The rendezvous** (`waveglass rendezvous`), a small program that may run at home too. It keeps the list of
   radios waiting now, with what each covers and demodulates, and passes one offer and one answer
   between a page and a radio. No spectrum, sound or tuning goes through it, and it writes nothing down.
 - **The gate** (`waveglass gate`), the rendezvous's public address when it runs at home. It passes on the list
@@ -132,12 +132,22 @@ encrypts it. Frames, audio and questions are three data channels; what is late i
 queued. Between two networks whose NATs both change the port for each peer (many mobile networks do) there is
 no direct way; there the radio's side can wait at a TURN relay, which passes on what it cannot read.
 
+A connection is not yet a radio, so the page asks the radio's own status before it says it is connected.
+When the radio's program starts again, the stream is opened anew over the same connection. The time limits
+of a call are [proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Budget.lean) to fit into each other: the radio's side answers before the rendezvous gives
+the caller up, and keeps no place for a page that has given up.
+
 The page does not give up. A radio that is away, restarting or full is called again after 1, 2, 5 and
 10 seconds and then every 12 to 15, and at once when the browser says the network is back; the pauses are
 [proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Patience.lean) to keep one page under six calls a minute, of the 30 a rendezvous
 lets one radio have. Only a refusal that a new call cannot change ends it: a wrong key, or a radio that
 wants one. A page that is left says so, and its place is free for the next listener. The link keeps the
 radio all the while: share `app/?remote=<radio>`, and it opens the radio whenever the radio is there.
+
+To let somebody tune, connect with the key and press "Copy a link with the key". The link is
+`app/?remote=<radio>#key=<key>`. A browser sends what stands after the `#` to no server; the page reads it,
+takes it out of the address bar and keeps it for that tab. The link is the key itself: whoever gets it can
+tune, and pass it on, until the owner sets another `WAVEGLASS_REMOTE_KEY` and starts the radio's side again.
 
 Who may do what is the owner's choice. With `WAVEGLASS_REMOTE_LISTEN=all` everyone sees the
 spectrum and hears the sound; a tune always needs the key. The key stays in the browser: it signs

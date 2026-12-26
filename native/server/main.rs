@@ -1,4 +1,5 @@
-//! The `waveglass` program: `mcp` is the MCP server, `gate` and `uplink` the public door of a rendezvous at home.
+//! The `waveglass` program: `mcp` is the MCP server, `rendezvous` is where a page and a
+//! radio behind NAT meet, `gate` and `uplink` the public door of one at home.
 use std::io::{stdin, stdout};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -7,6 +8,7 @@ use std::sync::Arc;
 use waveglass::front::Site;
 use waveglass::gate::{self, Gate, Times, Uplink};
 use waveglass::http::Server;
+use waveglass::rendezvous::{self, Desk};
 
 const USAGE: &str = "usage: waveglass serve  the page and the API over the radios of this machine, a process for each
   WAVEGLASS_ADDR, WAVEGLASS_PORT  where it listens (127.0.0.1, several separated by commas; 8073)
@@ -21,6 +23,9 @@ const USAGE: &str = "usage: waveglass serve  the page and the API over the radio
   WAVEGLASS_URL     the radio's address (http://127.0.0.1:8073)
   WAVEGLASS_BRIDGE  which radio of a web server that reaches several
   WAVEGLASS_TOKEN   the token a radio asks for before it tunes
+       waveglass rendezvous  where a page and a radio behind NAT find each other
+  WAVEGLASS_ADDR, PORT   where it listens (0.0.0.0, 8075)
+  WAVEGLASS_RADIOS       who may wait: id:sha256-of-its-secret, separated by commas
        waveglass gate   the public door of a rendezvous that runs at home
   PORT                   where it listens (8076)
   WAVEGLASS_GATE_UPLINK  the SHA-256 of the uplink's secret
@@ -72,6 +77,17 @@ fn mcp() -> Result<(), String> {
     waveglass::mcp::serve(&api, stdin().lock(), stdout().lock()).map_err(|e| e.to_string())
 }
 
+fn rendezvous() -> Result<(), String> {
+    let desk = Arc::new(Desk::new(&env("WAVEGLASS_RADIOS"), rendezvous::Times::default())?);
+    let at = format!("{}:{}", or(env("WAVEGLASS_ADDR"), "0.0.0.0"), or(env("PORT"), "8075"));
+    let server = waveglass::http::Server::bind(&at).map_err(|e| e.to_string())?;
+    // untested-begin: it ends by a signal, which writes no reading; the_program_listens_where_it_is_told runs these lines
+    println!("rendezvous on http://{}", server.addr());
+    rendezvous::serve(&server, desk);
+    Ok(())
+    // untested-end
+}
+
 fn gate() -> Result<(), String> {
     let gate = Arc::new(Gate::new(&env("WAVEGLASS_GATE_UPLINK"), Times::default())?);
     let server = Server::bind(&format!("0.0.0.0:{}", or(env("PORT"), "8076"))).map_err(|e| e.to_string())?;
@@ -95,6 +111,7 @@ fn main() -> ExitCode {
         "admin-key" => admin_key(),
         _ if args.first().is_some_and(|a| a == "radio") => radio(&args[1..]),
         "mcp" => mcp(),
+        "rendezvous" => rendezvous(),
         "gate" => gate(),
         "uplink" => uplink(),
         _ => {

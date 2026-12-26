@@ -66,11 +66,12 @@ const pages = () => new Promise((resolve) => {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const site = await pages();
-  const host = await start('waveglass.py', ['--port', '0', '--device', 'driver=sim'], { WAVEGLASS_STATION: 'private-host' }, /http:\/\/[\d.]+:\d+/);
-  const desk = await start('rendezvous.py', ['--addr', '127.0.0.1', '--port', '0'],
-    { WAVEGLASS_RADIOS: ['attic', 'cellar', 'booth'].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
-  // what the page asks passes a gate, as in public; the radio waits at the rendezvous itself
+  const radio = (port) => start('waveglass.py', ['--port', port, '--device', 'driver=sim'], { WAVEGLASS_STATION: 'private-host' }, /http:\/\/[\d.]+:\d+/);
+  let host = await radio('0');
   const WAVEGLASS = path.join(ROOT, 'server/native/waveglass');
+  const desk = await run(WAVEGLASS, ['rendezvous'], { WAVEGLASS_ADDR: '127.0.0.1', PORT: '0',
+    WAVEGLASS_RADIOS: ['attic', 'cellar', 'booth'].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
+  // what the page asks passes a gate, as in public; the radio waits at the rendezvous itself
   const door = await run(WAVEGLASS, ['gate'], { PORT: '0', WAVEGLASS_GATE_UPLINK: createHash('sha256').update(SECRET).digest('hex') }, /http:\/\/[\d.]+:\d+/);
   door.url = door.url.replace('0.0.0.0', '127.0.0.1');
   await run(WAVEGLASS, ['uplink'], { WAVEGLASS_GATE: door.url, WAVEGLASS_GATE_SECRET: SECRET, WAVEGLASS_GATE_HOME: desk.url }, /connected to/);
@@ -251,7 +252,11 @@ const pages = () => new Promise((resolve) => {
     await stop(attic);
     attic = await remote('attic', 'Attic', 'all');
     await state(/^reconnecting$/);
+    await page.click('#btn-play'); // a sound asked for meanwhile comes with the connection, and stops when told to
     await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !window.__sdr.player);
     let n = await page.evaluate(() => window.__sdr.frames);
     await frames(n); // the spectrum runs on over the new connection
     n = await page.evaluate(() => { window.__quickly(() => {}); return window.__sdr.frames; });
@@ -270,6 +275,26 @@ const pages = () => new Promise((resolve) => {
     turned = null;
     await page.waitForFunction(() => window.__sdr.src.simulated);
     assert.doesNotMatch(page.url(), /remote=/);
+  });
+
+  await step('the radio\'s own program starts again: the picture returns, and nobody is shown another one meanwhile', async () => {
+    const port = new URL(host.url).port;
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await frames();
+    await stop(host);
+    await page.waitForFunction(() => document.getElementById('conn-badge').textContent.trim() !== 'live', null, { timeout: 30000 });
+    host = await radio(port);
+    await frames(await page.evaluate(() => window.__sdr.frames)); // over the same connection, with no reload
+    assert.equal(await page.evaluate(() => window.__pcs.length), 1);
+    // who comes while it is down is not shown the simulator as if it were that radio
+    await stop(host);
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^could not connect yet: .*It is called again until it answers\.$/, 60000);
+    assert.equal(await page.evaluate(() => !!window.__sdr.src.remote), false);
+    host = await radio(port);
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
   });
 
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
@@ -338,6 +363,51 @@ const pages = () => new Promise((resolve) => {
     await useKey('');
     await state(/jen poslech/);
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => /remote-key/.test(k))), []);
+  });
+
+  await step('a link with the key lets whoever opens it tune, and the key goes to no server', async () => {
+    const sent = [];
+    const note = (r) => sent.push(`${r.url()} ${r.postData() || ''}`);
+    page.on('request', note);
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate(() => localStorage.setItem('waveglass.remote-key.attic', 'the key this browser had'));
+    const tunes = /^connected directly · \d+ ms · you may tune it$/;
+    await page.goto(`${APP}?remote=attic#${new URLSearchParams({ key: KEY })}`);
+    await state(tunes);
+    assert.doesNotMatch(page.url(), /#|key/, 'the key has left the address bar');
+    assert.equal(await page.evaluate(() => localStorage.getItem('waveglass.remote-key.attic')), 'the key this browser had');
+    await page.reload();
+    await state(tunes);
+    // the link is copied, and opened by somebody who has nothing yet
+    await radios(page);
+    await page.click('#btn-remote-share');
+    await state(/^link copied: whoever has it can tune this radio$/);
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(link, `${APP}?remote=attic#${new URLSearchParams({ key: KEY })}`);
+    await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+    await page.goto('about:blank');
+    await page.goto(link);
+    await state(tunes);
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 97.3, mode: 'wfm' }));
+    await page.waitForFunction(() => window.__sdr.params.listen === 97.3e6);
+    assert.equal((await (await fetch(`${host.url}/api/params`)).json()).listen, 97.3e6, 'the radio itself was tuned');
+    await radios(page);
+    await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; });
+    await page.click('#btn-remote-share');
+    await state(/^the browser did not let the link be copied$/);
+    // without a key there is nothing to share; the link pasted into the same tab gives it back
+    await useKey('');
+    await state(/listening only: tuning needs its key$/);
+    assert.equal(await page.isVisible('#btn-remote-share'), false);
+    await page.evaluate((k) => { location.hash = new URLSearchParams({ key: k }).toString(); }, KEY);
+    await state(tunes);
+    assert.doesNotMatch(page.url(), /#/);
+    await useKey('');
+    await state(/listening only: tuning needs its key$/);
+    page.off('request', note);
+    assert.ok(sent.some((r) => /\/call /.test(r)), 'the calls were seen');
+    assert.deepEqual(sent.filter((r) => r.includes(KEY) || r.includes(encodeURIComponent(KEY)) || r.includes(KEY.replaceAll(' ', '+'))), []);
   });
 
   await step('a listener who leaves makes room at once for the next one who waits', async () => {

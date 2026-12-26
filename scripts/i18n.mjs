@@ -82,7 +82,7 @@ export const said = (root, files) => [...new Set(files.flatMap((f) => [...readFi
   .matchAll(/\b(?:say\(|about: )'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, '\''))))];
 
 /** What a Rust source refuses with: its owned and formatted sentences before its own tests, a value as {1}. */
-const refused = (source) => [...source.split('#[cfg(test)]')[0].matchAll(/(?<!println!\()(format!\(|write!\(f, )?"((?:[^"\\\n]|\\.)*)"(\.into\(\)|\.to_owned\(\))?/g)]
+const refused = (source) => [...source.split('#[cfg(test)]')[0].matchAll(/(?<!println!\()(format!\(|write!\(f, |refused\(\d+, )?"((?:[^"\\\n]|\\.)*)"(\.into\(\)|\.to_owned\(\))?/g)]
   .filter((m) => (m[1] || m[3]) && !/^(?:Bearer|GET,) /.test(m[2]) && /[a-z]{2} |[a-z] [a-z]{2}/.test(m[2])).map((m) => { let n = 0; return m[2].replace(/\\"/g, '"').replace(/\{[^}]*\}/g, () => `{${n += 1}}`); });
 
 /** What `files` answer in English for the radio to show: their errors, notes and names, a value as {1}. */

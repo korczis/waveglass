@@ -1,8 +1,9 @@
-"""The radio behind NAT: the rendezvous (server/rendezvous.py), alone and as a process, and the
+"""The radio behind NAT, at the real rendezvous (native/server/rendezvous.rs, tested there): the
 radio's side of the connection (server/remote.py) against a simulated radio and a real WebRTC peer.
-The second part needs aiortc; where it is not installed that part is skipped, unless WAVEGLASS_NEEDS_RTC says it must run."""
+It needs aiortc; where that is not installed it is skipped, unless WAVEGLASS_NEEDS_RTC says it must run."""
 
 import asyncio
+import contextlib
 import errno
 import hashlib
 import io
@@ -10,7 +11,6 @@ import json
 import os
 import shutil
 import socket
-import struct
 import subprocess
 import sys
 import threading
@@ -26,7 +26,6 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "server"), str(HERE)]
 import contract  # noqa: E402
 import procs  # noqa: E402
-import rendezvous  # noqa: E402
 
 try:
     import aiortc
@@ -37,6 +36,7 @@ except ImportError:  # CI installs it: WAVEGLASS_NEEDS_RTC=1 makes its absence a
 if aiortc:
     import remote
 
+WAVEGLASS = HERE.parent / "server/native/waveglass"  # scripts/native.sh builds it
 TURNSERVER = shutil.which("turnserver")  # coturn; CI installs it
 if os.environ.get("WAVEGLASS_NEEDS_RTC") and not TURNSERVER and os.environ.get("CI"):
     raise RuntimeError("coturn is not installed: the relay would go untested")
@@ -46,98 +46,6 @@ ENROLLED = f"attic:{hashlib.sha256(SECRET.encode()).hexdigest()}"
 ABOUT = {"schema": "waveglass-remote-radio/1", "id": "attic", "name": "Attic", "driver": "sim", "device": "Simulated radio",
          "simulated": True, "covers": [1, 6000], "modes": ["wfm", "nfm", "am"], "listen": "all", "tune": "key"}
 OFFER = "v=0\r\na=fingerprint:sha-256 AA:BB\r\n"
-
-
-class DeskTest(unittest.TestCase):
-    def setUp(self):
-        self.t = 100.0
-        self.desk = rendezvous.Desk(ENROLLED, now=lambda: self.t)
-        for name, s in (("WAIT_S", 0.05), ("ANSWER_S", 0.3)):
-            p = mock.patch.object(rendezvous, name, s)
-            p.start()
-            self.addCleanup(p.stop)
-
-    def test_a_page_finds_a_radio_by_what_it_can_do(self):
-        self.assertEqual(self.desk.radios(), [], "enrolled is not here yet")
-        self.assertIsNone(self.desk.wait("attic", SECRET, ABOUT))
-        self.assertEqual([r["name"] for r in self.desk.radios()], ["Attic"])
-        for wants, found in (({"covers": "98.5"}, 1), ({"covers": "7000"}, 0), ({"mode": "am"}, 1), ({"mode": "cw"}, 0),
-                             ({"listen": "all"}, 1), ({"listen": "key"}, 0), ({"simulated": "0"}, 0)):
-            self.assertEqual(len(self.desk.radios(wants)), found, wants)
-        with self.assertRaises(contract.ParamError):
-            self.desk.radios({"covers": "here"})
-        self.t += rendezvous.SEEN_S
-        self.assertEqual(self.desk.radios(), [], "one that stopped asking is gone")
-        with self.assertRaises(contract.Absent):
-            self.desk.call("attic", {"sdp": OFFER})
-
-    def test_only_an_enrolled_radio_waits_and_says_only_what_the_schema_allows(self):
-        for radio, secret in (("attic", "guess"), ("cellar", SECRET)):
-            with self.assertRaises(contract.Denied):
-                self.desk.wait(radio, secret, ABOUT)
-        for about in ({**ABOUT, "address": "somewhere"}, {**ABOUT, "id": "other"}):
-            with self.assertRaises(contract.ParamError):
-                self.desk.wait("attic", SECRET, about)
-        for bad in ("attic", "attic:short", "At tic:" + "0" * 64):
-            with self.assertRaises(ValueError):
-                rendezvous.Desk(bad)
-
-    def answering(self, said):
-        """The radio in a thread: it takes one call and answers it."""
-        def work():
-            call = None
-            while not call:
-                call = self.desk.wait("attic", SECRET, ABOUT)
-            self.got = call
-            self.desk.answer("attic", SECRET, {"call": call["call"], **said})
-        self.desk.wait("attic", SECRET, ABOUT)
-        t = threading.Thread(target=work)
-        t.start()
-        self.addCleanup(t.join)
-
-    def test_a_call_gets_the_radio_s_answer(self):
-        self.answering({"sdp": "v=0 answer", "proof": "p"})
-        self.assertEqual(self.desk.call("attic", {"sdp": OFFER, "proof": "q"}), {"sdp": "v=0 answer", "proof": "p"})
-        self.assertEqual((self.got["sdp"], self.got["proof"]), (OFFER, "q"))
-        self.desk.answer("attic", SECRET, {"call": "long gone"})  # a caller that left: nothing happens
-
-    def test_a_refusal_is_told_and_a_silent_radio_is_absent(self):
-        self.answering({"error": "full"})
-        with self.assertRaisesRegex(contract.Busy, "full"):
-            self.desk.call("attic", {"sdp": OFFER})
-        with self.assertRaisesRegex(contract.Absent, "did not answer"):
-            self.desk.call("attic", {"sdp": OFFER})
-        self.assertFalse(self.desk.seats["attic"].calls or self.desk.seats["attic"].open, "nothing is kept of it")
-        with self.assertRaises(contract.ParamError):
-            self.desk.call("attic", {"sdp": "hello"})
-
-    def test_a_radio_that_asks_anew_gets_the_caller_not_its_older_question(self):
-        got = []
-        with mock.patch.object(rendezvous, "WAIT_S", 2):
-            older = threading.Thread(target=lambda: got.append(self.desk.wait("attic", SECRET, ABOUT)))
-            older.start()
-            while not self.desk.seats["attic"].asking:
-                time.sleep(0.01)
-            newer = threading.Thread(target=lambda: got.append(self.desk.wait("attic", SECRET, ABOUT)))
-            newer.start()
-            older.join(1)
-            self.assertEqual(got, [None], "the older question is over")
-            with self.assertRaises(contract.Absent):
-                self.desk.call("attic", {"sdp": OFFER})
-            newer.join()
-        self.assertEqual(got[1]["sdp"], OFFER)
-
-    def test_calls_are_bounded(self):
-        self.desk.wait("attic", SECRET, ABOUT)
-        with mock.patch.object(rendezvous, "ANSWER_S", 0), mock.patch.object(rendezvous, "PER_MINUTE", 2):
-            for expected in (contract.Absent, contract.Absent, contract.Busy):
-                with self.assertRaises(expected):
-                    self.desk.call("attic", {"sdp": OFFER})
-            self.t += 30
-            self.desk.wait("attic", SECRET, ABOUT)
-            self.t += 31
-            with self.assertRaises(contract.Absent):  # a minute later it may be called again
-                self.desk.call("attic", {"sdp": OFFER})
 
 
 def ask(base, path, body=None, secret=None, method=None, raw=None):
@@ -157,60 +65,10 @@ def start(script, *args, env=None):
 
 
 def rendezvous_process():
-    proc, line = start("rendezvous.py", "--addr", "127.0.0.1", "--port", "0", env={"WAVEGLASS_RADIOS": ENROLLED})
-    return proc, line.split(" on ")[1]
+    proc = procs.run([str(WAVEGLASS), "rendezvous"], {"WAVEGLASS_ADDR": "127.0.0.1", "PORT": "0", "WAVEGLASS_RADIOS": ENROLLED})
+    return proc, proc.stdout.readline().strip().split(" on ")[1]
 
 
-class RendezvousProcessTest(unittest.TestCase):
-    def test_it_answers_any_page_and_refuses_what_is_no_request(self):
-        proc, base = rendezvous_process()
-        self.addCleanup(procs.stop, proc)
-        status, headers, said = ask(base, "/radios?covers=98")
-        self.assertEqual((status, said), (200, {"schema": "waveglass-rendezvous/1", "radios": []}))
-        self.assertEqual(headers["Access-Control-Allow-Origin"], "*", "the page is on another origin")
-        self.assertEqual(ask(base, "/radios/attic/call", method="OPTIONS")[0], 204)
-        self.assertEqual(ask(base, "/healthz")[2]["ok"], True)
-        for path, kw, code in (("/nothing", {}, 404), ("/nothing", {"body": {}}, 404), ("/radios?covers=x", {}, 400),
-                               ("/radios/attic/call", {"body": {"sdp": OFFER}}, 503), ("/radios/attic/call", {"raw": b"[1]"}, 400),
-                               ("/radios/attic/call", {"raw": b"{"}, 400), ("/radios/attic/call", {"raw": b"x" * 40000}, 413),
-                               ("/radios/attic/wait", {"body": ABOUT, "secret": "wrong"}, 401),
-                               ("/radios/attic/answer", {"body": {"call": "x"}, "secret": SECRET}, 204)):
-            self.assertEqual(ask(base, path, **kw)[0], code, (path, kw))
-
-
-    def test_a_caller_that_leaves_before_the_answer_harms_nobody(self):
-        proc, base = rendezvous_process()
-        self.addCleanup(procs.stop, proc)
-        host, port = base.removeprefix("http://").split(":")
-        body = json.dumps(ABOUT).encode()
-        with socket.create_connection((host, int(port))) as s:
-            s.sendall(b"POST /radios/attic/wait HTTP/1.1\r\nAuthorization: Bearer %s\r\nContent-Length: %d\r\n\r\n%s" % (SECRET.encode(), len(body), body))
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))  # reset, not closed
-        for _ in range(3):  # each new question ends the one before, whose reader has left
-            time.sleep(0.2)
-            with socket.create_connection((host, int(port))) as s:
-                s.sendall(b"POST /radios/attic/wait HTTP/1.1\r\nAuthorization: Bearer %s\r\nContent-Length: %d\r\n\r\n%s" % (SECRET.encode(), len(body), body))
-                time.sleep(0.2)
-                s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-        self.assertEqual(ask(base, "/radios")[2]["radios"], [ABOUT])
-
-    def test_it_holds_a_bounded_number_of_requests(self):
-        with mock.patch.object(rendezvous, "HELD_MAX", 1), mock.patch.object(rendezvous, "WAIT_S", 1):
-            server = ThreadingHTTPServer(("127.0.0.1", 0), rendezvous.make_handler(rendezvous.Desk(ENROLLED)))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        base = f"http://127.0.0.1:{server.server_address[1]}"
-        with mock.patch.object(rendezvous, "WAIT_S", 1):
-            waiting = threading.Thread(target=ask, args=(base, "/radios/attic/wait", ABOUT, SECRET))
-            waiting.start()
-            time.sleep(0.3)
-            self.assertEqual(ask(base, "/radios")[0], 429)
-            waiting.join()
-        self.assertEqual(len(ask(base, "/radios")[2]["radios"]), 1)
-
-
-@unittest.skipUnless(aiortc, "aiortc is not installed")
 class RemoteTest(unittest.TestCase):
     """Everything of the way but the page: a simulated radio, a rendezvous and remote.py, three
     processes, and a WebRTC peer in the page's place."""
@@ -410,7 +268,9 @@ class RemoteTest(unittest.TestCase):
                 # neither side can be reached directly: the page names a port nobody listens on, and
                 # of the radio's addresses the page is told the relay's alone
                 offer = nowhere(pc.localDescription.sdp, at)
+                asked_at = time.monotonic()
                 said = (await asyncio.to_thread(ask, self.at, "/radios/attic/call", {"sdp": offer}))[2]
+                self.assertLess(time.monotonic() - asked_at, 4, "a relay that answers is not waited for further")
                 self.assertIn(" typ relay raddr 0.0.0.0 rport 0", said["sdp"])
                 kept = "".join(x for x in said["sdp"].splitlines(keepends=True) if "a=candidate:" not in x or "typ relay" in x)
                 await pc.setRemoteDescription(aiortc.RTCSessionDescription(kept, "answer"))
@@ -435,45 +295,88 @@ class RemoteTest(unittest.TestCase):
             self.assertEqual(remote.Relay(env["WAVEGLASS_RELAY_API"], "k1", "hush").servers(), [])
         self.assertNotIn("hush", str(told.call_args), "a secret is not written down")
 
-    def test_a_relay_that_is_late_is_asked_once_more_and_the_caller_stays(self):
-        """A relay that never answers: two connections are tried, and the direct way of the second holds."""
-        heard = []
+    def reached(self, caller, change=lambda sdp: sdp):
+        """How long `caller` took to answer a page's offer (s), its answer, and that the two connected."""
+        async def go():
+            pc = aiortc.RTCPeerConnection()
+            pc.createDataChannel("api")
+            it = caller()
+            try:
+                await pc.setLocalDescription(await pc.createOffer())
+                asked = time.monotonic()
+                said = await it.answer({"sdp": change(pc.localDescription.sdp)})
+                took = time.monotonic() - asked
+                await pc.setRemoteDescription(aiortc.RTCSessionDescription(said["sdp"], "answer"))
+                for _ in range(100):
+                    if it.pc.connectionState == "connected":
+                        break
+                    await asyncio.sleep(0.1)
+                self.assertEqual(it.pc.connectionState, "connected")
+                return took, said["sdp"]
+            finally:
+                await it.close()
+                await pc.close()
+        return asyncio.run(go())
+
+    def test_a_relay_that_is_late_is_asked_once_more(self):
+        host = mock.Mock(key=KEY)
+        host.admit.return_value = True
+        heard = set()
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as mute:
             mute.bind(("127.0.0.1", 0))
             mute.settimeout(0.2)
             relay = [aiortc.RTCIceServer(urls=f"turn:127.0.0.1:{mute.getsockname()[1]}?transport=udp", username="u", credential="p")]
+            with mock.patch("builtins.print") as told, mock.patch.object(remote, "RELAY_TRY_S", 0.6):
+                took, sdp = self.reached(lambda: remote.Caller(host, [], relay))
+            with contextlib.suppress(TimeoutError):
+                while True:
+                    heard.add(mute.recvfrom(2048)[1])
+        self.assertIn("asked once more", str(told.call_args_list))
+        self.assertEqual(len(heard), 2, "each question leaves from a port of its own")
+        self.assertNotIn("typ relay", sdp)
+        self.assertLess(took, 3, "the caller is answered without waiting aioice's 5 s")
 
-            async def go():
-                pc = aiortc.RTCPeerConnection()
-                pc.createDataChannel("api")
-                host = mock.Mock(key=KEY)
-                host.admit.return_value = True
-                with mock.patch("builtins.print") as told:
-                    caller = remote.Caller(host, [], relay)
-                    first = caller.pc
-                    try:
-                        await pc.setLocalDescription(await pc.createOffer())
-                        said = await caller.answer({"sdp": pc.localDescription.sdp})
-                        self.assertIsNot(caller.pc, first)
-                        self.assertEqual(first.connectionState, "closed")
-                        self.assertFalse(caller.over.is_set(), "the caller has not left")
-                        await pc.setRemoteDescription(aiortc.RTCSessionDescription(said["sdp"], "answer"))
-                        for _ in range(100):
-                            if caller.pc.connectionState == "connected":
-                                break
-                            await asyncio.sleep(0.1)
-                        self.assertEqual(caller.pc.connectionState, "connected")
-                    finally:
-                        await caller.close()
-                        await pc.close()
-                self.assertIn("asked once more", str(told.call_args_list))
-            asyncio.run(go())
-            while True:
-                try:
-                    heard.append(mute.recvfrom(2048)[1])
-                except TimeoutError:
-                    break
-        self.assertEqual(len(set(heard)), 2, "each connection asks from a port of its own")
+    def test_only_the_way_out_is_asked_for_its_public_address(self):
+        """An address no answer comes back to (Tailscale's, a bridge's) made every caller wait 5 s."""
+        host, at, asked = mock.Mock(key=KEY), remote_address(), []
+        host.admit.return_value = True
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
+            server.bind((at, 0))
+
+            def answer():
+                with contextlib.suppress(OSError):
+                    while True:
+                        data, source = server.recvfrom(2048)
+                        asked.append(source[0])
+                        said = remote.ice.stun.Message(message_method=remote.ice.stun.Method.BINDING, message_class=remote.ice.stun.Class.RESPONSE,
+                                                       transaction_id=remote.ice.stun.parse_message(data).transaction_id)
+                        said.attributes["XOR-MAPPED-ADDRESS"] = ("203.0.113.7", 40000)
+                        server.sendto(bytes(said), source)
+            threading.Thread(target=answer, daemon=True).start()
+            stun = f"stun:{at}:{server.getsockname()[1]}"
+            with mock.patch.object(remote.ice, "get_host_addresses", lambda **_: [at, "127.0.0.1"]):
+                took, sdp = self.reached(lambda: remote.Caller(host, [stun], []))
+        self.assertIn("203.0.113.7 40000 typ srflx", sdp)
+        self.assertEqual(set(asked), {at})
+        self.assertLess(took, 2)
+
+    def test_a_page_s_hidden_name_is_not_looked_for_when_there_is_a_relay(self):
+        hidden = "a=candidate:1 1 udp 2122260223 0a1b2c3d-0000-4000-8000-000000000000.local 50000 typ host\r\n"
+        self.assertEqual(remote.without_names(OFFER + hidden), OFFER)
+        kept = "a=candidate:1 1 udp 2122260223 192.0.2.7 50000 typ host\r\n"
+        self.assertEqual(remote.without_names(OFFER + kept), OFFER + kept)
+
+    def test_a_stream_of_a_silent_radio_is_let_go_of_too(self):
+        caller = mock.Mock()
+        left = threading.Event()
+
+        def silent():
+            yield "one"
+            left.set()
+            yield None
+            self.fail("the radio was still asked")
+        caller.gone.is_set.return_value = False
+        self.assertEqual(list(remote.Caller._while_wanted(caller, silent(), left)), ["one"])
 
     def test_a_firewall_can_name_its_ports(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:

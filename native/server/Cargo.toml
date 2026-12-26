@@ -1,6 +1,7 @@
 # waveglass's programs in Rust, taking over from server/*.py layer by layer (ADR 0012):
 #
 #   waveglass mcp      the MCP server over stdio (mcp.rs)
+#   waveglass rendezvous  where a page and a radio behind NAT find each other (rendezvous.rs)
 #   waveglass gate     the public door of a rendezvous at home, and
 #   waveglass uplink   the half beside that rendezvous (gate.rs, ADR 0013)
 #
@@ -30,10 +31,16 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 # The gate: the head of a request (http.rs), and the digest of the uplink's secret.
 httparse = "1"
 sha2 = "0.10"
+# The patterns of server/*.schema.json (contract.rs).
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 
 [[test]]
 name = "gate"
 path = "tests/gate.rs"
+
+[[test]]
+name = "rendezvous"
+path = "tests/rendezvous.rs"
 
 [[test]]
 name = "mcp"

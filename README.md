@@ -414,7 +414,7 @@ too. Programs such as `curl` name no site, so nothing changes for them.
 
 ```sh
 # beside the radio host: an environment for aiortc, and the program that waits for callers
-python3 -m venv /opt/waveglass-rtc && /opt/waveglass-rtc/bin/pip install aiortc
+python3 -m venv /opt/waveglass-rtc && /opt/waveglass-rtc/bin/pip install aiortc==1.18.0 aioice==0.15.1
 export WAVEGLASS_RENDEZVOUS=https://rendezvous.example  # where it waits
 export WAVEGLASS_REMOTE_ID=attic WAVEGLASS_REMOTE_NAME="Attic"
 export WAVEGLASS_REMOTE_SECRET=$(openssl rand -hex 32)   # proves this radio to the rendezvous
@@ -426,8 +426,9 @@ printf '%s:%s\n' attic "$(printf %s "$WAVEGLASS_REMOTE_SECRET" | shasum -a 256 |
 ```
 
 `deploy/waveglass-remote.service` runs it under systemd with `/etc/waveglass-remote.env`. On the page
-it is under *Radio*, *Radios over the internet*, and `?remote=attic` opens it from a link. The
-rendezvous is `server/rendezvous.py`, the standard library alone: run it on a public https host with
+it is under *Radio*, *Radios over the internet*, and `?remote=attic` opens it from a link; with the key,
+*Copy a link with the key* gives one that also lets its reader tune (`?remote=attic#key=…`). The
+rendezvous is `waveglass rendezvous`, one program and no other file: run it on a public https host with
 the line above in `WAVEGLASS_RADIOS`, name it in `server/remote.json` and build the page. The published
 page asks the project's own, which takes only the radios enrolled there. `GET /radios?covers=98&mode=wfm` lists the radios that receive a frequency.
 
@@ -436,7 +437,8 @@ The rendezvous can stay at home too, with no port open
 passes on nothing but the list and a call; `waveglass uplink` runs beside the rendezvous and fetches them:
 
 ```sh
-# at home, beside server/rendezvous.py: deploy/waveglass-rendezvous.service, deploy/waveglass-uplink.service
+# at home: deploy/waveglass-rendezvous.service, deploy/waveglass-uplink.service
+WAVEGLASS_ADDR=127.0.0.1 PORT=8077 WAVEGLASS_RADIOS=attic:... waveglass rendezvous
 WAVEGLASS_GATE=https://gate.example WAVEGLASS_GATE_SECRET=... WAVEGLASS_GATE_HOME=http://127.0.0.1:8077 waveglass uplink
 # on the public host: the SHA-256 of that secret
 WAVEGLASS_GATE_UPLINK=... PORT=8076 waveglass gate
@@ -590,7 +592,8 @@ and proven in Lean 4 (`proofs/`), or it does not land: `node scripts/proven.mjs`
 radio lacks, nor for a station outside the receiver's reach; the audio in hand stays between its
 bounds whatever the network does; the search for a gain never asks a stage for more than it has, nor
 stays where a signal is near full scale; a call the gate lets through names one radio and no other
-path; the server's connections and bodies stay within their limits; and no bin of the spectrum is lost
+path; a radio gets no more calls in any minute than it may; a radio's record says nothing its schema
+does not name; the server's connections and bodies stay within their limits; and no bin of the spectrum is lost
 when MCP gives it in fewer points. The gate also holds the page's code to what the proven
 definitions answer; the Rust modules' proofs are of their written definitions, not yet held to the code. The modules older than the rule are listed in `scripts/proven-baseline.json`, which only shrinks.
 
