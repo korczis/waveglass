@@ -240,6 +240,32 @@
   }
 
   // ---- tuning ---------------------------------------------------------------------------------------
+  // A refusal for want of a key is said where the hand was, with the way to the key; a press elsewhere closes it.
+  let pressed = null;
+  function initRefusal() {
+    const box = $('tune-error');
+    document.addEventListener('pointerdown', (ev) => {
+      pressed = { x: ev.clientX, y: ev.clientY, at: ev.timeStamp };
+      if (!box.contains(ev.target) && !$('btn-tune-key').classList.contains('hidden')) box.classList.add('hidden');
+    }, true);
+    $('btn-tune-key').addEventListener('click', () => {
+      box.classList.add('hidden');
+      radios.open();
+      $('in-remote-key').focus();
+    });
+  }
+  function refuse(why) {
+    const box = $('tune-error');
+    const keyless = !!state.src.remote && !state.src.mayTune;
+    $('tune-why').textContent = why;
+    $('btn-tune-key').classList.toggle('hidden', !keyless);
+    box.classList.remove('hidden');
+    box.removeAttribute('style');
+    if (!keyless || !pressed || performance.now() - pressed.at > 5000 || window.innerWidth < 1024) return;
+    const { width, height } = box.getBoundingClientRect();
+    const inside = (v, most) => Math.max(12, Math.min(v, most - 12));
+    Object.assign(box.style, { right: 'auto', bottom: 'auto', left: `${inside(pressed.x + 12, window.innerWidth - width)}px`, top: `${inside(pressed.y + 12, window.innerHeight - height)}px` });
+  }
   async function tune(update) {
     const err = $('tune-error');
     state.refused = '';
@@ -267,8 +293,7 @@
         return tune(Object.assign({}, update, pending || {}, { __retried: true }));
       }
       state.refused = e.message;
-      err.textContent = heard(e.message);
-      err.classList.remove('hidden');
+      refuse(heard(e.message));
       if (state.params && !pending) { // show what is in force
         state.dial = state.params.listen || state.params.freq;
         renderDial();
@@ -1759,6 +1784,7 @@
     // the public page has no server: an example answers there
     server: () => (state.home && state.home.simulated ? window.WaveglassSetupDemo.create(JSON.parse($('drivers').textContent)) : null),
     onToggle: () => writeUrl(), openRadio(id) { setup.close(); bridges.choose(id); } });
+  initRefusal();
   $('btn-setup').addEventListener('click', () => { radios.close(false); setup.open(); });
   const homeRows = window.WaveglassRadioRows({ list: $('home-list'), attr: 'home', async onChoose(id) {
     if (id === 'server') return goHome();

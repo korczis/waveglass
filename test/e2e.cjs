@@ -1652,6 +1652,27 @@ const audioProbe = async (page) => page.evaluate(async () => {
     left.forEach((ms, i) => assert.ok(Math.abs(ms - 15000 * 2 ** i) <= 200, `the stays: ${left}`));
   });
 
+  await step('the tabs of every band are whole, at every width', async () => {
+    const was = page.viewportSize();
+    await pane(page, 'tune');
+    const open = async ([id, label]) => {
+      await page.evaluate((b) => document.querySelector(`#bands-list button[data-band="${b}"]`).click(), id);
+      await page.waitForFunction((l) => document.getElementById('band-title').textContent === l && window.__sdr.last, label);
+    };
+    const bands = await page.evaluate(() => JSON.parse(document.getElementById('bands-data').textContent).map((b) => [b.id, b.label]));
+    for (const band of bands) {
+      await open(band);
+      for (const width of [390, 1024, 1280, 1385, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [cut, all] = await page.evaluate(() => { const l = document.getElementById('band-tabs'); const r = l.getBoundingClientRect(); return [[...l.children].filter((t) => { const q = t.getBoundingClientRect(); return q.left < r.left - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1; }).map((t) => t.textContent), l.children.length]; });
+        assert.ok(all > 0);
+        assert.deepEqual(cut, [], `${band[0]} at ${width}`);
+      }
+    }
+    await page.setViewportSize(was);
+    await open(bands[0]);
+  });
+
   await step('every band has its own view: its panels open from the tabs, by mouse and by arrow keys', async () => {
     const bands = JSON.parse(await page.textContent('#bands-data'));
     for (const b of bands) {
