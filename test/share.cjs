@@ -199,6 +199,17 @@ function gate(port = '0') {
     await visit(next);
     await friend.waitForSelector('#unit-screen', { state: 'visible', timeout: 20000 });
   });
+  await step('one link carries a radio, its key and the device: each is taken, and none stays in the address', async () => {
+    const both = await open('both', phone);
+    const radioKey = 'r'.repeat(43);
+    await both.goto(`${at.url}app/?remote=attic#${new URLSearchParams({ key: radioKey, shared: new URL(await owner.inputValue('#share-link')).hash.slice(8) })}`);
+    await both.waitForSelector('#unit-screen', { state: 'visible', timeout: 25000 });
+    await both.waitForFunction(() => location.hash === '' && new URLSearchParams(location.search).get('remote') === 'attic', null, { timeout: 15000 });
+    await radios(both);
+    assert.ok(await both.isVisible('#radio-panel [data-room]') && /attic/.test(await both.textContent('#radio-panel')), 'both stand in the list');
+    assert.ok(!passed.join().includes(radioKey), 'the gate is not shown the radio\'s key');
+    await both.context().close();
+  });
   await step('the friend leaves it by the list, comes back, and forgets it', async () => {
     await radios(friend);
     await friend.click('#radio-panel li:has([data-room]) [data-act="disconnect"]');

@@ -1837,7 +1837,11 @@
     if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
     radios.open();
     // who came by a link came for the radio: the list that lies over it goes, unless its key was not taken
-    if (await remotes.choose(id, key) && (!key || state.src.mayTune)) radios.close();
+    const called = remotes.choose(id, key);
+    writeUrl(); // the radio is in the address while it is called, so loading the page again calls it too
+    const answered = await called;
+    writeUrl(); // and leaves it when it refused
+    if (answered && (!key || state.src.mayTune)) radios.close();
   }
 
   // ---- boot -----------------------------------------------------------------------------------------

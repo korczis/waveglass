@@ -1,7 +1,7 @@
 // The two sides of a shared device as the page shows them (src/gear/share.js), over the real room, store and
 // face, with a gate of a few lines. Two browsers do the same in test/share.cjs. Run: node --test test/share.test.mjs
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after as finished, test } from 'node:test';
 import '../src/gear/state.js';
 import '../src/gear/face.js';
 import '../src/gear/room.js';
@@ -9,7 +9,11 @@ import '../src/gear/share.js';
 import { page } from './fake-dom.mjs';
 
 const { WaveglassGear: Gear, WaveglassFace: Face, WaveglassShare: Share, WaveglassRoom: Room } = globalThis;
-const later = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
+// a room calls its gate for as long as its page is open; after the last test the gate answers no more, or the
+// process would never end
+let over = false;
+finished(() => { over = true; });
+const later = (ms = 0) => new Promise((r) => { setTimeout(() => { if (!over) r(); }, ms); });
 const until = async (is, what) => { for (let i = 0; i < 400; i++) { if (is()) return; await later(3); } throw new Error(`never: ${what}`); };
 const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), size: () => m.size }; };
 globalThis.WaveglassPatience = { nap: () => later(1), pause: () => 1, chance: () => 0 };
