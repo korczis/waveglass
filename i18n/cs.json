@@ -256,6 +256,7 @@
   "A software-defined radio in your browser": "Softwarově definované rádio ve vašem prohlížeči",
   "Spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, shared by every browser, script and agent on your network. The receiver is algoglyph's own DSP, the same code on the server and, as wasm, in your browser.": "Spektrum, vodopád a přijímač WFM, NFM a AM se stereem a RDS, společný pro každý prohlížeč, skript i agenta ve vaší síti. Přijímač tvoří vlastní DSP algoglyphu, stejný kód na serveru i, jako wasm, ve vašem prohlížeči.",
   "Listen to the demo": "Poslechnout demo",
+  "Listen to a real radio": "Poslouchat skutečné rádio",
   "Source on GitHub": "Zdrojový kód na GitHubu",
   "The simulated FM band, live": "Simulované pásmo FM, živě",
   "The demo's own simulator over the <1/> invented stations of `sim/stations.json`, centred on <2/> MHz. Click a marked station to listen to it.": "Vlastní simulátor dema nad <1/> vymyšlenými stanicemi ze `sim/stations.json`, se středem na <2/> MHz. Kliknutím na označenou stanici ji začnete poslouchat.",

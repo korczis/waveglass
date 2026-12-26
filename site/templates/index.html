@@ -16,11 +16,12 @@
           <span class="inline-flex items-center mb-5 py-1 px-3 text-sm rounded-full border border-brand-subtle bg-brand-softer text-fg-brand-strong">Receive only · open source · MIT</span>
           <h1 class="mb-4 text-4xl font-extrabold tracking-tight leading-none text-heading md:text-5xl xl:text-6xl">A software-defined radio in your browser</h1>
           <p class="mb-6 text-lg text-body lg:mb-8 md:text-xl">Spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, shared by every browser, script and agent on your network. The receiver is algoglyph's own DSP, the same code on the server and, as wasm, in your browser.</p>
-          <div class="flex flex-col gap-3 sm:flex-row">
-            <a href="app/?f=98.000&amp;m=wfm&amp;listen=99.1" class="inline-flex min-h-12 justify-center items-center py-3 px-5 text-base font-medium text-center text-white rounded-base bg-brand shadow-xs hover:bg-brand-strong focus:outline-none focus:ring-4 focus:ring-brand-medium">
-              Listen to the demo
+          <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <a id="live-radio" href="app/?remote={{ m.values.radio }}" class="inline-flex min-h-12 justify-center items-center py-3 px-5 text-base font-medium text-center text-white rounded-base bg-brand shadow-xs hover:bg-brand-strong focus:outline-none focus:ring-4 focus:ring-brand-medium">
+              Listen to a real radio
               <svg class="ms-2 -me-1 w-5 h-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
             </a>
+            <a href="app/?f=98.000&amp;m=wfm&amp;listen=99.1" class="inline-flex min-h-12 justify-center items-center py-3 px-5 text-base font-medium text-center text-body rounded-base border border-default-medium bg-neutral-secondary-medium shadow-xs hover:bg-neutral-tertiary-medium hover:text-heading focus:outline-none focus:ring-4 focus:ring-neutral-tertiary">Listen to the demo</a>
             <a href="{{ m.values.repo }}" class="inline-flex min-h-12 justify-center items-center py-3 px-5 text-base font-medium text-center text-body rounded-base border border-default-medium bg-neutral-secondary-medium shadow-xs hover:bg-neutral-tertiary-medium hover:text-heading focus:outline-none focus:ring-4 focus:ring-neutral-tertiary">
               <svg class="me-2 w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.7.1-.7 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6a4.7 4.7 0 0 1 1.3-3.2c-.2-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.3 2.9.1 3.2a4.7 4.7 0 0 1 1.3 3.2c0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
               Source on GitHub

@@ -69,7 +69,7 @@ const pages = () => new Promise((resolve) => {
   const radio = (port) => start('waveglass.py', ['--port', port, '--device', 'driver=sim'], { WAVEGLASS_STATION: 'private-host' }, /http:\/\/[\d.]+:\d+/);
   let host = await radio('0');
   const desk = await start('rendezvous.py', ['--addr', '127.0.0.1', '--port', '0'],
-    { WAVEGLASS_RADIOS: ['attic', 'cellar', 'booth'].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
+    { WAVEGLASS_RADIOS: ['attic', 'cellar', 'booth', CONFIG.radio].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
   // what the page asks passes a gate, as in public; the radio waits at the rendezvous itself
   const WAVEGLASS = path.join(ROOT, 'server/native/waveglass');
   const door = await run(WAVEGLASS, ['gate'], { PORT: '0', WAVEGLASS_GATE_UPLINK: createHash('sha256').update(SECRET).digest('hex') }, /http:\/\/[\d.]+:\d+/);
@@ -408,6 +408,24 @@ const pages = () => new Promise((resolve) => {
     page.off('request', note);
     assert.ok(sent.some((r) => /\/call /.test(r)), 'the calls were seen');
     assert.deepEqual(sent.filter((r) => r.includes(KEY) || r.includes(encodeURIComponent(KEY)) || r.includes(KEY.replaceAll(' ', '+'))), []);
+  });
+
+  await step('the landing leads to the real radio, and a link to the root with the key lets a friend tune it', async () => {
+    const home = await remote(CONFIG.radio, 'Home', 'all');
+    await page.goto(site.url);
+    await page.click('#live-radio');
+    await state(/^connected directly · \d+ ms · listening only: tuning needs its key$/);
+    await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await page.goto('about:blank');
+    await page.goto(`${site.url}?remote=${CONFIG.radio}#${new URLSearchParams({ key: KEY })}`);
+    await state(/^connected directly · \d+ ms · you may tune it$/);
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 99.1, mode: 'wfm' }));
+    await page.waitForFunction(() => window.__sdr.params.listen === 99.1e6);
+    assert.equal((await (await fetch(`${host.url}/api/params`)).json()).listen, 99.1e6);
+    await page.evaluate(() => sessionStorage.clear());
+    await stop(home);
   });
 
   await step('a listener who leaves makes room at once for the next one who waits', async () => {
