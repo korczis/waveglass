@@ -1,6 +1,6 @@
 // The Flipper pane (src/index.html #pane-flipper), and the Flipper's place in the list of radios
-// (#btn-radio-flipper): connect, what its receiver hears (433.92 MHz at first), the live screen, the buttons, the card's Sub-GHz recordings and sending
-// one. A port is asked for by a click only, and in the browser's own window; one allowed before opens at
+// (#btn-radio-flipper). Both entry points share one serial session, independent of the
+// selected spectrum source. A port is asked for by a click only. One allowed before opens at
 // once, and comes back by itself when it was in use and is plugged in again. A send takes two clicks: one
 // says what will go on the air, the next puts it there (src/flipper/air.js).
 //   onOpen()   a Flipper answered: the app brings the pane in view
@@ -11,6 +11,12 @@
   const USB = { usbVendorId: 0x0483, usbProductId: 0x5740 };
   const LINE = { baudRate: 230400, bufferSize: 65536 }; // the browser's own 255 bytes are less than a frame
   const PAUSE_MS = 500;
+  // A driver can still be releasing the previous handle. Only retry a failed open
+  // on NetworkError, and allow one fresh session if the port opened but stayed silent.
+  function retry(tries, opened, connected, name) {
+    if (!connected || name === 'SecurityError') return false;
+    return opened ? tries < 2 : name === 'NetworkError' && tries < 3;
+  }
   const HOME = '/ext/subghz';
   const LONG_MS = 400;
   const QUIET_MS = 120; // a packet's text is whole when this long nothing follows
@@ -20,14 +26,16 @@
   const PAPER = [255, 130, 0]; // the backlit panel's own orange and black, in either theme
   const ROW = 'flex w-full min-h-11 items-center justify-between gap-2 px-2 text-left text-sm text-heading rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';
 
-  g.WaveglassFlipperView = ({ $, say, heard, danger, serial, onOpen = () => {}, wait }) => {
+  g.WaveglassFlipperView = ({ $, say, heard, danger, serial, menu, onOpen = () => {}, wait }) => {
     const buttons = [...document.querySelectorAll('[data-flipper-key]')];
     const pen = $('flipper-screen').getContext('2d');
     let port = null;
     let link = null;
     let air = null;
-    let busy = false; // a connection is being made: a second click changes nothing
-    let wanted = false; // it was in use and the reader did not end it: it may come back by itself
+    let busy = false; // opening or releasing the port disables both entry points
+    let offerPicker = false;
+    let wanted = false; // a connection was requested and the reader did not end it
+    let returned = false; // a plug event during teardown or a retry
     let ear = null; // while it listens: { text, timer, last }
     let chosen = null; // the recording shown: { path, ticket }
     const show = (id, on) => $(id).classList.toggle('hidden', !on);
@@ -47,9 +55,13 @@
       pen.putImageData(image, 0, 0);
     }
     function paint() {
+      const action = link ? say('Disconnect the Flipper') : say('Connect a Flipper');
+      $('btn-flipper').textContent = action;
+      menu(action, link ? 'on' : offerPicker || !serial ? 'off' : 'idle');
+      show('btn-radio-flipper-show', !!link && !busy);
       for (const id of WAYS) {
-        $(id).textContent = link ? say('Disconnect the Flipper') : say('Connect a Flipper');
-        $(id).disabled = busy;
+        $(id).disabled = busy || !serial;
+        show(`${id}-pick`, offerPicker && !busy && !link);
         show(`${id}-forget`, !!link);
       }
       show('flipper-listen', !!link);
@@ -68,11 +80,12 @@
     const doing = (id, fn) => async (...args) => { try { await fn(...args); } catch (e) { state(id, heard(e.message), true); } };
 
     /** Why there is no connection, by the browser's name for it, in words that say what to do. */
-    const HELD = () => say('another program or tab holds the Flipper: close qFlipper and other pages that use it, then try again');
     function why(e) {
-      if (e.name === 'NotFoundError') return say('no Flipper chosen: plug it in by a data cable, close qFlipper, and choose it in the browser\'s window');
-      if (e.held) return HELD();
       if (e.name === 'SecurityError') return say('this page may not use serial ports: the browser or its administrator forbids it');
+      if (e.openFailed) {
+        return say('Could not open the USB port ({1}). Close other tabs using the Flipper and qFlipper, reconnect the cable or choose the port again.', e.name);
+      }
+      if (e.name === 'NotFoundError') return say('no Flipper chosen: plug it in by a data cable, close qFlipper, and choose it in the browser\'s window');
       return heard(e.message);
     }
     async function gone(error) {
@@ -133,10 +146,13 @@
       await link.watch();
       deaf();
     }
-    const flippers = async () => (await serial.getPorts()).filter((p) => p.connected !== false
-      && p.getInfo().usbVendorId === USB.usbVendorId && p.getInfo().usbProductId === USB.usbProductId);
-    /** Opens the port and talks to it, once more when the first time it stays silent: a device left in
-     *  the middle of something answers a port that was closed and opened again. */
+    const matches = (p) => p.getInfo().usbVendorId === USB.usbVendorId
+      && p.getInfo().usbProductId === USB.usbProductId;
+    async function knownPort() {
+      const ports = (await serial.getPorts()).filter((p) => p.connected !== false && matches(p));
+      return ports.length === 1 ? ports[0] : null;
+    }
+    /** Never close a port this attempt did not open. */
     async function reach(picked) {
       for (let tries = 1; ; tries++) {
         let opened = false;
@@ -146,27 +162,37 @@
           port = picked;
           return await g.WaveglassFlipperLink(picked, { onFrame: draw, onGone: gone, wait });
         } catch (e) {
-          e.held = !opened;
+          // The reader may already have released it on unplug.
+          if (port) await picked.close().catch(() => {});
           port = null;
-          if (opened) await picked.close().catch(() => {});
-          if (tries === 2 || picked.connected === false) throw e;
+          if (!retry(tries, opened, picked.connected !== false, e.name)) {
+            if (!opened) e.openFailed = true;
+            throw e;
+          }
           tell(say('no answer yet, trying once more…'));
-          await new Promise((done) => { setTimeout(done, PAUSE_MS); }); // one just plugged in is not ready at once
+          await new Promise((done) => { setTimeout(done, tries * PAUSE_MS); });
         }
       }
     }
     async function use(picked) {
       tell(say('opening…'));
+      wanted = true;
       link = await reach(picked);
       try {
         air = g.WaveglassFlipperAir(link);
         const info = await link.info();
         const power = await link.power();
         await link.watch();
-        await folder(HOME);
-        wanted = true;
+        // The screen and keys work even without a card or a Sub-GHz directory.
+        await folder(HOME).catch((e) => {
+          if (!link) throw e;
+          $('flipper-files').replaceChildren();
+          state('flipper-path', heard(e.message), true);
+        });
+        offerPicker = false;
         tell(say('{1} · firmware {2} · battery {3} %', info.hardware_name, info.firmware_version, power.charge_level));
       } catch (e) {
+        offerPicker = true;
         if (link) await link.close();
         await gone(e);
       }
@@ -175,30 +201,47 @@
     async function connect(find) {
       if (busy || link) return;
       busy = true;
+      returned = false;
       paint();
       try {
         const picked = await find();
         if (picked) await use(picked);
-      } catch (e) { tell(why(e), e.name !== 'NotFoundError'); } finally {
+      } catch (e) {
+        const cancelled = !e.openFailed && e.name === 'NotFoundError';
+        if (cancelled || e.name === 'SecurityError') wanted = false;
+        if (!cancelled) offerPicker = true;
+        tell(why(e), !cancelled);
+      } finally {
         busy = false;
         paint();
       }
       if (link) onOpen();
+      else if (returned && wanted) await connect(knownPort);
     }
-    async function ask() {
-      const [known] = await flippers();
-      if (known) return known;
+    function pick() {
       tell(say('choose the Flipper in the browser\'s window…'));
       return serial.requestPort({ filters: [USB] });
     }
-    async function disconnect(said) {
+    async function ask() {
+      tell(say('opening…'));
+      return await knownPort() || pick();
+    }
+    async function disconnect(forget = false) {
       const [old, held] = [link, port];
+      busy = true;
       port = null; link = null; air = null; wanted = false;
       deaf();
-      await old.close();
-      await held.close().catch(() => {}); // unplugged at that moment
-      tell(said);
-      return held;
+      try {
+        await old.close();
+        await held.close().catch(() => {}); // unplugged at that moment
+        if (forget) await held.forget();
+        tell(forget ? say('forgotten: the browser asks again next time') : say('disconnected'));
+      } catch (e) {
+        tell(heard(e.message), true);
+      } finally {
+        busy = false;
+        paint();
+      }
     }
 
     function row(name, about, act) {
@@ -220,7 +263,7 @@
     async function folder(path) {
       const files = await link.list(path);
       choose(null);
-      $('flipper-path').textContent = path;
+      state('flipper-path', path);
       const up = path === HOME ? [] : [row(say('Up a folder'), '', () => folder(path.slice(0, path.lastIndexOf('/'))))];
       $('flipper-files').replaceChildren(...up, ...files.filter((f) => f.folder || f.name.endsWith('.sub'))
         .map((f) => row(f.name, f.folder ? say('folder') : say('{1} kB', (f.size / 1000).toFixed(1)), () => (f.folder ? folder : file)(`${path}/${f.name}`))));
@@ -272,20 +315,24 @@
     });
     $('flipper-large').addEventListener('click', () => { $('flipper-screen').focus(); return $('flipper-stage').requestFullscreen(); });
 
+    paint();
     if (!serial) {
-      for (const id of WAYS) $(id).disabled = true;
       tell(say('this browser has no Web Serial: Chrome or Edge on a computer, on a secure page, has it'), true);
       return;
     }
+    $('btn-radio-flipper-show').addEventListener('click', onOpen);
     for (const id of WAYS) {
-      $(id).addEventListener('click', () => (link ? disconnect(say('disconnected')) : connect(ask)));
-      $(`${id}-forget`).addEventListener('click', async () => {
-        const held = await disconnect(say('forgotten: the browser asks again next time'));
-        await held.forget();
-      });
+      $(id).addEventListener('click', () => (link ? disconnect() : connect(ask)));
+      $(`${id}-pick`).addEventListener('click', () => connect(pick));
+      $(`${id}-forget`).addEventListener('click', () => disconnect(true));
     }
     // plugged in again, or back from its own restart
-    serial.addEventListener('connect', () => { if (wanted) connect(async () => (await flippers())[0]); });
-    g.addEventListener('pagehide', () => { if (link) link.close(); }); // best effort, as with a radio on USB
+    serial.addEventListener('connect', ({ target }) => {
+      if (!wanted || !matches(target)) return;
+      if (busy) returned = true;
+      else connect(knownPort);
+    });
+    g.addEventListener('pagehide', () => { if (link) return disconnect(); });
   };
+  g.WaveglassFlipperView.retry = retry;
 })(globalThis);

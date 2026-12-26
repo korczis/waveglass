@@ -82,7 +82,8 @@ const recorder = globalThis.WaveglassRecorder;
 const SPEECH = Int16Array.from({ length: 8192 }, (_, i) => 6000 * Math.sin((i >> 1) / 40) + ((i * 7919) % 97));
 const control = () => Object.assign(new EventTarget(), { setAttribute() {}, classList: { toggle() {} } });
 const CLIP = { $: control, say: (t) => t, rate: 48000, channels: 2, player: () => null, board: { get: () => 'wav' } };
-const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
+const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, menu() {},
+  serial: flipper.serial };
 const part = (f) => async () => readFileSync(fileURLToPath(new URL(`../src/wasm/${f}.wasm`, import.meta.url)));
 const receivers = await globalThis.WaveglassProfiles.local({ wasm: part('profile'), rhai: part('rhai'), storage: { getItem: () => null, setItem() {} } });
 const kinds = globalThis.WaveglassProfiles.of(receivers.registry.profiles);
@@ -99,7 +100,7 @@ const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 
 
 // The "map" panel placed on a real map, measured with a faked MapLibre, so the figure is the panel's
 // own decide-what-changed cost, not the library's. Covered whole in test/map.test.mjs.
-const mapEl = () => { const p = { setAttribute() {} };
+const mapEl = () => { const p = { setAttribute() {}, style: {} };
   return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, style: {},
     setAttribute() {}, getAttribute() {}, addEventListener() {}, removeEventListener() {}, append() {},
     querySelector: () => p, set innerHTML(v) { void v; }, textContent: '' }; };
@@ -158,6 +159,19 @@ export const FIGURES = [
   // once a file
   { module: 'src/flipper/air.js', name: 'what a recording says of itself', bound: 100000, run: () => { sink += air(null).facts(RECORDING).mhz; }, rounds: 2000 },
   // each request, the model's own answer included
+  { module: 'src/flipper/link.js', name: 'route a reply among screen frames', bound: 500,
+    run: (i) => { sink += open.route(i % 3 ? 22 : 4, i % 4, 1).length; } },
+  { module: 'src/flipper/view.js', name: 'decide whether to reopen a port', bound: 500,
+    run: (i) => { sink += Number(view.retry(i % 4 + 1, i % 2 === 0, true, 'NetworkError')); } },
+  { module: 'src/flipper/link.js', name: 'open, ping, inspect and release a simulated USB port',
+    bound: 5e6, rounds: 50, run: async () => {
+      const { port } = globalThis.fakeFlipper();
+      await port.open({ baudRate: 230400 });
+      const session = await open(port);
+      sink += (await session.info()).firmware_version.length;
+      await session.close();
+      await port.close();
+    } },
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
   // each row of the list, ten times a second
   { module: 'src/steady.js', name: 'may a row go', bound: 2000, run: (i) => { sink += steady.gone(i % 40, 100) ? 1 : 0; } },

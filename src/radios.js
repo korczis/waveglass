@@ -16,6 +16,29 @@
   const DOT = { on: 'rounded-full bg-success', idle: 'rounded-full border-2 border-warning', off: 'rounded-xs bg-danger' };
   const dot = (tone) => `inline-block w-2.5 h-2.5 shrink-0 ${DOT[tone]}`;
   const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  function paintRow(button, { name, about, tone }) {
+    set(button.querySelector('[data-name]'), name);
+    set(button.querySelector('[data-about]'), about);
+    button.querySelector('[data-dot]').className = dot(tone);
+  }
+
+  // Local radios have a stable button and a connect/disconnect action. A companion
+  // can be connected without being the source of the spectrum.
+  window.WaveglassRadioAction = (button, name, transport) => {
+    const template = document.createElement('template');
+    template.innerHTML = ROW;
+    const row = template.content.firstChild;
+    button.className = row.className + ' disabled:opacity-50 disabled:cursor-not-allowed';
+    button.replaceChildren(...row.childNodes);
+    const label = document.createElement('span');
+    label.className = 'shrink-0 text-sm font-medium text-fg-brand';
+    label.dataset.action = '';
+    button.append(label);
+    return (action, tone) => {
+      paintRow(button, { name, about: transport, tone });
+      set(label, action);
+    };
+  };
 
   /** Rows kept by id and changed in place: a refresh neither moves one nor takes the focus from it.
    *  A new one goes to the end; one that `keep` names stays although it is no longer among them. */
@@ -37,9 +60,7 @@
           rows.set(x.id, li);
         }
         const li = rows.get(x.id);
-        set(li.querySelector('[data-name]'), x.name);
-        set(li.querySelector('[data-about]'), x.about);
-        li.querySelector('[data-dot]').className = dot(x.tone);
+        paintRow(li.firstChild, x);
         li.firstChild.setAttribute('aria-pressed', String(!!x.current));
       }
       return rows;
@@ -59,7 +80,10 @@
     function open() {
       if (isOpen()) return;
       show(true);
-      (panel.querySelector('[aria-pressed="true"]') || panel).focus();
+      panel.scrollTop = 0;
+      const active = panel.querySelector('[aria-pressed="true"]');
+      (active || panel).focus({ preventScroll: true });
+      if (active) active.scrollIntoView({ block: 'nearest' });
     }
     function close(focus = true) {
       if (!isOpen()) return;
@@ -67,6 +91,11 @@
       if (focus) button.focus();
     }
     button.addEventListener('click', () => (isOpen() ? close() : open()));
+    $('radio-usb-shortcut').addEventListener('click', () => {
+      const usb = $('usb');
+      usb.scrollIntoView({ block: 'start' });
+      (usb.querySelector('li > button:enabled') || usb).focus({ preventScroll: true });
+    });
     $('radio-panel-close').addEventListener('click', () => close());
     $('radio-backdrop').addEventListener('click', () => close());
     wide.addEventListener('change', () => { if (isOpen()) show(true); });

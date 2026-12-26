@@ -2798,7 +2798,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await page.isHidden('#demo-banner'), true, 'a real radio is no simulation');
       await pane(page, 'sound');
       assert.equal(await page.isHidden('#rx-where-row'), true, 'the receiver runs here');
-      assert.equal(await page.textContent('#btn-usb'), 'Disconnect the HackRF');
+      assert.equal(await page.textContent('#btn-usb [data-action]'), 'Disconnect the HackRF');
       let log = await usbLog();
       // board and firmware, the radio stopped, then rate, filter (after the rate), frequency, gains
       assert.deepEqual(log.slice(0, 9).map((e) => e.request), [14, 15, 1, 6, 7, 16, 19, 20, 17]);
@@ -2905,7 +2905,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const log = (await usbLog()).slice(before);
       assert.ok(log.some((e) => e.request === 1 && e.value === 0), 'the transceiver is switched off');
       assert.equal(await page.evaluate(() => window.__fakeHackrf.radio.mode), 0);
-      assert.equal(await page.textContent('#btn-usb'), 'Connect a HackRF');
+      assert.equal(await page.textContent('#btn-usb [data-action]'), 'Connect a HackRF');
       assert.equal(await page.isHidden('#btn-usb-forget'), true);
       assert.doesNotMatch(await page.textContent('#page-title'), /USB/);
       await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.source !== 'usb', null, { timeout: 10000 });
@@ -2920,7 +2920,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await page.click('#btn-usb');
         await usbState(re);
         await fake(reset);
-        assert.equal(await page.textContent('#btn-usb'), 'Connect a HackRF', `${re}: the page keeps its source`);
+        assert.equal(await page.textContent('#btn-usb [data-action]'), 'Connect a HackRF',
+          `${re}: the page keeps its source`);
       };
       await refused({ cancel: true }, /^no radio chosen: plug it in, and choose it in the browser's window$/);
       await refused({ board: 7 }, /^could not open the radio: board id 7 is not a HackRF One/);
@@ -3011,7 +3012,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.ok(await page.isVisible('#radio-panel'), 'the list stays, for the next try');
       await fromList(/may not use serial ports/, { cancel: false, forbidden: true });
       assert.equal(await red(), true);
-      await fromList(/another program or tab holds the Flipper: close qFlipper/, { forbidden: false, held: 2 });
+      await fromList(/USB port \(NetworkError\)/, { forbidden: false, held: 3 });
+      await page.waitForSelector('#btn-radio-flipper-pick');
+      await knobs({ cancel: true });
+      await page.click('#btn-radio-flipper-pick');
+      await reads('radio-flipper-state', /^no Flipper chosen/);
+      await knobs({ cancel: false });
       await fromList(/^the Flipper was unplugged$/, { drop: await flipper(() => window.WaveglassFlipperWire.KIND.power) });
       await flipper(() => { window.__flipper.port.connected = true; });
       await settled();
@@ -3036,7 +3042,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await flipper(() => window.__flipper.plug());
       await reads('flipper-state', /^Testing/);
       await selector(page);
-      assert.equal(await page.textContent('#btn-radio-flipper'), 'Disconnect the Flipper');
+      assert.equal(await page.textContent('#btn-radio-flipper [data-action]'),
+        'Disconnect the Flipper');
+      await page.click('#btn-radio-flipper-show');
+      assert.equal(await page.isVisible('#radio-panel'), false);
+      await page.waitForSelector('#flipper-screen');
+      await selector(page);
       await page.click('#btn-radio-flipper');
       await reads('radio-flipper-state', /^disconnected$/);
       await page.click('#btn-radio-flipper');

@@ -5,7 +5,7 @@ kind: feature
 title: Every radio in one place in the top bar, your own at home included
 short_title: Radio selector
 headline: Open your own radio from the public page, straight over your network or VPN, with no server between them.
-summary: One button in the top bar says which radio you hear and how it fares, and its panel holds every way to another one; this server's, those found on the network, one at an address, one over the internet, a HackRF on USB and the simulated one. The public https page reaches a radio by its address through the browser's own permission for the local network, when the radio names the site with --origins.
+summary: The top bar shows which radio you hear. Choose a server, network radio, address, internet radio, USB HackRF or simulator there. Connect a Flipper Zero alongside any of them. The public page can reach a radio directly with local network permission when the radio allows the site with --origins.
 status: stable
 weight: 137
 rules: [project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
@@ -23,6 +23,8 @@ It does not find a way through NAT by itself: this computer must reach the radio
 
 ## Evidence
 
+- test: the radio selector reaches Web Serial before a server answers
+- test: a Flipper recovers while the same radio keeps playing
 - test: a radio at an address: its spectrum, tuning with its key, sound
 - test: each reason a radio cannot be opened is said, and the page keeps the radio it had
 - test: the top bar says which radio this is, and its panel is worked by keys alone
@@ -32,6 +34,8 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - doc: **Opens your own radio from the public page.**
 - explained: This page goes straight to the radio
 - ui: btn-radio
+- ui: btn-radio-flipper
+- ui: btn-usb
 - api: /api/bridges
 - mcp: bridges
 - opens: #run

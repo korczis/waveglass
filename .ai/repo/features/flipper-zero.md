@@ -23,6 +23,8 @@ It sends no rolling code, writes nothing to the card and changes no setting of t
 
 ## Evidence
 
+- test: the Czech Flipper pane reaches Web Serial before a server answers
+- test: a Flipper recovers while the same radio keeps playing
 - test: the list of radios connects a Flipper, and says what to do each time it cannot
 - test: a Flipper comes back when it is plugged in again
 - test: the Flipper listens on 433.92 MHz
@@ -32,6 +34,7 @@ It sends no rolling code, writes nothing to the card and changes no setting of t
 - doc: ### A Flipper Zero on this computer (Web Serial)
 - explained: even when its own display is broken
 - ui: btn-radio-flipper
+- ui: btn-flipper-pick
 - opens: ?f=433.920&m=nfm
 
 ## Existence

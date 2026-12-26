@@ -1,0 +1,208 @@
+// Run against the built site before deployment and against Pages afterwards.
+// A new Chrome profile has no serial grants. Observe the actual browser request,
+// then drive failures and hot-plug with a device at the Web Serial boundary.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+const { radios, pane } = require('./panes.cjs');
+
+const root = new URL(process.argv[2] || 'http://127.0.0.1:8076/');
+const out = path.join(__dirname, '.out');
+const coverage = process.env.WG_COVERAGE;
+async function step(name, run) {
+  await run();
+  console.log('ok  ', name);
+}
+
+async function firstClick(browser, fromMenu) {
+  const page = await browser.newPage({
+    viewport: { width: fromMenu ? 390 : 1512, height: 844 }, colorScheme: 'dark',
+  });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  let release;
+  const stalled = new Promise((resolve) => { release = resolve; });
+  const status = page.waitForRequest('**/api/status*');
+  await page.route('**/api/status*', () => stalled);
+  await page.addInitScript(() => {
+    const original = Serial.prototype.requestPort;
+    Serial.prototype.requestPort = function (options) {
+      const gesture = navigator.userActivation.isActive;
+      const result = original.call(this, options);
+      window.picker = { filters: options.filters, gesture };
+      return result;
+    };
+  });
+  try {
+    await page.goto(new URL(fromMenu ? 'app/' : 'cs/app/', root).href, {
+      waitUntil: 'domcontentloaded',
+    });
+    await status;
+    assert.equal(await page.textContent('#btn-usb [data-name]'), 'HackRF One');
+    if (fromMenu) {
+      await radios(page);
+      await page.click('#radio-usb-shortcut');
+      assert.ok(await page.evaluate(() => {
+        const row = document.getElementById('btn-radio-flipper').getBoundingClientRect();
+        const head = document.getElementById('radio-usb-shortcut').getBoundingClientRect();
+        return row.top >= head.bottom && row.bottom <= innerHeight;
+      }), 'the Flipper row is visible below the sticky header on a phone');
+    }
+    else await pane(page, 'flipper');
+    const id = fromMenu ? '#btn-radio-flipper' : '#btn-flipper';
+    await page.click(id);
+    await page.waitForFunction(() => window.picker);
+    assert.deepEqual(await page.evaluate(() => window.picker), {
+      filters: [{ usbVendorId: 0x0483, usbProductId: 0x5740 }], gesture: true,
+    });
+    const text = await page.textContent('#flipper-state');
+    assert.equal(text, await page.textContent('#radio-flipper-state'));
+    assert.match(text, fromMenu ? /choose the Flipper/ : /vyberte Flipper/);
+    assert.ok(await page.isDisabled('#btn-flipper'));
+    assert.ok(await page.isDisabled('#btn-radio-flipper'));
+    assert.deepEqual(errors, []);
+  } finally {
+    release();
+    await page.close();
+  }
+}
+
+async function recovery(browser) {
+  const page = await browser.newPage({ viewport: { width: 1512, height: 844 }, colorScheme: 'dark' });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const cov = coverage && await require('./browser-coverage.cjs').record(page);
+  await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
+  await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
+  const set = (k) => page.evaluate((x) => window.__flipper.set(x), k);
+  const opens = () => page.evaluate(() => window.__flipper.opens);
+  const ready = (re) => page.waitForFunction((pattern) =>
+    !document.getElementById('btn-flipper').disabled &&
+    new RegExp(pattern).test(document.getElementById('flipper-state').textContent), re.source);
+  const shot = (selector, name) => page.locator(selector).screenshot({
+    path: path.join(out, 'flipper-' + name + '.png'),
+  });
+  await page.goto(new URL('cs/app/', root).href);
+  await page.waitForFunction(() => window.__sdr?.frames > 1);
+  await page.click('#btn-play');
+  await page.waitForFunction(() => window.__sdr.audioRms > 0.01);
+  await page.evaluate(() => {
+    const { src, dial, player, frames } = window.__sdr;
+    window.initial = { src, dial, player, frames };
+  });
+  await radios(page);
+  await page.locator('#radio-usb-shortcut').press('Enter');
+  const focus = () => page.evaluate(() => document.activeElement.id);
+  assert.equal(await focus(), 'btn-radio-flipper');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await focus(), 'btn-usb');
+  await page.keyboard.press('ArrowUp');
+  await set({ known: true, held: 3 });
+  await page.keyboard.press('Enter');
+  await ready(/NetworkError/);
+  assert.equal(await opens(), 3);
+  assert.ok(await page.isVisible('#btn-radio-flipper-pick'));
+  await shot('#radio-panel', 'busy');
+  await page.keyboard.press('Escape');
+  await pane(page, 'flipper');
+  await set({ cancel: true });
+  await page.click('#btn-flipper-pick');
+  await ready(/vybr|zvolen/);
+  assert.equal(await opens(), 3);
+  await set({ cancel: false, openError: 'SecurityError' });
+  await page.click('#btn-flipper');
+  await ready(/nesmí/);
+  assert.equal(await opens(), 4);
+  console.log('ok   keyboard, busy port, explicit chooser, cancellation and permission denial');
+
+  await set({ openError: '', silent: true });
+  await page.click('#btn-flipper-pick');
+  await page.waitForFunction(() => window.__flipper.port.readable?.locked);
+  await page.evaluate(() => window.__flipper.unplug());
+  await ready(/odpojen/);
+  assert.equal(await page.evaluate(() => window.__flipper.port.readable), null);
+  await page.evaluate(() => {
+    window.__flipper.set({ silent: false, drop: window.WaveglassFlipperWire.KIND.list });
+    window.__flipper.plug();
+  });
+  await page.waitForFunction(() => window.__flipper.opens === 6);
+  await ready(/odpojen/);
+  assert.equal(await page.isVisible('#flipper-screen'), false);
+  await page.evaluate(() => {
+    const list = window.WaveglassFlipperWire.KIND.list;
+    window.__flipper.set({ drop: 0, refuse: { [list]: 5 }, held: 3 });
+    window.__flipper.plug();
+    window.__flipper.plug(); // returned during the pending open
+  });
+  await ready(/Testing/);
+  assert.equal(await opens(), 10);
+  assert.match(await page.textContent('#flipper-path'), /není karta/);
+  await page.waitForSelector('#flipper-screen');
+  await page.focus('#flipper-screen');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__flipper.log.includes('key 1 1'));
+  await shot('#pane-flipper', 'recovered');
+  await radios(page);
+  await page.click('#btn-radio-flipper-show');
+  await page.click('#btn-flipper');
+  await ready(/^odpojeno$/);
+  await page.evaluate(() => window.__flipper.plug());
+  assert.equal(await opens(), 10);
+  await set({ refuse: {} });
+  await page.click('#btn-flipper');
+  await ready(/Testing/);
+  await page.evaluate(() => {
+    window.__flipper.port.forget = async () => { throw new Error('forget failed'); };
+  });
+  await page.click('#btn-flipper-forget');
+  await ready(/forget failed/);
+  await page.click('#btn-flipper');
+  await ready(/Testing/);
+  assert.ok(await page.evaluate(() => {
+    const { src, dial, player, frames, audioRms } = window.__sdr;
+    const start = window.initial;
+    return player && src === start.src && player === start.player && dial === start.dial &&
+      frames > start.frames && audioRms > 0;
+  }), 'the same radio is still playing on the same station');
+  console.log('ok   lost prompt, lost card request, replug, keys without a card and continuous audio');
+
+  await step('a Flipper stays connected through a switch to HackRF and back', async () => {
+    await radios(page);
+    await page.click('#btn-usb');
+    await page.waitForFunction(() => window.__sdr.src.usb && window.__fakeHackrf.radio.mode === 1);
+    await radios(page);
+    assert.equal(await page.getAttribute('#btn-usb', 'aria-pressed'), 'true');
+    assert.equal(await page.textContent('#btn-radio-flipper [data-action]'), 'Odpojit Flipper');
+    await page.click('#btn-usb');
+    await page.waitForFunction(() => window.__sdr.demo && window.__fakeHackrf.radio.mode === 0);
+    await radios(page);
+    await page.click('#btn-radio-flipper-show');
+    await page.click('[data-flipper-key="back"]');
+    await page.waitForFunction(() => window.__flipper.log.includes('key 5 1'));
+    assert.equal(await opens(), 12);
+  });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  await ready(/^odpojeno$/);
+  assert.equal(await page.evaluate(() => window.__flipper.port.readable), null);
+  assert.deepEqual(errors, []);
+  if (cov) fs.writeFileSync(coverage, JSON.stringify(await cov.stop()));
+  await page.close();
+}
+
+(async () => {
+  fs.mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+  });
+  try {
+    await step('the radio selector reaches Web Serial before a server answers',
+      () => firstClick(browser, true));
+    await step('the Czech Flipper pane reaches Web Serial before a server answers',
+      () => firstClick(browser, false));
+    await step('a Flipper recovers while the same radio keeps playing', () => recovery(browser));
+  } finally {
+    await browser.close();
+  }
+})();

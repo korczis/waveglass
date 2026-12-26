@@ -125,3 +125,14 @@ def main : IO Unit := do
   for x in [8999, 9000, 11299, 11300, 13999, 14000, 14001, 20049, 20050, 99999] do
     let found := match Allocations.find x plan with | some i => toString i | none => "null"
     IO.println s!"[\"block\",{ends},{x},{found}]"
+  for n in [1, 2, 3, 4] do
+    for opened in [false, true] do
+      for connected in [false, true] do
+        for name in ["NetworkError", "SecurityError", "InvalidStateError", "Error"] do
+          let again := Flipper.retry n opened connected name
+          IO.println s!"[\"retry\",{n},{opened},{connected},\"{name}\",{again}]"
+  for kind in [4, 22, 33] do
+    for id in [0, 1, 300] do
+      for pending in [0, 1, 300] do
+        let to := Flipper.route kind id pending
+        IO.println s!"[\"route\",{kind},{id},{pending},\"{to}\"]"

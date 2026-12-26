@@ -101,6 +101,7 @@ const pages = () => new Promise((resolve) => {
       const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms >= 1000 && ms <= 20000 ? ms / 100 : ms, ...a); fn(); };
   });
   const page = await context.newPage();
+  await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -222,6 +223,23 @@ const pages = () => new Promise((resolve) => {
     await page.click('#btn-play');
     await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
     await page.waitForFunction(() => window.__sdr.last.channel && window.__sdr.last.channel.rds && /SIM FM 3/.test(window.__sdr.last.channel.rds.ps || ''), null, { timeout: 25000 });
+    // The local Flipper must not interrupt a radio playing over WebRTC.
+    await page.evaluate(() => {
+      const { player, src, frames } = window.__sdr;
+      window.playing = { player, src, frames };
+      window.__flipper.set({ known: true, held: 3 });
+    });
+    await radios(page);
+    await page.click('#btn-radio-flipper');
+    await page.waitForSelector('#btn-radio-flipper-pick');
+    assert.match(await page.textContent('#radio-flipper-state'), /NetworkError/);
+    await page.click('#btn-radio-flipper');
+    await page.waitForSelector('#flipper-screen');
+    await page.click('#btn-flipper');
+    await page.waitForFunction(() => window.__sdr.frames > window.playing.frames &&
+      window.__sdr.audioRms > 0.01 && !window.__flipper.port.readable);
+    assert.ok(await page.evaluate(() => window.playing.src === window.__sdr.src &&
+      window.playing.player === window.__sdr.player && window.__sdr.params.listen === 99.1e6));
     await page.click('#btn-explain');
     assert.match(await page.textContent('#explain'), /A radio behind NAT/);
     await page.click('#explain-close');

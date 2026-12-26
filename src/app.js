@@ -1896,7 +1896,7 @@
   // ---- station --------------------------------------------------------------------------------------
   async function refreshStatus() {
     try {
-      const s = await state.src.status();
+      const s = await state.src.status(AbortSignal.timeout(10000));
       const dev = s.devices[0] || {};
       const label = word(dev.label || dev.error || say('no device'));
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
@@ -2186,9 +2186,13 @@
   // ---- a radio on this computer: a HackRF over WebUSB (src/usb.js) ---------------------------------
   // Connecting it makes it the page's source in place of the server or the simulator; the
   // receiver then always runs here. It is opened by a click only, and closed by one.
+  const usbRow = window.WaveglassRadioAction($('btn-usb'), WAYS.usb, 'WebUSB');
+  usbRow(say('opening…'), 'idle');
   function paintUsb(text, error = false) {
     const on = !!state.src.usb;
-    $('btn-usb').textContent = on ? say('Disconnect the HackRF') : say('Connect a HackRF');
+    usbRow(on ? say('Disconnect the HackRF') : say('Connect a HackRF'),
+      error ? 'off' : on ? 'on' : 'idle');
+    $('btn-usb').setAttribute('aria-pressed', String(on));
     $('btn-usb-forget').classList.toggle('hidden', !on);
     $('usb-state').textContent = text;
     danger($('usb-state'), error);
@@ -2229,7 +2233,12 @@
       paintUsb(say('this browser has no WebUSB: Chrome or Edge, on a secure page, has it'), true);
       return;
     }
-    $('btn-usb').addEventListener('click', () => (state.src.usb ? disconnectUsb() : connectUsb()));
+    $('btn-usb').disabled = false;
+    $('btn-usb').addEventListener('click', async () => {
+      $('btn-usb').disabled = true;
+      try { await (state.src.usb ? disconnectUsb() : connectUsb()); }
+      finally { $('btn-usb').disabled = false; }
+    });
     // the browser keeps its permission for this site; forgetting it is one click
     $('btn-usb-forget').addEventListener('click', async () => {
       const device = state.usbDevice;
@@ -2317,7 +2326,9 @@
   async function pickSource(url) {
     if (url.demo && !url.remote) return demoSource();
     try {
-      const res = await fetch(bridges.path('api/status'), { cache: 'no-store' });
+      const res = await fetch(bridges.path('api/status'), {
+        cache: 'no-store', signal: AbortSignal.timeout(10000),
+      });
       // a refusal in JSON is a server's too: one whose radio bridge does not answer now
       if ((res.headers.get('content-type') || '').includes('json')) return live;
     } catch (_) { /* no server: the public page */ }
@@ -2327,6 +2338,12 @@
   async function boot() {
     initTheme();
     initSidebar();
+    // Both USB buttons are already visible. A slow radio must not swallow a click.
+    window.WaveglassFlipperView({
+      $, say, heard, danger, serial: navigator.serial,
+      menu: window.WaveglassRadioAction($('btn-radio-flipper'), 'Flipper Zero', 'Web Serial'),
+      onOpen() { radios.close(); rail.show('flipper'); },
+    });
     const key = takeKey(); // first: nothing the page asks for carries it
     const url = readUrl();
     state.rxWhere = url.rxWhere;
@@ -2350,7 +2367,6 @@
     initBoard();
     initToken();
     initUsb();
-    window.WaveglassFlipperView({ $, say, heard, danger, serial: navigator.serial, onOpen() { radios.close(); rail.show('flipper'); } });
     initExplain();
     state.params = s ? s.params : null;
     paintRxWhere();
