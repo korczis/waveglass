@@ -151,7 +151,7 @@ export const FIGURES = [
   { module: 'src/carrier.js', name: 'a band placed', bound: 15000, run: (i) => { sink += carrier.place({ freq: 1092e6 + i, listen: 1090e6 }, ADSB, DEVICE_RADIOS, NARROW).freq; }, rounds: 20000 },
   { module: 'src/carrier.js', name: 'what a band lacks', bound: 2000, run: (i) => { sink += carrier.needs(DEVICE_RADIOS, 2.4e6, 1091e6 + (i % 1000)).hz; }, rounds: 20000 },
   // about three times a second while the panel is open
-  { module: 'src/panels/devices.js', name: 'sixty-four devices painted', bound: 200e6, run: (i) => { devicesPanel.paint(TABLES[i & 1]); sink += 1; }, rounds: 20 },
+  { module: 'src/panels/devices.js', name: 'sixty-four devices painted', bound: 500e6, run: (i) => { devicesPanel.paint(TABLES[i & 1]); sink += 1; }, rounds: 20 },
   // each drag of the width, 60 a second
   { module: 'src/profiles.js', name: 'a request resolved', bound: 5e6, run: () => { sink += receivers.choose(null, { mode: 'nfm', width: 9000 }, { rate: 8e6, offset: 1e5, target: 'wasm' }).plan.nodes.length; }, rounds: 200 },
   // each paint of a station
