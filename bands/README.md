@@ -74,6 +74,7 @@ lists them. A panel that shows readings (`devices`, `sky`, `map`) needs one of t
 refuses a script that asks for such a panel where nothing could fill it.
 
 A program asks the same at `/api/module?mhz=121.5`, an agent with the tool `module`.
+[`examples/module.mjs`](../examples/module.mjs) asks a running server and prints a line for each frequency.
 
 **New module** in that editor writes one of your own (id `own-<label>`), kept in the browser, saved to and
 opened from a `.rhai` file. It is asked before the shipped ones, so it wins a tie.

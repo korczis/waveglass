@@ -119,6 +119,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node scripts/bands.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/modules.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/module-example.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-path.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-editor.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-view.test.mjs
@@ -205,6 +206,8 @@ jobs:
           for i in $(seq 1 30); do curl -fsS 127.0.0.1:8075/api/status && curl -fsS -o /dev/null 127.0.0.1:8076/ && break; sleep 1; done
       - name: The selector and Flipper example agrees over HTTP and stdio MCP
         run: node examples/flipper.mjs http://127.0.0.1:8075
+      - name: The module example asks the running server
+        run: node examples/module.mjs http://127.0.0.1:8075 121.5 1090 433.92
       - name: Flipper in both languages, cold start and USB recovery in Chrome
         run: WG_COVERAGE=test/.out/cov-flipper.json node test/flipper-ui.cjs http://127.0.0.1:8076/
       - name: Browser test, simulated server

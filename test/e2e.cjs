@@ -2330,7 +2330,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => document.getElementById('band-title').textContent === 'Airband' && !/module=/.test(location.search));
     await visit('module=nobody&f=125&listen=121.5', 'Airband');
     assert.match(await page.textContent('#tune-error'), /no module nobody/);
-    await visit('module=cz-52-5725000000-5875000000&f=98', 'ISM applications');
+    await visit('module=cz-52-5725000000-5875000000&f=98', 'ISM');
     await page.goto(origin);
     await page.waitForFunction(() => window.__sdr && window.__sdr.last);
   });
