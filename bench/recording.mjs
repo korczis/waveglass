@@ -1,11 +1,11 @@
-// What src/panels/recording.js costs to show the answer of a file full of devices. --check refuses a
+// What src/recording.js costs to show the answer of a file full of devices. --check refuses a
 // figure past its bound (exit 1); the bound leaves a loaded CI runner room.
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<main></main>');
 Object.assign(globalThis, { window, document: window.document });
 await import('../src/panels/kit.js');
-await import('../src/panels/recording.js');
+await import('../src/recording.js');
 
 const root = document.querySelector('main');
 const devices = Array.from({ length: 64 }, (_, k) => ({ protocol: `p${k}`, values: { a: k, b: k, c: k, d: k } }));
@@ -19,5 +19,5 @@ for (let i = 0; i < 20; i += 1) {
 }
 const BOUND = 200;
 if (root.querySelectorAll('[data-reading]').length !== 64) throw new Error('the devices were not drawn');
-console.log(`src/panels/recording.js: 64 devices of a file shown: ${best.toFixed(2)} ms of ${BOUND}${best <= BOUND ? '' : '  <- past its bound'}`);
+console.log(`src/recording.js: 64 devices of a file shown: ${best.toFixed(2)} ms of ${BOUND}${best <= BOUND ? '' : '  <- past its bound'}`);
 if (process.argv.includes('--check') && best > BOUND) process.exit(1);

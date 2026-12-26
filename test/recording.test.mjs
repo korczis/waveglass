@@ -1,4 +1,4 @@
-// The reading of a file under the devices heard (src/panels/recording.js) in jsdom, over the receiver the
+// The reading of a file under the devices heard (src/recording.js) in jsdom, over the receiver the
 // page ships with. The same in a real browser, in its Worker: test/e2e.cjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom';
 const { window } = new JSDOM('<main></main>');
 Object.assign(globalThis, { window, document: window.document });
 await import('../src/panels/kit.js');
-await import('../src/panels/recording.js');
+await import('../src/recording.js');
 
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
 const settled = () => new Promise((done) => { setTimeout(done, 5); });
