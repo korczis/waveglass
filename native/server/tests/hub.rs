@@ -64,7 +64,8 @@ fn many_readers_cost_one_source_and_the_last_one_ends_it() {
 fn a_slow_reader_loses_its_oldest_alone_and_one_that_never_reads_is_let_go() {
     let (hub, tell, _, _) = told(BOUNDS);
     let (quick, slow, stuck) = (hub.join().unwrap(), hub.join().unwrap(), hub.join().unwrap());
-    let send = |n: u8| { tell.send(Some(n)).unwrap(); assert_eq!(item(&quick), (n, 0)); };
+    // the quick one has it before the others do: the room is free once every one has it
+    let send = |n: u8| { tell.send(Some(n)).unwrap(); assert_eq!(item(&quick), (n, 0)); hub.readers(); };
     (0..6).for_each(send);
     assert_eq!([item(&slow), item(&slow), item(&slow), item(&slow)], [(2, 2), (3, 0), (4, 0), (5, 0)]);
     assert_eq!(slow.next(NOW), Next::Quiet);

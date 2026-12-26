@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, mock, test } from 'node:test';
 import { guards } from './guards.mjs';
 import { load } from './load.mjs';
+import { registry } from './receivers.mjs';
 
 globalThis.window = globalThis;
 globalThis.sessionStorage = { getItem: () => null };
@@ -16,6 +17,7 @@ await import('../src/dsp.js');
 await import('../src/demo.js');
 await import('../src/usb.js');
 const Usb = window.WaveglassUsb;
+const all = await registry();
 const fake = window.__fakeHackrf;
 const RESET = { board: 2, cancel: false, noBulk: false, fail: 0, refuseGain: false, stall: false, burst: false };
 const turn = () => new Promise((r) => { setImmediate(r); });
@@ -41,7 +43,7 @@ async function radio(start = {}) {
   let tick;
   mock.method(globalThis, 'setInterval', (fn) => { tick = fn; return 9; });
   const d = await device();
-  const r = await Usb.createUsbRadio(d, start);
+  const r = await Usb.createUsbRadio(d, start, [], all);
   await turn();
   return { d, r, tick: () => tick() };
 }
@@ -104,7 +106,7 @@ test('a device that is refused, or refuses, is given back', async () => {
     [{ refuseGain: true }, /refused a gain of 24 dB/]]) {
     fake.set(knobs);
     const d = await device();
-    await assert.rejects(Usb.createUsbRadio(d, {}), why);
+    await assert.rejects(Usb.createUsbRadio(d, {}, [], all), why);
     assert.equal(d.opened, false, `${why}: it stays open`);
     fake.set(RESET);
   }
@@ -160,6 +162,42 @@ test('a tuning sends only what changes, and a request that is refused leaves the
   assert.deepEqual([fake.radio.freq, seen.at(-1).freq, seen.at(-1).listen, seen.at(-1).gain.lna], [120e6, 120e6, 0, 16], 'the frame names the band it is of');
   await r.close();
 });
+test('what is received is the page\'s to choose: it starts with it, says what a request would come to, and refuses one made for an older plan', async () => {
+  const { d, r } = await radio({ freq: 124e6, listen: 124.5e6, profile: 'waveglass.profile.analog.am.voice', parameters: { width: 6000 } });
+  const { params, limits } = await r.status();
+  assert.deepEqual([params.mode, params.width, limits.profiles], ['am', 6000, all.registry.profiles]);
+  const was = await r.plan();
+  fake.log.length = 0;
+  const would = await r.plan({ mode: 'nfm' });
+  assert.deepEqual([would.restarts, would.configuration, (await r.status()).params.mode, await r.plan()], [true, was.configuration, 'am', was]);
+  assert.equal((await r.tune({ mode: 'nfm', expect: was.configuration })).mode, 'nfm');
+  await assert.rejects(r.tune({ mode: 'wfm', expect: was.configuration }), /somebody tuned since/);
+  await assert.rejects(r.tune({ freq: 125e6, mode: 'ssb' }), /mode must be one of wfm, nfm, am/);
+  assert.deepEqual([fake.log.length, (await r.status()).params.freq, (await r.plan()).configuration], [0, 124e6, was.configuration + 1], 'the radio and the receiver, both or neither');
+  // the radio refuses a gain after it took a frequency: the receiver stays the one it was
+  fake.set({ refuseGain: true });
+  await assert.rejects(r.tune({ freq: 125e6, lna: 8, mode: 'am' }), /refused a gain of 8 dB/);
+  assert.deepEqual([(await r.status()).params.freq, (await r.status()).params.mode], [125e6, 'nfm']);
+  await r.close();
+  assert.equal(d.opened, false);
+  fake.set(RESET);
+  // a receiver of another radio, which this page does not know
+  const other = await radio({ profile: 'local.profile.gone', parameters: {} });
+  assert.equal((await other.r.status()).params.mode, 'wfm');
+  await other.r.close();
+});
+test('a radio that is refused or closed holds no registry back', async () => {
+  let users = 0;
+  const counted = { ...all, registry: all.registry, uses: (fn) => { users += 1; const leave = all.uses(fn); return () => { users -= 1; leave(); }; } };
+  fake.set({ fail: 16 });
+  await assert.rejects(Usb.createUsbRadio(await device(), {}, [], counted), /request 16/);
+  assert.equal(users, 0);
+  fake.set(RESET);
+  const r = await Usb.createUsbRadio(await device(), {}, [], counted);
+  assert.equal(users, 1);
+  await r.close();
+  assert.equal(users, 0);
+});
 test('the receiver has eight blocks at most on their way, and what is dropped is counted, as proven', async () => {
   let plan; let onBlock; let onWorker;
   mock.method(window.WaveglassDsp, 'receive', (p, block, note, w) => { plan = p; onBlock = block; onWorker = w; return 'a source'; });
@@ -184,11 +222,9 @@ test('the receiver has eight blocks at most on their way, and what is dropped is
   }
   const { r } = await radio({ freq: 100e6 });
   r.audioSource();
-  assert.deepEqual([plan().offset, plan().stereo, plan().blend], [0, true, true], 'nothing chosen: the centre');
-  const before = plan().rxKey;
+  assert.deepEqual([plan().offset, plan().how.values.stereo, plan().how.values.blend], [0, true, true], 'nothing chosen: the centre');
   await r.tune({ listen: 100.7e6, stereo: false, blend: false });
-  assert.deepEqual([plan().offset, plan().stereo, plan().blend, plan().feed], [700000, false, false, true]);
-  assert.notEqual(plan().rxKey, before);
+  assert.deepEqual([plan().offset, plan().listen, plan().how.values.stereo, plan().how.values.blend, plan().feed], [700000, 100.7e6, false, false, true]);
   await r.close();
 });
 test('a stream that stalls is said once a tick to who looks, and one that is closed is no failure', async () => {

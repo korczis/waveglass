@@ -1,18 +1,45 @@
 //! The core answers the cases of the proven definitions as they do (proofs/Cases.lean writes them,
 //! scripts/proven.mjs refuses a file that is not the newest).
 use serde_json::Value;
+use spectrum_core::block::{Block, Format, Join, Joint};
 use spectrum_core::ledger::{Evidence, Use};
+use spectrum_core::ring::Ring;
 use spectrum_core::sweep::centre;
 
 #[test]
 fn it_answers_as_the_proven_definitions_do() {
-    let mut seen = (0, 0);
+    let mut seen = (0, 0, 0, 0);
     for line in include_str!("proven.jsonl").lines() {
         let c: Value = serde_json::from_str(line).expect("a case is JSON");
         let n = |i: usize| c[i].as_i64().expect("a number");
         if c[0] == "centre" {
             assert_eq!(centre(n(1), n(2), n(3) == 1, n(4)), n(5), "{line}");
             seen.0 += 1;
+        } else if c[0] == "ring" {
+            // a unit is a sample of two bytes
+            let (mut ring, mut first) = (Ring::new(n(2) as usize * 2), 0);
+            for size in c[1].as_array().expect("sizes").iter().map(|s| s.as_u64().expect("a size")) {
+                let b = Block { source: 0, epoch: 0, first, count: size as u32, rate: 1, centre: 0, format: Format::I8 };
+                ring.put(b, vec![0; size as usize * 2]).expect("taken");
+                first += size;
+            }
+            let cut: Vec<u32> = ring.last(n(3) as u64).iter().map(|p| p.block.count).collect();
+            assert_eq!((ring.samples(), Value::from(cut)), (n(4) as u64, c[5].clone()), "{line}");
+            seen.3 += 1;
+        } else if c[0] == "join" {
+            let a = Block { source: 0, epoch: 0, first: 0, count: 100, rate: 2_000_000, centre: 433_920_000, format: Format::I8 };
+            let mut joint = Joint::default();
+            joint.take(&a);
+            let said = match joint.take(&Block { epoch: n(1) as u32, first: n(2) as u64, rate: n(3) as u32, centre: n(4), ..a }) {
+                Join::Next => [0, 0],
+                Join::Gap(k) => [1, k],
+                Join::Retuned(k) => [2, k],
+                Join::Restarted => [3, 0],
+                Join::Behind(k) => [4, k],
+                Join::Start => panic!("it has one before"),
+            };
+            assert_eq!(said, [n(5) as u64, n(6) as u64], "{line}");
+            seen.2 += 1;
         } else {
             let said = match (Evidence { visits: n(1) as u32, hits: n(2) as u32, ..Evidence::default() }).usage() {
                 Use::Unseen => [0, 0],
@@ -24,5 +51,5 @@ fn it_answers_as_the_proven_definitions_do() {
             seen.1 += 1;
         }
     }
-    assert!(seen.0 >= 40 && seen.1 >= 100, "{seen:?}");
+    assert!(seen.0 >= 40 && seen.1 >= 100 && seen.2 >= 28 && seen.3 >= 480, "{seen:?}");
 }

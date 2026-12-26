@@ -9,7 +9,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CELL_LINK, LINK, repoUrl } from './components.mjs';
 import { bandList, facts, fill, modules, panels, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
-import { esc, href, link, slug } from './routes.mjs';
+import { modeOf, esc, href, link, slug } from './routes.mjs';
 
 /** Text put together from several messages, each already in the page's language. */
 const joined = (ctx, parts) => `<span translate="no">${esc(parts.map(ctx.t || String).join(', '))}</span>`;
@@ -129,7 +129,8 @@ function gainReadouts(g) {
 /** The receiver's DSP chain as a graph: a node per stage, an edge to the next stage per mode. */
 function chain(ctx, from) {
   const { t: tr = (x) => x } = ctx;
-  const all = ctx.data.modes.map((m) => m.id);
+  const receivers = ctx.data.modes.filter((m) => m.id === m.path); // one of each receiver: a path of its own
+  const all = receivers.map((m) => m.id);
   const stages = ctx.r.kinds.find((k) => k.kind === 'stage').entities;
   const modesOf = (s) => s.data.modes || all;
   const nodes = [{ id: 'iq', label: 'IQ from the radio', part: 'source', modes: all, href: hrefOf('guide:hardware', ctx, from) },
@@ -149,7 +150,7 @@ function chain(ctx, from) {
   }
   const names = new Map(nodes.map((n) => [n.id, tr(n.label)]));
   return { nodes, edges: [...edges.values()].map((e) => ({ id: `${e.from}-${e.to}`, ...e,
-    says: `${names.get(e.from)} → ${names.get(e.to)}` })), modes: ctx.data.modes.map((m) => [m.id, m.id.toUpperCase()]) };
+    says: `${names.get(e.from)} → ${names.get(e.to)}` })), modes: receivers.map((m) => [m.id, m.short]) };
 }
 
 /** Who talks to whom, the figure of the topology guide and of the landing, with links from `from`. */
@@ -250,7 +251,7 @@ const DERIVED = {
     return { type: 'table', id: 'band-table', wide: true, title: 'Every band and its view', source: 'server/bands.json',
       columns: ['Band', 'Centre, MHz', 'Span, MHz', 'Mode', 'Channels in its plan', 'Panels'],
       rows: bandList(ctx.root).map((b) => [cell(link(ctx.r, `band:${b.id}`, e.path, { cls: CELL_LINK }), b.label), cell(String(b.mhz)), cell(String(b.rate / 1e6)),
-        cell(link(ctx.r, `mode:${b.mode}`, e.path, { cls: CELL_LINK, label: b.mode.toUpperCase() }), b.mode), cell(String(b.plan.length)),
+        cell(link(ctx.r, `mode:${modeOf(b, ctx.data).id}`, e.path, { cls: CELL_LINK, label: modeOf(b, ctx.data).short }), b.mode), cell(String(b.plan.length)),
         cell(joined(ctx, b.panels.map((p) => names.get(p))))]) };
   },
   script: (e, ctx) => {

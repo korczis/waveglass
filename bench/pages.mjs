@@ -10,6 +10,7 @@ import { FM, open as page, settle } from '../test/entity-page.mjs';
 import { open as landing } from '../test/landing-page.mjs';
 import { close, libraries } from '../test/layout.mjs';
 import { load } from '../test/load.mjs';
+import { kinds } from '../test/receivers.mjs';
 import { visit, width } from '../test/visit.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -42,7 +43,7 @@ const FIGURES = [
     $('band-dialog').showModal = () => {};
     load('src/band-editor.js');
     let done;
-    window.WaveglassBandEditor({ $, say, scripts: { fm: '{"label":"FM","mhz":98,"mode":"wfm"}' }, schema: JSON.parse(read('server/band.schema.json')), wasm: async () => '', onChange: () => done() }).open('fm');
+    window.WaveglassBandEditor({ $, say, scripts: { fm: '{"label":"FM","mhz":98,"mode":"wfm"}' }, schema: JSON.parse(read('server/band.schema.json')), wasm: async () => '', kinds: () => kinds, onChange: () => done() }).open('fm');
     return () => new Promise((r) => { done = r; $('band-apply').click(); });
   } },
   // each frame, 30 a second: the pixels, without what a canvas needs to draw them

@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import '../src/bands.js';
 import { load } from './load.mjs';
+import { kinds } from './receivers.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const html = read('src/index.html').replace(/<script[\s\S]*?<\/script>/g, '');
@@ -29,7 +29,7 @@ function made({ kept, wasm = async () => 'bytes' } = {}) {
   const $ = (id) => document.getElementById(id);
   const dialog = $('band-dialog');
   Object.assign(dialog, { showModal: () => { dialog.open = true; }, close: () => { dialog.open = false; } });
-  Object.assign(w, { $, dialog, window, editor: window.WaveglassBandEditor({ $, say, scripts: SCRIPTS, schema: JSON.parse(read('server/band.schema.json')), wasm, onChange: (id, band) => w.changes.push([id, band && band.label]) }) });
+  Object.assign(w, { $, dialog, window, editor: window.WaveglassBandEditor({ $, say, scripts: SCRIPTS, schema: JSON.parse(read('server/band.schema.json')), wasm, kinds: () => kinds, onChange: (id, band) => w.changes.push([id, band && band.label]) }) });
   w.kept = () => JSON.parse(localStorage.getItem(KEY));
   w.says = () => [[...$('band-errors').children].map((li) => li.textContent), /success/.test($('band-errors').className)];
   w.write = async (text) => { $('band-script').value = text; $('band-apply').click(); await settle(); };
@@ -61,7 +61,9 @@ test('a script that runs and keeps the contract is the view, and stays in this b
 test('one that is wrong is said, and changes nothing', async () => {
   const w = made();
   w.editor.open('fm');
-  for (const [text, line] of [['!', 'Line 3: no such thing'], ['?', 'too long'], ['{"label":"x","mode":"wfm"}', 'mhz is missing']]) {
+  for (const [text, line] of [['!', 'Line 3: no such thing'], ['?', 'too long'], ['{"label":"x","mode":"wfm"}', 'mhz is missing'],
+    ['{"label":"x","mhz":7,"mode":"lsb"}', 'lsb is no receiver of this radio: wfm, nfm, am, waveglass.profile.analysis.spectrum'],
+    ['{"label":"x","mhz":7,"mode":"am","hear":"usb"}', 'usb is no receiver of this radio: wfm, nfm, am, waveglass.profile.analysis.spectrum']]) {
     await w.write(text);
     assert.deepEqual(w.says(), [[line], false]);
   }

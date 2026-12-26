@@ -15,6 +15,7 @@
 @source '../scripts/plates.mjs'; /* the DSP chain's markup, rendered at build */
 @source '../scripts/components.mjs'; /* the stat cards' columns */
 @source '../scripts/pages.mjs'; /* the entity pages' specs */
+@source '../scripts/knowledge.mjs'; /* the knowledge base's pages */
 @source '../scripts/guide-render.mjs'; /* the guides' pages: their Markdown and figures */
 @source '../node_modules/flowbite/lib/esm/components';
 

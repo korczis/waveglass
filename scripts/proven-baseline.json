@@ -3,7 +3,6 @@
   "native/devices.rs",
   "native/lib.rs",
   "native/rhai/lib.rs",
-  "native/rhai/protocol.rs",
   "src/app.js",
   "src/devices.js",
   "src/panels/devices.js"

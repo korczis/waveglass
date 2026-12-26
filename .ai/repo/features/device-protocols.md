@@ -19,6 +19,8 @@ It describes devices that send short bursts at 433.92 MHz: thermometers of the N
 
 In the 433 MHz view the Devices tab lists those the radio hears, each with what it last said, its level and its age. algoglyph's burst receiver finds them anywhere in the span; the same Rust runs in the server and in the page.
 
+When the computer or the radio loses samples, the list says how many times. A transmission is never put together over a gap: the part before it and the part after it are read each for itself (`native/core/block.rs`).
+
 In the ADS-B view it reads the aircraft in sight of the aerial, with algoglyph's Mode S receiver: flight, height, speed, course, climb and place, put together from their messages. The Sky tab draws them on a map, each with the way it came.
 
 ## What it does not do
@@ -35,6 +37,8 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: the ADS-B view lists the simulated aircraft and draws them on the sky
 - test: a record of Mode S is proven by its frames
 - test: a HackRF on USB hears the devices of the band, read in this page
+- test: a block lost on its way is said, and the devices are heard on
+- test: a_gap_is_said_and_no_transmission_is_put_together_over_it
 - doc: **Device protocols as records.**
 - explained: Those heard stand in the Devices tab
 - ui: band-devices

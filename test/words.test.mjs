@@ -35,4 +35,5 @@ test('the message with the most words of its own is tried first, and a value is 
   assert.equal(heard('the radio attic failed'), 'rádio attic selhalo');
   assert.equal(heard('no key failed'), 'selhalo: chybí klíč');
   assert.equal(heard('something else'), 'something else');
+  assert.equal(heard('parameters.width no key'), 'parameters.width chybí klíč', 'what is wrong with a field, after its name');
 });

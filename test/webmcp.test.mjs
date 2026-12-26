@@ -24,8 +24,8 @@ test('every tool of the server is offered as it stands there, and answered by th
   }
   await assert.rejects(register([{ name: 'fly' }], handlers), /no handler for the tool fly/);
 });
-test('only tune and listen change anything, and what comes off the air is said to', () => {
-  assert.deepEqual(tools.map((t) => t.name).filter((n) => !annotations(n).readOnlyHint), ['tune', 'listen']);
+test('only tune, receiver_apply and listen change anything, and what comes off the air is said to', () => {
+  assert.deepEqual(tools.map((t) => t.name).filter((n) => !annotations(n).readOnlyHint), ['tune', 'receiver_apply', 'listen']);
   assert.deepEqual([annotations('receiver').untrustedContentHint, annotations('status').untrustedContentHint, annotations('tune').consequentialHint], [true, false, false]);
 });
 test('an older browser has it on navigator, and one without it is told so', async () => {

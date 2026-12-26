@@ -8,6 +8,7 @@ import { afterEach, mock, test } from 'node:test';
 import { guards } from './guards.mjs';
 import { inPlace } from './in-place.mjs';
 import { load } from './load.mjs';
+import { how } from './receivers.mjs';
 
 globalThis.window = globalThis;
 const wasm = readFileSync(new URL('../src/wasm/agdsp.wasm', import.meta.url));
@@ -42,7 +43,7 @@ test('the module is compiled from the page once, and another ABI is refused', as
 test('each receiver hears what the transmitter of its mode sends', () => {
   for (const [mode, width, deviation, hz] of [['wfm', 220000, 40000, 880], ['nfm', 12000, 2500, 1000], ['am', 10000, 0.6, 700]]) {
     const tx = Dsp.transmitter(x, mode, RATE, 20000, -20, hz, deviation);
-    const rx = Dsp.receiver(x, mode, RATE, 20000, 50, width);
+    const rx = Dsp.receiver(x, how(mode, { width }), RATE, 20000);
     const out = joined(Array.from({ length: 4 }, () => rx.frames(tx.make(40000))));
     assert.equal(out.length, 2 * 4 * 4800, mode);
     assert.ok(Math.abs(tone(out) - hz) < 3, `${mode}: ${tone(out)} Hz`);
@@ -53,12 +54,12 @@ test('each receiver hears what the transmitter of its mode sends', () => {
     rx.free(); // once is enough, twice does no harm
     assert.equal(rx.h, 0);
   }
-  assert.throws(() => Dsp.receiver(x, 'ssb', RATE, 0, 50, 3000), /no receiver for ssb/);
+  assert.throws(() => Dsp.receiver(x, { block: 'waveglass.block.receiver.lsb', values: { width: 3000 } }, RATE, 0), /this receiver gives nothing to hear/);
   assert.throws(() => Dsp.spectrum(x, 1000, 100), /a spectrum of 1000 samples refused/);
 });
 test('stereo keeps left and right apart, RDS says who sends, and a width is changed on the way', () => {
   const tx = Dsp.transmitter(x, 'wfm', RATE, 0, -20, 880, 40000).setStereo(0).setRds(0xc0de, 10, 'SIM FM 3', 'RDS by algoglyph').setNoise(-90, 5);
-  const rx = Dsp.receiver(x, 'wfm', RATE, 0, 50, 220000);
+  const rx = Dsp.receiver(x, how('wfm'), RATE, 0);
   assert.equal(rx.rds().blocks, 0, 'nothing heard yet');
   rx.setStereo(true);
   rx.setBlend(false);
@@ -73,7 +74,7 @@ test('stereo keeps left and right apart, RDS says who sends, and a width is chan
   assert.equal(rx.width, 150000);
   assert.throws(() => rx.setWidth(-1), /the receiver refused a width of -1 Hz/);
   assert.equal(rx.width, 150000);
-  const am = Dsp.receiver(x, 'am', RATE, 0, 50, 10000);
+  const am = Dsp.receiver(x, how('am'), RATE, 0);
   am.setStereo(true);
   assert.deepEqual([am.stereo, am.rds(), am.pilot], [false, null, null], 'only WFM has two sides and names');
 });
@@ -111,7 +112,7 @@ function worker() {
   mock.method(globalThis, 'setTimeout', (fn, ms) => { later.push([fn, ms]); });
   return { said, later, tell: (data) => self.onmessage({ data }), next: () => { const [fn, ms] = later.shift(); fn(); return ms; } };
 }
-const NFM = { rxKey: 'a', mode: 'nfm', rate: RATE, deemph: 50, width: 12000, stereo: true, blend: true, listen: 1 };
+const NFM = { how: how('nfm'), rate: RATE, listen: 1 };
 const module = await Dsp.module();
 const noise = { mode: 'nfm', offset: 0, level: -300, tone: 0, deviation: 0, noise: -80, seed: 11 };
 const fm3 = { mode: 'wfm', offset: 0, level: -20, tone: 880, deviation: 40000, stereo: true, right: 0, rds: { pi: 0xc0de, pty: 10, ps: 'SIM FM 3', rt: 'hello' } };
@@ -120,7 +121,7 @@ test('the demo\'s air: its stations are sent, received and paced ahead of the cl
   const w = worker();
   let now = 5000;
   mock.method(performance, 'now', () => now);
-  const plan = { txKey: '1', rxKey: '1', mode: 'wfm', rate: RATE, deemph: 50, width: 220000, block: 40000, lead: 0.3, stereo: true, blend: true, listen: 99.1e6, txs: [noise, fm3] };
+  const plan = { txKey: '1', how: how('wfm'), rate: RATE, block: 40000, lead: 0.3, listen: 99.1e6, txs: [noise, fm3] };
   await w.tell({ module, plan });
   const waits = [];
   for (let i = 0; i < 24; i++) waits.push(Math.round(w.next()));
@@ -132,18 +133,18 @@ test('the demo\'s air: its stations are sent, received and paced ahead of the cl
   assert.equal(Math.round(w.next()), 2100 + 100, 'planned before the clock moved');
   assert.equal(w.later[0][1], 0, 'and one behind the clock does not wait');
   // another width keeps the receiver, another mode does not, and mono has no separation
-  await w.tell({ plan: { ...plan, width: 150000, stereo: false } });
+  await w.tell({ plan: { ...plan, how: how('wfm', { width: 150000, stereo: false }) } });
   w.next();
   assert.equal(w.said.at(-1).quality.separation, 0);
   assert.ok(w.said.at(-1).quality.rds, 'the names heard are kept');
-  await w.tell({ plan: { ...plan, txKey: '2', rxKey: '2', mode: 'nfm', width: 12000, txs: [noise] } });
+  await w.tell({ plan: { ...plan, txKey: '2', how: how('nfm'), txs: [noise] } });
   w.next();
   assert.equal(w.said.at(-1).quality.rds, null);
   // a second of the clock: what the receiver costs is said by then
   assert.ok(w.said.every((m) => m.perf.load >= 0 && m.perf.bps === 0));
-  await w.tell({ plan: { ...plan, rxKey: '3', mode: 'ssb' } });
+  await w.tell({ plan: { ...plan, how: { block: 'waveglass.block.receiver.lsb', values: {} } } });
   w.next();
-  assert.deepEqual(w.said.at(-1), { error: 'no receiver for ssb' });
+  assert.deepEqual(w.said.at(-1), { error: 'this receiver gives nothing to hear' });
   assert.equal(w.later.length, 0, 'it ends there');
 });
 test('a module of another ABI is said, and a message without one starts nothing', async () => {
@@ -196,7 +197,7 @@ test('however the network cuts the server\'s channel, its blocks are the same, a
     const { said } = await net([pieces], { retries: 0 });
     const blocks = said.filter((m) => m.frames).map((m) => m.frames);
     assert.equal(blocks.length, counts.reduce((a, b) => a + b, 0), line);
-    const one = Dsp.receiver(x, 'nfm', RATE, 0, 50, 12000);
+    const one = Dsp.receiver(x, how('nfm'), RATE, 0);
     const whole = [];
     for (let i = 0; i < blocks.length; i++) whole.push(one.frames(new Int16Array(channel.slice(i * 16000, (i + 1) * 16000).buffer)));
     assert.deepEqual(joined(blocks), joined(whole), line);

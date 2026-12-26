@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import '../src/bands.js';
 import '../src/i18n.js';
+import '../src/wave.js';
 import { facts } from '../scripts/guides.mjs';
 import { load } from './load.mjs';
 import { until, visit } from './visit.mjs';
@@ -12,6 +13,9 @@ export const { fm: FM, gain: GAIN } = facts(at('.').pathname);
 export const PROTOCOLS = JSON.parse(readFileSync(at('server/protocols.json'), 'utf8')).protocols;
 export const INDEX = Array.from({ length: 12 }, (_, i) => ({ t: `Page <${i}>`, k: 'guide', s: i % 2 ? 'odd' : 'even', p: `guides/${i}/` }));
 export const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((r) => { setImmediate(r); }); };
+
+const { wave } = JSON.parse(readFileSync(at('server/knowledge.json'), 'utf8')).records.find((r) => r.id === 'gsm');
+export const WAVE = { wave, hertz: wave.hertz, channel: 200000, labels: { time: 'T', frequency: 'F', frequency_word: 'W', envelope: 'E', phase: 'P', inphase: 'I', channel: 'C' } };
 
 const range = (name, value, max = 1000, min = -100) => `<output data-fig-val="${name}" data-unit=" u"></output><input type="range" data-fig-control="${name}" min="${min}" max="${max}" step="any" value="${value}">`;
 const outs = (...names) => names.map((n) => `<output data-fig-out="${n}"></output>`).join('');
@@ -23,6 +27,7 @@ const FIGURES = {
     <select data-fig-control="rate">${GAIN.sources.server.rates.map((r) => `<option value="${r}"${r === GAIN.rate ? ' selected' : ''}>`).join('')}</select><select data-fig-control="fft">${GAIN.ffts.map((r) => `<option value="${r}"${r === GAIN.fft ? ' selected' : ''}>`).join('')}</select>
     ${range('lna', GAIN.lna.value)}${range('vga', GAIN.vga.value)}<input type="checkbox" data-fig-control="amp">${outs('total', 'rbw', 'merged', 'filter', 'listen', 'decimation')}`),
   dag: () => figure('dag', 'dag', {}, ''),
+  wave: () => figure('wave', 'wave', WAVE, `${range('index', WAVE.wave.index)}${range('snr', 40)}${outs('occupied', 'crest')}`),
 };
 /** The figure of a protocol, as scripts/pages.mjs makes it. */
 function frame(p) {
@@ -31,11 +36,11 @@ function frame(p) {
   return figure('frame', 'frame', { record, names }, `${p.fields.filter((f) => f.name).map((f) => (f.bits === 1 ? `<input type="checkbox" data-fig-control="${f.name}">` : range(f.name, 1))).join('')}${range('clock', 0)}${range('lost', 0, p.frame.repeats)}${outs('raw', 'rows', 'reading')}`);
 }
 
-export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures = [], protocol, charts = {}, table = [], echarts: there = true } = {}) {
-  const heads = (table[0] || []).map((_, i) => `<th aria-sort="none"><button data-sort="${i}"></button></th>`).join('');
+export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures = [], protocol, charts = {}, table = [], second = [], echarts: there = true } = {}) {
+  const tabled = (id, rows) => (rows.length ? `<input data-table-search="${id}"><table id="${id}"><thead><tr>${rows[0].map((_, i) => `<th aria-sort="none"><button data-sort="${i}"></button></th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td data-sort-value="${v}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table><p data-table-count="${id}"></p>` : '');
   const p = visit(`<html lang="${lang}"><meta name="waveglass-root" content="../"><meta name="waveglass-revision" content="${revision}"><body><p id="entity-newer" class="hidden"></p><input id="entity-search"><ul id="entity-search-results"></ul>
     ${Object.entries(charts).map(([id, props]) => chart(id, props)).join('')}
-    ${table.length ? `<input data-table-search="t"><table id="t"><thead><tr>${heads}</tr></thead><tbody>${table.map((r) => `<tr>${r.map((v) => `<td data-sort-value="${v}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table><p data-table-count="t"></p>` : ''}
+    ${tabled('t', table)}${tabled('u', second)}
     ${figures.map((k) => FIGURES[k]()).join('')}${protocol ? frame(protocol) : ''}</body></html>`, { hash, reduce });
   const w = { ...p, charts: [], assets: [], fetched: [], mounted: [], resized: 0, broken: '', served: { 'revision.txt': 'abc\n' } };
   Object.assign(p.window, { WaveglassI18n: globalThis.WaveglassI18n, WaveglassTheme: { chart: 'light' } });
@@ -46,7 +51,7 @@ export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures
       on: (type, fn) => { c.on[type] = fn; return api; }, off: (type) => { delete c.on[type]; return api; } };
     return api;
   } };
-  const arrives = { 'echarts.min.js': () => { globalThis.echarts = p.window.echarts = echarts; }, 'bands.js': () => { p.window.WaveglassBands = globalThis.WaveglassBands; } };
+  const arrives = { 'echarts.min.js': () => { globalThis.echarts = p.window.echarts = echarts; }, 'bands.js': () => { p.window.WaveglassBands = globalThis.WaveglassBands; }, 'wave.js': () => { p.window.WaveglassWave = globalThis.WaveglassWave; } };
   delete globalThis.echarts;
   if (there) arrives['echarts.min.js']();
   globalThis.fetch = async (url) => {
@@ -55,7 +60,7 @@ export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures
     if (w.broken === name) throw new Error(`${name} did not load`);
     if (w.hold) await w.hold;
     const text = w.served[name];
-    return { ok: text !== undefined, json: async () => INDEX, text: async () => text ?? '<h1>404</h1>', arrayBuffer: async () => readFileSync(at('src/wasm/rhai.wasm')) };
+    return { ok: text !== undefined, json: async () => INDEX, text: async () => text ?? '<h1>404</h1>', arrayBuffer: async () => readFileSync(at(`src/wasm/${name}`)) };
   };
   load('src/graph-figure.js');
   Object.assign(p.window.WaveglassGraphFigure, {

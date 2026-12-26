@@ -1,9 +1,10 @@
-//! The receiver: a channel of wideband IQ to audio, by algoglyph's kernels. The chain of each mode
-//! is algoglyph's; here are the modes' parameters and the form the audio takes on the wire.
+//! The receivers: a channel of wideband IQ to audio, by algoglyph's kernels. Which one and with what is a
+//! plan's to say (native/profile); here each block's id meets its implementation, and nowhere else.
 use algoglyph_kernels::dsp::fm::{Channelizer, WfmReceiver};
 use algoglyph_kernels::dsp::narrow::{AmReceiver, NfmReceiver};
 use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::C32;
+use waveglass_profile::Plan;
 
 /// The sample rate of every receiver's audio, per channel, whatever its mode and the radio's rate.
 pub const AUDIO_RATE: u32 = 48_000;
@@ -11,62 +12,69 @@ pub const AUDIO_RATE: u32 = 48_000;
 pub const COMPOSITE_RATE: u32 = 400_000;
 /// WFM: the filter passes half the width either side of the carrier and stops this much further.
 const WFM_TRANSITION: f64 = 60_000.0;
-const NFM_DEVIATION: f64 = 5_000.0;
-const NFM_AUDIO: f64 = 3_500.0;
+/// The widest channel any receiver takes, Hz: what a browser is sent and what a dial leaves room for.
+pub const WIDEST: u32 = 260_000;
 
-/// A mode and the width of its channel filter, the whole channel in Hz: its default, the range the
-/// receiver builds, and the step a listener moves it by.
-#[derive(Debug, PartialEq)]
-pub struct Mode {
-    /// What a request names it by.
-    pub id: &'static str,
-    /// What a listener reads.
-    pub label: &'static str,
-    /// The width a listener gets who asks for none.
-    pub width: u32,
-    /// The narrowest the receiver builds.
-    pub min: u32,
-    /// The widest it builds, itself allowed.
-    pub max: u32,
-    /// Every width is a multiple of this.
-    pub step: u32,
+/// A receiver and what it is built with; widths are the whole channel in Hz.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum How {
+    /// A broadcast station in wideband FM.
+    Broadcast {
+        /// The channel filter, Hz.
+        width: u32,
+        /// The time constant the transmitter raised the treble with, microseconds: 50 in Europe, 75 in the Americas.
+        deemphasis_us: u32,
+        /// Cut the treble of a weak station.
+        blend: bool,
+        /// Left and right interleaved.
+        stereo: bool,
+    },
+    /// Speech in narrowband FM.
+    FmVoice {
+        /// The channel filter, Hz.
+        width: u32,
+        /// The deviation that gives full loudness, Hz.
+        deviation: u32,
+        /// The audio passes up to here, Hz.
+        audio_cut: u32,
+    },
+    /// Speech in AM.
+    AmVoice {
+        /// The channel filter, Hz.
+        width: u32,
+    },
 }
-/// Every mode there is. The first is the default of a tuning, and its `max` the widest channel of all:
-/// [`reach`] and [`Channel`] rely on that.
-pub const MODES: [Mode; 3] = [
-    Mode { id: "wfm", label: "Wideband FM (broadcast)", width: 220_000, min: 100_000, max: 260_000, step: 10_000 },
-    Mode { id: "nfm", label: "Narrowband FM (PMR, 2 m, marine)", width: 12_000, min: 4_000, max: 16_000, step: 500 },
-    Mode { id: "am", label: "AM (airband, shortwave)", width: 10_000, min: 2_000, max: 16_000, step: 500 },
-];
-
-impl Mode {
-    /// The mode of this id, exactly as written; the error lists the ids there are.
-    ///
-    /// ```
-    /// use waveglass_dsp::receiver::Mode;
-    ///
-    /// let nfm = Mode::of("nfm").unwrap();
-    /// assert_eq!(nfm.width(12_300), Ok(12_500)); // on its step of 500 Hz
-    /// assert!(nfm.width(200_000).is_err());
-    /// assert!(Mode::of("NFM").is_err());
-    /// ```
-    pub fn of(id: &str) -> Result<&'static Self, String> {
-        MODES.iter().find(|m| m.id == id).ok_or_else(|| format!("mode must be one of {}", MODES.map(|m| m.id).join(", ")))
+impl How {
+    /// A broadcast station as a listener first hears it.
+    pub const BROADCAST: Self = Self::Broadcast { width: 220_000, deemphasis_us: 50, blend: true, stereo: false };
+    /// The receiver among a plan's blocks; none where nothing is demodulated.
+    pub fn of(plan: &Plan) -> Option<Self> {
+        let n = |name| plan.number(name).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+        plan.nodes.iter().find_map(|s| match s.block.as_str() {
+            "waveglass.block.receiver.fm-broadcast" => Some(Self::Broadcast { width: n("width"), deemphasis_us: n("deemph"), blend: plan.on("blend"), stereo: plan.on("stereo") }),
+            "waveglass.block.receiver.fm-voice" => Some(Self::FmVoice { width: n("width"), deviation: n("deviation"), audio_cut: n("audio_cut") }),
+            "waveglass.block.receiver.am-voice" => Some(Self::AmVoice { width: n("width") }),
+            _ => None,
+        })
     }
-    /// `width` on the mode's step, or what the range is (proofs/Waveglass/Width.lean).
-    pub fn width(&self, width: u32) -> Result<u32, String> {
-        if !(self.min..=self.max).contains(&width) {
-            return Err(format!("width for {} must be {}..{} Hz", self.id, self.min, self.max));
-        }
-        Ok((width + self.step / 2) / self.step * self.step)
+    /// The channel filter it is built with, Hz.
+    pub fn width(&self) -> u32 {
+        match *self { Self::Broadcast { width, .. } | Self::FmVoice { width, .. } | Self::AmVoice { width } => width }
+    }
+    /// The same with another channel filter: what a running receiver takes without a new start.
+    pub fn at(mut self, to: u32) -> Self {
+        match &mut self { Self::Broadcast { width, .. } | Self::FmVoice { width, .. } | Self::AmVoice { width } => *width = to }
+        self
+    }
+    fn name(&self) -> &'static str {
+        match self { Self::Broadcast { .. } => "broadcast FM", Self::FmVoice { .. } => "narrowband FM", Self::AmVoice { .. } => "AM" }
     }
 }
 
 /// How far from the centre of a band a channel of any mode and width may lie: clear of the radio's
 /// own filter, and with the widest channel's stopband still inside. Past it the kernels refuse.
 pub fn reach(rate: u32) -> i64 {
-    let edge = i64::from(rate / 2) - i64::from(MODES[0].max / 2) - WFM_TRANSITION as i64;
-    edge.min(i64::from(rate) * 45 / 100)
+    waveglass_profile::reach(i64::from(rate), i64::from(WIDEST / 2) + WFM_TRANSITION as i64)
 }
 
 fn whole(rate: u32) -> Result<(), String> {
@@ -80,25 +88,6 @@ enum Chain {
     Wfm(Box<WfmReceiver>),
     Nfm(Box<NfmReceiver>),
     Am(Box<AmReceiver>),
-}
-
-/// How it is listened to.
-#[derive(Clone, Copy, Debug)]
-pub struct Listen {
-    /// WFM: the time constant the transmitter raised the treble with, microseconds: 50 in Europe, 75 in the
-    /// Americas. The other modes ignore it.
-    pub deemphasis_us: f64,
-    /// WFM: cut the treble of a weak station.
-    pub blend: bool,
-    /// WFM: left and right interleaved.
-    pub stereo: bool,
-    /// None: the mode's own.
-    pub width: Option<u32>,
-}
-impl Default for Listen {
-    fn default() -> Self {
-        Self { deemphasis_us: 50.0, blend: true, stereo: false, width: None }
-    }
 }
 
 /// What a WFM receiver says of its station.
@@ -120,47 +109,43 @@ pub struct Quality<'a> {
 
 /// One channel, demodulated.
 pub struct Receiver {
-    mode: &'static Mode,
-    width: u32,
+    how: How,
     chain: Chain,
 }
 
 impl Receiver {
     /// The channel `offset` Hz from the centre of IQ at `rate`.
-    pub fn new(rate: u32, offset: f64, mode: &str, how: Listen) -> Result<Self, String> {
-        let mode = Mode::of(mode)?;
+    pub fn new(rate: u32, offset: f64, how: How) -> Result<Self, String> {
         whole(rate)?;
-        let width = mode.width(how.width.unwrap_or(mode.width))?;
-        let half = f64::from(width) / 2.0;
-        let refused = |e| format!("no {} receiver {offset} Hz from the centre at {rate} S/s: {e:?}", mode.id);
-        let chain = match mode.id {
-            "wfm" => {
-                let mut w = WfmReceiver::with_channel(rate, offset, how.deemphasis_us * 1e-6, half, half + WFM_TRANSITION).map_err(refused)?;
-                w.blend.enabled = how.blend;
-                w.stereo_out = how.stereo;
+        let half = f64::from(how.width()) / 2.0;
+        let refused = |e| format!("no {} receiver {offset} Hz from the centre at {rate} S/s: {e:?}", how.name());
+        let chain = match how {
+            How::Broadcast { deemphasis_us, blend, stereo, .. } => {
+                let mut w = WfmReceiver::with_channel(rate, offset, f64::from(deemphasis_us) * 1e-6, half, half + WFM_TRANSITION).map_err(refused)?;
+                w.blend.enabled = blend;
+                w.stereo_out = stereo;
                 Chain::Wfm(Box::new(w))
             }
-            "nfm" => Chain::Nfm(Box::new(NfmReceiver::new(rate, offset, half, NFM_DEVIATION, NFM_AUDIO).map_err(refused)?)),
-            _ => Chain::Am(Box::new(AmReceiver::new(rate, offset, f64::from(width)).map_err(refused)?)),
+            How::FmVoice { deviation, audio_cut, .. } => Chain::Nfm(Box::new(NfmReceiver::new(rate, offset, half, f64::from(deviation), f64::from(audio_cut)).map_err(refused)?)),
+            How::AmVoice { width } => Chain::Am(Box::new(AmReceiver::new(rate, offset, f64::from(width)).map_err(refused)?)),
         };
-        Ok(Self { mode, width, chain })
+        Ok(Self { how, chain })
     }
     /// The channel filter's whole width now, Hz: what was asked for, on the mode's step.
     pub fn width(&self) -> u32 {
-        self.width
+        self.how.width()
     }
     /// The filter `width` Hz wide from now on, keeping everything after it: the pilot's lock, the
     /// stereo share, what RDS has read.
     pub fn set_width(&mut self, width: u32) -> Result<(), String> {
-        let width = self.mode.width(width)?;
         let hz = f64::from(width);
         match &mut self.chain {
             Chain::Wfm(r) => r.set_width(hz),
             Chain::Nfm(r) => r.set_width(hz),
             Chain::Am(r) => r.set_width(hz),
         }
-        .map_err(|e| format!("the {} receiver refused a width of {width} Hz: {e:?}", self.mode.id))?;
-        self.width = width;
+        .map_err(|e| format!("the {} receiver refused a width of {width} Hz: {e:?}", self.how.name()))?;
+        self.how = self.how.at(width);
         Ok(())
     }
     /// How many channels `process` gives: two only for WFM in stereo.
@@ -219,7 +204,7 @@ impl Channel {
     /// [`COMPOSITE_RATE`] and for an offset past [`reach`].
     pub fn new(rate: u32, offset: f64) -> Result<Self, String> {
         whole(rate)?;
-        let pass = f64::from(MODES[0].max) / 2.0;
+        let pass = f64::from(WIDEST) / 2.0;
         let block = Channelizer::new(rate, offset, pass, pass + WFM_TRANSITION)
             .map_err(|e| format!("no channel {offset} Hz from the centre at {rate} S/s: {e:?}"))?;
         Ok(Self { block, room: Vec::new() })

@@ -19,7 +19,7 @@ function made(kept, heard = '') {
   document.body.innerHTML = '<p id="memories-empty"></p><ul id="memories-list"></ul>';
   if (kept === undefined) localStorage.clear(); else localStorage.setItem(KEY, typeof kept === 'string' ? kept : JSON.stringify(kept));
   const w = { changes: 0, recalled: [] };
-  w.m = window.WaveglassMemories({ $, say, esc, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, name: () => heard, page: (hz) => `<i>${hz}</i>`, onChange: () => { w.changes += 1; }, onRecall: (m) => w.recalled.push(m) });
+  w.m = window.WaveglassMemories({ $, say, esc, label: (mode) => ({ wfm: 'WFM', nfm: 'NFM', am: 'AM' })[mode] || mode, name: () => heard, page: (hz) => `<i>${hz}</i>`, onChange: () => { w.changes += 1; }, onRecall: (m) => w.recalled.push(m) });
   w.m.paint();
   w.rows = () => [...$('memories-list').children].map((li) => [...li.querySelectorAll('[data-recall] > span > span')].map((s) => s.textContent.trim()));
   return w;
@@ -59,8 +59,10 @@ test('a station kept before its name came takes it, once', () => {
   w.m.learn(99.1e6, 'wfm', 'Another');
   assert.deepEqual([w.m.find(99.1e6, 'wfm').name, w.changes], ['Radio', 1]);
 });
-test('what is unreadable, or of a mode there is not, is no station', () => {
+test('what is unreadable, or says no mode, is no station; one of a receiver this radio lacks is kept under its own name', () => {
   assert.deepEqual(made('{').m.load(), []);
   assert.deepEqual(made('{"a":1}').m.load(), []);
-  assert.deepEqual(made([{ hz: 'x', mode: 'wfm' }, { hz: 1, mode: 'lsb' }, { hz: 2, mode: 'am' }]).m.load(), [{ hz: 2, mode: 'am' }]);
+  const w = made([{ hz: 'x', mode: 'wfm' }, { hz: 3 }, { hz: 1, mode: '<lsb>' }, { hz: 2, mode: 'am' }]);
+  assert.deepEqual(w.m.load(), [{ hz: 1, mode: '<lsb>' }, { hz: 2, mode: 'am' }]);
+  assert.equal(w.rows()[0][1], '<lsb>');
 });

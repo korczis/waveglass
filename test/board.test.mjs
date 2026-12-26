@@ -58,7 +58,7 @@ assert.ok(create({ storage: full }).set('volume', 0.2));
 
 // what each key takes and refuses
 const radio = { url: 'http://attic.example:8073', name: 'Attic' };
-for (const [key, takes, refuses] of [['panels', [{ fm: 'stations' }], [null, 'fm', { fm: 1 }]], ['order', ['level'], [7, 'x'.repeat(301)]], ['receiver', ['server', 'browser'], ['cloud']],
+for (const [key, takes, refuses] of [['panels', [{ fm: 'stations' }], [null, 'fm', { fm: 1 }]], ['branches', [{ 'aviation/ads-b': true, devices: false }], [null, 'aviation', { devices: 1 }, { ['x'.repeat(301)]: true }]], ['order', ['level'], [7, 'x'.repeat(301)]], ['receiver', ['server', 'browser'], ['cloud']],
   ['radios', [[radio]], [radio, [null], [{ ...radio, url: 'javascript:1' }], [{ url: radio.url }], [{ name: 'x' }], Array(21).fill(radio)]],
   ['tuning', [null, { freq: 1, rate: 2, listen: 0, mode: 'wfm' }], [1, { freq: 1, rate: 2, listen: 0 }, { freq: 1, rate: '2', listen: 0, mode: 'wfm' }]]]) {
   const page = create({ storage: store() });

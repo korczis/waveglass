@@ -10,17 +10,20 @@ import '../src/cushion.js';
 import '../src/hush.js';
 import '../src/patience.js';
 import '../src/devices.js';
+import { how, registry } from '../test/receivers.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url));
 const { window } = new JSDOM(read('src/index.html').toString().replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'https://radio.example/' });
 const { document } = window;
 Object.assign(globalThis, { window, document });
 for (const k of ['localStorage', 'sessionStorage', 'location']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassCushion', 'WaveglassHush', 'WaveglassPatience', 'WaveglassDevices']) window[k] = globalThis[k];
+for (const k of ['WaveglassCushion', 'WaveglassHush', 'WaveglassPatience', 'WaveglassDevices', 'WaveglassBands', 'WaveglassProfiles']) window[k] = globalThis[k];
 for (const k of ['addEventListener', 'removeEventListener']) globalThis[k] = window[k].bind(window);
 window.isSecureContext = true;
 document.body.insertAdjacentHTML('beforeend', `<script id="agdsp-wasm" type="text/plain">${read('src/wasm/agdsp.wasm').toString('base64')}</script>`);
 for (const f of ['panels/kit', 'radios', 'dsp', 'demo', 'usb', 'audio', 'remote']) await import(`../src/${f}.js`);
+const all = await registry();
+const demo = window.WaveglassDemo.createDemo([], [], all);
 const never = () => new Promise(() => {});
 const nothing = () => {};
 const turn = () => new Promise((r) => { setImmediate(r); });
@@ -31,7 +34,7 @@ const Dsp = window.WaveglassDsp;
 const x = await Dsp.load();
 const RATE = 400000;
 const sent = Dsp.transmitter(x, 'wfm', RATE, 0, -20, 880, 40000).setStereo(0).setRds(0xc0de, 10, 'SIM FM 3', 'hello').make(40000);
-const rx = Dsp.receiver(x, 'wfm', RATE, 0, 50, 220000);
+const rx = Dsp.receiver(x, how('wfm'), RATE, 0);
 rx.setStereo(true);
 const bytes = Int8Array.from({ length: 262144 }, (_, i) => 60 * Math.sin(i / 5) + (i % 3));
 const spectrum = Dsp.spectrum(x, 4096, 1024);
@@ -59,7 +62,7 @@ const device = { open: nothing, selectConfiguration: nothing, claimInterface: no
   configuration: { configurationValue: 1, interfaces: [{ interfaceNumber: 0, alternates: [{ endpoints: [{ direction: 'in', type: 'bulk', endpointNumber: 1 }] }] }] },
   controlTransferOut: async () => ({ status: 'ok' }), controlTransferIn: async () => ok(2), transferIn: () => new Promise((yes) => { waiting.push(yes); }) };
 window.WaveglassDevices = { apart: () => ({ offer: nothing, heard: () => null, close: nothing }) };
-const usb = await window.WaveglassUsb.createUsbRadio(device, {});
+const usb = await window.WaveglassUsb.createUsbRadio(device, {}, [], all);
 window.WaveglassDsp.receive = (plan, onBlock, onNote, onWorker) => onWorker({ postMessage: ({ iq }) => { sink += iq.length; onBlock(); } }); // a receiver that keeps up
 usb.audioSource();
 await turn();
@@ -100,7 +103,9 @@ const FIGURES = [
   { module: 'src/usb.js', name: 'a transfer taken', bound: 3e6, rounds: 20, run: async () => { waiting.shift()({ status: 'ok', data: new DataView(bytes.buffer) }); await turn(); } },
   // thirty times a second
   { module: 'src/demo.js', name: 'a spectrum of 1024 bins and its peaks', bound: 20e6, rounds: 50, run: () => { sink += findPeaks(synthSpectrum(stations, DEFAULTS, 1024, chance), 98e6, 8e6).peaks.length; } },
-  { module: 'src/demo.js', name: 'a tuning checked', bound: 20000, rounds: 5000, run: (i) => { sink += validate(DEFAULTS, { freq: 98e6 + i, listen: 98.1e6, width: 151000 }).width; } },
+  { module: 'src/demo.js', name: 'a tuning checked', bound: 20000, rounds: 5000, run: (i) => { sink += validate(DEFAULTS, { freq: 98e6 + i, listen: 98.1e6 }).listen; } },
+  // with the receiver asked of the registry, in wasm
+  { module: 'src/demo.js', name: 'a tuning done', bound: 25e6, rounds: 50, run: async (i) => { sink += (await demo.tune({ freq: 98e6 + i, listen: 98.1e6, width: 151000 })).width; } },
   { module: 'src/remote.js', name: 'a frame from the radio handed on', bound: 1e6, rounds: 200, run: () => stream.onmessage({ data: frame }) },
   { module: 'src/remote.js', name: 'a question answered', bound: 300000, rounds: 200, run: async () => { sink += (await source.tune({ freq: 98e6 })).tune ? 1 : 0; } },
   { module: 'src/remote.js', name: 'a radio called with a key', bound: 20e6, rounds: 5, run: async () => { sink += await remotes.choose('attic', 'an invented key') ? 1 : 0; } },

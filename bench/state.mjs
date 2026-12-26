@@ -13,6 +13,7 @@ import '../src/pan.js';
 import '../src/scanner.js';
 import '../src/stations.js';
 import '../src/steady.js';
+import { kinds } from '../test/receivers.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const { window } = new JSDOM(read('src/index.html').replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://radio.example/' });
@@ -47,7 +48,7 @@ const VIEW = { channels: [], signals: SIGNALS, dial: SIGNALS[0].hz, freq: 98e6, 
 const signals = window.WaveglassSignals({ list: document.createElement('ul'), count: document.createElement('span'), empty: '', reading: '', page: () => '', genre: String, name: () => '' });
 const tuner = window.WaveglassTuner({ $, say, word: String, esc: String, kept: () => [], tune: nothing, retune: nothing, recall: nothing, seek: nothing, hear: nothing, onScan: nothing });
 localStorage.setItem('waveglass.memories', JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ hz: 88e6 + i * 1e5, mode: 'wfm', name: `Radio ${i}` }))));
-const memories = window.WaveglassMemories({ $, say, esc: String, modes: { wfm: { label: 'WFM' } }, name: () => '', page: () => '', onChange: nothing, onRecall: nothing });
+const memories = window.WaveglassMemories({ $, say, esc: String, label: String, name: () => '', page: () => '', onChange: nothing, onRecall: nothing });
 const board = globalThis.WaveglassBoard.create({ storage: window.localStorage });
 window.WaveglassPanels = Object.fromEntries(fm.panels.map((k) => [k, { title: String, make: () => ({ paint: nothing }) }]));
 window.WaveglassCards = { station: { make: () => ({ paint: nothing }) } };
@@ -81,7 +82,7 @@ export const FIGURES = [
   // each frame, 10 to 30 a second
   { module: 'src/bands.js', name: 'the band of a tuning', bound: 500000, rounds: 5000, run: () => { sink += globalThis.WaveglassBands.at(bands, { freq: 446.1e6, listen: 446.05e6, rate: 2e6, mode: 'nfm' }) ? 1 : 0; } },
   // each change of a script in the editor
-  { module: 'src/bands.js', name: 'a script held to the contract', bound: 300000, rounds: 500, run: () => { sink += globalThis.WaveglassBands.check(script, schema).length + globalThis.WaveglassBands.complete('pmr', script).width; } },
+  { module: 'src/bands.js', name: 'a script held to the contract', bound: 300000, rounds: 500, run: () => { sink += globalThis.WaveglassBands.check(script, schema).length + globalThis.WaveglassBands.complete('pmr', script, kinds).width; } },
   { module: 'src/signals.js', name: 'the level of a channel', bound: 5000, rounds: 20000, run: () => { sink += window.WaveglassSignals.level(frame, 97.9e6, 98.1e6, true); } },
   { module: 'src/signals.js', name: 'forty rows brought up to date', bound: 25e6, rounds: 20, run: (i) => { signals.paint(SIGNALS, SIGNALS[i % 40].hz, true); } },
   { module: 'src/scanner.js', name: 'a step of the scan', bound: 150000, rounds: 2000, run: () => { const m = scan.step(VIEW); if (m) VIEW.dial = m.listen; } },

@@ -1,76 +1,120 @@
-/-! The band a tuning is in, and the panels a band has: `at` and `complete` of src/bands.js. -/
+/-! The bands against the chosen radio: `edges`, `reach`, `opens` and `heard` of src/band-list.js,
+in whole Hz. `lo` to `hi` is what the radio receives, `a` to `b` the band. -/
 namespace Waveglass.Bands
 
-/-- A band: its mode, its centre and its lowest and highest edge in Hz, where it says any. -/
-abbrev Band := Nat × Int × Option (Int × Int)
+inductive Reach | all | part | no
+  deriving DecidableEq, Repr
 
-def holds (hz : Int) (b : Band) : Bool := match b.2.2 with
-  | some (lo, hi) => decide (lo ≤ hz ∧ hz ≤ hi)
-  | none => false
+def Reach.said : Reach → String
+  | .all => "all" | .part => "part" | .no => "no"
 
-/-- Is its centre in the middle nine tenths of what the radio sees? -/
-def inView (freq rate : Int) (b : Band) : Bool := decide (((b.2.1 - freq).natAbs : Int) * 20 < rate * 9)
+def reach (lo hi a b : Int) : Reach :=
+  if b < lo ∨ a > hi then .no else if lo ≤ a ∧ b ≤ hi then .all else .part
 
-/-- The band of a tuning; `listen` is 0 when no channel is on the dial. -/
-def at_ (bands : List Band) (mode : Nat) (freq listen rate : Int) : Option Band :=
-  let own := bands.filter (·.1 == mode)
-  (own.find? (holds (if listen = 0 then freq else listen))).or (own.find? (inView freq rate))
+def within (lo hi x : Int) : Int := max lo (min hi x)
 
-/-- The answer is one of the bands, in the receiver's own mode, and it is there: by its edges or its centre. -/
-theorem is_one (bands : List Band) (mode : Nat) (freq listen rate : Int) (b : Band)
-    (h : at_ bands mode freq listen rate = some b) :
-    b ∈ bands ∧ b.1 = mode ∧ (holds (if listen = 0 then freq else listen) b = true ∨ inView freq rate b = true) := by
-  unfold at_ at h
-  simp only [Option.or_eq_some_iff] at h
-  rcases h with h | ⟨_, h⟩
-  all_goals
-    have m := List.mem_filter.mp (List.mem_of_find?_eq_some h)
-    have f := List.find?_some h
-    exact ⟨m.1, by simpa using m.2, by simp [f]⟩
+/-- Where a band opens: at its centre, or at the end of the radio's range nearest to it. -/
+def opens (lo hi a b centre : Int) : Option Int :=
+  if reach lo hi a b = .no then none else some (within lo hi centre)
 
-/-- A channel inside a band's edges is never said to be outside every band, and what is said then holds it:
-the edges come before a centre that is only near. -/
-theorem edges_first (bands : List Band) (mode : Nat) (freq listen rate : Int) (b : Band)
-    (m : b ∈ bands) (e : b.1 = mode) (h : holds (if listen = 0 then freq else listen) b = true) :
-    ∃ c, at_ bands mode freq listen rate = some c ∧ holds (if listen = 0 then freq else listen) c = true := by
-  have some_ : ((bands.filter (·.1 == mode)).find? (holds (if listen = 0 then freq else listen))).isSome := by
-    rw [List.find?_isSome]
-    exact ⟨b, List.mem_filter.mpr ⟨m, by simp [e]⟩, h⟩
-  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp some_
-  exact ⟨c, by simp [at_, hc], List.find?_some hc⟩
+/-- The lowest and the highest of the band's frequencies. -/
+def edges (first : Int) (rest : List Int) : Int × Int :=
+  rest.foldl (fun e x => (min e.1 x, max e.2 x)) (first, first)
 
-/-- Every band has the memory, panel `found`, once: at the end unless its script places it. -/
-def panels (found : Nat) (own : List Nat) : List Nat := if found ∈ own then own else own ++ [found]
+/-- "Out of range" is said exactly when the radio receives no frequency of the band. -/
+theorem no_iff (lo hi a b : Int) (hr : lo ≤ hi) (hb : a ≤ b) :
+    reach lo hi a b = .no ↔ ∀ x, a ≤ x → x ≤ b → ¬(lo ≤ x ∧ x ≤ hi) := by
+  constructor
+  · intro h x _ _
+    unfold reach at h
+    split at h
+    · omega
+    · split at h <;> cases h
+  · intro h
+    unfold reach
+    by_cases hn : b < lo ∨ a > hi
+    · simp [hn]
+    · exact absurd ⟨by omega, by omega⟩ (h (max lo a) (by omega) (by omega))
 
-theorem has_memory (found : Nat) (own : List Nat) : found ∈ panels found own := by
-  unfold panels; split <;> simp_all
+/-- Nothing is said against a band exactly when the radio receives all of it. -/
+theorem all_iff (lo hi a b : Int) (hb : a ≤ b) :
+    reach lo hi a b = .all ↔ ∀ x, a ≤ x → x ≤ b → lo ≤ x ∧ x ≤ hi := by
+  constructor
+  · intro h x _ _
+    unfold reach at h
+    split at h
+    · cases h
+    · split at h
+      · omega
+      · cases h
+  · intro h
+    have h1 := h a (by omega) hb
+    have h2 := h b hb (by omega)
+    unfold reach
+    rw [ite_eq_right (by omega), ite_eq_left (by omega)]
 
-/-- A band completed twice is the band completed once. -/
-theorem completed_once (found : Nat) (own : List Nat) : panels found (panels found own) = panels found own := by
-  rw [panels, ite_eq_left (has_memory found own)]
+/-- A click never asks the radio for a frequency it does not have. -/
+theorem opens_in_range (lo hi a b centre f : Int) (hr : lo ≤ hi)
+    (h : opens lo hi a b centre = some f) : lo ≤ f ∧ f ≤ hi := by
+  unfold opens at h
+  split at h
+  · cases h
+  · cases h
+    unfold within
+    omega
 
-theorem named_once (found : Nat) (own : List Nat) (d : own.Nodup) : (panels found own).Nodup := by
-  unfold panels; split
-  · exact d
-  · next h => exact List.nodup_append.mpr ⟨d, by simp, fun a ha b hb => by simp at hb; exact fun e => h (hb ▸ e ▸ ha)⟩
+/-- A centre the radio has is not moved. -/
+theorem opens_at_its_centre (lo hi a b centre : Int) (hc : lo ≤ centre ∧ centre ≤ hi)
+    (h : reach lo hi a b ≠ .no) : opens lo hi a b centre = some centre := by
+  unfold opens within
+  rw [ite_eq_right h]
+  congr 1
+  omega
 
-/-- FM broadcast, the airband, PMR446 and a band without edges. -/
-def four : List Band := [(0, 98000000, some (87500000, 108000000)), (1, 125000000, some (108000000, 137000000)), (2, 446100000, some (446006250, 446193750)), (2, 433920000, none)]
+/-- Every channel and every part of the band lies within the limits the row shows. -/
+theorem edges_hold (first : Int) (rest : List Int) :
+    ∀ x ∈ first :: rest, (edges first rest).1 ≤ x ∧ x ≤ (edges first rest).2 := by
+  suffices h : ∀ (l : List Int) (e : Int × Int),
+      (l.foldl (fun e x => (min e.1 x, max e.2 x)) e).1 ≤ e.1 ∧
+      e.2 ≤ (l.foldl (fun e x => (min e.1 x, max e.2 x)) e).2 ∧
+      ∀ x ∈ l, (l.foldl (fun e x => (min e.1 x, max e.2 x)) e).1 ≤ x ∧
+        x ≤ (l.foldl (fun e x => (min e.1 x, max e.2 x)) e).2 by
+    have := h rest (first, first)
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ⟨this.1, this.2.1⟩
+    · exact this.2.2 x hx
+  intro l
+  induction l with
+  | nil => intro e; simp
+  | cons y l ih =>
+    intro e
+    have := ih (min e.1 y, max e.2 y)
+    simp only [List.foldl_cons]
+    refine ⟨by omega, by omega, ?_⟩
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ⟨by omega, by omega⟩
+    · exact this.2.2 x hx
 
--- what the page's own code is held to as well (test/guards.mjs)
-#guard at_ four 0 98000000 106700000 8000000 = some (0, 98000000, some (87500000, 108000000))
-#guard at_ four 0 109000000 106700000 8000000 = some (0, 98000000, some (87500000, 108000000))
-#guard at_ four 0 200000000 0 8000000 = none
-#guard at_ four 1 105000000 0 8000000 = none
-#guard at_ four 1 108000000 0 2400000 = some (1, 125000000, some (108000000, 137000000))
-#guard at_ four 2 446100000 446006250 2000000 = some (2, 446100000, some (446006250, 446193750))
-#guard at_ four 2 446100000 446193750 2000000 = some (2, 446100000, some (446006250, 446193750))
-#guard at_ four 2 447000000 447100000 8000000 = some (2, 446100000, some (446006250, 446193750))
-#guard at_ four 2 434000000 434100000 2000000 = some (2, 433920000, none)
-#guard at_ four 2 436000000 0 2000000 = none
-#guard panels 9 [] = [9]
-#guard panels 9 [3, 1] = [3, 1, 9]
-#guard panels 9 [9, 1] = [9, 1]
-#guard panels 9 [1, 9, 2] = [1, 9, 2]
+/-- What is heard in a band the radio looks at from `c - r` to `c + r`; nothing of one elsewhere. -/
+def heard (a b c r : Int) (signals : List Int) : Option Nat :=
+  if b < c - r ∨ a > c + r then none
+  else some (signals.filter fun s => decide (a ≤ s ∧ s ≤ b)).length
+
+/-- No number stands beside a band nobody looked at. -/
+theorem unseen_is_not_silent (a b c r : Int) (signals : List Int) (hr : 0 ≤ r) (hb : a ≤ b) :
+    heard a b c r signals = none ↔ ∀ x, a ≤ x → x ≤ b → ¬(c - r ≤ x ∧ x ≤ c + r) := by
+  constructor
+  · intro h x _ _
+    unfold heard at h
+    split at h
+    · omega
+    · cases h
+  · intro h
+    unfold heard
+    by_cases hn : b < c - r ∨ a > c + r
+    · simp [hn]
+    · exact absurd ⟨by omega, by omega⟩ (h (max (c - r) a) (by omega) (by omega))
 
 end Waveglass.Bands

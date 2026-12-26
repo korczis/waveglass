@@ -7,10 +7,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
+import '../src/profiles.js';
 import { guards } from './guards.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
-const { interpreter, check, complete } = globalThis.WaveglassBands;
+const { interpreter, check } = globalThis.WaveglassBands;
+const kinds = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'utf8')).registry.profiles);
+const complete = (id, v) => globalThis.WaveglassBands.complete(id, v, kinds);
 const schema = JSON.parse(readFileSync(join(root, 'server/band.schema.json'), 'utf8'));
 const rhai = await interpreter(readFileSync(join(root, 'src/wasm/rhai.wasm')));
 let failed = 0;
@@ -68,13 +71,13 @@ test('a channel on the very edge of a band is in it, whatever a double makes of 
 });
 test('the band of a tuning and its panels are the proven ones', () => {
   const { at } = globalThis.WaveglassBands;
-  for (const [[bands, mode, freq, listen, rate], band, line] of guards('Bands', 'at_')) {
-    const all = bands.map(([m, hz, edges], i) => ({ i, mode: m, mhz: hz / 1e6, plan: i % 2 && edges ? edges.map((e) => ({ mhz: e / 1e6 })) : [], parts: edges && !(i % 2) ? [{ from: edges[0] / 1e6, to: edges[1] / 1e6 }] : [] }));
+  for (const [[bands, mode, freq, listen, rate], band, line] of guards('Band', 'at_')) {
+    const all = bands.map(([m, hz, edges, audible], i) => ({ i, mode: m, audible, mhz: hz / 1e6, plan: i % 2 && edges ? edges.map((e) => ({ mhz: e / 1e6 })) : [], parts: edges && !(i % 2) ? [{ from: edges[0] / 1e6, to: edges[1] / 1e6 }] : [] }));
     const found = at(all, { freq, listen, rate, mode });
     assert.deepEqual(found ? bands[found.i] : null, band, line);
   }
   const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'found'];
-  for (const [[found, own], all, line] of guards('Bands', 'panels')) {
+  for (const [[found, own], all, line] of guards('Band', 'panels')) {
     assert.equal(names[found], 'found');
     const band = complete('x', { label: 'X', mhz: 1, mode: 'am', panels: own.map((k) => names[k]) });
     assert.deepEqual(band.panels, all.map((k) => names[k]), line);
@@ -87,6 +90,7 @@ test('what the interpreter asks of the protocol host comes back as JSON, and the
   assert.equal(check([], { type: 'array', minItems: 1, items: {} }).length, 1);
   assert.deepEqual(check([1], { type: 'array', items: {} }), []);
   assert.deepEqual(check({ a: 1 }, { type: 'object', additionalProperties: true }), []);
+  assert.deepEqual(check('x', { enum: ['a', 'b'] }), ['the band is one of a, b, not "x"']);
   assert.deepEqual(check(7, { type: 'number', maximum: 5, minimum: 1 }), ['the band lies between 1 and 5, not at 7']);
   assert.deepEqual(check(0, { type: 'number', minimum: 1 }), ['the band lies between 1 and any, not at 0']);
   assert.deepEqual(check('abc', { type: 'string', maxLength: 2 }), ['the band has 0 to 2 characters, not 3']);
@@ -99,7 +103,7 @@ test('a script that does not run says where, and one that runs away is stopped',
 test('the contract says in one sentence what is wrong', () => {
   const wrong = (o) => check({ label: 'X', mhz: 100, mode: 'am', ...o }, schema).join(' | ');
   assert.match(check({}, schema).join(' | '), /label is missing/);
-  assert.match(wrong({ mode: 'lsb' }), /mode is one of wfm, nfm, am, not "lsb"/);
+  assert.match(wrong({ mode: 5 }), /mode is/);
   assert.match(wrong({ mhz: '100' }), /mhz is a number, not "100"/);
   assert.match(wrong({ mhz: -1 }), /mhz lies between/);
   assert.match(wrong({ label: '' }), /label has \d+ to \d+ characters/);

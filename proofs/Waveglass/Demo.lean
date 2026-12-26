@@ -1,5 +1,6 @@
 import Waveglass.Tuning
-/-! What the radio in the page takes and shows: `validate` and `findPeaks` of src/demo.js. What the band
+/-! What the radio in the page takes and shows: `tune` and `findPeaks` of src/demo.js. The width is taken by
+the registry of native/profile, which the page's radio asks: it is held to `width` through it. What the band
 has room for is `Waveglass.Tuning`, the server's own rule. -/
 namespace Waveglass.Demo
 

@@ -3,7 +3,7 @@
 // it ships. The same in a real browser: test/entities.cjs. Run: node --test test/entity.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FM, GAIN, INDEX, PROTOCOLS, open, settle } from './entity-page.mjs';
+import { FM, GAIN, INDEX, PROTOCOLS, WAVE, open, settle } from './entity-page.mjs';
 import { guards } from './guards.mjs';
 
 const near = (a, b, by, why) => assert.ok(Math.abs(a - b) <= by, `${why}: ${a} is not ${b}`);
@@ -73,6 +73,15 @@ test('the address opens the view it carries', () => {
   assert.ok(w.$('one-frame').classList.contains('viz-max'));
   const up = open({ table: TABLE, hash: '#?sort=t.1.asc' });
   assert.equal(up.$('t').tBodies[0].rows[0].cells[0].textContent, 'alfa');
+});
+test('of two tables each has a search of its own, in the address under its own name', () => {
+  const w = open({ table: TABLE, second: TABLE, hash: '#?q-u=beta' });
+  const rows = (id) => [...w.$(id).tBodies[0].rows].filter((r) => !r.hidden).map((r) => r.cells[0].textContent);
+  const search = (id) => document.querySelector(`[data-table-search="${id}"]`);
+  assert.deepEqual([rows('t').length, rows('u'), search('t').value, search('u').value], [3, ['Beta'], '', 'beta']);
+  search('t').value = 'alfa';
+  w.fire(search('t'), 'input');
+  assert.deepEqual([rows('t'), rows('u'), w.asked().get('q'), w.asked().get('q-u')], [['alfa'], ['Beta'], 'alfa', 'beta']);
 });
 test('an address older than the page, with a column, a table or a frame that is gone, still opens it', () => {
   for (const hash of ['#?sort=t.9.asc', '#?sort=entity-search.0.asc', '#?sort=gone.0.asc', '#?sort=what', '#?max=entity-search', '#?max=gone', '#?q=x']) {
@@ -227,6 +236,18 @@ test('a frame is sent and read back: each field over its own bits, whichever com
     if (flag) { await w.set(flag.name, true); assert.match(w.out().reading, new RegExp(`L ${flag.name}: yes`)); assert.match(before.reading, new RegExp(`L ${flag.name}: no`)); }
     assert.deepEqual([w.assets, w.fetched], [['../bands.js'], ['../app/rhai.wasm']]);
   }
+});
+test('the wave of a record is computed when it is looked at, and again for a number; a module that does not load is asked for again', async () => {
+  const w = open({ figures: ['wave'] });
+  const [f] = w.page.figures;
+  w.broken = 'waves.wasm';
+  await assert.rejects(w.page.drawFigure(f), /did not load/);
+  w.broken = '';
+  assert.deepEqual(await w.page.drawFigure(f), globalThis.WaveglassWave.read(WAVE.wave, WAVE.hertz), 'what the record says');
+  assert.deepEqual([w.assets, w.fetched], [['../wave.js', '../wave.js'], Array(2).fill('../assets/waves.wasm')]);
+  assert.deepEqual([w.option().series.length, w.option().xAxis.map((a) => a.name)], [4, ['I', 'µs', 'kHz']]);
+  w.control('index').value = 2;
+  assert.ok(parseFloat((await w.page.drawFigure(f)).occupied) > 1.5 * parseFloat(globalThis.WaveglassWave.read(WAVE.wave, WAVE.hertz).occupied), 'a wider swing is a wider signal');
 });
 test('a decoder that does not load is asked for again', async () => {
   const w = open({ protocol: PROTOCOLS.find((p) => p.id === 'ev1527') });

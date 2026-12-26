@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, mock, test } from 'node:test';
 import { guards } from './guards.mjs';
+import { registry } from './receivers.mjs';
 
 globalThis.window = globalThis;
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url));
@@ -13,7 +14,9 @@ globalThis.document = { getElementById: () => ({ textContent: read('src/wasm/agd
 await import('../src/dsp.js');
 await import('../src/devices.js');
 await import('../src/demo.js');
-const { createDemo, synthSpectrum, findPeaks, rng, validate, DEFAULTS, LIMITS } = window.WaveglassDemo;
+const all = await registry();
+const createDemo = (air, records = []) => window.WaveglassDemo.createDemo(air, records, all);
+const { synthSpectrum, findPeaks, rng, validate, DEFAULTS, LIMITS } = window.WaveglassDemo;
 const { stations } = JSON.parse(read('sim/stations.json'));
 const { protocols } = JSON.parse(read('server/protocols.json'));
 afterEach(() => mock.restoreAll());
@@ -51,12 +54,13 @@ test('peaks stand apart, over the floor and never on the radio\'s own spike, as 
   db[768] = -30;
   assert.deepEqual(findPeaks(db, 100e6, 1.024e6), { floor: -80, peaks: [{ hz: 100256500, db: -30, bin: 768 }] });
 });
-test('a width is taken on its mode\'s step, and a station is kept while its channel is in the band, as proven', () => {
+test('a width is taken on its mode\'s step, and a station is kept while its channel is in the band, as proven', async () => {
+  const demo = createDemo([]);
   for (const [[min, max, step, w], is, line] of guards('Demo', 'width')) {
-    const mode = Object.keys(LIMITS.modes).find((k) => LIMITS.modes[k].min === min && LIMITS.modes[k].max === max && LIMITS.modes[k].step === step);
-    const ask = () => validate(DEFAULTS, { mode, width: w }).width;
-    if (is === null) assert.throws(ask, new RegExp(`^Error: width for ${mode} must be ${min}\\.\\.${max} Hz$`), line);
-    else assert.equal(ask(), is, line);
+    const { aliases: [mode] } = all.registry.profiles.find(({ parameters: { width } }) => width && width.min === min && width.max === max && width.step === step);
+    const ask = async () => (await demo.tune({ mode, width: w })).width;
+    if (is === null) await assert.rejects(ask, new RegExp(`${min}\\.\\.${max}`), line);
+    else assert.equal(await ask(), is, line);
   }
   for (const [[listen, freq, rate], stays, line] of guards('Demo', 'kept')) {
     assert.equal(validate({ ...DEFAULTS, listen, freq: 1e9 }, { freq, rate }).listen, stays ? listen : 0, line);
@@ -64,14 +68,31 @@ test('a width is taken on its mode\'s step, and a station is kept while its chan
     if (stays) assert.equal(ask(), listen); else assert.throws(ask, /listen must lie inside the tuned band/);
   }
 });
-test('what the server refuses is refused here, and nothing of it is taken', () => {
-  for (const [u, why] of [[{ volume: 3 }, /unknown parameter: volume/], [{ mode: 'ssb' }, /mode must be one of/], [{ freq: 5 }, /freq must be within 1000000\.\.6000000000 Hz/],
+test('what the server refuses is refused here, and nothing of it is taken', async () => {
+  for (const [u, why] of [[{ volume: 3 }, /unknown parameter: volume/], [{ freq: 5 }, /freq must be within 1000000\.\.6000000000 Hz/],
     [{ freq: 7e9 }, /freq must be/], [{ freq: NaN }, /freq must be/], [{ rate: 3e6 }, /rate must be one of 2000000/], [{ fft: 100 }, /fft must be one of 1024, 2048, 4096, 8192, 16384/],
     [{ lna: 25 }, /lna must be 0\.\.40 in steps of 8 dB/], [{ gains: { vga: 64 } }, /vga must be 0\.\.62 in steps of 2 dB/], [{ vga: -2 }, /vga must be/], [{ lna: NaN }, /lna must be/]]) assert.throws(() => validate(DEFAULTS, u), why, JSON.stringify(u));
-  const p = validate(DEFAULTS, { mode: 'am', gains: { lna: 40 }, switches: { amp: true } });
+  const demo = createDemo([]);
+  const was = await demo.plan();
+  await assert.rejects(demo.tune({ freq: 100e6, mode: 'ssb' }), /mode must be one of wfm, nfm, am/);
+  await assert.rejects(demo.tune({ freq: 5, mode: 'am' }), /freq must be/);
+  assert.deepEqual([(await demo.status()).params.freq, await demo.plan()], [98e6, was], 'the radio and the receiver, both or neither');
+  const p = await demo.tune({ mode: 'am', gains: { lna: 40 }, switches: { amp: true } });
   assert.deepEqual([p.width, p.lna, p.amp], [10000, 40, true], 'another mode starts from its own width');
-  assert.equal(validate(p, { mode: 'am' }).width, 10000);
-  assert.equal(validate(DEFAULTS, { mode: 'nfm', width: 8000 }).width, 8000);
+  assert.equal((await demo.tune({ mode: 'am' })).width, 10000);
+  assert.equal((await demo.tune({ mode: 'nfm', width: 8000 })).width, 8000);
+});
+test('what a request would come to is said without being done, and one made for an older plan is refused', async () => {
+  const demo = createDemo([]);
+  const was = await demo.plan();
+  const would = await demo.plan({ mode: 'am' });
+  assert.deepEqual([would.restarts, would.configuration, (await demo.status()).params.mode], [true, was.configuration, 'wfm']);
+  assert.deepEqual(await demo.plan(), was);
+  assert.equal((await demo.tune({ mode: 'am', expect: was.configuration })).mode, 'am');
+  await assert.rejects(demo.tune({ mode: 'nfm', expect: was.configuration }), /somebody tuned since/);
+  assert.equal((await demo.plan()).configuration, was.configuration + 1);
+  const { limits } = await demo.status();
+  assert.deepEqual([limits.profiles, limits.registry], [all.registry.profiles, { authority: all.registry.authority, revision: all.registry.revision }]);
 });
 
 test('the demo sends frames while somebody looks, two of three only to draw', async () => {
@@ -97,7 +118,10 @@ test('the demo sends frames while somebody looks, two of three only to draw', as
   offs[1]();
   assert.equal(cleared.mock.callCount(), 1);
   assert.equal((await demo.status()).radio.streaming, false);
-  assert.deepEqual(await demo.tune({ freq: 101e6 }), { ...DEFAULTS, freq: 101e6 });
+  const { params } = await demo.status();
+  assert.deepEqual({ ...params, ...DEFAULTS }, params);
+  assert.deepEqual([params.mode, params.width, params.deemph, params.stereo, params.blend], ['wfm', 220000, 50, true, true]);
+  assert.deepEqual(await demo.tune({ freq: 101e6 }), { ...params, freq: 101e6 });
   await assert.rejects(demo.tune({ freq: 1 }), /freq must be/);
   assert.equal((await demo.status()).params.freq, 101e6);
 });
@@ -145,7 +169,7 @@ test('what is listened to goes on the air: the stations in reach, the band\'s no
   assert.deepEqual([fm3.stereo, fm3.right, fm3.deviation, fm3.rds], [true, 0, 40000, { pi: 0xc0de, pty: 10, ps: 'SIM FM 3', rt: 'RDS by algoglyph' }]);
   assert.deepEqual([second.stereo, second.right, second.deviation, second.rds], [false, 300, 75000, { pi: 0x1234, pty: 0, ps: 'B', rt: '' }]);
   assert.deepEqual([silent.deviation, silent.tone, silent.rds], [0, 0, null]);
-  assert.deepEqual([wfm.stereo, wfm.blend, wfm.width], [true, true, 220000]);
+  assert.deepEqual([wfm.how.values.stereo, wfm.how.values.blend, wfm.how.values.width], [true, true, 220000]);
   tick();
   assert.equal(f.channel, null, 'no reading yet');
   block({ listen: 99.1e6, snr: 40 });
@@ -153,13 +177,13 @@ test('what is listened to goes on the air: the stations in reach, the band\'s no
   assert.deepEqual([f.channel, demo.airBlocks], [{ bandwidth: 220000, listen: 99.1e6, snr: 40 }, 1]);
   await demo.tune({ lna: 16 });
   assert.notEqual(plan().txKey, wfm.txKey);
-  assert.equal(plan().rxKey, wfm.rxKey, 'a gain keeps the receiver');
-  await demo.tune({ freq: 124e6, listen: 124.45e6, mode: 'am', stereo: false, blend: false });
+  assert.deepEqual(plan().how, wfm.how, 'a gain keeps the receiver');
+  await demo.tune({ freq: 124e6, listen: 124.45e6, mode: 'am' });
   tick();
   assert.equal(f.channel, null, 'the reading is of the station before');
   const am = plan();
   assert.deepEqual(am.txs.map((t) => [t.mode, t.deviation]), [['nfm', 0], ['am', 0.6], ['am', 0.5]]);
-  assert.deepEqual([am.stereo, am.blend], [false, false]);
+  assert.deepEqual([am.how.block, am.how.station], ['waveglass.block.receiver.am-voice', false]);
   await demo.tune({ freq: 145e6, listen: 144.8e6, mode: 'nfm' });
   assert.equal(plan().txs[1].mode, 'nfm', 'a carrier has no sound of its own');
   block({ listen: 144.8e6, snr: 9 });

@@ -24,11 +24,30 @@ which order. Choose a panel below to see who uses it.
 have numbered channels, so they open with a board on which a channel lights up while somebody
 speaks. [433 MHz](band:433-mhz-ism) lists the devices heard and what they said.
 [GSM 900](band:gsm-900) shows how busy each carrier is. [ADS-B](band:ads-b) lists the aircraft in
-sight of the aerial and draws them on a map of the sky, each with its course and the way it came.
+sight of the aerial and draws them both on a map of the sky and on a real map of the ground, each
+with its course and the way it came.
 [Wi-Fi](band:wi-fi-2-4-ghz) is bursts, best seen as the density of the spectrum: how often each level
 was there.
 
 <!-- spec:bands -->
+
+## The list says it before a click
+
+Every band stands in one tree: its kind, its use, its place, each branch by the alphabet of the
+page's language and the places of one use from the lowest frequency up. The branch of the band
+on the dial opens by itself.
+
+The field over the tree finds a band by its name, its kind, its mode or its frequency, such as
+`446` or `148-150`, in either language and without accents. Escape brings the tree back as it
+was. A closed branch says how many bands it has and how many signals are heard under it now.
+What you opened by hand stays open on your next visit.
+
+The list in the radio is drawn from the same scripts and from the frequency plan. Each band stands
+with its limits in MHz and with what one does there: listen in its mode, read the data of
+devices, or view the spectrum. The number beside a name is how many signals stand in the band now. It
+is there only while the radio looks at the band, because of the others nothing is known. A crossed
+circle marks a band the chosen radio does not receive; a click on it says what the radio's range is
+and leaves the radio where it was.
 
 ## What stands beside the dial
 
