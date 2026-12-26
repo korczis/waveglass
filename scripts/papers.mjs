@@ -13,7 +13,7 @@
 //
 // The mathematics becomes MathML when the page is built (Temml), which every browser draws and a
 // screen reader reads: the page loads nothing for it.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import temml from 'temml';
 import { esc } from './routes.mjs';
@@ -88,6 +88,18 @@ export const withReferences = (text, known) => text.replace(REFERENCES, (_, a, b
   const w = known[k];
   return `${i + 1}. <a id="ref-${k}"></a>${w.authors.join(', ')}: [${w.title}](${doi(w)}). *${w.in}* ${w.volume}(${w.issue}), ${w.pages}, ${w.year}.\n`;
 }).join('')}${b}`);
+/** Each article's list written anew in its file, or with `check` only told of; how many were stale. */
+export function writeReferences(root, paths, check) {
+  const known = works(root);
+  return paths.filter((path) => {
+    const was = readFileSync(join(root, path), 'utf8');
+    const now = withReferences(was, known);
+    if (now === was) return false;
+    if (check) console.error(`stale: the references of ${path} (run: node scripts/figures.mjs)`);
+    else writeFileSync(join(root, path), now);
+    return check;
+  }).length;
+}
 /** The same for schema.org. */
 export const citations = (cites, known) => cites.map((k) => ({ '@type': 'ScholarlyArticle', name: known[k].title, url: doi(known[k]),
   author: known[k].authors.map((name) => ({ '@type': 'Person', name })), datePublished: String(known[k].year) }));

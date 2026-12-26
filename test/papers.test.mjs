@@ -3,13 +3,14 @@
 // Run: node --test test/papers.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { guideSpecs } from '../scripts/guide-render.mjs';
 import { loadGuides, parseGuide } from '../scripts/guides.mjs';
-import { PAPER, citation, citations, equation, judge, lacks, math, parts, referencesSpec, withReferences, within, works } from '../scripts/papers.mjs';
+import { PAPER, citation, citations, equation, judge, lacks, math, parts, referencesSpec, withReferences, within, works, writeReferences } from '../scripts/papers.mjs';
 import { load, routes } from '../scripts/routes.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,6 +48,19 @@ test('the Markdown lists the works it cites, each with the anchor its citation l
   for (const g of guides) assert.equal(withReferences(g.body, known), g.body, `${g.path}: node scripts/figures.mjs`);
   const text = 'See [Shannon, 1949](#ref-shannon1949).\n\n<!-- references:begin -->\nold\n<!-- references:end -->\n';
   assert.match(withReferences(text, known), /begin -->\n1\. <a id="ref-shannon1949"><\/a>C\. E\. Shannon: \[Communication in the Presence of Noise\]\(https:.*1949\.\n<!-- references:end/);
+});
+test('a stale list of works is told of, or written anew, and a fresh one is left alone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-papers-'));
+  mkdirSync(join(dir, 'docs/guides'), { recursive: true });
+  cpSync(join(ROOT, 'docs/guides/references.json'), join(dir, 'docs/guides/references.json'));
+  const old = '[Shannon, 1949](#ref-shannon1949)\n\n<!-- references:begin -->\n<!-- references:end -->\n';
+  writeFileSync(join(dir, 'a.md'), old);
+  assert.equal(writeReferences(dir, ['a.md'], true), 1);
+  assert.equal(readFileSync(join(dir, 'a.md'), 'utf8'), old, 'a check writes nothing');
+  assert.equal(writeReferences(dir, ['a.md'], false), 0);
+  assert.match(readFileSync(join(dir, 'a.md'), 'utf8'), /1\. <a id="ref-shannon1949">/);
+  assert.equal(writeReferences(dir, ['a.md'], true), 0);
+  rmSync(dir, { recursive: true });
 });
 test('a link inside an article is held to what it names', () => {
   const own = { equations: ['iq', 'alias'], labs: ['sampling'] };
