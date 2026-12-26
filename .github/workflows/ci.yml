@@ -60,6 +60,8 @@ jobs:
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench devices -- --check
       - name: The receiver in Rust on the same broadcast, and what it costs (native/bench_receiver.rs)
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench receiver -- --check
+      - name: What the scanner's core costs (native/core/bench.rs)
+        run: cargo bench --quiet --manifest-path native/core/Cargo.toml --locked --bench core -- --check
       - name: What the programs in Rust cost (native/server/bench.rs)
         run: cargo bench --quiet --manifest-path native/server/Cargo.toml --locked --bench mcp -- --check
       - name: Unit and server tests (simulated radio), with line coverage of server/
@@ -187,7 +189,8 @@ jobs:
           COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
-          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json --python test/.out/cov-python.json --rust test/.out/rust/native.lcov --rust test/.out/rust/native-rhai.lcov --rust test/.out/rust/native-server.lcov --node $NODECOV"
+          rust=$(printf -- '--rust %s ' test/.out/rust/*.lcov) # every crate scripts/rust-coverage.sh reads
+          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json --python test/.out/cov-python.json $rust--node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
           # and the page's code whole, not only what the change touches

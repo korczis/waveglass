@@ -1,13 +1,26 @@
 import Waveglass
 /-! What the proven definitions answer, one JSON array a line, for scripts/proven.mjs to hold the
 page's own code to: `lake env lean --run Cases.lean`. The cases of Rust are kept in
-native/tests/data/proven.jsonl, which its tests read. -/
+the files RUST_CASES of that script names, which its tests read. -/
 open Waveglass
 
 /-- Data words of all kinds: single bits, runs of them, and a walk through the rest. -/
 def words : List Nat := (List.range 16).map (2 ^ ·) ++ (List.range 17).map (2 ^ · - 1) ++ (List.range 60).map (· * 40503 % 65536)
 
+def told : Evidence.Use → String
+  | .unseen => "0,0"
+  | .tooFewLooks k => s!"1,{k}"
+  | .quiet u => s!"2,{u}"
+  | .heard h _ => s!"3,{h}"
+
 def main : IO Unit := do
+  for (low, half) in [((88000000 : Int), (960000 : Int)), (24000000, 960000), (1000000, 3200000), (0, 1)] do
+    for i in [(0 : Int), 1, 2, 17, 453] do
+      for moved in [false, true] do
+        IO.println s!"[\"centre\",{low},{half},{if moved then 1 else 0},{i},{Plan.centre low half moved i}]"
+  for v in List.range 45 ++ [100, 999, 1000, 1001, 3000, 3001, 70000] do
+    for h in [0, 1, 7] do
+      IO.println s!"[\"use\",{v},{h},{told (Evidence.usage v h)}]"
   for (least, most, step) in [(100000, 260000, 10000), (4000, 16000, 500), (2000, 16000, 500)] do
     for k in List.range 60 do
       let width := least + k * (most - least) / 59
