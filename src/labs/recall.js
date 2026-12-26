@@ -1,7 +1,7 @@
 // Lab: a radio goes away and many pages call it again. The pauses are the page's own, src/patience.js.
 (function (g) {
   const LOST = 10; // s into the picture
-  const SECONDS = 400;
+  const SECONDS = 400; // the last page of the most is back well before
   const A_MINUTE = 30; // calls a rendezvous passes to one radio: native/server/rendezvous.rs
   /** A chance of its own for each page and attempt, 0 to 999, the same every time the lab runs. */
   const chance = (page, n) => { let x = Math.imul(page * 7919 + n * 104729 + 1, 0x9E3779B1); x ^= x >>> 15; x = Math.imul(x, 0x85EBCA6B); x ^= x >>> 13; return (x >>> 0) % 1000; };
@@ -23,7 +23,6 @@
       while (calls.length) {
         calls.sort((a, b) => a.at - b.at || a.page - b.page);
         const c = calls[0];
-        if (c.at >= SECONDS) break;
         each[Math.floor(c.at)] += 1;
         while (minute.length && c.at - minute[0] > 60) minute.shift();
         // a radio that is away is refused at once, and only a call that is passed on counts
@@ -32,8 +31,7 @@
         c.n += 1;
         c.at += wait(c.page, c.n);
       }
-      const since = (t) => (t === undefined || calls.length ? SECONDS : t) - LOST - away;
-      const num = { busiest: Math.max(...each.slice(LOST + away)), refused, first: back[0] - LOST - away, last: since(back[back.length - 1]), pages };
+      const num = { busiest: Math.max(...each.slice(LOST + away)), refused, first: back[0] - LOST - away, last: back[back.length - 1] - LOST - away, pages };
       return { num, each: each.map((v, t) => [t, v]), back: each.map((_, t) => [t, t < LOST ? pages : back.filter((b) => b < t + 1).length]),
         out: { busiest: String(num.busiest), refused: String(refused), first: `${num.first.toFixed(1)} s`, last: `${num.last.toFixed(1)} s` } };
     },

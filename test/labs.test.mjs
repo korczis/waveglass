@@ -159,6 +159,7 @@ test('recall: equal pauses keep every page in step, a chance spreads them, and n
     assert.ok(num.busiest <= pages / 2, `${pages}: ${num.busiest}`);
     for (let t = 70; t < 340; t++) assert.ok(back[t + 59][1] - back[t - 1][1] <= 30, `from ${t}`);
   }
+  for (const how of ['second', 'doubling', 'chance']) assert.ok(run('recall', { how, pages: 60, away: 180 }).num.last < 150, 'the picture ends after everybody is back');
   assert.ok(run('recall', { how: 'chance', pages: 20, away: 60 }).num.last <= 15, 'one pause after the radio is back');
 });
 test('uplink: under the line nothing waits, over it kept packets age by the surplus and dropped ones by a second', () => {
