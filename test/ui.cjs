@@ -110,6 +110,7 @@ async function use(page, el, kind) {
   const origin = new URL(site.url).origin;
   // another site is not this one's to test: it answers with an empty page, and the click still leaves for it
   await context.route((u) => u.origin !== origin, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'elsewhere' }));
+  await require('./panes.cjs').nobodyWaits(context); // the app asks once, on its own, whether a real radio waits
   const record = require('./ui-record.cjs');
   const first = await context.newPage();
   await record.watch(first);
