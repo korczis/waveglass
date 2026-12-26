@@ -9,6 +9,7 @@
 //!   GET  /healthz              the gate answers, and whether home is there
 //!   GET  /radios[?…]           passed home
 //!   POST /radios/<id>/call     passed home
+//!   POST /rooms/<id>/<side>   two pages with a device between them (rooms.rs); nothing of it goes home
 //!   POST /uplink/next          from home, with its secret: {"worker", "greet"?} -> {"n", "method", "path",
 //!                              "body"}, or 204 when nothing came within the hold; a greeting is not held
 //!   POST /uplink/answer        from home, with its secret: {"n", "status", "body"}
@@ -24,6 +25,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::http::{Asked, Server, Unread};
+use crate::rooms::{self, Rooms};
 
 /// Bytes of a question, and of an answer from home.
 const ASK_MAX: usize = 32 * 1024;
@@ -51,6 +53,8 @@ const HEADERS: &[(&str, &str)] = &[
 pub struct Times {
     /// Home's question is held this long: under the 30 s after which a proxy may cut a silent request.
     pub hold: Duration,
+    /// How long a shared device's room outlives its host.
+    pub stays: Duration,
     /// Home that has not asked for this long past a hold is gone.
     pub grace: Duration,
     pub list: Duration,
@@ -62,7 +66,7 @@ pub struct Times {
 impl Default for Times {
     fn default() -> Self {
         let s = Duration::from_secs;
-        Self { hold: s(25), grace: s(10), list: s(8), call: s(24), pause: (s(1), s(30)) }
+        Self { hold: s(25), stays: s(90), grace: s(10), list: s(8), call: s(24), pause: (s(1), s(30)) }
     }
 }
 
@@ -114,6 +118,7 @@ pub struct Gate {
     run: u128,
     desk: Mutex<Desk>,
     turn: Condvar,
+    rooms: Rooms,
     held: AtomicUsize,
 }
 
@@ -124,7 +129,7 @@ impl Gate {
             return Err("WAVEGLASS_GATE_UPLINK is the SHA-256 of the uplink's secret, 64 hex digits".into());
         }
         let run = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        Ok(Self { digest: digest.into(), times, run, desk: Mutex::default(), turn: Condvar::new(), held: AtomicUsize::new(0) })
+        Ok(Self { digest: digest.into(), times, run, desk: Mutex::default(), turn: Condvar::new(), rooms: Rooms::new(times.hold, times.stays), held: AtomicUsize::new(0) })
     }
 
     fn desk(&self) -> MutexGuard<'_, Desk> {
@@ -205,7 +210,8 @@ impl Gate {
         }
         let kind = passes(&method, &path);
         let ours = method == "POST" && (path == "/uplink/next" || path == "/uplink/answer");
-        if kind.is_none() && !ours {
+        let room = rooms::names(&path).filter(|_| method == "POST").map(|(id, side)| (id.to_owned(), side));
+        if kind.is_none() && !ours && room.is_none() {
             return refused(404, "not found");
         }
         if ours {
@@ -222,6 +228,9 @@ impl Gate {
             Err(Unread::Broken) => return refused(400, "the body broke off"),
         };
         let Ok(body) = String::from_utf8(raw) else { return refused(400, "the body is not text") };
+        if let Some((id, side)) = room {
+            return self.rooms.exchange(&id, side, &body);
+        }
         if let Some(kind) = kind {
             return self.pass(kind, &method, &path, if kind == Kind::Call { &body } else { "" });
         }
@@ -234,6 +243,9 @@ impl Gate {
 
     /// One request, on a thread of its own.
     fn take(&self, asked: &mut Asked) -> Said {
+        if rooms::names(&asked.path).is_some() {
+            return self.answer(asked); // the rooms bound what they hold themselves, so they take no place of a radio's
+        }
         let said = if self.held.fetch_add(1, Ordering::SeqCst) < HELD_MAX {
             self.answer(asked)
         } else {

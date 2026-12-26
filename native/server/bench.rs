@@ -9,6 +9,7 @@ use std::time::Instant;
 use serde_json::json;
 use waveglass::gate::passes;
 use waveglass::http::Server;
+use waveglass::rooms::Rooms;
 use waveglass::mcp::{describe, serve, Api};
 
 /// The fastest of `n` runs, in milliseconds: the others measure the machine's other work.
@@ -49,6 +50,13 @@ fn main() {
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
     let (at, serving) = (server.addr(), server.clone());
     std::thread::spawn(move || serving.serve(&[], |_| (200, Some("{}".into()))));
+    let rooms = Rooms::new(std::time::Duration::ZERO, std::time::Duration::from_secs(90));
+    let item = json!({ "after": 0, "say": ["x".repeat(2000)] }).to_string();
+    figure("native/server/rooms.rs: a frame said and heard", fastest(200, || {
+        for side in [0, 1] {
+            assert_eq!(rooms.exchange("0123456789abcdef0123456789abcdef", side, &item).0, 200);
+        }
+    }), 5.0);
     figure("native/server/http.rs: a request and its answer", fastest(100, || {
         let mut to = TcpStream::connect(at).expect("it listens");
         to.write_all(b"GET / HTTP/1.1\r\n\r\n").expect("it reads");

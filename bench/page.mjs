@@ -6,6 +6,7 @@ import '../src/auto-gain.js';
 import '../src/cushion.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
+import '../src/flipper/share.js';
 import '../src/flipper/air.js';
 import '../src/flipper/view.js';
 import '../src/pan.js';
@@ -37,6 +38,8 @@ const RECORDING = new TextEncoder().encode(`Frequency: 433920000\nPreset: FuriHa
 const flipper = globalThis.fakeFlipper();
 await flipper.port.open({ baudRate: 230400 });
 const link = await open(flipper.port);
+const sealed = await globalThis.WaveglassFlipperShare.room(globalThis.WaveglassFlipperShare.key());
+const SCREEN = { do: 'is', screen: 'A'.repeat(1366) };
 const pane = flipperPage(['ok']);
 globalThis.document = pane.document;
 globalThis.addEventListener = () => {};
@@ -55,6 +58,8 @@ export const FIGURES = [
   { module: 'src/flipper/air.js', name: 'what a recording says of itself', bound: 100000, run: () => { sink += air(null).facts(RECORDING).mhz; }, rounds: 2000 },
   // each request, the model's own answer included
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
+  // each frame that leaves for a guest, four a second
+  { module: 'src/flipper/share.js', name: 'a frame sealed and opened', bound: 2000000, run: async () => { sink += (await sealed.open('host', await sealed.close('host', SCREEN))).screen.length; }, rounds: 200 },
   // once a page
   { module: 'src/flipper/view.js', name: 'the pane made ready', bound: 200000, run: () => { view(PANE); sink += 1; }, rounds: 2000 },
   // once a page
