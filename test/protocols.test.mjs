@@ -28,7 +28,8 @@ const encode = (p, values) => { const { ok, error } = host.call({ op: 'encode', 
 const decode = (runs, hz) => host.call({ op: 'decode', records: protocols, burst: { runs, ...(hz ? { hz } : {}) } }).ok;
 const examine = (runs, records = protocols) => host.call({ op: 'examine', records, burst: { runs } }).ok;
 const head = (p) => (p.line.mark ? 1 : (p.frame.lead || [0, 0])[1]); // the symbols before the first bit
-const row = (p) => 2 * (p.frame.bits + head(p)); // runs of one row: its mark or its preamble, and its bits
+const wide = (p) => (p.line.complement ? 2 : 1); // the symbols of a bit
+const row = (p) => 2 * (wide(p) * p.frame.bits + head(p)); // runs of one row: its mark or its preamble, and its bits
 const agree = (p) => (p.checks.find((c) => c.kind === 'agree') || { times: 1 }).times;
 const summed = (p) => p.checks.some((c) => ['crc', 'xor', 'lfsr'].includes(c.kind));
 /** The bits of a record's example: its last digit has only those that are left. */
@@ -48,8 +49,8 @@ const turned = (p, runs, bit) => {
     return keyedByHand(p, bits);
   }
   const out = [...runs];
-  for (let r = 0; r < p.frame.repeats; r += 1) {
-    const at = r * row(p) + 2 * (head(p) + bit);
+  for (let r = 0; r < p.frame.repeats; r += 1) for (let half = 0; half < wide(p); half += 1) {
+    const at = r * row(p) + 2 * (head(p) + wide(p) * bit + half);
     const is = (k) => p.line[k].every((us, i) => at + i >= runs.length || runs[at + i] === us);
     p.line[is('one') ? 'zero' : 'one'].forEach((us, i) => { if (at + i < runs.length) out[at + i] = us; });
   }
@@ -160,7 +161,9 @@ check('noise made of the right pulses is a reading as seldom as the check allows
     let read = 0;
     for (let i = 0; i < tries; i += 1) {
       const bits = Array.from({ length: head(p) + p.frame.bits }, (_, k) => k < head(p) || random() < 0.5);
-      read += examine(bits.flatMap((b) => p.line[b ? 'one' : 'zero']).slice(0, -1), [p]).status === 'valid';
+      // a row with a mark opens with it, and a pulse closes its last bit
+      const runs = bits.flatMap((b, k) => (p.line.mark && !k ? p.line.mark : p.line[b ? 'one' : 'zero']));
+      read += examine(p.line.mark ? [...runs, 400] : runs.slice(0, -1), [p]).status === 'valid';
     }
     console.log(`     ${p.id}: ${read} of ${tries} random frames`);
     assert.ok(read / tries < 1 / 256 / 8, `${read} of ${tries}`); // the eight bits of the sum, and the constant bits
@@ -265,6 +268,17 @@ check('what is wrong with a line of cells and its checks is said', () => {
     [protocols.find((x) => x.id === 'nexus-th'), (r) => { delete r.line.zero; }, /a line of pairs needs line\.zero/],
   ]) assert.match(says(p, change), what);
 });
+check('what is wrong with a line of bits and complements is said, and a page says what it is', () => {
+  const p = protocols.find((x) => x.line.complement);
+  const says = (change) => { const r = structuredClone(p); change(r); return wrong(r, kinds).join(' | '); };
+  assert.equal(says(() => {}), '');
+  assert.match(says((r) => { delete r.line.mark; }), /a line of bits and complements has a mark/);
+  assert.match(says((r) => { r.line.first = 'gap'; }), /and its pulses first/);
+  assert.match(says((r) => { r.frame.lead = [1, 2]; }), /has no frame\.lead/);
+  assert.match(says((r) => { r.frame.tail = 2; }), /has no frame\.tail/);
+  assert.match(wrong({ ...invented.protocols[0], line: { ...invented.protocols[0].line, complement: true } }, kinds).join(), /manchester has no line\.complement/);
+  assert.deepEqual(keyed(p).slice(0, 2).map((x) => x[1]), ['pulse 280 µs, gap 280 µs, then pulse 280 µs, gap 1400 µs', 'pulse 280 µs, gap 1400 µs, then pulse 280 µs, gap 280 µs']);
+});
 check('a page says in words how each coding stands on the air and what proves a frame', () => {
   const [meter, probe] = invented.protocols;
   assert.deepEqual(keyed(meter), [['A zero', 'carrier off, then carrier on'], ['A one', 'carrier on, then carrier off'], ['Half a bit', '500 µs'], ['Before the frame', '000000000001']]);
@@ -354,6 +368,101 @@ check('HT12E reads a datasheet waveform written by hand, not by the encoder (gap
   const [got] = decode(runs, 433.92e6).filter((r) => r.protocol === 'ht12e');
   assert.equal(got && got.raw, 'a3e', 'the hand-built HT12E a3e burst reads a3e');
   assert.deepEqual(got.values, { id: 163, button: 14 }, 'and reads its fields');
+});
+/** What every record together reads of a burst: the readings, by protocol. */
+const read = (runs) => decode(runs, 433.92e6).map((r) => [r.protocol, r.raw, r.count, r.values]);
+const binary = (hex, wide) => [...BigInt(`0x${hex}`).toString(2).padStart(wide, '0')].map(Number);
+const times = (n, runs) => Array.from({ length: n }, () => runs).flat();
+check('KlikAanKlikUit is read from the pulses rfcodes publishes, and a dimmer is not', () => {
+  // examples/testcodes/testcodes.ino of rfcodes (BSD-3-Clause): the microseconds of one row, key 1 off, sent here four times.
+  // Its row for key 2 off has the same times with the last two pairs exchanged, so it is the author's edit, not a second recording
+  const start = [327, 2760, 326, 246, 324, 1316, 332, 1312, 320, 249, 332, 1307, 323, 257, 328, 237, 329, 1318, 327, 239, 323, 1324, 323, 1309, 336, 246, 327, 1304, 336, 256, 313, 243, 327, 1331, 324, 246, 323, 1322, 322, 1314, 324, 254, 326, 242, 324, 1317, 330, 245, 323, 1323,
+    322, 1308, 325, 252, 323, 1315, 324, 258, 316, 1316, 328, 253, 320, 1313, 325, 262, 326, 244, 329, 1316, 325, 242, 330, 1322, 322, 240, 325, 1320, 326, 244, 325, 1328, 316, 1311, 330, 247, 326, 1310, 324, 257, 319, 251, 321, 1326, 318, 254, 315, 1340, 319, 1312,
+    319, 265, 320, 243, 320, 1321, 325, 246, 323, 1321, 325, 247, 317, 1329, 314, 254, 321, 1320, 324, 249, 316, 1329, 318, 249, 319, 1328];
+  const [first, second, end] = [[320, 249, 314, 1318], [314, 1318, 320, 249], [321, 8387]];
+  const says = (channel) => ({ id: 26819634, group: false, on: false, channel });
+  assert.deepEqual(read([...times(4, [...start, ...first, ...end]), 321]), [['klikaanklikuit', '664f0c80', 4, says(1)]]);
+  assert.deepEqual(read([...times(4, [...start, ...second, ...end]), 321]), [['klikaanklikuit', '664f0c81', 4, says(2)]]);
+  assert.deepEqual(read([...times(2, [...start, ...first, ...end]), 321]), [], 'two rows');
+  // on or off becomes two short gaps, and four bits of a level follow the channel
+  const [on, off] = [[280, 1400, 280, 280], [280, 280, 280, 1400]];
+  const dim = [280, 2800, ...binary('199', 27).flatMap((b) => (b ? on : off)), 280, 280, 280, 280, ...times(4, off), ...times(4, on), 280, 10640];
+  assert.deepEqual(read([...times(4, dim), 280]), []);
+});
+/** A row of X10: the long pulse, then a pulse a bit, 1.1 ms from the next for a zero and 2.2 for a one, and one that ends it. */
+const x10 = (bits) => [8000, 4000, ...bits.flatMap((b) => [400, b ? 1800 : 700]), 400];
+check('X10 is read from the streams printed in 1997, one row at a time, and from its maker\'s bytes', () => {
+  // the samples of 1.1 ms as Cheung and Gumerman print them, without the first pulse: a pulse is a 1
+  const printed = (text) => [8000, 4000, ...`1${text.replace(/ /g, '')}`.match(/10*/g).flatMap((s) => [400, s.length * 1100 - 400]).slice(0, -1)];
+  const a1 = printed('10101111 11011101 01010101 11011111 10101101 01010101');
+  assert.deepEqual(a1, x10(binary('609f20df', 32)), 'the bytes of WGL are the stream');
+  assert.deepEqual(read(a1), [['x10', '609f20df', 1, { id: 24, button: 4 }]], 'A1 off');
+  assert.deepEqual(read(printed('10101110 11101110 10110101 10101010 11110111 11010101')), [['x10', '649b7887', 1, { id: 25, button: 15 }]], 'A16 off');
+  assert.deepEqual(read(printed('10110111 01011011 01010111 11111010 11010101 01011101')), [['x10-security', '535c06f9', 1, { id: 83, message: 6 }]], 'the pendant');
+  // a copy every 40 ms is as many bursts; in one burst they are counted
+  assert.equal(read([...a1, 40000, ...a1])[0][2], 2);
+  // the closed contact of a DS10A, and nine bits more after it, whatever they are
+  for (const more of [[], binary('005', 9), binary('140', 9)]) assert.deepEqual(read(x10([...binary('5a55807f', 32), ...more])), [['x10-security', '5a55807f', 1, { id: 90, message: 128 }]]);
+  assert.deepEqual(read(x10([...binary('5a55807f', 32), ...binary('005', 10)])), [], 'ten bits more are another device');
+});
+check('X10: no frame is a remote\'s and a sensor\'s, and every byte that is not its complement is refused', () => {
+  for (let b = 0; b < 256; b += 1) {
+    const hex = (...bytes) => bytes.map((x) => x.toString(16).padStart(2, '0')).join('');
+    const names = (...bytes) => read(x10(binary(hex(...bytes), 32))).map((r) => r[0]);
+    assert.deepEqual(names(b, b ^ 15, 6, 0xf9), ['x10-security'], `${b}`);
+    assert.deepEqual(names(b, b ^ 255, 0x20, 0xdf), b & 3 ? [] : ['x10'], `${b}`);
+    if (b !== 0xf9) assert.deepEqual(names(0x53, 0x5c, 6, b), []);
+    if (b !== 0xdf) assert.deepEqual(names(0x60, 0x9f, 0x20, b), []);
+  }
+});
+check('Visonic PowerCode is read from the recorded contacts, at each clock its receiver takes', () => {
+  // a long pulse a 1. The two closed rows are printed in the thread; the open one is not: it was measured from
+  // the picture of its waveform for this test
+  for (const [text, raw, id, alarm] of [['111010100001100001010001 101100111110', '15e7ae4c1', 0x15e7ae, true], ['111010100001100001010001 111100111010', '15e7ae0c5', 0x15e7ae, false],
+    ['111001110001100001010001 111100110111', '18e7ae0c8', 0x18e7ae, false]]) for (const T of [330, 400, 500]) {
+    const bits = [...text.replace(' ', '')];
+    // a short pulse and a short gap, then three units a bit; the last gap is the silence before the next row
+    const packet = [T, T, ...bits.flatMap((b) => (b === '1' ? [2 * T, T] : [T, 2 * T])).slice(0, -1)];
+    const burst = [...times(5, [...packet, 3000]), ...packet];
+    assert.deepEqual(read(burst), [['visonic-powercode', raw, 6, { id, tamper: false, alarm, battery_ok: true, restores: true, supervised: true }]], `${raw} at ${T}`);
+    assert.deepEqual(read([...packet, 3000, ...packet]), [], 'two rows');
+  }
+});
+check('Dooya is read from the row its author walks through, and from the commands of the two others', () => {
+  // [350, -700] is a 0, [700, -350] a 1; about 9.7 ms end a row
+  const sky = (bits) => [4900, 1480, ...bits.flatMap((b) => (b ? [700, 350] : [350, 700])).slice(0, -1), 9700];
+  const row = [...'0101010011101101001111001111101011101110'].map(Number);
+  assert.deepEqual(read(times(4, sky(row)).slice(0, -1)), [['dooya', '54ed3cfaee', 4, { id: 0x54ed3cfa, button: 14 }]]);
+  // Xmit_433.0: a zero is 720 on and 360 off, and closing is CC three times, then C3 five times: the row sent more often is read
+  const close = (command) => [4740, 1480, ...binary(`a1b2c3dc${command}`, 40).flatMap((b) => (b ? [360, 720] : [720, 360])).slice(0, -1), 9000];
+  assert.deepEqual(read([...times(3, close('cc')), ...times(5, close('c3'))].slice(0, -1)), [['dooya', '5e4d3c233c', 5, { id: 0x5e4d3c23, button: 3 }]]);
+  // the other controller's own times of a pulse and a gap
+  const up = [4910, 1636, ...binary('123456761e', 40).flatMap((b) => (b ? [545, 454] : [272, 864])).slice(0, -1), 8000];
+  assert.deepEqual(read(times(3, up).slice(0, -1)), [['dooya', '123456761e', 3, { id: 0x12345676, button: 1 }]]);
+});
+check('an UM3750 is an HT12E on the air: it has no record of its own', () => {
+  // its data sheet, page 2-6, at 100 kHz: 35 units low, a pulse of one, then a bit each 0.96 ms, low first
+  const T = 320;
+  const word = [T, ...binary('a3e', 12).flatMap((b) => (b ? [2 * T, T] : [T, 2 * T]))];
+  assert.deepEqual(read([...times(3, [...word, 35 * T]), ...word]), [['ht12e', 'a3e', 4, { id: 163, button: 14 }]]);
+});
+check('equal rows of random bits: a frame without a check is as good as its constants, and is asked for three times', () => {
+  // the worst case for these: every pulse is right and the row comes four times over, only the bits are random
+  const rates = Object.fromEntries(['klikaanklikuit', 'dooya', 'visonic-powercode'].map((id) => {
+    const p = protocols.find((x) => x.id === id);
+    let got = 0;
+    for (let i = 0; i < 20000; i += 1) {
+      const symbols = Array.from({ length: wide(p) * p.frame.bits }, () => random() < 0.5);
+      const unit = p.line.unit ? 400 : 1;
+      const line = [...p.line.mark, ...symbols.flatMap((b) => p.line[b ? 'one' : 'zero'])].map((x) => x * unit);
+      got += examine([...times(4, line), p.line.mark[0] * unit], [p]).status === 'valid';
+    }
+    console.log(`     ${id}: ${got} of 20000 random rows, each four times`);
+    return [id, got / 20000];
+  }));
+  assert.equal(rates.klikaanklikuit, 0, 'a random row is no pairs of complements');
+  assert.ok(rates.dooya > 0.33 && rates.dooya < 0.42, 'six numbers of sixteen');
+  assert.ok(rates['visonic-powercode'] > 0.05 && rates['visonic-powercode'] < 0.075, 'four bits of check');
 });
 console.log(failed ? `protocols: ${failed} failed` : `protocols: ${held} cases held`);
 process.exitCode = failed ? 1 : 0;

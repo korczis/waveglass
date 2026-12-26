@@ -63,6 +63,7 @@ A device's own number is left out of the answer.
 | `crc(width, poly, init, #{ over: [from, bits], pad, xor, reflect })` | the check that the remainder of these bits is the one in the frame; `reflect: true` for the CRCs the catalogues call reflected |
 | `sum(width, unit, #{ over: [from, bits], add, minus, lsb })` | the check that these bits, 4 or 8 at a time, add up to the one in the frame |
 | `xor(width, #{ over: [from, bits], xor })` | the check that these bits, `width` at a time, make this exclusive or |
+| `xor(8, #{ over: [from, 8], xor: 255 })` | the check that a byte is the complement of another; `xor: 15` when only its low four bits are turned over (X10) |
 | `lfsr(width, gen, key, #{ over: [from, bits], last, xor })` | the check by a shift register: each bit that is a one adds a key of its own, and the next key is the last one shifted; `last: true` starts at the end |
 | `parity(#{ over: [from, bits], odd })` | one bit that makes the ones even in number, or odd |
 
@@ -75,8 +76,12 @@ name is no new decoder.
 | Level | A bit is | The record states |
 |---|---|---|
 | `coding/pairs`, `coding/pulses` | a pulse and a gap of lengths of their own (PPM, PWM) | `zero`, `one`, `mark` or `frame.lead` |
+| `coding/complement` | two such pairs: the bit, then its complement (the wall switches of KlikAanKlikUit) | the same, always with a `mark` |
 | `coding/manchester` | two halves, the carrier changing between them | `cell` (half a bit), `gap`, `first: "gap"` when a one begins without the carrier |
 | `coding/nrz` | the carrier on or off for one length (NRZ, PCM) | `cell` (a bit), `gap` |
+
+In `coding/complement` two equal symbols are no bit, so one wrong pulse leaves no row. A frame whose bits are not all
+such pairs, as the command of a dimmer with its third symbol, is not read.
 
 A line of cells has no mark, so `frame.after: [bits, number]` names the bits right before the frame, and only a
 check in the frame proves it. A preamble may be longer than what `after` states: the search goes on until a row's
@@ -96,6 +101,10 @@ The order of the files never decides. A record whose `crc` holds outweighs one t
 in `rivals`. Where nothing decides, or the frame is one a known device sends, the burst is ambiguous: it is
 counted and listed with the records that read it, and it changes no device. That is how a Rubicson is no
 longer shown as a Nexus-TH with a humidity nobody measured.
+
+Two chips can send one frame and mean the same by it. The UM3750 keys twelve bits as the HT12E does, a gap of 35
+units before its first pulse instead of 36, which no receiver can tell. A record of its own would only make every
+HT12E ambiguous, and its data sheet names no carrier: it is read as an [`ht12e`](ht12e.rhai), and a test holds that.
 
 ## A standard with a receiver of its own
 
