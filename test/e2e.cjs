@@ -1345,6 +1345,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.keyboard.press('Escape');
     await page.waitForSelector('#record-formats', { state: 'hidden' });
     assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-record-format', 'the focus returns');
+    await page.waitForFunction(() => document.getElementById('tip').matches(':popover-open') && document.getElementById('tip').textContent === 'The format of the recording');
     assert.equal(await page.evaluate(() => window.__sdr.params.listen), dial, 'the arrows chose a format and tuned nothing');
     await page.click('#btn-record-format');
     await page.screenshot({ path: path.join(OUT, `${TAG}-record-formats.png`) });
@@ -1666,7 +1667,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // the keyboard: the next control in the tab order, at once
     await page.focus('#btn-pause');
     await page.keyboard.press('Tab');
-    assert.ok(await open());
+    await page.waitForFunction(() => document.getElementById('tip').matches(':popover-open'));
     assert.equal(await tip.textContent(), words);
     await page.evaluate(() => { document.getElementById('btn-max').title = 'new words'; });
     await page.keyboard.press('Shift+Tab');

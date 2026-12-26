@@ -58,8 +58,9 @@
   });
   document.addEventListener('focusin', (e) => {
     const el = told(e);
-    if (el && e.target.matches(':focus-visible')) show(el);
-    else hide();
+    hide();
+    // a menu that closes gives the focus back while it still closes, and no popover opens inside that
+    if (el && e.target.matches(':focus-visible')) timer = setTimeout(show, 0, el);
   });
   document.addEventListener('focusout', hide);
   document.addEventListener('pointerdown', hide);
