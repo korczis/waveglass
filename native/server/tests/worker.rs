@@ -202,7 +202,8 @@ fn the_program_is_a_worker_and_ends_with_its_input() {
     let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["worker", "a", "driver=sim"]).env("WAVEGLASS_WORKER_SECRET", "s").env(RECORD_ENV, record("sim").to_string())
         .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut line = String::new();
-    BufReader::new(p.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let mut out = BufReader::new(p.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
+    out.read_line(&mut line).unwrap();
     assert!(line.starts_with(r#"{"waveglass":"worker/1","port":"#), "{line}");
     drop(p.stdin.take());
     assert!(p.wait().unwrap().success());
