@@ -2010,7 +2010,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await chooseBand(page, 'fm-broadcast');
     await page.waitForFunction(() => window.__sdr.last.freq === 98e6);
     await page.waitForFunction(() => /^[1-9]\d*$/.test(document.querySelector('[data-band="fm-broadcast"] [data-heard]').textContent), null, { timeout: 15000 });
-    const read = (p) => p.$$eval('#bands-list button', (l) => (document.querySelectorAll('#bands-list details').forEach((d) => { d.open = true; }), l).map((b) => ({ id: b.dataset.band, text: b.textContent.replace(/\s+/g, ' ').trim(), reach: b.dataset.reach, title: b.title, height: b.offsetHeight,
+    // The hover tip temporarily owns the title of the row under the pointer.
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() => !document.querySelector('#bands-list [aria-describedby="tip"]'));
+    const read = (p) => p.$eval('#bands-list button', (l) => (document.querySelectorAll('#bands-list details').forEach((d) => { d.open = true; }), l).map((b) => ({ id: b.dataset.band, text: b.textContent.replace(/\s+/g, ' ').trim(), reach: b.dataset.reach, title: b.title, height: b.offsetHeight,
       cut: [...b.querySelectorAll('span')].some((s) => s.offsetWidth && s.scrollWidth > s.clientWidth + 1 && !s.classList.contains('sr-only')) })));
     const rows = await read(page);
     for (const b of bands) assert.ok(rows.some((r) => r.id === b.id), b.id);

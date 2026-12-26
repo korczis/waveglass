@@ -12,7 +12,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMPONENTS, pageTitle, prepare } from '../scripts/components.mjs';
+import { COMPONENTS, pageTitle, TITLE_MAX, prepare } from '../scripts/components.mjs';
 import { blocks, decisions, guideSpecs, inline } from '../scripts/guide-render.mjs';
 import { records } from '../scripts/release.mjs';
 import { audiences, facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
@@ -67,6 +67,10 @@ check('a tab title names the page, its kind and the product, each once', () => {
   assert.equal(pageTitle('Stations', 'waveglass', 'waveglass'), 'Stations · waveglass');
   assert.equal(pageTitle('Sim FM 3, 99.1 MHz', 'Stations', 'waveglass'), 'Sim FM 3, 99.1 MHz · Stations · waveglass');
   assert.equal(pageTitle('', undefined, 'waveglass'), 'waveglass');
+  // too long for a search result: first the kind goes, then the end of the name, at a word
+  const name = 'Meteor LRPT (low rate picture transmission) of the weather';
+  assert.equal(pageTitle(name.slice(0, 50), 'Signals', 'waveglass'), `${name.slice(0, 50)} · waveglass`);
+  assert.equal(pageTitle(`${name} satellites`, 'Signals', 'waveglass'), 'Meteor LRPT (low rate picture transmission) of the… · waveglass');
 });
 
 check('the build wrote exactly one page and one API file per entity, and the sitemap lists them', () => {
@@ -84,6 +88,7 @@ check('the build wrote exactly one page and one API file per entity, and the sit
     const t = readFileSync(join(DIST, path, 'index.html'), 'utf8').match(/<title>([^<]*)<\/title>/)[1].split(' · ');
     assert.equal(new Set(t).size, t.length, `${path}: the title repeats a part: ${t.join(' · ')}`);
     assert.equal(t[t.length - 1], 'waveglass', `${path}: the title ends with the product`);
+    assert.ok(t.join(' · ').replace(/&\w+;/g, '&').length <= TITLE_MAX, `${path}: ${t.join(' · ')}`);
   }
   const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
