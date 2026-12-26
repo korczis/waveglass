@@ -15,11 +15,11 @@ tags: [ui, receiver]
 
 ## What it does
 
-It opens each band with the view that suits it: stations for broadcast FM, numbered channels for marine VHF and PMR446, a timeline for airband, the devices heard for 433 MHz, how busy each carrier is for GSM, the density of the spectrum for ADS-B and Wi-Fi. **Edit this view** changes the script in the page and says which line is wrong. A panel or a card is one file in its folder (`src/panels/`, `src/cards/`): being there puts it in the page.
+It opens each band with the view that suits it: stations for broadcast FM, numbered channels for marine VHF and PMR446, a timeline for airband, the devices heard for 433 MHz, how busy each carrier is for GSM, the aircraft in sight for ADS-B, the density of the spectrum for Wi-Fi. **Edit this view** changes the script in the page and says which line is wrong. A panel or a card is one file in its folder (`src/panels/`, `src/cards/`): being there puts it in the page.
 
 ## What it does not do
 
-It decodes no aircraft position, no Wi-Fi and no phone call: the panels show who transmits, where and for how long. They see ten looks a second, so a burst between two looks is missed. A changed script stays in the browser that changed it.
+It decodes no Wi-Fi and no phone call: there the panels show who transmits, where and for how long. Panels drawn from the spectrum see ten looks a second, so a burst between two looks is missed; devices and aircraft are read from the samples. A changed script stays in the browser that changed it.
 
 ## Evidence
 

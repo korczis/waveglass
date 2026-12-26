@@ -839,12 +839,31 @@ pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: 
 mod tests {
     use super::*;
 
-    /// What a reader of a radio that says nothing gets, then its end.
+    /// Bytes for a reader, and word of each write.
+    struct Told(Vec<u8>, std::sync::mpsc::Sender<()>);
+    impl Write for Told {
+        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+            self.0.extend_from_slice(b);
+            let _ = self.1.send(());
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// What a reader of a radio that says nothing gets, then its end: the radio stops when the reader had its
+    /// first word, however slow the machine is, or after a second when it gets none.
     fn silent(kind: Kind) -> Vec<u8> {
-        let hub = Hub::new(kind.bounds(), |_| std::thread::sleep(Duration::from_millis(60)));
-        let mut out = Vec::new();
-        flow(&hub.join().unwrap(), kind, Duration::from_millis(40), &mut out).unwrap();
-        out
+        let (tell, told) = std::sync::mpsc::channel();
+        let told = Mutex::new(told);
+        let hub = Hub::new(kind.bounds(), move |_| {
+            let _ = told.lock().unwrap().recv_timeout(Duration::from_secs(1));
+        });
+        let mut out = Told(Vec::new(), tell);
+        flow(&hub.join().unwrap(), kind, Duration::from_millis(600), &mut out).unwrap();
+        out.flush().unwrap();
+        out.0
     }
 
     #[test]

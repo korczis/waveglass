@@ -40,7 +40,7 @@
   "nodes": [
     {
       "id": "hackrf",
-      "label": "HackRF or another SoapySDR device",
+      "label": "HackRF, RTL-SDR or another SoapySDR device",
       "link": "guide:hardware"
     },
     {
@@ -133,8 +133,8 @@
     {
       "from": "sim",
       "to": "server",
-      "protocol": "SoapySDR",
-      "via": "the same SoapySDR calls, simulated",
+      "protocol": "in the program",
+      "via": "invented IQ, in place of a device",
       "modes": [
         "sim"
       ]

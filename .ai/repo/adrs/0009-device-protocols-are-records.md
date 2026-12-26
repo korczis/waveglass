@@ -61,3 +61,8 @@ scheduler and no editor of flows. The receiver stays one block, because it is on
 A new device is one short file, and its page, controls, tests, API entry and MCP answer follow. What a
 record cannot say needs a new coding or check in Rust, with its own tests. The burst detector belongs to
 algoglyph (ADR 0002). ADR 0010 says how the radio uses it.
+
+## Since
+
+- Pairs keyed gap first were added for the HT12E and the HT6P20 (`first: "gap"` in `line`).
+- One decoder reads every keyed burst. Mode S has a receiver of its own (ADR 0011).

@@ -44,8 +44,9 @@ first, prefix })` for a raster, `channel(name, mhz)` and `segment(from, to, name
 no network and no clock, and it ends after a million operations.
 
 The panels are components, each in a file of its own under `src/panels/`, and any band may use any
-of them: `stations`, `channels`, `activity`, `log`, `found`, `occupancy`, `density`, `devices`, `sky`. The cards beside the dial
-live the same way under `src/cards/`.
+of them: `stations`, `channels`, `activity`, `log`, `found`, `occupancy`, `density`, `devices`, `sky`,
+`map`. `devices`, `sky` and `map` show what the decoders read from the samples; the others stand on the
+spectrum. The cards beside the dial live the same way under `src/cards/`.
 
 Two more things come from the plan alone. A channel with an `about` is a preset: it gets a button in
 the tuning bar and a key, Shift+1 to Shift+9. The scan walks from the lowest to the highest of
