@@ -27,6 +27,9 @@ def main : IO Unit := do
     | some (k, why) =>
       IO.println s!"[\"climb\",{seen.map (fun p => [p.1, p.2])},{k},\"{why.said}\"]"
     | none => IO.println s!"[\"climb\",[],null,null]"
+  for n in List.range 9 do
+    for u in [(0 : Nat), 1, 250, 499, 998, 999] do
+      IO.println s!"[\"pause\",{n},{u},{Patience.pause n u}]"
   let mut t := 28800
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t
