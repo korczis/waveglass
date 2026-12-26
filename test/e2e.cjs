@@ -258,7 +258,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   await step('the radio fits one screen: no page scroll, the charts take most of it', async () => {
     try {
-    for (const [w, h] of [[1600, 1000], [1366, 768]]) {
+    for (const [w, h] of [[1600, 1000], [1366, 768], [1280, 768]]) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForFunction((cw) => echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getWidth() < cw, w - 288);
       await page.waitForFunction(CHARTS_FIT);
@@ -742,7 +742,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction((hz) => window.__sdr.params.listen === hz, dial);
     assert.ok(await page.isVisible('#chart-waterfall'));
     try {
-      await page.setViewportSize({ width: 1024, height: 768 });
+      for (const width of [1600, 1440, 1280, 1024]) {
+        await page.setViewportSize({ width, height: 768 });
+        const link = page.locator('#crumb-station a');
+        await link.click({ trial: true });
+        const room = await link.evaluate((a) => {
+          const nav = a.closest('nav').getBoundingClientRect();
+          const item = a.getBoundingClientRect();
+          return Math.min(item.right, nav.right) - Math.max(item.left, nav.left);
+        });
+        assert.ok(room >= 44, 'room to open the station at ' + width + ' px, got ' + room);
+      }
       const panelWidth = () => page.locator('#band-view').evaluate((el) => el.clientWidth);
       const small = await panelWidth();
       await page.click('#btn-expand-panel');
