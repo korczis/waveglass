@@ -108,4 +108,92 @@ theorem decode_encode (L : Line) (wf : WF L) (bs : List Bool) :
     rw [List.map_cons, List.filterMap_cons, classify_encBit L wf b]
     simp only [ih]
 
+/-! ## Tolerance within the window (robustness)
+
+`WF` witnesses the symbols' disjointness only at the three nominal points the encoder sends, which
+is all `decode_encode` needs. Robustness is the stronger fact `protocol.rs` relies on when it reads a
+real receiver: a measured run never lands exactly on the nominal — it wanders with the transmitter's
+clock (the tests push it ±15 %). What must hold is that the decoder reads the right bit for ANY run
+inside the sent symbol's `near` window, not only at its centre. That follows once the symbols are
+distinguishable as whole intervals, not merely at a point. -/
+
+/-- Two windows are disjoint as intervals: one closes before the other opens. -/
+def winDisj (a b : Window) : Prop := a.hi < b.lo ∨ b.hi < a.lo
+
+/-- Two symbols are distinguishable everywhere: their pulse windows are disjoint, or their gap
+    windows are disjoint. Either way no measured pair can be accepted by both — at every point, not
+    only at the nominal one. -/
+def distinct (s t : SymSpec) : Prop := winDisj s.pulse t.pulse ∨ winDisj s.gap t.gap
+
+/-- Distinguishable symbols never both accept the same measured pair. -/
+theorem not_both (s t : SymSpec) (h : distinct s t) (p : Pair) :
+    ¬ (accepts s p ∧ accepts t p) := by
+  simp only [distinct, winDisj, accepts, inWin] at h ⊢
+  omega
+
+/-- The window-level obligation: each nominal pair sits in its own windows, and the three symbols are
+    distinguishable as whole intervals. Strictly stronger than `WF` (`toWF` below), and the condition
+    under which the decoder reads correctly anywhere inside a symbol's tolerance window. -/
+structure WFWin (L : Line) : Prop where
+  zero_refl : accepts L.zero L.zero.nom
+  one_refl : accepts L.one L.one.nom
+  mark_zero : distinct L.mark L.zero
+  mark_one : distinct L.mark L.one
+  zero_one : distinct L.zero L.one
+
+/-- Window-level well-formedness implies the point-level obligation `decode_encode` uses. -/
+theorem WFWin.toWF (L : Line) (h : WFWin L) : WF L where
+  zero_refl := h.zero_refl
+  one_refl := h.one_refl
+  mark_not_zero := fun hc => not_both L.mark L.zero h.mark_zero L.zero.nom ⟨hc, h.zero_refl⟩
+  mark_not_one := fun hc => not_both L.mark L.one h.mark_one L.one.nom ⟨hc, h.one_refl⟩
+  zero_not_one := fun hc => not_both L.zero L.one h.zero_one L.one.nom ⟨hc, h.one_refl⟩
+
+/-- The symbol the encoder sends for a bit. -/
+def symOf (L : Line) : Bool → SymSpec
+  | true => L.one
+  | false => L.zero
+
+/-- **Tolerance within the window.** For a well-formed record, the decoder classifies ANY measured
+    pair that falls inside the sent bit's windows as exactly that bit — not only the nominal pair.
+    `classify` is constant across each symbol's whole acceptance window, so a run that wanders within
+    tolerance (a drifting clock, jitter) still reads back the bit that was sent. -/
+theorem classify_robust (L : Line) (h : WFWin L) (b : Bool) (p : Pair)
+    (hp : accepts (symOf L b) p) : classify L p = some b := by
+  cases b with
+  | false =>
+    simp only [symOf] at hp
+    have hmark : ¬ accepts L.mark p := fun hc => not_both L.mark L.zero h.mark_zero p ⟨hc, hp⟩
+    unfold classify
+    rw [if_neg hmark, if_pos hp]
+  | true =>
+    simp only [symOf] at hp
+    have hmark : ¬ accepts L.mark p := fun hc => not_both L.mark L.one h.mark_one p ⟨hc, hp⟩
+    have hzero : ¬ accepts L.zero p := fun hc => not_both L.zero L.one h.zero_one p ⟨hc, hp⟩
+    unfold classify
+    rw [if_neg hmark, if_neg hzero, if_pos hp]
+
+/-- A received row lies within a bit list's windows: run by run, each measured pair falls inside the
+    window of the bit that was sent for it. (A self-contained stand-in for `List.Forall₂`, which this
+    toolchain's core does not provide without Mathlib.) -/
+inductive InWindows (L : Line) : List Pair → List Bool → Prop
+  | nil : InWindows L [] []
+  | cons {p : Pair} {b : Bool} {ps : List Pair} {bs : List Bool} :
+      accepts (symOf L b) p → InWindows L ps bs → InWindows L (p :: ps) (b :: bs)
+
+/-- **A whole row read under tolerance.** If every run of a received row lands inside the window of
+    the bit that was sent for it, the decoder reads the row back bit for bit — the row-level lift of
+    `classify_robust`, and the robustness counterpart of `decode_encode`. -/
+theorem decBits_robust (L : Line) (h : WFWin L) (ps : List Pair) (bs : List Bool)
+    (hrel : InWindows L ps bs) : decBits L ps = bs := by
+  induction hrel with
+  | nil => rfl
+  | @cons p b ps' bs' hpb _ ih =>
+    have hc : classify L p = some b := classify_robust L h b p hpb
+    show decBits L (p :: ps') = b :: bs'
+    unfold decBits
+    rw [List.filterMap_cons_some hc]
+    have hih : ps'.filterMap (classify L) = bs' := ih
+    rw [hih]
+
 end Waveglass.Decoder

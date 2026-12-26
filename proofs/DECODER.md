@@ -12,17 +12,36 @@ Built green under `proofs/` (`lake build`, Lean `v4.36.0`, no Mathlib). Verified
 - `classify_encBit` — one bit survives a round trip — **depends on no axioms**.
 - `decode_encode` — the row round trip — **depends only on `propext`** (no `sorry`, no
   `Classical.choice`).
+- `classify_robust`, `decBits_robust` — the tolerance round trip — **depend on `propext` and
+  `Quot.sound`** (no `sorry`, no `Classical.choice`). `Quot.sound` enters only through `omega`'s
+  integer arithmetic; both are Lean-core trusted axioms.
 
-The theorem, verbatim:
+The theorems, verbatim:
 
 ```lean
 theorem decode_encode (L : Line) (wf : WF L) (bs : List Bool) :
     decBits L (encBits L bs) = bs
+
+theorem classify_robust (L : Line) (h : WFWin L) (b : Bool) (p : Pair)
+    (hp : accepts (symOf L b) p) : classify L p = some b
+
+theorem decBits_robust (L : Line) (h : WFWin L) (ps : List Pair) (bs : List Bool)
+    (hrel : InWindows L ps bs) : decBits L ps = bs
 ```
 
 In words: for any record whose line coding `L` is **well-formed** (`WF L`), the decoder is the exact
 left inverse of the encoder on a row of bits — whatever a device encodes, the one decoder reads back
 bit for bit. No protocol can be encoded into a form the decoder misreads.
+
+**Tolerance within the window.** `decode_encode` reads the bit back at the nominal pulse/gap; a real
+receiver never lands there — its clock drifts (`protocol.rs` tests push it ±15 %). `classify_robust`
+proves the decoder reads the right bit for **any** measured pair inside the sent symbol's `near`
+window, not only its centre: `classify` is constant across each symbol's whole acceptance window.
+`decBits_robust` lifts that to a whole row — if every run lands in the window of the bit sent for it,
+the row reads back bit for bit. The obligation this needs, `WFWin`, strengthens `WF` from
+disjointness at the three nominal points to disjointness of the symbols as whole intervals
+(`winDisj`/`distinct`); `WFWin.toWF` shows it implies `WF`, so a record that proves `WFWin` gets both
+the exact and the tolerant round trip at once.
 
 ## The model, and its faithfulness to `protocol.rs`
 
@@ -66,9 +85,6 @@ scope) and are stated as the remaining work, not stubbed with `sorry`.
 
 Honest TODO — the statements to prove next, none faked with `sorry`:
 
-- **Tolerance within the window**, not only at the nominal point: for any measured pair whose pulse
-  and gap lie in a symbol's window, `classify` returns that symbol — the robustness `protocol.rs`
-  tests with a ±15 % clock.
 - **Unit inference**: `Line::unit` reads the base unit from the shortest pulses of the burst; prove
   the inferred unit scales the windows so a resistor-clocked device still decodes.
 - **Mark-delimited multi-row parsing**: `rows()` splits a burst on marks; prove the most-repeated
