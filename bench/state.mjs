@@ -13,6 +13,7 @@ import '../src/pan.js';
 import '../src/scanner.js';
 import '../src/stations.js';
 import '../src/steady.js';
+import '../src/typed.js';
 import { kinds } from '../test/receivers.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -96,6 +97,8 @@ export const FIGURES = [
   { module: 'src/band-view.js', name: 'a frame handed to the panels', bound: 500000, rounds: 200, run: () => view.frame(frame, SIGNALS, 0, true) },
   { module: 'src/band-view.js', name: 'another band shown', bound: 35e6, rounds: 20, run: (i) => view.show({ ...fm, about: String(i) }) },
   { module: 'src/front-end.js', name: 'the gains written in the address and read', bound: 100000, rounds: 2000, run: () => { front.toUrl(query, TUNING); sink += front.fromUrl(query).gains.lna; } },
+  // each tuning: the form filled and the address written
+  { module: 'src/typed.js', name: 'a frequency shown and read', bound: 25000, rounds: 20000, run: (i) => { sink += globalThis.WaveglassTyped.frequency(globalThis.WaveglassTyped.shown(446006250 + i)); } },
   // each sentence of the page
   { module: 'src/i18n.js', name: 'a message with two values', bound: 100000, rounds: 20000, run: (i) => { sink += globalThis.WaveglassI18n.say('{1} of {2} shown', i, 10).length; } },
   // each press

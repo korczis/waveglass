@@ -71,6 +71,7 @@
   const width = () => state.preview || committedWidth();
   const khz = (hz) => (hz / 1e3).toFixed(hz % 1000 ? 1 : 0) + ' kHz';
   const { snap } = window.WaveglassStations;
+  const typed = window.WaveglassTyped;
 
   // ---- sources: the live server, or the in-page simulator ----------------------------------------
   // A radio host with WAVEGLASS_TOKEN set takes a tune only with it: kept in this browser, for this host.
@@ -237,7 +238,7 @@
     if (q.has('bw')) out.width = Math.round(num('bw') * 1e3);
     return {
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
-      step: q.has('step') ? parseInt(q.get('step'), 10) : null,
+      step: q.get('step'),
       squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : q.has('f') ? 0 : board.get('squelch'),
       remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
       rxWhere: q.get('rx') === 'browser' || (!q.has('f') && board.get('receiver') === 'browser') ? 'browser' : 'server',
@@ -247,7 +248,7 @@
     const q = new URLSearchParams(location.search);
     const p = state.params;
     if (p) {
-      q.set('f', (p.freq / 1e6).toFixed(3));
+      q.set('f', typed.shown(p.freq));
       q.set('sr', String(p.rate / 1e6));
       q.set('fft', String(p.fft));
       frontEnd.toUrl(q, p);
@@ -542,18 +543,9 @@
     $('in-step').addEventListener('change', (e) => { state.step = parseInt(e.target.value, 10); writeUrl(); });
     $('goto-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
-      const hz = parseFrequency($('goto').value);
+      const hz = typed.frequency($('goto').value);
       if (hz) { setDial(hz, true); $('goto').value = ''; $('goto').blur(); }
     });
-  }
-  // "99.2", "99,2", "446.00625", "1090", "145500k", "2.437G", "98 MHz"
-  function parseFrequency(text) {
-    const m = String(text).trim().replace(',', '.').match(/^([\d.]+)\s*([kmg]?)(hz)?$/i);
-    if (!m) return 0;
-    const v = parseFloat(m[1]);
-    const unit = m[2].toLowerCase();
-    const hz = unit === 'k' ? v * 1e3 : unit === 'g' ? v * 1e9 : unit === 'm' ? v * 1e6 : v < 1e5 ? v * 1e6 : v;
-    return Number.isFinite(hz) && hz > 0 ? Math.round(hz) : 0;
   }
 
   // ---- mode -----------------------------------------------------------------------------------------
@@ -674,7 +666,7 @@
   // ---- form -----------------------------------------------------------------------------------------
   function fillForm() {
     const p = state.params;
-    $('in-freq').value = (p.freq / 1e6).toFixed(3);
+    $('in-freq').value = typed.shown(p.freq);
     $('in-rate').value = String(p.rate);
     $('in-fft').value = String(p.fft);
     frontEnd.fill(p);
@@ -880,7 +872,7 @@
     $('tune-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
       tune({
-        freq: parseFrequency($('in-freq').value),
+        freq: typed.frequency($('in-freq').value),
         rate: parseInt($('in-rate').value, 10), fft: parseInt($('in-fft').value, 10),
         ...frontEnd.read(),
       });
@@ -2515,7 +2507,7 @@
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
-    setStep(url.step || profile(m).presentation.step);
+    setStep(typed.step(url.step, profile(m).presentation.step));
     if (state.src === live) await bridges.start(!!s); // whose radio it is, before a tune takes a token to it
     if (url.tune.mode && !kinds.has(url.tune.mode)) { // a link to a receiver nobody put in here: the rest of it is tuned
       state.lacking = url.tune.mode;
@@ -2548,6 +2540,6 @@
     initWebmcp().catch((e) => { $('webmcp-state').textContent = say('WebMCP failed: {1}', e.message); });
   }
 
-  window.WaveglassApp = { parseFrequency, snap, kinds: () => kinds, PRESETS, describeAudio, AGENT };
+  window.WaveglassApp = { snap, kinds: () => kinds, PRESETS, describeAudio, AGENT };
   document.addEventListener('DOMContentLoaded', boot);
 })();

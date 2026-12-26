@@ -116,6 +116,7 @@
   "src/stations.js": { "test": "test/stations.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Stations.lean" },
   "src/activity.js": { "test": "test/activity.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Activity.lean" },
   "src/band-view.js": { "test": "test/tabs.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Tabs.lean" },
+  "src/typed.js": { "test": "test/typed.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Typed.lean" },
   "src/front-end.js": { "test": "test/gains.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Query.lean" },
   "src/i18n.js": { "test": "test/words.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Words.lean" },
   "src/theme.js": { "test": "test/theme.test.mjs", "bench": "bench/state.mjs", "proof": { "none": "it turns one flag and passes it on to the page, the storage and the charts; the test turns it both ways" } },

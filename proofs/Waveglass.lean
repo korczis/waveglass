@@ -75,6 +75,7 @@ import Waveglass.Tips
 import Waveglass.Tree
 import Waveglass.Tuning
 import Waveglass.Turn
+import Waveglass.Typed
 import Waveglass.Usb
 import Waveglass.Watch
 import Waveglass.Waterfall
