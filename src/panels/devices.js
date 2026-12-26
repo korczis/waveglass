@@ -1,12 +1,13 @@
 // The devices heard: what thermometers, door contacts and remotes said, read by the protocol records.
 (function () {
   const { mhz, keyed, set, part, node, ago, BUTTON } = window.WaveglassPanelKit;
-  window.WaveglassPanels.devices = { title: (say) => say('Devices'), make({ root, say, word, listen, kinds, protocol }) {
+  window.WaveglassPanels.devices = { title: (say) => say('Devices'), make({ root, say, word, heard: told, listen, kinds, protocol, recorded }) {
     const list = node('<ul class="space-y-1"></ul>');
     const empty = node('<p class="p-2 text-sm text-body"></p>');
     const open = node('<ul class="px-2 space-y-0.5 text-xs text-body" data-unsure></ul>');
     const sum = node('<p class="px-2 pt-1 text-xs tabular-nums text-body"></p>');
     root.append(list, empty, open, sum);
+    window.WaveglassRecording({ root, say, heard: told, protocol, recorded, order: (values) => order(Object.keys(values)).map((k) => [word(kinds[k].label), shown(k, values[k])]) });
     // what more than one kind of device sends alike: named, and never put among the devices
     const paintOpen = keyed(open, () => node('<li></li>'));
     const order = (names) => [...names].sort((a, b) => kinds[a].order - kinds[b].order);

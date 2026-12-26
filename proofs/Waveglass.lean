@@ -26,6 +26,7 @@ import Waveglass.Patience
 import Waveglass.Plan
 import Waveglass.Rds
 import Waveglass.Recorder
+import Waveglass.Recording
 import Waveglass.Registry
 import Waveglass.Rows
 import Waveglass.Setup

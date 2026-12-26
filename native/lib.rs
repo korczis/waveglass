@@ -8,6 +8,7 @@ pub mod aside;
 pub mod devices;
 pub mod rds_code;
 pub mod receiver;
+pub mod recording;
 pub mod sim;
 pub mod spectrum;
 pub mod stations;

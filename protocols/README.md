@@ -24,6 +24,24 @@ Then run `node scripts/protocols.mjs` and `node test/protocols.test.mjs`. The fi
 what is wrong, with the file and the line. The second holds the new record to every generated test. Its
 page, its controls, `/api/protocols` and the MCP tool `entity` follow by themselves.
 
+## Try it on a recording
+
+`waveglass read <file>` answers in JSON what the records make of a recording: `--format`, `--rate` (samples a
+second) and `--centre` (hertz) say what the file and its name do not. The Devices tab of the radio does the
+same in the browser. `layers` says what ran: a file of samples passes the whole chain, a Flipper's pulses
+begin after it.
+
+| Status | What it means |
+|---|---|
+| `valid` | a device was read |
+| `ambiguous` | more than one record reads the frame, and nothing in it decides |
+| `partial` | nearly a reading: too few equal rows, or its check does not hold |
+| `no_match` | nothing a record knows |
+| `unsupported` | a format or a modulation nothing here reads; `why` says which |
+| `error` | the file is not what it says, or the rate or the centre is missing |
+
+A device's own number is left out of the answer.
+
 ## What a script has
 
 | Function | What it gives |

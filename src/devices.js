@@ -3,6 +3,8 @@
 //   WaveglassDevices.receiver(wasm, rate, records) → { feed(iq, centreHz, now), retuned(), report() }
 //   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
 //                                              { offer(i8, rate, freq), heard(rate, freq), close() }
+//   WaveglassDevices.recorded(module, records, bytes, said)  what a file holds, read in a Worker of its own:
+//                                              said = { name, format?, rate?, centre? } → the answer of native/recording.rs
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
 (function (g) {
   const RATE_MAX = 10000000; // as native/devices.rs: above this it costs more than half a core
@@ -75,6 +77,31 @@
     };
   }
 
+  /** The Worker that reads one file and is done. */
+  // untested-begin: runs once as the Worker starts, before the browser test's profiler can attach
+  function reader() {
+    onmessage = async ({ data }) => {
+      const x = (await WebAssembly.instantiate(data.module, {})).exports;
+      [data.bytes, new TextEncoder().encode(data.said)].forEach((part, what) => {
+        const at = x.wg_recording_input(what, part.length);
+        new Uint8Array(x.memory.buffer, at, part.length).set(part);
+      });
+      const n = x.wg_recording_read();
+      postMessage(JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_recording_answer(), n))));
+    };
+  }
+  // untested-end
+  function recorded(module, records, bytes, said) {
+    const url = URL.createObjectURL(new Blob([`(${reader})()`], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    return new Promise((done, fail) => {
+      worker.onmessage = ({ data }) => done(data);
+      worker.onerror = (e) => { e.preventDefault(); fail(new Error('the file could not be read')); };
+      worker.postMessage({ module, bytes, said: JSON.stringify({ ...said, records }) }, [bytes.buffer]);
+    }).finally(() => worker.terminate());
+  }
+
   /** Each station with a protocol sends that record's own example, every `every_s` seconds. */
   function air(stations, records, rate, centreHz, random) {
     const senders = stations.map((st) => {
@@ -109,5 +136,5 @@
       return iq;
     };
   }
-  g.WaveglassDevices = { receiver, apart, air };
+  g.WaveglassDevices = { receiver, apart, recorded, air };
 })(globalThis);

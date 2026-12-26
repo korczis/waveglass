@@ -7,6 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
+use waveglass_dsp::recording;
+pub use waveglass_dsp::recording::Given;
 use waveglass_radio::engine::{Find, Kind, No, Open, Radio, Settings};
 use waveglass_radio::fan::Reader;
 use waveglass_radio::soapy::{self, Soapy};
@@ -101,15 +103,29 @@ pub fn found() -> Result<Value, String> {
     Ok(told(Soapy::load(&std::env::var(soapy::ENV).unwrap_or_default())?.find("")?, &["driver", "label", "serial"]))
 }
 
+/// The protocol records, as every reader of devices takes them.
+fn protocols() -> Result<Vec<Value>, String> {
+    let all: Value = serde_json::from_str(include_str!("../../server/protocols.json")).map_err(|e| e.to_string())?;
+    Ok(all["protocols"].as_array().cloned().unwrap_or_default())
+}
+/// What the recording in `file` holds (native/recording.rs): no radio, no server, nothing leaves the machine.
+pub fn recorded(file: &Path, given: Given) -> Result<Value, String> {
+    let says = |e: io::Error| format!("{}: {e}", file.display());
+    let mut bytes = Vec::new();
+    // one byte past the longest is enough for the reader to refuse it
+    std::fs::File::open(file).and_then(|f| f.take(recording::LONGEST as u64 + 1).read_to_end(&mut bytes)).map_err(says)?;
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(recording::read(&bytes, &name, given, &protocols()?))
+}
+
 /// The radio of `waveglass worker`: `arguments` are SoapySDR's of the device.
 pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String) -> Result<(Radio, Record), String> {
     let record = serde_json::from_str(&env(RECORD_ENV)).map_err(|e| format!("{RECORD_ENV}: {e}"))?;
     let record = Record::read(&record)?;
-    let protocols: Value = serde_json::from_str(include_str!("../../server/protocols.json")).map_err(|e| e.to_string())?;
     let (open, find) = device(&record, arguments, &env(soapy::ENV));
     let set = Settings {
         id: id.to_owned(), name: env("WAVEGLASS_STATION").chars().take(64).collect(), record: record.clone(), open, find, scout: env("WAVEGLASS_SCOUT") != "0",
-        protocols: protocols["protocols"].as_array().cloned().unwrap_or_default(), times: Default::default(),
+        protocols: protocols()?, times: Default::default(),
     };
     Ok((Radio::new(set), record))
 }

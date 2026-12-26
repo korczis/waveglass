@@ -208,3 +208,25 @@ fn the_program_is_a_worker_and_ends_with_its_input() {
     drop(p.stdin.take());
     assert!(p.wait().unwrap().success());
 }
+
+#[test]
+fn a_recording_is_read_without_a_radio() {
+    let dir = std::env::temp_dir().join(format!("waveglass-read-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let read = |name: &str, text: &str, more: &[&str]| {
+        let file = dir.join(name);
+        std::fs::write(&file, text).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("read").arg(&file).args(more).output().unwrap();
+        (out.status.success(), serde_json::from_slice::<Value>(&out.stdout).unwrap_or_default(), String::from_utf8(out.stderr).unwrap())
+    };
+    let (ok, said, _) = read("a.sub", "Filetype: Flipper SubGhz Key File\nFrequency: 433920000\nProtocol: Princeton\nBit: 24\n", &[]);
+    assert!(ok && said["claimed"]["protocol"] == "Princeton", "{said}");
+    let (ok, said, _) = read("quiet.bin", &"\0".repeat(40_000), &["--format", "cs8", "--rate", "1000000", "--centre", "433920000"]);
+    assert!(ok && said["status"] == "no_match" && said["seconds"] == 0.02, "{said}");
+    let (ok, said, why) = read("a.cs8", "abcd", &[]);
+    assert!(!ok && said["status"] == "error" && why.contains("say the rate and the centre"), "{said} {why}");
+    assert!(read("a", "abcd", &["--format", "wav"]).2.contains("there is no format"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let gone = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("read").arg(dir.join("a.sub")).output().unwrap();
+    assert!(!gone.status.success() && String::from_utf8(gone.stderr).unwrap().contains("a.sub"));
+}

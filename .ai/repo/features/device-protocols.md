@@ -23,6 +23,8 @@ Two kinds of device can send the same frame. The check in a frame decides where 
 
 In the ADS-B view it reads the aircraft in sight of the aerial, with algoglyph's Mode S receiver: flight, height, speed, course, climb and place, put together from their messages. The Sky tab draws them on a map, each with the way it came.
 
+A recording from a file goes the same way: a Flipper Zero's raw `.sub`, or the samples of HackRF, rtl_433 or URH. Open it in the Devices tab, where it stays in the page, or run `waveglass read`. What a file only claims is shown as a claim.
+
 ## What it does not do
 
 Two devices that send at the same moment less than 75 kHz apart are lost to each other. Above 10 million samples a second devices are not read. A device's own number, an aircraft's address included, is never shown or given out. It reads no device that keys its frequency instead of its carrier. The map is centred on the aircraft and does not know where the radio stands. It never sends, and it reads no rolling code and no tyre sensor.
@@ -37,6 +39,7 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: every protocol's figure sends a frame and reads it back
 - test: the Devices tab lists what the simulated devices said, and never their own number
 - test: the ADS-B view lists the simulated aircraft and draws them on the sky
+- test: a recording from a file is read in this page, from pulses and from samples
 - test: a record of Mode S is proven by its frames
 - test: a HackRF on USB hears the devices of the band, read in this page
 - doc: **Device protocols as records.**

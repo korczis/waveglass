@@ -2298,6 +2298,7 @@ dependencies = [
  "socket2",
  "tokio",
  "ureq",
+ "waveglass-dsp",
  "waveglass-radio",
  "waveglass-rhai",
  "waveglass-survey",

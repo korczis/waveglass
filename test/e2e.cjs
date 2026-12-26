@@ -1867,6 +1867,42 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await assert.rejects(page.evaluate(() => window.WaveglassApp.AGENT.devices()), /no device of a known protocol/);
   });
 
+  await step('a recording from a file is read in this page, from pulses and from samples', async () => {
+    await pane(page, 'tune');
+    await page.click('#bands-list button[data-band="433-mhz-ism"]');
+    await page.click('#tab-devices');
+    const box = page.locator('#panel-devices details');
+    await box.locator('summary').click();
+    const nexus = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'nexus-th'));
+    const runs = nexus.example.runs;
+    const give = async (name, buffer, status) => {
+      await box.locator('input[type="file"]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+      await box.locator(`[data-out][data-status="${status}"]`).waitFor({ timeout: 15000 });
+      return box.locator('[data-out]').innerText();
+    };
+    const head = (preset, protocol) => `Filetype: Flipper SubGhz RAW File\nVersion: 1\nFrequency: 433920000\nPreset: FuriHalSubGhzPreset${preset}Async\nProtocol: ${protocol}\n`;
+    const pulses = await give('a.sub', Buffer.from(`${head('Ook650', 'RAW')}RAW_Data: ${runs.map((us, k) => (k % 2 ? -us : us)).join(' ')} -90000\n`), 'valid');
+    assert.match(pulses, /Nexus[\s\S]*-1\.2 °C[\s\S]*pulses the Flipper measured/);
+    assert.doesNotMatch(pulses, new RegExp(`\\b${nexus.example.values.id}\\b`), 'its own number is left out');
+    assert.match(await give('b.sub', Buffer.from(`${head('Ook650', 'Princeton')}Bit: 24\n`), 'unsupported'), /The file says: Princeton, 24 bits/);
+    // the same frame as samples, whose rate and centre the name does not say
+    const rate = 250000;
+    const iq = Buffer.alloc(2 * Math.round(runs.reduce((a, b) => a + b, 60000) * rate / 1e6), 127);
+    let at = 0;
+    runs.forEach((us, k) => {
+      const to = at + (us * rate) / 1e6;
+      if (k % 2 === 0) for (let i = Math.round(at); i < Math.round(to); i += 1) { iq[2 * i] = 127.5 + 60 * Math.cos(i / 2); iq[2 * i + 1] = 127.5 + 60 * Math.sin(i / 2); }
+      at = to;
+    });
+    assert.match(await give('c.cu8', iq, 'error'), /say the rate and the centre/);
+    await box.locator('input[name="rate"]').fill('250');
+    await box.locator('input[name="centre"]').fill('433.92');
+    await box.locator('input[name="centre"]').blur();
+    await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 15000 });
+    assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C[\s\S]*Read from samples/);
+    await box.locator('summary').click();
+  });
+
   if (simulated) await step('the ADS-B view lists the simulated aircraft and draws them on the sky', async () => {
     await pane(page, 'tune');
     await page.click('#bands-list button[data-band="ads-b"]');

@@ -149,6 +149,12 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   `/api/spectrum` and the MCP tool `devices` give the same. A device's own number is never given
   out: it is "device 3" here. `cargo bench --manifest-path native/Cargo.toml` measures what it costs
   and how many weak bursts are read.
+- **Reads a recording from a file.** In the same tab, or with `waveglass read <file>`: a Flipper Zero's
+  `.sub` of raw pulses, or the samples HackRF, rtl_433 and URH write (cs8, cu8, cs16, cu16, cf32). The
+  records and the decoder are those of the air. A name such as `g001_433.92M_250k.cu8` says the format, the
+  rate and the centre; what is missing is asked for, not guessed. A Flipper's file of an already decoded key
+  is shown as a claim, not as a reading. The page reads the file itself and sends it nowhere
+  (`native/recording.rs`).
 - **Remembers stations.** `S` or the star keeps the station you hear, with its mode and its RDS
   name, in your browser; a click recalls it (mode and step included), the cross forgets it, and
   the signals in view show a kept station's name.

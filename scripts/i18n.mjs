@@ -83,7 +83,7 @@ export const said = (root, files) => [...new Set(files.flatMap((f) => [...readFi
 
 /** What a Rust source refuses with: its owned and formatted sentences before its own tests, a value as {1}. A word
  *  about an option or a variable is for whoever starts the program, and stands in no page. */
-const refused = (source) => [...source.split('#[cfg(test)]')[0].matchAll(/(?<!println!\()(format!\(|write!\(f, |(?:Refused::new|refused|error)\(\d+, |"error": |ok_or\(|map_err\(\|_\| )?"((?:[^"\\\n]|\\.)*)"(\.into\(\)|\.to_owned\(\))?/g)]
+const refused = (source) => [...source.split('#[cfg(test)]')[0].matchAll(/(?<!println!\()(format!\(|write!\(f, |(?:Refused::new|refused|error)\(\d+, |"error": |(?:answer|no)\("(?:error|unsupported)", &?|ok_or\(|map_err\(\|_\| )?"((?:[^"\\\n]|\\.)*)"(\.into\(\)|\.to_owned\(\))?/g)]
   .filter((m) => (m[1] || m[3]) && !/^(?:(?:Bearer|GET,|waveglass) |WAVEGLASS_|--)/.test(m[2]) && /[a-z]{2} |[a-z] [a-z]{2}/.test(m[2])).map((m) => { let n = 0; return m[2].replace(/\\"/g, '"').replace(/\{[^}]*\}/g, () => `{${n += 1}}`); });
 
 /** What `files` answer in English for the radio to show: their errors, notes and names, a value as {1}. */

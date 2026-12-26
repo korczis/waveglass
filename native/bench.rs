@@ -5,6 +5,7 @@ use std::time::Instant;
 use algoglyph_kernels::dsp::synth::{Aircraft, Keyer, Keyers, Squitters};
 use serde_json::Value;
 use waveglass_dsp::devices::{protocol, Devices};
+use waveglass_dsp::recording::{self, Given};
 use waveglass_dsp::{rds_code, sim::Sim};
 
 const RATE: u32 = 2_000_000;
@@ -47,6 +48,18 @@ fn main() {
         figure(&format!("{id}, read at 12 dB"), 100.0 * read as f64 / sent, "%", read as f64 >= 0.9 * sent);
         figure(&format!("{id}, share of one core at 2 MS/s"), 100.0 * took / SECONDS as f64, "%", took < 0.6 * SECONDS as f64);
     }
+    // a file of ten seconds of a radio's quiet, and a Flipper's of twenty thousand pulses
+    let quiet: Vec<u8> = (0..20_000_000u32).map(|i| 126 + (i.wrapping_mul(2_654_435_761) >> 30) as u8).collect();
+    let given = Given { rate: Some(1_000_000), centre: Some(433_920_000.0), ..Given::default() };
+    let t = Instant::now();
+    let is = recording::read(&quiet, "a.cu8", given, &records);
+    let share = t.elapsed().as_secs_f64() / 10.0;
+    figure("native/recording.rs: a file of samples at 1 MS/s, share of its length", 100.0 * share, "%", share < 0.6 && is["status"] == "no_match");
+    let flipper = format!("Filetype: Flipper SubGhz RAW File\nFrequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\nProtocol: RAW\nRAW_Data: {}\n", "500 -980 510 -1990 490 -30000 ".repeat(40) + &"470 -980 ".repeat(9_880));
+    let t = Instant::now();
+    let is = recording::read(flipper.as_bytes(), "a.sub", Given::default(), &records);
+    let took = t.elapsed().as_secs_f64() * 1e3;
+    figure("native/recording.rs: a Flipper's file of 20 000 pulses", took, "ms", took < 500.0 && is["format"] == "flipper-raw");
     // the simulated FM band, five stations of which one is stereo with RDS
     let band: Value = serde_json::from_str(include_str!("../sim/stations.json")).expect("the stations are JSON");
     let mut air = Sim::new(&band, &all, 7).expect("the stations are read");

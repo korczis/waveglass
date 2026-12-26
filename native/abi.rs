@@ -7,6 +7,7 @@ use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
 
 use crate::devices::Devices;
+use crate::recording::{self, Given};
 
 struct Slot {
     devices: Option<Devices>,
@@ -137,6 +138,41 @@ pub extern "C" fn wg_devices_free(handle: u32) {
     });
 }
 
+thread_local! {
+    static FILE: RefCell<[Vec<u8>; 2]> = const { RefCell::new([Vec::new(), Vec::new()]) };
+}
+
+/// Room for `len` bytes of a recording (`what` 0) or of what is said of it (1): JSON with its `name`,
+/// the `records`, and the `format`, `rate` and `centre` where they are known. Null for anything else.
+#[no_mangle]
+pub extern "C" fn wg_recording_input(what: usize, len: usize) -> *mut u8 {
+    FILE.with_borrow_mut(|f| f.get_mut(what).map_or(std::ptr::null_mut(), |part| {
+        *part = vec![0; len];
+        part.as_mut_ptr()
+    }))
+}
+
+/// Reads the recording (native/recording.rs), gives its bytes up and writes the answer as JSON; its
+/// length, to be read at `wg_recording_answer`, or 0 when what is said of it is none.
+#[no_mangle]
+pub extern "C" fn wg_recording_read() -> usize {
+    FILE.with_borrow_mut(|[file, said]| {
+        let bytes = std::mem::take(file);
+        let answer = serde_json::from_slice::<Value>(said).ok().and_then(|s| {
+            let given = Given::of(&s).ok()?;
+            Some(recording::read(&bytes, s["name"].as_str().unwrap_or(""), given, s["records"].as_array()?).to_string())
+        });
+        *said = answer.unwrap_or_default().into_bytes();
+        said.len()
+    })
+}
+
+/// Where the last answer stands, until the next `wg_recording_input`.
+#[no_mangle]
+pub extern "C" fn wg_recording_answer() -> *const u8 {
+    FILE.with_borrow(|f| f[1].as_ptr())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,6 +223,25 @@ mod tests {
         assert_eq!(report(f)["devices"].as_array().unwrap().len(), 1);
         wg_devices_free(f);
         assert_eq!(wg_devices_new(RATE), f, "a place given up is taken again");
+    }
+
+    #[test]
+    fn a_recording_goes_in_and_its_answer_comes_out() {
+        let ask = |file: &[u8], said: &str| {
+            for (what, part) in [file, said.as_bytes()].into_iter().enumerate() {
+                let at = wg_recording_input(what, part.len());
+                // SAFETY: `at` has room for exactly `part.len()` bytes until the next call
+                unsafe { std::ptr::copy_nonoverlapping(part.as_ptr(), at, part.len()) };
+            }
+            let n = wg_recording_read();
+            // SAFETY: the answer stands there with that length until the next call
+            serde_json::from_slice::<Value>(unsafe { std::slice::from_raw_parts(wg_recording_answer(), n) }).ok()
+        };
+        let is = ask(b"Filetype: Flipper SubGhz Key File\nProtocol: Princeton\n", r#"{"name":"a.sub","records":[]}"#).unwrap();
+        assert_eq!((&is["format"], &is["claimed"]["protocol"]), (&"flipper-key".into(), &"Princeton".into()));
+        assert_eq!(ask(b"", r#"{"name":"a.cs8","records":[]}"#).unwrap()["status"], "error");
+        assert_eq!((ask(b"x", "{"), ask(b"x", r#"{"format":"wav","records":[]}"#), ask(b"x", "{}")), (None, None, None));
+        assert!(wg_recording_input(2, 1).is_null());
     }
 
     #[test]

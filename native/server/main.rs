@@ -2,11 +2,12 @@
 //! variable alone, because the options of a running program can be read by everybody on its machine.
 use std::io::{stdin, stdout};
 use std::net::Ipv4Addr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Args, CommandFactory, Parser, Subcommand};
+use serde_json::{json, Value};
 use waveglass::discovery;
 use waveglass::drivers::Drivers;
 use waveglass::front::Site;
@@ -15,6 +16,7 @@ use waveglass::guests::{self, Guests};
 use waveglass::http::Server;
 use waveglass::remote::{self, Reception};
 use waveglass::rendezvous::{self, Desk};
+use waveglass::worker::Given;
 use waveglass::web::{self, Beacons, Own, Radios, Web};
 use waveglass_survey as survey;
 
@@ -41,6 +43,20 @@ enum What {
     Worker { id: String, arguments: String },
     /// The devices plugged in, as JSON
     Find,
+    /// Reads a recording from a file: a Flipper's .sub, or the samples of a HackRF, rtl_433 or URH
+    #[command(after_help = "The answer is JSON. A name such as g001_433.92M_250k.cu8 says the format, the rate and the centre itself.")]
+    Read {
+        file: PathBuf,
+        /// How its samples lie: cs8, cu8, cs16, cu16 or cf32
+        #[arg(long)]
+        format: Option<String>,
+        /// Samples a second
+        #[arg(long)]
+        rate: Option<u32>,
+        /// The frequency in the middle of the recording, in hertz
+        #[arg(long)]
+        centre: Option<f64>,
+    },
     /// Makes the key that manages the radios, and shows it this once
     AdminKey(State),
     /// Manages the radios of a running server
@@ -286,6 +302,13 @@ fn page() -> PathBuf {
 }
 // untested-end
 
+/// The answer goes out whole; a file that is not what it says ends the program with its reason too.
+fn read(file: &Path, given: &Value) -> Result<(), String> {
+    let said = waveglass::worker::recorded(file, Given::of(given)?)?;
+    println!("{said:#}");
+    if said["status"] == "error" { Err(said["why"].as_str().unwrap_or_default().to_owned()) } else { Ok(()) }
+}
+
 fn admin_key(state: &State) -> Result<(), String> {
     let (key, dir) = (waveglass::supervisor::secret().map_err(|e| e.to_string())?, state.dir());
     let path = dir.join("admin.sha256");
@@ -424,6 +447,7 @@ fn run(what: What) -> Result<(), String> {
         What::Web(set) => elsewhere(&set),
         What::Worker { id, arguments } => waveglass::worker::run(&id, &arguments, &env, &root(), stdin(), &mut stdout()),
         What::Find => waveglass::worker::found().map(|all| println!("{all}")),
+        What::Read { file, format, rate, centre } => read(&file, &json!({ "format": format, "rate": rate, "centre": centre })),
         What::AdminKey(state) => admin_key(&state),
         What::Radio { at, what } => manage(&at, &what),
         What::Driver { state, what } => driver(&state, &what),
