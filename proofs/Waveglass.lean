@@ -4,6 +4,7 @@ import Waveglass.AutoGain
 import Waveglass.Bounds
 import Waveglass.Budget
 import Waveglass.Calls
+import Waveglass.Cards
 import Waveglass.Contract
 import Waveglass.Cushion
 import Waveglass.Decoder
