@@ -24,6 +24,9 @@ struct Line {
     mark: [f64; 2],
     tolerance: f64,
     unit: Option<[f64; 2]>,
+    // gap-first coding (first = "gap"): a bit is the gap before its pulse, not the pulse then the
+    // gap. Chips like the Holtek HT12E and HT6P20 key this way. The reader is the same one run later.
+    gap_first: bool,
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -43,6 +46,7 @@ impl Line {
             mark: pair(&l["mark"]),
             tolerance: l["tolerance"].as_f64().unwrap_or(0.25),
             unit: l["unit"].is_array().then(|| pair(&l["unit"])),
+            gap_first: l["first"].as_str() == Some("gap"),
         }
     }
     /// One time unit in microseconds. A transmitter clocked by a resistor states its times as
@@ -73,8 +77,12 @@ impl Line {
         let Some(unit) = self.unit(runs) else { return Vec::new() };
         let mut rows = Vec::new();
         let mut row = Vec::new();
-        for p in runs.chunks(2) {
-            if p.len() == 1 && row.len() == bits {
+        // gap-first: skip the burst's opening sync pulse and read (gap, pulse) pairs, which the
+        // record states in that order; the pilot and the next sync then form one mark pair. unit()
+        // above still measured the original runs, so the sync pulse counted.
+        let start = usize::from(self.gap_first);
+        for p in runs.get(start..).unwrap_or(&[]).chunks(2) {
+            if !self.gap_first && p.len() == 1 && row.len() == bits {
                 break; // the pulse that closes the last row, not one bit more
             }
             match self.symbol(p[0], p.get(1).copied(), unit) {
@@ -82,7 +90,8 @@ impl Line {
                 Symbol::One => row.push(true),
                 other => {
                     // a last bit whose gap ran into the silence after the burst is still a bit
-                    if other == Symbol::None && row.len() + 1 == bits && self.zero[0] != self.one[0] {
+                    // (pulse-first only; a gap-first word ends on a whole pulse-gap-… pair)
+                    if other == Symbol::None && !self.gap_first && row.len() + 1 == bits && self.zero[0] != self.one[0] {
                         match self.symbol(p[0], None, unit) {
                             Symbol::Zero => row.push(false),
                             Symbol::One => row.push(true),
@@ -241,13 +250,31 @@ pub fn encode(record: &Value, given: &Value) -> Result<Value, String> {
     let unit = line.unit.map_or(1.0, |[low, high]| (low * high).sqrt());
     let repeats = record["frame"]["repeats"].as_u64().unwrap_or(1);
     let mut runs: Vec<f64> = Vec::new();
-    let mut send = |s: [f64; 2]| runs.extend(s.map(|x| (x * unit).round()));
-    for _ in 0..repeats {
-        send(line.mark);
-        bits.iter().for_each(|b| send(if *b { line.one } else { line.zero }));
+    let u = |x: f64| (x * unit).round();
+    if line.gap_first {
+        // a leading sync pulse, then (gap, pulse) for each bit, then the pilot that closes the row.
+        // The mark is stated as [pilot, sync], so between two rows the pilot and the next sync are
+        // one mark pair, and the burst's opening sync is the one run the reader skips.
+        for _ in 0..repeats {
+            runs.push(u(line.mark[1]));
+            for b in &bits {
+                let s = if *b { line.one } else { line.zero };
+                runs.push(u(s[0]));
+                runs.push(u(s[1]));
+            }
+            runs.push(u(line.mark[0]));
+        }
+        runs.pop(); // the pilot after the last row is the silence of the air, no run
+    } else {
+        for _ in 0..repeats {
+            runs.extend(line.mark.map(u));
+            for b in &bits {
+                runs.extend((if *b { line.one } else { line.zero }).map(u));
+            }
+        }
+        runs.extend(line.mark.map(u)); // the last row ends as every other does; its silence is no run
+        runs.pop();
     }
-    send(line.mark); // the last row ends as every other does; the silence after it is no run
-    runs.pop();
     Ok(json!({ "runs": runs, "raw": hex(&bits) }))
 }
 
@@ -271,6 +298,12 @@ mod tests {
         json!({ "id": "k", "line": { "zero": [1, 3], "one": [3, 1], "mark": [1, 31], "unit": [150, 600], "tolerance": 0.4 },
             "frame": { "bits": 24, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }],
             "fields": [{ "name": "address", "bits": 16, "tristate": true }, { "name": "data", "bits": 8, "tristate": true }] })
+    }
+    fn gapfob() -> Value {
+        // a gap-first remote (HT12E/HT6P20-style): a bit is the gap before its pulse, so the record
+        // states its pairs [gap, pulse] and the mark [pilot, sync]
+        json!({ "id": "g", "line": { "first": "gap", "zero": [1, 2], "one": [2, 1], "mark": [36, 1], "unit": [150, 600], "tolerance": 0.4 },
+            "frame": { "bits": 8, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }], "fields": [{ "name": "id", "bits": 8 }] })
     }
     fn sent(r: &Value, v: Value) -> Vec<f64> {
         encode(r, &v).unwrap()["runs"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()
@@ -306,6 +339,24 @@ mod tests {
         // a code of the wrong length, and a digit that is no tri-state digit, are refused
         assert!(encode(&keyfob(), &json!({ "address": "0F1F0F1", "data": "1F0F" })).unwrap_err().contains("does not fit"));
         assert!(encode(&keyfob(), &json!({ "address": "0F1F0FX0", "data": "1F0F" })).unwrap_err().contains("tri-state code"));
+    }
+
+    #[test]
+    fn a_gap_first_record_reads_the_air() {
+        // a bit keyed gap-before-pulse round-trips, at any clock the resistor sets
+        let sky = sent(&gapfob(), json!({ "id": 163 }));
+        for clock in [0.6, 1.0, 1.9] {
+            let runs: Vec<f64> = sky.iter().map(|r| r * clock).collect();
+            assert_eq!(heard(&gapfob(), &runs)[0]["raw"], "a3", "gap-first at a clock {clock} times the usual");
+        }
+        // reading the same gap-first burst as if it were pulse-first finds nothing: the shift is real
+        let mut pulse = gapfob();
+        pulse["line"]["first"] = json!("pulse");
+        assert_eq!(heard(&pulse, &sky), json!([]), "a gap-first burst is no pulse-first reading");
+        // the radio's runs always open on a pulse, so a lost sync drops the sync and the first gap
+        // (sky[2..]); the opening word is then unframed, but a3 still reads from the later rows
+        let clipped: Vec<f64> = sky[2..].to_vec();
+        assert_eq!(heard(&gapfob(), &clipped)[0]["raw"], "a3", "a clipped opening still reads the later rows");
     }
 
     #[test]

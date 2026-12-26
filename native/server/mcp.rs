@@ -43,6 +43,9 @@ pub type Told = Result<Value, String>;
 fn list(v: &Value) -> impl Iterator<Item = &Value> + Clone {
     v.as_array().into_iter().flatten()
 }
+fn names(of: &mut dyn Iterator<Item = &Value>, key: &str) -> String {
+    of.filter_map(|v| v[key].as_str()).collect::<Vec<_>>().join(", ")
+}
 /// These fields of an object.
 fn only(v: &Value, keys: &[&str]) -> Value {
     keys.iter().map(|k| (k.to_string(), v[*k].clone())).collect()
@@ -205,7 +208,6 @@ pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
 /// The kinds, one kind's entities, or one entity, as the page's WebMCP tool answers too.
 fn entity(args: &Value) -> Told {
     let data = &*ENTITIES;
-    let names = |of: &mut dyn Iterator<Item = &Value>, key: &str| of.filter_map(|v| v[key].as_str()).collect::<Vec<_>>().join(", ");
     let Some(asked) = args["kind"].as_str().filter(|k| !k.is_empty()) else { return Ok(only(data, &["site", "kinds"])) };
     let kind = list(&data["kinds"]).find(|k| k["kind"] == asked || k["plural"] == asked)
         .ok_or_else(|| format!("unknown kind: {asked} (one of {})", names(&mut list(&data["kinds"]), "plural")))?;
@@ -227,17 +229,19 @@ fn hertz(args: &Value, key: &str, scale: f64) -> Result<Option<Value>, String> {
     }
 }
 
+/// Whether a tool knows every argument it is given.
+fn known(tool: &str, given: &Map<String, Value>) -> Result<(), String> {
+    let spec = list(&SPEC["tools"]).find(|t| t["name"] == tool).expect("server/mcp.json has the tool");
+    let mut unknown: Vec<&str> = given.keys().map(String::as_str).filter(|k| spec["inputSchema"]["properties"].get(k).is_none()).collect();
+    unknown.sort_unstable();
+    if unknown.is_empty() { Ok(()) } else { Err(format!("unknown argument(s): {}", unknown.join(", "))) }
+}
+
 /// The body of POST /api/tune for the tool's arguments; one the tool does not know is refused.
 pub fn tuning(args: &Value) -> Told {
-    let tune = list(&SPEC["tools"]).find(|t| t["name"] == "tune").expect("server/mcp.json has the tool tune");
-    let known = &tune["inputSchema"]["properties"];
     let empty = Map::new();
     let given = args.as_object().unwrap_or(&empty);
-    let mut unknown: Vec<&str> = given.keys().map(String::as_str).filter(|k| known.get(k).is_none()).collect();
-    if !unknown.is_empty() {
-        unknown.sort_unstable();
-        return Err(format!("unknown argument(s): {}", unknown.join(", ")));
-    }
+    known("tune", given)?;
     let mut body = Map::new();
     for (key, v) in given {
         let (name, scale) = match key.as_str() {
@@ -319,6 +323,22 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
             with(json!({ "listen_mhz": num(&f["listen"]) / 1e6, "mode": f["mode"], "simulated": f["simulated"],
                 "demodulated_in": "server" }), &f["channel"])
                 .ok_or_else(|| "no channel: tune listen_mhz and listen first; the receiver runs while someone listens".into())
+        }
+        "receiver_profiles" => {
+            let all = api.get("/api/profiles")?;
+            let one = |p: &Value| only(p, &["id", "short", "label", "about", "aliases", "gives", "origin", "version"]);
+            Ok(json!({ "authority": all["authority"], "revision": all["revision"], "profiles": list(&all["profiles"]).map(one).collect::<Vec<_>>() }))
+        }
+        "receiver_profile" => {
+            let (all, asked) = (api.get("/api/profiles")?, args["profile"].as_str().unwrap_or_default());
+            let id = all["aliases"][asked].as_str().unwrap_or(asked);
+            let found = list(&all["profiles"]).find(|p| p["id"] == id).cloned();
+            found.ok_or_else(|| format!("no profile {asked:?} is installed on this radio (one of {})", names(&mut list(&all["profiles"]), "id")))
+        }
+        "receiver_plan" if args.as_object().is_none_or(Map::is_empty) => api.get("/api/plan"),
+        "receiver_plan" | "receiver_apply" => {
+            known(name, args.as_object().unwrap_or(&Map::new()))?;
+            api.post(if name == "receiver_plan" { "/api/plan" } else { "/api/tune" }, args)
         }
         "listen" => {
             let seconds = args["seconds"].as_f64().unwrap_or(2.0).clamp(AUDIO_S.0, AUDIO_S.1);

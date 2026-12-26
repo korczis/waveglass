@@ -1,0 +1,164 @@
+// What can be received, as the page knows it: the profiles a radio offers (its status says them,
+// limits.profiles) and, for the radios of this page itself (the simulator, a HackRF over USB), the
+// registry and the resolver of native/profile as wasm, with the packages kept in this browser. The
+// page holds no list of its own; the build and the tests run the same code.
+//
+//   WaveglassProfiles.of(list)                     lookups over what one radio offers
+//   WaveglassProfiles.offered(limits, shipped)     that list; a radio older than profiles names its modes
+//   await WaveglassProfiles.local({...})           this page's own registry, resolver and packages
+//   WaveglassProfiles.chosen(local)                what is received on one radio of this page
+//   WaveglassProfiles.controls(profile, ...)       the markup of a profile's parameters
+(function (g) {
+  const OLD = ['width', 'deemph', 'blend', 'stereo']; // said beside `parameters` too, for older pages and servers
+  const CHOICE = ['mode', 'profile', 'parameters', ...OLD];
+  const KEY = 'waveglass.profiles';
+  const ID = /^local\.profile(\.[a-z0-9][a-z0-9-]*)+$/;
+
+  const nameOf = (p) => p.aliases[0] || p.id;
+  // The block that makes something to hear or to show of the band: the first of a profile.
+  const receiverOf = (p) => p.compose[p.order[0]].block;
+
+  function of(list) {
+    const by = new Map(list.flatMap((p) => [p.id, ...p.aliases].map((name) => [name, p])));
+    const quick = list.filter((p) => p.presentation.quick).sort((a, b) => a.presentation.quick - b.presentation.quick);
+    return {
+      list, quick, others: list.filter((p) => !quick.includes(p)),
+      has: (name) => by.has(name),
+      /** The profile of that id or older name; one this radio lacks answers with what a page can draw. */
+      get: (name) => by.get(name) || { id: name, short: String(name).split('.').pop(), label: String(name), about: '', aliases: [], gives: [], compose: null, parameters: {}, missing: true,
+        presentation: { step: 12500, stay: 30, occupied: 12500, dc_guard: 30000 } },
+      /** The older name of the first profile with the same receiver: whose page and explanation fit. */
+      kin: (name) => { const p = by.get(name); const like = p && list.find((q) => q.aliases.length && receiverOf(q) === receiverOf(p)); return like ? nameOf(like) : null; },
+      hears: (name) => by.has(name) && by.get(name).gives.includes('audio'),
+      name: (name) => (by.has(name) ? nameOf(by.get(name)) : name),
+      /** What a receiver in this page is built from: the block, and every value it takes. */
+      how(params) {
+        const p = by.get(params.profile || params.mode);
+        const own = (k, spec) => (params.parameters && k in params.parameters ? params.parameters[k] : OLD.includes(k) && params[k] != null ? params[k] : spec.default);
+        return { block: receiverOf(p), station: p.gives.includes('station'), values: Object.fromEntries(Object.entries(p.parameters).map(([k, spec]) => [k, own(k, spec)])) };
+      },
+    };
+  }
+
+  function offered(limits, shipped) {
+    if (limits.profiles) return limits.profiles;
+    return shipped.filter((p) => limits.modes[p.aliases[0]]).map((p) => {
+      const { bandwidth, min, max, step } = limits.modes[p.aliases[0]];
+      return { ...p, parameters: { ...p.parameters, width: { ...p.parameters.width, default: bandwidth, min, max, step } } };
+    });
+  }
+
+  const wrong = ({ error, refusals = [] }) => Object.assign(new Error(typeof error === 'string' ? error : error.message),
+    { refusals: refusals.length ? refusals : (error.refusals || []), line: error.line });
+
+  /** This page's own registry. `wasm` and `rhai` answer the bytes of native/profile and native/rhai;
+   *  the interpreter comes with the first package put in. */
+  async function local({ wasm, rhai, storage }) {
+    const { asker, interpreter } = g.WaveglassBands;
+    const x = (await WebAssembly.instantiate(await wasm(), {})).instance.exports;
+    const call = asker(x, x.wg_profiles);
+    const ask = (q) => { const said = call(JSON.stringify(q)); if (said.error) throw wrong(said); return said.ok; };
+    let host = null;
+    let kept = { authority: '', packages: {} };
+    try {
+      const was = JSON.parse(storage.getItem(KEY));
+      if (was && /^browser-[0-9a-f]{12}$/.test(was.authority) && was.packages && typeof was.packages === 'object') kept = was;
+    } catch (_) { /* nothing kept, or nothing that can be read: a new one */ }
+    if (!kept.authority) kept.authority = `browser-${[...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+    const records = (packages) => Object.fromEntries(Object.values(packages).map((p) => [p.file, p.record]));
+    const registry = (packages) => ask({ op: 'registry', authority: kept.authority, own: records(packages) });
+    // a package this build no longer takes stays kept and is said; the others work
+    let running = {};
+    const broken = {};
+    for (const [id, p] of Object.entries(kept.packages)) {
+      try { registry({ ...running, [id]: p }); running[id] = p; } catch (e) { broken[id] = e.message; }
+    }
+    let now = registry(running);
+    const watchers = new Set();
+    const users = new Set();
+    const choosing = (packages) => (choice, update, at) => ask({ op: 'choose', authority: kept.authority, own: records(packages), now: choice || undefined, update, ...at });
+    /** Every package changed at once: checked, tried on what is received now, kept, and only then in force. */
+    function publish(id, p) {
+      const without = ({ [id]: _, ...rest }) => (p ? { ...rest, [id]: p } : rest);
+      const next = without(running);
+      const shown = registry(next);
+      for (const goesOn of users) goesOn(choosing(next));
+      const packages = without(kept.packages);
+      storage.setItem(KEY, JSON.stringify({ ...kept, packages })); // a full store refuses, and nothing changed
+      kept.packages = packages;
+      running = next;
+      now = shown;
+      delete broken[id];
+      for (const w of watchers) w(now);
+    }
+    return {
+      get registry() { return now; },
+      own: () => Object.entries(kept.packages).map(([id, p]) => ({ id, source: p.source, broken: broken[id] || '' })),
+      onChange(fn) { watchers.add(fn); },
+      /** `goesOn(choose)` refuses a registry that what is received now could not be tuned by. */
+      uses(goesOn) { users.add(goesOn); return () => users.delete(goesOn); },
+      choose: (...asked) => choosing(running)(...asked),
+      /** Checks a package's source and publishes it, whole or not at all: the profile. */
+      async install(source) {
+        host = host || await interpreter(await rhai());
+        const said = host.call({ op: 'package', file: 'own.rhai', source });
+        if (said.error) throw wrong(said);
+        const id = String(said.ok.id);
+        publish(id, { file: `${id}.rhai`, source, record: said.ok });
+        return now.profiles.find((q) => q.id === id);
+      },
+      remove: (id) => publish(id, null),
+    };
+  }
+
+  /** What one radio of this page receives. `ask` says what a request comes to; `set` makes it so. */
+  function chosen(all) {
+    let now = null;
+    let number = 0;
+    const leave = all.uses((choose) => { if (now) choose(now.choice, {}, now.at); });
+    const alike = (a, b) => JSON.stringify([a.choice, a.plan]) === JSON.stringify([b.choice, b.plan]);
+    const shown = (of) => ({ configuration: number, plan: of.plan, wishes: of.choice.wishes });
+    return {
+      get told() { return now.told; },
+      get number() { return number; },
+      get how() { const node = now.plan.nodes[0]; return { block: node.block, station: now.plan.gives.includes('station'), values: Object.fromEntries(Object.entries(now.plan.parameters).map(([k, p]) => [k, p.value])) }; },
+      ask: (update, at) => ({ ...all.choose(now && now.choice, update, at), at }),
+      set(next) { if (!now || !alike(now, next)) number += 1; now = next; },
+      leave,
+      plan: () => shown(now),
+      /** What a request would come to; a listener stays while its receiver is the same. */
+      preview: (next) => ({ ...shown(next), restarts: JSON.stringify(next.plan) !== JSON.stringify(now.plan) }),
+    };
+  }
+  /** A request parted: the radio's own fields, and what is a choice of receiver. */
+  function parted({ expect, ...update }) {
+    const pick = (its) => Object.fromEntries(Object.entries(update).filter(([k]) => CHOICE.includes(k) === its));
+    return { radio: pick(false), choice: pick(true), expect };
+  }
+
+  // ---- a profile's parameters as controls: what a package declares is what the page shows -------------
+  const FIELD = 'bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11';
+  const SWITCH = "relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand";
+  function controls(profile, { esc, word }) {
+    // the width has its own slider beside the dial, and its edges in the spectrum
+    return Object.entries(profile.parameters).filter(([k]) => k !== 'width').map(([k, p]) => {
+      const id = `in-${esc(k)}`;
+      const at = `id="${id}" data-parameter="${esc(k)}" aria-describedby="${id}-help"`;
+      const label = `<label for="${id}" class="block mb-1 text-sm font-medium text-heading">${esc(word(p.label))}${p.unit ? ` <span class="font-normal text-body">(${esc(p.unit)})</span>` : ''}</label>`;
+      const field = p.values ? `${label}<select ${at} class="${FIELD} ps-2 pe-9">${p.values.map((v) => `<option value="${esc(v)}">${esc(v)}${p.unit ? ` ${esc(p.unit)}` : ''}</option>`).join('')}</select>`
+        : typeof p.default === 'boolean' ? `<label class="inline-flex min-h-11 items-center gap-3 cursor-pointer"><input ${at} type="checkbox" class="sr-only peer"><span class="${SWITCH}"></span><span class="text-sm font-medium text-heading">${esc(word(p.label))}</span></label>`
+          : `${label}<input ${at} type="number" inputmode="numeric" min="${p.min}" max="${p.max}" step="${p.step}" class="${FIELD} px-2.5">`;
+      return `<div class="mb-2">${field}<p id="${id}-help" class="mt-1 text-xs text-body">${esc(word(p.help))}</p></div>`;
+    }).join('');
+  }
+  /** The value a control holds, as a request carries it. */
+  const valueOf = (el) => (el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' && Number.isNaN(Number(el.value)) ? el.value : Number(el.value));
+  function fill(box, params) {
+    for (const el of box.querySelectorAll('[data-parameter]')) {
+      const v = (params.parameters || params)[el.dataset.parameter];
+      if (el.type === 'checkbox') el.checked = v !== false; else el.value = String(v);
+    }
+  }
+
+  g.WaveglassProfiles = { of, offered, local, chosen, parted, controls, valueOf, fill, ID, OLD };
+})(globalThis);

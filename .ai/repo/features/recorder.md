@@ -19,7 +19,7 @@ It records the audio the page plays until you end it, over changes of station to
 
 ## What it does not do
 
-It records no IQ. The recording stands in the browser until you save it, so its length ends where the room for this site ends, and closing the page loses it: the page asks first.
+It records no IQ: a server gives the last seconds of the channel as samples at `/api/recording`. The recording stands in the browser until you save it, so its length ends where the room for this site ends, and closing the page loses it: the page asks first.
 
 ## Evidence
 

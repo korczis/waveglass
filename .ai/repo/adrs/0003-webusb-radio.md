@@ -40,3 +40,7 @@ The radio opens only on a click and closes on one; the permission can be forgott
 - The browser test cannot attach a real device; it drives a device model (`test/fake-hackrf.js`)
   and the coverage gate counts its lines like any other. No run with a real radio is recorded
   yet; the feature's page says so until one is.
+
+## Since
+
+- Superseded on 2026-12-26: the server that owns the HackRF is the Rust program `waveglass` (ADR 0012).

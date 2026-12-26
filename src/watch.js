@@ -3,6 +3,7 @@
 (function (g) {
   const MOST = 24; // signals told, the strongest first
   const WANDER = 4; // bins a peak may wander and still be the same signal
+  const SWING = 150000; // Hz a named station's peak may swing with its sound; another transmitter of that name is further
   const near = (v, places) => (Math.sign(v) * Math.round(Math.abs(v) * 10 ** places)) / 10 ** places || 0;
 
   function create() {
@@ -18,7 +19,7 @@
         [s.freq, s.rate, s.simulated] = [f.freq, f.rate, f.simulated];
         s.frames += 1;
         for (const p of f.peaks) {
-          let one = s.signals.find((x) => Math.abs(x.hz - p.hz) <= WANDER * f.rbw);
+          let one = s.signals.find((x) => Math.abs(x.hz - p.hz) <= (p.name && p.name === x.station ? SWING : WANDER * f.rbw));
           if (!one) s.signals.push(one = { hz: p.hz, db: p.db, above: p.db - f.floor, frames: 0, last: 0, station: null });
           if (one.last !== s.frames) { one.last = s.frames; one.frames += 1; }
           if (p.db > one.db) [one.hz, one.db] = [p.hz, p.db];

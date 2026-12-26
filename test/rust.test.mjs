@@ -16,7 +16,7 @@ assert.deepEqual(['N', 'HEX', 'L', 'D'].map((n) => constant(dir, 'native/a.rs', 
 assert.throws(() => constant(dir, 'native/a.rs', 'GONE'), /native\/a\.rs: cannot read GONE/);
 assert.throws(() => constant(dir, 'native/a.rs', 'S'), /S is no number: "x"/);
 assert.throws(() => find(dir, 'native/a.rs', /nothing/, 'the idle time'), /cannot read the idle time/);
-assert.throws(() => modes(dir), /cannot read MODES/);
-assert.deepEqual(modes(ROOT).map((m) => m.id), ['wfm', 'nfm', 'am']);
+assert.throws(() => modes(dir), /server\/profiles\.json/);
+assert.deepEqual(modes(ROOT).map((m) => m.id), ['wfm', 'nfm', 'am', 'analysis-spectrum']);
 rmSync(dir, { recursive: true });
 console.log('rust: all passed');

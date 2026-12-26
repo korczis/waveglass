@@ -174,6 +174,7 @@
       // the key is asked for beside the radio in the list, not as a server's token
       status: async () => ({ ...await now.ask('status'), tune_needs_token: false }),
       tune: (update) => now.ask('tune', { update }),
+      plan: (update) => now.ask('plan', update ? { update } : {}),
       connect: (onFrame, onLost) => listen({ kind: 'frames', onItem: (text) => onFrame(JSON.parse(text)), onState: onLost }),
       audioSource: () => (push, signal) => new Promise((done) => {
         const stop = listen({ kind: 'audio', onItem: (buf) => push(window.WaveglassAudio.int16ToFloat(new Uint8Array(buf), null, 2).samples) });
@@ -259,7 +260,9 @@
       if (!source) return;
       const s = source;
       const before = told;
-      const w = await s.way();
+      let w = await s.way();
+      // the browser names the pair a moment after the connection stands
+      while (!w && s === source && told === before) { await pause(100); w = await s.way(); }
       if (s !== source || told !== before || !w) return;
       tell([w.type === 'relay' ? say('connected through a relay') : say('connected directly'), `${w.rtt.toFixed(0)} ms`, s.mayTune ? say('you may tune it') : say('listening only: tuning needs its key')].join(' · '));
     }

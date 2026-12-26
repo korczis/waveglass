@@ -1,0 +1,65 @@
+{
+  "about": "The executable blocks and their contracts. An implementation is bound to an id in native/receiver.rs and src/dsp.js; `opaque` says its inner stages cannot be rewired.",
+  "source": { "domain": "iq", "format": "complex", "channels": [1], "multiple_of": 400000 },
+  "blocks": [
+    {
+      "id": "waveglass.block.receiver.fm-broadcast", "version": "1.0.0", "opaque": true, "targets": ["native", "wasm"],
+      "label": "Broadcast FM receiver", "about": "Channel filter, FM detector, stereo and RDS decoders, de-emphasis and the high blend, as one compiled receiver.",
+      "input": { "domain": "iq", "format": "complex", "channels": [1], "multiple_of": 400000 },
+      "outputs": {
+        "audio": { "domain": "audio", "format": "f32", "channels": [1, 2], "exactly": 48000 },
+        "level": { "domain": "level", "format": "f32", "channels": [1] },
+        "station": { "domain": "station", "format": "json", "channels": [1] }
+      },
+      "guard": { "half_of": "width", "beyond": 60000 },
+      "parameters": {
+        "width": { "label": "Channel width", "help": "The whole channel the filter passes; it stops 60 kHz further on each side.", "unit": "Hz", "min": 100000, "max": 260000, "step": 10000, "default": 220000 },
+        "deemph": { "label": "De-emphasis", "help": "50 in Europe and most of the world, 75 in the Americas and Korea.", "unit": "µs", "values": [50, 75], "default": 50 },
+        "stereo": { "label": "Stereo", "help": "L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.", "default": true },
+        "blend": { "label": "High blend", "help": "A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.", "default": true }
+      }
+    },
+    {
+      "id": "waveglass.block.receiver.fm-voice", "version": "1.0.0", "opaque": true, "targets": ["native", "wasm"],
+      "label": "Narrowband FM receiver", "about": "Channel filter, FM detector and audio filter, as one compiled receiver.",
+      "input": { "domain": "iq", "format": "complex", "channels": [1], "multiple_of": 400000 },
+      "outputs": {
+        "audio": { "domain": "audio", "format": "f32", "channels": [1], "exactly": 48000 },
+        "level": { "domain": "level", "format": "f32", "channels": [1] }
+      },
+      "guard": { "beyond": 40000 },
+      "parameters": {
+        "width": { "label": "Channel width", "help": "The whole channel the filter passes; it stops 2 kHz further on each side.", "unit": "Hz", "min": 2000, "max": 16000, "step": 500, "default": 12000 },
+        "deviation": { "label": "Full deviation", "help": "The deviation that gives full loudness.", "unit": "Hz", "min": 500, "max": 10000, "step": 100, "default": 5000 },
+        "audio_cut": { "label": "Audio up to", "help": "Where the audio filter stops passing.", "unit": "Hz", "min": 300, "max": 15000, "step": 100, "default": 3500 }
+      }
+    },
+    {
+      "id": "waveglass.block.receiver.am-voice", "version": "1.0.0", "opaque": true, "targets": ["native", "wasm"],
+      "label": "AM receiver", "about": "Channel filter and envelope detector, levelled by the carrier, as one compiled receiver.",
+      "input": { "domain": "iq", "format": "complex", "channels": [1], "multiple_of": 400000 },
+      "outputs": {
+        "audio": { "domain": "audio", "format": "f32", "channels": [1], "exactly": 48000 },
+        "level": { "domain": "level", "format": "f32", "channels": [1] }
+      },
+      "guard": { "beyond": 40000 },
+      "parameters": {
+        "width": { "label": "Channel width", "help": "The whole channel the filter passes; the audio follows it to 4.5 kHz.", "unit": "Hz", "min": 2000, "max": 16000, "step": 500, "default": 10000 }
+      }
+    },
+    {
+      "id": "waveglass.block.analysis.spectrum", "version": "1.0.0", "opaque": true, "targets": ["native", "wasm"],
+      "label": "Spectrum", "about": "Averaged power over the band, with its floor and peaks.",
+      "input": { "domain": "iq", "format": "complex", "channels": [1], "multiple_of": 400000 },
+      "outputs": { "spectrum": { "domain": "spectrum", "format": "f32", "channels": [1] } },
+      "parameters": {}
+    },
+    {
+      "id": "waveglass.block.sink.audio", "version": "1.0.0", "opaque": true, "targets": ["native", "wasm"],
+      "label": "Listener", "about": "The audio as the player takes it: 48 kHz, left and right.",
+      "input": { "domain": "audio", "format": "f32", "channels": [1, 2], "exactly": 48000 },
+      "outputs": {},
+      "parameters": {}
+    }
+  ]
+}

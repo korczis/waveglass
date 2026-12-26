@@ -1,7 +1,8 @@
 //! What came and went on a band while somebody watched: the digest of the tool `watch`. src/watch.js is
 //! the page's, and test/watch.test.mjs holds both to the same answers (test/watch-cases.json).
 //!
-//! Peaks of different frames are one signal when they stand within a few bins of its strongest sighting.
+//! Peaks of different frames are one signal when they stand within a few bins of its strongest sighting,
+//! or carry one station's name within its channel: a wideband station's peak swings with its sound.
 //! A signal counts once a frame, so its share of the time is never above the whole.
 use serde_json::{json, Value};
 
@@ -9,6 +10,8 @@ use serde_json::{json, Value};
 const MOST: usize = 24;
 /// Bins a peak may wander and still be the same signal.
 const WANDER: f64 = 4.0;
+/// Hz a named station's peak may swing with its sound; another transmitter of that name is further.
+const SWING: f64 = 150_000.0;
 
 struct Signal { hz: f64, db: f64, above: f64, frames: u32, last: u32, station: Value }
 
@@ -47,7 +50,7 @@ impl Watch {
     }
 
     fn peak(&mut self, hz: f64, db: f64, floor: f64, near: f64, station: &Value) {
-        let at = self.signals.iter().position(|s| (s.hz - hz).abs() <= near).unwrap_or_else(|| {
+        let at = self.signals.iter().position(|s| (s.hz - hz).abs() <= if !station.is_null() && *station == s.station { SWING } else { near }).unwrap_or_else(|| {
             self.signals.push(Signal { hz, db, above: db - floor, frames: 0, last: 0, station: Value::Null });
             self.signals.len() - 1
         });

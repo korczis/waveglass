@@ -13,7 +13,24 @@ def told : Evidence.Use → String
   | .quiet u => s!"2,{u}"
   | .heard h _ => s!"3,{h}"
 
+def joined : Block.Join → String
+  | .next => "0,0"
+  | .gap n => s!"1,{n}"
+  | .retuned n => s!"2,{n}"
+  | .restarted => "3,0"
+  | .behind n => s!"4,{n}"
+
 def main : IO Unit := do
+  for sizes in [[1], [3, 1, 4, 1, 5], [2, 2, 2, 2], [7, 1, 1, 9, 2, 6]] do
+    for room in List.range 24 do
+      let kept := Ring.keep room sizes.reverse
+      for n in [0, 1, 3, 8, 40] do
+        IO.println s!"[\"ring\",{sizes},{room},{n},{kept.sum},{(Ring.cut n kept).reverse}]"
+  for first in [(0 : Nat), 1, 99, 100, 101, 5000, 9007199254740991] do
+    for (epoch, rate, centre) in [((0 : Nat), (2000000 : Nat), (433920000 : Int)), (1, 2000000, 433920000), (0, 8000000, 433920000), (0, 2000000, 868300000)] do
+      let a : Block.Block := { epoch := 0, first := 0, count := 100, rate := 2000000, centre := 433920000 }
+      let b : Block.Block := { epoch, first, count := 100, rate, centre }
+      IO.println s!"[\"join\",{epoch},{first},{rate},{centre},{joined (Block.join a b)}]"
   for (low, half) in [((88000000 : Int), (960000 : Int)), (24000000, 960000), (1000000, 3200000), (0, 1)] do
     for i in [(0 : Int), 1, 2, 17, 453] do
       for moved in [false, true] do
@@ -96,3 +113,15 @@ def main : IO Unit := do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
+  -- a band against a radio's range: apart, touching, inside, across either end, and one frequency
+  for (lo, hi) in [((24000000 : Int), (1766000000 : Int)), (100000000, 446006250), (2400000000, 2400000000)] do
+    for (a, b) in [((87500000 : Int), (108000000 : Int)), (446000000, 446200000), (1090000000, 1090000000), (2400000000, 2483500000), (1766000000, 1800000000)] do
+      for centre in [a, (a + b) / 2, b + 2000000] do
+        let opened := match Bands.opens lo hi a b centre with | some f => toString f | none => "null"
+        IO.println s!"[\"band\",{lo},{hi},{a},{b},{centre},\"{(Bands.reach lo hi a b).said}\",{opened}]"
+  -- the block of a frequency, at every edge of a small plan and beyond both its ends
+  let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
+  let ends := plan.map fun s => [s.lo, s.hi]
+  for x in [8999, 9000, 11299, 11300, 13999, 14000, 14001, 20049, 20050, 99999] do
+    let found := match Allocations.find x plan with | some i => toString i | none => "null"
+    IO.println s!"[\"block\",{ends},{x},{found}]"

@@ -22,6 +22,7 @@ use ureq::http::{Response, Uri};
 use ureq::{Agent, Body, BodyReader};
 
 use crate::discovery::{announced, Table, ABOUT};
+use crate::http::Answer;
 
 /// The spectrum frame this server's page reads.
 pub const FRAME: &str = "frame/1";
@@ -173,6 +174,14 @@ impl Bridge {
         self.object(asked, 503).map(|why| (why["ok"] == true, why))
     }
 
+    /// One of its documents, as it says it.
+    pub fn read(&self, path: &str) -> Result<Value, Refused> {
+        self.get(path)
+    }
+    /// What a tuning would come to there.
+    pub fn plan(&self, update: &Value) -> Result<Value, Refused> {
+        self.object(self.agent.post(format!("{}/api/plan", self.base)).header("Content-Type", "application/json").send(update.to_string()), 200)
+    }
     /// Changes the tuning; `authorization` is the credential as it was presented.
     pub fn tune(&self, update: &Value, authorization: &str) -> Result<Value, Refused> {
         // anyone on the network could have announced it to collect tokens
@@ -186,6 +195,11 @@ impl Bridge {
         self.object(asked.send(update.to_string()), 200)
     }
 
+    /// The channel's last seconds as a file, passed on as it comes.
+    pub fn recording(&self, seconds: &str) -> Result<Answer, Refused> {
+        self.agent.get(format!("{}{}", self.base, back(seconds))).call().map(passed).map_err(|_| self.silent())
+    }
+
     pub fn stream(&self, kind: Kind) -> Result<Stream, Refused> {
         let path = match kind {
             Kind::Frames => "/api/stream",
@@ -196,6 +210,22 @@ impl Bridge {
         let answer = self.agent.get(format!("{}{path}", self.base)).call().ok().filter(|a| a.status() == 200).ok_or_else(|| self.silent())?;
         Ok(Stream { from: BufReader::with_capacity(1 << 16, answer.into_body().into_reader()), frames: matches!(kind, Kind::Frames | Kind::Smooth) })
     }
+}
+
+/// Where a radio gives its last seconds. What the asker wrote goes on as a number or not at all.
+pub fn back(seconds: &str) -> String {
+    let number = seconds.parse::<f64>().unwrap_or(0.0);
+    if seconds.is_empty() { "/api/recording".into() } else { format!("/api/recording?seconds={number}") }
+}
+/// A file or a refusal of a radio, handed on without being kept.
+pub fn passed(answer: Response<Body>) -> Answer {
+    let head = |name: &str| answer.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
+    let (status, kind, file) = (answer.status().as_u16(), head("content-type"), head("content-disposition"));
+    let mut body = answer.into_body();
+    if status != 200 {
+        return Answer::new(status, &kind, body.with_config().limit(ANSWER_MAX).read_to_vec().unwrap_or_default());
+    }
+    Answer::flow(&kind, move |out| std::io::copy(&mut body.into_reader(), out).map(|_| ())).with("Content-Disposition", &file)
 }
 
 /// A stream of a bridge: frames as JSON text, sound and IQ as they come, and None for a word of silence. It

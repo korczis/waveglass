@@ -38,7 +38,7 @@ export function numbered(text) {
 }
 
 /** A translator into `lang`: t(text), and what it was asked for that it has not, and never used. */
-export function translator(root, lang, catalogue = null) {
+export function translator(root, lang, catalogue = null, exact = {}) {
   if (lang === 'en') return { lang, t: (x) => x, missing: new Set(), unused: () => [], entries: () => [], messages: () => null };
   const file = `i18n/${lang}.json`;
   const c = catalogue || (existsSync(join(root, file)) ? JSON.parse(readFileSync(join(root, file), 'utf8')) : { messages: {}, same: [] });
@@ -51,6 +51,7 @@ export function translator(root, lang, catalogue = null) {
     slots: [...k.matchAll(/\{\*\}|\{\d+\}/g)].map((m) => m[0]) }));
   function t(text) {
     const s = String(text).replace(/\s+/g, ' ').trim();
+    if (Object.hasOwn(exact, s)) return exact[s]; // what its own record says in both languages
     const { key, values } = numbered(s);
     if (same.has(key)) { used.add(key); return s; }
     if (c.messages[key] !== undefined) { used.add(key); return fill(c.messages[key], values, lang); }

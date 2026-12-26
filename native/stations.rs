@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::C32;
 
-use crate::receiver::{reach, Listen, Receiver, COMPOSITE_RATE};
+use crate::receiver::{reach, How, Receiver, COMPOSITE_RATE};
 use crate::spectrum::Peak;
 
 /// The band whose stations send RDS.
@@ -193,7 +193,7 @@ impl Scout {
         }
         let r = match &mut self.reading {
             Some(r) => r,
-            none => none.insert(Reading { receiver: Receiver::new(of.rate, (of.hz - of.freq) as f64, "wfm", Listen::default())?, since: now, heard: 0 }),
+            none => none.insert(Reading { receiver: Receiver::new(of.rate, (of.hz - of.freq) as f64, How::BROADCAST)?, since: now, heard: 0 }),
         };
         self.audio.clear();
         r.receiver.process(iq, &mut self.audio);

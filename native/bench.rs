@@ -3,7 +3,9 @@
 use std::time::Instant;
 
 use algoglyph_kernels::dsp::synth::{Aircraft, Keyer, Keyers, Squitters};
+use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
+use spectrum_core::block::{Block, Format};
 use waveglass_dsp::devices::{protocol, Devices};
 use waveglass_dsp::{rds_code, sim::Sim};
 
@@ -12,6 +14,11 @@ const CENTRE: f64 = 434_000_000.0;
 /// A burst every so often, for this long.
 const EVERY_S: f64 = 1.5;
 const SECONDS: usize = 30;
+
+/// A block of a stream that lost nothing: its last sample is the `end`th.
+fn part(rate: u32, centre: f64, end: usize, iq: &[C32]) -> Block {
+    Block { source: 0, epoch: 0, first: (end - iq.len()) as u64, count: iq.len() as u32, rate, centre: centre as i64, format: Format::F32 }
+}
 
 fn main() {
     let all: Value = serde_json::from_str(include_str!("../server/protocols.json")).expect("the records are JSON");
@@ -37,7 +44,7 @@ fn main() {
             let t = Instant::now();
             for b in iq.chunks(65_536) {
                 heard += b.len(); // the clock of the samples
-                read += d.process(b, CENTRE, heard as f64 / f64::from(RATE));
+                read += d.process(&part(RATE, CENTRE, heard, b), b, heard as f64 / f64::from(RATE));
             }
             took += t.elapsed().as_secs_f64();
         }
@@ -58,6 +65,18 @@ fn main() {
     let sum = (0..1_000_000u32).fold(0, |s, d| s ^ rds_code::block(d as u16, rds_code::OFFSETS[(d % 4) as usize]));
     let ns = t.elapsed().as_secs_f64() * 1e3;
     figure("native/rds_code.rs: a block", ns, "ns", ns < 200.0 && sum < 1 << 26);
+    // the half minute a radio keeps, saved and heard again
+    let mut ring = spectrum_core::ring::Ring::new(48_000_000);
+    let bytes: std::sync::Arc<[u8]> = (0..32_000u32).map(|n| (n.wrapping_mul(2_654_435_761) >> 27) as u8).collect::<Vec<_>>().into();
+    for n in 0..1_500 {
+        ring.put(Block { source: 0, epoch: 0, first: n * 8_000, count: 8_000, rate: 400_000, centre: 433_920_000, format: Format::I16 }, bytes.clone()).expect("taken");
+    }
+    let mut cut = Vec::new();
+    sigmf::write(&mut cut, &ring.last(u64::MAX), &sigmf::About { name: "cut", ..Default::default() }).expect("written");
+    let t = Instant::now();
+    let said = waveglass_dsp::replay::replay(&cut, records.clone()).expect("it is heard");
+    let took = t.elapsed().as_secs_f64();
+    figure("native/replay.rs: a saved half minute heard again", took * 1e3, "ms", took < 6.0 && said["recording"]["seconds"] == 30.0);
     let mut quiet = Keyers::new(f64::from(RATE));
     quiet.set_noise(-42.0, 9);
     let mut d = Devices::new(RATE, records).expect("the rate is taken");
@@ -65,7 +84,7 @@ fn main() {
     let read: usize = (1..=SECONDS).map(|s| {
         iq.clear();
         quiet.process(RATE as usize, &mut iq);
-        d.process(&iq, CENTRE, s as f64)
+        d.process(&part(RATE, CENTRE, s * iq.len(), &iq), &iq, s as f64)
     }).sum();
     figure("false readings in noise alone", read as f64, "", read == 0);
     // a crowded sky at the widest rate the server gives the receiver
@@ -83,7 +102,7 @@ fn main() {
         iq.clear();
         sky.process(WIDE as usize / 5, &mut iq);
         let t = Instant::now();
-        d.process(&iq, 1_092_000_000.0, f64::from(s) / 5.0);
+        d.process(&part(WIDE, 1_092_000_000.0, s as usize * iq.len(), &iq), &iq, f64::from(s) / 5.0);
         took = took.min(t.elapsed().as_secs_f64());
     }
     let report = d.report();

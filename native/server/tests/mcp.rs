@@ -131,7 +131,8 @@ fn an_agent_drives_the_simulated_radio() {
     let mut sim = Running(Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("serve").env("WAVEGLASS_ROOT", ROOT).env("WAVEGLASS_STATE", &state).env("WAVEGLASS_PORT", "0")
         .stdout(Stdio::piped()).spawn().unwrap());
     let mut line = String::new();
-    BufReader::new(sim.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let mut out = BufReader::new(sim.0.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
+    out.read_line(&mut line).unwrap();
     let url = line.split(' ').find(|w| w.starts_with("http://")).expect("the server says where it listens").to_string();
     let mut a = Agent::new(&format!("{url}/"), &[]);
 
@@ -151,7 +152,7 @@ fn an_agent_drives_the_simulated_radio() {
     assert!(a.tool("tune", json!({ "freq_mhz": 0.001 })).unwrap_err().contains("freq"));
     let p = a.tool("tune", json!({ "mode": "nfm", "width_khz": 8.5 })).unwrap();
     assert_eq!((&p["mode"], &p["width"]), (&json!("nfm"), &json!(8500)));
-    assert!(a.tool("tune", json!({ "width_khz": 100 })).unwrap_err().contains("width for nfm must be 4000..16000 Hz"));
+    assert!(a.tool("tune", json!({ "width_khz": 100 })).unwrap_err().contains("width must be 4000..16000 Hz"), "{:?}", a.tool("tune", json!({ "width_khz": 100 })));
 
     // what is on the air
     a.tool("tune", json!({ "mode": "wfm", "freq_mhz": 98.8, "span_mhz": 2 })).unwrap();
@@ -218,7 +219,7 @@ fn what_the_page_is_built_from_is_answered_without_a_radio() {
     assert!(index["entities"].as_array().unwrap().contains(&one));
     assert_eq!(one["facts"]["frequency_mhz"], 99.1);
     assert!(a.tool("entity", json!({ "kind": "planet" })).unwrap_err().starts_with("unknown kind: planet (one of guides, stations, bands"));
-    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), "no mode ssb (one of wfm, nfm, am)");
+    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), "no mode ssb (one of wfm, nfm, am, analysis-spectrum)");
 
     // what is no request, no tool, no method, no radio
     a.say("\nnot json");

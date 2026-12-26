@@ -99,11 +99,13 @@
     for (const tr of rows) body.appendChild(tr);
     table.querySelectorAll('th[aria-sort]').forEach((th, i) => th.setAttribute('aria-sort', i === col ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
   }
-  for (const input of document.querySelectorAll('[data-table-search]')) {
+  // a page may have several tables: the first one's search is `q` in the address, another's `q-<table>`
+  const searches = [...document.querySelectorAll('[data-table-search]')].map((input, i) => ({ input, param: i ? `q-${input.dataset.tableSearch}` : 'q' }));
+  for (const { input, param } of searches) {
     const id = input.dataset.tableSearch;
     input.addEventListener('input', () => {
       filterTable(id, input.value);
-      setParam('q', input.value);
+      setParam(param, input.value);
     });
     for (const b of $(id).querySelectorAll('[data-sort]')) {
       b.addEventListener('click', () => {
@@ -191,8 +193,20 @@
   let host;
   const loadHost = () => { host = host || loadAsset(root, 'bands.js').then(() => fetch(`${root}app/rhai.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => window.WaveglassBands.interpreter(b)).catch((e) => { host = null; throw e; }); return host; };
-  const NEEDS = { frame: loadHost };
+  // the waves of the knowledge base (native/waves) and their drawing (src/wave.js), loaded with the figure
+  let waves;
+  const loadWaves = () => { waves = waves || loadAsset(root, 'wave.js').then(() => fetch(`${root}assets/waves.wasm`)).then((r) => r.arrayBuffer())
+    .then((b) => WebAssembly.instantiate(b, {})).then((m) => m.instance.exports).catch((e) => { waves = null; throw e; }); return waves; };
+  const NEEDS = { frame: loadHost, wave: loadWaves };
   const FIGURES = {
+    // the wave of a modulation or a signal, from its record
+    wave(p, s, chart, f, wasm) {
+      const W = window.WaveglassWave;
+      const d = W.ask(wasm, W.set(p.wave, s), Number(s.snr));
+      chart.setOption(W.option(d, { ...p, kind: p.wave.kind }, { colours: pal(), ink: token('--viz-ink'), muted: token('--viz-muted'), grid: token('--viz-grid') },
+        { width: chart.getWidth(), height: chart.getHeight() }), { notMerge: true });
+      return W.read(d, p.hertz);
+    },
     // a device's frame: its first row on the air, and what the decoder makes of the whole burst
     frame(p, s, chart, f, ask) {
       const record = JSON.parse(p.record);
@@ -204,14 +218,17 @@
       const [got] = ask.call({ op: 'decode', records: [record], burst: { runs } }).ok;
       const c = pal();
       const first = [];
-      const starts = [];
+      const tAt = []; // time (ms) at the start of each run of the first row, then the row's end
       let t = 0;
-      runs.slice(0, row).forEach((x, i) => { if (i % 2 === 0) starts.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
-      starts.push(t);
-      let at = 1; // the mark comes before the first bit
+      runs.slice(0, row).forEach((x, i) => { tAt.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
+      tAt.push(t);
+      // a gap-first word opens on a single sync pulse, a pulse-first word on a pulse and its gap, so
+      // the first bit starts one or two runs in; each bit is two runs, and a field spans its own bits
+      const lead = record.line.first === 'gap' ? 1 : 2;
+      let bit = 0;
       const areas = record.fields.map((x, i) => {
-        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: starts[at], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: starts[at + x.bits] }];
-        at += x.bits;
+        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: tAt[lead + 2 * bit], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: tAt[lead + 2 * (bit + x.bits)] }];
+        bit += x.bits;
         return area;
       });
       chart.setOption({
@@ -388,10 +405,10 @@
   // ---- the view the address carries
   drawAll();
   const start = state();
-  const firstTable = document.querySelector('[data-table-search]');
-  if (start.get('q') && firstTable) {
-    firstTable.value = start.get('q');
-    filterTable(firstTable.dataset.tableSearch, start.get('q'));
+  for (const { input, param } of searches) {
+    if (!start.get(param)) continue;
+    input.value = start.get(param);
+    filterTable(input.dataset.tableSearch, input.value);
   }
   const sorted = /^([\w-]+)\.(\d+)\.(asc|desc)$/.exec(start.get('sort') || '');
   if (sorted && $(sorted[1])) sortTable(sorted[1], Number(sorted[2]), sorted[3] === 'asc' ? 1 : -1);
