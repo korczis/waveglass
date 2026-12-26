@@ -278,6 +278,10 @@ check('components: every kind is prepared and has its template, and a spec no co
   const ctx = { repo: 'https://example.test/r', revision: 'a'.repeat(40) };
   assert.deepEqual(COMPONENTS.sort(), ['chart', 'facts', 'figure', 'prose', 'related', 'stats', 'table']);
   const templates = readFileSync(join(ROOT, 'site/templates/components.html'), 'utf8');
+  // Even the short catalogue keeps its URL filter visible and editable.
+  const guides = readFileSync(join(DIST, 'cs/guides/index.html'), 'utf8');
+  const box = guides.match(/<div class="([^"]*)"><label for="guides-table-search"/);
+  assert.ok(box && !box[1].split(' ').includes('hidden'), 'reachable filter on a short table');
   for (const c of COMPONENTS) assert.ok(templates.includes(`s.type == "${c}"`), `components.html renders ${c}`);
   assert.equal(prepare({ type: 'stats', title: 'S', items: [{ value: 1, label: 'one' }] }, ctx).cols, 'sm:grid-cols-1');
   assert.deepEqual(prepare({ type: 'facts', id: 'f', title: 'F', items: [], source: 'a.md' }, ctx).source,

@@ -42,7 +42,7 @@ const options = (c) => (c.options ? { ...c, options: c.options.map(([value, labe
 const PREPARE = {
   facts: () => ({}),
   stats: (s) => ({ cols: COLS[Math.min(4, s.items.length)] }),
-  table: (s) => ({ count: String(s.rows.length), few: s.rows.length < 8 }), // a few rows are read, not searched
+  table: (s) => ({ count: String(s.rows.length) }),
   chart: (s) => ({ json: json(s.props) }),
   related: () => ({}),
   prose: () => ({}),
