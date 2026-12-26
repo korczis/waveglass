@@ -64,5 +64,13 @@
   "native/radio/engine.rs": { "test": "native/radio/tests/engine.rs", "bench": "native/radio/bench.rs", "proof": "proofs/Waveglass/Tuning.lean" },
   "native/radio/source.rs": { "test": "native/radio/tests/source.rs", "bench": "native/radio/bench.rs", "proof": {"none": "it hands settings to a device in order; the test holds the order and what is left out"} },
   "native/radio/soapy.rs": { "test": "native/radio/tests/soapy.rs", "bench": "native/radio/bench.rs", "proof": {"none": "calls of a C library; the test makes each through the same interface against a library made up for it"} },
-  "native/server/worker.rs": { "test": "native/server/tests/worker.rs", "bench": "native/server/bench.rs", "proof": {"none": "it puts native/radio behind the API; what it refuses is held by the test, what the radio decides is proven there"} }
+  "native/server/worker.rs": { "test": "native/server/tests/worker.rs", "bench": "native/server/bench.rs", "proof": {"none": "it puts native/radio behind the API; what it refuses is held by the test, what the radio decides is proven there"} },
+  "src/address.js": { "test": "test/address.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Address.lean" },
+  "src/bands.js": { "test": "test/bands.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Bands.lean" },
+  "src/signals.js": { "test": "test/signals.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Meter.lean" },
+  "src/scanner.js": { "test": "test/scanner.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Scan.lean" },
+  "src/tuner.js": { "test": "test/tuner.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Presets.lean" },
+  "src/memories.js": { "test": "test/memories.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Memories.lean" },
+  "src/stations.js": { "test": "test/stations.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Stations.lean" },
+  "src/activity.js": { "test": "test/activity.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Activity.lean" }
 }
