@@ -2331,7 +2331,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   if (simulated) await step('the ADS-B band shows a Map tab: the aircraft on a real map (MapLibre + OpenFreeMap), maximizable', async () => {
     await pane(page, 'tune');
-    await page.click('#bands-list button[data-band="ads-b"]');
+    await chooseBand(page, 'ads-b');
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     await page.click('#tab-map');
     // the map library loads on use and mounts its canvas; the test never waits on the external basemap tiles
@@ -2339,14 +2339,31 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // the built-in Mode S sample is three aircraft over the Atlantic, each shown at its place
     await page.waitForFunction(() => document.querySelectorAll('#panel-map .wg-plane').length === 3, null, { timeout: 30000 });
     assert.match(await page.textContent('#panel-map p'), /3/, 'the note counts the three aircraft with a place');
-    // a click of an aircraft reads it back (flight, height, speed) — dispatched, as the marker eases into place
-    const popup = await page.evaluate(() => {
-      const el = [...document.querySelectorAll('#panel-map .wg-plane')].find((e) => /SIM/.test(e.getAttribute('title') || '')) || document.querySelector('#panel-map .wg-plane');
-      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      const p = document.querySelector('.maplibregl-popup');
-      return p ? p.textContent.trim() : '';
-    });
-    assert.match(popup, /ft/, `an aircraft reads back its height: ${popup}`);
+    // Exercise the overlay and both corners of the map with real pointer input.
+    const marker = page.locator('#panel-map .wg-plane').first();
+    await marker.click();
+    const popup = page.locator('#panel-map .maplibregl-popup');
+    await popup.waitFor();
+    assert.match(await popup.innerText(), /ft/);
+    await marker.click();
+    await page.click('#panel-map .maplibregl-ctrl-zoom-in');
+    await page.click('#panel-map .maplibregl-ctrl-zoom-out');
+    // MapLibre gets its credits from the online style. When present they open in new tabs.
+    const credits = page.locator('#panel-map .maplibregl-ctrl-attrib');
+    const summary = credits.locator('summary');
+    if (await summary.isVisible()) {
+      if (await credits.evaluate((el) => el.open)) await summary.click();
+      await summary.click();
+      for (const link of await credits.locator('a[href]').all()) {
+        const href = await link.evaluate((a) => a.href);
+        await page.context().route(href, (r) => r.fulfill({
+          status: 200, contentType: 'text/html', body: 'elsewhere',
+        }), { times: 1 });
+        const [opened] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+        await opened.waitForURL(href);
+        await opened.close();
+      }
+    }
     // enlarge to the whole viewport and Escape back
     await page.click('#panel-map [data-map-max]');
     assert.ok(await page.$eval('#panel-map', (r) => r.classList.contains('wg-max') && r.classList.contains('fixed')), 'the map fills the screen');
