@@ -54,12 +54,17 @@ fn main() {
     let read = |text: &str| -> Value { serde_json::from_str(text).expect("a record") };
     let record = Record::read(&read(include_str!("../../drivers/sim.json"))).expect("a record");
     let ask = json!({ "freq": 98_500_000, "listen": 99_100_000, "gains": { "lna": 16 } });
-    figure("native/radio/tuning.rs: a request checked", micros(2000, || { black_box(record.tune(&record.defaults(&waveglass_profile::Registry::shipped()), black_box(&ask), &waveglass_profile::Registry::shipped()).expect("it is taken")); }), "us", 50.0);
+    // The engine holds one registry for a request. Construction has its own gate in profile/bench.rs.
+    let profiles = waveglass_profile::Registry::shipped();
+    figure("native/radio/tuning.rs: a request checked", micros(2000, || {
+        black_box(record.tune(&record.defaults(&profiles), black_box(&ask), &profiles)
+            .expect("it is taken"));
+    }), "us", 50.0);
     let mut queue = VecDeque::new();
     figure("native/radio/fan.rs: an item into a full queue", micros(100_000, || push(black_box(&mut queue), 64, 1)), "us", 1.0);
 
     let mut air = Air::shipped().expect("the air");
-    let t = record.tune(&record.defaults(&waveglass_profile::Registry::shipped()), &ask, &waveglass_profile::Registry::shipped()).expect("a tuning");
+    let t = record.tune(&record.defaults(&profiles), &ask, &profiles).expect("a tuning");
     configure(&mut air, &record, &t, None).expect("it is set");
     figure("native/radio/source.rs: a tuning set", micros(200, || configure(&mut air, &record, &t, None).expect("it is set")), "us", 500.0);
 
