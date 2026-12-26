@@ -1,5 +1,5 @@
 """The devices heard, off the simulated air: what the records' own examples say, and no device number."""
-import json
+import json, re  # noqa: E401
 import sys
 import time
 import unittest
@@ -40,7 +40,7 @@ class DevicesTest(unittest.TestCase):
         for one in told["devices"]:
             want = {k: v for k, v in examples[one["protocol"]].items() if k != "id"}
             self.assertEqual(one["values"], want)
-            self.assertNotIn(str(examples[one["protocol"]]["id"]), json.dumps(one))
+            self.assertNotIn(str(examples[one["protocol"]]["id"]), re.findall(r"[\d.]+", json.dumps(one)))  # whole: a time may hold its digits
             self.assertLess(abs(time.time() - one["last"]), 60)
         self.assertEqual(told["lost"], 0)
         # a retune forgets the band and not the devices; another rate starts another receiver
