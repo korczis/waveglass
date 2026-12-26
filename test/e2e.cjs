@@ -1571,6 +1571,34 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#theme-toggle');
   });
 
+  if (simulated) await step('the ADS-B band shows a Map tab: the aircraft on a real map (MapLibre + OpenFreeMap), maximizable', async () => {
+    await pane(page, 'tune');
+    await page.click('#bands-list button[data-band="ads-b"]');
+    await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
+    await page.click('#tab-map');
+    // the map library loads on use and mounts its canvas; the test never waits on the external basemap tiles
+    await page.waitForFunction(() => { const r = document.getElementById('panel-map'); return r && r.querySelector('canvas.maplibregl-canvas'); }, null, { timeout: 30000 });
+    // the built-in Mode S sample is three aircraft over the Atlantic, each shown at its place
+    await page.waitForFunction(() => document.querySelectorAll('#panel-map .wg-plane').length === 3, null, { timeout: 30000 });
+    assert.match(await page.textContent('#panel-map p'), /3/, 'the note counts the three aircraft with a place');
+    // a click of an aircraft reads it back (flight, height, speed) — dispatched, as the marker eases into place
+    const popup = await page.evaluate(() => {
+      const el = [...document.querySelectorAll('#panel-map .wg-plane')].find((e) => /SIM/.test(e.getAttribute('title') || '')) || document.querySelector('#panel-map .wg-plane');
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const p = document.querySelector('.maplibregl-popup');
+      return p ? p.textContent.trim() : '';
+    });
+    assert.match(popup, /ft/, `an aircraft reads back its height: ${popup}`);
+    // enlarge to the whole viewport and Escape back
+    await page.click('#panel-map [data-map-max]');
+    assert.ok(await page.$eval('#panel-map', (r) => r.classList.contains('wg-max') && r.classList.contains('fixed')), 'the map fills the screen');
+    await page.keyboard.press('Escape');
+    assert.ok(await page.$eval('#panel-map', (r) => !r.classList.contains('wg-max')), 'Escape brings it back');
+    await page.click('#theme-toggle'); // the aircraft recolour with the theme
+    await page.waitForTimeout(200);
+    await page.click('#theme-toggle');
+  });
+
   if (simulated) await step('the panels show what is on the air: a burst in the log, a lit channel, a busy carrier, a timeline, a trace', async () => {
     await pane(page, 'tune');
     const open = async (id, kind) => { await page.click(`#bands-list button[data-band="${id}"]`); await page.waitForFunction((i) => window.__sdr.last.freq === JSON.parse(document.getElementById('bands-data').textContent).find((b) => b.id === i).mhz * 1e6, id, { timeout: 15000 }); await page.click(`#tab-${kind}`); };

@@ -334,6 +334,9 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(nm, 'cytoscape/dist/cytoscape.min.js'), join(dist, 'assets/cytoscape.min.js'));
   for (const f of ['elk-api.js', 'elk-worker.min.js']) copyFileSync(join(nm, 'elkjs/lib', f), join(dist, 'assets', f));
   for (const f of ['graph.js', 'graph-figure.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
+  // the ADS-B map's library, which src/panels/map.js loads on use (OpenFreeMap tiles, no key)
+  copyFileSync(join(nm, 'maplibre-gl/dist/maplibre-gl.js'), join(dist, 'assets/maplibre-gl.js'));
+  copyFileSync(join(nm, 'maplibre-gl/dist/maplibre-gl.css'), join(dist, 'assets/maplibre-gl.css'));
   copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
   copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));

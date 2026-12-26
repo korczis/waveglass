@@ -24,7 +24,8 @@ which order. Choose a panel below to see who uses it.
 have numbered channels, so they open with a board on which a channel lights up while somebody
 speaks. [433 MHz](band:433-mhz-ism) lists the devices heard and what they said.
 [GSM 900](band:gsm-900) shows how busy each carrier is. [ADS-B](band:ads-b) lists the aircraft in
-sight of the aerial and draws them on a map of the sky, each with its course and the way it came.
+sight of the aerial and draws them both on a map of the sky and on a real map of the ground, each
+with its course and the way it came.
 [Wi-Fi](band:wi-fi-2-4-ghz) is bursts, best seen as the density of the spectrum: how often each level
 was there.
 
