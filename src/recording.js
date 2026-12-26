@@ -11,18 +11,18 @@
   window.WaveglassRecording = ({ root, say, heard, protocol, recorded, order }) => {
     const box = node(`<details class="mt-2 px-2 border-t border-default"><summary class="flex min-h-11 items-center text-sm font-medium text-heading cursor-pointer lg:min-h-9"></summary>
       <p data-about class="text-xs text-body"></p>
-      <form class="grid grid-cols-2 gap-2 my-2 text-xs text-body">
+      <fieldset class="min-w-0 grid grid-cols-2 gap-2 my-2 text-xs text-body">
         <label class="col-span-2"><span data-l="file"></span><input name="file" type="file" class="block w-full min-h-11 text-sm text-body file:min-h-11 file:mr-2 file:px-3 file:border-0 file:rounded-base file:bg-brand file:text-white lg:file:min-h-9"></label>
         <label class="col-span-2"><span data-l="format"></span><select name="format" class="${FIELD}"><option value=""></option>${['cs8', 'cu8', 'cs16', 'cu16', 'cf32'].map((f) => `<option>${f}</option>`).join('')}</select></label>
         <label><span data-l="rate"></span><input name="rate" type="number" min="1" step="any" inputmode="decimal" class="${FIELD}"></label>
         <label><span data-l="centre"></span><input name="centre" type="number" min="0" step="any" inputmode="decimal" class="${FIELD}"></label>
-      </form>
+      </fieldset>
       <div data-out role="status" class="pb-2 space-y-1 text-sm"></div></details>`);
     set(box.querySelector('summary'), say('Read a recording from a file'));
     set(part(box, 'about'), say('A Flipper Zero\'s .sub, or the samples of HackRF, rtl_433 or URH. It is read in this page and sent nowhere.'));
     const labels = { file: say('File with the recording'), format: say('Format of the samples'), rate: say('Samples a second, in thousands'), centre: say('Middle of the recording, MHz') };
     for (const [k, text] of Object.entries(labels)) set(box.querySelector(`[data-l="${k}"]`), text);
-    const form = box.querySelector('form');
+    const form = box.querySelector('fieldset');
     const out = part(box, 'out');
     set(form.elements.format.options[0], say('as its name says'));
     const line = (text, tone = 'text-body') => { const p = node(`<p class="${tone}"></p>`); p.textContent = text; return p; };
@@ -90,7 +90,6 @@
       if (mine === asked) show(is);
     }
     form.addEventListener('change', read);
-    form.addEventListener('submit', (e) => { e.preventDefault(); read(); });
     root.append(box);
     return { read };
   };

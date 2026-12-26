@@ -19,7 +19,7 @@ function panel(answer) {
   const asked = [];
   window.WaveglassRecording({ root, say, heard: (t) => t, protocol: (id) => ({ title: `T-${id}`, href: `https://x/${id}/` }),
     recorded: async (bytes, said) => { asked.push({ bytes: bytes.length, ...said }); return answer(said); }, order: (values) => Object.entries(values).map(([k, v]) => [k, String(v)]) });
-  const form = root.querySelector('form');
+  const form = root.querySelector('fieldset');
   const out = root.querySelector('[data-out]');
   return { asked, form, out, async choose(file, fields = {}) {
     for (const [k, v] of Object.entries(fields)) form.elements[k].value = v;
@@ -37,9 +37,6 @@ test('a file is asked about with what is said of it, and its readings stand with
   assert.deepEqual(p.asked, [{ bytes: 3, name: 'x.bin', format: 'cu8', rate: 250000, centre: 433920000 }]);
   assert.match(text, /^It was readT-ahumidity50T-a \/ T-b433\.920 MHz · Read from samples/);
   assert.equal(p.out.querySelector('a').href, 'https://x/a/');
-  p.form.dispatchEvent(new window.Event('submit', { cancelable: true }));
-  await settled();
-  assert.equal(p.asked.length, 2);
 });
 
 test('pulses are not called samples, and a claim is not called a reading', async () => {
