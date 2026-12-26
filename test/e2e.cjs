@@ -2483,6 +2483,55 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.unroute('**/api/stream');
     }
     await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
+    // the tooltip of the spectrum: in the colours of the page, under a notice, and silent while no radio answers
+    const tip = () => page.evaluate(() => {
+      const el = [...document.querySelectorAll('#chart-spectrum > div')].find((d) => /MHz/.test(d.textContent));
+      return !!el && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0' && getComputedStyle(el).display !== 'none'
+        ? getComputedStyle(el).backgroundColor : null;
+    });
+    const hover = async () => {
+      const box = await page.locator('#chart-spectrum').boundingBox();
+      await page.mouse.move(box.x + 90, box.y + 90);
+      await page.mouse.move(box.x + 100, box.y + 100, { steps: 3 });
+    };
+    for (const [dark, color] of [[true, 'rgb(17, 24, 39)'], [false, 'rgb(255, 255, 255)']]) {
+      await page.evaluate((d) => { if (document.documentElement.classList.contains('dark') !== d) window.Alpine.store('theme').toggle(); }, dark);
+      await hover();
+      for (let i = 0; i < 40 && await tip() !== color; i++) await page.waitForTimeout(100);
+      assert.equal(await tip(), color, dark ? 'dark' : 'light');
+    }
+    // the radio goes away under a curve already drawn, with the pointer on it: the tooltip lay over the notice
+    const [over, under] = await page.evaluate(() => ['no-radio', 'chart-spectrum'].map((id) => Number(getComputedStyle(document.getElementById(id)).zIndex)));
+    assert.ok(over > under, `the notice (${over}) stands over the chart and its tooltip (${under})`);
+    const frame = await page.evaluate(async () => {
+      const reader = (await fetch('api/stream')).body.getReader();
+      const words = new TextDecoder();
+      for (let text = ''; ;) {
+        text += words.decode((await reader.read()).value, { stream: true });
+        const one = /data: (\{.*\})\n\n/.exec(text);
+        if (one) { reader.cancel(); return one[1]; }
+      }
+    });
+    let lost = false;
+    await page.route('**/api/stream', (route) => route.fulfill({ contentType: 'text/event-stream',
+      body: `retry: 150\ndata: ${lost ? '{"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}' : frame}\n\n` }));
+    try {
+      await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      await hover();
+      for (let i = 0; i < 40 && !await tip(); i++) await page.waitForTimeout(100);
+      assert.ok(await tip(), 'the curve is read out while the radio answers');
+      lost = true;
+      await page.waitForSelector('#no-radio:not(.hidden)');
+      for (let i = 0; i < 20 && await tip(); i++) await page.waitForTimeout(100);
+      assert.equal(await tip(), null, 'the tooltip goes when the radio does');
+      await hover();
+      await page.waitForTimeout(400);
+      assert.equal(await tip(), null, 'nothing is read out while no radio answers');
+    } finally {
+      await page.unroute('**/api/stream');
+    }
+    await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
   });
 
   if (MODE === 'demo') await step('the static page sets up invented radios: it finds a device and adds it, saying it is an example', async () => {
