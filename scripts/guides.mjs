@@ -131,7 +131,9 @@ export function facts(root) {
   const desk = (name) => String(constant(root, 'native/server/rendezvous.rs', name));
   const limit = (file, re, what) => says(file, re, `the time limit ${what}`);
   const secs = (file, re, what) => String(Number(limit(file, re, what)) / 1000);
+  const climb = (name) => pick(read(root, 'src/auto-gain.js'), new RegExp(`const ${name} = (-?\\d+);`), `the search's ${name}`)[1];
   const v = {
+    adc_bits: String(hackrf.sample.bits), gain_rise_db: climb('RISE_DB'), gain_top_db: climb('TOP_DBFS'), gain_levels: String(Number(climb('LEVELS')) + 1), gain_settle_ms: climb('SETTLE_MS'),
     call_answer_s: limit('native/server/rendezvous.rs', /answer: s\((\d+)\)/, 'of an answer'), call_gate_s: limit('native/server/gate.rs', /call: s\((\d+)\)/, 'of the gate'),
     call_page_s: secs('src/remote.js', /CALL_MS = ([\d_]+)/, 'of the page'), call_open_s: secs('src/remote.js', /OPEN_MS = ([\d_]+)/, 'of the way'),
     call_relay_s: limit('native/server/remote.rs', /relay: s\((\d+)\)/, 'of the relay'), call_stun_s: limit('native/server/remote.rs', /stun: s\((\d+)\)/, 'of STUN'),

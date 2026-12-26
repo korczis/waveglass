@@ -239,8 +239,8 @@
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&step=100000",
    "facts": {
     "audience": "connect",
-    "sections": 7,
-    "cites": 4
+    "sections": 19,
+    "cites": 5
    },
    "relations": {
     "guide": [

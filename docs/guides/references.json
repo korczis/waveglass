@@ -1,6 +1,10 @@
 {
   "about": "The literature the guides cite, each entry checked against Crossref on 2026-12-26, an RFC against the RFC Editor too. A guide cites one as [Surname, year](#ref-<key>); scripts/papers.mjs holds the label to the entry, lists what a guide cites under References and refuses an entry no guide cites.",
   "references": {
+    "friis1944": { "authors": ["H. T. Friis"], "title": "Noise Figures of Radio Receivers", "in": "Proceedings of the IRE", "volume": "32", "issue": "7", "pages": "419-422", "year": 1944, "doi": "10.1109/JRPROC.1944.232049" },
+    "nyquist1928": { "authors": ["H. Nyquist"], "title": "Thermal Agitation of Electric Charge in Conductors", "in": "Physical Review", "volume": "32", "issue": "1", "pages": "110-113", "year": 1928, "doi": "10.1103/PhysRev.32.110" },
+    "johnson1928": { "authors": ["J. B. Johnson"], "title": "Thermal Agitation of Electricity in Conductors", "in": "Physical Review", "volume": "32", "issue": "1", "pages": "97-109", "year": 1928, "doi": "10.1103/PhysRev.32.97" },
+    "bennett1948": { "authors": ["W. R. Bennett"], "title": "Spectra of Quantized Signals", "in": "Bell System Technical Journal", "volume": "27", "issue": "3", "pages": "446-472", "year": 1948, "doi": "10.1002/j.1538-7305.1948.tb01340.x" },
     "audet2007": { "authors": ["F. Audet", "C. Jennings"], "title": "Network Address Translation (NAT) Behavioral Requirements for Unicast UDP", "in": "Request for Comments", "number": "RFC 4787", "year": 2007, "doi": "10.17487/RFC4787" },
     "jacobson1988": { "authors": ["V. Jacobson"], "title": "Congestion avoidance and control", "in": "Symposium proceedings on Communications architectures and protocols", "number": "314-329", "year": 1988, "doi": "10.1145/52324.52356" },
     "jesup2021": { "authors": ["R. Jesup", "S. Loreto", "M. Tüxen"], "title": "WebRTC Data Channels", "in": "Request for Comments", "number": "RFC 8831", "year": 2021, "doi": "10.17487/RFC8831" },

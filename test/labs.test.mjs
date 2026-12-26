@@ -169,6 +169,23 @@ test('uplink: under the line nothing waits, over it kept packets age by the surp
   near(num.late, 1, 1e-9, 'a second at most');
   assert.ok(num.kept > (num.share - 1) * 20);
 });
+test('headroom: the noise the lab measures is the antenna\'s and the converter\'s added, and the ghost needs a cut or too little gain', () => {
+  const floor = (s) => { const v = run('headroom', s).points.map(([, y]) => y).sort((a, b) => a - b); return v[v.length / 2]; };
+  const add = (...xs) => 10 * Math.log10(xs.reduce((t, x) => t + 10 ** (x / 10), 0));
+  for (const [gain, bits] of [[50, 8], [60, 8], [32, 12], [60, 16]]) {
+    const step = 2 / 2 ** bits; // each of I and Q: step squared over 12
+    const sum = add(-101 + gain, 10 * Math.log10(step * step / 6)) - 10 * Math.log10(2048) + 3;
+    near(floor({ gain, bits: String(bits), strong: -90 }), sum, 1.2, `${gain} dB, ${bits} bits`);
+  }
+  assert.ok(run('headroom', { gain: 60, strong: -70, bits: '8' }).num.ghost < 3);
+  for (let gain = 0; gain <= 100; gain += 4) assert.ok(run('headroom', { gain, strong: -40, bits: '8' }).num.weak < 8, `8 bits cannot do both, at ${gain} dB either`);
+});
+test('cascade: a cable adds its own loss, an amplifier before it hides it, one after it does not', () => {
+  for (const cable of [0, 3, 6, 12]) near(run('cascade', { where: 'none', cable, gain: 15, own: 2 }).num.figure, 10 + cable, 1e-9, `${cable} dB of cable`);
+  near(run('cascade', { where: 'receiver', cable: 6, gain: 30, own: 2 }).num.figure, 8, 0.1, 'the loss and the amplifier\'s own noise');
+  near(run('cascade', { where: 'antenna', cable: 6, gain: 30, own: 2 }).num.figure, 2, 0.2, 'the amplifier\'s own noise alone');
+  near(run('cascade', { where: 'none', cable: 0, gain: 0, own: 1 }).num.weakest, -99, 0.1, 'kTB, 10 dB and 12 dB');
+});
 test('de-emphasis: 10 dB at 50 µs and 13 at 75 in mono, and stereo costs 21 dB', () => {
   const at = (sound, tau) => run('deemphasis', { sound, tau }).num;
   near(at('mono', '50').saved, 10, 0.5, '50 µs');

@@ -71,6 +71,8 @@
   "src/labs/recall.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it plays the pages and the rendezvous; the pauses are src/patience.js, proven in proofs/Waveglass/Patience.lean" } },
   "src/labs/uplink.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "a model in floating-point seconds; the test holds it to the article's equations" } },
   "src/labs/ways.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "sixteen pairs of NATs, each with and without a relay; the test walks them all" } },
+  "src/labs/cascade.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "Friis' formula in floating-point decibels; the test holds it to the article's equations" } },
+  "src/labs/headroom.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "a converter in floating point; the test holds its noise to the article's equation" } },
   "src/labs/readers.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "a model of three policies; the one the radio uses is proven in proofs/Waveglass/Fan.lean" } },
   "src/labs/deemphasis.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": {"none": "it solves its own equations with the shared arithmetic; test/labs.test.mjs holds the answers to them"} },
   "src/labs/folding.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Alias.lean" },
