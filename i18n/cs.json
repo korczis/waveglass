@@ -33,6 +33,7 @@
   "there is no format {1}: {2}": "formát {1} neexistuje: {2}",
   "the file is longer than {1} MiB": "soubor je delší než {1} MiB",
   "the file could not be read": "soubor se nepodařilo přečíst",
+  "no device receiver at {1} samples a second": "přijímač zařízení nepracuje při {1} vzorcích za sekundu",
   "line {1}: {2} is no length in microseconds": "řádek {1}: {2} není délka v mikrosekundách",
   "line {1}: a pulse of no length": "řádek {1}: puls nulové délky",
   "{1} bytes are no whole number of {2} samples": "{1} bajtů není celý počet vzorků {2}",
