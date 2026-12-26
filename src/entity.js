@@ -205,14 +205,16 @@
       const [got] = ask.call({ op: 'decode', records: [record], burst: { runs } }).ok;
       const c = pal();
       const first = [];
-      const starts = [];
+      const tAt = []; // time (ms) at the start of each run of the first row, then the row's end
       let t = 0;
-      runs.slice(0, row).forEach((x, i) => { if (i % 2 === 0) starts.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
-      starts.push(t);
-      let at = lead;
+      runs.slice(0, row).forEach((x, i) => { tAt.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
+      tAt.push(t);
+      // the runs before the first bit: a gap-first word opens on a sync pulse alone, any other on whole symbols
+      const opens = record.line.first === 'gap' ? 1 : 2 * lead;
+      let bit = 0;
       const areas = record.fields.map((x, i) => {
-        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: starts[at], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: starts[at + x.bits] ?? t }];
-        at += x.bits;
+        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: tAt[opens + 2 * bit], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: tAt[opens + 2 * (bit + x.bits)] ?? t }];
+        bit += x.bits;
         return area;
       });
       chart.setOption({

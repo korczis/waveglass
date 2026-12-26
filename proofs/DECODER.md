@@ -15,6 +15,12 @@ Built green under `proofs/` (`lake build`, Lean `v4.36.0`, no Mathlib). Verified
 - `classify_robust`, `decBits_robust` — the tolerance round trip — **depend on `propext` and
   `Quot.sound`** (no `sorry`, no `Classical.choice`). `Quot.sound` enters only through `omega`'s
   integer arithmetic; both are Lean-core trusted axioms.
+- `frame_decode`, `rows_recover` (`proofs/Waveglass/Framing.lean`) — the framing shift — **depend
+  only on `propext`** (no `sorry`, no `Classical.choice`, no `Quot.sound`). They tie the flat run
+  list a receiver actually measures to the `Pair` level `decode_encode` reads: skipping the burst's
+  opening sync pulse (`start = 1` for a gap-first record, `0` otherwise) and grouping the runs two at
+  a time recovers exactly the encoded pairs, so a one-row burst decodes back to its bits; and a
+  mark-delimited burst of `n` copies of one word parses into exactly `n` copies of the sent bit-row.
 
 The theorems, verbatim:
 
@@ -27,6 +33,15 @@ theorem classify_robust (L : Line) (h : WFWin L) (b : Bool) (p : Pair)
 
 theorem decBits_robust (L : Line) (h : WFWin L) (ps : List Pair) (bs : List Bool)
     (hrel : InWindows L ps bs) : decBits L ps = bs
+
+-- Waveglass.Framing (the framing shift of protocol.rs::rows):
+theorem frame_decode (L : Line) (wf : WF L) (start : Nat) (s : Int) (bs : List Bool) :
+    decBits L (frame start (List.replicate start s ++ flatPairs (encBits L bs))) = bs
+
+theorem rows_recover (L : Line) (wf : WF L) (hm : accepts L.mark L.mark.nom)
+    (start : Nat) (s : Int) (bs : List Bool) (n : Nat) (hb : 0 < bs.length) :
+    rowsModel L bs.length (frame start (List.replicate start s ++ flatPairs (burst L bs n)))
+      = List.replicate n bs
 ```
 
 In words: for any record whose line coding `L` is **well-formed** (`WF L`), the decoder is the exact
@@ -89,11 +104,13 @@ durations to the `zero`/`one`/`mark` windows **in order** and never uses which r
 carrier-on, so a record that states its pairs as `[gap, pulse]` would discharge the obligation in the
 same way a pulse-first one does — for any record that meets `WF`. No record is instantiated against the
 proof yet (see the per-record wiring TODO above), so this holds for gap-first and pulse-first alike.
-What lies outside the model is the one-run framing shift — `rows()` skips the
-burst's opening sync pulse and reads the pilot and the next word's sync as one mark — which belongs
-to the mark-delimited multi-row parsing listed below as a remaining theorem, not yet proven. Until it
-is, a hand-built datasheet waveform decoding back to its worked example (the HT12E `a3e` case in
-`test/protocols.test.mjs`, which shares no encoder with the decoder) stands in as the evidence.
+The one-run framing shift — `rows()` skips the burst's opening sync pulse and reads the pilot and
+the next word's sync as one mark — is now proven in `proofs/Waveglass/Framing.lean` (`frame_decode`,
+`rows_recover`, below): skipping the sync runs and grouping the rest two at a time recovers exactly
+the encoded pairs, and a mark-delimited burst of `n` words parses into `n` copies of the sent row,
+for every well-formed record, gap-first and pulse-first alike. A hand-built datasheet waveform
+decoding back to its worked example (the HT12E `a3e` case in `test/protocols.test.mjs`, which shares
+no encoder with the decoder) corroborates it on a concrete record.
 
 ## Remaining theorems (stated, not stubbed)
 
@@ -101,5 +118,11 @@ Honest TODO — the statements to prove next, none faked with `sorry`:
 
 - **Unit inference**: `Line::unit` reads the base unit from the shortest pulses of the burst; prove
   the inferred unit scales the windows so a resistor-clocked device still decodes.
-- **Mark-delimited multi-row parsing**: `rows()` splits a burst on marks; prove the most-repeated
-  row is the sent row, tying to the `agree(n)` evidence check.
+- **Mark-delimited multi-row parsing — the framing and recovery are now proven**
+  (`proofs/Waveglass/Framing.lean`, `rows_recover`): the one-run framing shift (skip the opening
+  sync pulse, group the runs two at a time) and the split on marks recover exactly `n` copies of the
+  sent bit-row, for whole-pair bursts — the gap-first case and the clean pulse-first case. What
+  remains is only `reading()`'s selection — that the **most-repeated** row is the sent one, with the
+  noise guard (rows all one value dropped), tying to the `agree(n)` evidence check — and the two
+  pulse-first length edges (the pulse that closes a row, and a last bit whose gap ran into the
+  silence after the burst), which are the tolerance concern of `classify_robust`, not the framing.
