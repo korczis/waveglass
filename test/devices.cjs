@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
-const { pane, radios, row, press, agree } = require('./panes.cjs');
+const { pane, radios, row, press, agree, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -34,6 +34,7 @@ async function step(name, fn) {
     const at = `${width} ${theme}${lang && ' cs'}`;
     const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, hasTouch: width < 600 });
     await context.route('**', (r) => r.abort()); // nothing here asks a server: the meeting place of real radios neither
+    await nobodyWaits(context, ['attic', 'cellar'].map((id) => ({ id, name: id, device: 'RTL-SDR', covers: [24, 1766], listen: 'all', simulated: false })));
     await context.route('https://waveglass.test/**', (r) => { const f = path.join(DIST, new URL(r.request().url()).pathname, 'index.html');
       const part = path.join(DIST, new URL(r.request().url()).pathname);
       if (part.endsWith('.wasm') && fs.existsSync(part)) return r.fulfill({ contentType: 'application/wasm', body: fs.readFileSync(part) });
@@ -191,6 +192,19 @@ async function step(name, fn) {
       await page.waitForFunction(() => window.__devices.log.at(-1) === 'dark');
       await page.waitForSelector('#device-switch', { state: 'hidden' });
       assert.equal(errors.join('\n'), '');
+    });
+    await step(`${at}: the radios that wait are told of, and one on this computer is looked for by a click`, async () => {
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#btn-waiting');
+      assert.equal(await page.textContent('#btn-waiting'), lang ? 'Skutečná rádia, která lze slyšet: 2. Vyberte si' : '2 real radios can be heard: choose one');
+      await page.click('#btn-waiting');
+      await page.waitForSelector('#remote-list [data-remote="attic"]:focus');
+      await page.click('#btn-find');
+      await page.waitForFunction((t) => document.getElementById('find-state').textContent.startsWith(t), lang ? 'na tomto počítači, na 127.0.0.1:8073, žádný' : 'no waveglass server answers on this computer, at 127.0.0.1:8073');
+      await page.click('details:has(#find-where) > summary');
+      assert.match(await page.textContent('#find-where'), lang ? /UDP beacony/ : /UDP beacons/);
+      await page.locator('#btn-find').scrollIntoViewIfNeeded();
+      await well('find');
     });
     await step(`${at}: a driver file of the reader's own is a type like the others, kept, and a wrong one names its line`, async () => {
       const give = (name, text) => page.setInputFiles('#own-file', { name, mimeType: 'text/plain', buffer: Buffer.from(text) });

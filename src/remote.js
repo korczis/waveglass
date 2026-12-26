@@ -396,7 +396,7 @@
     if (!config.rendezvous) {
       set($('remote-none'), say('This page has no public meeting place yet, so no radio can wait for it here. With a rendezvous of your own it works today: the README says how.'));
       $('remote-fit').disabled = true;
-      return { choose: async () => { tell(say('this page has no rendezvous to call that radio at'), true); return false; }, chosen, wanted: () => '', letGo, dropped() {} };
+      return { waiting: async () => [], choose: async () => { tell(say('this page has no rendezvous to call that radio at'), true); return false; }, chosen, wanted: () => '', letGo, dropped() {} };
     }
     // the rendezvous is asked while its list is looked at, and not before
     setInterval(() => {
@@ -405,6 +405,14 @@
       if (source && !wanted && performance.now() > until) paintSource();
     }, 1000);
     return { choose, chosen, letGo,
+      /** The real radios this reader can hear, asked for once and by nobody's click: no answer is no news. */
+      async waiting() {
+        try {
+          const all = await radios(config);
+          if (!known.length) paint(all);
+          return all.filter((r) => !r.simulated && (r.listen === 'all' || stored(r.id)));
+        } catch (_) { return []; }
+      },
       focusCurrent() { target = chosen(); paintKey(); },
       /** The radio the page has or is calling: a link keeps it, so a reload calls it again. */
       wanted: () => wanted || chosen(),

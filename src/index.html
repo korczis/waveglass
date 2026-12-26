@@ -45,11 +45,12 @@
               rx="2"/><path d="M15 4v16M3 10h12"/></svg>
             <span>All controls</span>
           </button>
-          <button id="btn-radio" type="button" x-data :title="$store.gear.now.name + ': ' + $store.gear.now.state" aria-haspopup="dialog" aria-expanded="false" aria-controls="radio-panel" class="group shrink! flex w-60 min-w-0 h-11 items-center gap-2 px-2 text-left bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus:ring-4 focus:ring-neutral-tertiary sm:px-3">
+          <button id="btn-radio" type="button" aria-describedby="radio-waiting" x-data :title="$store.gear.now.name + ': ' + $store.gear.now.state" aria-haspopup="dialog" aria-expanded="false" aria-controls="radio-panel" class="group relative shrink! flex w-60 min-w-0 h-11 items-center gap-2 px-2 text-left bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus:ring-4 focus:ring-neutral-tertiary sm:px-3">
             <span id="radio-dot" aria-hidden="true" class="inline-block w-2.5 h-2.5 shrink-0" :class="$store.gear.now.dot"></span>
             <span class="flex-1 min-w-0 leading-tight"><span class="sr-only">Radio: </span><span id="radio-name" x-text="$store.gear.now.name" class="block truncate text-sm font-semibold text-heading max-sm:text-sm">–</span>
               <span class="flex gap-1 text-xs text-body group-hover:text-heading max-sm:hidden"><span id="conn-badge" x-text="$store.gear.now.state" role="status" class="truncate">connecting</span><span id="sim-badge" class="hidden shrink-0 font-medium text-fg-warning">SIMULATED</span></span></span>
             <svg class="w-4 h-4 shrink-0 text-body" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            <span id="radio-waiting" class="hidden absolute -top-1.5 -end-1.5 h-5 min-w-5 px-1 text-center text-xs font-semibold leading-5 text-white bg-brand-strong rounded-full"><span id="waiting-count" aria-hidden="true"></span><span id="waiting-said" class="sr-only"></span></span>
           </button>
           <button id="btn-play" type="button" aria-pressed="false" title="Listen or stop (Space)"
             class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium sm:w-28">
@@ -143,6 +144,11 @@
         </details>
         <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How it connects</summary><p class="pb-2">The browser and the radio connect directly and encrypted, through the NATs between them. Each side learns the other's public address.</p></details>
       </section>
+      <div class="space-y-1">
+        <button id="btn-find" data-way type="button" aria-describedby="find-state" class="flex w-full min-h-11 items-center justify-center px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-4 focus-visible:ring-neutral-tertiary disabled:opacity-50">Find a radio on this computer</button>
+        <p id="find-state" role="status" class="px-2 text-xs font-medium text-heading empty:hidden"></p>
+        <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">Where it looks</summary><p id="find-where" class="pb-2"></p></details>
+      </div>
       <button id="btn-add" data-way type="button" aria-expanded="false" aria-controls="add-device" class="flex w-full min-h-11 items-center justify-center gap-2 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-4 focus-visible:ring-neutral-tertiary aria-expanded:bg-neutral-tertiary-medium">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a radio</button>
       <div id="add-device" class="hidden space-y-3">
@@ -401,12 +407,14 @@
       <div id="listen-only" class="hidden flex items-center gap-2 px-3 py-1 text-sm text-fg-warning rounded-base bg-warning-soft">
         <svg class="shrink-0 size-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
         <span class="font-semibold">Listen only</span>
-        <span class="hidden sm:inline">Tuning changes the station for everyone and requires a key.</span>
+        <span id="listen-why" class="hidden sm:inline">Tuning changes the station for everyone and requires a key.</span>
+        <span id="dropped" role="status" class="min-w-0 empty:hidden"></span>
         <button id="btn-unlock" type="button" aria-controls="radio-panel" class="ms-auto px-3 min-h-11 lg:min-h-8 font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:text-fg-brand focus:ring-2 focus:ring-brand-medium">Enter key</button>
       </div>
       <div id="demo-banner" class="hidden flex items-center gap-2 px-3 py-2 text-xs text-fg-warning rounded-base bg-warning-soft" role="status">
         <svg class="shrink-0 w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/></svg>
-        <p class="line-clamp-2 sm:line-clamp-1" title="No receiver is attached to this page: the spectrum and the stations are simulated in your browser; algoglyph's transmitter puts the stations near the dial on the air as IQ and algoglyph's receiver, the server's own code compiled to wasm, demodulates them and decodes their stereo pilot and RDS. Run the waveglass server next to a radio to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations, transmitted and received by algoglyph's DSP (wasm) in your browser. Run the server next to a radio for the real band.</p>
+        <p class="min-w-0 flex-1 line-clamp-2 sm:line-clamp-1" title="No receiver is attached to this page: the spectrum and the stations are simulated in your browser; algoglyph's transmitter puts the stations near the dial on the air as IQ and algoglyph's receiver, the server's own code compiled to wasm, demodulates them and decodes their stereo pilot and RDS. Run the waveglass server next to a radio to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations, transmitted and received by algoglyph's DSP (wasm) in your browser. Run the server next to a radio for the real band.</p>
+        <button id="btn-waiting" type="button" aria-haspopup="dialog" aria-controls="radio-panel" class="hidden -my-2 min-h-11 max-w-36 shrink-0 px-2 text-start text-xs font-semibold text-fg-warning underline rounded-base hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:max-w-none lg:min-h-8"></button>
       </div>
 
       <script data-inline-src="./banner-early.js"></script>

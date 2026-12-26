@@ -47,6 +47,7 @@ exports.radios = async (page) => {
  *  test's page never asks the public one, whose radios are real. */
 const MEETING = require('../server/remote.json').rendezvous;
 exports.APART = [`--host-resolver-rules=MAP ${new URL(MEETING).host} ~NOTFOUND`];
+exports.MEETING = MEETING;
 exports.nobodyWaits = (context, radios = []) => context.route(`${MEETING}/**`, (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { radios } }));
 /** Chooses a type of radio, and how it is connected when it is said, in the open list. */
 exports.kind = async (page, type, way) => {

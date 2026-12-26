@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, radios, add, press, row, arrives, APART } = require('./panes.cjs');
+const { chooseBand, pane, radios, add, press, row, arrives, MEETING, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -104,6 +104,79 @@ function serve(args, env = {}) {
     await page.click('#btn-radio');
     await page.click('#radio-panel-close');
     assert.equal(await page.isVisible('#radio-panel'), false);
+  });
+
+  await step('the real radios that wait are told of once, and none is connected', async () => {
+    const one = (id, more) => ({ id, name: id, device: 'RTL-SDR', covers: [24, 1766], listen: 'all', simulated: false, ...more });
+    const all = [one('hill'), one('river'), one('play', { simulated: true }), one('private', { listen: 'key' })];
+    let asked = 0;
+    let answer = (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { radios: all } });
+    await context.route(`${MEETING}/**`, (r) => { asked += 1; return answer(r); });
+    const told = async (n, text) => {
+      await page.goto('about:blank'); // the page before may have its list open, and asks by itself
+      asked = 0;
+      await page.goto(APP);
+      await frames();
+      await page.waitForFunction((t) => document.getElementById('btn-waiting').textContent === t, text);
+      await page.waitForTimeout(1200); // the list is asked for by the second while it is looked at
+      assert.deepEqual([asked, await page.isVisible('#radio-waiting'), await page.isVisible('#btn-waiting'), await page.textContent('#waiting-count')], [1, !!n, !!n, n]);
+      await name('Simulated radio');
+    };
+    await told('2', '2 real radios can be heard: choose one');
+    assert.equal(await page.textContent('#waiting-said'), '2 real radios can be heard: choose one');
+    await page.click('#btn-waiting');
+    await page.waitForSelector('#remote-list [data-remote="hill"]:focus');
+    assert.equal(await page.locator('#remote-list button[data-remote]').count(), 4);
+    assert.equal(await page.evaluate(() => window.__sdr.src.simulated), true, 'the list is open, and nothing is called');
+    await page.evaluate(() => localStorage.setItem('waveglass.remote-key.private', 'its key'));
+    await told('3', '3 real radios can be heard: choose one');
+    await page.evaluate(() => localStorage.removeItem('waveglass.remote-key.private'));
+    all.splice(1);
+    await told('1', '1 real radio can be heard: choose it');
+    for (const quiet of [(r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { radios: [] } }), (r) => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, json: { error: 'no' } }), (r) => r.abort()]) {
+      answer = quiet;
+      await told('', '');
+      assert.equal(await page.textContent('#remote-state'), '', 'no answer is no news');
+    }
+    await context.unroute(`${MEETING}/**`);
+  });
+
+  await step('a radio on this computer is looked for by a click: none, refused, kept off and found are told apart', async () => {
+    const HERE = 'http://127.0.0.1:8073';
+    let to = '';
+    let looked = 0;
+    await context.route(`${HERE}/**`, (r) => { looked += 1; return to ? r.continue({ url: r.request().url().replace(HERE, to) }) : r.abort(); });
+    await page.goto(APP);
+    await frames();
+    await allow();
+    await page.click('#btn-radio');
+    assert.equal(looked, 0, 'not before the click');
+    const find = async (re) => {
+      await page.click('#btn-find');
+      await page.waitForFunction((x) => !document.getElementById('btn-find').disabled && new RegExp(x).test(document.getElementById('find-state').textContent), re.source, { timeout: 20000 })
+        .catch(async () => { throw new Error(`asked for ${re}, it says: ${await page.textContent('#find-state')}`); });
+    };
+    await find(/^no waveglass server answers on this computer, at 127\.0\.0\.1:8073: start one/);
+    to = shut;
+    await find(/^a server answers, but lets no page of this site in/);
+    const cdp = await context.newCDPSession(page);
+    await context.clearPermissions();
+    for (const name of ['loopback-network', 'local-network-access']) await cdp.send('Browser.setPermission', { origin: SITE, permission: { name }, setting: 'denied' }).catch(() => {}); // the first is unknown to an older Chrome
+    await find(/^the browser keeps this page off your network/);
+    await context.clearPermissions();
+    await allow();
+    to = attic;
+    await find(/^Attic answers on this computer: it is in the list above/);
+    assert.equal(await page.evaluate(() => window.__sdr.src.simulated), true, 'it is listed, not opened');
+    await page.click(`[data-address="${HERE}"]`);
+    await name('Attic');
+    assert.deepEqual((await kept()).radios, [{ url: HERE, name: 'Attic' }]);
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await radios(page);
+    await page.click(`li:has([data-address="${HERE}"]) [data-act="forget"]`);
+    await context.unroute(`${HERE}/**`);
   });
 
   await step('each reason a radio cannot be opened is said, and the page keeps the radio it had', async () => {

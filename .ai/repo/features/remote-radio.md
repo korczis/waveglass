@@ -49,6 +49,7 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - ui: btn-unlock
 - ui: btn-remote-forget
 - ui: btn-remote-share
+- test: a frequency asked for before a radio only its key tunes is named, and tuned once the key is there
 - opens: #run
 
 ## Existence

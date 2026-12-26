@@ -4,6 +4,7 @@
 // addresses are kept on the board, in this browser alone, and are never put in the page's address.
 (function () {
   const PORT = '8073';
+  const HERE = `http://127.0.0.1:${PORT}`;
   /** "192.0.2.20", "attic.local:9000", "https://radio.example/" as the radio's base; '' for no address. */
   function base(text) {
     const t = String(text).trim();
@@ -17,8 +18,13 @@
   // An https page may ask for a plain http address only where the browser can tell from the address
   // itself that it is a local one.
   const plain = (url) => /^http:/.test(url) && !/^http:\/\/(\d+\.\d+\.\d+\.\d+|\[|localhost\b|[\w.-]+\.local\b)/.test(url);
-  async function permission() {
-    try { return (await navigator.permissions.query({ name: 'local-network-access' })).state; } catch (_) { return ''; }
+  // this computer itself has a permission of its own in a newer Chrome, and the network's in an older one
+  const SELF = /^http:\/\/(127\.|localhost\b|\[::1\])/;
+  async function permission(url = '') {
+    for (const name of SELF.test(url) ? ['loopback-network', 'local-network-access'] : ['local-network-access']) {
+      try { return (await navigator.permissions.query({ name })).state; } catch (_) { /* a name this browser does not know */ }
+    }
+    return '';
   }
   const remote = (url) => location.protocol === 'https:' && /^http:/.test(url);
 
@@ -30,19 +36,20 @@
     const rows = window.WaveglassRadioRows({ attr: 'address', title: say('At an address'), onChoose: (url) => choose(url),
       // one that is forgotten while the page shows it stays in the list until it is left
       acts: (d) => (board.get('radios').some((r) => d.id === `address:${r.url}`) ? [{ act: 'forget', label: say('Forget'), run: forget }] : []) });
-    const paint = () => rows(board.get('radios').map((r) => ({ id: r.url, name: r.name || host(r.url), about: host(r.url) })));
+    let here = null; // what answered on this computer
+    const paint = () => rows([...board.get('radios'), ...(here && !board.get('radios').some((r) => r.url === here.url) ? [here] : [])].map((r) => ({ id: r.url, name: r.name || host(r.url), about: host(r.url) })));
     function forget(url) { board.set('radios', board.get('radios').filter((r) => r.url !== url)); }
     /** Why nothing came from there, in the words of what to do about it. */
-    async function why(url) {
+    async function why(url, silent = say('nothing answers there: is the radio on, and is this computer on its network or VPN?')) {
       if (remote(url)) {
-        const may = await permission();
+        const may = await permission(url);
         if (!may) return say('this browser lets no secure page reach a radio on your network: Chrome and Edge do');
         if (may === 'denied') return say('the browser keeps this page off your network: allow it in the site\'s settings, beside the address');
         if (plain(url)) return say('from a secure page a plain http radio is reached by its number, not by its name');
       }
       try {
         await fetch(`${url}/healthz`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(6000) });
-      } catch (_) { return say('nothing answers there: is the radio on, and is this computer on its network or VPN?'); }
+      } catch (_) { return silent; }
       return say('a server answers, but lets no page of this site in: start the radio with --origins {1}', location.origin);
     }
     /** Shows the radio at `url`; false, with the reason said, when it cannot, and the page keeps what it had. */
@@ -50,7 +57,7 @@
       const choice = select();
       calling(url);
       choice.addEventListener('abort', () => { tell(''); failed(url, ''); }, { once: true });
-      const prompt = remote(url) && await permission() === 'prompt';
+      const prompt = remote(url) && await permission(url) === 'prompt';
       if (choice.aborted) return false;
       tell(prompt ? say('The browser asks whether this page may reach your network: allow it.') : say('connecting…'));
       const source = at(url);
@@ -74,7 +81,22 @@
     }
     board.on('radios', paint);
     paint();
-    return { choose, paint, base, permission, remote,
+    return { choose, paint, base, permission, remote, HERE,
+      /** What answers on this computer, put in the list. By a click only: the browser may ask its reader. `said` words it. */
+      async find(said) {
+        said(remote(HERE) && await permission(HERE) === 'prompt' ? say('The browser asks whether this page may reach your network: allow it.') : say('looking on this computer…'));
+        try {
+          const { station } = await at(HERE).status(AbortSignal.timeout(60000));
+          here = { url: HERE, name: String(station || '').slice(0, 80) };
+          paint();
+          said(say('{1} answers on this computer: it is in the list above. Choose it to open it.', here.name || host(HERE)));
+        } catch (e) {
+          here = null;
+          paint();
+          said(e instanceof TypeError || e.name === 'TimeoutError'
+            ? await why(HERE, say('no waveglass server answers on this computer, at {1}: start one with `waveglass serve`, or add a radio by its address', host(HERE))) : heard(e.message), true);
+        }
+      },
       /** The radio at an address somebody wrote. */
       async open(text) {
         const url = base(text);

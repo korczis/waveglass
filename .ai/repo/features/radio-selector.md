@@ -15,11 +15,11 @@ tags: [server, ui, remote]
 
 ## What it does
 
-It names the radio in use and its state, and opens with a click or `C`. The panel moves by the arrow keys, closes with Escape and is a sheet at the bottom of a phone. **Add a radio** asks for its type; the ways to connect that type and its own settings then appear under it, drawn from its record. A type that cannot be used here says why. A driver file of your own, a script or JSON, adds a type without a new build: on a server, or in this browser alone. The settings of the open device are drawn from its own description. A radio that does not open leaves the page with the one it had and says why: the browser's permission, the network, or the radio's own list of sites. An address is kept in this browser, opened again on the next visit when the browser need not ask, and never put into the page's address. A radio's own page links to the public one with its address after the `#`, which a browser sends to nobody.
+It names the radio in use and its state, and opens with a click or `C`. The panel moves by the arrow keys, closes with Escape and is a sheet at the bottom of a phone. **Add a radio** asks for its type; the ways to connect that type and its own settings then appear under it, drawn from its record. A type that cannot be used here says why. When the page has only its simulated radio, it asks once which real ones wait and says how many can be heard; it connects none. **Find a radio on this computer** looks at the address a server here has by default, on a click. A driver file of your own, a script or JSON, adds a type without a new build: on a server, or in this browser alone. The settings of the open device are drawn from its own description. A radio that does not open leaves the page with the one it had and says why: the browser's permission, the network, or the radio's own list of sites. An address is kept in this browser, opened again on the next visit when the browser need not ask, and never put into the page's address. A radio's own page links to the public one with its address after the `#`, which a browser sends to nobody.
 
 ## What it does not do
 
-It does not find a way through NAT by itself: this computer must reach the radio, on its network or over a VPN. It works in Chrome and Edge, which ask about the local network; another browser may refuse, and the page says so. It never tunes a radio because you opened it, and never starts the sound. A driver file is data: it teaches the page no new protocol, reaches no file and no network, and cannot switch on a voltage on the antenna by default.
+It does not find a way through NAT by itself: this computer must reach the radio, on its network or over a VPN. It works in Chrome and Edge, which ask about the local network; another browser may refuse, and the page says so. A page cannot hear how the servers of a network announce themselves, so a radio on another computer is added by its address. It never tunes a radio because you opened it, and never starts the sound. A driver file is data: it teaches the page no new protocol, reaches no file and no network, and cannot switch on a voltage on the antenna by default.
 
 ## Connection
 
@@ -37,6 +37,8 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - test: a late network answer cannot replace a newer USB radio
 - test: a failed or superseded HackRF open releases its handle
 - test: a radio at an address: its spectrum, tuning with its key, sound
+- test: the real radios that wait are told of once, and none is connected
+- test: a radio on this computer is looked for by a click
 - test: each reason a radio cannot be opened is said, and the page keeps the radio it had
 - test: the top bar says which radio this is, and its panel is worked by keys alone
 - test: a second device stands beside it, with its own controls
@@ -49,6 +51,8 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - ui: btn-radio
 - ui: btn-add
 - ui: add-connect
+- ui: btn-find
+- ui: btn-waiting
 - api: /api/drivers
 - api: /api/bridges
 - api: /api/entities

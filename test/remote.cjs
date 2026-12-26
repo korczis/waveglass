@@ -138,7 +138,8 @@ const pages = () => new Promise((resolve) => {
     page.on('request', (r) => { if (r.url().startsWith(CONFIG.rendezvous)) calls += 1; });
     await page.goto(`${APP}?f=98.000&sr=8&m=wfm`);
     await frames();
-    assert.equal(calls, 0, 'nobody is asked before the pane is looked at');
+    await page.waitForTimeout(1500);
+    assert.equal(calls, 1, 'asked once whether a real radio waits, and not again before the list is looked at');
     away = true;
     await radios(page);
     await state(/^the list of radios cannot be read now$/);
@@ -550,6 +551,34 @@ const pages = () => new Promise((resolve) => {
     await page.click('#btn-remote-forget');
     await state(/could not forget/);
     assert.equal(await page.evaluate(() => !!localStorage.getItem('waveglass.remote-key.attic')), true);
+    await page.evaluate(() => localStorage.clear());
+  });
+
+  await step('a frequency asked for before a radio only its key tunes is named, and tuned once the key is there', async () => {
+    const before = await (await fetch(`${host.url}/api/params`)).json();
+    const dropped = (re) => page.waitForFunction((x) => new RegExp(x).test(document.getElementById('dropped').textContent), re.source);
+    await page.goto(`${APP}?remote=attic`);
+    await state(/listening only: tuning needs its key$/);
+    await dropped(/^$/); // the link asked for none
+    await page.goto(`${APP}?remote=attic&f=100.500&listen=100.5&sr=8&m=wfm`);
+    await state(/listening only: tuning needs its key$/);
+    await dropped(/^100\.500 MHz was asked for and is not tuned: this radio stays at \d+\.\d{3} MHz\. Its key allows tuning\.$/);
+    await page.goto(`${APP}?f=100.500&listen=100.5&sr=8&m=wfm`);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.listen === 100.5e6);
+    await radios(page);
+    await page.click('[data-remote="attic"]');
+    await state(/listening only: tuning needs its key$/);
+    await dropped(/^100\.500 MHz was asked for/);
+    await page.click('#radio-panel-close');
+    assert.ok(await page.isVisible('#dropped'));
+    await page.click('#btn-unlock');
+    assert.match(await page.textContent('#remote-key-form [type=submit]'), /100\.500 MHz/);
+    await useKey(KEY);
+    await state(/you may tune it$/);
+    await page.waitForFunction(() => window.__sdr.params.listen === 100.5e6);
+    await dropped(/^$/);
+    assert.equal(await page.isVisible('#listen-only'), false);
+    await page.evaluate((p) => window.__sdr.src.tune({ freq: p.freq, listen: p.listen }), before);
     await page.evaluate(() => localStorage.clear());
   });
 

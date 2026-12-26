@@ -310,7 +310,7 @@
     $('in-remote-key').focus();
     return false;
   }
-  $('btn-unlock').addEventListener('click', () => askKey());
+  $('btn-unlock').addEventListener('click', () => askKey(dropped));
   let latest = 0;
   let sending = 0;
   function supersede() {
@@ -2334,6 +2334,8 @@
     $('radio-public').classList.toggle('hidden', !own);
     $('in-token').value = state.src.token ? state.src.token() : '';
     $('listen-only').classList.toggle('hidden', !locked());
+    paintDropped();
+    paintWaiting();
   }
   // ---- devices on this computer (src/gear/local.js) -------------------------------------------------
   // One that receives takes the place of the page's own source; the receiver then runs here. It is
@@ -2382,8 +2384,12 @@
     async join(source) {
       const resume = state.src.remote === source.remote && !!state.player;
       const choice = requested;
+      const asked = linked ?? (locked() ? dropped : dialled());
+      linked = null;
       await take(source);
       if (state.src !== source) return;
+      dropped = asked && asked !== dialled() ? asked : 0;
+      paintDropped();
       if (choice && choice === requested && source.remote === choice.id && source.mayTune) {
         cancelRequest();
         if (await setDial(choice.hz, true)) radios.close();
@@ -2391,6 +2397,24 @@
       if (resume && state.src === source && state.params.listen) await startAudio();
     },
     leave: goHome, changed: () => callsRemote() });
+  let linked = null; // the frequency a link to a radio names, 0 when it names none
+  let dropped = 0; // the frequency that was asked for before a radio that only its key tunes
+  const dialled = () => state.params && (state.params.listen || state.params.freq);
+  function paintDropped() {
+    if (!locked()) dropped = 0;
+    const mhz = (hz) => (hz / 1e6).toFixed(3);
+    $('listen-why').classList.toggle('sm:inline', !dropped);
+    $('dropped').textContent = dropped ? say('{1} MHz was asked for and is not tuned: this radio stays at {2} MHz. Its key allows tuning.', mhz(dropped), mhz(dialled())) : '';
+  }
+  let waiting = 0; // real radios over the internet that can be heard, while this page has only a simulated one
+  function paintWaiting() {
+    const n = state.demo ? waiting : 0;
+    const text = !n ? '' : n === 1 ? say('1 real radio can be heard: choose it') : say('{1} real radios can be heard: choose one', n);
+    for (const id of ['radio-waiting', 'btn-waiting']) $(id).classList.toggle('hidden', !n);
+    $('waiting-count').textContent = n || '';
+    for (const id of ['waiting-said', 'btn-waiting']) $(id).textContent = text;
+  }
+  async function askWaiting() { waiting = (await remotes.waiting()).length; paintWaiting(); }
   /** What src/remote.js does about a radio, told to the store: which it calls, and that it gave up. */
   function callsRemote() {
     const id = remotes.wanted() && `remote:${remotes.wanted()}`;
@@ -2429,6 +2453,13 @@
     async join(source, status) {
       if (await take(source, { status })) radios.close();
     } });
+  $('find-where').textContent = say('At {1}, the address a waveglass server on this computer has unless it was given another. The servers of a network find each other by announcements (UDP beacons), which no page in a browser can hear: a radio on another computer is added by its address.', addresses.HERE.slice(7));
+  $('btn-find').addEventListener('click', async () => {
+    $('btn-find').disabled = true;
+    await addresses.find((text, bad = false) => { $('find-state').textContent = text; danger($('find-state'), bad); });
+    $('btn-find').disabled = false;
+  });
+  $('btn-waiting').addEventListener('click', () => { radios.open(); $('remote-list').querySelector('button').focus(); });
   // "Add a radio" (src/gear/add.js): what each way to connect does here
   const near = (api) => (type, settings) => nearby.add(type.id, api, settings);
   adding = window.WaveglassAddRadio({ $, esc, word, say, heard, danger, own: ownDrivers, sources: records,
@@ -2571,7 +2602,7 @@
       begun();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) openRemote(url.remote, key);
+    if (url.remote) { linked = url.tune.listen || url.tune.freq || 0; openRemote(url.remote, key); } else if (state.home.simulated) askWaiting();
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();

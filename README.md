@@ -149,7 +149,9 @@ bar says what each part is.
   you ask for it. See [Radio bridges](#radio-bridges-the-radio-on-one-machine-the-page-on-another).
 - **Opens your own radio from the public page.** The button in the top bar holds every way to a radio, and
   one of them is its address on your network or VPN: the page goes straight to it, with no server in
-  between. The radio may stand behind NAT as long as your computer reaches it. See
+  between. The radio may stand behind NAT as long as your computer reaches it. **Find a radio on this computer**
+  looks for one here; one on another computer needs its address, for a page cannot hear how servers announce
+  themselves. A page with only its simulated radio says how many real ones can be heard. See
   [Your radio from the public page](#your-radio-from-the-public-page).
 - **Comes back as you left it.** The radio, the open pane, each band's panel, the volume and the squelch are
   kept in this browser, listed in the About pane and forgotten with one button. Loading the page
