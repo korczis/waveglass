@@ -62,9 +62,6 @@ pub(super) fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>>
             if f["name"].is_null() {
                 continue;
             }
-            if f["name"].is_null() {
-                continue;
-            }
             // a field that has a name says which of them it is; two are a no and a yes, as of a single bit
             (raw, wide) = (place as u64, if known.len() == 2 { 1 } else { n });
         }

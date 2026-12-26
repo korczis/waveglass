@@ -65,7 +65,7 @@
     function show(is) {
       const bursts = is.heard || [];
       const read = is.report ? is.report.devices : bursts.flatMap((b) => b.readings);
-      const unsure = is.report ? is.report.unsure || [] : []; // samples: the receiver of the air names the records only
+      const unsure = is.report ? is.report.unsure : []; // samples: the receiver of the air names the records only
       const open = new Map(bursts.filter((b) => b.status === 'ambiguous').map((b) => [JSON.stringify(b.candidates.map((c) => [c.protocol, c.values])), b.candidates.filter((c) => c.status === 'valid')]));
       const kinds = new Set(unsure.map((u) => u.protocols.map((id) => heard(protocol(id).title)).join(' / ')));
       const from = is.layers && is.layers[0] === 'iq' ? say('Read from samples: burst, pulses, bits, frame, check.') : is.layers && is.layers.length ? say('Read from pulses the Flipper measured: bits, frame, check. The signal itself is not in the file.') : '';

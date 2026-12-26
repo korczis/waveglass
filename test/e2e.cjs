@@ -1863,6 +1863,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const own = records.find((x) => x.id === d.protocol).example.values.id;
       if (own > 999) assert.ok(!numbers(told).includes(own), `${d.protocol} keeps its number`);
     }
+    // what more than one record reads is named with every name, under the devices and not among them
+    const open = await page.evaluate(() => {
+      const root = document.createElement('div');
+      const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
+      window.WaveglassPanels.devices.make({ root, say, word: (t) => t, heard: (t) => t, kinds: {}, protocol: (id) => ({ title: id }), listen() {}, recorded() {} })
+        .paint({ frame: { devices: { devices: [], bursts: 1, read: 0, ambiguous: 1, unsure: [{ at: 1, hz: 433920000, protocols: ['wh2', 'wh5'] }] } }, now: 0 });
+      return root.querySelector('[data-unsure]').textContent;
+    });
+    assert.match(open, /^433\.920? MHz: wh2 \/ wh5\./);
     await page.locator('#panel-devices li button', { hasText: '433.8' }).click();
     await page.waitForFunction(() => Math.abs(window.__sdr.params.listen - 433.82e6) <= 25000);
     await page.click('#bands-list button[data-band="pmr446"]');

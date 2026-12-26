@@ -442,6 +442,14 @@ mod tests {
         assert_eq!(listen(&mut torn, &air(&[(r.clone(), r["example"]["values"].clone())], 1.2, -50.0), 0.0), 0);
         let open = torn.report();
         assert_eq!((&open["ambiguous"], &open["devices"], &open["unsure"][0]["protocols"]), (&json!(1), &json!([]), &json!(["ev1527", "twin"])), "{open}");
+        // the last few are kept, the newest first
+        for k in 1..=UNSURE {
+            listen(&mut torn, &air(&[(r.clone(), r["example"]["values"].clone())], 1.2, -50.0), 10.0 * k as f64);
+        }
+        let open = torn.report();
+        let at: Vec<f64> = open["unsure"].as_array().unwrap().iter().map(|u| u["at"].as_f64().unwrap()).collect();
+        assert_eq!((&open["ambiguous"], at.len()), (&json!(UNSURE + 1), UNSURE));
+        assert!(at[UNSURE - 1] >= 10.0 && at.windows(2).all(|two| two[0] > two[1]), "{at:?}");
         assert!(Devices::new(1_000, vec![]).is_none());
     }
 
