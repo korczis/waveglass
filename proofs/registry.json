@@ -5,7 +5,7 @@
   "native/core/plan.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
   "native/core/signals.rs": { "test": "native/core/tests/watch.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Signals.lean" },
   "native/core/watch.rs": { "test": "native/core/tests/watch.rs", "bench": "native/core/bench.rs", "proof": { "none": "it joins frames into looks and hands them on; what a look proves is in ledger.rs and signals.rs" } },
-  "native/json/lib.rs": { "test": "native/survey/tests/survey.rs", "bench": "native/survey/bench.rs", "proof": { "none": "it moves bytes over the wasm boundary; the test makes the page's own calls" } },
+  "native/json/lib.rs": { "test": "native/json/tests/json.rs", "bench": "native/survey/bench.rs", "proof": { "none": "it moves bytes over the wasm boundary; the test makes the page's own calls" } },
   "native/survey/lib.rs": { "test": "native/survey/tests/survey.rs", "bench": "native/survey/bench.rs", "proof": { "none": "it puts the core's findings into words; what they rest on is proven in native/core" } },
   "native/survey/page.rs": { "test": "native/survey/tests/survey.rs", "bench": "native/survey/bench.rs", "proof": { "none": "it reads a request and hands it to lib.rs" } },
   "native/core/sweep.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
