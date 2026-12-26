@@ -1754,6 +1754,37 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#tab-stations');
   });
 
+  await step('the list of bands says where each lies, what one does there and how many signals are heard', async () => {
+    const bands = JSON.parse(await page.textContent('#bands-data'));
+    await pane(page, 'tune');
+    await page.click('#bands-list button[data-band="fm-broadcast"]');
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6);
+    await page.waitForFunction(() => /^[1-9]\d*$/.test(document.querySelector('[data-band="fm-broadcast"] [data-heard]').textContent), null, { timeout: 15000 });
+    const read = (p) => p.$$eval('#bands-list button', (l) => l.map((b) => ({ id: b.dataset.band, text: b.textContent.replace(/\s+/g, ' ').trim(), reach: b.dataset.reach, title: b.title, height: b.offsetHeight,
+      cut: [...b.querySelectorAll('span')].some((s) => s.offsetWidth && s.scrollWidth > s.clientWidth + 1 && !s.classList.contains('sr-only')) })));
+    const rows = await read(page);
+    assert.deepEqual(rows.map((r) => r.id), bands.map((b) => b.id));
+    for (const r of rows) {
+      assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, r.id);
+      assert.match(r.title, /^[\d.–]+ MHz\. ./, r.id);
+      assert.deepEqual([r.reach, r.cut], ['all', false], r.id);
+    }
+    // another system's font is wider: a name takes a second line before it loses a letter
+    await page.evaluate(() => { document.getElementById('bands-list').style.letterSpacing = '0.06em'; });
+    assert.deepEqual((await read(page)).filter((r) => r.cut || r.height !== rows[0].height).map((r) => r.id), [], 'and no row grows, so nothing under it moves');
+    await page.evaluate(() => { document.getElementById('bands-list').style.letterSpacing = ''; });
+    assert.ok(await page.isHidden('[data-band="airband"] [data-heard]'), 'of a band out of view nothing is said');
+    await page.click('#bands-list button[data-band="airband"]');
+    await page.waitForFunction(() => window.__sdr.last.freq === 125e6 && document.querySelector('[data-band="fm-broadcast"] [data-heard]').hidden);
+    const phone = await page.context().browser().newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await phone.goto(URL);
+      await phone.waitForFunction(() => window.__sdr && window.__sdr.last);
+      await pane(phone, 'tune');
+      for (const r of await read(phone)) assert.ok(r.height >= 44 && !r.cut, `${r.id}: ${JSON.stringify(r)}`);
+    } finally { await phone.close(); }
+  });
+
   await step('a band is its whole width: at 105 MHz the view is broadcast FM, with its stations', async () => {
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, listen_mhz: 0, mode: 'wfm' }));
     await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && document.getElementById('band-title').textContent === 'FM broadcast');

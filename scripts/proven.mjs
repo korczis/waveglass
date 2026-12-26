@@ -48,7 +48,7 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, rows, gain, setup, wire, air, patience, order, steady }) {
+export async function differs(lines, { pan, cushion, rows, gain, setup, wire, air, patience, order, steady, list }) {
   const wall = rows();
   const hand = cushion(48000);
   for (const line of lines) {
@@ -85,6 +85,11 @@ export async function differs(lines, { pan, cushion, rows, gain, setup, wire, ai
     } else if (kind === 'still') {
       const [d, was, now, counts] = c;
       said = order.hold(d, was, now); proven = counts;
+    } else if (kind === 'band') {
+      const [lo, hi, a, b, centre, ...answer] = c;
+      const band = { mhz: centre / 1e6, plan: [], parts: [{ from: a / 1e6, to: b / 1e6 }] };
+      const opened = list.opens(band, [lo, hi]);
+      said = [list.reach(band, [lo, hi]), opened && opened.freq]; proven = answer;
     } else if (kind === 'hold') {
       said = air.hold(c[0]); proven = c[1];
     } else {
@@ -141,9 +146,10 @@ async function main() {
     await import('../src/order.js');
     await import('../src/steady.js');
     await import('../src/setup-model.js');
+    await import('../src/band-list.js');
     const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
-      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady }) : 'proofs/Cases.lean gave no case';
+      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }

@@ -262,8 +262,13 @@ const tcpPort = () => new Promise((resolve) => {
     await page.waitForFunction(() => window.__sdr.params.freq === 125e6 && window.__sdr.params.rate === 2.4e6);
     // out of its range: said, and nothing changes
     await pane(page, 'tune');
+    assert.equal(await page.getAttribute('[data-band="wi-fi-2-4-ghz"]', 'data-reach'), 'no', 'the list says it before a click');
+    assert.match(await page.textContent('[data-band="wi-fi-2-4-ghz"]'), /out of range/);
+    assert.equal(await page.getAttribute('[data-band="airband"]', 'data-reach'), 'all');
     await page.click('[data-band="wi-fi-2-4-ghz"]');
     await page.waitForSelector('#tune-error:not(.hidden)');
+    assert.match(await page.textContent('#tune-error'), /Wi-Fi 2\.4 GHz lies at 2400–2483\.5 MHz\. This radio receives [\d.]+ to 1766 MHz\./);
+    assert.equal(await page.evaluate(() => window.__sdr.params.freq), 125e6, 'the radio stays where it was');
     // a link carries this radio's controls
     await page.goto(`${URL}?bridge=stick&f=98.000&tuner=20&biastee=0`);
     await frames();

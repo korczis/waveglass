@@ -30,6 +30,15 @@ was there.
 
 <!-- spec:bands -->
 
+## The list says it before a click
+
+The list in the radio is drawn from the same scripts. The bands stand from the lowest frequency up,
+each with its limits in MHz and with what one does there: listen in its mode, read the data of
+devices, or view the spectrum. The number beside a name is how many signals stand in the band now. It
+is there only while the radio looks at the band, because of the others nothing is known. A crossed
+circle marks a band the chosen radio does not receive; a click on it says what the radio's range is
+and leaves the radio where it was.
+
 ## What stands beside the dial
 
 A script also says whether the band can be heard. Where it can, the card beside the dial names the

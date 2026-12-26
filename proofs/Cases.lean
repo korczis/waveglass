@@ -111,5 +111,11 @@ def main : IO Unit := do
       IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
-  for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
-    IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
+  for ms in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
+    IO.println s!"[\"hold\",{ms},{Flipper.hold ms}]"
+  -- a band against a radio's range: apart, touching, inside, across either end, and one frequency
+  for (lo, hi) in [((24000000 : Int), (1766000000 : Int)), (100000000, 446006250), (2400000000, 2400000000)] do
+    for (a, b) in [((87500000 : Int), (108000000 : Int)), (446000000, 446200000), (1090000000, 1090000000), (2400000000, 2483500000), (1766000000, 1800000000)] do
+      for centre in [a, (a + b) / 2, b + 2000000] do
+        let opened := match Bands.opens lo hi a b centre with | some f => toString f | none => "null"
+        IO.println s!"[\"band\",{lo},{hi},{a},{b},{centre},\"{(Bands.reach lo hi a b).said}\",{opened}]"

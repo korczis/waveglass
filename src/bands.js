@@ -70,7 +70,7 @@
     const audible = v.audible !== false && gives.includes('audio');
     return { id, label: v.label, about: v.about || '', mhz: v.mhz, mode: v.mode, step: v.step || usual.step,
       rate: v.rate || RATE, width: v.width || usual.occupied, plan, parts: v.parts || [], panels,
-      audible, card: v.card || (!audible ? 'traffic' : station ? 'station' : 'channel'), stay: v.stay || usual.stay, ...(v.hear ? { hear: v.hear } : {}), ...(v.start ? { start: v.start } : {}), ...(v.order ? { order: v.order } : {}) };
+      audible, card: v.card || (!audible ? 'traffic' : station ? 'station' : 'channel'), stay: v.stay || usual.stay, ...(v.hear ? { hear: v.hear } : {}), ...(v.start ? { start: v.start } : {}) };
   }
   /** The band a tuning is in: the one whose parts or plan hold the channel on the dial (the centre,
    *  when none is), else the one whose centre is in view. Its mode is the receiver's in both; a band

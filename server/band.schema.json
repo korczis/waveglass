@@ -8,7 +8,7 @@
   "properties": {
     "label": { "type": "string", "minLength": 1, "maxLength": 40 },
     "about": { "type": "string", "maxLength": 400 },
-    "order": { "type": "integer", "minimum": 1 },
+    "order": { "$comment": "no longer read, the list goes by frequency; accepted for the scripts kept in browsers", "type": "integer", "minimum": 1 },
     "mhz": { "type": "number", "minimum": 1, "maximum": 6000 },
     "mode": { "type": "string", "minLength": 2, "maxLength": 80, "$comment": "The receive profile, by its id or older name: scripts/bands.mjs and the editor ask the registry whether it is there" },
     "hear": { "type": "string", "minLength": 2, "maxLength": 80, "$comment": "For a band that is only looked at: the profile that Listen anyway takes" },

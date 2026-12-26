@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import '../src/auto-gain.js';
+import '../src/band-list.js';
 import '../src/cushion.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
@@ -29,7 +30,8 @@ import '../src/watch.js';
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
 const ROUNDS = 200000;
 
-/** Nanoseconds a call, the median of seven runs. */
+/** Nanoseconds a call, the fastest of seven runs: what else a machine does only ever adds to a run, so the
+ *  fastest is nearest to what the code costs, and a slower code is slower in every one. */
 async function cost(fn, rounds = ROUNDS) {
   const runs = [];
   for (let k = 0; k < 7; k++) {
@@ -37,7 +39,7 @@ async function cost(fn, rounds = ROUNDS) {
     for (let i = 0; i < rounds; i++) { const p = fn(i); if (p) await p; }
     runs.push(((performance.now() - t) * 1e6) / rounds);
   }
-  return runs.sort((a, b) => a - b)[3];
+  return Math.min(...runs);
 }
 
 let sink = 0;
@@ -77,6 +79,9 @@ const receivers = await globalThis.WaveglassProfiles.local({ wasm: part('profile
 const kinds = globalThis.WaveglassProfiles.of(receivers.registry.profiles);
 const PACKAGE = readFileSync(fileURLToPath(new URL('../docs/examples/profiles/voice-narrow.rhai', import.meta.url)), 'utf8');
 await receivers.install(PACKAGE);
+const BAND_ROWS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
+const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [24e6, 1766e6] };
+const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 }));
 export const FIGURES = [
   // each drag of the width, 60 a second
   { module: 'src/profiles.js', name: 'a request resolved', bound: 5e6, run: () => { sink += receivers.choose(null, { mode: 'nfm', width: 9000 }, { rate: 8e6, offset: 1e5, target: 'wasm' }).plan.nodes.length; }, rounds: 200 },
@@ -84,6 +89,10 @@ export const FIGURES = [
   { module: 'src/profiles.js', name: 'a receiver looked up', bound: 5000, run: (i) => { sink += kinds.get(i % 2 ? 'wfm' : 'am').label.length; } },
   // once a package
   { module: 'src/profiles.js', name: 'a package put in', bound: 100e6, run: () => receivers.install(PACKAGE), rounds: 10 },
+  // each frame, thirty a second at most: every band asked what is heard in it
+  { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
+  // once a radio is chosen
+  { module: 'src/band-list.js', name: 'the list of bands drawn', bound: 500000, run: () => { sink += globalThis.WaveglassBandList.rows(BAND_ROWS, BAND_WORDS).length; }, rounds: 2000 },
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },

@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
 import '../src/profiles.js';
+import '../src/band-list.js';
 
 const here = resolve(fileURLToPath(import.meta.url), '../..');
 const { interpreter, check, complete } = globalThis.WaveglassBands;
@@ -35,7 +36,9 @@ export async function evaluate(root) {
     findings.push(...wrong.map((w) => `bands/${file}: ${w}`));
     if (!wrong.length) bands.push(complete(id, ok, kinds));
   }
-  bands.sort((a, b) => (a.order || 1e9) - (b.order || 1e9) || a.mhz - b.mhz);
+  // as they lie in the spectrum, from the lowest frequency up
+  const { edges } = globalThis.WaveglassBandList;
+  bands.sort((a, b) => edges(a).from - edges(b).from || edges(a).to - edges(b).to);
   return { bands, findings };
 }
 /** One band to a line, one channel after another: a change reads as what changed. */

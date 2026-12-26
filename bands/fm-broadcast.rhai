@@ -1,6 +1,5 @@
 // Stations with names: RDS says who they are and what they play.
 #{
-  order: 1,
   label: "FM broadcast",
   about: "Music and speech from 87.5 to 108 MHz. Stations send their name and text as RDS, so the view is a board of stations.",
   mhz: 98.0, mode: "wfm",
