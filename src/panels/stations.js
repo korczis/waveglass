@@ -22,7 +22,7 @@
       return li;
     });
     let last = null;
-    choice.addEventListener('change', () => { board.set('order', choice.value); paint(last); });
+    choice.addEventListener('change', () => { board.set('order', choice.value); if (last) paint(last); }); // before the first frame there is nothing to order
     function paint(view) {
       last = view;
       const { signals, dial, now, settled } = view;

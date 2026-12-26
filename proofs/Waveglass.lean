@@ -19,9 +19,11 @@ import Waveglass.Guests
 import Waveglass.Hearing
 import Waveglass.Hub
 import Waveglass.Hush
+import Waveglass.Kit
 import Waveglass.Name
 import Waveglass.Order
 import Waveglass.Pan
+import Waveglass.Panels
 import Waveglass.Patience
 import Waveglass.Plan
 import Waveglass.Rds
@@ -30,6 +32,7 @@ import Waveglass.Registry
 import Waveglass.Rows
 import Waveglass.Setup
 import Waveglass.Signals
+import Waveglass.Sky
 import Waveglass.Spectrum
 import Waveglass.Steady
 import Waveglass.Supervisor
