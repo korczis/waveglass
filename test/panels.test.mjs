@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
+import '../src/floor.js';
 import '../src/activity.js';
 import '../src/order.js';
 import { cases } from './lean-cases.mjs';

@@ -1,8 +1,10 @@
 //! The spectrum of a frame, against a transform written out from its definition.
 use std::f64::consts::TAU;
 
+use algoglyph_kernels::dsp::synth::add_noise;
 use algoglyph_kernels::dsp::C32;
-use waveglass_dsp::spectrum::{Analyzer, Look, BINS};
+use waveglass_dsp::look::{tenth, wg_look_answer, wg_look_free, wg_look_input_i8, wg_look_new, wg_look_run, wg_look_take};
+use waveglass_dsp::spectrum::{Analyzer, Look, BINS, FLOORS};
 
 const RATE: f64 = 8e6;
 /// Tones of (transform bins of 4096 from the centre, amplitude) for `blocks` blocks.
@@ -67,4 +69,83 @@ fn a_radio_without_a_spike_shows_a_carrier_at_the_centre() {
     let full: Vec<(f64, f64)> = (-9..10).map(|k| (f64::from(k) * 160.0, 0.05)).collect();
     let l = look(&tones(&full, 4), false);
     assert!(l.peaks.len() == 16 && l.peaks.windows(2).all(|p| p[0].db >= p[1].db));
+}
+
+/// `n` samples of noise at `db` a sample over the whole band.
+fn noise(n: usize, db: f64, seed: u64) -> Vec<C32> {
+    let mut iq = vec![C32::default(); n];
+    add_noise(&mut iq, db, seed);
+    iq
+}
+/// Noise at `db` a bin in the transform's bins `from..to` of 4096, as a wide signal is.
+fn wide(from: i32, to: i32, db: f64, blocks: usize) -> Vec<C32> {
+    let amp = 10f64.powf(db / 20.0);
+    tones(&(from..to).step_by(3).map(|k| (f64::from(k) + 0.37 * f64::from(k % 7), amp)).collect::<Vec<_>>(), blocks)
+}
+fn sum(a: &[C32], b: &[C32]) -> Vec<C32> {
+    a.iter().zip(b).map(|(a, b)| C32::new(a.re + b.re, a.im + b.im)).collect()
+}
+fn median(v: &[f32]) -> f32 {
+    let mut v = v.to_vec();
+    v.sort_unstable_by(f32::total_cmp);
+    v[v.len() / 2]
+}
+
+#[test]
+fn in_level_noise_the_curve_is_level_and_stands_where_the_median_of_the_levels_does() {
+    for size in [1024, 2048, 4096, 8192, 16384] {
+        for blocks in [1, 2, 8, 32] {
+            let l = Analyzer::new(size, true).unwrap().look(&noise(size * blocks, -40.0, 3), 0.0, RATE).unwrap();
+            assert_eq!(l.floors.len(), FLOORS);
+            let loose = if size * blocks < 16_384 { 1.5 } else { 0.6 }; // few levels, seen a few times, say little
+            assert!((l.floor - median(&l.db)).abs() < loose, "{size} by {blocks}: {} and {}", l.floor, median(&l.db));
+            assert!(l.floors.iter().all(|f| (f - l.floor).abs() < 3.0 * loose), "{size} by {blocks}: {:?}", l.floors);
+        }
+    }
+}
+/// A signal over the lower three fifths of the band: the median is its own level and says that nothing
+/// stands out; the curve finds the noise beside it.
+#[test]
+fn a_wide_signal_lifts_the_floor_where_it_is_and_nowhere_else() {
+    let quiet = noise(8 * 4096, -40.0, 5);
+    let l = look(&sum(&sum(&quiet, &wide(-1900, 400, -45.0, 8)), &tones(&[(1500.0, 0.002)], 8)), true);
+    let there = 512 + 1500 / 4;
+    assert!(median(&l.db) - l.floor_at(there) > 15.0, "the median {}, the floor there {}", median(&l.db), l.floor_at(there));
+    let p = l.peaks.iter().find(|p| p.bin.abs_diff(there) <= 1).expect("the carrier in the quiet part");
+    assert!(p.above > 8.0 && p.above == p.db - l.floor_at(p.bin), "{p:?}");
+    assert_eq!(l.floor_at(BINS), l.floor_at(BINS - 1), "past the last one");
+}
+#[test]
+fn the_page_is_told_what_the_server_is() {
+    let x: Vec<C32> = sum(&noise(2 * 4096 + 5, -30.0, 9), &[tones(&[(800.0, 0.3), (0.0, 0.2)], 2), vec![C32::default(); 5]].concat())
+        .iter().map(|z| C32::new((z.re * 128.0).round() / 128.0, (z.im * 128.0).round() / 128.0)).collect();
+    for spike in [true, false] {
+        let h = wg_look_new(4096, spike.into());
+        assert_eq!(wg_look_take(h, 1e8, RATE), 0, "nothing came yet");
+        let at = wg_look_input_i8(h, x.len());
+        for (k, z) in x.iter().enumerate() {
+            // SAFETY: there is room for `x.len()` pairs
+            unsafe {
+                *at.add(2 * k) = (z.re * 128.0) as i8;
+                *at.add(2 * k + 1) = (z.im * 128.0) as i8;
+            }
+        }
+        assert_eq!(wg_look_run(h), 2);
+        let n = wg_look_take(h, 1e8, RATE);
+        // SAFETY: the answer stands there with that length until the next call
+        let said: serde_json::Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(wg_look_answer(h), n) }).unwrap();
+        let l = Analyzer::new(4096, spike).unwrap().look(&x, 1e8, RATE).unwrap();
+        assert_eq!((said["averages"].as_u64(), said["floor"].as_f64()), (Some(2), Some(tenth(l.floor))));
+        assert!(said["db"].as_array().unwrap().iter().zip(&l.db).all(|(a, b)| a.as_f64() == Some(tenth(*b))));
+        assert!(said["floors"].as_array().unwrap().iter().zip(&l.floors).all(|(a, b)| a.as_f64() == Some(tenth(*b))));
+        let peaks: Vec<_> = l.peaks.iter().map(|p| serde_json::json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "above": tenth(p.above) })).collect();
+        assert_eq!(said["peaks"], serde_json::json!(peaks));
+        assert_eq!(peaks.iter().any(|p| p["bin"] == 512), !spike);
+        wg_look_free(h);
+        assert_eq!((wg_look_run(h), wg_look_answer(h).is_null(), wg_look_input_i8(h, 1).is_null()), (0, true, true));
+        assert_eq!(wg_look_new(4096, 1), h, "a place given up is taken again");
+        wg_look_free(h);
+    }
+    wg_look_free(0);
+    assert_eq!(wg_look_new(3000, 1), 0);
 }

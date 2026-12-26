@@ -1,6 +1,7 @@
 // src/activity.js: who transmitted, where and for how long, read from frames by a clock the test holds.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import '../src/floor.js';
 import '../src/activity.js';
 import { guards } from './guards.mjs';
 

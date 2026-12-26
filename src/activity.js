@@ -63,19 +63,20 @@
       }
       // one that nobody planned and nobody used for a whole window is nothing any more
       for (const [hz, c] of channels) if (!c.planned && !c.open && t - Math.max(c.last || 0, c.met) > WINDOW_MS) channels.delete(hz);
+      const under = g.WaveglassFloor.bins(frame);
       let used = 0;
-      for (let i = 0; i < frame.bins; i++) if (frame.db[i] - frame.floor >= OPEN_DB && Math.abs(i - frame.bins / 2) > 1) used += 1 / frame.bins;
+      for (let i = 0; i < frame.bins; i++) if (frame.db[i] - under[i] >= OPEN_DB && Math.abs(i - frame.bins / 2) > 1) used += 1 / frame.bins;
       const s = Math.floor(t / 1000);
       if (s !== second) { second = s; pulse.push(used); pulse = pulse.slice(-WINDOW_MS / 1000); }
       else pulse[pulse.length - 1] = Math.max(pulse[pulse.length - 1], used);
       // The listed signals have lasted; a peak strong enough to open a channel needs no more proof, so
       // a burst seen in a single look is written down.
-      const heard = signals.concat(frame.peaks.filter((p) => p.db - frame.floor >= OPEN_DB));
+      const heard = signals.concat(frame.peaks.filter((p) => g.WaveglassFloor.above(frame, p) >= OPEN_DB));
       for (const s of heard) {
         const taken = [...channels.values()].some((c) => Math.abs(c.hz - s.hz) < Math.max(band.width, band.step));
         if (!taken && channels.size < KEPT + band.plan.length && !echo(frame, s)) add(s.hz, '', '', false);
       }
-      const levels = new Map([...channels.values()].map((c) => [c.hz, Math.max(0, level(frame, c.hz, band.width) - frame.floor)]));
+      const levels = new Map([...channels.values()].map((c) => [c.hz, Math.max(0, level(frame, c.hz, band.width) - g.WaveglassFloor.at(frame, c.hz))]));
       // a carrier's skirt reaches the channels beside it: only the strongest of neighbours opens
       const reach = Math.max(band.step, (3 * frame.rate) / frame.bins) * 1.01;
       const top = (hz, snr) => ![...levels].some(([x, up]) => up > snr && Math.abs(x - hz) <= reach);
@@ -124,8 +125,9 @@
         const key = [frame.freq, frame.rate].join();
         if (key !== place) { place = key; cells.fill(0); }
         for (let i = 0; i < cells.length; i++) cells[i] *= fade;
+        const under = g.WaveglassFloor.bins(frame);
         for (let i = 0; i < frame.bins; i++) {
-          const up = (frame.db[i] - (frame.floor - 6)) / span;
+          const up = (frame.db[i] - (under[i] - 6)) / span;
           const row = Math.max(0, Math.min(rows - 1, Math.floor((1 - up) * rows)));
           cells[row * columns + Math.floor((i * columns) / frame.bins)] += columns / frame.bins;
         }

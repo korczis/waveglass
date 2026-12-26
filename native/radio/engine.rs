@@ -12,6 +12,7 @@ use spectrum_core::block::{Block, Format};
 use spectrum_core::ring::{Piece, Ring};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
+use waveglass_dsp::look::tenth;
 use waveglass_dsp::receiver::{pcm, Channel, How, Receiver, AUDIO_RATE, COMPOSITE_RATE};
 use waveglass_dsp::spectrum::{Analyzer, Look, Peak};
 use waveglass_dsp::stations::{Scout, Seen, Station, Stations, Target};
@@ -199,9 +200,6 @@ pub fn unix() -> f64 {
 fn to(x: f64, digits: i32) -> f64 {
     let p = 10f64.powi(digits);
     (x * p).round() / p
-}
-fn tenth(x: f32) -> f64 {
-    to(f64::from(x), 1)
 }
 /// `head` with the spectrum as its last field: a thousand levels, a decimal each.
 fn with_levels(head: &Value, db: &[f32]) -> String {
@@ -393,7 +391,7 @@ type Scouting = (Aside<ForScout>, Arc<Mutex<Option<Target>>>);
 
 /// What the scout's thread is given.
 enum ForScout {
-    Look { peaks: Vec<Peak>, floor: f32, rate: u32, freq: i64, listening: Option<i64> },
+    Look { peaks: Vec<Peak>, rate: u32, freq: i64, listening: Option<i64> },
     Block(Target, Vec<C32>),
 }
 
@@ -525,7 +523,8 @@ impl<'a> Work<'a> {
         let (i, now) = (self.i, unix());
         let seq = { let mut s = lock(&i.state); s.frames += 1; s.frames };
         let mut head = json!({ "schema": FRAME, "t": now, "seq": seq, "freq": t.freq, "rate": t.rate, "bins": seen.db.len(), "listen": t.listen,
-            "mode": lock(&i.profiles).profile(&t.plan.profile).map_or(t.plan.profile.as_str(), |p| p.mode()), "profile": t.plan.profile, "configuration": i.tuned.load(Relaxed), "simulated": i.simulated(), "floor": tenth(seen.floor), "peaks": [] });
+            "mode": lock(&i.profiles).profile(&t.plan.profile).map_or(t.plan.profile.as_str(), |p| p.mode()), "profile": t.plan.profile, "configuration": i.tuned.load(Relaxed), "simulated": i.simulated(), "floor": tenth(seen.floor),
+            "floors": seen.floors.iter().map(|f| tenth(*f)).collect::<Vec<_>>(), "peaks": [] });
         if self.drawn != 0 {
             head["between"] = json!(true);
             return i.between.put(event(&with_levels(&head, &seen.db)));
@@ -538,7 +537,7 @@ impl<'a> Work<'a> {
             }
             let half = i64::from(t.rate / 2);
             let near: Vec<Value> = stations.within(t.freq - half, t.freq + half).iter().map(shown).collect();
-            (near, seen.peaks.iter().map(|p| json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "name": stations.name_of(p) })).collect::<Vec<_>>())
+            (near, seen.peaks.iter().map(|p| json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "above": tenth(p.above), "name": stations.name_of(p) })).collect::<Vec<_>>())
         };
         head["fft"] = json!(t.fft);
         head["rbw"] = json!(f64::from(t.rate) / t.fft as f64);
@@ -558,7 +557,7 @@ impl<'a> Work<'a> {
         if let Some((aside, _)) = &mut self.scout {
             // the station listened to is the receiver's only while somebody listens
             let listening = receiver.map(|_| t.listen);
-            aside.offer(ForScout::Look { peaks: seen.peaks.clone(), floor: seen.floor, rate: t.rate, freq: t.freq, listening });
+            aside.offer(ForScout::Look { peaks: seen.peaks.clone(), rate: t.rate, freq: t.freq, listening });
         }
         i.frames.put(event(&with_levels(&head, &seen.db)));
         lock(&i.state).last = Some(Instant::now());
@@ -596,7 +595,7 @@ fn scout(stations: Arc<Mutex<Stations>>) -> (Aside<ForScout>, Arc<Mutex<Option<T
         Box::new(move |item| {
             let mut scout = lock(&scout);
             match item {
-                ForScout::Look { peaks, floor, rate, freq, listening } => scout.look(Seen { peaks: &peaks, floor, rate, freq, listening }, &lock(&stations), unix()),
+                ForScout::Look { peaks, rate, freq, listening } => scout.look(Seen { peaks: &peaks, rate, freq, listening }, &lock(&stations), unix()),
                 ForScout::Block(of, iq) => {
                     let hear = |rds: &_, at| { let mut s = lock(&stations); s.hear(of.hz, rds, at); s.at(of.hz) };
                     let _ = scout.read(&iq, of, unix(), hear); // a station it cannot receive is left by the next look

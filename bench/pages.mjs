@@ -49,6 +49,7 @@ const FIGURES = [
   // each frame, 30 a second: the pixels, without what a canvas needs to draw them
   { module: 'src/waterfall.js', name: 'a frame of 1024 bins, slid and placed', bound: 500000, rounds: 200, make: () => {
     const { window } = player();
+    load('src/floor.js');
     load('src/waterfall.js');
     const ctx = { drawImage() {}, fillRect() {}, putImageData: (img) => { sink += img.data[40]; }, createImageData: (n, high) => ({ data: new Uint8ClampedArray(n * high * 4) }) };
     window.HTMLCanvasElement.prototype.getContext = () => ctx;
@@ -61,6 +62,7 @@ const FIGURES = [
   // three times a second while the spectrum shows them, over all the frames that are kept
   { module: 'src/waterfall.js', name: '300 frames of 1024 bins: the levels, the envelope and the persistence', bound: 1e9, rounds: 5, make: () => {
     const { window } = player();
+    load('src/floor.js');
     load('src/signals.js');
     load('src/waterfall.js');
     const ctx = { putImageData: (img) => { sink += img.data[40]; }, createImageData: (n, high) => ({ data: new Uint8ClampedArray(n * high * 4) }) };

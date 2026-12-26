@@ -912,6 +912,8 @@
           markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 2 },
             label: { show: false } } },
         { id: 'hold', name: say('Peak hold'), type: 'line', showSymbol: false, lineStyle: { width: 1, color: t.accent, opacity: 0.6 }, data: [] },
+        // where the noise stands along the band: what every level is measured from
+        { id: 'floor', name: say('Noise floor'), type: 'line', silent: true, showSymbol: false, lineStyle: { width: 1.2, color: t.muted, type: 'dashed' }, data: [] },
         // the parts of the band as its plan names them (bands/<id>.rhai)
         { id: 'parts', type: 'line', silent: true, data: [], markArea: { silent: true, itemStyle: { color: t.muted, opacity: 0.05, borderColor: t.muted, borderWidth: 0.5, borderType: 'dotted' },
           label: { show: true, position: 'insideTopLeft', color: t.muted, fontSize: 11, width: 110, overflow: 'truncate' }, data: [] } },
@@ -972,8 +974,9 @@
       ? station ? age < 15000 ? say('now') : window.WaveglassPanelKit.ago(age, say) : '–'
       : String(state.signals.filter((s) => s.live).length);
     $('rf-peak').textContent = peak === null ? '–' : local.format(peak) + ' dBFS';
-    $('rf-floor').textContent = local.format(frame.floor) + ' dBFS';
-    $('rf-signal').textContent = peak === null ? '–' : signed(peak - frame.floor) + ' dB';
+    const under = window.WaveglassFloor.at(frame, state.dial);
+    $('rf-floor').textContent = local.format(under) + ' dBFS';
+    $('rf-signal').textContent = peak === null ? '–' : signed(peak - under) + ' dB';
     $('rf-median').textContent = sorted.length ? signed(median) + ' dB' : '–';
     const ref = pinned && level(frame, pinned + low, pinned + high, spike);
     const delta = ref !== null && peak !== null ? signed(peak - ref) + ' dB' : say('outside the band');
@@ -1249,6 +1252,7 @@
           markArea: { data: inBand ? [[{ xAxis: low }, { xAxis: high }]] : [] } },
         { id: 'parts', markArea: { data: partsIn(left, left + frame.rate / 1e6) } },
         { id: 'hold', data: reviewing ? [] : hold.map((v, i) => [start + step * (i + 0.5), v]) },
+        { id: 'floor', data: Array.from(window.WaveglassFloor.bins(frame), (v, i) => [start + step * (i + 0.5), v]) },
         { id: 'peaks', data: reviewing ? [] : state.signals.map((s) => ({ value: [s.at / 1e6, s.db], name: nameAt(s.hz), itemStyle: { opacity: s.live ? 1 : 0.4,
           ...s.hz === state.dial && { color: t.listen } } })) },
       ],
@@ -1268,7 +1272,7 @@
   }
 
   // The S-meter: the strongest bin inside the channel, the radio's own spike at the centre left
-  // out, against the median noise floor.
+  // out, against the noise floor at the dial.
   function meter(frame) {
     const bw = width();
     const read = profile().side ? window.WaveglassSignals.heard(frame, bw) : null;
@@ -1281,7 +1285,7 @@
       $('smeter-bar').style.width = '0%';
       state.snr = 0;
     } else {
-      const snr = read ? read.snr : Math.max(0, level - frame.floor);
+      const snr = read ? read.snr : Math.max(0, level - window.WaveglassFloor.at(frame, state.dial));
       state.snr = snr;
       if (state.words) $('smeter-text').textContent = say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0));
       $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
@@ -1907,7 +1911,7 @@
     { name: say('Waterfall'), links: [['stage', 'waterfall']],
       text: say('The spectra over time, newest on top: a spectrogram. The dashed line is the frequency you listen to.') },
     { name: say('Signal'), links: [['stage', 'channel-filter']],
-      text: say('The strongest bin inside the channel against the median noise floor, in dB; the bar is full at 50 dB above it.') },
+      text: say('The strongest bin inside the channel against the noise floor beside it, in dB; the bar is full at 50 dB above it.') },
     { name: say('Squelch'), links: [['mode']],
       text: say('Mutes the audio while the signal stands less than this many dB above the noise floor; its red mark on the meter is the level, and 0 is off.') },
     { name: say('Width'), links: [['stage', 'channel-filter'], ['mode']],
@@ -2143,7 +2147,7 @@
     return describeAudio(all.subarray(0, need), rate);
   }
   const peaksOf = (f) => f.peaks.map((p) => ({ mhz: Math.round(p.hz / 100) / 1e4, dbfs: p.db,
-    above_floor_db: Math.round((p.db - f.floor) * 10) / 10, station: (air.at(p.hz) || {}).name || null }));
+    above_floor_db: Math.round(window.WaveglassFloor.above(f, p) * 10) / 10, station: (air.at(p.hz) || {}).name || null }));
   async function agentTune(update) {
     if (locked()) throw new Error('tuning this radio needs its key');
     if (!(await tune(update))) throw new Error(state.refused || 'superseded');

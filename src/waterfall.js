@@ -13,18 +13,18 @@
     // Retain only decimated power, never IQ, sound or station metadata. The radio sends
     // extra frames for motion. Keep the measured frames for comparisons and paused review.
     const history = [];
-    function remember({ bins, freq, rate, floor, db, t }) {
+    function remember({ bins, freq, rate, floor, floors, db, t }) {
       const prev = history.at(-1);
       if (prev && (freq !== prev.freq || bins !== prev.bins || rate !== prev.rate ||
           t < prev.t || t - prev.t > 2)) history.length = 0;
-      history.push({ bins, freq, rate, floor, db, t });
+      history.push({ bins, freq, rate, floor, floors, db, t });
       while (history.length > 300 || t - history[0].t > 24) history.shift();
     }
     /** What stood out of the noise from `low` to `high` Hz in each frame kept, by its age in seconds. */
     function levels(low, high, spike) {
       return history.map((frame) => {
         const peak = window.WaveglassSignals.level(frame, low, high, spike);
-        return [frame.t - history.at(-1).t, peak === null ? null : peak - frame.floor];
+        return [frame.t - history.at(-1).t, peak === null ? null : peak - window.WaveglassFloor.at(frame, (low + high) / 2)];
       });
     }
     // Average power in the linear domain. A peak that appeared just once stays in the maximum.

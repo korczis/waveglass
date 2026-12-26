@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import { JSDOM } from 'jsdom';
+import '../src/floor.js';
 import '../src/activity.js';
 import '../src/board.js';
 import { guards } from './guards.mjs';

@@ -51,6 +51,9 @@ fn a_band_is_shown_heard_and_named() {
     let f = until(&frames, "the name of the station listened to", |f| f["channel"]["rds"]["ps"] == "SIM FM 3" && f["stations"][0]["name"] == "SIM FM 3");
     assert_eq!((&f["schema"], &f["bins"], &f["rbw"], &f["gain"]["lna"]), (&json!("frame/1"), &json!(1024), &json!(2e6 / 4096.0), &json!(24)));
     assert_eq!((f["db"].as_array().unwrap().len(), &f["stations"][0]["pi"], &f["devices"]), (1024, &json!("C0DE"), &Value::Null));
+    let floors: Vec<f64> = f["floors"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+    assert!(floors.len() == 33 && floors.contains(&f["floor"].as_f64().unwrap()), "{floors:?}");
+    assert!(f["peaks"].as_array().unwrap().iter().all(|p| p["above"].as_f64().unwrap() >= 5.9), "{}", f["peaks"]);
     assert!(f["peaks"].as_array().unwrap().iter().any(|p| p["name"] == "SIM FM 3" && (p["hz"].as_f64().unwrap() - 99.1e6).abs() < 1e5), "{}", f["peaks"]);
     assert!(f["between"].is_null() && f["channel"]["bandwidth"] == 220_000 && f["simulated"] == true);
     assert_eq!(iq.next(WAIT).unwrap().len(), 32_000);

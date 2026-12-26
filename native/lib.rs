@@ -10,6 +10,7 @@ pub mod abi;
 pub mod aside;
 #[allow(missing_docs)] // the same
 pub mod devices;
+pub mod look;
 pub mod rds_code;
 pub mod receiver;
 pub mod replay;

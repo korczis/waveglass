@@ -13,6 +13,7 @@ import { how } from './receivers.mjs';
 globalThis.window = globalThis;
 const wasm = readFileSync(new URL('../src/wasm/agdsp.wasm', import.meta.url));
 globalThis.document = { getElementById: (id) => id === 'agdsp-wasm' && { textContent: `\n${wasm.toString('base64')}\n` } };
+await import('../src/floor.js');
 await import('../src/dsp.js');
 const Dsp = window.WaveglassDsp;
 const x = await Dsp.load();
@@ -55,7 +56,7 @@ test('each receiver hears what the transmitter of its mode sends', () => {
     assert.equal(rx.h, 0);
   }
   assert.throws(() => Dsp.receiver(x, { block: 'waveglass.block.receiver.lsb', values: { width: 3000 } }, RATE, 0), /this receiver gives nothing to hear/);
-  assert.throws(() => Dsp.spectrum(x, 1000, 100), /a spectrum of 1000 samples refused/);
+  assert.throws(() => Dsp.spectrum(x, 1000), /a spectrum of 1000 samples refused/);
 });
 test('a sideband is heard on its own side of the dial and the other is not, also in another width', () => {
   // a carrier so many Hz from the dial, which stands 20 kHz from the centre: whole turns in a block
@@ -107,16 +108,26 @@ test('stereo keeps left and right apart, RDS says who sends, and a width is chan
   assert.deepEqual([am.stereo, am.rds(), am.pilot], [false, null, null], 'only WFM has two sides and names');
 });
 test('the spectrum takes whole blocks of a radio\'s samples and finds the carrier', () => {
-  const s = Dsp.spectrum(x, 1024, 1024);
+  const s = Dsp.spectrum(x, 1024);
   const iq = new Int8Array(2 * 1024 * 3 + 100);
   for (let i = 0; i < iq.length / 2; i++) { iq[2 * i] = 60 * Math.cos((2 * Math.PI * i) / 8) + (i % 3); iq[2 * i + 1] = 60 * Math.sin((2 * Math.PI * i) / 8); }
   assert.equal(s.feed(iq.subarray(0, 2046)), 0, 'less than one is none');
   assert.equal(s.feed(iq), 3);
-  const { db, averages, floor, peaks } = s.take(100e6, 8e6);
+  const { db, averages, floor, floors, peaks } = s.take(100e6, 8e6);
   assert.deepEqual([db.length, averages], [1024, 3]);
   assert.ok(Math.abs(peaks[0].hz - 101e6) < 8e6 / 1024, `${peaks[0].hz}`);
   assert.equal(peaks[0].db, Math.max(...db));
   assert.ok(floor < peaks[0].db - 20);
+  assert.equal(floors.length, 33);
+  assert.equal([...floors].sort((p, q) => p - q)[16], floor, 'the one number is the middle one of the curve');
+  assert.ok(Math.abs(peaks[0].above - (peaks[0].db - globalThis.window.WaveglassFloor.at({ freq: 100e6, rate: 8e6, floors }, peaks[0].hz))) < 0.3);
+  assert.equal(s.take(100e6, 8e6), null, 'nothing came since');
+  s.free();
+  assert.equal(s.feed(iq), 0, 'one given up takes nothing');
+  const own = Dsp.spectrum(x, 1024, false); // a radio with no carrier of its own: one at the centre is a signal
+  own.feed(Int8Array.from({ length: 2048 }, (_, i) => (i % 2 ? 0 : 60 + ((i * 7) % 5))));
+  assert.equal(own.take(100e6, 8e6).peaks[0].bin, 512);
+  own.free();
 });
 
 // ---- the Worker ------------------------------------------------------------------------------------

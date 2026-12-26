@@ -39,7 +39,7 @@ const rx = Dsp.receiver(x, how('wfm'), RATE, 0);
 rx.setStereo(true);
 const sideband = Dsp.receiver(x, how('usb'), RATE, 0);
 const bytes = Int8Array.from({ length: 262144 }, (_, i) => 60 * Math.sin(i / 5) + (i % 3));
-const spectrum = Dsp.spectrum(x, 4096, 1024);
+const spectrum = Dsp.spectrum(x, 4096);
 
 // the ring of the AudioWorklet, from the text the page hands over, and the bytes of a server's sound
 let program;

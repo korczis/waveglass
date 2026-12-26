@@ -1,9 +1,29 @@
-//! The spectrum a frame carries: algoglyph's streaming analyser, and the rules of the peaks shown.
+//! The spectrum a frame carries: algoglyph's streaming analyser, its noise floor as a curve, and the
+//! rules of the peaks shown. The server runs it, and so does the page for a radio of its own
+//! (native/look.rs).
+//!
+//! ```
+//! use algoglyph_kernels::dsp::synth::add_noise;
+//! use waveglass_dsp::spectrum::{Analyzer, FLOORS};
+//! use waveglass_dsp::C32;
+//!
+//! let mut iq = vec![C32::default(); 8 * 4096];
+//! add_noise(&mut iq, -40.0, 1);
+//! let mut a = Analyzer::new(4096, true).unwrap();
+//! let seen = a.look(&iq, 100e6, 8e6).unwrap();
+//! // a curve, flat in noise that is flat, and one number for whoever reads only one
+//! assert_eq!(seen.floors.len(), FLOORS);
+//! assert!(seen.floors.iter().all(|f| (f - seen.floor).abs() < 1.0));
+//! ```
+use algoglyph_kernels::dsp::floor::{noise_quantile_db, stretch, FloorRules, LocalFloor};
 use algoglyph_kernels::dsp::spectrum::{bin_centre, PeakRules, SpectrumAnalyzer};
 use algoglyph_kernels::dsp::C32;
 
 /// How many levels a frame carries. A longer block is reduced to as many.
 pub const BINS: usize = 1024;
+/// The points of the noise floor a frame carries, evenly from one edge of the band to the other;
+/// between two of them it runs straight.
+pub const FLOORS: usize = 33;
 /// A broadcast band shows more than ten stations in 8 MHz.
 const RULES: PeakRules = PeakRules { count: 16, min_separation: 8, margin_db: 6.0 };
 
@@ -16,6 +36,8 @@ pub struct Peak {
     pub hz: f64,
     /// Its level, dBFS.
     pub db: f32,
+    /// How far it stands above the noise floor at its own place, dB.
+    pub above: f32,
 }
 /// One averaged spectrum and what stands out in it.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,10 +46,20 @@ pub struct Look {
     pub db: Vec<f32>,
     /// How many blocks went into it.
     pub averages: u32,
-    /// The noise floor: the median of `db`, dBFS.
+    /// The noise floor in one number: the median of `floors`, dBFS.
     pub floor: f32,
+    /// The noise floor along the band at [`FLOORS`] places, dBFS: where the levels of `db` stand
+    /// half the time when nobody transmits.
+    pub floors: Vec<f32>,
+    curve: Vec<f32>,
     /// Strongest first.
     pub peaks: Vec<Peak>,
+}
+impl Look {
+    /// The noise floor at a bin of [`Look::db`], dBFS; at the last one for a bin beyond it.
+    pub fn floor_at(&self, bin: usize) -> f32 {
+        self.curve[bin.min(self.curve.len() - 1)]
+    }
 }
 
 /// The bin of a carrier at the centre, which algoglyph always passes over: for a radio that leaves
@@ -44,28 +76,49 @@ fn centre(db: &[f32], floor: f32, peaks: &[Peak]) -> Option<usize> {
 pub struct Analyzer {
     block: SpectrumAnalyzer,
     spike: bool,
+    floor: LocalFloor,
 }
 
 impl Analyzer {
     /// `spike`: the radio puts its own carrier at the centre. None for a size it cannot take.
     pub fn new(size: usize, spike: bool) -> Option<Self> {
-        Some(Self { block: SpectrumAnalyzer::new(size, BINS)?, spike })
+        let rules = FloorRules { points: FLOORS, ..FloorRules::default() };
+        Some(Self { block: SpectrumAnalyzer::new(size, BINS)?, spike, floor: LocalFloor::new(size, rules)? })
     }
     /// What a frame says of `iq`, sampled at `rate` around `freq`; None under one whole block.
-    /// Samples after the last one are left out: the next look is at another moment, and a block
-    /// across both would smear.
     pub fn look(&mut self, iq: &[C32], freq: f64, rate: f64) -> Option<Look> {
-        self.block.process(&iq[..iq.len() / self.block.size() * self.block.size()]);
+        self.feed(iq);
+        self.take(freq, rate)
+    }
+    /// The whole blocks of `iq` for the next [`Analyzer::take`], and how many there were. Samples after the
+    /// last one are left out: the next look is at another moment, and a block across both would smear.
+    pub fn feed(&mut self, iq: &[C32]) -> usize {
+        self.block.process(&iq[..iq.len() / self.block.size() * self.block.size()])
+    }
+    /// What was fed since the last take; None when that was no whole block.
+    pub fn take(&mut self, freq: f64, rate: f64) -> Option<Look> {
+        let size = self.block.size();
         let seen = self.block.take()?;
+        seen.refloor(&mut self.floor);
+        // algoglyph gives the mean of the noise. A level shown is the highest of `merged` bins, and
+        // half of those lie above this, so what stands so far above the floor says the same as ever.
+        let merged = size / seen.db().len();
+        let lift = noise_quantile_db(seen.averages(), 0.5f64.powf(1.0 / merged as f64)) as f32;
+        let floors: Vec<f32> = self.floor.points().iter().map(|f| f + lift).collect();
+        stretch(&floors, seen.floor_mut());
+        let curve = seen.floor().to_vec();
         let hz = |at: f64| freq + rate * at;
         let mut peaks = Vec::with_capacity(RULES.count + 1);
-        seen.peaks(RULES, |p| peaks.push(Peak { bin: p.bin, hz: hz(p.centre), db: p.db }));
-        let (db, floor) = (seen.db().to_vec(), seen.floor_db());
-        if let Some(i) = (!self.spike).then(|| centre(&db, floor, &peaks)).flatten() {
+        seen.peaks(RULES, |p| peaks.push(Peak { bin: p.bin, hz: hz(p.centre), db: p.db, above: p.db - curve[p.bin] }));
+        let db = seen.db().to_vec();
+        if let Some(i) = (!self.spike).then(|| centre(&db, curve[db.len() / 2], &peaks)).flatten() {
             peaks.retain(|p| p.bin.abs_diff(i) >= RULES.min_separation);
-            peaks.insert(peaks.partition_point(|p| p.db > db[i]), Peak { bin: i, hz: hz(bin_centre(i, BINS)), db: db[i] });
+            let at = peaks.partition_point(|p| p.db > db[i]);
+            peaks.insert(at, Peak { bin: i, hz: hz(bin_centre(i, db.len())), db: db[i], above: db[i] - curve[i] });
             peaks.truncate(RULES.count);
         }
-        Some(Look { db, averages: seen.averages(), floor, peaks })
+        let mut order = floors.clone();
+        order.sort_unstable_by(f32::total_cmp);
+        Some(Look { db, averages: seen.averages(), floor: order[FLOORS / 2], floors, curve, peaks })
     }
 }

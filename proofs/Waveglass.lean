@@ -25,6 +25,7 @@ import Waveglass.Fan
 import Waveglass.Figure
 import Waveglass.Flac
 import Waveglass.Flipper
+import Waveglass.Floor
 import Waveglass.Framing
 import Waveglass.FramingEdges
 import Waveglass.Front

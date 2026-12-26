@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { runInThisContext } from 'node:vm';
 import { JSDOM } from 'jsdom';
+import '../src/floor.js';
 import '../src/activity.js';
 import '../src/bands.js';
 import '../src/board.js';
@@ -79,12 +80,15 @@ globalThis.fetch = async () => ({ ok: true, json: async () => ({ bridges: RADIOS
 const bridges = window.WaveglassBridges({ box: $('bridges'), list: $('bridges-list'), say, word: String, shown: () => true, onChange: async () => true });
 await bridges.choose('r0');
 
+const FLOORS = Array.from({ length: 33 }, (_, i) => -90 + (i % 5));
+
 export const FIGURES = [
   { module: 'src/address.js', name: 'an address read', bound: 20000, rounds: 2000, run: () => { sink += window.WaveglassAddresses.base('attic.local:9000').length; } },
   // each frame, 10 to 30 a second
   { module: 'src/bands.js', name: 'the band of a tuning', bound: 500000, rounds: 5000, run: () => { sink += globalThis.WaveglassBands.at(bands, { freq: 446.1e6, listen: 446.05e6, rate: 2e6, mode: 'nfm' }) ? 1 : 0; } },
   // each change of a script in the editor
   { module: 'src/bands.js', name: 'a script held to the contract', bound: 300000, rounds: 500, run: () => { sink += globalThis.WaveglassBands.check(script, schema).length + globalThis.WaveglassBands.complete('pmr', script, kinds).width; } },
+  { module: 'src/floor.js', name: 'the floor under each of 1024 levels', bound: 300000, rounds: 500, run: () => { sink += window.WaveglassFloor.bins({ ...frame, floors: FLOORS })[500]; } },
   { module: 'src/signals.js', name: 'the level of a channel', bound: 5000, rounds: 20000, run: () => { sink += window.WaveglassSignals.level(frame, 97.9e6, 98.1e6, true); } },
   { module: 'src/signals.js', name: 'forty rows brought up to date', bound: 25e6, rounds: 20, run: (i) => { signals.paint(SIGNALS, SIGNALS[i % 40].hz, true); } },
   { module: 'src/scanner.js', name: 'a step of the scan', bound: 150000, rounds: 2000, run: () => { const m = scan.step(VIEW); if (m) VIEW.dial = m.listen; } },

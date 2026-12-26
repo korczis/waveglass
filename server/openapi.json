@@ -1239,6 +1239,10 @@
           "bin": {
             "type": "integer"
           },
+          "above": {
+            "type": "number",
+            "description": "How far it stands above the noise floor at its own place, dB"
+          },
           "name": {
             "type": [
               "string",
@@ -1431,7 +1435,14 @@
           },
           "floor": {
             "type": "number",
-            "description": "Median of db, dBFS"
+            "description": "The noise floor in one number, dBFS: the median of floors"
+          },
+          "floors": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "The noise floor along the band, dBFS: 33 places evenly from its lower edge to its upper, straight between two of them. A radio older than this leaves it out"
           },
           "peaks": {
             "type": "array",

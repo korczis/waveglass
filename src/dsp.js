@@ -91,33 +91,26 @@ function factory(root) {
     }
   }
 
-  // Averaged power spectra of `size` samples each, shown as `bins` levels in dBFS, from a radio's
-  // 8-bit IQ. The rules of the peaks are the server's (native/spectrum.rs).
-  class Spectrum extends Block {
-    // Whole blocks only, so nothing of one moment is joined to the next; returns how many there were.
-    feed(i8) {
-      const n = Math.floor(i8.length / 2 / this.size) * this.size;
-      if (!n) return 0;
-      const at = this.x.ag_dsp_input_i8(this.h, n);
-      new Int8Array(this.x.memory.buffer, at, 2 * n).set(i8.subarray(0, 2 * n));
-      this.x.ag_dsp_run_i8(this.h, n);
-      return n / this.size;
-    }
-    // What was fed since the last take, as a frame says it.
-    take(freq, rate) {
-      const tenth = (v) => Math.round(v * 10) / 10;
-      const n = this.x.ag_dsp_spectrum_take(this.h);
-      const db = Array.from(this.view(this.x.ag_dsp_output(this.h), n), tenth);
-      const k = this.x.ag_dsp_spectrum_peaks(this.h, 16, 8, 6);
-      const rows = new Float64Array(this.x.memory.buffer, this.x.ag_dsp_spectrum_peaks_data(this.h), 4 * k);
-      const peaks = Array.from({ length: k }, (_, i) => ({ hz: freq + rate * rows[4 * i + 1], db: tenth(rows[4 * i + 2]), bin: rows[4 * i] }));
-      return { db, averages: this.x.ag_dsp_spectrum_averages(this.h), floor: tenth(this.x.ag_dsp_spectrum_floor(this.h)), peaks };
-    }
-  }
-  function spectrum(x, size, bins) {
-    const s = new Spectrum(x, x.ag_dsp_spectrum_new(size, bins), `a spectrum of ${size} samples`);
-    s.size = size;
-    return s;
+  // Averaged power spectra of `size` samples each from a radio's 8-bit IQ, with their noise floor and
+  // peaks, by the server's own code (native/look.rs). `spike`: the radio has a carrier of its own at the centre.
+  function spectrum(x, size, spike = true) {
+    const h = x.wg_look_new(size, spike ? 1 : 0);
+    if (!h) throw new Error(`a spectrum of ${size} samples refused`);
+    return {
+      // Whole blocks only, so nothing of one moment is joined to the next; returns how many there were.
+      feed(i8) {
+        const n = i8.length >> 1;
+        const at = x.wg_look_input_i8(h, n); // may grow the memory: its buffer after
+        new Int8Array(x.memory.buffer, at, 2 * n).set(i8.subarray(0, 2 * n));
+        return x.wg_look_run(h);
+      },
+      // What was fed since the last take, as a frame says it; null when that was no whole block.
+      take(freq, rate) {
+        const n = x.wg_look_take(h, freq, rate);
+        return n ? JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_look_answer(h), n))) : null;
+      },
+      free() { x.wg_look_free(h); },
+    };
   }
 
   class Transmitter extends Block {

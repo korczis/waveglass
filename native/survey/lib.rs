@@ -187,7 +187,7 @@ impl Survey {
         let db: Vec<f32> = f["db"].as_array().into_iter().flatten().filter_map(|v| v.as_f64().map(|x| x as f32)).collect();
         let hits: Vec<Hit> = f["peaks"].as_array().into_iter().flatten().filter_map(|p| {
             let level = p["db"].as_f64()?;
-            Some(Hit { hz: p["hz"].as_f64()?.round() as i64, db: level as f32, snr: (level - floor) as f32, name: p["name"].as_str().map(str::to_owned) })
+            Some(Hit { hz: p["hz"].as_f64()?.round() as i64, db: level as f32, snr: p["above"].as_f64().unwrap_or(level - floor) as f32, name: p["name"].as_str().map(str::to_owned) })
         }).collect();
         self.watch.see(&Frame { at: (t * 1e3) as i64, freq: freq as i64, rate: rate as i64, db: &db, hits: &hits });
     }

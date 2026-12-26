@@ -9,6 +9,7 @@ globalThis.window = globalThis;
 const require = createRequire(import.meta.url);
 require('../src/demo.js');
 require('../src/front-end.js');
+require('../src/floor.js');
 require('../src/signals.js');
 require('../src/auto-gain.js');
 const record = (id) => JSON.parse(readFileSync(new URL(`../drivers/${id}.json`, import.meta.url), 'utf8'));

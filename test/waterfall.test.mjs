@@ -6,6 +6,7 @@ import { guards } from './guards.mjs';
 
 const GREY = ['#000000', '#ffffff']; // colour i of 256 is i itself
 globalThis.window = globalThis;
+await import('../src/floor.js');
 await import('../src/signals.js');
 await import('../src/waterfall.js');
 
@@ -117,7 +118,7 @@ test('the frames kept are the last ones of one view: the proven cases', () => {
   }
   const w = made();
   for (let i = 0; i < 400; i += 1) w.fall.remember({ ...one(i / 64), iq: 'never kept' });
-  assert.deepEqual([w.fall.history.length, w.fall.history.at(-1).t, Object.keys(w.fall.history[0])], [300, 399 / 64, ['bins', 'freq', 'rate', 'floor', 'db', 't']]);
+  assert.deepEqual([w.fall.history.length, w.fall.history.at(-1).t, Object.keys(w.fall.history[0])], [300, 399 / 64, ['bins', 'freq', 'rate', 'floor', 'floors', 'db', 't']]);
   w.fall.clear();
   assert.deepEqual([w.fall.history, w.fall.levels(97e6, 99e6)], [[], []]);
 });
@@ -129,6 +130,8 @@ test('what stood out between two frequencies, by its age; nothing where the radi
   assert.deepEqual(w.fall.levels(95e6, 97e6), [[-1.5, 70], [0, 72]]);
   assert.deepEqual(w.fall.levels(95e6, 97e6, true), [[-1.5, 10], [0, 12]], 'the middle is the converter\'s own');
   assert.deepEqual(w.fall.levels(110e6, 111e6), [[-1.5, null], [0, null]]);
+  w.fall.remember(one(7, { floors: [-90, -90, -50], db: [-80, -62, -20, -70] }));
+  assert.equal(w.fall.levels(100e6, 102e6).at(-1)[1], -70 + 60, 'over the floor of its own place');
 });
 test('the most and the mean of the power kept, each bin at its middle', () => {
   const w = made();

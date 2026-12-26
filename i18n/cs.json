@@ -928,7 +928,7 @@
   "Power per frequency across the span the radio captures, in dBFS (uncalibrated): each block is windowed and turned into power per bin by the FFT. The shaded band is the channel you listen to; a click listens there.": "Výkon na jednotlivých frekvencích v rozsahu, který rádio zachytí, v dBFS (nekalibrováno): na každý blok se použije okno a FFT ho převede na výkon po binech. Vystínovaný pruh je kanál, který posloucháte; kliknutím začnete poslouchat jinde.",
   "The spectra over time, newest on top: a spectrogram. The dashed line is the frequency you listen to.": "Spektra v čase, nejnovější nahoře: spektrogram. Čárkovaná čára je frekvence, kterou posloucháte.",
   "Signal": "Signál",
-  "The strongest bin inside the channel against the median noise floor, in dB; the bar is full at 50 dB above it.": "Nejsilnější bin v kanálu oproti mediánu šumového dna, v dB; ukazatel je plný při 50 dB nad ním.",
+  "The strongest bin inside the channel against the noise floor beside it, in dB; the bar is full at 50 dB above it.": "Nejsilnější bin v kanálu oproti šumovému dnu v jeho okolí, v dB; ukazatel je plný při 50 dB nad ním.",
   "Squelch": "Umlčovač",
   "Mutes the audio while the signal stands less than this many dB above the noise floor; its red mark on the meter is the level, and 0 is off.": "Ztlumí zvuk, dokud signál nevyčnívá nad šumové dno aspoň o tolik dB; úroveň ukazuje červená značka na měřidle a 0 znamená vypnuto.",
   "Width": "Šířka",

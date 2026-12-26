@@ -8,6 +8,7 @@ import { guards } from './guards.mjs';
 const { window } = new JSDOM('<span id="count"></span><ul id="list"></ul>');
 Object.assign(globalThis, { window, document: window.document });
 await import('../src/panels/kit.js');
+await import('../src/floor.js');
 await import('../src/signals.js');
 const { level, heard } = window.WaveglassSignals;
 
