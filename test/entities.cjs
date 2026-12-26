@@ -19,7 +19,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { patient } = require('./request.cjs');
+const { ours, patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
 
 const argv = process.argv.slice(2);
@@ -48,6 +48,7 @@ async function step(name, fn) {
 }
 
 (async () => {
+  await ours(URL);
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
@@ -269,6 +270,11 @@ async function step(name, fn) {
     assert.ok(await L(() => document.getElementById('entity-search-results').classList.contains('hidden')), 'Escape closes it');
     await page.fill('#entity-search', '');
     await page.waitForFunction(() => /Type to search/.test(document.getElementById('entity-search-results').textContent));
+    await page.fill('#entity-search', 'sim fm 3');
+    if (coverage) await coverage.keep(); // the page's counts, before it is left
+    await page.click('#entity-search-results a');
+    await page.waitForURL(at('stations/99-1-mhz/'));
+    await ready();
   });
 
   await step('in Czech the page is Czech where its scripts speak too: search, tables, a chart, a guide\'s figures; the switch keeps the page and its state', async () => {
