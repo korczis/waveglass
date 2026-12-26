@@ -1,0 +1,37 @@
+# The national frequency plans as data: what a regulator publishes, checked and joined into one small
+# file a program can ask (server/allocations/<country>.json).
+#
+#   cargo run --release --manifest-path native/allocations/Cargo.toml -- [--check] [<root>]
+#   cargo run --release --manifest-path native/allocations/Cargo.toml -- --news <zip> [<root>]
+[package]
+name = "waveglass-allocations"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[[bin]]
+name = "allocations"
+path = "main.rs"
+
+[dependencies]
+waveglass-rhai = { path = "../rhai" }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[[test]]
+name = "plan"
+path = "tests/plan.rs"
+
+# cargo bench --manifest-path native/allocations/Cargo.toml [-- --check]
+[[bench]]
+name = "allocations"
+path = "bench.rs"
+harness = false
+
+[profile.test]
+opt-level = 1

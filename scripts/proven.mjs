@@ -45,7 +45,7 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, gain, wire, air, patience, list }) {
+export async function differs(lines, { pan, cushion, gain, wire, air, patience, list, plan }) {
   const hand = cushion(48000);
   for (const line of lines) {
     const [kind, ...c] = JSON.parse(line);
@@ -75,6 +75,11 @@ export async function differs(lines, { pan, cushion, gain, wire, air, patience, 
       const band = { mhz: centre / 1e6, plan: [], parts: [{ from: a / 1e6, to: b / 1e6 }] };
       const opened = list.opens(band, [lo, hi]);
       said = [list.reach(band, [lo, hi]), opened && opened.freq]; proven = answer;
+    } else if (kind === 'block') {
+      const [ends, x, i] = c;
+      const blocks = ends.map(([from, to]) => ({ from, to }));
+      const found = plan.ask({ blocks, places: [] }, x);
+      said = [found && blocks.indexOf(found.block)]; proven = [i];
     } else if (kind === 'hold') {
       said = air.hold(c[0]); proven = c[1];
     } else {
@@ -116,9 +121,11 @@ async function main() {
     await import('../src/flipper/wire.js');
     await import('../src/flipper/air.js');
     await import('../src/patience.js');
+    await import('../src/bands.js');
     await import('../src/band-list.js');
+    await import('../src/allocations.js');
     const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain,
-      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, patience: globalThis.WaveglassPatience, list: globalThis.WaveglassBandList }) : 'proofs/Cases.lean gave no case';
+      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, patience: globalThis.WaveglassPatience, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
   }

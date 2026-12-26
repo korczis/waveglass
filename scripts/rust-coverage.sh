@@ -9,7 +9,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd) # cargo reads its settings from where it is called, so nothing moves
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
-for crate in native native/rhai native/server; do
+for crate in native native/rhai native/server native/allocations; do
   cargo llvm-cov --quiet --manifest-path "$root/$crate/Cargo.toml" --locked --lcov --output-path "$out/${crate//\//-}.lcov"
 done
 echo "rust-coverage: $(ls "$out"/*.lcov | wc -l | tr -d ' ') reading(s) in $1"
