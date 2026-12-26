@@ -264,3 +264,44 @@ fn without_the_scout_only_the_station_listened_to_is_named() {
     let f = until(&frames, "a second of the band", |f| f["seq"].as_u64() > Some(12));
     assert_eq!(f["stations"], json!([]));
 }
+
+/// A device that is elsewhere 100 ms after it was told, and whose samples come 70 ms after they were
+/// asked for: a carrier 200 kHz above the first frequency, silence at any other.
+struct Late {
+    hz: i64,
+    was: i64,
+    told: Instant,
+}
+impl Source for Late {
+    fn rate(&mut self, _: u32, _: f64) -> Result<(), String> { Ok(()) }
+    fn freq(&mut self, hz: i64) -> Result<(), String> {
+        (self.was, self.hz, self.told) = (self.hz, hz, Instant::now());
+        Ok(())
+    }
+    fn manual(&mut self) -> Result<(), String> { Ok(()) }
+    fn gain(&mut self, _: &str, _: i64) -> Result<(), String> { Ok(()) }
+    fn setting(&mut self, _: &str, _: &str) -> Result<(), String> { Ok(()) }
+    fn start(&mut self) -> Result<(), String> { Ok(()) }
+    fn stop(&mut self) -> Result<(), String> { Ok(()) }
+    fn read(&mut self, into: &mut [C32]) -> Got {
+        let on = if self.told.elapsed() < ms(100) { self.was } else { self.hz };
+        let level = if on == 98_000_000 { 0.5 } else { 0.0 };
+        for (n, s) in into.iter_mut().enumerate() {
+            let at = std::f32::consts::TAU * 0.1 * (n % 10) as f32;
+            *s = C32::new(level * at.cos(), level * at.sin());
+        }
+        std::thread::sleep(ms(70));
+        Got::Samples(into.len())
+    }
+}
+#[test]
+fn no_frame_shows_the_old_frequency_under_the_new_ones_name() {
+    let radio = Radio::new(set("sim", Times::default(), || Ok(Box::new(Late { hz: 0, was: 0, told: Instant::now() }))));
+    tune(&radio, json!({ "freq": 98_000_000, "rate": 2_000_000 }));
+    let frames = radio.read(Kind::Frames);
+    let carrier = |f: &Value| f["peaks"].as_array().unwrap().iter().any(|p| p["db"].as_f64() > Some(-20.0));
+    until(&frames, "the carrier", |f| f["freq"] == 98_000_000 && carrier(f));
+    tune(&radio, json!({ "freq": 100_000_000 }));
+    let f = until(&frames, "the new frequency", |f| f["freq"] == 100_000_000);
+    assert!(!carrier(&f), "{}", f["peaks"]);
+}

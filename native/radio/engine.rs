@@ -301,8 +301,9 @@ impl<'a> Work<'a> {
         })
     }
 
-    /// Everything one block of the radio gives.
-    fn block(&mut self, t: &Tuning, iq: &[C32]) -> Result<(), String> {
+    /// Everything one block of the radio gives. A block asked for while the radio still settled may come
+    /// long after it has: when it was asked for says whether its frequency is the new one.
+    fn block(&mut self, t: &Tuning, iq: &[C32], asked: Instant) -> Result<(), String> {
         let i = self.i;
         if i.frames.readers() > 0 {
             if let Some((aside, target)) = &mut self.scout {
@@ -323,10 +324,9 @@ impl<'a> Work<'a> {
         } else {
             self.channel = Kept(None);
         }
-        let now = Instant::now();
-        if now >= self.next && iq.len() >= t.fft {
+        if asked >= self.next && iq.len() >= t.fft {
             let smooth = if i.between.readers() > 0 { BETWEEN } else { 1 };
-            self.next = due(self.next, i.set.times.frame / smooth, now);
+            self.next = due(self.next, i.set.times.frame / smooth, asked);
             self.drawn = (self.drawn + 1) % smooth;
             if let Some(seen) = self.look.look(iq, t.freq as f64, f64::from(t.rate)) {
                 self.frame(t, &seen);
@@ -529,10 +529,11 @@ impl Inner {
                 self.retune(&mut *dev, &mut work, &mut room, &t, &new)?;
                 t = new;
             }
+            let asked = Instant::now();
             match dev.read(&mut room) {
                 Got::Samples(n) => {
                     heard = Instant::now();
-                    work.block(&t, &room[..n])?;
+                    work.block(&t, &room[..n], asked)?;
                 }
                 got => {
                     if matches!(got, Got::Lost(_)) {
