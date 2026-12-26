@@ -1,0 +1,60 @@
+---
+schema: adr/v1
+id: adr-0016
+kind: adr
+title: The radio is bidirectional; a transmission is agreed to one at a time, bounded and always ended
+status: accepted
+date: 2026-12-26
+tags:
+  - transmit
+  - flipper
+  - hardware
+  - security
+provenance:
+  origin: authored
+---
+
+# ADR 0016: the radio is bidirectional
+
+- Inputs: the owner's orders of 2026-12-26 (session ee9e6975-04c5-4563-944b-8c97ca74e1d1): "blby je, ze
+  ma rozbity display a i tak bych ho rad wrapnul", then "zmen adrs, vse musi byt bidirectional ne jen
+  receive only".
+- Asked through the dialog the same day. "Kde má wrapper žít?": "Ve waveglass přes WebUSB/Web Serial".
+  "Co všechno smí wrapper na Flipperu dělat?": "Všechno včetně vysílání".
+- Amends: ADR 0001 (receive only), ADR 0003 (receive only over WebUSB), ADR 0009 (the encoder reaches no
+  radio).
+
+## Context
+
+Since v1 no code path transmitted. That kept every tool harmless: tuning a shared receiver can be
+undone. A Flipper Zero is a transceiver, and so is a HackRF. The owner wants both directions.
+
+A Flipper answers over its USB serial port with its own protocol (flipperzero-protobuf): the screen as a
+stream, the buttons, the card, and its apps, which take a file and a key press from a computer. So one
+with a broken display is a whole device again.
+
+## Decision
+
+- **Both directions are in scope for every radio.** No design, contract or driver may assume that a radio
+  only receives. Where one does not transmit yet, its page and record say "not yet".
+- **A Flipper Zero is a device of the page over Web Serial** (`src/flipper/`): the protocol (`wire.js`),
+  the session (`link.js`), what may go on the air (`air.js`), the pane (`view.js`). It is opened by a click.
+- **Every transmission is agreed to, one at a time.** The page first says the frequency, the modulation
+  and the protocol. The word given is for that file and for one send.
+- **Bounded and always ended.** The key is held from 0.1 to 10 s, and let go whatever fails in between.
+  The firmware ends a transmission itself when the session is lost.
+- **The device's own limits stand.** A frequency the firmware refuses stays refused; the page does not
+  change its region or its settings.
+- **No rolling codes from here.** This line of ADR 0009 stays: a protocol the firmware marks dynamic is
+  shown and not sent. A copy opens nothing, and it can put the owner's own remote out of step.
+- **No agent transmits by itself.** A tool for agents that transmits needs the same word of a person in
+  the page. A shared radio transmits for its owner only, never for a visitor.
+
+## Consequences
+
+- A Flipper sends the recordings of its card today. A HackRF over WebUSB and the server's radios do not
+  transmit yet: each needs its own change, with these rules.
+- The encoder of ADR 0009 may feed a transmitter once that change exists.
+- The device's own menus can transmit, and the page gives its buttons. The pane says so.
+- The page cannot know what the law allows where the reader stands. It says that the choice is theirs.
+- Web Serial is in Chrome and Edge on a computer; another browser is told so.
