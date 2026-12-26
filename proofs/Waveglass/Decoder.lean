@@ -123,8 +123,8 @@ theorem decode_encode (L : Line) (wf : WF L) (bs : List Bool) :
 `WF` witnesses the symbols' disjointness only at the three nominal points the encoder sends, which
 is all `decode_encode` needs. Robustness is the stronger fact `protocol.rs` relies on when it reads a
 real receiver: a measured run never lands exactly on the nominal — it wanders with the transmitter's
-clock (the tests push it ±15 %). What must hold is that the decoder reads the right bit for ANY run
-inside the sent symbol's `near` window, not only at its centre. That follows once the symbols are
+clock (test/protocols.test.mjs pushes it ±15 %). What must hold is that the decoder reads the right
+bit for ANY run inside the sent symbol's `near` window, not only at its centre. That follows once the symbols are
 distinguishable as whole intervals, not merely at a point. -/
 
 /-- Two windows are disjoint as intervals: one closes before the other opens. -/
