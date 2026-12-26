@@ -17,6 +17,8 @@ import Waveglass.Fan
 import Waveglass.Flac
 import Waveglass.Flipper
 import Waveglass.Allocations
+import Waveglass.Knowledge
+import Waveglass.Waves
 import Waveglass.Framing
 import Waveglass.Front
 import Waveglass.Guests

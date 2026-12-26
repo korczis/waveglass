@@ -9,7 +9,7 @@
     <div class="mb-6">
       <span class="{{ c.ui.pill }} mb-2">{{ m.badge }}</span>
       <h1 class="mb-2 text-3xl font-extrabold tracking-tight text-heading sm:text-4xl"{% if m.name %} translate="no"{% endif %}>{{ m.title }}</h1>
-      <p class="max-w-screen-md mb-4 text-base text-body sm:text-lg">{{ m.summary | safe }}</p>
+      <p class="max-w-screen-md mb-4 text-base text-body sm:text-lg"{% if m.quoted %} translate="no" lang="en"{% endif %}>{{ m.summary | safe }}</p>
       <div class="flex flex-wrap gap-3">{% for a in m.actions %}<a class="{% if loop.first %}{{ c.ui.primary }}{% else %}{{ c.ui.secondary }}{% endif %}" href="{{ a.href }}">{{ a.label }}</a>{% endfor %}</div>
     </div>
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">

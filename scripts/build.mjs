@@ -26,6 +26,7 @@ import { features as registry, matrix as existence, parseSteps, unitTests } from
 import '../src/bands.js';
 import '../src/band-list.js';
 import '../src/allocations.js';
+import { loadKnowledge, onTheAir, texts } from './knowledge.mjs';
 import { topology } from './guides.mjs';
 import { LANGS, complete, prefix, raised, said, translatePage, translateSvg, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
@@ -126,7 +127,7 @@ const units = unitTests(root).length;
 const m = existence(root);
 // Every page but the radio, in every language, rendered by Zola into an emptied dist/; then a page
 // in another language gets its words from i18n/<lang>.json, which must have every one of them.
-const langs = LANGS.map((l) => translator(root, l.id));
+const langs = LANGS.map((l) => translator(root, l.id, null, texts(loadKnowledge(root))));
 const inLang = ({ lang, t }) => ({ root, r: inLanguage(r, lang), data, href, link, revision, repo, ext, t });
 const ctx = { ...inLang(langs[0]), langs };
 // The radio in each language, one file with everything in it: a radio host serves it alone. The data
@@ -147,6 +148,7 @@ const receivers = JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'u
 const receiverTexts = receivers.profiles.flatMap((p) => [p.label, p.about, ...Object.values(p.parameters).flatMap((x) => [x.label, x.help])]);
 // the national frequency plan, as far as a radio tunes (server/band.schema.json)
 const plan = globalThis.WaveglassAllocations.trim(JSON.parse(readFileSync(join(root, 'server/allocations/cz.json'), 'utf8')), 6e9);
+plan.known = onTheAir(loadKnowledge(root)); // and the signals of the knowledge base, by where they are on the air
 // the device protocols and what their fields mean
 const fromServer = (f) => JSON.parse(readFileSync(join(root, 'server', f), 'utf8'));
 const deviceData = { protocols: fromServer('protocols.json').protocols, kinds: fromServer('kinds.json').kinds };

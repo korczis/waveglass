@@ -8,7 +8,7 @@ import '../src/band-list.js';
 import '../src/allocations.js';
 import '../src/profiles.js';
 
-const { trim, ask, views, script, here, groups } = globalThis.WaveglassAllocations;
+const { trim, ask, views, script, here, groups, signals } = globalThis.WaveglassAllocations;
 const { check, complete, at, interpreter } = globalThis.WaveglassBands;
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url));
 const CZ = JSON.parse(read('server/allocations/cz.json'));
@@ -16,7 +16,8 @@ const BANDS = JSON.parse(read('server/bands.json')).bands;
 const RECEIVERS = globalThis.WaveglassProfiles.of(JSON.parse(read('server/profiles.json')).registry.profiles);
 const SCHEMA = JSON.parse(read('server/band.schema.json'));
 const names = (hz, near) => ask(CZ, hz, near).uses.map((u) => CZ.uses[u.id].name.en);
-const words = { newTab: '', say: (t) => t, esc: (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;') };
+const NOBODY = { places: [], names: {} };
+const words = { known: NOBODY, page: (id) => `signals/${id}/`, newTab: '', say: (t) => t, esc: (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;') };
 
 test('a frequency has the narrowest use first, and each use once', () => {
   assert.equal(names(446.00625e6)[0], 'PMR 446');
@@ -93,4 +94,14 @@ test('the answer names who has the frequency, who uses it and where it is writte
   assert.match(html, /href="https:\/\/example\.org\/10-20%20mhz"/);
   assert.doesNotMatch(here(SMALL, 'en', 25e6, words), /Used by/);
   assert.match(here(SMALL, 'en', 90e6, words), /does not reach/);
+});
+test('the signals of the knowledge base that are on the air there are named, four at most, the narrowest first', () => {
+  const known = { places: [[1e6, 30e6, 'wide'], [10e6, 12e6, 'talk'], [11e6, 11e6, 'beep'], [11e6, 11e6, 'beep'], [1e6, 31e6, 'c'], [1e6, 32e6, 'd']],
+    names: Object.fromEntries(['wide', 'talk', 'beep', 'c', 'd'].map((id) => [id, { en: `The ${id}<` }])) };
+  assert.deepEqual(signals(known, 11.001e6, 6250), ['beep', 'talk', 'wide', 'c', 'd']);
+  assert.deepEqual(signals(known, 11.001e6), ['talk', 'wide', 'c', 'd']);
+  const html = here(SMALL, 'en', 11e6, { ...words, known });
+  assert.deepEqual([...html.matchAll(/href="(signals\/[^"]+)"/g)].map((m) => m[1]), ['signals/beep/', 'signals/talk/', 'signals/wide/', 'signals/c/']);
+  assert.ok(html.includes('The beep&lt;') && html.includes('Learn about'));
+  assert.ok(!here(SMALL, 'en', 11e6, words).includes('Learn about'), 'nothing is said where nothing is known');
 });

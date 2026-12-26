@@ -4,6 +4,7 @@
 #   src/wasm/rhai.wasm                     the interpreter of bands/*.rhai (native/rhai)
 #   src/wasm/survey.wasm                   what the radio showed, remembered (native/survey), for the page
 #   src/wasm/profile.wasm                  what can be received and how (native/profile), for the page's own radios
+#   src/wasm/waves.wasm                    the waves of the knowledge base (native/waves)
 #   server/native/waveglass                the server and its commands (native/server), the DSP compiled in
 # --no-tests leaves the crates' tests to scripts/rust-coverage.sh, which runs them too (CI).
 # All are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
@@ -40,6 +41,9 @@ cargo rustc --quiet --manifest-path native/profile/Cargo.toml --release --locked
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_profile.wasm" src/wasm/profile.wasm
 # A radio and its device (native/radio): its tests.
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/radio/Cargo.toml --locked
+# The waves the knowledge pages draw (native/waves); scripts/rust-coverage.sh runs their tests.
+cargo rustc --quiet --manifest-path native/waves/Cargo.toml --release --locked --lib --crate-type cdylib --target wasm32-unknown-unknown
+cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_waves.wasm" src/wasm/waves.wasm
 # waveglass's own program (native/server, ADR 0012); its tests start the simulated radio.
 cargo build --quiet --manifest-path native/server/Cargo.toml --release --locked
 rm -f server/native/waveglass # macOS kills a program that was written over in place

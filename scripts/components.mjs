@@ -42,7 +42,7 @@ const options = (c) => (c.options ? { ...c, options: c.options.map(([value, labe
 const PREPARE = {
   facts: () => ({}),
   stats: (s) => ({ cols: COLS[Math.min(4, s.items.length)] }),
-  table: (s) => ({ count: String(s.rows.length) }),
+  table: (s) => ({ count: String(s.rows.length), few: s.rows.length < 8 }), // a few rows are read, not searched
   chart: (s) => ({ json: json(s.props) }),
   related: () => ({}),
   prose: () => ({}),
@@ -80,6 +80,6 @@ export function pageModel(p, ctx) {
   return { ...shellModel({ r, from, repo: ctx.repo, t, head: { path: p.path, title: pageTitle(title, t(p.kindTitle), NAME), ogTitle: title,
     description: about, ld, ext: ctx.ext } }),
   search: true, trail: p.breadcrumbs.map((b) => ({ title: b.title, href: href(r, b.path, from) })),
-  badge: p.badge, name: p.name === true, title: p.title, summary: prose(p.summary), actions: p.actions, prev: near(p.prev), next: near(p.next),
+  badge: p.badge, quoted: !!p.quoted, name: p.name === true, title: p.title, summary: prose(p.summary), actions: p.actions, prev: near(p.prev), next: near(p.next),
   charts: p.specs.some((s) => s.type === 'chart'), specs: p.specs.map((s) => prepare(s, ctx)) };
 }

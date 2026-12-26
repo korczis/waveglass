@@ -1388,7 +1388,7 @@
     if ($('plan-here').dataset.hz !== String(asked)) {
       $('plan-here').dataset.hz = asked;
       $('plan-at').textContent = mhz(asked);
-      $('plan-here').innerHTML = window.WaveglassAllocations.here(PLAN, LANG, asked, { say, esc, newTab: NEW_TAB });
+      $('plan-here').innerHTML = window.WaveglassAllocations.here(PLAN, LANG, asked, { say, esc, newTab: NEW_TAB, known: PLAN.known, page: (id) => pageOf(entity('signal', id)) });
     }
     const preset = bandNow();
     crumb('crumb-band', preset && bandOf(preset));
