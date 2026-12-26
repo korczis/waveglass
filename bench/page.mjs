@@ -24,6 +24,7 @@ import '../src/recorder.js';
 import '../src/clip.js';
 import '../src/setup-model.js';
 import '../src/watch.js';
+import { labs, settings } from '../scripts/labs.mjs';
 
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
 const ROUNDS = 200000;
@@ -55,6 +56,7 @@ const LOOK = { t: 1, freq: 98e6, rate: 8e6, floor: -90, db: Array(1024).fill(-90
 const model = globalThis.WaveglassSetupModel;
 const watch = globalThis.WaveglassWatch.create();
 const BAND = { freq: 1e8, rate: 8e6, rbw: 1000, floor: -90, simulated: true, peaks: Array.from({ length: 40 }, (_, i) => ({ hz: 97e6 + i * 1e5, db: -20 - i })) };
+const TONE = Float64Array.from({ length: 1024 }, (_, i) => Math.cos(i / 3));
 const RADIOS = Array.from({ length: 32 }, (_, n) => ({ id: n ? `attic-${n + 1}` : 'attic', name: 'Attic', driver: 'sim', revision: n, start: { freq: 98e6 + n, gains: { lna: 24 } } }));
 const TAKEN = RADIOS.map((r) => r.id);
 const { WaveglassFlipperWire: wire, WaveglassFlipperAir: air, WaveglassFlipperLink: open, WaveglassFlipperView: view } = globalThis;
@@ -110,6 +112,10 @@ export const FIGURES = [
   { module: 'src/setup-model.js', name: 'an id beside 32 radios', bound: 60000, run: () => { sink += model.idOf('Attic', TAKEN).length; }, rounds: 2000 },
   { module: 'src/setup-model.js', name: 'an import of 32 radios told', bound: 6e6, run: () => { sink += model.plan(RADIOS, RADIOS).length; }, rounds: 50 },
   { module: 'src/watch.js', name: 'a frame of 40 peaks taken', bound: 200000, run: () => watch.take(BAND), rounds: 2000 },
+  // each move of a control in an article; a page redraws within a frame or two
+  { module: 'src/labs/kit.js', name: 'a spectrum of 1024 samples', bound: 5e6, run: () => { sink += globalThis.WaveglassLabKit.spectrum(TONE, TONE)[1]; }, rounds: 50 },
+  ...[['src/labs/deemphasis.js', 10e6], ['src/labs/folding.js', 20e6], ['src/labs/leakage.js', 30e6], ['src/labs/sampling.js', 10e6], ['src/labs/stereo.js', 5e6], ['src/labs/threshold.js', 100e6]]
+    .map(([module, bound]) => { const lab = labs[module.slice(9, -3)]; return { module, name: 'the lab run once', bound, run: () => { sink += Object.keys(lab.run(settings(lab)).out).length; }, rounds: 10 }; }),
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
 ];
 

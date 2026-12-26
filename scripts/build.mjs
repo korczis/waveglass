@@ -24,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps, unitTests } from './existence.mjs';
 import { topology } from './guides.mjs';
+import { files as labFiles } from './labs.mjs';
 import { LANGS, complete, prefix, raised, said, translatePage, translateSvg, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
 import { format, writeCards } from './og.mjs';
@@ -184,7 +185,7 @@ function radio(tr) {
 }
 const radios = langs.map(radio);
 const app = radios[0];
-const scripts = said(root, ['src/entity.js', 'src/graph-figure.js', 'src/landing.js']);
+const scripts = said(root, ['src/entity.js', 'src/graph-figure.js', 'src/landing.js', ...labFiles.map((f) => `src/labs/${f}`)]);
 const landings = langs.map((tr) => {
   const c = inLang(tr);
   const landing = renderLanding({ ...c, features: stable, matrix: m, steps, units, entities: { r: c.r, data, href, link } });

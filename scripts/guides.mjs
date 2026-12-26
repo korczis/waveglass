@@ -15,6 +15,7 @@
 //   [label](site:<path>)   a page of the site (the radio, a section of the landing, a JSON file)
 //   ![alt](../figures/<f>) a figure of docs/figures, which GitHub shows too
 //   {{name}}               a fact of facts() below; a name it does not give fails the build
+// What a paper adds (equations, works cited, labs) is in scripts/papers.mjs.
 //   <!-- spec:<name> -->   a derived component between two sections (scripts/guide-render.mjs)
 import { constant, find } from './rust.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -120,7 +121,14 @@ export function facts(root) {
   const algoglyph = pick(read(root, 'native/Cargo.toml'), /rev = "([0-9a-f]{40})"/, 'the algoglyph revision')[1];
   const deemphs = JSON.parse(read(root, 'server/openapi.json')).components.schemas.Params.properties.deemph.enum;
   const jobs = [...read(root, '.github/workflows/ci.yml').matchAll(/^ {4}name: (.+)$/gm)].map((x) => x[1]);
+  const says = (file, re, what) => pick(read(root, file), re, what)[1];
+  const [bench, adr, chain] = ['native/bench_receiver.rs', '.ai/repo/adrs/0002-dsp-in-algoglyph.md', 'server/dsp-chain.json'];
   const v = {
+    window_db: says(chain, /no sidelobe above (-\d+) dB/, 'the window\'s sidelobes'), stage_db: says(chain, /rejecting by (\d+) dB/, 'a stage\'s rejection'),
+    target_snr_db: says(chain, /reaches (\d+) dB SNR/, 'the high blend\'s target'),
+    bench_alone_db: says(bench, /"alone", &clean, (\d+)\.0/, 'the floor alone'), bench_beside_db: says(bench, /&crowded, (\d+)\.0/, 'the floor beside a neighbour'),
+    neighbour_db: says(bench, /beside a neighbour (\d+) dB/, 'the neighbour\'s level'),
+    adr_old_db: says(adr, /with a station \+20 dB at 1\.9 MHz, \*\*([\d.]+) dB/, 'the first receiver\'s SINAD'), adr_new_db: says(adr, /SINAD ([\d.]+) dB with and without/, 'the new receiver\'s SINAD'),
     server_rates: list(rates.map(mega)), usb_rates: list(usbRates.map(mega)), fft_sizes: list(ffts),
     freq_min_mhz: mega(hackrf.freq.min), freq_max_ghz: String(hackrf.freq.max / 1e9),
     default_rate_ms: mega(rate), default_fft: String(fft), default_rbw_khz: (rate / fft / 1e3).toFixed(2),

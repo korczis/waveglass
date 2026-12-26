@@ -6,6 +6,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl, prose } from './components.mjs';
+import { files as labFiles, labSpec } from './labs.mjs';
+import { citations, parts, works } from './papers.mjs';
 import { PRE, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
 import { writeCards } from './og.mjs';
@@ -270,7 +272,7 @@ function catalogueSpecs(k, ctx) {
 function record(e, r, ctx) {
   const data = e.kind === 'feature'
     ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])) }
-    : e.kind === 'guide' ? { meta: e.data.meta, sections: e.data.sections, markdown: guideMarkdown(e.data, ctx) } : e.data;
+    : e.kind === 'guide' ? { meta: e.data.meta, sections: e.data.sections, labs: labsOf(e.data).map((id) => labSpec(id, e.data.path)), markdown: guideMarkdown(e.data, ctx) } : e.data;
   return { kind: e.kind, id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
     app: e.app ? r.site + e.app : null, source: e.source, facts: e.row, data,
     relations: Object.fromEntries(Object.entries(e.relations).map(([k, ids]) => [k, ids.map((id) => {
@@ -285,7 +287,8 @@ function ld(e, ctx) {
   if (e.kind !== 'guide') return { ldType: 'DefinedTerm' };
   const who = audiences(ctx.root);
   const { t = (x) => x } = ctx;
-  return { ldType: 'TechArticle', ld: { headline: t(e.title), inLanguage: ctx.r.lang, articleSection: e.data.sections.map(t),
+  const { cites } = parts(e.data.body);
+  return { ldType: 'TechArticle', ld: { ...(cites.length ? { citation: citations(cites, works(ctx.root)) } : {}), headline: t(e.title), inLanguage: ctx.r.lang, articleSection: e.data.sections.map(t),
     audience: { '@type': 'Audience', audienceType: e.data.meta.audience.map((a) => t(who.find((x) => x.id === a).title)).join(', ') } } };
 }
 
@@ -309,6 +312,7 @@ export function openapi(r) {
   servers: [{ url: r.site.replace(/\/$/, '') }], paths, components: { schemas: { Entity: entity } } };
 }
 
+const labsOf = (g) => parts(g.body).labs;
 const write = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
 const jsonText = (v) => `${JSON.stringify(v, null, 1)}\n`;
 
@@ -338,6 +342,8 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));
   for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js', 'bands.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
+  mkdirSync(join(dist, 'assets/labs'), { recursive: true });
+  for (const f of labFiles) copyFileSync(join(root, 'src/labs', f), join(dist, 'assets/labs', f));
   for (const k of r.kinds) {
     write(join(dist, `api/${k.plural}.json`), jsonText({ kind: k.kind, title: k.title, about: k.about, source: k.source,
       count: k.count, page: href(r, k.path, null),

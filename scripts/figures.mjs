@@ -21,6 +21,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as echarts from 'echarts';
 import { markdownTable, matrix } from './existence.mjs';
+import { loadGuides } from './guides.mjs';
+import { withReferences, works } from './papers.mjs';
 import { markdownGuides, markdownIndex, routes } from './routes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -557,4 +559,11 @@ const fresh = readme.replace(between, (_, a, b) => `${a}${markdownTable(matrix(r
   .replace(guides, (_, a, b) => `${a}${markdownGuides(r)}\n${b}`);
 if (check && fresh !== readme) { console.error('stale: the existence table, the guides or the entity index of README.md (run: node scripts/figures.mjs)'); stale += 1; }
 if (!check) writeFileSync(readmeFile, fresh);
+// The works each article cites, between its markers.
+for (const { path } of loadGuides(root)) {
+  const was = readFileSync(join(root, path), 'utf8');
+  const now = withReferences(was, works(root));
+  if (now === was) continue;
+  if (check) { console.error(`stale: the references of ${path} (run: node scripts/figures.mjs)`); stale += 1; } else writeFileSync(join(root, path), now);
+}
 process.exit(stale ? 1 : 0);

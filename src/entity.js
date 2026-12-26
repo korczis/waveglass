@@ -191,7 +191,9 @@
   let host;
   const loadHost = () => { host = host || loadAsset(root, 'bands.js').then(() => fetch(`${root}app/rhai.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => window.WaveglassBands.interpreter(b)).catch((e) => { host = null; throw e; }); return host; };
-  const NEEDS = { frame: loadHost };
+  // a lab: the arithmetic the labs share, then its own model (src/labs/)
+  const loadLab = (f) => loadAsset(root, 'labs/kit.js').then(() => loadAsset(root, `labs/${f.props.lab}.js`)).then(() => window.WaveglassLabs[f.props.lab]);
+  const NEEDS = { frame: loadHost, lab: loadLab };
   const FIGURES = {
     // a device's frame: its first row on the air, and what the decoder makes of the whole burst
     frame(p, s, chart, f, ask) {
@@ -233,6 +235,19 @@
       };
       return { raw: sent.raw, rows: got ? String(got.count) : say('fewer than {1}', record.checks[0].times),
         reading: got ? Object.keys(p.names).map(tell).join(' · ') : say('nothing: too few rows agree, so no reading is shown') };
+    },
+    // a lab of an article: its own model and drawing, and which of its tasks these settings solve
+    lab(p, s, chart, f, lab) {
+      const own = Object.fromEntries(Object.entries(s).map(([k, v]) => [k.slice(p.lab.length + 1), v]));
+      const d = lab.run(own);
+      chart.setOption(lab.option(d, own, { axis: (x) => axis({ type: 'value', ...x }), say, color: pal(), ink: token('--viz-ink'), muted: token('--viz-muted') }), { notMerge: true });
+      for (const task of f.frame.querySelectorAll('[data-lab-task]:not([data-found])')) {
+        if (!lab.tasks[task.dataset.labTask].done(d.num, own)) continue;
+        task.dataset.found = '';
+        task.querySelector('output').textContent = say('Found');
+        task.querySelector('details').open = true;
+      }
+      return d.out;
     },
     // an FM signal at the receiver's channel rate: its IQ, the discriminator's reading, its spectrum
     fm(p, s, chart) {
@@ -345,7 +360,7 @@
     }
   }
   async function drawFigure(f) {
-    const [need] = await Promise.all([NEEDS[f.kind] && NEEDS[f.kind](), loadEcharts()]);
+    const [need] = await Promise.all([NEEDS[f.kind] && NEEDS[f.kind](f), loadEcharts()]);
     const chart = charts[f.id] || ecInit(f.id);
     if (!f.mounted) chart.on('click', (e) => { if (e.data && e.data.href) location.href = e.data.href; });
     f.mounted = true;
@@ -362,6 +377,20 @@
         const v = readControls(f)[c.dataset.figControl];
         setParam(c.dataset.figControl, c.type === 'checkbox' ? (v ? '1' : '0') : v);
         drawFigure(f);
+      });
+    }
+  }
+  // a task's "Show me": its settings put into the controls and the address
+  for (const f of figures.filter((x) => x.kind === 'lab')) {
+    for (const b of f.frame.querySelectorAll('[data-lab-solve]')) {
+      b.addEventListener('click', async () => {
+        const lab = await loadLab(f);
+        for (const [k, v] of Object.entries(lab.tasks[b.dataset.labSolve].solution)) {
+          writeControl(f, `${f.props.lab}.${k}`, String(v));
+          setParam(`${f.props.lab}.${k}`, String(v));
+        }
+        await drawFigure(f);
+        f.frame.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
       });
     }
   }

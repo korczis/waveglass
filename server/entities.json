@@ -98,13 +98,13 @@
    "kind": "guide",
    "id": "principle",
    "title": "The principle: from radio waves to sound",
-   "summary": "What a software-defined radio samples and what waveglass does with the samples: IQ, the FFT behind the spectrum and the waterfall, the channel, FM and AM, stereo, de-emphasis and RDS.",
+   "summary": "What a software-defined radio samples and what waveglass does with the samples, with the equations, the measurements and labs you drive: IQ, the spectrum, the channel, FM and its noise, stereo, de-emphasis, AM and RDS.",
    "page": "https://korczis.github.io/waveglass/guides/principle/",
    "api": "https://korczis.github.io/waveglass/api/guides/principle.json",
    "app": "https://korczis.github.io/waveglass/app/?f=98.600&m=wfm&listen=99.1",
    "facts": {
     "audience": "listen, learn",
-    "sections": 8,
+    "sections": 15,
     "cites": 27
    },
    "relations": {

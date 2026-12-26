@@ -305,7 +305,7 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
     const html = readFileSync(join(DIST, g.path, 'index.html'), 'utf8');
     assert.ok(!html.includes('{{'), `${g.key}: every fact filled in`);
     assert.match(html, /"@type":"TechArticle"/, `${g.key}: a TechArticle`);
-    assert.equal(html.match(/data-figure="/g).length, 1, `${g.key}: one figure`);
+    assert.equal(html.match(/data-figure="(?!lab")/g).length, 1, `${g.key}: one figure beside its labs`);
     // its relations are exactly the entities it links (and the guides that link it), each naming it back
     const own = Object.entries(g.relations).flatMap(([k, ids]) => ids.map((id) => `${k}:${id}`));
     assert.deepEqual(own.filter((k) => !k.startsWith('guide:')).sort(), g.data.mentions.filter((k) => !k.startsWith('guide:')).sort(), g.key);

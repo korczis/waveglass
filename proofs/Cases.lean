@@ -96,3 +96,8 @@ def main : IO Unit := do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
+  -- where a tone appears, at even and odd rates, on both sides of the centre
+  for r in [(1 : Int), 2, 7, 50, 200, 400] do
+    for k in List.range 41 do
+      let f : Int := (Int.ofNat k - 20) * 37
+      IO.println s!"[\"alias\",{f},{r},{Alias.alias f r}]"

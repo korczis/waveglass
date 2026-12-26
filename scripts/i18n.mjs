@@ -96,7 +96,7 @@ export const raised = (root, files) => [...new Set(files.flatMap((f) => (f.endsW
 // ---- a page's HTML, as a tree of what it holds
 const VOID = /^(?:area|br|col|hr|img|input|link|meta|source|wbr)$/;
 const TOKEN = /<!--[\s\S]*?-->|<(script|style)\b(?:"[^"]*"|[^">])*>[\s\S]*?<\/\1>|<\/?[a-zA-Z](?:"[^"]*"|[^">])*>|[^<]+|</g;
-const INLINE = /^(?:a|b|strong|em|i|code|span|output|kbd|sub|sup|small|svg|br|abbr)$/;
+const INLINE = /^(?:a|b|strong|em|i|code|span|output|kbd|sub|sup|small|svg|math|cite|br|abbr)$/;
 const ATTRS = / (aria-label|aria-roledescription|title|alt|placeholder)="([^"]*)"/g;
 // the texts of the data a page's scripts draw (a figure's, a chart's, the matrix's)
 const TEXT_KEYS = new Set(['label', 'title', 'about', 'name', 'yName', 'categories', 'short', 'reason', 'labels']);
@@ -127,7 +127,7 @@ export function parse(html) {
 const out = (n) => (n.text !== undefined ? n.text : n.raw !== undefined ? n.raw : n.open + n.kids.map(out).join('') + n.close);
 const textOf = (n) => (n.text !== undefined ? unesc(n.text) : n.raw !== undefined ? '' : n.kids.map(textOf).join(''));
 const kept = (n) => / translate="no"/.test(n.open || '');
-const inline = (n) => n.text !== undefined || (n.raw === undefined && INLINE.test(n.tag) && (n.tag === 'svg' || n.kids.every(inline)));
+const inline = (n) => n.text !== undefined || (n.raw === undefined && INLINE.test(n.tag) && (/^(?:svg|math)$/.test(n.tag) || n.kids.every(inline)));
 
 /** A run of text and inline elements as one message, and the way back. */
 function message(run) {
@@ -141,7 +141,7 @@ function message(run) {
       return `\`${text}\``;
     }
     const i = held.push(n);
-    const inner = kept(n) || /^(?:code|svg|br)$/.test(n.tag) || HASH.test(text) || (n.tag !== 'a' && !wordy(text)) ? '' : n.kids.map(say).join('');
+    const inner = kept(n) || /^(?:code|svg|br|math)$/.test(n.tag) || HASH.test(text) || (n.tag !== 'a' && !wordy(text)) ? '' : n.kids.map(say).join('');
     return inner.trim() ? `<${i}>${inner}</${i}>` : `<${i}/>`;
   };
   const text = run.map(say).join('').replace(/\s+/g, ' ');
@@ -187,7 +187,7 @@ export function translateHtml(html, t) {
   function walk(n) {
     if (kept(n)) return;
     if (n.open) attrs(n);
-    if (/^(?:code|pre|svg)$/.test(n.tag)) return;
+    if (/^(?:code|pre|svg|math)$/.test(n.tag)) return;
     const kids = [];
     let group = [];
     const flush = () => {

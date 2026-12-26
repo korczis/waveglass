@@ -1,3 +1,4 @@
+import Waveglass.Alias
 import Waveglass.Aside
 import Waveglass.Asking
 import Waveglass.AutoGain

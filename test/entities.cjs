@@ -276,8 +276,8 @@ async function step(name, fn) {
     await page.waitForURL(at('cs/stations/#?q=99.1'));
     // an ECharts figure and a node graph name what they draw in Czech
     await page.goto(at('cs/guides/principle/#?max=fm-frame'));
-    await page.waitForFunction(() => document.querySelector('[data-figure][data-drawn]'), null, { timeout: 20000 });
-    assert.deepEqual(await L(() => echarts.getInstanceByDom(document.querySelector('[data-figure]')).getOption().legend[0].data), ['vysláno', 'přečteno', 'spektrum']);
+    await page.waitForFunction(() => document.querySelector('[data-figure="fm"][data-drawn]'), null, { timeout: 20000 });
+    assert.deepEqual(await L(() => echarts.getInstanceByDom(document.querySelector('[data-figure="fm"]')).getOption().legend[0].data), ['vysláno', 'přečteno', 'spektrum']);
     await page.goto(at('cs/guides/topology/#?max=topology-frame'));
     await page.waitForFunction(() => document.querySelector('[data-figure][data-drawn]'), null, { timeout: 20000 });
     const names = await L(() => window.WaveglassEntity.figures[0].props.nodes.map((n) => n.label));
@@ -446,8 +446,8 @@ async function step(name, fn) {
     for (const route of guides) {
       await page.goto(at(route));
       await ready();
-      const id = await page.getAttribute('[data-figure]', 'id');
-      const kind = await page.getAttribute('[data-figure]', 'data-figure');
+      const id = await page.getAttribute('[data-figure]:not([data-figure="lab"])', 'id');
+      const kind = await page.getAttribute('[data-figure]:not([data-figure="lab"])', 'data-figure');
       // ECharts loads only when the figure comes near the view
       if (await L((x) => document.getElementById(`${x}-frame`).getBoundingClientRect().top > innerHeight + 200, id)) {
         far += 1;
@@ -540,6 +540,73 @@ async function step(name, fn) {
       await page.evaluate(() => localStorage.removeItem('color-theme'));
     }
     assert.ok(far >= 1, 'a figure far down the page loads only when it comes near');
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  await step('every lab of an article is solved in the browser: each task by hand or by its answer, its settings in the address, in both languages', async () => {
+    const items = (await (await page.request.get(at('api/guides.json'))).json()).items;
+    let count = 0;
+    for (const { id } of items) {
+      const { labs } = (await (await page.request.get(at(`api/guides/${id}.json`))).json()).data;
+      if (!labs.length) continue;
+      for (const [lang, found] of [['', 'Found'], ['cs/', 'Nalezeno']]) {
+        await page.goto(at(`${lang}guides/${id}/`));
+        await ready();
+        for (const lab of labs) {
+          const frame = page.locator(`#${lab.id}-frame`);
+          const times = () => L((x) => Number(document.getElementById(x).dataset.drawn || 0), lab.id);
+          await frame.scrollIntoViewIfNeeded();
+          await page.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, lab.id, { timeout: 15000 });
+          assert.equal(await frame.locator('[data-found]').count(), 0, `${lab.id}: nothing is found before the reader begins`);
+          // a control by hand: drawn again, and in the address under the lab's own name
+          const slider = frame.locator('input[type="range"]').first();
+          if (await slider.count()) {
+            const n = await times();
+            await slider.focus();
+            await page.keyboard.press('ArrowLeft');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowRight');
+            await page.waitForFunction(([x, k]) => Number(document.getElementById(x).dataset.drawn) > k, [lab.id, n]);
+            const name = await slider.getAttribute('data-fig-control');
+            assert.ok(name.startsWith(`${lab.id.slice(4)}.`));
+            assert.equal(hashParams().get(name), await slider.inputValue(), name);
+          }
+          for (const { i } of lab.tasks) {
+            const task = frame.locator(`[data-lab-task="${i}"]`);
+            if (await task.locator('details').getAttribute('open') === null) await task.locator('summary').click();
+            await task.locator('[data-lab-solve]').click();
+            await page.waitForFunction(([x, k]) => 'found' in document.querySelector(`#${x}-frame [data-lab-task="${k}"]`).dataset, [lab.id, i], { timeout: 5000 });
+            assert.equal(await task.locator('output').textContent(), found);
+            count += 1;
+          }
+          // the chart answers the pointer
+          await page.locator(`#${lab.id} canvas`).first().hover({ position: { x: 160, y: 120 } });
+          await page.locator(`#${lab.id} canvas`).first().hover({ position: { x: 170, y: 122 } });
+          await page.waitForFunction((x) => [...document.querySelectorAll(`#${x} > div`)].some((d) => /\d/.test(d.textContent) && getComputedStyle(d).visibility === 'visible'), lab.id, { timeout: 5000 });
+        }
+        // the address holds the last answer of each lab: opened again, those tasks are found at once
+        await page.reload();
+        await ready();
+        await page.locator(`#${labs[0].id}-frame`).scrollIntoViewIfNeeded();
+        await page.waitForFunction((x) => document.querySelector(`#${x}-frame [data-found]`), labs[0].id, { timeout: 15000 });
+      }
+    }
+    assert.ok(count >= 20, `${count} tasks solved`);
+  });
+
+  await step('an equation of an article is read by its number, a citation leads to its work, and a phone shows it whole or scrolls it alone', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(at('guides/principle/'));
+    await ready();
+    const { data } = await (await page.request.get(at('api/guides/principle.json'))).json();
+    const numbers = [...data.markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]);
+    assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.map((e) => [e.id, e.getAttribute('aria-label')])), numbers.map((n, i) => [`eq-${n}`, `Equation ${i + 1}`]));
+    assert.ok(await page.$$eval('main math', (ms) => ms.every((m) => m.getBoundingClientRect().height > 4)), 'the browser draws the mathematics');
+    const dead = await page.$$eval('main a[href^="#"]', (as) => as.map((a) => a.getAttribute('href')).filter((h) => !document.getElementById(h.slice(1))));
+    assert.deepEqual(dead, []);
+    await page.click('a[href="#ref-shannon1949"]');
+    assert.ok(await page.locator('#ref-shannon1949').isVisible());
+    assert.ok(await L(() => document.documentElement.scrollWidth <= innerWidth));
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
@@ -748,7 +815,7 @@ async function step(name, fn) {
         await p.goto(at(route));
         await ready(p);
         assert.equal(await p.evaluate(() => document.documentElement.classList.contains('dark')), theme === 'dark');
-        const id = await p.getAttribute('[data-figure]', 'id');
+        const id = await p.getAttribute('[data-figure]:not([data-figure="lab"])', 'id');
         await p.locator(`#${id}`).scrollIntoViewIfNeeded();
         await p.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, id, { timeout: 15000 });
         const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
