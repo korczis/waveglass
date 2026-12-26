@@ -2,7 +2,7 @@
 schema: feature/v1
 id: entity-pages
 kind: feature
-title: Every station, band, mode, DSP stage, feature, MCP tool and API operation has its own page
+title: Every station, band, protocol, signal, mode, DSP stage, feature, MCP tool and API operation has its own page
 short_title: Entity pages
 headline: Open any thing the radio's data holds on its own page, linked to everything it relates to, and from there in the radio.
 summary: scripts/routes.mjs derives one route per entity from the data; scripts/build.mjs renders each from data-driven components with canonical, OpenGraph and JSON-LD, plus the sitemap, llms.txt, the search index and a static JSON API with OpenAPI; the MCP tool entity and GET /api/entities serve the same index.

@@ -2,7 +2,8 @@
 
 Each `<id>.rhai` here is one kind of device: a thermometer, a doorbell, a remote, an aircraft. It says how the
 device keys its carrier, what the bits of a frame hold and what proves a reading. One decoder reads
-them all ([ADR 0009](../.ai/repo/adrs/0009-device-protocols-are-records.md)).
+every keyed burst ([ADR 0009](../.ai/repo/adrs/0009-device-protocols-are-records.md)); aircraft have a receiver
+of their own, [below](#a-standard-with-a-receiver-of-its-own).
 
 ## Add one
 
@@ -21,8 +22,9 @@ compose([base("modulation/ook-433"), base("coding/pairs"), base("framing/rows"),
 ```
 
 Then run `node scripts/protocols.mjs` and `node test/protocols.test.mjs`. The first says in one line
-what is wrong, with the file and the line. The second holds the new record to every generated test. Its
-page, its controls, `/api/protocols` and the MCP tool `entity` follow by themselves.
+what is wrong, with the file and the line. The second holds the new record to every generated test; both
+need the interpreter, `src/wasm/rhai.wasm`, which `scripts/native.sh` builds. `node scripts/routes.mjs` and
+`node scripts/build.mjs` then give it its page, its controls, its place in `/api/protocols` and in the MCP tool `entity`.
 
 ## What a script has
 
@@ -36,7 +38,14 @@ page, its controls, `/api/protocols` and the MCP tool `entity` follow by themsel
 | `agree(times)` | the check that so many rows are equal, at least 3 |
 
 The times of `line` are microseconds, or multiples of a `unit: [shortest, longest]` that the decoder
-measures in each burst. A script has no files, no network and no clock.
+measures in each burst. `tolerance` says how far off a time may be: 0.25 of it when `line` comes from
+`base("coding/pairs")`, from 0.05 to 0.45. Two bits, or a bit and the start of a row, whose times could be mistaken for
+each other at that tolerance are refused.
+
+Some chips send the gap before the pulse. `first: "gap"` in `line` says so, and `zero`, `one` and `mark` are then
+`[gap, pulse]` ([`ht12e.rhai`](ht12e.rhai), [`ht6p20.rhai`](ht6p20.rhai)). Left out, the pulse comes first.
+
+A script has no files, no network and no clock.
 
 ## A standard with a receiver of its own
 

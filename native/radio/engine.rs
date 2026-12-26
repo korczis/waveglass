@@ -3,26 +3,32 @@
 //! other software can have it. What takes long (the RDS of other stations, the devices heard) is beside
 //! that thread (native/aside.rs), which never waits for it.
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
+use spectrum_core::block::{Block, Format};
+use spectrum_core::ring::{Piece, Ring};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
-use waveglass_dsp::receiver::{pcm, Channel, Listen, Receiver, AUDIO_RATE, COMPOSITE_RATE};
+use waveglass_dsp::receiver::{pcm, Channel, How, Receiver, AUDIO_RATE, COMPOSITE_RATE};
 use waveglass_dsp::spectrum::{Analyzer, Look, Peak};
 use waveglass_dsp::stations::{Scout, Seen, Station, Stations, Target};
 use waveglass_dsp::C32;
+use waveglass_profile::Registry;
 
 use crate::fan::{lock, Fan, Item, Reader};
 use crate::source::{configure, Got, Source};
-use crate::tuning::{Record, Tuning, TUNES_PER_SECOND};
+use crate::tuning::{Record, Tuning, Wrong, TUNES_PER_SECOND};
 
 pub const FRAME: &str = "frame/1";
 /// Frames of a smooth stream for each look, the look among them.
 const BETWEEN: u32 = 3;
+/// Bytes of a second of the channel: 16-bit I and Q.
+pub const CHANNEL_BYTES: usize = COMPOSITE_RATE as usize * 4;
 /// 20 ms of the channel's IQ in bytes: a queue's length is then its age.
-const IQ_BLOCK: usize = COMPOSITE_RATE as usize / 50 * 4;
+const IQ_BLOCK: usize = CHANNEL_BYTES / 50;
 /// Spectra in one read: enough for an average, short enough to be a moment.
 const SPECTRA: usize = 8;
 
@@ -55,6 +61,8 @@ pub struct Settings {
     pub id: String,
     pub name: String,
     pub record: Record,
+    /// What can be received here at the start; `Radio::install` changes it.
+    pub profiles: Registry,
     pub open: Open,
     /// The devices plugged in that `open` could open.
     pub find: Find,
@@ -62,6 +70,8 @@ pub struct Settings {
     pub scout: bool,
     /// server/protocols.json's records: what the devices heard are read by.
     pub protocols: Vec<Value>,
+    /// Bytes of the channel's last samples kept to be cut out later; 0: none.
+    pub keep: usize,
     pub times: Times,
 }
 
@@ -78,8 +88,10 @@ pub enum Kind {
 /// Why a tuning was not done.
 #[derive(Debug, PartialEq)]
 pub enum No {
-    Wrong(String),
+    Wrong(Wrong),
     Often,
+    /// Somebody tuned since the number the request was made for; the number now.
+    Stale(u64),
 }
 
 #[derive(Clone, Default)]
@@ -105,6 +117,9 @@ struct Plugged {
 struct Inner {
     set: Settings,
     tuning: Mutex<Tuning>,
+    /// How many tunings there were: which one a request was made for.
+    tuned: AtomicU64,
+    profiles: Mutex<Arc<Registry>>,
     tunes: Mutex<Vec<Instant>>,
     frames: Fan,
     between: Fan,
@@ -117,6 +132,10 @@ struct Inner {
     stations: Arc<Mutex<Stations>>,
     plugged: Mutex<Plugged>,
     found: Condvar,
+    /// The channel's last samples, and when the newest of them came.
+    kept: Mutex<(Ring<Item>, f64)>,
+    /// How often the samples were counted anew.
+    epochs: AtomicU32,
 }
 #[derive(Clone)]
 pub struct Radio(Arc<Inner>);
@@ -151,10 +170,13 @@ pub fn wrong(why: &str) -> String {
 
 impl Radio {
     pub fn new(set: Settings) -> Self {
-        let tuning = Mutex::new(set.record.defaults());
+        let tuning = Mutex::new(set.record.defaults(&set.profiles));
+        let profiles = Mutex::new(Arc::new(set.profiles.clone()));
+        let kept = Mutex::new((Ring::new(set.keep), 0.0));
         Self(Arc::new(Inner {
-            set, tuning, tunes: Mutex::default(), frames: Fan::default(), between: Fan::default(), audio: Fan::default(), iq: Fan::default(),
-            thread: Mutex::default(), ended: Condvar::new(), state: Mutex::default(), stations: Arc::default(), plugged: Mutex::default(), found: Condvar::new(),
+            set, tuning, tuned: AtomicU64::new(0), profiles, tunes: Mutex::default(), frames: Fan::default(), between: Fan::default(), audio: Fan::default(), iq: Fan::default(),
+            thread: Mutex::default(), ended: Condvar::new(), state: Mutex::default(), stations: Arc::default(), plugged: Mutex::default(), found: Condvar::new(), kept,
+            epochs: AtomicU32::new(0),
         }))
     }
 
@@ -169,11 +191,44 @@ impl Radio {
         json!({ "ok": true, "streaming": s.streaming, "error": s.error })
     }
     pub fn tuning(&self) -> Value {
-        self.0.set.record.shown(&lock(&self.0.tuning))
+        self.0.shown(&lock(&self.0.tuning))
+    }
+    /// What can be received here, as it stands now.
+    pub fn profiles(&self) -> Arc<Registry> {
+        lock(&self.0.profiles).clone()
+    }
+    /// What runs, down to its blocks, and where each value came from.
+    pub fn plan(&self) -> Value {
+        let t = lock(&self.0.tuning);
+        json!({ "configuration": self.0.tuned.load(Relaxed), "plan": t.plan, "wishes": t.choice.wishes })
+    }
+    /// What `update` would come to, with nothing changed.
+    pub fn preview(&self, update: &Value) -> Result<Value, No> {
+        let now = lock(&self.0.tuning);
+        let t = self.0.set.record.tune(&now, update, &self.profiles()).map_err(No::Wrong)?;
+        let same = receiver_stays(&now, &t);
+        Ok(json!({ "configuration": self.0.tuned.load(Relaxed), "plan": t.plan, "wishes": t.choice.wishes, "restarts": !same }))
+    }
+    /// Whether `all` lets what runs be tuned again.
+    pub fn takes(&self, all: &Registry) -> Result<(), Wrong> {
+        self.0.set.record.tune(&lock(&self.0.tuning), &json!({}), all).map(|_| ())
+    }
+    /// Another registry from the next tuning on. What runs now goes on as it was built; a registry that
+    /// would not let it be tuned again is refused.
+    pub fn install(&self, new: Registry) -> Result<(), Wrong> {
+        self.takes(&new)?;
+        *lock(&self.0.profiles) = Arc::new(new);
+        Ok(())
     }
     pub fn tune(&self, update: &Value) -> Result<Value, No> {
         let mut now = lock(&self.0.tuning);
-        let new = self.0.set.record.tune(&now, update).map_err(No::Wrong)?;
+        let mut update = update.clone();
+        // `expect`: the tuning the sender saw; without it the last one to speak is heard, as ever
+        let at = self.0.tuned.load(Relaxed);
+        if update.as_object_mut().and_then(|u| u.remove("expect")).is_some_and(|seen| seen != at) {
+            return Err(No::Stale(at));
+        }
+        let new = self.0.set.record.tune(&now, &update, &self.profiles()).map_err(No::Wrong)?;
         let mut tunes = lock(&self.0.tunes);
         tunes.retain(|t| t.elapsed() < Duration::from_secs(1));
         if tunes.len() >= TUNES_PER_SECOND {
@@ -181,7 +236,14 @@ impl Radio {
         }
         tunes.push(Instant::now());
         *now = new;
-        Ok(self.0.set.record.shown(&now))
+        self.0.tuned.fetch_add(1, Relaxed);
+        Ok(self.0.shown(&now))
+    }
+
+    /// The channel's last `seconds`, or all that is kept, oldest first, and when the newest came.
+    pub fn last(&self, seconds: f64) -> (Vec<Piece<Item>>, f64) {
+        let kept = lock(&self.0.kept);
+        (kept.0.last((seconds.max(0.0) * f64::from(COMPOSITE_RATE)).round() as u64), kept.1)
     }
 
     /// A reader from now on, with the radio running for it.
@@ -236,7 +298,7 @@ impl Radio {
     pub fn status(&self) -> Value {
         let r = &self.0.set.record;
         json!({ "simulated": self.0.simulated(), "devices": self.plugged(Duration::from_millis(300)), "driver": { "id": r.driver(), "label": r.label, "tested": r.tested },
-            "radio": self.state(), "params": self.tuning(), "limits": r.limits(), "tune_needs_token": false })
+            "radio": self.state(), "params": self.tuning(), "limits": r.limits(&self.profiles()), "tune_needs_token": false })
     }
 
     /// Lets the device go for good, and waits for it `most`; whether it was let go of.
@@ -263,7 +325,7 @@ fn channel_stays(a: &Tuning, b: &Tuning) -> bool {
     (a.rate, a.freq, a.listen) == (b.rate, b.freq, b.listen)
 }
 fn receiver_stays(a: &Tuning, b: &Tuning) -> bool {
-    channel_stays(a, b) && (a.mode.id, a.deemph, a.blend, a.stereo) == (b.mode.id, b.deemph, b.blend, b.stereo)
+    channel_stays(a, b) && How::of(&a.plan).map(|h| h.at(0)) == How::of(&b.plan).map(|h| h.at(0))
 }
 
 /// The scout beside the radio, and the station it is to read next.
@@ -288,7 +350,14 @@ struct Work<'a> {
     /// Frames since the last look.
     drawn: u32,
     scout: Option<Scouting>,
-    devices: Aside<(Tuning, f64, Vec<C32>)>,
+    devices: Aside<(Block, f64, Vec<C32>)>,
+    /// Which samples come next: another epoch after some were lost that nobody counted.
+    epoch: u32,
+    taken: u64,
+    /// When the radio is surely at the frequency last asked for.
+    settled: Instant,
+    /// The number of the channel's next sample.
+    cut: u64,
     heard: Arc<Mutex<Value>>,
 }
 
@@ -297,21 +366,34 @@ impl<'a> Work<'a> {
         let heard: Arc<Mutex<Value>> = Arc::default();
         Ok(Self {
             i, look: analyzer(i, t)?, receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
-            scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), heard,
+            scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: i.epochs.fetch_add(1, Relaxed), taken: 0,
+            settled: Instant::now(), cut: 0, heard,
         })
     }
 
+    /// The stream broke, and how many samples are missing is not known.
+    fn broken(&mut self) {
+        (self.epoch, self.taken) = (self.i.epochs.fetch_add(1, Relaxed), 0);
+        self.channel = Kept(None);
+    }
+
     /// Everything one block of the radio gives. A block asked for while the radio still settled may come
-    /// long after it has: when it was asked for says whether its frequency is the new one.
+    /// long after it has: when it was asked for says whether its frequency is the new one. Of one that is
+    /// not, only the number of its samples is taken: they are missing under the new frequency.
     fn block(&mut self, t: &Tuning, iq: &[C32], asked: Instant) -> Result<(), String> {
         let i = self.i;
+        let which = Block { source: 0, epoch: self.epoch, first: self.taken, count: iq.len() as u32, rate: t.rate, centre: t.freq, format: Format::F32 };
+        self.taken += iq.len() as u64;
+        if asked < self.settled {
+            return Ok(());
+        }
         if i.frames.readers() > 0 {
             if let Some((aside, target)) = &mut self.scout {
                 let of = lock(target).filter(|of| (of.rate, of.freq) == (t.rate, t.freq));
                 of.map(|of| aside.offer(ForScout::Block(of, iq.to_vec())));
             }
             if Devices::receives(&i.set.protocols, t.rate, t.freq as f64) {
-                self.devices.offer((t.clone(), unix(), iq.to_vec()));
+                self.devices.offer((which, unix(), iq.to_vec())); // one there is no room for leaves its numbers out
             }
         }
         if t.listen != 0 && i.audio.readers() > 0 {
@@ -319,8 +401,8 @@ impl<'a> Work<'a> {
         } else {
             self.receiver = Kept(None);
         }
-        if t.listen != 0 && i.iq.readers() > 0 {
-            self.cut(t, iq)?;
+        if t.listen != 0 && (i.iq.readers() > 0 || i.set.keep > 0) {
+            self.cut(t, iq, which.first)?;
         } else {
             self.channel = Kept(None);
         }
@@ -337,10 +419,13 @@ impl<'a> Work<'a> {
 
     /// One receiver for every listener, fed every sample.
     fn listen(&mut self, t: &Tuning, iq: &[C32]) -> Result<(), String> {
-        let how = Listen { deemphasis_us: f64::from(t.deemph), blend: t.blend, stereo: t.stereo, width: Some(t.width) };
-        let r = self.receiver.of(t, receiver_stays, || Receiver::new(t.rate, (t.listen - t.freq) as f64, t.mode.id, how))?;
-        if r.width() != t.width {
-            r.set_width(t.width)?;
+        let Some(how) = How::of(&t.plan) else {
+            self.receiver = Kept(None); // a band only looked at
+            return Ok(());
+        };
+        let r = self.receiver.of(t, receiver_stays, || Receiver::new(t.rate, (t.listen - t.freq) as f64, how))?;
+        if r.width() != how.width() {
+            r.set_width(how.width())?;
         }
         self.audio.clear();
         r.process(iq, &mut self.audio);
@@ -353,13 +438,23 @@ impl<'a> Work<'a> {
         Ok(())
     }
     /// The channel itself, for receivers in browsers, in blocks of 20 ms whatever the radio's own are.
-    fn cut(&mut self, t: &Tuning, iq: &[C32]) -> Result<(), String> {
+    /// Its samples are numbered as the radio's are, `first` of them being the block's first.
+    fn cut(&mut self, t: &Tuning, iq: &[C32], first: u64) -> Result<(), String> {
         if self.channel.0.as_ref().is_none_or(|(was, _)| !channel_stays(was, t)) {
             self.held.clear();
+            self.cut = first.div_ceil(u64::from(t.rate / COMPOSITE_RATE));
         }
         self.channel.of(t, channel_stays, || Channel::new(t.rate, (t.listen - t.freq) as f64))?.process(iq, &mut self.held);
         let whole = self.held.len() / IQ_BLOCK * IQ_BLOCK;
         for block in self.held.drain(..whole).as_slice().chunks(IQ_BLOCK) {
+            let block: Item = block.into();
+            let which = Block { source: 0, epoch: self.epoch, first: self.cut, count: (IQ_BLOCK / 4) as u32, rate: COMPOSITE_RATE, centre: t.listen, format: Format::I16 };
+            self.cut = which.end();
+            {
+                let mut kept = lock(&self.i.kept);
+                kept.0.put(which, block.clone()).map_err(|why| format!("the channel's samples: {why:?}"))?;
+                kept.1 = unix();
+            }
             self.i.iq.put(block);
         }
         lock(&self.i.state).iq += whole as f64 / 4.0 / f64::from(COMPOSITE_RATE);
@@ -370,7 +465,7 @@ impl<'a> Work<'a> {
         let (i, now) = (self.i, unix());
         let seq = { let mut s = lock(&i.state); s.frames += 1; s.frames };
         let mut head = json!({ "schema": FRAME, "t": now, "seq": seq, "freq": t.freq, "rate": t.rate, "bins": seen.db.len(), "listen": t.listen,
-            "mode": t.mode.id, "simulated": i.simulated(), "floor": tenth(seen.floor), "peaks": [] });
+            "mode": lock(&i.profiles).profile(&t.plan.profile).map_or(t.plan.profile.as_str(), |p| p.mode()), "profile": t.plan.profile, "configuration": i.tuned.load(Relaxed), "simulated": i.simulated(), "floor": tenth(seen.floor), "peaks": [] });
         if self.drawn != 0 {
             head["between"] = json!(true);
             return i.between.put(event(&with_levels(&head, &seen.db)));
@@ -454,27 +549,27 @@ fn scout(stations: Arc<Mutex<Stations>>) -> (Aside<ForScout>, Arc<Mutex<Option<T
 }
 /// The devices heard in a thread of their own. Their table outlives a retune, not a pause: who comes
 /// back later starts with an empty one.
-fn devices(protocols: Vec<Value>, heard: Arc<Mutex<Value>>) -> Aside<(Tuning, f64, Vec<C32>)> {
+fn devices(protocols: Vec<Value>, heard: Arc<Mutex<Value>>) -> Aside<(Block, f64, Vec<C32>)> {
     Aside::new(32, Duration::from_secs(3), move || {
         let (protocols, heard) = (protocols.clone(), heard.clone());
         *lock(&heard) = Value::Null;
-        let mut now: Option<(u32, i64, Devices)> = None;
-        Box::new(move |(t, at, iq): (Tuning, f64, Vec<C32>)| {
-            if now.as_ref().is_none_or(|n| n.0 != t.rate) {
-                now = Devices::new(t.rate, protocols.clone()).map(|d| (t.rate, t.freq, d));
+        let mut now: Option<(u32, Devices)> = None;
+        Box::new(move |(which, at, iq): (Block, f64, Vec<C32>)| {
+            if now.as_ref().is_none_or(|n| n.0 != which.rate) {
+                now = Devices::new(which.rate, protocols.clone()).map(|d| (which.rate, d));
             }
-            let Some((_, freq, d)) = &mut now else { return };
-            if *freq != t.freq {
-                d.retuned();
-                *freq = t.freq;
-            }
-            d.process(&iq, t.freq as f64, at);
+            let Some((_, d)) = &mut now else { return };
+            d.process(&which, &iq, at);
             *lock(&heard) = d.report();
         })
     })
 }
 
 impl Inner {
+    fn shown(&self, t: &Tuning) -> Value {
+        // as it could be sent back: no more than a tuning takes
+        self.set.record.shown(t, &lock(&self.profiles))
+    }
     fn simulated(&self) -> bool {
         self.set.record.driver() == "sim"
     }
@@ -538,6 +633,7 @@ impl Inner {
                 got => {
                     if matches!(got, Got::Lost(_)) {
                         lock(&self.state).overflows += 1;
+                        work.broken();
                     }
                     if heard.elapsed() > self.set.times.silent {
                         return Err("the radio stopped sending samples".into());
@@ -555,12 +651,14 @@ impl Inner {
         }
         configure(dev, &self.set.record, new, Some(was))?;
         if new.freq != was.freq {
-            work.next = Instant::now() + self.set.times.settle;
+            work.settled = Instant::now() + self.set.times.settle;
+            work.next = work.settled;
         }
         if restart {
             work.look = analyzer(self, new)?;
             room.resize(new.fft * SPECTRA, C32::new(0.0, 0.0));
             dev.start()?;
+            work.broken();
         }
         Ok(())
     }

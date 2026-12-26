@@ -77,3 +77,9 @@ https page may not call a plain http one. A VPN solves it for its members only.
   `WAVEGLASS_REMOTE_CALLERS` bounds them, 4 by default. One more place is kept for who holds the key, so
   strangers cannot shut the owner out.
 - What is received tells roughly where the radio stands. The owner accepted that.
+
+## Since
+
+- Superseded on 2026-12-26: two networks whose NATs choose a new port for each peer meet at a TURN relay when the
+  radio's owner sets one up (ADR 0014). It carries what is already encrypted. Without it the consequence stands.
+- An https page may call a plain http address on the visitor's network after the browser asks (ADR 0008).

@@ -1,6 +1,6 @@
 // algoglyph's DSP in the page: the wasm32 module scripts/native.sh builds from the revision
-// native/Cargo.toml pins, inlined by scripts/build.mjs. The same ag_dsp_* ABI the server calls
-// through ctypes (native/): receivers (WFM with stereo and RDS, NFM, AM) and the
+// native/Cargo.toml pins, inlined by scripts/build.mjs. The same ag_dsp_* ABI the server is
+// built on: receivers (broadcast FM with stereo and RDS, narrowband FM, AM) and the
 // transmitter the public demo runs its invented stations through.
 //
 // The page compiles the module once; the demo's air (its transmitters and the receiver) runs in a
@@ -136,24 +136,26 @@ function factory(root) {
     }
   }
 
-  // The receivers, with the server's own parameters (native/receiver.rs): a channel filter `width` Hz
-  // wide in all; WFM passes half of it either side and stops 60 kHz further.
-  function receiver(x, mode, rate, offset, deemphUs, width) {
-    const half = width / 2;
-    if (mode === 'wfm') return new Receiver(x, x.ag_dsp_wfm_new(rate, offset, deemphUs, half, half + 60000), 'WFM receiver');
-    if (mode === 'nfm') return new Receiver(x, x.ag_dsp_nfm_new(rate, offset, half, 5000, 3500), 'NFM receiver');
-    if (mode === 'am') return new Receiver(x, x.ag_dsp_am_new(rate, offset, width), 'AM receiver');
-    throw new Error(`no receiver for ${mode}`);
+  // The receivers by the block a profile names, with the values its plan says: the same call as
+  // native/receiver.rs makes. `v` holds every parameter of the block (native/profile/blocks.json).
+  const RECEIVER = {
+    'waveglass.block.receiver.fm-broadcast': (x, rate, offset, v) => x.ag_dsp_wfm_new(rate, offset, v.deemph, v.width / 2, v.width / 2 + 60000),
+    'waveglass.block.receiver.fm-voice': (x, rate, offset, v) => x.ag_dsp_nfm_new(rate, offset, v.width / 2, v.deviation, v.audio_cut),
+    'waveglass.block.receiver.am-voice': (x, rate, offset, v) => x.ag_dsp_am_new(rate, offset, v.width),
+  };
+  function receiver(x, { block, values }, rate, offset) {
+    if (!RECEIVER[block]) throw new Error('this receiver gives nothing to hear');
+    return new Receiver(x, RECEIVER[block](x, rate, offset, values), block);
   }
   function transmitter(x, mode, rate, offset, levelDb, toneHz, deviation) {
     return new Transmitter(x, x.ag_dsp_tx_new(rate, MODULATION[mode], offset, levelDb, toneHz, deviation), 'transmitter');
   }
 
-  root.WaveglassDsp = { module, load, receiver, transmitter, spectrum, ABI };
+  root.WaveglassDsp = { module, load, receiver, transmitter, spectrum, RECEIVER, ABI };
 }
 
-// The Worker's side. A plan says what the receiver listens to and how: its mode, rate,
-// de-emphasis, width, stereo and blend, and where its IQ comes from: `txs`, the demo's
+// The Worker's side. A plan says what the receiver listens to and how: its rate, the
+// block and values of its profile (`how`), and where its IQ comes from: `txs`, the demo's
 // transmitters (offset, level, tone, deviation, stereo, RDS, noise), made here and paced `lead`
 // seconds ahead of the Worker's clock as a radio's stream would be; or `url`, the server's
 // channel (/api/iq: 16-bit I and Q at the plan's rate), paced by the network; or `feed`, the
@@ -161,9 +163,6 @@ function factory(root) {
 // `offset` Hz from its centre, posted by the page as it arrives. Each block is answered with its
 // audio (transferred) and the receiver's readings.
 function air(self) {
-  // The Worker's state, made once as it starts: before the browser test's profiler can attach
-  // (Playwright lets the Worker run first), so its coverage cannot see these lines run.
-  // untested-begin: runs as the Worker starts, before a profiler can attach
   const dsp = self.WaveglassDsp;
   let x = null;
   let plan = null;
@@ -180,13 +179,15 @@ function air(self) {
   let since = 0;
   const fail = (e) => self.postMessage({ error: String((e && e.message) || e) });
   const waiting = []; // the page's radio's blocks that come before the module is ready
-  // untested-end
   // The stations on the air and the receiver are rebuilt apart: a new mode keeps the
   // transmitters (their phase, their noise), a retune keeps the receiver, and a new width
   // changes only the receiver's filter.
   const freeTx = () => { for (const t of txs) t.free(); txs = []; };
   const freeRx = () => { if (rx) rx.free(); rx = null; };
-  const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.mode, p.rate, p.offset || 0, p.deemph, p.width); rx.width = p.width; };
+  const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.how, p.rate, p.offset || 0); rx.width = p.how.values.width; };
+  // a retune, another centre or another receiver builds it anew: no state, no RDS carried over; what
+  // it can change as it runs does not
+  const keyOf = ({ listen, rate, offset, how: { block, values: { width, stereo, blend, ...fixed } } }) => JSON.stringify([listen, rate, offset, block, fixed]);
   const buildTx = (p) => {
     freeTx();
     for (const t of p.txs) {
@@ -200,12 +201,13 @@ function air(self) {
   // One block of IQ through the receiver the plan asks for: floats, or 16-bit integers.
   const receive = (iq) => {
     const t0 = performance.now();
-    if (plan.rxKey !== rxKey) { rxKey = plan.rxKey; buildRx(plan); }
-    else if (plan.width !== rx.width) rx.setWidth(plan.width); // a new width keeps the receiver
-    rx.setStereo(plan.stereo);
-    rx.setBlend(plan.blend);
+    const { width, stereo, blend } = plan.how.values;
+    if (keyOf(plan) !== rxKey) { rxKey = keyOf(plan); buildRx(plan); }
+    else if (width !== rx.width) { rx.setWidth(width); rx.width = width; }
+    rx.setStereo(stereo !== false);
+    rx.setBlend(blend !== false);
     const frames = rx.frames(iq);
-    const rds = plan.mode === 'wfm' ? rx.rds() : null;
+    const rds = plan.how.station ? rx.rds() : null;
     // mono out mixes no L-R in, whatever the stereo decoder would allow
     // `listen`: whose readings these are; after a retune the page still holds the last station's
     const quality = { listen: plan.listen, db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
@@ -289,7 +291,6 @@ function air(self) {
     try {
       x = await dsp.load(e.data.module);
     } catch (err) {
-      // untested: fails only for a module of another ABI, which scripts/native.sh refuses
       fail(err);
       return;
     }

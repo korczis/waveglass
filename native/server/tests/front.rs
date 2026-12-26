@@ -9,6 +9,7 @@ use waveglass::front::{digest, find, own_page, supervised, Front, Settings, Site
 use waveglass::http::Server;
 use waveglass::registry::Registry;
 use waveglass::drivers::Drivers;
+use waveglass::profiles::Profiles;
 use waveglass::supervisor::Times;
 
 const KEY: &str = "the admin key";
@@ -42,8 +43,9 @@ fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     std::fs::write(&file, json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": radios }).to_string()).unwrap();
     let times = Times { look: Duration::from_millis(100), pause: (Duration::from_millis(100), Duration::from_secs(1)), ..Times::default() };
     let drivers = Arc::new(Drivers::new(root.join("drivers"), dir.0.join("drivers")));
-    let set = Settings { page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
-    let front = Front::new(set, Registry::open(file), supervised(times, root, env!("CARGO_BIN_EXE_waveglass").into(), drivers));
+    let profiles = Arc::new(Profiles::open(dir.0.join("profiles")).unwrap());
+    let set = Settings { profiles: profiles.clone(), page: dir.0.join("app/index.html"), root: root.clone(), drivers: drivers.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
+    let front = Front::new(set, Registry::open(file), supervised(times, root, env!("CARGO_BIN_EXE_waveglass").into(), drivers, profiles));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
         let s = server.clone();
@@ -148,6 +150,12 @@ fn two_radios_are_one_server_and_each_answers_for_itself() {
     let radio = get(&format!("{}/api/status?bridge=a", s.base)).1["radio"].clone();
     assert_eq!((&radio["listeners"], &radio["iq_listeners"], &radio["streaming"]), (&json!(2), &json!(0), &json!(true)));
     send("GET", &format!("{}/api/iq?bridge=a", s.base), &[], "").2.into_reader().read_exact(&mut [0; 40_000]).unwrap();
+    let (status, heads, body) = send("GET", &format!("{}/api/recording?bridge=a&seconds=0.02", s.base), &[], "");
+    assert!(status == 200 && heads.iter().any(|(n, v)| n == "content-disposition" && v.contains(".sigmf")), "{heads:?}");
+    let mut file = Vec::new();
+    body.into_reader().read_to_end(&mut file).unwrap();
+    assert_eq!(sigmf::read(&file).unwrap().runs.iter().map(|r| r.0.count).sum::<u32>(), 8_000);
+    assert_eq!(get(&format!("{}/api/recording?bridge=nowhere", s.base)).0, 503);
     drop(readers);
     until("a reader that left is not counted", || get(&format!("{}/api/status?bridge=a", s.base)).1["radio"]["listeners"] == 0);
 
@@ -560,4 +568,124 @@ fn an_agent_uses_the_radios_over_http_with_its_own_token() {
     assert_eq!((post(&url, &[], "[]").0, post(&url, &[], "{").0), (400, 400));
     assert_eq!(send("POST", &url, &[("Content-Type", "text/plain")], "{}").0, 415);
     assert_eq!(send("GET", &url, &[], "").0, 405);
+}
+
+const NARROW: &str = include_str!("../../../docs/examples/profiles/voice-narrow.rhai");
+const NARROW_ID: &str = "local.profile.analog.fm.voice-narrow";
+
+/// The whole way of a package no build knew: put in over HTTP while two radios run, found and used over HTTP
+/// and MCP with the same answers, kept over a restart, and taken out.
+#[test]
+fn a_package_put_in_while_the_radios_run_is_received_everywhere() {
+    let s = site("profiles", two(), TOKEN, &digest(KEY));
+    up(&s, &["a", "b"]);
+    let (key, token) = (format!("Bearer {KEY}"), format!("Bearer {TOKEN}"));
+    let package = |method: &str, path: &str, body: Value| said(send(method, &format!("{}/api/profiles{path}", s.base), &[("Authorization", &key), ("Content-Type", "application/json")], &if body.is_null() { String::new() } else { body.to_string() }));
+    let installed = |bridge: &str| get(&format!("{}/api/profiles?bridge={bridge}", s.base)).1;
+    let agent = |name: &str, args: Value| {
+        let answer = post(&format!("{}/mcp", s.base), &[("Content-Type", "application/json"), ("Authorization", &token)], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } })).1;
+        let text = answer["result"]["content"][0]["text"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned();
+        if answer["result"]["isError"] == true { Err(text) } else { Ok(serde_json::from_str::<Value>(&text).unwrap()) }
+    };
+    let before = installed("a");
+    assert_eq!((before["profiles"].as_array().unwrap().len(), before["authority"].as_str().unwrap().starts_with("server-")), (4, true));
+
+    // who may: the server's own page with the admin key, and nobody on the address of one radio
+    assert_eq!(post(&format!("{}/api/profiles", s.base), &[("Content-Type", "application/json")], json!({ "source": NARROW })).0, 401);
+    assert_eq!(post(&format!("{}/api/profiles", s.base), &[("Origin", SITE), ("Authorization", &key), ("Content-Type", "application/json")], json!({ "source": NARROW })).0, 403);
+    assert_eq!(post(&format!("{}/api/profiles", s.only), &[("Authorization", &key), ("Content-Type", "application/json")], json!({ "source": NARROW })).0, 404);
+    // what does not hold changes nothing
+    for (source, code) in [("nothing()", "script"), ("#{ schema: 2 }", "unsupported_version"), (&NARROW.replace("local.profile", "waveglass.profile"), "reserved"), (&NARROW.replace("max: 10000", "max: 90000"), "bad_parameter")] {
+        let (status, e) = package("POST", "", json!({ "source": source }));
+        assert_eq!((status, e["refusals"][0]["code"].as_str()), (400, Some(code)), "{e}");
+    }
+    assert_eq!((package("POST", "", json!({})).0, package("PUT", "", json!({})).0, package("DELETE", "/nobody", Value::Null).0, package("DELETE", "/..%2F", Value::Null).0), (400, 405, 400, 400));
+    assert_eq!(said(send("POST", &format!("{}/api/profiles", s.base), &[("Authorization", &key)], "{}")).0, 415);
+    assert_eq!(installed("a"), before);
+
+    let (status, now) = package("POST", "", json!({ "source": NARROW }));
+    assert_eq!((status, &now["behind"]), (200, &json!([])), "{now}");
+    assert_ne!(now["revision"], before["revision"]);
+    for bridge in ["a", "b"] {
+        assert_eq!((&installed(bridge)["revision"], &installed(bridge)["authority"]), (&now["revision"], &before["authority"]));
+    }
+    // the same over MCP, and the same plan
+    let found = agent("receiver_profiles", json!({})).unwrap();
+    assert!(found["revision"] == now["revision"] && found["profiles"].as_array().unwrap().iter().any(|p| p["id"] == NARROW_ID && p["origin"] == now["authority"]));
+    assert_eq!(agent("receiver_profile", json!({ "profile": NARROW_ID })).unwrap()["parameters"]["width"]["max"], 10_000);
+    assert_eq!(agent("receiver_profile", json!({ "profile": "nfm" })).unwrap()["id"], "waveglass.profile.analog.fm.voice");
+    assert!(agent("receiver_profile", json!({ "profile": "ssb" })).unwrap_err().starts_with("no profile \"ssb\" is installed on this radio (one of "));
+    let wish = json!({ "profile": NARROW_ID, "parameters": { "width": 7_000 } });
+    let plan = post(&format!("{}/api/plan", s.base), &[], wish.clone()).1;
+    assert_eq!((agent("receiver_plan", wish.clone()).unwrap(), &plan["restarts"]), (plan.clone(), &json!(true)));
+    assert_eq!((&plan["plan"]["parameters"]["width"], &plan["plan"]["parameters"]["deviation"]["value"]), (&json!({ "requested": 7000, "value": 7000, "unit": "Hz", "origin": "request" }), &json!(2500)));
+    assert_eq!(get(&format!("{}/api/plan", s.base)).1["plan"]["profile"], "waveglass.profile.analog.fm.broadcast", "a preview changes nothing");
+    let no = |parameters: Value| (post(&format!("{}/api/plan", s.base), &[], json!({ "profile": NARROW_ID, "parameters": parameters })).1["error"].as_str().unwrap().to_owned(), agent("receiver_plan", json!({ "profile": NARROW_ID, "parameters": parameters })).unwrap_err());
+    let (http, mcp) = no(json!({ "width": 12_000 }));
+    assert!(http == "width must be 4000..10000 Hz" && mcp.contains(&http), "{http} / {mcp}");
+
+    // and it is received
+    let mut change = wish.clone();
+    change["expect"] = plan["configuration"].clone();
+    assert_eq!(agent("receiver_apply", change.clone()).unwrap()["parameters"]["width"], 7_000);
+    assert!(agent("receiver_apply", change).unwrap_err().contains("somebody tuned the radio since"));
+    assert!(agent("receiver_apply", json!({ "freq": 1 })).unwrap_err().contains("unknown argument(s): freq"));
+    assert_eq!(get(&format!("{}/api/plan", s.base)).1["plan"], agent("receiver_plan", json!({})).unwrap()["plan"]);
+    until("the frames say so", || frame(&format!("{}/api/stream", s.base))["profile"] == NARROW_ID);
+
+    // it cannot go while a radio runs on it; another radio's choice is not touched
+    let (status, e) = package("DELETE", &format!("/{NARROW_ID}"), Value::Null);
+    assert_eq!((status, e["refusals"][0]["code"].as_str()), (409, Some("unknown_profile")), "{e}");
+    assert_eq!(installed("b")["revision"], now["revision"]);
+    let (kept, _) = Profiles::open(s.dir.0.join("profiles")).unwrap().read();
+    assert_eq!((kept.revision(), kept.authority()), (now["revision"].as_str().unwrap(), now["authority"].as_str().unwrap()), "a restart reads the same");
+    post(&format!("{}/api/tune", s.base), &[("Authorization", &token)], json!({ "mode": "wfm" }));
+    let starts = |start: Value| { let at = manage(&s, "GET", "", Value::Null).1["radios"].as_array().unwrap().iter().find(|r| r["id"] == "off").unwrap()["revision"].clone(); manage(&s, "PATCH", "/off", json!({ "revision": at, "start": start })).0 };
+    assert_eq!(starts(json!({ "profile": NARROW_ID })), 200);
+    let (status, e) = package("DELETE", &format!("/{NARROW_ID}"), Value::Null);
+    assert!(status == 409 && e["error"].as_str().unwrap().starts_with("Shelf starts with this profile"), "{e}");
+    assert_eq!(starts(json!({})), 200);
+    let (status, after) = package("DELETE", &format!("/{NARROW_ID}"), Value::Null);
+    assert_eq!((status, &after["revision"]), (200, &before["revision"]));
+    assert_eq!(installed("a"), before);
+}
+
+/// A radio kept with a receiver that is gone still plays: the rest of its start holds, and it says what it lacks
+/// until another start is kept.
+#[test]
+fn a_radio_whose_receiver_is_gone_starts_without_it_and_says_so() {
+    let s = site("gone", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "start": { "freq": 99_600_000, "profile": NARROW_ID, "parameters": { "width": 7_000 } } },
+        { "id": "worse", "name": "Cellar", "driver": "sim", "enabled": true, "start": { "freq": 1, "profile": NARROW_ID } }]), "", &digest(KEY));
+    up(&s, &["a"]);
+    let now = get(&format!("{}/api/params?bridge=a", s.base)).1;
+    assert_eq!((&now["freq"], &now["profile"]), (&json!(99_600_000), &json!("waveglass.profile.analog.fm.broadcast")));
+    let of = |id: &str| manage(&s, "GET", "", Value::Null).1["radios"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap().clone();
+    until("it says what it lacks", || of("a").to_string().contains("without the receiver it was kept with: profile must be one of"));
+    until("a start wrong in more than that is refused", || of("worse").to_string().contains("its start-up tuning was refused"));
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": of("a")["revision"], "start": { "freq": 99_600_000 } })).0, 200);
+    until("and no more", || !of("a").to_string().contains("without the receiver"));
+}
+
+/// With no radio switched on, a server still says what the next one starts with.
+#[test]
+fn what_can_be_received_is_known_before_a_radio_runs() {
+    let s = site("idle", json!([{ "id": "off", "name": "Shelf", "driver": "sim" }]), "", "");
+    let (status, all) = get(&format!("{}/api/profiles", s.base));
+    assert_eq!((status, all["profiles"].as_array().unwrap().len()), (200, 4), "{all}");
+}
+
+/// A package that no longer holds is left out by itself when a server starts, and said.
+#[test]
+fn a_server_starts_without_the_package_that_broke() {
+    let dir = Dir(std::env::temp_dir().join(format!("waveglass-unread-{}", std::process::id())));
+    let all = Profiles::open(dir.0.clone()).unwrap();
+    std::fs::write(dir.0.join("good.rhai"), NARROW).unwrap();
+    std::fs::write(dir.0.join("bad.rhai"), "#{ schema: 9 }").unwrap();
+    let (r, out) = all.read();
+    assert!(r.profile(NARROW_ID).is_ok() && out.len() == 1 && out[0].entity == "bad.rhai", "{out:?}");
+    assert_eq!(all.without("nobody").unwrap_err()[0].code, "unknown_profile");
+    // more of them than a registry takes: it starts with as many as fit
+    for k in 0..512 { std::fs::write(dir.0.join(format!("m{k}.rhai")), NARROW.replace(NARROW_ID, &format!("local.profile.m{k}"))).unwrap(); }
+    let (r, out) = all.read();
+    assert!(r.profiles().count() == 511 && out.iter().any(|w| w.code == "too_many"), "512 fitted, and one of them does not hold");
 }

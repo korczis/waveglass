@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "strict": true,
+    "noEmit": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "preserve",
+    "types": []
+  },
+  "files": ["src/tree.d.ts", "src/tree.js", "src/band-tree.js"]
+}

@@ -10,6 +10,65 @@
     let filled = 0;
     let at = null; // the frequency and the rate the canvas stands at
     let carry = 0; // of a column: slides round, and their rounding does not add up
+    // Retain only decimated power, never IQ, sound or station metadata. The radio sends
+    // extra frames for motion. Keep the measured frames for comparisons and paused review.
+    const history = [];
+    function remember({ bins, freq, rate, floor, db, t }) {
+      const prev = history.at(-1);
+      if (prev && (freq !== prev.freq || bins !== prev.bins || rate !== prev.rate ||
+          t < prev.t || t - prev.t > 2)) history.length = 0;
+      history.push({ bins, freq, rate, floor, db, t });
+      while (history.length > 300 || t - history[0].t > 24) history.shift();
+    }
+    function levels(hz, width, spike) {
+      return history.map((frame) => {
+        const peak = window.WaveglassSignals.level(frame, hz - width / 2, hz + width / 2, spike);
+        return [frame.t - history.at(-1).t, peak === null ? null : peak - frame.floor];
+      });
+    }
+    // Average power in the linear domain. A peak that appeared just once stays in the maximum.
+    function envelope() {
+      const { bins, freq, rate } = history.at(-1);
+      const max = [];
+      const mean = [];
+      for (let i = 0; i < bins; i++) {
+        const x = (freq + ((i + 0.5) / bins - 0.5) * rate) / 1e6;
+        let high = -Infinity;
+        let sum = 0;
+        for (const f of history) {
+          high = Math.max(high, f.db[i]);
+          sum += 10 ** (f.db[i] / 10);
+        }
+        max.push([x, high]);
+        mean.push([x, 10 * Math.log10(sum / history.length)]);
+      }
+      return [max, mean];
+    }
+    // Frequency by power, with logarithmic colour for the number of visits to each cell.
+    const density = document.createElement('canvas');
+    function persistence(min, max) {
+      const { bins } = history.at(-1);
+      const height = 96;
+      density.width = bins;
+      density.height = height;
+      const ctx = density.getContext('2d');
+      const img = ctx.createImageData(bins, height);
+      const hits = new Uint16Array(bins * height);
+      for (const f of history) {
+        for (let x = 0; x < bins; x++) {
+          const y = Math.floor((max - f.db[x]) * height / (max - min));
+          if (y >= 0 && y < height) hits[y * bins + x]++;
+        }
+      }
+      const scale = 255 / Math.log1p(Math.max(2, history.length));
+      for (let i = 0; i < hits.length; i++) {
+        const k = Math.round(Math.log1p(hits[i]) * scale) * 3;
+        for (let j = 0; j < 3; j++) img.data[i * 4 + j] = lut[k + j];
+        img.data[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      return density;
+    }
     function retheme() {
       const stops = ramp().map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
       lut = new Uint8ClampedArray(256 * 3);
@@ -54,7 +113,7 @@
       return filled;
     }
     /** Shows the frequencies the spectrum above shows, all of the span or its zoom: [start, end] MHz. */
-    function draw(frame, dialHz) {
+    function draw(frame, dialHz, reference) {
       const { freq, rate } = at || frame;
       const [low, all] = [(freq - rate / 2) / 1e6, rate / 1e6];
       const seen = (px) => spectrum().convertFromPixel({ gridIndex: 0 }, [px, 40])[0];
@@ -62,7 +121,10 @@
       // while the view moves ahead of the radio, the rows cover a part of it
       const [from, to] = [start, end].map((x) => Math.max(low, Math.min(low + all, x)));
       chart().setOption({ xAxis: { min: start, max: end },
-        series: [{ id: 'axis', markLine: { data: dialHz / 1e6 > start && dialHz / 1e6 < end ? [{ xAxis: dialHz / 1e6 }] : [] } }] });
+        series: [{ id: 'axis', markLine: { data: [
+          ...dialHz / 1e6 > start && dialHz / 1e6 < end ? [{ xAxis: dialHz / 1e6 }] : [],
+          ...reference,
+        ] } }] });
       const [x0, y0] = chart().convertToPixel({ gridIndex: 0 }, [from, 0]);
       const [x1, y1] = chart().convertToPixel({ gridIndex: 0 }, [to, rows]);
       chart().setOption({ graphic: [{ id: 'wf', type: 'image', silent: true, z: -1, x: x0, y: y0,
@@ -70,6 +132,7 @@
           sx: ((from - low) / all) * canvas.width, sWidth: ((to - from) / all) * canvas.width } }] });
       return [start, end];
     }
-    return { retheme, push, draw, clear: () => { filled = 0; at = null; } };
+    return { retheme, push, draw, remember, history, levels, envelope, persistence,
+      clear: () => { filled = 0; at = null; history.length = 0; } };
   };
 })();

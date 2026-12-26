@@ -117,13 +117,24 @@
   // ---- the page's client ---------------------------------------------------------------------------------
   // The same client the page has for the server and the demo: status, tune, connect (frames)
   // and audioSource (the receiver), for an opened radio.
-  async function createUsbRadio(device, start, records = []) {
+  async function createUsbRadio(device, start, records, all) {
     const demo = window.WaveglassDemo;
     const limits = { ...demo.LIMITS, rates: RATES };
     const radio = await open(device);
     // it starts where the page was; the front end of another radio stays with that one
     const own = Object.fromEntries(Object.entries(start).filter(([k]) => k in demo.DEFAULTS));
-    let params = demo.validate(demo.DEFAULTS, { ...own, rate: RATES.includes(start.rate) ? start.rate : 8e6 }, limits);
+    const first = demo.validate(demo.DEFAULTS, { ...own, rate: RATES.includes(start.rate) ? start.rate : 8e6 }, limits);
+    const pick = window.WaveglassProfiles.chosen(all);
+    const at = (p) => ({ rate: p.rate, offset: p.listen ? p.listen - p.freq : 0 });
+    // a receiver this page does not know, or knows otherwise, stays with the radio it was on
+    try { pick.set(pick.ask({ profile: start.profile, parameters: start.parameters }, at(first))); } catch (_) { pick.set(pick.ask({}, at(first))); }
+    let params = { ...first, ...pick.told };
+    const wish = (u) => {
+      const { radio: its, choice, expect } = window.WaveglassProfiles.parted(u);
+      if (expect !== undefined && expect !== pick.number) throw new Error('somebody tuned since: read the plan again');
+      const p = demo.validate(params, its, limits);
+      return [p, pick.ask(choice, at(p))];
+    };
     params.lna = lnaGain(params.lna);
     params.vga = vgaGain(params.vga);
     await radio.setRate(params.rate);
@@ -162,7 +173,7 @@
       const { db, averages, floor, peaks } = look.take(params.freq, params.rate);
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: BINS, rbw: params.rate / params.fft, averages, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
-        listen: params.listen, mode: params.mode, simulated: false, source: 'usb', floor, peaks, db,
+        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: false, source: 'usb', floor, peaks, db,
         devices: ear.heard(params.rate, params.freq),
         usb: { bps: Math.round(usb.bps), drops: usb.drops }, channel: null };
     };
@@ -183,10 +194,10 @@
           simulated: false, devices: [{ driver: 'webusb', label: `${radio.board} (USB)`, version: radio.version, serial: radio.serial }],
           services: {}, versions: { libhackrf: '' },
           radio: { streaming: !failure, viewers: subs.size, listeners: worker ? 1 : 0, overflows: usb.drops },
-          params, limits, tune_needs_token: false };
+          params, limits: demo.offers(limits, all), tune_needs_token: false };
       },
       async tune(u) {
-        const p = demo.validate(params, u, limits);
+        const [p, next] = wish(u);
         p.lna = lnaGain(p.lna);
         p.vga = vgaGain(p.vga);
         if (p.rate !== params.rate) await radio.setRate(p.rate);
@@ -195,9 +206,11 @@
         if (p.vga !== params.vga) await radio.setVga(p.vga);
         if (p.amp !== params.amp) await radio.setAmp(p.amp);
         if (p.fft !== params.fft || p.rate !== params.rate || p.freq !== params.freq) { look.free(); look = window.WaveglassDsp.spectrum(wasm, p.fft, BINS); count = 0; }
-        params = p;
+        pick.set(next);
+        params = { ...p, ...pick.told };
         return { ...params };
       },
+      async plan(u) { return u ? pick.preview(wish(u)[1]) : pick.plan(); },
       connect(onFrame, onState) {
         const s = { onFrame, onState };
         subs.add(s);
@@ -207,10 +220,7 @@
       audioSource() {
         // nothing listened to (a new centre left the station outside): the centre itself
         return window.WaveglassDsp.receive(() => ({ feed: true, rate: params.rate, offset: params.listen ? params.listen - params.freq : 0,
-          // a retune or another centre builds another receiver: no state, no RDS carried over
-          listen: params.listen, rxKey: [params.listen, params.freq, params.rate, params.mode, params.deemph].join(),
-          mode: params.mode, deemph: params.deemph, width: params.width,
-          stereo: params.stereo !== false, blend: params.blend !== false }),
+          listen: params.listen, how: pick.how }),
         (q, perf) => { inFlight = Math.max(0, inFlight - 1); onBlock(q, perf); },
         null, (w) => { worker = w; inFlight = 0; });
       },
@@ -218,6 +228,7 @@
       set onBlock(fn) { onBlock = fn; },
       async close() {
         clearInterval(timer);
+        pick.leave();
         stop();
         look.free();
         ear.close();

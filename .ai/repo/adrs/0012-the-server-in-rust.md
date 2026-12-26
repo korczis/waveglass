@@ -15,6 +15,8 @@ provenance:
 
 # ADR 0012: the server in Rust
 
+## Context
+
 - Inputs: the owner's order of 2026-12-25 ("nenavidim python, chci vsude kde to je mozne rhai/rust/wasm +
   full test bench lean coverage, enforced, always"); rule `project.no-new-python`; issue #51; the layers of
   ADR 0005.
@@ -52,6 +54,9 @@ provenance:
 11. A text that tells a reader to open a file or run a command that is not there is refused
     (`scripts/markdown.mjs`, `markdown.named`). A guide named `server/waveglass.py` by hand, and nothing would have
     noticed when it was gone.
+
+What items 1 and 5 call later is done with item 9: every part named there is a command of the one program, and the
+tests run against the simulator in Rust (`native/sim.rs`).
 
 ## Alternatives rejected
 

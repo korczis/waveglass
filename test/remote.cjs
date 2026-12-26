@@ -188,7 +188,7 @@ const pages = () => new Promise((resolve) => {
   await step('anyone sees and hears a radio behind NAT, and only its key tunes it', async () => {
     await page.click('[data-remote="attic"]');
     await state(/^connected directly · \d+ ms · listening only: tuning needs its key$/);
-    await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.schema === 'frame/1' && window.__sdr.src.remote === 'attic');
+    await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.schema === 'frame/1' && window.__sdr.src?.remote === 'attic');
     assert.match(page.url(), /[?&]remote=attic/);
     // a way that leads through a relay is not called direct: the figures come while the panel is open
     await radios(page);
@@ -292,7 +292,7 @@ const pages = () => new Promise((resolve) => {
     assert.equal(await page.evaluate(() => !!window.__sdr.src.remote), false);
     host = await radio(port);
     await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
-    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+    await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
   });
 
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
@@ -326,7 +326,7 @@ const pages = () => new Promise((resolve) => {
     await state(/^could not connect yet/, 60000);
     attic = await remote('attic', 'Attic', 'all');
     await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
-    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+    await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
     // a first answer that leads nowhere, and a second that connects
     let calls = 0;
     forge = (said) => { if (!said.sdp) return said; calls += 1; return calls > 1 ? said : { ...said, sdp: said.sdp.replace(/a=ice-pwd:.*/g, `a=ice-pwd:${'x'.repeat(24)}`) }; };
@@ -343,7 +343,7 @@ const pages = () => new Promise((resolve) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${site.url}cs/app/?remote=attic`);
     await state(/^připojeno přímo · \d+ ms · smíte ho ladit$/);
-    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+    await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
     await radios(page);
     await page.locator('#remote').scrollIntoViewIfNeeded();
     for (const b of await page.$$('#remote button:visible, #remote-fit')) {
@@ -451,8 +451,8 @@ const pages = () => new Promise((resolve) => {
     await radios(page);
     assert.ok(await page.evaluate(() => { const top = (id) => document.getElementById(id).getBoundingClientRect().top; return top('remote') < top('address') && top('remote') < top('usb'); }));
     await page.click('#remote-list [data-remote="attic"]');
-    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.src.mayTune, null, { timeout: 30000 });
-    assert.equal(await page.evaluate(() => localStorage.getItem('waveglass.remote-key.attic')), KEY);
+    await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.src.mayTune, null, { timeout: 30000 });
+    await page.waitForFunction((key) => localStorage.getItem('waveglass.remote-key.attic') === key, KEY); // kept once the radio has answered
     // the key as a parameter works too, and is gone from the address before the radio is called
     await page.evaluate(() => localStorage.clear());
     assert.equal((await fetch(`${host.url}/api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"listen":0}' })).status, 200);
@@ -473,12 +473,12 @@ const pages = () => new Promise((resolve) => {
     const booth = await remote('booth', 'Booth', 'all', { WAVEGLASS_REMOTE_CALLERS: '1' });
     const other = await context.newPage();
     await other.goto(`${APP}?remote=booth`);
-    await other.waitForFunction(() => window.__sdr && window.__sdr.src.remote === 'booth', null, { timeout: 30000 });
+    await other.waitForFunction(() => window.__sdr && window.__sdr.src?.remote === 'booth', null, { timeout: 30000 });
     await page.goto(`${APP}?remote=booth`);
     await state(/^could not connect yet: as many listeners as this radio takes: try again later\./, 60000);
     await other.close({ runBeforeUnload: true });
     const left = Date.now();
-    await page.waitForFunction(() => window.__sdr.src.remote === 'booth', null, { timeout: 25000 });
+    await page.waitForFunction(() => window.__sdr.src?.remote === 'booth', null, { timeout: 25000 });
     assert.ok(Date.now() - left < 20000, `${Date.now() - left} ms`);
     await stop(booth);
   });

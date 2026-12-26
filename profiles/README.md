@@ -1,0 +1,98 @@
+# Receive profiles
+
+A profile says what a radio receives: which compiled receiver runs, what its settings may be and how it is
+shown. It is data, a short [Rhai](https://rhai.rs) script that answers one map. Put in while Waveglass runs,
+it is there at once in the page, over HTTP and for agents. Nothing is built and nothing restarts.
+
+`profiles/receive/**/manifest.rhai` are the shipped ones. `node scripts/profiles.mjs` checks them and writes
+`server/profiles.json`.
+
+## Your first receiver
+
+Some handheld radios send with half the usual deviation. The shipped narrowband receiver hears them, but
+quietly and with the neighbour's channel in it. The whole receiver for them is
+[`voice-narrow.rhai`](../docs/examples/profiles/voice-narrow.rhai):
+
+```rhai
+compose([base("waveglass.profile.analog.fm.voice"), #{
+  id: "local.profile.analog.fm.voice-narrow", version: "1.0.0",
+  label: "Narrow voice (2.5 kHz)", short: "NFM-N",
+  about: "Voice sent with 2.5 kHz of deviation, on channels 6.25 or 12.5 kHz apart.",
+  parameters: #{
+    width: #{ min: 4000, max: 10000, "default": 8000 },
+    deviation: #{ "default": 2500 },
+    audio_cut: #{ "default": 3000 },
+  },
+  presentation: #{ step: 6250 },
+}])
+```
+
+1. In the page open **Sound**, then **Receivers…**. The text there is this example.
+2. **Check and add.** What is wrong is said with the field or the line, and then nothing changes.
+3. Choose **Narrow voice** beside the quick buttons. Its three settings appear with their ranges.
+
+`test/profiles.cjs` does this in a real browser, on a server and in the public page, and measures the tone it hears.
+
+## Where a package lives
+
+| Put in | Who may | Who receives with it |
+| --- | --- | --- |
+| the page of a server | who has its admin key (`waveglass admin-key`) | every radio of that server, for everybody; kept in `<state>/profiles` |
+| the public page | you | the simulated radio and a HackRF on this computer; kept in this browser |
+| the page of somebody else's radio | who runs that radio, on their server | |
+
+Over HTTP:
+
+```sh
+jq -Rs '{source: .}' docs/examples/profiles/voice-narrow.rhai |
+  curl -H "Authorization: Bearer $WAVEGLASS_ADMIN_KEY" -H 'Content-Type: application/json' -d @- http://127.0.0.1:8073/api/profiles
+```
+
+`GET /api/profiles` lists what is installed. `POST /api/plan` says what a tuning would come to and changes
+nothing. `DELETE /api/profiles/<id>` takes a package out, unless a radio receives or starts with it. An agent
+has the tools `receiver_profiles`, `receiver_profile`, `receiver_plan` and `receiver_apply`, and installs nothing.
+
+## The map
+
+| Key | What it is |
+| --- | --- |
+| `schema`, `host` | `1` and `1`: the form of the map, and of the blocks and functions it counts on |
+| `id` | `<namespace>.profile.<name>`: small letters, digits, dashes. `waveglass.` is for the shipped ones |
+| `version` | three numbers |
+| `label`, `short`, `about` | at most 80, 12 and 600 characters |
+| `group` | where it belongs, such as `["analog", "fm"]` |
+| `compose` | the blocks by a name of your own: `#{ block, from }`. `from` is `source` or `<name>.<output>` |
+| `parameters` | for each setting a part of what the block takes: `min`, `max`, `step`, `values`, `default`, `label`, `help` |
+| `presentation` | `step`: the dial's step, Hz. `stay`: seconds a scan stays. `occupied`: how wide a signal is on the air, Hz. `dc_guard`: how near the centre the radio's own carrier disturbs, Hz |
+
+`base("<id>")` is a shipped profile as a map, and `compose([a, b])` lays `b` over `a`, key by key, so a
+package says only what differs. `default` is a word of Rhai's own, so it stands in quotes.
+
+## The blocks
+
+| Block | Gives | Settings |
+| --- | --- | --- |
+| `waveglass.block.receiver.fm-broadcast` | audio, level, station | `width`, `deemph`, `stereo`, `blend` |
+| `waveglass.block.receiver.fm-voice` | audio, level | `width`, `deviation`, `audio_cut` |
+| `waveglass.block.receiver.am-voice` | audio, level | `width` |
+| `waveglass.block.analysis.spectrum` | spectrum | none |
+| `waveglass.block.sink.audio` | what you hear | none |
+
+Their contracts are in [`blocks.json`](../native/profile/blocks.json) and in the answer of `GET /api/profiles`.
+A receiver is one block: a profile sets it and cannot change its inside. Another kind of demodulation needs
+a kernel in [algoglyph](https://github.com/korczis/algoglyph), a contract here, its two bindings
+(`native/receiver.rs`, `src/dsp.js`) and a new build.
+
+## From modes to profiles
+
+Nothing has to change. `wfm`, `nfm` and `am` are other names of three shipped profiles.
+
+| Before | Now, beside it |
+| --- | --- |
+| `?m=nfm&bw=11` in a link | `m` takes any id; other settings are `p.<name>`, such as `p.deviation=2500` |
+| `{"mode": "nfm", "width": 11000}` | `{"profile": "waveglass.profile.analog.fm.voice", "parameters": {"width": 11000}}` |
+| `deemph`, `blend`, `stereo` in an answer | the same values also in `parameters` |
+| `limits.modes` in the status | `limits.profiles`: every profile, with its settings |
+| a band's `mode: "am"` for a band only looked at | `mode: "waveglass.profile.analysis.spectrum"` and `hear: "am"` |
+
+Send `expect` with the `configuration` you read, and a change somebody else made in between is not overwritten.

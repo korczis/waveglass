@@ -17,12 +17,17 @@ tags: [dsp, ui]
 
 It shows the band the radio is tuned to as a spectrum (ECharts) and a waterfall (canvas), lists the signals in view, and labels every level as uncalibrated dBFS. The picture moves about 30 times a second and the waterfall holds 24 seconds at any pace; the panels, names and signals are read ten times a second.
 
+The lower plot can also show the distribution of power by frequency, the maximum and
+mean power or a channel's level above the noise floor. Pin a frequency to compare two
+channels. Pause to inspect individual spectra from the current span in memory.
+
 ## What it does not do
 
 It does not calibrate levels to dBm, and it does not record the spectrum.
 
 ## Evidence
 
+- test: station filters, zoom, persistence and paused RF history follow the dial
 - test: both charts render at a real width and the waterfall fills
 - test: the picture moves three times as often as the panels count, and the waterfall keeps its 24 seconds
 - test: a_station_nobody_listens_to_is_named_and_a_smooth_reader_gets_more_to_draw

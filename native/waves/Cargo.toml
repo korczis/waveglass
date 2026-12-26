@@ -1,0 +1,46 @@
+# The waves of the knowledge base: from a kind of modulation and its numbers to the samples, the
+# spectrum and the measures of a signal. native/knowledge holds the records to it, and the pages draw
+# with it (wasm32), so a figure shows what the record says and nothing else.
+#
+#   scripts/native.sh   builds the page's module
+[package]
+name = "waveglass-waves"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "lib.rs"
+bench = false # its bench is bench.rs
+# the page's module is a cdylib of it (scripts/native.sh): named here too, two builds of one run would
+# write the same file (rust-lang/cargo#6313)
+
+[dependencies]
+# A revision of its own until algoglyph's main holds both its modulators and the burst receiver of
+# native/Cargo.toml; then one revision again. Cargo.lock pins it.
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "7a7549034d2ed8d53aaa7601bb01b7a35e1e5a44", default-features = false, features = ["dsp"] }
+
+[[test]]
+name = "waves"
+path = "tests/waves.rs"
+
+# cargo bench --manifest-path native/waves/Cargo.toml [-- --check]
+[[bench]]
+name = "waves"
+path = "bench.rs"
+harness = false
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.test]
+opt-level = 2
+
+[profile.bench]
+opt-level = 3
+lto = false
+codegen-units = 16

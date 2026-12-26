@@ -2,7 +2,7 @@
 schema: feature/v1
 id: rust-radio
 kind: feature
-title: The radio itself in one program, with no Python beside it
+title: The radio itself in one program, with nothing beside it to install but its driver
 short_title: Radio in one program
 headline: Copy one program to the machine with the radio, start it, and it receives.
 summary: The process that owns a radio is part of the one Rust program. It tunes the device, makes the spectrum, demodulates, reads RDS and names the other stations, and hands each listener a queue of their own, so a slow one never holds up the rest. SoapySDR is loaded only when a real device is opened.
@@ -15,11 +15,11 @@ tags: [server, receiver]
 
 ## What it does
 
-waveglass serve runs each radio as waveglass worker. waveglass find lists the devices SoapySDR sees. The page, the API and the agents' tools are the same as before.
+waveglass serve runs each radio as waveglass worker. waveglass find lists the devices SoapySDR sees. waveglass bridge gives one radio to a web server elsewhere, or to a browser, and with --discover announces it on the network; waveglass web finds such radios, and waveglass remote brings one at home to a rendezvous.
 
 ## What it does not do
 
-It does not find radios on other machines by their beacon and does not reach a radio through a rendezvous: that is still the older program. It brings no driver: SoapySDR and the device's module are installed on the machine.
+It announces nothing on the network unless it is told to. It brings no driver: SoapySDR and the device's module are installed on the machine.
 
 ## Evidence
 
@@ -29,7 +29,7 @@ It does not find radios on other machines by their beacon and does not reach a r
 - test: a_queue_and_a_step_are_what_the_proofs_say
 - test: no_frame_in_time_is_said
 - doc: **What a radio's process is.**
-- explained: The server is one program and needs no Python.
+- explained: The server is one program.
 - ui: btn-setup
 - api: /api/spectrum
 - mcp: spectrum
