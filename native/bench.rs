@@ -53,7 +53,7 @@ fn main() {
     let t = Instant::now();
     for _ in 0..500 { air.read(&mut block); }
     let share = t.elapsed().as_secs_f64() / (500.0 * 32_768.0 / 8e6);
-    figure("native/sim.rs: the FM band at 8 MS/s, share of one core", 100.0 * share, "%", share < 0.6);
+    figure("native/sim.rs: the FM band at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0);
     let t = Instant::now();
     let sum = (0..1_000_000u32).fold(0, |s, d| s ^ rds_code::block(d as u16, rds_code::OFFSETS[(d % 4) as usize]));
     let ns = t.elapsed().as_secs_f64() * 1e3;

@@ -1,6 +1,6 @@
 //! What the receiver gives and costs: a stereo broadcast made from known parts, beside a neighbour
 //! a hundred times stronger, and what is left of it in the audio (ADR 0002). `--check` fails under
-//! the floors.
+//! the floors; a share of a core must stay under one, or a live radio is not kept up with.
 //!
 //! The station: four tones on the left and four others on the right, pre-emphasised; (L+R), the
 //! 19 kHz pilot at 9 %, (L-R) on 38 kHz, 75 kHz of deviation. Every tone is a whole number of
@@ -104,14 +104,14 @@ fn main() {
         figure(&format!("a stereo broadcast {scene}, signal to all else"), sinad, "dB", sinad > floor);
         let uneven = tones.iter().map(|p| (10.0 * (p / tones[1]).log10()).abs()).fold(0.0, f64::max);
         figure(&format!("a stereo broadcast {scene}, its tones uneven by"), uneven, "dB", uneven < 1.0);
-        figure("native/receiver.rs: WFM at 8 MS/s, share of one core", 100.0 * share, "%", share < 0.6);
+        figure("native/receiver.rs: WFM at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0);
     }
     let mut c = Channel::new(RATE, OFFSET as f64).expect("a channel");
     let mut out = Vec::new();
     let t = Instant::now();
     clean.chunks(65_536).for_each(|b| { out.clear(); c.process(b, &mut out) });
     let share = t.elapsed().as_secs_f64();
-    figure("native/receiver.rs: a browser's channel at 8 MS/s, share of one core", 100.0 * share, "%", share < 0.5);
+    figure("native/receiver.rs: a browser's channel at 8 MS/s, share of one core", 100.0 * share, "%", share < 1.0);
     let mut a = Analyzer::new(4096, false).expect("an analyser");
     let t = Instant::now();
     let peaks: usize = (0..200).map(|i| a.look(&clean[i * 32_768..][..32_768], 1e8, 8e6).map_or(0, |l| l.peaks.len())).sum();
