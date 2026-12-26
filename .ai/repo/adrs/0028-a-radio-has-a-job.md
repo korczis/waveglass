@@ -23,6 +23,10 @@ provenance:
   - Where does a radio's job run? "Na serveru, trvale (Recommended)".
   - How are several running radios shown? "Přehled + detail (Recommended)".
   - What about the sound? "Hraje jedno (Recommended)".
+  - What happens when somebody tunes a radio that has a job? "Nejdřív převzít (Recommended)". It narrows the
+    owner's earlier word that tuning is open: it stays open, after one more step, on a radio with a job.
+- What the owner decided is those four points. The rest was drafted from them and from the review of the two
+  sessions that build it, and may change with what they find.
 - Builds on ADR 0015 (one server, many radios), ADR 0021 (devices are data) and ADR 0026 (receivers are profiles).
 - Amends ADR 0008: `take()` is no longer the only way from one radio to another. Its rule that a page never
   tunes, plays or asks for a permission on load stands.
@@ -43,20 +47,29 @@ the first is listened to, and nothing is received with no page open.
 2. **The server runs the job, with no page open.** The job is a reader like any other, so the engine keeps the
    device. It starts again after a restart of the server or a replug. Its state is one of: off, starting, running,
    paused, failed with a reason.
+   A job never transmits and never switches an antenna's voltage, whatever its parameters say. Saving a job takes
+   no radio from somebody who uses it: the job waits until they are gone.
 3. **Results outlive the page.** What a job decoded, heard or recorded is kept within a bound of size and age that
-   the job names, and is read through the API, MCP and the page.
+   the job names, and is read through the API, MCP and the page. `watch` keeps its last spectrum summary and the time.
 4. **A tuning belongs to the job.** Retuning a radio that has a running job is refused with the job's name, over
    HTTP, MCP and remote access alike. Who may tune can **take over**: the job is paused, everybody sees by whom, and
-   it goes on when it is given back or the one who took it has been gone for the time the job names.
+   it goes on when it is given back, when the one who took it has been gone for the time the job names, or at an
+   upper bound the server sets, so a tab left open holds no job for ever. After a restart nobody holds a radio.
+   Until the take-over is delivered, a tuning moves the radio as today, and the job says that it is elsewhere and
+   returns when asked.
    Listening inside the band the radio already receives takes nothing over.
 5. **Open, shown and heard are three things.** Any number of radios may be running, one is shown in detail and one
    is heard. Showing another radio changes neither the sound nor any job. Closing a detail stops nothing.
 6. **The page opens on what runs.** Each radio has a card: its name, its job, its state in words, a small spectrum
    and its last result. A card leads to the radio's detail, which has an address of its own. With one radio and no
-   job the page looks as it does today.
+   job the page looks as it does today. On a page with no server the cards come from the rendezvous, and a job
+   nobody told the page of is said to be unknown, not absent.
+   **A card asks for a small, slow spectrum; only the radio shown in detail sends the full one.** Three cards must
+   not cost three full streams.
 7. **One radio is heard.** The bar of the sound names it. Choosing **Listen** on another moves the sound there.
 8. **A radio in this browser works while the page is open.** A job for a radio on WebUSB or Web Serial has the same
-   form and the same card, and the card says that it ends with the page.
+   form and the same card, and the card says that it ends with the page. After a reload the browser wants a click before it opens the
+   device again, so the card says **Connect again**, not that it failed.
 9. **Changing a job is managing.** It needs the admin key, as every other change of a radio's record does. A guest's
    key reads jobs and results and changes none.
 
@@ -77,6 +90,8 @@ Each step is a pull request of its own, with its tests in a real browser and its
 
 - A radio never has two owners of its tuning.
 - A job that was paused by a take-over is resumed once, and never while somebody holds the radio.
+- No take-over lasts longer than the server's bound.
+- No job, whatever its parameters, transmits or powers an antenna.
 - Showing or closing a radio changes no job and not what is heard.
 - Of any number of open radios, at most one is heard.
 
