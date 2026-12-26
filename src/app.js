@@ -1695,7 +1695,7 @@
     try {
       device = await usb.request();
     } catch (e) {
-      paintUsb(say('no radio chosen: {1}', heard(e.message)), true);
+      paintUsb(e.name === 'NotFoundError' ? say('no radio chosen: plug it in, and choose it in the browser\'s window') : say('no radio chosen: {1}', heard(e.message)), e.name !== 'NotFoundError');
       return;
     }
     try {
@@ -1828,6 +1828,7 @@
     initBoard();
     initToken();
     initUsb();
+    window.WaveglassFlipperView({ $, say, heard, danger, serial: navigator.serial, onOpen() { radios.close(); rail.show('flipper'); } });
     initExplain();
     state.params = s ? s.params : null;
     paintRxWhere();

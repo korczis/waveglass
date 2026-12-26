@@ -14,3 +14,4 @@ import Waveglass.Supervisor
 import Waveglass.Front
 import Waveglass.Setup
 import Waveglass.Decoder
+import Waveglass.Flipper
