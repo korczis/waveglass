@@ -16,7 +16,8 @@ const { protocols } = json('server/protocols.json');
 /** A recording of 8-bit samples in which a carrier is keyed by these runs, a little off the centre. */
 function recorded(runs, rate = 250000) {
   const total = Math.round((runs.reduce((a, b) => a + b, 0) / 1e6 + 0.1) * rate);
-  const out = new Uint8Array(2 * total).map((_, i) => 127 + (i * 7919) % 2);
+  let seed = 5;
+  const out = new Uint8Array(2 * total).map(() => { seed = (seed * 48271) % 2147483647; return 126 + (seed % 4); });
   let at = 0.05 * rate;
   runs.forEach((us, k) => {
     const n = (us * rate) / 1e6;
