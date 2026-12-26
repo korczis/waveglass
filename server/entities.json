@@ -1020,8 +1020,15 @@
     "fields": 2
    },
    "relations": {
+    "protocol": [
+     "ht12e",
+     "ev1527"
+    ],
     "band": [
      "433-mhz-ism"
+    ],
+    "feature": [
+     "device-protocols"
     ]
    }
   },

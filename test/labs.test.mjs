@@ -528,3 +528,29 @@ test('htneighbours: twelve neighbours, as the article counts them', () => {
   const at = (others, lazy, mine) => run('htneighbours', { others, lazy, mine }).num;
   near(at(12, 30, 'factory').any, 98.7, 0.1, 'as they came'); near(at(12, 30, 'own').any, 100 * (1 - (1 - 0.7 / 256) ** 12), 1e-9, 'by chance'); near(at(1, 0, 'factory').each, 100 / 256, 1e-9, 'nobody left them');
 });
+test('htpcut: the shares are the areas of the two laws, and the cut of waveglass is 70 % at 8 dB', () => {
+  const at = (over, cut) => run('htpcut', { over, cut }).num;
+  for (const over of [6, 8, 12]) {
+    near(at(over, 40).gap, 100 * Math.exp(-(10 ** (over / 10)) * 0.16), 1e-9, 'a gap');
+    let [r, wrong] = [kit.gauss(over), 0]; const s = Math.sqrt(10 ** (-over / 10) / 2); for (let i = 0; i < 2e5; i++) if (Math.hypot(1 + s * r(), s * r()) < 0.7) wrong++;
+    near(at(over, 70).pulse, wrong / 2e3, 0.4, `drawn at ${over} dB`);
+  }
+  near(at(8, 50).own, 70, 0.5, 'the cut'); const best = Array.from({ length: 81 }, (_, i) => [at(8, 10 + i).both, 10 + i]).sort(([a], [b]) => a - b)[0][1]; near(best, 66, 1, 'the best');
+});
+test('htpguard: each kind of proof lets through what a count over drawn words finds', () => {
+  const at = (wrong, proof) => run('htpguard', { wrong, proof }).num.pass;
+  near(at(2, 'none'), 43.2, 0.05, 'nothing'); near(at(2, 'tail'), 35.4, 0.05, 'the end'); near(at(2, 'sum'), 0.43, 0.005, 'four bits'); near(at(2, 'three'), 0.0044, 1e-4, 'three');
+  const rest = Array.from({ length: 28 }); for (let i = 0, r = 1; i < 28; i++) { rest[i] = r; r = (r << 1) ^ (r & 8 ? 0b10011 : 0); }
+  let seed = 9; const draw = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  let through = 0; const N = 2e5; for (let k = 0; k < N; k++) { let [r, hits] = [0, 0]; for (let i = 0; i < 28; i++) if (draw() < 0.1) { r ^= rest[i]; hits++; } if (hits && r === 0) through++; }
+  near(at(10, 'sum'), (100 * through) / N, 0.3, 'drawn');
+  for (const p of [0.1, 1, 10]) assert.ok(at(p, 'three') < at(p, 'sum') && at(p, 'sum') < at(p, 'tail') && at(p, 'tail') < at(p, 'none'), `${p} %`);
+  assert.equal(labs.htpguard.option(run('htpguard', {}), {}, ui).yAxis.axisLabel.formatter(0.1), '0.1');
+});
+test('htpcounter: only the fixed word is worth something twice, and the window is where the real one is refused', () => {
+  const at = (kind, missed, window) => run('htpcounter', { kind, missed, window }).num;
+  for (const window of [1, 16, 60]) for (const missed of [0, 15, 16, 60]) {
+    assert.deepEqual(at('fixed', missed, window), { own: true, again: true, open: 1 }); assert.deepEqual(at('ask', missed, window), { own: true, again: false, open: 1 });
+    assert.deepEqual(at('count', missed, window), { own: missed < window, again: false, open: window }); // m < n = m + missed + 1 <= m + window
+  }
+});
