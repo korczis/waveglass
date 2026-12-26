@@ -166,7 +166,7 @@
   }
   function ecOn(box, id) {
     if (!box || box.offsetWidth === 0 || box.offsetParent === null) {
-      throw new Error('ecInit: ' + id + ' is hidden or has no width');
+      throw new Error('ecInit: ' + id + ' is hidden or has no width'); // untested: a mistake in the page's own code; every chart is made in a box that shows
     }
     const chart = echarts.init(box, null, { renderer: 'canvas' });
     const setOption = chart.setOption.bind(chart);
@@ -318,7 +318,7 @@
     const p = state.params;
     const centre = (pending && pending.freq) || p.freq;
     const off = Math.abs(hz - centre);
-    if (off > p.rate * 0.45 || off < MODE[mode()].guard) {
+    if (off > window.WaveglassPan.reach(p.rate) || off < MODE[mode()].guard) {
       return { freq: Math.round((hz - RECENTRE) / 1000) * 1000, listen: hz };
     }
     return { listen: hz };

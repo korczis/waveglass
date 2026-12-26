@@ -1,5 +1,6 @@
 // The scan (src/scanner.js) without a page: a band, readings of it, and a clock the test moves.
 import assert from 'node:assert/strict';
+import '../src/pan.js';
 import '../src/scanner.js';
 
 const { create, windows, HANG_MS, LOOK_MS } = globalThis.WaveglassScanner;
@@ -107,6 +108,14 @@ check('a band wider than the window is walked window by window, and every part o
   r.pass(200);
   assert.equal(r.dial, w[0].from);
   assert.equal(r.scan.state().hz, w[0].from);
+});
+check('a window\'s edge, where the scan starts, is one the receiver takes at every rate', () => {
+  const { reach } = globalThis.WaveglassPan;
+  for (const rate of [1200000, 1600000, 2000000, 2400000, 8000000, 20000000]) {
+    for (let to = 88; to < 118; to += 0.37) {
+      for (const w of windows({ parts: [{ from: 87.5, to }], plan: [] }, rate)) assert.ok(Math.abs(w.freq - w.from) <= reach(rate), `${rate}: ${JSON.stringify(w)}`);
+    }
+  }
 });
 console.log(failed ? `${failed} FAILED` : 'scanner: ok');
 process.exitCode = failed ? 1 : 0;
