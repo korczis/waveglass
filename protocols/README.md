@@ -61,7 +61,10 @@ name is no new decoder.
 | `coding/nrz` | the carrier on or off for one length (NRZ, PCM) | `cell` (a bit), `gap` |
 
 A line of cells has no mark, so `frame.after: [bits, number]` names the bits right before the frame, and only a
-check in the frame proves it. A preamble may be longer than what `after` states.
+check in the frame proves it. A preamble may be longer than what `after` states: the search goes on until a row's
+check holds. For that, `after` is 12 to 32 bits and takes in the bits that end the preamble, because a pure
+repetition fits every device's preamble; `gap` is longer than the longest run of zeros the fields can make; and
+each named field stands under a check. The build refuses a record that does not hold to this.
 
 The decoder is one file for each of these parts, in [`native/rhai/protocol/`](../native/rhai/protocol/mod.rs)
 ([ADR 0024](../.ai/repo/adrs/0024-the-decoder-is-one-file-a-part.md)).

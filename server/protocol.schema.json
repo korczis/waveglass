@@ -18,8 +18,8 @@
     } },
     "line": { "type": "object", "required": ["tolerance"], "additionalProperties": false, "properties": {
       "code": { "enum": ["manchester", "nrz"] },
-      "cell": { "type": "number", "minimum": 10, "maximum": 5000 },
-      "gap": { "type": "number", "minimum": 30, "maximum": 100000 },
+      "cell": { "type": "number", "minimum": 50, "maximum": 5000 },
+      "gap": { "type": "number", "minimum": 150, "maximum": 100000 },
       "unit": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 10, "maximum": 5000 } },
       "first": { "enum": ["pulse", "gap"] },
       "zero": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 1, "maximum": 50000 } },

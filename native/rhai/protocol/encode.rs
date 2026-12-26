@@ -18,9 +18,18 @@ pub fn encode(record: &Value, given: &Value) -> Result<Value, String> {
         }
         bits.extend(field::bits(f, given)?);
     }
-    for (at, c) in carried(record) {
-        let asked = proof(c, &bits).ok_or("the check covers bits the frame has not")?;
-        bits.get_mut(at..at + asked.len()).ok_or("the check is wider than its place")?.copy_from_slice(&asked);
+    // a check may cover another that stands behind it, so they are made until none changes
+    let places = carried(record);
+    let mut before = Vec::new();
+    for _ in 0..=places.len() {
+        before.clone_from(&bits);
+        for (at, c) in &places {
+            let asked = proof(c, &bits).ok_or("the check covers bits the frame has not")?;
+            bits.get_mut(*at..*at + asked.len()).ok_or("the check is wider than its place")?.copy_from_slice(&asked);
+        }
+    }
+    if before != bits {
+        return Err("the checks of the record cover each other".into());
     }
     let frame = Frame::of(record).ok_or("the record states no bits of a frame")?;
     let air = Coding::of(record).ok_or("the record names a coding that is none")?.air(&bits, &frame);
@@ -58,5 +67,20 @@ mod tests {
         assert_eq!((&cells["at"][0], &cells["at"][1], &cells["rows"]), (&json!(23.0 * 500.0), &json!(25.0 * 500.0), &json!([0])));
         let bits = encode(&probe(), &json!({ "id": 7, "moisture": 41 })).unwrap();
         assert_eq!((&bits["at"][0], &bits["at"][8]), (&json!(1600.0), &json!(2400.0)));
+    }
+
+    #[test]
+    fn a_check_may_cover_one_behind_it_but_not_itself() {
+        let mut r = remote();
+        r["frame"]["bits"] = json!(17);
+        r["fields"] = json!([{ "bits": 1, "check": true }, { "name": "id", "bits": 8 }, { "bits": 8, "check": true }]);
+        r["checks"] = json!([{ "kind": "parity", "width": 1, "over": [1, 16] }, { "kind": "xor", "width": 8, "xor": 1, "over": [1, 8] }]);
+        for id in 0..256 {
+            let sent = encode(&r, &json!({ "id": id })).unwrap();
+            let read = super::super::decode(std::slice::from_ref(&r), &json!({ "runs": sent["runs"] })).unwrap();
+            assert_eq!(read[0]["values"]["id"], id);
+        }
+        r["checks"][0] = json!({ "kind": "parity", "width": 1, "odd": true, "over": [0, 9] });
+        assert!(encode(&r, &json!({ "id": 0 })).unwrap_err().contains("cover each other"));
     }
 }
