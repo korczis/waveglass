@@ -29,6 +29,7 @@ import secrets
 import threading
 import time
 from collections import deque
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -153,6 +154,9 @@ class Desk:
         if not said:
             raise Absent("that radio did not answer")
         if "error" in said:
+            with self.turn:  # a radio that is full costs its next caller nothing
+                with suppress(ValueError):
+                    seat.times.remove(now)
             raise Busy(str(said["error"])[:200])
         return {"sdp": str(said.get("sdp", "")), "proof": str(said.get("proof", ""))[:128]}
 
