@@ -371,8 +371,12 @@ pub fn handle(api: &Api, msg: &Value) -> Option<Value> {
         "tools/call" => {
             let p = &msg["params"];
             let told = call(api, p["name"].as_str().unwrap_or_default(), &p["arguments"]);
-            let (text, wrong) = told.map_or_else(|e| (e, true), |v| (v.to_string(), false));
-            json!({ "content": [{ "type": "text", "text": text }], "isError": wrong })
+            // A program reads the value itself; the text beside it is for a client that knows only text.
+            match told {
+                Err(why) => json!({ "content": [{ "type": "text", "text": why }], "isError": true }),
+                Ok(v) if v.is_object() => json!({ "content": [{ "type": "text", "text": v.to_string() }], "structuredContent": v, "isError": false }),
+                Ok(v) => json!({ "content": [{ "type": "text", "text": v.to_string() }], "isError": false }),
+            }
         }
         _ => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("method not found: {method}") } })),
     };

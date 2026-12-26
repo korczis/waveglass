@@ -56,6 +56,9 @@ impl Agent {
     fn tool(&mut self, name: &str, args: Value) -> Result<Value, String> {
         let told = self.ask("tools/call", json!({ "name": name, "arguments": args }))["result"].clone();
         let text = told["content"][0]["text"].as_str().unwrap();
+        // the value stands beside its text whenever it is an object, and never beside a refusal
+        let value = serde_json::from_str::<Value>(text).ok().filter(|v| v.is_object() && told["isError"] == false);
+        assert_eq!(told.get("structuredContent"), value.as_ref(), "{name}");
         if told["isError"] == true { Err(text.into()) } else { Ok(serde_json::from_str(text).unwrap()) }
     }
     /// The tool's first answer that `wanted` takes, within `s` seconds.
@@ -195,6 +198,27 @@ fn an_agent_drives_the_simulated_radio() {
         .find(|d| !d["devices"].as_array().unwrap().is_empty()).expect("a device within 90 s");
     assert!(["nexus-th", "ev1527"].contains(&told["devices"][0]["protocol"].as_str().unwrap()), "{told}");
     assert!(told["devices"][0]["values"].get("id").is_none());
+    a.end();
+}
+
+/// The hint is a promise to every client that runs a reading tool unasked: it sends the radio no tuning.
+#[test]
+fn a_tool_that_says_it_reads_never_tunes() {
+    let radio = Fake::new(false, |_| ok(json!({ "listen": 0, "freq": 98_500_000, "span": 2_000_000 })));
+    let mut a = Agent::new(&radio.url, &[]);
+    let spec = read("mcp.json");
+    let tunes = |radio: &Fake| radio.got.lock().unwrap().iter().filter(|r| r.starts_with("POST /api/tune")).count();
+    for t in spec["tools"].as_array().unwrap() {
+        let name = t["name"].as_str().unwrap();
+        let before = tunes(&radio);
+        // refused or answered, what counts is what the radio was asked
+        let args = json!({ "seconds": 1, "listen_mhz": 99.1, "freq_mhz": 98.5, "id": "wfm", "profile": "wfm", "mhz": 99.1 });
+        let _ = a.tool(name, args);
+        let _ = a.tool(name, json!({ "seconds": 1 }));
+        assert!(tunes(&radio) == before || t["annotations"]["readOnlyHint"] == false, "{name} says it reads, and tunes");
+    }
+    a.tool("tune", json!({ "freq_mhz": 98.5 })).unwrap();
+    assert!(tunes(&radio) > 0, "the count sees a tuning");
     a.end();
 }
 
