@@ -36,7 +36,7 @@ const v8lines = require('../test/v8lines.cjs');
 export const JUDGED = [
   { kind: 'browser', test: (f) => /^src\/(?:[^/]+\/)*[^/]+\.js$/.test(f) },
   { kind: 'node', test: (f) => /^scripts\/[^/]+\.(mjs|cjs)$/.test(f) },
-  { kind: 'rust', test: (f) => /^native\/(?:[^/]+\/)*[^/]+\.rs$/.test(f) && !/(?:^|\/)(?:tests\/|bench(?:_\w+)?\.rs$)/.test(f) },
+  { kind: 'rust', test: (f) => /^native\/(?:[^/]+\/)*[^/]+\.rs$/.test(f) && !/(?:^|\/)(?:tests\/|examples\/|bench(?:_\w+)?\.rs$)/.test(f) },
 ];
 
 function git(args, quiet = false) {

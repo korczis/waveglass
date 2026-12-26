@@ -89,6 +89,9 @@ fn names_are_plain_and_guests_have_a_limit() {
     assert!(guests.add("more", true, None).unwrap_err().contains("the most"));
     assert_eq!(Guests::new("").all(), Ok(vec![]));
     assert!(Guests::new("").add("petr", true, None).unwrap_err().contains("WAVEGLASS_REMOTE_GUESTS"));
+    for (words, why) in [(&["add", "x", "--all"][..], "--all is not known"), (&["dance"], "guest add <name>")] {
+        assert!(command(words, &guests, "", "home").unwrap_err().starts_with(why));
+    }
 }
 
 #[test]

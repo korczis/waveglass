@@ -88,6 +88,7 @@ fn the_width_decides_what_a_close_neighbour_leaves_in_the_channel() {
             let mut r = Receiver::new(2_000_000, 300_000.0, mode, Listen::default()).unwrap();
             r.set_width(width).unwrap();
             assert!(r.quality().is_some() == (mode == "wfm"));
+            assert!(r.rds().is_some() == (mode == "wfm"));
             let iq: Vec<C32> = (0..200_000).map(|n| { let (s, c) = (TAU * (300e3 + hz) * f64::from(n) / 2e6).sin_cos(); C32::new(0.1 * c as f32, 0.1 * s as f32) }).collect();
             r.process(&iq, &mut Vec::new());
             r.level_db()

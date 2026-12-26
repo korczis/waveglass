@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use waveglass::drivers::Drivers;
+use waveglass::http::{Answer, Asked};
 use waveglass::web::{announce, elsewhere, listen, origins, run, Beacons, Own, Radios, Web};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -138,12 +139,17 @@ fn a_bridge_that_announces_itself_is_found() {
 #[test]
 fn only_a_named_site_or_its_own_page_tunes() {
     let bridge = start(&["bridge", "--device", "driver=sim", "--port", "0", "--origins", SITE], "");
-    let origin = |o: &'static str| tune(&bridge.1, "/api/tune", "{}", &[("Origin", o)]).0;
+    asks_who_may_tune(&bridge.1);
+}
+fn asks_who_may_tune(at: &str) {
+    let origin = |o: &'static str| tune(at, "/api/tune", "{}", &[("Origin", o)]).0;
     assert_eq!([origin(SITE), origin("https://b.example"), origin("http://rebound.example")], [200, 403, 403]);
-    let own = bridge.1.clone();
-    assert_eq!(tune(&bridge.1, "/api/tune", "{}", &[("Origin", &own)]).0, 200);
+    assert_eq!(tune(at, "/api/tune", "{}", &[("Origin", at)]).0, 200);
+    preflights(at);
+}
+fn preflights(at: &str) {
     let ask = |o: &str| {
-        let said = agent().run(ureq::http::Request::builder().method("OPTIONS").uri(format!("{}/api/tune", bridge.1)).header("Origin", o).body(()).unwrap()).unwrap();
+        let said = agent().run(ureq::http::Request::builder().method("OPTIONS").uri(format!("{at}/api/tune")).header("Origin", o).body(()).unwrap()).unwrap();
         (said.status().as_u16(), said.headers().get("access-control-allow-origin").map(|v| v.to_str().unwrap().to_owned()), said.headers()["vary"].to_str().unwrap().to_owned())
     };
     assert_eq!(ask(SITE), (204, Some(SITE.into()), "Origin".into()));
@@ -180,7 +186,7 @@ fn a_setting_that_cannot_be_is_said_in_one_line() {
 #[test]
 fn a_radio_and_its_web_server_end_when_they_are_told() {
     let drivers = Drivers::new(Path::new(ROOT).join("drivers"), "/nowhere".into());
-    let own = Own::open("driver=sim", "", &drivers, &|_| String::new(), ROOT.into()).unwrap();
+    let own = Own::open("driver=sim", "", &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap();
     let id = own.about()["id"].as_str().unwrap().to_owned();
     assert_eq!(id.len(), 12);
     let near = Arc::new(listen("127.0.0.1, ::1", 0).unwrap());
@@ -189,16 +195,61 @@ fn a_radio_and_its_web_server_end_when_they_are_told() {
     let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let beacons = Beacons { port: udp, to: std::net::Ipv4Addr::LOCALHOST };
     let (far, hears) = elsewhere(&[], Some(beacons), Default::default()).unwrap();
-    let web = |radios, page| Arc::new(Web { radios, page, root: ROOT.into(), origins: origins("").unwrap() });
-    let there = Arc::new(listen("127.0.0.1", 0).unwrap());
-    let threads = [(near.clone(), web(Radios::Own(Box::new(own)), None)), (there.clone(), web(far, Some("/nowhere/app/index.html".into())))]
+    let web = |radios, page| Arc::new(Web { radios, page, root: ROOT.into(), origins: origins(SITE).unwrap() });
+    // a token goes to a bridge of the settings alone, never to one that was only heard
+    let (known, _) = elsewhere(&[format!("http://{}", at[0])], None, Default::default()).unwrap();
+    let (there, set) = (Arc::new(listen("127.0.0.1", 0).unwrap()), Arc::new(listen("127.0.0.1", 0).unwrap()));
+    let threads = [(set.clone(), web(known, None)), (near.clone(), web(Radios::Own(Box::new(own)), None)), (there.clone(), web(far, Some("/nowhere/app/index.html".into())))]
         .map(|(servers, web)| std::thread::spawn(move || run(web, &servers)));
     let says = announce(&json!({ "id": id, "name": "n", "driver": "sim", "device": "d", "simulated": true, "frame": "frame/1", "tune_needs_token": false }), &at, beacons).unwrap();
     assert!(!says.is_empty());
     let far = format!("http://{}", there[0].addr());
     listed(&far, |all| all[0]["id"] == id.as_str());
     assert_eq!((get(&far, "/api/params").0, get(&far, "/").0), (200, 404));
+    let set_far = format!("http://{}", set[0].addr());
+    listed(&set_far, |all| all[0]["online"] == true);
+    for at in [&format!("http://{}", at[0]), &set_far] {
+        answers_as_a_radio(at, &[("Authorization", "Bearer hush")]);
+        preflights(at);
+        assert_eq!(tune(at, "/api/tune", "{}", &[("Origin", "https://b.example")]).0, 403);
+    }
     drop((says, hears));
-    near.iter().chain(there.iter()).for_each(|s| s.stop());
+    near.iter().chain(there.iter()).chain(set.iter()).for_each(|s| s.stop());
     threads.into_iter().for_each(|t| t.join().unwrap());
+}
+
+/// What a web server passes on of a bridge made up here: a word of silence, a refusal with its radio, and no answer.
+#[test]
+fn what_a_bridge_says_goes_on_as_it_came() {
+    let bridge = Arc::new(listen("127.0.0.1", 0).unwrap().remove(0));
+    let at = format!("http://{}", bridge.addr());
+    let made_up = bridge.clone();
+    let there = std::thread::spawn(move || made_up.serve(&[], |asked: &mut Asked| match asked.path.as_str() {
+        "/api/stream" => Answer::new(200, "text/event-stream", ": keepalive\n\ndata: {\"n\":1}\n\n"),
+        "/api/tune" => Answer::new(503, "application/json", r#"{"error":"gone","radio":{"device":"busy"}}"#),
+        _ => Answer::new(404, "application/json", r#"{"error":"not found"}"#),
+    }));
+    let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
+    let far = format!("http://{}", servers[0].addr());
+    let (radios, _) = elsewhere(&[at], None, Default::default()).unwrap();
+    let web = Arc::new(Web { radios, page: None, root: ROOT.into(), origins: origins(SITE).unwrap() });
+    let threads = { let servers = servers.clone(); std::thread::spawn(move || run(web, &servers)) };
+    let (_, raw) = some(&far, "/api/stream", 28);
+    assert_eq!(String::from_utf8(raw).unwrap(), ": keepalive\n\ndata: {\"n\":1}\n\n");
+    assert_eq!(tune(&far, "/api/tune", "{}", &[]), (503, json!({ "error": "gone", "radio": { "device": "busy" } })));
+    assert_eq!(get(&far, "/readyz").0, 503);
+    bridge.stop();
+    there.join().unwrap();
+    drop(bridge); // its port is closed, so the next question is refused at once
+    assert_eq!(get(&far, "/api/audio").0, 503);
+    let (kind, _) = some(&far, "/api/stream", 20);
+    assert_eq!(kind, "text/event-stream", "a page asks again only a stream");
+    servers.iter().for_each(|s| s.stop());
+    threads.join().unwrap();
+}
+
+#[test]
+fn a_word_the_radios_commands_do_not_know_is_told_how_they_go() {
+    let server = waveglass::manage::Server { url: "http://127.0.0.1:1".into(), key: String::new() };
+    assert!(server.run(&["dance"]).unwrap_err().starts_with("usage: "));
 }

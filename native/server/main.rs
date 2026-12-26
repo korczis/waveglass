@@ -280,9 +280,11 @@ fn root() -> PathBuf {
     let exe = || std::env::current_exe().ok()?.canonicalize().ok()?.ancestors().nth(3).map(PathBuf::from); // <root>/server/native/waveglass
     Some(env("WAVEGLASS_ROOT")).filter(|r| !r.is_empty()).map(PathBuf::from).or_else(exe).unwrap_or_default()
 }
+// untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
 fn page() -> PathBuf {
     root().join("dist/app/index.html")
 }
+// untested-end
 
 fn admin_key(state: &State) -> Result<(), String> {
     let (key, dir) = (waveglass::supervisor::secret().map_err(|e| e.to_string())?, state.dir());
@@ -300,9 +302,11 @@ fn serve(set: &Serve) -> Result<(), String> {
         "WAVEGLASS_PORT" => set.listen.port.to_string(),
         "WAVEGLASS_ORIGINS" => set.listen.origins.clone(),
         "WAVEGLASS_ONLY" => set.only.clone(),
+        // untested-begin: it ends by a signal, which writes no reading; the_program_makes_a_key_serves_and_manages runs these lines
         "WAVEGLASS_PAGE" => path(&set.page),
         "WAVEGLASS_WORKER" => path(&set.worker),
         other => env(other),
+        // untested-end
     };
     web::origins(&set.listen.origins)?;
     let site = Site::open(&told, &set.state.dir(), root())?;
@@ -316,9 +320,9 @@ fn serve(set: &Serve) -> Result<(), String> {
 fn bridge(set: &Bridge) -> Result<(), String> {
     let (origins, servers) = (web::origins(&set.listen.origins)?, web::listen(&set.listen.addr, set.listen.port)?);
     let own = Own::open(&set.device, &set.id, &set.state.drivers(), &env, root())?;
+    // untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
     let (about, at) = (own.about(), servers.iter().map(Server::addr).collect::<Vec<_>>());
     let _says = if set.discover { web::announce(&about, &at, Beacons { port: set.discovery_port, to: set.discovery_addr })? } else { Vec::new() };
-    // untested-begin: it ends by a signal, which writes no reading; a_bridge_and_a_web_server_are_two_programs runs these lines
     at.iter().for_each(|a| println!("waveglass on http://{a} ({})", set.device));
     if set.discover && at.iter().all(|a| a.ip().is_loopback()) {
         println!("waveglass: announced on this computer only; --addr lets the network reach this radio");
@@ -333,8 +337,8 @@ fn elsewhere(set: &Elsewhere) -> Result<(), String> {
     let bridges: Vec<String> = set.bridges.iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
     let beacons = set.discover.then_some(Beacons { port: set.discovery_port, to: Ipv4Addr::BROADCAST });
     let (radios, _hears) = web::elsewhere(&bridges, beacons, Default::default())?;
-    let servers = web::listen(&set.listen.addr, set.listen.port)?;
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_and_a_web_server_are_two_programs runs these lines
+    let servers = web::listen(&set.listen.addr, set.listen.port)?;
     servers.iter().for_each(|s| println!("waveglass on http://{} (web)", s.addr()));
     web::run(Arc::new(Web { radios, page: Some(set.page.clone().unwrap_or_else(page)), root: root(), origins }), &servers);
     Ok(())
@@ -397,8 +401,8 @@ fn meet(at: &str, radios: &str) -> Result<(), String> {
 
 fn door(port: u16, uplink: &str) -> Result<(), String> {
     let gate = Arc::new(Gate::new(uplink, gate::Times::default())?);
-    let server = Server::bind(&format!("0.0.0.0:{port}")).map_err(|e| e.to_string())?;
     // untested-begin: a gate ends by a signal, which writes no reading; the_two_programs_meet runs these lines
+    let server = Server::bind(&format!("0.0.0.0:{port}")).map_err(|e| e.to_string())?;
     println!("gate on http://{}", server.addr());
     gate::serve(&server, &gate);
     Ok(())
