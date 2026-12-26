@@ -2,7 +2,7 @@
 // and a desktop, light and dark, in English and Czech. What is found is decided in src/finder.js
 // (test/finder.test.mjs); here a person types it and the radio goes there.
 //
-//   node test/bands-menu.cjs [--chrome <path>] [--out test/.out]     WG_COVERAGE=<file> as in test/e2e.cjs
+//   node test/bands-menu.cjs [--chrome <path>] [--out test/.out] [--only <text>]     WG_COVERAGE=<file> as in test/e2e.cjs
 //
 // Exit 0 pass, 1 fail.
 'use strict';
@@ -16,11 +16,13 @@ const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
+const ONLY = flag('--only', '');
 const DIST = path.join(__dirname, '../dist');
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const BANDS = JSON.parse(fs.readFileSync(path.join(__dirname, '../server/bands.json'), 'utf8')).bands.sort((a, b) => a.mhz - b.mhz);
 let failures = 0; let passed = 0;
 async function step(name, fn) {
+  if (!name.includes(ONLY)) return;
   try { await fn(); passed += 1; console.log(`ok   ${name}`); } catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 6).join(' ')}`); }
 }
 
@@ -171,6 +173,65 @@ async function step(name, fn) {
       assert.match(await page.textContent('#find-list li:first-child [data-about]'), t(/^out of reach · 2437 MHz/, /^mimo dosah · 2437 MHz/));
       await well('reach');
       await page.keyboard.press('Escape');
+    });
+    await step(`${at}: whole rows: the ring of a selected or focused row is inside every list that scrolls`, async () => {
+      await open();
+      await page.click('#bands-list [data-band="fm-broadcast"]');
+      await page.waitForFunction(() => document.querySelectorAll('#signals-list button').length > 2, null, { timeout: 20000 });
+      const cut = (what) => page.$$eval('#pane-tune li button', (rows, w) => rows.filter((b) => b.offsetParent && (w === 'focused' ? b === document.activeElement : b.matches('[aria-pressed="true"], [aria-current="true"]'))).flatMap((b) => {
+        const s = getComputedStyle(b);
+        const rings = s.boxShadow.split(/,(?![^(]*\))/).filter((x) => !/inset|none/.test(x)).map((x) => parseFloat(x.trim().split(' ').at(-1)));
+        const out = Math.max(0, ...rings, s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset));
+        const r = b.getBoundingClientRect();
+        const bad = [];
+        for (let e = b.parentElement; e; e = e.parentElement) {
+          if (getComputedStyle(e).overflowY === 'visible') continue;
+          const c = e.getBoundingClientRect();
+          if (r.top - out < c.top - 0.1 || r.bottom + out > c.bottom + 0.1 || r.left - out < c.left - 0.1 || r.right + out > c.right + 0.1) bad.push(`${w}: ${b.textContent.trim().slice(0, 20)} by ${e.id || e.tagName}, ring ${out}`);
+        }
+        const over = document.elementFromPoint(r.left + r.width / 2, r.top + 2); // under the field that stays, or the bar
+        if (!b.contains(over)) bad.push(`${w}: ${b.textContent.trim().slice(0, 20)} lies under ${over && (over.id || over.tagName)}`);
+        return bad;
+      }), what);
+      await page.click('#signals-list li:first-child button');
+      await page.waitForFunction(() => document.querySelector('#signals-list li:first-child button').getAttribute('aria-pressed') === 'true');
+      if (width > 600) assert.deepEqual(await cut('selected'), []);
+      else assert.deepEqual((await cut('selected')).filter((x) => !/FM broadcast/.test(x)), []);
+      const small = { width, height: 460 }; // little room: rows are brought in view as the keyboard comes to them
+      try {
+        await page.setViewportSize(small);
+        for (const key of ['Tab', 'Shift+Tab']) {
+          await page.focus(key === 'Tab' ? '#find-band' : '#signals-list li:last-child button');
+          for (let i = 0; i < 30; i++) {
+            await page.keyboard.press(key);
+            assert.deepEqual(await cut('focused'), [], key);
+          }
+        }
+      } finally { await page.setViewportSize({ width, height }); }
+    });
+    await step(`${at}: whole rows: under the bands the first signal is in view, and the foot of the drawer comes after the last`, async () => {
+      await open();
+      await page.evaluate(() => { document.getElementById('pane-tune').scrollTop = 0; });
+      const seen = await page.evaluate(() => {
+        const b = document.querySelector('#signals-list li:first-child button');
+        const r = b.getBoundingClientRect();
+        return [r.top + 1, r.bottom - 1].map((y) => b.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+      });
+      assert.equal(await page.locator('#bands-list button').count(), 9);
+      assert.deepEqual(seen, [true, true], 'its top and its foot');
+      for (const kind of ['tune', 'about', 'tune']) {
+        await pane(page, kind);
+        const foot = await page.evaluate((k) => {
+          const p = document.getElementById(`pane-${k}`);
+          const all = document.querySelectorAll('#sidebar footer');
+          p.scrollTop = p.scrollHeight;
+          const r = all[0].getBoundingClientRect();
+          const got = [all.length, p.contains(all[0]), r.height > 0 && r.bottom <= innerHeight - (innerWidth < 1024 ? 56 : 0) + 1];
+          p.scrollTop = 0;
+          return got;
+        }, kind);
+        assert.deepEqual(foot, [1, width < 1024, true], `${kind}: one foot, in the pane on a phone, in view at its end`);
+      }
     });
     if (width > 768) await step(`${at}: a name in the field of the top bar is looked up here`, async () => {
       await pane(page, 'sound');

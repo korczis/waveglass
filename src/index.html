@@ -187,7 +187,7 @@
     </nav>
     <aside id="sidebar" class="fixed top-0 left-0 z-20 hidden lg:flex lg:translate-x-0 lg:left-16 flex-col flex-shrink-0 pt-16 pb-14 lg:pb-0 w-80 max-w-full lg:w-64 h-full" aria-label="Sidebar">
       <div class="relative flex-1 min-h-0 bg-neutral-primary-soft border-r border-default">
-          <div data-pane="tune" id="pane-tune" class="calm-scroll h-full overflow-y-auto px-2 py-3 flex flex-col">
+          <div data-pane="tune" id="pane-tune" class="calm-scroll h-full overflow-y-auto px-2 py-3 scroll-pt-16 scroll-pb-1 flex flex-col">
           <section id="band-finder" aria-labelledby="bands-title" class="shrink-0">
             <h2 id="bands-title" class="sr-only">Bands</h2>
             <form id="find-form" role="search" aria-label="Bands" class="sticky -top-3 z-30 -mx-2 -mt-3 px-2 pt-3 pb-2 bg-neutral-primary-soft">
@@ -202,12 +202,12 @@
             <ul id="bands-list"><!--BAND_ROWS--></ul>
           </section>
 
-          <section id="signals" aria-labelledby="signals-title" class="flex flex-col flex-1 min-h-64 pt-2">
+          <section id="signals" aria-labelledby="signals-title" class="flex flex-col flex-1 min-h-64 pt-2 max-lg:flex-none">
             <div class="flex items-center justify-between px-2 mb-1">
               <h2 id="signals-title" class="text-xs font-semibold tracking-wide text-body uppercase" title="Stations and carriers 8 dB above the noise floor. Click one to listen."><span>Signals in view</span></h2>
               <span id="signals-count" class="min-w-[2ch] text-right text-xs font-medium tabular-nums text-body">0</span>
             </div>
-            <ul id="signals-list" class="calm-scroll flex-1 min-h-0 space-y-0.5 overflow-y-auto">
+            <ul id="signals-list" class="calm-scroll flex-1 min-h-0 -m-1 p-1 scroll-p-1 space-y-0.5 overflow-y-auto max-lg:overflow-visible">
               <li class="px-2 py-2 text-sm text-body">Waiting for the first frame…</li>
             </ul>
           </section>
