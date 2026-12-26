@@ -21,6 +21,11 @@ def joined : Block.Join → String
   | .behind n => s!"4,{n}"
 
 def main : IO Unit := do
+  for sizes in [[1], [3, 1, 4, 1, 5], [2, 2, 2, 2], [7, 1, 1, 9, 2, 6]] do
+    for room in List.range 24 do
+      let kept := Ring.keep room sizes.reverse
+      for n in [0, 1, 3, 8, 40] do
+        IO.println s!"[\"ring\",{sizes},{room},{n},{kept.sum},{(Ring.cut n kept).reverse}]"
   for first in [(0 : Nat), 1, 99, 100, 101, 5000, 9007199254740991] do
     for (epoch, rate, centre) in [((0 : Nat), (2000000 : Nat), (433920000 : Int)), (1, 2000000, 433920000), (0, 8000000, 433920000), (0, 2000000, 868300000)] do
       let a : Block.Block := { epoch := 0, first := 0, count := 100, rate := 2000000, centre := 433920000 }

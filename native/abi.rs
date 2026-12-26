@@ -92,7 +92,7 @@ pub extern "C" fn wg_devices_input_i8(handle: u32, n: usize) -> *mut i8 {
 /// they gave, or -1 without records or for another format.
 #[no_mangle]
 pub extern "C" fn wg_devices_run(handle: u32, format: u32, epoch: u32, first: f64, centre_hz: f64, now: f64) -> i32 {
-    let Some(format) = Format::of(format) else { return -1 };
+    let Some(format @ (Format::F32 | Format::I8)) = Format::of(format) else { return -1 };
     with(handle, -1, |s| {
         if format == Format::I8 {
             s.iq.clear();
@@ -176,6 +176,7 @@ mod tests {
         assert_eq!((wg_devices_run(f, 0, 0, 0.0, 433.8e6, 9.0), wg_devices_run(b, 1, 0, 0.0, 433.8e6, 9.0)), (1, 1));
         assert_eq!(report(f)["devices"][0]["values"], report(b)["devices"][0]["values"]);
         assert_eq!(wg_devices_run(f, 0, 0, 0.0, 433.8e6, 9.5), 0, "the same samples again are refused");
+        assert_eq!(wg_devices_run(f, 2, 0, 1e6, 433.8e6, 9.5), -1, "16 bits have no room here");
         assert_eq!(report(f)["devices"][0]["readings"], 1);
         wg_devices_run(f, 0, 0, 1.5 * f64::from(RATE), 433.8e6, 10.5);
         assert_eq!((&report(f)["gaps"], &report(f)["missing_s"]), (&serde_json::json!(1), &serde_json::json!(1.0)));

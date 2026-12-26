@@ -23,6 +23,7 @@ import Waveglass.Name
 import Waveglass.Pan
 import Waveglass.Rds
 import Waveglass.Registry
+import Waveglass.Ring
 import Waveglass.Rows
 import Waveglass.Setup
 import Waveglass.Signals
