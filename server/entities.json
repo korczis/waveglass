@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 31,
+   "count": 32,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -1853,6 +1853,24 @@
      "topology",
      "hardware"
     ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "flipper-zero",
+   "title": "Flipper Zero",
+   "summary": "Use a Flipper Zero from the page, even one with a broken display, and send its own recordings.",
+   "page": "https://korczis.github.io/waveglass/features/flipper-zero/",
+   "api": "https://korczis.github.io/waveglass/api/features/flipper-zero.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=433.920&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
    }
   },
   {
