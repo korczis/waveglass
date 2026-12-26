@@ -7,3 +7,4 @@ import Waveglass.Bounds
 import Waveglass.Door
 import Waveglass.Spectrum
 import Waveglass.Decoder
+import Waveglass.Flipper

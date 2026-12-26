@@ -108,6 +108,11 @@
           <button id="btn-usb-forget" type="button" class="hidden min-h-11 px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Forget</button>
         </div>
         <p id="usb-state" role="status" class="px-2 mt-1 text-xs font-medium text-heading"></p>
+        <div class="flex flex-wrap items-center gap-2 px-2 mt-2">
+          <button id="btn-radio-flipper" data-way type="button" class="min-h-11 px-3 text-xs font-medium text-center text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:outline-none focus:ring-brand-medium disabled:opacity-50 disabled:cursor-not-allowed">Connect a Flipper</button>
+          <button id="btn-radio-flipper-forget" type="button" class="hidden min-h-11 px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Forget</button>
+        </div>
+        <p id="radio-flipper-state" role="status" class="px-2 mt-1 text-xs font-medium text-heading"></p>
         <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">What it needs, and what it does</summary><p class="pb-2">A HackRF One plugged into this computer, driven by this page over WebUSB (Chrome or Edge): the spectrum is computed here and algoglyph's receiver, as wasm in a Worker, demodulates the station. Receive only; no request that transmits is ever sent. The page opens the radio only when you click, and the browser keeps the permission for this site until you Forget it. Linux needs a udev rule for 1d50:6089, Windows the WinUSB driver; another program that holds the radio (a server, an SDR app) must let it go first.</p></details>
       </section>
       <section id="remote" aria-labelledby="remote-title">
@@ -154,6 +159,10 @@
       <button type="button" data-pane-open="sound" aria-controls="pane-sound" aria-expanded="false" class="flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-expanded:text-fg-brand-strong aria-expanded:bg-brand-softer lg:flex-none lg:h-14">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg>
         <span class="max-w-full truncate text-[0.6875rem] leading-4 font-medium">Sound</span>
+      </button>
+      <button type="button" data-pane-open="flipper" aria-controls="pane-flipper" aria-expanded="false" class="flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-expanded:text-fg-brand-strong aria-expanded:bg-brand-softer lg:flex-none lg:h-14">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><rect x="5" y="9" width="8" height="5"/><circle cx="17.5" cy="11.5" r="1.8"/></svg>
+        <span class="max-w-full truncate text-[0.6875rem] leading-4 font-medium" translate="no">Flipper</span>
       </button>
       <button type="button" data-pane-open="about" aria-controls="pane-about" aria-expanded="false" class="flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-expanded:text-fg-brand-strong aria-expanded:bg-brand-softer lg:flex-none lg:h-14">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
@@ -254,6 +263,57 @@
             <div class="flex justify-between gap-2"><dt>Receiver</dt><dd id="rx-cost" class="min-w-[7ch] text-right tabular-nums font-medium text-heading" title="Where the receiver runs; in this browser, its share of real time (above 100 % the machine cannot keep up), the IQ the network brings, and how often the stream was opened again">server</dd></div>
             <div class="flex justify-between gap-2"><dt>Engine</dt><dd id="audio-engine" class="min-w-[12ch] text-right tabular-nums font-medium text-heading">–</dd></div>
           </dl>
+          </section>
+          </div>
+          <div data-pane="flipper" id="pane-flipper" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
+          <section id="flipper" aria-labelledby="flipper-title" class="px-2">
+            <h2 id="flipper-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase" translate="no">Flipper Zero</h2>
+            <p class="mb-3 text-xs text-body">A Flipper Zero on this computer's USB: its screen, its buttons and its card, even when its own display is broken.</p>
+            <button id="btn-flipper" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium w-full">Connect a Flipper</button>
+            <button id="btn-flipper-forget" type="button" class="hidden w-full mt-2 min-h-11 px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Forget</button>
+            <p id="flipper-state" role="status" class="mt-2 min-h-4 text-xs font-medium text-heading"></p>
+          </section>
+          <section id="flipper-listen" aria-labelledby="flipper-listen-title" class="hidden px-2">
+            <h2 id="flipper-listen-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase">What is in the air</h2>
+            <label for="flipper-mhz" class="block text-sm font-medium text-heading">Frequency, MHz</label>
+            <input id="flipper-mhz" type="number" min="281" max="962" step="any" value="433.92" inputmode="decimal" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2">
+            <button id="btn-flipper-listen" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium w-full mt-2">Start listening</button>
+            <p id="flipper-ear" role="status" class="mt-2 min-h-4 text-xs font-medium text-heading"></p>
+            <ol id="flipper-heard" class="divide-y divide-default"></ol>
+            <p class="mt-2 text-xs text-body">Remotes, doorbells and sensors the Flipper can decode (AM). It only receives; its screen rests meanwhile.</p>
+          </section>
+          <section id="flipper-device" aria-labelledby="flipper-screen-title" class="hidden px-2">
+            <div class="flex items-center justify-between"><h2 id="flipper-screen-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase">Its screen</h2><button id="flipper-large" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Full screen</button></div>
+            <div id="flipper-stage" class="flex mt-2 items-center justify-center bg-neutral-primary-soft">
+              <canvas id="flipper-screen" width="128" height="64" tabindex="0" role="img" aria-label="The Flipper's screen: arrows, Enter and Backspace are its buttons" class="block w-full aspect-2/1 object-contain rounded-base [image-rendering:pixelated] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand"></canvas>
+            </div>
+            <div role="group" aria-label="The Flipper's buttons" class="grid grid-cols-3 gap-2 mt-2">
+              <button type="button" data-flipper-key="up" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-2 inline-flex items-center justify-center"><span class="sr-only">Up</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+              <button type="button" data-flipper-key="left" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-1 inline-flex items-center justify-center"><span class="sr-only">Left</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+              <button type="button" data-flipper-key="ok" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium" translate="no">OK</button>
+              <button type="button" data-flipper-key="right" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary  inline-flex items-center justify-center"><span class="sr-only">Right</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+              <button type="button" data-flipper-key="down" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-2 inline-flex items-center justify-center"><span class="sr-only">Down</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+              <button type="button" data-flipper-key="back" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary  inline-flex items-center justify-center"><span class="sr-only">Back</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-5-5 5-5M4 9h11a5 5 0 010 10h-3"/></svg></button>
+            </div>
+            <p class="mt-2 text-xs text-body">Hold a button for a long press. These are the device's own buttons: its menus can transmit too.</p>
+          </section>
+          <section id="flipper-card" aria-labelledby="flipper-card-title" class="hidden px-2">
+            <h2 id="flipper-card-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase">Recordings on its card</h2>
+            <p id="flipper-path" class="text-xs text-body break-all" translate="no"></p>
+            <ul id="flipper-files" class="mt-1 space-y-0.5"></ul>
+            <div id="flipper-send" role="group" aria-labelledby="flipper-file" class="hidden mt-3 p-3 border border-default-medium rounded-base space-y-2">
+              <p id="flipper-file" class="text-sm font-semibold text-heading break-all" translate="no"></p>
+              <p id="flipper-facts" class="text-xs text-body"></p>
+              <label for="flipper-seconds" class="block text-sm font-medium text-heading">Seconds on the air</label>
+              <input id="flipper-seconds" type="number" min="0.1" max="10" step="0.1" value="1" inputmode="decimal" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2">
+              <button id="btn-flipper-send" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary w-full">Transmit…</button>
+              <div id="flipper-agree" class="hidden space-y-2">
+                <p class="text-xs font-medium text-heading">This sends a radio signal that others receive. Send only what is yours, on a frequency you may use.</p>
+                <button id="btn-flipper-now" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed w-full text-white bg-danger hover:bg-danger-strong focus:ring-danger-medium">Transmit now</button>
+              </div>
+              <button id="btn-flipper-stop" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary hidden w-full">Stop</button>
+              <p id="flipper-air" role="status" class="min-h-4 text-xs font-medium text-heading"></p>
+            </div>
           </section>
           </div>
           <div data-pane="about" id="pane-about" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
@@ -573,6 +633,10 @@
   <script data-inline-src="./devices.js"></script>
   <script data-inline-src="./demo.js"></script>
   <script data-inline-src="./usb.js"></script>
+  <script data-inline-src="./flipper/wire.js"></script>
+  <script data-inline-src="./flipper/link.js"></script>
+  <script data-inline-src="./flipper/air.js"></script>
+  <script data-inline-src="./flipper/view.js"></script>
   <script data-inline-src="./webmcp.js"></script>
   <script data-inline-src="./panels/kit.js"></script>
   <script data-inline-src="./board.js"></script>
