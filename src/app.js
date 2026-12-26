@@ -24,7 +24,8 @@
     am: { label: 'AM', occupied: 10000, step: 25000, guard: 30000 },
   };
   const RECENTRE = 300000; // a channel near the centre sits on the DC spike: move the centre away
-  const WATERFALL_ROWS = 240;
+  const rowsOf = window.WaveglassRows();
+  const WATERFALL_ROWS = 24 * rowsOf.PER_S; // 24 s
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (id) => document.getElementById(id);
   // The reader's language (src/i18n.js): say() words this page's own texts, word() a name from its
@@ -84,7 +85,7 @@
       status: (signal) => api('api/status', { signal }),
       tune: (u) => api('api/tune', { body: u }),
       connect(onFrame, onState) {
-        const es = new EventSource(at('api/stream'));
+        const es = new EventSource(at(REDUCED ? 'api/stream' : 'api/stream?smooth=1'));
         es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
         es.onerror = () => onState(say('reconnecting'));
         return () => es.close();
@@ -646,9 +647,9 @@
       grid: { ...GRID, top: 6, bottom: 2 },
       xAxis: { type: 'value', min: 0, max: 1, axisLabel: { show: false }, axisTick: { show: false },
         axisLine: { show: false }, splitLine: { show: false } },
-      yAxis: { type: 'value', min: 0, max: WATERFALL_ROWS, interval: 50, inverse: true, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
-        // how long ago a row was heard, from the frames a second measured here
-        axisLabel: { color: t.muted, showMaxLabel: false, formatter: (v) => (v ? `${Math.round(v / (state.pace || 10))} s` : '') } },
+      yAxis: { type: 'value', min: 0, max: WATERFALL_ROWS, interval: 5 * rowsOf.PER_S, inverse: true, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+        // how long ago a row was heard
+        axisLabel: { color: t.muted, showMaxLabel: false, formatter: (v) => (v ? `${v / rowsOf.PER_S} s` : '') } },
       series: [{ id: 'axis', type: 'line', data: [], silent: true,
         markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 1.5, type: 'dashed' }, label: { show: false } } }],
       graphic: [],
@@ -708,13 +709,14 @@
   function render(frame, force) {
     if (!charts['chart-waterfall']) return; // a frame may come before the charts are made; the next one draws
     const n = frame.bins;
+    const rows = force ? 0 : rowsOf.of(frame.t);
     const start = (frame.freq - frame.rate / 2) / 1e6;
     const centre = state.view === null ? frame.freq : state.view; // a gesture is ahead of the frames
     const left = (centre - frame.rate / 2) / 1e6;
     const step = frame.rate / n / 1e6;
     const pts = frame.db.map((v, i) => [start + step * (i + 0.5), v]);
     if (!hold || hold.length !== n || hold.freq !== frame.freq) { hold = frame.db.slice(); hold.freq = frame.freq; }
-    else for (let i = 0; i < n; i++) hold[i] = Math.max(frame.db[i], hold[i] - 0.3);
+    else for (let i = 0; i < n; i++) hold[i] = Math.max(frame.db[i], hold[i] - 0.1 * rows);
     const top = Math.max(...frame.db);
     state.scale = window.WaveglassStations.scale(state.scale, frame.floor, top);
     [state.yMin, state.yMax] = state.scale;
@@ -734,7 +736,7 @@
       ],
     });
     paintEdges(inBand ? [dial - half, dial + half] : []);
-    if (!force) state.wfRows = waterfall.push(frame);
+    if (!force) state.wfRows = waterfall.push(frame, rows);
     drawWaterfall();
   }
 
@@ -828,6 +830,12 @@
     $('sim-badge').classList.toggle('hidden', !frame.simulated);
   }
 
+  // A frame of the smooth stream between two looks: drawn, and nothing counts it.
+  function drawBetween(frame) {
+    const p = state.params;
+    if (frame.freq === p.freq && frame.rate === p.rate && frame.freq === state.settled && !document.hidden) render(frame, false);
+  }
+
   /** The notice that no radio answers. The curve under it is the last one heard, so it is not read out:
    * a tooltip over it would name a level nobody measures now. */
   function radioNotice(shown) {
@@ -853,8 +861,7 @@
       return;
     }
     radioNotice(false);
-    state.frames += 1;
-    state.last = frame;
+    if (!frame.between) { state.frames += 1; state.last = frame; }
     const now = performance.now();
     state.stamps = (state.stamps || []).filter((t) => now - t < 3000).concat(now);
     if (state.stamps.length > 1) {
@@ -865,6 +872,7 @@
     if (!state.params || !charts['chart-spectrum']) return;
     // while this page demodulates, what it shows of the channel is its own receiver's reading
     if (browserListening() && state.local && state.local.listen === frame.listen) frame.channel = { bandwidth: state.params.width, ...state.local };
+    if (frame.between) { drawBetween(frame); return; }
     air.hear(frame);
     // numbers are read, not watched: they change twice a second, and at once on a new frequency
     const place = [frame.freq, frame.listen, !!frame.channel].join();
@@ -873,8 +881,6 @@
     if (state.words) {
       $('kpi-floor').textContent = `${frame.floor.toFixed(0)} dBFS`;
       $('kpi-fps').textContent = (state.fps || 0).toFixed(0);
-      const pace = Math.round(state.fps || 0);
-      if (pace && pace !== state.pace && charts['chart-waterfall']) { state.pace = pace; charts['chart-waterfall'].setOption({ yAxis: waterfallBase().yAxis }); }
     }
     honesty(frame);
     // the invented stations have pages; a real band's do not: links follow what is on the air

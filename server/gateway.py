@@ -38,7 +38,7 @@ ANSWER_MAX = 1 << 20  # bytes of an answer or of one frame
 REFUSALS = {400: ParamError, 401: Denied, 429: Busy}
 DETAILS = {"radio": dict}  # what a refusal may carry besides its sentence, and of which type
 ERROR_MAX = 300      # characters of a bridge's sentence
-PATHS = {"frames": "/api/stream", "audio": "/api/audio", "iq": "/api/iq"}
+PATHS = {"frames": "/api/stream", "smooth": "/api/stream?smooth=1", "audio": "/api/audio", "iq": "/api/iq"}
 BEACON_SCHEMA = schema("bridge-beacon")
 
 
@@ -128,7 +128,7 @@ class Bridge:
         if answer.status != 200:
             answer.close()
             raise self._silent()
-        answer.items = answer.frames() if kind == "frames" else answer.blocks()
+        answer.items = answer.frames() if kind in ("frames", "smooth") else answer.blocks()
         return answer
 
 

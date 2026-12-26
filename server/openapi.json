@@ -330,7 +330,7 @@
     },
     "/api/stream": {
       "get": {
-        "summary": "Server-Sent Events: one Frame per event, about 10 per second",
+        "summary": "Server-Sent Events: one Frame per event, about 10 per second, or about 30 with smooth=1",
         "responses": {
           "200": {
             "description": "event stream; a radio or a bridge that does not answer is an event with `error` and no `db`",
@@ -340,6 +340,15 @@
           }
         },
         "parameters": [
+          {
+            "name": "smooth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "1"
+            },
+            "description": "Two more spectra after each frame, marked `between`: only to draw, with no peaks, stations, devices or channel"
+          },
           {
             "$ref": "#/components/parameters/bridge"
           }
@@ -613,6 +622,10 @@
           },
           "seq": {
             "type": "integer"
+          },
+          "between": {
+            "type": "boolean",
+            "description": "true on a frame of a smooth stream that is only to draw"
           },
           "freq": {
             "type": "integer"

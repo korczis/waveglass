@@ -1,5 +1,6 @@
 import Waveglass.Pan
 import Waveglass.Cushion
+import Waveglass.Rows
 import Waveglass.Patience
 import Waveglass.Budget
 import Waveglass.AutoGain

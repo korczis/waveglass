@@ -174,7 +174,11 @@
       async tune(u) { params = validate(params, u); return { ...params }; },
       connect(onFrame) {
         subs.add(onFrame);
-        if (!timer) timer = setInterval(() => { const f = frame(); for (const s of subs) s(f); }, 100);
+        if (!timer) timer = setInterval(() => {
+          const f = frame();
+          if (seq % 3) f.between = true; // two of three are only to draw, as the server's smooth stream has them
+          for (const s of subs) s(f);
+        }, 1000 / 30);
         return () => { subs.delete(onFrame); if (!subs.size) { clearInterval(timer); timer = null; } };
       },
       // Audio of the listened station, demodulated: the stations within the receiver's reach

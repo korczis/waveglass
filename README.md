@@ -76,6 +76,10 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   what the waterfall has drawn stays at its frequency. The station plays on while the receiver
   reaches it, then goes along at the edge. Where the page itself scrolls (a phone), one finger
   sideways moves the band. Ctrl and the wheel zoom.
+- **Moves smoothly.** The page asks for `/api/stream?smooth=1`: about 30 spectra a second, two of
+  three only to draw. A row of the waterfall is 1/30 s at any pace, so its 24 seconds never drift
+  ([proven](proofs/Waveglass/Rows.lean)). A reader who prefers reduced motion gets ten. The radio on
+  this computer's own USB, and one reached from the public page, still draw ten.
 - **Plays through a network that pauses.** The player keeps 0.6 s of audio in hand, more than the pauses measured on a home Wi-Fi. When a pause
   runs it dry it fills half as deep again, up to 1.5 s, before it plays on, so the next pause of that
   length is not heard; calm minutes shrink it back.

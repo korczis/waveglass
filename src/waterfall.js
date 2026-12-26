@@ -1,5 +1,5 @@
-// The waterfall's pixels: one row per frame in an offscreen canvas, shifted down, which the chart
-// shows as a graphic image inside its grid. Cheap to update; ECharts keeps the axes. A frame at
+// The waterfall's pixels: each frame's rows (src/rows.js) in an offscreen canvas, shifted down, which
+// the chart shows as a graphic image inside its grid. Cheap to update; ECharts keeps the axes. A frame at
 // another frequency slides the rows under it, so what was heard stays at its place in the band.
 (function () {
   const RANGE_DB = 48; // from the noise floor to the ramp's last colour
@@ -27,8 +27,8 @@
       ctx.fillStyle = `rgb(${lut[0]},${lut[1]},${lut[2]})`;
       ctx.fillRect(by > 0 ? canvas.width - by : 0, 0, Math.abs(by), rows);
     }
-    /** One frame as the newest row; how many rows are filled. */
-    function push(frame) {
+    /** One frame as the newest `by` rows; how many rows are filled. */
+    function push(frame, by) {
       const n = frame.bins;
       if (canvas.width !== n || canvas.height !== rows) { canvas.width = n; canvas.height = rows; filled = 0; }
       const ctx = canvas.getContext('2d');
@@ -40,7 +40,8 @@
         ctx.fillStyle = `rgb(${lut[0]},${lut[1]},${lut[2]})`;
         ctx.fillRect(0, 0, n, rows);
       }
-      ctx.drawImage(canvas, 0, 0, n, rows - 1, 0, 1, n, rows - 1);
+      if (!by) return filled;
+      ctx.drawImage(canvas, 0, 0, n, rows - by, 0, by, n, rows - by);
       const img = ctx.createImageData(n, 1);
       const lo = frame.floor - 3;
       for (let i = 0; i < n; i++) {
@@ -48,8 +49,8 @@
         img.data[i * 4] = lut[k * 3]; img.data[i * 4 + 1] = lut[k * 3 + 1];
         img.data[i * 4 + 2] = lut[k * 3 + 2]; img.data[i * 4 + 3] = 255;
       }
-      ctx.putImageData(img, 0, 0);
-      filled = Math.min(rows, filled + 1);
+      for (let y = 0; y < by; y++) ctx.putImageData(img, 0, y);
+      filled = Math.min(rows, filled + by);
       return filled;
     }
     /** Shows the frequencies the spectrum above shows, all of the span or its zoom: [start, end] MHz. */
