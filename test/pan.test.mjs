@@ -1,9 +1,10 @@
 // Moving along the band (src/pan.js). Run: node --test test/pan.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
 import '../src/pan.js';
 
-const { reach, along, inZoom, paced, gestures } = globalThis.WaveglassPan;
+const { reach, placed, centred, aimed, along, inZoom, paced, gestures } = globalThis.WaveglassPan;
 const BASE = { rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 0, dir: 1 };
 
 test('the station stays while the receiver reaches it, then goes along on the grid', () => {
@@ -114,4 +115,67 @@ test('a press on the channel\'s edge is the edge\'s', () => {
   s.to(10);
   s.frame();
   assert.deepEqual(s.moved, []);
+});
+test('a station is asked for with a centre that reaches it: the one asked for, or the nearest', () => {
+  const at = { rate: 2400000, lo: 24e6, hi: 1766e6 };
+  assert.equal(placed({ ...at, freq: 98e6, listen: 97.3e6 }), 98e6, 'in reach: nothing moves');
+  assert.equal(placed({ ...at, freq: 159e6, listen: 156.8e6 }), 157.81e6, 'marine VHF on an RTL-SDR');
+  assert.equal(placed({ ...at, freq: 98e6, listen: 145.5e6 }), 144.49e6, 'the radio went elsewhere meanwhile');
+  assert.equal(placed({ ...at, freq: 1e6, listen: 24e6 }), 24e6, 'the radio\'s own range holds');
+});
+test('every band with a channel of its own is one an RTL-SDR takes', () => {
+  let bands = 0;
+  for (const f of readdirSync(new URL('../bands/', import.meta.url)).filter((x) => x.endsWith('.rhai'))) {
+    const [, mhz, start] = /mhz: ([\d.]+), start: ([\d.]+)/.exec(readFileSync(new URL(`../bands/${f}`, import.meta.url), 'utf8')) || [];
+    if (!start) continue;
+    bands += 1;
+    const freq = placed({ freq: mhz * 1e6, listen: start * 1e6, rate: 2400000, lo: 24e6, hi: 1766e6 });
+    assert.ok(Math.abs(freq - start * 1e6) <= reach(2400000), f);
+  }
+  assert.ok(bands >= 4, `${bands} bands read`);
+});
+test('property: whatever is asked for, the receiver reaches it and the radio has it', () => {
+  let s = 5;
+  const pick = (n) => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return Math.floor((s / 2 ** 32) * n); };
+  for (let i = 0; i < 5000; i++) {
+    const [lo, hi] = [24e6, 1766e6];
+    const rate = [1024000, 2000000, 2400000, 8000000, 20000000][pick(5)];
+    const [freq, listen] = [pick(2e9), lo + pick(hi - lo)];
+    const c = placed({ freq, listen, rate, lo, hi });
+    assert.ok(Math.abs(c - listen) <= reach(rate) && c >= lo && c <= hi, `case ${i}`);
+    if (Math.abs(freq - listen) <= reach(rate) && freq >= lo && freq <= hi) assert.equal(c, freq, `case ${i}: moved for nothing`);
+  }
+});
+const NARROW = { rate: 2400000, guard: 150000, beside: 300000, lo: 24e6, hi: 1766e6 };
+test('a station picked in the view moves the picture by the least that will do', () => {
+  assert.equal(centred({ ...NARROW, freq: 98e6, listen: 97.3e6 }), 98e6, 'it is reached: nothing moves');
+  assert.equal(centred({ ...NARROW, freq: 98e6, listen: 96.8e6 }), 97.81e6, 'the edge the owner clicked: 190 kHz, not 1.5 MHz');
+  assert.equal(centred({ ...NARROW, freq: 98e6, listen: 99.2e6 }), 98.19e6);
+  assert.equal(centred({ ...NARROW, freq: 98e6, listen: 98.1e6 }), 97.95e6, 'off the spike, the near way');
+  assert.equal(centred({ ...NARROW, freq: 98e6, listen: 97.9e6 }), 98.05e6);
+  assert.equal(centred({ ...NARROW, freq: 98e6, listen: 145.5e6 }), 145.2e6, 'elsewhere: a view of its own');
+  assert.equal(centred({ ...NARROW, freq: 24e6, listen: 24.05e6 }), 24.2e6, 'no room below');
+  assert.equal(centred({ ...NARROW, freq: 1766e6, listen: 1765.95e6 }), 1765.8e6, 'no room above');
+});
+test('a click takes the signal under the pointer, else the grid', () => {
+  const grid = (hz) => Math.round(hz / 12500) * 12500;
+  const at = { near: 90e3, grid, signals: [145.5e6, 145.6e6, 145.7125e6] };
+  assert.equal(aimed({ ...at, hz: 145.54e6 }), 145.5e6);
+  assert.equal(aimed({ ...at, hz: 145.56e6 }), 145.6e6, 'the nearer of two');
+  assert.equal(aimed({ ...at, hz: 145.9e6 }), 145.9e6);
+  assert.equal(aimed({ ...at, hz: 145.906e6, signals: [] }), 145.9e6);
+});
+test('property: a pick in the view is reached, off the spike, and shifts it by the guard or the unreached rim at most', () => {
+  let s = 9;
+  const pick = (n) => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return Math.floor((s / 2 ** 32) * n); };
+  for (let i = 0; i < 20000; i++) {
+    const rate = [1024000, 2000000, 2400000, 8000000, 20000000][pick(5)];
+    const guard = [30000, 150000][pick(2)];
+    const freq = 40e6 + pick(1.7e6) * 1000;
+    const listen = freq - rate / 2 + pick(rate);
+    const c = centred({ ...NARROW, rate, guard, freq, listen });
+    const say = JSON.stringify({ rate, guard, freq, listen, c });
+    assert.ok(Math.abs(c - listen) <= reach(rate) && Math.abs(c - listen) >= guard, say);
+    assert.ok(Math.abs(c - freq) <= Math.max(guard, rate / 2 - reach(rate)) + 1000, say);
+  }
 });

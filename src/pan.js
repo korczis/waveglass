@@ -9,6 +9,40 @@
    *  stops, server/fm.py IQ_STOP) must still fit in the band. A receiver asked for more is refused. */
   const reach = (rate) => Math.min(Math.floor((rate * 9) / 20), Math.floor(rate / 2) - 190000);
 
+  /** The centre from which `listen` is received: the one asked for, or the nearest that reaches it. A tune
+   *  says both, so it holds wherever the radio went since this page last heard from it. */
+  const placed = ({ freq, listen, rate, lo, hi }) => {
+    const far = reach(rate);
+    return Math.max(lo, Math.min(hi, Math.max(listen - far, Math.min(listen + far, freq))));
+  };
+
+  /** The centre for a station picked in the view, so that the picture stays under the pointer: where the radio
+   *  is, unless the receiver does not reach the station from there or the radio's own spike lies on it. Then it
+   *  moves by the least that will do. A station outside the view gets a view of its own, `beside` its centre. */
+  function centred({ listen, freq, rate, guard, beside, lo, hi }) {
+    const far = reach(rate);
+    const off = listen - freq;
+    const up = (x) => Math.ceil(x / 1000) * 1000;
+    const down = (x) => Math.floor(x / 1000) * 1000;
+    let to = freq;
+    if (Math.abs(off) > rate / 2) to = down(listen - Math.min(beside, far));
+    else if (off > far) to = up(listen - far);
+    else if (-off > far) to = down(listen + far);
+    else if (Math.abs(off) < guard) {
+      const [below, above] = [down(listen - guard), up(listen + guard)];
+      to = (off < 0 && above <= hi) || below < lo ? above : below;
+    }
+    return placed({ freq: to, listen, rate, lo, hi });
+  }
+
+  /** What a click at `hz` means: the signal under the pointer, up to `near` Hz away, else the tuning grid.
+   *  A channel may be narrower than a pixel, and one pixel beside a signal is still that signal. */
+  function aimed({ hz, near, signals, grid }) {
+    let best = null;
+    for (const s of signals) if (Math.abs(s - hz) <= near && (best === null || Math.abs(s - hz) < Math.abs(best - hz))) best = s;
+    return best === null ? grid(hz) : best;
+  }
+
   /** Where the radio goes when the view's centre goes to `centre`: { view, freq, listen }. The station
    *  stays as long as the receiver reaches it; then it is taken along,
    *  on the tuning grid, by the edge. `guard` keeps it off the radio's own spike at the centre: the
@@ -90,5 +124,5 @@
     return { held: () => !!(drag && drag.on) };
   }
 
-  g.WaveglassPan = { reach, along, inZoom, paced, gestures };
+  g.WaveglassPan = { reach, placed, centred, aimed, along, inZoom, paced, gestures };
 })(globalThis);

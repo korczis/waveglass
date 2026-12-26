@@ -248,6 +248,11 @@
       const before = state.params;
       const body = Object.assign({}, update);
       delete body.__retried;
+      if (body.listen && before) {
+        const { freq = before.freq, rate = before.rate, listen } = body;
+        const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
+        body.freq = window.WaveglassPan.placed({ freq, rate, listen, lo, hi });
+      }
       const params = await state.src.tune(body);
       state.tunes += 1;
       err.classList.add('hidden');
@@ -282,6 +287,7 @@
     fillForm();
     writeUrl();
     if (!state.player) return;
+    state.player.tuned(station(params));
     if (!params.listen) stopAudio(); // nothing is demodulated: a silent player would say it plays
     else if (before && before.mode !== params.mode) $('radio-state').textContent = say('playing {1}', MODE[mode()].label);
   }
@@ -317,11 +323,9 @@
   function listenUpdate(hz) {
     const p = state.params;
     const centre = (pending && pending.freq) || p.freq;
-    const off = Math.abs(hz - centre);
-    if (off > window.WaveglassPan.reach(p.rate) || off < MODE[mode()].guard) {
-      return { freq: Math.round((hz - RECENTRE) / 1000) * 1000, listen: hz };
-    }
-    return { listen: hz };
+    const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
+    const freq = window.WaveglassPan.centred({ listen: hz, freq: centre, rate: p.rate, guard: MODE[mode()].guard, beside: RECENTRE, lo, hi });
+    return freq === centre ? { listen: hz } : { freq, listen: hz };
   }
   function setDial(hz, now) {
     const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
@@ -508,7 +512,7 @@
     const hz = chart.convertFromPixel({ gridIndex: 0 }, [x, y])[0] * 1e6;
     return 2 * Math.max(0, i ? hz - state.dial : state.dial - hz);
   }
-  // Within a handle of an edge: a click there is the start of a drag, not a tune.
+  // Within a handle of an edge: a press there that moves drags the edge; one that does not is a click.
   function nearEdge(chart, ev) {
     if (chart !== charts['chart-spectrum'] || !state.dial) return false;
     const half = width() / 2e6;
@@ -657,14 +661,17 @@
   const waterfall = window.WaveglassWaterfall({ rows: WATERFALL_ROWS, grid: GRID, ramp: () => tokens().ramp,
     chart: () => charts['chart-waterfall'], spectrum: () => charts['chart-spectrum'] });
   const drawWaterfall = () => { state.wfWindow = waterfall.draw(state.last, state.dial); };
-  // A click anywhere in either chart listens there, snapped to the tuning step.
+  // A click anywhere in either chart listens there: to the signal under the pointer, else on the tuning step.
+  const AIM_PX = 8;
   function clickToListen(id) {
     const chart = charts[id];
     chart.getZr().on('click', (ev) => {
-      if (nearEdge(chart, ev)) return;
       if (!chart.containPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY])) return;
       const [x] = chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY]);
-      setDial(snap(x * 1e6, state.step), true);
+      const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX + AIM_PX, ev.offsetY])[0] - x) * 1e6;
+      const signals = (state.signals || []).filter((s) => s.live).map((s) => s.hz);
+      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: (at) => snap(at, state.step) });
+      if (hz !== state.dial || !state.params.listen) setDial(hz, true);
     });
   }
   let panning = null;
@@ -828,6 +835,8 @@
     $('sim-badge').classList.toggle('hidden', !frame.simulated);
   }
 
+  /** What a sound is of: another one of these is another station to the player (src/hush.js). */
+  const station = (p) => [p.freq, p.rate, p.listen, p.mode].join();
   /** The notice that no radio answers. The curve under it is the last one heard, so it is not read out:
    * a tooltip over it would name a level nobody measures now. */
   function radioNotice(shown) {
@@ -855,6 +864,7 @@
     radioNotice(false);
     state.frames += 1;
     state.last = frame;
+    if (state.player) state.player.heard(station(frame));
     const now = performance.now();
     state.stamps = (state.stamps || []).filter((t) => now - t < 3000).concat(now);
     if (state.stamps.length > 1) {
@@ -1069,7 +1079,7 @@
     } finally {
       $('btn-play').disabled = false;
       paintPlay();
-      paintRecord();
+      clip.paint();
     }
   }
   async function stopAudio() {
@@ -1077,66 +1087,17 @@
     const pl = state.player;
     state.player = null;
     paintPlay();
-    finishRecord();
-    paintRecord();
+    clip.finish();
+    clip.paint();
     await pl.stop();
     state.local = null;
     state.perf = null;
     paintReceiverCost();
     $('radio-state').textContent = say('stopped');
   }
-  // ---- clips: record what you hear as a WAV, for OSCILLA or any audio tool ---------------------------
-  const CLIP_SECONDS = 10;
-  function paintRecord() {
-    const rec = state.recording;
-    $('btn-record').disabled = !state.player && !rec;
-    if (!rec && !state.clip) $('record-state').textContent = state.player ? say('R records up to {1} s of what you hear.', CLIP_SECONDS) : say('Listen first; R records up to {1} s of what you hear.', CLIP_SECONDS);
-    $('btn-record').setAttribute('aria-pressed', rec ? 'true' : 'false');
-    // a card over the page, so a recording moves nothing: it opens with the first and stays with the clip
-    if (rec) $('clip-toast').classList.remove('hidden');
-    $('record-label').textContent = rec ? say('Stop recording') : say('Record a clip');
-  }
-  function toggleRecord() {
-    if (state.recording) return finishRecord();
-    if (!state.player) return;
-    const blocks = [];
-    let n = 0;
-    const { RATE: rate, CHANNELS: channels } = window.WaveglassAudio;
-    const rec = { blocks, freq: state.params.listen || state.dial, mode: mode(), started: new Date() };
-    rec.untap = state.player.tap((f32) => {
-      blocks.push(f32.slice());
-      n += f32.length / channels;
-      $('record-state').textContent = say('recording {1} s of {2} s', (n / rate).toFixed(1), CLIP_SECONDS);
-      if (n >= CLIP_SECONDS * rate) finishRecord();
-    });
-    state.recording = rec;
-    $('clip-link').classList.add('hidden');
-    $('oscilla-link').classList.add('hidden');
-    paintRecord();
-  }
-  function finishRecord() {
-    const rec = state.recording;
-    if (!rec) return;
-    state.recording = null;
-    rec.untap();
-    const { RATE: rate, CHANNELS: channels } = window.WaveglassAudio;
-    const n = rec.blocks.reduce((a, b) => a + b.length, 0) / channels;
-    paintRecord();
-    if (!n) { $('record-state').textContent = say('nothing was received; nothing saved'); return; }
-    const blob = window.WaveglassAudio.encodeWav(rec.blocks, rate, channels);
-    const link = $('clip-link');
-    if (state.clipUrl) URL.revokeObjectURL(state.clipUrl);
-    state.clipUrl = URL.createObjectURL(blob);
-    const stamp = rec.started.toISOString().replace(/[-:]/g, '').replace(/\..*/, '');
-    link.href = state.clipUrl;
-    link.download = `waveglass-${(rec.freq / 1e6).toFixed(4)}MHz-${rec.mode}-${stamp}.wav`;
-    link.textContent = say('Save WAV ({1} s, {2} KiB)', (n / rate).toFixed(1), (blob.size / 1024).toFixed(0));
-    link.classList.remove('hidden');
-    $('oscilla-link').classList.remove('hidden');
-    $('record-state').textContent = say('{1} s at {2} kHz, stereo, {3} at {4} MHz', (n / rate).toFixed(1), rate / 1000, MODE[rec.mode].label, (rec.freq / 1e6).toFixed(4));
-    state.clip = { seconds: n / rate, bytes: blob.size, name: link.download };
-  }
-  $('clip-close').addEventListener('click', () => { finishRecord(); $('clip-toast').classList.add('hidden'); });
+  // ---- clips: record what you hear, in the format of your choice (src/clip.js) ---------------------
+  const clip = window.WaveglassClip({ $, say, board, rate: window.WaveglassAudio.RATE, channels: window.WaveglassAudio.CHANNELS,
+    player: () => state.player, facts: () => ({ freq: state.params.listen || state.dial, mode: mode(), label: MODE[mode()].label }) });
   function toggleMute() {
     state.muted = !state.muted;
     $('btn-mute').setAttribute('aria-pressed', state.muted ? 'true' : 'false');
@@ -1167,7 +1128,6 @@
   function initRadio() {
     $('btn-play').addEventListener('click', togglePlay);
     $('btn-mute').addEventListener('click', toggleMute);
-    $('btn-record').addEventListener('click', toggleRecord);
     $('in-volume').value = String(board.get('volume'));
     $('in-volume').addEventListener('input', () => { board.set('volume', parseFloat($('in-volume').value)); applyVolume(); });
     $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
@@ -1200,7 +1160,7 @@
     { keys: ['1', '2', '3'], what: say('WFM, NFM, AM'), match: (e) => ['1', '2', '3'].includes(e.key), run: (e) => setMode(['wfm', 'nfm', 'am'][parseInt(e.key, 10) - 1]) },
     { keys: ['M'], what: say('Mute'), run: () => toggleMute() },
     { keys: ['S'], what: say('Keep the station in memories, or forget it'), run: () => toggleRemember() },
-    { keys: ['R'], what: say('Record a clip of what you hear (WAV)'), run: () => toggleRecord() },
+    { keys: ['R'], what: say('Record what you hear, or end the recording'), run: () => clip.toggle() },
     { keys: ['/'], what: say('Go to a frequency'), run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
     { keys: ['F'], what: say('Spectrum full screen'), run: () => setMax(!state.maximized) },
     { keys: ['B'], what: say('Fold the pane beside the rail, or open it'), run: () => rail.press(rail.open()) },

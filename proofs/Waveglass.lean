@@ -8,3 +8,8 @@ import Waveglass.Door
 import Waveglass.Spectrum
 import Waveglass.Decoder
 import Waveglass.Flipper
+import Waveglass.Hush
+import Waveglass.Steady
+import Waveglass.Flac
+import Waveglass.Recorder
+import Waveglass.Order
