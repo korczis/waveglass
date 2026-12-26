@@ -34,7 +34,7 @@ impl Drop for Site {
 fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     let dir = Dir(std::env::temp_dir().join(format!("waveglass-front-{name}-{}", std::process::id())));
-    for (path, text) in [("app/index.html", "the page"), ("cs/app/index.html", "stránka"), ("app/rhai.wasm", "\0asm")] {
+    for (path, text) in [("app/index.html", "the page"), ("cs/app/index.html", "stránka"), ("app/rhai.wasm", "\0asm"), ("assets/maplibre-gl.js", "the map")] {
         let path = dir.0.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -186,6 +186,11 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
     let (_, heads, mut wasm) = send("GET", &format!("{}/rhai.wasm", s.base), &[], "");
     assert!(heads.contains(&("content-type".into(), "application/wasm".into())) && heads.contains(&("cache-control".into(), "no-store".into())));
     assert_eq!(wasm.read_to_vec().unwrap(), b"\0asm");
+    // the map's library, from the site's assets beside the page; a part the build did not write is not found, nor is any other asset
+    let (_, heads, mut map) = send("GET", &format!("{}/assets/maplibre-gl.js", s.base), &[], "");
+    assert!(heads.contains(&("content-type".into(), "text/javascript; charset=utf-8".into())));
+    assert_eq!(map.read_to_vec().unwrap(), b"the map");
+    assert_eq!(["assets/maplibre-gl.css", "assets/site.css", "assets/../app/index.html"].map(|p| page(p).0), [404; 3]);
     for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/protocols", "protocols"), ("api/entities", "kinds")] {
         assert!(!page(path).1[key].is_null(), "{path}");
     }

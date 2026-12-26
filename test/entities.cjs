@@ -631,7 +631,7 @@ async function step(name, fn) {
     await ready();
     await page.locator('#wave').scrollIntoViewIfNeeded();
     await drawn(0);
-    assert.equal((await out()).occupied, '9.6 kHz');
+    assert.equal((await out()).occupied, '9.45 kHz'); // GMSK at BT 0.4: 99 % of the power within 0.984 of 9600 bit/s
     const n = await L(() => Number(document.getElementById('wave').dataset.drawn));
     await page.$eval('[data-fig-control="index"]', (c) => { c.value = '2'; c.dispatchEvent(new Event('input', { bubbles: true })); });
     await drawn(n);

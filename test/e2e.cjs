@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
+const { chooseBand, showBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -890,7 +890,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await followEntityLink(page.locator('#now-mode'), 'mode:wfm');
     await followEntityLink(page.locator('#crumb-band a'), 'band:fm-broadcast');
     await pane(page, 'tune');
-    await page.click('details[data-branch="aviation"] > summary');
+    await showBand(page, 'airband');
     await followEntityLink(page.locator('#bands-list a[data-entity="band:airband"]'), 'band:airband');
     if (simulated) await page.waitForSelector('#signals-list button[data-listen="99100000"]'); // the band has been read
     await page.click('#btn-pause'); // still rows: a click lands on the row it aims at
@@ -961,7 +961,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'watch', 'devices', 'receiver', 'dsp_chain', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'watch', 'devices', 'receiver', 'receiver_profiles', 'receiver_profile', 'receiver_plan', 'dsp_chain', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
@@ -1776,16 +1776,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => /^[1-9]\d*$/.test(document.querySelector('[data-band="fm-broadcast"] [data-heard]').textContent), null, { timeout: 15000 });
     const read = (p) => p.$$eval('#bands-list button', (l) => (document.querySelectorAll('#bands-list details').forEach((d) => { d.open = true; }), l).map((b) => ({ id: b.dataset.band, text: b.textContent.replace(/\s+/g, ' ').trim(), reach: b.dataset.reach, title: b.title, height: b.offsetHeight,
       cut: [...b.querySelectorAll('span')].some((s) => s.offsetWidth && s.scrollWidth > s.clientWidth + 1 && !s.classList.contains('sr-only')) })));
+    await page.mouse.move(0, 0); // under the pointer the page's own tip holds a row's title
+    await page.waitForFunction(() => document.querySelector('[data-band="fm-broadcast"]').title);
     const rows = await read(page);
     for (const b of bands) assert.ok(rows.some((r) => r.id === b.id), b.id);
     const branches = await page.$$eval('#bands-list > li > details > summary', (l) => l.map((s) => s.children[1].textContent));
     assert.deepEqual(branches, [...branches].sort((x, y) => x.localeCompare(y, 'en')), 'the kinds go by the alphabet');
     assert.ok(branches.length > 5, branches.join());
     for (const r of rows) {
-      assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, r.id);
+      assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, JSON.stringify(r));
       assert.match(r.title, /^[\d.–]+ MHz\. ./, r.id);
       // the medium waves begin under the radio's first megahertz
-      assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], r.id);
+      assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], JSON.stringify(r));
     }
     // another system's font is wider, the one on the CI's Linux too: a name takes a second line before it loses a letter
     assert.deepEqual(await growing(page), [], 'and no row grows, so nothing under it moves');

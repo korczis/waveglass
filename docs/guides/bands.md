@@ -68,9 +68,10 @@ stands clear of the noise is on the air; what began and ended is one line of the
 length and its strength. A frame looks at a short moment only, so a burst between two looks is
 missed, and a length is as exact as the frames are apart.
 
-The panels show who transmits, where and for how long. They decode no Wi-Fi and no phone call; what
-a thermometer, a door contact or an [aircraft](protocol:mode-s) sends is read by the
-[protocol records](feature:device-protocols). What the [band views](feature:band-views) do and do not do is on their page.
+The panels show who transmits, where and for how long. They decode no Wi-Fi and no phone call; what a
+thermometer, a door contact or an [aircraft](protocol:mode-s) sends is read by the
+[protocol records](feature:device-protocols). What the [band views](feature:band-views) do and do not do is on
+their page.
 
 ## A band is a short script
 
@@ -99,6 +100,9 @@ A panel is one file, `src/panels/<name>.js`: a title and a function that paints 
 card beside the dial is the same in `src/cards/`. Being in the folder puts it in the page; add its
 name to the contract, and any band can ask for it. What a panel is given, and the parts panels
 share, are at the top of [`src/panels/kit.js`](file:src/panels/kit.js).
+
+A panel may also ask for something outside. The map of the aircraft gets its ground from OpenFreeMap's server
+when it is opened; without it the aircraft stand on an empty map, and the sky panel needs nothing.
 
 ## Change one now
 

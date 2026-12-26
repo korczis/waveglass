@@ -19,7 +19,7 @@ It demodulates the channel you listen to in WFM, NFM or AM and plays it; the tes
 
 ## What it does not do
 
-It never transmits: no code path sends anything to the air.
+It never transmits. What can transmit is a Flipper Zero of your own, in a view of its own.
 
 ## Evidence
 

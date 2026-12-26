@@ -206,7 +206,9 @@ export function readmeTable(root, heading) {
   const readme = read(root, 'README.md');
   const at = readme.indexOf(`\n## ${heading}\n`);
   if (at < 0) throw new Error(`README.md has no section ${heading}`);
-  const rows = readme.slice(at).split(/\n## /)[1].split('\n').filter((l) => l.startsWith('|'))
+  // the first run of table lines: a section may hold more tables under its ### headings
+  const [table] = /(?:^\|.*\n)+/m.exec(readme.slice(at).split(/\n## /)[1]) || [''];
+  const rows = table.split('\n').filter(Boolean)
     .map((l) => l.slice(1, -1).split('|').map((c) => c.trim()));
   return { columns: rows[0], rows: rows.slice(2) };
 }

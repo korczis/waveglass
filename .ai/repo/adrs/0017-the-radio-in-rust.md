@@ -46,3 +46,8 @@ process was already written down and tested, so the process could be replaced wi
 
 A server of several radios needs no Python. The single-radio program `server/waveglass.py` remains for the parts
 that are not ported yet: finding radios by beacon, the web role and the way through a rendezvous.
+
+## Since
+
+- Superseded on 2026-12-26: `server/waveglass.py` is gone. Beacons, the web role and the way through a rendezvous are
+  `waveglass bridge`, `waveglass web` and `waveglass remote` (ADR 0012, item 9).

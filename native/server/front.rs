@@ -268,7 +268,7 @@ impl Front {
             ("POST", "/mcp") => self.agent(asked, &bridge),
             (_, "/mcp") => Err((405, "an agent posts its messages here, one a request".into())),
             ("GET", "/" | "/index.html") => page(&self.set.page, &query(&whole, "lang")),
-            ("GET", "/rhai.wasm" | "/profile.wasm") => file(&self.set.page.with_file_name(&path[1..]), "application/wasm"),
+            ("GET", _) if part(&self.set.page, path).is_some() => part(&self.set.page, path).expect("just seen"),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
             ("GET", "/api/bridges") => self.bridges(&bridge, only),
             ("GET", "/api/status") => self.status(&self.radio(&bridge, only)?),
@@ -675,6 +675,18 @@ pub(crate) fn page(page: &Path, lang: &str) -> Result<Answer, No> {
     }).flatten().filter(|p| p.is_file());
     file(other.as_deref().unwrap_or(page), "text/html; charset=utf-8")
 }
+/// What the page loads when it needs it, as the build wrote it: beside the page, or among the site's assets.
+/// None for any other path.
+pub(crate) fn part(page: &Path, path: &str) -> Option<Result<Answer, No>> {
+    let assets = || page.ancestors().nth(2).unwrap_or(page).join(&path[1..]);
+    let (at, kind) = match path {
+        "/rhai.wasm" | "/profile.wasm" => (page.with_file_name(&path[1..]), "application/wasm"),
+        "/assets/maplibre-gl.js" => (assets(), "text/javascript; charset=utf-8"),
+        "/assets/maplibre-gl.css" => (assets(), "text/css; charset=utf-8"),
+        _ => return None,
+    };
+    Some(file(&at, kind))
+}
 /// What a server answers from its own files, whatever its radio; None for any other path.
 pub(crate) fn document(root: &Path, path: &str) -> Option<Result<Answer, No>> {
     DOCUMENTS.iter().find(|(p, _)| *p == path).map(|(_, name)| file(&root.join("server").join(name), JSON))
@@ -842,12 +854,31 @@ pub fn worker(root: PathBuf, program: PathBuf, drivers: Arc<Drivers>, profiles: 
 mod tests {
     use super::*;
 
-    /// What a reader of a radio that says nothing gets, then its end.
+    /// Bytes for a reader, and word of each write.
+    struct Told(Vec<u8>, std::sync::mpsc::Sender<()>);
+    impl Write for Told {
+        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+            self.0.extend_from_slice(b);
+            let _ = self.1.send(());
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// What a reader of a radio that says nothing gets, then its end: the radio stops when the reader had its
+    /// first word, however slow the machine is, or after a second when it gets none.
     fn silent(kind: Kind) -> Vec<u8> {
-        let hub = Hub::new(kind.bounds(), |_| std::thread::sleep(Duration::from_millis(60)));
-        let mut out = Vec::new();
-        flow(&hub.join().unwrap(), kind, Duration::from_millis(40), &mut out).unwrap();
-        out
+        let (tell, told) = std::sync::mpsc::channel();
+        let told = Mutex::new(told);
+        let hub = Hub::new(kind.bounds(), move |_| {
+            let _ = told.lock().unwrap().recv_timeout(Duration::from_secs(1));
+        });
+        let mut out = Told(Vec::new(), tell);
+        flow(&hub.join().unwrap(), kind, Duration::from_millis(600), &mut out).unwrap();
+        out.flush().unwrap();
+        out.0
     }
 
     #[test]
