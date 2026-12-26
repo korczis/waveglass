@@ -9,7 +9,7 @@
   const LIMITS = { rates: [2e6, 4e6, 8e6, 10e6, 16e6, 20e6], ffts: [1024, 2048, 4096, 8192, 16384],
     // the front end, as drivers/sim.json says it (test/front-end.test.mjs holds them together)
     gains: [{ id: 'lna', label: 'LNA gain', min: 0, max: 40, step: 8, default: 24 }, { id: 'vga', label: 'VGA gain', min: 0, max: 62, step: 2, default: 20 }],
-    switches: [{ id: 'amp', label: 'RF amplifier (+14 dB)', default: false }],
+    switches: [{ id: 'amp', label: 'RF amplifier (about +11 dB)', default: false }],
     dc_spike: true, freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20 };
   // what a request can set of the radio itself; what is received is the registry's (src/profiles.js)
   const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0 };

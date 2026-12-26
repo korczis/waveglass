@@ -45,7 +45,7 @@ Over HTTP:
 
 ```sh
 jq -Rs '{source: .}' docs/examples/profiles/voice-narrow.rhai |
-  curl -H "Authorization: Bearer $WAVEGLASS_ADMIN" -H 'Content-Type: application/json' -d @- http://127.0.0.1:8073/api/profiles
+  curl -H "Authorization: Bearer $WAVEGLASS_ADMIN_KEY" -H 'Content-Type: application/json' -d @- http://127.0.0.1:8073/api/profiles
 ```
 
 `GET /api/profiles` lists what is installed. `POST /api/plan` says what a tuning would come to and changes

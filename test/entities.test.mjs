@@ -410,6 +410,9 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.throws(() => facts(dir), /native\/radio\/tuning\.rs: cannot read FFTS/);
   writeFileSync(join(dir, 'README.md'), '# nothing\n');
   assert.throws(() => readmeTable(dir, 'Run it next to your radio'), /README.md has no section Run it next to your radio/);
+  // the first table of the section, not those under its later ### headings
+  writeFileSync(join(dir, 'README.md'), '# x\n\n## Run\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n### More\n\n| C | D |\n|---|---|\n| 3 | 4 |\n');
+  assert.deepEqual(readmeTable(dir, 'Run'), { columns: ['A', 'B'], rows: [['1', '2']] });
 });
 
 check('server/entities.json is current, and --check refuses a stale one', () => {

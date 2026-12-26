@@ -1162,7 +1162,7 @@
           },
           "amp": {
             "type": "boolean",
-            "description": "HackRF: the RF amplifier, +14 dB; the same value as switches.amp"
+            "description": "HackRF: the RF amplifier, about +11 dB (SoapySDR names the step 14 dB); the same value as switches.amp"
           },
           "gains": {
             "type": "object",
