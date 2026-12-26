@@ -1,6 +1,6 @@
 // The bands of the Tune pane: one field that finds a band, a channel or a frequency, a ruler that says
-// where each band lies, and the bands in the order their scripts give (`order`, else by
-// frequency). What is found and where it stands is decided in src/finder.js; this file draws it.
+// where each band lies, and the bands in the order their scripts give (their own order, else
+// by frequency). What is found and where it stands is decided in src/finder.js; this file draws it.
 //
 //   menu = WaveglassBandsMenu({ $, say, word, esc, page, parse, pick })
 //     page(band)            the link to the band's own page, as markup
