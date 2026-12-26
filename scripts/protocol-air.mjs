@@ -18,6 +18,7 @@ export function keyed({ line, frame }) {
     : ([on, off]) => `pulse ${on}${unit}, gap ${off}${unit}`;
   return [['A zero', symbol(line.zero)], ['A one', symbol(line.one)], ...(line.mark ? [['A row starts with', symbol(line.mark)]] : []),
     ...(frame.lead ? [['Before the frame', `${frame.lead[0]} to ${frame.lead[1]} ones`]] : []),
+    ...(line.open ? [['A pin left open', line.open === 1 ? 'a zero, then a one' : 'a one, then a zero'], ['A pin low or high', 'two zeros or two ones']] : []),
     ...(line.unit ? [['One unit, T', `${line.unit[0]} to ${line.unit[1]} µs, measured in each burst`]] : [])];
 }
 

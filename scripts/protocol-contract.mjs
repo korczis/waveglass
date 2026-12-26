@@ -8,6 +8,7 @@
 //   wrong(record, kinds)          what is wrong with a record that meets the schema
 //   complete(id, record, kinds)   with its id, and each field with its kind's range
 //   proven(host, record)          what its own example says against it
+//   span(field)                   the lowest and the highest number its bits can be, before scale and offset
 //   OWNS                          which part of a record each folder of base/ may state
 import '../src/devices.js';
 
@@ -16,22 +17,42 @@ export const OWNS = { modulation: ['radio'], coding: ['line'], framing: ['frame'
 /** Whether a length could be read as either of two times of the line. */
 const meet = (a, b, t) => a * (1 + t) >= b * (1 - t) && b * (1 + t) >= a * (1 - t);
 
+/** How many values a field has that is no number of plain bits: symbols of three states, or one of a list. */
+const choices = (f) => (f.digits ? (Math.max(...f.digits) + 1) ** (f.bits / 2) : f.of ? f.of.length : 0);
+/** The lowest and the highest number the bits of a named field can be. */
+export function span(f) {
+  const n = choices(f) || (f.bcd ? 10 ** (f.bits / 4) : 2 ** f.bits);
+  return f.signed ? [-n / 2, n / 2 - 1] : f.magnitude ? [1 - n / 2, n / 2 - 1] : [0, n - 1];
+}
+
+/** What is wrong with a field of symbols, each two bits of the frame (`line.open`). */
+function symbols(f, open, from, at) {
+  if (!f.digits && !f.tristate) return [];
+  const known = (f.digits || []).filter((d) => d >= 0);
+  const plain = ['tristate', 'of', 'signed', 'magnitude', 'bcd', 'little', 'flip', 'fahrenheit', 'fixed', 'check', 'spare'].filter((k) => f.digits && k in f);
+  return [...(open ? [] : [`${at} is of symbols: the line says in open which two bits an open pin is`]),
+    ...(f.bits % 2 || from % 2 ? [`${at}: a symbol is two bits, and begins at an even one`] : []),
+    ...(plain.length ? [`${at} is of symbols, so it has no ${plain.join(', no ')}`] : []),
+    ...(f.digits && (known.length < 2 || [...known].sort().some((d, i) => d !== i)) ? [`${at}: its digits are 0 and 1, or 0, 1 and 2, each for one state`] : [])];
+}
+
 /** The fields that name what the device says, each with a meaning and once. */
 function named(r, kinds, more = () => []) {
   const out = [];
   const seen = new Set();
   r.fields.forEach((f, i) => {
     const at = `fields[${i}]`;
-    const silent = ['check', 'spare', 'of'].find((k) => k in f);
+    const silent = ['check', 'spare', 'of'].find((k) => k in f && !(k === 'of' && 'name' in f));
     if (silent) {
       if (Object.keys(f).some((k) => !['bits', silent].includes(k))) out.push(`${at} is ${{ check: 'the check', spare: 'spare', of: 'one of its numbers' }[silent]}: it has bits and nothing else`);
-      if (silent === 'of' && f.of.some((v) => v >= 2 ** f.bits)) out.push(`${at}: not every number of it fits its ${f.bits} bits`);
-      return;
     }
+    if (f.of && f.of.some((v) => v >= 2 ** f.bits)) out.push(`${at}: not every number of it fits its ${f.bits} bits`);
+    if (silent) return;
+    if (f.of && ['signed', 'magnitude', 'bcd', 'lsb', 'little', 'absent'].some((k) => k in f)) out.push(`${at} is one of a list: its bits are compared as they stand`);
     if (f.little && (f.lsb || f.bcd)) out.push(`${at} has one order of bits at most`);
     if ((f.little && f.bits % 8) || (f.bcd && f.bits % 4)) out.push(`${at}: ${f.bits} bits are no whole ${f.bcd ? 'digits' : 'bytes'}`);
     if (f.fahrenheit && !f.scale) out.push(`${at}: degrees Fahrenheit need a scale`);
-    if (f.flip && f.bits !== 1) out.push(`${at}: only a single bit is turned over`);
+    if (f.flip && f.bits !== 1 && choices(f) !== 2) out.push(`${at}: only a single bit is turned over`);
     if (f.signed && f.magnitude) out.push(`${at} has two ways to be negative`);
     if ('absent' in f && f.absent >= 2 ** f.bits) out.push(`${at}: absent does not fit its ${f.bits} bits`);
     if ('fixed' in f) {
@@ -75,7 +96,7 @@ const quiet = ({ frame, fields }) => Math.max(...(bitsOf(frame.after[1], frame.a
 /** What a line says of its coding: pairs of a pulse and a gap, or cells of one length. */
 function lined(r) {
   const cells = 'code' in r.line;
-  const [needs, may] = cells ? [['cell', 'gap'], r.line.code === 'manchester' ? ['first'] : []] : [['zero', 'one'], ['mark', 'unit', 'first']];
+  const [needs, may] = cells ? [['cell', 'gap'], r.line.code === 'manchester' ? ['first'] : []] : [['zero', 'one'], ['mark', 'unit', 'first', 'open']];
   const what = cells ? r.line.code : 'a line of pairs';
   const out = [...needs.filter((k) => !(k in r.line)).map((k) => `${what} needs line.${k}`),
     ...Object.keys(r.line).filter((k) => !['code', 'tolerance', ...needs, ...may].includes(k)).map((k) => `${what} has no line.${k}`)];
@@ -110,11 +131,13 @@ function bursts(r, kinds) {
   const first = r.fields[0];
   if (r.frame.lead && !(first.fixed < 2 ** (first.bits - 1))) out.push('after frame.lead comes a constant that begins with a zero: that is where the ones end');
   if (r.frame.tail && !r.checks.some((c) => c.kind !== 'agree')) out.push('frame.tail takes rows of other lengths: only a sum in the frame makes that safe');
+  let from = 0;
+  r.fields.forEach((f, i) => { out.push(...symbols(f, r.line.open, from, `fields[${i}]`)); from += f.bits; });
   out.push(...summed(r, bits));
   const sums = r.checks.reduce((n, c) => n + (c.kind === 'agree' ? 0 : c.width), 0);
   if (sums < 8 && r.checks.some((c) => c.times < 3)) out.push('two equal rows prove a reading only beside a sum of 8 bits: ask for 3');
   for (const c of r.checks) if (c.times > r.frame.repeats) out.push(`${c.times} equal rows are asked for, ${r.frame.repeats} are sent`);
-  out.push(...named(r, kinds, (f, kind, at) => ((kind.type === 'boolean') !== (f.bits === 1) ? [`${at}: ${f.name} is a ${kind.type}, in ${f.bits} bits`] : [])));
+  out.push(...named(r, kinds, (f, kind, at) => ((kind.type === 'boolean') !== ((choices(f) || 2 ** f.bits) === 2) ? [`${at}: ${f.name} is a ${kind.type}, in ${f.bits} bits`] : [])));
   return out;
 }
 
