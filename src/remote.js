@@ -190,13 +190,12 @@
 
   /** `join(source)` makes a radio the page's source, `leave()` gives the page back what it had, and
    *  `wants()` says what is tuned now: the list can be asked for the radios that receive it. */
-  window.WaveglassRemotes = ({ $, config, say, word, heard, danger, join, leave, wants, changed }) => {
+  window.WaveglassRemotes = ({ $, config, say, word, heard, danger, select, join, leave, wants, changed }) => {
     let known = [];
     const rows = window.WaveglassRadioRows({ list: $('remote-list'), attr: 'remote', onChoose: (id) => choose(id) });
     const repaint = () => rows(known.map((r) => ({ id: r.id, name: word(r.name), about: about(r), tone: 'on', current: r.id === chosen() })));
     let source = null;
     let wanted = ''; // the radio being called now
-    let turn = 0; // a later choice, or Disconnect, ends the calls of the one before
     let asked = 0;
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     let told = 0; // how often something was said: a figure read meanwhile is late
@@ -240,7 +239,6 @@
       const s = source;
       source = null;
       wanted = '';
-      turn += 1;
       if (s) s.close();
       await leave();
       tell(why, error);
@@ -270,14 +268,19 @@
     async function choose(id, key) {
       if (key) sessionStorage.setItem(KEY + id, key);
       else if (wanted === id) return false;
+      const choice = select();
       wanted = id;
-      turn += 1;
-      const mine = turn;
+      choice.addEventListener('abort', () => {
+        if (!wanted) return;
+        wanted = '';
+        tell('');
+        paintLeave();
+      }, { once: true });
       tell(say('connecting…'));
       paintLeave();
-      for (let n = 0; mine === turn; n++) {
-        const over = await attempt(id, mine);
-        if (over !== null) { if (mine === turn) { wanted = ''; paintLeave(); } return over; }
+      for (let n = 0; !choice.aborted; n++) {
+        const over = await attempt(id, choice);
+        if (over !== null) { if (!choice.aborted) { wanted = ''; paintLeave(); } return over; }
         await nap(pauseAfter(n, chance()));
       }
       return false;
@@ -289,7 +292,7 @@
       sessionStorage.removeItem(KEY + id);
     }
     /** One call: true when the radio is the page's source, false when it will not be, null to call again. */
-    async function attempt(id, mine) {
+    async function attempt(id, choice) {
       try {
         const key = keyOf(id) || lent();
         const next = await createRemote(config, id, { key,
@@ -298,17 +301,18 @@
             else tell(how === 'away' ? say('the radio does not answer now: it is called until it does') : say('reconnecting'));
           },
           onEnd: (e) => letGo(heard(e.message), true) });
-        if (mine !== turn) { next.close(); return false; }
+        if (choice.aborted) { next.close(); return false; }
         source = next;
         const [asked, unknown] = [keyOf(id), keyOf(id) && !next.mayTune];
         kept(id, key, next.mayTune); // before the page says that it may tune: who leaves then has the key
         await join(next);
+        if (choice.aborted) return false;
         $('in-remote-key').value = next.mayTune ? key : asked;
         if (unknown) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
         refresh();
         return true;
       } catch (e) {
-        if (mine !== turn) return false;
+        if (choice.aborted) return false;
         const last = source || final(e);
         tell(last ? say('could not connect: {1}', heard(e.message)) : say('could not connect yet: {1}. It is called again until it answers.', heard(e.message)), true);
         return last ? false : null;
@@ -356,7 +360,6 @@
         if (!source && !wanted) return;
         source = null;
         wanted = '';
-        turn += 1;
         tell('');
         paintSource();
       } };

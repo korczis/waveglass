@@ -101,6 +101,7 @@ const pages = () => new Promise((resolve) => {
       const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms >= 1000 && ms <= 20000 ? ms / 100 : ms, ...a); fn(); };
   });
   const page = await context.newPage();
+  await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -222,6 +223,23 @@ const pages = () => new Promise((resolve) => {
     await page.click('#btn-play');
     await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
     await page.waitForFunction(() => window.__sdr.last.channel && window.__sdr.last.channel.rds && /SIM FM 3/.test(window.__sdr.last.channel.rds.ps || ''), null, { timeout: 25000 });
+    // The local Flipper must not interrupt a radio playing over WebRTC.
+    await page.evaluate(() => {
+      const { player, src, frames } = window.__sdr;
+      window.playing = { player, src, frames };
+      window.__flipper.set({ known: true, held: 3 });
+    });
+    await radios(page);
+    await page.click('#btn-radio-flipper');
+    await page.waitForSelector('#btn-radio-flipper-pick');
+    assert.match(await page.textContent('#radio-flipper-state'), /NetworkError/);
+    await page.click('#btn-radio-flipper');
+    await page.waitForSelector('#flipper-screen');
+    await page.click('#btn-flipper');
+    await page.waitForFunction(() => window.__sdr.frames > window.playing.frames &&
+      window.__sdr.audioRms > 0.01 && !window.__flipper.port.readable);
+    assert.ok(await page.evaluate(() => window.playing.src === window.__sdr.src &&
+      window.playing.player === window.__sdr.player && window.__sdr.params.listen === 99.1e6));
     await page.click('#btn-explain');
     assert.match(await page.textContent('#explain'), /A radio behind NAT/);
     await page.click('#explain-close');
@@ -480,6 +498,20 @@ const pages = () => new Promise((resolve) => {
     const left = Date.now();
     await page.waitForFunction(() => window.__sdr.src.remote === 'booth', null, { timeout: 25000 });
     assert.ok(Date.now() - left < 20000, `${Date.now() - left} ms`);
+    // Choosing another source must release this listener's slot as well.
+    await state(/^connected directly/);
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await page.waitForFunction(() => window.__sdr.src.simulated &&
+      window.__pcs.every((pc) => pc.signalingState === 'closed') &&
+      !new URLSearchParams(location.search).has('remote'));
+    await radios(page);
+    await state(/^$/);
+    assert.equal(await page.isVisible('#btn-remote-leave'), false);
+    assert.equal(await page.getAttribute('[data-home="sim"]', 'aria-pressed'), 'true');
+    await page.click('[data-remote="booth"]');
+    await state(/^connected directly/);
+    assert.equal(await page.evaluate(() => window.__sdr.src.remote), 'booth');
     await stop(booth);
   });
 

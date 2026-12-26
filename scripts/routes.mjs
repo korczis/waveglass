@@ -214,7 +214,8 @@ export const KINDS = [
     title: (f) => f.meta.short_title || f.meta.title,
     summary: (f) => f.meta.headline,
     row: (f) => ({ status: f.meta.status, holds: Object.values(f.row.cells).filter((c) => c.state === 'yes').length,
-      not_applicable: Object.values(f.row.cells).filter((c) => c.state === 'na').length }),
+      not_applicable: Object.values(f.row.cells).filter((c) => c.state === 'na').length,
+      ...(f.sections.Connection && { connection: Object.fromEntries(f.sections.Connection) }) }),
     relations: (f, d) => {
       const ev = (k) => (f.sections.Evidence || []).filter(([key]) => key === k).map(([, v]) => v);
       return {

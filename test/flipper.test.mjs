@@ -97,6 +97,22 @@ test('a port that says nothing is let go of', async () => {
   await assert.rejects(open(device.port, { wait: 20 }), /close qFlipper/);
   await device.port.close();
 });
+test('a cable pulled while waiting for the prompt ends the wait and releases both locks', async () => {
+  const d = fakeFlipper();
+  d.set({ silent: true });
+  await d.port.open({ baudRate: 230400 });
+  const opening = open(d.port, { wait: 1500 });
+  await later();
+  d.unplug();
+  await assert.rejects(opening, /unplugged/);
+  await d.port.close();
+  const { device, link } = await linked();
+  await link.listen(433920000, () => {});
+  device.unplug();
+  await later();
+  await link.close();
+  await device.port.close();
+});
 
 test('a word is good for one send, of the file it was given for', async () => {
   const { device, link } = await linked();
@@ -148,14 +164,22 @@ function pane({ serial = true, opened } = {}) {
   const left = {};
   globalThis.document = dom.document;
   globalThis.addEventListener = (type, fn) => { left[type] = fn; };
-  View({ $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: (t) => t, danger: (el, on) => { el.bad = on; }, serial: serial ? device.serial : undefined, wait: 60, ...(opened ? { onOpen: opened } : {}) });
+  const status = View({ $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]),
+    heard: (t) => t, danger: (el, on) => { el.bad = on; },
+    menu: (action, tone) => { dom.$('btn-radio-flipper').tone = tone; },
+    serial: serial ? device.serial : undefined, wait: 60, ...(opened ? { onOpen: opened } : {}) });
   const rows = () => dom.$('flipper-files').kids.map((li) => li.kids[0]);
-  return { ...dom, device, leave: () => left.pagehide(), said: () => dom.$('flipper-state').textContent, hidden: (id) => dom.$(id).classList.contains('hidden'),
+  return { ...dom, device, status, leave: () => left.pagehide(), said: () => dom.$('flipper-state').textContent, hidden: (id) => dom.$(id).classList.contains('hidden'),
     rows, choose: (name) => rows().find((b) => b.kids[0].textContent === name).fire('click') };
 }
 test('the pane: connect, see, press, choose, agree, send, disconnect', async () => {
   const p = pane();
-  await p.$('btn-flipper').fire('click');
+  const idle = { supported: true, busy: false, connected: false, listening: false };
+  assert.deepEqual(p.status(), idle);
+  const connecting = p.$('btn-flipper').fire('click');
+  assert.deepEqual(p.status(), { ...idle, busy: true });
+  await connecting;
+  assert.deepEqual(p.status(), { ...idle, connected: true });
   assert.equal(p.said(), 'Testing · firmware fake-1 · battery 87 %');
   assert.equal(p.hidden('flipper-device'), false);
   await until(() => p.$('flipper-screen').painted, 'a frame');
@@ -200,6 +224,7 @@ test('the pane: connect, see, press, choose, agree, send, disconnect', async () 
 
   await p.$('btn-flipper').fire('click');
   assert.equal(p.said(), 'disconnected');
+  assert.deepEqual(p.status(), idle);
   assert.equal(p.device.log.at(-1), 'close');
   assert.equal(p.hidden('flipper-device'), true);
   p.buttons[1].fire('click');
@@ -207,6 +232,7 @@ test('the pane: connect, see, press, choose, agree, send, disconnect', async () 
 });
 test('the pane says why it cannot, and the next try works', async () => {
   const none = pane({ serial: false });
+  assert.equal(none.status().supported, false);
   assert.match(none.said(), /no Web Serial/);
   for (const id of ['btn-flipper', 'btn-radio-flipper']) assert.equal(none.$(id).disabled, true);
   let opened = 0;
@@ -216,7 +242,7 @@ test('the pane says why it cannot, and the next try works', async () => {
   assert.equal(p.$('flipper-state').bad, false, 'changing one\'s mind is no error');
   assert.equal(p.$('radio-flipper-state').textContent, p.said(), 'said in both places');
   assert.match(await connect({ cancel: false, forbidden: true }), /may not use serial ports/);
-  assert.match(await connect({ forbidden: false, held: 2 }), /another program or tab holds the Flipper/);
+  assert.match(await connect({ forbidden: false, held: 3 }), /USB port \(NetworkError\)/);
   assert.match(await connect({ mute: 2 }), /close qFlipper, or plug it in again/);
   p.device.garbage(true);
   assert.match(await connect({}), /cannot read/);
@@ -224,12 +250,75 @@ test('the pane says why it cannot, and the next try works', async () => {
   assert.match(await connect({ refuse: { [W.KIND.info]: 4 } }), /busy/);
   assert.equal(p.device.log.at(-1), 'close', 'the port is free for the next try');
   assert.match(await connect({ refuse: {}, drop: W.KIND.power }), /unplugged/);
-  p.device.plug();
-  await later();
-  assert.match(p.said(), /unplugged/, 'one that never worked does not come back by itself');
   assert.equal(opened, 0);
-  assert.match(await connect({ drop: 0, held: 1 }), /^Testing/, 'the second try is made by itself');
+  p.device.set({ drop: 0, held: 1 });
+  p.device.plug();
+  await until(() => /^Testing/.test(p.said()), 'replug after the first failed connection');
   assert.equal(opened, 1);
+});
+test('an open failure is bounded, can be cancelled and permits a fresh port choice', async () => {
+  const p = pane();
+  const click = (id) => p.$(id).fire('click');
+  p.device.set({ known: true, openError: 'SecurityError' });
+  await click('btn-flipper');
+  assert.match(p.said(), /may not use serial ports/);
+  assert.equal(p.device.opens, 1, 'a permissions failure is final');
+  p.device.plug();
+  assert.equal(p.$('btn-flipper').disabled, false);
+  p.device.set({ openError: 'NotFoundError' });
+  await click('btn-radio-flipper');
+  assert.match(p.said(), /USB port \(NotFoundError\)/);
+  assert.equal(p.$('flipper-state').bad, true);
+  assert.equal(p.hidden('btn-flipper-pick'), false);
+  assert.equal(p.hidden('btn-radio-flipper-pick'), false);
+  p.device.set({ openError: '', cancel: true });
+  await click('btn-flipper-pick');
+  assert.match(p.said(), /no Flipper chosen/);
+  p.device.plug();
+  assert.equal(p.$('btn-flipper').disabled, false);
+  p.device.set({ cancel: false, held: 2 });
+  await click('btn-radio-flipper-pick');
+  assert.match(p.said(), /^Testing/);
+  assert.equal(p.device.opens, 5);
+  assert.equal(p.hidden('btn-flipper-pick'), true);
+  assert.equal(p.device.log.filter((line) => line.startsWith('asked')).length, 2);
+  await click('btn-flipper');
+});
+test('a replug during retry is remembered, unrelated devices do not trigger recovery', async () => {
+  const p = pane();
+  p.device.set({ known: true, held: 3 });
+  const first = p.$('btn-flipper').fire('click');
+  await until(() => p.device.opens === 1, 'the port is still busy');
+  p.device.plug({ getInfo: () => ({ usbVendorId: 1 }) });
+  p.device.plug();
+  await first;
+  assert.match(p.said(), /^Testing/);
+  assert.equal(p.device.opens, 4);
+  p.device.unplug();
+  await until(() => /unplugged/.test(p.said()), 'the cable was pulled');
+  p.device.plug({ getInfo: () => ({ usbVendorId: 1 }) });
+  await later();
+  assert.equal(p.device.opens, 4);
+});
+test('a missing card leaves a live screen and never shows a previous recording', async () => {
+  const p = pane();
+  const click = () => p.$('btn-flipper').fire('click');
+  await click();
+  await p.choose('gate.sub');
+  await click();
+  p.device.set({ refuse: { [W.KIND.list]: 5 } });
+  await click();
+  assert.match(p.said(), /^Testing/);
+  assert.match(p.$('flipper-path').textContent, /no card/);
+  assert.equal(p.rows().length, 0);
+  assert.equal(p.hidden('flipper-send'), true);
+  assert.equal(p.hidden('flipper-device'), false);
+  p.buttons[0].fire('click');
+  await until(() => p.device.log.includes('key 0 1'), 'the buttons still work');
+  await click();
+  p.device.set({ refuse: {}, drop: W.KIND.list });
+  await click();
+  assert.match(p.said(), /unplugged/);
 });
 test('one that is allowed opens without a question, one click at a time, and comes back when it is plugged in again', async () => {
   const p = pane();
@@ -266,8 +355,22 @@ test('one that is allowed opens without a question, one click at a time, and com
   p.device.set({ choosing: false });
   await p.$('btn-flipper').fire('click');
   assert.equal(asked(), 2);
-  p.leave();
-  await until(() => !p.device.port.readable.locked, 'the port is let go');
+  await p.leave();
+  assert.equal(p.device.port.readable, null);
+});
+test('several matching grants require a choice and a refused forget remains visible', async () => {
+  const p = pane();
+  const second = fakeFlipper();
+  p.device.serial.getPorts = async () => [p.device.port, second.port];
+  await p.$('btn-flipper').fire('click');
+  assert.match(p.device.log[0], /^asked/);
+  assert.equal(second.opens, 0);
+  p.device.port.forget = async () => { throw new Error('forget failed'); };
+  await p.$('btn-radio-flipper-forget').fire('click');
+  assert.equal(p.said(), 'forget failed');
+  assert.equal(p.$('radio-flipper-state').bad, true);
+  assert.equal(p.device.port.readable, null);
+  assert.equal(p.$('btn-flipper').disabled, false);
 });
 
 const GATE = 'Princeton 24bit\r\nKey:0x005A5A5A\r\nYek:0x005A5A5A\r\nSn:0x5A5A5 Btn:A (4b)\r\nTe:400us  GT:Te*30\r\n';
@@ -290,6 +393,7 @@ test('the pane listens on 433.92 MHz, counts a repeat, and has its screen back a
   const toggle = () => p.$('btn-flipper-listen').fire('click');
   await toggle();
   assert.equal(p.device.log.at(-1), 'listen 433920000');
+  assert.equal(p.status().listening, true);
   assert.match(ear.textContent, /^listening on/);
   assert.equal(p.hidden('flipper-device'), true);
   p.device.hears(GATE);

@@ -28,6 +28,7 @@ import Waveglass.Rds
 import Waveglass.Recorder
 import Waveglass.Registry
 import Waveglass.Rows
+import Waveglass.Selector
 import Waveglass.Setup
 import Waveglass.Signals
 import Waveglass.Spectrum

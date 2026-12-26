@@ -10,6 +10,7 @@ await import('../src/setup-model.js');
 window.WaveglassSetupModel = globalThis.WaveglassSetupModel;
 await import('../src/setup-demo.js');
 await import('../src/setup.js');
+await import('../src/radios.js');
 
 const drivers = Object.fromEntries(['hackrf', 'rtlsdr', 'sim'].map((id) => [id, JSON.parse(readFileSync(at(`drivers/${id}.json`), 'utf8'))]));
 const server = window.WaveglassSetupDemo.create(drivers);
@@ -23,7 +24,18 @@ async function fastest(n, run) {
   for (let i = 0; i < n; i += 1) { const t = performance.now(); await run(); best = Math.min(best, performance.now() - t); }
   return best;
 }
+const paintRows = globalThis.WaveglassRadioRows({
+  list: document.getElementById('home-list'), attr: 'home', onChoose() {},
+});
+const items = Array.from({ length: 32 }, (_, i) => ({
+  id: String(i), name: 'Radio ' + i, about: 'WebRTC', tone: 'on', current: i === 1,
+}));
+const select = globalThis.WaveglassRadioChoice();
 const FIGURES = [
+  ['src/radios.js: refresh 32 rows and supersede a selection', 100, 20, () => {
+    select();
+    return paintRows(items);
+  }],
   ['src/setup-demo.js: 32 radios answered', 20, 50, () => server.ask('GET', '')],
   ['src/setup.js: opened and closed over 32 radios', 500, 10, async () => { await setup.open(); setup.close(); }],
 ];
@@ -34,4 +46,5 @@ for (const [name, bound, n, run] of FIGURES) {
   console.log(`${name}: ${ms.toFixed(2)} ms of ${bound}${ms <= bound ? '' : '  <- past its bound'}`);
 }
 if (window.document.querySelectorAll('#setup-list > li').length !== 32) throw new Error('the radios were not drawn');
+if (document.querySelectorAll('#home-list [data-home]').length !== 32) throw new Error('missing rows');
 if (process.argv.includes('--check') && past) process.exit(1);

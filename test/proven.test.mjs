@@ -4,8 +4,12 @@ import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/pan.js';
 import '../src/rows.js';
+import '../src/radios.js';
 import '../src/auto-gain.js';
 import '../src/setup-model.js';
+import '../src/flipper/wire.js';
+import '../src/flipper/link.js';
+import '../src/flipper/view.js';
 import { differs, judge } from '../scripts/proven.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
@@ -41,6 +45,16 @@ check('a proof with a hole, or without a theorem, is refused', () => {
 await check('an answer other than the proven one is named', async () => {
   const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience };
   const pan = '["pan",99700000,2400000,99200000,24000000,1766000000,100000,0,1,99700000,99200000]';
+  page.view = globalThis.WaveglassFlipperView;
+  page.link = globalThis.WaveglassFlipperLink;
+  page.selector = globalThis.WaveglassRadios;
+  assert.equal(await differs(['["selector","ArrowUp",0,3,2]'], page), '');
+  assert.match(await differs(['["selector","ArrowDown",2,3,1]'], page), /the page says 0/);
+  const retry = '["retry",3,false,true,"NetworkError",false]';
+  const frame = '["route",22,7,7,"frame"]';
+  assert.equal(await differs([retry, frame], page), '');
+  assert.match(await differs([retry.replace('3,', '1,')], page), /the page says true/);
+  assert.match(await differs([frame.replace('22,', '4,')], page), /the page says reply/);
   assert.equal(await differs([pan, '["cushion","d",43200,0,24001]', '["cushion","c",38880,0,24001]', '["rows",1000,1]', '["rows",1100,3]'], page), '');
   assert.match(await differs(['["rows",1000,2]'], page), /the page says 1/);
   assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
