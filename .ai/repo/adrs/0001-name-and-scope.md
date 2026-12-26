@@ -67,3 +67,11 @@ Measured on GitHub (2026-12-13): 186 repositories carry `sdr-web` in their name,
 - Receive only held until 2026-12-26. ADR 0016 makes the radio bidirectional.
 - The leak scan (`scripts/leak-scan.sh`) runs in CI and refuses a host name or an address in the
   public tree.
+
+## Since
+
+- Superseded on 2026-12-26: the simulator is not written twice. One in Rust (`native/sim.rs`) serves the server
+  and the tests, and algoglyph's transmitter puts the same stations of `sim/stations.json` on the air in the page.
+- Several devices at once came with ADR 0015.
+- The leak scan in CI refuses private addresses, MAC addresses, a HackRF's serial number and e-mail addresses.
+  Host names are refused only where the owner's private list (`WAVEGLASS_DENYLIST`) is present, before a push.
