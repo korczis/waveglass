@@ -12,8 +12,9 @@ import '../src/pan.js';
 import '../test/fake-flipper.js';
 import { page as flipperPage } from '../test/fake-dom.mjs';
 import '../src/patience.js';
+import '../src/readings.js';
 
-const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassPatience: patience } = globalThis;
+const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassPatience: patience, WaveglassReadings: readings } = globalThis;
 const ROUNDS = 200000;
 
 /** Nanoseconds a call, the median of seven runs. */
@@ -42,6 +43,11 @@ const pane = flipperPage(['ok']);
 globalThis.document = pane.document;
 globalThis.addEventListener = () => {};
 const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
+const READINGS = readings({ root: pane.$('readings-root'), say: (t) => t, heard: { at: 'now' }, protocol: 'ev1527', order: (c) => (c.protocol === 'ev1527' ? 0 : 1) });
+const CANDS = [
+  { protocol: 'pt2262', status: 'read', why: 'rivals', integrity: 'ok', count: 12, numbered: false, values: { tristate: '0FF1 0110' } },
+  { protocol: 'ev1527', status: 'read', why: '', integrity: 'ok', count: 12, numbered: true, values: { address: '0x1A2B', data: 4 } },
+];
 export const FIGURES = [
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 200, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
@@ -58,6 +64,8 @@ export const FIGURES = [
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
   // once a page
   { module: 'src/flipper/view.js', name: 'the pane made ready', bound: 200000, run: () => { view(PANE); sink += 1; }, rounds: 2000 },
+  // once a burst that several records read alike
+  { module: 'src/readings.js', name: 'the readings switch painted', bound: 300000, run: () => { READINGS.paint(CANDS); sink += 1; }, rounds: 2000 },
   // once an attempt to reach a radio, twelve seconds apart
   { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
   // once a page

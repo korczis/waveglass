@@ -2,7 +2,9 @@
 export function element(tag = 'div') {
   const classes = new Set();
   const heard = {};
+  const attrs = {};
   const el = { tag, dataset: {}, kids: [], textContent: '', value: '', disabled: false, className: '',
+    setAttribute: (k, v) => { attrs[k] = String(v); }, getAttribute: (k) => (k in attrs ? attrs[k] : null),
     classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
     addEventListener: (type, fn) => { heard[type] = fn; },
     /** The listener's own promise, so that a test waits for all it started. */
