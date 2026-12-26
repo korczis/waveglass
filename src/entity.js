@@ -99,11 +99,13 @@
     for (const tr of rows) body.appendChild(tr);
     table.querySelectorAll('th[aria-sort]').forEach((th, i) => th.setAttribute('aria-sort', i === col ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
   }
-  for (const input of document.querySelectorAll('[data-table-search]')) {
+  // a page may have several tables: the first one's search is `q` in the address, another's `q-<table>`
+  const searches = [...document.querySelectorAll('[data-table-search]')].map((input, i) => ({ input, param: i ? `q-${input.dataset.tableSearch}` : 'q' }));
+  for (const { input, param } of searches) {
     const id = input.dataset.tableSearch;
     input.addEventListener('input', () => {
       filterTable(id, input.value);
-      setParam('q', input.value);
+      setParam(param, input.value);
     });
     for (const b of $(id).querySelectorAll('[data-sort]')) {
       b.addEventListener('click', () => {
@@ -388,10 +390,10 @@
   // ---- the view the address carries
   drawAll();
   const start = state();
-  const firstTable = document.querySelector('[data-table-search]');
-  if (start.get('q') && firstTable) {
-    firstTable.value = start.get('q');
-    filterTable(firstTable.dataset.tableSearch, start.get('q'));
+  for (const { input, param } of searches) {
+    if (!start.get(param)) continue;
+    input.value = start.get(param);
+    filterTable(input.dataset.tableSearch, input.value);
   }
   const sorted = /^([\w-]+)\.(\d+)\.(asc|desc)$/.exec(start.get('sort') || '');
   if (sorted && $(sorted[1])) sortTable(sorted[1], Number(sorted[2]), sorted[3] === 'asc' ? 1 : -1);

@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
-const { pane, radios: selector } = require('./panes.cjs');
+const { pane, radios: selector, tuneForm: fillTuneForm } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -1195,6 +1195,32 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(wav.name, /^waveglass-\d+\.\d{4}MHz-(wfm|nfm|am)-\d{8}T\d{6}\.wav$/);
     assert.equal(await page.getAttribute('#oscilla-link', 'href'), 'https://korczis.github.io/oscilla/#m=analyzer');
     assert.equal(await page.isVisible('#oscilla-link'), true);
+    const [saved] = await Promise.all([page.waitForEvent('download'), page.click('#clip-link')]);
+    assert.equal(saved.suggestedFilename(), wav.name);
+    await page.context().route('https://korczis.github.io/oscilla/**', (r) => r.fulfill({ contentType: 'text/html', body: 'oscilla' }));
+    const [scope] = await Promise.all([page.waitForEvent('popup'), page.click('#oscilla-link')]);
+    await scope.waitForURL(/oscilla\/#m=analyzer$/);
+    await scope.close();
+    await page.click('#clip-close');
+    assert.equal(await page.isVisible('#clip-link'), false);
+  });
+
+  await step('the step, the de-emphasis and the shortcuts, each by its own control', async () => {
+    await page.selectOption('#in-step', '25000');
+    await page.waitForFunction(() => /[?&]step=25000/.test(location.search));
+    await page.selectOption('#in-step', '100000');
+    await pane(page, 'sound');
+    const kept = await page.inputValue('#in-deemph');
+    const other = kept === '50' ? '75' : '50';
+    await page.selectOption('#in-deemph', other);
+    await page.waitForFunction((v) => String(window.__sdr.params.deemph) === v, other);
+    await page.selectOption('#in-deemph', kept);
+    await page.waitForFunction((v) => String(window.__sdr.params.deemph) === v, kept);
+    await pane(page, 'tune');
+    await page.click('#btn-shortcuts');
+    await page.waitForSelector('#shortcuts-list dt');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#shortcuts-modal', { state: 'hidden' });
   });
 
   await step('squelch opens and closes on the channel level', async () => {
@@ -1213,6 +1239,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !window.__sdr.player);
     assert.match(await page.textContent('#btn-play'), /Listen/);
+  });
+
+  await step('a link with a squelch opens the radio with it', async () => {
+    const back = page.url();
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1&sq=25' + (/[?&]demo=1/.test(back) ? '&demo=1' : ''));
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '25');
+    await page.goto(back);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
   });
 
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
@@ -1494,7 +1528,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await button.getAttribute('title'), 'new words', 'what a script said meanwhile stands');
     await button.evaluate((el, w) => { el.title = w; }, words);
     // one that has a description of its own keeps it; one at the foot of the window gets its tip above
-    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<p id="own-words">own</p><button id="low" title="low" aria-describedby="own-words" style="position:fixed;bottom:0;right:0">x</button>'));
+    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<p id="own-words">own</p><button id="low" data-of-the-test title="low" aria-describedby="own-words" style="position:fixed;bottom:0;right:0">x</button>'));
     await page.hover('#low');
     await page.waitForFunction(() => document.getElementById('tip').textContent === 'low');
     assert.equal(await page.getAttribute('#low', 'aria-describedby'), 'own-words tip');
@@ -1960,13 +1994,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       throw new Error(`usb-state reads "${await page.textContent('#usb-state')}", expected ${re}: ${e.message.split('\n')[0]}`);
     });
     const le = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24];
-    const tuneForm = (fill) => page.evaluate((f) => {
-      for (const [id, v] of Object.entries(f)) {
-        const el = document.getElementById(id);
-        if (el.type === 'checkbox') el.checked = v; else el.value = String(v);
-      }
-      document.getElementById('tune-form').requestSubmit();
-    }, fill);
+    const tuneForm = (fill) => fillTuneForm(page, fill);
 
     await step('a HackRF over WebUSB: opened by a click, tuned with libhackrf\'s requests, its spectrum drawn here', async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
@@ -2335,6 +2363,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await page.textContent('#no-radio-why'), 'počítač se serverem nevidí žádné zařízení hackrf');
       assert.equal(await page.getAttribute('#no-radio-demo', 'href'), '?demo=1&lang=cs');
       await page.waitForFunction(() => document.getElementById('conn-badge').textContent === 'připojuji se znovu');
+      await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await page.waitForSelector('#no-radio:not(.hidden)');
+      await page.click('#no-radio-demo');
+      await page.waitForURL(/[?&]demo=1/);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.demo && window.__sdr.frames > 1);
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');
       await page.waitForSelector('#no-radio:not(.hidden)');
     } finally {

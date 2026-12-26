@@ -164,6 +164,12 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
       - name: The site bar in a real browser, every type of page at 390 and 1280 px, light and dark
         run: WG_COVERAGE=test/.out/cov-site.json node test/site.cjs
+      - name: Every page opens, and a link of each kind on each kind of page arrives
+        run: WG_COVERAGE=test/.out/cov-ui.json node test/ui.cjs
+      - name: The gate over the controls refuses what it must
+        run: NODE_V8_COVERAGE=$NODECOV node test/ui-tested.test.mjs
+      - name: Every control was used by a test in a real browser (rule project.every-control-tested)
+        run: NODE_V8_COVERAGE=$NODECOV node scripts/ui-tested.mjs test/.out/cov-*.ui.json
       - name: The owner's site audit on this build, served under /waveglass/, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
         env:
           SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

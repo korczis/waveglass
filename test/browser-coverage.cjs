@@ -49,6 +49,7 @@ function absorb(paintings, source, functions) {
 
 /** Start recording `page` and its Workers; `stop()` returns { 'src/x.js': {covered, uncovered} }. */
 async function record(page) {
+  await require('./ui-record.cjs').watch(page); // the controls beside the lines
   const paintings = new Map();
   await page.coverage.startJSCoverage({ resetOnNavigation: false, reportAnonymousScripts: true });
   const cdp = await page.context().newCDPSession(page);
