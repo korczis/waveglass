@@ -273,12 +273,13 @@ fn a_radio_for_the_key_alone_refuses_the_others_and_gives_a_place_back() {
     remote(&at, &Settings { listen: "key".into(), callers: "1".into(), name: "By the sea".into(), ..settings(&radio, &at) }, quick());
     let page = Page::new();
     for key in ["", "another key altogether"] {
-        assert_eq!(at.call(&page.asks(key)), (429, json!({ "error": "this radio needs its key" })));
+        assert_eq!(at.call(&page.asks(key)), (401, json!({ "error": "this radio needs its key" })));
     }
     assert_eq!(at.call(&json!({ "sdp": "v=0" })).1["error"], "that offer names no certificate");
     let (mut first, _) = Page::at(&at, KEY);
     assert_eq!(first.ask("hello", Value::Null)["ok"]["radio"]["name"], "By the sea");
-    assert_eq!(at.call(&page.asks(KEY)).1["error"], "as many listeners as this radio takes: try again later");
+    let (_second, _) = Page::at(&at, KEY); // the place kept for the key, and the one for anybody
+    assert_eq!(at.call(&page.asks(KEY)), (429, json!({ "error": "as many listeners as this radio takes: try again later" })));
     first.leaves();
     let bad = "v=0\r\na=fingerprint:sha-256 AA:BB\r\nm=nothing\r\n";
     assert_eq!(once_there_is_room(&at, &json!({ "sdp": bad, "proof": proof(KEY, "page", bad) }))["error"], "that offer cannot be answered");
@@ -287,12 +288,25 @@ fn a_radio_for_the_key_alone_refuses_the_others_and_gives_a_place_back() {
 }
 
 #[test]
+fn strangers_cannot_take_the_last_place_from_who_holds_the_key() {
+    let (radio, at) = (Radio::new(), place());
+    remote(&at, &Settings { callers: "1".into(), ..settings(&radio, &at) }, quick());
+    let (mut stranger, _) = Page::at(&at, "");
+    assert_eq!(at.call(&Page::new().asks("")).0, 429);
+    let (mut owner, _) = Page::at(&at, KEY);
+    assert_eq!(owner.ask("hello", Value::Null)["ok"]["tune"], true);
+    assert_eq!(stranger.ask("hello", Value::Null)["ok"]["tune"], false);
+}
+
+#[test]
 fn nobody_who_never_comes_is_waited_for() {
     let (radio, at) = (Radio::new(), place());
     remote(&at, &Settings { callers: "1".into(), ..settings(&radio, &at) }, Times { connect: MS(300), ..quick() });
     let page = Page::new();
     assert_eq!(at.call(&page.asks("")).0, 200); // and it does not take the answer
-    assert_eq!(once_there_is_room(&at, &json!({ "sdp": "v=0" }))["error"], "that offer names no certificate");
+    let bad = json!({ "sdp": "v=0\r\na=fingerprint:sha-256 AA:BB\r\nm=nothing\r\n" });
+    assert_eq!(at.call(&bad).0, 429, "the place is taken while it may still come");
+    assert_eq!(once_there_is_room(&at, &bad)["error"], "that offer cannot be answered");
 }
 
 #[test]

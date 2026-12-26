@@ -11,7 +11,7 @@
 //!   POST /radios/<id>/wait        from the radio, with its secret: what it says of itself, held until
 //!                                 somebody calls ({"call", "sdp", "proof"?}) or the hold is over (204)
 //!   POST /radios/<id>/answer      from the radio, with its secret: {"call", "sdp", "proof"?} or
-//!                                 {"call", "error"}
+//!                                 {"call", "error", "code"?}: 400, 401, 429 or 503, as the page then gets it
 //!
 //! Only the radios of WAVEGLASS_RADIOS (id:sha256-of-its-secret, separated by commas) may wait here, so
 //! nobody else can put a name on the public page. What a caller can cause is bounded: the size of a body,
@@ -211,7 +211,11 @@ impl Desk {
         });
         match said {
             Err(_) => refused(503, "that radio did not answer"),
-            Ok(said) if said.get("error").is_some() => refused(429, &text(&said, "error", 200)),
+            Ok(said) if said.get("error").is_some() => {
+                // why the radio refuses: 401 is final without its key, 429 and 503 may pass
+                let code = said["code"].as_u64().and_then(|c| [400, 401, 429, 503].into_iter().find(|k| u64::from(*k) == c));
+                refused(code.unwrap_or(429), &text(&said, "error", 200))
+            }
             Ok(said) => found(json!({ "sdp": text(&said, "sdp", BODY_MAX), "proof": text(&said, "proof", 128) })),
         }
     }

@@ -125,9 +125,11 @@ fn a_call_gets_the_radio_s_answer() {
 #[test]
 fn a_refusal_is_told_and_a_silent_radio_is_absent() {
     let p = Arc::new(place(quick()));
-    let radio = p.radio(json!({ "error": "full" }));
-    assert_eq!(p.call(json!({ "sdp": OFFER })), (429, json!({ "error": "full" })));
-    radio.join().unwrap();
+    for (code, status) in [(json!(null), 429), (json!(401), 401), (json!(503), 503), (json!(200), 429), (json!("401"), 429)] {
+        let radio = p.radio(json!({ "error": "no", "code": code }));
+        assert_eq!(p.call(json!({ "sdp": OFFER })), (status, json!({ "error": "no" })), "{code}");
+        radio.join().unwrap();
+    }
     assert_eq!(p.call(json!({ "sdp": OFFER })), (503, json!({ "error": "that radio did not answer" })));
     assert_eq!(p.wait(&about()).0, 204, "nothing is kept of the call that ended");
     for offer in [json!({ "sdp": "hello" }), json!({ "sdp": 5 }), json!({})] {

@@ -422,18 +422,18 @@ Two networks that both hide their ports find no direct way. With a TURN key of C
 settings below, the radio also waits at a relay, which passes on what it cannot read
 ([ADR 0014](.ai/repo/adrs/0014-a-relay-where-no-direct-way-exists.md)).
 
-| Setting | Flag / environment | Default |
+| Setting | Environment | Default |
 |---|---|---|
-| Where the rendezvous runs | `--rendezvous` / `WAVEGLASS_RENDEZVOUS` | the one `server/remote.json` names |
-| The id the rendezvous knows the radio by | `--id` / `WAVEGLASS_REMOTE_ID` | none: required |
-| Its public name | `--name` / `WAVEGLASS_REMOTE_NAME` | the radio's label |
+| Where the rendezvous runs | `WAVEGLASS_RENDEZVOUS` | the one `server/remote.json` names |
+| The id the rendezvous knows the radio by | `WAVEGLASS_REMOTE_ID` | none: required |
+| Its public name | `WAVEGLASS_REMOTE_NAME` | the radio's label |
 | The secret it proves itself with (32 characters or more) | `WAVEGLASS_REMOTE_SECRET` | none: required |
 | The key to tune (16 characters or more) | `WAVEGLASS_REMOTE_KEY` | none: nobody tunes |
-| Who may listen: `all` or `key` | `--listen` / `WAVEGLASS_REMOTE_LISTEN` | `key` |
-| Callers at once | `--callers` / `WAVEGLASS_REMOTE_CALLERS` | `4` |
-| The UDP ports it uses, for a firewall that must let them in | `--ports` / `WAVEGLASS_REMOTE_PORTS` | any |
+| Who may listen: `all` or `key` | `WAVEGLASS_REMOTE_LISTEN` | `key` |
+| Callers at once; one more place is kept for who holds the key | `WAVEGLASS_REMOTE_CALLERS` | `4` |
+| The UDP ports it uses, for a firewall that must let them in | `WAVEGLASS_REMOTE_PORTS` | any |
 | A relay for networks without a direct way: the id of a TURN key and its secret | `WAVEGLASS_RELAY_KEY`, `WAVEGLASS_RELAY_TOKEN` | none: direct ways alone |
-| The radio's HTTP API | `--radio` / `WAVEGLASS_REMOTE_RADIO` | `http://127.0.0.1:8073` |
+| The radio's HTTP API | `WAVEGLASS_REMOTE_RADIO` | `http://127.0.0.1:8073` |
 
 ### Radio bridges: the radio on one machine, the page on another
 

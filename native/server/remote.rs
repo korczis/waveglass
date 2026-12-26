@@ -361,6 +361,7 @@ pub struct Reception {
     ports: Option<RangeInclusive<u16>>,
     relay: Option<Relay>,
     room: Arc<Semaphore>,
+    kept: Arc<Semaphore>,
     times: Times,
 }
 
@@ -396,6 +397,7 @@ impl Reception {
                 at: format!("{}/{}/credentials/generate-ice-servers", s.relay_api.trim_end_matches('/'), s.relay_key), token: s.relay_token.clone(), agent: agent(times.relay, true),
             }),
             room: Arc::new(Semaphore::new(callers)),
+            kept: Arc::new(Semaphore::new(1)),
             times,
         })
     }
@@ -445,17 +447,19 @@ impl Reception {
             said["call"] = call["call"].clone();
             async move { spawn_blocking(move || me.desk.post("answer", &said)).await.is_ok_and(|told| told.is_ok()) }
         };
-        let Ok(_place) = self.room.clone().try_acquire_owned() else {
-            tell(json!({ "error": "as many listeners as this radio takes: try again later" })).await;
-            return;
-        };
         let sdp = call["sdp"].as_str().unwrap_or("");
         let holds = match self.host.admit(sdp, call["proof"].as_str().unwrap_or("")) {
             Ok(holds) => holds,
             Err(no) => {
-                tell(json!({ "error": no.error })).await;
+                tell(json!({ "error": no.error, "code": no.status })).await;
                 return;
             }
+        };
+        // strangers cannot fill the radio to the last place: one is kept for who holds the key
+        let kept = if holds { self.kept.clone().try_acquire_owned().ok() } else { None };
+        let Some(_place) = kept.or_else(|| self.room.clone().try_acquire_owned().ok()) else {
+            tell(json!({ "error": "as many listeners as this radio takes: try again later", "code": 429 })).await;
+            return;
         };
         let me = self.clone();
         let relay = spawn_blocking(move || me.relay.as_ref().map(Relay::servers).unwrap_or_default()).await.unwrap_or_default();
@@ -465,13 +469,13 @@ impl Reception {
             Ok(pc) => pc,
             Err(why) => {
                 println!("remote: no connection could be opened: {why}");
-                tell(json!({ "error": "the radio's side cannot open a connection now" })).await;
+                tell(json!({ "error": "the radio's side cannot open a connection now", "code": 503 })).await;
                 return;
             }
         };
         let said = self.answer(&*pc, sdp, holds, all).await;
         let answered = said.is_ok(); // else the fault is the caller's
-        let told = tell(said.unwrap_or_else(|_| json!({ "error": "that offer cannot be answered" }))).await;
+        let told = tell(said.unwrap_or_else(|_| json!({ "error": "that offer cannot be answered", "code": 400 }))).await;
         use RTCPeerConnectionState::{Closed, Connected, Failed};
         if answered && told && timeout(self.times.connect, now.wait_for(|s| matches!(s, Connected | Failed | Closed))).await.is_ok() {
             let _ = now.wait_for(|s| matches!(s, Failed | Closed)).await;

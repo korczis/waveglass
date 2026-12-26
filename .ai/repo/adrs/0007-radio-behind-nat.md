@@ -72,5 +72,6 @@ https page may not call a plain http one. A VPN solves it for its members only.
 
 - Two networks whose NATs both choose a new port for each peer find no way. The page says so.
 - Each listener costs the home line about 1.6 Mbit/s of audio and 0.5 Mbit/s of frames;
-  `WAVEGLASS_REMOTE_CALLERS` bounds them, 4 by default.
+  `WAVEGLASS_REMOTE_CALLERS` bounds them, 4 by default. One more place is kept for who holds the key, so
+  strangers cannot shut the owner out.
 - What is received tells roughly where the radio stands. The owner accepted that.
