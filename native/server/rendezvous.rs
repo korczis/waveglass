@@ -145,11 +145,10 @@ impl Desk {
         let mut seats = self.seats();
         // a radio that started again, or whose connection broke, asks anew: its older question has nobody
         // behind it, and a caller handed to that one would be lost
-        let mine = seats[id].asking + 1;
-        if let Some(seat) = seats.get_mut(id) {
-            seat.asking = mine;
-            seat.here = Some((about, Instant::now()));
-        }
+        let seat = seats.get_mut(id).expect("its secret was judged, so it is enrolled");
+        seat.asking += 1;
+        seat.here = Some((about, Instant::now()));
+        let mine = seat.asking;
         self.turn.notify_all();
         loop {
             let left = end.saturating_duration_since(Instant::now());
@@ -157,9 +156,7 @@ impl Desk {
                 Some(seat) if seat.asking == mine => {
                     let call = seat.calls.pop_front();
                     if call.is_some() || left.is_zero() {
-                        if let Some((_, at)) = &mut seat.here {
-                            *at = Instant::now();
-                        }
+                        seat.here = seat.here.take().map(|(about, _)| (about, Instant::now()));
                         return call.map_or((204, None), found);
                     }
                 }
