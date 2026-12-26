@@ -273,6 +273,7 @@ class Radio:
                         look = dsp.Analyzer(p["fft"], self.driver.record["dc_spike"])
                         chunk = np.empty(p["fft"] * 8, np.complex64)
                         dev.activateStream(stream)
+                now = time.monotonic()  # before the read: a block asked for while the radio settles is the old frequency's
                 sr = dev.readStream(stream, [chunk], len(chunk), timeoutUs=500_000)
                 if sr.ret <= 0:
                     if sr.ret < 0:
@@ -318,7 +319,6 @@ class Radio:
                 else:
                     chan = chan_key = None
                     held = b""
-                now = time.monotonic()
                 if now < next_frame or sr.ret < p["fft"]:
                     continue
                 # on a grid, so that a block's length does not add to each interval

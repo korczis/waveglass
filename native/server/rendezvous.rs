@@ -183,7 +183,7 @@ impl Desk {
             return refused(400, "a call carries an SDP offer");
         };
         let (tell, told) = channel();
-        let name = {
+        let (name, now) = {
             let mut seats = self.seats();
             let Some(seat) = seats.get_mut(id).filter(|s| s.about(self.times.seen).is_some()) else {
                 return refused(503, "that radio is not here now");
@@ -202,12 +202,15 @@ impl Desk {
             seat.open.insert(name.clone(), tell);
             seat.calls.push_back(json!({ "call": name, "sdp": sdp, "proof": text(offer, "proof", 128) }));
             self.turn.notify_all();
-            name
+            (name, now)
         };
         let said = told.recv_timeout(self.times.answer);
         self.seats().entry(id.to_owned()).and_modify(|seat| {
             seat.open.remove(&name);
             seat.calls.retain(|c| c["call"] != name.as_str());
+            if said.as_ref().is_ok_and(|s| s.get("error").is_some()) {
+                seat.times.retain(|at| *at != now); // a radio that is full costs its next caller nothing
+            }
         });
         match said {
             Err(_) => refused(503, "that radio did not answer"),

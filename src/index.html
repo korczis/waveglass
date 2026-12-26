@@ -120,6 +120,10 @@
           <label class="inline-flex min-h-11 items-center gap-2 text-sm text-heading"><input id="remote-fit" type="checkbox" class="w-4 h-4 border border-default-medium rounded-xs bg-neutral-secondary-medium text-brand focus:ring-2 focus:ring-brand-soft">Only those that receive what is tuned</label>
           <button id="btn-remote-leave" type="button" class="hidden min-h-11 px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Disconnect</button>
         </div>
+        <div id="remote-share" class="hidden px-2 mt-1">
+          <button id="btn-remote-share" type="button" aria-describedby="remote-share-help" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Copy a link with the key</button>
+          <p id="remote-share-help" class="mt-1 text-xs text-body">Whoever has the link can tune this radio until its owner changes the key.</p>
+        </div>
         <form id="remote-key-form" class="hidden px-2 mt-1">
           <label for="in-remote-key" class="block mb-1 text-sm font-medium text-heading">Key to tune it</label>
           <div class="flex gap-2">
