@@ -44,8 +44,8 @@ to copy: most of those functions differ only in numbers.
 - **What a field means is said once**, in `server/kinds.json`: its unit, range, order and whether it is
   personal. Tables, controls and later the device panel follow from it.
 - **Facts from data sheets and descriptions**, each record with its sources. No code is taken over.
-- **Receive only.** The encoder makes tests and drawings; nothing it computes reaches a radio. A
-  rolling code may one day be named, never read, stored or replayed. No tyre sensors: they follow
+- **Both directions, by ADR 0016.** The encoder makes tests and drawings today, and may feed a
+  transmitter under that decision's rules. A rolling code may one day be named, never read, stored or replayed. No tyre sensors: they follow
   people.
 
 ## Towards a flow of blocks
