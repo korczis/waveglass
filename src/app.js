@@ -796,21 +796,26 @@
   let openBranch = null; // the band whose branches the dial has opened
   /** How many signals stand in each band the radio looks at; nothing beside a band it does not see. */
   function paintHeard(frame) {
+    const { air: on, lines: bare } = lines.split(state.signals, (2 * frame.rate) / frame.bins);
+    const told = (n, k) => [n || k ? say('Signals in view: {1}', n) : '', k ? say('Not counted: {1} lines that look like interference', k) : ''].filter(Boolean).join('. ');
     for (const el of $('pane-tune').querySelectorAll('[data-heard]')) {
-      const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), state.signals, frame);
-      const text = n ? String(n) : '';
-      if (el.textContent === text) continue;
-      el.textContent = text;
-      el.hidden = !n;
-      el.title = n ? say('Signals in view: {1}', n) : '';
+      const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), on, frame) || 0;
+      const k = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), bare, frame) || 0;
+      if (el.dataset.n === `${n}+${k}`) continue;
+      el.dataset.n = `${n}+${k}`;
+      el.innerHTML = k ? `${n} <span class="whitespace-nowrap font-normal text-fg-warning">${esc(say('+{1} interference?', k))}</span>` : String(n || '');
+      el.hidden = !n && !k;
+      el.title = told(n, k);
     }
     for (const el of $('bands-list').querySelectorAll('[data-heard-in]')) {
-      const n = window.WaveglassBandTree.heard(branchBands.get(el.dataset.heardIn), state.signals, frame) || 0;
-      if (el.dataset.n === String(n)) continue;
-      el.dataset.n = String(n);
-      el.hidden = !n;
-      el.innerHTML = n ? `${AIR}${n}` : '';
-      el.title = n ? say('Signals in view: {1}', n) : '';
+      const n = window.WaveglassBandTree.heard(branchBands.get(el.dataset.heardIn), on, frame) || 0;
+      const k = window.WaveglassBandTree.heard(branchBands.get(el.dataset.heardIn), bare, frame) || 0;
+      if (el.dataset.n === `${n}+${k}`) continue;
+      el.dataset.n = `${n}+${k}`;
+      el.hidden = !n && !k;
+      // a branch has room for the number alone; the band's own row under it has the word
+      el.innerHTML = `${AIR}${n}${k ? `<span class="font-normal text-fg-warning"><span aria-hidden="true">+${k}</span><span class="sr-only">${esc(say('+{1} interference?', k))}</span></span>` : ''}`;
+      el.title = told(n, k);
     }
   }
   /** The gain the antenna asks for (auto-gain.js), found on the band as it is tuned. */
@@ -1336,6 +1341,12 @@
     const signal = state.last && state.signals.find((s) => s.hz === hz);
     return lines.at(signal ? signal.at : hz, signal ? (2 * state.last.rate) / state.last.bins : state.step / 2);
   }
+  /** What a line is on the dial's card, whose badge already says what it looks like. */
+  function lineBrief(n) {
+    const apart = local.format(n.spacing / 1e3);
+    return n.coarse ? say('Perhaps interference: one of {1} steady lines {2} kHz apart. A lower sample rate shows more.', n.lines, apart)
+      : say('One of {1} steady lines {2} kHz apart, without modulation', n.lines, apart);
+  }
   /** What a line is, in few words for a row, and with its evidence where there is room. */
   const lineWords = (n) => (n.coarse ? say('cannot tell it from interference') : say('looks like interference'));
   function lineWhy(n) {
@@ -1471,7 +1482,7 @@
   // ---- the view of the band ---------------------------------------------------------------------------
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
-    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
+    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
     wasm: () => partOf('rhai.wasm'), kinds: () => kinds,

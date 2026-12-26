@@ -49,6 +49,8 @@ check('the owner\'s eight lines are one row 96 kHz apart, each within the tolera
   assert.ok(Math.abs(note.spacing - 95900) < 300);
   assert.equal(lines.at(152e6, bin), null, 'the lone carrier beside them is not one of them');
   assert.equal(lines.at(150.24e6, bin), null, 'and between two lines there is none');
+  const signals = [...OWNERS, 152e6].map((at) => ({ at }));
+  assert.deepEqual(lines.split(signals, bin), { air: [{ at: 152e6 }], lines: signals.slice(0, 8) }, 'one counts, eight are named apart');
 });
 check('nothing is said before the lines have stood, and a retune starts over', () => {
   const lines = watch(() => row(150.1e6, 96e3, 8), { looks: READINGS - 1 });
@@ -96,6 +98,7 @@ check('where a bin is as wide as the channel it says that it cannot tell', () =>
   const lines = watch(() => row(149.1e6, 330e3, 8, 12), { rate: 8e6 });
   assert.equal(lines.rows()[0].coarse, true);
   assert.equal(lines.at(149.1e6 + 330e3, 8e3).coarse, true);
+  assert.equal(lines.split([{ at: 149.1e6 }], 8e3).air.length, 1, 'what it cannot tell still counts');
 });
 check('a line at the edge of the span, and one that ends, break nothing', () => {
   const lines = watch(() => [[149.8e6 + 100, 20], [149.8e6 + 100, 20], [152.2e6 - 100, 20]]);

@@ -39,7 +39,8 @@
       set(at('rds-pi'), pi ? `PI ${pi}` : '');
       set(at('rds-rt'), rds.rt || (station && station.rt) || (line ? lineWhy(line) : ''));
     at('rds-rt').title = rds.rt || !line ? say('RadioText') : lineWhy(line);
-        badge.classList.toggle('hidden', !q);
+        at('rds-rt').classList.toggle('lg:line-clamp-1', !line); // the evidence is read whole
+      badge.classList.toggle('hidden', !q);
       if (!q) return;
       set(badge, q.stereo);
       badge.className = `ml-auto shrink-0 w-32 whitespace-nowrap text-center text-xs font-medium px-2.5 py-0.5 rounded-sm ${tones[q.on ? 'green' : 'gray']}`;

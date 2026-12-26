@@ -8,6 +8,8 @@
 //                         `spacing` Hz apart. `coarse`: an even row, but the display is too coarse to
 //                         tell a bare line from a modulated one, so it is not called interference
 //   lines.rows()          every row: [{ spacing, coarse, at: [Hz], bin }]
+//   lines.split(signals, reach)   { air, lines }: the signals ([{ at: Hz }]) that may be somebody, and those that look
+//                         like interference, for a count that leaves these out and says so
 //   lines.judged()        whether it has looked long enough to say anything
 //   WaveglassInterference.why(row)   the evidence in English, as the server says it to a program
 //
@@ -157,7 +159,11 @@
       const near = found.flatMap((r) => r.at.map((x) => ({ r, off: Math.abs(x - hz) }))).sort((a, b) => a.off - b.off)[0];
       return near && near.off <= reach ? { spacing: near.r.spacing, lines: near.r.at.length, coarse: near.r.coarse } : null;
     }
-    return { read, rows, judged, at: noteAt };
+    function split(signals, reach) {
+      const bare = (s) => { const n = noteAt(s.at, reach); return !!n && !n.coarse; };
+      return { air: signals.filter((s) => !bare(s)), lines: signals.filter(bare) };
+    }
+    return { read, rows, judged, split, at: noteAt };
   }
   function why({ spacing, coarse, at, bin }) {
     const khz = (hz) => (Math.round(hz / 100) / 10).toFixed(1);

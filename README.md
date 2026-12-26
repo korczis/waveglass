@@ -146,7 +146,7 @@ bar says what each part is.
 - **Tells interference from stations.** A power supply or a USB cable puts a row of lines on the air: evenly
   spaced, always there, and nothing on any of them. Five such lines or more say "looks like interference" with
   their spacing, in the list, the channels, the log and on the dial, where a transmitter would say "on air". None is
-  hidden, a named station, a lone carrier or a channel raster is never marked, and where the display is too coarse
+  hidden: a band counts them apart ("1 +8 interference?"). A named station, a lone carrier or a channel raster is never marked, and where the display is too coarse
   to tell, the page says so (`src/interference.js`; the server judges by the same rule in
   `native/core/interference.rs`).
 - **Finds radios on the network.** The radio and the page can run on two machines: a radio bridge

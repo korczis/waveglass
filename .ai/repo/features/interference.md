@@ -15,7 +15,7 @@ tags: [dsp, ui]
 
 ## What it does
 
-It watches the lines of the tuned band and looks for a row, as a switching power supply or a USB cable makes one. All of this is asked for together: at least five lines fit one spacing to within one and a quarter bins of the display, at most one place in five is empty, each line was there in 95 of 100 looks of at least five seconds, held its place, and was not wider than a bare line. Such a line stays on the spectrum and in the list; it says "looks like interference" with its spacing where it would say "on air", and so does the card on the dial. Nothing is hidden.
+It watches the lines of the tuned band and looks for a row, as a switching power supply or a USB cable makes one. All of this is asked for together: at least five lines fit one spacing to within one and a quarter bins of the display, at most one place in five is empty, each line was there in 95 of 100 looks of at least five seconds, held its place, and was not wider than a bare line. Such a line stays on the spectrum and in the list; it says "looks like interference" with its spacing where it would say "on air", and so does the card on the dial. Nothing is hidden: the number beside a band counts the other signals and names these beside it ("1 +8 interference?").
 
 ## What it does not do
 

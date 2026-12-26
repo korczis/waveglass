@@ -270,6 +270,13 @@
     #now-playing dl dd { min-width: 0; }
   }
   #now-playing [data-about] { margin: 0; min-height: 1.125rem; line-height: 1.125rem; }
+  /* the evidence about a line is read whole; that it is always there stands in it, so the time on air gives it the room */
+  #now-playing [data-line] [data-about] { min-height: 2.25rem; -webkit-line-clamp: 2; line-clamp: 2; }
+  #now-playing [data-line] + dl { display: none; }
+  @container (width < 340px) { /* a third line, in the place of who spoke last elsewhere: the log has that */
+    #now-playing [data-line] [data-about] { min-height: 3rem; font-size: .75rem; line-height: 1rem; -webkit-line-clamp: 3; line-clamp: 3; }
+    #now-playing [data-line] ~ button { display: none; }
+  }
   #now-playing [data-count], #now-playing [data-name] { font-size: 1.125rem; }
   #now-playing > :first-child:not(#rds-row) > .h-8 { height: 1.5rem; }
   #now-playing button { min-height: 1.5rem; }
@@ -426,6 +433,9 @@
   #band-view { order: 2; }
   #band-tabs { flex-wrap: wrap; flex-shrink: 0; }
   #now-playing { height: 7rem; min-height: 0; padding-block: .5rem; overflow-y: auto; }
+  #now-playing:has([data-about]) { height: auto; } /* a channel's card always has the same rows, so it shows them all */
+  #now-playing [data-about] { min-height: 3rem; }
+  #now-playing [data-line] [data-about] { -webkit-line-clamp: 3; line-clamp: 3; }
   #rds-row { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
   #rds-row.hidden { display: none; }
   #rds-row > #rds-rt { order: 1; }

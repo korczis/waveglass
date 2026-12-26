@@ -3583,6 +3583,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await pane(page, 'tune'); // the list and its note stand there
     };
     await page.setViewportSize({ width: 1280, height: 800 });
+    // the card shows all its rows and the whole of the evidence, on a phone, a small and a wide screen
+    const cardWhole = async () => {
+      for (const width of [390, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }));
+        const cut = await page.evaluate(() => {
+          const card = document.getElementById('now-playing');
+          const { bottom, right } = card.getBoundingClientRect();
+          const out = [...card.querySelectorAll('[data-name], [data-state], [data-about], dl, button')].filter((x) => x.offsetParent)
+            .filter((x) => { const b = x.getBoundingClientRect(); return b.bottom > bottom + 1 || b.right > right + 1; }).map((x) => x.outerHTML.slice(0, 60));
+          const about = card.querySelector('[data-about]');
+          return { out, scrolls: card.scrollHeight - card.clientHeight, about: about.scrollHeight - about.clientHeight };
+        });
+        assert.ok(!cut.out.length && cut.scrolls <= 1 && cut.about <= 1, `${width}: ${JSON.stringify(cut)}`);
+      }
+    };
     const button = (text) => page.locator('#signals-list button', { hasText: text });
     try {
       await open('&sr=2&listen=145.0300');
@@ -3592,7 +3608,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.match(await button('145.025').getAttribute('title'), /^Looks like interference: one of 8 steady lines 140\.6 kHz apart/);
       assert.doesNotMatch(await button('145.700').innerText(), /interference/, 'a steady carrier by itself stays a carrier');
       // the dial's card says it with its evidence, and does not say that somebody is on the air
-      await page.waitForFunction(() => /interference\?/.test(document.getElementById('now-playing').innerText) && /one of 8 steady lines/.test(document.getElementById('now-playing').innerText));
+      await page.waitForFunction(() => /interference\?/.test(document.getElementById('now-playing').innerText) && /One of 8 steady lines 140\.6 kHz apart, without modulation/.test(document.getElementById('now-playing').innerText));
+      await cardWhole();
+      // the bands count who may be on the air, and say how many lines they leave out
+      const band = page.locator('#bands-list [data-band="2-m-amateur"] [data-heard]');
+      await band.filter({ hasText: /^1 \+8 interference\?$/ }).waitFor();
+      assert.equal(await band.getAttribute('title'), 'Signals in view: 1. Not counted: 8 lines that look like interference');
+      const branch = page.locator('#bands-list details:has([data-band="2-m-amateur"]) > summary [data-heard-in]').first();
+      assert.match(await branch.textContent(), /^\s*1\+8\+8 interference\?$/);
+      assert.equal(await branch.getAttribute('title'), 'Signals in view: 1. Not counted: 8 lines that look like interference');
       await page.click('#tab-channels');
       const tiles = page.locator('#panel-channels button', { hasText: 'looks like interference' });
       await tiles.first().waitFor();
@@ -3620,7 +3644,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await note.filter({ hasText: /^8 lines 140\.6 kHz apart: the display is too coarse to tell/ }).waitFor({ timeout: 30000 });
       await button('145.025').filter({ hasText: 'cannot tell it from interference' }).waitFor();
       assert.ok((await page.evaluate(() => window.WaveglassApp.AGENT.watch({ seconds: 1 }))).interference[0].coarse);
-      await page.waitForFunction(() => /^Cannot tell whether/m.test(document.getElementById('now-playing').innerText));
+      await page.waitForFunction(() => /^Perhaps interference: one of 8 steady lines/m.test(document.getElementById('now-playing').innerText));
+      await cardWhole();
+      await page.locator('#bands-list [data-band="2-m-amateur"] [data-heard]').filter({ hasText: /^9$/ }).waitFor(); // what it cannot tell still counts
       // a band of devices counts what is on, and says how many of them are lines; a station's card says it too
       await open('&sr=2', 'f=434.100&m=waveglass.profile.analysis.spectrum');
       await page.waitForFunction(() => /on air now, 8 of them look like interference/.test(document.getElementById('now-playing').innerText), null, { timeout: 30000 });
