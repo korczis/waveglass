@@ -17,3 +17,7 @@ document.addEventListener('alpine:init', () => {
     },
   });
 });
+// What every chart is made with: its tooltip in the page's own colours. ECharts writes them into the
+// tooltip's style as they stand, so the variables follow the theme and nothing is redrawn.
+window.WaveglassTheme = { chart: { tooltip: { backgroundColor: 'var(--viz-surface)', borderColor: 'var(--viz-grid)',
+  textStyle: { color: 'var(--viz-ink)' } } } };
