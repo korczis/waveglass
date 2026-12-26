@@ -1891,6 +1891,31 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('Space pressed again while the player is being made starts no second one', async () => {
+    if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
+    await page.locator('#spectrum-title').click();
+    await page.evaluate(() => { // a slow machine, and every player made and stopped counted
+      const make = window.WaveglassAudio.createPlayer;
+      const seen = window.__players = { made: 0, stopped: 0, restore() { window.WaveglassAudio.createPlayer = make; } };
+      window.WaveglassAudio.createPlayer = async (...args) => {
+        seen.made += 1;
+        await new Promise((r) => setTimeout(r, 400));
+        const player = await make(...args);
+        const { stop } = player;
+        player.stop = () => { seen.stopped += 1; return stop.call(player); };
+        return player;
+      };
+    });
+    try {
+      for (let i = 0; i < 3; i += 1) await page.keyboard.press('Space');
+      await page.waitForFunction(() => window.__sdr.player && !document.getElementById('btn-play').disabled);
+      await page.waitForTimeout(500); // a second one would be there by now
+      assert.equal(await page.evaluate(() => window.__players.made), 1);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(() => !window.__sdr.player && window.__players.stopped === window.__players.made);
+    } finally { await page.evaluate(() => window.__players.restore()); }
+  });
+
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
     const windows = () => page.evaluate(() => {
       const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));

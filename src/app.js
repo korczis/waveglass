@@ -1602,19 +1602,23 @@
     return best ? best.hz : state.dial || state.params.freq;
   }
   async function togglePlay() {
+    if ($('btn-play').disabled) return undefined; // one is starting: a key is ignored as the button is
     if (state.player) return stopAudio();
     if (!state.params) return undefined; // no radio has answered yet
-    if (!state.params.listen && !(await setDial(firstStation(), true))) {
-      $('radio-state').textContent = heard(state.refused);
-      return undefined;
-    }
-    return startAudio();
-  }
-  async function startAudio() {
     $('btn-play').disabled = true;
-    // what only looks at the band gives nothing to hear: the band says what to hear it with
-    if (!kinds.hears(mode())) await setMode(heardWith(bandNow() || elsewhere()));
+    if (state.params.listen || await setDial(firstStation(), true)) return startAudio();
+    $('btn-play').disabled = false;
+    $('radio-state').textContent = heard(state.refused);
+    return undefined;
+  }
+  let starting = false;
+  async function startAudio() {
+    if (starting || state.player) return; // the receiver may move, or the radio change, while a key starts it
+    starting = true;
+    $('btn-play').disabled = true;
     try {
+      // what only looks at the band gives nothing to hear: the band says what to hear it with
+      if (!kinds.hears(mode())) await setMode(heardWith(bandNow() || elsewhere()));
       state.player = await window.WaveglassAudio.createPlayer(state.src.audioSource(), (s) => {
         state.audio = s;
         $('audio-latency').textContent = s.running ? (s.buffered * 1000).toFixed(0) + ' ms' : '–';
@@ -1631,6 +1635,7 @@
       state.player = null;
       $('radio-state').textContent = say('audio failed: {1}', heard(e.message));
     } finally {
+      starting = false;
       $('btn-play').disabled = false;
       paintPlay();
       clip.paint();
