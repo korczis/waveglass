@@ -88,8 +88,7 @@ check('a repository with no base to diff against is refused, never judged agains
 check('every line reaches a reader that takes its time: the gate drains its output before it exits', () => {
   // CI runs 49582510764 and 49535571971 lost the tail of a 2,600-line refusal: process.exit()
   // dropped what the pipe still held. A reader that waits a second before reading must get it all.
-  const server = git('log', '-1', '--format=%H', '--', 'server/fm.py');
-  const from = git('rev-parse', `${server}^`);
+  const from = git('rev-list', '--max-parents=0', 'HEAD').split('\n')[0]; // everything since the first commit: long whatever changed last
   const run = (sink) => spawnSync('sh', ['-c', `"${process.execPath}" "${GATE}" --browser "${none}" --python "${python}" 2>&1 >/dev/null ${sink}`],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, COVERAGE_BASE: from } }).stdout;
   const direct = run('');
