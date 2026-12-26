@@ -6,6 +6,7 @@
   "native/server/mcp.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Spectrum.lean" },
   "src/arrived.js": { "test": "test/arrived.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "one statement that shows the page; it computes and decides nothing" }},
   "src/auto-gain.js": { "test": "test/auto-gain.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoGain.lean" },
+  "src/band-list.js": { "test": "test/band-list.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Bands.lean" },
   "src/cushion.js": { "test": "test/cushion.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
   "src/flipper/air.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Flipper.lean" },
   "src/flipper/link.js": { "test": "test/flipper.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it passes messages on and waits for their answers; what it reads and writes is proven in src/flipper/wire.js" }},

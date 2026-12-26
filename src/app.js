@@ -532,11 +532,7 @@
     renderDial();
     paintModes();
     const here = bandNow();
-    for (const b of document.querySelectorAll('#bands-list button')) {
-      const on = !!here && here.id === b.dataset.band;
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.classList.toggle('bg-neutral-tertiary', on);
-    }
+    for (const b of $('bands-list').querySelectorAll('button')) b.setAttribute('aria-pressed', String(!!here && here.id === b.dataset.band));
     paintNow();
   }
   const bandNow = () => window.WaveglassBands.at(BANDS, state.params);
@@ -549,6 +545,19 @@
     frontEnd.paint(limits);
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
+    // another radio receives other bands
+    $('bands-list').innerHTML = window.WaveglassBandList.rows(BANDS, { say, word, esc, modes: MODE, limits: limits.freq, page: (b) => pageIcon(bandOf(b)) });
+  }
+  /** How many signals stand in each band the radio looks at; nothing beside a band it does not see. */
+  function paintHeard(frame) {
+    for (const el of $('bands-list').querySelectorAll('[data-heard]')) {
+      const n = window.WaveglassBandList.heard(BANDS.find((b) => b.id === el.parentElement.dataset.band), state.signals, frame);
+      const text = n ? String(n) : '';
+      if (el.textContent === text) continue;
+      el.textContent = text;
+      el.hidden = !n;
+      el.title = n ? say('Signals in view: {1}', n) : '';
+    }
   }
   /** The gain the antenna asks for (auto-gain.js), found on the band as it is tuned. */
   async function autoGain() {
@@ -585,16 +594,19 @@
   }
   function buildForm(limits) {
     paintLimits(limits);
-    $('bands-list').innerHTML = BANDS.map((p) => `<li class="flex items-center gap-1"><button type="button" data-band="${p.id}" data-mhz="${p.mhz}" data-mode="${p.mode}"
-      class="flex flex-1 min-w-0 min-h-11 items-center justify-between px-2 text-sm font-normal text-heading rounded-base transition duration-75 hover:bg-neutral-tertiary-medium lg:min-h-9">
-      <span>${esc(word(p.label))}</span><span class="text-xs text-body">${MODE[p.mode].label}</span></button>${pageIcon(bandOf(p))}</li>`).join('');
     $('bands-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-mhz]');
       if (!b) return;
       const band = BANDS.find((x) => x.id === b.dataset.band);
+      const at = window.WaveglassBandList.opens(band, state.limits.freq);
+      if (!at) {
+        $('tune-error').textContent = say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
+        $('tune-error').classList.remove('hidden');
+        return;
+      }
       setStep(band.step);
       if (!band.audible) stopAudio(); // there is nothing to hear in it
-      tune({ freq: Math.round(band.mhz * 1e6), rate: rateFor(band.rate), mode: band.mode, listen: Math.round((band.start || 0) * 1e6) });
+      tune({ ...at, rate: rateFor(band.rate), mode: band.mode });
     });
     $('btn-auto-gain').addEventListener('click', autoGain);
     $('tune-form').addEventListener('submit', (ev) => {
@@ -892,6 +904,7 @@
     render(frame, false);
     meter(frame);
     signalList.paint(state.signals, state.dial, air.settled());
+    paintHeard(frame);
     const band = bandNow() || elsewhere();
     bandView.show(band);
     bandView.frame(frame, state.signals, state.dial, air.settled());

@@ -1,7 +1,6 @@
 // Channels wider than the gaps between them: they overlap, and share the air by time.
 let wifi = channels(#{ from: 2412, to: 2472, step: 5, prefix: "Wi-Fi " });
 #{
-  order: 9,
   label: "Wi-Fi 2.4 GHz",
   about: "Wi-Fi, Bluetooth and microwave ovens in one band. Wi-Fi channels are 20 MHz wide but 5 MHz apart, so they overlap; the view shows how full the air is.",
   mhz: 2437.0, mode: "wfm", audible: false, step: 1000000, rate: 20e6, width: 20000000,

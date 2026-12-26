@@ -121,7 +121,10 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   of channels, airband a timeline, 433 MHz a log of bursts, GSM the share of time each carrier is
   busy, ADS-B and Wi-Fi the density of the spectrum. A band is one short Rhai script in
   [`bands/`](bands/README.md) that names its channels, parts and panels; three keys are enough,
-  because conventions fill the rest, and a contract refuses a mistake. The card beside the dial
+  because conventions fill the rest, and a contract refuses a mistake. The list of bands goes from the
+  lowest frequency up and says of each where it lies in MHz, what one does there, and, while the radio
+  looks at it, how many signals are heard; a band the chosen radio does not receive is marked before
+  you click it. The card beside the dial
   belongs to the band too: a station with its RDS, a channel with who spoke last, or, where there is
   nothing to hear, how many transmit and how full the band is in place of the listening controls. **Edit this view** changes
   the script in the page, for your browser only. The panels see ten looks a second, so a burst

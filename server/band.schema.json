@@ -8,7 +8,7 @@
   "properties": {
     "label": { "type": "string", "minLength": 1, "maxLength": 40 },
     "about": { "type": "string", "maxLength": 400 },
-    "order": { "type": "integer", "minimum": 1 },
+    "order": { "$comment": "no longer read, the list goes by frequency; accepted for the scripts kept in browsers", "type": "integer", "minimum": 1 },
     "mhz": { "type": "number", "minimum": 1, "maximum": 6000 },
     "mode": { "enum": ["wfm", "nfm", "am"] },
     "step": { "type": "integer", "minimum": 1000, "maximum": 10000000 },

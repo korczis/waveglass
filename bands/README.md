@@ -29,7 +29,13 @@ Everything left out follows a convention:
 | `card` | the card beside the dial: `station`, `channel` or `traffic` | `traffic` when not audible, `station` for `wfm`, else `channel` |
 | `start` | where the dial lands when the band opens, MHz | nowhere: the band is looked at |
 | `stay` | how long a scan stays on one that never stops, seconds | 8 for `wfm`, 30 otherwise |
-| `order` | the place in the list | after the others, by frequency |
+
+The list in the radio is drawn from the same data (`src/band-list.js`): the bands stand from the lowest
+frequency up, each with its limits in MHz, taken from `plan` and `parts` (from `mhz` when it has
+neither), and with what one does there: listen in its mode, read `data` (a view with the `devices`
+panel) or `view` the spectrum. A band the chosen radio does not receive carries a crossed circle. Where the radio
+looks, a number says how many signals stand in the band; a band out of view gets none, because
+nobody looked.
 
 A script has the whole of [Rhai](https://rhai.rs) and three helpers: `channels(#{ from, to, step,
 first, prefix })` for a raster, `channel(name, mhz)` and `segment(from, to, name)`. It has no files,
