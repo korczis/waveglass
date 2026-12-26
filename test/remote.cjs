@@ -206,25 +206,31 @@ const pages = () => new Promise((resolve) => {
     assert.equal(await page.isVisible('#rx-where-row'), false);
     assert.equal(await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99 }).then(() => 'tuned', (e) => e.message)), 'tuning this radio needs its key');
     // a click in the spectrum says why nothing moves, beside the pointer, and leads to the key
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => window.__sdr.last && document.querySelector('#chart-spectrum canvas'));
-    const plot = await page.locator('#chart-spectrum').boundingBox();
-    const [x, y] = [plot.x + plot.width * 0.4, plot.y + plot.height * 0.6];
-    const stood = await page.evaluate(() => [window.__sdr.params.freq, window.__sdr.params.listen]);
-    await page.mouse.click(x, y);
-    await page.waitForSelector('#tune-error:not(.hidden)');
-    assert.equal(await page.textContent('#tune-why'), 'tuning this radio needs its key');
-    const said = await page.locator('#tune-error').boundingBox();
-    const size = page.viewportSize();
-    if (size.width >= 1024) assert.ok(Math.abs(said.x - x) < 40 && Math.abs(said.y - y) < 40, JSON.stringify([x, y, said]));
-    assert.ok(said.x >= 0 && said.y >= 0 && said.x + said.width <= size.width && said.y + said.height <= size.height, 'whole on the screen');
-    assert.deepEqual(await page.evaluate(() => [window.__sdr.params.freq, window.__sdr.params.listen]), stood);
-    await page.mouse.click(plot.x + 2, plot.y + 2); // a press elsewhere closes it
-    assert.equal(await page.isVisible('#tune-error'), false);
-    await page.mouse.click(x, y);
-    await page.click('#btn-tune-key');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'in-remote-key');
-    assert.equal(await page.isVisible('#tune-error'), false);
+    for (const [width, height] of [[390, 844], [1280, 800], [1440, 900], [1600, 1000]]) {
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForFunction(() => window.__sdr.last && document.querySelector('#chart-spectrum canvas'));
+      await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
+      const plot = await page.locator('#chart-spectrum').boundingBox();
+      const [x, y] = [plot.x + plot.width * 0.4, plot.y + plot.height * 0.6];
+      const stood = await page.evaluate(() => [window.__sdr.params.freq, window.__sdr.params.listen]);
+      await page.mouse.click(x, y);
+      await page.waitForSelector('#tune-error:not(.hidden)');
+      assert.equal(await page.textContent('#tune-why'), 'tuning this radio needs its key');
+      await page.screenshot({ path: path.join(OUT, `remote-refused-${width}.png`) });
+      const said = await page.locator('#tune-error').boundingBox();
+      if (width >= 1024) assert.ok(Math.abs(said.x - x) < 40 && Math.abs(said.y - y) < 40, JSON.stringify([width, x, y, said]));
+      assert.ok(said.x >= 0 && said.y >= 0 && said.x + said.width <= width && said.y + said.height <= height, `whole on the screen at ${width}: ${JSON.stringify(said)}`);
+      assert.deepEqual(await page.evaluate(() => [window.__sdr.params.freq, window.__sdr.params.listen]), stood);
+      await page.mouse.click(plot.x + 2, plot.y + 2); // a press elsewhere closes it
+      assert.equal(await page.isVisible('#tune-error'), false);
+      await page.mouse.click(x, y);
+      await page.click('#btn-tune-key');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'in-remote-key');
+      assert.ok(await page.isVisible('#in-remote-key'), `the field of the key is there at ${width}`);
+      assert.equal(await page.isVisible('#tune-error'), false);
+    }
     // a key it does not know
     await useKey('another key altogether');
     await state(/^the radio does not know this key: listening only$/);
