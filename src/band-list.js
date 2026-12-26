@@ -61,7 +61,7 @@
       return `<li class="group relative flex items-center"><button type="button" data-band="${b.id}" data-mhz="${b.mhz}" data-mode="${b.mode}" data-reach="${at}" aria-pressed="false" title="${esc(`${range(b)} MHz. ${why}`)}"
         class="flex flex-1 min-w-0 min-h-11 items-center ${inset ? 'gap-1.5 ps-6.5' : 'gap-2 ps-2'} ${link ? 'pe-12' : 'pe-2'} text-sm text-heading rounded-base border-s-2 border-transparent hover:bg-neutral-tertiary-medium aria-pressed:border-brand aria-pressed:bg-neutral-tertiary aria-pressed:font-medium ${named && word(b.label).length > LONG ? 'lg:min-h-12' : 'lg:min-h-8'} lg:pe-2">
         <span class="block flex-1 min-w-0 text-start leading-4"><span${at === 'no' ? ' class="text-body"' : ''}>${
-          named ? esc(word(b.label)) : `<span class="tabular-nums">${range(b)}</span>`}</span><span data-heard class="ms-1.5 text-xs font-medium leading-4 tabular-nums text-fg-brand" hidden></span>${
+          named ? esc(word(b.label)) : `<span class="tabular-nums">${range(b)}</span>`}</span><span data-heard class="ms-1.5 text-xs font-medium leading-none tabular-nums text-fg-brand" hidden></span>${
           named ? `<span class="float-end ms-1 whitespace-nowrap text-xs font-normal leading-4 tabular-nums text-body">${brief(b)}</span>` : ''}</span>
         <span class="flex shrink-0 w-8.5 justify-end text-xs font-normal text-body${link ? ' lg:group-hover:invisible lg:group-focus-within:invisible' : ''}">${at === 'no' ? `${NO}<span class="sr-only">${esc(say('out of range'))}</span>` : esc(does)}</span></button>
         ${link && `<span class="absolute end-0 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">${link}</span>`}</li>`;
