@@ -23,9 +23,8 @@ MAY = {
     "web": {"contract"},
     "discovery": {"contract"},
     "gateway": {"contract"},
-    "rendezvous": {"contract"},
     "remote": {"contract", "gateway", "aiortc"},
-    "waveglass": {"web", "gateway", "discovery", "radio"},
+    "waveglass": {"web", "gateway", "discovery", "radio", "drivers"},
     "fmbench": {"fm", "numpy", "scipy"},
 }
 # Python's own, but a layer's: the radio speaks no HTTP and opens no socket, and the web has no radio.

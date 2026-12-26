@@ -71,6 +71,7 @@
      "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
      "label": { "type": "string" },
      "default": { "type": "boolean" },
+     "powers_antenna": { "type": "boolean", "description": "Whether it puts a voltage on the antenna: a server of many radios then asks for the admin key" },
      "gain": {
       "type": "object",
       "required": ["element", "on", "off"],

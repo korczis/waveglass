@@ -826,7 +826,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'devices', 'receiver', 'dsp_chain', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'watch', 'devices', 'receiver', 'dsp_chain', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
@@ -860,6 +860,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     provoked400();
     const peaks = (await call('peaks')).value;
     assert.ok(peaks.peaks.length > 0 && peaks.peaks.every((p) => p.above_floor_db >= 6));
+    const watched = (await call('watch', { seconds: 1.5 })).value;
+    assert.ok(watched.frames > 3 && watched.signals.length > 0 && watched.signals[0].present_percent > 50, JSON.stringify(watched).slice(0, 300));
+    assert.equal(watched.streams === null, MODE === 'demo', 'a page with its own radio has no address for a program');
     const sp = (await call('spectrum', { points: 64 })).value;
     assert.equal(sp.db.length, 64);
     assert.equal((await call('spectrum', { points: 100 })).value.db.length, 100, 'exactly the points asked for');
@@ -2389,6 +2392,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.unroute('**/api/stream*');
     }
     await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
+  });
+
+  if (MODE === 'demo') await step('the static page sets up invented radios: it finds a device and adds it, saying it is an example', async () => {
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await p.goto(`${URL}?setup=1`);
+      await p.waitForSelector('#setup-list [data-radio="garden"]');
+      assert.ok(await p.isVisible('#setup-demo'));
+      await p.click('#setup-find');
+      await p.click('[data-found="2"]');
+      await p.waitForSelector('#setup-list [data-radio^="rtl-sdr"]');
+    } finally {
+      await p.close();
+    }
   });
 
   await step('no console errors', async () => {

@@ -1,0 +1,20 @@
+[
+ { "name": "a carrier that stays, one that wanders, a burst, and a station named late",
+   "frames": [
+    { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -72.25, "simulated": true, "peaks": [{ "hz": 99100000, "db": -20.04 }, { "hz": 96000000, "db": -40 }] },
+    { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -70, "simulated": true, "peaks": [{ "hz": 99103000, "db": -18.55, "name": "SIM FM 3" }, { "hz": 99101000, "db": -30 }] },
+    { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -71, "simulated": true, "peaks": [{ "hz": 99100000, "db": -21, "name": null }] }
+   ],
+   "told": { "centre_mhz": 98, "span_mhz": 8, "simulated": true, "frames": 3, "retuned": false, "floor_dbfs": { "lowest": -72.3, "highest": -70 },
+    "signals": [{ "mhz": 99.103, "dbfs": -18.6, "above_floor_db": 52.2, "present_percent": 100, "station": "SIM FM 3" },
+     { "mhz": 96, "dbfs": -40, "above_floor_db": 32.3, "present_percent": 33, "station": null }], "more": 0 } },
+ { "name": "a level a hair under zero is zero",
+   "frames": [{ "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -0.04, "simulated": false, "peaks": [] }],
+   "told": { "centre_mhz": 98, "span_mhz": 8, "simulated": false, "frames": 1, "retuned": false, "floor_dbfs": { "lowest": 0, "highest": 0 }, "signals": [], "more": 0 } },
+ { "name": "a retune starts again",
+   "frames": [
+    { "freq": 98000000, "rate": 8000000, "rbw": 1000, "floor": -70, "simulated": false, "peaks": [{ "hz": 99100000, "db": -20 }] },
+    { "freq": 434000000, "rate": 2000000, "rbw": 500, "floor": -80, "simulated": false, "peaks": [] }
+   ],
+   "told": { "centre_mhz": 434, "span_mhz": 2, "simulated": false, "frames": 1, "retuned": true, "floor_dbfs": { "lowest": -80, "highest": -80 }, "signals": [], "more": 0 } }
+]

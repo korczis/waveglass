@@ -4,7 +4,7 @@ use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
 use waveglass_dsp::sim::Sim;
 use waveglass_dsp::spectrum::Peak;
-use waveglass_dsp::stations::{candidates, Scout, Seen, Stations, Target};
+use waveglass_dsp::stations::{candidates, Scout, Seen, Station, Stations, Target};
 
 const HZ: i64 = 99_100_000;
 fn rds(ps: &str, pi: u16, rt: &str) -> RdsState {
@@ -56,11 +56,15 @@ fn another_programme_on_the_frequency_starts_again() {
 fn candidates_are_strong_broadcast_channels_without_sidebands() {
     assert_eq!(candidates(&peaks(), -66.0), [99_100_000, 97_700_000]);
 }
+/// Keeps what the scout hears.
+fn known(stations: &mut Stations, hz: i64) -> impl FnOnce(&RdsState, f64) -> Option<Station> + '_ {
+    move |rds, at| { stations.hear(hz, rds, at); stations.at(hz) }
+}
 /// Reads `target` in blocks of silence until the scout leaves it, at `now`.
 fn silence(scout: &mut Scout, stations: &mut Stations, now: f64) -> usize {
     let iq = vec![C32::new(0.0, 0.0); 400_000];
     let of = scout.target().unwrap();
-    (1..=100).find(|_| { scout.read(&iq, of, stations, now).unwrap(); scout.target().is_none() }).unwrap()
+    (1..=100).find(|_| { scout.read(&iq, of, now, known(stations, of.hz)).unwrap(); scout.target().is_none() }).unwrap()
 }
 #[test]
 fn a_new_station_comes_first_and_one_left_waits() {
@@ -111,7 +115,7 @@ fn it_names_a_station_nobody_listens_to() {
     let (mut iq, mut read) = (vec![C32::new(0.0, 0.0); 32_768], 0);
     while scout.target().is_some() {
         air.read(&mut iq);
-        scout.read(&iq, of, &mut st, 0.0).unwrap();
+        scout.read(&iq, of, 0.0, known(&mut st, of.hz)).unwrap();
         read += iq.len();
     }
     let got = st.at(HZ).unwrap();
@@ -125,8 +129,8 @@ fn a_block_of_another_tuning_is_passed_over() {
     let (mut scout, mut st, p) = (Scout::default(), Stations::default(), peaks());
     let other = Target { rate: 2_000_000, freq: 98_500_000, hz: HZ };
     let iq = vec![C32::new(0.0, 0.0); 20_000_000];
-    scout.read(&iq, other, &mut st, 0.0).unwrap();
+    scout.read(&iq, other, 0.0, known(&mut st, HZ)).unwrap();
     scout.look(seen(&p, 2_000_000, 98_600_000), &st, 0.0);
-    scout.read(&iq, other, &mut st, 0.0).unwrap();
+    scout.read(&iq, other, 0.0, known(&mut st, HZ)).unwrap();
     assert_eq!(scout.target(), Some(Target { freq: 98_600_000, ..other }));
 }

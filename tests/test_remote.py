@@ -1,6 +1,6 @@
-"""The radio behind NAT: the rendezvous (server/rendezvous.py), alone and as a process, and the
+"""The radio behind NAT, at the real rendezvous (native/server/rendezvous.rs, tested there): the
 radio's side of the connection (server/remote.py) against a simulated radio and a real WebRTC peer.
-The second part needs aiortc; where it is not installed that part is skipped, unless WAVEGLASS_NEEDS_RTC says it must run."""
+It needs aiortc; where that is not installed it is skipped, unless WAVEGLASS_NEEDS_RTC says it must run."""
 
 import asyncio
 import errno
@@ -10,7 +10,6 @@ import json
 import os
 import shutil
 import socket
-import struct
 import subprocess
 import sys
 import threading
@@ -26,7 +25,6 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "server"), str(HERE)]
 import contract  # noqa: E402
 import procs  # noqa: E402
-import rendezvous  # noqa: E402
 
 try:
     import aiortc
@@ -37,6 +35,7 @@ except ImportError:  # CI installs it: WAVEGLASS_NEEDS_RTC=1 makes its absence a
 if aiortc:
     import remote
 
+WAVEGLASS = HERE.parent / "server/native/waveglass"  # scripts/native.sh builds it
 TURNSERVER = shutil.which("turnserver")  # coturn; CI installs it
 if os.environ.get("WAVEGLASS_NEEDS_RTC") and not TURNSERVER and os.environ.get("CI"):
     raise RuntimeError("coturn is not installed: the relay would go untested")
@@ -46,98 +45,6 @@ ENROLLED = f"attic:{hashlib.sha256(SECRET.encode()).hexdigest()}"
 ABOUT = {"schema": "waveglass-remote-radio/1", "id": "attic", "name": "Attic", "driver": "sim", "device": "Simulated radio",
          "simulated": True, "covers": [1, 6000], "modes": ["wfm", "nfm", "am"], "listen": "all", "tune": "key"}
 OFFER = "v=0\r\na=fingerprint:sha-256 AA:BB\r\n"
-
-
-class DeskTest(unittest.TestCase):
-    def setUp(self):
-        self.t = 100.0
-        self.desk = rendezvous.Desk(ENROLLED, now=lambda: self.t)
-        for name, s in (("WAIT_S", 0.05), ("ANSWER_S", 0.3)):
-            p = mock.patch.object(rendezvous, name, s)
-            p.start()
-            self.addCleanup(p.stop)
-
-    def test_a_page_finds_a_radio_by_what_it_can_do(self):
-        self.assertEqual(self.desk.radios(), [], "enrolled is not here yet")
-        self.assertIsNone(self.desk.wait("attic", SECRET, ABOUT))
-        self.assertEqual([r["name"] for r in self.desk.radios()], ["Attic"])
-        for wants, found in (({"covers": "98.5"}, 1), ({"covers": "7000"}, 0), ({"mode": "am"}, 1), ({"mode": "cw"}, 0),
-                             ({"listen": "all"}, 1), ({"listen": "key"}, 0), ({"simulated": "0"}, 0)):
-            self.assertEqual(len(self.desk.radios(wants)), found, wants)
-        with self.assertRaises(contract.ParamError):
-            self.desk.radios({"covers": "here"})
-        self.t += rendezvous.SEEN_S
-        self.assertEqual(self.desk.radios(), [], "one that stopped asking is gone")
-        with self.assertRaises(contract.Absent):
-            self.desk.call("attic", {"sdp": OFFER})
-
-    def test_only_an_enrolled_radio_waits_and_says_only_what_the_schema_allows(self):
-        for radio, secret in (("attic", "guess"), ("cellar", SECRET)):
-            with self.assertRaises(contract.Denied):
-                self.desk.wait(radio, secret, ABOUT)
-        for about in ({**ABOUT, "address": "somewhere"}, {**ABOUT, "id": "other"}):
-            with self.assertRaises(contract.ParamError):
-                self.desk.wait("attic", SECRET, about)
-        for bad in ("attic", "attic:short", "At tic:" + "0" * 64):
-            with self.assertRaises(ValueError):
-                rendezvous.Desk(bad)
-
-    def answering(self, said):
-        """The radio in a thread: it takes one call and answers it."""
-        def work():
-            call = None
-            while not call:
-                call = self.desk.wait("attic", SECRET, ABOUT)
-            self.got = call
-            self.desk.answer("attic", SECRET, {"call": call["call"], **said})
-        self.desk.wait("attic", SECRET, ABOUT)
-        t = threading.Thread(target=work)
-        t.start()
-        self.addCleanup(t.join)
-
-    def test_a_call_gets_the_radio_s_answer(self):
-        self.answering({"sdp": "v=0 answer", "proof": "p"})
-        self.assertEqual(self.desk.call("attic", {"sdp": OFFER, "proof": "q"}), {"sdp": "v=0 answer", "proof": "p"})
-        self.assertEqual((self.got["sdp"], self.got["proof"]), (OFFER, "q"))
-        self.desk.answer("attic", SECRET, {"call": "long gone"})  # a caller that left: nothing happens
-
-    def test_a_refusal_is_told_and_a_silent_radio_is_absent(self):
-        self.answering({"error": "full"})
-        with self.assertRaisesRegex(contract.Busy, "full"):
-            self.desk.call("attic", {"sdp": OFFER})
-        with self.assertRaisesRegex(contract.Absent, "did not answer"):
-            self.desk.call("attic", {"sdp": OFFER})
-        self.assertFalse(self.desk.seats["attic"].calls or self.desk.seats["attic"].open, "nothing is kept of it")
-        with self.assertRaises(contract.ParamError):
-            self.desk.call("attic", {"sdp": "hello"})
-
-    def test_a_radio_that_asks_anew_gets_the_caller_not_its_older_question(self):
-        got = []
-        with mock.patch.object(rendezvous, "WAIT_S", 2):
-            older = threading.Thread(target=lambda: got.append(self.desk.wait("attic", SECRET, ABOUT)))
-            older.start()
-            while not self.desk.seats["attic"].asking:
-                time.sleep(0.01)
-            newer = threading.Thread(target=lambda: got.append(self.desk.wait("attic", SECRET, ABOUT)))
-            newer.start()
-            older.join(1)
-            self.assertEqual(got, [None], "the older question is over")
-            with self.assertRaises(contract.Absent):
-                self.desk.call("attic", {"sdp": OFFER})
-            newer.join()
-        self.assertEqual(got[1]["sdp"], OFFER)
-
-    def test_calls_are_bounded(self):
-        self.desk.wait("attic", SECRET, ABOUT)
-        with mock.patch.object(rendezvous, "ANSWER_S", 0), mock.patch.object(rendezvous, "PER_MINUTE", 2):
-            for expected in (contract.Absent, contract.Absent, contract.Busy):
-                with self.assertRaises(expected):
-                    self.desk.call("attic", {"sdp": OFFER})
-            self.t += 30
-            self.desk.wait("attic", SECRET, ABOUT)
-            self.t += 31
-            with self.assertRaises(contract.Absent):  # a minute later it may be called again
-                self.desk.call("attic", {"sdp": OFFER})
 
 
 def ask(base, path, body=None, secret=None, method=None, raw=None):
@@ -157,60 +64,10 @@ def start(script, *args, env=None):
 
 
 def rendezvous_process():
-    proc, line = start("rendezvous.py", "--addr", "127.0.0.1", "--port", "0", env={"WAVEGLASS_RADIOS": ENROLLED})
-    return proc, line.split(" on ")[1]
+    proc = procs.run([str(WAVEGLASS), "rendezvous"], {"WAVEGLASS_ADDR": "127.0.0.1", "PORT": "0", "WAVEGLASS_RADIOS": ENROLLED})
+    return proc, proc.stdout.readline().strip().split(" on ")[1]
 
 
-class RendezvousProcessTest(unittest.TestCase):
-    def test_it_answers_any_page_and_refuses_what_is_no_request(self):
-        proc, base = rendezvous_process()
-        self.addCleanup(procs.stop, proc)
-        status, headers, said = ask(base, "/radios?covers=98")
-        self.assertEqual((status, said), (200, {"schema": "waveglass-rendezvous/1", "radios": []}))
-        self.assertEqual(headers["Access-Control-Allow-Origin"], "*", "the page is on another origin")
-        self.assertEqual(ask(base, "/radios/attic/call", method="OPTIONS")[0], 204)
-        self.assertEqual(ask(base, "/healthz")[2]["ok"], True)
-        for path, kw, code in (("/nothing", {}, 404), ("/nothing", {"body": {}}, 404), ("/radios?covers=x", {}, 400),
-                               ("/radios/attic/call", {"body": {"sdp": OFFER}}, 503), ("/radios/attic/call", {"raw": b"[1]"}, 400),
-                               ("/radios/attic/call", {"raw": b"{"}, 400), ("/radios/attic/call", {"raw": b"x" * 40000}, 413),
-                               ("/radios/attic/wait", {"body": ABOUT, "secret": "wrong"}, 401),
-                               ("/radios/attic/answer", {"body": {"call": "x"}, "secret": SECRET}, 204)):
-            self.assertEqual(ask(base, path, **kw)[0], code, (path, kw))
-
-
-    def test_a_caller_that_leaves_before_the_answer_harms_nobody(self):
-        proc, base = rendezvous_process()
-        self.addCleanup(procs.stop, proc)
-        host, port = base.removeprefix("http://").split(":")
-        body = json.dumps(ABOUT).encode()
-        with socket.create_connection((host, int(port))) as s:
-            s.sendall(b"POST /radios/attic/wait HTTP/1.1\r\nAuthorization: Bearer %s\r\nContent-Length: %d\r\n\r\n%s" % (SECRET.encode(), len(body), body))
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))  # reset, not closed
-        for _ in range(3):  # each new question ends the one before, whose reader has left
-            time.sleep(0.2)
-            with socket.create_connection((host, int(port))) as s:
-                s.sendall(b"POST /radios/attic/wait HTTP/1.1\r\nAuthorization: Bearer %s\r\nContent-Length: %d\r\n\r\n%s" % (SECRET.encode(), len(body), body))
-                time.sleep(0.2)
-                s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-        self.assertEqual(ask(base, "/radios")[2]["radios"], [ABOUT])
-
-    def test_it_holds_a_bounded_number_of_requests(self):
-        with mock.patch.object(rendezvous, "HELD_MAX", 1), mock.patch.object(rendezvous, "WAIT_S", 1):
-            server = ThreadingHTTPServer(("127.0.0.1", 0), rendezvous.make_handler(rendezvous.Desk(ENROLLED)))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        base = f"http://127.0.0.1:{server.server_address[1]}"
-        with mock.patch.object(rendezvous, "WAIT_S", 1):
-            waiting = threading.Thread(target=ask, args=(base, "/radios/attic/wait", ABOUT, SECRET))
-            waiting.start()
-            time.sleep(0.3)
-            self.assertEqual(ask(base, "/radios")[0], 429)
-            waiting.join()
-        self.assertEqual(len(ask(base, "/radios")[2]["radios"]), 1)
-
-
-@unittest.skipUnless(aiortc, "aiortc is not installed")
 class RemoteTest(unittest.TestCase):
     """Everything of the way but the page: a simulated radio, a rendezvous and remote.py, three
     processes, and a WebRTC peer in the page's place."""

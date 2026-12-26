@@ -1,0 +1,74 @@
+/* SoapySDR's C interface with a device made up for the tests: it writes down what it is told, and
+ * fails where the arguments say so (fail=make, stream, start or rate). */
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef struct { size_t size; char **keys; char **vals; } Kwargs;
+static char said[8192], fail[32];
+static int reads;
+static void say(const char *what, const char *more, double n) {
+    size_t at = strlen(said);
+    snprintf(said + at, sizeof said - at, "%s %s %.0f\n", what, more, n);
+}
+#ifndef ABI
+#define ABI "0.8"
+#endif
+const char *SoapySDR_getABIVersion(void) { return ABI; }
+#ifndef BARE
+const char *SoapySDR_errToStr(int code) { return code == -5 ? "NOT_SUPPORTED" : "UNKNOWN"; }
+const char *SoapySDRDevice_lastError(void) { return "no such device"; }
+const char *fake_said(void) { return said; }
+void fake_clear(void) { said[0] = 0; reads = 0; }
+Kwargs *SoapySDRDevice_enumerateStrArgs(const char *args, size_t *n) {
+    *n = 0;
+    if (strstr(args, "driver=none")) return NULL;
+#ifdef MANY
+    static char *k[] = {"driver", "label", "serial", "tuner"};
+    static char *v[][4] = {{"hackrf", "HackRF One", "0001"}, {"rtlsdr", "Dongle", "77", "R820T"}, {"audio", "A microphone"}};
+    Kwargs *all = calloc(3, sizeof *all);
+    for (int i = 0; i < 3; i++) all[i] = (Kwargs){i == 0 ? 3 : i == 1 ? 4 : 2, k, v[i]};
+    *n = 3;
+    return all;
+#endif
+    static char *keys[] = {"driver", "label", "serial", "secret"};
+    static char *vals[] = {"fake", "Fake :: 1", "0001", "x"};
+    Kwargs *list = calloc(2, sizeof *list);
+    for (int i = 0; i < 2; i++) list[i] = (Kwargs){i ? 1 : 4, keys, vals};
+    *n = 2;
+    return list;
+}
+void SoapySDRKwargsList_clear(Kwargs *list, size_t n) { say("forget", "", n); free(list); }
+void *SoapySDRDevice_makeStrArgs(const char *args) {
+    const char *f = strstr(args, "fail=");
+    snprintf(fail, sizeof fail, "%s", f ? f + 5 : "");
+    say("make", args, 0);
+    return strcmp(fail, "make") ? (void *)said : NULL;
+}
+static int unless(const char *what) { return strcmp(fail, what) ? 0 : -5; }
+int SoapySDRDevice_unmake(void *d) { say("unmake", "", 0); return 0; }
+int SoapySDRDevice_setSampleRate(void *d, int dir, size_t ch, double r) { say("rate", "", r); return unless("rate"); }
+int SoapySDRDevice_setBandwidth(void *d, int dir, size_t ch, double b) { say("bandwidth", "", b); return 0; }
+int SoapySDRDevice_setFrequency(void *d, int dir, size_t ch, double f, const Kwargs *a) { say("freq", "", f); return 0; }
+int SoapySDRDevice_setGainMode(void *d, int dir, size_t ch, bool on) { say("automatic", "", on); return 0; }
+int SoapySDRDevice_setGainElement(void *d, int dir, size_t ch, const char *e, double v) { say("gain", e, v); return 0; }
+int SoapySDRDevice_writeSetting(void *d, const char *k, const char *v) { say(k, v, 0); return 0; }
+void *SoapySDRDevice_setupStream(void *d, int dir, const char *f, const size_t *ch, size_t n, const Kwargs *a) {
+    say("stream", f, dir);
+    return strcmp(fail, "stream") ? (void *)fail : NULL;
+}
+int SoapySDRDevice_closeStream(void *d, void *s) { say("close", "", 0); return 0; }
+int SoapySDRDevice_activateStream(void *d, void *s, int f, long long t, size_t n) { say("start", "", 0); return unless("start"); }
+int SoapySDRDevice_deactivateStream(void *d, void *s, int f, long long t) { say("stop", "", 0); return 0; }
+/* a quarter turn a sample; every fourth read nothing comes, and every fifth some are lost */
+int SoapySDRDevice_readStream(void *d, void *s, void *const *to, size_t n, int *f, long long *t, long wait) {
+    int k = reads++;
+    if (k % 5 == 3) return -1;
+    if (k % 5 == 4) return -4;
+    float *x = to[0];
+    if (n > 512) n = 512;
+    for (size_t i = 0; i < n; i++) { x[2 * i] = cosf(i * 1.5707963f); x[2 * i + 1] = sinf(i * 1.5707963f); }
+    return (int)n;
+}
+#endif

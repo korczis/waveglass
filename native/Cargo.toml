@@ -13,7 +13,7 @@ publish = false
 
 [lib]
 path = "lib.rs"
-crate-type = ["cdylib", "rlib"]
+# scripts/native.sh asks for the cdylib: a crate that is both has one file name for every set of features
 
 [dependencies]
 # One revision of algoglyph ; Cargo.lock pins it.

@@ -157,6 +157,11 @@ impl Receiver {
         let pilot = if w.pilot_locked() { w.stereo.pll.level() as f32 } else { 0.0 };
         Some(Quality { snr: w.blend.snr_db, cutoff: w.blend.cutoff_hz(), pilot, separation: w.separation, synced: w.rds.synced(), rds: &w.rds.state })
     }
+    /// WFM only: what the station's RDS says, as the frame carries it.
+    pub fn rds(&self) -> Option<String> {
+        let Chain::Wfm(w) = &self.chain else { return None };
+        Some(w.rds.json())
+    }
     /// The audio of `iq` at [`AUDIO_RATE`], added to `out`.
     pub fn process(&mut self, iq: &[C32], out: &mut Vec<f32>) {
         match &mut self.chain {

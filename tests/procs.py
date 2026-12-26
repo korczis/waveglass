@@ -15,15 +15,19 @@ def _heed():
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
 
-def program(script, *args, bare=False, env=None):
+def program(script, *args, bare=False, env=None, stdin=None):
     """A running program of server/. `bare`: without site-packages, so without NumPy."""
     cmd = [sys.executable, *(["-S"] if bare else [])]
     full = {"PATH": "/usr/bin:/bin", "PYTHONUNBUFFERED": "1", **(env or {})}
     if os.environ.get("WAVEGLASS_PYCOV_DIR"):  # test/pycov.py records the server's lines too
         cmd.append(str(ROOT / "test" / "pycov_child.py"))
         full["WAVEGLASS_PYCOV_DIR"] = os.environ["WAVEGLASS_PYCOV_DIR"]
-    cmd += [str(ROOT / "server" / script), *args]
-    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=full, preexec_fn=_heed)
+    return run([*cmd, str(ROOT / "server" / script), *args], full, stdin)
+
+
+def run(cmd, env, stdin=None):
+    """A running program whose output is read, and which Ctrl-C ends."""
+    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=stdin, text=True, env=env, preexec_fn=_heed)
 
 
 def spawn(*args, bare=False, env=None):

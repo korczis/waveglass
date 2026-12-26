@@ -31,9 +31,9 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: a listener who leaves makes room at once for the next one who waits
 - test: test_everybody_sees_and_hears_and_only_the_key_tunes
 - test: test_a_radio_for_the_key_alone_refuses_the_others
-- test: test_only_an_enrolled_radio_waits_and_says_only_what_the_schema_allows
+- test: only_an_enrolled_radio_waits_and_says_only_what_the_schema_allows
 - test: test_the_answer_without_the_key_names_no_address_inside
-- test: test_a_radio_that_asks_anew_gets_the_caller_not_its_older_question
+- test: a_radio_that_asks_anew_gets_the_caller_not_its_older_question
 - doc: **Opens a radio at home from anywhere.**
 - explained: The browser and the radio connect directly and encrypted
 - ui: remote-list
