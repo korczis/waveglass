@@ -836,7 +836,7 @@
       const raw = String(frame.error).replace(/^\w+: /, ''); // without Python's exception class
       const none = /^no (\w+) device matches$/.exec(raw); // the driver's words for an empty USB bus
       const why = none ? say('the computer with the server sees no {1}', none[1]) : heard(raw);
-      gear.send({ type: 'failed', id: gear.get().current, why: say('error: {1}', why) });
+      gear.send({ type: 'lost', id: gear.get().current, why: say('error: {1}', why) }); // its stream is called again
       $('no-radio-why').textContent = why;
       $('no-radio-check').classList.toggle('hidden', /radio bridge/.test(raw)); // it is not at this server's computer
       const lang = new URLSearchParams(location.search).get('lang'); // the server picks the page by it

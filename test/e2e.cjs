@@ -2164,7 +2164,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.reload();
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
       assert.equal(await page.isDisabled('[data-add="usb"]'), true);
-      assert.match(await page.textContent('[data-add="usb"] + p'), /^this browser has no WebUSB: Chrome or Edge, on a secure page, has it$/);
+      assert.match(await page.textContent('#add-usb-about'), /^this browser has no WebUSB: Chrome or Edge, on a secure page, has it$/);
       assert.equal(await row(page, 'hackrf'), null);
       await page.evaluate(() => sessionStorage.removeItem('fake-usb'));
       await page.reload();
@@ -2324,7 +2324,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await flipper(() => sessionStorage.setItem('fake-serial', 'absent'));
       await page.reload();
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3, null, { timeout: 20000 });
-      assert.match(await page.textContent('[data-add="serial"] + p'), /^this browser has no Web Serial/);
+      assert.match(await page.textContent('#add-serial-about'), /^this browser has no Web Serial/);
       assert.ok(await page.isDisabled('[data-add="serial"]'));
       await flipper(() => sessionStorage.removeItem('fake-serial'));
       await page.reload();
