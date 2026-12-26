@@ -15,10 +15,10 @@ machines: one computer can play several.
 
 ## A radio host
 
-A machine next to the radio runs `server/waveglass.py` (how to set it up is in
-[the hardware guide](guide:hardware)). One radio worker in it owns the device: it opens the radio
+A machine next to the radio runs `waveglass serve` (how to set it up is in
+[the hardware guide](guide:hardware)). A process for each radio owns its device: it opens the radio
 when the first viewer or listener arrives and releases it {{idle_release_s}} s after the last one
-leaves, so other SDR software can use it in between. Everyone shares that one radio, which is the
+leaves, so other SDR software can use it in between. Everyone shares that radio, which is the
 point of the [shared server](feature:shared-server).
 
 - **Browsers** load the page from the host and get the spectrum frames as Server-Sent Events
@@ -46,9 +46,9 @@ listen on, so the proxy, or the network, reaches it only where you say.
 ## Radio bridges and a web server
 
 The radio and the page need not share a machine. A machine with a radio runs the server as
-[a radio bridge](feature:sdr-bridges) (`--role bridge`): the radio and [the HTTP API](catalogue:operations),
-without a page. Another machine runs it as a web server (`--role web`): the page and the same API,
-without a radio, NumPy or SoapySDR. A request goes to the bridge its `?bridge=` names, and streams
+[a radio bridge](feature:sdr-bridges) (`waveglass bridge`): the radio and [the HTTP API](catalogue:operations),
+without a page. Another machine runs it as a web server (`waveglass web`): the page and the same API,
+without a radio or SoapySDR. A request goes to the bridge its `?bridge=` names, and streams
 pass through as they come. When the web server reaches more than one bridge, the selector in the top bar lists them, and
 the one you choose stays in the page's address. [The list](operation:get-api-bridges) is also
 [a tool for agents](tool:bridges).
@@ -76,8 +76,8 @@ network you trust.
 
 ## The simulated radio
 
-`--device driver=sim` starts the same server on the seeded simulator instead of a device: it
-answers the server's SoapySDR calls with [the invented stations](catalogue:stations), so every browser,
+`waveglass bridge --device driver=sim` runs on the seeded simulator instead of a device: it
+puts [the invented stations](catalogue:stations) on the air, so every browser,
 script and agent sees exactly what it would see with a radio, and CI runs the whole page against
 it in a real browser. Nothing else in the topology changes.
 
@@ -116,10 +116,10 @@ radio's own page on plain HTTP cannot.
 A radio at home opens from the public page although no address of it can be
 reached from outside. Four programs take part:
 
-- **The radio's side** (`server/remote.py`), beside a radio host. It asks the rendezvous for callers
+- **The radio's side** (`waveglass remote`), beside a radio host. It asks the rendezvous for callers
   and holds the question open, so it only ever connects outwards. It reaches the radio by
   [the HTTP API](catalogue:operations), as a web server does.
-- **The rendezvous** (`server/rendezvous.py`), a small program that may run at home too. It keeps the list of
+- **The rendezvous** (`waveglass rendezvous`), a small program that may run at home too. It keeps the list of
   radios waiting now, with what each covers and demodulates, and passes one offer and one answer
   between a page and a radio. No spectrum, sound or tuning goes through it, and it writes nothing down.
 - **The gate** (`waveglass gate`), the rendezvous's public address when it runs at home. It passes on the list
@@ -146,7 +146,9 @@ radio all the while: share `app/?remote=<radio>`, and it opens the radio wheneve
 
 To let somebody tune, connect with the key and press "Copy a link with the key". The link is
 `app/?remote=<radio>#key=<key>`. A browser sends what stands after the `#` to no server; the page reads it,
-takes it out of the address bar and keeps it for that tab. The link is the key itself: whoever gets it can
+takes it out of the address bar and, once the radio has taken it, keeps it in that browser, so the next
+visit needs only `app/?remote=<radio>`. `?remote=<radio>&key=<key>` works too, but a key written that way
+reaches the web server that serves the page. The link is the key itself: whoever gets it can
 tune, and pass it on, until the owner sets another `WAVEGLASS_REMOTE_KEY` and starts the radio's side again.
 
 Who may do what is the owner's choice. With `WAVEGLASS_REMOTE_LISTEN=all` everyone sees the

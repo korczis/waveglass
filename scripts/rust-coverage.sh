@@ -3,8 +3,6 @@
 # tests with cargo llvm-cov, so this is the tests' run too.
 #
 #   scripts/rust-coverage.sh <out-dir>     <out-dir>/<crate>.lcov and <crate>-lib.lcov
-#
-# The program's tests start the simulated radio with $WAVEGLASS_PYTHON (python3), until it is Rust too.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd) # cargo reads its settings from where it is called, so nothing moves
 mkdir -p "$1"

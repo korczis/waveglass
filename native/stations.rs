@@ -184,8 +184,10 @@ impl Scout {
             self.target = self.choose(seen, stations, now).map(|hz| Target { rate: seen.rate, freq: seen.freq, hz });
         }
     }
-    /// A block of the radio's IQ, taken for `of`; one of another tuning is passed over.
-    pub fn read(&mut self, iq: &[C32], of: Target, stations: &mut Stations, now: f64) -> Result<(), String> {
+    /// A block of the radio's IQ, taken for `of`; one of another tuning is passed over. `hear` keeps a
+    /// reading of `of.hz` with its time and says what is known of the station: a store shared with the
+    /// radio's own thread is held only for that long.
+    pub fn read(&mut self, iq: &[C32], of: Target, now: f64, hear: impl FnOnce(&RdsState, f64) -> Option<Station>) -> Result<(), String> {
         if self.target != Some(of) {
             return Ok(());
         }
@@ -197,8 +199,8 @@ impl Scout {
         r.receiver.process(iq, &mut self.audio);
         r.heard += iq.len();
         let heard = r.heard as f64 / f64::from(of.rate);
-        let known = r.receiver.quality().is_some_and(|q| stations.hear(of.hz, q.rds, r.since + heard));
-        let told = known && stations.0.get(&of.hz).is_some_and(|s| !s.text.is_empty());
+        let known = r.receiver.quality().and_then(|q| hear(q.rds, r.since + heard));
+        let told = known.is_some_and(|s| s.name.is_some() && !s.text.is_empty());
         if told || heard >= DWELL_S {
             self.left.insert(of.hz, now);
             (self.reading, self.target) = (None, None);

@@ -196,7 +196,7 @@
     if (q.has('m') && MODE[q.get('m')]) out.mode = q.get('m');
     if (q.has('bw')) out.width = Math.round(num('bw') * 1e3);
     return {
-      tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1',
+      tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
       squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : q.has('f') ? 0 : board.get('squelch'),
       remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
@@ -224,6 +224,7 @@
     if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     if (state.explain) q.set('explain', '1'); else q.delete('explain');
+    if (setup.isOpen()) q.set('setup', '1'); else q.delete('setup');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
     paintSwitch(q);
   }
@@ -849,7 +850,7 @@
 
   function onFrame(frame) {
     if (frame.error) {
-      const raw = String(frame.error).replace(/^\w+: /, ''); // without Python's exception class
+      const raw = String(frame.error).replace(/^\w+: /, ''); // without the kind of error before it
       const none = /^no (\w+) device matches$/.exec(raw); // the driver's words for an empty USB bus
       const why = none ? say('the computer with the server sees no {1}', none[1]) : heard(raw);
       badge(say('error: {1}', why), 'red');
@@ -874,6 +875,7 @@
     if (browserListening() && state.local && state.local.listen === frame.listen) frame.channel = { bandwidth: state.params.width, ...state.local };
     if (frame.between) { drawBetween(frame); return; }
     air.hear(frame);
+    if (survey) survey.see(frame);
     // numbers are read, not watched: they change twice a second, and at once on a new frequency
     const place = [frame.freq, frame.listen, !!frame.channel].join();
     state.words = place !== state.place || now - state.texted > WORDS_MS;
@@ -905,8 +907,12 @@
     tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
   }
 
+  // What this radio has shown so far: null until its engine stands.
+  let survey = null;
+  window.WaveglassSurvey({ wasm: Uint8Array.from(atob($('survey-wasm').textContent), (c) => c.charCodeAt(0)), bands: BANDS }).then((s) => { survey = s; });
+
   // ---- the view of the band ---------------------------------------------------------------------------
-  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart,
+  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
@@ -1040,10 +1046,15 @@
     await setRxWhere('server', true);
     $('radio-state').textContent = say('back on the server\'s receiver: {1}', heard(why));
   }
+  /** What Listen tunes while nothing is chosen: on a radio far away its strongest signal, else the dial. */
+  function firstStation() {
+    const [best] = state.src.remote ? [...state.signals].sort((a, b) => b.db - a.db) : [];
+    return best ? best.hz : state.dial || state.params.freq;
+  }
   async function togglePlay() {
     if (state.player) return stopAudio();
     if (!state.params) return undefined; // no radio has answered yet
-    if (!state.params.listen && !(await setDial(state.dial || state.params.freq, true))) {
+    if (!state.params.listen && !(await setDial(firstStation(), true))) {
       $('radio-state').textContent = heard(state.refused);
       return undefined;
     }
@@ -1217,6 +1228,7 @@
       `<kbd class="px-2 py-1 text-xs font-semibold text-heading bg-neutral-tertiary-medium border border-default-medium rounded-base">${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(s.what)}</dd>`).join('');
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.maximized) { setMax(false); return; }
+      if (setup.isOpen()) { if (e.key === 'Escape') setup.close(); return; } // the radio's keys are under it
       if (e.key === 'Escape' && state.explain) { setExplain(false); return; }
       const t = e.target;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1277,7 +1289,7 @@
   }
 
   // ---- every entity on screen links to its page (server/entities.json, inlined at build) ----------
-  // By its address on the site, in a new tab: the radio is also served by server/waveglass.py, where
+  // By its address on the site, in a new tab: the radio is also served by waveglass serve, where
   // the pages do not exist, and a radio that is playing keeps playing.
   const PAGES = new Map(ENTITIES.entities.map((e) => [`${e.kind}:${e.id}`, e]));
   const entity = (kind, id) => PAGES.get(`${kind}:${id}`);
@@ -1614,6 +1626,18 @@
       const f = await freshFrame();
       return { centre_mhz: f.freq / 1e6, floor_dbfs: f.floor, peaks: peaksOf(f), simulated: f.simulated };
     },
+    async watch(a) {
+      const end = performance.now() + Math.max(1, Math.min(30, Number(a.seconds || 5))) * 1000;
+      const seen = window.WaveglassWatch.create();
+      let last = null;
+      await freshFrame();
+      while (performance.now() < end) {
+        if (state.last !== last) seen.take(last = state.last);
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      const speaks = state.src === live ? (await bridges.known()).speaks || [] : null;
+      return { ...seen.told(), streams: speaks && { frames: '/api/stream', audio: '/api/audio', ...(speaks.includes('websocket') ? { websocket: '/api/ws' } : {}) } };
+    },
     async spectrum(a) {
       const f = await freshFrame();
       const points = Math.max(16, Math.min(1024, parseInt(a.points || 128, 10)));
@@ -1637,6 +1661,7 @@
       const seconds = Math.max(0.5, Math.min(10, Number(a.seconds || 2)));
       return Object.assign(await capture(seconds), { listen_mhz: state.params.listen / 1e6 });
     },
+    ...Object.fromEntries(['survey', 'emissions', 'changes', 'explain'].map((q) => [q, (a) => survey.watch(q, a)])),
   };
   async function initWebmcp() {
     const out = await window.WaveglassWebmcp.register(SPEC.tools, AGENT);
@@ -1682,6 +1707,7 @@
     await stopAudio();
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
+    if (survey) survey.begin();
     state.demo = src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo);
     const s = await refreshStatus();
@@ -1766,6 +1792,11 @@
 
   // ---- the selector in the top bar, and the radios kept by their address ---------------------------
   const radios = window.WaveglassRadios({ $, wide: window.matchMedia('(min-width: 1024px)') });
+  const setup = window.WaveglassSetup({ $, say, word, heard, covered: () => [$('sidebar'), $('rail'), $('main-content'), $('explain')],
+    // the public page has no server: an example answers there
+    server: () => (state.home && state.home.simulated ? window.WaveglassSetupDemo.create(JSON.parse($('drivers').textContent)) : null),
+    onToggle: () => writeUrl(), openRadio(id) { setup.close(); bridges.choose(id); } });
+  $('btn-setup').addEventListener('click', () => { radios.close(false); setup.open(); });
   const homeRows = window.WaveglassRadioRows({ list: $('home-list'), attr: 'home', async onChoose(id) {
     if (id === 'server') return goHome();
     const last = board.get('tuning');
@@ -1798,13 +1829,25 @@
     await addresses.choose(at);
   }
 
-  /** A link to a radio over the internet; its key, after the #, leaves the address bar once it is read. */
-  function openRemote(id) {
-    const key = new URLSearchParams(location.hash.slice(1)).get('key');
-    if (key) history.replaceState(null, '', location.pathname + location.search);
+  /** The key a link carries, after the # or as a parameter; it leaves the address bar as it is read. */
+  function takeKey() {
+    const q = new URLSearchParams(location.search);
+    const h = new URLSearchParams(location.hash.slice(1));
+    const inHash = h.has('key');
+    const key = h.get('key') || q.get('key') || '';
+    if (!inHash && !q.has('key')) return '';
+    q.delete('key');
+    h.delete('key'); // what else stands after the # is not this key's to clear
+    const rest = inHash ? (h.size ? '#' + h : '') : location.hash;
+    history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + rest);
+    return key;
+  }
+  /** A link to a radio over the internet. */
+  async function openRemote(id, key) {
     if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
     radios.open();
-    remotes.choose(id, key);
+    // who came by a link came for the radio: the list that lies over it goes, unless its key was not taken
+    if (await remotes.choose(id, key) && (!key || state.src.mayTune)) radios.close();
   }
 
   // ---- boot -----------------------------------------------------------------------------------------
@@ -1821,6 +1864,7 @@
   async function boot() {
     initTheme();
     initSidebar();
+    const key = takeKey(); // first: nothing the page asks for carries it
     const url = readUrl();
     state.rxWhere = url.rxWhere;
     state.src = await pickSource(url);
@@ -1857,15 +1901,16 @@
     applySquelch();
     paintPlay();
     if (url.explain) setExplain(true, true);
+    if (url.setup) setup.open();
     setTimeout(() => {
       initCharts();
       if (url.max) setMax(true, true);
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) openRemote(url.remote);
+    if (url.remote) openRemote(url.remote, key);
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
-    window.addEventListener('hashchange', () => { if (/^#key=/.test(location.hash)) openRemote(readUrl().remote); });
+    window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));

@@ -89,6 +89,30 @@
         <ul id="bridges-list" class="space-y-0.5"></ul>
         <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How they are shared</summary><p class="pb-2">This page's server reaches each of these radios through its radio bridge. Everyone who opens a radio shares its tuning; the address of this page keeps which one you chose.</p></details>
       </section>
+      <div class="px-2"><button id="btn-setup" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base focus:outline-none focus:ring-4 text-heading bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-neutral-tertiary w-full">Set up this server's radios</button></div>
+      <section id="remote" aria-labelledby="remote-title">
+        <h2 id="remote-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Radios over the internet</h2>
+        <ul id="remote-list" class="space-y-0.5"></ul>
+        <p id="remote-none" class="px-2 text-sm text-body">No radio is waiting now.</p>
+        <p id="remote-state" role="status" class="px-2 mt-1 text-xs font-medium text-heading"></p>
+        <div class="px-2 mt-1 flex flex-wrap items-center gap-x-3">
+          <label class="inline-flex min-h-11 items-center gap-2 text-sm text-heading"><input id="remote-fit" type="checkbox" class="w-4 h-4 border border-default-medium rounded-xs bg-neutral-secondary-medium text-brand focus:ring-2 focus:ring-brand-soft">Only those that receive what is tuned</label>
+          <button id="btn-remote-leave" type="button" class="hidden min-h-11 px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Disconnect</button>
+        </div>
+        <div id="remote-share" class="hidden px-2 mt-1">
+          <button id="btn-remote-share" type="button" aria-describedby="remote-share-help" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Copy a link with the key</button>
+          <p id="remote-share-help" class="mt-1 text-xs text-body">Whoever has the link can tune this radio until its owner changes the key.</p>
+        </div>
+        <form id="remote-key-form" class="hidden px-2 mt-1">
+          <label for="in-remote-key" class="block mb-1 text-sm font-medium text-heading">Key to tune it</label>
+          <div class="flex gap-2">
+            <input id="in-remote-key" type="password" autocomplete="off" aria-describedby="remote-key-help" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand disabled:opacity-50">
+            <button type="submit" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Use</button>
+          </div>
+          <p id="remote-key-help" class="mt-1 text-xs text-body">It stays in this browser: the radio gets a proof of it, never the key. An empty field forgets it.</p>
+        </form>
+        <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How it connects</summary><p class="pb-2">The browser and the radio connect directly and encrypted, through the NATs between them. Each side learns the other's public address.</p></details>
+      </section>
       <section id="address" aria-labelledby="address-title">
         <h2 id="address-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">By its address</h2>
         <ul id="address-list" class="space-y-0.5"></ul>
@@ -114,29 +138,6 @@
         </div>
         <p id="radio-flipper-state" role="status" class="px-2 mt-1 text-xs font-medium text-heading"></p>
         <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">What it needs, and what it does</summary><p class="pb-2">A HackRF One plugged into this computer, driven by this page over WebUSB (Chrome or Edge): the spectrum is computed here and algoglyph's receiver, as wasm in a Worker, demodulates the station. Receive only; no request that transmits is ever sent. The page opens the radio only when you click, and the browser keeps the permission for this site until you Forget it. Linux needs a udev rule for 1d50:6089, Windows the WinUSB driver; another program that holds the radio (a server, an SDR app) must let it go first.</p></details>
-      </section>
-      <section id="remote" aria-labelledby="remote-title">
-        <h2 id="remote-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Radios over the internet</h2>
-        <ul id="remote-list" class="space-y-0.5"></ul>
-        <p id="remote-none" class="px-2 text-sm text-body">No radio is waiting now.</p>
-        <p id="remote-state" role="status" class="px-2 mt-1 text-xs font-medium text-heading"></p>
-        <div class="px-2 mt-1 flex flex-wrap items-center gap-x-3">
-          <label class="inline-flex min-h-11 items-center gap-2 text-sm text-heading"><input id="remote-fit" type="checkbox" class="w-4 h-4 border border-default-medium rounded-xs bg-neutral-secondary-medium text-brand focus:ring-2 focus:ring-brand-soft">Only those that receive what is tuned</label>
-          <button id="btn-remote-leave" type="button" class="hidden min-h-11 px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Disconnect</button>
-        </div>
-        <div id="remote-share" class="hidden px-2 mt-1">
-          <button id="btn-remote-share" type="button" aria-describedby="remote-share-help" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Copy a link with the key</button>
-          <p id="remote-share-help" class="mt-1 text-xs text-body">Whoever has the link can tune this radio until its owner changes the key.</p>
-        </div>
-        <form id="remote-key-form" class="hidden px-2 mt-1">
-          <label for="in-remote-key" class="block mb-1 text-sm font-medium text-heading">Key to tune it</label>
-          <div class="flex gap-2">
-            <input id="in-remote-key" type="password" autocomplete="off" aria-describedby="remote-key-help" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand disabled:opacity-50">
-            <button type="submit" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Use</button>
-          </div>
-          <p id="remote-key-help" class="mt-1 text-xs text-body">It stays in this browser: the radio gets a proof of it, never the key. An empty field forgets it.</p>
-        </form>
-        <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How it connects</summary><p class="pb-2">The browser and the radio connect directly and encrypted, through the NATs between them. Each side learns the other's public address.</p></details>
       </section>
     </div>
   </div>
@@ -581,6 +582,41 @@
     </div>
   </div>
 
+  <!-- The radios this server runs, set up in one place (src/setup.js): over everything under the top bar. -->
+  <section id="setup" aria-labelledby="setup-title" class="hidden fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto bg-neutral-secondary">
+    <div class="mx-auto max-w-screen-lg space-y-4 p-4 pb-16 lg:p-6">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0"><h2 id="setup-title" class="text-2xl font-bold text-heading">Radios of this server</h2>
+          <p class="mt-1 text-sm text-body">Each radio runs as a process of its own, so changing one leaves the others playing. The server is one program and needs no Python. What you save here is there after a restart.</p></div>
+        <button id="setup-close" type="button" title="Close (Escape)" class="inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus:ring-4 focus:ring-neutral-tertiary">
+          <span class="sr-only">Back to the radio</span>
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <p id="setup-demo" class="hidden rounded-base border border-warning-subtle bg-warning-soft p-4 text-sm text-fg-warning">An example: no server stands behind this page, so these radios are invented and nothing is kept. Your own server shows its radios here.</p>
+      <p id="setup-state" role="status" class="hidden rounded-base border p-4 text-sm"></p>
+      <form id="setup-key" class="hidden rounded-base border border-default bg-neutral-primary-soft p-4 shadow-xs sm:p-6">
+        <label for="in-admin-key" class="block mb-1 text-sm font-medium text-heading">Admin key</label>
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <input id="in-admin-key" type="password" autocomplete="off" aria-describedby="setup-key-help" class="block h-11 w-full px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand">
+          <button type="submit" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base focus:outline-none focus:ring-4 text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium">Open</button>
+        </div>
+        <p id="setup-key-help" class="mt-2 text-sm text-body">The command <code>waveglass admin-key</code> on the server's machine makes it. This browser forgets it when you close the tab.</p>
+      </form>
+      <div id="setup-main" class="hidden space-y-4">
+        <div class="flex flex-wrap gap-2">
+          <button id="setup-find" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base focus:outline-none focus:ring-4 text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium">Find devices</button>
+          <button id="setup-add" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base focus:outline-none focus:ring-4 text-heading bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-neutral-tertiary">Add by hand</button>
+          <button id="setup-export" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base focus:outline-none focus:ring-4 text-heading bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-neutral-tertiary">Export</button>
+          <button id="setup-import" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base focus:outline-none focus:ring-4 text-heading bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-neutral-tertiary">Import</button>
+          <input id="setup-file" type="file" accept="application/json,.json" class="sr-only" tabindex="-1" aria-label="A file of radios to import">
+        </div>
+        <div id="setup-side" class="hidden rounded-base border border-default bg-neutral-primary-soft p-4 shadow-xs sm:p-6"></div>
+        <ul id="setup-list" class="space-y-4"></ul>
+      </div>
+    </div>
+  </section>
+
   <!-- The explain view: a sheet under the dial on a phone, over the sidebar's column from lg, so
        the dial, the meters and the spectrum it explains stay in view. -->
   <aside id="explain" aria-labelledby="explain-title" class="hidden fixed inset-x-0 bottom-0 z-40 flex-col max-h-[40vh] bg-neutral-primary-soft border-t border-default shadow-lg lg:top-16 lg:left-16 lg:right-auto lg:w-64 lg:max-h-none lg:border-t-0 lg:border-r">
@@ -612,6 +648,7 @@
 
   <script id="remote-spec" type="application/json" translate="no"><!--REMOTE--></script>
   <script id="stations" type="application/json" translate="no"><!--STATIONS--></script>
+  <script id="survey-wasm" type="application/wasm;base64"><!--SURVEY_WASM--></script>
   <script id="agdsp-wasm" type="application/wasm;base64"><!--AGDSP_WASM--></script>
   <script id="mcp-spec" type="application/json" translate="no"><!--MCP--></script>
   <script id="bands-data" type="application/json" translate="no"><!--BANDS--></script>
@@ -647,6 +684,11 @@
   <script data-inline-src="./memories.js"></script>
   <script data-inline-src="./radios.js"></script>
   <script data-inline-src="./bridges.js"></script>
+  <script id="drivers" type="application/json" translate="no"><!--DRIVERS--></script>
+  <script data-inline-src="./setup-demo.js"></script>
+  <script data-inline-src="./watch.js"></script>
+  <script data-inline-src="./setup-model.js"></script>
+  <script data-inline-src="./setup.js"></script>
   <script data-inline-src="./address.js"></script>
   <script data-inline-src="./patience.js"></script>
   <script data-inline-src="./remote.js"></script>
@@ -655,6 +697,7 @@
   <script data-inline-src="./waterfall.js"></script>
   <script data-inline-src="./pan.js"></script>
   <script data-inline-src="./bands.js"></script>
+  <script data-inline-src="./survey.js"></script>
   <script data-inline-src="./activity.js"></script>
   <!--SCRIPTS:cards-->
   <script data-inline-src="./scanner.js"></script>

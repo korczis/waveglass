@@ -1,7 +1,7 @@
 # What is built, who says what, and what comes next
 
-Read on 2026-12-26 at `e689307`, for the owner's brief on architecture and runtime extension. The
-line numbers are of that revision. The order of work follows ADR 0022 (pull request #94): one path from
+Read on 2026-12-26 at `e689307`, and again on the branch that takes the last Python out (pull request #99),
+for the owner's brief on architecture and runtime extension. The order of work follows ADR 0022 (pull request #94): one path from
 the samples to the value is finished before a second is begun.
 
 ## Layers today
@@ -11,18 +11,19 @@ the samples to the value is finished before a second is begun.
 | What is decided: which samples follow which, where to look, what was seen | `native/core` (`spectrum-core`) | nothing: no dependency, clock, thread, file or network (`native/core/tests/pure.rs`) |
 | Signal processing | algoglyph, `native/` | the core |
 | Rules and records | `protocols/*.rhai`, `bands/*.rhai`, run by `native/rhai` | the host's functions |
-| Radio, server | `server/` (Python, on its way to `native/`), `native/server` | all above |
+| Radio | `native/radio`: one thread that opens the device and cuts its samples | the core, signal processing, a driver's record |
+| Server | `native/server` | all above |
 | Page | `src/`; the same Rust as wasm | all above, through the C ABI |
 
 ## Facts with more than one author
 
 | Fact | Authors |
 |---|---|
-| Width and step of a mode | `server/fm.py:16-25`, `src/demo.js:15-17`, `src/bands.js:11-17`, `src/app.js:21-25`, `scripts/figures.mjs:94`; NFM is 12,000 Hz in two of them and 12,500 in a third |
-| The list of modes | 16 files, two JSON schemas and `scripts/native.sh` among them |
-| Rates and gain steps of a HackRF | `drivers/hackrf.json`, `src/usb.js:26,45-46` |
-| Peaks of a spectrum | algoglyph, and a copy in `src/demo.js:68` |
-| The highest rate devices are read at | `src/devices.js:8`, `server/devices.py:23`, `native/devices.rs` |
+| Width and step of a mode | `native/receiver.rs`, `src/demo.js`, `src/bands.js`, `src/app.js`, `scripts/figures.mjs`; the default width of NFM differs between them |
+| The list of modes | some twenty files of `native/`, `src/`, `server/` and `scripts/`, two JSON schemas among them |
+| Rates and gain steps of a HackRF | `drivers/hackrf.json`, `src/usb.js` |
+| Peaks of a spectrum | algoglyph, and a copy in `src/demo.js` |
+| The highest rate devices are read at | `src/devices.js`, `native/devices.rs` |
 
 ## What can change without a new build
 
@@ -61,7 +62,7 @@ The demonstrations of the brief, each with the check that holds it. A row withou
 | 5 | A pipeline composed at runtime | missing | |
 | 6 | A decoder replaced while other receivers go on | missing | |
 | 7 | A runaway extension is contained | operations only, for a band's script | the tests of `native/rhai` |
-| 8 | A discontinuity is marked, the state after it is right | the device receiver only | `native/tests/blocks.rs`, and the step "a block lost on its way is said" of `test/e2e.cjs` |
+| 8 | A discontinuity is marked, the state after it is right | the device receiver only | `native/tests/blocks.rs`, `native/radio/tests/engine.rs`, and the step "a block lost on its way is said" of `test/e2e.cjs` |
 | 9 | A changed package loses its claims | missing | |
 | 10 | A module's page leads to its evidence | features only | `scripts/existence.mjs` |
 | 11 | A project exported and opened elsewhere | missing | |
@@ -89,7 +90,6 @@ that stands.
 
 ## Known and not yet mended
 
-- After a retune the server holds back the spectrum for 0.12 s and nothing else: sound and IQ go out
-  under the new frequency at once (`server/radio.py:40,265`).
-- A slow listener's audio and IQ blocks are dropped without a count (`Hub.publish`, `server/radio.py:124`).
+- After a retune the radio's thread holds back the spectrum for 0.12 s and nothing else: sound, IQ and the
+  devices heard get the old samples under the new frequency (`native/radio/engine.rs`).
 - A burst that no record reads, or several do, leaves nothing but a number (`native/devices.rs`).

@@ -10,7 +10,7 @@
 // renamed step or a removed control fails the gate rather than leaving a stale claim. The rest is
 // read from the tree:
 //   tested      an anchor names a step of test/*.cjs, a check of test/*.test.mjs or such a file
-//               itself (test/<name>.test.mjs), a test_ function of tests/*.py, or a #[test]
+//               itself (test/<name>.test.mjs), or a #[test]
 //               function of native/ (scripts/rust-coverage.sh runs them)
 //   documented  an anchor is a phrase of README.md, and every `docs:` file exists
 //   enforced    a blocking rule the feature names is named by .github/workflows/ci.yml, and one
@@ -138,7 +138,6 @@ export function parseCi(root, file = '.github/workflows/ci.yml') {
     if (n) job.name = n[1].trim();
     const run = /node (test\/[\w.-]+\.[cm]js)\b(.*)$/.exec(t);
     if (run) job.runs.push({ file: run[1], mode: (/--mode (\w+)/.exec(run[2]) || [])[1] || '*', line: i + 1 });
-    if (/test\/pycov\.py|unittest discover/.test(t)) job.runs.push({ file: 'tests', mode: '*', line: i + 1 });
     if (/scripts\/rust-coverage\.sh/.test(t)) job.runs.push({ file: 'native', mode: '*', line: i + 1 });
   });
   return { file, jobs, text };
@@ -179,17 +178,15 @@ export function features(root = ROOT) {
     .sort((a, b) => (Number(a.meta.weight) || 0) - (Number(b.meta.weight) || 0) || a.path.localeCompare(b.path));
 }
 
-/** The unit and server tests: the test_ functions of tests/*.py and the #[test] functions of native/. */
+/** The unit and server tests: the #[test] functions of native/. */
 export function unitTests(root = ROOT) {
-  const named = (file, start) => lines(read(root, file)).flatMap((t, i, all) => {
-    const name = start.test(all[i - 1] || '') && /^\s*(?:def|fn) (\w+)/.exec(t);
+  const named = (file) => lines(read(root, file)).flatMap((t, i, all) => {
+    const name = /^\s*#\[test\]/.test(all[i - 1] || '') && /^\s*fn (\w+)/.exec(t);
     return name ? [{ file, line: i + 1, name: name[1], modes: [] }] : [];
   });
-  // every crate there is, with its tests: a list written here did not know the core's
-  const crates = ['native', ...list(root, 'native', /^[^.]+$/)].filter((d) => existsSync(join(root, d, 'Cargo.toml')));
-  const rust = crates.flatMap((d) => [d, `${d}/tests`]).flatMap((d) => list(root, d, /\.rs$/));
-  return [...list(root, 'tests', /^test_.*\.py$/).flatMap((f) => named(f, /^/).filter((t) => t.name.startsWith('test_'))),
-    ...rust.flatMap((f) => named(f, /^\s*#\[test\]/))];
+  const crates = existsSync(join(root, 'native')) ? readdirSync(join(root, 'native'), { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'target').map((d) => `native/${d.name}`) : [];
+  const rust = ['native', ...crates, ...crates.map((d) => `${d}/tests`)].flatMap((d) => list(root, d, /\.rs$/));
+  return rust.flatMap(named);
 }
 
 /** The matrix: one row per stable feature, a cell per column, each with its evidence. */
@@ -224,7 +221,7 @@ export function matrix(root = ROOT) {
     // tested
     const named = resolve('test', (a) => steps.find((s) => s.name.includes(a)) || units.find((t) => t.name === a)
       || checks.find((c) => (c.whole ? c.name === a : c.name.includes(a))),
-      'names no step of test/*.cjs, no check or file of test/*.test.mjs, no test_ function of tests/*.py and no #[test] of native/');
+      'names no step of test/*.cjs, no check or file of test/*.test.mjs and no #[test] of native/');
     cells.tested = { evidence: named.map(({ file, line, name }) => ({ file, line, text: name })) };
     // documented
     const docs = resolve('doc', (a) => find(root, 'README.md', a), 'is no phrase of README.md');
@@ -238,8 +235,8 @@ export function matrix(root = ROOT) {
     }).filter(Boolean);
     const inCi = named_rules.map((r) => find(root, ci.file, r.id)).filter(Boolean);
     // a browser step runs where a job runs its file in its mode, a Node check where its file runs,
-    // a Python test where the unit suite runs
-    const runner = (s) => (s.modes.length ? s.file : s.kind === 'node' ? s.file : 'tests');
+    // a Rust test where the crates' tests run
+    const runner = (s) => (s.modes.length ? s.file : s.kind === 'node' ? s.file : 'native');
     const ciRun = named.map((s) => {
       const job = before.find((j) => (s.modes.length ? runsIn(j, s) : j.runs.some((r) => r.file === runner(s))));
       if (!job) return null;

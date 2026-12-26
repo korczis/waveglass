@@ -27,8 +27,8 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - test: each reason a radio cannot be opened is said, and the page keeps the radio it had
 - test: the top bar says which radio this is, and its panel is worked by keys alone
 - test: on a phone it is a sheet over the page, every target 44 px
-- test: test_a_named_site_reads_streams_and_tunes_and_another_one_is_told_nothing
-- test: test_no_site_is_let_in_unless_named
+- test: only_a_named_site_or_its_own_page_tunes
+- test: a_page_is_the_servers_own_only_under_a_name_no_stranger_can_own
 - doc: **Opens your own radio from the public page.**
 - explained: This page goes straight to the radio
 - ui: btn-radio

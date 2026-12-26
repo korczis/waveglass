@@ -7,6 +7,8 @@ use spectrum_core::block::{Block, Format, Joint};
 use spectrum_core::follow::{Band, Follow};
 use spectrum_core::ledger::{Ledger, Look};
 use spectrum_core::plan::{Person, Plan, Sight};
+use spectrum_core::signals::Hit;
+use spectrum_core::watch::{Frame, Watch};
 use spectrum_core::sweep::{Cycle, Stalest, Sweep, Tour, Windows};
 
 fn main() {
@@ -44,5 +46,9 @@ fn main() {
     let t = Instant::now();
     for n in 0..1_000_000u64 { black_box(joint.take(&Block { source: 0, epoch: 0, first: n * 100, count: 100, rate: 8_000_000, centre: 98_000_000, format: Format::I8 })); }
     figure("native/core/block.rs: a thousand blocks joined", t.elapsed().as_secs_f64() * 1e3, 500.0);
+    let mut watch = Watch::new(10_000, |_| 6_250);
+    let (db, hits) = (vec![-80.0; 1024], (0..32).map(|k| Hit { hz: 99_100_000 + k * 25_000, db: -40.0, snr: 40.0, name: None }).collect::<Vec<_>>());
+    for at in 0..2_000 { watch.see(&Frame { at: at * 100, freq: 100_000_000, rate: 2_400_000, db: &db, hits: &hits }); }
+    figure("native/core/watch.rs, native/core/signals.rs: a frame of 32 peaks", t.elapsed().as_secs_f64() * 1e6 / 2e3, 2_000.0);
     if check && past > 0 { std::process::exit(1); }
 }

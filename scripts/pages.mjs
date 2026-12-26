@@ -170,7 +170,7 @@ const SPECS = {
   mode(e, ctx) {
     const m = e.data;
     const stages = ctx.r.kinds.find((k) => k.kind === 'stage').entities.filter((s) => e.relations.stage.includes(s.id));
-    return [{ type: 'facts', id: 'facts', title: 'The demodulator', source: 'server/fm.py', items: [
+    return [{ type: 'facts', id: 'facts', title: 'The demodulator', source: 'native/receiver.rs', items: [
       ['Name', esc(m.label)], ['Default channel width', khz(m.bandwidth)], ['Width range', `${khz(m.min)} to ${khz(m.max)}`],
       ['Width step', khz(m.step)], ['In the address', `${code(`m=${m.id}`)}, the width as ${code('bw=')} kHz`]] },
     { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },

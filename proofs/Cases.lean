@@ -84,7 +84,21 @@ def main : IO Unit := do
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
+  -- the numbers taken of one name: 0 is the name itself, n is the name and n + 1
+  for taken in [([] : List Nat), [0], [0, 1], [1], [0, 2], [0, 1, 2, 3], [3, 1, 0]] do
+    if let some i := Setup.pick (List.range (taken.length + 1)) taken then
+      IO.println s!"[\"id\",{taken},{i}]"
+  -- a reader's queue after some items came, for every small room
+  for room in List.range 5 do
+    for n in List.range 9 do
+      let came := (List.range n).map (fun k => (k * 7 + room) % 10)
+      IO.println s!"[\"fan\",{room},{came},{came.foldl (Fan.push room) []}]"
+  -- the steps of a HackRF's stages and of one that starts under zero, and levels beside them
+  for (min, max, step) in [((0 : Int), (40 : Int), (8 : Int)), (0, 62, 2), (0, 49, 1), (-10, 20, 5)] do
+    for k in List.range 90 do
+      let db : Int := Int.ofNat k - 15
+      IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
-  for wait in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
-    IO.println s!"[\"hold\",{wait},{Flipper.hold wait}]"
+  for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
+    IO.println s!"[\"hold\",{held},{Flipper.hold held}]"

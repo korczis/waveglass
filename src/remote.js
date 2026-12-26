@@ -1,5 +1,5 @@
-// A radio behind NAT as the page's source: found at the rendezvous (server/rendezvous.py), reached
-// directly over WebRTC, spoken to over data channels by the names server/remote.py answers. The same
+// A radio behind NAT as the page's source: found at the rendezvous (native/server/rendezvous.rs), reached
+// directly over WebRTC, spoken to over data channels by the names native/server/remote.rs answers. The same
 // client the page has for the server, the demo and USB: status, tune, connect and audioSource.
 (function () {
   const { pause: pauseAfter, final, nap, chance, NOT_IT, LONG } = window.WaveglassPatience;
@@ -207,8 +207,10 @@
       set($('remote-state'), text);
       danger($('remote-state'), error);
     };
-    // a key that came in a link is this tab's alone: it does not replace the one kept in the browser
+    // a key that came in a link is this tab's until the radio takes it; then the browser keeps it (kept)
     const keyOf = (id) => sessionStorage.getItem(KEY + id) || localStorage.getItem(KEY + id) || '';
+    // radios of one owner may share a key: one that another radio took is tried where there is none
+    const lent = () => Object.keys(localStorage).filter((k) => k.startsWith(KEY)).map((k) => localStorage.getItem(k))[0] || '';
     const chosen = () => (source ? source.remote : '');
     function about(r) {
       const [low, high] = r.covers;
@@ -278,10 +280,17 @@
       }
       return false;
     }
+    /** The key of a link, once the radio has judged it: a good one is kept for the next visit, a wrong one is
+     *  dropped, and the one this browser had stays. */
+    function kept(id, key, taken) {
+      if (key && taken) localStorage.setItem(KEY + id, key);
+      sessionStorage.removeItem(KEY + id);
+    }
     /** One call: true when the radio is the page's source, false when it will not be, null to call again. */
     async function attempt(id, mine) {
       try {
-        const next = await createRemote(config, id, { key: keyOf(id),
+        const key = keyOf(id) || lent();
+        const next = await createRemote(config, id, { key,
           onState: (how) => {
             if (!how) paintSource();
             else tell(how === 'away' ? say('the radio does not answer now: it is called until it does') : say('reconnecting'));
@@ -289,9 +298,11 @@
           onEnd: (e) => letGo(heard(e.message), true) });
         if (mine !== turn) { next.close(); return false; }
         source = next;
+        const [asked, unknown] = [keyOf(id), keyOf(id) && !next.mayTune];
+        kept(id, key, next.mayTune); // before the page says that it may tune: who leaves then has the key
         await join(next);
-        $('in-remote-key').value = keyOf(id);
-        if (keyOf(id) && !next.mayTune) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
+        $('in-remote-key').value = next.mayTune ? key : asked;
+        if (unknown) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
         refresh();
         return true;
       } catch (e) {

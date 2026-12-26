@@ -15,7 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
-const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join'] };
+const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join'],
+  'native/radio/tests/data/proven.jsonl': ['fan', 'step'] };
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
 const HELPER = /(^|\/)(tests?\/|bench(_\w+)?\.rs$|build\.rs$)/;
 
@@ -47,7 +48,7 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, rows, gain, wire, air, patience }) {
+export async function differs(lines, { pan, cushion, rows, gain, setup, wire, air, patience }) {
   const wall = rows();
   const hand = cushion(48000);
   for (const line of lines) {
@@ -71,6 +72,10 @@ export async function differs(lines, { pan, cushion, rows, gain, wire, air, pati
       const at = (g) => { const [floor, top] = seen[g.g] || [0, 0]; return { floor, top }; };
       const taken = await gain.search([{ id: 'g', min: 0, max: seen.length - 1, step: 1 }], { set: async () => true, settle: async () => {}, read: async (g) => at(g) });
       said = [taken.gains.g, taken.why]; proven = [k, why];
+    } else if (kind === 'id') {
+      const [taken, i] = c;
+      const id = (n) => (n ? `attic-${n + 1}` : 'attic');
+      said = setup.idOf('Attic', taken.map(id)); proven = id(i);
     } else if (kind === 'varint') {
       const [n, bytes] = c;
       const back = wire.readVarint(wire.varint(n), 0);
@@ -128,8 +133,9 @@ async function main() {
     await import('../src/flipper/wire.js');
     await import('../src/flipper/air.js');
     await import('../src/patience.js');
+    await import('../src/setup-model.js');
     const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
-      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, patience: globalThis.WaveglassPatience }) : 'proofs/Cases.lean gave no case';
+      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }
