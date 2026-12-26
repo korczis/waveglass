@@ -4,7 +4,7 @@
 // scripts/proven-baseline.json lists the modules older than the rule, and only shrinks.
 //
 //   node scripts/proven.mjs          exit 0 all hold, 1 refused
-//     each registered test runs with every line, branch and function of its module covered;
+//     each registered test runs once, with every line, branch and function of its modules covered;
 //     each benchmark holds its bounds; Lean accepts each proof, with no sorry and no axiom of its
 //     own; and the page's code answers what the proven definitions answer (proofs/Cases.lean)
 //   --list   the registry and the baseline alone, for a hook
@@ -101,6 +101,18 @@ export async function differs(lines, { pan, cushion, rows, gain, setup, wire, ai
   return '';
 }
 
+/** The modules of the page each test covers: a test runs once, whatever the number of its modules. */
+export function byTest(registry) {
+  const tests = {};
+  for (const [f, { test }] of Object.entries(registry)) if (f.endsWith('.js')) (tests[test] ||= []).push(f);
+  return tests;
+}
+/** Those of `modules` with no row in Node's coverage report: the test never loaded them, and Node calls that covered. */
+export const unseen = (modules, report) => {
+  const rows = new Set(report.split('\n').map((l) => /^\S\s+(\S+)\s*\|/.exec(l)?.[1]).filter(Boolean));
+  return modules.filter((f) => !rows.has(f.split('/').at(-1)));
+};
+
 async function main() {
   const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const json = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
@@ -116,9 +128,10 @@ async function main() {
       return r.stdout || '';
     };
     const pages = Object.entries(registry).filter(([f]) => f.endsWith('.js'));
-    for (const [f, { test }] of pages) {
-      run(`${f}: ${test} does not cover all of it`, process.execPath, ['--test', '--experimental-test-coverage', `--test-coverage-include=${f}`,
-        '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100', test]);
+    for (const [test, modules] of Object.entries(byTest(registry))) {
+      const said = run(`${test} does not cover all of ${modules.join(', ')}`, process.execPath, ['--test', '--test-reporter=tap', '--experimental-test-coverage',
+        ...modules.map((f) => `--test-coverage-include=${f}`), '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100', test]);
+      for (const f of unseen(modules, said)) wrong.push(`${f}: ${test} never loads it`);
     }
     // V8 that counts what ran is several times slower: a figure is taken without it. Empty, not
     // left out: Node hands the variable on to a child whose environment lacks it.

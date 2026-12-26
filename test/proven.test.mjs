@@ -7,7 +7,7 @@ import '../src/pan.js';
 import '../src/rows.js';
 import '../src/auto-gain.js';
 import '../src/setup-model.js';
-import { differs, judge } from '../scripts/proven.mjs';
+import { byTest, differs, judge, unseen } from '../scripts/proven.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
 const text = { 'bench/b.mjs': 'src/a.js', 'proofs/A.lean': '/-- no sorry here -/\ntheorem a : True := trivial' };
@@ -21,6 +21,13 @@ check('a module with its test, benchmark and proof passes, and one with a reason
   assert.deepEqual(judge({ ...good, ...entry({ proof: { none: 'it only draws' } }), was: null }), []);
 });
 check('a new module without them is refused', () => refused({ files: [...good.files, 'native/new.rs'] }, /native\/new\.rs: no test, benchmark and proof/));
+check('a test runs once for all of its modules, and one it never loads is not covered', () => {
+  const by = byTest({ 'src/a.js': { test: 't.mjs' }, 'src/labs/b.js': { test: 't.mjs' }, 'src/c.js': { test: 'u.mjs' }, 'native/d.rs': { test: 'd.sh' } });
+  assert.deepEqual(by, { 't.mjs': ['src/a.js', 'src/labs/b.js'], 'u.mjs': ['src/c.js'] });
+  const report = '# file | line %\n# src   |  |\n#  labs  |  |\n#   b.js | 100.00 | 100.00 | 100.00 |\n# all files | 100.00 |';
+  assert.deepEqual(unseen(by['t.mjs'], report), ['src/a.js']);
+  assert.deepEqual(unseen(['src/labs/b.js'], report), []);
+});
 check('the baseline only shrinks', () => {
   refused({ was: [] }, /added to/);
   refused({ files: good.files.filter((f) => f !== 'src/old.js') }, /src\/old\.js: gone/);
