@@ -23,6 +23,18 @@ const test = (name, fn) => {
 };
 const run = (at, ...args) => spawnSync(process.execPath, [join(root, 'scripts/bands.mjs'), ...args, '--root', at], { encoding: 'utf8' });
 
+test('the Flipper example describes its receive channel in a valid Rhai view', () => {
+  const source = readFileSync(join(root, 'examples/bands/433-mhz-ism.rhai'), 'utf8');
+  const { ok, error } = rhai(source);
+  assert.equal(error, undefined);
+  assert.deepEqual(check(ok, schema), []);
+  const band = complete('433-mhz-ism', ok);
+  assert.equal(band.start, 433.92);
+  assert.deepEqual(band.plan, [{ mhz: band.start, name: 'Flipper RX' }]);
+  assert.equal(band.panels[0], 'density');
+  assert.equal(band.audible, false);
+});
+
 test('server/bands.json is what the scripts say, one band for each', () => {
   const r = run(root, '--check');
   assert.equal(r.status, 0, r.stderr);

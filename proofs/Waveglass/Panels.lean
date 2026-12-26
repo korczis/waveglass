@@ -162,4 +162,23 @@ def spanCases : List (Int × Int × Int × Int) :=
    (130000, 119900, 0, 240000), (150000, 0, 0, 57600000), (1000, 900, 57120000, 240000)]
 theorem span_cases : ∀ c ∈ spanCases, span 120000 480 c.1 c.2.1 = c.2.2 := by decide
 
+/-! The board of stations: src/panels/stations.js. The station tuned in is brought into view once, under
+the search and the headings that stand over the list. -/
+
+/-- Where a row `y` from the top of a box `high` tall stands after it, `over` of the box covered. -/
+def shown (high over_ y row : Int) : Int := if y < over_ ∨ y + row > high then (high + over_) / 2 else y
+
+/-- It is in view, whole, wherever it was, where there is room for two; -/
+theorem shown_whole (high over_ y row : Int) (tall : 0 ≤ row) (room : 2 * row ≤ high - over_) :
+    over_ ≤ shown high over_ y row ∧ shown high over_ y row + row ≤ high := by unfold shown; split <;> omega
+
+/-- and one that was in view does not move. -/
+theorem shown_stays (high over_ y row : Int) (a : over_ ≤ y) (b : y + row ≤ high) : shown high over_ y row = y := by
+  unfold shown; split <;> omega
+
+/-- [height of the box, of what covers it, top of the row, its height, its top then] -/
+def shownCases : List (Int × Int × Int × Int × Int) :=
+  [(300, 100, 100, 40, 100), (300, 100, 99, 40, 200), (300, 100, 260, 40, 260), (300, 100, 261, 40, 200), (300, 100, -900, 40, 200), (300, 100, 4000, 40, 200)]
+theorem shown_cases : ∀ c ∈ shownCases, shown c.1 c.2.1 c.2.2.1 c.2.2.2.1 = c.2.2.2.2 := by decide
+
 end Waveglass.Panels

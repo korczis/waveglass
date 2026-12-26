@@ -29,9 +29,9 @@ const FIGURES = [
   } },
   // every five seconds
   { module: 'src/radios.js', name: 'twenty radios brought up to date', bound: 100e6, rounds: 20, make: () => {
-    const { window } = player();
+    player();
     load('src/radios.js');
-    const paint = window.WaveglassRadioRows({ list: document.createElement('ul'), attr: 'id', onChoose() {} });
+    const paint = globalThis.WaveglassRadioRows({ list: document.createElement('ul'), attr: 'id', onChoose() {} });
     return (i) => { sink += paint(Array.from({ length: 20 }, (_, k) => ({ id: String(k), name: `Radio ${k}`, about: `${i}`, tone: k % 2 ? 'on' : 'off', current: k === i % 20 }))).size; };
   } },
   // each press of Apply, the interpreter's own time aside
@@ -50,13 +50,25 @@ const FIGURES = [
   { module: 'src/waterfall.js', name: 'a frame of 1024 bins, slid and placed', bound: 500000, rounds: 200, make: () => {
     const { window } = player();
     load('src/waterfall.js');
-    const ctx = { drawImage() {}, fillRect() {}, putImageData: (img) => { sink += img.data[40]; }, createImageData: (n) => ({ data: new Uint8ClampedArray(n * 4) }) };
+    const ctx = { drawImage() {}, fillRect() {}, putImageData: (img) => { sink += img.data[40]; }, createImageData: (n, high) => ({ data: new Uint8ClampedArray(n * high * 4) }) };
     window.HTMLCanvasElement.prototype.getContext = () => ctx;
     const chart = { getWidth: () => 800, convertFromPixel: (at, [x]) => [94 + x / 100, 0], convertToPixel: (at, xy) => xy, setOption() {} };
     const fall = window.WaveglassWaterfall({ rows: 160, grid: { left: 40, right: 10 }, ramp: () => ['#000000', '#2a78d6', '#ffffff'], chart: () => chart, spectrum: () => chart });
     fall.retheme();
     const db = Array.from({ length: 1024 }, (_, i) => -90 + (i % 50));
-    return (i) => { const f = { freq: 98e6 + (i % 9) * 1e4, rate: 8e6, bins: 1024, floor: -90, db }; fall.push(f, 1); sink += fall.draw(f, 98e6)[0]; };
+    return (i) => { const f = { freq: 98e6 + (i % 9) * 1e4, rate: 8e6, bins: 1024, floor: -90, db }; fall.push(f, 1); sink += fall.draw(f, 98e6, [])[0]; };
+  } },
+  // three times a second while the spectrum shows them, over all the frames that are kept
+  { module: 'src/waterfall.js', name: '300 frames of 1024 bins: the levels, the envelope and the persistence', bound: 1e9, rounds: 5, make: () => {
+    const { window } = player();
+    load('src/signals.js');
+    load('src/waterfall.js');
+    const ctx = { putImageData: (img) => { sink += img.data[40]; }, createImageData: (n, high) => ({ data: new Uint8ClampedArray(n * high * 4) }) };
+    window.HTMLCanvasElement.prototype.getContext = () => ctx;
+    const fall = window.WaveglassWaterfall({ rows: 160, grid: {}, ramp: () => ['#000000', '#ffffff'], chart: () => null, spectrum: () => null });
+    fall.retheme();
+    for (let t = 0; t < 300; t += 1) fall.remember({ freq: 98e6, rate: 8e6, bins: 1024, floor: -90, db: Array.from({ length: 1024 }, (_, i) => -90 + ((i + t) % 50)), t: t / 16 });
+    return () => { sink += fall.levels(97.9e6, 98.1e6).length + fall.envelope()[0].length + fall.persistence(-100, -20).width; };
   } },
   // each choice of a way to run it: the real layout and drawing of the topology guide
   { module: 'src/graph.js', name: 'the topology laid out and drawn', bound: 3e9, rounds: 2, make: () => {

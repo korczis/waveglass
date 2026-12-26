@@ -111,6 +111,13 @@ def main : IO Unit := do
       IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
+  for n in [0, 1, 2, 5, 32] do
+    for pos in List.range (n + 1) do
+      let i := Int.ofNat pos - 1
+      for (key, name) in [(Radios.Key.home, "Home"), (.last, "End"),
+          (.up, "ArrowUp"), (.down, "ArrowDown"), (.other, "Tab")] do
+        let to := Radios.destination key i n
+        IO.println s!"[\"selector\",\"{name}\",{i},{n},{to}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
   -- a band against a radio's range: apart, touching, inside, across either end, and one frequency
@@ -125,3 +132,26 @@ def main : IO Unit := do
   for x in [8999, 9000, 11299, 11300, 13999, 14000, 14001, 20049, 20050, 99999] do
     let found := match Allocations.find x plan with | some i => toString i | none => "null"
     IO.println s!"[\"block\",{ends},{x},{found}]"
+  for n in [1, 2, 3, 4] do
+    for opened in [false, true] do
+      for connected in [false, true] do
+        for name in ["NetworkError", "SecurityError", "InvalidStateError", "Error"] do
+          let again := Flipper.retry n opened connected name
+          IO.println s!"[\"retry\",{n},{opened},{connected},\"{name}\",{again}]"
+  for kind in [4, 22, 33] do
+    for id in [0, 1, 300] do
+      for pending in [0, 1, 300] do
+        let to := Flipper.route kind id pending
+        IO.println s!"[\"route\",{kind},{id},{pending},\"{to}\"]"
+  -- All names below are fixed test symbols, including the empty (missing) value.
+  for previous in ["", "A"] do
+    for ticket in [1, 2, 3] do
+      for candidate in ["", "A", "B"] do
+        for verified in [false, true] do
+          for forget in [false, true] do
+            let k := RemoteKeys.after previous 2 ticket candidate verified forget
+            IO.println (s!"[\"remoteKey\",\"{previous}\",2,{ticket},\"{candidate}\"," ++
+              s!"{verified},{forget},\"{k}\"]")
+  for ticket in [1, 2, 3] do
+    let at_ := Pan.accepted 3 ticket 90200000 89600000
+    IO.println s!"[\"echo\",3,{ticket},90200000,89600000,{at_}]"

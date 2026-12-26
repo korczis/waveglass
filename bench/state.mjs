@@ -24,7 +24,9 @@ for (const k of ['WaveglassScanner', 'WaveglassActivity']) window[k] = globalThi
 Object.assign(window.HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
 window.Alpine = { store: (name, value) => { window.Alpine[name] = value; } };
 for (const f of ['panels/kit', 'radios', 'address', 'signals', 'tuner', 'memories', 'band-view', 'front-end', 'theme', 'pulse', 'rail', 'tips', 'webmcp', 'bridges']) await import(`../src/${f}.js`);
+window.WaveglassRadioRows = globalThis.WaveglassRadioRows;
 document.dispatchEvent(new window.Event('alpine:init'));
+globalThis.matchMedia = () => ({ matches: true }); // jsdom has none, and without it the script would stop at once
 const early = Object.fromEntries(['rail-early', 'banner-early'].map((f) => [f, runInThisContext(`() => { ${read(`src/${f}.js`)} }`)]));
 
 const $ = (id) => document.getElementById(id);

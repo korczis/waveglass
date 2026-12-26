@@ -21,7 +21,8 @@ for (const k of ['WaveglassCushion', 'WaveglassHush', 'WaveglassPatience', 'Wave
 for (const k of ['addEventListener', 'removeEventListener']) globalThis[k] = window[k].bind(window);
 window.isSecureContext = true;
 document.body.insertAdjacentHTML('beforeend', `<script id="agdsp-wasm" type="text/plain">${read('src/wasm/agdsp.wasm').toString('base64')}</script>`);
-for (const f of ['panels/kit', 'radios', 'dsp', 'demo', 'usb', 'audio', 'remote']) await import(`../src/${f}.js`);
+for (const f of ['panels/kit', 'radios', 'remote-keys', 'dsp', 'demo', 'usb', 'audio', 'remote']) await import(`../src/${f}.js`);
+for (const k of ['WaveglassRadioRows', 'WaveglassRemoteKeys']) window[k] = globalThis[k];
 const all = await registry();
 const demo = window.WaveglassDemo.createDemo([], [], all);
 const never = () => new Promise(() => {});
@@ -89,7 +90,7 @@ globalThis.RTCPeerConnection = class {
 globalThis.fetch = async (_, o) => ({ ok: true, json: async () => (o.method ? { sdp: 'a=fingerprint:sha-256 BB' } : { radios: [] }) });
 let source;
 const remotes = window.WaveglassRemotes({ $: (id) => document.getElementById(id), config: { rendezvous: 'https://meet.example', stun: [] }, say: String, word: String, heard: String,
-  danger: nothing, join: async (s) => { source = s; }, leave: nothing, wants: () => null, changed: nothing });
+  danger: nothing, select: globalThis.WaveglassRadioChoice(), join: async (s) => { source = s; }, leave: nothing, wants: () => null, changed: nothing });
 await remotes.choose('attic', 'an invented key');
 source.connect((f) => { sink += f.db.length; });
 

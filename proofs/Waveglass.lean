@@ -57,6 +57,7 @@ import Waveglass.Reading
 import Waveglass.Recorder
 import Waveglass.Registry
 import Waveglass.Remote
+import Waveglass.RemoteKeys
 import Waveglass.Ring
 import Waveglass.Rows
 import Waveglass.Scan

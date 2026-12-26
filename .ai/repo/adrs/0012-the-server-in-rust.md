@@ -15,6 +15,8 @@ provenance:
 
 # ADR 0012: the server in Rust
 
+## Context
+
 - Inputs: the owner's order of 2026-12-25 ("nenavidim python, chci vsude kde to je mozne rhai/rust/wasm +
   full test bench lean coverage, enforced, always"); rule `project.no-new-python`; issue #51; the layers of
   ADR 0005.

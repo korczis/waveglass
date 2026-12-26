@@ -9,6 +9,7 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import '../src/cushion.js';
 import '../src/patience.js';
+import '../src/remote-keys.js';
 import { guards } from './guards.mjs';
 
 const PAGE = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
@@ -16,12 +17,13 @@ const { window } = new JSDOM(PAGE, { url: 'https://radio.example/app/', pretendT
 const { document } = window;
 Object.assign(globalThis, { window, document, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window) });
 for (const k of ['localStorage', 'sessionStorage', 'location']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassPatience', 'WaveglassCushion']) window[k] = globalThis[k];
+for (const k of ['WaveglassPatience', 'WaveglassCushion', 'WaveglassRemoteKeys']) window[k] = globalThis[k];
 window.isSecureContext = true;
 Object.defineProperty(document.getElementById('remote'), 'offsetParent', { get: () => (looking ? document.body : null) });
 let looking = false;
 await import('../src/panels/kit.js');
 await import('../src/radios.js');
+window.WaveglassRadioRows = globalThis.WaveglassRadioRows;
 await import('../src/audio.js');
 await import('../src/remote.js');
 
@@ -112,10 +114,10 @@ const TUNES = /^connected directly · 21 ms · you may tune it$/;
 /** The pane, over a page that keeps what it is told. */
 function pane({ config = CONFIG, wants = () => null, join = async () => {} } = {}) {
   $('remote-list').replaceWith($('remote-list').cloneNode(false));
-  const page = { sources: [], left: 0, changed: 0, danger: false };
-  for (const id of ['btn-remote-leave', 'remote-fit', 'remote-key-form', 'btn-remote-share']) $(id).replaceWith($(id).cloneNode(true)); // without the listeners of the pane before
-  page.remotes = window.WaveglassRemotes({ $, config, say, word: (t) => t.toUpperCase(), heard: (t) => t, danger: (el, on) => { page.danger = on; }, wants,
-    join: async (s) => { page.sources.push(s); await join(s); }, leave: async () => { page.left += 1; }, changed: () => { page.changed += 1; } });
+  const page = { sources: [], left: 0, changed: 0, danger: false, select: globalThis.WaveglassRadioChoice() };
+  for (const id of ['btn-remote-leave', 'btn-remote-forget', 'remote-fit', 'remote-key-form', 'btn-remote-share']) $(id).replaceWith($(id).cloneNode(true)); // without the listeners of the pane before
+  page.remotes = window.WaveglassRemotes({ $, config, say, word: (t) => t.toUpperCase(), heard: (t) => t, danger: (el, on) => { page.danger = on; }, wants, select: page.select,
+    join: async (s) => { page.sources.push(s); await join(s); }, leave: async () => { page.select(); page.left += 1; }, changed: () => { page.changed += 1; } });
   return Object.assign(page, page.remotes);
 }
 /** One that is connected: its source and its connection. */
@@ -134,6 +136,7 @@ test('a page with no meeting place asks nobody and says so', async () => {
   assert.equal(await p.choose('attic'), false);
   assert.match(state(), /no rendezvous/);
   p.dropped();
+  p.focusCurrent(); // the selector asks for it as it opens
   assert.deepEqual([p.wanted(), p.chosen(), world.lists, pcs], ['', '', [], []]);
 });
 test('a key needs a secure page', () => {
@@ -244,7 +247,7 @@ test('the key is proved, never sent, and the radio proves it too', async () => {
   assert.ok(!JSON.stringify([world.calls, pcs[0].asked]).includes(KEY));
   assert.match(state(), TUNES);
   assert.equal(s.mayTune, true);
-  assert.equal($('in-remote-key').value, KEY);
+  assert.deepEqual([$('in-remote-key').value, localStorage.getItem('waveglass.remote-key.attic'), $('remote-key-status').textContent], ['', KEY, 'Key saved for attic']);
   assert.equal($('remote-share').classList.contains('hidden'), false);
   // whoever stands between the two cannot: the page turns away, and does not call again
   p.dropped();
@@ -254,28 +257,43 @@ test('the key is proved, never sent, and the radio proves it too', async () => {
   assert.equal(pcs.at(-1).closed, 1);
   assert.equal(pcs.length, 2);
 });
+const mine = (id) => localStorage.getItem(`waveglass.remote-key.${id}`);
+const name = (n) => (n === null ? '' : `invented key ${n}`);
+/** The attic called with a key of a link, one kept for it and one the cellar, in use, took. */
+async function lent([link, own, inUse], { clicked = true, taken = true } = {}) {
+  localStorage.clear();
+  const p = pane();
+  world.listed = [RADIO, CELLAR];
+  if (inUse) {
+    world.key = name(inUse);
+    assert.equal(await run(p.choose('cellar', name(inUse))), true);
+    await until(() => $('remote-list').children.length === 2);
+  }
+  if (own) localStorage.setItem('waveglass.remote-key.attic', name(own));
+  world.calls = [];
+  const used = [link, own, clicked ? inUse : null].find((k) => k !== null) ?? null;
+  world.key = taken ? name(used) : 'the radio has another one';
+  if (link === null && clicked && inUse) $('remote-list').querySelector('[data-remote="attic"]').click();
+  else p.choose('attic', link === null ? undefined : name(link));
+  await until(() => p.chosen() === 'attic' && !/connecting/.test(state()));
+  return { p, used };
+}
 test('a key of a link is kept once the radio takes it, and a wrong one costs no other, as proven', async () => {
-  const name = (n) => (n === null ? '' : `invented key ${n}`);
-  const tried = new Map(guards('Remote', 'tried').map(([args, is]) => [String(args), is]));
-  for (const [[link, own, other, taken], keeps, line] of guards('Remote', 'kept')) {
-    localStorage.clear();
-    sessionStorage.clear();
-    world.calls = [];
-    world.takes = () => taken;
-    world.call = () => answer({ sdp: ANSWER });
-    if (own) localStorage.setItem('waveglass.remote-key.attic', name(own));
-    if (other) localStorage.setItem('waveglass.remote-key.cellar', name(other));
-    localStorage.setItem('waveglass.theme', 'dark');
-    const p = pane();
-    assert.equal(await run(p.choose('attic', name(link))), true, line);
-    assert.equal(localStorage.getItem('waveglass.remote-key.attic'), keeps && name(keeps), line);
-    assert.equal(sessionStorage.length, 0, line);
-    const used = [link, own, other].find((k) => k !== null) ?? null;
+  for (const [[link, own, inUse, taken], keeps, line] of guards('Remote', 'kept')) {
+    const { p, used } = await lent([link, own, inUse], { taken });
     assert.equal(world.calls[0].proof, used === null ? undefined : proof(name(used), 'page', ['AA', 'BB']), line);
-    const asked = String([link, own, other]);
-    if (tried.has(asked)) assert.equal(tried.get(asked), used, asked);
-    if (!taken && (link || own)) assert.match(state(), /does not know this key: listening only/);
-    else assert.match(state(), taken ? TUNES : LISTENS);
+    assert.equal(mine('attic'), keeps && name(keeps), line);
+    assert.equal(mine('cellar'), inUse && name(inUse), line);
+    assert.equal(sessionStorage.length, 0, line);
+    if (!taken && (link || own)) assert.match(state(), /does not know this key: listening only/, line);
+    else assert.match(state(), taken ? TUNES : LISTENS, line);
+    p.dropped();
+  }
+});
+test('the key in use is lent to a row that is clicked, never to an address, as proven', async () => {
+  for (const [[clicked, link, own, inUse], is, line] of guards('Remote', 'asked')) {
+    const { p } = await lent([link, own, inUse], { clicked });
+    assert.equal(world.calls[0].proof, is === null ? undefined : proof(name(is), 'page', ['AA', 'BB']), line);
     p.dropped();
   }
 });
@@ -498,21 +516,27 @@ test('a page that cannot take the radio says so and does not call again', async 
   world.call = () => new Promise(() => {});
   q.choose('cellar');
   let_();
-  assert.equal(await run(first), true);
+  assert.equal(await run(first), false);
   assert.equal(q.wanted(), 'cellar');
 });
-test('the form keeps a key for the radio in use, or for the only one there is, and an empty one forgets it', async () => {
+const submit = (key) => { $('in-remote-key').value = key; $('remote-key-form').dispatchEvent(new window.Event('submit', { cancelable: true })); };
+const hidden = (id) => $(id).classList.contains('hidden');
+test('the form keeps a key for the radio in use, or for the only one there is, and Forget forgets it', async () => {
   const p = pane();
-  const submit = (key) => { $('in-remote-key').value = key; $('remote-key-form').dispatchEvent(new window.Event('submit', { cancelable: true })); };
   submit(KEY);
   assert.match(state(), /choose the radio first/);
   looking = true;
   await pass(1000);
+  assert.deepEqual([$('remote-key-status').textContent, hidden('btn-remote-forget'), hidden('remote-key-form')], ['No key saved for attic', true, false]);
   submit(` ${KEY} `);
-  assert.equal(localStorage.getItem('waveglass.remote-key.attic'), KEY);
   await says(TUNES);
-  submit('');
-  assert.equal(localStorage.getItem('waveglass.remote-key.attic'), null);
+  assert.deepEqual([mine('attic'), $('in-remote-key').value, $('remote-key-status').textContent, hidden('btn-remote-forget')], [KEY, '', 'Key saved for attic', false]);
+  const calls = world.calls.length;
+  submit('  ');
+  assert.equal(world.calls.length, calls, 'no key is no question');
+  press('btn-remote-forget');
+  await until(() => world.calls.length > calls && !/connecting|disconnected/.test(state()) && state());
+  assert.deepEqual([mine('attic'), p.left, world.calls.at(-1).proof], [null, 1, undefined]);
   await says(LISTENS);
   // the one in use stays in the list though it waits for no other caller, and a row is a choice
   world.listed = [CELLAR];
@@ -522,6 +546,58 @@ test('the form keeps a key for the radio in use, or for the only one there is, a
   assert.deepEqual(rows.map((b) => [b.dataset.remote, b.getAttribute('aria-pressed')]), [['attic', 'true'], ['cellar', 'false']]);
   rows[1].click();
   await until(() => p.chosen() === 'cellar');
+});
+test('a private link may stand in the form, for this radio alone', async () => {
+  const { p } = await connected();
+  for (const text of ['https://', 'https://radio.example/app/', 'https://radio.example/app/?remote=cellar#key=x', 'https://radio.example/app/?remote=attic']) {
+    submit(text);
+    assert.deepEqual([state(), p.danger, world.calls.length, $('in-remote-key').value], ['Paste a private link for this radio.', true, 1, ''], text);
+  }
+  for (const link of ['#key=', '&key=']) {
+    localStorage.clear();
+    submit(`https://radio.example/app/?remote=attic${link}${encodeURIComponent(KEY)}`);
+    await until(() => mine('attic') === KEY, link);
+    await says(TUNES);
+  }
+});
+test('a browser that keeps nothing still tunes in this tab, and says what it could not forget', async () => {
+  const Storage = Object.getPrototypeOf(localStorage);
+  const refuses = () => { throw new Error('storage is off'); };
+  mock.method(Storage, 'getItem', refuses);
+  mock.method(Storage, 'setItem', refuses);
+  const { p } = await connected(KEY);
+  assert.match(state(), TUNES);
+  assert.deepEqual([$('remote-key-status').textContent, hidden('btn-remote-forget'), hidden('remote-share')], ['Key for attic works in this tab only', false, false]);
+  mock.restoreAll();
+  localStorage.setItem('waveglass.remote-key.attic', KEY);
+  mock.method(Storage, 'removeItem', refuses);
+  press('btn-remote-forget');
+  assert.deepEqual([state(), p.danger, p.chosen()], ['The browser could not forget this key. Check site storage.', true, 'attic']);
+});
+test('forgetting the key of a radio nobody may only listen to calls it no more', async () => {
+  looking = true;
+  world.listed = [CELLAR];
+  const p = pane();
+  await pass(1000);
+  localStorage.setItem('waveglass.remote-key.cellar', KEY);
+  p.focusCurrent();
+  assert.equal($('remote-key-status').textContent, 'Key saved for cellar');
+  press('btn-remote-forget');
+  await turns();
+  assert.deepEqual([mine('cellar'), world.calls, p.left, $('remote-key-status').textContent], [null, [], 0, 'No key saved for cellar']);
+});
+test('a choice elsewhere on the page ends the call, and its key is not kept', async () => {
+  const p = pane();
+  let yes;
+  world.call = (id, body) => new Promise((r) => { yes = () => r(answer({ sdp: ANSWER, proof: proof(KEY, 'radio', ['CC']) })); });
+  const called = p.choose('attic', KEY);
+  await until(() => yes);
+  assert.equal(p.wanted(), 'attic');
+  p.select();
+  assert.deepEqual([p.wanted(), state(), hidden('btn-remote-leave')], ['', '', true]);
+  yes();
+  assert.equal(await run(called), false);
+  assert.deepEqual([p.sources, mine('attic'), pcs[0].closed], [[], null, 1]);
 });
 test('a link carries the key behind the #, and the browser may refuse the clipboard', async () => {
   await connected(KEY);

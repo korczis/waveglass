@@ -15,7 +15,7 @@ use waveglass_radio::tuning::Record;
 
 use crate::discovery::{beacon, routes, Announcer, Listener, Table, EVERY, HERE};
 use crate::drivers::Drivers;
-use crate::front::{body, document, no, own_page, page, part, query, said, same, say, No, TUNE_MAX};
+use crate::front::{body, document, no, own_page, page, query, said, same, say, No, TUNE_MAX};
 use crate::gateway::{self, Bridge, Gateway, Kind, Refused, Stream};
 use crate::http::{Answer, Asked, Server};
 use crate::worker::{self, Host};
@@ -180,7 +180,9 @@ impl Web {
         }
         match (path, &self.page) {
             ("/" | "/index.html", Some(at)) => return page(at, &query(&whole, "lang")),
-            (_, Some(at)) if part(at, path).is_some() => return part(at, path).expect("just seen"),
+            ("/rhai.wasm" | "/profile.wasm", Some(at)) => return crate::front::file(&at.with_file_name(&path[1..]), "application/wasm"),
+            ("/assets/maplibre-gl.js" | "/assets/maplibre-gl.css", Some(at)) =>
+                return crate::front::map_asset(at, path),
             ("/healthz", _) => return Ok(say(200, &json!({ "ok": true }))),
             ("/api/bridges", _) => return Ok(self.bridges(&id)),
             _ => {}

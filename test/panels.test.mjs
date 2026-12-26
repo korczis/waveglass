@@ -33,7 +33,7 @@ function open(kind, more = {}) {
   const chart = (box, option) => { base = option; base(); return { on: (e, fn) => { on[e] = fn; }, setOption: (o) => drawn.push(o), getWidth: () => 688, getHeight: () => 176 }; };
   const kept = {};
   const board = { get: (k) => kept[k], set: (k, v) => { kept[k] = v; } };
-  const panel = panels[kind].make({ root, say, word, esc, tokens, chart, board, name: (hz) => NAMES[hz] || '', genre: (n) => (n ? `genre ${n}` : ''), listen: (hz) => heard.push(hz), ...more });
+  const panel = panels[kind].make({ root, say, word, esc, tokens, chart, board, name: (hz) => NAMES[hz] || '', genre: (n) => (n ? `genre ${n}` : ''), listen: (hz) => heard.push(hz), saved: () => [98500000], ...more });
   return { root, heard, drawn, on, kept, base: () => base(), panel, paint: (view) => panel.paint({ now: NOW, dial: 0, ...view }), rows: () => [...root.querySelectorAll('li')], text: (el, part) => kit.part(el, part).textContent };
 }
 /** What a canvas was asked to draw; jsdom draws nothing. */
@@ -242,6 +242,7 @@ test('stations: who plays what and since when, in the order chosen, also before 
   assert.deepEqual([kept.order, thrown], ['level', []]);
   paint({ signals: [], settled: false });
   assert.equal(root.lastChild.textContent, 'Reading the band…');
+  root.querySelector('[data-filter="all"]').click();
   paint({ signals: [], settled: true });
   assert.match(root.lastChild.textContent, /^No station/);
   assert.equal(root.lastChild.classList.contains('hidden'), false);
@@ -249,12 +250,58 @@ test('stations: who plays what and since when, in the order chosen, also before 
     { hz: 99100000, level: 30, station: { at: NOW / 1000 - 14, rt: 'Hello', pty: 10 } }];
   paint({ signals, settled: true, dial: 99100000 });
   assert.equal(root.lastChild.classList.contains('hidden'), true);
-  assert.deepEqual(rows().map((li) => ['name', 'mhz', 'says', 'age'].map((p) => text(li, p))), [['Vltava', '99.100 MHz', 'Hello · genre 10', 'RDS now'],
-    ['No RDS name yet', '98.500 MHz', '', 'RDS 2 min ago'], ['No RDS name yet', '97.700 MHz', '', '']]);
+  assert.deepEqual(rows().map((li) => ['name', 'mhz', 'says', 'age'].map((p) => text(li, p))), [['Vltava', '99.100', 'Hello · genre 10', 'now'],
+    ['No RDS name yet', '98.500', '', '2 min'], ['No RDS name yet', '97.700', '', '–']]);
+  assert.deepEqual(rows().map((li) => [text(li, 'level'), kit.part(li, 'bar').style.width, kit.part(li, 'age').title]), [['+30 dB', '60%', 'RDS now'], ['+20 dB', '40%', 'RDS 2 min ago'], ['+9 dB', '18%', '']]);
   assert.deepEqual(rows().map((li) => [li.firstChild.getAttribute('aria-pressed'), kit.part(li, 'name').classList.contains('font-semibold'), kit.part(li, 'name').classList.contains('text-body')]),
     [['true', true, false], ['false', false, true], ['false', false, true]]);
   rows()[0].firstChild.click();
   assert.deepEqual(heard, [99100000]);
   choose('frequency');
-  assert.equal(text(rows()[0], 'mhz'), '97.700 MHz');
+  assert.equal(text(rows()[0], 'mhz'), '97.700');
+});
+test('stations: found by name, frequency, genre or text, of all, those with RDS or those saved', () => {
+  const { root, paint, rows, text } = open('stations');
+  const signals = [{ hz: 97700000, level: 70, station: null }, { hz: 98500000, level: -3, station: { at: NOW / 1000 - 90, rt: '', pty: 3 } },
+    { hz: 99100000, level: 30, station: { at: NOW / 1000 - 14, rt: 'Hello, world', pty: 10 } }];
+  const find = (what) => { const field = root.querySelector('input'); field.value = what; field.dispatchEvent(new window.Event('input')); return rows().map((li) => text(li, 'mhz')); };
+  const press = (kind) => { root.querySelector(`[data-filter="${kind}"]`).click(); return rows().map((li) => text(li, 'mhz')); };
+  assert.deepEqual(find('99,1'), [], 'also before the first frame');
+  paint({ signals, settled: true });
+  assert.deepEqual(rows().map((li) => text(li, 'mhz')), ['99.100']);
+  for (const [what, is] of [[' VLTAVA ', ['99.100']], ['99.1', ['99.100']], ['hello, w', ['99.100']], ['genre 3', ['98.500']], ['', ['99.100', '97.700', '98.500']]]) assert.deepEqual(find(what), is, what);
+  assert.deepEqual(rows().slice(1).map((li) => kit.part(li, 'bar').style.width), ['100%', '0%'], 'a bar stays in its place');
+  root.parentElement.scrollTop = 50;
+  assert.deepEqual([press('rds'), root.parentElement.scrollTop], [['99.100', '98.500'], 0]);
+  assert.deepEqual(press('saved'), ['98.500']);
+  assert.deepEqual([...root.querySelectorAll('[data-filter]')].map((b) => [b.textContent, b.getAttribute('aria-pressed')]), [['All', 'false'], ['With RDS', 'false'], ['Saved', 'true']]);
+  const count = root.querySelector('.text-fg-brand');
+  assert.deepEqual([count.textContent, root.lastChild.classList.contains('hidden')], ['1', true]);
+  assert.deepEqual([find('vltava'), count.textContent, root.lastChild.textContent, root.lastChild.classList.contains('hidden')], [[], '0', 'No matching stations.', false]);
+});
+test('stations: the one tuned in is brought into view, once, as proven', () => {
+  for (const [high, over, y, tall, is] of cases('Panels', 'shown')) {
+    const { root, paint } = open('stations');
+    const box = root.parentElement;
+    box.scrollTop = 1000;
+    const size = (el, name, value) => Object.defineProperty(el, name, { configurable: true, value });
+    size(box, 'clientHeight', high);
+    size(root.firstChild, 'offsetHeight', over);
+    const signals = [{ hz: 99100000, level: 30, station: null }];
+    paint({ signals, settled: true });
+    const li = root.querySelector('li');
+    size(li, 'offsetHeight', tall);
+    li.getBoundingClientRect = () => ({ top: 7 + y + 1000 - box.scrollTop });
+    box.getBoundingClientRect = () => ({ top: 7 });
+    paint({ signals, settled: true, dial: 99100000 });
+    assert.equal(box.scrollTop, 1000, 'a panel that is not shown moves nothing');
+    size(root, 'offsetHeight', 500);
+    paint({ signals, settled: true, dial: 99100000 });
+    assert.equal(y + 1000 - box.scrollTop, is, `${y} of ${high}`);
+    box.scrollTop = 0;
+    paint({ signals, settled: true, dial: 99100000 });
+    assert.equal(box.scrollTop, 0, 'the reader scrolls on');
+    delete box.getBoundingClientRect;
+    delete box.clientHeight;
+  }
 });

@@ -13,20 +13,26 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
-const { radios } = require('./panes.cjs');
+const { radios, pane } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const CHROME = flag('--chrome', process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
-const PAGE = fs.readFileSync(path.join(__dirname, '../dist/app/index.html'));
+const pages = new Map(['/', '/cs/'].map((route) =>
+  [route, fs.readFileSync(path.join(__dirname, '../dist', route, 'app/index.html'))]));
 
 const found = process.platform === 'darwin' ? fs.readdirSync('/dev').map((n) => /^cu\.usbmodem(flip_\w+)\d$/.exec(n)).find(Boolean) : null;
 if (!found) { console.log('no Flipper Zero on this computer (this test knows macOS)'); process.exit(12); }
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const server = http.createServer((q, r) => { if (new URL(q.url, 'http://x').pathname === '/') { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(PAGE); } else { r.writeHead(404); r.end(); } });
+  const server = http.createServer((q, r) => {
+    const body = pages.get(new URL(q.url, 'http://x').pathname);
+    if (!body) return r.writeHead(404).end();
+    r.setHeader('content-type', 'text/html; charset=utf-8');
+    r.end(body);
+  });
   await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
   const origin = `http://127.0.0.1:${server.address().port}`;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-flipper-'));
@@ -35,14 +41,21 @@ if (!found) { console.log('no Flipper Zero on this computer (this test knows mac
   fs.writeFileSync(path.join(profile, 'Default/Preferences'), JSON.stringify({ profile: { content_settings: { exceptions: {
     serial_chooser_data: { [`${origin},*`]: { last_modified: '13400000000000000', setting: { 'chosen-objects': [allowed] } } } } } } }));
   const browser = await chromium.launchPersistentContext(profile, { executablePath: CHROME, headless: !argv.includes('--headed'), viewport: { width: 1280, height: 900 } });
-  let failed = 0;
-  const step = async (name, fn) => { try { await fn(); console.log(`ok   ${name}`); } catch (e) { failed += 1; console.log(`FAIL ${name}: ${e.message}`); } };
+  // Later steps rely on the session opened by the first one.
+  const step = async (name, fn) => {
+    console.log(`test ${name}`);
+    await fn();
+    console.log(`ok   ${name}`);
+  };
   try {
     const page = browser.pages()[0];
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const reads = (id, re) => page.waitForFunction(([i, r]) => new RegExp(r).test(document.getElementById(i).textContent), [id, re.source], { timeout: 15000 })
-      .catch(async () => { throw new Error(`${id} says "${await page.textContent(`#${id}`)}"`); });
+      .catch(async () => {
+        const message = await page.textContent(`#${id}`);
+        throw new Error(`${id}: ${message.includes('firmware') ? 'unexpected status' : message}`);
+      });
     const connect = async () => { await radios(page); await page.click('#btn-radio-flipper'); await reads('flipper-state', / · firmware .+ · battery \d+ %$/); };
     const screen = () => page.evaluate(() => [...document.getElementById('flipper-screen').getContext('2d').getImageData(0, 0, 128, 64).data].filter((_, i) => i % 4 === 0).join(''));
     const drawn = (before) => page.waitForFunction((was) => { const d = [...document.getElementById('flipper-screen').getContext('2d').getImageData(0, 0, 128, 64).data].filter((_, i) => i % 4 === 0).join(''); return /^(?=.*255)/.test(d) && d !== was; }, before, { timeout: 3000 });
@@ -68,7 +81,7 @@ if (!found) { console.log('no Flipper Zero on this computer (this test knows mac
       await page.click('#btn-flipper-listen');
       await reads('flipper-ear', /^listening on 433\.92 MHz/);
       await page.waitForTimeout(Number(flag('--listen', '3')) * 1000);
-      console.log(`     heard: ${(await page.$$eval('#flipper-heard > li', (l) => l.map((x) => x.innerText.replace(/\n+/g, ' | ')))).join('\n            ') || 'nothing in that time'}`);
+      console.log(`     packets: ${await page.locator('#flipper-heard > li').count()}`);
       await page.locator('#pane-flipper').screenshot({ path: path.join(OUT, 'flipper-heard.png') });
       await page.click('#btn-flipper-listen');
       await page.waitForSelector('#flipper-screen');
@@ -87,14 +100,25 @@ if (!found) { console.log('no Flipper Zero on this computer (this test knows mac
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
       await connect();
     });
-    await step('a second page is told who holds it', async () => {
+    await step('a second tab can retry after the first tab releases the port', async () => {
       const other = await browser.newPage();
-      await other.goto(`${origin}/`);
-      await other.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
-      await radios(other);
-      await other.click('#btn-radio-flipper');
-      await other.waitForFunction(() => /another program or tab holds the Flipper/.test(document.getElementById('radio-flipper-state').textContent), null, { timeout: 15000 });
+      other.on('pageerror', (e) => errors.push(e.message));
+      await other.goto(`${origin}/cs/`);
+      await pane(other, 'flipper');
+      await other.click('#btn-flipper');
+      await other.waitForSelector('#btn-flipper-pick', { timeout: 15000 });
+      assert.match(await other.textContent('#flipper-state'), /Port USB.*NetworkError/);
+      await page.click('#btn-flipper');
+      await reads('flipper-state', /^disconnected$/);
+      await other.click('#btn-flipper');
+      await other.waitForSelector('#flipper-screen');
+      await other.waitForFunction(() => document.getElementById('flipper-screen')
+        .getContext('2d').getImageData(0, 0, 128, 64).data.some((n, i) => i % 4 === 3 && n));
+      await other.click('#btn-flipper');
+      await other.waitForFunction(() =>
+        document.getElementById('flipper-state').textContent === 'odpojeno');
       await other.close();
+      await connect();
     });
     await step('the port is free at the end, and the page had no error', async () => {
       await page.click('#btn-flipper');
@@ -106,5 +130,4 @@ if (!found) { console.log('no Flipper Zero on this computer (this test knows mac
     server.close();
     fs.rmSync(profile, { recursive: true, force: true });
   }
-  process.exitCode = failed ? 1 : 0;
 })();

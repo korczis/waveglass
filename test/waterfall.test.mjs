@@ -5,15 +5,17 @@ import { test } from 'node:test';
 import { guards } from './guards.mjs';
 
 const GREY = ['#000000', '#ffffff']; // colour i of 256 is i itself
-globalThis.window = {};
+globalThis.window = globalThis;
+await import('../src/signals.js');
 await import('../src/waterfall.js');
 
 function made({ rows = 10, stops = GREY, view = [94, 102] } = {}) {
   const w = { done: [], ink: '', view, options: [] };
   const ctx = { set fillStyle(c) { w.ink = c; }, drawImage: (from, ...a) => w.done.push(['move', ...a]), fillRect: (...a) => w.done.push(['fill', w.ink, ...a]),
-    createImageData: (n) => ({ data: new Uint8ClampedArray(n * 4) }), putImageData: (img, x, y) => { w.row = [...img.data]; w.done.push(['row', y]); } };
-  const canvas = { width: 300, height: 150, getContext: () => ctx };
-  globalThis.document = { createElement: () => canvas };
+    createImageData: (n, high) => ({ data: new Uint8ClampedArray(n * high * 4) }), putImageData: (img, x, y) => { w.row = Array.from(img.data); w.done.push(['row', y]); } };
+  const [canvas, density] = [0, 1].map(() => ({ width: 300, height: 150, getContext: () => ctx }));
+  const both = [canvas, density];
+  globalThis.document = { createElement: () => both.shift() };
   // both charts 100 pixels between a margin of 10: the spectrum over the view, the waterfall over its rows
   const mhz = (px) => w.view[0] + ((px - 10) / 100) * (w.view[1] - w.view[0]);
   const spectrum = { getWidth: () => 120, convertFromPixel: (at, [x]) => [mhz(x), 0] };
@@ -22,7 +24,7 @@ function made({ rows = 10, stops = GREY, view = [94, 102] } = {}) {
   w.fall.retheme();
   w.take = () => w.done.splice(0);
   w.image = () => w.options.at(-1).graphic[0];
-  return Object.assign(w, { canvas });
+  return Object.assign(w, { canvas, density });
 }
 const frame = (more = {}) => ({ freq: 98e6, rate: 8e6, bins: 4, floor: -90, db: [-93, -93, -93, -93], ...more });
 
@@ -88,7 +90,7 @@ test('the rows stand under the frequencies the spectrum shows: the proven cases'
   for (const [[low, all, a, b], [from, wide], why] of guards('Waterfall', 'part')) {
     const w = made({ view: [a, b] });
     const f = frame({ freq: (low + all / 2) * 1e6, rate: all * 1e6, bins: all * 128, db: Array(all * 128).fill(-90) });
-    assert.deepEqual(w.fall.push(f, 1) && w.fall.draw(f, 0), [a, b]);
+    assert.deepEqual(w.fall.push(f, 1) && w.fall.draw(f, 0, []), [a, b]);
     const { style, x, y } = w.image();
     assert.deepEqual([style.sx, style.sWidth, style.sy, style.sHeight, y, style.height], [from * 128, wide * 128, 0, 10, 0, 20], why);
     assert.deepEqual([x, style.width], [10 + ((low + from - a) / (b - a)) * 100, (wide / (b - a)) * 100], why);
@@ -96,6 +98,59 @@ test('the rows stand under the frequencies the spectrum shows: the proven cases'
 });
 test('the dial is marked where it is in view, also before the first row', () => {
   const w = made();
-  const marks = (dial) => { w.fall.draw(frame(), dial); return w.options.at(-2).series[0].markLine.data; };
+  const marks = (dial, reference = []) => { w.fall.draw(frame(), dial, reference); return w.options.at(-2).series[0].markLine.data; };
   assert.deepEqual([marks(98.4e6), marks(94e6), marks(110e6), w.options[0].xAxis], [[{ xAxis: 98.4 }], [], [], { min: 94, max: 102 }]);
+  assert.deepEqual(marks(98.4e6, [{ xAxis: 97 }]), [{ xAxis: 98.4 }, { xAxis: 97 }], 'and what it is compared with');
+});
+const one = (t, more) => frame({ t, ...more });
+test('the frames kept are the last ones of one view: the proven cases', () => {
+  for (const [[quarters], is, why] of guards('Waterfall', 'remember')) {
+    const w = made();
+    for (const q of quarters) w.fall.remember(one(q / 4));
+    assert.deepEqual(w.fall.history.map((f) => f.t * 4), is, why);
+  }
+  for (const change of [{ freq: 99e6 }, { bins: 2 }, { rate: 4e6 }]) {
+    const w = made();
+    w.fall.remember(one(1));
+    w.fall.remember(one(1.1, change));
+    assert.deepEqual(w.fall.history.map((f) => f.t), [1.1], JSON.stringify(change));
+  }
+  const w = made();
+  for (let i = 0; i < 400; i += 1) w.fall.remember({ ...one(i / 64), iq: 'never kept' });
+  assert.deepEqual([w.fall.history.length, w.fall.history.at(-1).t, Object.keys(w.fall.history[0])], [300, 399 / 64, ['bins', 'freq', 'rate', 'floor', 'db', 't']]);
+  w.fall.clear();
+  assert.deepEqual([w.fall.history, w.fall.levels(97e6, 99e6)], [[], []]);
+});
+test('what stood out between two frequencies, by its age; nothing where the radio did not listen', () => {
+  const w = made();
+  w.fall.remember(one(5, { db: [-80, -60, -20, -70] }));
+  w.fall.remember(one(6.5, { floor: -92, db: [-80, -62, -20, -70] }));
+  assert.deepEqual(w.fall.levels(100e6, 102e6), [[-1.5, 20], [0, 22]]);
+  assert.deepEqual(w.fall.levels(95e6, 97e6), [[-1.5, 70], [0, 72]]);
+  assert.deepEqual(w.fall.levels(95e6, 97e6, true), [[-1.5, 10], [0, 12]], 'the middle is the converter\'s own');
+  assert.deepEqual(w.fall.levels(110e6, 111e6), [[-1.5, null], [0, null]]);
+});
+test('the most and the mean of the power kept, each bin at its middle', () => {
+  const w = made();
+  w.fall.remember(one(0, { db: [-90, -90, -90, -30] }));
+  w.fall.remember(one(1, { db: [-90, -80, -90, -Infinity] }));
+  const [max, mean] = w.fall.envelope();
+  assert.deepEqual(max, [[95, -90], [97, -80], [99, -90], [101, -30]]);
+  assert.deepEqual(mean.map(([x, y]) => [x, +y.toFixed(3)]), [[95, -90], [97, -82.596], [99, -90], [101, -33.01]], 'a mean of powers, not of decibels');
+});
+test('how often a bin stood at a power, and what is out of view in no cell: the proven cases', () => {
+  for (const [[min, max, db], is, why] of guards('Waterfall', 'cell')) {
+    const w = made();
+    for (const t of [0, 1]) w.fall.remember(one(t, { bins: 1, db: [db] }));
+    assert.equal(w.fall.persistence(min, max), w.density);
+    assert.deepEqual([w.density.width, w.density.height, w.row.length], [1, 96, 384]);
+    const lit = Array.from({ length: 96 }, (_, y) => y).filter((y) => w.row[y * 4] > 0);
+    assert.deepEqual(lit, is >= 0 && is < 96 ? [is] : [], why);
+    for (const y of lit) assert.deepEqual(w.row.slice(y * 4, y * 4 + 4), [255, 255, 255, 255], 'each frame there: the ramp\'s last colour');
+  }
+  const w = made();
+  for (const [t, db] of [[0, -50], [1, -50], [2, -20]]) w.fall.remember(one(t, { bins: 1, db: [db] }));
+  w.fall.persistence(-100, 0);
+  const at = (db) => w.row[Math.floor(-db * 96 / 100) * 4];
+  assert.ok(at(-50) > at(-20) && at(-20) > 0, 'more often is brighter');
 });

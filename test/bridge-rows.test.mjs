@@ -9,6 +9,7 @@ import { guards } from './guards.mjs';
 const { window } = new JSDOM('', { url: 'http://radio.example/#x' });
 Object.assign(globalThis, { window, document: window.document, location: window.location, history: window.history });
 await import('../src/radios.js');
+window.WaveglassRadioRows = globalThis.WaveglassRadioRows;
 await import('../src/bridges.js');
 mock.timers.enable({ apis: ['setInterval'] });
 const settle = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };

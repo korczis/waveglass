@@ -31,28 +31,62 @@ theorem none_moves (keep : Option Nat) (there items : List Nat) (h : ∀ x, x �
   have stay : (there.filter fun x => items.contains x || some x == keep) = there := List.filter_eq_self.2 (by grind)
   unfold rows; dsimp only; rw [stay, List.filter_eq_nil_iff.2 (by grind), List.append_nil]
 
-/-- The button an arrow leads to from button `i` of `n`; -1 is none of them. -/
-def down (n i : Int) : Int := (i + 1 + n) % n
-def up (n i : Int) : Int := ((if i < 0 then n - 1 else i - 1) + n) % n
+/-! Its keys go through the rows that can be pressed; the panel itself has index -1. -/
 
-/-- It is always one of them. -/
-theorem down_is_one (n i : Int) (h : 0 < n) : 0 ≤ down n i ∧ down n i < n :=
-  ⟨Int.emod_nonneg _ (by omega), Int.emod_lt_of_pos _ h⟩
-theorem up_is_one (n i : Int) (h : 0 < n) : 0 ≤ up n i ∧ up n i < n :=
-  ⟨Int.emod_nonneg _ (by omega), Int.emod_lt_of_pos _ h⟩
+inductive Key | home | last | down | up | other
+
+/-- The row a key leads to from row `i` of `n`; -1 is none of them. -/
+def destination (key : Key) (i n : Int) : Int :=
+  if n = 0 then -1 else
+    match key with
+    | .home => 0
+    | .last => n - 1
+    | .down => if i + 1 = n then 0 else i + 1
+    | .up => if i ≤ 0 then n - 1 else i - 1
+    | .other => -1
+
+theorem empty (key : Key) (i : Int) : destination key i 0 = -1 := by
+  simp [destination]
+
+theorem in_range (key : Key) (i n : Int) (lo : -1 ≤ i) (hi : i < n) :
+    destination key i n = -1 ∨ (0 ≤ destination key i n ∧ destination key i n < n) := by
+  cases key <;> simp only [destination] <;> (repeat' split) <;> omega
+
+theorem round_trip (i n : Int) (lo : 0 ≤ i) (hi : i < n) :
+    destination .up (destination .down i n) n = i := by
+  simp only [destination]
+  repeat' split
+  all_goals omega
+
+/-- The two arrows, as the cases below ask for them. -/
+def down (n i : Int) : Int := destination .down i n
+def up (n i : Int) : Int := destination .up i n
+
+/-- An arrow always leads to one of them. -/
+theorem down_is_one (n i : Int) (h : 0 < n) (lo : -1 ≤ i) (hi : i < n) : 0 ≤ down n i ∧ down n i < n := by
+  simp only [down, destination]; repeat' split
+  all_goals omega
+theorem up_is_one (n i : Int) (h : 0 < n) (hi : i < n) : 0 ≤ up n i ∧ up n i < n := by
+  simp only [up, destination]; repeat' split
+  all_goals omega
 
 /-- From none, down is the first and up the last. -/
 theorem from_none (n : Int) (h : 0 < n) : down n (-1) = 0 ∧ up n (-1) = n - 1 := by
-  unfold down up
-  constructor
-  · rw [show (-1 : Int) + 1 + n = n by omega, Int.emod_self]
-  · rw [ite_eq_left (by omega), Int.add_emod_right, Int.emod_eq_of_lt (by omega) (by omega)]
+  have z : n ≠ 0 := by omega
+  have o : ¬(0 = n) := by omega
+  simp [down, up, destination, z, o]
 
 /-- From one of them they are the arrows of the tabs: there and back, and to every one (Tabs.reaches_all). -/
-theorem as_tabs (n i : Int) (h : 0 ≤ i) : down n i = Tabs.beside n i 1 ∧ up n i = Tabs.beside n i (-1) := by
-  unfold down up Tabs.beside
-  rw [ite_eq_right (by omega)]
-  exact ⟨rfl, rfl⟩
+theorem as_tabs (n i : Int) (lo : 0 ≤ i) (hi : i < n) : down n i = Tabs.beside n i 1 ∧ up n i = Tabs.beside n i (-1) := by
+  have z : n ≠ 0 := by omega
+  simp only [down, up, destination, Tabs.beside, z, ↓reduceIte]
+  constructor
+  · by_cases e : i + 1 = n
+    · rw [ite_eq_left e, show i + 1 + n = n + n by omega, Int.add_emod_right, Int.emod_self]
+    · rw [ite_eq_right e, Int.add_emod_right, Int.emod_eq_of_lt (by omega) (by omega)]
+  · by_cases e : i ≤ 0
+    · rw [ite_eq_left e, Int.emod_eq_of_lt (by omega) (by omega)]; omega
+    · rw [ite_eq_right e, Int.add_emod_right, Int.emod_eq_of_lt (by omega) (by omega)]; omega
 
 -- what the page's own code is held to as well (test/guards.mjs)
 #guard rows none [] [3, 1, 2] = [3, 1, 2]

@@ -84,10 +84,15 @@ answer to that question, and the end comes last. -/
 def settled (es : List Nat) : List (Nat × Bool) :=
   (after (es.map (fun n => if n = 0 then .ask else .answer n) ++ [.ends])).settled
 
-/-! A key is tried from a link first, then the one this browser keeps for the radio, then one another
-radio took. The link's stays in its tab until the radio has judged it. -/
+/-! A key is tried from a link or the form first, then the one this browser keeps for the radio, then the one
+the radio in use took. The first stays with its call until the radio has judged it; what is written then is
+`after` of RemoteKeys.lean. -/
 
 def tried (link own other : Option Nat) : Option Nat := link.or (own.or other)
+
+/-- The key of the radio in use is lent to another only for a click on its row, never for an address. -/
+def asked (clicked : Bool) (link own inUse : Option Nat) : Option Nat := tried link own (if clicked then inUse else none)
+theorem address_borrows_none (link own inUse : Option Nat) : asked false link own inUse = link.or own := by cases link <;> cases own <;> rfl
 
 /-- What the browser keeps for this radio once it said whether the key may tune. -/
 def kept (link own other : Option Nat) (taken : Bool) : Option Nat := if taken then (tried link own other).or own else own
@@ -119,9 +124,11 @@ theorem steady (link own other : Option Nat) : kept none (kept link own other tr
 #guard kept none none (some 3) true = some 3
 #guard kept none none (some 3) false = none
 #guard kept none none none false = none
-#guard tried (some 1) (some 2) (some 3) = some 1
-#guard tried none (some 2) (some 3) = some 2
-#guard tried none none (some 3) = some 3
-#guard tried none none none = none
+#guard asked true (some 1) (some 2) (some 3) = some 1
+#guard asked true none (some 2) (some 3) = some 2
+#guard asked true none none (some 3) = some 3
+#guard asked false none none (some 3) = none
+#guard asked false (some 1) none (some 3) = some 1
+#guard asked true none none none = none
 
 end Waveglass.Remote

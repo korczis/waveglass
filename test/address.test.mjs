@@ -14,6 +14,7 @@ Object.defineProperty(globalThis, 'location', { configurable: true, get: () => p
 let may; // what the browser says of the local network; null where it knows no such permission
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { permissions: { query: async () => { if (may === null) throw new TypeError('no such name'); return { state: may }; } } } });
 await import('../src/radios.js');
+window.WaveglassRadioRows = globalThis.WaveglassRadioRows;
 await import('../src/address.js');
 
 const { base } = window.WaveglassAddresses;
@@ -34,15 +35,15 @@ test('what is kept is what was typed, read again too: the proven cases', () => {
 });
 
 /** The part over the page's own form; `answers(url)` is what the radio there says, or throws. */
-function part({ answers = () => ({ station: 'Attic' }), kept = [] } = {}) {
+function part({ answers = () => ({ station: 'Attic' }), kept = [], join } = {}) {
   for (const id of ['address-form', 'address-list']) $(id).replaceWith($(id).cloneNode(id === 'address-form'));
   $('address-list').replaceChildren();
   $('address-state').textContent = '';
   const board = globalThis.WaveglassBoard.create({ storage: { getItem: () => null, setItem() {}, removeItem() {} } });
   board.set('radios', kept);
-  const w = { board, joined: [], error: false, shown: '' };
-  w.at = window.WaveglassAddresses({ $, board, say, heard: (t) => `heard: ${t}`, danger: (el, on) => { w.error = on; }, shown: () => w.shown,
-    at: (url) => ({ url, status: async () => answers(url) }), join: async (s) => { w.joined.push(s.url); w.shown = s.url; } });
+  const w = { board, joined: [], error: false, shown: '', select: globalThis.WaveglassRadioChoice(), seen: [] };
+  w.at = window.WaveglassAddresses({ $, board, say, heard: (t) => `heard: ${t}`, danger: (el, on) => { w.error = on; }, shown: () => w.shown, select: w.select,
+    at: (url) => ({ url, status: async (signal) => { w.seen.push(signal); return answers(url); } }), join: async (s, status) => { w.joined.push(s.url); w.shown = s.url; if (join) await join(w, status); } });
   w.rows = () => [...$('address-list').querySelectorAll('li')].map((li) => [li.querySelector('[data-name]').textContent, li.querySelector('[data-about]').textContent, li.firstChild.getAttribute('aria-pressed')]);
   return w;
 }
@@ -130,8 +131,34 @@ test('of two radios chosen quickly the last one stays, whichever answers first',
   await settle();
   const last = w.at.choose('http://c.local:1');
   await settle();
-  held['http://a.local:1'].ok({ station: 'A' });
   held['http://b.local:1'].fail(new Error('late'));
   held['http://c.local:1'].ok({ station: 'C' });
   assert.deepEqual([await Promise.all(slow), await last, w.joined, $('address-state').textContent, w.error], [[false, false], true, ['http://c.local:1'], '', false]);
+  assert.equal(held['http://a.local:1'], undefined, 'given up while the browser was asked: it is not called');
+  assert.deepEqual(w.seen.map((signal) => signal.aborted), [true, false], 'the call given up is ended');
+});
+test('another choice on the page ends this one, at whatever it waits', async () => {
+  const URL_ = 'http://192.0.2.20:8073';
+  let answer;
+  const held = () => new Promise((ok, fail) => { answer = { ok, fail }; });
+  const given = async (w, finish) => {
+    const called = w.at.choose(URL_);
+    await settle();
+    assert.equal($('address-state').textContent, 'connecting…');
+    w.select();
+    assert.equal($('address-state').textContent, '');
+    finish();
+    assert.equal(await called, false);
+    assert.deepEqual([w.joined, w.board.get('radios'), $('address-state').textContent, w.error], [[], [], '', false]);
+  };
+  await given(part({ answers: held }), () => answer.ok({ station: 'Late' }));
+  await given(part({ answers: held }), () => answer.fail(new TypeError('late')));
+  // while it is found out why nothing came
+  let asked;
+  globalThis.fetch = () => new Promise((ok) => { asked = ok; });
+  await given(part({ answers: lost }), () => asked({}));
+  // while the page takes the radio in: it is kept, and what is said is the other choice's
+  const w = part({ join: (own, status) => { assert.deepEqual(status, { station: 'Attic' }); own.select(); $('address-state').textContent = 'another is called'; } });
+  assert.equal(await w.at.choose(URL_), true);
+  assert.deepEqual([w.joined, $('address-state').textContent], [[URL_], 'another is called']);
 });
