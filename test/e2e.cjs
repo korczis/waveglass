@@ -1075,8 +1075,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await page.locator('#spectrum-title').click();
         await page.keyboard.press('-');
         await page.waitForFunction(() => window.__sdr.params.width === 210000 && window.__sdr.last.channel.bandwidth === 210000);
-        await page.waitForTimeout(1000);
-        const after = await page.evaluate(() => window.__sdr.local.rds.blocks);
+        // on a busy machine the blocks come slower, but a receiver that kept its RDS never counts back
+        const after = await (await page.waitForFunction((n) => { const now = window.__sdr.local.rds?.blocks ?? 0; return (now < n || now >= n + 20) && { now }; }, blocks, { polling: 20 })).evaluate((x) => x.now);
         assert.ok(after >= blocks + 20, `RDS blocks ${blocks}, then ${after}`);
         await page.click('#btn-width-reset');
         await page.waitForFunction(() => window.__sdr.params.width === 220000);

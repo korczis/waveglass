@@ -22,7 +22,8 @@ provenance:
 ## Decision
 
 1. `native/server` is one crate and one program, `waveglass`. Each part of the server becomes a
-   subcommand and a module of it: `waveglass mcp` now, the web server, the bridge and the remote side later.
+   subcommand and a module of it: `waveglass mcp` first, then `waveglass rendezvous`; the web server, the bridge
+   and the remote side later.
 2. The MCP server goes first, although the issue lists it last. It speaks to the radio only through the
    HTTP API, so it is replaced without touching a layer that others stand on.
 3. What the program answers from files (the tools, the bands, the plates, the entities) is built into it.
@@ -36,6 +37,11 @@ provenance:
 7. The tool `devices` watches the band before it answers. The radio hears devices only while someone
    watches, so a single question always met an empty table; the port's test found it.
 
+8. The rendezvous is the second, on the HTTP server the gate brought (ADR 0013). With it comes the check of a
+   record against its JSON Schema (`native/server/contract.rs`), which every later layer needs. It keeps the
+   contract with two differences: a radio's secret is judged before its body is read, and a body sent in
+   chunks is taken. At home it runs from the one program that is also the uplink.
+
 ## Alternatives rejected
 
 - **All layers in one change:** 3,400 lines with no step to go back to.
@@ -44,5 +50,6 @@ provenance:
 ## Consequences
 
 An agent's configuration changes from `python3 server/mcp_server.py` to `server/native/waveglass mcp`.
-Nothing here has a property worth a Lean proof: the parts are parsing and forwarding. The gateway's table
+Nothing here has a property worth a Lean proof: the parts are parsing and forwarding, and the bounds of the
+rendezvous are comparisons under one lock, which its tests reach. The gateway's table
 and its bounds (ADR 0005) will.

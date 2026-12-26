@@ -39,13 +39,13 @@ https page may not call a plain http one. A VPN solves it for its members only.
 
 - **WebRTC data channels, page to radio.** ICE with public STUN servers finds the way through both
   NATs, DTLS encrypts it, and every browser has it. The media does not pass through a server.
-- **A rendezvous that knows nothing.** `server/rendezvous.py` runs from Python's standard library,
+- **A rendezvous that knows nothing.** `waveglass rendezvous` (`native/server/rendezvous.rs`; Python until ADR 0012)
   holds its state in memory and passes one offer and one answer. A radio waits there by a held HTTP
   request, so it needs no WebSocket and no open port. Only enrolled radios may wait (the SHA-256 of
   a secret in the setting `WAVEGLASS_RADIOS`), so nobody else can put a name on the public page.
 - **Where the public one runs** (superseded by ADR 0013: at home, behind a gate): in the owner's Majordomus, as an extension, once it can carry one. Until
   then `server/remote.json` names none, the published page asks nobody and says so, and the feature is a
-  draft. `server/rendezvous.py` is the contract the extension must keep, and works for anyone who
+  draft. `waveglass rendezvous` is the contract the extension must keep, and works for anyone who
   hosts it.
 - **Capabilities, not addresses.** A radio says its range, modes, kind and who may use it
   (`server/remote-radio.schema.json`), and the list can be asked by them (`/radios?covers=98&mode=wfm`).

@@ -12,7 +12,7 @@ test('the proof is about the limits the code has', () => {
     stun: found('server/remote.py', /^STUN_S = (\d+)/m),
     relayTry: found('server/remote.py', /^RELAY_TRY_S = (\d+)/m),
     connect: found('server/remote.py', /^CONNECT_S = (\d+)/m),
-    answer: found('server/rendezvous.py', /^ANSWER_S = (\d+)/m),
+    answer: found('native/server/rendezvous.rs', /answer: s\((\d+)\)/),
     gateCall: found('native/server/gate.rs', /call: s\((\d+)\)/),
     pageOpen: found('src/remote.js', /const OPEN_MS = (\d+)/, 1000),
     pageCall: found('src/remote.js', /const CALL_MS = (\d+)/, 1000),

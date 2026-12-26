@@ -7,9 +7,11 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::json;
+use waveglass::contract::check;
 use waveglass::gate::passes;
 use waveglass::http::Server;
 use waveglass::mcp::{describe, serve, Api};
+use waveglass::rendezvous::{self, Desk, Times};
 
 /// The fastest of `n` runs, in milliseconds: the others measure the machine's other work.
 fn fastest(n: usize, mut run: impl FnMut()) -> f64 {
@@ -39,6 +41,10 @@ fn main() {
     figure("native/server/mcp.rs: entity, one station", fastest(200, || say(&station)), 5.0);
     let audio: Vec<[f32; 2]> = (0..480_000).map(|i| [(i as f32 * 0.1).sin() / 2.0; 2]).collect();
     figure("native/server/mcp.rs: listen, 10 s of audio described", fastest(5, || { describe(&audio).expect("audio"); }), 1000.0);
+    let schema = serde_json::from_str(include_str!("../../server/remote-radio.schema.json")).expect("a schema");
+    let about = json!({ "schema": "waveglass-remote-radio/1", "id": "attic", "name": "Attic", "driver": "sim", "device": "Simulated radio",
+        "simulated": true, "covers": [1, 6000], "modes": ["wfm", "nfm", "am"], "listen": "all", "tune": "key" });
+    figure("native/server/contract.rs: a radio's record checked", fastest(200, || check(&about, &schema, "the radio").expect("it matches")), 1.0);
     // a stranger's request is judged before anything else is done with it
     figure("native/server/gate.rs: 1000 paths judged", fastest(50, || {
         for i in 0..500 {
@@ -55,6 +61,18 @@ fn main() {
         let mut said = String::new();
         to.read_to_string(&mut said).expect("it answers");
         assert!(said.ends_with("{}"));
+    }), 20.0);
+    server.stop();
+    let desk = Arc::new(Desk::new("", Times::default()).expect("a desk"));
+    let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
+    let (at, serving) = (server.addr(), server.clone());
+    std::thread::spawn(move || rendezvous::serve(&serving, desk));
+    figure("native/server/rendezvous.rs: the list of radios", fastest(100, || {
+        let mut to = TcpStream::connect(at).expect("it listens");
+        to.write_all(b"GET /radios HTTP/1.1\r\n\r\n").expect("it reads");
+        let mut said = String::new();
+        to.read_to_string(&mut said).expect("it answers");
+        assert!(said.contains("radios"));
     }), 20.0);
     server.stop();
     figure("native/server/main.rs and native/server/lib.rs: the program starts", fastest(10, || {

@@ -1,4 +1,4 @@
-// A radio behind NAT as the page's source: found at the rendezvous (server/rendezvous.py), reached
+// A radio behind NAT as the page's source: found at the rendezvous (native/server/rendezvous.rs), reached
 // directly over WebRTC, spoken to over data channels by the names server/remote.py answers. The same
 // client the page has for the server, the demo and USB: status, tune, connect and audioSource.
 (function () {
