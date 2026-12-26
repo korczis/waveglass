@@ -37,7 +37,6 @@
     owner = null;
   }
   function show(el) {
-    if (owner === el) return;
     hide();
     if (!el.isConnected || !el.title) return;
     owner = el;
