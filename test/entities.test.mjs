@@ -222,23 +222,23 @@ check('a card wraps between words, cuts what does not fit, and renders as PNG or
   assert.deepEqual(wrap('one two three four', 9, 2), ['one two', 'three…']);
   assert.deepEqual(wrap('a supercalifragilistic word', 8, 3), ['a', 'superca…', 'word']);
   assert.deepEqual(wrap('fits', 10, 1), ['fits']);
-  const svg = card({ path: 'stations/x/', title: 'A & B', kind: 'Station', description: 'd <x>' }, r.site, 'abcdef0123');
+  const svg = card({ path: 'stations/x/', title: 'A & B', kind: 'Station', description: 'd <x>' }, r.site);
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1200" height="630"/);
   assert.match(svg, /A &amp; B/);
   assert.match(svg, /d &lt;x&gt;/);
-  assert.match(svg, /commit abcdef0/);
+  assert.doesNotMatch(svg, /commit/, 'a card that names the commit is drawn again at every commit');
   assert.equal(pngSize(Buffer.from('not a png at all, not at all')), null);
   assert.equal(format('/nonexistent/rsvg-convert'), 'svg', 'no renderer: SVG');
   const dir = mkdtempSync(join(tmpdir(), 'wg-og-'));
   const p = [{ path: 'x/', title: 'X', kind: 'K', description: 'D' }];
-  assert.deepEqual(writeCards(p, { dir, site: r.site, revision: 'a'.repeat(40), ext: 'svg' }), ['x']);
+  assert.deepEqual(writeCards(p, { dir, site: r.site, ext: 'svg' }), ['x']);
   assert.match(readFileSync(join(dir, 'x.svg'), 'utf8'), /^<svg/);
-  assert.throws(() => writeCards(p, { dir, site: r.site, revision: 'a'.repeat(40), ext: 'png', bin: '/usr/bin/false' }),
+  assert.throws(() => writeCards(p, { dir, site: r.site, ext: 'png', bin: '/usr/bin/false' }),
     /og: \/usr\/bin\/false refused the card of 'x\/'/);
   // a card drawn once is copied after that, and one whose words changed is drawn
   const bin = join(dir, 'draw.sh');
   writeFileSync(bin, `#!/bin/sh\necho drawn >> '${dir}/count'\ncat > "$8"\n`, { mode: 0o755 });
-  const draw = (title) => writeCards([{ ...p[0], title }], { dir, site: r.site, revision: 'a'.repeat(40), ext: 'png', bin, drawn: join(dir, 'drawn') });
+  const draw = (title) => writeCards([{ ...p[0], title }], { dir, site: r.site, ext: 'png', bin, drawn: join(dir, 'drawn') });
   for (const title of ['X', 'X', 'Y', 'X']) draw(title);
   assert.equal(readFileSync(join(dir, 'count'), 'utf8').trim().split('\n').length, 2);
   assert.match(readFileSync(join(dir, 'x.png'), 'utf8'), />X</);

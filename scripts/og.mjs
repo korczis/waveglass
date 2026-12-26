@@ -38,8 +38,9 @@ export function wrap(text, chars, lines) {
 
 const tspans = (lines, x, y, step) => lines.map((l, i) => `<tspan x="${x}" y="${y + i * step}">${esc(l)}</tspan>`).join('');
 
-/** The SVG of a card: { path, title, kind, description } and the commit it was built from. */
-export function card(p, site, revision) {
+/** The SVG of a card: { path, title, kind, description }. It names no commit: a card that did would be drawn
+ * again for every page at every commit. The page and revision.txt say which build they are. */
+export function card(p, site) {
   const title = wrap(p.title, 30, 2);
   const desc = wrap(p.description, 58, 3);
   const pill = p.kind;
@@ -66,7 +67,6 @@ export function card(p, site, revision) {
     text({ 'font-size': 64, 'font-weight': 800, fill: '#ffffff' }, tspans(title, 72, 230, 76)),
     text({ 'font-size': 28, fill: '#cbd5e1' }, tspans(desc, 72, 230 + title.length * 76 + 16, 40)),
     text({ x: 72, y: 600, 'font-size': 24, 'font-weight': 600, fill: '#93c5fd' }, esc(`${site.replace(/^https:\/\//, '')}${p.path}`)),
-    text({ x: 1128, y: 600, 'text-anchor': 'end', 'font-size': 22, fill: '#94a3b8' }, esc(`commit ${revision.slice(0, 7)}`)),
     '</svg>',
   ].join('\n');
 }
@@ -85,12 +85,12 @@ export function format(bin = 'rsvg-convert') {
 
 /** Writes og/<name>.<ext> for every page into `dir`; returns the names. A refused card is an error,
  * and one drawn before is copied from `drawn`: a build draws only the cards that changed. */
-export function writeCards(pages, { dir, site, revision, ext, bin = 'rsvg-convert', drawn = DRAWN }) {
+export function writeCards(pages, { dir, site, ext, bin = 'rsvg-convert', drawn = DRAWN }) {
   mkdirSync(dir, { recursive: true });
   mkdirSync(drawn, { recursive: true });
   return pages.map((p) => {
     const name = ogName(p.path);
-    const svg = card(p, site, revision);
+    const svg = card(p, site);
     if (ext === 'svg') {
       writeFileSync(join(dir, `${name}.svg`), svg);
       return name;
