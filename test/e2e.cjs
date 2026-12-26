@@ -2051,6 +2051,21 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(nameless, []);
   });
 
+  /** No value of a device's card is cut by its card, at any width. */
+  const cardsWhole = async () => {
+    const was = page.viewportSize();
+    for (const width of [390, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const [cut, all] = await page.$eval('#panel-devices dd', (l) => [l.filter((d) => {
+        const r = document.createRange(); r.selectNodeContents(d);
+        const [text, cell, card] = [r.getBoundingClientRect(), d.parentElement.getBoundingClientRect(), d.closest('li').getBoundingClientRect()];
+        return text.right > cell.right + 1 || text.right > card.right;
+      }).map((d) => d.textContent), l.length]);
+      assert.ok(all > 0);
+      assert.deepEqual(cut, [], `cut at ${width}`);
+    }
+    await page.setViewportSize(was);
+  };
   if (simulated) await step('the Devices tab lists what the simulated devices said, and never their own number', async () => {
     await pane(page, 'tune');
     await chooseBand(page, '433-mhz-ism');
@@ -2061,6 +2076,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const thermometer = rows.find((x) => x.href.endsWith('/protocols/nexus-th/'));
     assert.deepEqual(thermometer.values, { channel: '2', temperature: '-1.2 °C', humidity: '63 %', battery_ok: 'good' });
     assert.deepEqual(rows.find((x) => x.href.endsWith('/protocols/ev1527/')).values, { button: '8' });
+    await cardsWhole();
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     assert.equal(told.devices.length, 2);
     for (const r of records.filter((x) => x.radio.kind === 'ook')) {
@@ -2080,6 +2096,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     await page.click('#tab-devices');
     await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 3 && !/–/.test(document.getElementById('panel-devices').innerText), null, { timeout: 30000 });
+    await cardsWhole();
     const { example } = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'mode-s'));
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     const first = told.devices.find((d) => d.values.callsign === example.values.callsign);
