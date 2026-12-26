@@ -76,7 +76,11 @@
    *  when none is), else the one whose centre is in view. Its mode is the receiver's in both; a band
    *  nobody can hear is looked at whatever is received. */
   function at(bands, { freq, listen, rate, mode }) {
-    const own = [...bands.filter((b) => b.mode === mode), ...bands.filter((b) => b.mode !== mode && !b.audible)];
+    // A data band also names the demodulator it used before receiver profiles. A direct
+    // tune with that mode must still find its decoders ahead of a wider allocation.
+    // Keep input order so the view explicitly chosen by the operator stays first.
+    const matches = (b) => b.mode === mode || b.hear === mode;
+    const own = [...bands.filter(matches), ...bands.filter((b) => !matches(b) && !b.audible)];
     const hz = listen || freq;
     const holds = (b) => {
       const edges = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
