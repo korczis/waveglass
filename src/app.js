@@ -22,7 +22,12 @@
     wfm: { label: 'WFM', occupied: 220000, step: 100000, guard: 150000 },
     nfm: { label: 'NFM', occupied: 12500, step: 12500, guard: 30000 },
     am: { label: 'AM', occupied: 10000, step: 25000, guard: 30000 },
+    // one side of the dial only: `side` says which
+    usb: { label: 'USB', occupied: 3000, step: 1000, guard: 30000, side: 1 },
+    lsb: { label: 'LSB', occupied: 3000, step: 1000, guard: 30000, side: -1 },
   };
+  // where the channel lies beside the dial, Hz: both sides alike, or the sideband's own
+  const around = (hz) => { const side = MODE[mode()].side; return side ? [Math.min(0, side * hz), Math.max(0, side * hz)] : [-hz / 2, hz / 2]; };
   const RECENTRE = 300000; // a channel near the centre sits on the DC spike: move the centre away
   const rowsOf = window.WaveglassRows();
   const WATERFALL_ROWS = 24 * rowsOf.PER_S; // 24 s
@@ -104,6 +109,10 @@
     if (answered && picked) radios.close();
     return answered;
   } });
+  const settings = window.WaveglassSettings;
+  const modeSettings = settings.controls({ box: $('mode-settings'), esc: (s) => esc(s), word: (s) => word(s), change: (u) => tune(u) });
+  // an older server lists no settings: it has the broadcast mode's, and takes them by their own names
+  const settingsOf = () => { const m = widthLimits(); return m.settings || mode() !== 'wfm' ? m : { settings: window.WaveglassModes.wfm.settings }; };
   const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s) });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
@@ -111,7 +120,7 @@
       const p = state.params;
       return { url: state.src.iq(), rate: state.limits.iq_rate, block: IQ_BLOCK,
         // a retune builds another receiver, as the server's does: no state, no RDS carried over
-        listen: p.listen, rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width,
+        listen: p.listen, rxKey: [p.listen, p.mode, p.deemph].join(), mode: p.mode, deemph: p.deemph, width: p.width, settings: p.settings,
         stereo: p.stereo !== false, blend: p.blend !== false };
     }, (q, perf) => { state.local = q; state.localBlocks += 1; state.perf = perf; paintReceiverCost(); },
     (note, perf) => { state.perf = perf; $('radio-state').textContent = heard(note); paintReceiverCost(); });
@@ -190,10 +199,8 @@
     if (q.has('sr')) out.rate = Math.round(num('sr') * 1e6);
     if (q.has('fft')) out.fft = parseInt(q.get('fft'), 10);
     if (q.has('listen')) out.listen = Math.round(num('listen') * 1e6);
-    if (q.has('de')) out.deemph = parseInt(q.get('de'), 10);
-    if (q.has('hb')) out.blend = q.get('hb') === '1';
-    if (q.has('st')) out.stereo = q.get('st') === '1';
     if (q.has('m') && MODE[q.get('m')]) out.mode = q.get('m');
+    Object.assign(out, settings.fromUrl(q, window.WaveglassModes[out.mode || 'wfm']));
     if (q.has('bw')) out.width = Math.round(num('bw') * 1e3);
     return {
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
@@ -213,9 +220,7 @@
       frontEnd.toUrl(q, p);
       if (p.listen) q.set('listen', (p.listen / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')); else q.delete('listen');
       q.set('m', p.mode);
-      q.set('de', String(p.deemph));
-      q.set('hb', p.blend === false ? '0' : '1');
-      q.set('st', p.stereo === false ? '0' : '1');
+      settings.toUrl(q, p, settingsOf());
       q.set('bw', String(p.width / 1e3));
     }
     q.set('step', String(state.step));
@@ -442,12 +447,11 @@
   function paintModes() {
     for (const b of document.querySelectorAll('#mode-group button')) {
       const on = b.dataset.mode === mode();
+      b.classList.toggle('hidden', !state.limits.modes[b.dataset.mode]); // an older server has fewer
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       for (const c of MODE_ON) b.classList.toggle(c, on);
       for (const c of MODE_OFF) b.classList.toggle(c, !on);
     }
-    $('deemph-row').classList.toggle('hidden', mode() !== 'wfm');
-    $('deemph-none').classList.toggle('hidden', mode() === 'wfm');
   }
   function setMode(m, step) {
     if (!MODE[m]) return;
@@ -512,13 +516,12 @@
   }
   function edgeWidth(chart, i, x, y) {
     const hz = chart.convertFromPixel({ gridIndex: 0 }, [x, y])[0] * 1e6;
-    return 2 * Math.max(0, i ? hz - state.dial : state.dial - hz);
+    return (MODE[mode()].side ? 1 : 2) * Math.max(0, i ? hz - state.dial : state.dial - hz);
   }
   // Within a handle of an edge: a press there that moves drags the edge; one that does not is a click.
   function nearEdge(chart, ev) {
     if (chart !== charts['chart-spectrum'] || !state.dial) return false;
-    const half = width() / 2e6;
-    return [state.dial / 1e6 - half, state.dial / 1e6 + half].some((x) =>
+    return around(width()).map((d) => (state.dial + d) / 1e6).some((x) =>
       Math.abs(chart.convertToPixel({ gridIndex: 0 }, [x, 0])[0] - ev.offsetX) <= handle / 2);
   }
 
@@ -529,9 +532,7 @@
     $('in-rate').value = String(p.rate);
     $('in-fft').value = String(p.fft);
     frontEnd.fill(p);
-    $('in-deemph').value = String(p.deemph);
-    $('in-blend').checked = p.blend !== false;
-    $('in-stereo').checked = p.stereo !== false;
+    modeSettings.paint(settingsOf(), p);
     paintWidth();
     $('kpi-center').textContent = mhz(p.freq);
     $('kpi-span').textContent = span(p.rate);
@@ -729,21 +730,21 @@
     state.scale = window.WaveglassStations.scale(state.scale, frame.floor, top);
     [state.yMin, state.yMax] = state.scale;
     const dial = state.dial / 1e6;
-    const half = width() / 2e6;
+    const [low, high] = around(width()).map((d) => dial + d / 1e6);
     const inBand = state.dial && Math.abs(state.dial - centre) < frame.rate / 2;
     charts['chart-spectrum'].setOption({
       xAxis: { min: left, max: left + frame.rate / 1e6 },
       yAxis: { min: Math.round(state.yMin), max: Math.round(state.yMax) },
       series: [
         { id: 'live', data: pts,
-          markLine: { data: inBand ? [{ xAxis: dial }, edge(dial - half), edge(dial + half)] : [] },
-          markArea: { data: inBand ? [[{ xAxis: dial - half }, { xAxis: dial + half }]] : [] } },
+          markLine: { data: inBand ? [{ xAxis: dial }, edge(low), edge(high)] : [] },
+          markArea: { data: inBand ? [[{ xAxis: low }, { xAxis: high }]] : [] } },
         { id: 'parts', markArea: { data: partsIn(left, left + frame.rate / 1e6) } },
         { id: 'hold', data: hold.map((v, i) => [start + step * (i + 0.5), v]) },
         { id: 'peaks', data: state.signals.map((s) => ({ value: [s.at / 1e6, s.db], name: nameAt(s.hz), itemStyle: { opacity: s.live ? 1 : 0.4 } })) },
       ],
     });
-    paintEdges(inBand ? [dial - half, dial + half] : []);
+    paintEdges(inBand ? [low, high] : []);
     if (!force) state.wfRows = waterfall.push(frame, rows);
     drawWaterfall();
   }
@@ -752,7 +753,7 @@
   // out, against the median noise floor.
   function meter(frame) {
     const bw = width();
-    const level = window.WaveglassSignals.level(frame, state.dial - bw / 2, state.dial + bw / 2, state.limits.dc_spike);
+    const level = window.WaveglassSignals.level(frame, ...around(bw).map((d) => state.dial + d), state.limits.dc_spike);
     // with nothing tuned the dial stands on the centre, where the radio's own carrier is all there is
     const own = state.limits.dc_spike && !state.params.listen && bw < 4 * frame.rate / frame.bins;
     if (level === null || own) {
@@ -1145,10 +1146,7 @@
     $('btn-mute').addEventListener('click', toggleMute);
     $('in-volume').value = String(board.get('volume'));
     $('in-volume').addEventListener('input', () => { board.set('volume', parseFloat($('in-volume').value)); applyVolume(); });
-    $('in-deemph').addEventListener('change', (e) => tune({ deemph: parseInt(e.target.value, 10) }));
     for (const r of document.querySelectorAll('input[name="rx-where"]')) r.addEventListener('change', () => setRxWhere(r.value));
-    $('in-blend').addEventListener('change', (e) => tune({ blend: e.target.checked }));
-    $('in-stereo').addEventListener('change', (e) => tune({ stereo: e.target.checked }));
     // one tune per gesture: preview while the slider moves, send the width on release
     $('in-width').addEventListener('input', (e) => setWidth(parseInt(e.target.value, 10), false));
     $('in-width').addEventListener('change', (e) => setWidth(parseInt(e.target.value, 10)));
@@ -1172,7 +1170,7 @@
     { keys: ['Shift', '1–9'], what: say('A preset of this band'), match: (e) => e.shiftKey && /^Digit[1-9]$/.test(e.code), run: (e) => tuner.go(Number(e.code.slice(5)) - 1) },
     { keys: ['−', '+'], what: say('Narrow or widen the channel filter'), match: (e) => ['-', '+', '='].includes(e.key),
       run: (e) => setWidth(width() + (e.key === '-' ? -1 : 1) * widthLimits().step) },
-    { keys: ['1', '2', '3'], what: say('WFM, NFM, AM'), match: (e) => ['1', '2', '3'].includes(e.key), run: (e) => setMode(['wfm', 'nfm', 'am'][parseInt(e.key, 10) - 1]) },
+    { keys: ['1–5'], what: say('WFM, NFM, AM, USB, LSB'), match: (e) => !e.shiftKey && /^[1-5]$/.test(e.key) && !!state.limits.modes[Object.keys(MODE)[e.key - 1]], run: (e) => setMode(Object.keys(MODE)[e.key - 1]) },
     { keys: ['M'], what: say('Mute'), run: () => toggleMute() },
     { keys: ['S'], what: say('Keep the station in memories, or forget it'), run: () => toggleRemember() },
     { keys: ['R'], what: say('Record what you hear, or end the recording'), run: () => clip.toggle() },
@@ -1576,7 +1574,7 @@
       const known = SPEC.tools.find((t) => t.name === 'tune').inputSchema.properties;
       const unknown = Object.keys(a).filter((k) => !(k in known)).sort();
       if (unknown.length) throw new Error(`unknown argument(s): ${unknown.join(', ')}`);
-      for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo', 'settings']) if (k in a) u[k] = a[k];
       if (u.mode && MODE[u.mode]) setStep(MODE[u.mode].step);
       return agentTune(u);
     },

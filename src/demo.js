@@ -11,12 +11,9 @@
     gains: [{ id: 'lna', label: 'LNA gain', min: 0, max: 40, step: 8, default: 24 }, { id: 'vga', label: 'VGA gain', min: 0, max: 62, step: 2, default: 20 }],
     switches: [{ id: 'amp', label: 'RF amplifier (+14 dB)', default: false }],
     dc_spike: true, freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
-    // the channel filter's width per mode, Hz: default, range, step (native/receiver.rs MODES)
-    modes: { wfm: { bandwidth: 220e3, min: 100e3, max: 260e3, step: 10e3 },
-      nfm: { bandwidth: 12e3, min: 4e3, max: 16e3, step: 500 },
-      am: { bandwidth: 10e3, min: 2e3, max: 16e3, step: 500 } } };
+    modes: globalThis.WaveglassModes }; // src/modes.js, written from the receiver's own list
   const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm',
-    blend: true, stereo: true, width: 220e3 };
+    blend: true, stereo: true, width: 220e3, settings: {} };
   const KIND = { fm: 'wfm', nfm: 'nfm', am: 'am' };
   const DSP_RATE = 400000; // the receiver's channel rate: algoglyph's COMPOSITE_RATE
   const DSP_BLOCK = 40000; // 0.1 s
@@ -93,12 +90,24 @@
     const unknown = Object.keys(u).filter((k) => !(k in DEFAULTS));
     if (unknown.length) throw new Error(`unknown parameter: ${unknown[0]}`);
     const m = limits.modes[p.mode];
-    if (!m) throw new Error('mode must be one of wfm, nfm, am');
+    if (!m) throw new Error(`mode must be one of ${Object.keys(limits.modes).join(', ')}`);
     // another mode's width means nothing here: start from the new mode's own
     if ('mode' in u && u.mode !== params.mode && !('width' in u)) p.width = m.bandwidth;
     p.width = Number(p.width);
     if (!(p.width >= m.min && p.width <= m.max)) throw new Error(`width for ${p.mode} must be ${m.min}..${m.max} Hz`);
     p.width = Math.round(p.width / m.step) * m.step; // on the mode's step, as the server keeps it
+    // what the mode was told, kept while another is on; the broadcast mode's stand by themselves too
+    const { value, takes, update } = window.WaveglassSettings;
+    const told = { ...params.told, [p.mode]: { ...(params.told || {})[p.mode], ...u.settings } };
+    for (const id of Object.keys(u.settings || {})) {
+      const s = m.settings.find((x) => x.id === id);
+      if (!s) throw new Error(`the settings of ${p.mode} are ${m.settings.map((x) => x.id).join(', ')}, not ${id}`);
+      if (!takes(s, Number(u.settings[id]))) throw new Error(`${p.mode} does not take ${u.settings[id]} for ${id}`);
+      const flat = update(id, Number(u.settings[id]));
+      if (!flat.settings) { Object.assign(p, flat); delete told[p.mode][id]; }
+    }
+    p.told = told;
+    p.settings = Object.fromEntries(m.settings.map((s) => [s.id, s.id === 'width' ? p.width : value({ ...p, settings: told[p.mode] }, s)]));
     if (!(p.freq >= limits.freq[0] && p.freq <= limits.freq[1])) throw new Error(`freq must be within ${limits.freq[0]}..${limits.freq[1]} Hz`);
     if (!limits.rates.includes(p.rate)) throw new Error('rate must be one of ' + limits.rates.join(', '));
     if (p.listen && Math.abs(p.listen - p.freq) > Math.min(p.rate * 0.45, p.rate / 2 - 190000)) { // reach() of src/pan.js
@@ -205,7 +214,7 @@
             return { txKey: [params.listen, params.rate, params.lna, params.vga, params.amp].join(),
               // a retune builds another receiver, as the server's does: no RDS carried over
               listen: params.listen, rxKey: [params.listen, params.mode, params.deemph].join(),
-              mode: params.mode, rate: DSP_RATE, deemph: params.deemph, width: params.width, block: DSP_BLOCK, lead: 0.3,
+              mode: params.mode, rate: DSP_RATE, deemph: params.deemph, width: params.width, settings: params.settings, block: DSP_BLOCK, lead: 0.3,
               stereo: params.stereo !== false, blend: params.blend !== false, txs };
           };
           listening = true;

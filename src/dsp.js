@@ -91,6 +91,34 @@ function factory(root) {
     }
   }
 
+  // A receiver of any other mode, by its name and settings in algoglyph's list (ag_dsp_modem_*).
+  class Live extends Receiver {
+    constructor(x, mode, rate, offset, settings) {
+      super(x, x.ag_dsp_modem_new(rate, offset), `${mode} receiver`);
+      this.stereo = false;
+      this.told = {};
+      const refused = x.ag_dsp_modem_open(this.h, this.name(mode));
+      if (refused) { this.free(); throw new Error(`no receiver for ${mode}`); }
+      this.tell(settings);
+    }
+    name(text) {
+      const bytes = new TextEncoder().encode(text);
+      new Uint8Array(this.x.memory.buffer, this.x.ag_dsp_text(this.h, bytes.length), bytes.length).set(bytes);
+      return bytes.length;
+    }
+    // What is new in `settings`, told while it plays.
+    tell(settings) {
+      for (const [id, v] of Object.entries(settings || {})) {
+        if (this.told[id] === v) continue;
+        if (this.x.ag_dsp_modem_set(this.h, this.name(id), v)) throw new Error(`the receiver refused ${v} for ${id}`);
+        this.told[id] = v;
+      }
+    }
+    setWidth(hz) { this.tell({ width: hz }); this.width = hz; }
+    setStereo() {}
+    setBlend() {}
+  }
+
   // Averaged power spectra of `size` samples each, shown as `bins` levels in dBFS, from a radio's
   // 8-bit IQ. The rules of the peaks are the server's (native/spectrum.rs).
   class Spectrum extends Block {
@@ -138,12 +166,10 @@ function factory(root) {
 
   // The receivers, with the server's own parameters (native/receiver.rs): a channel filter `width` Hz
   // wide in all; WFM passes half of it either side and stops 60 kHz further.
-  function receiver(x, mode, rate, offset, deemphUs, width) {
+  function receiver(x, mode, rate, offset, deemphUs, width, settings) {
     const half = width / 2;
     if (mode === 'wfm') return new Receiver(x, x.ag_dsp_wfm_new(rate, offset, deemphUs, half, half + 60000), 'WFM receiver');
-    if (mode === 'nfm') return new Receiver(x, x.ag_dsp_nfm_new(rate, offset, half, 5000, 3500), 'NFM receiver');
-    if (mode === 'am') return new Receiver(x, x.ag_dsp_am_new(rate, offset, width), 'AM receiver');
-    throw new Error(`no receiver for ${mode}`);
+    return new Live(x, mode, rate, offset, { ...settings, width });
   }
   function transmitter(x, mode, rate, offset, levelDb, toneHz, deviation) {
     return new Transmitter(x, x.ag_dsp_tx_new(rate, MODULATION[mode], offset, levelDb, toneHz, deviation), 'transmitter');
@@ -186,7 +212,7 @@ function air(self) {
   // changes only the receiver's filter.
   const freeTx = () => { for (const t of txs) t.free(); txs = []; };
   const freeRx = () => { if (rx) rx.free(); rx = null; };
-  const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.mode, p.rate, p.offset || 0, p.deemph, p.width); rx.width = p.width; };
+  const buildRx = (p) => { freeRx(); rx = dsp.receiver(x, p.mode, p.rate, p.offset || 0, p.deemph, p.width, p.settings); rx.width = p.width; };
   const buildTx = (p) => {
     freeTx();
     for (const t of p.txs) {
@@ -202,6 +228,7 @@ function air(self) {
     const t0 = performance.now();
     if (plan.rxKey !== rxKey) { rxKey = plan.rxKey; buildRx(plan); }
     else if (plan.width !== rx.width) rx.setWidth(plan.width); // a new width keeps the receiver
+    if (rx.tell) rx.tell({ ...plan.settings, width: plan.width });
     rx.setStereo(plan.stereo);
     rx.setBlend(plan.blend);
     const frames = rx.frames(iq);

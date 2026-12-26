@@ -1,8 +1,10 @@
 //! What a radio takes: the record of its driver (server/driver.schema.json) as the defaults, the check
 //! of a request and the limits a page builds its controls from. Another radio is another record.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use waveglass_dsp::receiver::{reach, Mode, AUDIO_RATE, COMPOSITE_RATE, MODES};
+use waveglass_dsp::receiver::{reach, Mode, AUDIO_RATE, COMPOSITE_RATE, FIRST, MODES};
 
 pub const FFTS: [usize; 5] = [1024, 2048, 4096, 8192, 16384];
 /// Tunings a second: a knob turned by hand; the page puts them together to about 8.
@@ -10,6 +12,10 @@ pub const TUNES_PER_SECOND: usize = 20;
 /// The request fields older than `gains` and `switches`: a radio with a stage or a switch of that name
 /// takes and answers both forms.
 const FLAT: [&str; 3] = ["lna", "vga", "amp"];
+/// The request fields older than `settings`: the broadcast mode's, whichever mode is on.
+const WFM: [(&str, &str); 3] = [("deemph", "deemphasis"), ("blend", "blend"), ("stereo", "stereo")];
+/// Where a radio here starts otherwise than algoglyph's list: broadcast FM is heard in stereo.
+const OURS: [(&str, &str, f64); 1] = [(FIRST, "stereo", 1.0)];
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Record {
@@ -87,14 +93,32 @@ pub struct Tuning {
     pub fft: usize,
     /// The channel listened to, Hz; 0 for none.
     pub listen: i64,
-    pub deemph: u32,
     pub mode: &'static Mode,
-    pub blend: bool,
-    pub stereo: bool,
-    pub width: u32,
+    /// What each mode was told, by the mode and the setting; what is not here is at its default.
+    pub told: BTreeMap<(&'static str, &'static str), f64>,
     /// In the record's order.
     pub gains: Vec<i64>,
     pub switches: Vec<bool>,
+}
+
+impl Tuning {
+    /// What a setting of `mode` is now, whether the mode is on or not.
+    fn of(&self, mode: &'static Mode, id: &str) -> f64 {
+        let s = mode.settings.iter().find(|s| s.id == id);
+        s.map_or(0.0, |s| self.told.get(&(mode.id, s.id)).copied().unwrap_or(s.default))
+    }
+    /// The settings of the mode that is on.
+    pub fn settings(&self) -> impl Iterator<Item = (&'static str, f64)> + '_ {
+        self.mode.settings.iter().map(|s| (s.id, self.of(self.mode, s.id)))
+    }
+    pub fn width(&self) -> u32 {
+        self.of(self.mode, "width") as u32
+    }
+    fn tell(&mut self, mode: &'static Mode, id: &str, value: f64) -> Result<(), String> {
+        let (s, value) = mode.takes(id, value)?;
+        self.told.insert((mode.id, s.id), value);
+        Ok(())
+    }
 }
 
 fn whole(key: &str, value: &Value) -> Result<i64, String> {
@@ -130,10 +154,9 @@ impl Record {
         self.matches.get("driver").and_then(Value::as_str).unwrap_or_default()
     }
     pub fn defaults(&self) -> Tuning {
-        let mode = &MODES[0];
         Tuning {
-            freq: 98_000_000.clamp(self.freq.min, self.freq.max), rate: self.default_rate, fft: 4096, listen: 0, deemph: 50, mode,
-            blend: true, stereo: true, width: mode.width,
+            freq: 98_000_000.clamp(self.freq.min, self.freq.max), rate: self.default_rate, fft: 4096, listen: 0, mode: &MODES[0],
+            told: OURS.iter().map(|(mode, id, value)| ((*mode, *id), *value)).collect(),
             gains: self.gains.iter().map(|g| g.default).collect(), switches: self.switches.iter().map(|s| s.default).collect(),
         }
     }
@@ -141,12 +164,11 @@ impl Record {
     /// `now` with what `update` asks for, every part of it checked: all of it holds, or none.
     pub fn tune(&self, now: &Tuning, update: &Value) -> Result<Tuning, String> {
         let update = update.as_object().ok_or("body must be a JSON object")?;
-        let (mut t, mut width) = (now.clone(), None);
+        let (mut t, mut told) = (now.clone(), Vec::new());
         for (key, value) in update {
             match key.as_str() {
                 "mode" => t.mode = Mode::of(value.as_str().unwrap_or_default())?,
-                "blend" => t.blend = on(key, value)?,
-                "stereo" => t.stereo = on(key, value)?,
+                "blend" | "stereo" => t.tell(&MODES[0], key, f64::from(u8::from(on(key, value)?)))?,
                 "freq" => {
                     t.freq = whole(key, value)?;
                     if !(self.freq.min..=self.freq.max).contains(&t.freq) {
@@ -155,9 +177,13 @@ impl Record {
                 }
                 "rate" => t.rate = one_of(key, whole(key, value)?, &self.rates)?,
                 "fft" => t.fft = one_of(key, whole(key, value)?, &FFTS)?,
-                "deemph" => t.deemph = one_of(key, whole(key, value)?, &[50, 75]).map_err(|_| "deemph must be 50 (Europe) or 75 (Americas) microseconds")?,
+                "deemph" => t.tell(&MODES[0], "deemphasis", whole(key, value)? as f64).map_err(|_| "deemph must be 50 (Europe) or 75 (Americas) microseconds")?,
                 "listen" => t.listen = whole(key, value)?,
-                "width" => width = Some(u32::try_from(whole(key, value)?).unwrap_or(0)),
+                "width" => told.push(("width", whole(key, value)? as f64)),
+                "settings" => for (id, value) in value.as_object().ok_or("settings must be an object")? {
+                    let number = value.as_f64().or_else(|| value.as_bool().map(|on| f64::from(u8::from(on))));
+                    told.push((id, number.ok_or_else(|| format!("{id} must be a number"))?));
+                },
                 "gains" | "switches" => for (id, value) in value.as_object().ok_or_else(|| format!("{key} must be an object"))? {
                     self.front(&mut t, id, value, Some(key == "gains"))?;
                 },
@@ -165,8 +191,13 @@ impl Record {
                 _ => return Err(format!("unknown parameter: {key}")),
             }
         }
-        // another mode's width means nothing here: start from the new mode's own
-        t.width = t.mode.width(width.unwrap_or(if t.mode.id == now.mode.id { now.width } else { t.mode.width }))?;
+        // a mode that comes on starts from its own width, and keeps the rest of what it was told
+        if t.mode.id != now.mode.id {
+            t.told.remove(&(t.mode.id, "width"));
+        }
+        for (id, value) in told {
+            t.tell(t.mode, id, value)?;
+        }
         if t.listen != 0 && !inside(t.listen, t.freq, t.rate) {
             if update.contains_key("listen") {
                 return Err("listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)".into());
@@ -209,8 +240,12 @@ impl Record {
     }
     /// The tuning as the API answers it.
     pub fn shown(&self, t: &Tuning) -> Value {
-        let mut all = json!({ "freq": t.freq, "fft": t.fft, "listen": t.listen, "deemph": t.deemph, "mode": t.mode.id, "blend": t.blend,
-            "stereo": t.stereo, "width": t.width, "rate": t.rate });
+        let mut all = json!({ "freq": t.freq, "fft": t.fft, "listen": t.listen, "mode": t.mode.id, "width": t.width(), "rate": t.rate,
+            "settings": t.settings().map(|(id, value)| (id.to_owned(), json!(value))).collect::<Map<_, _>>() });
+        for (flat, id) in WFM {
+            let value = t.of(&MODES[0], id);
+            all[flat] = if flat == "deemph" { json!(value as u32) } else { json!(value != 0.0) };
+        }
         for (id, value) in self.front_end(t).into_iter().filter(|(id, _)| FLAT.contains(&id.as_str())) {
             all[id] = value;
         }
@@ -220,9 +255,26 @@ impl Record {
     }
     /// What a page builds its controls from.
     pub fn limits(&self) -> Value {
-        let mode = |m: &Mode| (m.id.to_owned(), json!({ "bandwidth": m.width, "min": m.min, "max": m.max, "step": m.step, "label": m.label }));
         json!({ "rates": self.rates, "freq": [self.freq.min, self.freq.max], "dc_spike": self.dc_spike, "gains": self.gains, "switches": self.switches,
             "ffts": FFTS, "audio_rate": AUDIO_RATE, "audio_channels": 2, "iq_rate": COMPOSITE_RATE, "tunes_per_second": TUNES_PER_SECOND,
-            "modes": MODES.iter().map(mode).collect::<Map<_, _>>() })
+            "modes": modes() })
     }
+}
+
+/// Every mode by its id: its channel filter, its name and its settings, as a radio here starts with them.
+pub fn modes() -> Map<String, Value> {
+    MODES.iter().map(|m| {
+        let mut settings = m.shown();
+        for s in settings.as_array_mut().into_iter().flatten() {
+            if let Some((.., value)) = OURS.iter().find(|(mode, id, _)| *mode == m.id && s["id"] == *id) {
+                s["default"] = json!(value);
+            }
+        }
+        (m.id.to_owned(), json!({ "bandwidth": m.width, "min": m.min, "max": m.max, "step": m.step, "label": m.label, "settings": settings }))
+    }).collect()
+}
+/// The same as the page's script src/modes.js.
+pub fn modes_script() -> String {
+    let all: String = modes().iter().map(|(id, m)| format!("  {}: {m},\n", json!(id))).collect();
+    format!("// The modes of the receiver and what each may be told. Written by native/radio/examples/modes.rs from\n// algoglyph's list, never by hand.\nglobalThis.WaveglassModes = {{\n{all}}};\n")
 }

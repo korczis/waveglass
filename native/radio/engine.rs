@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
-use waveglass_dsp::receiver::{pcm, Channel, Listen, Receiver, AUDIO_RATE, COMPOSITE_RATE};
+use waveglass_dsp::receiver::{pcm, Channel, Receiver, AUDIO_RATE, COMPOSITE_RATE};
 use waveglass_dsp::spectrum::{Analyzer, Look, Peak};
 use waveglass_dsp::stations::{Scout, Seen, Station, Stations, Target};
 use waveglass_dsp::C32;
@@ -263,7 +263,7 @@ fn channel_stays(a: &Tuning, b: &Tuning) -> bool {
     (a.rate, a.freq, a.listen) == (b.rate, b.freq, b.listen)
 }
 fn receiver_stays(a: &Tuning, b: &Tuning) -> bool {
-    channel_stays(a, b) && (a.mode.id, a.deemph, a.blend, a.stereo) == (b.mode.id, b.deemph, b.blend, b.stereo)
+    channel_stays(a, b) && a.mode.id == b.mode.id
 }
 
 /// The scout beside the radio, and the station it is to read next.
@@ -337,10 +337,12 @@ impl<'a> Work<'a> {
 
     /// One receiver for every listener, fed every sample.
     fn listen(&mut self, t: &Tuning, iq: &[C32]) -> Result<(), String> {
-        let how = Listen { deemphasis_us: f64::from(t.deemph), blend: t.blend, stereo: t.stereo, width: Some(t.width) };
-        let r = self.receiver.of(t, receiver_stays, || Receiver::new(t.rate, (t.listen - t.freq) as f64, t.mode.id, how))?;
-        if r.width() != t.width {
-            r.set_width(t.width)?;
+        let how: Vec<_> = t.settings().collect();
+        let r = self.receiver.of(t, receiver_stays, || Receiver::new(t.rate, (t.listen - t.freq) as f64, t.mode.id, &how))?;
+        for (id, value) in how {
+            if r.get(id) != Some(value) {
+                r.set(id, value)?;
+            }
         }
         self.audio.clear();
         r.process(iq, &mut self.audio);

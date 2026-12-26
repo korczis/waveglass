@@ -747,13 +747,13 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForSelector('#quality-row', { state: 'visible' }); // the new frequency's first frame
     assert.match(await page.textContent('#quality-snr'), /^-?\d+\.\d dB$/);
     assert.match(await page.textContent('#quality-cut'), /^(full 15 kHz|\d+\.\d kHz)$/);
-    assert.equal(await page.isChecked('#in-blend'), true, 'on by default');
+    assert.equal(await page.isChecked('#set-blend'), true, 'on by default');
     await pane(page, 'sound');
-    await page.locator('#in-blend').scrollIntoViewIfNeeded();
-    await page.locator('label:has(#in-blend)').click();
+    await page.locator('#set-blend').scrollIntoViewIfNeeded();
+    await page.locator('label:has(#set-blend)').click();
     await page.waitForFunction(() => window.__sdr.params.blend === false);
     assert.match(page.url(), /[?&]hb=0/);
-    await page.locator('label:has(#in-blend)').click();
+    await page.locator('label:has(#set-blend)').click();
     await page.waitForFunction(() => window.__sdr.params.blend === true);
     assert.match(page.url(), /[?&]hb=1/);
   });
@@ -774,14 +774,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => /^(MONO|STEREO)/.test(document.getElementById('stereo-badge').textContent), null, { timeout: 10000 });
     }
     assert.equal(await page.isVisible('#rds-row'), true, `the station's row: ${JSON.stringify(await page.evaluate(() => [window.__sdr.dial, window.__sdr.last.listen, window.__sdr.last.channel, !!window.__sdr.player]))}`);
-    assert.equal(await page.isChecked('#in-stereo'), true, 'on by default');
+    assert.equal(await page.isChecked('#set-stereo'), true, 'on by default');
     await pane(page, 'sound');
-    await page.locator('#in-stereo').scrollIntoViewIfNeeded();
-    await page.locator('label:has(#in-stereo)').click();
+    await page.locator('#set-stereo').scrollIntoViewIfNeeded();
+    await page.locator('label:has(#set-stereo)').click();
     await page.waitForFunction(() => window.__sdr.params.stereo === false);
     assert.match(page.url(), /[?&]st=0/);
     if (simulated) await page.waitForFunction(() => document.getElementById('stereo-badge').textContent.startsWith('MONO'), null, { timeout: 10000 });
-    await page.locator('label:has(#in-stereo)').click();
+    await page.locator('label:has(#set-stereo)').click();
     await page.waitForFunction(() => window.__sdr.params.stereo === true);
     assert.match(page.url(), /[?&]st=1/);
   });
@@ -1296,7 +1296,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
       assert.equal(await page.inputValue('#in-step'), '12500');
       await pane(page, 'sound');
-      assert.equal(await page.isVisible('#deemph-row'), false, 'de-emphasis is a WFM setting');
+      assert.equal(await page.isVisible('#set-deemphasis'), false, 'de-emphasis is a WFM setting');
       await page.waitForFunction(() => window.__sdr.last.freq === window.__sdr.params.freq, null, { timeout: 10000 });
       await listenAndHear(1000, 'NFM');
     });
@@ -2157,6 +2157,44 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.last.freq === 98e6, null, { timeout: 15000 });
   });
 
+  await step('a mode brings the settings the receiver lists: they are told while it plays, kept in the URL and refused by none', async () => {
+    const was = await page.evaluate(() => ({ mode: window.__sdr.params.mode, url: location.href }));
+    const listed = () => page.$$eval('#mode-settings [data-setting]', (l) => l.map((x) => x.dataset.setting));
+    await pane(page, 'sound');
+    const modes = await page.evaluate(() => window.__sdr.limits.modes);
+    for (const [mode, m] of Object.entries(modes)) {
+      await page.click(`#mode-group button[data-mode="${mode}"]`);
+      await page.waitForFunction((x) => window.__sdr.params.mode === x, mode);
+      assert.deepEqual(await listed(), m.settings.map((s) => s.id).filter((id) => id !== 'width'), mode);
+      assert.equal(await page.getAttribute(`#mode-group button[data-mode="${mode}"]`, 'aria-pressed'), 'true');
+    }
+    await page.keyboard.press('2');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
+    await page.selectOption('#set-deviation', '5000');
+    await page.waitForFunction(() => window.__sdr.params.settings.deviation === 5000);
+    await page.locator('#set-audio').fill('2500');
+    assert.equal(await page.textContent('#set-audio-out'), '2.5 kHz');
+    await page.waitForFunction(() => window.__sdr.params.settings.audio === 2500);
+    assert.match(page.url(), /[?&]s\.deviation=5000&s\.audio=2500(&|$)/);
+    await page.click('#mode-group button[data-mode="wfm"]');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+    assert.doesNotMatch(page.url(), /[?&]s\./, 'a link carries its own mode only');
+    await page.click('#mode-group button[data-mode="nfm"]');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && window.__sdr.params.settings.audio === 2500, null, { timeout: 10000 });
+    // a sideband lies on its own side of the dial
+    for (const [key, low, high] of [['4', 0, 1], ['5', -1, 0]]) {
+      await page.keyboard.press(key);
+      await page.waitForFunction((x) => window.__sdr.params.mode === x, key === '4' ? 'usb' : 'lsb');
+      await page.waitForFunction(([lo, hi]) => {
+        const s = window.__sdr.charts['chart-spectrum'].getOption().series.find((x) => x.id === 'live').markArea.data[0];
+        const [dial, w] = [window.__sdr.dial / 1e6, window.__sdr.params.width / 1e6];
+        return s && Math.abs(s[0].xAxis - dial - lo * w) < 1e-9 && Math.abs(s[1].xAxis - dial - hi * w) < 1e-9;
+      }, [low, high], { timeout: 10000 });
+    }
+    await page.goto(was.url);
+    await page.waitForFunction((m) => window.__sdr && window.__sdr.last && window.__sdr.params.mode === m, was.mode, { timeout: 20000 });
+  });
+
   await step('a band retunes the radio, its mode and step, and the URL', async () => {
     if (!(await page.evaluate(() => !!window.__sdr.player))) await page.click('#btn-play');
     await page.waitForFunction(() => !!window.__sdr.player);
@@ -2170,8 +2208,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => !window.__sdr.player && document.getElementById('play-label').textContent === 'Listen');
     assert.equal(await page.getAttribute('#bands-list button[data-band="ads-b"]', 'aria-pressed'), 'true');
     await pane(page, 'sound');
-    assert.ok(await page.isVisible('#deemph-none'));
-    assert.ok(!(await page.isVisible('#deemph-row')));
+    assert.deepEqual(await page.$$eval('#mode-settings [data-setting]', (l) => l.map((x) => x.dataset.setting)), [], 'AM has none but its width');
   });
 
   await step('the URL survives a reload', async () => {
@@ -2203,7 +2240,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction((hz) => window.__sdr.params.mode === 'wfm' && window.__sdr.params.listen === hz, mem.hz, { timeout: 15000 });
     assert.equal(await page.inputValue('#in-step'), '100000');
     await pane(page, 'sound');
-    assert.ok(await page.isVisible('#deemph-row'));
+    assert.ok(await page.isVisible('#set-deemphasis'));
     await pane(page, 'memories');
     await page.click(`#memories-list button[data-forget="${mem.hz}"]`);
     await page.waitForSelector('#memories-list button[data-recall]', { state: 'detached' });

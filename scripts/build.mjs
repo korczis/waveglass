@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { features as registry, matrix as existence, parseSteps, unitTests } from './existence.mjs';
 import { topology } from './guides.mjs';
 import { LANGS, complete, prefix, raised, said, translatePage, translateSvg, translator } from './i18n.mjs';
@@ -144,7 +144,10 @@ const fromServer = (f) => JSON.parse(readFileSync(join(root, 'server', f), 'utf8
 const deviceData = { protocols: fromServer('protocols.json').protocols, kinds: fromServer('kinds.json').kinds };
 const scriptOf = (id) => readFileSync(join(root, 'bands', `${id}.rhai`), 'utf8');
 const inPage = (x) => JSON.stringify(x).replace(/</g, '\\u003c');
-const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...bandTexts, ...plates.stages.map((s) => s.name),
+await import(pathToFileURL(join(root, 'src/modes.js')));
+// what each mode may be told: names, sentences and choices, all from the receiver's list
+const modeTexts = [...new Set(Object.values(globalThis.WaveglassModes).flatMap((x) => x.settings).flatMap((s) => [s.label, s.about, ...(s.options || []).map((o) => o.label)]))];
+const radioData = [...modeTexts, ...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...bandTexts, ...plates.stages.map((s) => s.name),
   ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title),
   ...Object.values(deviceData.kinds).filter((k) => !k.personal).map((k) => k.label)];
 function radio(tr) {

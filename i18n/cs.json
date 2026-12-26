@@ -2043,7 +2043,20 @@
   "the gate refuses this uplink's secret": "brána odmítá tajemství tohoto uplinku",
   "a web server needs radios: --discover, --bridges, or both": "webový server potřebuje rádia: --discover, --bridges, nebo obojí",
   "no answer": "žádná odpověď",
-  "the server ends": "server končí"
+  "the server ends": "server končí",
+  "How much of the band is let in: narrower keeps a neighbour out, wider keeps the sound whole.": "Kolik z pásma projde: užší kanál odřízne souseda, širší zachová celý zvuk.",
+  "Takes back the treble the station raised: 50 us in Europe, 75 us in America and Korea.": "Vrací výšky, které stanice zdůraznila: 50 µs v Evropě, 75 µs v Americe a Koreji.",
+  "50 us": "50 µs",
+  "75 us": "75 µs",
+  "Left and right apart while the station sends its pilot.": "Levý a pravý kanál zvlášť, dokud stanice vysílá pilotní tón.",
+  "Quieter treble": "Tišší výšky",
+  "Takes treble away from a weak station, and its hiss with it.": "Slabé stanici ubere výšky a s nimi i šum.",
+  "How far the loudest sound moves the carrier; the wrong one sounds too quiet or too loud.": "Jak daleko nejhlasitější zvuk posune nosnou; špatná hodnota zní příliš tiše nebo příliš hlasitě.",
+  "Highest tone": "Nejvyšší tón",
+  "Sound above it is cut, and the hiss there with it.": "Vyšší zvuk se odřízne a s ním i tamní šum.",
+  "WFM, NFM, AM, USB, LSB": "WFM, NFM, AM, USB, LSB",
+  "Upper sideband: amateurs above 10 MHz, sea and air on shortwave (4)": "Horní postranní pásmo: amatéři nad 10 MHz, lodě a letadla na krátkých vlnách (4)",
+  "Lower sideband: amateurs below 10 MHz (5)": "Dolní postranní pásmo: amatéři pod 10 MHz (5)"
  },
  "same": [
   "OSCILLA ↗",

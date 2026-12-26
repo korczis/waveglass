@@ -238,26 +238,7 @@
               <p class="mt-1 text-xs text-body">Both run the same algoglyph receiver. In this browser, the server sends the channel itself at 400 kS/s and the receiver, compiled to wasm, demodulates it in a Worker on your machine: the stereo, RDS and SNR under the frequency are then your browser's own readings. Under the spectrum, Receiver shows its share of real time and the network's rate; a stream that breaks is opened again, and after three failures in a row the server's receiver takes over.</p>
             </fieldset>
             <p id="width-explained" class="mb-3 text-xs text-body"><span class="font-medium text-heading">Channel width.</span> The shaded channel is as wide as the receiver's filter: drag its edges, use the Width slider or <kbd class="px-1 font-semibold">−</kbd> <kbd class="px-1 font-semibold">+</kbd>. Narrower rejects a close neighbour and its hiss; wider keeps a strong station whole. Narrower than the station's own deviation, the audio distorts and stereo fades: the audio SNR and the STEREO share show it.</p>
-            <div id="deemph-row">
-              <label for="in-deemph" class="block mb-1 text-sm font-medium text-heading">De-emphasis</label>
-              <select id="in-deemph" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 ps-2 pe-9">
-                <option value="50">50 µs (Europe, most of the world)</option>
-                <option value="75">75 µs (Americas, Korea)</option>
-              </select>
-              <label class="inline-flex min-h-11 items-center gap-3 mt-1 cursor-pointer">
-                <input id="in-blend" type="checkbox" class="sr-only peer" checked>
-                <span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></span>
-                <span class="text-sm font-medium text-heading">High blend</span>
-              </label>
-              <p class="mt-1 text-xs text-body">A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.</p>
-              <label class="inline-flex min-h-11 items-center gap-3 mt-1 cursor-pointer">
-                <input id="in-stereo" type="checkbox" class="sr-only peer" checked>
-                <span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></span>
-                <span class="text-sm font-medium text-heading">Stereo</span>
-              </label>
-              <p class="mt-1 text-xs text-body">L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.</p>
-            </div>
-            <p id="deemph-none" class="hidden text-xs text-body">NFM and AM have no de-emphasis, stereo or RDS: the receiver filters the channel and limits the audio to speech bandwidth.</p>
+            <div id="mode-settings" class="space-y-3" role="group" aria-labelledby="audio-title"></div>
           <dl id="audio-facts" class="grid gap-1 mt-3 pt-3 text-xs text-body border-t border-default">
             <div class="flex justify-between gap-2"><dt>Buffered</dt><dd id="audio-latency" class="min-w-[7ch] text-right tabular-nums font-medium text-heading">–</dd></div>
             <div class="flex justify-between gap-2"><dt>Underruns</dt><dd id="audio-underruns" class="min-w-[4ch] text-right tabular-nums font-medium text-heading">0</dd></div>
@@ -390,7 +371,9 @@
               <div id="mode-group" class="inline-flex rounded-base shadow-xs" role="group" aria-label="Demodulation mode">
                 <button type="button" data-mode="wfm" title="Wideband FM: broadcast radio (1)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium border rounded-s-base focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">WFM</button>
                 <button type="button" data-mode="nfm" title="Narrowband FM: PMR446, 2 m, marine (2)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium border-t border-b focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">NFM</button>
-                <button type="button" data-mode="am" title="AM: airband, shortwave (3)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium border rounded-e-base focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">AM</button>
+                <button type="button" data-mode="am" title="AM: airband, shortwave (3)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium border-t border-b border-s focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">AM</button>
+                <button type="button" data-mode="usb" title="Upper sideband: amateurs above 10 MHz, sea and air on shortwave (4)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium border-t border-b border-s focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">USB</button>
+                <button type="button" data-mode="lsb" title="Lower sideband: amateurs below 10 MHz (5)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium border rounded-e-base focus:z-10 focus:ring-2 focus:ring-brand lg:min-h-8">LSB</button>
               </div>
               <label for="in-step" class="sr-only">Tuning step</label>
               <select id="in-step" title="Tuning step for the arrows and the +/- buttons" class="pe-8 bg-neutral-secondary-medium border border-default-medium text-heading text-xs rounded-base focus:ring-brand focus:border-brand block max-lg:min-w-0 max-lg:flex-1 h-11 py-0 px-2 lg:h-8">
@@ -679,6 +662,8 @@
   <script data-inline-src="./audio.js"></script>
   <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./devices.js"></script>
+  <script data-inline-src="./modes.js"></script>
+  <script data-inline-src="./settings.js"></script>
   <script data-inline-src="./demo.js"></script>
   <script data-inline-src="./usb.js"></script>
   <script data-inline-src="./flipper/wire.js"></script>
