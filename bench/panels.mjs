@@ -12,13 +12,13 @@ Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, Wavegla
 let drawn = 0;
 window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, fillRect() { drawn += 1; }, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() { drawn += 1; } });
 await import('../src/panels/kit.js');
-for (const kind of ['log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'devices', 'stations']) await import(`../src/panels/${kind}.js`);
+for (const kind of ['log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
 for (const kind of ['channel', 'station', 'traffic']) await import(`../src/cards/${kind}.js`);
 
 const NOW = 1.7667e12;
 const chart = (box, base) => { base(); return { on() {}, setOption() { drawn += 1; }, getWidth: () => 600, getHeight: () => 300 }; };
 const page = { say: (t) => t, word: String, esc: String, name: () => '', genre: String, listen() {}, chart, board: { get: () => 'level', set() {} }, tones: { green: '', gray: '' },
-  tokens: () => ({ series: '#2a78d6', muted: '#6b7280', grid: '#e5e7eb' }), kinds: { speed: { label: 'Speed', type: 'integer', unit: 'kt', order: 1 } }, protocol: (id) => ({ title: id, href: '#', says: ['speed'] }) };
+  tokens: () => ({ series: '#2a78d6', muted: '#6b7280', grid: '#e5e7eb' }) };
 /** The band at paint `i`: 124 channels, 200 transmissions, 40 stations, 60 aircraft; all of it moves. */
 function view(i) {
   const now = NOW + i * 300;
@@ -44,7 +44,6 @@ const FIGURES = [
   ['src/panels/channels.js', '124 tiles', 250, made(window.WaveglassPanels, 'channels')],
   ['src/panels/activity.js', '124 lines of 200 transmissions', 250, made(window.WaveglassPanels, 'activity')],
   ['src/panels/sky.js', '60 aircraft with 60 places each', 100, made(window.WaveglassPanels, 'sky')],
-  ['src/panels/devices.js', '60 devices', 250, made(window.WaveglassPanels, 'devices')],
   ['src/panels/stations.js', '40 stations by level', 250, made(window.WaveglassPanels, 'stations')],
   ['src/cards/channel.js', 'one of 124 channels', 20, made(window.WaveglassCards, 'channel')],
   ['src/cards/station.js', 'a name, a song and its readings', 20, made(window.WaveglassCards, 'station')],

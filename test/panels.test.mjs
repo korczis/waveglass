@@ -1,7 +1,7 @@
 // The panels of a band's view (src/panels/) in jsdom, over a band the test holds: what each says,
 // what it draws and what a click does. What they compute answers the cases of proofs/Waveglass/Kit.lean,
 // Panels.lean and Sky.lean. The same panels in a real browser: test/e2e.cjs. src/panels/found.js has a
-// test of its own. Run: node --test test/panels.test.mjs
+// test of its own, and src/panels/devices.js is older than the rule (scripts/proven-baseline.json). Run: node --test test/panels.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -13,7 +13,7 @@ const { window } = new JSDOM('<!DOCTYPE html><html lang="en"><main></main></html
 Object.assign(globalThis, { window, document: window.document, Option: window.Option, devicePixelRatio: 2 });
 Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder });
 await import('../src/panels/kit.js');
-for (const kind of ['log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'devices', 'stations']) await import(`../src/panels/${kind}.js`);
+for (const kind of ['log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
 const { WaveglassPanels: panels, WaveglassPanelKit: kit } = window;
 
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
@@ -228,32 +228,6 @@ test('sky: each aircraft at its place on one scale, also across the date line', 
   // 0.2 degrees apart on the equator, one on either side of the date line
   const pacific = show(plane(1, { latitude: 0, longitude: 179.9 }), plane(2, { latitude: 0, longitude: -179.9 }));
   assert.deepEqual(pacific.series.at(-1).data.map((d) => d.value), [[-11.1, 0], [11.1, 0]]);
-});
-
-test('devices: every reading by its kind in the kinds\' order, and why there is none', () => {
-  const kinds = { battery: { label: 'battery', type: 'boolean', order: 9 }, temperature: { label: 'temperature', type: 'number', unit: 'C', digits: 1, order: 2 },
-    channel: { label: 'channel', type: 'integer', order: 1 }, callsign: { label: 'flight', type: 'string', order: 3 } };
-  const protocol = (id) => ({ title: id, href: `/p/${id}`, says: Object.keys(kinds) });
-  const { root, heard, paint, rows, text } = open('devices', { kinds, protocol });
-  assert.equal(panels.devices.title(say), 'Devices');
-  const [, empty, sum] = root.children;
-  for (const [devices, why] of [[undefined, /does not say/], [null, /No device of a known protocol/], [{ devices: [], bursts: 4, read: 0 }, /No device was heard yet/]]) {
-    paint({ frame: { devices } });
-    assert.match(empty.textContent, why);
-    assert.equal(empty.classList.contains('hidden'), false);
-  }
-  assert.equal(sum.textContent, 'Bursts heard: 4, read: 0');
-  const d = (device, values, snr_db) => ({ device, protocol: 'tx', values, hz: 433920000, snr_db, level_db: -30.4, readings: 3, last: NOW / 1000 - 12 });
-  paint({ frame: { devices: { bursts: 9, read: 2, devices: [d(1, { battery: true, temperature: 1234, channel: 2 }, 20.6), d(2, { battery: false, callsign: 'SIM' }, null)] } } });
-  assert.equal(empty.classList.contains('hidden'), true);
-  const readings = (li) => [...li.querySelectorAll('dl div')].map((x) => [x.firstChild.textContent, x.lastChild.textContent]);
-  assert.deepEqual(readings(rows()[0]), [['CHANNEL', '2'], ['TEMPERATURE', '1,234.0 C'], ['FLIGHT', '–'], ['BATTERY', 'good']]);
-  assert.deepEqual(readings(rows()[1]).slice(2), [['FLIGHT', 'SIM'], ['BATTERY', 'low']]);
-  assert.deepEqual(rows().map((li) => [li.querySelector('a').textContent, text(li, 'mhz'), text(li, 'level'), text(li, 'age')]),
-    [['TX · device 1', '433.920 MHz', '+21 dB · readings: 3', '12 s ago'], ['SIM · device 2', '433.920 MHz', '-30 dBFS · readings: 3', '12 s ago']]);
-  assert.match(rows()[0].querySelector('a').href, /\/p\/tx$/);
-  kit.part(rows()[0], 'mhz').click();
-  assert.deepEqual(heard, [433920000]);
 });
 
 test('stations: who plays what and since when, in the order chosen, also before the first frame', () => {

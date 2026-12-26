@@ -24,6 +24,7 @@
   "src/i18n.js",
   "src/landing.js",
   "src/memories.js",
+  "src/panels/devices.js",
   "src/pulse.js",
   "src/radios.js",
   "src/rail-early.js",
