@@ -2433,17 +2433,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
   /** No value of a device's card is cut by its card, at any width. */
   const cardsWhole = async () => {
     const was = page.viewportSize();
-    for (const width of [390, 1024, 1280, 1440]) {
-      await page.setViewportSize({ width, height: 800 });
-      const [cut, all] = await page.$eval('#panel-devices dd', (l) => [l.filter((d) => {
-        const r = document.createRange(); r.selectNodeContents(d);
-        const [text, cell, card] = [r.getBoundingClientRect(), d.parentElement.getBoundingClientRect(), d.closest('li').getBoundingClientRect()];
-        return text.right > cell.right + 1 || text.right > card.right;
-      }).map((d) => d.textContent), l.length]);
-      assert.ok(all > 0);
-      assert.deepEqual(cut, [], `cut at ${width}`);
-    }
-    await page.setViewportSize(was);
+    try {
+      for (const width of [390, 430, 1024, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [cut, all] = await page.$$eval('#panel-devices dd', (l) => [l.filter((d) => {
+          const r = document.createRange(); r.selectNodeContents(d);
+          const [text, cell, card] = [r.getBoundingClientRect(), d.parentElement.getBoundingClientRect(), d.closest('li').getBoundingClientRect()];
+          return text.right > cell.right + 1 || text.right > card.right;
+        }).map((d) => d.textContent), l.length]);
+        assert.ok(all > 0);
+        assert.deepEqual(cut, [], `cut at ${width}`);
+      }
+    } finally { await page.setViewportSize(was); }
   };
   if (simulated) await step('the Devices tab lists what the simulated devices said, and never their own number', async () => {
     await pane(page, 'tune');

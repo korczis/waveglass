@@ -14,7 +14,7 @@
       const li = node(`<li class="p-2 rounded-base border border-default">
         <div class="flex items-center gap-2"><a class="flex-1 min-w-0 truncate inline-flex min-h-11 items-center text-sm font-semibold text-fg-brand hover:underline lg:min-h-6" target="_blank" rel="noopener"></a>
           <button type="button" data-mhz class="shrink-0 min-h-11 px-2 text-xs tabular-nums text-body lg:min-h-6 ${BUTTON}"></button></div>
-        <dl data-values class="grid gap-x-3 sm:grid-cols-[1.2fr_1fr] gap-y-0.5 text-xs"></dl>
+        <dl data-values class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-3 gap-y-0.5 text-xs lg:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]"></dl>
         <p class="flex gap-2 mt-1 text-xs tabular-nums text-body"><span data-level class="flex-1 min-w-0 truncate"></span><span data-age class="shrink-0 min-w-[10ch] text-right"></span></p></li>`);
       const a = li.querySelector('a');
       a.href = href;
