@@ -124,7 +124,7 @@ bar says what each part is.
 - **Fits one screen.** On a laptop (at least 1024 by 680 px), the page does not scroll: the
   receiver strip on top (dial, RDS, audio, S-meter, squelch, recorder), spectrum and waterfall
   sharing the rest, and at the left a rail with one pane open beside it: tuning (the bands and the
-  signals in view), your memories, the radio, its sound, and about. `B` folds the pane away and the
+  signals in view), your memories, the device you use, its sound, and about. `B` folds the pane away and the
   spectrum takes its place. `F` gives the charts the whole viewport. Below 1024 px the rail is the
   bar at the bottom and the
   sidebar is a drawer it or the menu button opens; as a column it is read by assistive tech like the
@@ -714,32 +714,54 @@ HackRF, hears the station, reads its RDS, narrows the channel without losing RDS
 on the simulated radio it also breaks the stream once (the page opens it again) and then for good (the
 server's receiver takes over).
 
+### Your devices, near and far
+
+The button at the top right says which device you hear and how it fares. It opens one list: your radios
+far away first, then those on this computer, at an address and built in. Each row has the same parts: a
+name, its state in a word and a shape, what it is, and what you can do with it. A device that could not
+be connected says why in its own row. **Add a device** offers what this browser can reach: a USB device, a
+serial port, or an address on your network.
+
+The **Device** pane shows the controls of the one that is open. They are drawn from what the device says
+of itself, and a change is sent at once; with two connected, a switch stands above them. A new kind of
+device needs no change of the page (rule `project.devices-are-data`):
+
+- **A driver** (`src/gear/local.js`) opens one on this computer. It adds
+  `{ id, api, name, about, kind, may, filters, make }` to `WaveglassDrivers`.
+- **A source** (`src/gear/page.js`) lists some from elsewhere:
+  `{ id, name, kind, transport, here, about, may }`, whatever the transport.
+- **A setting** (`src/gear/params.js`) is `{ key, name, kind, min, max, step, unit, default }`: a slider, a
+  switch, a list or a button. With `needs: { key, is }` it works only while an earlier one holds such a value. A wrong one is left out and named in the browser's console.
+
+What the page knows of them changes by the events of `src/gear/state.js` only. Lean 4 proves that no order of
+events leaves two devices in use or one connecting for ever; random runs check that every place on the page
+says the same (`GEAR_SEED=<n>` repeats one). Why it is so: `.ai/repo/adrs/0021-devices-are-data.md`.
+
 ### A HackRF on this computer (WebUSB)
 
-**Radio on this computer → Connect a HackRF** drives a HackRF One plugged into your computer from the page
-itself, over WebUSB (Chrome or Edge): no server, so it works on the public page too. `src/usb.js` speaks
-libhackrf's own vendor requests (receive only; no request that transmits is ever sent): it reads the board and
-firmware, opens the radio at 8 MS/s (2, 4, 8 or 10 offered), sets the baseband filter libhackrf would choose
-after the rate, and keeps the gains on the chips' steps. The page draws the spectrum from the 8-bit IQ, and
-posts each transfer to the Worker, where algoglyph's receiver demodulates the station `listen - centre` Hz
-away; at most 8 blocks wait for it, and more are dropped and counted under the spectrum (**Receiver**: its
-share of real time, the USB rate, the drops). The radio opens only when you click (the permission belongs to
-the site, which other pages of korczis.github.io share), Disconnect switches it off and releases it, and
-Forget makes the browser ask again. Closing the tab switches it off as far as the browser allows; after a
-crash it keeps receiving until replugged. Linux needs a udev rule for 1d50:6089, Windows the WinUSB driver; a
-program that holds the radio (this server, an SDR app) must let it go first. The browser test drives a model
-of the radio (`test/fake-hackrf.js`: the firmware's answers, a station as complex IQ, real-time pacing, a
-stall for anything else) through every path: the requests and their bytes, the spectrum, the station's tone
-and SNR, the gains, a refused board, request and gain, a stalled stream, a receiver that falls behind, an
-unplug and Forget. No run with a real HackRF is recorded yet. Decision and reviews:
-`.ai/repo/adrs/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
+**Devices → Add a device → Choose a USB device** drives a HackRF One plugged into your computer from
+the page itself, over WebUSB (Chrome or Edge): no server, so it works on the public page too.
+`src/usb.js` speaks libhackrf's own vendor requests (receive only; no request that transmits is
+ever sent): it reads the board and firmware, opens the radio at 8 MS/s (2, 4, 8 or 10 offered),
+sets the baseband filter libhackrf would choose after the rate, and keeps the gains on the chips'
+steps. The page draws the spectrum from the 8-bit IQ, and posts each transfer to the Worker, where
+algoglyph's receiver demodulates the station `listen - centre` Hz away; at most 8 blocks wait for
+it, and more are dropped and counted under the spectrum (**Receiver**: its share of real time,
+the USB rate, the drops). The radio opens only when you click (the permission belongs to the site,
+which other pages of korczis.github.io share), Disconnect switches it off and releases it, and
+Forget makes the browser ask again. Closing the tab switches it off as far as the browser allows;
+after a crash it keeps receiving until replugged. Linux needs a udev rule for 1d50:6089, Windows
+the WinUSB driver; a program that holds the radio (this server, an SDR app) must let it go first.
+The browser test drives a model of the radio (`test/fake-hackrf.js`: the firmware's answers, a
+station as complex IQ, real-time pacing, a stall for anything else) through every path: the
+requests and their bytes, the spectrum, the station's tone and SNR, the gains, a refused board,
+request and gain, a stalled stream, a receiver that falls behind, an unplug and Forget. No run with
+a real HackRF is recorded yet. Decision and reviews: `.ai/repo/adrs/0003-webusb-radio.md`, `docs/consensus/2026-12-14-webusb-hackrf/`.
 
 ### A Flipper Zero on this computer (Web Serial)
 
-Open the radio selector in the top bar (shortcut **C**) and choose **USB devices → Flipper Zero**,
-or use **Connect a Flipper** in the **Flipper** pane. Both open the same session in Chrome or Edge.
-The HackRF feeds the spectrum when selected. The Flipper works alongside the current radio, even
-one playing over WebRTC. **Show controls** returns to its pane without reopening the port. The page
+**Devices → Add a device → Choose a serial port** in the top bar opens a Flipper Zero on your computer's USB port from the page itself, in
+Chrome or Edge, with no server and no app. Close qFlipper first: one program holds the port. The page
 shows the Flipper's live screen, so one with a broken display is usable again. Its buttons are on the
 page, and on the keyboard once the screen has the focus: the arrows, Enter and Backspace, with Shift for a
 long press. **Recordings on its card** lists the Sub-GHz files.
@@ -833,6 +855,8 @@ shrinks.
 | DSP, demodulators, simulator, HTTP server, MCP server, the drivers' records, discovery over real UDP, a gateway between real processes, and the layers' imports | `scripts/native.sh`, or `cargo test --manifest-path native/server/Cargo.toml` for one crate | the seeded simulator, real sockets |
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
+| Devices nobody has heard of, in Chrome: listed, connected, their own settings drawn and set by pointer and keys, on a phone and a desktop, light and dark, in Czech | `node test/devices.cjs` | two invented drivers (`test/fake-devices.js`) |
+| The device store: what each event allows, random runs of events, settings kept to their steps, two invented drivers | `node --test test/gear.test.mjs` | the modules of `src/gear/` |
 | Radio bridges in Chrome: a web server, two bridges and the picker; a bridge that goes away and comes back | `node test/bridges.cjs` | processes it starts itself, with `driver=sim` |
 | One server with many radios in Chrome: two readers at two radios, an operator who changes one while the other plays, the set-up view, its export and import | `node test/many.cjs` | a server it starts itself, with `driver=sim` |
 | A radio behind NAT in Chrome: the rendezvous, its gate and uplink, WebRTC, the key, a radio that goes away | `node test/remote.cjs` | programs it starts itself, with `driver=sim` |

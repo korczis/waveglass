@@ -45,7 +45,7 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: a_radio_that_asks_anew_gets_the_caller_not_its_older_question
 - doc: **Opens a radio at home from anywhere.**
 - explained: The browser and the radio connect directly and encrypted
-- ui: remote-list
+- ui: btn-remote-leave
 - ui: btn-remote-share
 - opens: #run
 

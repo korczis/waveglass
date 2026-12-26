@@ -467,7 +467,7 @@ const pages = () => new Promise((resolve) => {
     await page.goto(`${site.url}?remote=${CONFIG.radio}#${new URLSearchParams({ key: KEY })}`);
     await state(/you may tune it$/);
     await radios(page);
-    assert.ok(await page.evaluate(() => { const top = (id) => document.getElementById(id).getBoundingClientRect().top; return top('remote') < top('address') && top('remote') < top('usb'); }));
+    assert.ok(await page.evaluate(() => { const top = (id) => document.getElementById(id).getBoundingClientRect().top; return top('remote-list') < top('home-list') && top('remote-list') < top('btn-add'); }));
     await page.click('#remote-list [data-remote="attic"]');
     await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.src.mayTune, null, { timeout: 30000 });
     await page.waitForFunction((key) => localStorage.getItem('waveglass.remote-key.attic') === key, KEY); // kept once the radio has answered

@@ -14,6 +14,8 @@ import Waveglass.Decoder
 import Waveglass.Door
 import Waveglass.Drivers
 import Waveglass.Fan
+import Waveglass.Params
+import Waveglass.Gear
 import Waveglass.Flac
 import Waveglass.Flipper
 import Waveglass.Allocations

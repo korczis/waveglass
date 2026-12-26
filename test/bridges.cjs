@@ -15,7 +15,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const os = require('node:os');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, radios, tuneForm, unfolds } = require('./panes.cjs');
+const { chooseBand, pane, radios, press, agree, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -169,20 +169,18 @@ const tcpPort = () => new Promise((resolve) => {
   });
 
   await step('a radio on this computer is let go of when a bridge is chosen, and one way out leads back', async () => {
-    await radios(page);
-    await page.click('#btn-usb');
+    await press(page, 'hackrf');
     await page.waitForFunction(() => window.__sdr.src.usb);
+    await agree(page, 'HackRF One', 'in use');
     await radios(page);
     assert.deepEqual((await rows()).map((r) => r[3]), ['false', 'false'], 'no bridge is the one shown');
     await page.click('[data-bridge="configured-1"]');
     await title('Attic');
     assert.match(page.url(), /bridge=configured-1/);
     assert.equal(await page.evaluate(() => !!window.__sdr.src.usb), false);
-    await radios(page);
-    await page.click('#btn-usb');
+    await press(page, 'hackrf');
     await page.waitForFunction(() => window.__sdr.src.usb);
-    await radios(page);
-    await page.click('#btn-usb');
+    await press(page, 'hackrf', 'disconnect');
     await title('Attic');
     await radios(page);
     await page.click('[data-bridge="garden"]');
@@ -225,8 +223,10 @@ const tcpPort = () => new Promise((resolve) => {
       await frames();
       await listed(2);
       await radios(page);
-      await page.locator('#bridges').scrollIntoViewIfNeeded();
-      assert.match(await page.textContent('#bridges'), /Rádia v této síti[\s\S]*simulované/);
+      await page.locator('#bridges-list').scrollIntoViewIfNeeded();
+      assert.match(await page.textContent('section:has(> #bridges-list)'), /Rádia v této síti[\s\S]*simulované/);
+      await page.click('#bridges summary');
+      assert.ok(await page.isVisible('#bridges p'));
       for (const b of await page.$$('#bridges-list button')) {
         const box = await b.boundingBox();
         assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
@@ -238,7 +238,7 @@ const tcpPort = () => new Promise((resolve) => {
   await step('another kind of radio brings its own controls, and takes none of the last one\'s', async () => {
     const rtl = await serve(['bridge', '--device', 'driver=rtlsdr', '--port', '0', '--discover', '--discovery-addr', '127.0.0.1',
       '--discovery-port', udp, '--id', 'stick'], { WAVEGLASS_STATION: 'Stick', WAVEGLASS_SOAPYSDR: soapy() });
-    const controls = () => page.$$eval('#front-end input', (all) => all.map((i) => i.name));
+    const controls = () => page.$$eval('#front-end [data-param]', (all) => all.map((i) => i.dataset.param));
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto(`${URL}?bridge=garden`);
     await frames();
@@ -254,13 +254,18 @@ const tcpPort = () => new Promise((resolve) => {
     assert.deepEqual(await page.$$eval('#in-rate option', (o) => o.map((x) => Number(x.value))), [1.2e6, 1.6e6, 2e6, 2.4e6]);
     await tuneForm(page, { 'in-tuner': 12, 'in-biastee': true });
     assert.equal(await page.textContent('#out-tuner'), '12 dB');
+    await pane(page, 'radio');
+    await page.fill('#in-tuner-number', '12');
+    await page.press('#in-tuner-number', 'Tab');
+    assert.equal(await page.inputValue('#in-tuner'), '12');
+    await page.click('label:has(#in-biastee)');
     await page.waitForFunction(() => window.__sdr.last.gain.tuner === 12 && window.__sdr.last.gain.biastee === true
       && /TUNER 12 dB · BIASTEE/.test(document.getElementById('honesty').textContent));
     // a band wider than this radio: the widest span it has
     await pane(page, 'tune');
     await chooseBand(page, 'airband');
     await page.waitForFunction(() => window.__sdr.params.freq === 125e6 && window.__sdr.params.rate === 2.4e6);
-    // out of its range: said, and nothing changes
+    // out of its range: said before anybody presses it, in the list and in what is found
     await pane(page, 'tune');
     assert.equal(await page.getAttribute('[data-band="wi-fi-2-4-ghz"]', 'data-reach'), 'no', 'the list says it before a click');
     assert.match(await page.textContent('[data-band="wi-fi-2-4-ghz"]'), /out of range/);

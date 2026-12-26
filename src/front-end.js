@@ -1,56 +1,107 @@
-// The radio's gain stages and switches, as the radio itself says them (status limits.gains and
-// limits.switches, from drivers/<id>.json): a slider for each stage and a toggle for each switch.
-// Another radio brings others, so nothing here names one. Their values travel in the address too.
+// The settings of a device, drawn from their descriptors (src/gear/params.js): a slider with its number for
+// a range, a toggle for a switch, a list for a choice, a button for an action. Another device brings
+// others, so nothing here names one. What is changed is asked for at once, `onSet(update, descriptor)`;
+// those said to be advanced are folded away, and one that needs another says so while it cannot be used. The values travel in the address too.
 (function () {
-  const TOGGLE = `<span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></span>`;
+  const TOGGLE = `<span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus-visible:ring-4 peer-focus-visible:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand group-disabled:opacity-50"></span>`;
+  const FIELD = 'bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand';
+  const BUTTON = 'w-full min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary';
+  const P = window.WaveglassParams;
 
-  window.WaveglassFrontEnd = ({ box, esc, word }) => {
-    let gains = [];
-    let switches = [];
+  window.WaveglassFrontEnd = ({ box, esc, word, say, onSet = () => {}, prefix = 'in' }) => {
+    let params = [];
     let shown = '';
-    const past = new Set(); // what an earlier radio wrote in the address
-    const input = (id) => document.getElementById(`in-${id}`);
-    const out = (id, db) => { document.getElementById(`out-${id}`).textContent = `${db} dB`; };
-    // a tuning says a stage twice when it is one of the older flat fields, and once otherwise
-    const gain = (p, id) => (id in p ? p[id] : p.gains[id]);
-    const on = (p, id) => !!(id in p ? p[id] : p.switches[id]);
+    const past = new Set(); // what an earlier device wrote in the address
+    const el = (d) => document.getElementById(`${prefix}-${d.key}`);
+    const number = (d) => document.getElementById(`${prefix}-${d.key}-number`);
+    const valued = () => params.filter((d) => d.kind !== 'action');
 
-    /** The controls of another radio; the same ones are left as they are. */
+    const CONTROL = {
+      range: (d, id, name) => `<div class="flex items-center justify-between gap-2"><label for="${id}" class="text-sm font-medium text-heading">${name}</label>
+          <span class="flex items-center gap-1 text-sm text-body"><input id="${id}-number" type="number" min="${d.min}" max="${d.max}" step="${d.step}" aria-label="${name}${d.unit ? `, ${esc(d.unit)}` : ''}" class="${FIELD} w-20 h-11 px-2 text-right tabular-nums disabled:opacity-50 disabled:cursor-not-allowed lg:h-9">${esc(d.unit || '')}</span></div>
+          <input id="${id}" name="${esc(d.key)}" type="range" min="${d.min}" max="${d.max}" step="${d.step}" class="w-full h-11 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed lg:h-8">`,
+      switch: (d, id, name) => `<label class="flex min-h-11 items-center justify-between gap-3 cursor-pointer"><span class="text-sm font-medium text-heading">${name}</span>
+          <input id="${id}" name="${esc(d.key)}" type="checkbox" class="sr-only peer">${TOGGLE}</label>`,
+      choice: (d, id, name) => `<label for="${id}" class="block mb-1 text-sm font-medium text-heading">${name}</label>
+          <select id="${id}" name="${esc(d.key)}" class="${FIELD} block w-full h-11 ps-2 pe-9 disabled:opacity-50 disabled:cursor-not-allowed">${d.options.map((o) => `<option value="${esc(o.value)}">${esc(word(o.name))}</option>`).join('')}</select>`,
+      action: (d, id, name) => `<button id="${id}" type="button" class="${BUTTON}">${name}</button>${d.confirm ? `
+          <div id="${id}-ask" class="hidden mt-2 p-3 space-y-2 border border-danger-subtle rounded-base bg-danger-soft"><p class="text-xs font-medium text-fg-danger-strong">${esc(word(d.confirm))}</p>
+          <button id="${id}-yes" type="button" class="w-full min-h-11 px-3 text-sm font-medium text-white bg-danger rounded-base hover:bg-danger-strong focus:ring-4 focus:outline-none focus:ring-danger-medium">${name}</button></div>` : ''}`,
+    };
+    const control = (d) => `<fieldset data-param="${esc(d.key)}" class="group min-w-0">${CONTROL[d.kind](d, `${prefix}-${esc(d.key)}`, esc(word(d.name)))}${d.needs ? `<p id="${prefix}-${esc(d.key)}-needs" class="hidden text-xs text-body">${esc(needs(d))}</p>` : ''}</fieldset>`;
+    function needs(d) {
+      const on = params.find((x) => x.key === d.needs.key);
+      const name = (v) => (on.kind === 'switch' ? (v ? say('on') : say('off')) : word(on.options.find((o) => o.value === v).name));
+      return say('Needs {1}: {2}', word(on.name), d.needs.is.map(name).join(' / '));
+    }
+
+    function put(d, value) {
+      const v = P.fit(d, value);
+      if (d.kind === 'switch') el(d).checked = v; else el(d).value = String(v);
+      if (d.kind === 'range') number(d).value = String(v);
+    }
+    const get = (d) => P.fit(d, d.kind === 'switch' ? el(d).checked : el(d).value);
+    const reset = () => valued().filter((d) => d.default !== undefined);
+    /** What follows from the values: which settings work now, and whether any is off its default. */
+    function settle() {
+      const works = P.allowed(params, get);
+      for (const d of params.filter((x) => x.needs)) {
+        el(d).closest('fieldset').disabled = !works.has(d.key);
+        el(d).setAttribute('aria-describedby', `${prefix}-${d.key}-needs`);
+        document.getElementById(`${prefix}-${d.key}-needs`).classList.toggle('hidden', works.has(d.key));
+      }
+      const b = document.getElementById(`${prefix}-defaults`);
+      if (b) b.disabled = reset().every((d) => get(d) === P.initial(d));
+    }
+    const ask = (d, value) => { onSet(P.update([[d, value]]), d); settle(); };
+    function listen(d) {
+      if (d.kind === 'range') {
+        el(d).addEventListener('input', () => { number(d).value = el(d).value; });
+        number(d).addEventListener('change', () => { put(d, number(d).value); ask(d, get(d)); });
+      }
+      if (d.kind !== 'action') { el(d).addEventListener('change', () => ask(d, get(d))); return; }
+      if (!d.confirm) { el(d).addEventListener('click', () => ask(d, true)); return; }
+      const asks = document.getElementById(`${prefix}-${d.key}-ask`);
+      el(d).addEventListener('click', () => asks.classList.toggle('hidden'));
+      document.getElementById(`${prefix}-${d.key}-yes`).addEventListener('click', () => { asks.classList.add('hidden'); el(d).focus(); ask(d, true); });
+    }
+
+    /** The controls of another device; the same ones are left as they are. Returns its descriptors. */
     function paint(limits) {
-      const now = JSON.stringify([limits.gains, limits.switches]);
-      if (now === shown) return;
-      shown = now;
-      for (const c of [...gains, ...switches]) past.add(c.id);
-      gains = limits.gains || [];
-      switches = limits.switches || [];
-      box.innerHTML = gains.map((g) => `<div>
-          <label for="in-${esc(g.id)}" class="flex justify-between mb-1 text-sm font-medium text-heading">${esc(word(g.label))} <span id="out-${esc(g.id)}" class="tabular-nums text-body"></span></label>
-          <input id="in-${esc(g.id)}" name="${esc(g.id)}" type="range" min="${Number(g.min)}" max="${Number(g.max)}" step="${Number(g.step)}" class="w-full h-11 cursor-pointer">
-        </div>`).join('') + switches.map((s) => `<label class="flex min-h-11 items-center cursor-pointer">
-          <input id="in-${esc(s.id)}" name="${esc(s.id)}" type="checkbox" class="sr-only peer">${TOGGLE}
-          <span class="ms-3 text-sm font-medium text-heading">${esc(word(s.label))}</span></label>`).join('');
-      for (const g of gains) input(g.id).addEventListener('input', (e) => out(g.id, e.target.value));
+      const { params: now, refused } = P.of(limits);
+      const said = JSON.stringify(now);
+      if (said === shown) return params;
+      shown = said;
+      for (const why of refused) console.warn(`a setting left out: ${why}`);
+      for (const d of params) past.add(d.key);
+      params = now;
+      const plain = params.filter((d) => !d.advanced);
+      const more = params.filter((d) => d.advanced);
+      box.innerHTML = plain.map(control).join('') + (more.length ? `<details id="${prefix}-advanced"><summary class="flex min-h-11 items-center text-sm font-medium text-fg-brand cursor-pointer hover:underline">${say('Advanced settings')}</summary><div class="space-y-3 pb-2">${more.map(control).join('')}</div></details>` : '')
+        + (reset().length ? `<button id="${prefix}-defaults" type="button" class="min-h-11 text-xs font-medium text-fg-brand hover:underline disabled:text-body disabled:no-underline lg:min-h-8">${say('Back to the defaults')}</button>` : '');
+      for (const d of params) listen(d);
+      if (reset().length) document.getElementById(`${prefix}-defaults`).addEventListener('click', () => {
+        for (const d of reset()) put(d, d.default);
+        onSet(P.update(reset().map((d) => [d, P.initial(d)])), null);
+        settle();
+      });
+      return params;
     }
     function fill(p) {
-      for (const g of gains) { input(g.id).value = String(gain(p, g.id)); out(g.id, gain(p, g.id)); }
-      for (const s of switches) input(s.id).checked = on(p, s.id);
+      for (const d of valued()) put(d, P.held(d, p) === undefined ? d.default : P.held(d, p));
+      settle();
     }
-    /** What the form asks for. */
-    const read = () => ({ gains: Object.fromEntries(gains.map((g) => [g.id, Number(input(g.id).value)])),
-      switches: Object.fromEntries(switches.map((s) => [s.id, input(s.id).checked])) });
-    /** What the address asks of this radio; what it says of another one is left out. */
-    function fromUrl(q) {
-      const u = { gains: Object.fromEntries(gains.filter((g) => q.has(g.id)).map((g) => [g.id, parseInt(q.get(g.id), 10)])),
-        switches: Object.fromEntries(switches.filter((s) => q.has(s.id)).map((s) => [s.id, q.get(s.id) === '1'])) };
-      return Object.fromEntries(Object.entries(u).filter(([, v]) => Object.keys(v).length));
-    }
+    /** What the controls stand at. */
+    const read = () => P.update(valued().map((d) => [d, get(d)]));
+    /** What the address asks of this device; what it says of another one is left out. */
+    const fromUrl = (q) => P.update(valued().filter((d) => q.has(d.key)).map((d) => [d, d.kind === 'switch' ? q.get(d.key) === '1' : P.fit(d, q.get(d.key))]));
     function toUrl(q, p) {
       for (const id of past) q.delete(id);
       for (const [id, v] of Object.entries(values(p))) q.set(id, String(v));
     }
-    /** Every stage and switch of a tuning by its id, a switch as 0 or 1. */
-    const values = (p) => Object.fromEntries([...gains.map((g) => [g.id, gain(p, g.id)]), ...switches.map((s) => [s.id, on(p, s.id) ? 1 : 0])]);
-    const text = (p) => window.WaveglassFrontEnd.text(Object.fromEntries([...gains.map((g) => [g.id, gain(p, g.id)]), ...switches.map((s) => [s.id, on(p, s.id)])]));
+    /** Every setting of a tuning by its key, a switch as 0 or 1. */
+    const values = (p) => Object.fromEntries(valued().map((d) => [d.key, P.held(d, p)]).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'boolean' ? Number(v) : v]));
+    const text = (p) => window.WaveglassFrontEnd.text(Object.fromEntries(valued().filter((d) => d.group === 'gain').map((d) => [d.key, d.kind === 'switch' ? !!P.held(d, p) : P.held(d, p)])));
     return { paint, fill, read, fromUrl, toUrl, values, text };
   };
   /** A frame's gains in words: the stages with their dB, and the switches that are on. */
