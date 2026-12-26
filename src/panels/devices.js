@@ -25,19 +25,20 @@
         cell.lastChild.dataset.kind = k;
         values.append(cell);
       }
-      part(li, 'mhz').addEventListener('click', () => listen(d.hz));
+      part(li, 'mhz').addEventListener('click', (e) => listen(Number(e.currentTarget.dataset.mhz)));
       return li;
     });
     return { paint({ frame, now }) {
       const heard = frame.devices;
       const devices = heard ? heard.devices : [];
-      empty.classList.toggle('hidden', devices.length > 0);
+      empty.classList.toggle('hidden', devices.length > 0 || !!(heard && heard.error));
       set(empty, heard ? say('No device was heard yet. A thermometer sends about once a minute, a remote only when it is pressed, an aircraft twice a second.')
         : heard === null ? say('No device of a known protocol sends in this span: tune 433 MHz ISM or ADS-B.') : say('This radio does not say what devices it hears.'));
-      set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.gaps ? ` · ${say('samples lost {1} times: a transmission cut there counts as two', heard.gaps)}` : '') : '');
+      set(sum, heard && heard.error ? say('The receiver of devices failed: {1}', heard.error) : heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.gaps ? ` · ${say('samples lost {1} times: a transmission cut there counts as two', heard.gaps)}` : '') : '');
       paintRows(devices, (d) => d.device, (li, d) => {
         for (const dd of li.querySelectorAll('dd')) set(dd, dd.dataset.kind in d.values ? shown(dd.dataset.kind, d.values[dd.dataset.kind]) : '–');
         set(li.querySelector('a'), `${d.values.callsign || word(protocol(d.protocol).title)} · ${say('device {1}', d.device)}`);
+        part(li, 'mhz').dataset.mhz = d.hz; // where it was heard last: a cheap transmitter drifts
         set(part(li, 'mhz'), `${mhz(d.hz)} MHz`);
         set(part(li, 'level'), d.snr_db === null ? say('{1} dBFS · readings: {2}', Math.round(d.level_db), d.readings) : say('+{1} dB · readings: {2}', Math.round(d.snr_db), d.readings));
         set(part(li, 'age'), ago(now - d.last * 1000, say));

@@ -1,7 +1,7 @@
 // The panels of a band's view (src/panels/) in jsdom, over a band the test holds: what each says,
 // what it draws and what a click does. What they compute answers the cases of proofs/Waveglass/Kit.lean,
 // Panels.lean and Sky.lean. The same panels in a real browser: test/e2e.cjs. src/panels/found.js has a
-// test of its own, and src/panels/devices.js is older than the rule (scripts/proven-baseline.json). Run: node --test test/panels.test.mjs
+// test of its own, and src/panels/devices.js, here in part, is older than the rule (scripts/proven-baseline.json). Run: node --test test/panels.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -13,7 +13,7 @@ const { window } = new JSDOM('<!DOCTYPE html><html lang="en"><main></main></html
 Object.assign(globalThis, { window, document: window.document, Option: window.Option, devicePixelRatio: 2 });
 Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder });
 await import('../src/panels/kit.js');
-for (const kind of ['log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
+for (const kind of ['log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations', 'devices']) await import(`../src/panels/${kind}.js`);
 const { WaveglassPanels: panels, WaveglassPanelKit: kit } = window;
 
 const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
@@ -304,4 +304,26 @@ test('stations: the one tuned in is brought into view, once, as proven', () => {
     delete box.getBoundingClientRect;
     delete box.clientHeight;
   }
+});
+
+const report = (devices, more) => ({ frame: { devices: { bursts: 3, read: 2, gaps: 0, devices, ...more } } });
+const said = (device, hz) => ({ device, protocol: 'p', hz, last: NOW / 1000 - 5, readings: 2, snr_db: 21, level_db: -30, values: { channel: 2 } });
+const DEVICES = { kinds: { channel: { order: 1, label: 'channel', type: 'number' } }, protocol: () => ({ title: 'meter', href: '/p/', says: ['channel'] }) };
+test('devices: a click listens where the device was heard last, not where it began', () => {
+  const { heard, paint, rows, text } = open('devices', DEVICES);
+  paint(report([said(1, 433920000), said(2, 433820000)]));
+  paint(report([said(1, 433935000), said(2, 433820000)]));
+  assert.deepEqual(rows().map((li) => text(li, 'mhz')), ['433.935 MHz', '433.820 MHz']);
+  for (const li of rows()) kit.part(li, 'mhz').click();
+  assert.deepEqual(heard, [433935000, 433820000]);
+});
+test('devices: a receiver that fails is said in the place of its counts, and what it heard before stays', () => {
+  const { root, paint, rows } = open('devices', DEVICES);
+  const lines = () => [...root.querySelectorAll(':scope > p')].map((p) => (p.classList.contains('hidden') ? '' : p.textContent));
+  paint(report([], { error: 'no room' }));
+  assert.deepEqual(lines(), ['', 'The receiver of devices failed: no room']);
+  paint(report([said(1, 433920000)], { error: 'no room' }));
+  assert.deepEqual([rows().length, ...lines()], [1, '', 'The receiver of devices failed: no room']);
+  paint(report([said(1, 433920000)]));
+  assert.deepEqual(lines(), ['', 'Bursts heard: 3, read: 2']);
 });

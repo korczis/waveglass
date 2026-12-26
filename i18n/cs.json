@@ -1609,6 +1609,7 @@
   "low": "slabá",
   "device {1}": "zařízení {1}",
   "Bursts heard: {1}, read: {2}": "Zachycené dávky: {1}, přečtené: {2}",
+  "The receiver of devices failed: {1}": "Přijímač zařízení selhal: {1}",
   "samples lost {1} times: a transmission cut there counts as two": "ztráty vzorků: {1}; vysílání přerušené ztrátou se počítá jako dvě",
   "+{1} dB · readings: {2}": "+{1} dB · čtení: {2}",
   "The devices whose frames waveglass knows on this band. Those heard stand in the Devices tab; each page here builds a frame and reads it back.": "Zařízení, jejichž rámce waveglass v tomto pásmu zná. Zachycená najdete na kartě Zařízení; každá stránka zde sestaví rámec a přečte ho zpět.",
