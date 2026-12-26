@@ -136,3 +136,15 @@ def main : IO Unit := do
       for pending in [0, 1, 300] do
         let to := Flipper.route kind id pending
         IO.println s!"[\"route\",{kind},{id},{pending},\"{to}\"]"
+  -- All names below are fixed test symbols, including the empty (missing) value.
+  for previous in ["", "A"] do
+    for ticket in [1, 2, 3] do
+      for candidate in ["", "A", "B"] do
+        for verified in [false, true] do
+          for forget in [false, true] do
+            let k := RemoteKeys.after previous 2 ticket candidate verified forget
+            IO.println (s!"[\"remoteKey\",\"{previous}\",2,{ticket},\"{candidate}\"," ++
+              s!"{verified},{forget},\"{k}\"]")
+  for ticket in [1, 2, 3] do
+    let at_ := Pan.accepted 3 ticket 90200000 89600000
+    IO.println s!"[\"echo\",3,{ticket},90200000,89600000,{at_}]"

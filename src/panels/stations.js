@@ -3,7 +3,11 @@
   const { mhz, keyed, set, part, node, lasted, BUTTON } = window.WaveglassPanelKit;
   window.WaveglassPanels.stations = { title: (say) => say('Stations'), make({ root, say, name, genre, listen, board, saved }) {
     const { ORDERS, create, pick } = window.WaveglassOrder;
-    const order = create({ lang: document.documentElement.lang });
+    const lang = document.documentElement.lang;
+    const order = create({ lang });
+    const frequency = new Intl.NumberFormat(lang, {
+      minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false,
+    });
     const bar = node(`<div class="flex items-center justify-end gap-2 mb-1"><label for="stations-order" class="text-xs text-body"></label>
       <select id="stations-order" class="pe-8 ps-2 py-0 h-11 text-xs bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand lg:h-8"></select></div>`);
     const choice = bar.lastElementChild;
@@ -13,7 +17,7 @@
     const search = node(`<input id="stations-find" type="search" class="min-w-0 flex-1 h-11 lg:h-8 px-2 text-xs
       bg-neutral-secondary-medium border border-default-medium text-heading rounded-base
       focus:ring-brand focus:border-brand">`);
-    search.placeholder = 'MHz, RDS';
+    search.placeholder = say('Name, MHz, RadioText');
     search.setAttribute('aria-label', say('Name, MHz, RadioText'));
     bar.firstElementChild.className = 'sr-only';
     bar.prepend(search);
@@ -88,7 +92,7 @@
         set(title, named || say('No RDS name yet'));
         for (const c of ['font-semibold', 'text-heading']) title.classList.toggle(c, !!named);
         title.classList.toggle('text-body', !named);
-        set(part(li, 'mhz'), mhz(s.hz));
+        set(part(li, 'mhz'), frequency.format(s.hz / 1e6));
         set(part(li, 'level'), '+' + Math.round(s.level) + ' dB');
         part(li, 'bar').style.width = Math.max(0, Math.min(100, 2 * s.level)) + '%';
         const says = heard ? [heard.rt, genre(heard.pty)].filter(Boolean).join(' · ') : '';

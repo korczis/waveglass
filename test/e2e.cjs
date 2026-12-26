@@ -155,6 +155,47 @@ const audioProbe = async (page) => page.evaluate(async () => {
     return p;
   }
 
+  await step('FM listening view keeps the dial, waterfall and station list together', async () => {
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
+    await page.waitForFunction(() => window.__sdr?.frames > 4);
+    await page.waitForSelector('#frame-spectrum #hearing');
+    assert.ok(await page.isVisible('#fm-waterfall'));
+    assert.ok(await page.isHidden('#sidebar'));
+    assert.equal(await page.getAttribute('#rail [data-pane-open="tune"]', 'aria-expanded'), 'false');
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      const fit = await page.evaluate(() => {
+        const get = (s) => document.querySelector(s);
+        const box = (s) => get(s).getBoundingClientRect();
+        const cut = ['#receiver', '#main-content', '#band-view', '#hearing', '#frame-spectrum']
+          .filter((s) => get(s).scrollWidth > get(s).clientWidth + 1);
+        return { cut, aligned: box('#receiver').top === box('#band-view').top,
+          bottom: box('#hearing').bottom, top: box('#chart-waterfall').bottom };
+      });
+      assert.deepEqual(fit.cut, [], width + ' px');
+      assert.ok(fit.aligned && fit.bottom > fit.top && fit.bottom <= 800, JSON.stringify(fit));
+    }
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    for (const scale of [2, 4, 1]) {
+      const button = '#fm-zoom [data-scale="' + scale + '"]';
+      await page.click(button);
+      await page.waitForSelector(button + '[aria-pressed=true]');
+      await page.waitForFunction((x) => {
+        const [left, right] = window.__sdr.wfWindow;
+        return Math.abs(right - left - 8 / x) < 0.02;
+      }, scale);
+    }
+    await page.click('#fm-layout');
+    await page.waitForSelector('#receiver #hearing');
+    await page.click('#fm-layout');
+    await page.waitForSelector('#frame-spectrum #hearing');
+    await page.click('#rail [data-pane-open="tune"]');
+    await page.waitForSelector('#bands-list');
+    assert.ok(await page.isVisible('#receiver #hearing'));
+    assert.equal(await page.evaluate(() => window.__sdr.dial), 99100000);
+    assert.equal(await page.locator('#btn-remember').count(), 1);
+  });
+
   if (MODE === 'demo') await step('local band order and a direct match by protocol', async () => {
     for (const language of ['cs', 'en']) {
       const route = new globalThis.URL(URL);
@@ -451,6 +492,61 @@ const audioProbe = async (page) => page.evaluate(async () => {
     fs.writeFileSync(path.join(OUT, `audio-${TAG}.json`), JSON.stringify({ target, ...p }, null, 2));
     await page.screenshot({ path: path.join(OUT, `${TAG}.png`) });
     await page.screenshot({ path: path.join(OUT, `${TAG}-full.png`), fullPage: true });
+  });
+
+  if (simulated) await step('the newest station wins over wheel, retries and stale replies', async () => {
+    await page.waitForSelector('#signals-list button[data-listen="96300000"]');
+    const check = async (target) => {
+      await page.waitForFunction((hz) => window.__sdr.params.listen === hz, target);
+      await page.waitForTimeout(500); // covers the trailing dial event and the rate-limit retry
+      const seen = await page.evaluate(async () => {
+        const s = window.__sdr;
+        const { params } = await window.WaveglassApp.AGENT.status();
+        return [s.dial, s.params.listen, params.listen, s.last.listen,
+          Number(new URLSearchParams(location.search).get('listen')) * 1e6];
+      });
+      assert.deepEqual(seen, Array(5).fill(target));
+      assert.ok(await page.isHidden('#tune-error'));
+    };
+    await page.evaluate(() => {
+      document.querySelector('#tune-up').click();
+      document.querySelector('#signals-list button[data-listen="96300000"]').click();
+    });
+    await check(96300000);
+    // Let the first command reach the receiver. Deliver its reply after another choice.
+    for (const result of ['success', 'failure', 'retry']) {
+      const old = await page.evaluate(async (result) => {
+        const src = window.__sdr.src;
+        const real = src.tune;
+        const api = window.WaveglassApp.AGENT;
+        let release, ready;
+        const started = new Promise((r) => { ready = r; });
+        const held = new Promise((r) => { release = r; });
+        src.tune = async (body) => {
+          src.tune = real;
+          if (result === 'retry') {
+            ready();
+            throw new Error('too many tunes');
+          }
+          const reply = await real.call(src, body);
+          ready();
+          await held;
+          if (result === 'failure') throw new Error('stale refusal');
+          return reply;
+        };
+        const before = api.tune({ listen_mhz: 98.5 }).then(() => 'accepted', (e) => e.message);
+        await started;
+        if (result === 'retry') await new Promise((r) => setTimeout(r, 20));
+        await api.tune({ listen_mhz: 99.1 });
+        release();
+        return before;
+      }, result);
+      assert.equal(old, 'superseded');
+      await check(99100000);
+    }
+    await page.waitForFunction(() => window.__sdr.last.channel);
+    assert.equal(await page.evaluate(async () =>
+      (await window.WaveglassApp.AGENT.receiver()).listen_mhz), 99.1);
   });
 
   await step('arrow keys tune by the step, [ and ] jump between signals', async () => {

@@ -67,7 +67,7 @@
     };
   };
 
-  window.WaveglassRadios = ({ $, wide }) => {
+  window.WaveglassRadios = ({ $, wide, onClose }) => {
     const button = $('btn-radio');
     const panel = $('radio-panel');
     const isOpen = () => !panel.classList.contains('hidden');
@@ -88,6 +88,7 @@
     function close(focus = true) {
       if (!isOpen()) return;
       show(false);
+      onClose();
       if (focus) button.focus();
     }
     button.addEventListener('click', () => (isOpen() ? close() : open()));

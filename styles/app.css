@@ -251,9 +251,9 @@
     gap: .5rem .75rem;
     padding-inline: .625rem;
   }
-  #main-content:has(#demo-banner.hidden) { grid-template-rows: 0 auto minmax(0, 1fr); padding-top: 0; }
+  #main-content:has(#demo-banner.hidden):has(#listen-only.hidden) { grid-template-rows: 0 auto minmax(0, 1fr); padding-top: 0; }
   #workspace { display: contents; }
-  #demo-banner { grid-area: 1 / 1 / 2 / 3; }
+  #demo-banner, #listen-only { grid-area: 1 / 1 / 2 / 3; }
   #main-content.panel-wide { grid-template-columns: minmax(0, 1fr) clamp(22rem, 44%, 48rem); }
   #main-content.panel-wide #band-view { padding-inline: 1rem; }
   #main-content.panel-wide #receiver { grid-column-end: 3; }
@@ -488,3 +488,175 @@
   #freq-display { padding: 0; font-size: 6vw; }
   #freq-display:not(.whole-khz) { font-size: 3.4vw; }
 }
+
+/* Broadcast FM. Reading order follows the dial, the station, then the live RF figures. */
+@media (min-width: 1024px) {
+  .fm-desk #sidebar { display: none; }
+  .fm-desk #main-content {
+    margin-left: 4rem;
+    grid-template-columns: minmax(0, 1fr) clamp(20rem, 28vw, 29rem);
+    padding-inline: .75rem;
+    gap: .75rem;
+  }
+  .fm-desk #main-content.panel-wide {
+    grid-template-columns: minmax(0, 1fr) min(42%, 42rem);
+  }
+  .fm-desk #main-content #receiver { grid-column-end: 2; padding: .5rem 1rem; }
+  .fm-desk #main-content #band-view { grid-row-start: 2; padding: .75rem; }
+  .fm-desk :is(#receiver, #frame-spectrum, #band-view) {
+    border: 1px solid var(--color-default);
+  }
+  .fm-desk #receiver > div:first-child, .fm-desk #tune-bar, .fm-desk #receiver #hearing,
+  .fm-desk #band-about { display: none; }
+  .fm-desk #receiver > .grid {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 3.75rem auto;
+    gap: .5rem .875rem;
+  }
+  .fm-desk #freq-display.whole-khz { font-size: clamp(1.625rem, 4cqw, 2.25rem); }
+  .fm-desk #now-playing { align-content: center; }
+  .fm-desk #rds-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 .5rem; }
+  .fm-desk #rds-row > div { grid-column: 1 / -1; }
+  .fm-desk #rds-row > #rds-rt { grid-column: 1; grid-row: 2; order: 0; }
+  .fm-desk #rds-row > p:last-child { grid-column: 2; grid-row: 2; }
+  .fm-desk #rds-row:has(#rds-rt:empty) > p:last-child { grid-column: 1 / -1; justify-self: start; }
+  .fm-desk #rds-row > div { gap: .625rem; }
+  .fm-desk #rds-row #stereo-badge { margin: 0; width: auto; }
+  .fm-desk #rds-row > p:last-child { max-width: 10rem; }
+  .fm-desk #rds-row > #rds-rt:empty { display: none; }
+  .fm-desk #quality-row { display: none; }
+  .fm-desk #rf-strip { display: contents; }
+  .fm-desk #rf-strip > div { gap: .5rem; align-items: center; }
+  .fm-desk #rf-strip button { border-radius: var(--radius-base); font-size: .875rem; }
+  .fm-desk #rf-strip :is(#btn-pin, #btn-detail) { min-height: 2.25rem; padding: 0 .875rem; }
+  .fm-desk #rf-strip dl {
+    grid-area: 2 / 1 / 3 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--color-default);
+    padding-top: .5rem;
+    min-height: 2.25rem;
+    gap: 1rem;
+    font-size: .8125rem;
+  }
+  .fm-desk #rf-strip dl > div { display: flex; align-items: center; gap: .375rem; }
+  .fm-desk #rf-strip dl > div:first-child { flex: 0 1 32%; }
+  .fm-desk #rf-strip dt { margin: 0; }
+  .fm-desk #rf-strip #rf-signal { color: var(--color-heading); }
+  .fm-desk #fm-level { display: block; flex: 1; margin: 0 .75rem; max-width: 11rem; height: .375rem; }
+  .fm-desk #band-title, .fm-desk #spectrum-title, .fm-desk #fm-waterfall h3 { font-size: 1rem; }
+  .fm-desk #band-tabs { margin-block: .375rem .625rem; }
+  .fm-desk #panel-stations .station-grid {
+    grid-template-columns: 4rem minmax(0, 1fr) 4.5rem 4rem;
+    min-height: 2.375rem;
+    font-size: .8125rem;
+  }
+  .fm-desk #panel-stations .station-tools .station-grid {
+    background: var(--color-neutral-secondary-medium);
+    font-size: .75rem;
+    min-height: 2rem;
+  }
+  .fm-desk #panel-stations .station-tools { padding-top: .125rem; }
+  .fm-desk #panel-stations :is(input, select) { height: 2.375rem; font-size: .8125rem; }
+  .fm-desk #stations-find { padding-inline: .75rem; }
+  .fm-desk #frame-spectrum { padding: .75rem .875rem; }
+  .fm-desk #fm-zoom { display: inline-flex; }
+  .fm-desk #plot-actions > div:first-child { display: none; }
+  .fm-desk #fm-zoom button:focus-visible { z-index: 1; }
+  .fm-desk #fm-zoom button {
+    min-width: 2.5rem;
+    min-height: 2rem;
+    font-size: .8125rem;
+    font-weight: 500;
+    color: var(--color-heading);
+    border: 1px solid var(--color-default-medium);
+  }
+  .fm-desk #fm-zoom button:first-child { border-radius: var(--radius-base) 0 0 var(--radius-base); }
+  .fm-desk #fm-zoom button:last-child { border-radius: 0 var(--radius-base) var(--radius-base) 0; }
+  .fm-desk #fm-zoom button:hover { background: var(--color-neutral-tertiary-medium); }
+  .fm-desk #fm-zoom button[aria-pressed=true] {
+    background: var(--color-brand);
+    border-color: var(--color-brand);
+    color: var(--color-white);
+  }
+  .fm-desk #frame-spectrum:has(#chart-waterfall:not(.hidden)) #fm-waterfall { display: flex; }
+  .fm-desk #hearing {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin-top: .625rem;
+    padding-top: .625rem;
+    border-top: 1px solid var(--color-default);
+  }
+  .fm-desk #hearing > :first-child { width: 29%; margin: 0; }
+  .fm-desk #hearing > :nth-child(2) { display: none; }
+  .fm-desk #hearing > :last-child { min-width: 0; flex: 1; }
+  .fm-desk #hearing [data-hear=data] { display: none; }
+  .fm-desk #hearing input { min-width: 0; }
+  .fm-desk #hearing [data-hear=sound] > div { min-width: 0; }
+  .fm-desk #hearing > :last-child > [data-hear=sound] {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 1rem;
+    margin: 0;
+    align-items: center;
+  }
+  .fm-desk #hearing > :last-child > [data-hear=sound] > div { margin: 0; }
+  .fm-desk #review { order: 1; margin-top: .5rem; }
+  @container (width < 840px) {
+    .fm-desk #plot-actions { gap: .375rem; }
+    .fm-desk #plot-stats { display: none; }
+    .fm-desk #plot-actions button { padding-inline: .375rem; }
+    .fm-desk #pause-label, .fm-desk #max-label { display: none; }
+    .fm-desk #plot-actions :is(#btn-pause, #btn-max) svg { display: block; }
+    .fm-desk #rf-strip dl { gap: .5rem; font-size: .75rem; }
+    .fm-desk #rf-strip dl > div { display: block; }
+    .fm-desk #rf-strip dl > div:first-child { flex: initial; }
+    .fm-desk #fm-level { display: none; }
+    .fm-desk #rf-strip :is(#btn-pin, #btn-detail) { font-size: .75rem; padding-inline: .5rem; }
+    .fm-desk #receiver > .grid { column-gap: .5rem; }
+    .fm-desk #rds-row > p:last-child { max-width: 6rem; }
+    .fm-desk #rds-pi { display: none; }
+    .fm-desk #rds-row > p:last-child { justify-content: start; }
+    .fm-desk #hearing { gap: .5rem; }
+    .fm-desk #hearing #radio-state { display: none; }
+    .fm-desk #hearing > :first-child { width: 22%; }
+    .fm-desk #hearing > :last-child > [data-hear=sound] { gap: .5rem; }
+  }
+  @container (width < 710px) {
+    .fm-desk #rf-strip > div { gap: .25rem; }
+    .fm-desk #rf-strip #btn-remember { width: 2rem; }
+    .fm-desk #rf-strip #btn-remember svg { display: block; }
+    .fm-desk #hearing > :last-child > [data-hear=sound] {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    }
+    .fm-desk #out-squelch { width: auto; }
+    .fm-desk #band-view { padding-inline: .5rem; }
+  }
+}
+@media (min-width: 1024px) and (width < 1280px) {
+  #goto-form > div { width: 11rem; }
+  #nav-tools #fm-layout { padding-inline: .5rem; font-size: .75rem; }
+  #nav-tools #fm-layout svg { display: none; }
+  #nav-tools #btn-explain span { display: none; }
+  #nav-tools #btn-radio { max-width: 12rem; }
+}
+@media (min-width: 1024px) {
+  #goto-form { margin-right: .875rem; }
+  .fm-desk #band-view { container-type: inline-size; }
+  @container (width < 325px) {
+    .fm-desk #panel-stations .station-grid {
+      grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem 3.25rem;
+      font-size: .75rem;
+    }
+  }
+}
+@media (min-width: 1280px) and (width < 1460px) {
+  #goto-form > div { width: 19rem; }
+}
+
+#remote-key-form:has(input:focus) { scroll-margin-block: 4rem; }
+#remote-key-form:has(button[type=submit]) > div { flex-wrap: wrap; }
+#remote-key-form input { flex-basis: 8rem; }
+#remote-key-form [type=submit] { max-width: 100%; }

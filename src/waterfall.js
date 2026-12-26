@@ -132,7 +132,7 @@
           sx: ((from - low) / all) * canvas.width, sWidth: ((to - from) / all) * canvas.width } }] });
       return [start, end];
     }
-    return { retheme, push, draw, remember, history, levels, envelope, persistence,
+    return { range: RANGE_DB, retheme, push, draw, remember, history, levels, envelope, persistence,
       clear: () => { filled = 0; at = null; history.length = 0; } };
   };
 })();
