@@ -614,7 +614,7 @@
   /** How many signals stand in each band the radio looks at; nothing beside a band it does not see. */
   function paintHeard(frame) {
     for (const el of $('pane-tune').querySelectorAll('[data-heard]')) {
-      const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.parentElement.dataset.band), state.signals, frame);
+      const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), state.signals, frame);
       const text = n ? String(n) : '';
       if (el.textContent === text) continue;
       el.textContent = text;
