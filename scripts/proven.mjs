@@ -45,7 +45,7 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, rows, gain }) {
+export async function differs(lines, { pan, cushion, rows, gain, patience }) {
   const wall = rows();
   const hand = cushion(48000);
   for (const line of lines) {
@@ -61,6 +61,9 @@ export async function differs(lines, { pan, cushion, rows, gain }) {
       const [min, step, max, at] = c;
       said = gain.levels([{ id: 'g', min, max, step }]).map((l) => l.g);
       proven = at.filter((g, i) => g !== at[i - 1]); // a level that changes nothing is not tried twice
+    } else if (kind === 'pause') {
+      const [n, u, ms] = c;
+      said = patience.pause(n, u); proven = ms;
     } else if (kind === 'climb') {
       const [seen, k, why] = c;
       const at = (g) => { const [floor, top] = seen[g.g] || [0, 0]; return { floor, top }; };
@@ -106,7 +109,8 @@ async function main() {
     await import('../src/cushion.js');
     await import('../src/rows.js');
     await import('../src/auto-gain.js');
-    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain }) : 'proofs/Cases.lean gave no case';
+    await import('../src/patience.js');
+    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, patience: globalThis.WaveglassPatience }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
   }
