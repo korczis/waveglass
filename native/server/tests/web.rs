@@ -13,7 +13,7 @@ use waveglass::web::{announce, elsewhere, listen, origins, run, Beacons, Own, Ra
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const SITE: &str = "https://a.example";
 
-/// A program, its address, and its output, held: one whose reader left dies of its next line.
+/// A program, its address, and its output.
 struct Program(Child, String, #[allow(dead_code)] BufReader<std::process::ChildStdout>);
 impl Drop for Program {
     fn drop(&mut self) {

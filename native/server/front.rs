@@ -789,14 +789,14 @@ impl Site {
         let servers = ways.into_iter().map(|(addr, only)| Server::bind(&addr).map(|s| (s, only)).map_err(|e| format!("{addr}: {e}"))).collect::<Result<_, _>>()?;
         let radios = Registry::open(state.join("radios.json"));
         if let Err(why) = radios.radios() {
-            eprintln!("waveglass: {why}"); // it serves, and says so to who asks for a radio
+            crate::complain!("waveglass: {why}"); // it serves, and says so to who asks for a radio
         }
         let admin = std::fs::read_to_string(state.join("admin.sha256")).unwrap_or_default().trim().to_owned();
         let page = or("WAVEGLASS_PAGE", &root.join("dist/app/index.html").display().to_string()).into();
         let program: PathBuf = or("WAVEGLASS_WORKER", &std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()).into();
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
         let profiles = Arc::new(Profiles::open(state.join("profiles")).map_err(|e| format!("{}: {e}", state.join("profiles").display()))?);
-        profiles.read().1.iter().for_each(|r| eprintln!("waveglass: a profile is left out: {}", r.message));
+        profiles.read().1.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
         let set = Settings { page, root: root.clone(), drivers: drivers.clone(), profiles: profiles.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
         let supervisor = supervised(Default::default(), root, program, drivers, profiles);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
