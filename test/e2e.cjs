@@ -2187,6 +2187,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124, listen_mhz: 124.45, mode: 'am' }));
     await page.waitForFunction(() => document.getElementById('plan-at').textContent === '124.450 MHz' && /Aeronautical mobile/.test(document.getElementById('plan-here').textContent));
     assert.match(await page.getAttribute('#plan-here > a', 'href'), /^https:\/\/spektrum\.ctu\.gov\.cz\/en\//);
+    await arrives(page, page.locator('#plan-here > a'));
     // a channel the regulator numbers is named, and is a channel of the view
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 226, listen_mhz: 227.36, mode: 'nfm' }));
     await page.waitForFunction(() => /T-DAB\+ 12C/.test(document.getElementById('plan-here').textContent));
@@ -2272,6 +2273,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const links = await page.$$eval('#plan-here dd a', (a) => a.map((x) => x.href));
     assert.match(links[0], /\/signals\/ais\/$/, `the narrowest first: ${links}`);
     assert.ok(links.length <= 4);
+    await followEntityLink(page.locator('#plan-here dd a').first(), 'signal:ais');
   });
 
   await step('a band is its whole width: at 105 MHz the view is broadcast FM, with its stations', async () => {
