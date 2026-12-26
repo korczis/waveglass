@@ -16,5 +16,10 @@ crates=$(git -C "$root" ls-files 'native/Cargo.toml' 'native/*/Cargo.toml' | xar
 # it ran is then refused by the gate.
 for crate in $crates; do
   cargo llvm-cov --quiet --failure-mode all --manifest-path "$root/$crate/Cargo.toml" --locked --lcov --output-path "$out/${crate//\//-}.lcov"
+  # A function exported to C has one name in every test program, and the joined reading keeps one of them,
+  # often one that never calls it: such a crate's own tests are read alone too, and the gate takes both.
+  if git -C "$root" grep -q '^#\[no_mangle\]' -- "$crate/*.rs" ":!$crate/*/*"; then
+    cargo llvm-cov --quiet --failure-mode all --manifest-path "$root/$crate/Cargo.toml" --locked --lib --lcov --output-path "$out/${crate//\//-}-lib.lcov"
+  fi
 done
 echo "rust-coverage: $(ls "$out"/*.lcov | wc -l | tr -d ' ') reading(s) in $1"

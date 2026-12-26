@@ -9,7 +9,7 @@ await import('../src/recording.js');
 
 const root = document.querySelector('main');
 const devices = Array.from({ length: 64 }, (_, k) => ({ protocol: `p${k}`, values: { a: k, b: k, c: k, d: k } }));
-const { read } = window.WaveglassRecording({ root, say: String, heard: String, protocol: (id) => ({ title: id, href: `/${id}/` }), order: Object.entries, recorded: async () => ({ status: 'valid', layers: ['iq'], report: { devices } }) });
+const { read } = window.WaveglassRecording({ root, say: String, heard: String, protocol: (id) => ({ title: id, href: `/${id}/` }), order: Object.entries, recorded: async () => ({ status: 'valid', layers: ['iq'], report: { devices, unsure: [] } }) });
 Object.defineProperty(root.querySelector('form').elements.file, 'files', { value: [{ name: 'a', size: 1, arrayBuffer: async () => new ArrayBuffer(1) }] });
 let best = Infinity;
 for (let i = 0; i < 20; i += 1) {
