@@ -34,12 +34,18 @@ page, its controls, `/api/protocols` and the MCP tool `entity` follow by themsel
 | `field(name, bits, #{ tristate: true })` | a tri-state field (PT2262 and its kin): every two elements are one digit, `0`, `1` or floating `F`, read as a string of digits |
 | `field(name, bits, #{ magnitude: true })` | a value whose first bit is its sign and the rest how much |
 | `field(name, bits, #{ absent: 255 })` | the number that means "not measured": the value is left out, never shown as a zero |
+| `field(name, bits, #{ lsb, little, bcd })` | a number sent lowest bit first, lowest byte first, or four bits a digit |
+| `field(name, 1, #{ flip: true })` | a bit that says the opposite: a battery that is low |
+| `field(name, bits, #{ fahrenheit: true })` | sent in Fahrenheit, shown in Celsius |
 | `fixed(bits, value)` | bits that never change |
-| `check(bits)` | where the frame carries the remainder of `crc` |
+| `one_of(bits, [a, b])` | bits that are one of these numbers |
+| `spare(bits)` | bits nobody here knows the meaning of |
+| `check(bits)` | where the frame carries a `crc` or a `sum`, in their order |
 | `agree(times)` | the check that so many rows are equal, at least 3 |
 | `crc(width, poly, init, #{ over: [from, bits], pad, xor })` | the check that the remainder of these bits is the one in the frame, nothing reflected |
+| `sum(width, unit, #{ over: [from, bits], add, minus, lsb })` | the check that these bits, 4 or 8 at a time, add up to the one in the frame |
 
-A record needs one of the two checks. `frame.lead: [fewest, most]` is a preamble of ones before a lone row,
+A record needs a check in its frame or three equal rows. `frame.lead: [fewest, most]` is a preamble of ones before a lone row,
 `frame.tail` the bits some makes add after a frame with a `crc`. `models` are the names it is sold under: a
 name is no new decoder.
 
@@ -60,6 +66,15 @@ standard's, so [`mode-s.rhai`](mode-s.rhai) states no `line`, `frame` or `checks
 its example is `frames`, whole messages in hexadecimal, with what the first aircraft says as `values`. The
 build turns the frames into pulses and reads them back with the receiver of the page
 ([ADR 0011](../.ai/repo/adrs/0011-aircraft-are-devices.md)).
+
+## Where the facts come from
+
+[`sources/inventory.json`](sources/inventory.json) lists every decoder of rtl_433, the Flipper Zero and
+PortaPack Mayhem at pinned commits, each with what became of it here. `node scripts/sources.mjs --from <clones>`
+reads them again; without `--from` it only joins the kept list with our records.
+[`captures.json`](captures.json) says how the records read recordings of real devices, from
+`node scripts/captures.mjs --from <a checkout of rtl_433_tests>`. Those recordings carry no licence and stay
+out of this repository ([ADR 0020](../.ai/repo/adrs/0020-a-reading-is-weighed-and-its-source-is-kept.md)).
 
 ## Levels
 

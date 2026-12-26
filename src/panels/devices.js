@@ -10,7 +10,7 @@
     // what more than one kind of device sends alike: named, and never put among the devices
     const paintOpen = keyed(open, () => node('<li></li>'));
     const order = (names) => [...names].sort((a, b) => kinds[a].order - kinds[b].order);
-    const shown = (k, v) => (kinds[k].type === 'string' ? v : kinds[k].type === 'boolean' ? (v ? say('good') : say('low'))
+    const shown = (k, v) => (kinds[k].type === 'string' ? v : kinds[k].type === 'boolean' ? (k === 'battery_ok' ? (v ? say('good') : say('low')) : v ? say('yes') : say('no'))
       : `${Number(v).toLocaleString(document.documentElement.lang, { minimumFractionDigits: kinds[k].digits || 0 })}${kinds[k].unit ? ` ${kinds[k].unit}` : ''}`);
     const paintRows = keyed(list, (d) => {
       const { href, says } = protocol(d.protocol);

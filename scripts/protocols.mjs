@@ -64,7 +64,8 @@ export async function evaluate(root) {
     // a rival a record names may read it, and then only as the weaker of the two
     const said = host.call({ op: 'examine', records: protocols, burst: { runs: sent, hz: p.radio.mhz * 1e6 } }).ok;
     for (const r of said.candidates.filter((c) => c.status === 'valid' && c.protocol !== p.id)) {
-      if (!(p.rivals || []).includes(r.protocol) || said.reading?.protocol !== p.id) findings.push(`protocols/${p.id}.rhai: its example is read by ${r.protocol} too`);
+      const both = protocols.find((x) => x.id === r.protocol).rivals?.includes(p.id) && said.status === 'ambiguous'; // each names the other: nothing decides
+      if (!(p.rivals || []).includes(r.protocol) || !(both || said.reading?.protocol === p.id)) findings.push(`protocols/${p.id}.rhai: its example is read by ${r.protocol} too`);
     }
     for (const id of p.rivals || []) if (!protocols.some((x) => x.id === id)) findings.push(`protocols/${p.id}.rhai: its rival ${id} is no protocol`);
   }

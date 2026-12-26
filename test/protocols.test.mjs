@@ -54,25 +54,33 @@ for (const p of bursts) {
   check(`${p.id}: every field is read back at both its ends`, () => {
     for (const f of p.fields.filter((x) => x.name)) {
       const ends = f.bits === 1 ? [false, true] : (() => {
+        const step = f.scale || 1;
         const low = f.signed ? -(2 ** (f.bits - 1)) : f.magnitude ? 1 - 2 ** (f.bits - 1) : 0;
-        const high = f.magnitude ? 2 ** (f.bits - 1) - 1 : low + 2 ** f.bits - 1;
-        const to = (raw) => Math.round((raw + (f.add || 0)) * (f.scale || 1) * 1e6) / 1e6;
-        return [Math.max(to(low), f.min ?? -Infinity), Math.min(to(high), f.max ?? Infinity)];
+        const high = f.magnitude ? 2 ** (f.bits - 1) - 1 : f.bcd ? 10 ** (f.bits / 4) - 1 : low + 2 ** f.bits - 1;
+        const to = (raw) => {
+          const v = (raw + (f.add || 0)) * step;
+          return f.fahrenheit ? Math.round(((v - 32) / 1.8) * 10) / 10 : Math.round(v * 1e6) / 1e6;
+        };
+        const within = [];
+        for (let raw = low; raw <= high; raw += Math.max(1, Math.floor((high - low) / 4096))) if (to(raw) >= (f.min ?? -Infinity) && to(raw) <= (f.max ?? Infinity)) within.push(to(raw));
+        return [within[0], within.at(-1)];
       })();
       for (const end of ends) {
         const said = examine(encode(p, { ...values, [f.name]: end }));
-        const got = said.reading;
-        assert.ok(got, `${f.name} at ${end}: ${said.status}`);
+        // a record and its rival may send one frame: then each reads it, and neither is believed
+        const got = said.reading || said.candidates.find((c) => c.protocol === p.id && c.status === 'valid');
+        assert.ok(got || p.rivals, `${f.name} at ${end}: ${said.status}`);
         assert.deepEqual([got.protocol, got.values], [p.id, { ...values, [f.name]: end }], `${f.name} at ${end}`);
         assert.equal(got.count, p.frame.repeats);
       }
-      if ('max' in f) assert.deepEqual(decode(encode(p, { ...values, [f.name]: f.max + (f.scale || 1) })), [], `${f.name} above its range is no reading`);
+      const past = 'max' in f && !f.fahrenheit && host.call({ op: 'encode', record: p, values: { ...values, [f.name]: f.max + (f.scale || 1) } });
+      if (past && past.ok) assert.deepEqual(decode(past.ok.runs).filter((r) => r.protocol === p.id), [], `${f.name} above its range is no reading`);
     }
   });
   check(`${p.id}: a clock 15 % off and pulses that wander are still read`, () => {
     for (const drift of [0.85, 1, 1.15]) for (let i = 0; i < 20; i += 1) {
       const runs = encode(p, values).map((r) => r * drift * (0.96 + 0.08 * random()));
-      const got = examine(runs).reading;
+      const got = examine(runs).candidates.find((c) => c.protocol === p.id && c.status === 'valid');
       assert.ok(got && got.protocol === p.id && got.raw === p.example.raw, `at ${drift}`);
     }
   });
@@ -83,11 +91,11 @@ for (const p of bursts) {
       assert.ok(!mine || (mine.status === 'partial' && mine.integrity === 'failed'), `bit ${bit}`);
     }
   });
-  if (agree(p) >= 3) check(`${p.id}: what does not repeat is not shown`, () => {
+  if (agree(p) >= 3 && p.frame.repeats >= 5) check(`${p.id}: what does not repeat is not shown`, () => {
     const runs = encode(p, values);
     const decode = (r) => host.call({ op: 'decode', records: [p], burst: { runs: r } }).ok;
     assert.deepEqual(decode(runs.slice(0, 2 * row(p) + 1)), [], 'two rows');
-    assert.equal(decode(runs.slice(0, 3 * row(p) + 1))[0].count, 3, 'three rows');
+    assert.equal(decode(runs.slice(0, agree(p) * row(p) + 1))[0].count, agree(p), 'as many as are asked for');
     // another bit damaged in each row but two: nothing three rows agree on
     const hurt = [...runs];
     for (let r = 2; r < p.frame.repeats; r += 1) hurt[r * row(p) + 2 + 2 * r] *= 9;

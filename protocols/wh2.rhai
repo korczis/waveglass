@@ -15,6 +15,7 @@ compose([base("modulation/ook-433"), base("coding/pulses"), base("framing/checke
   ],
   checks: [crc(8, 0x31, 0, #{ over: [0, 32] })],
   // an invented device; -8.5 degrees, 41 %
+  rivals: ["wh5"], // the same frame after seven ones
   example: #{ raw: "45a8552915", values: #{ id: 90, temperature: -8.5, humidity: 41 } },
   sources: ["http://lucsmall.com/2012/04/29/weather-station-hacking-part-2/"],
 }])

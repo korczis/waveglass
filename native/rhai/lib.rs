@@ -14,7 +14,10 @@
 //!   fixed(bits, value)                               bits that never change
 //!   agree(times)                                     a check: so many rows are the same
 //!   crc(width, poly, init, #{ over: [from, bits] })  a check: the remainder of these bits (pad, xor)
-//!   check(bits)                                      where in the frame that remainder stands
+//!   sum(width, unit, #{ over: [from, bits] })        a check: these bits added up (add, minus, lsb)
+//!   check(bits)                                      where in the frame that remainder or sum stands
+//!   spare(bits)                                      bits nobody here knows the meaning of
+//!   one_of(bits, [a, b])                             bits that are one of these numbers
 mod protocol;
 
 use rhai::{Array, Dynamic, Engine, EvalAltResult, Map};
@@ -115,6 +118,13 @@ fn engine(bases: Rc<Value>, path: Vec<String>) -> Engine {
     e.register_fn("field", field);
     e.register_fn("fixed", |bits: i64, value: i64| Map::from([("bits".into(), bits.into()), ("fixed".into(), value.into())]));
     e.register_fn("agree", |times: i64| Map::from([("kind".into(), "agree".into()), ("times".into(), times.into())]));
+    e.register_fn("spare", |bits: i64| Map::from([("bits".into(), bits.into()), ("spare".into(), true.into())]));
+    e.register_fn("one_of", |bits: i64, values: rhai::Array| Map::from([("bits".into(), bits.into()), ("of".into(), values.into())]));
+    e.register_fn("sum", |width: i64, unit: i64, more: Map| {
+        let mut out = Map::from([("kind".into(), "sum".into()), ("width".into(), width.into()), ("unit".into(), unit.into())]);
+        out.extend(more);
+        out
+    });
     e.register_fn("check", |bits: i64| Map::from([("bits".into(), bits.into()), ("check".into(), true.into())]));
     e.register_fn("crc", |width: i64, poly: i64, init: i64, more: Map| {
         let mut out = Map::from([("kind".into(), "crc".into()), ("width".into(), width.into()), ("poly".into(), poly.into()), ("init".into(), init.into())]);

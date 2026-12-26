@@ -26,6 +26,8 @@ const STALE_S: f64 = 60.0;
 const UNSURE: usize = 8;
 /// Two senders without a number are told apart by their carrier, when it differs by this many hertz.
 const APART_HZ: f64 = 5_000.0;
+/// How long a frame waits for its next copy, in seconds: some devices pause between the rows of one message.
+const AGAIN_S: f64 = 2.0;
 /// The field that says which of a household's sensors it is: two with one number are two devices.
 const CHANNEL: &str = "channel";
 /// The field that names a device, and is never given out.
@@ -68,6 +70,14 @@ struct Unsure {
     hz: f64,
     snr_db: f32,
     protocols: Vec<Value>,
+}
+
+/// A frame that lacks only equal rows to be a reading: how many of them were heard.
+struct Waiting {
+    at: f64,
+    protocol: Value,
+    raw: Value,
+    count: u64,
 }
 
 /// What listens in a band: the aircraft where a record of theirs has its frequency there, and the
@@ -115,6 +125,7 @@ pub struct Devices {
     partial: u64,
     ambiguous: u64,
     unsure: Vec<Unsure>,
+    waiting: Vec<Waiting>,
     /// Samples received since the receiver was made: a burst's own time is counted in them.
     taken: u64,
 }
@@ -123,7 +134,7 @@ impl Devices {
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
         BurstReceiver::new(rate)?;
-        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, partial: 0, ambiguous: 0, unsure: Vec::new(), taken: 0 })
+        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, partial: 0, ambiguous: 0, unsure: Vec::new(), waiting: Vec::new(), taken: 0 })
     }
 
     /// Forgets the band and keeps the devices: the radio was tuned elsewhere.
@@ -170,7 +181,10 @@ impl Devices {
                     }
                     self.unsure.push(Unsure { at, hz, snr_db: b.snr_db, protocols: valid().map(|c| c["protocol"].clone()).collect() });
                 }
-                Some("partial") => self.partial += 1,
+                Some("partial") => match self.again(&said, at) {
+                    Some(reading) => heard.push(Heard { reading, at, hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: false }),
+                    None => self.partial += 1,
+                },
                 _ => {}
             }
         }
@@ -190,6 +204,27 @@ impl Devices {
         let n = heard.into_iter().filter(|h| self.keep(h)).count();
         self.read += n as u64;
         n
+    }
+
+    /// The reading of a frame whose equal rows came in more than one burst: only when a single record is
+    /// near one, since between two there is nothing more to weigh.
+    fn again(&mut self, said: &Value, at: f64) -> Option<Value> {
+        self.waiting.retain(|w| at - w.at < AGAIN_S);
+        let near: Vec<&Value> = said["candidates"].as_array()?.iter().filter(|c| c["short"].as_u64() > Some(0)).collect();
+        let [c] = near[..] else { return None };
+        let count = c["count"].as_u64()?;
+        let place = self.waiting.iter().position(|w| w.protocol == c["protocol"] && w.raw == c["raw"]);
+        let before = place.map_or(0, |i| self.waiting.swap_remove(i).count);
+        if before >= c["short"].as_u64()? {
+            let mut reading = c.clone();
+            (reading["status"], reading["why"], reading["count"]) = (json!("valid"), Value::Null, json!(before + count));
+            return Some(reading);
+        }
+        if self.waiting.len() == UNSURE {
+            self.waiting.remove(0);
+        }
+        self.waiting.push(Waiting { at, protocol: c["protocol"].clone(), raw: c["raw"].clone(), count: before + count });
+        None
     }
 
     fn known(&self, reading: &Value) -> bool {
@@ -319,15 +354,21 @@ mod tests {
         for r in records().into_iter().filter(|r| r["radio"]["kind"] == "ook") {
             let mut d = Devices::new(RATE, records()).unwrap();
             let values = r["example"]["values"].clone();
-            assert_eq!(listen(&mut d, &air(&[(r.clone(), values.clone())], 1.6, -50.0), 100.0), 1, "{}", r["id"]);
+            let read = listen(&mut d, &air(&[(r.clone(), values.clone())], 1.6, -50.0), 100.0);
             let report = d.report();
+            // the one frame two records share to the last bit: said to be open, and no device
+            if r["id"] == "wh5" {
+                assert_eq!((read, &report["devices"], &report["unsure"][0]["protocols"]), (0, &json!([]), &json!(["wh2", "wh5"])));
+                continue;
+            }
+            assert_eq!(read, 1, "{}: {report}", r["id"]);
             let one = &report["devices"][0];
             assert_eq!((&one["protocol"], &one["device"], &one["readings"]), (&r["id"], &json!(1), &json!(1)));
             for (k, v) in values.as_object().unwrap() {
                 if k == ID {
                     assert!(one["values"].get(k).is_none() && !report.to_string().contains(&v.to_string()), "{report}");
                 } else {
-                    assert_eq!(&one["values"][k], v);
+                    assert!(one["values"][k] == *v || one["values"][k].as_f64() == v.as_f64(), "{k}: {one}");
                 }
             }
             assert!((one["hz"].as_f64().unwrap() - 433_920_000.0).abs() <= 1_000.0 && (one["last"].as_f64().unwrap() - 100.05).abs() < 0.1, "{one}");
@@ -394,6 +435,29 @@ mod tests {
         assert_eq!(listen(&mut d, &sky, 10.0), 0);
         let report = d.report();
         assert_eq!((report["devices"].as_array().unwrap().len(), &report["ambiguous"]), (1, &json!(1)), "{report}");
+    }
+
+    #[test]
+    fn equal_rows_count_across_the_bursts_of_one_message() {
+        let r = record("paradox-magellan");
+        let mut one = r.clone();
+        one["frame"]["repeats"] = json!(1);
+        let v = r["example"]["values"].clone();
+        // one row at a time, a third of a second apart: the third makes it a reading
+        let row = air(&[(one.clone(), v.clone())], 0.35, -50.0);
+        let mut d = Devices::new(RATE, records()).unwrap();
+        let read: Vec<usize> = (0..4).map(|i| listen(&mut d, &row, 0.35 * f64::from(i))).collect();
+        assert_eq!(read.iter().sum::<usize>(), 1, "{read:?} {}", d.report());
+        assert_eq!((&d.report()["devices"][0]["values"]["alarm"], &d.report()["partial"]), (&json!(true), &json!(2 + 1)));
+        // three different frames are not three equal rows, and one waits two seconds at most
+        let said = |raw: &str| json!({ "candidates": [{ "protocol": "x", "raw": raw, "count": 1, "short": 2 }] });
+        let mut d = Devices::new(RATE, records()).unwrap();
+        assert!(["a", "b", "c", "a"].iter().all(|raw| d.again(&said(raw), 0.0).is_none()));
+        assert!(d.again(&said("a"), 3.0).is_none() && d.waiting.len() == 1);
+        for i in 0..20 {
+            assert!(d.again(&said(&i.to_string()), 3.0).is_none());
+        }
+        assert_eq!(d.waiting.len(), UNSURE);
     }
 
     #[test]

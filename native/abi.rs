@@ -160,7 +160,7 @@ mod tests {
     #[test]
     fn both_kinds_of_samples_give_the_same_device() {
         let all: Value = serde_json::from_str(include_str!("../server/protocols.json")).unwrap();
-        let record = &all["protocols"][0];
+        let record = all["protocols"].as_array().unwrap().iter().find(|r| r["id"] == "ev1527").unwrap();
         let runs = protocol::encode(record, &record["example"]["values"]).unwrap()["runs"].as_array().unwrap().iter().map(|r| r.as_f64().unwrap() as f32).collect();
         let mut band = Keyers::new(f64::from(RATE));
         assert!(band.add(Keyer { hz: 120_000.0, level_db: -10.0, runs, first_s: 0.02, every_s: 0.0 }));

@@ -12,7 +12,23 @@
   "mayhem:s-princeton": "ev1527",
   "flipper:holtek_ht12x": "ht12e",
   "mayhem:s-holtek_ht12x": "ht12e",
-  "mayhem:s-holtek_ht6p20b": "ht6p20"
+  "mayhem:s-holtek_ht6p20b": "ht6p20",
+  "rtl_433:fineoffset_wh1050": "wh1050",
+  "rtl_433:fineoffset_wh1080": "wh1080",
+  "rtl_433:fineoffset_WH0530": "wh0530",
+  "rtl_433:opus_xt300": "opus-xt300",
+  "rtl_433:gt_wt_03": "gt-wt-03",
+  "mayhem:w-gt-wt-03": "gt-wt-03",
+  "rtl_433:auriol_afw2a1": "auriol-afw2a1",
+  "rtl_433:prologue": "prologue",
+  "rtl_433:paradox_magellan": "paradox-magellan",
+  "rtl_433:hollarm": "hollarm",
+  "flipper:hollarm": "hollarm",
+  "rtl_433:eurochron_efth800": "eurochron-efth-800",
+  "rtl_433:bresser_3ch": "bresser-3ch",
+  "mayhem:w-bresser_3ch": "bresser-3ch",
+  "rtl_433:alectov1": "alecto-v1",
+  "rtl_433:thermopro_tx2": "thermopro-tx-2"
  },
  "out": {
   "a rolling code": [

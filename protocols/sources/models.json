@@ -1,0 +1,12 @@
+{
+ "about": "Under which name the recordings of rtl_433_tests file a device, and which protocol of ours reads it. A name that is not here is a device we do not read: a reading of it is a false one, unless `same_frame` says that its chip sends the same frame.",
+ "models": {
+  "Nexus-TH": "nexus-th", "Rubicson-Temperature": "rubicson", "Solight-TE44": "rubicson",
+  "Fineoffset-WH2": "wh2", "Fineoffset-TelldusProove": "wh2", "Rosenborg-66796": "wh2", "Fineoffset-WH2A": "wh2a", "Fineoffset-WH5": "wh5",
+  "Fineoffset-WH0530": "wh0530", "Alecto-WS1200v1": "wh0530", "Alecto-WS1200v2": "wh0530", "Fineoffset-WH1050": "wh1050", "Fineoffset-WHx080": "wh1080",
+  "Opus-XT300": "opus-xt300", "LaCrosse-TX141W": "tx141w", "GT-WT03": "gt-wt-03", "Auriol-AFW2A1": "auriol-afw2a1", "Prologue-TH": "prologue",
+  "Acurite-609TXC": "acurite-609txc", "Paradox-Magellan": "paradox-magellan", "Hollarm-Remote": "hollarm", "Eurochron-EFTH800": "eurochron-efth-800",
+  "Bresser-3CH": "bresser-3ch", "AlectoV1-Temperature": "alecto-v1", "AlectoV1-Rain": "alecto-v1-rain", "Thermopro-TX2": "thermopro-tx-2"
+ },
+ "same_frame": { "Kerui-Security": "ev1527", "Generic-Remote": "ev1527", "Smoke-GS558": "ev1527", "Brennenstuhl-RCS2044": "ev1527" }
+}

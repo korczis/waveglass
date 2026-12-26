@@ -96,7 +96,7 @@ test('the kept list is current, says its numbers from its own rows, and a stale 
   const dir = mkdtempSync(join(tmpdir(), 'sources-'));
   const run = (...a) => spawnSync(process.execPath, [join(dir, 'scripts/sources.mjs'), ...a], { encoding: 'utf8' });
   try {
-    for (const f of ['scripts/sources.mjs', 'protocols/sources', 'server/protocols.json']) cpSync(join(root, f), join(dir, f), { recursive: true });
+    for (const f of ['scripts/sources.mjs', 'protocols/sources', 'protocols/captures.json', 'server/protocols.json']) cpSync(join(root, f), join(dir, f), { recursive: true });
     assert.equal(run('--check').status, 0, run('--check').stderr);
     const at = join(dir, 'protocols/sources/inventory.json');
     const kept = readFileSync(at, 'utf8');

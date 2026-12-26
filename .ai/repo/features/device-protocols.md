@@ -15,20 +15,24 @@ tags: [decoders, rhai]
 
 ## What it does
 
-It describes devices that send short bursts at 433.92 MHz: thermometers of the Nexus-TH family, and the EV1527 chip of doorbells and door contacts. On a protocol's page you set the values, slow the clock or damage some rows, and the decoder that runs in your browser says what it still reads, or that too few rows agree.
+It describes devices that send short bursts at 433.92 MHz: thermometers, hygrometers, weather masts, rain gauges, a soil probe, the contacts of a house alarm, and the chips of doorbells and remotes. On a protocol's page you set the values, slow the clock or damage some rows, and the decoder that runs in your browser says what it still reads, or that too few rows agree.
 
 In the 433 MHz view the Devices tab lists those the radio hears, each with what it last said, its level and its age. algoglyph's burst receiver finds them anywhere in the span; the same Rust runs in the server and in the page.
+
+Two kinds of device can send the same frame. The check in a frame decides where there is one; where nothing decides, the tab names both and shows no value.
 
 In the ADS-B view it reads the aircraft in sight of the aerial, with algoglyph's Mode S receiver: flight, height, speed, course, climb and place, put together from their messages. The Sky tab draws them on a map, each with the way it came.
 
 ## What it does not do
 
-Two devices that send at the same moment less than 75 kHz apart are lost to each other. Above 10 million samples a second devices are not read. A device's own number, an aircraft's address included, is never shown or given out. The map is centred on the aircraft and does not know where the radio stands. It never sends, and it reads no rolling code and no tyre sensor.
+Two devices that send at the same moment less than 75 kHz apart are lost to each other. Above 10 million samples a second devices are not read. A device's own number, an aircraft's address included, is never shown or given out. It reads no device that keys its frequency instead of its carrier. The map is centred on the aircraft and does not know where the radio stands. It never sends, and it reads no rolling code and no tyre sensor.
 
 ## Evidence
 
 - test: every field is read back at both its ends
 - test: noise is no device
+- test: a Nexus-TH and a Rubicson share a frame
+- test: recordings are read from their samples
 - test: the 433 MHz view names the devices it knows
 - test: every protocol's figure sends a frame and reads it back
 - test: the Devices tab lists what the simulated devices said, and never their own number

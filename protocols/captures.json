@@ -1,0 +1,272 @@
+{
+ "schema": "waveglass-captures/1",
+ "about": "Counts only: the recordings have no licence and are not here. The places of the fields were found in the same recordings, so this says that a record fits them, not how it does on others. `right` is a reading that says what was published with the recording; `open` a burst two protocols read alike, which is shown as no device; `foreign` another protocol's reading, a false one or a neighbour in the recording; `other_frame` one whose published reading has no field of ours.",
+ "recordings_of": "rtl_433_tests at b10ed32dc7453d1e5b433d57ddda144a541901d5",
+ "protocols": {
+  "acurite-609txc": {
+   "recordings": 5,
+   "right": 5,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Acurite-609TXC"
+   ]
+  },
+  "alecto-v1": {
+   "recordings": 4,
+   "right": 3,
+   "wrong": 0,
+   "open": 0,
+   "unread": 1,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "AlectoV1-Temperature"
+   ]
+  },
+  "alecto-v1-rain": {
+   "recordings": 3,
+   "right": 3,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "AlectoV1-Rain"
+   ]
+  },
+  "auriol-afw2a1": {
+   "recordings": 6,
+   "right": 6,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Auriol-AFW2A1"
+   ]
+  },
+  "bresser-3ch": {
+   "recordings": 11,
+   "right": 11,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Bresser-3CH"
+   ]
+  },
+  "eurochron-efth-800": {
+   "recordings": 12,
+   "right": 12,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Eurochron-EFTH800"
+   ]
+  },
+  "gt-wt-03": {
+   "recordings": 11,
+   "right": 11,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "GT-WT03"
+   ]
+  },
+  "hollarm": {
+   "recordings": 3,
+   "right": 3,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Hollarm-Remote"
+   ]
+  },
+  "nexus-th": {
+   "recordings": 4,
+   "right": 4,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Nexus-TH"
+   ]
+  },
+  "opus-xt300": {
+   "recordings": 4,
+   "right": 4,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Opus-XT300"
+   ]
+  },
+  "paradox-magellan": {
+   "recordings": 5,
+   "right": 5,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Paradox-Magellan"
+   ]
+  },
+  "prologue": {
+   "recordings": 7,
+   "right": 4,
+   "wrong": 1,
+   "open": 0,
+   "unread": 1,
+   "other_frame": 0,
+   "foreign": 1,
+   "filed_as": [
+    "Prologue-TH"
+   ]
+  },
+  "rubicson": {
+   "recordings": 16,
+   "right": 16,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Rubicson-Temperature",
+    "Solight-TE44"
+   ]
+  },
+  "thermopro-tx-2": {
+   "recordings": 6,
+   "right": 6,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Thermopro-TX2"
+   ]
+  },
+  "tx141w": {
+   "recordings": 12,
+   "right": 12,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "LaCrosse-TX141W"
+   ]
+  },
+  "wh0530": {
+   "recordings": 17,
+   "right": 17,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Alecto-WS1200v2",
+    "Fineoffset-WH0530"
+   ]
+  },
+  "wh1050": {
+   "recordings": 14,
+   "right": 14,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Fineoffset-WH1050"
+   ]
+  },
+  "wh1080": {
+   "recordings": 40,
+   "right": 21,
+   "wrong": 0,
+   "open": 0,
+   "unread": 2,
+   "other_frame": 17,
+   "foreign": 0,
+   "filed_as": [
+    "Fineoffset-WHx080"
+   ]
+  },
+  "wh2": {
+   "recordings": 16,
+   "right": 12,
+   "wrong": 0,
+   "open": 0,
+   "unread": 4,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Fineoffset-TelldusProove",
+    "Fineoffset-WH2",
+    "Rosenborg-66796"
+   ]
+  },
+  "wh2a": {
+   "recordings": 13,
+   "right": 13,
+   "wrong": 0,
+   "open": 0,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Fineoffset-WH2A"
+   ]
+  },
+  "wh5": {
+   "recordings": 12,
+   "right": 0,
+   "wrong": 0,
+   "open": 12,
+   "unread": 0,
+   "other_frame": 0,
+   "foreign": 0,
+   "filed_as": [
+    "Fineoffset-WH5"
+   ]
+  }
+ },
+ "others": {
+  "recordings": 459,
+  "devices": 67,
+  "read_as_ours": {
+   "wh0530": [
+    "GT-WT02"
+   ]
+  }
+ }
+}

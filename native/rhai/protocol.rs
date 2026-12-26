@@ -94,7 +94,7 @@ impl Line {
                 other => {
                     // a last bit whose gap ran into the silence after the burst is still a bit
                     // (pulse-first only; a gap-first word ends on a whole pulse-gap-… pair)
-                    if other == Symbol::None && !self.gap_first && (row.len() + 1 == bits || !marked) && self.zero[0] != self.one[0] {
+                    if other == Symbol::None && !self.gap_first && (row.len() + 1 == bits || tail > 0 || !marked) && self.zero[0] != self.one[0] {
                         match self.symbol(p[0], None, unit) {
                             Symbol::Zero => row.push(false),
                             Symbol::One => row.push(true),
@@ -106,13 +106,15 @@ impl Line {
             }
         }
         rows.push(row);
-        if tail > 0 {
-            rows.retain(|r| (bits..=bits + tail).contains(&r.len()));
-            rows.iter_mut().for_each(|r| r.truncate(bits)); // some makes send a few bits more, which say nothing
-        }
-        let [least, most] = lead.unwrap_or([0, 0]);
-        rows.retain(|r| (bits + least..=bits + most).contains(&r.len()) && r[..r.len() - bits].iter().all(|b| *b));
-        rows.iter().map(|r| r[r.len() - bits..].to_vec()).collect()
+        // the preamble is ones up to the first zero, which the frame begins with; some makes send more after
+        // the frame, and nobody here knows what that says
+        rows.iter()
+            .filter_map(|r| {
+                let ones = lead.map_or(0, |_| r.iter().take_while(|b| **b).count());
+                let known = lead.is_none_or(|[least, most]| (least..=most).contains(&ones));
+                (known && (bits..=bits + tail).contains(&(r.len() - ones))).then(|| r[ones..ones + bits].to_vec())
+            })
+            .collect()
     }
 }
 
@@ -123,9 +125,26 @@ fn hex(bits: &[bool]) -> String {
     bits.chunks(4).map(|c| char::from_digit(read(c) as u32, 16).unwrap_or('?')).collect()
 }
 /// A field's number from its bits, with the sign, the scale and the offset its record states.
+/// The bits of a field in the order its number is written in: some makers send the lowest bit first, some
+/// the lowest byte. The same step taken twice changes nothing, so an encoder takes it too.
+fn ordered(f: &Value, bits: &[bool]) -> Vec<bool> {
+    match () {
+        () if f["lsb"] == true => bits.iter().rev().copied().collect(),
+        () if f["little"] == true => bits.rchunks(8).flatten().copied().collect(),
+        () => bits.to_vec(),
+    }
+}
+/// The number a field's bits are: four bits a digit where it is written in decimal, None for no digit.
+fn number(f: &Value, bits: &[bool]) -> Option<u64> {
+    let bits = ordered(f, bits);
+    if f["bcd"] != true {
+        return Some(read(&bits));
+    }
+    bits.chunks(4).map(read).try_fold(0, |n, d| (d < 10).then_some(n * 10 + d))
+}
 fn value(f: &Value, raw: u64, bits: u32) -> Value {
     if bits == 1 {
-        return json!(raw == 1);
+        return json!((raw == 1) != (f["flip"] == true));
     }
     let negative = raw >> (bits - 1) == 1;
     let raw = raw as i64;
@@ -135,6 +154,8 @@ fn value(f: &Value, raw: u64, bits: u32) -> Value {
         () => raw,
     } + f["add"].as_i64().unwrap_or(0);
     match f["scale"].as_f64() {
+        // sent in degrees Fahrenheit, told in Celsius to a tenth: finer than the device measures
+        Some(s) if f["fahrenheit"] == true => json!(((n as f64 * s - 32.0) / 1.8 * 10.0).round() / 10.0),
         Some(s) => json!((n as f64 * s * 1e6).round() / 1e6), // -12 * 0.1 is -1.2, without a tail of digits
         None => json!(n),
     }
@@ -168,9 +189,15 @@ fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>> {
             out.insert(f["name"].as_str()?.into(), json!(code));
             continue;
         }
-        let raw = read(slice);
-        if f["check"] == true {
-            continue; // `whole` judged it
+        if f["check"] == true || f["spare"] == true {
+            continue; // `whole` judged the one, and nobody knows what the other says
+        }
+        let raw = number(f, slice)?;
+        if let Some(known) = f["of"].as_array() {
+            if !known.contains(&json!(raw)) {
+                return None;
+            }
+            continue;
         }
         if f["absent"].as_u64() == Some(raw) {
             continue; // the device says that it does not measure this: no value, and not a zero
@@ -191,16 +218,17 @@ fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>> {
     Some(out)
 }
 
-/// Where the check of a record's rows stands: its first bit and its width.
-fn checked(record: &Value) -> Option<(usize, usize)> {
+/// The checks a record's rows carry, in the order they stand in the frame: each with its first bit.
+fn carried(record: &Value) -> Vec<(usize, &Value)> {
     let mut at = 0;
+    let mut places = Vec::new();
     for f in list(record, "fields") {
         if f["check"] == true {
-            return Some((at, width(f)));
+            places.push(at);
         }
         at += width(f);
     }
-    None
+    places.into_iter().zip(list(record, "checks").iter().filter(|c| c["kind"] != "agree")).collect()
 }
 /// A cyclic redundancy check, bit by bit from the highest, with nothing reflected: the remainder of
 /// the bits `over` names, and `pad` zeros after them, by the polynomial `poly` from `init`.
@@ -215,16 +243,31 @@ fn crc(c: &Value, row: &[bool]) -> Option<u64> {
     });
     Some(left ^ c["xor"].as_u64().unwrap_or(0))
 }
-/// Whether the sum in a row is the one its bits make: None for a record that sends none.
+/// The sum of the bits `over` names, `unit` of them at a time, and `add`: what the frame carries, or with
+/// `minus` what brings it to nothing.
+fn sum(c: &Value, row: &[bool]) -> Option<u64> {
+    let [from, bits] = pair(&c["over"]).map(|x| x as usize);
+    let unit = c["unit"].as_u64()? as usize;
+    let total = row.get(from..from + bits)?.chunks(unit).fold(c["add"].as_u64().unwrap_or(0), |n, u| n + read(&ordered(c, u)));
+    let all = (1u64 << c["width"].as_u64()?) - 1;
+    Some(if c["minus"] == true { total.wrapping_neg() } else { total } & all)
+}
+/// The bits a check asks for in a row, or None where it covers bits the row has not.
+fn proof(c: &Value, row: &[bool]) -> Option<Vec<bool>> {
+    let (n, wide) = (if c["kind"] == "crc" { crc(c, row) } else { sum(c, row) }?, c["width"].as_u64()?);
+    Some(ordered(c, &(0..wide).rev().map(|i| n >> i & 1 == 1).collect::<Vec<_>>()))
+}
+/// Whether every check in a row is the one its bits make: None for a record that sends none.
 fn whole(record: &Value, row: &[bool]) -> Option<bool> {
-    let c = list(record, "checks").iter().find(|c| c["kind"] == "crc")?;
-    let (at, wide) = checked(record)?;
-    Some(crc(c, row) == row.get(at..at + wide).map(read))
+    let checks = carried(record);
+    let holds = |(at, c): &(usize, &Value)| proof(c, row).is_some_and(|p| row.get(*at..at + p.len()) == Some(&p[..]));
+    (!checks.is_empty()).then(|| checks.iter().all(holds))
 }
 
 /// What one record makes of a burst, or nothing when no row of it is this record's: `status` valid, or
 /// partial with `why` it is not one. `integrity` says only what a sum in the frame says: passed, failed
-/// or absent. Rows that agree are evidence of their own, counted beside it.
+/// or absent. Rows that agree are evidence of their own, counted beside it; `short` is how many more of
+/// them would make it a reading, for who hears the same frame again.
 fn candidate(record: &Value, runs: &[f64]) -> Option<Value> {
     let bits = record["frame"]["bits"].as_u64()? as usize;
     let lead = record["frame"]["lead"].is_array().then(|| pair(&record["frame"]["lead"]).map(|x| x as usize));
@@ -253,7 +296,7 @@ fn candidate(record: &Value, runs: &[f64]) -> Option<Value> {
         let status = if why.is_null() { "valid" } else { "partial" };
         let evidence = if integrity == "passed" { "checksum" } else { "repeats" };
         Some(json!({ "protocol": record["id"], "status": status, "why": why, "integrity": integrity, "evidence": evidence,
-            "values": values, "raw": hex(row), "count": count }))
+            "values": values, "raw": hex(row), "count": count, "short": if sound { need.saturating_sub(*count) } else { 0 } }))
     };
     // the most repeated row that is a reading; else the most repeated that is nearly one
     counted.sort_by(|a, b| b.1.cmp(&a.1));
@@ -319,12 +362,14 @@ pub fn encode(record: &Value, given: &Value) -> Result<Value, String> {
         }
         let raw = match f["fixed"].as_u64() {
             Some(v) => v,
-            None if f["check"] == true => 0, // made of the others, below
+            None if f["check"] == true || f["spare"] == true => 0, // the one is made of the others below; the other is not known
+            None if f["of"].is_array() => f["of"][0].as_u64().unwrap_or(0),
             None if f["absent"].is_u64() && given[f["name"].as_str().unwrap_or_default()].is_null() => f["absent"].as_u64().unwrap_or(0),
             None => {
                 let name = f["name"].as_str().unwrap_or_default();
                 let v = &given[name];
-                let v = v.as_f64().or_else(|| v.as_bool().map(|b| f64::from(u8::from(b)))).ok_or_else(|| format!("{name} has no value"))?;
+                let v = v.as_f64().or_else(|| v.as_bool().map(|b| f64::from(u8::from(b != (f["flip"] == true))))).ok_or_else(|| format!("{name} has no value"))?;
+                let v = if f["fahrenheit"] == true { v * 1.8 + 32.0 } else { v };
                 let raw = (v / f["scale"].as_f64().unwrap_or(1.0)).round() as i64 - f["add"].as_i64().unwrap_or(0);
                 let half = 1i64 << (n - 1);
                 let range = match () {
@@ -336,14 +381,21 @@ pub fn encode(record: &Value, given: &Value) -> Result<Value, String> {
                     return Err(format!("{name} does not fit its {n} bits"));
                 }
                 let raw = if f["magnitude"] == true && raw < 0 { half - raw } else { raw };
-                raw as u64 & ((1u64 << n) - 1)
+                if f["bcd"] == true {
+                    if raw >= 10i64.pow(n as u32 / 4) {
+                        return Err(format!("{name} does not fit its {} digits", n / 4));
+                    }
+                    (0..n as u32 / 4).fold(0, |out, d| out | (raw as u64 / 10u64.pow(d) % 10) << (4 * d))
+                } else {
+                    raw as u64 & ((1u64 << n) - 1)
+                }
             }
         };
-        bits.extend((0..n).rev().map(|i| raw >> i & 1 == 1));
+        bits.extend(ordered(f, &(0..n).rev().map(|i| raw >> i & 1 == 1).collect::<Vec<_>>()));
     }
-    if let (Some((at, wide)), Some(c)) = (checked(record), list(record, "checks").iter().find(|c| c["kind"] == "crc")) {
-        let sum = crc(c, &bits).ok_or("the check covers bits the frame has not")?;
-        (0..wide).for_each(|i| bits[at + i] = sum >> (wide - 1 - i) & 1 == 1);
+    for (at, c) in carried(record) {
+        let asked = proof(c, &bits).ok_or("the check covers bits the frame has not")?;
+        bits.get_mut(at..at + asked.len()).ok_or("the check is wider than its place")?.copy_from_slice(&asked);
     }
     let line = Line::of(record);
     let lead = pair(&record["frame"]["lead"])[1] as usize; // the ones before the frame, all of them
@@ -507,6 +559,55 @@ mod tests {
         let mut nowhere = station();
         nowhere["fields"][3] = json!({ "bits": 8, "fixed": 0 });
         assert_eq!(whole(&nowhere, &[false; 32]), None);
+        let mut narrow = station();
+        narrow["fields"][3]["bits"] = json!(4);
+        assert!(encode(&narrow, &json!({ "temperature": 1, "humidity": 1 })).unwrap_err().contains("wider than its place"));
+    }
+    #[test]
+    fn a_number_is_read_in_the_order_its_maker_wrote_it() {
+        let bits = |s: &str| s.chars().map(|c| c == '1').collect::<Vec<_>>();
+        for (f, row, is) in [
+            (json!({}), "0001001000110100", Some(0x1234)),
+            (json!({ "lsb": true }), "0001001000110100", Some(0x2c48)),
+            (json!({ "little": true }), "0001001000110100", Some(0x3412)),
+            (json!({ "bcd": true }), "0001001000110100", Some(1234)),
+            (json!({ "bcd": true }), "0001001000111010", None),
+            (json!({ "bcd": true, "lsb": true }), "01101100", Some(36)),
+        ] {
+            assert_eq!(number(&f, &bits(row)), is, "{f}");
+        }
+    }
+    #[test]
+    fn every_way_to_write_a_field_is_encoded_and_read_back() {
+        let r = |fields: Value, checks: Value, bits: u64| json!({ "id": "f", "line": { "zero": [500, 1000], "one": [500, 2000], "mark": [500, 4000], "tolerance": 0.25 },
+            "frame": { "bits": bits, "repeats": 3 }, "checks": checks, "fields": fields });
+        let all = r(
+            json!([{ "bits": 4, "of": [9, 5] }, { "name": "a", "bits": 16, "little": true, "scale": 0.3 }, { "name": "b", "bits": 8, "bcd": true }, { "name": "c", "bits": 8, "lsb": true, "bcd": true },
+                { "name": "ok", "bits": 1, "flip": true }, { "bits": 3, "spare": true }, { "name": "t", "bits": 12, "add": 900, "scale": 0.1, "fahrenheit": true }, { "bits": 8, "check": true }, { "bits": 4, "check": true }]),
+            json!([{ "kind": "sum", "width": 8, "unit": 8, "over": [4, 48] }, { "kind": "sum", "width": 4, "unit": 4, "minus": true, "add": 1, "lsb": true, "over": [0, 60] }, { "kind": "agree", "times": 3 }]),
+            64,
+        );
+        let v = json!({ "a": 83.7, "b": 42, "c": 36, "ok": true, "t": 68.3 });
+        let runs = sent(&all, v.clone());
+        let got = &heard(&all, &runs)[0];
+        assert_eq!((&got["values"], &got["integrity"]), (&v, &json!("passed")));
+        // the spare bits say nothing, and are under the sum: another number there and the sum does not hold
+        let mut hurt = runs.clone();
+        for row in 0..3 {
+            hurt[row * 130 + 2 * (1 + 38) + 1] = 2000.0;
+        }
+        assert_eq!(examine(&[all.clone()], &json!({ "runs": hurt })).unwrap()["candidates"][0]["integrity"], "failed");
+        // a number of no kind it may be, and digits that are none, are another device's
+        for (bit, to) in [(1, 2000.0), (20, 2000.0)] {
+            let mut other = runs.clone();
+            for row in 0..3 {
+                other[row * 130 + 2 * (1 + bit) + 1] = to;
+            }
+            assert_eq!(examine(&[all.clone()], &json!({ "runs": other })).unwrap()["status"], "no_match", "bit {bit}");
+        }
+        assert!(encode(&all, &json!({ "a": 1, "b": 100, "c": 1, "ok": true, "t": 1 })).unwrap_err().contains("2 digits"));
+        let bare = r(json!([{ "name": "a", "bits": 8 }, { "bits": 8, "check": true }]), json!([{ "kind": "sum", "width": 8, "over": [0, 8] }]), 16);
+        assert!(encode(&bare, &json!({ "a": 1 })).is_err(), "a sum of no unit");
     }
     #[test]
     fn a_burst_is_one_thing_or_said_to_be_open() {

@@ -83,6 +83,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/protocols.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/sources.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/sources.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/captures.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/waveform.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/front-end.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs

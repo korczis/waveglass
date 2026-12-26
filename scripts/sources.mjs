@@ -129,7 +129,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const at = (f) => join(root, 'protocols/sources', f);
   const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
   const [pins, decisions] = [json(at('upstreams.json')), json(at('decisions.json'))];
-  const records = json(join(root, 'server/protocols.json')).protocols;
+  const measured = json(join(root, 'protocols/captures.json')).protocols;
+  const records = json(join(root, 'server/protocols.json')).protocols.map((r) => ({ id: r.id, verification: (measured[r.id] || {}).right ? 'reference_tested' : 'synthetic_tested' }));
   const from = process.argv.indexOf('--from');
   const kept = existsSync(at('inventory.json')) ? json(at('inventory.json')).decoders : [];
   const facts = from > 0 ? gather(resolve(process.argv[from + 1]), pins) : kept.map(({ eligibility, reason, implementation, covers, verification, ...e }) => e);

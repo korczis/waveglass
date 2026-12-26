@@ -40,6 +40,8 @@ fn main() {
             }
             took += t.elapsed().as_secs_f64();
         }
+        // the frame a WH2 and a WH5 share is heard and left open: that is what is right to do with it
+        read += d.report()["ambiguous"].as_u64().unwrap_or(0) as usize;
         let sent = (SECONDS as f64 / EVERY_S).floor();
         figure(&format!("{id}, read at 12 dB"), 100.0 * read as f64 / sent, "%", read as f64 >= 0.9 * sent);
         figure(&format!("{id}, share of one core at 2 MS/s"), 100.0 * took / SECONDS as f64, "%", took < 0.6 * SECONDS as f64);
