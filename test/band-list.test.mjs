@@ -58,6 +58,7 @@ test('a row says the name, the limits and what one does there; one out of range 
   assert.match(of(band(), { page: (b) => `<a>${b.id}</a>` }), /<a>x<\/a>/);
   assert.match(of(band({ parts: [{ from: 122, to: 123.05 }] }), { named: false }), />122–123\.05<\/span>/);
   assert.doesNotMatch(of(band(), { named: false }), />X</);
+  assert.deepEqual(['Radio', 'A name longer than the rest'].map((label) => /lg:min-h-12/.test(of(band({ label })))), [false, true]);
   assert.deepEqual([/gap-1.5 ps-6.5 /.test(of(band(), { inset: true })), /gap-1.5 ps-6.5 /.test(of(band()))], [true, false]);
   assert.equal(rows(bands, WORDS).match(/<li /g).length, bands.length);
 });

@@ -1403,7 +1403,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
     // another system's font is wider: a name takes a second line before it loses a letter
     await page.evaluate(() => { document.getElementById('bands-list').style.letterSpacing = '0.06em'; });
-    assert.deepEqual((await read(page)).filter((r) => r.cut || r.height !== rows[0].height).map((r) => r.id), [], 'and no row grows, so nothing under it moves');
+    assert.deepEqual((await read(page)).filter((r) => r.cut || r.height !== rows.find((x) => x.id === r.id).height).map((r) => r.id), [], 'and no row grows, so nothing under it moves');
     await page.evaluate(() => { document.getElementById('bands-list').style.letterSpacing = ''; });
     assert.ok(await page.isHidden('[data-band="airband"] [data-heard]'), 'of a band out of view nothing is said');
     await chooseBand(page, 'airband');
