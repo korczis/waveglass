@@ -23,16 +23,19 @@ no test, figure or proof said how deep the audio must stand.
 - `proofs/registry.json` names for each module its `test`, `bench` and `proof`, or
   `"proof": { "none": "<why>" }` where it computes and decides nothing.
 - A proof is about the module's own definitions, with no `sorry` and no axiom of its own.
-  `proofs/Cases.lean` prints what the proven definitions answer, and the gate holds the page's code
-  to it, so a proof cannot be of something else than what runs.
+  `proofs/Cases.lean` prints what the proven definitions answer. The gate holds the page's code to it, and
+  Rust's own tests read the same answers from files the gate keeps current (`proven.jsonl`), so what has cases
+  there cannot be proven as one thing and run as another.
 - A benchmark prints a line a figure and refuses one past its bound with `--check`.
 - `scripts/proven-baseline.json` lists the modules older than this rule. It only shrinks. A change of
   one of them is still held by `project.new-code-tested`: every changed line runs under the tests.
 
 # What it does not do yet
 
-The gate measures the coverage and runs the benchmarks of JavaScript modules. A Rust module is held to its
-three entries; its coverage gate comes with the server in Rust.
+The gate itself measures the coverage and runs the benchmarks of JavaScript modules. A Rust module is held to its
+three entries here; its benchmark is a step of its own in CI (`cargo bench -- --check`), and its coverage is judged
+by `project.new-code-tested`, which asks for every changed line and not for 100 % of the file. Not every proof has
+cases in `proofs/Cases.lean`: the device decoder has none yet.
 
 # Failure behaviour
 

@@ -2,6 +2,8 @@
 // or is renamed fails the build in words, and a page never states an old one.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import '../src/bands.js';
+import '../src/profiles.js';
 
 const number = (text) => Number(text.replace(/_/g, ''));
 const source = (root, file) => readFileSync(join(root, file), 'utf8');
@@ -23,11 +25,10 @@ export function constant(root, file, name) {
   return n;
 }
 
-/** The receiver's modes, each with the range of its channel filter in Hz. */
+/** What can be received: the shipped profiles with every value filled in (scripts/profiles.mjs), each with
+ *  the name its page and its links go by. `path` is the older name of its receiver, for the DSP chain. */
 export function modes(root) {
-  const file = 'native/receiver.rs';
-  const all = [...source(root, file).matchAll(/Mode \{ id: "(\w+)", label: "([^"]+)", width: ([\d_]+), min: ([\d_]+), max: ([\d_]+), step: ([\d_]+) \}/g)]
-    .map((m) => ({ id: m[1], bandwidth: number(m[3]), min: number(m[4]), max: number(m[5]), step: number(m[6]), label: m[2] }));
-  if (!all.length) throw new Error(`${file}: cannot read MODES`);
-  return all;
+  const { profiles } = JSON.parse(source(root, 'server/profiles.json')).registry;
+  const kinds = globalThis.WaveglassProfiles.of(profiles);
+  return [...kinds.quick, ...kinds.others].map((p) => ({ ...p, name: kinds.name(p.id), id_full: p.id, id: p.aliases[0] || p.id.split('.').slice(2).join('-'), path: kinds.kin(p.id), width: p.parameters.width || null }));
 }

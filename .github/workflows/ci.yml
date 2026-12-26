@@ -57,8 +57,21 @@ jobs:
         run: cargo bench --quiet --manifest-path native/core/Cargo.toml --locked --bench core -- --check
       - name: What the radio's memory costs (native/survey/bench.rs)
         run: cargo bench --quiet --manifest-path native/survey/Cargo.toml --locked --bench survey -- --check
+      - name: What a registry, a plan and a choice of receive profiles cost (native/profile/bench.rs)
+        run: cargo bench --quiet --manifest-path native/profile/Cargo.toml --locked --bench profile -- --check
+      - name: What a saved minute costs (native/sigmf/bench.rs)
+        run: cargo bench --quiet --manifest-path native/sigmf/Cargo.toml --locked --bench sigmf -- --check
       - name: What a shared radio costs (native/radio/bench.rs)
         run: cargo bench --quiet --manifest-path native/radio/Cargo.toml --locked --bench radio -- --check
+      - name: The frequency plan is what the regulator's archive says, and what reading it costs
+        run: |
+          cargo run --quiet --release --manifest-path native/allocations/Cargo.toml --locked -- --check
+          cargo bench --quiet --manifest-path native/allocations/Cargo.toml --locked -- --check
+      - name: The knowledge base holds to its contract and its laws, and what it costs (native/knowledge, native/waves)
+        run: |
+          cargo run --quiet --release --manifest-path native/knowledge/Cargo.toml --locked -- --check
+          cargo bench --quiet --manifest-path native/knowledge/Cargo.toml --locked -- --check
+          cargo bench --quiet --manifest-path native/waves/Cargo.toml --locked -- --check
       - name: What the programs in Rust cost (native/server/bench.rs)
         run: cargo bench --quiet --manifest-path native/server/Cargo.toml --locked --bench mcp -- --check
       - name: Node dependencies
@@ -78,6 +91,8 @@ jobs:
           echo "${ZOLA_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
           mkdir -p "$RUNNER_TEMP/zola" && tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/zola"
           echo "$RUNNER_TEMP/zola" >> "$GITHUB_PATH"
+      - name: The receive profiles are what their packages say (ADR 0026)
+        run: NODE_V8_COVERAGE=$NODECOV node scripts/profiles.mjs --check && NODE_V8_COVERAGE=$NODECOV node test/profiles.test.mjs
       - name: The bands are what their Rhai scripts say, and a broken script is refused (ADR 0006)
         run: |
           NODE_V8_COVERAGE=$NODECOV node scripts/bands.mjs --check
@@ -92,6 +107,8 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/board.test.mjs
+          yarn --silent types # the protocol of the trees (docs/tree.md)
+          NODE_V8_COVERAGE=$NODECOV node test/tree.test.mjs
       - name: Build the page
         env:
           WAVEGLASS_REVISION: ${{ github.sha }}
@@ -121,6 +138,10 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/arrived.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/survey.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/found.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/allocations.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/wave.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/knowledge.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/quotes.test.mjs
       - name: Existence matrix, and its gate refuses a planted gap (rule project.landing-is-derived)
         env:
           EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -171,12 +192,20 @@ jobs:
         run: node test/guest.cjs
       - name: Browser test, the radio selector and the board (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs
+      - name: Browser test, a receiver put in while it runs, on a server and in the public page (it starts its server itself)
+        run: WG_COVERAGE=test/.out/cov-profiles.json node test/profiles.cjs
       - name: Browser test, the landing
         run: WG_COVERAGE=test/.out/cov-landing.json node test/landing.cjs
       - name: The entity pages in a real browser, every route (rule project.every-entity-has-a-page)
         run: WG_COVERAGE=test/.out/cov-entities.json node test/entities.cjs
       - name: The site bar in a real browser, every type of page at 390 and 1280 px, light and dark
         run: WG_COVERAGE=test/.out/cov-site.json node test/site.cjs
+      - name: Every page opens, and a link of each kind on each kind of page arrives
+        run: WG_COVERAGE=test/.out/cov-ui.json node test/ui.cjs
+      - name: The gate over the controls refuses what it must
+        run: NODE_V8_COVERAGE=$NODECOV node test/ui-tested.test.mjs && NODE_V8_COVERAGE=$NODECOV node test/browser-coverage.test.mjs
+      - name: Every control was used by a test in a real browser (rule project.every-control-tested)
+        run: NODE_V8_COVERAGE=$NODECOV node scripts/ui-tested.mjs test/.out/cov-*.ui.json
       - name: The owner's site audit on this build, served under /waveglass/, against its shrink-only baseline (rule fleet.public-surfaces-stay-modern)
         env:
           SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -195,7 +224,7 @@ jobs:
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
           rust=$(printf -- '--rust %s ' test/.out/rust/*.lcov) # every crate scripts/rust-coverage.sh reads
-          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-many.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json $rust--node $NODECOV"
+          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-many.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-profiles.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json $rust--node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
           # and the page's code whole, not only what the change touches

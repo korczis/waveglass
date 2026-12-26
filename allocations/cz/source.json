@@ -1,0 +1,11 @@
+{
+  "country": "cz",
+  "format": "ctu/1",
+  "authority": { "cs": "Český telekomunikační úřad", "en": "Czech Telecommunication Office" },
+  "title": { "cs": "Využití rádiového spektra (Spektrum)", "en": "Use of the radio spectrum (Spektrum)" },
+  "catalogue": "https://data.ctu.gov.cz/dataset/vyuziti-radioveho-spektra-spektrum",
+  "download": "https://spektrum.ctu.gov.cz/export/csv-zip",
+  "page": { "cs": "https://spektrum.ctu.gov.cz/kmitocty/", "en": "https://spektrum.ctu.gov.cz/en/band/" },
+  "terms": "https://data.gov.cz/podmínky-užití/neobsahuje-autorská-díla/",
+  "read": "2026-12-26"
+}

@@ -32,4 +32,4 @@ It retunes nothing: it knows only what the radio showed anyway. The page forgets
 
 ## Existence
 
-- api_mcp: not applicable, MCP has it (survey, emissions, changes, explain); an HTTP route needs a memory in the server, which comes with the server that keeps several radios
+- api_mcp: not applicable, MCP has it (survey, emissions, changes, explain); each asker keeps its own memory (the page, waveglass mcp, the command line) and the server keeps none that an HTTP route could read

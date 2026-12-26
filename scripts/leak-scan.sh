@@ -15,7 +15,8 @@ files=$(git ls-files | grep -v -E '^(yarn\.lock|docs/figures/.*\.svg|docs/img/.*
 found=0
 check() { # label, extended regex
   local hits
-  hits=$(printf '%s\n' "$files" | grep -v '^$' | xargs grep -nIiE -- "$2" 2>/dev/null | grep -v 'scripts/leak-scan.sh' || true)
+  hits=$(printf '%s\n' "$files" | grep -v '^$' | xargs grep -nIiE -- "$2" 2>/dev/null | grep -v 'scripts/leak-scan.sh' \
+    | sed -E 's/(clause|section|§) [0-9]+(\.[0-9]+)+//g' | grep -iE -- "$2" || true) # a clause of a standard is numbered as an address is
   if [ -n "$hits" ]; then echo "leak ($1):"; echo "$hits" | cut -c1-200; found=1; fi
 }
 check 'private IPv4' '\b(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01])|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\.[0-9]{1,3}\.[0-9]{1,3}\b'

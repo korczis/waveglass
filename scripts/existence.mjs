@@ -200,6 +200,8 @@ export function matrix(root = ROOT) {
   const ruleIds = rules(root);
   const sources = [...['src', 'src/cards', 'src/panels'].flatMap((d) => list(root, d, /\.(html|js)$/)), ...list(root, 'site/templates', /\.html$/)];
   const tests = list(root, 'test', /\.(cjs|mjs|js)$/);
+  const BLOCKS = 'native/profile/blocks.json';
+  const drawn = new Set(existsSync(join(root, BLOCKS)) ? JSON.parse(read(root, BLOCKS)).blocks.flatMap((b) => Object.keys(b.parameters || {}).map((k) => `in-${k}`)) : []);
   const openapi = existsSync(join(root, 'server/openapi.json')) ? JSON.parse(read(root, 'server/openapi.json')) : { paths: {} };
   const mcp = existsSync(join(root, 'server/mcp.json')) ? JSON.parse(read(root, 'server/mcp.json')) : { tools: [] };
   const all = features(root);
@@ -259,10 +261,13 @@ export function matrix(root = ROOT) {
       'is no text of src/*.html, src/**/*.js or site/templates/*.html') };
     // ui: an element of the page a browser test drives
     cells.ui = { evidence: resolve('ui', (a) => {
-      const el = sources.filter((s) => s.endsWith('.html')).map((s) => find(root, s, `id="${a}"`)).find(Boolean);
+      // a receiver's parameter has no element of its own in the page: src/profiles.js draws one, in-<name>,
+      // for each parameter the receive blocks have
+      const el = sources.filter((s) => s.endsWith('.html')).map((s) => find(root, s, `id="${a}"`)).find(Boolean)
+        || (drawn.has(a) ? find(root, BLOCKS, `"${a.slice(3)}": {`) : null);
       const driven = tests.map((t) => find(root, t, `#${a}`)).find(Boolean);
       return el && driven ? el : null;
-    }, 'is no element id of src/*.html or site/templates/*.html that a test in test/ drives') };
+    }, 'is no element id of src/*.html or site/templates/*.html, and no parameter of a receive block, that a test in test/ drives') };
     // api and mcp
     const api = resolve('api', (a) => (openapi.paths[a] ? find(root, 'server/openapi.json', `"${a}"`) : null),
       'is no path of server/openapi.json');

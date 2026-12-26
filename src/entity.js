@@ -99,11 +99,13 @@
     for (const tr of rows) body.appendChild(tr);
     table.querySelectorAll('th[aria-sort]').forEach((th, i) => th.setAttribute('aria-sort', i === col ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
   }
-  for (const input of document.querySelectorAll('[data-table-search]')) {
+  // a page may have several tables: the first one's search is `q` in the address, another's `q-<table>`
+  const searches = [...document.querySelectorAll('[data-table-search]')].map((input, i) => ({ input, param: i ? `q-${input.dataset.tableSearch}` : 'q' }));
+  for (const { input, param } of searches) {
     const id = input.dataset.tableSearch;
     input.addEventListener('input', () => {
       filterTable(id, input.value);
-      setParam('q', input.value);
+      setParam(param, input.value);
     });
     for (const b of $(id).querySelectorAll('[data-sort]')) {
       b.addEventListener('click', () => {
@@ -191,8 +193,20 @@
   let host;
   const loadHost = () => { host = host || loadAsset(root, 'bands.js').then(() => fetch(`${root}app/rhai.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => window.WaveglassBands.interpreter(b)).catch((e) => { host = null; throw e; }); return host; };
-  const NEEDS = { frame: loadHost };
+  // the waves of the knowledge base (native/waves) and their drawing (src/wave.js), loaded with the figure
+  let waves;
+  const loadWaves = () => { waves = waves || loadAsset(root, 'wave.js').then(() => fetch(`${root}assets/waves.wasm`)).then((r) => r.arrayBuffer())
+    .then((b) => WebAssembly.instantiate(b, {})).then((m) => m.instance.exports).catch((e) => { waves = null; throw e; }); return waves; };
+  const NEEDS = { frame: loadHost, wave: loadWaves };
   const FIGURES = {
+    // the wave of a modulation or a signal, from its record
+    wave(p, s, chart, f, wasm) {
+      const W = window.WaveglassWave;
+      const d = W.ask(wasm, W.set(p.wave, s), Number(s.snr));
+      chart.setOption(W.option(d, { ...p, kind: p.wave.kind }, { colours: pal(), ink: token('--viz-ink'), muted: token('--viz-muted'), grid: token('--viz-grid') },
+        { width: chart.getWidth(), height: chart.getHeight() }), { notMerge: true });
+      return W.read(d, p.hertz);
+    },
     // a device's frame: its first row on the air, and what the decoder makes of the whole burst
     frame(p, s, chart, f, ask) {
       const record = JSON.parse(p.record);
@@ -391,10 +405,10 @@
   // ---- the view the address carries
   drawAll();
   const start = state();
-  const firstTable = document.querySelector('[data-table-search]');
-  if (start.get('q') && firstTable) {
-    firstTable.value = start.get('q');
-    filterTable(firstTable.dataset.tableSearch, start.get('q'));
+  for (const { input, param } of searches) {
+    if (!start.get(param)) continue;
+    input.value = start.get(param);
+    filterTable(input.dataset.tableSearch, input.value);
   }
   const sorted = /^([\w-]+)\.(\d+)\.(asc|desc)$/.exec(start.get('sort') || '');
   if (sorted && $(sorted[1])) sortTable(sorted[1], Number(sorted[2]), sorted[3] === 'asc' ? 1 : -1);

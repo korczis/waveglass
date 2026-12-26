@@ -51,7 +51,7 @@ fn a_device_is_found_opened_set_read_and_let_go() {
 
     let mut dev = soapy.open("driver=fake").unwrap();
     let record = Record::read(&serde_json::from_str(include_str!("../../../drivers/rtlsdr.json")).unwrap()).unwrap();
-    let t = record.defaults();
+    let t = record.defaults(&waveglass_profile::Registry::shipped());
     configure(&mut dev, &record, &t, None).unwrap();
     dev.start().unwrap();
     assert_eq!(said(), "make driver=fake 0, rate 2400000, bandwidth 1920000, freq 98000000, automatic 0, gain TUNER 30, biastee false 0, stream CF32 1, start 0");

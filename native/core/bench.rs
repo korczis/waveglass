@@ -3,9 +3,11 @@
 use std::hint::black_box;
 use std::time::Instant;
 
+use spectrum_core::block::{Block, Format, Joint};
 use spectrum_core::follow::{Band, Follow};
 use spectrum_core::ledger::{Ledger, Look};
 use spectrum_core::plan::{Person, Plan, Sight};
+use spectrum_core::ring::Ring;
 use spectrum_core::signals::Hit;
 use spectrum_core::watch::{Frame, Watch};
 use spectrum_core::sweep::{Cycle, Stalest, Sweep, Tour, Windows};
@@ -41,9 +43,23 @@ fn main() {
         if let spectrum_core::plan::Want::Go(s) = follow.next(&Sight { now, dial, freq: 446_100_000, rate: 2_000_000, reach: 810_000, settled: true, planned: &open, live: &[], seen: &seen }) { dial = s.listen.unwrap_or(dial); }
     }
     figure("native/core/follow.rs: a reading", t.elapsed().as_secs_f64() * 10.0, 20.0);
+    let mut joint = Joint::default();
+    let t = Instant::now();
+    for n in 0..1_000_000u64 { black_box(joint.take(&Block { source: 0, epoch: 0, first: n * 100, count: 100, rate: 8_000_000, centre: 98_000_000, format: Format::I8 })); }
+    figure("native/core/block.rs: a thousand blocks joined", t.elapsed().as_secs_f64() * 1e3, 500.0);
+    // a minute of the channel, 400,000 samples a second in blocks of 20 ms, and then on
+    let mut ring = Ring::new(96_000_000);
+    let bytes: std::sync::Arc<[u8]> = vec![0; 32_000].into();
+    let block = |n: u64| Block { source: 0, epoch: 0, first: n * 8_000, count: 8_000, rate: 400_000, centre: 98_000_000, format: Format::I16 };
+    for n in 0..3_000 { ring.put(block(n), bytes.clone()).expect("taken"); }
+    let t = Instant::now();
+    for n in 3_000..103_000 { black_box(ring.put(block(n), bytes.clone())).expect("taken"); }
+    figure("native/core/ring.rs: a thousand blocks kept", t.elapsed().as_secs_f64() * 1e4, 1_000.0);
+    let t = Instant::now();
+    for _ in 0..200 { black_box(ring.last(u64::MAX)); }
+    figure("native/core/ring.rs: a minute cut out", t.elapsed().as_secs_f64() * 1e6 / 200.0, 5_000.0);
     let mut watch = Watch::new(10_000, |_| 6_250);
     let (db, hits) = (vec![-80.0; 1024], (0..32).map(|k| Hit { hz: 99_100_000 + k * 25_000, db: -40.0, snr: 40.0, name: None }).collect::<Vec<_>>());
-    let t = Instant::now();
     for at in 0..2_000 { watch.see(&Frame { at: at * 100, freq: 100_000_000, rate: 2_400_000, db: &db, hits: &hits }); }
     figure("native/core/watch.rs, native/core/signals.rs: a frame of 32 peaks", t.elapsed().as_secs_f64() * 1e6 / 2e3, 2_000.0);
     if check && past > 0 { std::process::exit(1); }

@@ -1,0 +1,61 @@
+//! What a listener chose and what a request makes of it, as Rust and as the page asks it.
+use serde_json::{json, Value};
+use waveglass_profile::choice::{call, chooses, Choice, Place};
+use waveglass_profile::{shipped, Registry};
+
+const HERE: Place = Place { rate: 2_000_000, offset: 0, target: "native" };
+fn narrow() -> Value {
+    json!({ "schema": 1, "host": 1, "id": "local.profile.narrow", "version": "1.0.0", "label": "Narrow voice", "short": "N", "about": "Voice.", "group": [],
+        "compose": { "receiver": { "block": "waveglass.block.receiver.fm-voice" } }, "parameters": { "width": { "default": 6000 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 6000, "dc_guard": 0 } })
+}
+fn chosen(all: &Registry, now: &Choice, update: Value) -> Choice { all.choose(now, update.as_object().unwrap()).unwrap() }
+
+#[test]
+fn a_choice_is_told_in_the_new_form_and_in_the_old() {
+    let all = Registry::shipped();
+    let first = all.first();
+    let said = |c: &Choice| Value::from(all.told(c, &all.plan(c, HERE).unwrap()));
+    assert_eq!(said(&first), json!({ "mode": "wfm", "profile": "waveglass.profile.analog.fm.broadcast", "width": 220_000, "deemph": 50, "blend": true, "stereo": true,
+        "parameters": { "width": 220_000, "deemph": 50, "blend": true, "stereo": true } }));
+    let c = chosen(&all, &first, json!({ "deemph": 75, "width": 150_000, "freq": 1 }));
+    // what fits goes along to another profile and back; a width stays behind
+    let voice = chosen(&all, &c, json!({ "mode": "nfm" }));
+    assert_eq!((said(&voice)["width"].clone(), said(&voice)["deemph"].clone()), (json!(12_000), json!(75)));
+    assert_eq!(said(&chosen(&all, &voice, json!({ "profile": "waveglass.profile.analog.fm.broadcast" })))["parameters"], json!({ "width": 220_000, "deemph": 75, "blend": true, "stereo": true }));
+    assert!(["mode", "profile", "parameters", "width", "deemph", "blend", "stereo"].into_iter().all(chooses) && !chooses("freq"));
+}
+#[test]
+fn a_choice_that_does_not_fit_stays_behind_and_one_refused_changes_nothing() {
+    let mut american = narrow();
+    american["id"] = json!("local.profile.american");
+    american["compose"] = json!({ "receiver": { "block": "waveglass.block.receiver.fm-broadcast" } });
+    american["parameters"] = json!({ "deemph": { "values": [75], "default": 75 } });
+    let all = Registry::with("test", [("a".to_owned(), Ok(american)), ("n".to_owned(), Ok(narrow()))]).unwrap();
+    let fifty = chosen(&all, &all.first(), json!({ "deemph": 50, "stereo": false }));
+    let there = chosen(&all, &fifty, json!({ "profile": "local.profile.american" }));
+    assert_eq!(json!(there.wishes), json!({ "stereo": false }));
+    let no = |update: Value| { let e = all.choose(&fifty, update.as_object().unwrap()).unwrap_err(); (e.why, e.refusals.first().map(|r| r.code)) };
+    assert_eq!(no(json!({ "mode": "ssb" })), ("mode must be one of wfm, nfm, am, local.profile.american, local.profile.narrow, waveglass.profile.analysis.spectrum".into(), Some("unknown_profile")));
+    assert_eq!(no(json!({ "mode": "am", "profile": "waveglass.profile.analog.fm.voice" })).1, None);
+    assert_eq!(no(json!({ "parameters": [1] })), ("parameters must be an object".into(), None));
+    assert_eq!(no(json!({ "parameters": { "squelch": 3 } })).1, Some("unknown_parameter"));
+    assert_eq!(no(json!({ "stereo": "yes" })), ("stereo must be true or false".into(), Some("bad_value")));
+    let gone = Choice { profile: "local.profile.gone".into(), ..Choice::default() };
+    assert_eq!((all.choose(&gone, &Default::default()).unwrap_err().refusals[0].code, all.plan(&gone, HERE).unwrap_err().refusals[0].code), ("unknown_profile", "unknown_profile"));
+}
+#[test]
+fn the_page_gets_the_same_answers() {
+    let ask = |q: Value| call(&q.to_string());
+    let own = json!({ "narrow.rhai": narrow() });
+    let all = Registry::with("browser", [("narrow.rhai".to_owned(), Ok(narrow()))]).unwrap();
+    assert_eq!(ask(json!({ "op": "registry", "authority": "browser", "own": own }))["ok"], all.shown());
+    assert_eq!(all.profiles().count(), shipped().len() + 1);
+    let start = ask(json!({ "op": "choose", "rate": 400_000, "update": {} }))["ok"].clone();
+    assert_eq!((&start["told"]["mode"], &start["plan"]["target"]), (&json!("wfm"), &json!("wasm")));
+    let next = ask(json!({ "op": "choose", "authority": "browser", "own": own, "now": start["choice"], "update": { "profile": "local.profile.narrow" }, "rate": 400_000 }))["ok"].clone();
+    assert_eq!((&next["told"]["width"], &next["plan"]["registry"]), (&json!(6000), &json!(all.revision())));
+    let wrong = ask(json!({ "op": "choose", "now": next["choice"], "update": {}, "rate": 400_000 }));
+    assert_eq!((&wrong["error"], &wrong["refusals"][0]["code"]), (&json!("no profile \"local.profile.narrow\" is installed here"), &json!("unknown_profile")));
+    assert_eq!(ask(json!({ "op": "sing" }))["error"], "no operation \"sing\"");
+    assert!(call("{")["error"].is_string() && ask(json!({ "op": "registry", "own": { "x": {} } }))["refusals"][0]["code"] == "unsupported_version");
+}
