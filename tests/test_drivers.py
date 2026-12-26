@@ -1,5 +1,7 @@
 """The radios' records (drivers/*.json) and what the server makes of them."""
 
+import contextlib
+import io
 import json
 import queue
 import sys
@@ -8,6 +10,7 @@ import time
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
@@ -18,6 +21,7 @@ import radio as layer  # noqa: E402
 from contract import ContractError, ParamError, check  # noqa: E402
 from radio import defaults, validate_params  # noqa: E402
 from sim import SimDevice  # noqa: E402
+import waveglass  # noqa: E402
 
 
 class CheckTest(unittest.TestCase):
@@ -174,6 +178,22 @@ class RtlTest(unittest.TestCase):
         self.assertEqual(r.driver.limits()["gains"], [{"id": "tuner", "label": "Tuner gain", "min": 0, "max": 49, "step": 1, "default": 30}])
         # its spectrum keeps a carrier at the centre: this tuner leaves no spike there
         self.assertIn(512, [p["bin"] for p in f["peaks"]])
+
+    def test_the_look_for_devices_names_all_and_the_server_picks_those_a_record_drives(self):
+        seen = [{"driver": "hackrf", "label": "HackRF One", "serial": "1", "part_id": "x"}, {"driver": "audio", "label": "A microphone"}]
+        soapy = types.ModuleType("SoapySDR")
+        soapy.Device = type("Device", (), {"enumerate": staticmethod(lambda *_: seen)})
+        said = io.StringIO()
+        with mock.patch.dict(sys.modules, {"SoapySDR": soapy}), mock.patch.object(sys, "argv", ["waveglass", "--find"]), contextlib.redirect_stdout(said):
+            waveglass.main()
+        self.assertEqual(json.loads(said.getvalue()), [{"driver": "hackrf", "label": "HackRF One", "serial": "1"}, {"driver": "audio", "label": "A microphone"}])
+
+    def test_a_worker_drives_by_the_record_it_is_given(self):
+        own = {**drivers.Driver("rtlsdr").record, "label": "Attic"}
+        with mock.patch.dict(layer.os.environ, {"WAVEGLASS_DRIVER_RECORD": json.dumps(own)}):
+            self.assertEqual(layer.Radio("driver=rtlsdr").about()["device"], "Attic")
+        with self.assertRaises(drivers.ContractError):
+            drivers.Driver("rtlsdr", record={"schema": "waveglass-driver/1"})
 
     def test_the_status_tells_the_driver_and_its_library(self):
         r = layer.Radio("driver=hackrf")

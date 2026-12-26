@@ -38,7 +38,7 @@
    "title": "Device protocols",
    "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
    "source": "protocols",
-   "count": 3,
+   "count": 5,
    "page": "https://korczis.github.io/waveglass/protocols/",
    "api": "https://korczis.github.io/waveglass/api/protocols.json"
   },
@@ -88,7 +88,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 14,
+   "count": 20,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -813,6 +813,8 @@
     ],
     "protocol": [
      "ev1527",
+     "ht12e",
+     "ht6p20",
      "nexus-th"
     ],
     "guide": [
@@ -951,6 +953,48 @@
     "bits": 24,
     "rows": 4,
     "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "ht12e",
+   "title": "HT12E",
+   "summary": "The Holtek 2^12 encoder: eight address bits (DIP switches or solder) and four data bits for the buttons, sent four times per press at 433.92 MHz. A fixed code — heard once, known for good.",
+   "page": "https://korczis.github.io/waveglass/protocols/ht12e/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/ht12e.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 12,
+    "rows": 4,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "ht6p20",
+   "title": "HT6P20",
+   "summary": "Holtek's 2^24 OTP encoder: twenty address bits and four data bits with a four-bit anti-code, sent at 433.92 MHz behind alarms, gate and car-door remotes. A fixed code — heard once, known for good.",
+   "page": "https://korczis.github.io/waveglass/protocols/ht6p20/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/ht6p20.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 28,
+    "rows": 4,
+    "fields": 3
    },
    "relations": {
     "band": [
@@ -1950,6 +1994,30 @@
   },
   {
    "kind": "feature",
+   "id": "many-radios",
+   "title": "Many radios",
+   "summary": "Plug in another radio, press Find devices, and it plays beside the first one.",
+   "page": "https://korczis.github.io/waveglass/features/many-radios/",
+   "api": "https://korczis.github.io/waveglass/api/features/many-radios.json",
+   "app": "https://korczis.github.io/waveglass/app/?setup=1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "bridges"
+    ],
+    "operation": [
+     "get-api-radios",
+     "post-api-radios",
+     "put-api-radios"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "remote-radio",
    "title": "Radio over the internet",
    "summary": "Open the radio you left at home from any browser, with no port forwarded and no VPN.",
@@ -2176,6 +2244,7 @@
    "relations": {
     "feature": [
      "sdr-bridges",
+     "many-radios",
      "radio-selector"
     ],
     "guide": [
@@ -2469,6 +2538,114 @@
     "guide": [
      "topology"
     ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-radios",
+   "title": "GET /api/radios",
+   "summary": "The radios this server runs, each with its settings and how it fares, and what every driver takes (the server of many radios; admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-radios/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-radios.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/radios",
+    "responses": "200 401 403"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "post-api-radios",
+   "title": "POST /api/radios",
+   "summary": "Add a radio (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/post-api-radios/",
+   "api": "https://korczis.github.io/waveglass/api/operations/post-api-radios.json",
+   "app": null,
+   "facts": {
+    "method": "POST",
+    "path": "/api/radios",
+    "responses": "200 400 401 403"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "put-api-radios",
+   "title": "PUT /api/radios",
+   "summary": "Import the radios in place of all: a new one starts switched off, and no switch that powers an antenna is taken over (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/put-api-radios/",
+   "api": "https://korczis.github.io/waveglass/api/operations/put-api-radios.json",
+   "app": null,
+   "facts": {
+    "method": "PUT",
+    "path": "/api/radios",
+    "responses": "200 400 401 403 409"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-radios-found",
+   "title": "GET /api/radios/found",
+   "summary": "The devices plugged in that a driver knows, each with the radio set up for it; it takes seconds (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-radios-found/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-radios-found.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/radios/found",
+    "responses": "200 401 403 503"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "patch-api-radios-id",
+   "title": "PATCH /api/radios/{id}",
+   "summary": "Change what is named of a radio: its name, driver, device, whether it is on, and the tuning it starts with (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/patch-api-radios-id/",
+   "api": "https://korczis.github.io/waveglass/api/operations/patch-api-radios-id.json",
+   "app": null,
+   "facts": {
+    "method": "PATCH",
+    "path": "/api/radios/{id}",
+    "responses": "200 400 401 403 404 409"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "delete-api-radios-id",
+   "title": "DELETE /api/radios/{id}",
+   "summary": "Remove a radio (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/delete-api-radios-id/",
+   "api": "https://korczis.github.io/waveglass/api/operations/delete-api-radios-id.json",
+   "app": null,
+   "facts": {
+    "method": "DELETE",
+    "path": "/api/radios/{id}",
+    "responses": "200 400 401 403 404 409"
+   },
+   "relations": {
+    "feature": []
    }
   },
   {

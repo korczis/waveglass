@@ -5,7 +5,7 @@
 #   src/wasm/agdsp.wasm                    the page's, inlined by scripts/build.mjs (base64)
 #   src/wasm/rhai.wasm                     the interpreter of bands/*.rhai (native/rhai)
 #   src/wasm/survey.wasm                   what the radio showed, remembered (native/survey), for the page
-#   server/native/waveglass                waveglass's own program (native/server): `waveglass mcp`
+#   server/native/waveglass                waveglass's own program (native/server): mcp, rendezvous, gate, uplink
 # --no-tests leaves the crates' tests to scripts/rust-coverage.sh, which runs them too (CI).
 # All are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
 set -euo pipefail
@@ -15,7 +15,9 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/native/target}"
 cargo build --quiet --manifest-path native/Cargo.toml --release --locked
 mkdir -p server/native src/wasm
 for f in libwaveglass_dsp.so libwaveglass_dsp.dylib; do
-  [ -f "$CARGO_TARGET_DIR/release/$f" ] && cp "$CARGO_TARGET_DIR/release/$f" "server/native/libagdsp.${f##*.}"
+  [ -f "$CARGO_TARGET_DIR/release/$f" ] || continue
+  rm -f "server/native/libagdsp.${f##*.}" # macOS kills whoever loads a library that was written over in place
+  cp "$CARGO_TARGET_DIR/release/$f" "server/native/libagdsp.${f##*.}"
 done
 cargo build --quiet --manifest-path native/Cargo.toml --release --locked --target wasm32-unknown-unknown
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_dsp.wasm" src/wasm/agdsp.wasm
@@ -31,7 +33,7 @@ node -e '
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/core/Cargo.toml --locked
 # The band views' scripting host (native/rhai, ADR 0006): its tests, then the module the build and the page run.
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/rhai/Cargo.toml --locked
-cargo build --quiet --manifest-path native/rhai/Cargo.toml --release --locked --target wasm32-unknown-unknown
+cargo rustc --quiet --manifest-path native/rhai/Cargo.toml --release --locked --target wasm32-unknown-unknown --lib --crate-type cdylib
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_rhai.wasm" src/wasm/rhai.wasm
 # What the radio showed (native/survey): its tests, then the page's module.
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/survey/Cargo.toml --locked

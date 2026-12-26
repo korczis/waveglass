@@ -12,8 +12,10 @@ With --discover a radio announces itself by UDP broadcast and a web server liste
 """
 
 import argparse
+import json
 import os
 import re
+import sys
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -27,6 +29,7 @@ except ImportError:  # run as a script
     import web
 
 ROLES = ("all", "bridge", "web")
+WORKER_SECRET = "WAVEGLASS_WORKER_SECRET"  # set by native/server/supervisor.rs, which holds the contract
 
 
 def settings(argv=None):
@@ -52,6 +55,7 @@ def settings(argv=None):
                     help="sites whose pages may use this radio from a browser that reaches it, https://host separated by commas")
     ap.add_argument("--bridge-id", default=env("WAVEGLASS_BRIDGE_ID", ""),
                     help="the id a page's address names this radio by; random for each start when not set")
+    ap.add_argument("--find", action="store_true", help="print the devices plugged in that a driver knows, as JSON, and end")
     args = ap.parse_args(argv)
     if args.role not in ROLES:
         ap.error(f"WAVEGLASS_ROLE must be one of {', '.join(ROLES)}")
@@ -82,13 +86,17 @@ def directory(args):
 def serve(args):
     """The servers of `args`, bound and with everything beside them running."""
     radios = directory(args)
-    handler = web.make_handler(radios, None if args.role == "bridge" else args.page, args.origins)
+    handler = web.make_handler(radios, None if args.role == "bridge" else args.page, args.origins,
+                               os.environ.get(WORKER_SECRET, ""))
     servers = []
     for addr in [a.strip() for a in args.addr.split(",") if a.strip()]:
         server = ThreadingHTTPServer((addr, args.port), handler)
         server.daemon_threads = True
         servers.append(server)
         what = "web" if args.role == "web" else args.device
+        if os.environ.get(WORKER_SECRET):
+            print(json.dumps({"waveglass": "worker/1", "port": server.server_address[1]}), flush=True)
+            continue
         print(f"waveglass on http://{addr}:{server.server_address[1]} ({what})", flush=True)
     if args.discover and args.role != "web":
         about, to = radios.radio.about(), (args.discovery_addr, args.discovery_port)
@@ -100,11 +108,26 @@ def serve(args):
     return servers
 
 
+def found():
+    """The devices plugged in whose driver has a record."""
+    try:
+        from . import drivers
+    except ImportError:  # run as a script
+        import drivers
+    return drivers.found()
+
+
 def main():
     try:
-        servers = serve(settings())
+        args = settings()
+        if args.find:
+            print(json.dumps(found()), flush=True)
+            return
+        servers = serve(args)
     except ValueError as exc:  # a setting that breaks a contract, said in one line
         raise SystemExit(f"waveglass: {exc}") from None
+    if os.environ.get(WORKER_SECRET):  # the server that started this radio is gone when its pipe ends
+        threading.Thread(target=lambda: (sys.stdin.buffer.read(), servers[0].shutdown()), daemon=True).start()
     for server in servers[1:]:
         threading.Thread(target=server.serve_forever, daemon=True).start()
     servers[0].serve_forever()

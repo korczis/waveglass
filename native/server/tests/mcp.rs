@@ -106,7 +106,7 @@ impl Fake {
                 let mut body = vec![0; size];
                 lines.read_exact(&mut body).unwrap();
                 let path = head.split(' ').nth(1).unwrap_or_default().to_string();
-                log.lock().unwrap().push(head + &String::from_utf8(body).unwrap());
+                log.lock().unwrap().push(head + String::from_utf8(body).unwrap().as_str());
                 let (status, body) = answers(path.split('?').next().unwrap());
                 let length = body.len() + if cut { 100 } else { 0 };
                 let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
@@ -308,7 +308,7 @@ fn it_says_how_it_is_used_and_when_it_cannot_go_on() {
     let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_waveglass")).args(args).output().unwrap();
     let told = run(&["fly"]);
     assert_eq!(told.status.code(), Some(2));
-    assert!(String::from_utf8(told.stderr).unwrap().starts_with("usage: waveglass mcp"));
+    assert!(String::from_utf8(told.stderr).unwrap().starts_with("usage: waveglass serve"));
     // input that is no text ends it, with the reason
     let mut child = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("mcp").stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     child.stdin.take().unwrap().write_all(b"\xff\xfe\n").unwrap();

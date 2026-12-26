@@ -1,6 +1,7 @@
 # waveglass's programs in Rust, taking over from server/*.py layer by layer (ADR 0012):
 #
 #   waveglass mcp      the MCP server over stdio (mcp.rs)
+#   waveglass rendezvous  where a page and a radio behind NAT find each other (rendezvous.rs)
 #   waveglass gate     the public door of a rendezvous at home, and
 #   waveglass uplink   the half beside that rendezvous (gate.rs, ADR 0013)
 #
@@ -24,21 +25,56 @@ path = "main.rs"
 algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b958960cdeafb949bb5588fccd8b5ae8ad68", default-features = false, features = ["dsp-abi"] }
 # What the radio showed, as questions (native/survey).
 waveglass-survey = { path = "../survey" }
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The HTTP client: blocking, with TLS for a radio behind an HTTPS address.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
+# The interpreter of one's own drivers (drivers.rs), the one the bands run in.
+waveglass-rhai = { path = "../rhai" }
+
 # The gate: the head of a request (http.rs), and the digest of the uplink's secret.
 httparse = "1"
 sha2 = "0.10"
+# The patterns of server/*.schema.json (contract.rs).
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 
 [[test]]
 name = "gate"
 path = "tests/gate.rs"
 
 [[test]]
+name = "drivers"
+path = "tests/drivers.rs"
+
+[[test]]
+name = "rendezvous"
+path = "tests/rendezvous.rs"
+
+[[test]]
 name = "mcp"
 path = "tests/mcp.rs"
+
+[[test]]
+name = "hub"
+path = "tests/hub.rs"
+
+[[test]]
+name = "registry"
+path = "tests/registry.rs"
+
+[[test]]
+name = "front"
+path = "tests/front.rs"
+
+[[test]]
+name = "supervisor"
+path = "tests/supervisor.rs"
+
+# The smallest worker (supervisor.rs); the tests run it.
+[[example]]
+name = "worker"
+path = "examples/worker.rs"
 
 # cargo bench --manifest-path native/server/Cargo.toml [-- --check]
 [[bench]]

@@ -30,11 +30,12 @@ def driver_of(device_args):
 
 
 class Driver:
-    def __init__(self, name, root=DRIVERS):
-        if name not in names(root):
+    def __init__(self, name, root=DRIVERS, record=None):
+        """`record` is one the server of many radios made of a driver of one's own."""
+        if record is None and name not in names(root):
             raise ContractError(f"no radio {name}: drivers/ has {', '.join(names(root))}")
         at = f"drivers/{name}.json"
-        r = self.record = check(json.loads((Path(root) / f"{name}.json").read_text(encoding="utf-8")),
+        r = self.record = check(record or json.loads((Path(root) / f"{name}.json").read_text(encoding="utf-8")),
                                 schema("driver"), at)
         if r["match"]["driver"] != name:
             raise ContractError(f"{at} is named after another driver than its match: {r['match']['driver']}")
@@ -136,3 +137,9 @@ def number(key, value):
         return int(round(float(value)))
     except (TypeError, ValueError, OverflowError):
         raise ParamError(f"{key} must be a number") from None
+
+
+def found():
+    """The devices SoapySDR sees now: the driver, the label and what tells each apart."""
+    import SoapySDR
+    return [{k: str(d[k]) for k in ("driver", "label", "serial") if k in d} for d in SoapySDR.Device.enumerate()]

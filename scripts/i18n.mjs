@@ -81,12 +81,16 @@ export function translator(root, lang, catalogue = null) {
 export const said = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')
   .matchAll(/\b(?:say\(|about: )'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, '\''))))];
 
+/** What a Rust source refuses with: its owned and formatted sentences before its own tests, a value as {1}. */
+const refused = (source) => [...source.split('#[cfg(test)]')[0].matchAll(/(?<!println!\()(format!\(|write!\(f, )?"((?:[^"\\\n]|\\.)*)"(\.into\(\)|\.to_owned\(\))?/g)]
+  .filter((m) => (m[1] || m[3]) && !/^(?:Bearer|GET,) /.test(m[2]) && /[a-z]{2} |[a-z] [a-z]{2}/.test(m[2])).map((m) => { let n = 0; return m[2].replace(/\\"/g, '"').replace(/\{[^}]*\}/g, () => `{${n += 1}}`); });
+
 /** What `files` answer in English for the radio to show: their errors, notes and names, a value as {1}. */
-export const raised = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')
+export const raised = (root, files) => [...new Set(files.flatMap((f) => (f.endsWith('.rs') ? refused(readFileSync(join(root, f), 'utf8')) : [...readFileSync(join(root, f), 'utf8')
   .matchAll(/(?:(?:new Error|onState|ParamError|Denied|Busy|Absent|ValueError|RuntimeError)\(|(?:note|label|station)["']?: |"error": )f?(?:'([^'\n]+)'|"([^"\n]+)"|`((?:[^`$]|\$\{[^}]*\})+)`)( \+)?/g)].map((m) => {
     let n = 0;
     return (m[1] || m[2] || m[3]).replace(/\$?\{[^}]*\}/g, () => `{${n += 1}}`) + (m[4] ? `{${n + 1}}` : '');
-  })))].filter((s) => / /.test(s));
+  }))))].filter((s) => / /.test(s));
 
 // ---- a page's HTML, as a tree of what it holds
 const VOID = /^(?:area|br|col|hr|img|input|link|meta|source|wbr)$/;

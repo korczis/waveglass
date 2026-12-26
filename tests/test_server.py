@@ -3,6 +3,7 @@
 import json
 import os
 import queue
+import subprocess
 import sys
 import tempfile
 import threading
@@ -16,10 +17,11 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "server"))
+sys.path[:0] = [str(ROOT / "server"), str(ROOT / "tests")]
 
 import contract  # noqa: E402
 import fm  # noqa: E402
+import procs  # noqa: E402
 import sim as layer_sim  # noqa: E402
 import radio as layer  # noqa: E402  (a test's own `radio` is a Radio)
 import waveglass  # noqa: E402
@@ -716,6 +718,33 @@ class OriginsTest(unittest.TestCase):
                 ("http://192.0.2.5:8080", "192.0.2.5:8073", False), ("http://192.0.2.5", "", False)):
             with self.subTest(origin=origin, host=host):
                 self.assertIs(web.own_page(origin, host), own)
+
+
+class WorkerProcessTest(unittest.TestCase):
+    """The radio as a process of the server in Rust (native/server/supervisor.rs holds the contract)."""
+
+    def test_a_worker_says_its_port_answers_its_server_only_and_ends_with_its_input(self):
+        proc = procs.program("waveglass.py", "--port", "0", "--role", "bridge", "--device", "driver=sim",
+                             env={"WAVEGLASS_WORKER_SECRET": "s3cret"}, stdin=subprocess.PIPE)
+        try:
+            said = json.loads(proc.stdout.readline())
+            self.assertEqual(said["waveglass"], "worker/1")
+            base, mine = f"http://127.0.0.1:{said['port']}", {"X-Waveglass-Worker": "s3cret"}
+            for headers in ({}, {"X-Waveglass-Worker": "other"}):
+                for path, body in (("/healthz", None), ("/api/status", None), ("/api/tune", {"freq": 1})):
+                    code, _, text = call(base + path, body, headers)
+                    self.assertEqual((path, code, json.loads(text)["error"]), (path, 401, "this radio answers its own server only"))
+            self.assertEqual(json.loads(call(base + "/healthz", None, mine)[2]), {"ok": True, "streaming": False, "error": None})
+            self.assertEqual(json.loads(call(base + "/api/tune", {"freq": 99_600_000}, mine)[2])["freq"], 99_600_000)
+            self.assertTrue(json.loads(call(base + "/api/spectrum", None, mine)[2])["db"])
+            self.assertTrue(json.loads(call(base + "/healthz", None, mine)[2])["streaming"])
+            proc.stdin.close()
+            self.assertEqual(proc.wait(timeout=10), 0)
+        finally:
+            proc.kill()
+            proc.wait()
+            for pipe in (proc.stdout, proc.stderr):
+                pipe.close()
 
 
 if __name__ == "__main__":

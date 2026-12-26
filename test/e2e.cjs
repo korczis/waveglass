@@ -2286,6 +2286,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
   });
 
+  if (MODE === 'demo') await step('the static page sets up invented radios: it finds a device and adds it, saying it is an example', async () => {
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await p.goto(`${URL}?setup=1`);
+      await p.waitForSelector('#setup-list [data-radio="garden"]');
+      assert.ok(await p.isVisible('#setup-demo'));
+      await p.click('#setup-find');
+      await p.click('[data-found="2"]');
+      await p.waitForSelector('#setup-list [data-radio^="rtl-sdr"]');
+    } finally {
+      await p.close();
+    }
+  });
+
   await step('no console errors', async () => {
     // The static demo site answers api/status with a file that is no JSON: no 404, and the page
     // runs its own simulator.

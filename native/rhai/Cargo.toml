@@ -12,7 +12,8 @@ publish = false
 
 [lib]
 path = "lib.rs"
-crate-type = ["cdylib", "rlib"]
+# scripts/native.sh asks for the wasm module by `cargo rustc --crate-type cdylib`. Stated here, cargo would
+# name every build of this library alike, and the server's benchmark would find another profile's.
 
 [dependencies]
 # The release algoglyph pins for its own scripts: one language in both projects.

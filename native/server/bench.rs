@@ -7,9 +7,17 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::json;
+use waveglass::contract::check;
+use waveglass::drivers::Drivers;
 use waveglass::gate::passes;
 use waveglass::http::Server;
+use waveglass::front::{digest, Front, Settings};
+use waveglass::hub::{Bounds, Hub, Next};
+use waveglass::manage;
 use waveglass::mcp::{describe, serve, Api};
+use waveglass::registry::{From, Radio, Registry};
+use waveglass::supervisor::{self, Process, Supervisor};
+use waveglass::rendezvous::{self, Desk, Times};
 
 /// The fastest of `n` runs, in milliseconds: the others measure the machine's other work.
 fn fastest(n: usize, mut run: impl FnMut()) -> f64 {
@@ -39,6 +47,10 @@ fn main() {
     figure("native/server/mcp.rs: entity, one station", fastest(200, || say(&station)), 5.0);
     let audio: Vec<[f32; 2]> = (0..480_000).map(|i| [(i as f32 * 0.1).sin() / 2.0; 2]).collect();
     figure("native/server/mcp.rs: listen, 10 s of audio described", fastest(5, || { describe(&audio).expect("audio"); }), 1000.0);
+    let schema = serde_json::from_str(include_str!("../../server/remote-radio.schema.json")).expect("a schema");
+    let about = json!({ "schema": "waveglass-remote-radio/1", "id": "attic", "name": "Attic", "driver": "sim", "device": "Simulated radio",
+        "simulated": true, "covers": [1, 6000], "modes": ["wfm", "nfm", "am"], "listen": "all", "tune": "key" });
+    figure("native/server/contract.rs: a radio's record checked", fastest(200, || check(&about, &schema, "the radio").expect("it matches")), 1.0);
     // a stranger's request is judged before anything else is done with it
     figure("native/server/gate.rs: 1000 paths judged", fastest(50, || {
         for i in 0..500 {
@@ -57,9 +69,76 @@ fn main() {
         assert!(said.ends_with("{}"));
     }), 20.0);
     server.stop();
+    let desk = Arc::new(Desk::new("", Times::default()).expect("a desk"));
+    let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
+    let (at, serving) = (server.addr(), server.clone());
+    std::thread::spawn(move || rendezvous::serve(&serving, desk));
+    figure("native/server/rendezvous.rs: the list of radios", fastest(100, || {
+        let mut to = TcpStream::connect(at).expect("it listens");
+        to.write_all(b"GET /radios HTTP/1.1\r\n\r\n").expect("it reads");
+        let mut said = String::new();
+        to.read_to_string(&mut said).expect("it answers");
+        assert!(said.contains("radios"));
+    }), 20.0);
+    server.stop();
     figure("native/server/main.rs and native/server/lib.rs: the program starts", fastest(10, || {
         assert_eq!(Command::new(env!("CARGO_BIN_EXE_waveglass")).output().expect("it runs").status.code(), Some(2));
     }), 200.0);
+    // one frame of 4096 bins to every reader a radio takes
+    let bounds = Bounds { readers: 64, queue: 8, patience: 100 };
+    let (tell, frames) = std::sync::mpsc::channel::<Vec<u8>>();
+    let frames = std::sync::Mutex::new(frames);
+    let hub = Hub::new(bounds, move |feed| while frames.lock().expect("the frames").recv().is_ok_and(|f| feed.put(f)) {});
+    let readers: Vec<_> = (0..64).map(|_| hub.join().expect("a seat")).collect();
+    figure("native/server/hub.rs: a frame to 64 readers", fastest(200, || {
+        tell.send(vec![b'x'; 30_000]).expect("the hub");
+        readers.iter().for_each(|r| assert!(matches!(r.next(std::time::Duration::from_secs(1)), Next::Item { .. })));
+    }), 5.0);
+    let dir = std::env::temp_dir().join(format!("waveglass-bench-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let registry = Registry::open(dir.join("radios.json"));
+    let radio = |n: usize| -> Radio { serde_json::from_value(json!({ "id": format!("r-{n}"), "name": "Attic", "driver": "sim", "start": { "freq": 98_000_000 } })).expect("a radio") };
+    let all = registry.change(From::Nothing, |all| { all.radios = (0..32).map(radio).collect(); Ok(()) }).expect("it is kept");
+    let mut at = all.radios[7].revision;
+    figure("native/server/registry.rs: a change of one of 32 radios, on the disk", fastest(20, || {
+        let now = registry.change(From::One("r-7", at), |all| { let r = all.find_mut("r-7")?; r.enabled = !r.enabled; Ok(()) }).expect("it is kept");
+        at = now.radios[7].revision;
+    }), 500.0);
+    let drivers = Drivers::new(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../drivers"), dir.join("drivers"));
+    let mine = include_str!("../../examples/drivers/hackrf-behind-lna.rhai");
+    figure("native/server/drivers.rs: a driver of one's own is read", fastest(50, || {
+        assert_eq!(drivers.read("mine", mine).expect("a record")["switches"], json!([]));
+    }), 10.0);
+    // the smallest worker there is (examples/worker.rs), so the figure is the supervisor's own
+    let me = std::env::current_exe().expect("this program");
+    let target = me.ancestors().nth(3).expect("the folder of the build").to_owned();
+    let built = Command::new(env!("CARGO")).args(["build", "--quiet", "--locked", "--example", "worker", "--manifest-path"])
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).arg("--target-dir").arg(&target).status().expect("cargo");
+    assert!(built.success());
+    let worker = target.join("debug/examples/worker");
+    let supervisor = Supervisor::new(supervisor::Times::default(), move |_| Command::new(&worker));
+    let mut one = radio(0);
+    figure("native/server/supervisor.rs and native/server/examples/worker.rs: a radio starts", fastest(5, || {
+        for on in [true, false] {
+            one.enabled = on;
+            supervisor.apply(std::slice::from_ref(&one));
+            while supervisor.view("r-0").is_none_or(|v| (v.process == Process::Up) != on) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+    }), 2000.0);
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let set = Settings { page: dir.join("index.html"), drivers: Arc::new(Drivers::new(root.join("drivers"), dir.join("drivers"))), root, origins: Vec::new(), token: String::new(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
+    let front = Front::new(set, registry, supervisor);
+    let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
+    let (url, serving) = (format!("http://{}", server.addr()), server.clone());
+    std::thread::spawn(move || serving.serve(&[], move |asked| front.answer(asked, None)));
+    let desk = manage::Server { url, key: "key".into() };
+    figure("native/server/front.rs and native/server/manage.rs: 32 radios listed", fastest(50, || {
+        assert_eq!(desk.run(&["list"]).expect("it answers").lines().count(), 32);
+    }), 100.0);
+    server.stop();
+    std::fs::remove_dir_all(&dir).expect("the bench's own folder");
     if std::env::args().any(|a| a == "--check") && wrong > 0 {
         std::process::exit(1);
     }
