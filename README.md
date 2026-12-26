@@ -384,7 +384,7 @@ too. Programs such as `curl` name no site, so nothing changes for them.
 
 ```sh
 # beside the radio host: an environment for aiortc, and the program that waits for callers
-python3 -m venv /opt/waveglass-rtc && /opt/waveglass-rtc/bin/pip install aiortc
+python3 -m venv /opt/waveglass-rtc && /opt/waveglass-rtc/bin/pip install aiortc==1.18.0 aioice==0.15.1
 export WAVEGLASS_RENDEZVOUS=https://rendezvous.example  # where it waits
 export WAVEGLASS_REMOTE_ID=attic WAVEGLASS_REMOTE_NAME="Attic"
 export WAVEGLASS_REMOTE_SECRET=$(openssl rand -hex 32)   # proves this radio to the rendezvous
@@ -396,7 +396,8 @@ printf '%s:%s\n' attic "$(printf %s "$WAVEGLASS_REMOTE_SECRET" | shasum -a 256 |
 ```
 
 `deploy/waveglass-remote.service` runs it under systemd with `/etc/waveglass-remote.env`. On the page
-it is under *Radio*, *Radios over the internet*, and `?remote=attic` opens it from a link. The
+it is under *Radio*, *Radios over the internet*, and `?remote=attic` opens it from a link; with the key,
+*Copy a link with the key* gives one that also lets its reader tune (`?remote=attic#key=…`). The
 rendezvous is `server/rendezvous.py`, the standard library alone: run it on a public https host with
 the line above in `WAVEGLASS_RADIOS`, name it in `server/remote.json` and build the page. The published
 page asks the project's own, which takes only the radios enrolled there. `GET /radios?covers=98&mode=wfm` lists the radios that receive a frequency.

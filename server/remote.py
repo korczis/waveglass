@@ -28,12 +28,14 @@ import json
 import os
 import random
 import re
+import socket
 import threading
 import time
 import urllib.request
 from contextlib import closing, suppress
 from pathlib import Path
 
+from aioice import ice
 from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
 
 from contract import Absent, Busy, ContractError, Denied, ParamError, Refused, check, schema
@@ -47,7 +49,9 @@ BLOCK = 3840          # 20 ms of audio: whole samples of both sides, so a droppe
 BEHIND = 256 * 1024   # bytes not yet sent on a channel: past it, what is live is dropped, not queued
 HELD_S = 40           # the rendezvous holds a question for 25 s
 CLOSE_S = 5           # a relay that does not answer keeps no connection from ending
-CONNECT_S = 30        # a caller that has not connected by then is let go
+CONNECT_S = 14        # a caller that has not connected by then is let go; its page gives up after 12 s
+STUN_S = 2            # what the public address of one of this machine's own is waited for
+RELAY_TRY_S = 2       # an address at the relay is asked for twice, each time this long
 RETRY_S = (2, 60)     # after the rendezvous did not answer: the first pause and the longest
 STREAMS = ("frames", "audio")
 RELAY_API = "https://rtc.live.cloudflare.com/v1/turn/keys"
@@ -123,6 +127,43 @@ def keep_to(loop, ports):
                     raise
         raise OSError(errno.EADDRINUSE, f"every port of {ports[0]}-{ports[-1]} is taken")
     loop.create_datagram_endpoint = bound
+
+
+def way_out(server):
+    """The address of this machine that packets to `server` leave from."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.connect(server)  # sends nothing
+        return probe.getsockname()[0]
+
+
+def promptly(public_address, relayed_address):
+    """aioice's two questions, asked so that an answer comes at once. It asks for the public address of
+    every address of this machine and waits 5 s for all of them, and one on a private network
+    (Tailscale, a bridge) may never be answered: every caller waited those 5 s. The address the way out
+    leads from is the one that counts. The relay is asked twice within aioice's 5 s: a first question
+    that is lost leaves a caller behind a closed network with no way at all."""
+    async def asked(protocol, server):
+        home = await asyncio.get_running_loop().run_in_executor(None, way_out, server)
+        if protocol.local_candidate.host != home:
+            raise OSError("not the way out")  # aioice leaves this one out and waits for the others
+        return await asyncio.wait_for(public_address(protocol, server), STUN_S)
+
+    async def twice(**how):
+        with suppress(asyncio.TimeoutError):
+            return await asyncio.wait_for(relayed_address(**how), RELAY_TRY_S)
+        print("remote: the relay did not answer in time: asked once more", flush=True)
+        return await asyncio.wait_for(relayed_address(**how), RELAY_TRY_S)
+    return asked, twice
+
+
+# aiortc has no setting for either; tests/test_remote.py holds the two names to the pinned aioice
+ice.server_reflexive_candidate, ice.relayed_candidate = promptly(ice.server_reflexive_candidate, ice.relayed_candidate)
+
+
+def without_names(sdp):
+    """The offer without the page's `.local` names. A browser hides its addresses at home behind them, a
+    page elsewhere cannot be found by one, and looking for it took every caller a second."""
+    return "".join(line for line in sdp.splitlines(keepends=True) if not (line.startswith("a=candidate:") and ".local " in line))
 
 
 class Relay:
@@ -223,17 +264,14 @@ class Caller:
     def __init__(self, host, stun, relay=()):
         self.host = host
         self.relayed = bool(relay)
-        self.servers = [*([RTCIceServer(urls=stun)] if stun else []), *relay]
+        servers = [*([RTCIceServer(urls=stun)] if stun else []), *relay]
+        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=servers))
         self.loop = asyncio.get_running_loop()
         self.gone = threading.Event()
         self.over = asyncio.Event()
         self.holds = False
         self.closing = False
         self.pumps = {}
-        self._connection()
-
-    def _connection(self):
-        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=self.servers))
         self.pc.on("datachannel", self._channel)
         self.pc.on("connectionstatechange", self._changed)
 
@@ -244,26 +282,11 @@ class Caller:
     async def answer(self, call):
         """The answer to its offer, and whether it was admitted with the key."""
         self.holds = self.host.admit(call["sdp"], call.get("proof", ""))
-        sdp = await self._described(call["sdp"])
-        if self.relayed and " typ relay" not in sdp:
-            # the relay gave no address in the 5 s aioice waits: 1 of 24 calls, and a page behind a
-            # closed network then has no way at all. A second connection asks it anew.
-            print("remote: the relay gave no address in time: asked once more", flush=True)
-            first = self.pc
-            self._connection()  # before the first one ends: its end is not the caller's
-            await self._end(first)
-            sdp = await self._described(call["sdp"])
-        return {"sdp": sdp if self.holds else public(sdp), **({"proof": proof(self.host.key, "radio", sdp)} if self.holds else {})}
-
-    async def _described(self, offer):
+        offer = without_names(call["sdp"]) if self.relayed else call["sdp"]
         await self.pc.setRemoteDescription(RTCSessionDescription(sdp=offer, type="offer"))
         await self.pc.setLocalDescription(await self.pc.createAnswer())
-        return self.pc.localDescription.sdp
-
-    @staticmethod
-    async def _end(pc):
-        with suppress(asyncio.TimeoutError):
-            await asyncio.wait_for(pc.close(), CLOSE_S)
+        sdp = self.pc.localDescription.sdp
+        return {"sdp": sdp if self.holds else public(sdp), **({"proof": proof(self.host.key, "radio", sdp)} if self.holds else {})}
 
     async def stay(self):
         """Until it leaves, or never came."""
@@ -283,7 +306,8 @@ class Caller:
         """Once: a close that was cancelled never ends for aiortc, and a second would wait for it."""
         if not self.closing:
             self.closing = True
-            await self._end(self.pc)
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self.pc.close(), CLOSE_S)
 
     def _channel(self, channel):
         if channel.label == "api":
@@ -313,15 +337,21 @@ class Caller:
         if channel.readyState == "open":
             channel.send(item)
 
+    def _while_wanted(self, items, left):
+        """What the radio sends until the page stops it; a silent radio sends None, and is let go of too."""
+        for item in items:
+            if left.is_set() or self.gone.is_set():
+                return
+            if item is not None:
+                yield item
+
     def _pump(self, channel, left):
         """A stream of the radio to the channel, in a thread: the radio's side blocks."""
         kind = channel.label
         try:
             with closing(self.host.bridge.stream(kind)) as items:
-                live = (i for i in items if i is not None)
+                live = self._while_wanted(items, left)
                 for item in blocks(live) if kind == "audio" else live:
-                    if left.is_set() or self.gone.is_set():
-                        break
                     if channel.bufferedAmount < BEHIND:
                         self.loop.call_soon_threadsafe(self._send, channel, item)
         except Refused:
