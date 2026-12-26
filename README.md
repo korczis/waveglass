@@ -99,7 +99,12 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
   rest of the page, and a closed drawer is hidden from it.
 - **Holds still.** Live numbers change twice a second in boxes of a fixed size, every band's view has
   the same height, a list never adds or drops a row under your pointer, and no scroll stands inside
-  another. Browser tests measure each of these.
+  another. Browser tests measure each of these. A signal at the edge of hearing does not blink in the
+  list: it is dimmed while it is not heard, and each time it left and came back it stays twice as long
+  (`src/steady.js`).
+- **Changes stations in silence.** A radio still hands over a moment of the old frequency after a change, and
+  a receiver plays that as noise. The page is silent until the new station is there, then its sound
+  rises (`src/hush.js`).
 - **Names the stations.** A second receiver on the server reads the RDS of the strong stations in
   the band, one after another, so the list, the spectrum and the API show a station's name before
   anyone tunes to it. `WAVEGLASS_SCOUT=0` switches it off.
@@ -121,7 +126,8 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
 - **Takes other radios.** What a radio offers (rates, range, gains, switches) is a JSON record in
   `drivers/`, not code. The HackRF and the RTL-SDR (R820T tuner) are tested on
   hardware.
-- **A view for every band.** Broadcast FM opens a board of stations, marine VHF and PMR446 a board
+- **A view for every band.** Broadcast FM opens a board of stations (by name, by frequency or the
+  strongest first, as you choose; an order of your own is one entry in `src/order.js`), marine VHF and PMR446 a board
   of channels, airband a timeline, 433 MHz a log of bursts, GSM the share of time each carrier is
   busy, ADS-B and Wi-Fi the density of the spectrum. A band is one short Rhai script in
   [`bands/`](bands/README.md) that names its channels, parts and panels; three keys are enough,
@@ -149,9 +155,12 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
 - **Shows what is there.** Live spectrum with peak hold, a waterfall, the strongest carriers
   snapped to the channel grid, an S-meter (dB above the noise floor), squelch, and the channel you
   listen to shaded on the spectrum.
-- **Records what you hear.** `R` saves up to 10 s of the demodulated audio as a WAV (48 kHz,
-  16-bit stereo, named by frequency and mode) and links to the
-  [OSCILLA](https://korczis.github.io/oscilla/) analyser.
+- **Records what you hear.** `R` starts a recording of the demodulated audio (48 kHz stereo) and ends it, a
+  second or hours later. The arrow beside **Record** chooses the format: WAV and FLAC are exact, Opus and
+  AAC are small and offered where the browser has them, and a 32-bit float WAV is for further work. The
+  file is named by frequency, mode and time, and opens in the
+  [OSCILLA](https://korczis.github.io/oscilla/) analyser. A format of your own is one record in
+  `src/recorder.js`.
 - **Says what it measures.** Every frame carries its resolution bandwidth, averages and gains;
   levels are labelled uncalibrated dBFS; a simulated source says SIMULATED, everywhere.
 - **Shares one radio.** The device opens when the first viewer or listener arrives and is released
@@ -717,6 +726,8 @@ definitions answer; the Rust modules' proofs are of their written definitions, n
 | Every entity has its own page: one page per entity of each source, every internal link and anchor of `dist/` resolves, `server/entities.json` current | `node test/entities.test.mjs`, `node scripts/routes.mjs --check` | the tree and `dist/` |
 | Every entity page in Chrome: loads and mounts its components, canonical, OpenGraph, JSON-LD, filter, sort, maximize, search, theme, a newer build announced, every link into the radio, axe WCAG 2.2 AA at 390 and 1280 px; each guide's figure loaded on use and driven (a slider, a mode, a node, maximize, Escape, the address restored on reload, the theme) | `node test/entities.cjs [--sample n]` | the static site (`dist/`) |
 | The site bar on every type of page (the landing, a catalogue, an entity page, a guide, the radio, the 404 page) at 390 and 1280 px, light and dark: the head and its card, 44 px targets, 16 px text, no sideways scroll, Flowbite 4 tokens and no raw gray, the menu, the footer, the Alpine theme toggle, axe WCAG 2.2 AA, no console error | `node test/site.cjs` | `dist/` served as Pages serves it |
+| Every page opens, and one link of each kind on each kind of page is clicked and arrives | `node test/ui.cjs` | `dist/` |
+| Every control, page, form and address parameter was used with real input by one of the browser suites; a probe finds them, [`ui/tested.rhai`](ui/tested.rhai) says what counts and what is untried, with the reason | `node scripts/ui-tested.mjs test/.out/cov-*.ui.json` | the suites, run with `WG_COVERAGE` |
 | The owner's site audit on the build, under the path Pages serves it from, against a baseline that only shrinks (now empty); the landing is held to the marketing form by `scripts/site-audit-exempt.yaml` | `node scripts/site-audit.mjs` | `dist/` |
 | Every published Markdown file: links, anchors, heading levels, against a baseline that only shrinks (now empty) | `node scripts/markdown.mjs` | the tree |
 | Both gates refuse what they must, and the hooks select what `gates.yaml` declares | `node test/surface-gates.test.mjs` | fixtures and Chrome |

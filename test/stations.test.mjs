@@ -1,9 +1,11 @@
 // src/stations.js: the one reading of the air every part of the page shows, with no DOM and a clock
 // the test holds.
 import assert from 'node:assert/strict';
+import '../src/steady.js';
 import '../src/stations.js';
 
-const { create, scale, LINGER_MS, ENTER, SETTLE } = globalThis.WaveglassStations;
+const { create, scale, ENTER, SETTLE } = globalThis.WaveglassStations;
+const { FIRST_MS: LINGER_MS } = globalThis.WaveglassSteady;
 const FM = { step: 100000, occupied: 220000 };
 let failed = 0;
 let held = 0;

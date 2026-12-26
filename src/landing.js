@@ -118,9 +118,11 @@
   }
   live.chart.on('click', openPeak);
   $('live-centre').addEventListener('input', (e) => retune(e.target.value, true));
+  const paintPause = () => $('live-pause').setAttribute('aria-pressed', String(!live.running));
+  paintPause(); // with reduced motion the band stands from the start
   $('live-pause').addEventListener('click', () => {
     live.running = !live.running;
-    $('live-pause').setAttribute('aria-pressed', String(!live.running));
+    paintPause();
     loop();
   });
   new IntersectionObserver((entries) => {

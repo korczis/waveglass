@@ -1,0 +1,87 @@
+// In every page of every browser suite: which controls stand in it, which of them a test used, and
+// which parameters of its address it reads (rule project.every-control-tested). Runs before the
+// page's own scripts and tells test/ui-record.cjs through the binding __uiSaw.
+(rules) => {
+  if (window.top !== window || window.__uiProbe) return;
+  window.__uiProbe = true;
+  const told = new Set();
+  const tell = (what, key, how) => {
+    const line = `${what} ${key} ${how}`;
+    if (told.has(line)) return;
+    told.add(line);
+    window.__uiSaw(what, key, how);
+  };
+  const any = rules.kinds.map((k) => k.selector).join(', ');
+  const kindOf = (el) => !el.hasAttribute('data-of-the-test') && rules.kinds.find((k) => el.matches(k.selector));
+  // the kind of a page is its canonical address, without its language: /stations/x/ is stations/*
+  const place = (path) => {
+    const [first = '', ...rest] = path.replace(/^\/waveglass(?=\/)/, '').split('/').filter((p) => p && p !== 'cs' && p !== 'index.html');
+    return rest.length ? `${first}/*` : first || 'home';
+  };
+  const page = () => {
+    const c = document.querySelector('link[rel=canonical]');
+    return c ? place(new URL(c.href).pathname) : 'other';
+  };
+  const target = (a) => {
+    const u = new URL(a.href, location.href);
+    if (!/^https?:$/.test(u.protocol)) return u.protocol;
+    if (u.origin !== location.origin && !/github\.io$/.test(u.hostname)) return u.hostname;
+    return u.pathname === location.pathname && u.hash ? '#' : place(u.pathname);
+  };
+  const plain = (s) => s.replace(/\d+/g, 'N');
+  function name(el, kind) {
+    if (el.id) return `#${plain(el.id)}`;
+    const data = [...el.attributes].filter((a) => a.name.startsWith('data-'));
+    const own = data.find((a) => rules.each.includes(a.name));
+    if (own) return `[${own.name}=${own.value}]`;
+    if (el.type === 'radio' && el.name) return `[name=${el.name}][value=${el.value}]`;
+    if (el.name && kind.kind !== 'link') return `[name=${el.name}]`;
+    const near = el.parentElement && el.parentElement.closest('[id], nav, header, footer, main, aside');
+    const where = near ? (near.id ? `#${plain(near.id)}` : near.localName) : 'body';
+    if (kind.kind === 'link') return `${where} a>${target(el)}`;
+    return `${where} ${el.localName}${data.length ? `[${data[0].name}]` : ''}`;
+  }
+  const keyOf = (el, kind) => `${page()} ${kind.kind} ${name(el, kind)}`;
+  // for test/ui.cjs: the controls of this page by their key, and one that has a key, a shown one first
+  window.__uiControls = () => [...document.querySelectorAll(any)].map((el) => ({ key: keyOf(el, kindOf(el)), kind: kindOf(el).kind, href: el.href || '' }));
+  window.__uiFind = (key) => { const all = [...document.querySelectorAll(any)].filter((el) => keyOf(el, kindOf(el)) === key); return all.find((el) => el.checkVisibility()) || all[0] || null; };
+  function look() {
+    if (!document.body) return;
+    for (const el of document.querySelectorAll(any)) {
+      const kind = kindOf(el);
+      if (!kind) continue;
+      const key = keyOf(el, kind);
+      tell('control', key, 'stands');
+    }
+  }
+  for (const type of ['click', 'input', 'change', 'keydown', 'submit']) {
+    window.addEventListener(type, (e) => {
+      const el = e.target instanceof Element && (type === 'submit' ? e.target : e.target.closest(any));
+      if (!el) return;
+      const kind = kindOf(el);
+      if (!kind || !kind.proof.includes(type) || !(e.isTrusted || kind.set)) return;
+      tell('control', keyOf(el, kind), 'used');
+    }, true);
+  }
+  // an address parameter is what the page asks its own address for
+  const Params = window.URLSearchParams;
+  window.URLSearchParams = class URLSearchParams extends Params {
+    constructor(init) {
+      super(init);
+      if (typeof init !== 'string') return;
+      const bare = (s) => s.replace(/^[?#]+/, '');
+      if ([location.search, location.hash].some((s) => bare(s) === bare(init))) Object.defineProperty(this, '__own', { value: true });
+    }
+    has(k, ...v) { const yes = super.has(k, ...v); this.__asked(k, yes); return yes; }
+    get(k) { const v = super.get(k); this.__asked(k, v !== null); return v; }
+    __asked(k, there) { if (this.__own) tell('address', `${page()} ${k}`, there ? 'used' : 'stands'); }
+  };
+  let due = 0;
+  const soon = () => { if (!due) due = setTimeout(() => { due = 0; look(); }, 150); };
+  document.addEventListener('DOMContentLoaded', () => {
+    look();
+    if (location.protocol.startsWith('http')) tell('page', page(), 'used');
+    new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true });
+  });
+  window.addEventListener('pagehide', look);
+}

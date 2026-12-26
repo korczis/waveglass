@@ -89,6 +89,12 @@ def main : IO Unit := do
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
+  for n in List.range 10 do
+    IO.println s!"[\"stay\",{n},{Steady.stay 15000 n}]"
+  for was in [(0 : Int), 7, 30] do
+    for k in List.range 13 do
+      let now := was + (k : Int) - 6
+      IO.println s!"[\"still\",3,{was},{now},{Order.hold 3 was now}]"
   -- the numbers taken of one name: 0 is the name itself, n is the name and n + 1
   for taken in [([] : List Nat), [0], [0, 1], [1], [0, 2], [0, 1, 2, 3], [3, 1, 0]] do
     if let some i := Setup.pick (List.range (taken.length + 1)) taken then

@@ -342,7 +342,7 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
         assert_eq!(lines.next().unwrap().unwrap(), format!("waveglass on http://127.0.0.1:{port} (every radio)"));
         assert!(lines.next().unwrap().unwrap().ends_with("(a)"));
-        Running(child)
+        (Running(child), lines) // its output is held: a program whose reader left dies of its next line
     };
     let radio = |args: &[&str]| text(run(&[&["radio"], args].concat(), &key, &root));
     assert!(!radio(&["list"]).0, "no server runs yet");
