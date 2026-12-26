@@ -36,10 +36,10 @@
           </form>
         </div>
         <div id="nav-tools" class="flex min-w-0 items-center gap-1 sm:gap-2 *:shrink-0">
-          <button id="btn-radio" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radio-panel" class="shrink! flex w-60 min-w-0 h-11 items-center gap-2 px-2 text-left bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus:ring-4 focus:ring-neutral-tertiary sm:px-3">
-            <span id="radio-dot" aria-hidden="true" class="inline-block w-2.5 h-2.5 shrink-0 rounded-full border-2 border-warning"></span>
-            <span class="flex-1 min-w-0 leading-tight"><span class="sr-only">Radio: </span><span id="radio-name" class="block truncate text-sm font-semibold text-heading max-sm:text-sm">–</span>
-              <span class="flex gap-1 text-xs text-body max-sm:hidden"><span id="conn-badge" role="status" class="truncate">connecting</span><span id="sim-badge" class="hidden shrink-0 font-medium text-fg-warning">SIMULATED</span></span></span>
+          <button id="btn-radio" type="button" x-data :title="$store.gear.now.name + ': ' + $store.gear.now.state" aria-haspopup="dialog" aria-expanded="false" aria-controls="radio-panel" class="group shrink! flex w-60 min-w-0 h-11 items-center gap-2 px-2 text-left bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus:ring-4 focus:ring-neutral-tertiary sm:px-3">
+            <span id="radio-dot" aria-hidden="true" class="inline-block w-2.5 h-2.5 shrink-0" :class="$store.gear.now.dot"></span>
+            <span class="flex-1 min-w-0 leading-tight"><span class="sr-only">Radio: </span><span id="radio-name" x-text="$store.gear.now.name" class="block truncate text-sm font-semibold text-heading max-sm:text-sm">–</span>
+              <span class="flex gap-1 text-xs text-body group-hover:text-heading max-sm:hidden"><span id="conn-badge" x-text="$store.gear.now.state" role="status" class="truncate">connecting</span><span id="sim-badge" class="hidden shrink-0 font-medium text-fg-warning">SIMULATED</span></span></span>
             <svg class="w-4 h-4 shrink-0 text-body" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <button id="btn-play" type="button" aria-pressed="false" title="Listen or stop (Space)"
@@ -70,54 +70,46 @@
   <div id="radio-backdrop" class="hidden fixed inset-0 z-40 bg-dark-backdrop/70"></div>
   <div id="radio-panel" role="dialog" aria-labelledby="radio-panel-title" tabindex="-1" class="hidden calm-scroll fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto p-2 bg-neutral-primary-soft border border-default rounded-t-base shadow-lg focus:outline-none lg:inset-x-auto lg:right-4 lg:top-16 lg:bottom-auto lg:w-104 lg:max-h-[calc(100dvh-5rem)] lg:rounded-base">
     <div class="flex items-center justify-between gap-2 px-2">
-      <h2 id="radio-panel-title" class="text-base font-semibold text-heading">Radio</h2>
+      <h2 id="radio-panel-title" class="text-base font-semibold text-heading">Devices</h2>
       <button id="radio-panel-close" type="button" class="inline-flex h-11 w-11 shrink-0 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium">
-        <span class="sr-only">Close the list of radios</span>
+        <span class="sr-only">Close the list of devices</span>
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
-    <div class="space-y-4">
-      <ul id="home-list" class="space-y-0.5"></ul>
+    <div class="space-y-3 px-2 pb-2">
+      <div class="space-y-3" x-data>
+        <template x-for="group in $store.gear.groups" :key="group.way">
+          <section :aria-label="group.title">
+            <h3 class="px-2 mb-1 text-xs font-medium text-body" x-text="group.title"></h3>
+            <ul :id="group.list" class="overflow-hidden border border-default rounded-base divide-y divide-default">
+              <template x-for="d in group.devices" :key="d.id">
+                <li>
+                  <div class="flex items-center">
+                    <button type="button" x-bind="d.attrs" :aria-pressed="d.pressed" @click="$store.gear.choose(d.id)" class="flex flex-1 min-w-0 min-h-13 items-center gap-3 px-3 py-1.5 text-left hover:bg-neutral-secondary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-pressed:bg-brand-softer">
+                      <span :class="d.dot" aria-hidden="true"></span>
+                      <span class="flex-1 min-w-0"><span data-name class="block truncate text-sm font-semibold text-heading" x-text="d.name"></span><span class="flex gap-2 text-xs"><span data-word class="shrink-0 font-medium" :class="d.held ? 'text-heading' : 'text-body'" x-text="d.word"></span><span data-about class="truncate text-body" x-text="d.about"></span></span></span>
+                    </button>
+                    <template x-for="a in d.acts" :key="a.act">
+                      <button type="button" :data-act="a.act" :aria-label="a.label + ' ' + d.name" @click="$store.gear.act(d.id, a.act)" class="min-h-11 shrink-0 px-3 mx-1 text-xs font-medium text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" x-text="a.label"></button>
+                    </template>
+                  </div>
+                  <p data-why x-show="d.why" x-text="d.why" class="px-3 pb-2 text-xs font-medium text-fg-danger-strong"></p>
+                </li>
+              </template>
+            </ul>
+          </section>
+        </template>
+      </div>
       <form id="token-form" class="hidden px-2 space-y-1">
           <label for="in-token" class="block text-sm font-medium text-heading">Access token</label>
           <input id="in-token" type="password" autocomplete="off" aria-describedby="token-help" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-3">
           <p id="token-help" class="text-xs text-body">This radio takes a tune only with its token. It stays in this browser; an empty field forgets it.</p>
           <button type="submit" class="min-h-11 text-heading bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-neutral-tertiary font-medium rounded-base text-sm px-4">Keep the token</button>
         </form>
-      <section id="bridges" aria-labelledby="bridges-title" class="hidden">
-        <h2 id="bridges-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Radios on this network</h2>
-        <ul id="bridges-list" class="space-y-0.5"></ul>
-        <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How they are shared</summary><p class="pb-2">This page's server reaches each of these radios through its radio bridge. Everyone who opens a radio shares its tuning; the address of this page keeps which one you chose.</p></details>
-      </section>
-      <section id="address" aria-labelledby="address-title">
-        <h2 id="address-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">By its address</h2>
-        <ul id="address-list" class="space-y-0.5"></ul>
-        <form id="address-form" class="flex gap-2 px-2 mt-1" novalidate>
-          <label for="in-address" class="sr-only">Address of a radio on your network or VPN</label>
-          <input id="in-address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.0.2.20" aria-describedby="address-state" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand placeholder:text-body">
-          <button type="submit" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Connect</button>
-        </form>
-        <p id="address-state" role="status" class="px-2 mt-1 text-xs font-medium text-heading"></p>
-        <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">A radio at home, on your network or VPN</summary><p class="pb-2">This page goes straight to the radio: no server stands between them, and the address stays in this browser. The radio may be behind NAT, as long as this computer reaches it, over a VPN such as Tailscale for example. Chrome or Edge asks once whether the page may reach your network, and the radio must let this site in: start it with <code>--origins</code>.</p></details>
-        <a id="radio-public" target="_blank" rel="noopener" class="hidden mx-2 [&:not(.hidden)]:inline-flex min-h-11 items-center text-xs font-medium text-fg-brand hover:underline lg:min-h-8">Open this radio on the public page</a>
-      </section>
-      <section id="usb" aria-labelledby="usb-title" >
-        <h2 id="usb-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Radio on this computer</h2>
-        <div class="flex flex-wrap items-center gap-2 px-2">
-          <button id="btn-usb" data-way type="button" class="min-h-11 px-3 text-xs font-medium text-center text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:outline-none focus:ring-brand-medium disabled:opacity-50 disabled:cursor-not-allowed">Connect a HackRF</button>
-          <button id="btn-usb-forget" type="button" class="hidden min-h-11 px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Forget</button>
-        </div>
-        <p id="usb-state" role="status" class="px-2 mt-1 text-xs font-medium text-heading"></p>
-        <div class="flex flex-wrap items-center gap-2 px-2 mt-2">
-          <button id="btn-radio-flipper" data-way type="button" class="min-h-11 px-3 text-xs font-medium text-center text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:outline-none focus:ring-brand-medium disabled:opacity-50 disabled:cursor-not-allowed">Connect a Flipper</button>
-          <button id="btn-radio-flipper-forget" type="button" class="hidden min-h-11 px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Forget</button>
-        </div>
-        <p id="radio-flipper-state" role="status" class="px-2 mt-1 text-xs font-medium text-heading"></p>
-        <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">What it needs, and what it does</summary><p class="pb-2">A HackRF One plugged into this computer, driven by this page over WebUSB (Chrome or Edge): the spectrum is computed here and algoglyph's receiver, as wasm in a Worker, demodulates the station. Receive only; no request that transmits is ever sent. The page opens the radio only when you click, and the browser keeps the permission for this site until you Forget it. Linux needs a udev rule for 1d50:6089, Windows the WinUSB driver; another program that holds the radio (a server, an SDR app) must let it go first.</p></details>
-      </section>
-      <section id="remote" aria-labelledby="remote-title">
-        <h2 id="remote-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Radios over the internet</h2>
-        <ul id="remote-list" class="space-y-0.5"></ul>
+      <p id="local-state" role="status" class="px-2 text-xs font-medium text-heading empty:hidden"></p>
+      <p id="address-state" role="status" class="px-2 empty:hidden text-xs font-medium text-heading"></p>
+      <section id="remote" aria-label="Radios over the internet">
+        <h3 x-data x-show="!$store.gear.groups.some((g) => g.way === 'remote')" class="px-2 mb-1 text-xs font-medium text-body">Over the internet</h3>
         <p id="remote-none" class="px-2 text-sm text-body">No radio is waiting now.</p>
         <p id="remote-state" role="status" class="px-2 mt-1 text-xs font-medium text-heading"></p>
         <div class="px-2 mt-1 flex flex-wrap items-center gap-x-3">
@@ -128,7 +120,8 @@
           <button id="btn-remote-share" type="button" aria-describedby="remote-share-help" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Copy a link with the key</button>
           <p id="remote-share-help" class="mt-1 text-xs text-body">Whoever has the link can tune this radio until its owner changes the key.</p>
         </div>
-        <form id="remote-key-form" class="hidden px-2 mt-1">
+        <details id="remote-key" class="px-2"><summary class="flex min-h-11 items-center text-sm font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">I have a key</summary>
+        <form id="remote-key-form" class="hidden mt-1 pb-2">
           <label for="in-remote-key" class="block mb-1 text-sm font-medium text-heading">Key to tune it</label>
           <div class="flex gap-2">
             <input id="in-remote-key" type="password" autocomplete="off" aria-describedby="remote-key-help" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand disabled:opacity-50">
@@ -136,8 +129,34 @@
           </div>
           <p id="remote-key-help" class="mt-1 text-xs text-body">It stays in this browser: the radio gets a proof of it, never the key. An empty field forgets it.</p>
         </form>
+        </details>
         <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How it connects</summary><p class="pb-2">The browser and the radio connect directly and encrypted, through the NATs between them. Each side learns the other's public address.</p></details>
       </section>
+      <button id="btn-add" data-way type="button" aria-expanded="false" aria-controls="add-device" class="flex w-full min-h-11 items-center justify-center gap-2 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-4 focus-visible:ring-neutral-tertiary aria-expanded:bg-neutral-tertiary-medium">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a device</button>
+      <div id="add-device" class="hidden p-3 space-y-3 border border-default rounded-base">
+        <div>
+          <h3 class="text-sm font-semibold text-heading">Plugged into this computer</h3>
+          <div class="grid gap-2 mt-2" x-data>
+            <template x-for="w in $store.gear.ways" :key="w.api">
+              <div><button type="button" data-way :data-add="w.api" :disabled="!w.there" @click="$store.gear.add(w.api)" class="w-full min-h-11 px-3 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:outline-none focus:ring-brand-medium disabled:text-body disabled:bg-neutral-tertiary disabled:cursor-not-allowed" x-text="w.label"></button>
+              <p class="mt-1 text-xs text-body" x-text="w.about"></p></div>
+            </template>
+          </div>
+          <details class="text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">What it needs, and what it does</summary><p class="pb-2">Chrome or Edge on a secure page. The browser opens its own window and asks which device this page may use; it keeps the permission for this site until you forget the device here. Nothing is opened before you click. Another program that holds the device must let it go first; Linux may need a udev rule for it, and Windows its USB driver.</p></details>
+        </div>
+        <div class="pt-3 border-t border-default">
+          <h3 class="mb-2 text-sm font-semibold text-heading">On your network or VPN</h3>
+        <form id="address-form" class="flex gap-2 " novalidate>
+          <label for="in-address" class="sr-only">Address of a radio on your network or VPN</label>
+          <input id="in-address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.0.2.20" aria-describedby="address-state" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand placeholder:text-body">
+          <button type="submit" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Connect</button>
+        </form>
+          <details class="text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">A radio at home, on your network or VPN</summary><p class="pb-2">This page goes straight to the radio: no server stands between them, and the address stays in this browser. The radio may be behind NAT, as long as this computer reaches it, over a VPN such as Tailscale for example. Chrome or Edge asks once whether the page may reach your network, and the radio must let this site in: start it with <code>--origins</code>.</p></details>
+        </div>
+        <a id="radio-public" target="_blank" rel="noopener" class="hidden [&:not(.hidden)]:inline-flex min-h-11 items-center text-xs font-medium text-fg-brand hover:underline lg:min-h-8">Open this radio on the public page</a>
+        <details id="bridges" class="hidden text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How they are shared</summary><p class="pb-2">This page's server reaches each of these radios through its radio bridge. Everyone who opens a radio shares its tuning; the address of this page keeps which one you chose.</p></details>
+      </div>
     </div>
   </div>
 
@@ -154,15 +173,11 @@
       </button>
       <button type="button" data-pane-open="radio" aria-controls="pane-radio" aria-expanded="false" class="flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-expanded:text-fg-brand-strong aria-expanded:bg-brand-softer lg:flex-none lg:h-14">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 13v8M8.5 16.5a5 5 0 010-7M15.5 9.5a5 5 0 010 7M5.6 19.4a9 9 0 010-12.8M18.4 6.6a9 9 0 010 12.8"/><circle cx="12" cy="13" r="1"/></svg>
-        <span class="max-w-full truncate text-[0.6875rem] leading-4 font-medium">Radio</span>
+        <span class="max-w-full truncate text-[0.6875rem] leading-4 font-medium">Device</span>
       </button>
       <button type="button" data-pane-open="sound" aria-controls="pane-sound" aria-expanded="false" class="flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-expanded:text-fg-brand-strong aria-expanded:bg-brand-softer lg:flex-none lg:h-14">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg>
         <span class="max-w-full truncate text-[0.6875rem] leading-4 font-medium">Sound</span>
-      </button>
-      <button type="button" data-pane-open="flipper" aria-controls="pane-flipper" aria-expanded="false" class="flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-expanded:text-fg-brand-strong aria-expanded:bg-brand-softer lg:flex-none lg:h-14">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><rect x="5" y="9" width="8" height="5"/><circle cx="17.5" cy="11.5" r="1.8"/></svg>
-        <span class="max-w-full truncate text-[0.6875rem] leading-4 font-medium" translate="no">Flipper</span>
       </button>
       <button type="button" data-pane-open="about" aria-controls="pane-about" aria-expanded="false" class="flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-expanded:text-fg-brand-strong aria-expanded:bg-brand-softer lg:flex-none lg:h-14">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
@@ -195,9 +210,24 @@
           </section>
           </div>
           <div data-pane="radio" id="pane-radio" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
-          <section id="settings" aria-labelledby="settings-title" class="px-2">
-            <h2 id="settings-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase">Radio front end</h2>
-            <p class="mb-3 text-xs text-body">The band the radio captures. Raise the gain until weak signals show; lower it if strong ones spread into their neighbours.</p>
+          <header x-data class="px-2">
+            <div x-show="$store.gear.held.length > 1" role="group" aria-label="Connected devices" id="device-switch" class="grid gap-1 p-1 mb-3 bg-neutral-secondary-medium rounded-base">
+              <template x-for="d in $store.gear.held" :key="d.id">
+                <button type="button" :data-inspect="d.id" :aria-pressed="String(d.id === $store.gear.open.id)" @click="$store.gear.inspect(d.id)" class="flex min-h-11 items-center gap-2 px-2 text-sm font-medium text-left text-body rounded-base hover:text-heading focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-neutral-primary-soft aria-pressed:text-heading aria-pressed:shadow-xs lg:min-h-9"><span :class="d.dot" aria-hidden="true"></span><span class="truncate" x-text="d.name"></span></button>
+              </template>
+            </div>
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0"><h2 id="device-name" class="truncate text-base font-semibold text-heading" x-text="$store.gear.open.name || $store.gear.now.word"></h2>
+              <p id="device-about" class="text-xs text-body" x-text="$store.gear.open.about"></p></div>
+              <button id="btn-devices" type="button" class="min-h-11 shrink-0 px-3 text-xs font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-4 focus-visible:ring-neutral-tertiary lg:min-h-9">Change</button>
+            </div>
+            <p class="flex items-center gap-2 mt-1 text-xs font-medium text-heading"><span :class="$store.gear.open.dot" aria-hidden="true"></span><span id="device-state" x-text="$store.gear.open.word"></span></p>
+            <p id="device-note" x-show="$store.gear.open.why || $store.gear.open.note" class="mt-1 text-xs text-body" :class="$store.gear.open.why && 'text-fg-danger-strong!'" x-text="$store.gear.open.why || $store.gear.open.note"></p>
+            <p id="unit-state" role="status" class="mt-1 text-xs font-medium text-heading empty:hidden"></p>
+          </header>
+          <section id="settings" aria-labelledby="settings-title" class="px-2" x-data x-show="$store.gear.open.inUse">
+            <h2 id="settings-title" class="mb-1 text-sm font-semibold text-heading">What it receives</h2>
+            
             <form id="tune-form" class="space-y-3" novalidate>
               <div>
                 <label for="in-freq" class="block mb-1 text-sm font-medium text-heading">Centre frequency (MHz)</label>
@@ -214,12 +244,57 @@
                   <select id="in-fft" name="fft" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 ps-2 pe-9"></select>
                 </div>
               </div>
-              <div id="front-end" class="space-y-3"></div>
               <button type="submit" class="w-full min-h-11 text-white bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium font-medium rounded-base text-sm px-4">Apply</button>
             </form>
+            <h2 id="gain-title" class="mt-5 mb-1 text-sm font-semibold text-heading">Settings</h2>
+            <p class="mb-2 text-xs text-body">A change goes to the radio at once. Raise the gain until weak signals show; lower it if strong ones spread into their neighbours.</p>
+            <div id="front-end" class="space-y-2"></div>
             <button id="btn-auto-gain" type="button" title="Climbs from the least gain and stops where the noise off the antenna stands over the radio's own, or before a strong station fills the converter. Everyone on this radio hears it." class="w-full min-h-11 mt-3 text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary font-medium rounded-base text-sm px-4 disabled:opacity-60">Find the gain</button>
             <p id="auto-gain-state" role="status" class="mt-2 min-h-10 text-xs text-body">Listens to the antenna for a few seconds and sets every gain stage.</p>
           </section>
+          <section id="unit-settings" aria-label="Settings" class="px-2" x-data x-show="$store.gear.can('params') && !$store.gear.open.inUse"><div id="unit-params" class="space-y-2"></div></section>
+          <div x-data class="space-y-5"><section id="unit-listen" aria-labelledby="unit-listen-title" class="hidden px-2" x-show="$store.gear.can('listens')">
+            <h2 id="unit-listen-title" class="mb-1 text-sm font-semibold text-heading">What is in the air</h2>
+            <label for="unit-mhz" class="block text-sm font-medium text-heading">Frequency, MHz</label>
+            <input id="unit-mhz" type="number" min="281" max="962" step="any" value="433.92" inputmode="decimal" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2">
+            <button id="btn-unit-listen" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium w-full mt-2">Start listening</button>
+            <p id="unit-ear" role="status" class="mt-2 min-h-4 text-xs font-medium text-heading"></p>
+            <ol id="unit-heard" class="divide-y divide-default"></ol>
+            <p class="mt-2 text-xs text-body">Remotes, doorbells and sensors the device can decode (AM). It only receives; its screen rests meanwhile.</p>
+          </section>
+          <section id="unit-device" aria-labelledby="unit-screen-title" class="hidden px-2" x-show="$store.gear.can('screen')">
+            <div class="flex items-center justify-between"><h2 id="unit-screen-title" class="mb-1 text-sm font-semibold text-heading">Its screen</h2><button id="unit-large" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Full screen</button></div>
+            <div id="unit-stage" class="flex mt-2 items-center justify-center bg-neutral-primary-soft">
+              <canvas id="unit-screen" width="128" height="64" tabindex="0" role="img" aria-label="The device's screen: arrows, Enter and Backspace are its buttons" class="block w-full aspect-2/1 object-contain rounded-base [image-rendering:pixelated] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand"></canvas>
+            </div>
+            <div role="group" aria-label="The device's buttons" class="grid grid-cols-3 gap-2 mt-2">
+              <button type="button" data-unit-key="up" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-2 inline-flex items-center justify-center"><span class="sr-only">Up</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+              <button type="button" data-unit-key="left" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-1 inline-flex items-center justify-center"><span class="sr-only">Left</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+              <button type="button" data-unit-key="ok" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium" translate="no">OK</button>
+              <button type="button" data-unit-key="right" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary  inline-flex items-center justify-center"><span class="sr-only">Right</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+              <button type="button" data-unit-key="down" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-2 inline-flex items-center justify-center"><span class="sr-only">Down</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+              <button type="button" data-unit-key="back" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary  inline-flex items-center justify-center"><span class="sr-only">Back</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-5-5 5-5M4 9h11a5 5 0 010 10h-3"/></svg></button>
+            </div>
+            <p class="mt-2 text-xs text-body">Hold a button for a long press. These are the device's own buttons: its menus can transmit too.</p>
+          </section>
+          <section id="unit-card" aria-labelledby="unit-card-title" class="hidden px-2" x-show="$store.gear.can('files')">
+            <h2 id="unit-card-title" class="mb-1 text-sm font-semibold text-heading">Recordings on its card</h2>
+            <p id="unit-path" class="text-xs text-body break-all" translate="no"></p>
+            <ul id="unit-files" class="mt-1 space-y-0.5"></ul>
+            <div id="unit-send" role="group" aria-labelledby="unit-file" class="hidden mt-3 p-3 border border-default-medium rounded-base space-y-2">
+              <p id="unit-file" class="text-sm font-semibold text-heading break-all" translate="no"></p>
+              <p id="unit-facts" class="text-xs text-body"></p>
+              <label for="unit-seconds" class="block text-sm font-medium text-heading">Seconds on the air</label>
+              <input id="unit-seconds" type="number" min="0.1" max="10" step="0.1" value="1" inputmode="decimal" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2">
+              <button id="btn-unit-send" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary w-full">Transmit…</button>
+              <div id="unit-agree" class="hidden space-y-2">
+                <p class="text-xs font-medium text-heading">This sends a radio signal that others receive. Send only what is yours, on a frequency you may use.</p>
+                <button id="btn-unit-now" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed w-full text-white bg-danger hover:bg-danger-strong focus:ring-danger-medium">Transmit now</button>
+              </div>
+              <button id="btn-unit-stop" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary hidden w-full">Stop</button>
+              <p id="unit-air" role="status" class="min-h-4 text-xs font-medium text-heading"></p>
+            </div>
+          </section></div>
           </div>
           <div data-pane="sound" id="pane-sound" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
           <section id="audio" aria-labelledby="audio-title" class="px-2">
@@ -265,57 +340,6 @@
           </dl>
           </section>
           </div>
-          <div data-pane="flipper" id="pane-flipper" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
-          <section id="flipper" aria-labelledby="flipper-title" class="px-2">
-            <h2 id="flipper-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase" translate="no">Flipper Zero</h2>
-            <p class="mb-3 text-xs text-body">A Flipper Zero on this computer's USB: its screen, its buttons and its card, even when its own display is broken.</p>
-            <button id="btn-flipper" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium w-full">Connect a Flipper</button>
-            <button id="btn-flipper-forget" type="button" class="hidden w-full mt-2 min-h-11 px-3 text-xs font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Forget</button>
-            <p id="flipper-state" role="status" class="mt-2 min-h-4 text-xs font-medium text-heading"></p>
-          </section>
-          <section id="flipper-listen" aria-labelledby="flipper-listen-title" class="hidden px-2">
-            <h2 id="flipper-listen-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase">What is in the air</h2>
-            <label for="flipper-mhz" class="block text-sm font-medium text-heading">Frequency, MHz</label>
-            <input id="flipper-mhz" type="number" min="281" max="962" step="any" value="433.92" inputmode="decimal" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2">
-            <button id="btn-flipper-listen" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium w-full mt-2">Start listening</button>
-            <p id="flipper-ear" role="status" class="mt-2 min-h-4 text-xs font-medium text-heading"></p>
-            <ol id="flipper-heard" class="divide-y divide-default"></ol>
-            <p class="mt-2 text-xs text-body">Remotes, doorbells and sensors the Flipper can decode (AM). It only receives; its screen rests meanwhile.</p>
-          </section>
-          <section id="flipper-device" aria-labelledby="flipper-screen-title" class="hidden px-2">
-            <div class="flex items-center justify-between"><h2 id="flipper-screen-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase">Its screen</h2><button id="flipper-large" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Full screen</button></div>
-            <div id="flipper-stage" class="flex mt-2 items-center justify-center bg-neutral-primary-soft">
-              <canvas id="flipper-screen" width="128" height="64" tabindex="0" role="img" aria-label="The Flipper's screen: arrows, Enter and Backspace are its buttons" class="block w-full aspect-2/1 object-contain rounded-base [image-rendering:pixelated] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand"></canvas>
-            </div>
-            <div role="group" aria-label="The Flipper's buttons" class="grid grid-cols-3 gap-2 mt-2">
-              <button type="button" data-flipper-key="up" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-2 inline-flex items-center justify-center"><span class="sr-only">Up</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
-              <button type="button" data-flipper-key="left" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-1 inline-flex items-center justify-center"><span class="sr-only">Left</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-              <button type="button" data-flipper-key="ok" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium" translate="no">OK</button>
-              <button type="button" data-flipper-key="right" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary  inline-flex items-center justify-center"><span class="sr-only">Right</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-              <button type="button" data-flipper-key="down" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary col-start-2 inline-flex items-center justify-center"><span class="sr-only">Down</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-              <button type="button" data-flipper-key="back" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary  inline-flex items-center justify-center"><span class="sr-only">Back</span><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-5-5 5-5M4 9h11a5 5 0 010 10h-3"/></svg></button>
-            </div>
-            <p class="mt-2 text-xs text-body">Hold a button for a long press. These are the device's own buttons: its menus can transmit too.</p>
-          </section>
-          <section id="flipper-card" aria-labelledby="flipper-card-title" class="hidden px-2">
-            <h2 id="flipper-card-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase">Recordings on its card</h2>
-            <p id="flipper-path" class="text-xs text-body break-all" translate="no"></p>
-            <ul id="flipper-files" class="mt-1 space-y-0.5"></ul>
-            <div id="flipper-send" role="group" aria-labelledby="flipper-file" class="hidden mt-3 p-3 border border-default-medium rounded-base space-y-2">
-              <p id="flipper-file" class="text-sm font-semibold text-heading break-all" translate="no"></p>
-              <p id="flipper-facts" class="text-xs text-body"></p>
-              <label for="flipper-seconds" class="block text-sm font-medium text-heading">Seconds on the air</label>
-              <input id="flipper-seconds" type="number" min="0.1" max="10" step="0.1" value="1" inputmode="decimal" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2">
-              <button id="btn-flipper-send" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary w-full">Transmit…</button>
-              <div id="flipper-agree" class="hidden space-y-2">
-                <p class="text-xs font-medium text-heading">This sends a radio signal that others receive. Send only what is yours, on a frequency you may use.</p>
-                <button id="btn-flipper-now" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed w-full text-white bg-danger hover:bg-danger-strong focus:ring-danger-medium">Transmit now</button>
-              </div>
-              <button id="btn-flipper-stop" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary hidden w-full">Stop</button>
-              <p id="flipper-air" role="status" class="min-h-4 text-xs font-medium text-heading"></p>
-            </div>
-          </section>
-          </div>
           <div data-pane="about" id="pane-about" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
           <section id="dsp-chain" aria-labelledby="dsp-chain-title" class="px-2">
             <h2 id="dsp-chain-title" class="mb-1 text-xs font-semibold tracking-wide text-body uppercase">DSP chain</h2>
@@ -357,7 +381,7 @@
       <h1 class="sr-only">The waveglass radio: spectrum, waterfall and receiver</h1>
       <div id="demo-banner" class="hidden flex items-center gap-2 px-3 py-2 text-xs text-fg-warning rounded-base bg-warning-soft" role="status">
         <svg class="shrink-0 w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/></svg>
-        <p class="line-clamp-2 sm:line-clamp-1" title="No receiver is attached to this page: the spectrum and the stations are simulated in your browser; algoglyph's transmitter puts the stations near the dial on the air as IQ and algoglyph's receiver, the server's own code compiled to wasm, demodulates them and decodes their stereo pilot and RDS. Run the waveglass server next to a HackRF to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations, transmitted and received by algoglyph's DSP (wasm) in your browser. Run the server next to a HackRF for the real band.</p>
+        <p class="line-clamp-2 sm:line-clamp-1" title="No receiver is attached to this page: the spectrum and the stations are simulated in your browser; algoglyph's transmitter puts the stations near the dial on the air as IQ and algoglyph's receiver, the server's own code compiled to wasm, demodulates them and decodes their stereo pilot and RDS. Run the waveglass server next to a radio to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations, transmitted and received by algoglyph's DSP (wasm) in your browser. Run the server next to a radio for the real band.</p>
       </div>
 
       <script data-inline-src="./banner-early.js"></script>
@@ -514,7 +538,7 @@
             <p class="mb-1 font-semibold text-heading">The server runs, but its radio does not answer</p>
             <p id="no-radio-why" class="mb-2 text-fg-warning"></p>
             <ul id="no-radio-check" class="mb-2 ps-5 list-disc space-y-1">
-              <li>Is the HackRF plugged into the server's computer, with its 3V3 light on?</li>
+              <li>Is the radio plugged into the server's computer, with its power light on?</li>
               <li>Use a data cable, straight into the computer: a charging cable or a weak hub hides the radio.</li>
               <li>Close any other program that holds the radio.</li>
             </ul>
@@ -625,6 +649,9 @@
   <script data-inline-src="flowbite/dist/flowbite.min.js"></script>
   <script data-inline-src="./theme.js"></script>
   <script data-inline-src="./tips.js"></script>
+  <script data-inline-src="./gear/state.js"></script>
+  <script data-inline-src="./gear/params.js"></script>
+  <script data-inline-src="./gear/page.js"></script>
   <script data-inline-src="alpinejs/dist/cdn.min.js"></script>
   <script data-inline-src="echarts/dist/echarts.min.js"></script>
   <script data-inline-src="./cushion.js"></script>
@@ -632,6 +659,7 @@
   <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./devices.js"></script>
   <script data-inline-src="./demo.js"></script>
+  <script data-inline-src="./gear/local.js"></script>
   <script data-inline-src="./usb.js"></script>
   <script data-inline-src="./flipper/wire.js"></script>
   <script data-inline-src="./flipper/link.js"></script>
@@ -644,12 +672,12 @@
   <script data-inline-src="./stations.js"></script>
   <script data-inline-src="./signals.js"></script>
   <script data-inline-src="./memories.js"></script>
+  <script data-inline-src="./front-end.js"></script>
   <script data-inline-src="./radios.js"></script>
   <script data-inline-src="./bridges.js"></script>
   <script data-inline-src="./address.js"></script>
   <script data-inline-src="./patience.js"></script>
   <script data-inline-src="./remote.js"></script>
-  <script data-inline-src="./front-end.js"></script>
   <script data-inline-src="./auto-gain.js"></script>
   <script data-inline-src="./waterfall.js"></script>
   <script data-inline-src="./pan.js"></script>

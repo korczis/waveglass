@@ -14,7 +14,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane, radios } = require('./panes.cjs');
+const { pane, radios, press, agree } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -161,20 +161,18 @@ const tcpPort = () => new Promise((resolve) => {
   });
 
   await step('a radio on this computer is let go of when a bridge is chosen, and one way out leads back', async () => {
-    await radios(page);
-    await page.click('#btn-usb');
+    await press(page, 'hackrf');
     await page.waitForFunction(() => window.__sdr.src.usb);
+    await agree(page, 'HackRF One', 'in use');
     await radios(page);
     assert.deepEqual((await rows()).map((r) => r[3]), ['false', 'false'], 'no bridge is the one shown');
     await page.click('[data-bridge="configured-1"]');
     await title('Attic');
     assert.match(page.url(), /bridge=configured-1/);
     assert.equal(await page.evaluate(() => !!window.__sdr.src.usb), false);
-    await radios(page);
-    await page.click('#btn-usb');
+    await press(page, 'hackrf');
     await page.waitForFunction(() => window.__sdr.src.usb);
-    await radios(page);
-    await page.click('#btn-usb');
+    await press(page, 'hackrf', 'disconnect');
     await title('Attic');
     await radios(page);
     await page.click('[data-bridge="garden"]');

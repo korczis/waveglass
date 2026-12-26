@@ -16,6 +16,6 @@ export function element(tag = 'div') {
 export function page(keys) {
   const all = new Map();
   const $ = (id) => { if (!all.has(id)) all.set(id, element()); return all.get(id); };
-  const buttons = keys.map((k) => { const b = element('button'); b.dataset.flipperKey = k; return b; });
+  const buttons = keys.map((k) => { const b = element('button'); b.dataset.unitKey = k; return b; });
   return { $, buttons, document: { querySelectorAll: () => buttons, createElement: element } };
 }

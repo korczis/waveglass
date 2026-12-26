@@ -8,3 +8,5 @@ import Waveglass.Door
 import Waveglass.Spectrum
 import Waveglass.Decoder
 import Waveglass.Flipper
+import Waveglass.Params
+import Waveglass.Gear

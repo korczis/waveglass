@@ -83,7 +83,7 @@
   }
 
   // A tuning request `u` applied to `params`, checked as the server checks it: the result, or an
-  // error saying what is wrong. Another receiver of this page (the HackRF over USB) uses it with
+  // error saying what is wrong. Another receiver of this page (a radio over USB) uses it with
   // its own limits.
   function validate(params, u, limits = LIMITS) {
     u = { ...u, ...u.gains, ...u.switches }; // both forms of the front end, as a server takes them
@@ -168,7 +168,7 @@
         const meta = document.querySelector('meta[name="waveglass-revision"]');
         return { name: 'waveglass', revision: meta ? meta.content : 'dev', station: 'demo', kernel: 'browser', simulated: true,
           devices: [{ driver: 'sim', label: 'Simulated radio (in this page)' }], services: {},
-          versions: { libhackrf: '' }, radio: { streaming: subs.size > 0, viewers: subs.size, listeners: 0, overflows: 0 },
+          versions: {}, radio: { streaming: subs.size > 0, viewers: subs.size, listeners: 0, overflows: 0 },
           params, limits: LIMITS, tune_needs_token: false };
       },
       async tune(u) { params = validate(params, u); return { ...params }; },

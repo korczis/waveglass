@@ -13,7 +13,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
-const { radios } = require('./panes.cjs');
+const { press } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -43,42 +43,41 @@ if (!found) { console.log('no Flipper Zero on this computer (this test knows mac
     page.on('pageerror', (e) => errors.push(e.message));
     const reads = (id, re) => page.waitForFunction(([i, r]) => new RegExp(r).test(document.getElementById(i).textContent), [id, re.source], { timeout: 15000 })
       .catch(async () => { throw new Error(`${id} says "${await page.textContent(`#${id}`)}"`); });
-    const connect = async () => { await radios(page); await page.click('#btn-radio-flipper'); await reads('flipper-state', / · firmware .+ · battery \d+ %$/); };
-    const screen = () => page.evaluate(() => [...document.getElementById('flipper-screen').getContext('2d').getImageData(0, 0, 128, 64).data].filter((_, i) => i % 4 === 0).join(''));
-    const drawn = (before) => page.waitForFunction((was) => { const d = [...document.getElementById('flipper-screen').getContext('2d').getImageData(0, 0, 128, 64).data].filter((_, i) => i % 4 === 0).join(''); return /^(?=.*255)/.test(d) && d !== was; }, before, { timeout: 3000 });
+    const connect = async () => { await press(page, 'flipper'); await reads('device-about', / · firmware .+ · battery \d+ %$/); };
+    const screen = () => page.evaluate(() => [...document.getElementById('unit-screen').getContext('2d').getImageData(0, 0, 128, 64).data].filter((_, i) => i % 4 === 0).join(''));
+    const drawn = (before) => page.waitForFunction((was) => { const d = [...document.getElementById('unit-screen').getContext('2d').getImageData(0, 0, 128, 64).data].filter((_, i) => i % 4 === 0).join(''); return /^(?=.*255)/.test(d) && d !== was; }, before, { timeout: 3000 });
     await page.goto(`${origin}/`);
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
     await step('the list of radios connects it', connect);
     await step('its screen is drawn', () => drawn(''));
-    await step('its card is listed', () => page.waitForSelector('#flipper-files button'));
+    await step('its card is listed', () => page.waitForSelector('#unit-files button'));
     await step('a button changes its screen, and Back goes back', async () => {
       const before = await screen();
       // an arrow only: which one does anything depends on where the device stands
       let moved = false;
       for (const key of ['down', 'right', 'up', 'left']) {
-        await page.click(`[data-flipper-key="${key}"]`);
+        await page.click(`[data-unit-key="${key}"]`);
         moved = await drawn(before).then(() => true, () => false);
         if (moved) break;
       }
       assert.ok(moved, 'no arrow changed the screen');
-      await page.locator('#pane-flipper').screenshot({ path: path.join(OUT, 'flipper-real.png') });
-      await page.click('[data-flipper-key="back"]');
+      await page.locator('#pane-radio').screenshot({ path: path.join(OUT, 'flipper-real.png') });
+      await page.click('[data-unit-key="back"]');
     });
     await step('it listens on 433.92 MHz, and its screen comes back', async () => {
-      await page.click('#btn-flipper-listen');
-      await reads('flipper-ear', /^listening on 433\.92 MHz/);
+      await page.click('#btn-unit-listen');
+      await reads('unit-ear', /^listening on 433\.92 MHz/);
       await page.waitForTimeout(Number(flag('--listen', '3')) * 1000);
-      console.log(`     heard: ${(await page.$$eval('#flipper-heard > li', (l) => l.map((x) => x.innerText.replace(/\n+/g, ' | ')))).join('\n            ') || 'nothing in that time'}`);
-      await page.locator('#pane-flipper').screenshot({ path: path.join(OUT, 'flipper-heard.png') });
-      await page.click('#btn-flipper-listen');
-      await page.waitForSelector('#flipper-screen');
+      console.log(`     heard: ${(await page.$$eval('#unit-heard > li', (l) => l.map((x) => x.innerText.replace(/\n+/g, ' | ')))).join('\n            ') || 'nothing in that time'}`);
+      await page.locator('#pane-radio').screenshot({ path: path.join(OUT, 'flipper-heard.png') });
+      await page.click('#btn-unit-listen');
+      await page.waitForSelector('#unit-screen');
       await drawn('');
     });
     await step('five times over: disconnected, connected', async () => {
       for (let i = 0; i < 5; i++) {
-        await radios(page);
-        await page.click('#btn-radio-flipper');
-        await reads('flipper-state', /^disconnected$/);
+        await press(page, 'flipper', 'disconnect');
+        await reads('local-state', /^disconnected$/);
         await connect();
       }
     });
@@ -98,7 +97,7 @@ if (!found) { console.log('no Flipper Zero on this computer (this test knows mac
     });
     await step('the port is free at the end, and the page had no error', async () => {
       await page.click('#btn-flipper');
-      await reads('flipper-state', /^disconnected$/);
+      await reads('unit-state', /^disconnected$/);
       assert.deepEqual(errors, []);
     });
   } finally {

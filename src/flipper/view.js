@@ -1,9 +1,8 @@
-// The Flipper pane (src/index.html #pane-flipper), and the Flipper's place in the list of radios
-// (#btn-radio-flipper): connect, what its receiver hears (433.92 MHz at first), the live screen, the buttons, the card's Sub-GHz recordings and sending
-// one. A port is asked for by a click only, and in the browser's own window; one allowed before opens at
-// once, and comes back by itself when it was in use and is plugged in again. A send takes two clicks: one
-// says what will go on the air, the next puts it there (src/flipper/air.js).
-//   onOpen()   a Flipper answered: the app brings the pane in view
+// The driver of a Flipper Zero on this computer's USB (src/gear/local.js says what a driver is), and the
+// controls only such a device has: what its receiver hears (433.92 MHz at first), its live screen, its
+// buttons, the recordings on its card and sending one. They stand in the pane of the device that is
+// open. A send takes two clicks: one says what will go on the air, the next puts it there
+// (src/flipper/air.js).
 //   wait       how long an answer may take, ms (src/flipper/link.js)
 (function (g) {
   'use strict';
@@ -20,22 +19,18 @@
   const PAPER = [255, 130, 0]; // the backlit panel's own orange and black, in either theme
   const ROW = 'flex w-full min-h-11 items-center justify-between gap-2 px-2 text-left text-sm text-heading rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';
 
-  g.WaveglassFlipperView = ({ $, say, heard, danger, serial, onOpen = () => {}, wait }) => {
-    const buttons = [...document.querySelectorAll('[data-flipper-key]')];
-    const pen = $('flipper-screen').getContext('2d');
+  /** `open(port, { note, gone })` connects one; one at a time. */
+  function make({ $, say, heard, danger, wait }) {
+    const buttons = [...document.querySelectorAll('[data-unit-key]')];
+    const pen = $('unit-screen').getContext('2d');
     let port = null;
     let link = null;
     let air = null;
-    let busy = false; // a connection is being made: a second click changes nothing
-    let wanted = false; // it was in use and the reader did not end it: it may come back by itself
+    let hooks = null;
     let ear = null; // while it listens: { text, timer, last }
     let chosen = null; // the recording shown: { path, ticket }
     const show = (id, on) => $(id).classList.toggle('hidden', !on);
     function state(id, text, bad = false) { $(id).textContent = text; danger($(id), bad); }
-
-    /** The connection's state, said in both places it is asked for. */
-    function tell(text, bad = false) { for (const id of ['flipper-state', 'radio-flipper-state']) state(id, text, bad); }
-    const WAYS = ['btn-flipper', 'btn-radio-flipper'];
 
     function draw(frame) {
       const image = pen.createImageData(W.WIDTH, W.HEIGHT);
@@ -47,45 +42,35 @@
       pen.putImageData(image, 0, 0);
     }
     function paint() {
-      for (const id of WAYS) {
-        $(id).textContent = link ? say('Disconnect the Flipper') : say('Connect a Flipper');
-        $(id).disabled = busy;
-        show(`${id}-forget`, !!link);
-      }
-      show('flipper-listen', !!link);
-      show('flipper-device', !!link && !ear); // the device does one or the other
-      show('flipper-card', !!link && !ear);
-      $('btn-flipper-listen').textContent = ear ? say('Stop listening') : say('Start listening');
+      show('unit-listen', !!link);
+      show('unit-device', !!link && !ear); // the device does one or the other
+      show('unit-card', !!link && !ear);
+      $('btn-unit-listen').textContent = ear ? say('Stop listening') : say('Start listening');
       if (!link) choose(null);
     }
     function choose(file) {
       chosen = file;
-      show('flipper-send', !!file);
-      show('flipper-agree', false);
-      state('flipper-air', '');
+      show('unit-send', !!file);
+      show('unit-agree', false);
+      state('unit-air', '');
     }
     /** What a reader asked of the device: its failure is said where they look. */
     const doing = (id, fn) => async (...args) => { try { await fn(...args); } catch (e) { state(id, heard(e.message), true); } };
 
     /** Why there is no connection, by the browser's name for it, in words that say what to do. */
-    const HELD = () => say('another program or tab holds the Flipper: close qFlipper and other pages that use it, then try again');
-    function why(e) {
-      if (e.name === 'NotFoundError') return say('no Flipper chosen: plug it in by a data cable, close qFlipper, and choose it in the browser\'s window');
-      if (e.held) return HELD();
-      if (e.name === 'SecurityError') return say('this page may not use serial ports: the browser or its administrator forbids it');
-      return heard(e.message);
-    }
+    const why = (e) => (e.held ? say('another program or tab holds the Flipper: close qFlipper and other pages that use it, then try again') : heard(e.message));
+    /** Unplugged, or its session broke. */
     async function gone(error) {
-      const old = port;
+      const [old, tell] = [port, hooks];
       if (!old) return; // said already
       port = null; link = null; air = null;
       deaf();
-      tell(heard(error.message), true);
       await old.close().catch(() => {}); // an unplugged port may refuse to close
+      tell.gone(heard(error.message));
     }
     /** It listens no more. */
     function deaf() {
-      if (ear) { clearTimeout(ear.timer); state('flipper-ear', ''); }
+      if (ear) { clearTimeout(ear.timer); state('unit-ear', ''); }
       ear = null;
       paint();
     }
@@ -107,20 +92,20 @@
       line('text-xs text-body tabular-nums', `${new Date(now).toLocaleTimeString()} · ${ear.mhz} MHz`);
       const count = line('text-xs font-semibold text-fg-brand tabular-nums', '');
       ear.last = { ...p, at: now, times: 1, count };
-      $('flipper-heard').replaceChildren(li, ...[...$('flipper-heard').children].slice(0, ROWS - 1));
+      $('unit-heard').replaceChildren(li, ...[...$('unit-heard').children].slice(0, ROWS - 1));
     }
     async function listen() {
-      const mhz = Number($('flipper-mhz').value);
+      const mhz = Number($('unit-mhz').value);
       ear = { mhz, text: '', timer: 0, last: null };
       paint();
-      state('flipper-ear', say('opening…'));
+      state('unit-ear', say('opening…'));
       try {
         await link.listen(Math.round(mhz * 1e6), (text) => {
           ear.text += text;
           clearTimeout(ear.timer);
           ear.timer = setTimeout(() => { const all = ear.text; ear.text = ''; g.WaveglassFlipperAir.packets(all).forEach(packet); }, QUIET_MS);
         });
-        state('flipper-ear', say('listening on {1} MHz: press a remote near the Flipper', mhz));
+        state('unit-ear', say('listening on {1} MHz: press a remote near the Flipper', mhz));
       } catch (e) {
         if (!link) return; // unplugged: said where it is connected
         deaf();
@@ -133,8 +118,6 @@
       await link.watch();
       deaf();
     }
-    const flippers = async () => (await serial.getPorts()).filter((p) => p.connected !== false
-      && p.getInfo().usbVendorId === USB.usbVendorId && p.getInfo().usbProductId === USB.usbProductId);
     /** Opens the port and talks to it, once more when the first time it stays silent: a device left in
      *  the middle of something answers a port that was closed and opened again. */
     async function reach(picked) {
@@ -150,13 +133,14 @@
           port = null;
           if (opened) await picked.close().catch(() => {});
           if (tries === 2 || picked.connected === false) throw e;
-          tell(say('no answer yet, trying once more…'));
+          hooks.note(say('no answer yet, trying once more…'));
           await new Promise((done) => { setTimeout(done, PAUSE_MS); }); // one just plugged in is not ready at once
         }
       }
     }
-    async function use(picked) {
-      tell(say('opening…'));
+    async function open(picked, told) {
+      hooks = { note: told.note, gone() {} }; // until it works, a loss is this call's own failure
+      hooks.note(say('opening…'));
       link = await reach(picked);
       try {
         air = g.WaveglassFlipperAir(link);
@@ -164,41 +148,22 @@
         const power = await link.power();
         await link.watch();
         await folder(HOME);
-        wanted = true;
-        tell(say('{1} · firmware {2} · battery {3} %', info.hardware_name, info.firmware_version, power.charge_level));
+        hooks = told;
+        paint();
+        return { note: say('{1} · firmware {2} · battery {3} %', info.hardware_name, info.firmware_version, power.charge_level), close };
       } catch (e) {
         if (link) await link.close();
         await gone(e);
+        throw e;
       }
     }
-    /** One connection at a time; `find` gives the port, or nothing when there is none to open. */
-    async function connect(find) {
-      if (busy || link) return;
-      busy = true;
-      paint();
-      try {
-        const picked = await find();
-        if (picked) await use(picked);
-      } catch (e) { tell(why(e), e.name !== 'NotFoundError'); } finally {
-        busy = false;
-        paint();
-      }
-      if (link) onOpen();
-    }
-    async function ask() {
-      const [known] = await flippers();
-      if (known) return known;
-      tell(say('choose the Flipper in the browser\'s window…'));
-      return serial.requestPort({ filters: [USB] });
-    }
-    async function disconnect(said) {
+    async function close() {
       const [old, held] = [link, port];
-      port = null; link = null; air = null; wanted = false;
+      if (!old) return;
+      port = null; link = null; air = null;
       deaf();
       await old.close();
       await held.close().catch(() => {}); // unplugged at that moment
-      tell(said);
-      return held;
     }
 
     function row(name, about, act) {
@@ -213,79 +178,67 @@
       size.className = 'shrink-0 text-xs text-body';
       size.textContent = about;
       b.append(label, size);
-      b.addEventListener('click', doing('flipper-state', act));
+      b.addEventListener('click', doing('unit-state', act));
       li.append(b);
       return li;
     }
     async function folder(path) {
       const files = await link.list(path);
       choose(null);
-      $('flipper-path').textContent = path;
+      $('unit-path').textContent = path;
       const up = path === HOME ? [] : [row(say('Up a folder'), '', () => folder(path.slice(0, path.lastIndexOf('/'))))];
-      $('flipper-files').replaceChildren(...up, ...files.filter((f) => f.folder || f.name.endsWith('.sub'))
+      $('unit-files').replaceChildren(...up, ...files.filter((f) => f.folder || f.name.endsWith('.sub'))
         .map((f) => row(f.name, f.folder ? say('folder') : say('{1} kB', (f.size / 1000).toFixed(1)), () => (f.folder ? folder : file)(`${path}/${f.name}`))));
     }
     async function file(path) {
       const facts = air.facts(await link.read(path));
       const why = air.refusal(facts);
       choose({ path });
-      $('flipper-file').textContent = path.slice(path.lastIndexOf('/') + 1);
-      $('flipper-facts').textContent = facts.mhz > 0 ? `${facts.mhz} MHz · ${facts.modulation} · ${facts.protocol}` : '';
-      $('btn-flipper-send').disabled = !!why;
-      if (why) state('flipper-air', say('not sent from here: {1}', heard(why)), true);
+      $('unit-file').textContent = path.slice(path.lastIndexOf('/') + 1);
+      $('unit-facts').textContent = facts.mhz > 0 ? `${facts.mhz} MHz · ${facts.modulation} · ${facts.protocol}` : '';
+      $('btn-unit-send').disabled = !!why;
+      if (why) state('unit-air', say('not sent from here: {1}', heard(why)), true);
     }
 
-    $('btn-flipper-send').addEventListener('click', () => { chosen.ticket = air.agree(chosen.path); show('flipper-agree', true); });
-    $('btn-flipper-now').addEventListener('click', doing('flipper-air', async () => {
-      const seconds = Number($('flipper-seconds').value);
-      show('flipper-agree', false);
-      show('btn-flipper-stop', true);
-      $('btn-flipper-send').disabled = true;
-      state('flipper-air', say('on the air…'));
+    $('btn-unit-send').addEventListener('click', () => { chosen.ticket = air.agree(chosen.path); show('unit-agree', true); });
+    $('btn-unit-now').addEventListener('click', doing('unit-air', async () => {
+      const seconds = Number($('unit-seconds').value);
+      show('unit-agree', false);
+      show('btn-unit-stop', true);
+      $('btn-unit-send').disabled = true;
+      state('unit-air', say('on the air…'));
       try {
         await air.send(chosen.ticket, seconds);
-        state('flipper-air', say('sent'));
+        state('unit-air', say('sent'));
       } finally {
-        show('btn-flipper-stop', false);
-        $('btn-flipper-send').disabled = false;
+        show('btn-unit-stop', false);
+        $('btn-unit-send').disabled = false;
       }
     }));
-    $('btn-flipper-stop').addEventListener('click', () => air.stop());
+    $('btn-unit-stop').addEventListener('click', () => air.stop());
 
-    $('btn-flipper-listen').addEventListener('click', doing('flipper-ear', async () => {
-      $('btn-flipper-listen').disabled = true;
-      try { await (ear ? rest() : listen()); } finally { $('btn-flipper-listen').disabled = false; }
+    $('btn-unit-listen').addEventListener('click', doing('unit-ear', async () => {
+      $('btn-unit-listen').disabled = true;
+      try { await (ear ? rest() : listen()); } finally { $('btn-unit-listen').disabled = false; }
     }));
 
-    const press = doing('flipper-state', async (key, long) => { if (link) await link.press(key, long); });
+    const press = doing('unit-state', async (key, long) => { if (link) await link.press(key, long); });
     for (const b of buttons) {
       let since = 0;
       b.addEventListener('pointerdown', (e) => { since = e.timeStamp; });
       // a click from the keyboard has no pointer before it, and is a short press
-      b.addEventListener('click', (e) => { press(b.dataset.flipperKey, since > 0 && e.timeStamp - since >= LONG_MS); since = 0; });
+      b.addEventListener('click', (e) => { press(b.dataset.unitKey, since > 0 && e.timeStamp - since >= LONG_MS); since = 0; });
     }
-    $('flipper-screen').addEventListener('keydown', (e) => {
+    $('unit-screen').addEventListener('keydown', (e) => {
       if (!KEYS[e.key]) return;
       e.preventDefault();
       e.stopPropagation(); // the page's own keys move the dial
       press(KEYS[e.key], e.shiftKey);
     });
-    $('flipper-large').addEventListener('click', () => { $('flipper-screen').focus(); return $('flipper-stage').requestFullscreen(); });
+    $('unit-large').addEventListener('click', () => { $('unit-screen').focus(); return $('unit-stage').requestFullscreen(); });
 
-    if (!serial) {
-      for (const id of WAYS) $(id).disabled = true;
-      tell(say('this browser has no Web Serial: Chrome or Edge on a computer, on a secure page, has it'), true);
-      return;
-    }
-    for (const id of WAYS) {
-      $(id).addEventListener('click', () => (link ? disconnect(say('disconnected')) : connect(ask)));
-      $(`${id}-forget`).addEventListener('click', async () => {
-        const held = await disconnect(say('forgotten: the browser asks again next time'));
-        await held.forget();
-      });
-    }
-    // plugged in again, or back from its own restart
-    serial.addEventListener('connect', () => { if (wanted) connect(async () => (await flippers())[0]); });
-    g.addEventListener('pagehide', () => { if (link) link.close(); }); // best effort, as with a radio on USB
-  };
+    return { open, why };
+  }
+  g.WaveglassDrivers.push({ id: 'flipper', api: 'serial', name: 'Flipper Zero', about: 'screen, buttons, card, remotes nearby', filters: [USB],
+    kind: 'device', may: ['listens', 'screen', 'buttons', 'files', 'transmits'], back: true, make });
 })(globalThis);

@@ -65,6 +65,8 @@
   // A radio host with WAVEGLASS_TOKEN set takes a tune only with it: kept in this browser, for this host.
   const TOKEN_KEY = 'waveglass.token';
   const board = window.WaveglassBoard.create({ storage: window.localStorage });
+  const STATES = { connecting: say('connecting'), 'in use': say('in use'), connected: say('connected'), reconnecting: say('reconnecting'), stopped: say('stopped'), available: say('available'), away: say('away'), paused: say('paused'), 'no device': say('no device') };
+  window.WaveglassDevicesPage.said((w) => STATES[w]);
   /** A waveglass server as a source: this page's own, or with `base` one at another address. */
   function serverSource(base = '') {
     const at = (p) => (base ? `${base}/${p}` : bridges.path(p));
@@ -79,7 +81,7 @@
       return json;
     }
     return {
-      simulated: false, address: base, token,
+      simulated: false, address: base, id: base && `address:${base}`, token,
       keepToken(v) { if (v) localStorage.setItem(key(), v); else localStorage.removeItem(key()); },
       status: (signal) => api('api/status', { signal }),
       tune: (u) => api('api/tune', { body: u }),
@@ -97,13 +99,13 @@
   }
   const live = serverSource();
   // The radio this server reaches for the page, when it reaches several (src/bridges.js).
-  const bridges = window.WaveglassBridges({ box: $('bridges'), list: $('bridges-list'), say, word, shown: () => state.src === live, async onChange(picked) {
+  const bridges = window.WaveglassBridges({ help: $('bridges'), say, word, shown: () => state.src === live, showing: () => onPage(), async onChange(picked) {
     if (state.src !== live && !picked) return true; // another radio plays on: this one is asked when it is chosen
     const answered = await take(live, true);
     if (answered && picked) radios.close();
     return answered;
   } });
-  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s) });
+  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), say, onSet: async (u) => { if (!(await tune(u))) fillForm(); } });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
@@ -546,7 +548,7 @@
   // A band's span on this radio: its own, else the widest this radio has below it.
   const rateFor = (rate) => Math.max(...state.limits.rates.filter((r) => r <= rate), Math.min(...state.limits.rates));
   function paintLimits(limits) {
-    frontEnd.paint(limits);
+    gear.send({ type: 'described', id: idOf(state.src), params: frontEnd.paint(limits) });
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
   }
@@ -605,6 +607,7 @@
         ...frontEnd.read(),
       });
     });
+    $('btn-auto-gain').classList.toggle('hidden', !(limits.gains || []).length);
     for (const b of document.querySelectorAll('#mode-group button')) {
       b.addEventListener('click', () => setMode(b.dataset.mode));
     }
@@ -833,7 +836,7 @@
       const raw = String(frame.error).replace(/^\w+: /, ''); // without Python's exception class
       const none = /^no (\w+) device matches$/.exec(raw); // the driver's words for an empty USB bus
       const why = none ? say('the computer with the server sees no {1}', none[1]) : heard(raw);
-      badge(say('error: {1}', why), 'red');
+      gear.send({ type: 'failed', id: gear.get().current, why: say('error: {1}', why) });
       $('no-radio-why').textContent = why;
       $('no-radio-check').classList.toggle('hidden', /radio bridge/.test(raw)); // it is not at this server's computer
       const lang = new URLSearchParams(location.search).get('lang'); // the server picks the page by it
@@ -849,7 +852,7 @@
     if (state.stamps.length > 1) {
       state.fps = (state.stamps.length - 1) / ((now - state.stamps[0]) / 1000);
     }
-    badge(frame.simulated ? say('streaming') : say('live'), 'green'); // the SIMULATED badge says the rest
+    gear.send({ type: 'opened', id: gear.get().current, note: frame.simulated ? say('streaming') : say('live') }); // the SIMULATED badge says the rest
     // the radio just came back and its status is on the way, or it answered before the charts were made
     if (!state.params || !charts['chart-spectrum']) return;
     // while this page demodulates, what it shows of the channel is its own receiver's reading
@@ -975,20 +978,34 @@
   }
 
   // ---- connection -----------------------------------------------------------------------------------
-  let said = [say('connecting'), 'gray'];
-  const connBadge = () => badge(...said);
-  function badge(text, color) {
-    said = [text, color];
-    radios.paint({ name: radioName(), state: text, tone: color === 'green' ? 'on' : 'idle' });
+  // What the page knows of its devices is in one store, and every place that shows one reads the same
+  // picture of it (src/gear/page.js). What happens here is told to it by name.
+  const { gear } = window.WaveglassDevicesPage;
+  /** The device a source is, in the list. */
+  const idOf = (src) => src.id || (src.remote ? `remote:${src.remote}` : src.simulated ? 'home:sim' : bridges.several() ? `bridge:${bridges.chosen()}` : 'home:server');
+  /** The page's source and the list's current device are one: the radio behind this server may be known by
+   *  another name once its bridges are. */
+  function onPage() {
+    const id = idOf(state.src);
+    const was = window.WaveglassGear.find(gear.get(), gear.get().current);
+    if (was && was.id === id) return;
+    gear.send({ type: 'open', id });
+    gear.send({ type: 'show', id });
+    if (!was) return;
+    if (was.phase === 'on') gear.send({ type: 'opened', id, note: was.note });
+    gear.send({ type: 'described', id, params: was.params });
+    gear.send({ type: 'closed', id: was.id });
+    paintRadios();
   }
   function connect() {
     if (state.close) state.close();
-    state.close = state.src.connect(onFrame, (s) => badge(heard(s), 'gray'));
+    state.close = state.src.connect(onFrame, (s, over) => gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) }));
   }
   function pause() {
     state.paused = !state.paused;
     $('btn-pause').textContent = state.paused ? say('Resume') : say('Pause');
-    if (state.paused) { state.close(); state.close = null; badge(say('paused'), 'gray'); } else connect();
+    gear.send({ type: 'pause', on: state.paused });
+    if (state.paused) { state.close(); state.close = null; } else connect();
   }
 
   // ---- audio ----------------------------------------------------------------------------------------
@@ -1431,7 +1448,7 @@
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision.slice(0, 7);
       state.station = word(s.station);
-      connBadge();
+      if (!state.demo && !state.src.usb) gear.send({ type: 'named', id: idOf(state.src), title: state.station });
       $('token-form').classList.toggle('hidden', !s.tune_needs_token);
       const svc = Object.entries(s.services).map(([name, st]) =>
         `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[st === 'active' ? 'green' : 'red']}">${esc(name)}: ${esc(st)}</span>`).join('');
@@ -1637,10 +1654,15 @@
     const old = state.src;
     if (!src.remote && !again) remotes.dropped();
     if (old === src && !again) return true;
+    const was = gear.get().current;
+    const id = idOf(src);
+    gear.send({ type: 'open', id });
+    gear.send({ type: 'show', id });
     const answered = await useSource(src);
+    gear.send({ type: answered ? 'opened' : 'lost', id });
     if (answered && state.params) adopt(state.params, null);
     if (old !== src && old.close) await old.close();
-    if (old.usb) paintUsb('');
+    if (was !== id) gear.send({ type: 'closed', id: was });
     board.set('radio', src.address ? `at:${src.address}` : src.simulated ? 'sim' : '');
     paintRadios();
     return answered;
@@ -1649,17 +1671,14 @@
   async function goHome() {
     if (await take(state.home)) radios.close();
   }
-  const WAYS = { usb: 'HackRF One', sim: say('Simulated radio') };
-  const radioName = () => (state.src.usb ? WAYS.usb : state.demo ? WAYS.sim : state.station || say('This server\'s radio'));
   function paintRadios() {
     const own = state.home === live;
-    homeRows([...(own && !bridges.several() ? [{ id: 'server', name: state.src === live ? radioName() : say('This server\'s radio'), about: say('beside the server of this page'), tone: 'on', current: state.src === live }] : []),
-      { id: 'sim', name: WAYS.sim, about: say('invented stations, received by the real receiver'), tone: 'on', current: state.demo && !remotes.wanted() }]);
+    homeRows([...(own && !bridges.several() ? [{ id: 'server', name: say('This server\'s radio'), about: say('beside the server of this page') }] : []),
+      { id: 'sim', name: say('Simulated radio'), about: say('invented stations, received by the real receiver') }]);
     bridges.repaint();
     addresses.paint();
     $('radio-public').classList.toggle('hidden', !own);
     $('in-token').value = state.src.token ? state.src.token() : '';
-    connBadge();
   }
   async function useSource(src) {
     await stopAudio();
@@ -1677,65 +1696,35 @@
     return !!s;
   }
 
-  // ---- a radio on this computer: a HackRF over WebUSB (src/usb.js) ---------------------------------
-  // Connecting it makes it the page's source in place of the server or the simulator; the
-  // receiver then always runs here. It is opened by a click only, and closed by one.
-  function paintUsb(text, error = false) {
-    const on = !!state.src.usb;
-    $('btn-usb').textContent = on ? say('Disconnect the HackRF') : say('Connect a HackRF');
-    $('btn-usb-forget').classList.toggle('hidden', !on);
-    $('usb-state').textContent = text;
-    danger($('usb-state'), error);
-  }
-  async function connectUsb() {
-    const usb = window.WaveglassUsb;
-    let device;
-    try {
-      device = await usb.request();
-    } catch (e) {
-      paintUsb(e.name === 'NotFoundError' ? say('no radio chosen: plug it in, and choose it in the browser\'s window') : say('no radio chosen: {1}', heard(e.message)), e.name !== 'NotFoundError');
-      return;
-    }
-    try {
-      paintUsb(say('opening…'));
-      // the tuning goes along; the server's radio keeps its own stages and switches
-      const { gains, switches, ...tuning } = state.params || {};
-      const radio = await usb.createUsbRadio(device, tuning, DEVICES.protocols);
-      // its receiver's readings stand for the channel, as this browser's receiver's do (rx=browser)
-      radio.onBlock = (q, perf) => { state.local = q; state.perf = perf; paintReceiverCost(); };
-      state.usbDevice = device;
-      await take(radio);
-      radios.close();
-      paintUsb(say('{1} · firmware {2}', radio.board, (await radio.status()).devices[0].version || '?'));
-    } catch (e) {
-      // the usual causes: another program holds the radio, or (Windows) it has no WinUSB driver
-      paintUsb(say('could not open the radio: {1}', heard(e.message)), true);
-    }
-  }
-  async function disconnectUsb(why) {
-    await goHome();
-    paintUsb(why || say('disconnected'));
-  }
-  function initUsb() {
-    const usb = window.WaveglassUsb;
-    if (!usb.supported()) {
-      $('btn-usb').disabled = true;
-      paintUsb(say('this browser has no WebUSB: Chrome or Edge, on a secure page, has it'), true);
-      return;
-    }
-    $('btn-usb').addEventListener('click', () => (state.src.usb ? disconnectUsb() : connectUsb()));
-    // the browser keeps its permission for this site; forgetting it is one click
-    $('btn-usb-forget').addEventListener('click', async () => {
-      const device = state.usbDevice;
-      await disconnectUsb(say('forgotten: the browser asks again next time'));
-      if (device.forget) await device.forget();
+  // ---- devices on this computer (src/gear/local.js) -------------------------------------------------
+  // One that receives takes the place of the page's own source; the receiver then runs here. It is
+  // opened by a click only, and closed by one. One that does not is worked in its own pane beside it.
+  const tellLocal = (text, bad = false) => { $('local-state').textContent = text; danger($('local-state'), bad); };
+  const unit = window.WaveglassFrontEnd({ box: $('unit-params'), esc, word, say, prefix: 'unit', onSet: async (u, d) => {
+    const link = local.link(gear.get().inspected);
+    let said = '';
+    try { await link.set(u, d); } catch (e) { said = heard(e.message); }
+    unit.fill(link.values()); // what is in force, whatever was asked for
+    $('unit-state').textContent = said;
+  } });
+  const local = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: window.WaveglassDrivers, browser: window.isSecureContext ? { usb: navigator.usb, serial: navigator.serial } : {}, say, heard, tell: tellLocal, take, leave: goHome,
+    context: { $, say, heard, danger, records: DEVICES.protocols,
+      // the tuning goes along; another radio keeps its own stages and switches
+      tuning() { const { gains, switches, settings, ...tuning } = state.params || {}; return tuning; },
+      onBlock(q, perf) { state.local = q; state.perf = perf; paintReceiverCost(); } },
+    opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); } });
+  const putLocal = window.WaveglassDevicesPage.way('local', { title: say('On this computer'), choose: (key) => local.connect(`local:${key}`), acts: (d) => local.acts(d) });
+  function initLocal() {
+    const store = window.Alpine.store('gear');
+    store.ways = local.ways().map((w) => ({ ...w, label: w.api === 'usb' ? say('Choose a USB device…') : say('Choose a serial port…'),
+      about: w.there ? w.names.join(', ') : w.api === 'usb' ? say('this browser has no WebUSB: Chrome or Edge, on a secure page, has it') : say('this browser has no Web Serial: Chrome or Edge on a computer, on a secure page, has it') }));
+    store.add = (api) => local.choose(api);
+    gear.on((s, e) => { // the settings of a device worked by itself
+      const link = ['inspect', 'opened'].includes(e.type) && local.link(s.inspected);
+      if (link && link.params) { unit.paint({ params: link.params }); unit.fill(link.values()); }
     });
-    navigator.usb.addEventListener('disconnect', (e) => {
-      if (state.src.usb && e.device === state.usbDevice) disconnectUsb(say('the HackRF was unplugged'));
-    });
-    // best effort: a closing page may not finish this, and then the radio receives until replugged
-    window.addEventListener('pagehide', () => { if (state.src.usb) state.src.close(); });
-    paintUsb('');
+    window.addEventListener('pagehide', () => local.letGo());
+    return local.refresh();
   }
 
   // ---- a radio over the internet (src/remote.js) ---------------------------------------------------
@@ -1745,11 +1734,25 @@
     async join(source) {
       await take(source);
     },
-    leave: goHome, changed: () => paintRadios() });
+    leave: goHome, changed: () => callsRemote() });
+  /** What src/remote.js does about a radio, told to the store: which it calls, and that it gave up. */
+  function callsRemote() {
+    const id = remotes.wanted() && `remote:${remotes.wanted()}`;
+    if (id) {
+      gear.send({ type: 'met', id, way: 'remote', name: remotes.wanted(), can: ['spectrum'] });
+      if (!state.src || idOf(state.src) !== id) gear.send({ type: 'open', id });
+    }
+    const why = $('remote-state');
+    for (const d of gear.get().devices) {
+      if (d.way === 'remote' && d.phase === 'opening' && d.id !== id) gear.send(why.classList.contains('text-fg-danger') ? { type: 'failed', id: d.id, why: why.textContent } : { type: 'closed', id: d.id });
+    }
+    if (state.src && state.src.remote && !state.src.mayTune) $('remote-key').open = true;
+    paintRadios();
+  }
 
   // ---- the selector in the top bar, and the radios kept by their address ---------------------------
   const radios = window.WaveglassRadios({ $, wide: window.matchMedia('(min-width: 1024px)') });
-  const homeRows = window.WaveglassRadioRows({ list: $('home-list'), attr: 'home', async onChoose(id) {
+  const homeRows = window.WaveglassRadioRows({ attr: 'home', title: say('Built in'), async onChoose(id) {
     if (id === 'server') return goHome();
     const last = board.get('tuning');
     await take(state.home.simulated ? state.home : demoSource());
@@ -1757,7 +1760,8 @@
     radios.close();
     return true;
   } });
-  const addresses = window.WaveglassAddresses({ $, board, say, heard, danger, at: serverSource, shown: () => (state.src && state.src.address) || '',
+  const addresses = window.WaveglassAddresses({ $, board, say, heard, danger, at: serverSource,
+    calling: (url) => gear.send({ type: 'open', id: `address:${url}` }), failed: (url, why) => gear.send(why ? { type: 'failed', id: `address:${url}`, why } : { type: 'closed', id: `address:${url}` }),
     async join(source) {
       await take(source);
       radios.close();
@@ -1770,6 +1774,7 @@
     if (link) {
       history.replaceState(null, '', location.pathname + location.search);
       radios.open();
+      radios.add(true);
       addresses.offer(link);
       return;
     }
@@ -1810,7 +1815,10 @@
     state.home = state.src;
     state.demo = state.src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo);
+    paintRadios();
+    onPage();
     const s = await refreshStatus();
+    gear.send({ type: s ? 'opened' : 'lost', id: idOf(state.src) });
     state.limits = s ? s.limits : window.WaveglassDemo.LIMITS;
     buildForm(state.limits);
     Object.assign(url.tune, frontEnd.fromUrl(new URLSearchParams(location.search))); // the radio has said its gains
@@ -1820,8 +1828,7 @@
     initMemories();
     initBoard();
     initToken();
-    initUsb();
-    window.WaveglassFlipperView({ $, say, heard, danger, serial: navigator.serial, onOpen() { radios.close(); rail.show('flipper'); } });
+    await initLocal();
     initExplain();
     state.params = s ? s.params : null;
     paintRxWhere();
@@ -1853,6 +1860,7 @@
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(follow, 5000);
+    setInterval(() => { if (remotes.wanted()) gear.send({ type: 'trying', id: `remote:${remotes.wanted()}` }); gear.send({ type: 'tick' }); }, 1000);
     initWebmcp().catch((e) => { $('webmcp-state').textContent = say('WebMCP failed: {1}', e.message); });
   }
 
