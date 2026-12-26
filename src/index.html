@@ -349,7 +349,7 @@
 
       <script data-inline-src="./banner-early.js"></script>
       <section id="receiver" aria-labelledby="receiver-title" class="max-lg:contents shrink-0 p-3 lg:py-2 bg-neutral-primary-soft rounded-base shadow-sm">
-        <div class="max-lg:contents flex items-center gap-x-3 lg:mb-1">
+        <div class="max-lg:contents flex flex-wrap items-center gap-x-3 gap-y-1 lg:mb-1">
             <nav id="crumbs" class="min-w-0 -my-2 text-sm lg:my-0 lg:text-xs" aria-label="Breadcrumb">
               <ol class="relative flex min-h-11 items-center gap-x-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] lg:min-h-6">
                 <li class="inline-flex items-center">
@@ -390,9 +390,9 @@
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
               </a>
             </div>
-            <div class="order-4 flex min-w-0 items-center gap-2 text-xs lg:order-none lg:flex-1 lg:max-w-64 max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
+            <div class="order-4 flex min-w-0 items-center gap-2 text-xs lg:order-none lg:flex-1 lg:min-w-48 lg:max-w-64 max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
               <label for="in-width" class="font-medium text-heading" title="The channel filter: narrower rejects a close neighbour and hiss, wider keeps a strong station whole">Width</label>
-              <input id="in-width" type="range" min="100000" max="260000" step="10000" value="220000" aria-describedby="width-hint" class="flex-1 min-w-24 h-11 cursor-pointer lg:h-6">
+              <input id="in-width" type="range" min="100000" max="260000" step="10000" value="220000" aria-describedby="width-hint" class="flex-1 min-w-24 h-11 cursor-pointer lg:h-6 lg:min-w-12">
               <button id="btn-width-reset" type="button" title="The mode's default width" class="inline-flex min-h-11 w-20 shrink-0 items-center whitespace-nowrap justify-end tabular-nums text-body hover:text-fg-brand hover:underline lg:min-h-6 lg:w-16"><span id="out-width">220 kHz</span></button>
               <p id="width-hint" class="sr-only">The channel filter's whole width. Drag the shaded channel's edges in the spectrum, or press minus and plus; the number resets it to the mode's default.</p>
             </div>

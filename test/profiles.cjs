@@ -276,6 +276,12 @@ async function serve() {
     await receives('waveglass.profile.analysis.spectrum', p);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
     await p.screenshot({ path: path.join(OUT, 'profiles-phone.png') });
+    // the row of the receiver holds its width at every size: it was cut at 1280
+    for (const width of [320, 768, 1024, 1100, 1280, 1366, 1920]) {
+      await p.setViewportSize({ width, height: 844 });
+      const [number, row] = await p.evaluate(() => ['btn-width-reset', 'in-width'].map((id, i) => { const e = document.getElementById(id); return (i ? e.parentElement : e).getBoundingClientRect().right; }));
+      assert.ok(number <= row + 1, `${width} px: the width ends ${number - row} px outside its row`);
+    }
     await phone.close();
   });
 
