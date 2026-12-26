@@ -26,6 +26,7 @@ const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const NAMED = fs.readFileSync(path.join(ROOT, 'server/remote.json'), 'utf8');
 const CONFIG = { ...JSON.parse(NAMED), rendezvous: 'https://rendezvous.example' };
 let spec = CONFIG; // what the served page says of its rendezvous
+let before = ''; // a script the served page runs before its own
 const SECRET = 's'.repeat(40);
 const KEY = 'correct horse battery';
 
@@ -56,7 +57,7 @@ const pages = () => new Promise((resolve) => {
     if (!fs.existsSync(f)) { res.writeHead(404, { 'Content-Type': 'text/html' }); res.end('not found'); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
     if (!f.endsWith('.html')) { fs.createReadStream(f).pipe(res); return; }
-    res.end(fs.readFileSync(f, 'utf8').replace(/(<script id="remote-spec"[^>]*>)[^<]*/, (_, tag) => tag + JSON.stringify(spec)));
+    res.end(fs.readFileSync(f, 'utf8').replace('<head>', () => `<head>${before}`).replace(/(<script id="remote-spec"[^>]*>)[^<]*/, (_, tag) => tag + JSON.stringify(spec)));
   });
   s.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${s.address().port}/waveglass/`, close: () => s.close() }));
 });
@@ -167,7 +168,14 @@ const pages = () => new Promise((resolve) => {
     assert.match(out, /home is connected\n.*waiting: .*Attic.*\n.*the page shows it: connected directly/);
     const [refused, why] = await check('--url', site.url, '--radio', 'cellar', '--within', '4000');
     assert.equal(refused, 1);
-    assert.match(why, /FAIL the page did not get the radio: could not connect: this radio needs its key/);
+    assert.match(why, /FAIL the page did not get the radio's spectrum: could not connect: this radio needs its key/);
+    // a radio that connects and sends no spectrum: the simulator's last frame on the page is not its own
+    before = `<script>{ const real = RTCPeerConnection.prototype.createDataChannel;
+      RTCPeerConnection.prototype.createDataChannel = function (kind, how) { return real.call(this, kind === 'frames' ? 'nothing' : kind, how); }; }</script>`;
+    const [silent, what] = await check('--url', site.url, '--radio', 'attic', '--within', '8000');
+    before = '';
+    assert.equal(silent, 1, what);
+    assert.match(what, /FAIL the page did not get the radio's spectrum: connected directly/);
     const [absent, who] = await check('--radio', 'nobody', '--tries', '2', '--wait', '50');
     assert.equal(absent, 1);
     assert.match(who, /FAIL the radio nobody does not wait/);
@@ -179,6 +187,14 @@ const pages = () => new Promise((resolve) => {
     await state(/^connected directly · \d+ ms · listening only: tuning needs its key$/);
     await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.schema === 'frame/1' && window.__sdr.src.remote === 'attic');
     assert.match(page.url(), /[?&]remote=attic/);
+    // a way that leads through a relay is not called direct: the figures come while the panel is open
+    await radios(page);
+    await page.evaluate(() => { for (const pc of window.__pcs) {
+      const real = pc.getStats.bind(pc);
+      pc.getStats = async () => new Map([...await real()].map(([k, s]) => [k, s.type === 'remote-candidate' ? { ...s, candidateType: 'relay' } : s])); } });
+    await state(/^connected through a relay · \d+ ms · listening only/);
+    await page.evaluate(() => { for (const pc of window.__pcs) delete pc.getStats; });
+    await state(/^connected directly · \d+ ms · listening only/);
     assert.match(await page.textContent('#page-title'), /on Attic$/);
     assert.equal(await page.isVisible('#demo-banner'), false);
     assert.doesNotMatch(await page.evaluate(() => document.body.textContent), /private-host/);

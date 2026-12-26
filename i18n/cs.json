@@ -1406,6 +1406,7 @@
   "only with its key": "jen s jeho klíčem",
   "the list of radios cannot be read now": "seznam rádií teď nejde načíst",
   "connected directly": "připojeno přímo",
+  "connected through a relay": "připojeno přes přenosový server",
   "you may tune it": "smíte ho ladit",
   "listening only: tuning needs its key": "jen poslech: k ladění je potřeba klíč",
   "connecting…": "připojuji…",

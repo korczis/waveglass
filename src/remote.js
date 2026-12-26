@@ -73,7 +73,7 @@
       ch.onclose = onClose;
       return () => { ch.onmessage = null; ch.onclose = null; ch.close(); };
     };
-    /** The way between the two ends: its round trip, and whether it left this network. */
+    /** The way between the two ends: its round trip, and what the far end is (`relay`: no direct way was found). */
     async function way() {
       const stats = [...(await pc.getStats()).values()];
       const pair = stats.find((s) => s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded');
@@ -214,7 +214,7 @@
       const before = told;
       const w = await s.way();
       if (s !== source || told !== before || !w) return;
-      tell([say('connected directly'), `${w.rtt.toFixed(0)} ms`, s.mayTune ? say('you may tune it') : say('listening only: tuning needs its key')].join(' · '));
+      tell([w.type === 'relay' ? say('connected through a relay') : say('connected directly'), `${w.rtt.toFixed(0)} ms`, s.mayTune ? say('you may tune it') : say('listening only: tuning needs its key')].join(' · '));
     }
     /** Connects to the radio `id`; false, with the reason shown, when it cannot. */
     async function choose(id) {
