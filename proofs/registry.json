@@ -94,5 +94,10 @@
   "src/banner-early.js": { "test": "test/early.test.mjs", "bench": "bench/state.mjs", "proof": { "none": "one condition on the page's address that shows an element; the test goes through each kind of address" } },
   "src/tips.js": { "test": "test/tips.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Tips.lean" },
   "src/webmcp.js": { "test": "test/webmcp.test.mjs", "bench": "bench/state.mjs", "proof": { "none": "it hands the tools of server/mcp.json to the browser and their calls to the page; which of them only read is a list the test holds to that file" } },
-  "src/bridges.js": { "test": "test/bridge-rows.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Bridges.lean" }
+  "src/bridges.js": { "test": "test/bridge-rows.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Bridges.lean" },
+  "src/remote.js": { "test": "test/remote.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Remote.lean" },
+  "src/dsp.js": { "test": "test/dsp.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Blocks.lean" },
+  "src/audio.js": { "test": "test/audio.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Player.lean" },
+  "src/usb.js": { "test": "test/usb.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Usb.lean" },
+  "src/demo.js": { "test": "test/demo.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Demo.lean" }
 }
