@@ -15,6 +15,8 @@ provenance:
 
 # ADR 0011: aircraft are devices
 
+## Context
+
 - Inputs: ADR 0009 and 0010; the owner's orders of 2026-12-25: every band has "its own view composed of
   generic reusable components", with "context / domain specific decoders/components"; algoglyph's Mode S
   receiver (its pull request 171).

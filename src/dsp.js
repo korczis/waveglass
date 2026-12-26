@@ -163,9 +163,6 @@ function factory(root) {
 // `offset` Hz from its centre, posted by the page as it arrives. Each block is answered with its
 // audio (transferred) and the receiver's readings.
 function air(self) {
-  // The Worker's state, made once as it starts: before the browser test's profiler can attach
-  // (Playwright lets the Worker run first), so its coverage cannot see these lines run.
-  // untested-begin: runs as the Worker starts, before a profiler can attach
   const dsp = self.WaveglassDsp;
   let x = null;
   let plan = null;
@@ -182,7 +179,6 @@ function air(self) {
   let since = 0;
   const fail = (e) => self.postMessage({ error: String((e && e.message) || e) });
   const waiting = []; // the page's radio's blocks that come before the module is ready
-  // untested-end
   // The stations on the air and the receiver are rebuilt apart: a new mode keeps the
   // transmitters (their phase, their noise), a retune keeps the receiver, and a new width
   // changes only the receiver's filter.
@@ -295,7 +291,6 @@ function air(self) {
     try {
       x = await dsp.load(e.data.module);
     } catch (err) {
-      // untested: fails only for a module of another ABI, which scripts/native.sh refuses
       fail(err);
       return;
     }

@@ -669,12 +669,45 @@
   /** Every band there is, as a tree; with something to find, only what holds it, each branch open. */
   /** The receivers by the names the bands call them. */
   const bandModes = () => Object.fromEntries(VIEWS.map((b) => [b.mode, { label: (kinds.has(b.mode) ? kinds : presetKinds).get(b.mode).short }]));
+  // Match a protocol as its receiver labels it, including names with hyphens omitted.
+  // Search results stay in locale order. Enter can then prefer the dedicated receiver
+  // over a broader allocation, without moving any branch or hiding the alternatives.
+  const compact = (s) => s.normalize('NFD').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  function bandTerms(band) {
+    const ids = bandOf(band)?.relations.protocol || [];
+    return [band.label, word(band.label), ...band.plan.map((c) => c.name),
+      ...ids.map((id) => entity('protocol', id).title)];
+  }
+  function primaryBand(found, query) {
+    const needle = compact(query);
+    const mhz = Number(query.replace(',', '.'));
+    const matches = BANDS.filter((band) => {
+      if (!found.includes(band)) return false;
+      const { from, to } = window.WaveglassBandList.edges(band);
+      if (Number.isFinite(mhz)) return mhz * 1e6 >= from && mhz * 1e6 <= to;
+      return bandTerms(band).some((term) => compact(term).startsWith(needle) ||
+        term.split(/\s+/).some((token) => compact(token) === needle));
+    });
+    return matches.length === 1 ? matches[0] : found.length === 1 ? found[0] : null;
+  }
   function paintBands() {
     const modes = bandModes();
     const { source, sum } = window.WaveglassBandTree;
-    const tree = window.WaveglassTree.create(source(PLAN, { lang: LANG, word, modes }), { lang: LANG });
+    const index = source(PLAN, { lang: LANG, word, modes });
+    const tree = window.WaveglassTree.create({ ...index, words: (band) => {
+      const extra = bandTerms(band);
+      return [...index.words(band), ...extra, ...extra.map(compact)];
+    } }, { lang: LANG });
     const asked = $('bands-find').value.trim();
     const found = asked ? tree.search(VIEWS, asked) : VIEWS;
+    const preferred = asked && primaryBand(found, asked);
+    const suggestion = $('band-choice');
+    suggestion.classList.toggle('hidden', !preferred);
+    if (preferred) {
+      suggestion.dataset.band = preferred.id;
+      suggestion.textContent = word(preferred.label) + ' · ' +
+        window.WaveglassBandList.brief(preferred) + ' MHz ↵';
+    } else delete suggestion.dataset.band;
     const now = new Set([...$('bands-list').querySelectorAll('details[open]')].map((d) => d.dataset.branch));
     if (asked) openBefore ??= now;
     const open = openBefore || now;
@@ -757,7 +790,10 @@
     $('bands-find').addEventListener('input', paintBands);
     $('bands-find').addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape' && $('bands-find').value) { ev.preventDefault(); ev.stopPropagation(); $('bands-find').value = ''; paintBands(); }
-      if (ev.key === 'Enter') { const first = $('bands-list').querySelector('button[data-band]'); if (first && $('bands-find').value.trim()) first.click(); }
+      if (ev.key === 'Enter' && !ev.isComposing && $('band-choice').dataset.band) {
+        ev.preventDefault();
+        $('band-choice').click();
+      }
     });
     // what a hand opened or closed is remembered; while something is searched for, nothing is
     $('bands-list').addEventListener('click', (ev) => {

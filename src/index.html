@@ -180,6 +180,7 @@
             <div class="sticky -top-3 z-10 px-2 py-1 bg-neutral-primary-soft">
               <label for="bands-find" class="sr-only">Find a band</label>
               <input id="bands-find" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Name, 446 or 148-150" class="block w-full h-11 px-3 text-sm text-heading bg-neutral-secondary-medium border border-default-medium rounded-base placeholder:text-body focus:ring-brand focus:border-brand lg:h-8">
+              <button id="band-choice" type="button" class="hidden mt-1 rounded-base px-2 py-1 min-h-11 w-full text-left text-xs font-medium text-fg-brand-strong bg-brand-softer hover:underline lg:min-h-8"></button>
               <p id="bands-found" role="status" class="px-1 text-xs text-body empty:hidden"></p>
             </div>
             <ul id="bands-list"><!--BAND_ROWS--></ul>
@@ -532,10 +533,11 @@
               <option value="envelope">Max and average</option>
               <option value="history">Signal history</option>
             </select>
-            <p id="plot-stats" class="text-xs text-body xl:truncate">
-              <span id="kpi-center" class="tabular-nums">–</span>, span <span id="kpi-span" class="tabular-nums">–</span> ·
-              <span id="kpi-fps" class="inline-block min-w-[2ch] tabular-nums">–</span> fps ·
-              floor <span id="kpi-floor" class="inline-block min-w-[9ch] tabular-nums">–</span>
+            <p id="plot-stats" class="text-xs text-body tabular-nums">
+              <span id="kpi-center">–</span>
+              <span>span <span id="kpi-span">–</span></span>
+              <span><span id="kpi-fps">–</span> fps</span>
+              <span>floor <span id="kpi-floor">–</span></span>
             </p>
           </div>
           <div id="plot-actions" class="flex shrink-0 gap-2">

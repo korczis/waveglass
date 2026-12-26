@@ -155,6 +155,58 @@ const audioProbe = async (page) => page.evaluate(async () => {
     return p;
   }
 
+  if (MODE === 'demo') await step('local band order and a direct match by protocol', async () => {
+    const start = page.url();
+    try {
+      for (const language of ['cs', 'en']) {
+        const route = new globalThis.URL(URL);
+        route.pathname = route.pathname.replace(/(?:cs\/)?app\/$/,
+          language === 'cs' ? 'cs/app/' : 'app/');
+        await page.goto(route.href + '?demo=1&f=98.000&sr=8&m=wfm');
+        await page.waitForFunction(() => window.__sdr?.frames > 3);
+        await page.click('#btn-bands');
+        assert.equal(await page.getAttribute('html', 'lang'), language);
+        const levels = await page.evaluate(() => {
+          const byName = new Intl.Collator(document.documentElement.lang, { numeric: true });
+          const errors = [];
+          const menus = document.querySelectorAll('#bands-list, #bands-list ul');
+          for (const menu of menus) {
+            const labels = [...menu.children].map((li) => {
+              const label = li.querySelector(
+                ':scope > details > summary > span, :scope > button > span > span');
+              return label.textContent.trim();
+            });
+            for (let i = 1; i < labels.length; i++) {
+              const pair = labels.slice(i - 1, i + 1);
+              const numbers = pair.map((v) => parseFloat(v));
+              const after = pair.every((v) => /^[\d.,–-]+$/.test(v))
+                ? numbers[0] > numbers[1] : byName.compare(...pair) > 0;
+              if (after) errors.push(pair);
+            }
+          }
+          return { branches: menus.length, errors };
+        });
+        assert.ok(levels.branches > 5);
+        assert.deepEqual(levels.errors, []);
+        const choices = [
+          ['433,92', '433-mhz-ism'], ['446', 'pmr446'], ['FM', 'fm-broadcast'],
+          ['PMR', 'pmr446'], ['adsb', 'ads-b'], ['Mode S', 'ads-b'], ['wifi', 'wi-fi-2-4-ghz'],
+          ['Nexus', '433-mhz-ism'], ['EV1527', '433-mhz-ism'], ['HT12E', '433-mhz-ism'],
+        ];
+        for (const [needle, id] of choices) {
+          await page.fill('#bands-find', needle);
+          assert.equal(await page.getAttribute('#band-choice', 'data-band'), id, needle);
+        }
+        if (language === 'cs') await page.press('#bands-find', 'Enter');
+        else await page.click('#band-choice');
+        await page.waitForSelector('#tab-devices');
+        await page.waitForFunction(() => window.__sdr.last.freq === 434e6);
+        await page.fill('#bands-find', '');
+        assert.ok(await page.isHidden('#band-choice'));
+      }
+    } finally { await page.goto(start); }
+  });
+
   if (simulated) await step('a link restores the spectrum zoom around the selected frequency', async () => {
     await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1&zoom=4');
     await page.waitForFunction(() => window.__sdr?.frames > 3 && window.__sdr.wfWindow);
@@ -1068,13 +1120,40 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const blocks = (await page.evaluate(() => window.__sdr.src.airBlocks)) - before;
       assert.ok(blocks >= 15, `the Worker sent ${blocks} blocks of 0.1 s in 2 s`);
       assert.ok(longest < 100, `the main thread ran a ${longest} ms task`);
-      // a Worker handed a module that is not algoglyph's says why, instead of going quiet
-      const why = await page.evaluate(() => new Promise((resolve) => {
-        const w = window.WaveglassDsp.air();
-        w.onmessage = (e) => { w.terminate(); resolve(e.data.error); };
-        WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])).then((module) => w.postMessage({ module }));
-      }));
-      assert.match(why, /ag_dsp_abi/);
+      // A broken module reports its error. Reload the exact Worker program in the same
+      // thread and send IQ before its real module arrives, as a USB stream can. Explicit
+      // reload lets the profiler observe startup even if Chrome won the initial race.
+      const joining = page.waitForEvent('worker');
+      const radio = await page.evaluateHandle(() => window.WaveglassDsp.air());
+      try {
+        const thread = await joining;
+        const why = await radio.evaluate((w) => new Promise((resolve) => {
+          w.onmessage = (e) => resolve(e.data.error);
+          WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]))
+            .then((module) => w.postMessage({ module }));
+        }));
+        assert.match(why, /ag_dsp_abi/);
+        if (coverage) await coverage.keep();
+        await thread.evaluate(() => importScripts(location.href));
+        const frames = await radio.evaluate((w) => new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(Error('no buffered IQ')), 10000);
+          w.onerror = (e) => reject(Error(e.message));
+          w.onmessage = ({ data }) => {
+            clearTimeout(timer);
+            if (data.error) reject(Error(data.error));
+            else resolve(data.frames.length);
+          };
+          const how = { block: 'waveglass.block.receiver.fm-broadcast', values: { width: 260000, deemph: 50 } };
+          const plan = { feed: true, rate: 8000000, how, listen: 99100000 };
+          w.postMessage({ iq: new Int8Array(100000) });
+          window.WaveglassDsp.module().then((module) => w.postMessage({ plan, module }));
+        }));
+        assert.ok(frames > 0);
+        if (coverage) await coverage.keep();
+      } finally {
+        await radio.evaluate((w) => w.terminate());
+        await radio.dispose();
+      }
     });
   }
 

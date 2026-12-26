@@ -303,7 +303,21 @@
   #rds-ps { font-size: 1.25rem; }
   #stereo-badge { width: auto; padding-inline: .375rem; }
   #quality-row { margin-top: 0; row-gap: 0; }
-  #plot-stats { flex: 1; }
+  #plot-stats { flex: 1; container-type: inline-size; align-self: center; }
+  #plot-stats > span { display: inline-block; white-space: nowrap; }
+  #plot-stats > span + span { margin-left: .5rem; }
+  @container (width < 340px) {
+    #plot-stats > span:nth-child(4) { display: none; }
+  }
+  @container (width < 248px) {
+    #plot-stats > span:nth-child(3) { display: none; }
+  }
+  @container (width < 188px) {
+    #plot-stats > span:nth-child(2) { display: block; margin-left: 0; }
+  }
+  @container (width < 106px) {
+    #plot-stats > span:nth-child(n) { display: none; }
+  }
   #frame-spectrum > div:first-child { flex-wrap: nowrap; }
   #frame-spectrum #plot-stats { min-width: 0; }
   #frame-spectrum.viz-max #plot-stats { display: block; }
