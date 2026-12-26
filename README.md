@@ -156,8 +156,9 @@ bar says what each part is.
   when its owner says so; a tune needs its key. See
   [A radio behind NAT](#a-radio-behind-nat-from-the-public-page).
 - **Takes other radios.** What a radio offers (rates, range, gains, switches) is a JSON record in
-  `drivers/`, not code, and one of your own may be a short script. The HackRF and the RTL-SDR (R820T
-  tuner) are tested on hardware. See [Another radio](#another-radio).
+  `drivers/`, not code. Choose a type and its own settings appear, drawn from that record. One of your own may be a
+  short script: put it on the server, or add it in the page. The HackRF and the RTL-SDR (R820T tuner) are tested on
+  hardware. See [Another radio](#another-radio).
 - **Receivers of your own.** What the radio receives is a profile: a short script that names a compiled
   receiver, the range of each setting and how it is shown. **Receivers…** in the Sound pane adds one while the
   radio plays, and the page, HTTP and agents have it at once ([`profiles/`](profiles/README.md)). Links and
@@ -664,10 +665,20 @@ server/native/waveglass driver check attic-fm.rhai   # the record it makes, or w
 server/native/waveglass driver list                  # every driver there is
 ```
 
-It is then a kind of radio like the others, in the page too, and a change counts from the radio's next start.
+A record as plain JSON (`<name>.json`) does as well. It is then a type of radio like the others: `GET /api/drivers`
+names it, **Add a radio** offers it with its own settings, and a change counts from the radio's next start.
+**The public page takes such a file too** (**Radios → Add a radio → It is not in the list**): it is read by the same
+interpreter and held to the same contract, a mistake is named with its line and column, and it stays in your browser
+until you remove it. It is never sent anywhere.
+
+What a driver file **can** do: name a radio, its ranges, rates, gains and switches, and match it to a device by its USB
+numbers when the page or SoapySDR can speak to it already. What it **cannot** do: teach the page a protocol it has no
+code for, run while the radio plays, read a file or the network, name a program to start, or switch on by default
+anything that puts a voltage on the antenna.
+
 Three to start from are in `examples/drivers/`: a dongle held to the FM band, a HackRF behind a mast amplifier,
 and an Airspy Mini, for which waveglass ships no record and which nobody has run yet. A script computes data
-and reaches nothing: no file, no network, no program. A switch the shipped record says powers the antenna keeps
+and reaches nothing: no file, no network, no program. A switch that any record your driver stands on says powers the antenna keeps
 that mark and stays off by default, so your driver cannot take the admin key off it by accident.
 
 ## For scripts and agents
@@ -719,15 +730,21 @@ server's receiver takes over).
 The button at the top right says which device you hear and how it fares. It opens one list: your radios
 far away first, then those on this computer, at an address and built in. Each row has the same parts: a
 name, its state in a word and a shape, what it is, and what you can do with it. A device that could not
-be connected says why in its own row. **Add a device** offers what this browser can reach: a USB device, a
-serial port, or an address on your network.
+be connected says why in its own row. 
+**Add a radio** asks one thing first: which type. The list comes from the records in `drivers/`, those of the page's
+server and your own. The moment you choose one, the ways to connect it stand under it (USB or a serial port of this
+computer, this page's server, an address), and so do its own settings: a HackRF brings its LNA, VGA and amplifier, an
+RTL-SDR its tuner gain and bias tee. Then there is one **Connect**. A way or a type that cannot be used here stays in the
+list and says why. No button and no line of the page's code names a product.
 
 The **Device** pane shows the controls of the one that is open. They are drawn from what the device says
 of itself, and a change is sent at once; with two connected, a switch stands above them. A new kind of
 device needs no change of the page (rule `project.devices-are-data`):
 
-- **A driver** (`src/gear/local.js`) opens one on this computer. It adds
-  `{ id, api, name, about, kind, may, filters, make }` to `WaveglassDrivers`.
+- **A record** (`drivers/*.json`, `server/driver.schema.json`) is the whole type: its name, ranges, settings, and the
+  USB numbers it goes by (`src/gear/types.js` derives the rest).
+- **A driver** (`src/gear/local.js`) is the code a protocol needs, when the page has none yet. It adds
+  `{ code, api, may, back, make }` to `WaveglassDrivers`, and a record names it by `code`.
 - **A source** (`src/gear/page.js`) lists some from elsewhere:
   `{ id, name, kind, transport, here, about, may }`, whatever the transport.
 - **A setting** (`src/gear/params.js`) is `{ key, name, kind, min, max, step, unit, default }`: a slider, a
@@ -739,7 +756,7 @@ says the same (`GEAR_SEED=<n>` repeats one). Why it is so: `.ai/repo/adrs/0021-d
 
 ### A HackRF on this computer (WebUSB)
 
-**Devices → Add a device → Choose a USB device** drives a HackRF One plugged into your computer from
+**Radios → Add a radio → HackRF → Connect** drives a HackRF One plugged into your computer from
 the page itself, over WebUSB (Chrome or Edge): no server, so it works on the public page too.
 `src/usb.js` speaks libhackrf's own vendor requests (receive only; no request that transmits is
 ever sent): it reads the board and firmware, opens the radio at 8 MS/s (2, 4, 8 or 10 offered),
@@ -760,7 +777,7 @@ a real HackRF is recorded yet. Decision and reviews: `.ai/repo/adrs/0003-webusb-
 
 ### A Flipper Zero on this computer (Web Serial)
 
-**Devices → Add a device → Choose a serial port** in the top bar opens a Flipper Zero on your computer's USB port from the page itself, in
+**Radios → Add a radio → Flipper Zero → Connect** in the top bar opens a Flipper Zero on your computer's USB port from the page itself, in
 Chrome or Edge, with no server and no app. Close qFlipper first: one program holds the port. The page
 shows the Flipper's live screen, so one with a broken display is usable again. Its buttons are on the
 page, and on the keyboard once the screen has the focus: the arrows, Enter and Backspace, with Shift for a
@@ -775,10 +792,10 @@ only what is yours, on a frequency you may use. The device's own menus can trans
 749–962 MHz). Each packet the Flipper decodes (AM: remotes, doorbells, sensors) is listed with its
 protocol, length, key and time; a repeat is counted. It only receives, and the screen rests meanwhile.
 
-With one permitted Flipper plugged in, the page reuses its port. Otherwise the browser asks which
+With one permitted Flipper plugged in and not in use, **Connect** reuses its port. Otherwise the browser asks which
 one. Only one program or tab can hold it. If opening fails with `NetworkError`, the page makes up to
-three attempts. Disconnect it in the other tab or quit qFlipper, then try again. **Choose USB port…**
-opens the chooser directly. If the device opens but stays silent through a second handshake, unplug
+three attempts. Disconnect it in the other tab or quit qFlipper, then try again from its row. **Forget** makes
+the browser ask again. If the device opens but stays silent through a second handshake, unplug
 the data cable and reconnect it. The page can reopen a permitted device after a cable change.
 **Disconnect** stops recovery. A missing card leaves the screen and buttons usable.
 
@@ -969,7 +986,7 @@ same data to a program.
 | [One screen, deep links](.ai/repo/features/one-screen.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-one-screen) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
 | [Sidebar for every reader](.ai/repo/features/sidebar-a11y.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-sidebar-a11y) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
 | [Demodulate in the browser](.ai/repo/features/browser-receiver.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-browser-receiver) | n/a | [yes](src/app.js) | [yes](src/index.html) | [yes](server/openapi.json) |
-| [HackRF over WebUSB](.ai/repo/features/webusb-hackrf.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-webusb-hackrf) | [yes](test/e2e.cjs) | [yes](src/app.js) | [yes](src/index.html) | n/a |
+| [HackRF over WebUSB](.ai/repo/features/webusb-hackrf.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-webusb-hackrf) | [yes](test/e2e.cjs) | [yes](src/gear/add.js) | [yes](src/index.html) | n/a |
 | [Flipper Zero](.ai/repo/features/flipper-zero.md) | [yes](test/flipper-ui.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-flipper-zero) | [yes](test/flipper-ui.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
 | [DSP chain, explained by algoglyph](.ai/repo/features/dsp-chain-plates.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-dsp-chain-plates) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Agents, MCP and WebMCP](.ai/repo/features/agents.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-agents) | [yes](test/e2e.cjs) | [yes](src/app.js) | [yes](src/index.html) | [yes](server/openapi.json) |
@@ -1033,7 +1050,7 @@ interactions, opens the radio from every link into it, and runs axe at 390 and 1
 - **[DSP stages](https://korczis.github.io/waveglass/stages/)** (13, from `server/dsp-chain.json`): [Blackman-Harris window](https://korczis.github.io/waveglass/stages/window/), [FFT](https://korczis.github.io/waveglass/stages/fft/), [Waterfall](https://korczis.github.io/waveglass/stages/waterfall/), [NCO](https://korczis.github.io/waveglass/stages/nco/), [Polyphase decimation](https://korczis.github.io/waveglass/stages/decimation/), [Channel filter](https://korczis.github.io/waveglass/stages/channel-filter/), [FM discriminator](https://korczis.github.io/waveglass/stages/fm-discriminator/), [AM envelope detector](https://korczis.github.io/waveglass/stages/am-envelope/), [De-emphasis](https://korczis.github.io/waveglass/stages/de-emphasis/), [Stereo pilot PLL](https://korczis.github.io/waveglass/stages/pilot-pll/), [RDS decoder](https://korczis.github.io/waveglass/stages/rds/), [High blend](https://korczis.github.io/waveglass/stages/high-blend/), [Rational resampler](https://korczis.github.io/waveglass/stages/resampler/)
 - **[Features](https://korczis.github.io/waveglass/features/)** (39, from `.ai/repo/features`): [Spectrum and waterfall](https://korczis.github.io/waveglass/features/spectrum-waterfall/), [Scan and presets](https://korczis.github.io/waveglass/features/scan-presets/), [Memory of the band](https://korczis.github.io/waveglass/features/survey/), [WFM, NFM and AM receiver](https://korczis.github.io/waveglass/features/receiver/), [Your own receivers](https://korczis.github.io/waveglass/features/receive-profiles/), [Station names](https://korczis.github.io/waveglass/features/station-names/), [Frequency plan](https://korczis.github.io/waveglass/features/frequency-plan/), [Band views](https://korczis.github.io/waveglass/features/band-views/), [Knowledge base](https://korczis.github.io/waveglass/features/knowledge-base/), [Device protocols](https://korczis.github.io/waveglass/features/device-protocols/), [Stereo and RDS](https://korczis.github.io/waveglass/features/stereo-rds/), [High blend for weak stations](https://korczis.github.io/waveglass/features/high-blend/), [Channel width](https://korczis.github.io/waveglass/features/channel-width/), [Tunes like a radio](https://korczis.github.io/waveglass/features/tuning/), [Memories](https://korczis.github.io/waveglass/features/memories/), [Remembers the page](https://korczis.github.io/waveglass/features/page-memory/), [Recorder](https://korczis.github.io/waveglass/features/recorder/), [Samples to keep](https://korczis.github.io/waveglass/features/iq-recording/), [One screen, deep links](https://korczis.github.io/waveglass/features/one-screen/), [Sidebar for every reader](https://korczis.github.io/waveglass/features/sidebar-a11y/), [Demodulate in the browser](https://korczis.github.io/waveglass/features/browser-receiver/), [HackRF over WebUSB](https://korczis.github.io/waveglass/features/webusb-hackrf/), [Flipper Zero](https://korczis.github.io/waveglass/features/flipper-zero/), [DSP chain, explained by algoglyph](https://korczis.github.io/waveglass/features/dsp-chain-plates/), [Agents, MCP and WebMCP](https://korczis.github.io/waveglass/features/agents/), [The public demo](https://korczis.github.io/waveglass/features/public-demo/), [One radio, shared](https://korczis.github.io/waveglass/features/shared-server/), [Radio bridges](https://korczis.github.io/waveglass/features/sdr-bridges/), [Many radios](https://korczis.github.io/waveglass/features/many-radios/), [Radio over the internet](https://korczis.github.io/waveglass/features/remote-radio/), [Radio selector](https://korczis.github.io/waveglass/features/radio-selector/), [Radio in one program](https://korczis.github.io/waveglass/features/rust-radio/), [Landing and existence matrix](https://korczis.github.io/waveglass/features/landing-matrix/), [Entity pages](https://korczis.github.io/waveglass/features/entity-pages/), [Guides](https://korczis.github.io/waveglass/features/guides/), [The radio explains itself](https://korczis.github.io/waveglass/features/app-explained/), [Done means deployed and verified](https://korczis.github.io/waveglass/features/done-gate/), [The site bar](https://korczis.github.io/waveglass/features/site-bar/), [English and Czech](https://korczis.github.io/waveglass/features/two-languages/)
 - **[MCP tools](https://korczis.github.io/waveglass/tools/)** (20, from `server/mcp.json`): [status](https://korczis.github.io/waveglass/tools/status/), [bridges](https://korczis.github.io/waveglass/tools/bridges/), [tune](https://korczis.github.io/waveglass/tools/tune/), [spectrum](https://korczis.github.io/waveglass/tools/spectrum/), [peaks](https://korczis.github.io/waveglass/tools/peaks/), [devices](https://korczis.github.io/waveglass/tools/devices/), [watch](https://korczis.github.io/waveglass/tools/watch/), [presets](https://korczis.github.io/waveglass/tools/presets/), [receiver](https://korczis.github.io/waveglass/tools/receiver/), [receiver_profiles](https://korczis.github.io/waveglass/tools/receiver-profiles/), [receiver_profile](https://korczis.github.io/waveglass/tools/receiver-profile/), [receiver_plan](https://korczis.github.io/waveglass/tools/receiver-plan/), [receiver_apply](https://korczis.github.io/waveglass/tools/receiver-apply/), [listen](https://korczis.github.io/waveglass/tools/listen/), [dsp_chain](https://korczis.github.io/waveglass/tools/dsp-chain/), [entity](https://korczis.github.io/waveglass/tools/entity/), [survey](https://korczis.github.io/waveglass/tools/survey/), [emissions](https://korczis.github.io/waveglass/tools/emissions/), [changes](https://korczis.github.io/waveglass/tools/changes/), [explain](https://korczis.github.io/waveglass/tools/explain/)
-- **[HTTP API operations](https://korczis.github.io/waveglass/operations/)** (28, from `server/openapi.json`): [GET /healthz](https://korczis.github.io/waveglass/operations/get-healthz/), [GET /readyz](https://korczis.github.io/waveglass/operations/get-readyz/), [GET /api/bridges](https://korczis.github.io/waveglass/operations/get-api-bridges/), [GET /api/radios](https://korczis.github.io/waveglass/operations/get-api-radios/), [POST /api/radios](https://korczis.github.io/waveglass/operations/post-api-radios/), [PUT /api/radios](https://korczis.github.io/waveglass/operations/put-api-radios/), [GET /api/radios/found](https://korczis.github.io/waveglass/operations/get-api-radios-found/), [PATCH /api/radios/{id}](https://korczis.github.io/waveglass/operations/patch-api-radios-id/), [DELETE /api/radios/{id}](https://korczis.github.io/waveglass/operations/delete-api-radios-id/), [GET /api/status](https://korczis.github.io/waveglass/operations/get-api-status/), [GET /api/params](https://korczis.github.io/waveglass/operations/get-api-params/), [GET /api/profiles](https://korczis.github.io/waveglass/operations/get-api-profiles/), [POST /api/profiles](https://korczis.github.io/waveglass/operations/post-api-profiles/), [DELETE /api/profiles/{id}](https://korczis.github.io/waveglass/operations/delete-api-profiles-id/), [GET /api/plan](https://korczis.github.io/waveglass/operations/get-api-plan/), [POST /api/plan](https://korczis.github.io/waveglass/operations/post-api-plan/), [GET /api/dsp-chain](https://korczis.github.io/waveglass/operations/get-api-dsp-chain/), [GET /api/bands](https://korczis.github.io/waveglass/operations/get-api-bands/), [GET /api/protocols](https://korczis.github.io/waveglass/operations/get-api-protocols/), [GET /api/entities](https://korczis.github.io/waveglass/operations/get-api-entities/), [POST /api/tune](https://korczis.github.io/waveglass/operations/post-api-tune/), [GET /api/spectrum](https://korczis.github.io/waveglass/operations/get-api-spectrum/), [GET /api/stream](https://korczis.github.io/waveglass/operations/get-api-stream/), [GET /api/iq](https://korczis.github.io/waveglass/operations/get-api-iq/), [GET /api/recording](https://korczis.github.io/waveglass/operations/get-api-recording/), [GET /api/audio](https://korczis.github.io/waveglass/operations/get-api-audio/), [GET /api/ws](https://korczis.github.io/waveglass/operations/get-api-ws/), [POST /mcp](https://korczis.github.io/waveglass/operations/post-mcp/)
+- **[HTTP API operations](https://korczis.github.io/waveglass/operations/)** (29, from `server/openapi.json`): [GET /healthz](https://korczis.github.io/waveglass/operations/get-healthz/), [GET /readyz](https://korczis.github.io/waveglass/operations/get-readyz/), [GET /api/bridges](https://korczis.github.io/waveglass/operations/get-api-bridges/), [GET /api/drivers](https://korczis.github.io/waveglass/operations/get-api-drivers/), [GET /api/radios](https://korczis.github.io/waveglass/operations/get-api-radios/), [POST /api/radios](https://korczis.github.io/waveglass/operations/post-api-radios/), [PUT /api/radios](https://korczis.github.io/waveglass/operations/put-api-radios/), [GET /api/radios/found](https://korczis.github.io/waveglass/operations/get-api-radios-found/), [PATCH /api/radios/{id}](https://korczis.github.io/waveglass/operations/patch-api-radios-id/), [DELETE /api/radios/{id}](https://korczis.github.io/waveglass/operations/delete-api-radios-id/), [GET /api/status](https://korczis.github.io/waveglass/operations/get-api-status/), [GET /api/params](https://korczis.github.io/waveglass/operations/get-api-params/), [GET /api/profiles](https://korczis.github.io/waveglass/operations/get-api-profiles/), [POST /api/profiles](https://korczis.github.io/waveglass/operations/post-api-profiles/), [DELETE /api/profiles/{id}](https://korczis.github.io/waveglass/operations/delete-api-profiles-id/), [GET /api/plan](https://korczis.github.io/waveglass/operations/get-api-plan/), [POST /api/plan](https://korczis.github.io/waveglass/operations/post-api-plan/), [GET /api/dsp-chain](https://korczis.github.io/waveglass/operations/get-api-dsp-chain/), [GET /api/bands](https://korczis.github.io/waveglass/operations/get-api-bands/), [GET /api/protocols](https://korczis.github.io/waveglass/operations/get-api-protocols/), [GET /api/entities](https://korczis.github.io/waveglass/operations/get-api-entities/), [POST /api/tune](https://korczis.github.io/waveglass/operations/post-api-tune/), [GET /api/spectrum](https://korczis.github.io/waveglass/operations/get-api-spectrum/), [GET /api/stream](https://korczis.github.io/waveglass/operations/get-api-stream/), [GET /api/iq](https://korczis.github.io/waveglass/operations/get-api-iq/), [GET /api/recording](https://korczis.github.io/waveglass/operations/get-api-recording/), [GET /api/audio](https://korczis.github.io/waveglass/operations/get-api-audio/), [GET /api/ws](https://korczis.github.io/waveglass/operations/get-api-ws/), [POST /mcp](https://korczis.github.io/waveglass/operations/post-mcp/)
 <!-- entities:end -->
 
 ## The site bar

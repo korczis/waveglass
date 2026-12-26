@@ -1,6 +1,6 @@
 // Two devices nobody has heard of, for test/devices.cjs: a receiver on USB with stages of its own names,
-// and a lamp on a serial port. Each is a driver as src/gear/local.js describes one, and nothing else in
-// the page knows of them.
+// and a lamp on a serial port. Each is a record (test/fake-records.json, which the test puts beside the
+// page's own) and code as src/gear/local.js describes it, and nothing else in the page knows of them.
 (() => {
   const log = [];
   const handle = (more) => ({ async forget() {}, ...more });
@@ -9,12 +9,13 @@
   const port = handle({ getInfo: () => ({ usbVendorId: 0xfeed, usbProductId: 2 }) });
   Object.defineProperty(navigator, 'usb', { value: api('getDevices', 'requestDevice', usb) });
   Object.defineProperty(navigator, 'serial', { value: api('getPorts', 'requestPort', port) });
-  const receiver = { id: 'zorp', api: 'usb', name: 'Zorp 9000', about: 'an invented receiver', kind: 'radio', filters: [{ vendorId: 0xfeed, productId: 1 }],
-    make: () => ({ why: (e) => e.message, async open(_, { gone }) {
-      const inner = window.WaveglassDemo.createDemo([]);
+  const receiver = { code: 'zorp', api: 'usb',
+    make: (context) => ({ why: (e) => e.message, async open(_, { settings, limits: told }) {
+      log.push(`with ${JSON.stringify(settings)} of ${told.rates}`);
+      const inner = window.WaveglassDemo.createDemo([], [], await context.profiles());
       const { limits: known } = await inner.status();
-      const own = { gains: { frob: 6 }, switches: { hum: false }, settings: { taper: 'hann', trim: 0.5 } };
-      const limits = { ...known, freq: [24e6, 1766e6], gains: [{ id: 'frob', label: 'Frob gain', min: 0, max: 21, step: 3, default: 6 }], switches: [{ id: 'hum', label: 'Hum filter', default: false }],
+      const own = { gains: { frob: 6, ...settings.gains }, switches: { hum: false }, settings: { taper: 'hann', trim: 0.5 } };
+      const limits = { ...known, freq: told.freq, gains: told.gains, switches: [{ id: 'hum', label: 'Hum filter', default: false }],
         params: [{ key: 'taper', name: 'Taper', kind: 'choice', options: [{ value: 'hann', name: 'Hann' }, { value: 'flat', name: 'Flat top' }], default: 'hann' },
           { key: 'trim', name: 'Trim', kind: 'range', min: -2, max: 2, step: 0.25, unit: 'ppm', default: 0.5, advanced: true, needs: { key: 'taper', is: ['flat'] } }, { key: 'broken', name: 'Broken', kind: 'range', min: 5, max: 1, step: 1 }] };
       const all = (p) => ({ ...p, ...own, gains: { ...own.gains }, switches: { ...own.switches }, settings: { ...own.settings } });
@@ -26,7 +27,7 @@
         connect(onFrame, onState) { end = (why) => { stop(); onState(why, true); }; const stop = inner.connect((f) => onFrame({ ...f, simulated: false, gain: { ...own.gains, ...own.switches } })); return stop; },
         close() { log.push('closed'); } } };
     } }) };
-  const lamp = { id: 'lamp', api: 'serial', name: 'Glow Worm', about: 'an invented lamp', kind: 'device', filters: [{ usbVendorId: 0xfeed, usbProductId: 2 }],
+  const lamp = { code: 'lamp', api: 'serial',
     make: () => ({ why: (e) => e.message, async open(_, { gone }) {
       const at = { level: 40, on: true };
       window.__lamp = { at, gone };

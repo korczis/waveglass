@@ -7,7 +7,6 @@
 (function (g) {
   'use strict';
   const W = g.WaveglassFlipperWire;
-  const USB = { usbVendorId: 0x0483, usbProductId: 0x5740 };
   const LINE = { baudRate: 230400, bufferSize: 65536 }; // the browser's own 255 bytes are less than a frame
   const PAUSE_MS = 500;
   // A driver can still be releasing the previous handle. Only retry a failed open
@@ -257,6 +256,5 @@
     return { open, why };
   }
   g.WaveglassFlipperView = { retry };
-  g.WaveglassDrivers.push({ id: 'flipper', api: 'serial', name: 'Flipper Zero', about: 'screen, buttons, card, remotes nearby', filters: [USB],
-    kind: 'device', may: ['listens', 'screen', 'buttons', 'files', 'transmits'], back: true, make });
+  g.WaveglassDrivers.push({ code: 'flipper', api: 'serial', may: ['listens', 'screen', 'buttons', 'files', 'transmits'], back: true, make });
 })(globalThis);

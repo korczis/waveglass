@@ -133,27 +133,33 @@
         <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How it connects</summary><p class="pb-2">The browser and the radio connect directly and encrypted, through the NATs between them. Each side learns the other's public address.</p></details>
       </section>
       <button id="btn-add" data-way type="button" aria-expanded="false" aria-controls="add-device" class="flex w-full min-h-11 items-center justify-center gap-2 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-4 focus-visible:ring-neutral-tertiary aria-expanded:bg-neutral-tertiary-medium">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a device</button>
-      <div id="add-device" class="hidden p-3 space-y-3 border border-default rounded-base">
-        <div>
-          <h3 class="text-sm font-semibold text-heading">Plugged into this computer</h3>
-          <div class="grid gap-2 mt-1" x-data>
-            <template x-for="w in $store.gear.ways" :key="w.api">
-              <div class="flex items-center gap-3"><p class="flex-1 min-w-0"><span class="block text-sm font-medium text-heading" x-text="w.label"></span><span :id="'add-' + w.api + '-about'" class="block text-xs text-body" x-text="w.about"></span></p>
-              <button type="button" data-way :data-add="w.api" :disabled="!w.there" :aria-label="w.does" :aria-describedby="'add-' + w.api + '-about'" @click="$store.gear.add(w.api)" class="shrink-0 min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-4 focus-visible:ring-neutral-tertiary disabled:text-body disabled:cursor-not-allowed">Choose…</button></div>
-            </template>
-          </div>
-          <details class="text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">What it needs, and what it does</summary><p class="pb-2">Chrome or Edge on a secure page. The browser opens its own window and asks which device this page may use; it keeps the permission for this site until you forget the device here. Nothing is opened before you click. Another program that holds the device must let it go first; Linux may need a udev rule for it, and Windows its USB driver.</p></details>
-        </div>
-        <div class="pt-3 border-t border-default">
-          <h3 class="mb-2 text-sm font-semibold text-heading">On your network or VPN</h3>
-        <form id="address-form" class="flex gap-2 " novalidate>
-          <label for="in-address" class="sr-only">Address of a radio on your network or VPN</label>
-          <input id="in-address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.0.2.20" aria-describedby="address-state" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand placeholder:text-body">
-          <button type="submit" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Connect</button>
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a radio</button>
+      <div id="add-device" class="hidden space-y-3">
+        <fieldset><legend class="px-2 mb-1 text-sm font-semibold text-heading">What kind is it?</legend>
+          <ul id="add-types" class="overflow-hidden border border-default rounded-base divide-y divide-default"></ul>
+        </fieldset>
+        <form id="add-form" role="group" aria-labelledby="add-title" class="hidden px-3 pt-3 pb-3 space-y-3" novalidate>
+          <h3 id="add-title" class="sr-only"></h3>
+          <p id="add-note" class="text-xs text-body empty:hidden"></p>
+          <div id="add-ways"></div>
+          <div id="add-params" class="space-y-3 empty:hidden"></div>
+          <p id="add-asks" class="text-xs text-body empty:hidden"></p>
+          <details id="add-net" class="hidden text-xs text-body"><summary class="flex min-h-11 items-center text-sm font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How this page reaches it</summary><p class="pb-2">This page goes straight to the radio: no server stands between them, and the address stays in this browser. The radio may be behind NAT, as long as this computer reaches it, over a VPN such as Tailscale for example. Chrome or Edge asks once whether the page may reach your network, and the radio must let this site in: start it with <code>--origins</code>.</p></details>
+          <button id="add-connect" type="submit" class="w-full min-h-11 px-3 text-sm font-medium text-white bg-brand rounded-base hover:bg-brand-strong focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-medium disabled:opacity-50 disabled:cursor-not-allowed">Connect</button>
+          <p id="add-state" role="status" class="text-xs font-medium text-heading empty:hidden"></p>
+          <details id="add-record" class="text-xs text-body"><summary class="flex min-h-11 items-center text-sm font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">About this record</summary><p id="add-about" class="pb-2"></p></details>
         </form>
-          <details class="text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">A radio at home, on your network or VPN</summary><p class="pb-2">This page goes straight to the radio: no server stands between them, and the address stays in this browser. The radio may be behind NAT, as long as this computer reaches it, over a VPN such as Tailscale for example. Chrome or Edge asks once whether the page may reach your network, and the radio must let this site in: start it with <code>--origins</code>.</p></details>
-        </div>
+        <details id="own-drivers" class="px-2"><summary class="flex min-h-11 items-center text-sm font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">It is not in the list</summary>
+          <div class="space-y-2 pb-2 text-xs text-body">
+            <p>Describe it in a file: what it is called, what it tunes, its gains and switches. A script (.rhai) may stand on a type above, a record (.json) says it all. The file is read here, checked, and kept in this browser alone.</p>
+            <p id="own-limits"></p>
+            <label for="own-file" class="block text-sm font-medium text-heading">Driver file</label>
+            <input id="own-file" type="file" accept=".rhai,.json" aria-describedby="own-limits own-state" class="block w-full h-11 text-sm text-heading bg-neutral-secondary-medium border border-default-medium rounded-base cursor-pointer file:h-full file:me-3 file:px-3 file:border-0 file:bg-neutral-tertiary file:text-heading file:text-sm file:font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+            <p id="own-state" role="status" class="text-sm font-medium text-heading empty:hidden [overflow-wrap:anywhere]"></p>
+            <ul id="own-list" class="divide-y divide-default empty:hidden"></ul>
+          </div>
+        </details>
+        <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center text-sm font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">What it needs, and what it does</summary><p class="pb-2">A device on this computer needs Chrome or Edge on a secure page. The browser opens its own window and asks which device this page may use; it keeps the permission for this site until you forget the device here. Nothing is opened before you click. Another program that holds the device must let it go first; Linux may need a udev rule for it, and Windows its USB driver.</p><p class="pb-2">A radio at an address is reached straight from this page: no server stands between them, and the address stays in this browser. It may be behind NAT, as long as this computer reaches it, over a VPN such as Tailscale for example. Chrome or Edge asks once whether the page may reach your network, and the radio must let this site in: start it with <code>--origins</code>.</p></details>
         <a id="radio-public" target="_blank" rel="noopener" class="hidden [&:not(.hidden)]:inline-flex min-h-11 items-center text-xs font-medium text-fg-brand hover:underline lg:min-h-8">Open this radio on the public page</a>
         <details id="bridges" class="hidden text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How they are shared</summary><p class="pb-2">This page's server reaches each of these radios through its radio bridge. Everyone who opens a radio shares its tuning; the address of this page keeps which one you chose.</p></details>
       </div>
@@ -774,6 +780,7 @@
   <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./devices.js"></script>
   <script data-inline-src="./demo.js"></script>
+  <script data-inline-src="./gear/types.js"></script>
   <script data-inline-src="./gear/local.js"></script>
   <script data-inline-src="./usb.js"></script>
   <script data-inline-src="./flipper/wire.js"></script>
@@ -798,6 +805,8 @@
   <script data-inline-src="./setup-model.js"></script>
   <script data-inline-src="./setup.js"></script>
   <script data-inline-src="./address.js"></script>
+  <script data-inline-src="./gear/own.js"></script>
+  <script data-inline-src="./gear/add.js"></script>
   <script data-inline-src="./patience.js"></script>
   <script data-inline-src="./remote.js"></script>
   <script data-inline-src="./auto-gain.js"></script>

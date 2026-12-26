@@ -21,6 +21,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
+const { APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -50,7 +51,7 @@ async function step(name, fn) {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
-    args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+    args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const consoleErrors = [];
   // a page of its own context, so its theme and its media are its own; its errors are kept
   const open = async (viewport = { width: 1440, height: 900 }) => {

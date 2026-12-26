@@ -9,6 +9,7 @@
   const SPEC = JSON.parse(document.getElementById('mcp-spec').textContent);
   const BANDS = JSON.parse(document.getElementById('bands-data').textContent);
   const DEVICES = JSON.parse(document.getElementById('protocols-data').textContent);
+  const RECORDS = JSON.parse(document.getElementById('drivers').textContent); // drivers/*.json by their names
   const PRESETS = BANDS.map(({ label, mhz, mode, step }) => ({ label, mhz, mode, step })); // as the MCP tool answers them
   // The DSP stages and the algoglyph plate of each (server/algoglyph-plates.json, inlined at build):
   // the sidebar's DSP chain is rendered from it, and the dsp_chain tool answers with it.
@@ -1369,7 +1370,7 @@
     const band = bandNow() || elsewhere();
     bandView.show(band);
     bandView.frame(frame, state.signals, state.dial, air.settled());
-    if (state.words) { paintNowPlaying(frame); paintHearing(band); paintBands(); }
+    if (state.words) { paintNowPlaying(frame); paintHearing(band); }
     tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
   }
 
@@ -2211,7 +2212,15 @@
   // ---- devices on this computer (src/gear/local.js) -------------------------------------------------
   // One that receives takes the place of the page's own source; the receiver then runs here. It is
   // opened by a click only, and closed by one. One that does not is worked in its own pane beside it.
-  const tellLocal = (text, bad = false) => { $('local-state').textContent = text; danger($('local-state'), bad); };
+  // what is said about a radio stands where it was asked for: under Connect, else over the lists
+  const teller = (id) => (text, bad = false) => { if (adding && adding.sending()) adding.tell(text, bad); else { $(id).textContent = text; danger($(id), bad); } };
+  const tellLocal = teller('local-state');
+  let adding = null;
+  let served = null; // the drivers of this page's server (GET /api/drivers), when it has one that manages its radios
+  const ownDrivers = window.WaveglassOwnDrivers({ board, shipped: RECORDS, rhai: async () => { host = host || await window.WaveglassBands.interpreter(await partOf('rhai.wasm')); return host; } });
+  let host = null;
+  const records = () => ({ shipped: RECORDS, server: served || {}, own: ownDrivers.records() });
+  const browser = window.isSecureContext ? { usb: navigator.usb, serial: navigator.serial } : {};
   const unit = window.WaveglassFrontEnd({ box: $('unit-params'), esc, word, say, prefix: 'unit', onSet: async (u, d) => {
     const link = nearby.link(gear.get().inspected);
     let said = '';
@@ -2221,7 +2230,7 @@
   } });
   let begun;
   const ready = new Promise((resolve) => { begun = resolve; }); // the page has a source of its own to give up
-  const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: window.WaveglassDrivers, browser: window.isSecureContext ? { usb: navigator.usb, serial: navigator.serial } : {}, say, heard, tell: tellLocal, leave: goHome,
+  const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, say, word, heard, tell: tellLocal, leave: goHome,
     async take(source) { await ready; return take(source); },
     context: { $, say, heard, danger, records: DEVICES.protocols,
       // the tuning goes along; another radio keeps its own stages and switches
@@ -2230,11 +2239,9 @@
     opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); } });
   const putLocal = window.WaveglassDevicesPage.way('local', { title: say('On this computer'), choose: (key) => nearby.connect(`local:${key}`), acts: (d) => nearby.acts(d) });
   function initLocal() {
-    const store = window.Alpine.store('gear');
-    store.ways = nearby.ways().map((w) => ({ ...w, label: w.api === 'usb' ? say('USB device') : say('Serial port'), does: w.api === 'usb' ? say('Choose a USB device') : say('Choose a serial port'),
-      about: w.there ? w.names.join(', ') : w.api === 'usb' ? say('this browser has no WebUSB: Chrome or Edge, on a secure page, has it') : say('this browser has no Web Serial: Chrome or Edge on a computer, on a secure page, has it') }));
-    store.add = (api) => nearby.choose(api);
+    let inspected = null;
     gear.on((s, e) => { // the settings of a device worked by itself
+      if (s.inspected !== inspected) { inspected = s.inspected; $('unit-state').textContent = ''; } // what was said of another one
       const link = ['inspect', 'opened'].includes(e.type) && nearby.link(s.inspected);
       if (link && link.params) { unit.paint({ params: link.params }); unit.fill(link.values()); }
     });
@@ -2269,23 +2276,52 @@
   const radios = window.WaveglassRadios({ $, wide: window.matchMedia('(min-width: 1024px)') });
   const setup = window.WaveglassSetup({ $, say, word, heard, covered: () => [$('sidebar'), $('rail'), $('main-content'), $('explain')],
     // the public page has no server: an example answers there
-    server: () => (state.home && state.home.simulated ? window.WaveglassSetupDemo.create(JSON.parse($('drivers').textContent)) : null),
+    server: () => (state.home && state.home.simulated ? window.WaveglassSetupDemo.create(RECORDS) : null),
     onToggle: () => writeUrl(), openRadio(id) { setup.close(); bridges.choose(id); } });
   $('btn-setup').addEventListener('click', () => { radios.close(false); setup.open(); });
   const homeRows = window.WaveglassRadioRows({ attr: 'home', title: say('Built in'), async onChoose(id) {
     if (id === 'server') return goHome();
-    const last = board.get('tuning');
+    return simulated(board.get('tuning'));
+  } });
+  async function simulated(tuning) {
     await take(state.home.simulated ? state.home : await demoSource());
-    if (last) await tune({ ...last });
+    if (tuning) await tune({ ...tuning });
     radios.close();
     return true;
-  } });
-  const addresses = window.WaveglassAddresses({ $, board, say, heard, danger, at: serverSource,
+  }
+  const addresses = window.WaveglassAddresses({ board, say, heard, tell: teller('address-state'), at: serverSource,
     calling: (url) => gear.send({ type: 'open', id: `address:${url}` }), failed: (url, why) => gear.send(why ? { type: 'failed', id: `address:${url}`, why } : { type: 'closed', id: `address:${url}` }),
     async join(source) {
       await take(source);
       radios.close();
     } });
+  // "Add a radio" (src/gear/add.js): what each way to connect does here
+  const near = (api) => (type, settings) => nearby.add(type.id, api, settings);
+  adding = window.WaveglassAddRadio({ $, esc, word, say, heard, danger, own: ownDrivers, sources: records,
+    any: { label: say('Any radio with a waveglass server'), about: say('its address is enough: it says itself what it is') },
+    here: () => ({ codes: window.WaveglassDrivers, browser: { usb: !!browser.usb, serial: !!browser.serial }, served: served && Object.keys(served), keyed: setup.keyed() }),
+    changed: () => nearby.refresh(),
+    connect: { usb: near('usb'), serial: near('serial'),
+      async page(type, settings) { await ready; await simulated(settings); return ''; },
+      async address(type, settings, asked) {
+        await ready;
+        if (await addresses.open(asked['radio-address']) && Object.keys(settings).length) await tune(settings);
+        return '';
+      },
+      async server(type, settings, asked) {
+        const id = await setup.install(type.id, { name: asked['radio-name'], serial: asked['device-serial'], key: asked['admin-key'] }, settings);
+        await bridges.choose(id);
+        return say('{1} is added to this server and switched on: it is shown once it answers.', asked['radio-name']);
+      } } });
+  /** The types this page's server knows beside the shipped ones: its own drivers folder. */
+  async function askServer() {
+    if (state.home !== live) return;
+    const res = await fetch('api/drivers', { cache: 'no-store' }).catch(() => null);
+    if (!res || !res.ok) return; // an older server, or one radio's own process
+    served = (await res.json()).drivers;
+    adding.paint();
+    await nearby.refresh();
+  }
   // the way from a radio's own page to the public one, with this radio's address after the #: a
   // browser never sends that part to anybody
   $('radio-public').href = `${ENTITIES.site}${LANG === 'en' ? '' : `${LANG}/`}app/#radio=${encodeURIComponent(location.origin)}`;
@@ -2295,7 +2331,8 @@
       history.replaceState(null, '', location.pathname + location.search);
       radios.open();
       radios.add(true);
-      addresses.offer(link);
+      const at = addresses.base(link);
+      if (at) adding.offer(at);
       return;
     }
     const last = board.get('radio');
@@ -2404,6 +2441,7 @@
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();
+    askServer();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(follow, 5000);

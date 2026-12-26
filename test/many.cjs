@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { radios } = require('./panes.cjs');
+const { radios, kind, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -57,7 +57,7 @@ function site() {
     server.stdout.on('data', (d) => { const m = /http:\/\/[\d.]+:\d+/.exec(String(d)); if (m) ok(m[0]); });
   });
   const radio = (...args) => execFileSync(PROGRAM, ['radio', ...args], { env: { ...env, WAVEGLASS_URL: url } }).toString();
-  const browser = await chromium.launch({ executablePath: flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome'), headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath: flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome'), headless: true, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const errors = [];
   let coverage;
   let example = {}; // the example's page, a reading of its own
@@ -347,6 +347,36 @@ function site() {
         fetch(`${u}/api/radios`, { method: 'POST', mode: 'no-cors', body: '{}' })].map((p) => p.catch(() => 0))), url);
       assert.equal((await (await fetch(`${url}/api/params?bridge=attic`)).json()).freq, 98e6);
       assert.equal(radio('list').trim().split('\n').length, 2);
+    });
+
+    await step('a driver file in the server\'s folder is a type in the page at once, and Connect adds a radio of it to the server', async () => {
+      fs.mkdirSync(path.join(state, 'drivers'), { recursive: true });
+      fs.writeFileSync(path.join(state, 'drivers', 'shed.rhai'), 'let r = base("sim");\nr.label = "Shed receiver";\nr.gains[0]["default"] = 8;\nr');
+      fs.writeFileSync(path.join(state, 'drivers', 'wrong.rhai'), 'let r = base("sim");\nr.default_rate = 7;\nr');
+      const said = async (headers) => (await (await fetch(`${url}/api/drivers`, { headers })).json());
+      const all = await said({});
+      assert.deepEqual([all.schema, all.drivers.shed.label, all.broken, 'wrong' in all.drivers], ['waveglass-drivers/1', 'Shed receiver', undefined, false], 'what is wrong is the owner\'s to know');
+      const { broken } = await said({ Authorization: `Bearer ${env.WAVEGLASS_ADMIN_KEY}` });
+      assert.match(JSON.stringify(broken), /wrong[\s\S]*2:3/, 'with its line and column');
+      await set.evaluate(() => sessionStorage.clear());
+      await set.goto(`${url}/`);
+      await frames(set);
+      await kind(set, 'shed', 'server');
+      assert.equal(await set.inputValue('#add-lna-number'), '8', 'its own default');
+      const connect = async (key) => { await set.fill('#add-admin-key', key); await set.click('#add-connect'); };
+      const answer = (re) => set.waitForFunction((x) => new RegExp(x).test(document.getElementById('add-state').textContent), re.source, { timeout: 25000 });
+      await set.fill('#add-radio-name', 'Shed');
+      await connect('wrong');
+      await answer(/key/);
+      await connect(env.WAVEGLASS_ADMIN_KEY);
+      await answer(/^Shed is added to this server and switched on/);
+      await title(set, 'Shed');
+      await set.waitForFunction(() => window.__sdr.last && window.__sdr.last.gain.lna === 8, null, { timeout: 25000 });
+      const { radios: now } = await configured();
+      const its = now.find((r) => r.name === 'Shed');
+      assert.deepEqual([its.driver, its.enabled, its.start.gains.lna], ['shed', true, 8]);
+      await kind(set, 'shed', 'server');
+      assert.equal(await set.$('#add-admin-key'), null, 'the key it took is not asked for twice');
     });
 
     await step('no page errors', async () => assert.deepEqual(errors, []));

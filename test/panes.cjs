@@ -29,13 +29,12 @@ exports.arrives = async (page, link) => {
 };
 /** A summary opens what it stands on, and closes it again. */
 exports.unfolds = async (page, box) => {
-  const more = page.locator(`${box} details`);
+  const more = page.locator(`details${box}, ${box} details`);
   await more.locator('summary').click();
   await more.locator(':scope > :not(summary)').first().waitFor();
   await more.locator('summary').click();
   await more.locator(':scope > :not(summary)').first().waitFor({ state: 'hidden' });
 };
-/** Opens the selector in the top bar (src/radios.js), where every way to another radio is. */
 /** Opens the list of devices in the top bar (src/radios.js), with the ways to one more and the key's field. */
 exports.radios = async (page) => {
   if (!(await page.isVisible('#radio-panel'))) await page.click('#btn-radio');
@@ -43,6 +42,23 @@ exports.radios = async (page) => {
   if (!(await page.isVisible('#add-device'))) await page.click('#btn-add');
   const key = await page.$('#remote-key:not([open]) > summary');
   if (key) await key.click();
+};
+/** Chrome's arguments and an answer for the meeting place of radios over the internet (server/remote.json): a
+ *  test's page never asks the public one, whose radios are real. */
+const MEETING = require('../server/remote.json').rendezvous;
+exports.APART = [`--host-resolver-rules=MAP ${new URL(MEETING).host} ~NOTFOUND`];
+exports.nobodyWaits = (context, radios = []) => context.route(`${MEETING}/**`, (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { radios } }));
+/** Chooses a type of radio, and how it is connected when it is said, in the open list. */
+exports.kind = async (page, type, way) => {
+  await exports.radios(page);
+  await page.check(`[data-type="${type}"] > label input`);
+  if (way) await page.check(`[name="add-way"][value="${way}"]`);
+};
+/** Adds a radio of a type as a reader does: the type, its settings { id: value }, Connect. */
+exports.add = async (page, type, { way, fill = {} } = {}) => {
+  await exports.kind(page, type, way);
+  for (const [id, v] of Object.entries(fill)) await page.fill(`#add-${id}`, v);
+  await page.click('#add-connect');
 };
 /** The row of a device of one driver, in the open list: its state, and what is said of it. */
 exports.row = (page, id) => page.evaluate((k) => {

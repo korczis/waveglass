@@ -23,7 +23,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
-const { pane } = require('./panes.cjs');
+const { pane, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -127,7 +127,7 @@ function measure(within) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}${BASE_PATH}`;
   const local = (u) => (u.startsWith(SITE) ? base + u.slice(SITE.length) : u);
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox'] });
   const page = patient(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];

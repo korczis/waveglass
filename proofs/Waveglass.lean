@@ -13,6 +13,7 @@ import Waveglass.Cushion
 import Waveglass.Decoder
 import Waveglass.Door
 import Waveglass.Drivers
+import Waveglass.Types
 import Waveglass.Fan
 import Waveglass.Params
 import Waveglass.Gear

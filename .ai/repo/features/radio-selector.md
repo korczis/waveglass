@@ -15,15 +15,16 @@ tags: [server, ui, remote]
 
 ## What it does
 
-It names the radio in use and its state, and opens with a click or `C`. The panel moves by the arrow keys, closes with Escape and is a sheet at the bottom of a phone. One button adds a device and offers what this browser can reach. The settings of the open device are drawn from its own description. A radio that does not open leaves the page with the one it had and says why: the browser's permission, the network, or the radio's own list of sites. An address is kept in this browser, opened again on the next visit when the browser need not ask, and never put into the page's address. A radio's own page links to the public one with its address after the `#`, which a browser sends to nobody.
+It names the radio in use and its state, and opens with a click or `C`. The panel moves by the arrow keys, closes with Escape and is a sheet at the bottom of a phone. **Add a radio** asks for its type; the ways to connect that type and its own settings then appear under it, drawn from its record. A type that cannot be used here says why. A driver file of your own, a script or JSON, adds a type without a new build: on a server, or in this browser alone. The settings of the open device are drawn from its own description. A radio that does not open leaves the page with the one it had and says why: the browser's permission, the network, or the radio's own list of sites. An address is kept in this browser, opened again on the next visit when the browser need not ask, and never put into the page's address. A radio's own page links to the public one with its address after the `#`, which a browser sends to nobody.
 
 ## What it does not do
 
-It does not find a way through NAT by itself: this computer must reach the radio, on its network or over a VPN. It works in Chrome and Edge, which ask about the local network; another browser may refuse, and the page says so. It never tunes a radio because you opened it, and never starts the sound.
+It does not find a way through NAT by itself: this computer must reach the radio, on its network or over a VPN. It works in Chrome and Edge, which ask about the local network; another browser may refuse, and the page says so. It never tunes a radio because you opened it, and never starts the sound. A driver file is data: it teaches the page no new protocol, reaches no file and no network, and cannot switch on a voltage on the antenna by default.
 
 ## Evidence
 
-- test: the radio selector reaches Web Serial before a server answers
+- test: the list of types reaches Web Serial on a phone before a server answers
+- test: test/add-radio.test.mjs
 - test: a Flipper recovers while the same radio keeps playing
 - test: a radio at an address: its spectrum, tuning with its key, sound
 - test: each reason a radio cannot be opened is said, and the page keeps the radio it had
@@ -37,6 +38,8 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - explained: This page goes straight to the radio
 - ui: btn-radio
 - ui: btn-add
+- ui: add-connect
+- api: /api/drivers
 - api: /api/bridges
 - mcp: bridges
 - opens: #run

@@ -1,5 +1,5 @@
 // Devices nobody has heard of, in a real browser (test/fake-devices.js): the page lists them, connects
-// them, draws the controls they describe and sets them, by the pointer and by keys, on a phone and a
+// them by their type, draws the controls they describe and sets them, by the pointer and by keys, on a phone and a
 // desktop, light and dark. Nothing in the page knows their names (rule project.devices-are-data).
 //
 //   node test/devices.cjs [--chrome <path>] [--out test/.out]     WG_COVERAGE=<file> as in test/e2e.cjs
@@ -17,6 +17,9 @@ const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] 
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const DIST = path.join(__dirname, '../dist');
+const RECORDS = fs.readFileSync(path.join(__dirname, 'fake-records.json'), 'utf8').trim();
+/** The page with the invented records beside its own: a new type is that, and no line of the page. */
+const shows = (f) => fs.readFileSync(f, 'utf8').replace(/(<script id="drivers"[^>]*>)\{/, (_, tag) => `${tag}${RECORDS.slice(0, -1)},`);
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 let failures = 0; let passed = 0;
 async function step(name, fn) {
@@ -30,8 +33,11 @@ async function step(name, fn) {
   for (const [width, height, theme, lang] of [[1280, 900, 'light', ''], [390, 844, 'dark', 'cs/'], [1440, 900, 'dark', ''], [390, 844, 'light', '']]) {
     const at = `${width} ${theme}${lang && ' cs'}`;
     const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, hasTouch: width < 600 });
+    await context.route('**', (r) => r.abort()); // nothing here asks a server: the meeting place of real radios neither
     await context.route('https://waveglass.test/**', (r) => { const f = path.join(DIST, new URL(r.request().url()).pathname, 'index.html');
-      return fs.existsSync(f) ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(f) }) : r.fulfill({ status: 404, body: '' }); });
+      const part = path.join(DIST, new URL(r.request().url()).pathname);
+      if (part.endsWith('.wasm') && fs.existsSync(part)) return r.fulfill({ contentType: 'application/wasm', body: fs.readFileSync(part) });
+      return fs.existsSync(f) ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: shows(f) }) : r.fulfill({ status: 404, body: '' }); });
     const page = await context.newPage();
     const coverage = process.env.WG_COVERAGE && width === 1280 ? await require('./browser-coverage.cjs').record(page) : null;
     const errors = []; const warned = [];
@@ -50,30 +56,59 @@ async function step(name, fn) {
       if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ content: AXE });
       assert.deepEqual(await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
         .then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`))), [], what);
-      const small = await page.$$eval('#radio-panel :is(button, select, summary, input:not([type=checkbox])), #pane-radio :is(button, select, summary, input:not([type=checkbox]))', (l, least) => l.filter((e) => e.offsetParent)
+      const small = await page.$$eval('#radio-panel :is(button, select, summary, input:not([type=checkbox], [type=radio]), label:has([type=radio])), #pane-radio :is(button, select, summary, input:not([type=checkbox]))', (l, least) => l.filter((e) => e.offsetParent)
         .map((e) => [e.id || e.textContent.trim().slice(0, 24), Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < least), width < 600 ? 44 : 24);
       assert.deepEqual(small, [], `${what}: a target too small`);
       await page.screenshot({ path: path.join(OUT, `devices-${width}-${theme}-${what}.png`) });
     };
     const shown = async (id) => { if (!(await page.isVisible(`#pane-${id}`)) && width < 600) await page.click('#toggleSidebarMobile'); await pane(page, id); };
 
-    await step(`${at}: one way to add a device, worked by keys, offers what this browser reaches`, async () => {
+    const pick = (id) => page.check(`[data-type="${id}"] > label input`);
+    const drawn = () => page.$$eval('#add-params [data-param]', (l) => l.map((e) => e.dataset.param));
+    await step(`${at}: one list of types; the one that is chosen brings its own settings, by keys`, async () => {
       await page.click('#btn-radio');
       assert.ok((await page.$$eval('#radio-panel section > h3', (l) => l.map((h) => h.textContent))).every(Boolean), 'every group says how it is reached');
       await well('list');
       await page.focus('#btn-add');
       await page.keyboard.press('Enter');
       assert.equal(await page.getAttribute('#btn-add', 'aria-expanded'), 'true');
-      assert.deepEqual(await page.$$eval('[data-add]', (l) => l.map((b) => b.dataset.add)), ['usb', 'serial'], 'one for each window of the browser, however many products');
-      await page.keyboard.press('ArrowDown');
-      assert.equal(await page.evaluate(() => document.activeElement.dataset.add), 'usb');
-      await well('add');
+      const types = Object.keys(JSON.parse(await page.textContent('#drivers')));
+      assert.deepEqual(await page.$$eval('#add-types > li', (l) => l.map((e) => e.dataset.type)), [...types, 'any'], 'each record is a type, and an address needs none');
+      const names = await page.$$eval('#add-types > li > label span:first-child > span:first-child', (l) => l.map((e) => e.textContent.toLowerCase().split(' ')[0]));
+      const buttons = await page.$$eval('button', (l) => l.filter((b) => !b.closest('[data-local], section li')).map((b) => (b.textContent + (b.getAttribute('aria-label') || '')).toLowerCase()));
+      for (const n of names.filter((x) => !/^(simul|any|jakékoli)/.test(x))) assert.deepEqual(buttons.filter((b) => b.includes(n)), [], `no button is named after ${n}`);
+      assert.equal(await page.isVisible('#add-form'), false);
+      await well('types');
+      await page.focus('[data-type="zorp"] input');
+      await page.keyboard.press('Space');
+      assert.deepEqual(await drawn(), ['start-rate', 'frob', 'hum', 'lnb'], 'its own settings, at that moment');
+      assert.deepEqual(await page.$$eval('#add-start-rate option', (l) => l.map((o) => o.value)), ['2000000', '8000000'], 'the rates the browser carries');
+      assert.match(await page.textContent('[data-param="lnb"]'), lang ? /napětí/ : /voltage on the antenna/);
+      assert.equal(await page.isChecked('#add-lnb'), false);
+      assert.match(await page.textContent('#add-note'), lang ? /nezkoušel/ : /not tried/);
+      await well('chosen');
+      await page.keyboard.press('ArrowDown'); // the next type: what stands under the first is gone with it
+      assert.equal(await page.evaluate(() => document.querySelector('[name="add-type"]:checked').value), 'lamp');
+      assert.deepEqual(await drawn(), []);
+      await page.keyboard.press('ArrowUp');
+      await page.check('[name="add-way"][value="address"]');
+      assert.deepEqual(await drawn(), ['radio-address', 'start-rate', 'frob', 'hum', 'lnb'], 'a server elsewhere: the same settings, and all its rates');
+      assert.equal(await page.$$eval('#add-start-rate option', (l) => l.length), 3);
+      assert.ok(await page.isDisabled('[name="add-way"][value="server"]'));
+      await page.click('#add-connect');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'add-radio-address', 'what is missing is asked for');
+      await page.check('[name="add-way"][value="usb"]');
+      await page.focus('#add-frob');
+      await page.keyboard.press('ArrowRight');
+      await page.focus('#add-connect');
       await page.keyboard.press('Enter');
       await agree(page, 'Zorp 9000', inUse);
+      assert.equal((await log())[0], 'with {"rate":8000000,"gains":{"frob":9},"switches":{"hum":false,"lnb":false}} of 2000000,8000000');
       assert.deepEqual((await row(page, 'zorp')).acts, ['disconnect']);
       const marks = await page.$$eval('#radio-panel li button[aria-pressed]', (l) => l.map((b) => [b.querySelector('[data-name]').textContent, b.getAttribute('aria-pressed'), getComputedStyle(b).backgroundColor]));
       assert.deepEqual(marks.filter((m) => m[1] === 'true').map((m) => m[0]), ['Zorp 9000'], 'the strongest mark is on the one in use');
       assert.equal(marks.filter((m) => m[2] === marks.find((x) => x[1] === 'true')[2]).length, 1, JSON.stringify(marks));
+      await page.waitForSelector('#radio-panel', { state: 'hidden' });
       assert.equal((await row(page, 'zorp')).about, 'Zorp 9000 · serial 7');
     });
     await step(`${at}: the receiver's own settings are drawn, set, kept to their steps and put back`, async () => {
@@ -83,7 +118,7 @@ async function step(name, fn) {
       assert.equal(await page.isVisible('#in-trim'), false, 'an advanced one is folded away');
       await page.focus('#in-frob');
       await page.keyboard.press('ArrowRight');
-      await last('{"gains":{"frob":9}}');
+      await last('{"gains":{"frob":12}}');
       await page.fill('#in-frob-number', '1000');
       await page.press('#in-frob-number', 'Tab');
       await last('{"gains":{"frob":21}}');
@@ -109,7 +144,8 @@ async function step(name, fn) {
     });
     await step(`${at}: a second device stands beside it, with its own controls`, async () => {
       await radios(page);
-      await page.click('[data-add="serial"]');
+      await pick('lamp');
+      await page.click('#add-connect');
       await page.waitForSelector('#unit-params [data-param="level"]');
       await agree(page, 'Zorp 9000', inUse);
       assert.equal(await page.isVisible('#tune-form'), false);
@@ -142,17 +178,54 @@ async function step(name, fn) {
       assert.equal(await page.isVisible('#unit-params'), false);
     });
     await step(`${at}: a loss is said everywhere at once, and Disconnect gives the page its own radio back`, async () => {
-      await page.evaluate(() => window.__zorp.stop('the cable is gone'));
+      await page.evaluate(() => window.__zorp.stop('the lead came loose'));
       await agree(page, 'Zorp 9000', lang ? 'zastaveno' : 'stopped');
-      assert.equal((await row(page, 'zorp')).why, 'the cable is gone');
-      assert.equal(await page.textContent('#conn-badge'), 'the cable is gone');
+      assert.equal((await row(page, 'zorp')).why, 'the lead came loose');
+      assert.equal(await page.textContent('#conn-badge'), 'the lead came loose');
       await press(page, 'zorp', 'disconnect');
       await agree(page, lang ? 'Simulované rádio' : 'Simulated radio', inUse);
+      assert.equal(await page.textContent('#unit-state'), '', 'what was said of the lamp is not said of the radio');
       assert.ok((await log()).includes('closed'));
       await page.waitForFunction(() => !/frob|hum|taper/.test(location.search), null, { timeout: 10000 }); // its settings leave the address with it
       await press(page, 'lamp', 'disconnect');
       await page.waitForFunction(() => window.__devices.log.at(-1) === 'dark');
       await page.waitForSelector('#device-switch', { state: 'hidden' });
+      assert.equal(errors.join('\n'), '');
+    });
+    await step(`${at}: a driver file of the reader's own is a type like the others, kept, and a wrong one names its line`, async () => {
+      const give = (name, text) => page.setInputFiles('#own-file', { name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+      const said = (re) => page.waitForFunction((x) => new RegExp(x).test(document.getElementById('own-state').textContent), re.source, { timeout: 15000 });
+      const red = () => page.$eval('#own-state', (e) => e.classList.contains('text-fg-danger'));
+      await radios(page);
+      if (!(await page.isVisible('#add-device'))) await page.click('#btn-add');
+      await page.click('#own-drivers > summary');
+      await give('shed.rhai', 'let r = base("zorp");\nr.label = "Shed receiver";\nr.gains[0]["default"] = 7;\nr');
+      await said(/shed.rhai/);
+      assert.ok(await red(), 'a default that is no step of its range');
+      assert.match(await page.textContent('#own-state'), lang ? /^shed\.rhai, řádek 3, sloupec 12: / : /^shed\.rhai, line 3, column 12: /);
+      assert.equal(await page.isVisible('[data-type="shed"]'), false, 'nothing of it is taken');
+      await well('own-broken');
+      await give('shed.rhai', 'let r = base("zorp");\nr.label = "Shed receiver";\nr.gains[0]["default"] = 9;\nr');
+      await page.waitForSelector('[data-type="shed"] #add-form');
+      assert.equal(await red(), false);
+      assert.equal(await page.inputValue('#add-frob-number'), '9', 'its own settings, by its own record');
+      await well('own');
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 2, null, { timeout: 20000 });
+      await radios(page);
+      if (!(await page.isVisible('#add-device'))) await page.click('#btn-add');
+      await page.waitForSelector('[data-type="shed"]');
+      await pick('shed');
+      await page.click('#add-connect');
+      await agree(page, 'Shed receiver', inUse);
+      await press(page, 'shed', 'disconnect');
+      await agree(page, lang ? 'Simulované rádio' : 'Simulated radio', inUse);
+      await radios(page);
+      if (!(await page.isVisible('#add-device'))) await page.click('#btn-add');
+      if (!(await page.isVisible('#own-file'))) await page.click('#own-drivers > summary');
+      await page.click('[data-own="shed"]');
+      await page.waitForSelector('[data-type="shed"]', { state: 'detached' });
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => localStorage.getItem(k).includes('drivers')) || '') || '{}').drivers || []), []);
       assert.equal(errors.join('\n'), '');
     });
     if (coverage) readings.push(await coverage.stop());

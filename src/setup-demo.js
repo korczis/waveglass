@@ -10,10 +10,11 @@
     ], found: [{ ...a, serial: '0001' }, { ...b, serial: '00000001' }, { ...b, serial: '00000002' }] };
   }
 
-  window.WaveglassSetupDemo = { create(drivers) {
-    const { start, found } = invented(drivers);
+  window.WaveglassSetupDemo = { create(records) {
+    const run = () => Object.fromEntries(Object.entries(records).filter(([, d]) => d.match)); // those a server runs
+    const { start, found } = invented(run());
     let all = { schema: 'waveglass-radios/1', revision: 1, radios: start };
-    const answer = () => structuredClone({ ...all, drivers, radios: all.radios.map((r) => ({ ...r,
+    const answer = () => structuredClone({ ...all, drivers: run(), radios: all.radios.map((r) => ({ ...r,
       state: { process: r.enabled ? 'up' : 'off', device: r.enabled ? 'idle' : 'unknown', error: null, starts: r.enabled ? 1 : 0 } })) });
     const keep = (radios) => { all = { ...all, revision: all.revision + 1, radios }; return answer(); };
     const next = () => all.revision + 1;

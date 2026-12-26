@@ -37,7 +37,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # The HTTP client: blocking, with TLS for a radio behind an HTTPS address.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
-# The interpreter of one's own drivers (drivers.rs), the one the bands run in.
+# The interpreter of one's own drivers (drivers.rs), the one the bands run in, and the check of a record
+# against its schema (contract).
 waveglass-rhai = { path = "../rhai" }
 
 # The gate: the head of a request (http.rs), and the digest of the uplink's secret.
@@ -47,8 +48,6 @@ sha2 = "0.10"
 sha1 = "0.10"
 # A beacon by multicast on the loopback, and several listeners on one port (discovery.rs).
 socket2 = { version = "0.6", features = ["all"] }
-# The patterns of server/*.schema.json (contract.rs).
-regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 
 # The radio's side of a connection from anywhere (remote.rs): WebRTC with its TURN client, and the proof of the key.
 webrtc = "0.21.5"

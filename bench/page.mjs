@@ -13,6 +13,9 @@ import '../src/cushion.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/flipper/air.js';
+import '../src/gear/params.js';
+import '../src/gear/types.js';
+import '../src/gear/own.js';
 import '../src/gear/local.js';
 import '../src/flipper/view.js';
 import '../src/gear/state.js';
@@ -66,7 +69,7 @@ const wall = rows();
 const STAGES = [{ id: 'lna', min: 0, max: 40, step: 8 }, { id: 'vga', min: 0, max: 62, step: 2 }];
 const shown = { classList: { remove() { sink += 1; } } };
 const arrived = new Function('document', readFileSync(fileURLToPath(new URL('../src/arrived.js', import.meta.url)), 'utf8'));
-const { WaveglassFlipperWire: wire, WaveglassFlipperAir: air, WaveglassFlipperLink: open, WaveglassDrivers: [handheld], WaveglassGear: gear, WaveglassParams: params, WaveglassDevicesPage: devices, WaveglassLocal: local } = globalThis;
+const { WaveglassFlipperWire: wire, WaveglassFlipperAir: air, WaveglassFlipperLink: open, WaveglassFlipperView: view, WaveglassDrivers: [handheld], WaveglassGear: gear, WaveglassParams: params, WaveglassDevicesPage: devices, WaveglassLocal: local } = globalThis;
 globalThis.window = globalThis;
 await import('../src/panels/kit.js');
 const memory = await globalThis.WaveglassSurvey({ wasm: readFileSync(fileURLToPath(new URL('../src/wasm/survey.wasm', import.meta.url))), bands: [] });
@@ -91,12 +94,22 @@ const list = devices.make();
 list.way('a', { choose() {} });
 list.gear.send({ type: 'seen', way: 'a', devices: DEVICES });
 const GAIN = { key: 'gain', kind: 'range', min: 0, max: 62, step: 0.5 };
-const HERE = { gear: list.gear, put() {}, drivers: [handheld], browser: {}, context: PANE, say: (t) => t };
+const { WaveglassTypes: types, WaveglassOwnDrivers: ownDrivers } = globalThis;
+const SHIPPED = Object.fromEntries(['hackrf', 'rtlsdr', 'sim', 'flipper'].map((id) => [id, JSON.parse(readFileSync(fileURLToPath(new URL(`../drivers/${id}.json`, import.meta.url)), 'utf8'))]));
+const TYPES = types.all({ shipped: SHIPPED });
+const WHERE = { codes: [handheld], browser: { serial: true }, served: ['hackrf'] };
+const HERE = { gear: list.gear, put() {}, drivers: () => types.drivers(TYPES, [handheld]), browser: { serial: { getPorts: async () => [flipper.port], addEventListener() {} } }, context: PANE, say: (t) => t, word: (t) => t, heard: (t) => t, tell() {} };
+const here = local(HERE);
 const recorder = globalThis.WaveglassRecorder;
 const SPEECH = Int16Array.from({ length: 8192 }, (_, i) => 6000 * Math.sin((i >> 1) / 40) + ((i * 7919) % 97));
 const control = () => Object.assign(new EventTarget(), { setAttribute() {}, classList: { toggle() {} } });
 const CLIP = { $: control, say: (t) => t, rate: 48000, channels: 2, player: () => null, board: { get: () => 'wav' } };
 const part = (f) => async () => readFileSync(fileURLToPath(new URL(`../src/wasm/${f}.wasm`, import.meta.url)));
+const interpreter = await globalThis.WaveglassBands.interpreter(readFileSync(fileURLToPath(new URL('../src/wasm/rhai.wasm', import.meta.url))));
+const MINE = Array.from({ length: 20 }, (_, i) => ({ file: `mine-${i}.rhai`, source: 'compose([base("rtlsdr"), #{ label: "Attic" }])' }));
+const mine = ownDrivers({ board: { get: () => MINE, set: () => true }, shipped: SHIPPED, rhai: async () => interpreter });
+await mine.read();
+if (mine.list().some((d) => d.wrong)) throw new Error('a driver of one\'s own was refused');
 const receivers = await globalThis.WaveglassProfiles.local({ wasm: part('profile'), rhai: part('rhai'), storage: { getItem: () => null, setItem() {} } });
 const kinds = globalThis.WaveglassProfiles.of(receivers.registry.profiles);
 const PACKAGE = readFileSync(fileURLToPath(new URL('../docs/examples/profiles/voice-narrow.rhai', import.meta.url)), 'utf8');
@@ -211,8 +224,12 @@ export const FIGURES = [
   { module: 'src/gear/params.js', name: 'a value put on its step', bound: 5000, run: (i) => { sink += params.snap(GAIN, (i % 700) / 10); } },
   // each change of a device
   { module: 'src/gear/page.js', name: 'the picture of twenty devices', bound: 500000, run: () => { sink += list.picture().groups.length; }, rounds: 2000 },
+  // each time something is plugged in
+  { module: 'src/gear/local.js', name: 'the devices of this computer read', bound: 500000, run: () => here.refresh(), rounds: 2000 },
+  // each choice of a type
+  { module: 'src/gear/types.js', name: 'the types, their ways and their settings', bound: 500000, run: () => { for (const t of types.all({ shipped: SHIPPED })) sink += types.settings(t, types.first(types.ways(t, WHERE))).length; }, rounds: 2000 },
   // once a page
-  { module: 'src/gear/local.js', name: 'the drivers made ready', bound: 200000, run: () => { sink += local(HERE).ways().length; }, rounds: 2000 },
+  { module: 'src/gear/own.js', name: 'twenty drivers of one\'s own read and checked', bound: 500e6, run: () => mine.read(), rounds: 3 },
   // once a page
   { module: 'src/setup-model.js', name: 'an id beside 32 radios', bound: 60000, run: () => { sink += model.idOf('Attic', TAKEN).length; }, rounds: 2000 },
   { module: 'src/setup-model.js', name: 'an import of 32 radios told', bound: 6e6, run: () => { sink += model.plan(RADIOS, RADIOS).length; }, rounds: 50 },

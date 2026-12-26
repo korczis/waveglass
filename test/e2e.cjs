@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
-const { chooseBand, showBand, pane, radios, row, press, agree, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
+const { chooseBand, showBand, pane, radios, row, press, agree, kind, add, APART, nobodyWaits, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -78,8 +78,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
-    args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP'] });
+    args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP', ...APART] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await nobodyWaits(page.context());
   if (process.env.WG_WAIT_MS) page.setDefaultTimeout(Number(process.env.WG_WAIT_MS)); // a shorter wait for a missing element, while a change is in work
   // a HackRF over WebUSB, modelled (test/fake-hackrf.js): the browser cannot be handed a real one
   if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
@@ -2796,7 +2797,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const usbSays = () => page.evaluate(() => {
       const li = document.querySelector('[data-local^="hackrf-"]')?.closest('li');
       const t = (e) => (e ? e.textContent : '');
-      return { said: t(document.getElementById('local-state')), why: t(li?.querySelector('[data-why]')), about: t(li?.querySelector('[data-about]')), word: t(li?.querySelector('[data-word]')) };
+      return { asked: t(document.getElementById('add-state')), said: t(document.getElementById('local-state')), why: t(li?.querySelector('[data-why]')), about: t(li?.querySelector('[data-about]')), word: t(li?.querySelector('[data-word]')) };
     });
     const usbState = async (re, where) => {
       const end = Date.now() + 15000;
@@ -2814,16 +2815,21 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await step('a HackRF over WebUSB: opened by a click, tuned with libhackrf\'s requests, its spectrum drawn here', async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
       await page.evaluate(() => { window.__fakeHackrf.log.length = 0; });
-      await radios(page);
-      await page.click('[data-add="usb"]');
+      await kind(page, 'hackrf', 'usb');
+      const its = JSON.parse(await page.textContent('#drivers')).hackrf;
+      assert.deepEqual(await page.$$eval('#add-params [data-param]', (l) => l.map((e) => e.dataset.param)), ['start-rate', ...[...its.gains, ...its.switches].map((x) => x.id)], 'its own settings, from its record');
+      await page.fill('#add-lna-number', '16');
+      await page.press('#add-lna-number', 'Tab');
+      await page.click('#add-connect');
       await usbState(/^HackRF One · firmware 2024\.02\.1 \(fake\)$/, 'about');
-      await agree(page, 'HackRF One', 'in use');
+      await agree(page, 'HackRF', 'in use');
       assert.match(await page.textContent('#page-title'), /^HackRF One \(USB\) on this computer$/);
       assert.equal(await page.isHidden('#demo-banner'), true, 'a real radio is no simulation');
       await pane(page, 'sound');
       assert.equal(await page.isHidden('#rx-where-row'), true, 'the receiver runs here');
       assert.deepEqual((await row(page, 'hackrf')).acts, ['disconnect']);
       let log = await usbLog();
+      assert.deepEqual([log[6].index, log[7].index, log[8].value], [16, 20, 0], 'it starts with what was set before it was connected');
       // board and firmware, the radio stopped, then rate, filter (after the rate), frequency, gains
       assert.deepEqual(log.slice(0, 9).map((e) => e.request), [14, 15, 1, 6, 7, 16, 19, 20, 17]);
       assert.equal(log[2].value, 0);
@@ -2945,12 +2951,17 @@ const audioProbe = async (page) => page.evaluate(async () => {
         assert.equal((await row(page, 'hackrf')).word, 'stopped');
         await agree(page, HOME, 'in use'); // the page keeps its source
       };
-      await fake({ cancel: true });
-      await radios(page);
-      await page.click('[data-add="usb"]');
-      await usbState(/^no device chosen: plug it in by a data cable, and choose it in the browser's window$/, 'said');
-      assert.equal(await page.$eval('#local-state', (e) => e.classList.contains('text-fg-danger')), false, 'closing the window is no error');
-      await fake(reset);
+      await fake({ cancel: true, known: false });
+      await press(page, 'hackrf', 'forget'); // the browser asks for one it does not know
+      await usbState(/^forgotten/, 'said');
+      await add(page, 'hackrf');
+      await usbState(/^no device chosen: plug it in by a data cable, and choose it in the browser's window$/, 'asked');
+      assert.equal(await page.$eval('#add-state', (e) => e.classList.contains('text-fg-danger')), false, 'closing the window is no error');
+      await fake({ ...reset, known: true });
+      await add(page, 'hackrf');
+      await agree(page, 'HackRF', 'in use');
+      await press(page, 'hackrf', 'disconnect');
+      await usbState(/^disconnected$/, 'said');
       await refused({ board: 7 }, /^could not open the radio: board id 7 is not a HackRF One/);
       await refused({ noBulk: true }, /no bulk IN endpoint/);
       await refused({ fail: 14 }, /request 14 answered stall/);
@@ -2961,10 +2972,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await fake({ stall: true });
       await page.waitForFunction(() => /^the radio stopped: the stream answered stall$/.test(document.getElementById('conn-badge').textContent),
         null, { timeout: 10000 });
-      await agree(page, 'HackRF One', 'stopped'); // no surface goes on saying that it is in use
+      await agree(page, 'HackRF', 'stopped'); // no surface goes on saying that it is in use
       await fake(reset);
       await usbOpen(); // its row tries once more
-      await agree(page, 'HackRF One', 'in use');
+      await agree(page, 'HackRF', 'in use');
       await fake({ stall: true });
       await usbState(/^the radio stopped/, 'why');
       await fake(reset);
@@ -2995,7 +3006,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await fake(reset);
       // unplugged while it plays
       await page.evaluate(() => window.__fakeHackrf.unplug());
-      await usbState(/^HackRF One was unplugged$/, 'said');
+      await usbState(/^HackRF was unplugged$/, 'said');
       assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'the radio\'s audio stopped with it');
       // forgotten: the browser asks again next time
       await usbOpen();
@@ -3006,17 +3017,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.ok(await page.evaluate(() => window.__fakeHackrf.log.some((e) => e.forget)));
     });
 
-    await step('a browser without WebUSB says so, and its button does nothing', async () => {
+    await step('a browser without WebUSB says so, and the type keeps the ways that are left', async () => {
       await page.evaluate(() => sessionStorage.setItem('fake-usb', 'absent'));
       await page.reload();
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
-      assert.equal(await page.isDisabled('[data-add="usb"]'), true);
-      assert.match(await page.textContent('#add-usb-about'), /^this browser has no WebUSB: Chrome or Edge, on a secure page, has it$/);
+      await kind(page, 'hackrf');
+      assert.equal(await page.isDisabled('[name="add-way"][value="usb"]'), true);
+      assert.equal(await page.isChecked('[name="add-way"][value="address"]'), true);
+      assert.match(await page.textContent('#add-way-usb'), /^this browser has no WebUSB: Chrome or Edge, on a secure page, has it$/);
       assert.equal(await row(page, 'hackrf'), null);
       await page.evaluate(() => sessionStorage.removeItem('fake-usb'));
       await page.reload();
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
-      assert.equal(await page.isDisabled('[data-add="usb"]'), false);
+      await kind(page, 'hackrf');
+      assert.equal(await page.isDisabled('[name="add-way"][value="usb"]'), false);
     });
   }
 
@@ -3028,14 +3042,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const there = /^Testing · firmware fake-1 · battery 87 %$/;
     const connect = async () => { await press(page, 'flipper'); await reads('device-about', there); };
     const knobs = (k) => flipper((x) => window.__flipper.set(x), k);
-    const ask = async (re, k) => { await knobs(k); await radios(page); await page.click('[data-add="serial"]'); await reads('local-state', re); };
+    const ask = async (re, k) => { await knobs(k); await add(page, 'flipper'); await reads('add-state', re); };
     const refused = async (re, k) => { await knobs(k); await press(page, 'flipper'); await rowSays('why', re); };
     const choose = (name) => page.click(`#unit-files button:has-text("${name}")`);
     await step('the list of devices connects a Flipper, and says what to do each time it cannot', async () => {
-      const red = () => page.$eval('#local-state', (e) => e.classList.contains('text-fg-danger'));
+      const red = () => page.$eval('#add-state', (e) => e.classList.contains('text-fg-danger'));
       await radios(page);
       assert.equal(await row(page, 'flipper'), null, 'none is allowed yet');
-      const box = await page.locator('[data-add="serial"]').boundingBox();
+      const box = await page.locator('[data-type="flipper"] > label').boundingBox();
       assert.ok(box && box.height >= 44, 'the way to it is a target of 44 px');
       await ask(/^no device chosen: plug it in/, { cancel: true });
       assert.equal(await red(), false, 'closing the browser\'s window is no error');
@@ -3043,7 +3057,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await ask(/may not ask for it/, { cancel: false, forbidden: true });
       assert.equal(await red(), true);
       await knobs({ forbidden: false, held: 3 });
-      await page.click('[data-add="serial"]');
+      await add(page, 'flipper');
       await rowSays('why', /USB port \(NetworkError\)\. Close other tabs/);
       await refused(/^the Flipper was unplugged$/, { drop: await flipper(() => window.WaveglassFlipperWire.KIND.power) });
       await flipper(() => { window.__flipper.port.connected = true; });
@@ -3093,8 +3107,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await knobs({ choosing: false });
     });
     await step('a Flipper on USB: its screen, its buttons and its card', async () => {
-      await radios(page);
-      await page.click('[data-add="serial"]');
+      await add(page, 'flipper');
       await reads('device-about', there);
       await page.waitForSelector('#unit-files button');
       const dark = () => flipper(() => { const d = document.getElementById('unit-screen').getContext('2d').getImageData(0, 0, 128, 64).data; for (let x = 0; x < 128; x++) if (d[x * 4] === 0) return x; return -1; });
@@ -3171,8 +3184,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await flipper(() => sessionStorage.setItem('fake-serial', 'absent'));
       await page.reload();
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3, null, { timeout: 20000 });
-      assert.match(await page.textContent('#add-serial-about'), /^this browser has no Web Serial/);
-      assert.ok(await page.isDisabled('[data-add="serial"]'));
+      await kind(page, 'flipper');
+      assert.match(await page.textContent('#add-type-flipper'), /not here: this browser has no Web Serial/);
+      assert.ok(await page.isDisabled('[name="add-way"][value="serial"]') && await page.isDisabled('#add-connect'));
       await flipper(() => sessionStorage.removeItem('fake-serial'));
       await page.reload();
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3, null, { timeout: 20000 });

@@ -14,6 +14,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
+const { APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -63,7 +64,7 @@ const site = () => new Promise((resolve) => {
   const guest = (...args) => execFileSync(PROGRAM, ['guest', ...args], { encoding: 'utf8', env: { ...process.env, ...LIST, WAVEGLASS_PAGE: page, WAVEGLASS_REMOTE_ID: 'attic' } });
   const linkOf = (said) => /http:\S+/.exec(said)[0];
 
-  const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  const browser = await chromium.launch({ executablePath: CHROME, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const errors = [];
   const asked = [];
   /** A person with a browser of their own who opens a link. */

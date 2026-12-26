@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, radios, arrives } = require('./panes.cjs');
+const { chooseBand, pane, radios, add, arrives, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -51,7 +51,7 @@ function serve(args, env = {}) {
   const [attic, shut] = await Promise.all([
     serve(['--page', PAGE, '--origins', SITE], { WAVEGLASS_STATION: 'Attic', WAVEGLASS_TOKEN: 'opensesame' }),
     serve([], { WAVEGLASS_STATION: 'Shut' })]);
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
   if (!argv.includes('--url')) await context.route(`${SITE}/**`, (route) => {
     const { pathname } = new URL(route.request().url());
@@ -68,8 +68,10 @@ function serve(args, env = {}) {
   const allow = () => context.grantPermissions(['local-network-access'], { origin: SITE });
   const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
   const name = (n) => page.waitForFunction((x) => document.getElementById('radio-name').textContent === x, n, { timeout: 20000 });
-  const said = (re) => page.waitForFunction((x) => new RegExp(x).test(document.getElementById('address-state').textContent), re.source, { timeout: 20000 });
-  const connect = async (text) => { await radios(page); await page.fill('#in-address', text); await page.press('#in-address', 'Enter'); };
+  // under Connect when it was asked for there, else over the lists
+  const said = (re) => page.waitForFunction((x) => ['add-state', 'address-state'].some((id) => new RegExp(x).test(document.getElementById(id).textContent)), re.source, { timeout: 20000 });
+  const connect = (text) => add(page, 'any', { fill: { 'radio-address': text } });
+  const gone = () => page.waitForSelector('#radio-panel', { state: 'hidden' }); // it closes once the radio is the page's
   const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.state')).data);
   const params = async (url) => (await fetch(`${url}/api/params`)).json();
 
@@ -205,15 +207,18 @@ function serve(args, env = {}) {
     await page.click('[data-home="sim"]');
     await name('Simulated radio');
     await page.waitForFunction(() => window.__sdr.params.listen === 99.1e6, null, { timeout: 10000 });
+    await gone();
     await radios(page);
     await page.click('#address-list button[data-address]');
     await name('Attic');
+    await gone();
     await radios(page);
     await page.click('#address-list button[aria-label^="Forget"]');
     assert.deepEqual((await kept()).radios, []);
     await page.waitForFunction(() => document.querySelectorAll('#address-list li').length === 1 && !document.querySelector('#address-list [data-act]'), null, { timeout: 5000 }); // it is still the page's
     await page.click('[data-home="sim"]');
     await name('Simulated radio');
+    await gone();
     await radios(page);
     assert.equal(await page.$$eval('#address-list li', (l) => l.length), 0, 'left, it is gone');
     await page.keyboard.press('Escape');
@@ -249,10 +254,11 @@ function serve(args, env = {}) {
     await page.goto(APP + new URL(href).hash);
     await frames();
     await page.waitForSelector('#radio-panel');
-    assert.equal(await page.inputValue('#in-address'), attic);
+    assert.equal(await page.inputValue('#add-radio-address'), attic);
     assert.equal(await page.evaluate(() => location.hash), '');
     await name('Simulated radio');
-    await page.click('#address-form button');
+    assert.equal(await page.isChecked('[data-type="any"] > label input'), true, 'the type a link needs is chosen');
+    await page.click('#add-connect');
     await name('Attic');
   });
 
@@ -279,7 +285,7 @@ function serve(args, env = {}) {
     await page.goto(APP);
     await frames();
     await radios(page);
-    const sizes = await page.$$eval('#radio-panel button, #radio-panel input:not([type=checkbox]), #radio-panel summary, #radio-panel a', (all) => all.filter((e) => e.offsetParent)
+    const sizes = await page.$$eval('#radio-panel button, #radio-panel input:not([type=checkbox], [type=radio]), #radio-panel label:has([type=radio]), #radio-panel summary, #radio-panel a', (all) => all.filter((e) => e.offsetParent)
       .map((e) => [e.id || e.textContent.trim().slice(0, 30), Math.round(e.getBoundingClientRect().height)]));
     assert.deepEqual(sizes.filter(([, h]) => h < 44), []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);

@@ -4,13 +4,15 @@
 //          'switch'                       on or off
 //          'choice'   options [{ value, name }]
 //          'action'                       a button; it keeps no value
+//          'text'     hint, secret, needed   words: an address, a name; `needed`: not without one
+//     powers     true: a switch that puts a voltage on the antenna. It is said beside it, and it starts off
 //     confirm    a sentence the reader says yes to first: for an action that cannot be taken back
 //     needs      { key, is: [values] }: it works only while an earlier switch or choice holds one of these
 //     advanced   folded away at first      guest   safe for somebody the device was shared with
 // No page and no product here. proofs/Waveglass/Params.lean proves what `snap` and
 // `allowed` promise.
 (function (g) {
-  const KINDS = ['range', 'switch', 'choice', 'action'];
+  const KINDS = ['range', 'switch', 'choice', 'action', 'text'];
   const text = (v) => typeof v === 'string' && v.trim() !== '' && v.length <= 80;
   const flag = (v) => v === undefined || typeof v === 'boolean';
   const digits = (n) => { const [, d = ''] = String(n).split('.'); return d.length; };
@@ -37,6 +39,7 @@
       if (d.default !== undefined && d.default !== snap(d, d.default)) return `${d.key}: its default ${d.default} is no value of it`;
     }
     if (d.kind === 'switch' && !flag(d.default)) return `${d.key}: its default is on or off`;
+    if (d.kind === 'text' && !(d.default === undefined || typeof d.default === 'string')) return `${d.key}: its default is words`;
     if (d.kind === 'choice') {
       if (!Array.isArray(d.options) || !d.options.length || !d.options.every((o) => o && text(o.name) && ['string', 'number'].includes(typeof o.value))) return `${d.key}: no options`;
       const values = d.options.map((o) => String(o.value));
@@ -49,9 +52,10 @@
   function fit(d, value) {
     if (d.kind === 'range') return snap(d, Number(value));
     if (d.kind === 'switch') return value === true || value === 1;
+    if (d.kind === 'text') return String(value ?? '').trim().slice(0, 300);
     return (d.options.find((o) => String(o.value) === String(value)) || d.options[0]).value;
   }
-  const initial = (d) => fit(d, d.default);
+  const initial = (d) => fit(d, d.powers ? false : d.default);
 
   /** Why `d` cannot need what it says, or ''. It needs one described before it, so no two wait for each other. */
   function unmet(d, before) {
@@ -75,7 +79,7 @@
     const all = [
       ...(limits.gains || []).map((x) => ({ key: x.id, name: x.label, kind: 'range', min: x.min, max: x.max, step: x.step, default: x.default, unit: 'dB', group: 'gain', via: 'gains', guest: true })),
       // a switch may put a voltage on the antenna or drive an amplifier: not a guest's, unless it says so
-      ...(limits.switches || []).map((x) => ({ key: x.id, name: x.label, kind: 'switch', default: x.default, group: 'gain', via: 'switches', guest: x.guest === true })),
+      ...(limits.switches || []).map((x) => ({ key: x.id, name: x.label, kind: 'switch', default: x.default && !x.powers_antenna, ...(x.powers_antenna && { powers: true }), group: 'gain', via: 'switches', guest: x.guest === true })),
       ...(limits.params || []).map((x) => ({ ...x, via: 'settings' })),
     ];
     const params = []; const refused = [];

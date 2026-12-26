@@ -29,6 +29,8 @@
     radio: { about: 'The radio chosen last', start: '', ok: text },
     radios: { about: 'Radios kept by their address', start: [],
       ok: (v) => Array.isArray(v) && v.length <= 20 && v.every((r) => r && text(r.url) && /^https?:\/\//.test(r.url) && text(r.name)) },
+    drivers: { about: 'Drivers of your own', start: [],
+      ok: (v) => Array.isArray(v) && v.length <= 20 && v.every((d) => d && text(d.file) && typeof d.source === 'string' && d.source.length <= 65536) },
     tuning: { about: 'The tuning of the simulated radio', start: null,
       ok: (v) => v === null || (typeof v === 'object' && ['freq', 'rate', 'listen'].every((k) => Number.isFinite(v[k])) && text(v.mode)) },
   };

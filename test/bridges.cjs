@@ -15,7 +15,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const os = require('node:os');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, radios, press, agree, unfolds } = require('./panes.cjs');
+const { chooseBand, pane, radios, press, agree, unfolds, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -71,7 +71,7 @@ const tcpPort = () => new Promise((resolve) => {
   let first = await attic();
   const web = await serve(['web', '--port', '0', '--page', PAGE, '--discover', '--discovery-port', udp, '--bridges', first.url]);
   const URL = `${web.url}/`;
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
@@ -97,8 +97,8 @@ const tcpPort = () => new Promise((resolve) => {
     const now = await page.evaluate(() => document.getElementById('signals').getBoundingClientRect().top + document.getElementById('memories').getBoundingClientRect().top);
     assert.equal(now, top);
     await unfolds(page, '#bridges');
-    assert.deepEqual(await rows(), [['configured-1', 'Attic', 'simulated · Simulated radio (sim/stations.json)', 'true'],
-      ['garden', 'Garden', 'simulated · Simulated radio (sim/stations.json)', 'false']]);
+    assert.deepEqual(await rows(), [['configured-1', 'Attic', 'simulated · Simulated radio', 'true'],
+      ['garden', 'Garden', 'simulated · Simulated radio', 'false']]);
     assert.doesNotMatch(page.url(), /bridge=/);
   });
 
@@ -171,7 +171,7 @@ const tcpPort = () => new Promise((resolve) => {
   await step('a radio on this computer is let go of when a bridge is chosen, and one way out leads back', async () => {
     await press(page, 'hackrf');
     await page.waitForFunction(() => window.__sdr.src.usb);
-    await agree(page, 'HackRF One', 'in use');
+    await agree(page, 'HackRF', 'in use');
     await radios(page);
     assert.deepEqual((await rows()).map((r) => r[3]), ['false', 'false'], 'no bridge is the one shown');
     await page.click('[data-bridge="configured-1"]');
@@ -252,8 +252,6 @@ const tcpPort = () => new Promise((resolve) => {
     assert.deepEqual(await controls(), ['tuner', 'biastee']);
     assert.doesNotMatch(page.url(), /[?&](lna|vga|amp)=/, 'the last radio\'s gains left the address');
     assert.deepEqual(await page.$$eval('#in-rate option', (o) => o.map((x) => Number(x.value))), [1.2e6, 1.6e6, 2e6, 2.4e6]);
-    await tuneForm(page, { 'in-tuner': 12, 'in-biastee': true });
-    assert.equal(await page.textContent('#out-tuner'), '12 dB');
     await pane(page, 'radio');
     await page.fill('#in-tuner-number', '12');
     await page.press('#in-tuner-number', 'Tab');

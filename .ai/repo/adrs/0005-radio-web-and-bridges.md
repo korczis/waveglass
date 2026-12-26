@@ -75,7 +75,7 @@ knew one radio, and the HackRF's rates, gains and range were constants in the co
 
 ## Since
 
-- Superseded on 2026-12-26: the layers are Rust. The contract is `native/server/contract.rs`, the radio
+- Superseded on 2026-12-26: the layers are Rust. The contract is `native/rhai/contract.rs`, the radio
   `native/radio`, the web `native/server/web.rs`, the gateway `native/server/gateway.rs`, the beacons
   `native/server/discovery.rs`; `native/server/tests/layers.rs` refuses a layer that reaches further.
 - The roles are commands: `waveglass serve`, `waveglass bridge` and `waveglass web` (ADR 0012).

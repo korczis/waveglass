@@ -100,25 +100,22 @@ if (!found) { console.log('no Flipper Zero on this computer (this test knows mac
       const other = await browser.newPage();
       other.on('pageerror', (e) => errors.push(e.message));
       await other.goto(`${origin}/cs/`);
-      await pane(other, 'flipper');
-      await other.click('#btn-flipper');
-      await other.waitForSelector('#btn-flipper-pick', { timeout: 15000 });
-      assert.match(await other.textContent('#flipper-state'), /Port USB.*NetworkError/);
-      await page.click('#btn-flipper');
-      await reads('flipper-state', /^disconnected$/);
-      await other.click('#btn-flipper');
-      await other.waitForSelector('#flipper-screen');
-      await other.waitForFunction(() => document.getElementById('flipper-screen')
+      await press(other, 'flipper');
+      await other.waitForFunction(() => /Port USB.*NetworkError/.test(document.querySelector('[data-local^="flipper-"]').closest('li').querySelector('[data-why]').textContent), null, { timeout: 15000 });
+      await press(page, 'flipper', 'disconnect');
+      await reads('local-state', /^disconnected$/);
+      await press(other, 'flipper');
+      await other.waitForSelector('#unit-screen');
+      await other.waitForFunction(() => document.getElementById('unit-screen')
         .getContext('2d').getImageData(0, 0, 128, 64).data.some((n, i) => i % 4 === 3 && n));
-      await other.click('#btn-flipper');
-      await other.waitForFunction(() =>
-        document.getElementById('flipper-state').textContent === 'odpojeno');
+      await press(other, 'flipper', 'disconnect');
+      await other.waitForFunction(() => document.getElementById('local-state').textContent === 'odpojeno');
       await other.close();
       await connect();
     });
     await step('the port is free at the end, and the page had no error', async () => {
-      await page.click('#btn-flipper');
-      await reads('unit-state', /^disconnected$/);
+      await press(page, 'flipper', 'disconnect');
+      await reads('local-state', /^disconnected$/);
       assert.deepEqual(errors, []);
     });
   } finally {

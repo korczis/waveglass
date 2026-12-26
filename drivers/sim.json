@@ -1,8 +1,9 @@
 {
  "schema": "waveglass-driver/1",
- "label": "Simulated radio (sim/stations.json)",
+ "label": "Simulated radio",
  "tested": true,
  "match": { "driver": "sim" },
+ "browser": [{ "api": "page" }],
  "rates": [2000000, 4000000, 8000000, 10000000, 16000000, 20000000],
  "default_rate": 8000000,
  "freq": { "min": 1000000, "max": 6000000000 },

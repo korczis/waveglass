@@ -15,7 +15,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane, radios } = require('./panes.cjs');
+const { pane, radios, add, press, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -77,7 +77,7 @@ const pages = () => new Promise((resolve) => {
     WAVEGLASS_REMOTE_ID: id, WAVEGLASS_REMOTE_NAME: name, WAVEGLASS_REMOTE_SECRET: SECRET, WAVEGLASS_REMOTE_KEY: KEY, WAVEGLASS_REMOTE_LISTEN: listen, ...more }, /waits for callers/);
   const APP = `${site.url}app/`;
 
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required',
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required',
     // the page's own address in its offer, not an mDNS name: a CI runner's network carries no multicast
     '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
@@ -148,8 +148,8 @@ const pages = () => new Promise((resolve) => {
     await state(/^$/);
     assert.equal(await page.isVisible('#remote-none'), false);
     const all = Object.fromEntries((await rows()).map((r) => [r[0], r]));
-    assert.deepEqual(all.attic, ['attic', 'Attic', 'simulated · Simulated radio (sim/stations.json) · 1–6000 MHz · everyone listens', 'false']);
-    assert.deepEqual(all.cellar, ['cellar', 'Simulated radio (sim/stations.json)', 'simulated · 1–6000 MHz · only with its key', 'false']);
+    assert.deepEqual(all.attic, ['attic', 'Attic', 'simulated · Simulated radio · 1–6000 MHz · everyone listens', 'false']);
+    assert.deepEqual(all.cellar, ['cellar', 'Simulated radio', 'simulated · 1–6000 MHz · only with its key', 'false']);
     const [asked] = await Promise.all([page.waitForRequest((r) => /\/radios\?/.test(r.url())), page.check('#remote-fit')]);
     assert.match(asked.url(), /\/radios\?covers=98&mode=wfm$/);
     // two radios and none chosen: a key would be kept for nobody
@@ -229,13 +229,12 @@ const pages = () => new Promise((resolve) => {
       window.playing = { player, src, frames };
       window.__flipper.set({ known: true, held: 3 });
     });
-    await radios(page);
-    await page.click('#btn-radio-flipper');
-    await page.waitForSelector('#btn-radio-flipper-pick');
-    assert.match(await page.textContent('#radio-flipper-state'), /NetworkError/);
-    await page.click('#btn-radio-flipper');
-    await page.waitForSelector('#flipper-screen');
-    await page.click('#btn-flipper');
+    await add(page, 'flipper');
+    await page.waitForFunction(() => /NetworkError/.test(document.getElementById('add-state').textContent), null, { timeout: 15000 });
+    await press(page, 'flipper');
+    await page.waitForSelector('#unit-screen');
+    await press(page, 'flipper', 'disconnect');
+    await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.__sdr.frames > window.playing.frames &&
       window.__sdr.audioRms > 0.01 && !window.__flipper.port.readable);
     assert.ok(await page.evaluate(() => window.playing.src === window.__sdr.src &&

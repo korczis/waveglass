@@ -1,6 +1,6 @@
 // What the set-up view costs with as many radios as a server takes, and the packages' own, one line a figure. --check refuses a
 // figure past its bound (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const at = (f) => new URL(`../${f}`, import.meta.url);
@@ -27,8 +27,20 @@ await import('../src/profile-editor.js');
 const own = Array.from({ length: 64 }, (_, n) => ({ id: `local.profile.own-${n}`, source: '#{}', broken: n % 8 ? '' : 'the build is newer' }));
 window.WaveglassProfileEditor({ $: (id) => window.document.getElementById(id), say: String, word: String, heard: String, esc: String, start: '', target: () => ({ where: '', own: () => own }) });
 const dialog = window.document.getElementById('profile-dialog');
+window.HTMLElement.prototype.scrollIntoView = () => {}; // nor does it scroll
 Object.assign(dialog, { showModal() {}, close() {} }); // jsdom has no dialog
+await import('../src/gear/params.js');
+await import('../src/gear/types.js');
+Object.assign(window, { WaveglassParams: globalThis.WaveglassParams, WaveglassTypes: globalThis.WaveglassTypes });
+await import('../src/front-end.js');
+await import('../src/gear/add.js');
+const every = Object.fromEntries(readdirSync(at('drivers')).map((f) => [f.slice(0, -5), JSON.parse(readFileSync(at(`drivers/${f}`), 'utf8'))]));
+const add = window.WaveglassAddRadio({ $: (id) => window.document.getElementById(id), esc: String, word: String, say: String, heard: String, danger() {}, any: { label: 'Any', about: '' },
+  sources: () => ({ shipped: every }), here: () => ({ codes: [], browser: {}, served: Object.keys(every), keyed: true }), connect: {}, own: { read: async () => {}, list: () => [] }, changed() {} });
+add.paint();
+const kinds = [...window.document.querySelectorAll('#add-types [data-type] > label input')];
 const FIGURES = [
+  ['src/gear/add.js: every type chosen, one after another', 500, 10, () => { for (const k of kinds) k.click(); }],
   ['src/profile-editor.js: opened over 64 packages', 500, 10, () => { window.document.getElementById('btn-profiles').click(); }],
   ['src/setup-demo.js: 32 radios answered', 20, 50, () => server.ask('GET', '')],
   ['src/setup.js: opened and closed over 32 radios', 500, 10, async () => { await setup.open(); setup.close(); }],
@@ -41,4 +53,5 @@ for (const [name, bound, n, run] of FIGURES) {
 }
 if (window.document.querySelectorAll('#setup-list > li').length !== 32) throw new Error('the radios were not drawn');
 if (window.document.querySelectorAll('#profile-list > li').length !== 64) throw new Error('the packages were not drawn');
+if (kinds.length <= Object.keys(every).length || !window.document.querySelector('#add-types #add-form')) throw new Error('the types were not drawn');
 if (process.argv.includes('--check') && past) process.exit(1);

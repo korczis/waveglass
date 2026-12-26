@@ -22,14 +22,12 @@
   }
   const remote = (url) => location.protocol === 'https:' && /^http:/.test(url);
 
-  /** `servers.at(url)` makes the source of a radio, `join(source)` puts it on the page, and
+  /** `at(url)` makes the source of a radio, `join(source)` puts it on the page, `tell(text, bad)` says how it goes, and
    *  `calling(url)` and `failed(url, why)` say how a kept one fares. */
-  window.WaveglassAddresses = ({ $, board, say, heard, danger, at, join, calling, failed }) => {
-    const input = $('in-address');
-    const tell = (text, error = false) => { $('address-state').textContent = text; danger($('address-state'), error); };
+  window.WaveglassAddresses = ({ board, say, heard, tell, at, join, calling, failed }) => {
     const host = (url) => url.replace(/^https?:\/\//, '');
     let turn = 0;
-    const rows = window.WaveglassRadioRows({ attr: 'address', title: say('At an address'), onChoose: (url) => choose(url), 
+    const rows = window.WaveglassRadioRows({ attr: 'address', title: say('At an address'), onChoose: (url) => choose(url),
       // one that is forgotten while the page shows it stays in the list until it is left
       acts: (d) => (board.get('radios').some((r) => d.id === `address:${r.url}`) ? [{ act: 'forget', label: say('Forget'), run: forget }] : []) });
     const paint = () => rows(board.get('radios').map((r) => ({ id: r.url, name: r.name || host(r.url), about: host(r.url) })));
@@ -68,18 +66,16 @@
       tell('');
       return true;
     }
-    $('address-form').addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      const url = base(input.value);
-      if (!url) { tell(say('that is no address: a number such as 192.0.2.20, a name, or https://…'), true); return; }
-      input.value = '';
-      choose(url);
-    });
     board.on('radios', paint);
     paint();
     return { choose, paint, base, permission, remote,
-      /** An address that came with the page's own (#radio=…): shown for a yes, never opened by itself. */
-      offer(text) { input.value = base(text); input.focus(); if (input.value) tell(say('A link brought this address. Connect opens it.')); } };
+      /** The radio at an address somebody wrote. */
+      async open(text) {
+        const url = base(text);
+        if (url) return choose(url);
+        tell(say('that is no address: a number such as 192.0.2.20, a name, or https://…'), true);
+        return false;
+      } };
   };
   window.WaveglassAddresses.base = base;
 })();

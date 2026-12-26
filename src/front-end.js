@@ -24,11 +24,13 @@
           <input id="${id}" name="${esc(d.key)}" type="checkbox" class="sr-only peer">${TOGGLE}</label>`,
       choice: (d, id, name) => `<label for="${id}" class="block mb-1 text-sm font-medium text-heading">${name}</label>
           <select id="${id}" name="${esc(d.key)}" class="${FIELD} block w-full h-11 ps-2 pe-9 disabled:opacity-50 disabled:cursor-not-allowed">${d.options.map((o) => `<option value="${esc(o.value)}">${esc(word(o.name))}</option>`).join('')}</select>`,
+      text: (d, id, name) => `<label for="${id}" class="block mb-1 text-sm font-medium text-heading">${name}</label>
+          <input id="${id}" name="${esc(d.key)}" type="${d.secret ? 'password' : 'text'}" autocomplete="off" autocapitalize="off" spellcheck="false"${d.hint ? ` placeholder="${esc(d.hint)}"` : ''}${d.needed ? ' required' : ''} class="${FIELD} block w-full h-11 px-3 placeholder:text-body">`,
       action: (d, id, name) => `<button id="${id}" type="button" class="${BUTTON}">${name}</button>${d.confirm ? `
           <div id="${id}-ask" class="hidden mt-2 p-3 space-y-2 border border-danger-subtle rounded-base bg-danger-soft"><p class="text-xs font-medium text-fg-danger-strong">${esc(word(d.confirm))}</p>
           <button id="${id}-yes" type="button" class="w-full min-h-11 px-3 text-sm font-medium text-white bg-danger rounded-base hover:bg-danger-strong focus:ring-4 focus:outline-none focus:ring-danger-medium">${name}</button></div>` : ''}`,
     };
-    const control = (d) => `<fieldset data-param="${esc(d.key)}" class="group min-w-0">${CONTROL[d.kind](d, `${prefix}-${esc(d.key)}`, esc(word(d.name)))}${d.needs ? `<p id="${prefix}-${esc(d.key)}-needs" class="hidden text-xs text-body">${esc(needs(d))}</p>` : ''}</fieldset>`;
+    const control = (d) => `<fieldset data-param="${esc(d.key)}" class="group min-w-0">${CONTROL[d.kind](d, `${prefix}-${esc(d.key)}`, esc(word(d.name)))}${d.powers ? `<p id="${prefix}-${esc(d.key)}-powers" class="pb-1 text-xs text-fg-danger-strong">${esc(say('It puts a voltage on the antenna: only with an antenna or amplifier made for it.'))}</p>` : ''}${d.needs ? `<p id="${prefix}-${esc(d.key)}-needs" class="hidden text-xs text-body">${esc(needs(d))}</p>` : ''}</fieldset>`;
     function needs(d) {
       const on = params.find((x) => x.key === d.needs.key);
       const name = (v) => (on.kind === 'switch' ? (v ? say('on') : say('off')) : word(on.options.find((o) => o.value === v).name));
@@ -55,6 +57,7 @@
     }
     const ask = (d, value) => { onSet(P.update([[d, value]]), d); settle(); };
     function listen(d) {
+      if (d.powers) el(d).setAttribute('aria-describedby', `${prefix}-${d.key}-powers`);
       if (d.kind === 'range') {
         el(d).addEventListener('input', () => { number(d).value = el(d).value; });
         number(d).addEventListener('change', () => { put(d, number(d).value); ask(d, get(d)); });
@@ -67,8 +70,9 @@
     }
 
     /** The controls of another device; the same ones are left as they are. Returns its descriptors. */
-    function paint(limits) {
-      const { params: now, refused } = P.of(limits);
+    const paint = (limits) => { const { params: now, refused } = P.of(limits); return show(now, refused); };
+    /** The controls of these descriptors, whoever they are of. */
+    function show(now, refused = []) {
       const said = JSON.stringify(now);
       if (said === shown) return params;
       shown = said;
@@ -81,14 +85,14 @@
         + (reset().length ? `<button id="${prefix}-defaults" type="button" class="min-h-11 text-xs font-medium text-fg-brand hover:underline disabled:text-body disabled:no-underline lg:min-h-8">${say('Back to the defaults')}</button>` : '');
       for (const d of params) listen(d);
       if (reset().length) document.getElementById(`${prefix}-defaults`).addEventListener('click', () => {
-        for (const d of reset()) put(d, d.default);
+        for (const d of reset()) put(d, P.initial(d));
         onSet(P.update(reset().map((d) => [d, P.initial(d)])), null);
         settle();
       });
       return params;
     }
     function fill(p) {
-      for (const d of valued()) put(d, P.held(d, p) === undefined ? d.default : P.held(d, p));
+      for (const d of valued()) put(d, P.held(d, p) === undefined ? P.initial(d) : P.held(d, p));
       settle();
     }
     /** What the controls stand at. */
@@ -102,7 +106,7 @@
     /** Every setting of a tuning by its key, a switch as 0 or 1. */
     const values = (p) => Object.fromEntries(valued().map((d) => [d.key, P.held(d, p)]).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'boolean' ? Number(v) : v]));
     const text = (p) => window.WaveglassFrontEnd.text(Object.fromEntries(valued().filter((d) => d.group === 'gain').map((d) => [d.key, d.kind === 'switch' ? !!P.held(d, p) : P.held(d, p)])));
-    return { paint, fill, read, fromUrl, toUrl, values, text };
+    return { paint, show, fill, read, fromUrl, toUrl, values, text };
   };
   /** A frame's gains in words: the stages with their dB, and the switches that are on. */
   window.WaveglassFrontEnd.text = (gain) => {

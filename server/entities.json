@@ -128,7 +128,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 28,
+   "count": 29,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -7931,7 +7931,8 @@
      "bridges"
     ],
     "operation": [
-     "get-api-bridges"
+     "get-api-bridges",
+     "get-api-drivers"
     ],
     "guide": [
      "topology"
@@ -8519,6 +8520,25 @@
     ],
     "guide": [
      "topology"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-drivers",
+   "title": "GET /api/drivers",
+   "summary": "The types of radio this server knows: the shipped records and those of its drivers folder, each with its ways to be connected and its settings; with the admin key also the files that make no record, and why",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-drivers/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-drivers.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/drivers",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "radio-selector"
     ]
    }
   },

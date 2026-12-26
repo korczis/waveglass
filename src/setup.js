@@ -7,7 +7,7 @@
 // into it. A radio somebody else changed meanwhile is shown both ways, and the operator chooses.
 //
 //   setup = WaveglassSetup({ $, say, word, heard, covered, server, onToggle, openRadio })
-//     setup.open(), setup.close(), setup.isOpen()
+//     setup.open(), setup.close(), setup.isOpen(), setup.keyed(), setup.install(driver, { name, serial, key }, start)
 //     server() gives { ask(method, path, body), params(id), demo } in place of this page's server, or null
 (function () {
   const EVERY_MS = 2000;
@@ -459,6 +459,16 @@
       onToggle();
       if (from && from.isConnected && from.offsetParent) from.focus(); else $('btn-radio').focus();
     }
-    return { open, close, isOpen };
+    return { open, close, isOpen, keyed: () => !!sessionStorage.getItem(KEY),
+      /** A radio of this page's server, set elsewhere in the page: added, switched on, and its id returned. */
+      async install(driver, { name, serial, key }, start) {
+        if (key) sessionStorage.setItem(KEY, key);
+        let now;
+        try { now = await here.ask('GET', ''); } catch (e) { if (e.status === 401) sessionStorage.removeItem(KEY); throw e; }
+        const id = idOf(name, now.radios.map((r) => r.id));
+        now = await here.ask('POST', '', { id, name, driver, device: serial ? { serial } : {}, start });
+        await here.ask('PATCH', `/${id}`, { revision: now.radios.find((r) => r.id === id).revision, enabled: true });
+        return id;
+      } };
   };
 })();

@@ -129,6 +129,10 @@ test('a wrong descriptor is refused and named, and takes no other with it', () =
     { ...RANGE, max: '9' }, { ...RANGE, default: 0.3 }, { ...RANGE, confirm: 'sure?' }, { key: 'a', name: 'a', kind: 'action', confirm: '' }, { key: 'a', name: 'a', kind: 'action', confirm: 1 }, { key: 's', name: 's', kind: 'switch', default: 1 },
     ...[undefined, [], [null], [{ value: 1, name: '' }], [{ value: {}, name: 'x' }], [{ value: 1, name: 'x' }, { value: '1', name: 'y' }]].map((options) => ({ key: 'c', name: 'c', kind: 'choice', options })),
     { key: 'c', name: 'c', kind: 'choice', options: [{ value: 1, name: 'x' }], default: 2 }];
+  bad.push({ key: 't', name: 't', kind: 'text', default: 3 });
+  for (const d of [{ key: 't', name: 't', kind: 'text' }, { key: 't', name: 't', kind: 'text', default: 'x' }]) assert.equal(P.wrong(d), '');
+  assert.deepEqual([P.fit({ kind: 'text' }, ' a '), P.fit({ kind: 'text' }), P.initial({ kind: 'switch', default: true, powers: true })], ['a', '', false]);
+  assert.equal(P.of({ switches: [{ id: 'lnb', label: 'LNB', default: true, powers_antenna: true }] }).params[0].default, false, 'a voltage on the antenna is nobody\'s default');
   for (const d of bad) assert.notEqual(P.wrong(d), '', JSON.stringify(d));
   for (const d of [{ key: 'a', name: 'a', kind: 'action', confirm: 'Sure?' }, { ...RANGE, default: 2.5 }, { key: 'c', name: 'c', kind: 'choice', options: [{ value: 1, name: 'x' }], default: 1 }]) assert.equal(P.wrong(d), '');
   const { params, refused } = P.of({ params: [RANGE, { ...RANGE }, bad[1]] });
@@ -214,21 +218,22 @@ function bench(options = {}) {
   const m = D.make();
   const said = [];
   const drivers = [
-    { id: 'wave', api: 'usb', name: 'Invented receiver', about: 'a band', kind: 'radio', filters: [{ vendorId: 1, productId: 2 }], make: () => ({ why: (e) => `why: ${e.message}`,
-      async open() { if (knobs.fail) throw knobs.fail; log.push('open wave'); const source = { close() { log.push('close wave'); } }; return { source, note: 'wave 1.0', close: () => source.close() }; } }) },
-    { id: 'box', api: 'serial', name: 'Invented box', about: 'a lamp', kind: 'device', may: ['screen'], back: true, filters: [{ usbVendorId: 3, usbProductId: 4 }], make: () => ({ why: (e) => `why: ${e.message}`,
-      async open(h, hooks) { if (knobs.fail) throw knobs.fail; knobs.hooks = hooks; hooks.note('waking'); log.push('open box'); return { note: 'box 2.0', params: [RANGE], async close() { log.push('close box'); } }; } }) },
-    { id: 'other', api: 'usb', name: 'Another', about: 'x', kind: 'device', filters: [{ vendorId: 9, productId: 9 }], make: () => ({}) },
+    { id: 'wave', api: 'usb', name: 'Invented receiver', about: 'a band', kind: 'radio', limits: { rates: [2] }, filters: [{ vendorId: 1, productId: 2 }], code: { make: () => ({ why: (e) => `why: ${e.message}`,
+      async open(h, { settings, limits }) { knobs.given = { settings, limits }; if (knobs.fail) throw knobs.fail; log.push('open wave'); const source = { close() { log.push('close wave'); } }; return { source, note: 'wave 1.0', close: () => source.close() }; } }) } },
+    { id: 'box', api: 'serial', name: 'Invented box', about: 'a lamp', kind: 'device', may: ['screen'], back: true, filters: [{ usbVendorId: 3, usbProductId: 4 }], code: { make: () => ({ why: (e) => `why: ${e.message}`,
+      async open(h, hooks) { if (knobs.during) await knobs.during(); if (knobs.fail) throw knobs.fail; knobs.hooks = hooks; hooks.note('waking'); log.push('open box'); return { note: 'box 2.0', params: [RANGE], async close() { log.push('close box'); } }; } }) } },
+    { id: 'other', api: 'usb', name: 'Another', about: 'x', kind: 'device', filters: [{ vendorId: 9, productId: 9 }], code: { make: () => ({}) } },
   ];
+  drivers.push({ ...drivers[0], id: 'twin', name: 'Its twin' }); // another record for the same device
   const own = { id: 'home:sim' };
   let source = own;
-  const local = Local({ gear: m.gear, put: (f) => put(f), drivers, browser: options.browser || { usb, serial }, context: {}, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: (t) => t,
+  const local = Local({ gear: m.gear, put: (f) => put(f), drivers: () => drivers, browser: options.browser || { usb, serial }, context: {}, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), word: (t) => t, heard: (t) => t,
     tell: (text, bad = false) => said.push([text, bad]), opened: (id) => log.push(`opened ${id}`),
     async take(s) { const was = m.gear.get().current; source = s; m.gear.send({ type: 'show', id: s.id }); if (was) m.gear.send({ type: 'closed', id: was }); },
     async leave() { const was = source; source = own; await was.close(); m.gear.send({ type: 'closed', id: was.id }); } });
   const put = m.way('local', { choose() {}, acts: (d) => local.acts(d) });
   const row = (id) => m.picture().groups.flatMap((x) => x.devices).find((d) => d.id === `local:${id}`);
-  return { m, local, usb, serial, log, said, knobs, handle, row, act: (id, name) => local.acts(m.gear.get().devices.find((d) => d.id === `local:${id}`)).find((a) => a.act === name).run(id) };
+  return { m, local, drivers, usb, serial, log, said, knobs, handle, row, act: (id, name) => local.acts(m.gear.get().devices.find((d) => d.id === `local:${id}`)).find((a) => a.act === name).run(id) };
 }
 test('what was allowed before is listed without a question, what no driver knows is not', async () => {
   const b = bench();
@@ -236,10 +241,8 @@ test('what was allowed before is listed without a question, what no driver knows
   b.serial.allowed.push(b.handle());
   await b.local.refresh();
   assert.deepEqual(b.m.gear.get().devices.map((d) => [d.id, d.about, d.can]), [['local:wave-1', 'USB · a band', BAND], ['local:box-1', 'serial port · a lamp', ['screen']]]);
-  assert.deepEqual(b.local.ways(), [{ api: 'usb', there: true, names: ['Invented receiver', 'Another'] }, { api: 'serial', there: true, names: ['Invented box'] }]);
   const none = bench({ browser: {} });
   assert.deepEqual(await none.local.refresh(), []);
-  assert.deepEqual(none.local.ways().map((w) => w.there), [false, false]);
 });
 test('a receiver takes the page and gives it back; its row says each step', async () => {
   const b = bench();
@@ -286,13 +289,12 @@ test('the browser\'s window: chosen, closed, forbidden and broken', async () => 
   const b = bench();
   for (const [e, re, bad] of [[named('NotFoundError'), /^no device chosen/, false], [named('SecurityError'), /may not ask for it/, true], [named('Error', 'odd'), /^odd$/, true]]) {
     b.serial.next = e;
-    await b.local.choose('serial');
-    assert.match(b.said.at(-1)[0], re);
-    assert.equal(b.said.at(-1)[1], bad);
+    if (bad) await assert.rejects(b.local.add('box', 'serial', {}), (x) => re.test(x.message)); else assert.match(await b.local.add('box', 'serial', {}), re);
+    assert.deepEqual(b.said.at(-1), ['', false], 'what is said is for who asked');
   }
   assert.deepEqual(b.serial.asked[0], { filters: [{ usbVendorId: 3, usbProductId: 4 }] });
   b.serial.next = b.handle();
-  await b.local.choose('serial');
+  assert.equal(await b.local.add('box', 'serial', {}), '');
   assert.deepEqual([b.row('box-1').word, b.m.gear.get().current, b.local.link('local:box-1').note], ['connected', null, 'box 2.0'], 'it takes nothing from the spectrum');
   b.local.letGo();
   assert.equal(b.log.at(-1), 'close box');
@@ -300,11 +302,77 @@ test('the browser\'s window: chosen, closed, forbidden and broken', async () => 
   assert.deepEqual(b.said.slice(-2).map(([t]) => t.split(':')[0]), ['disconnected', 'forgotten']);
   b.local.letGo();
 });
+test('a type is added with what was set: the one device at rest without a question, else the reader\'s choice', async () => {
+  const b = bench();
+  b.usb.allowed.push(b.handle());
+  await b.local.refresh();
+  assert.equal(await b.local.add('twin', 'usb', { rate: 2 }), '');
+  assert.deepEqual([b.usb.asked.length, b.knobs.given], [0, { settings: { rate: 2 }, limits: { rates: [2] } }]);
+  assert.deepEqual([b.row('wave-1'), b.row('twin-1').name], [undefined, 'Its twin'], 'the row is named as it was chosen');
+  b.drivers.pop(); // its record is taken away while it runs
+  await b.local.refresh();
+  assert.equal(b.row('twin-1').name, 'Its twin');
+  await b.act('twin-1', 'disconnect');
+  assert.deepEqual([b.row('twin-1'), b.row('wave-2').name], [undefined, 'Invented receiver']);
+  b.usb.allowed.push(b.handle()); // two at rest: the browser asks which
+  await b.local.refresh();
+  [b.usb.next] = b.usb.allowed;
+  b.knobs.fail = new Error('busy');
+  await assert.rejects(b.local.add('wave', 'usb', {}), /^Error: why: busy$/);
+  assert.equal(b.usb.asked.length, 1);
+  await b.act('wave-3', 'forget');
+  b.usb.allowed[0].forget = async () => { throw new Error('kept'); };
+  await b.act('wave-2', 'forget');
+  assert.deepEqual(b.said.at(-1), ['kept', true]);
+});
+test('what the browser no longer allows is asked for again', async () => {
+  const b = bench();
+  b.usb.allowed.push(b.handle());
+  await b.local.refresh();
+  b.usb.allowed.length = 0; // taken back in the browser's own settings
+  await b.local.refresh();
+  b.usb.next = b.handle();
+  assert.equal(await b.local.add('wave', 'usb', {}), '');
+  assert.equal(b.usb.asked.length, 1);
+});
+test('a cable that comes loose while it is opened is no farewell; a refused permission is', async () => {
+  const b = bench();
+  b.serial.allowed.push(b.handle());
+  await b.local.refresh();
+  let turns = 0;
+  b.knobs.during = async () => { turns += 1; if (turns > 1) { b.knobs.fail = null; return; } b.knobs.fail = named('NetworkError', 'lost'); await b.serial.fire('connect', { target: b.serial.allowed[0] }); };
+  await b.local.connect('local:box-1');
+  assert.deepEqual([turns, b.row('box-1').word], [2, 'connected'], 'it came back meanwhile, and is opened again');
+  await b.act('box-1', 'disconnect');
+  // plugged in twice in a row, and the first opening fails: the second is not lost
+  b.knobs.during = null;
+  b.knobs.fail = named('NetworkError', 'busy');
+  await b.local.connect('local:box-1');
+  turns = 0;
+  b.knobs.during = async () => { turns += 1; await new Promise(setImmediate); if (turns > 1) b.knobs.fail = null; };
+  b.serial.fire('connect', { target: b.serial.allowed[0] });
+  b.serial.fire('connect', { target: b.serial.allowed[0] });
+  for (let i = 0; i < 5; i += 1) await new Promise(setImmediate);
+  assert.deepEqual([turns, b.row('box-1').word], [2, 'connected']);
+  await b.act('box-1', 'disconnect');
+  b.knobs.during = null;
+  for (const [fail, comes] of [[named('NetworkError', 'busy'), 'connected'], [named('SecurityError', 'no'), 'stopped']]) {
+    b.knobs.fail = fail;
+    await b.local.connect('local:box-1');
+    assert.equal(b.row('box-1').word, 'stopped');
+    b.knobs.fail = null;
+    b.serial.fire('connect', { target: b.serial.allowed[0] });
+    await new Promise(setImmediate);
+    assert.equal(b.row('box-1').word, comes, fail.name);
+    if (comes === 'connected') await b.act('box-1', 'disconnect');
+  }
+});
 test('one that is worked in its pane comes back when it is plugged in again, if it was in use', async () => {
   const b = bench();
   b.serial.allowed.push(b.handle());
   await b.local.refresh();
-  await b.serial.fire('connect'); // never used: it stays where it is
+  const plug = async (h = b.handle()) => { b.serial.fire('connect', { target: h }); await new Promise(setImmediate); };
+  await plug(); // never used: it stays where it is
   assert.equal(b.row('box-1').word, 'available');
   await b.local.connect('local:box-1');
   b.serial.allowed.length = 0;
@@ -312,14 +380,16 @@ test('one that is worked in its pane comes back when it is plugged in again, if 
   b.knobs.hooks.gone('pulled out');
   await new Promise(setImmediate);
   assert.deepEqual([b.row('box-1').word, b.row('box-1').why], ['stopped', 'pulled out']);
-  await b.serial.fire('connect'); // something else was plugged in
+  await plug(b.handle({ getInfo: () => ({}) })); // something else was plugged in
+  await plug(); // another one, that this page may not use
+
   assert.equal(b.row('box-1').word, 'stopped');
   b.serial.allowed.push(b.handle()); // the browser names it anew
-  await b.serial.fire('connect');
+  await plug();
   assert.equal(b.row('box-1'), undefined);
   assert.equal(b.row('box-2').word, 'connected');
   b.knobs.hooks.gone('pulled out');
-  await b.serial.fire('connect'); // the same handle
+  await plug(); // the same handle
   assert.equal(b.row('box-2').word, 'connected');
   b.m.gear.send({ type: 'closed', id: 'local:box-2' });
   b.m.gear.send({ type: 'open', id: 'local:box-2' });

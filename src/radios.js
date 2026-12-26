@@ -60,7 +60,7 @@
     panel.addEventListener('keydown', (ev) => {
       ev.stopPropagation();
       if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
-      if (ev.target.closest('input')) return;
+      if (ev.target.closest('input, select, textarea')) return;
       const all = buttons();
       const at = all.indexOf(document.activeElement);
       const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? all.length - 1 : at - 1, Home: 0, End: all.length - 1 }[ev.key];

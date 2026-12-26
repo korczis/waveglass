@@ -271,6 +271,14 @@ impl Front {
             ("GET", "/assets/maplibre-gl.js" | "/assets/maplibre-gl.css") =>
                 map_asset(&self.set.page, path),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
+            // what the page offers as a type of radio; what is wrong with a file stays with who runs the server
+            ("GET", "/api/drivers") if only.is_none() => {
+                let mut said = json!({ "schema": "waveglass-drivers/1", "drivers": self.drivers(&self.set.drivers.all()) });
+                if own && self.admin(asked).is_ok() {
+                    said["broken"] = self.broken();
+                }
+                Ok(say(200, &said))
+            }
             ("GET", "/api/bridges") => self.bridges(&bridge, only),
             ("GET", "/api/status") => self.status(&self.radio(&bridge, only)?),
             ("GET", "/api/profiles") => match self.radio(&bridge, only).and_then(|r| self.ask(&r, path, None)) {
@@ -621,16 +629,20 @@ impl Front {
             }
             v
         }).collect();
-        say(200, &json!({ "schema": all.schema, "revision": all.revision, "radios": radios, "drivers": self.drivers(), "broken": self.broken() }))
+        say(200, &json!({ "schema": all.schema, "revision": all.revision, "radios": radios, "drivers": self.drivers(&self.set.drivers.ids()), "broken": self.broken() }))
     }
 
-    /// What each driver takes, for who fills in a radio: the records without what only the radio needs.
-    fn drivers(&self) -> Value {
-        const TOLD: [&str; 8] = ["label", "tested", "note", "rates", "default_rate", "freq", "gains", "switches"];
-        self.set.drivers.ids().into_iter().filter_map(|id| {
-            let record = self.set.drivers.record(&id).ok()?;
-            let told: Map<_, _> = TOLD.iter().filter(|k| !record[**k].is_null()).map(|k| ((*k).to_owned(), record[*k].clone())).collect();
-            Some((id, Value::Object(told)))
+    /// What each driver takes, for who fills in a radio: the records without what only the radio needs. Of
+    /// `match` the name of the hardware alone: the rest may be a serial number.
+    fn drivers(&self, ids: &[String]) -> Value {
+        const TOLD: [&str; 11] = ["kind", "label", "about", "tested", "note", "browser", "rates", "default_rate", "freq", "gains", "switches"];
+        ids.iter().filter_map(|id| {
+            let record = self.set.drivers.record(id).ok()?;
+            let mut told: Map<_, _> = TOLD.iter().filter(|k| !record[**k].is_null()).map(|k| ((*k).to_owned(), record[*k].clone())).collect();
+            if record["match"].is_object() {
+                told.insert("match".into(), json!({ "driver": record["match"]["driver"] }));
+            }
+            Some((id.clone(), Value::Object(told)))
         }).collect::<Map<_, _>>().into()
     }
     /// The drivers of one's own that make no record, each with what is wrong and where.

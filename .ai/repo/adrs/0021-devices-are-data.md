@@ -38,9 +38,39 @@ a rail item, a pane and two Connect buttons.
    opens one on this computer. Neither the list nor the pane has a branch for a product.
 4. **Descriptors.** A setting is a range, a switch, a choice or an action, with its bounds, its unit, what it needs, whether it is
    advanced, whether a guest may use it, and a question for what cannot be taken back.
-5. **Parts by ability.** A live screen, buttons and a card's files are no descriptor. They are parts of the pane,
+5. **A type is its record** (amended on 2026-12-26, see below).
+6. **Parts by ability.** A live screen, buttons and a card's files are no descriptor. They are parts of the pane,
    shown for a device that has the ability.
-6. **A gate** (`scripts/devices.mjs`) refuses a product's name in the page's generic code.
+7. **A gate** (`scripts/devices.mjs`) refuses a product's name in the page's generic code.
+
+## Amendment of 2026-12-26: choose the type, then its settings
+
+- Input, the owner's order: "Ty buttony \"Connect HackRF\", \"Connect Flipper\" se mi nelibi, nechci mit button pro kazde
+  SDR na trhu, chci to mit data driven, derived, integrated, dynamic generic. Rozumej vyberu typ radia a tu chvili
+  se objevi radio specific settings, ktere nastavim. Toto by melo byt odvozene, data driven, trait, generic, mozne
+  rozsirit pres rhai ci config zvenku bez rekompilace."
+
+What is decided:
+
+1. **The type is chosen first**, not the transport. `drivers/*.json` is the registry; `src/gear/types.js` derives from a
+   record its name, the ways to connect it and what is asked before it is. A person knows what they hold in their
+   hand; they do not know which browser API reaches it.
+2. **The contract of a type is a record and, for a new protocol only, code.** The record names the code
+   (`browser: [{ api, code, ids }]`). The code registers itself. A record whose code nobody registers is refused by
+   `scripts/devices.mjs`.
+3. **One reading of a driver file.** `native/rhai/driver.rs` runs the script and checks the record. The server uses it for
+   its folder and the page, as wasm, for a file of the reader's own, so both say the same of the same mistake.
+4. **A script is data.** It runs once, without hooks, files or network. It names no program. A switch that any record it
+   stands on says powers the antenna keeps that mark and is off by default, whatever hardware the script claims
+   (`proofs/Waveglass/Drivers.lean`).
+5. **Every radio type can be used somewhere** (`proofs/Waveglass/Types.lean`): what this browser cannot open, a waveglass
+   server at an address can.
+
+What was not done: `src/setup.js` (the server owner's list of radios) keeps its own form. It edits what is stored,
+with a revision and a secret, and its fields are tested by their own names. It reads the same records.
+
+A type chosen for a device by hand is remembered for the visit only: after a reload an allowed device is listed under
+the first type that knows its USB numbers.
 
 ## Which source led to which choice
 
@@ -48,10 +78,10 @@ a rail item, a pane and two Connect buttons.
 |---|---|---|
 | Nielsen's heuristics (nngroup.com) | visibility of system status; the same words for the same things; error messages in plain language that suggest a solution | one word for a state everywhere; the reason in the device's own row |
 | Nielsen, Progressive Disclosure, 2006 (nngroup.com) | "Initially, show users only a few of the most important options" | the ways to add a device and the advanced settings are folded away |
-| WAI-ARIA APG, Disclosure | a button with `aria-expanded`, Enter and Space toggle it | **Add a device** is one |
+| WAI-ARIA APG, Disclosure | a button with `aria-expanded`, Enter and Space toggle it | **Add a radio** is one |
 | WCAG 2.2, 2.5.8 and 2.5.5 | targets of 24 by 24 CSS px (AA), 44 by 44 (AAA) | 44 px on a phone, never under 24 |
 | WCAG 2.2, 4.1.3 | a status message is known without the focus | `role=status` on what the page says |
-| WebUSB and Web Serial | a chooser needs a click and is the browser's own; each API has its own | one button for each kind of connection, none for a product |
+| WebUSB and Web Serial | a chooser needs a click and is the browser's own; each API has its own | one button for each kind of connection, none for a product; since the amendment, one **Connect** |
 | ISO 9241-110:2020 | among its principles: suitability for the user's tasks, self-descriptiveness | the row says what a device is for. The full text was not read, so nothing else is claimed from it |
 
 ## What the advisors said

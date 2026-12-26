@@ -23,7 +23,7 @@ It sends no rolling code, writes nothing to the card and changes no setting of t
 
 ## Evidence
 
-- test: the Czech Flipper pane reaches Web Serial before a server answers
+- test: the Czech list of types reaches Web Serial before a server answers
 - test: a Flipper recovers while the same radio keeps playing
 - test: the list of devices connects a Flipper, and says what to do each time it cannot
 - test: a Flipper comes back when it is plugged in again
