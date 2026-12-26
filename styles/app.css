@@ -186,15 +186,7 @@
    independently and its controls stay within reach even at the bottom of a busy band. */
 #receiver, #frame-spectrum, #band-view { min-width: 0; }
 #freq-display { white-space: nowrap; letter-spacing: -.035em; min-width: 0; }
-#freq-display::after {
-  content: 'MHz';
-  margin-left: .35rem;
-  font: 500 .875rem var(--font-sans);
-  letter-spacing: normal;
-  color: var(--color-body);
-  vertical-align: middle;
-}
-#freq-display.whole-khz:not(:focus) :is(.w-2, [data-place="0"], [data-place="1"], [data-place="2"]) {
+#freq-display.whole-khz :is(.w-2, [data-place="0"], [data-place="1"], [data-place="2"]) {
   display: none;
 }
 #rf-strip dl { grid-template-columns: .9fr 1.15fr 1.15fr .95fr 1fr; }
@@ -247,12 +239,19 @@
   #main-content.panel-wide { grid-template-columns: minmax(0, 1fr) min(42%, 48rem); }
   #main-content.panel-wide #receiver { grid-column-end: 3; }
   #main-content.panel-wide #band-view { grid-row-start: 3; }
-  #receiver { padding-block: .25rem; grid-area: 2 / 1 / 3 / 3; container-type: inline-size; }
+  #receiver { position: relative; padding-block: .25rem; grid-area: 2 / 1 / 3 / 3; container-type: inline-size; }
   #frame-spectrum { grid-area: 3 / 1 / 4 / 2; container-type: inline-size; }
   #band-view { grid-area: 3 / 2 / 4 / 3; padding-inline: .625rem; }
   #band-tabs { flex-shrink: 0; flex-wrap: wrap; }
   #band-tabs button { padding-inline: .5rem; }
-  #band-view:has(#panel-stations:not(.hidden)) #band-about { display: none; }
+  #band-about { min-height: 0; flex-shrink: 0; }
+  #now-playing [data-about] { margin: 0; min-height: 1.125rem; line-height: 1.125rem; }
+  #now-playing [data-count], #now-playing [data-name] { font-size: 1.125rem; }
+  #now-playing > :first-child:not(#rds-row) > .h-8 { height: 1.5rem; }
+  #now-playing button { min-height: 1.5rem; }
+  #now-playing dl { margin-top: 0; column-gap: .3rem; }
+  #now-playing dl dd { min-width: 3rem; }
+  #now-playing [data-when] { width: auto; }
   #crumbs { flex: 1 1 0; }
   #receiver > div:first-child > :last-child { flex: 1 1 12rem; }
   #in-width { min-width: 2rem; }
@@ -266,7 +265,7 @@
   #hearing input { min-width: 0; }
   #rf-strip { grid-area: 2 / 1 / 3 / 3; }
   #freq-display { font: 600 clamp(1.625rem, 3.8cqw, 2.5rem)/1.2 var(--font-sans); }
-  #freq-display:not(.whole-khz), #freq-display:focus { font-size: 1.375rem; }
+  #freq-display:not(.whole-khz) { font-size: 1.375rem; }
   #freq-display [data-place] { font-size: inherit; }
   #now-playing {
     height: 100%;
@@ -311,7 +310,7 @@
     #receiver > .grid { column-gap: .5rem; }
     #in-width { min-width: 2rem; }
     #freq-display { font-size: 1.5rem; }
-    #freq-display:not(.whole-khz), #freq-display:focus { font-size: 1.125rem; }
+    #freq-display:not(.whole-khz) { font-size: 1.125rem; }
   }
   @container (width < 640px) {
     #plot-stats { display: none; }
@@ -328,7 +327,7 @@
   .pane-folded #receiver { grid-column-end: 2; }
   .pane-folded #band-view { grid-row-start: 2; }
 }
-@media (min-width: 1440px) {
+@media (min-width: 1520px) {
   #receiver { grid-column-end: 2; }
   #band-view { grid-row-start: 2; }
 }
@@ -345,7 +344,7 @@
   #crumbs { max-width: calc(100% - 7rem); }
   #demo-banner:not(.hidden) ~ #receiver #crumbs { margin-top: -3.25rem; margin-left: 7rem; }
   #band-tabs { flex-wrap: wrap; flex-shrink: 0; }
-  #now-playing:has(#rds-row) { min-height: 0; padding-block: .5rem; }
+  #now-playing { height: 7rem; min-height: 0; padding-block: .5rem; overflow-y: auto; }
   #rds-row { min-height: 0; }
   #rds-row > p { min-height: 0; height: auto; }
   #rds-row > p:empty, #quality-row.invisible { display: none; }
@@ -363,14 +362,29 @@
   #frame-spectrum > div:first-child > div:first-child { display: contents; }
   #spectrum-title { grid-column: 1; }
   #scope-view { grid-column: 2 / 4; max-width: 100%; min-width: 0; }
-  #plot-actions > div { grid-column: 1 / 4; }
+  #plot-actions > div { grid-column: 1; }
+  #plot-actions > div button { min-width: 2.75rem; }
+  #plot-actions > div #zoom-fit { min-width: 2.75rem; }
   #plot-actions > div button { flex: 1; }
-  #btn-pause { grid-column: 1 / 3; justify-content: center; }
+  #btn-pause, #btn-max { width: 2.75rem; justify-content: center; }
+  #frame-spectrum > div:first-child { column-gap: .25rem; }
+  #scope-view { grid-column: 1 / 4; grid-row: 1; justify-self: end; max-width: 66%; }
+  #spectrum-title { grid-row: 1; }
+  #btn-pause { grid-column: 2; }
   #btn-max { justify-content: center; }
   #frame-spectrum:not(.viz-max) .viz-grow { height: clamp(10rem, 22svh, 16rem); }
   #freq-display { font-size: clamp(1.125rem, 7vw, 2rem); }
-  #freq-display:not(.whole-khz), #freq-display:focus { font-size: 4.3vw; }
+  #freq-display:not(.whole-khz) { font-size: min(4vw, 1.75rem); }
   #freq-display [data-place] { font-size: inherit; }
   #panel-stations .station-grid { grid-template-columns: 4rem minmax(0, 1fr) 4rem 4rem; }
   #band-panels { overscroll-behavior: auto; }
+}
+
+@media (max-width: 375px) {
+  #frame-spectrum > div:first-child { display: flex; flex-wrap: wrap; }
+  #frame-spectrum #plot-actions { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  #plot-actions > div { flex-basis: 100%; }
+  #btn-pause, #btn-max { flex: 1; }
+  #freq-display { padding: 0; font-size: 6vw; }
+  #freq-display:not(.whole-khz) { font-size: 3.4vw; }
 }

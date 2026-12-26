@@ -155,6 +155,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
     return p;
   }
 
+  if (simulated) await step('a link restores the spectrum zoom around the selected frequency', async () => {
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1&zoom=4');
+    await page.waitForFunction(() => window.__sdr?.frames > 3 && window.__sdr.wfWindow);
+    const [left, right] = await page.evaluate(() => window.__sdr.wfWindow);
+    assert.ok(Math.abs((left + right) / 2 - 99.1) < 0.02);
+    assert.ok(Math.abs(right - left - 2) < 0.02);
+    await page.click('#zoom-fit');
+  });
+
   await step('page loads with tuning from the URL', async () => {
     await page.goto(URL + '?f=98.000&sr=8&fft=4096&lna=24&vga=20&amp=0&m=wfm&step=100000');
     await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.__sdr.params.freq === 98e6);
@@ -569,6 +578,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (simulated) await step('station filters, zoom, persistence and paused RF history follow the dial', async () => {
     const input = '#panel-stations input[type=search]';
     const rows = '#panel-stations li button';
+    await page.click('#precision');
+    assert.ok(await page.isVisible('#freq-display [data-place="0"]'));
+    await page.click('#precision');
+    assert.ok(await page.isHidden('#freq-display [data-place="0"]'));
     await page.click('#btn-bands');
     assert.ok(await page.isVisible('#bands-list'));
     await page.click('#btn-expand-panel');
@@ -592,6 +605,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#zoom-in');
     await page.click('#zoom-in');
     const [from, to] = await zoom();
+    assert.equal(new globalThis.URL(page.url()).searchParams.get('zoom'), '4');
     assert.ok(Math.abs(to - from - 25) < 0.01);
     await page.click('#pan-back');
     assert.ok((await zoom())[0] < from);

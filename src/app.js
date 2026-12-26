@@ -396,7 +396,8 @@
         return `${gap}<span data-place="${place}" class="cursor-ns-resize hover:text-fg-brand${small}">${d}</span>`;
       }).join('');
     const box = $('freq-display');
-    box.classList.toggle('whole-khz', hz % 1000 === 0 && state.step >= 1000);
+    const fine = $('precision').getAttribute('aria-pressed') === 'true';
+    box.classList.toggle('whole-khz', !fine && hz % 1000 === 0);
     box.innerHTML = html;
     box.setAttribute('aria-valuetext', mhz(hz).replace('.000 ', ' '));
     box.setAttribute('aria-valuenow', String(hz));
@@ -404,6 +405,11 @@
   }
   function initDial() {
     const box = $('freq-display');
+    $('precision').onclick = () => {
+      const b = $('precision');
+      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+      renderDial();
+    };
     box.addEventListener('wheel', (ev) => {
       const d = ev.target.closest('[data-place]');
       ev.preventDefault();
@@ -679,6 +685,7 @@
   let reviewing = null;
   let analysisAt = 0;
   let previousDial = 0;
+  let initialZoom = Number(new URLSearchParams(location.search).get('zoom'));
   const reference = () => pinned && pinned !== state.dial
     ? [{ xAxis: pinned / 1e6, lineStyle: { color: tokens().accent, type: 'dotted', width: 2 } }]
     : [];
@@ -865,7 +872,13 @@
     charts['chart-spectrum'].on('datazoom', () => {
       const z = charts['chart-spectrum'].getOption().dataZoom[0];
       state.zoom = [z.start, z.end];
-      $('zoom-fit').textContent = local.format(100 / (z.end - z.start)) + '×';
+      const factor = 100 / (z.end - z.start);
+      $('zoom-fit').textContent = local.format(factor) + '×';
+      const params = new URLSearchParams(location.search);
+      if (factor > 1 && Number.isFinite(factor)) params.set('zoom', String(+factor.toFixed(3)));
+      else params.delete('zoom');
+      history.replaceState(null, '', location.pathname + '?' + params + location.hash);
+      paintSwitch(params);
       if (state.last) drawWaterfall(true);
     });
     const plot = () => charts['chart-spectrum'].getWidth() - GRID.left - GRID.right;
@@ -936,6 +949,10 @@
       previousDial = state.dial;
     }
     drawWaterfall(force);
+    if (initialZoom > 1) {
+      zoomBy(initialZoom);
+      initialZoom = 0;
+    }
   }
 
   // The S-meter: the strongest bin inside the channel, the radio's own spike at the centre left
@@ -1222,7 +1239,9 @@
     $('review-time').max = frames.length - 1;
     $('review-time').value = frames.length - 1;
     $('review-age').textContent = '0 s';
-    $('btn-pause').textContent = state.paused ? say('Resume') : say('Pause');
+    $('pause-icon').setAttribute('d', state.paused
+      ? 'M6 4v16l14-8z' : 'M5 4h5v16H5zM14 4h5v16h-5z');
+    $('pause-label').textContent = state.paused ? say('Resume') : say('Pause');
     if (state.paused) { state.close(); state.close = null; badge(say('paused'), 'gray'); } else connect();
   }
 
@@ -1409,7 +1428,7 @@
     const frame = $('frame-spectrum');
     frame.classList.toggle('viz-max', on);
     $('btn-max').setAttribute('aria-pressed', on ? 'true' : 'false');
-    $('btn-max').textContent = on ? say('Restore') : say('Maximize');
+    $('max-label').textContent = on ? say('Restore') : say('Maximize');
     for (const el of [document.querySelector('nav'), $('sidebar'), $('rail'), $('receiver'), $('demo-banner')]) el.inert = on;
     if (!fromUrl) writeUrl();
     if (on) radios.close(false);
