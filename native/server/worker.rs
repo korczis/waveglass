@@ -12,14 +12,18 @@ use waveglass_radio::engine::{CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settin
 use waveglass_radio::fan::Reader;
 use waveglass_radio::soapy::{self, Soapy};
 use waveglass_radio::source::{Air, Source};
-use waveglass_radio::tuning::Record;
+use waveglass_profile::Registry;
+use waveglass_radio::tuning::{Record, Wrong};
 
 use crate::http::{Answer, Asked, Server};
+use crate::profiles::{self, told as refusals, Own, Profiles};
 use crate::supervisor::{SECRET_ENV, SECRET_HEADER};
 
 /// The driver's record, whole: the server read it, shipped or one's own.
 pub const RECORD_ENV: &str = "WAVEGLASS_DRIVER_RECORD";
 /// How long a request for one frame waits: opening a device takes about a second.
+/// All packages of a server together.
+const PACKAGES_MAX: usize = 1 << 20;
 const SNAPSHOT: Duration = Duration::from_secs(10);
 /// A stream with nothing to send says so this often, so that a reader that left is noticed.
 const QUIET: Duration = Duration::from_secs(5);
@@ -109,6 +113,17 @@ fn room(said: &str) -> usize {
     (said.parse().unwrap_or(KEEP_S).clamp(0.0, 600.0) * CHANNEL_BYTES as f64) as usize
 }
 
+/// The profiles this radio starts with: its server's, or the shipped ones where no server says.
+fn installed(env: &dyn Fn(&str) -> String) -> Registry {
+    let (dir, authority) = (env(profiles::DIR_ENV), env(profiles::AUTHORITY_ENV));
+    if dir.is_empty() {
+        return Registry::shipped();
+    }
+    let (all, out) = Profiles::at(Path::new(&dir), if authority.is_empty() { "local" } else { &authority }).read();
+    out.iter().for_each(|r| eprintln!("waveglass: a profile is left out: {}", r.message));
+    all
+}
+
 /// The radio of `waveglass worker`: `arguments` are SoapySDR's of the device.
 pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String) -> Result<(Radio, Record), String> {
     let record = serde_json::from_str(&env(RECORD_ENV)).map_err(|e| format!("{RECORD_ENV}: {e}"))?;
@@ -116,7 +131,7 @@ pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String) -> Result<
     let protocols: Value = serde_json::from_str(include_str!("../../server/protocols.json")).map_err(|e| e.to_string())?;
     let (open, find) = device(&record, arguments, &env(soapy::ENV));
     let set = Settings {
-        id: id.to_owned(), name: env("WAVEGLASS_STATION").chars().take(64).collect(), record: record.clone(), open, find, scout: env("WAVEGLASS_SCOUT") != "0",
+        id: id.to_owned(), name: env("WAVEGLASS_STATION").chars().take(64).collect(), record: record.clone(), profiles: installed(env), open, find, scout: env("WAVEGLASS_SCOUT") != "0",
         protocols: protocols["protocols"].as_array().cloned().unwrap_or_default(), keep: room(&env("WAVEGLASS_KEEP_S")), times: Default::default(),
     };
     Ok((Radio::new(set), record))
@@ -153,22 +168,52 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
             json(200, &said)
         }
         ("GET", "/api/params") => json(200, &radio.tuning()),
+        ("GET", "/api/plan") => json(200, &radio.plan()),
+        ("GET", "/api/profiles") => json(200, &radio.profiles().shown()),
+        ("POST", "/api/profiles") => install(radio, asked),
         ("GET", "/api/spectrum") => snapshot(radio, SNAPSHOT),
         ("POST", "/api/tune") => {
-            let sent = asked.body(4096).map_err(|_| "the body did not come, or is over 4096 bytes".to_owned());
-            let update = sent.and_then(|b| if b.is_empty() { Ok(json!({})) } else { serde_json::from_slice(&b).map_err(|e| e.to_string()) });
-            match update.map_err(No::Wrong).and_then(|u| radio.tune(&u)) {
+            match wish(asked).and_then(|u| radio.tune(&u)) {
                 Ok(now) => json(200, &now),
-                Err(No::Wrong(why)) => error(400, &why),
-                Err(No::Often) => error(429, "too many tunes: at most 20 per second"),
+                Err(no) => refused(no),
             }
         }
+        ("POST", "/api/plan") => match wish(asked).and_then(|u| radio.preview(&u)) {
+            Ok(plan) => json(200, &plan),
+            Err(no) => refused(no),
+        },
         ("GET", "/api/stream") => stream(radio, if query.split('&').any(|q| q == "smooth=1") { Kind::Smooth } else { Kind::Frames }),
         ("GET", "/api/audio") => stream(radio, Kind::Audio),
         ("GET", "/api/iq") => stream(radio, Kind::Iq),
         ("GET", "/api/recording") => recording(radio, query),
         _ => error(404, "not found"),
     }
+}
+/// What a tuning or a plan asks for.
+fn wish(asked: &mut Asked) -> Result<Value, No> {
+    let sent = asked.body(4096).map_err(|_| "the body did not come, or is over 4096 bytes".to_owned());
+    sent.and_then(|b| if b.is_empty() { Ok(json!({})) } else { serde_json::from_slice(&b).map_err(|e| e.to_string()) }).map_err(|why| No::Wrong(Wrong::from(why)))
+}
+fn refused(no: No) -> Answer {
+    match no {
+        No::Wrong(no) if no.refusals.is_empty() => error(400, &no.why),
+        No::Wrong(no) => json(400, &json!({ "error": no.why, "refusals": no.refusals })),
+        No::Often => error(429, "too many tunes: at most 20 per second"),
+        No::Stale(now) => json(409, &json!({ "error": "somebody tuned the radio since: read its state again", "configuration": now })),
+    }
+}
+/// The packages the server has: tried, and with `commit` taken. Only the server that started this radio reaches it.
+fn install(radio: &Radio, asked: &mut Asked) -> Answer {
+    let sent: Option<Value> = asked.body(PACKAGES_MAX).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let Some((sent, own)) = sent.and_then(|s| Some((s.clone(), serde_json::from_value::<Own>(s["own"].clone()).ok()?))) else {
+        return error(400, "own is the packages by their file, and there is a limit to them");
+    };
+    let made = Profiles::at(Path::new(""), sent["authority"].as_str().unwrap_or("local")).made(&own);
+    let done = made.and_then(|all| {
+        let said = all.shown();
+        if sent["commit"] == true { radio.install(all) } else { radio.takes(&all) }.map(|()| said).map_err(|no| no.refusals)
+    });
+    done.map_or_else(|no| json(409, &refusals(&no)), |said| json(200, &said))
 }
 /// The last seconds of the channel as one SigMF archive: what is over is still there.
 fn recording(radio: &Radio, query: &str) -> Answer {

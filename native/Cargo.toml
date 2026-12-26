@@ -25,6 +25,9 @@ serde_json = "1"
 # Which samples follow which: the core that knows no radio.
 spectrum-core = { path = "core" }
 
+# What is to be received and how (receiver.rs builds what a plan says).
+waveglass-profile = { path = "profile" }
+
 # A saved cut, opened (replay.rs).
 sigmf = { path = "sigmf" }
 

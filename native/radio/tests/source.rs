@@ -11,7 +11,7 @@ use waveglass_radio::tuning::{Gain, Record};
 fn the_air_comes_at_its_own_rate_and_does_not_race_after_a_pause() {
     let record = Record::read(&serde_json::from_str(include_str!("../../../drivers/sim.json")).unwrap()).unwrap();
     let mut air = Air::shipped().unwrap();
-    let t = record.tune(&record.defaults(), &json!({ "rate": 2_000_000, "freq": 98_500_000, "amp": true })).unwrap();
+    let t = record.tune(&record.defaults(&waveglass_profile::Registry::shipped()), &json!({ "rate": 2_000_000, "freq": 98_500_000, "amp": true }), &waveglass_profile::Registry::shipped()).unwrap();
     configure(&mut air, &record, &t, None).unwrap();
     air.manual().unwrap();
     air.setting("biastee", "true").unwrap();
@@ -22,7 +22,7 @@ fn the_air_comes_at_its_own_rate_and_does_not_race_after_a_pause() {
     for _ in 0..30 { assert_eq!(air.read(&mut iq), Got::Samples(20_000)); }
     assert!(began.elapsed() >= Duration::from_millis(299), "{:?}", began.elapsed());
     let loud = power(&iq);
-    configure(&mut air, &record, &record.tune(&t, &json!({ "lna": 0, "amp": false })).unwrap(), Some(&t)).unwrap();
+    configure(&mut air, &record, &record.tune(&t, &json!({ "lna": 0, "amp": false }), &waveglass_profile::Registry::shipped()).unwrap(), Some(&t)).unwrap();
     air.read(&mut iq);
     assert!(power(&iq) < loud / 10.0);
     std::thread::sleep(Duration::from_millis(1100));

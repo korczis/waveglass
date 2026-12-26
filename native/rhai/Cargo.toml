@@ -20,6 +20,8 @@ path = "lib.rs"
 rhai = { version = "=1.27.0", default-features = false, features = ["std", "serde", "no_time"] }
 serde_json = "1"
 json-abi = { path = "../json" }
+# What a receive profile is (native/profile): the packages are evaluated here.
+waveglass-profile = { path = "../profile" }
 
 [profile.release]
 opt-level = "z"

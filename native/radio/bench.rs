@@ -54,12 +54,12 @@ fn main() {
     let read = |text: &str| -> Value { serde_json::from_str(text).expect("a record") };
     let record = Record::read(&read(include_str!("../../drivers/sim.json"))).expect("a record");
     let ask = json!({ "freq": 98_500_000, "listen": 99_100_000, "gains": { "lna": 16 } });
-    figure("native/radio/tuning.rs: a request checked", micros(2000, || { black_box(record.tune(&record.defaults(), black_box(&ask)).expect("it is taken")); }), "us", 50.0);
+    figure("native/radio/tuning.rs: a request checked", micros(2000, || { black_box(record.tune(&record.defaults(&waveglass_profile::Registry::shipped()), black_box(&ask), &waveglass_profile::Registry::shipped()).expect("it is taken")); }), "us", 50.0);
     let mut queue = VecDeque::new();
     figure("native/radio/fan.rs: an item into a full queue", micros(100_000, || push(black_box(&mut queue), 64, 1)), "us", 1.0);
 
     let mut air = Air::shipped().expect("the air");
-    let t = record.tune(&record.defaults(), &ask).expect("a tuning");
+    let t = record.tune(&record.defaults(&waveglass_profile::Registry::shipped()), &ask, &waveglass_profile::Registry::shipped()).expect("a tuning");
     configure(&mut air, &record, &t, None).expect("it is set");
     figure("native/radio/source.rs: a tuning set", micros(200, || configure(&mut air, &record, &t, None).expect("it is set")), "us", 500.0);
 
@@ -68,7 +68,7 @@ fn main() {
     iq.chunks_mut(80_000).for_each(|b| { air.read(b); });
     let (sent, came) = std::sync::mpsc::channel();
     let samples = std::sync::Mutex::new(Some((iq, sent)));
-    let radio = Radio::new(Settings { id: "b".into(), name: String::new(), record, find: Box::new(|| Ok(json!([]))), scout: true, keep: 48_000_000, times: Times::default(),
+    let radio = Radio::new(Settings { id: "b".into(), name: String::new(), record, profiles: waveglass_profile::Registry::shipped(), find: Box::new(|| Ok(json!([]))), scout: true, keep: 48_000_000, times: Times::default(),
         protocols: read(include_str!("../../server/protocols.json"))["protocols"].as_array().cloned().unwrap_or_default(),
         open: Box::new(move || { let (iq, sent) = samples.lock().ok().and_then(|mut s| s.take()).ok_or("once")?; Ok(Box::new(Kept(iq, 0, sent)) as Box<dyn Source>) }) });
     radio.tune(&ask).expect("it is taken");

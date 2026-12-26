@@ -3,6 +3,7 @@
 #   src/wasm/agdsp.wasm                    the page's receiver and devices heard (native/devices.rs), inlined by scripts/build.mjs
 #   src/wasm/rhai.wasm                     the interpreter of bands/*.rhai (native/rhai)
 #   src/wasm/survey.wasm                   what the radio showed, remembered (native/survey), for the page
+#   src/wasm/profile.wasm                  what can be received and how (native/profile), for the page's own radios
 #   server/native/waveglass                the server and its commands (native/server), the DSP compiled in
 # --no-tests leaves the crates' tests to scripts/rust-coverage.sh, which runs them too (CI).
 # All are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
@@ -33,6 +34,10 @@ cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_rhai.wasm" src/wa
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/survey/Cargo.toml --locked
 cargo rustc --quiet --manifest-path native/survey/Cargo.toml --release --locked --target wasm32-unknown-unknown --lib --crate-type cdylib
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_survey.wasm" src/wasm/survey.wasm
+# What can be received (native/profile): its tests, then the page's module.
+[ -z "$tests" ] || cargo test --quiet --manifest-path native/profile/Cargo.toml --locked
+cargo rustc --quiet --manifest-path native/profile/Cargo.toml --release --locked --features page --target wasm32-unknown-unknown --lib --crate-type cdylib
+cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_profile.wasm" src/wasm/profile.wasm
 # A radio and its device (native/radio): its tests.
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/radio/Cargo.toml --locked
 # waveglass's own program (native/server, ADR 0012); its tests start the simulated radio.

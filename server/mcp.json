@@ -126,21 +126,21 @@
     },
     {
       "name": "watch",
-   "description": "What came and went on the tuned band in `seconds` of watching: each signal with its strongest level, the share of the time it was there and its station's name, the noise floor's range, and where a program reads the same without an end (SSE and WebSocket of the server; none on a page that runs its own radio). One frame shows a moment; this finds a burst and tells a steady carrier from one that comes and goes.",
-   "inputSchema": {
-    "type": "object",
-    "properties": {
-     "seconds": {
-      "type": "number",
-      "minimum": 1,
-      "maximum": 30,
-      "default": 5
-     }
-    }
-   }
-  },
-  {
-   "name": "presets",
+      "description": "What came and went on the tuned band in `seconds` of watching: each signal with its strongest level, the share of the time it was there and its station's name, the noise floor's range, and where a program reads the same without an end (SSE and WebSocket of the server; none on a page that runs its own radio). One frame shows a moment; this finds a burst and tells a steady carrier from one that comes and goes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "presets",
       "description": "Named bands the page offers, with their centre frequency.",
       "inputSchema": {
         "type": "object",
@@ -153,6 +153,72 @@
       "inputSchema": {
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "receiver_profiles",
+      "description": "The receive profiles installed on this radio, as it says now: id, name, what it gives (audio, station, spectrum), where it came from. The registry's revision changes when a package is installed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "receiver_profile",
+      "description": "One receive profile whole: its blocks and how they are joined, each parameter with its unit, range and default.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "A profile's id or older name (wfm, nfm, am)."
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "receiver_plan",
+      "description": "What runs on this radio now: the profile and its version, each block, each value and where it came from. With a profile or parameters: what they would come to, with nothing changed, or why they cannot run.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "A profile's id or older name, from receiver_profiles; left out: the one that runs."
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Its parameters by name, as receiver_profile lists them; what is left out keeps its value."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "receiver_apply",
+      "description": "Receive with this profile and these parameters. The radio is shared: everybody who listens hears the change. With expect, the configuration number of a plan you read, it is refused if somebody tuned since.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "A profile's id or older name, from receiver_profiles; left out: the one that runs."
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Its parameters by name, as receiver_profile lists them; what is left out keeps its value."
+          },
+          "expect": {
+            "type": "integer",
+            "description": "The configuration this change was made from."
+          }
+        },
+        "additionalProperties": false
       }
     },
     {

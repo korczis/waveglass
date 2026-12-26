@@ -45,7 +45,7 @@ impl Own {
         about
     }
     fn answer(&self, asked: &mut Asked) -> Result<Answer, No> {
-        if asked.method == "POST" && !self.token.is_empty() && !same(asked.header("authorization"), &format!("Bearer {}", self.token)) {
+        if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.header("authorization"), &format!("Bearer {}", self.token)) {
             return Err((401, "tuning needs the bearer token".into()));
         }
         if asked.path.split('?').next() == Some("/api/status") {
@@ -129,6 +129,8 @@ fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> R
         }
         "/api/status" => asked_of(bridge.and_then(|b| b.status())),
         "/api/params" => asked_of(bridge.and_then(|b| b.tuning())),
+        "/api/plan" if asked.method == "POST" => asked_of(serde_json::from_slice(sent).map_err(|e| Refused::new(400, e.to_string())).and_then(|u| bridge?.plan(&u))),
+        "/api/profiles" | "/api/plan" => asked_of(bridge.and_then(|b| b.read(path))),
         "/api/spectrum" => asked_of(bridge.and_then(|b| b.snapshot())),
         "/readyz" => match bridge.and_then(|b| b.ready()) {
             Ok((ok, why)) => say(if ok { 200 } else { 503 }, &why),
@@ -164,7 +166,8 @@ impl Web {
             // a browser sends a plain POST for any site without asking first, and names the site; a program names none
             ("POST", "/api/tune") if !origin.is_empty() && !named && !own_page(origin, asked.header("host")) =>
                 return Err((403, "this site may not tune this radio: --origins names those that may".into())),
-            ("POST", "/api/tune") | ("GET", _) => {}
+            // a plan is only looked at, so a site that may not tune may still ask
+            ("POST", "/api/tune" | "/api/plan") | ("GET", _) => {}
             _ => return Err((404, "not found".into())),
         }
         match (path, &self.page) {
@@ -181,7 +184,7 @@ impl Web {
             Radios::Own(own) if !id.is_empty() && own.about()["id"] != id => Err((503, format!("no radio bridge {id} is known here"))),
             Radios::Own(own) => own.answer(asked),
             Radios::Far(gateway) => {
-                let sent = if path == "/api/tune" { body(asked, TUNE_MAX)? } else { Vec::new() };
+                let sent = if asked.method == "POST" { body(asked, TUNE_MAX)? } else { Vec::new() };
                 far(gateway, asked, path, &id, &sent)
             }
         }

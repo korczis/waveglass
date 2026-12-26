@@ -32,7 +32,7 @@ fn no_layer_reaches_up_or_sideways() {
         let found: Vec<String> = sources(dir).iter().flat_map(|(n, s)| reaches(n, s, &NETWORK)).collect();
         assert_eq!(found, Vec::<String>::new(), "native/{dir} opens no connection");
     }
-    for (crate_, may) in [("radio/Cargo.toml", &["waveglass-dsp", "spectrum-core", "libloading", "serde", "serde_json"][..]), ("Cargo.toml", &["algoglyph-kernels", "serde_json", "spectrum-core", "sigmf"])] {
+    for (crate_, may) in [("radio/Cargo.toml", &["waveglass-dsp", "spectrum-core", "waveglass-profile", "libloading", "serde", "serde_json"][..]), ("Cargo.toml", &["algoglyph-kernels", "serde_json", "spectrum-core", "waveglass-profile", "sigmf"])] {
         let text = fs::read_to_string(native(crate_)).unwrap();
         let needs = text.split("[dependencies]\n").nth(1).unwrap().split("\n[").next().unwrap();
         let named: Vec<&str> = needs.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(" = ")).map(|(n, _)| n).collect();

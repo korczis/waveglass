@@ -2307,6 +2307,7 @@ dependencies = [
  "socket2",
  "tokio",
  "ureq",
+ "waveglass-profile",
  "waveglass-radio",
  "waveglass-rhai",
  "waveglass-survey",
@@ -2321,6 +2322,15 @@ dependencies = [
  "serde_json",
  "sigmf",
  "spectrum-core",
+ "waveglass-profile",
+]
+
+[[package]]
+name = "waveglass-profile"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2332,6 +2342,7 @@ dependencies = [
  "serde_json",
  "spectrum-core",
  "waveglass-dsp",
+ "waveglass-profile",
 ]
 
 [[package]]
@@ -2341,6 +2352,7 @@ dependencies = [
  "json-abi",
  "rhai",
  "serde_json",
+ "waveglass-profile",
 ]
 
 [[package]]

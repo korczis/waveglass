@@ -21,7 +21,7 @@ fn quick() -> Times {
 fn set(name: &str, times: Times, open: impl Fn() -> Result<Box<dyn Source>, String> + Send + Sync + 'static) -> Settings {
     let record = std::fs::read_to_string(format!("{}/../../drivers/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let protocols: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).unwrap();
-    Settings { id: "t".into(), name: String::new(), record: Record::read(&serde_json::from_str(&record).unwrap()).unwrap(), open: Box::new(open),
+    Settings { id: "t".into(), name: String::new(), record: Record::read(&serde_json::from_str(&record).unwrap()).unwrap(), profiles: waveglass_profile::Registry::shipped(), open: Box::new(open),
         find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
 }
 fn air(times: Times) -> Radio {
@@ -346,4 +346,41 @@ fn what_is_over_is_cut_out_and_a_retune_is_a_gap_in_it() {
     // a cut is as long as asked for, to the sample
     let samples = |s| radio.last(s).0.iter().map(|p| p.block.count).sum::<u32>();
     assert_eq!((samples(0.0125), samples(0.0), samples(-1.0)), (5_000, 0, 0));
+}
+
+/// A package installed while the radio runs is received at the next tuning, and what is refused changes nothing.
+#[test]
+fn a_profile_installed_while_it_runs_is_received() {
+    use waveglass_profile::{shipped, Package, Registry};
+    let with = |own: Vec<Value>| {
+        let ours = shipped().into_iter().map(|(file, v)| Package { origin: "shipped".into(), file, record: Ok(v) });
+        Registry::new("test", ours.chain(own.into_iter().map(|v| Package { origin: "test".into(), file: "own".into(), record: Ok(v) })).collect()).unwrap()
+    };
+    let narrow = json!({ "schema": 1, "host": 1, "id": "local.profile.narrow", "version": "1.0.0", "label": "Narrow voice", "short": "N", "about": "Voice.", "group": [],
+        "compose": { "receiver": { "block": "waveglass.block.receiver.fm-voice" } }, "parameters": { "width": { "default": 6000 }, "deviation": { "default": 2500 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 0 } });
+    let radio = Radio::new(set("sim", Times::default(), || Ok(Box::new(Air::shipped()?))));
+    let (frames, audio) = (radio.read(Kind::Frames), radio.read(Kind::Audio));
+    tune(&radio, json!({ "freq": 446_000_000, "rate": 2_000_000, "listen": 446_056_250, "mode": "nfm" }));
+    until(&frames, "the shipped one", |f| f["mode"] == "nfm" && f["channel"]["bandwidth"] == 12_000);
+    let before = radio.profiles().revision().to_owned();
+    assert!(matches!(radio.tune(&json!({ "profile": "local.profile.narrow" })), Err(No::Wrong(w)) if w.refusals[0].code == "unknown_profile"));
+    radio.install(with(vec![narrow])).unwrap();
+    assert_ne!(radio.profiles().revision(), before);
+    let old = radio.plan();
+    assert_eq!((&old["plan"]["registry"], &old["plan"]["profile"]), (&json!(before), &json!("waveglass.profile.analog.fm.voice")), "what runs stays as it was built");
+    let at = old["configuration"].as_u64().unwrap();
+    assert!(matches!(radio.tune(&json!({ "mode": "am", "expect": at - 1 })), Err(No::Stale(now)) if now == at));
+    let said = radio.tune(&json!({ "profile": "local.profile.narrow", "expect": at })).unwrap();
+    assert_eq!((radio.plan()["configuration"].as_u64(), &said["parameters"]["deviation"]), (Some(at + 1), &json!(2500)));
+    assert_eq!(radio.tune(&said).unwrap(), said, "what a radio answers can be sent back to it");
+    let f = until(&frames, "the new one", |f| f["profile"] == "local.profile.narrow" && f["channel"]["bandwidth"] == 6_000);
+    assert_eq!((&f["mode"], f["configuration"].as_u64()), (&json!("local.profile.narrow"), Some(at + 2)));
+    while audio.next(Duration::from_millis(50)).is_some() {}
+    // its package cannot go while it is what runs
+    assert_eq!(radio.install(with(vec![])).unwrap_err().refusals[0].code, "unknown_profile");
+    assert!(radio.profiles().profile("local.profile.narrow").is_ok());
+    // a band only looked at: the audio stops, the picture goes on
+    tune(&radio, json!({ "profile": "waveglass.profile.analysis.spectrum" }));
+    until(&frames, "only a look", |f| f["profile"] == "waveglass.profile.analysis.spectrum");
+    radio.install(with(vec![])).unwrap();
 }

@@ -1,0 +1,30 @@
+# What a receive profile is and whether it can run (ADR 0023): the contracts of the executable blocks
+# (blocks.json), a registry of profiles checked against them, and the resolver that turns a request
+# into a plan. Pure: no script, no file, no network; native/rhai evaluates the packages, natively and in
+# the page, so both ask the same rules.
+#
+#   scripts/native.sh   builds the wasm (choice::call), for the page's own radios
+[package]
+name = "waveglass-profile"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+json-abi = { path = "../json", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+page = ["json-abi"]
+
+[profile.release]
+strip = true
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
