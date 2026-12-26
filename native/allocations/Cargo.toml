@@ -12,10 +12,12 @@ publish = false
 
 [lib]
 path = "lib.rs"
+bench = false # its bench is bench.rs
 
 [[bin]]
 name = "allocations"
 path = "main.rs"
+bench = false
 
 [dependencies]
 waveglass-rhai = { path = "../rhai" }
