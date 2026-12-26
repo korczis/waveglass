@@ -14,7 +14,7 @@ const labels = { time: 'T', frequency: 'F', frequency_word: 'W', envelope: 'E', 
 
 test('the page computes for every record what the record says', () => {
   assert.ok(RECORDS.length > 50);
-  assert.equal(new Set(RECORDS.map((r) => r.wave.kind)).size, 14, 'every kind of wave has a record');
+  assert.equal(new Set(RECORDS.map((r) => r.wave.kind)).size, 25, 'every kind of wave has a record');
   for (const r of RECORDS) {
     const d = ask(wasm, r.wave, Infinity);
     assert.deepEqual(read(d, r.wave.hertz), read(r.wave, r.wave.hertz), r.id);

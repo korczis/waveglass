@@ -14,10 +14,10 @@ fn middle(v: &Value) -> Option<f64> { number(v).or_else(|| Some(f64::midpoint(v[
 fn unit(kind: Kind, states: f64, index: f64, fact: &dyn Fn(&str) -> Option<f64>) -> (&'static str, Option<f64>) {
     match kind {
         Kind::Fm => ("audio", fact("highest_audio").or_else(|| Some(fact("deviation")? / index))), // the deviation is stated, and the audio follows from the index
-        Kind::Am | Kind::Ssb | Kind::Pm => ("audio", fact("highest_audio")),
-        Kind::Carriers => ("carriers", fact("carrier_spacing")),
-        Kind::Chirp => ("chirp", fact("bandwidth")),
-        Kind::Spread => ("chips", fact("chip_rate")),
+        Kind::Am | Kind::Dsb | Kind::Ssb | Kind::Isb | Kind::Vsb | Kind::Pm => ("audio", fact("highest_audio")),
+        Kind::Carriers | Kind::Precoded => ("carriers", fact("carrier_spacing")),
+        Kind::Chirp | Kind::Sweep => ("chirp", fact("bandwidth")),
+        Kind::Spread | Kind::Subcarrier => ("chips", fact("chip_rate")),
         Kind::Hopping => ("channels", fact("channel_spacing")),
         _ => ("symbols", fact("symbol_rate").or_else(|| Some(fact("bit_rate")? / fact("bits_per_symbol").unwrap_or(states.log2())))),
     }
@@ -29,7 +29,7 @@ pub fn computed<'a>(make: &Make, value: &dyn Fn(&str) -> Option<&'a Value>) -> R
     let code = KINDS.iter().position(|(name, _)| *name == make.kind).ok_or_else(|| format!("its wave is {}, which native/waves does not make", make.kind))?;
     let kind = KINDS[code].1;
     let fact = |k: &str| value(k).and_then(number);
-    let states_key = match kind { Kind::Carriers => "carriers", Kind::Hopping => "range_channels", _ => "states" };
+    let states_key = match kind { Kind::Carriers | Kind::Precoded => "carriers", Kind::Hopping => "range_channels", _ => "states" };
     let spread = fact("spreading_factor").filter(|_| kind == Kind::Chirp).map(f64::exp2);
     let index = || match kind { Kind::Fm => Some(fact("deviation")? / fact("highest_audio")?), _ => None };
     let mut numbers = Map::new();

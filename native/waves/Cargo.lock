@@ -3,5 +3,13 @@
 version = 4
 
 [[package]]
+name = "algoglyph-kernels"
+version = "0.1.0"
+source = "git+https://github.com/korczis/algoglyph?rev=7a7549034d2ed8d53aaa7601bb01b7a35e1e5a44#7a7549034d2ed8d53aaa7601bb01b7a35e1e5a44"
+
+[[package]]
 name = "waveglass-waves"
 version = "0.3.0"
+dependencies = [
+ "algoglyph-kernels",
+]

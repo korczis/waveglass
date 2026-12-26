@@ -15,6 +15,8 @@
        cite: #{ source: "cfr47-2-202", at: "§ 2.202(g) table, Phase Shift Keying", quote: "10M0G7D" } },
     #{ text: #{ en: "It is valued for few errors at a given signal-to-noise ratio.", cs: "Cení se pro malý počet chyb při daném poměru signálu k šumu." },
        cite: #{ source: "itu-r-sm328", at: "Annex 6, § 1; PDF page 56", quote: "BPSK and QPSK advantages are in the low probability of error at a given signal-to-noise ratio" } },
+    #{ text: #{ en: "In the differential forms (DBPSK, DQPSK, D8PSK) the data lie in the change of phase, not in the phase itself; VDL Mode 2 is an example.", cs: "V diferenčních podobách (DBPSK, DQPSK, D8PSK) nese data změna fáze, nikoli fáze sama; příkladem je VDL Mode 2." },
+       cite: #{ source: "etsi-en-301841-1", at: "clause 5.3; PDF page 13", quote: "transmitted as changes in phase rather than absolute phase" } },
   ],
   formulas: [
     #{ text: "B_n = 2·R·K / log₂S", meaning: #{ en: "R is the bit rate, S the number of phases, K a filtering factor.", cs: "R je bitová rychlost, S počet fází, K činitel závislý na filtraci." },

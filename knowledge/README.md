@@ -48,7 +48,7 @@ knowledge/
 | `statements` | what a source says in a sentence, with its `cite`; what holds of one user of a thing and not of all is here, or a fact of that signal |
 | `formulas` | a formula, what it means and its `cite` |
 | `modulation`, `frequencies`, `uses` | of a signal: how it is sent, where in hertz, and which uses of the frequency plan it belongs to |
-| `wave` | how the wave is made, for the picture and the check computed from it: a kind of [`native/waves`](../native/waves/lib.rs) and the numbers chosen where no fact says them. A family says it once |
+| `wave` | how the wave is made, for the picture and the check computed from it: a kind of [`native/waves`](../native/waves/lib.rs) and the numbers chosen where no fact says them. The modulators it calls are [algoglyph](https://github.com/korczis/algoglyph)'s. A family says it once |
 | `frame` | the parts of a frame in the order they are sent, with their bits |
 | `recognise` | what it looks and sounds like |
 | `gaps` | what the author looked for and could not confirm |

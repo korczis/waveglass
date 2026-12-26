@@ -48,7 +48,7 @@
    "title": "Modulations",
    "about": "How a carrier is made to say something: by its strength, by its angle, by both, by many carriers at once or spread over a wide band.",
    "source": "knowledge/modulations",
-   "count": 28,
+   "count": 42,
    "page": "https://korczis.github.io/waveglass/modulations/",
    "api": "https://korczis.github.io/waveglass/api/modulations.json"
   },
@@ -78,7 +78,7 @@
    "title": "Sources",
    "about": "The standards, recommendations and papers the knowledge base cites, each with every fact that rests on it.",
    "source": "knowledge/sources",
-   "count": 106,
+   "count": 125,
    "page": "https://korczis.github.io/waveglass/sources/",
    "api": "https://korczis.github.io/waveglass/api/sources.json"
   },
@@ -1104,8 +1104,13 @@
     "modulation": [
      "ask",
      "am-dsb",
+     "dsb-sc",
+     "isb",
+     "pam",
      "ppm",
-     "ssb"
+     "pwm",
+     "ssb",
+     "vsb"
     ],
     "signal": [],
     "protocol": [],
@@ -1252,6 +1257,89 @@
   },
   {
    "kind": "modulation",
+   "id": "dsb-sc",
+   "title": "Double-sideband modulation with suppressed carrier",
+   "summary": "AM without its carrier: both mirror copies of the message are sent and nothing between them. It is seldom heard on its own, but it hides inside FM stereo, RDS and colour television.",
+   "page": "https://korczis.github.io/waveglass/modulations/dsb-sc/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/dsb-sc.json",
+   "app": null,
+   "facts": {
+    "family": "amplitude",
+    "facts": 0,
+    "sources": 4
+   },
+   "relations": {
+    "modulation": [
+     "amplitude"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "itu-r-bs450",
+     "itu-r-bs643",
+     "cfr47-73-682",
+     "ntia-annex-j"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "isb",
+   "title": "Independent-sideband modulation",
+   "summary": "The two sidebands of one carrier carry two different messages instead of two copies of one. Long-distance short-wave links used it to send several calls at once.",
+   "page": "https://korczis.github.io/waveglass/modulations/isb/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/isb.json",
+   "app": null,
+   "facts": {
+    "family": "amplitude",
+    "facts": 1,
+    "sources": 5
+   },
+   "relations": {
+    "modulation": [
+     "amplitude"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "cfr47-2-202",
+     "itu-r-sm328",
+     "itu-r-f348",
+     "itu-r-sm1138",
+     "ntia-annex-j"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "pam",
+   "title": "Pulse amplitude modulation",
+   "summary": "Pulses come at a steady pace and the height of each says what is sent. With a few fixed heights it carries bits, mostly along wires.",
+   "page": "https://korczis.github.io/waveglass/modulations/pam/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/pam.json",
+   "app": null,
+   "facts": {
+    "family": "amplitude",
+    "facts": 0,
+    "sources": 2
+   },
+   "relations": {
+    "modulation": [
+     "amplitude"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "cfr47-2-201",
+     "itu-t-g991-2"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
    "id": "ppm",
    "title": "Pulse position modulation",
    "summary": "Every bit is one short pulse; whether it comes in the first or second half of its time slot says one or zero. Aircraft transponders (Mode S, ADS-B) send this way.",
@@ -1277,6 +1365,32 @@
      "sun-1090",
      "cfr47-2-201",
      "cfr47-2-202"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "pwm",
+   "title": "Pulse width modulation",
+   "summary": "Every pulse is equally high and the message lies in how long it lasts. The time signal DCF77 tells its ones from its zeros this way.",
+   "page": "https://korczis.github.io/waveglass/modulations/pwm/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/pwm.json",
+   "app": null,
+   "facts": {
+    "family": "amplitude",
+    "facts": 0,
+    "sources": 2
+   },
+   "relations": {
+    "modulation": [
+     "amplitude"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "cfr47-2-201",
+     "ptb-dcf77-code"
     ]
    }
   },
@@ -1309,6 +1423,35 @@
      "cfr47-80-207",
      "cfr47-80-213",
      "itu-r-sm328"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "vsb",
+   "title": "Vestigial-sideband modulation",
+   "summary": "One sideband is sent whole and of the other only a stub next to the carrier. It saves band where a clean cut at the carrier would be too hard: analogue television pictures and American digital television.",
+   "page": "https://korczis.github.io/waveglass/modulations/vsb/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/vsb.json",
+   "app": null,
+   "facts": {
+    "family": "amplitude",
+    "facts": 0,
+    "sources": 5
+   },
+   "relations": {
+    "modulation": [
+     "amplitude"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "cfr47-73-681",
+     "itu-r-bt1701",
+     "itu-r-sm1138",
+     "itu-r-bt1306",
+     "ntia-annex-j"
     ]
    }
   },
@@ -1356,7 +1499,9 @@
    "relations": {
     "modulation": [
      "angle",
-     "fsk"
+     "afsk",
+     "fsk",
+     "fmcw"
     ],
     "signal": [
      "vor",
@@ -1380,6 +1525,34 @@
   },
   {
    "kind": "modulation",
+   "id": "afsk",
+   "title": "Audio frequency shift keying",
+   "summary": "Data become two audible tones, and an ordinary voice radio sends the tones as if they were speech. Amateur packet radio with APRS and the calling system of ships work so.",
+   "page": "https://korczis.github.io/waveglass/modulations/afsk/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/afsk.json",
+   "app": null,
+   "facts": {
+    "family": "fm",
+    "facts": 0,
+    "sources": 4
+   },
+   "relations": {
+    "modulation": [
+     "fm"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "direwolf-guide-1-7",
+     "itu-r-m493",
+     "itu-t-v23",
+     "cfr47-11-31"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
    "id": "fsk",
    "title": "Frequency shift keying",
    "summary": "Digital data switch the carrier between two or more fixed frequencies. Radioteletype, pagers and many sensors use it.",
@@ -1394,6 +1567,7 @@
    "relations": {
     "modulation": [
      "fm",
+     "cpfsk",
      "4fsk",
      "gfsk",
      "msk"
@@ -1416,6 +1590,32 @@
      "itu-r-sm328",
      "ntia-annex-j",
      "itu-r-sm1600"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "cpfsk",
+   "title": "Continuous-phase frequency shift keying",
+   "summary": "FSK in which one tone flows into the next without a jump: the wave bends, it never breaks. That keeps the spectrum narrow and the strength steady. MSK is its best-known case.",
+   "page": "https://korczis.github.io/waveglass/modulations/cpfsk/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/cpfsk.json",
+   "app": null,
+   "facts": {
+    "family": "fsk",
+    "facts": 1,
+    "sources": 2
+   },
+   "relations": {
+    "modulation": [
+     "fsk"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "itu-r-sm328",
+     "ntia-annex-j"
     ]
    }
   },
@@ -1549,6 +1749,34 @@
   },
   {
    "kind": "modulation",
+   "id": "fmcw",
+   "title": "Frequency-modulated continuous wave",
+   "summary": "The transmitter never falls silent and its frequency keeps sliding. An echo comes back a little behind, and the difference of the two frequencies tells how far away it was. Car radars and aircraft radio altimeters measure so.",
+   "page": "https://korczis.github.io/waveglass/modulations/fmcw/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/fmcw.json",
+   "app": null,
+   "facts": {
+    "family": "fm",
+    "facts": 0,
+    "sources": 4
+   },
+   "relations": {
+    "modulation": [
+     "fm"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "ti-spyy005",
+     "itu-r-m2057",
+     "itu-r-m2059",
+     "ntia-annex-j"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
    "id": "pm",
    "title": "Phase modulation",
    "summary": "The phase of the carrier is shifted in step with the message. Analogue PM is rare; its digital form, PSK, is everywhere.",
@@ -1588,12 +1816,13 @@
    "facts": {
     "family": "pm",
     "facts": 0,
-    "sources": 3
+    "sources": 4
    },
    "relations": {
     "modulation": [
      "pm",
      "bpsk",
+     "dbpsk",
      "qpsk",
      "d8psk"
     ],
@@ -1603,6 +1832,7 @@
     "source": [
      "itu-r-sm328",
      "cfr47-2-202",
+     "etsi-en-301841-1",
      "itu-r-sm1600"
     ]
    }
@@ -1641,6 +1871,35 @@
   },
   {
    "kind": "modulation",
+   "id": "dbpsk",
+   "title": "Differential binary phase shift keying",
+   "summary": "One bit in every step: the phase either stays or turns by half a circle. The receiver compares each symbol with the one before and needs no reference of its own. Sigfox sensors and the slowest Wi-Fi use it.",
+   "page": "https://korczis.github.io/waveglass/modulations/dbpsk/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/dbpsk.json",
+   "app": null,
+   "facts": {
+    "family": "psk",
+    "facts": 2,
+    "sources": 3
+   },
+   "relations": {
+    "modulation": [
+     "psk"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [
+     "bits-per-symbol"
+    ],
+    "source": [
+     "sigfox-ep-specs",
+     "ieee-80211-96-11",
+     "itu-r-bs643"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
    "id": "qpsk",
    "title": "Quadrature phase shift keying",
    "summary": "Four phases a quarter turn apart, two bits in each symbol: twice the data of BPSK in the same band.",
@@ -1655,6 +1914,8 @@
    "relations": {
     "modulation": [
      "psk",
+     "dqpsk",
+     "oqpsk",
      "pi4-dqpsk"
     ],
     "signal": [
@@ -1673,6 +1934,63 @@
      "itu-r-sm328",
      "etsi-en-300744",
      "itu-r-sm1600"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "dqpsk",
+   "title": "Differential QPSK",
+   "summary": "Two bits in every change of phase: the carrier stays, or turns by a quarter, a half or three quarters of a circle. Early Wi-Fi reached 2 Mbit/s with it.",
+   "page": "https://korczis.github.io/waveglass/modulations/dqpsk/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/dqpsk.json",
+   "app": null,
+   "facts": {
+    "family": "qpsk",
+    "facts": 2,
+    "sources": 4
+   },
+   "relations": {
+    "modulation": [
+     "qpsk"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "cfr47-2-202",
+     "3gpp-ts-38211",
+     "ieee-80211-96-11",
+     "etsi-en-300401"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "oqpsk",
+   "title": "Offset quadrature phase shift keying",
+   "summary": "QPSK whose two halves never change at the same moment: one is late by half a symbol. The phase then never jumps by half a turn and the strength dips less. Zigbee and weather satellites use it.",
+   "page": "https://korczis.github.io/waveglass/modulations/oqpsk/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/oqpsk.json",
+   "app": null,
+   "facts": {
+    "family": "qpsk",
+    "facts": 2,
+    "sources": 5
+   },
+   "relations": {
+    "modulation": [
+     "qpsk"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "cfr47-2-202",
+     "3gpp-ts-38211",
+     "itu-r-sm328",
+     "ti-cc2420",
+     "mit-lrpt-2023"
     ]
    }
   },
@@ -1755,6 +2073,7 @@
    },
    "relations": {
     "modulation": [
+     "apsk",
      "qam"
     ],
     "signal": [],
@@ -1763,6 +2082,32 @@
     "source": [
      "cfr47-2-201",
      "itu-r-sm1600"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "apsk",
+   "title": "Amplitude and phase shift keying",
+   "summary": "The points lie on two or more rings instead of a grid. Fewer different strengths suit the amplifier of a satellite, which works best near its limit. DVB-S2 television and data use it.",
+   "page": "https://korczis.github.io/waveglass/modulations/apsk/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/apsk.json",
+   "app": null,
+   "facts": {
+    "family": "combined",
+    "facts": 0,
+    "sources": 2
+   },
+   "relations": {
+    "modulation": [
+     "combined"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "etsi-en-302307-1",
+     "etsi-en-302307-2"
     ]
    }
   },
@@ -1815,6 +2160,7 @@
    },
    "relations": {
     "modulation": [
+     "dft-s-ofdm",
      "ofdm"
     ],
     "signal": [],
@@ -1822,6 +2168,35 @@
     "law": [],
     "source": [
      "itu-r-sm328"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "dft-s-ofdm",
+   "title": "DFT-spread OFDM",
+   "summary": "OFDM with one step before it: a Fourier transform spreads every symbol over all the carriers in use, so the sum behaves like a single fast carrier with smaller peaks. Phones send to the network with it in LTE and can in 5G.",
+   "page": "https://korczis.github.io/waveglass/modulations/dft-s-ofdm/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/dft-s-ofdm.json",
+   "app": null,
+   "facts": {
+    "family": "multicarrier",
+    "facts": 0,
+    "sources": 5
+   },
+   "relations": {
+    "modulation": [
+     "multicarrier"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "3gpp-ts-36300",
+     "3gpp-ts-38300",
+     "pitaval-2025",
+     "3gpp-ts-36211",
+     "itu-r-sm1600"
     ]
    }
   },
@@ -1874,6 +2249,7 @@
    },
    "relations": {
     "modulation": [
+     "boc",
      "css",
      "dsss",
      "fhss"
@@ -1884,6 +2260,32 @@
     "source": [
      "itu-r-sm1055",
      "itu-r-sm328"
+    ]
+   }
+  },
+  {
+   "kind": "modulation",
+   "id": "boc",
+   "title": "Binary offset carrier modulation",
+   "summary": "A spreading code multiplied by a square wave: the power moves from the middle to both sides, where older signals leave room. New GPS and Galileo signals use it and its relatives CBOC, TMBOC and AltBOC.",
+   "page": "https://korczis.github.io/waveglass/modulations/boc/",
+   "api": "https://korczis.github.io/waveglass/api/modulations/boc.json",
+   "app": null,
+   "facts": {
+    "family": "spread",
+    "facts": 0,
+    "sources": 2
+   },
+   "relations": {
+    "modulation": [
+     "spread"
+    ],
+    "signal": [],
+    "protocol": [],
+    "law": [],
+    "source": [
+     "is-gps-800j",
+     "galileo-os-sis-icd"
     ]
    }
   },
@@ -3579,7 +3981,9 @@
     "gives": "bits_per_symbol"
    },
    "relations": {
-    "modulation": [],
+    "modulation": [
+     "dbpsk"
+    ],
     "signal": []
    }
   },
@@ -3697,10 +4101,32 @@
     "kind": "standard"
    },
    "relations": {
-    "modulation": [],
+    "modulation": [
+     "dft-s-ofdm"
+    ],
     "signal": [
      "lte"
     ]
+   }
+  },
+  {
+   "kind": "source",
+   "id": "3gpp-ts-36300",
+   "title": "3GPP TS 36.300: E-UTRA and E-UTRAN; Overall description; Stage 2 (ETSI TS 136 300)",
+   "summary": "ETSI / 3GPP, 2022: 3GPP TS 36.300: E-UTRA and E-UTRAN; Overall description; Stage 2 (ETSI TS 136 300)",
+   "page": "https://korczis.github.io/waveglass/sources/3gpp-ts-36300/",
+   "api": "https://korczis.github.io/waveglass/api/sources/3gpp-ts-36300.json",
+   "app": null,
+   "facts": {
+    "publisher": "ETSI / 3GPP",
+    "year": 2022,
+    "kind": "standard"
+   },
+   "relations": {
+    "modulation": [
+     "dft-s-ofdm"
+    ],
+    "signal": []
    }
   },
   {
@@ -3740,6 +4166,8 @@
     "modulation": [
      "bpsk",
      "qpsk",
+     "dqpsk",
+     "oqpsk",
      "pi4-dqpsk",
      "qam"
     ],
@@ -3767,6 +4195,26 @@
     "signal": [
      "nr-5g"
     ]
+   }
+  },
+  {
+   "kind": "source",
+   "id": "3gpp-ts-38300",
+   "title": "3GPP TS 38.300: NR; NR and NG-RAN Overall description; Stage 2 (ETSI TS 138 300)",
+   "summary": "ETSI / 3GPP, 2023: 3GPP TS 38.300: NR; NR and NG-RAN Overall description; Stage 2 (ETSI TS 138 300)",
+   "page": "https://korczis.github.io/waveglass/sources/3gpp-ts-38300/",
+   "api": "https://korczis.github.io/waveglass/api/sources/3gpp-ts-38300.json",
+   "app": null,
+   "facts": {
+    "publisher": "ETSI / 3GPP",
+    "year": 2023,
+    "kind": "standard"
+   },
+   "relations": {
+    "modulation": [
+     "dft-s-ofdm"
+    ],
+    "signal": []
    }
   },
   {
@@ -3993,6 +4441,26 @@
   },
   {
    "kind": "source",
+   "id": "cfr47-11-31",
+   "title": "47 CFR 11.31: EAS protocol",
+   "summary": "FCC / eCFR, 2024: 47 CFR 11.31: EAS protocol",
+   "page": "https://korczis.github.io/waveglass/sources/cfr47-11-31/",
+   "api": "https://korczis.github.io/waveglass/api/sources/cfr47-11-31.json",
+   "app": null,
+   "facts": {
+    "publisher": "FCC / eCFR",
+    "year": 2024,
+    "kind": "regulation"
+   },
+   "relations": {
+    "modulation": [
+     "afsk"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
    "id": "cfr47-2-1",
    "title": "47 CFR 2.1: Terms and definitions",
    "summary": "FCC / eCFR, 2024: 47 CFR 2.1: Terms and definitions",
@@ -4030,7 +4498,9 @@
     "modulation": [
      "amplitude",
      "cw",
+     "pam",
      "ppm",
+     "pwm",
      "angle",
      "pm",
      "combined"
@@ -4056,6 +4526,7 @@
      "ask",
      "cw",
      "am-dsb",
+     "isb",
      "ppm",
      "ssb",
      "angle",
@@ -4063,6 +4534,8 @@
      "fsk",
      "psk",
      "qpsk",
+     "dqpsk",
+     "oqpsk",
      "pi4-dqpsk"
     ],
     "signal": [
@@ -4087,6 +4560,46 @@
    "relations": {
     "modulation": [
      "fm"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
+   "id": "cfr47-73-681",
+   "title": "47 CFR 73.681: Definitions",
+   "summary": "FCC / eCFR, 2024: 47 CFR 73.681: Definitions",
+   "page": "https://korczis.github.io/waveglass/sources/cfr47-73-681/",
+   "api": "https://korczis.github.io/waveglass/api/sources/cfr47-73-681.json",
+   "app": null,
+   "facts": {
+    "publisher": "FCC / eCFR",
+    "year": 2024,
+    "kind": "regulation"
+   },
+   "relations": {
+    "modulation": [
+     "vsb"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
+   "id": "cfr47-73-682",
+   "title": "47 CFR 73.682: TV transmission standards",
+   "summary": "FCC / eCFR, 2024: 47 CFR 73.682: TV transmission standards",
+   "page": "https://korczis.github.io/waveglass/sources/cfr47-73-682/",
+   "api": "https://korczis.github.io/waveglass/api/sources/cfr47-73-682.json",
+   "app": null,
+   "facts": {
+    "publisher": "FCC / eCFR",
+    "year": 2024,
+    "kind": "regulation"
+   },
+   "relations": {
+    "modulation": [
+     "dsb-sc"
     ],
     "signal": []
    }
@@ -4370,6 +4883,26 @@
   },
   {
    "kind": "source",
+   "id": "direwolf-guide-1-7",
+   "title": "Dire Wolf User Guide (a software modem for amateur packet radio)",
+   "summary": "Dire Wolf project, 2023: Dire Wolf User Guide (a software modem for amateur packet radio)",
+   "page": "https://korczis.github.io/waveglass/sources/direwolf-guide-1-7/",
+   "api": "https://korczis.github.io/waveglass/api/sources/direwolf-guide-1-7.json",
+   "app": null,
+   "facts": {
+    "publisher": "Dire Wolf project",
+    "year": 2023,
+    "kind": "book"
+   },
+   "relations": {
+    "modulation": [
+     "afsk"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
    "id": "ecc-dec-11-03",
    "title": "ECC Decision (11)03: harmonised use of frequencies for Citizens' Band (CB) radio equipment",
    "summary": "CEPT ECC, 2016: ECC Decision (11)03: harmonised use of frequencies for Citizens' Band (CB) radio equipment",
@@ -4589,6 +5122,7 @@
    },
    "relations": {
     "modulation": [
+     "dqpsk",
      "ofdm"
     ],
     "signal": [
@@ -4673,11 +5207,52 @@
    },
    "relations": {
     "modulation": [
+     "psk",
      "d8psk"
     ],
     "signal": [
      "vdl-mode-2"
     ]
+   }
+  },
+  {
+   "kind": "source",
+   "id": "etsi-en-302307-1",
+   "title": "ETSI EN 302 307-1: Digital Video Broadcasting (DVB); Second generation framing structure, channel coding and modulation systems; Part 1: DVB-S2",
+   "summary": "ETSI, 2014: ETSI EN 302 307-1: Digital Video Broadcasting (DVB); Second generation framing structure, channel coding and modulation systems; Part 1: DVB-S2",
+   "page": "https://korczis.github.io/waveglass/sources/etsi-en-302307-1/",
+   "api": "https://korczis.github.io/waveglass/api/sources/etsi-en-302307-1.json",
+   "app": null,
+   "facts": {
+    "publisher": "ETSI",
+    "year": 2014,
+    "kind": "standard"
+   },
+   "relations": {
+    "modulation": [
+     "apsk"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
+   "id": "etsi-en-302307-2",
+   "title": "ETSI EN 302 307-2: Digital Video Broadcasting (DVB); Second generation framing structure, channel coding and modulation systems; Part 2: DVB-S2 Extensions (DVB-S2X)",
+   "summary": "ETSI, 2024: ETSI EN 302 307-2: Digital Video Broadcasting (DVB); Second generation framing structure, channel coding and modulation systems; Part 2: DVB-S2 Extensions (DVB-S2X)",
+   "page": "https://korczis.github.io/waveglass/sources/etsi-en-302307-2/",
+   "api": "https://korczis.github.io/waveglass/api/sources/etsi-en-302307-2.json",
+   "app": null,
+   "facts": {
+    "publisher": "ETSI",
+    "year": 2024,
+    "kind": "standard"
+   },
+   "relations": {
+    "modulation": [
+     "apsk"
+    ],
+    "signal": []
    }
   },
   {
@@ -4824,6 +5399,26 @@
   },
   {
    "kind": "source",
+   "id": "galileo-os-sis-icd",
+   "title": "Galileo Open Service Signal-In-Space Interface Control Document (OS SIS ICD)",
+   "summary": "European Union / European GNSS Service Centre, 2026: Galileo Open Service Signal-In-Space Interface Control Document (OS SIS ICD)",
+   "page": "https://korczis.github.io/waveglass/sources/galileo-os-sis-icd/",
+   "api": "https://korczis.github.io/waveglass/api/sources/galileo-os-sis-icd.json",
+   "app": null,
+   "facts": {
+    "publisher": "European Union / European GNSS Service Centre",
+    "year": 2026,
+    "kind": "standard"
+   },
+   "relations": {
+    "modulation": [
+     "boc"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
    "id": "icao-annex10-v3",
    "title": "Annex 10 to the Convention on International Civil Aviation, Volume III: Communication Systems (consolidated copy published by the Swiss Federal Office of Civil Aviation)",
    "summary": "ICAO, 2007: Annex 10 to the Convention on International Civil Aviation, Volume III: Communication Systems (consolidated copy published by the Swiss Federal Office of Civil Aviation)",
@@ -4857,7 +5452,10 @@
     "kind": "paper"
    },
    "relations": {
-    "modulation": [],
+    "modulation": [
+     "dbpsk",
+     "dqpsk"
+    ],
     "signal": [
      "wifi-24"
     ]
@@ -4908,6 +5506,26 @@
   },
   {
    "kind": "source",
+   "id": "is-gps-800j",
+   "title": "IS-GPS-800J: NAVSTAR GPS Space Segment/User Segment L1C Interfaces",
+   "summary": "GPS Directorate / gps.gov, 2022: IS-GPS-800J: NAVSTAR GPS Space Segment/User Segment L1C Interfaces",
+   "page": "https://korczis.github.io/waveglass/sources/is-gps-800j/",
+   "api": "https://korczis.github.io/waveglass/api/sources/is-gps-800j.json",
+   "app": null,
+   "facts": {
+    "publisher": "GPS Directorate / gps.gov",
+    "year": 2022,
+    "kind": "standard"
+   },
+   "relations": {
+    "modulation": [
+     "boc"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
    "id": "itu-r-bs450",
    "title": "Recommendation ITU-R BS.450-4: Transmission standards for FM sound broadcasting at VHF",
    "summary": "ITU-R, 2019: Recommendation ITU-R BS.450-4: Transmission standards for FM sound broadcasting at VHF",
@@ -4921,6 +5539,7 @@
    },
    "relations": {
     "modulation": [
+     "dsb-sc",
      "fm"
     ],
     "signal": [
@@ -4962,11 +5581,74 @@
     "kind": "recommendation"
    },
    "relations": {
-    "modulation": [],
+    "modulation": [
+     "dsb-sc",
+     "dbpsk"
+    ],
     "signal": [
      "fm-broadcast",
      "rds"
     ]
+   }
+  },
+  {
+   "kind": "source",
+   "id": "itu-r-bt1306",
+   "title": "Recommendation ITU-R BT.1306-9: Error correction, data framing, modulation and emission methods for first-generation digital terrestrial television broadcasting",
+   "summary": "ITU-R, 2026: Recommendation ITU-R BT.1306-9: Error correction, data framing, modulation and emission methods for first-generation digital terrestrial television broadcasting",
+   "page": "https://korczis.github.io/waveglass/sources/itu-r-bt1306/",
+   "api": "https://korczis.github.io/waveglass/api/sources/itu-r-bt1306.json",
+   "app": null,
+   "facts": {
+    "publisher": "ITU-R",
+    "year": 2026,
+    "kind": "recommendation"
+   },
+   "relations": {
+    "modulation": [
+     "vsb"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
+   "id": "itu-r-bt1701",
+   "title": "Recommendation ITU-R BT.1701-1: Characteristics of radiated signals of conventional analogue television systems",
+   "summary": "ITU-R, 2005: Recommendation ITU-R BT.1701-1: Characteristics of radiated signals of conventional analogue television systems",
+   "page": "https://korczis.github.io/waveglass/sources/itu-r-bt1701/",
+   "api": "https://korczis.github.io/waveglass/api/sources/itu-r-bt1701.json",
+   "app": null,
+   "facts": {
+    "publisher": "ITU-R",
+    "year": 2005,
+    "kind": "recommendation"
+   },
+   "relations": {
+    "modulation": [
+     "vsb"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
+   "id": "itu-r-f348",
+   "title": "Recommendation ITU-R F.348-4: Arrangement of channels in multi-channel single-sideband and independent-sideband transmitters for long-range circuits operating at frequencies below about 30 MHz",
+   "summary": "ITU-R, 1990: Recommendation ITU-R F.348-4: Arrangement of channels in multi-channel single-sideband and independent-sideband transmitters for long-range circuits operating at frequencies below about 30 MHz",
+   "page": "https://korczis.github.io/waveglass/sources/itu-r-f348/",
+   "api": "https://korczis.github.io/waveglass/api/sources/itu-r-f348.json",
+   "app": null,
+   "facts": {
+    "publisher": "ITU-R",
+    "year": 1990,
+    "kind": "recommendation"
+   },
+   "relations": {
+    "modulation": [
+     "isb"
+    ],
+    "signal": []
    }
   },
   {
@@ -5034,6 +5716,46 @@
   },
   {
    "kind": "source",
+   "id": "itu-r-m2057",
+   "title": "Recommendation ITU-R M.2057-1: Systems characteristics of automotive radars operating in the frequency band 76-81 GHz for intelligent transport systems applications",
+   "summary": "ITU-R, 2018: Recommendation ITU-R M.2057-1: Systems characteristics of automotive radars operating in the frequency band 76-81 GHz for intelligent transport systems applications",
+   "page": "https://korczis.github.io/waveglass/sources/itu-r-m2057/",
+   "api": "https://korczis.github.io/waveglass/api/sources/itu-r-m2057.json",
+   "app": null,
+   "facts": {
+    "publisher": "ITU-R",
+    "year": 2018,
+    "kind": "recommendation"
+   },
+   "relations": {
+    "modulation": [
+     "fmcw"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
+   "id": "itu-r-m2059",
+   "title": "Recommendation ITU-R M.2059-0: Operational and technical characteristics and protection criteria of radio altimeters utilizing the band 4 200-4 400 MHz",
+   "summary": "ITU-R, 2014: Recommendation ITU-R M.2059-0: Operational and technical characteristics and protection criteria of radio altimeters utilizing the band 4 200-4 400 MHz",
+   "page": "https://korczis.github.io/waveglass/sources/itu-r-m2059/",
+   "api": "https://korczis.github.io/waveglass/api/sources/itu-r-m2059.json",
+   "app": null,
+   "facts": {
+    "publisher": "ITU-R",
+    "year": 2014,
+    "kind": "recommendation"
+   },
+   "relations": {
+    "modulation": [
+     "fmcw"
+    ],
+    "signal": []
+   }
+  },
+  {
+   "kind": "source",
    "id": "itu-r-m476",
    "title": "Recommendation ITU-R M.476-5: Direct-printing telegraph equipment in the maritime mobile service",
    "summary": "ITU, 1995: Recommendation ITU-R M.476-5: Direct-printing telegraph equipment in the maritime mobile service",
@@ -5086,7 +5808,9 @@
     "kind": "recommendation"
    },
    "relations": {
-    "modulation": [],
+    "modulation": [
+     "afsk"
+    ],
     "signal": [
      "dsc"
     ]
@@ -5169,7 +5893,9 @@
    },
    "relations": {
     "modulation": [
+     "isb",
      "ssb",
+     "vsb",
      "ofdm"
     ],
     "signal": [
@@ -5202,6 +5928,7 @@
      "pi4-dqpsk",
      "combined",
      "qam",
+     "dft-s-ofdm",
      "dsss"
     ],
     "signal": []
@@ -5223,14 +5950,17 @@
    "relations": {
     "modulation": [
      "am-dsb",
+     "isb",
      "ssb",
      "angle",
      "fsk",
+     "cpfsk",
      "msk",
      "gmsk",
      "psk",
      "bpsk",
      "qpsk",
+     "oqpsk",
      "pi4-dqpsk",
      "qam",
      "multicarrier",
@@ -5242,6 +5972,26 @@
      "gsm",
      "ais"
     ]
+   }
+  },
+  {
+   "kind": "source",
+   "id": "itu-t-g991-2",
+   "title": "Recommendation ITU-T G.991.2: Single-pair high-speed digital subscriber line (SHDSL) transceivers",
+   "summary": "ITU-T, 2003: Recommendation ITU-T G.991.2: Single-pair high-speed digital subscriber line (SHDSL) transceivers",
+   "page": "https://korczis.github.io/waveglass/sources/itu-t-g991-2/",
+   "api": "https://korczis.github.io/waveglass/api/sources/itu-t-g991-2.json",
+   "app": null,
+   "facts": {
+    "publisher": "ITU-T",
+    "year": 2003,
+    "kind": "recommendation"
+   },
+   "relations": {
+    "modulation": [
+     "pam"
+    ],
+    "signal": []
    }
   },
   {
@@ -5262,6 +6012,26 @@
     "signal": [
      "z-wave"
     ]
+   }
+  },
+  {
+   "kind": "source",
+   "id": "itu-t-v23",
+   "title": "Recommendation ITU-T V.23: 600/1200-baud modem standardized for use in the general switched telephone network",
+   "summary": "ITU-T, 1988: Recommendation ITU-T V.23: 600/1200-baud modem standardized for use in the general switched telephone network",
+   "page": "https://korczis.github.io/waveglass/sources/itu-t-v23/",
+   "api": "https://korczis.github.io/waveglass/api/sources/itu-t-v23.json",
+   "app": null,
+   "facts": {
+    "publisher": "ITU-T",
+    "year": 1988,
+    "kind": "recommendation"
+   },
+   "relations": {
+    "modulation": [
+     "afsk"
+    ],
+    "signal": []
    }
   },
   {
@@ -5358,7 +6128,9 @@
     "kind": "paper"
    },
    "relations": {
-    "modulation": [],
+    "modulation": [
+     "oqpsk"
+    ],
     "signal": [
      "meteor-lrpt"
     ]
@@ -5422,10 +6194,15 @@
      "amplitude",
      "ask",
      "ook",
+     "dsb-sc",
+     "isb",
+     "vsb",
      "fm",
      "fsk",
+     "cpfsk",
      "4fsk",
      "msk",
+     "fmcw",
      "pm"
     ],
     "signal": []
@@ -5469,6 +6246,26 @@
     "signal": [
      "dcf77"
     ]
+   }
+  },
+  {
+   "kind": "source",
+   "id": "pitaval-2025",
+   "title": "Repeated-and-Offset QPSK for Low-PAPR DFT-s-OFDM in Satellite Communications (R.-A. Pitaval)",
+   "summary": "arXiv, 2025: Repeated-and-Offset QPSK for Low-PAPR DFT-s-OFDM in Satellite Communications (R.-A. Pitaval)",
+   "page": "https://korczis.github.io/waveglass/sources/pitaval-2025/",
+   "api": "https://korczis.github.io/waveglass/api/sources/pitaval-2025.json",
+   "app": null,
+   "facts": {
+    "publisher": "arXiv",
+    "year": 2025,
+    "kind": "paper"
+   },
+   "relations": {
+    "modulation": [
+     "dft-s-ofdm"
+    ],
+    "signal": []
    }
   },
   {
@@ -5545,7 +6342,9 @@
     "kind": "standard"
    },
    "relations": {
-    "modulation": [],
+    "modulation": [
+     "pwm"
+    ],
     "signal": [
      "dcf77"
     ]
@@ -5672,7 +6471,9 @@
     "kind": "standard"
    },
    "relations": {
-    "modulation": [],
+    "modulation": [
+     "dbpsk"
+    ],
     "signal": [
      "sigfox"
     ]
@@ -5777,10 +6578,32 @@
     "kind": "datasheet"
    },
    "relations": {
-    "modulation": [],
+    "modulation": [
+     "oqpsk"
+    ],
     "signal": [
      "ieee-802-15-4"
     ]
+   }
+  },
+  {
+   "kind": "source",
+   "id": "ti-spyy005",
+   "title": "The fundamentals of millimeter wave radar sensors (C. Iovescu, S. Rao; white paper)",
+   "summary": "Texas Instruments, 2020: The fundamentals of millimeter wave radar sensors (C. Iovescu, S. Rao; white paper)",
+   "page": "https://korczis.github.io/waveglass/sources/ti-spyy005/",
+   "api": "https://korczis.github.io/waveglass/api/sources/ti-spyy005.json",
+   "app": null,
+   "facts": {
+    "publisher": "Texas Instruments",
+    "year": 2020,
+    "kind": "datasheet"
+   },
+   "relations": {
+    "modulation": [
+     "fmcw"
+    ],
+    "signal": []
    }
   },
   {
