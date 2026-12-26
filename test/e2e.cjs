@@ -1782,10 +1782,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(branches, [...branches].sort((x, y) => x.localeCompare(y, 'en')), 'the kinds go by the alphabet');
     assert.ok(branches.length > 5, branches.join());
     for (const r of rows) {
-      assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, r.id);
+      assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, JSON.stringify(r));
       assert.match(r.title, /^[\d.–]+ MHz\. ./, r.id);
       // the medium waves begin under the radio's first megahertz
-      assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], r.id);
+      assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], JSON.stringify(r));
     }
     // another system's font is wider, the one on the CI's Linux too: a name takes a second line before it loses a letter
     assert.deepEqual(await growing(page), [], 'and no row grows, so nothing under it moves');
