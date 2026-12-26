@@ -16,6 +16,7 @@
 #![deny(missing_docs)]
 
 pub mod profile;
+pub mod raster;
 #[allow(missing_docs)] // another branch replaces this file by a folder
 mod protocol;
 
@@ -62,10 +63,7 @@ fn channels(spec: Map) -> Answer<Array> {
     if step <= 0.0 || to < from {
         return Err("channels run upwards: step above 0, to not below from".into());
     }
-    let count = ((to - from) / step + 1e-6).floor() as usize + 1;
-    if count > MAX_CHANNELS {
-        return Err(format!("{count} channels, more than {MAX_CHANNELS}").into());
-    }
+    let count = raster::count(from, to, step, MAX_CHANNELS).map_err(|asked| format!("{asked} channels, more than {MAX_CHANNELS}"))?;
     Ok((0..count).map(|i| channel(&format!("{prefix}{}", first + i as i64), from + step * i as f64).into()).collect())
 }
 
