@@ -5,11 +5,16 @@ use serde_json::{json, Map, Value};
 
 /// The number a field's bits are: four bits a digit where it is written in decimal, None for no digit.
 pub(super) fn number(f: &Value, bits: &[bool]) -> Option<u64> {
-    let bits = ordered(f, bits);
+    let mut bits = ordered(f, bits);
     if f["bcd"] != true {
         return Some(read(&bits));
     }
-    bits.chunks(4).map(read).try_fold(0, |n, d| (d < 10).then_some(n * 10 + d))
+    // a sign before decimal digits is the highest bit of the first: it is no part of that digit
+    let sign = if f["magnitude"] == true && bits.first() == Some(&true) { 1 << (bits.len() - 1) } else { 0 };
+    if sign > 0 {
+        bits[0] = false;
+    }
+    Some(sign + bits.chunks(4).map(read).try_fold(0, |n, d| (d < 10).then_some(n * 10 + d))?)
 }
 /// A field's number from its bits, with the sign, the scale and the offset its record states.
 pub(super) fn value(f: &Value, raw: u64, bits: u32) -> Value {
@@ -129,14 +134,15 @@ pub(super) fn bits(f: &Value, given: &Value) -> Result<Vec<bool>, String> {
             if !range.contains(&raw) {
                 return Err(format!("{name} does not fit its {n} bits"));
             }
-            let raw = if f["magnitude"] == true && raw < 0 { half - raw } else { raw };
+            let sign = if f["magnitude"] == true && raw < 0 { half } else { 0 };
+            let raw = if sign > 0 { -raw } else { raw };
             if f["bcd"] == true {
-                if raw >= 10i64.pow(n as u32 / 4) {
+                if raw >= 10i64.pow(n as u32 / 4) || (f["magnitude"] == true && raw >= 8 * 10i64.pow(n as u32 / 4 - 1)) {
                     return Err(format!("{name} does not fit its {} digits", n / 4));
                 }
-                (0..n as u32 / 4).fold(0, |out, d| out | (raw as u64 / 10u64.pow(d) % 10) << (4 * d))
+                (0..n as u32 / 4).fold(sign as u64, |out, d| out | (raw as u64 / 10u64.pow(d) % 10) << (4 * d))
             } else {
-                raw as u64 & ((1u64 << n) - 1)
+                (sign + raw) as u64 & ((1u64 << n) - 1)
             }
         }
     };
@@ -159,6 +165,10 @@ mod tests {
             (json!({ "bcd": true }), "0001001000110100", Some(1234)),
             (json!({ "bcd": true }), "0001001000111010", None),
             (json!({ "bcd": true, "lsb": true }), "01101100", Some(36)),
+            // a sign before the digits: 8084 is minus 84, and nothing where the rest is no digit
+            (json!({ "bcd": true, "magnitude": true }), "1000000010000100", Some(32768 + 84)),
+            (json!({ "bcd": true, "magnitude": true }), "0000000010000100", Some(84)),
+            (json!({ "bcd": true, "magnitude": true }), "1000000010101000", None),
         ] {
             assert_eq!(number(&f, &bits(row)), is, "{f}");
         }
