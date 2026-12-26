@@ -16,7 +16,7 @@
       const own = { gains: { frob: 6 }, switches: { hum: false }, settings: { taper: 'hann', trim: 0.5 } };
       const limits = { ...known, gains: [{ id: 'frob', label: 'Frob gain', min: 0, max: 21, step: 3, default: 6 }], switches: [{ id: 'hum', label: 'Hum filter', default: false }],
         params: [{ key: 'taper', name: 'Taper', kind: 'choice', options: [{ value: 'hann', name: 'Hann' }, { value: 'flat', name: 'Flat top' }], default: 'hann' },
-          { key: 'trim', name: 'Trim', kind: 'range', min: -2, max: 2, step: 0.25, unit: 'ppm', default: 0.5, advanced: true }, { key: 'broken', name: 'Broken', kind: 'range', min: 5, max: 1, step: 1 }] };
+          { key: 'trim', name: 'Trim', kind: 'range', min: -2, max: 2, step: 0.25, unit: 'ppm', default: 0.5, advanced: true, needs: { key: 'taper', is: ['flat'] } }, { key: 'broken', name: 'Broken', kind: 'range', min: 5, max: 1, step: 1 }] };
       const all = (p) => ({ ...p, ...own, gains: { ...own.gains }, switches: { ...own.switches }, settings: { ...own.settings } });
       let end = () => {};
       window.__zorp = { own, stop: (why) => end(why) };
@@ -31,7 +31,7 @@
       const at = { level: 40, on: true };
       window.__lamp = { at, gone };
       return { note: 'Glow Worm · 3 LEDs', async close() { log.push('dark'); }, values: () => at,
-        params: [{ key: 'level', name: 'Brightness', kind: 'range', min: 0, max: 100, step: 5, unit: '%', default: 40, via: 'settings' }, { key: 'on', name: 'Lit', kind: 'switch', default: true, via: 'settings' },
+        params: [{ key: 'on', name: 'Lit', kind: 'switch', default: true, via: 'settings' }, { key: 'level', name: 'Brightness', kind: 'range', min: 0, max: 100, step: 5, unit: '%', default: 40, via: 'settings', needs: { key: 'on', is: [true] } },
           { key: 'blink', name: 'Blink once', kind: 'action', via: 'settings' }, { key: 'wipe', name: 'Wipe its memory', kind: 'action', confirm: 'This cannot be taken back.', via: 'settings' }],
         async set({ settings }) { log.push(JSON.stringify(settings)); if (settings.level === 100) throw new Error('too bright'); const { blink, wipe, ...kept } = settings; return Object.assign(at, kept); } };
     } }) };

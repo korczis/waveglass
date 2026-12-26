@@ -29,7 +29,9 @@
     const tell = (text, error = false) => { $('address-state').textContent = text; danger($('address-state'), error); };
     const host = (url) => url.replace(/^https?:\/\//, '');
     let turn = 0;
-    const rows = window.WaveglassRadioRows({ attr: 'address', title: say('At an address'), onChoose: (url) => choose(url), acts: () => [{ act: 'forget', label: say('Forget'), run: forget }] });
+    const rows = window.WaveglassRadioRows({ attr: 'address', title: say('At an address'), onChoose: (url) => choose(url), 
+      // one that is forgotten while the page shows it stays in the list until it is left
+      acts: (d) => (board.get('radios').some((r) => d.id === `address:${r.url}`) ? [{ act: 'forget', label: say('Forget'), run: forget }] : []) });
     const paint = () => rows(board.get('radios').map((r) => ({ id: r.url, name: r.name || host(r.url), about: host(r.url) })));
     function forget(url) { board.set('radios', board.get('radios').filter((r) => r.url !== url)); }
     /** Why nothing came from there, in the words of what to do about it. */

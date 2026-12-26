@@ -1,9 +1,9 @@
 // The settings of a device, drawn from their descriptors (src/gear/params.js): a slider with its number for
 // a range, a toggle for a switch, a list for a choice, a button for an action. Another device brings
 // others, so nothing here names one. What is changed is asked for at once, `onSet(update, descriptor)`;
-// those said to be advanced are folded away. The values travel in the address too.
+// those said to be advanced are folded away, and one that needs another says so while it cannot be used. The values travel in the address too.
 (function () {
-  const TOGGLE = `<span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus-visible:ring-4 peer-focus-visible:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></span>`;
+  const TOGGLE = `<span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus-visible:ring-4 peer-focus-visible:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand group-disabled:opacity-50"></span>`;
   const FIELD = 'bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand';
   const BUTTON = 'w-full min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary';
   const P = window.WaveglassParams;
@@ -18,17 +18,22 @@
 
     const CONTROL = {
       range: (d, id, name) => `<div class="flex items-center justify-between gap-2"><label for="${id}" class="text-sm font-medium text-heading">${name}</label>
-          <span class="flex items-center gap-1 text-sm text-body"><input id="${id}-number" type="number" min="${d.min}" max="${d.max}" step="${d.step}" aria-label="${name}${d.unit ? `, ${esc(d.unit)}` : ''}" class="${FIELD} w-20 h-11 px-2 text-right tabular-nums lg:h-9">${esc(d.unit || '')}</span></div>
-          <input id="${id}" name="${esc(d.key)}" type="range" min="${d.min}" max="${d.max}" step="${d.step}" class="w-full h-11 cursor-pointer lg:h-8">`,
+          <span class="flex items-center gap-1 text-sm text-body"><input id="${id}-number" type="number" min="${d.min}" max="${d.max}" step="${d.step}" aria-label="${name}${d.unit ? `, ${esc(d.unit)}` : ''}" class="${FIELD} w-20 h-11 px-2 text-right tabular-nums disabled:opacity-50 disabled:cursor-not-allowed lg:h-9">${esc(d.unit || '')}</span></div>
+          <input id="${id}" name="${esc(d.key)}" type="range" min="${d.min}" max="${d.max}" step="${d.step}" class="w-full h-11 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed lg:h-8">`,
       switch: (d, id, name) => `<label class="flex min-h-11 items-center justify-between gap-3 cursor-pointer"><span class="text-sm font-medium text-heading">${name}</span>
           <input id="${id}" name="${esc(d.key)}" type="checkbox" class="sr-only peer">${TOGGLE}</label>`,
       choice: (d, id, name) => `<label for="${id}" class="block mb-1 text-sm font-medium text-heading">${name}</label>
-          <select id="${id}" name="${esc(d.key)}" class="${FIELD} block w-full h-11 ps-2 pe-9">${d.options.map((o) => `<option value="${esc(o.value)}">${esc(word(o.name))}</option>`).join('')}</select>`,
+          <select id="${id}" name="${esc(d.key)}" class="${FIELD} block w-full h-11 ps-2 pe-9 disabled:opacity-50 disabled:cursor-not-allowed">${d.options.map((o) => `<option value="${esc(o.value)}">${esc(word(o.name))}</option>`).join('')}</select>`,
       action: (d, id, name) => `<button id="${id}" type="button" class="${BUTTON}">${name}</button>${d.confirm ? `
           <div id="${id}-ask" class="hidden mt-2 p-3 space-y-2 border border-danger-subtle rounded-base bg-danger-soft"><p class="text-xs font-medium text-fg-danger-strong">${esc(word(d.confirm))}</p>
           <button id="${id}-yes" type="button" class="w-full min-h-11 px-3 text-sm font-medium text-white bg-danger rounded-base hover:bg-danger-strong focus:ring-4 focus:outline-none focus:ring-danger-medium">${name}</button></div>` : ''}`,
     };
-    const control = (d) => `<div data-param="${esc(d.key)}">${CONTROL[d.kind](d, `${prefix}-${esc(d.key)}`, esc(word(d.name)))}</div>`;
+    const control = (d) => `<fieldset data-param="${esc(d.key)}" class="group min-w-0">${CONTROL[d.kind](d, `${prefix}-${esc(d.key)}`, esc(word(d.name)))}${d.needs ? `<p id="${prefix}-${esc(d.key)}-needs" class="hidden text-xs text-body">${esc(needs(d))}</p>` : ''}</fieldset>`;
+    function needs(d) {
+      const on = params.find((x) => x.key === d.needs.key);
+      const name = (v) => (on.kind === 'switch' ? (v ? say('on') : say('off')) : word(on.options.find((o) => o.value === v).name));
+      return say('Needs {1}: {2}', word(on.name), d.needs.is.map(name).join(' / '));
+    }
 
     function put(d, value) {
       const v = P.fit(d, value);
@@ -37,11 +42,18 @@
     }
     const get = (d) => P.fit(d, d.kind === 'switch' ? el(d).checked : el(d).value);
     const reset = () => valued().filter((d) => d.default !== undefined);
-    function paintReset() {
+    /** What follows from the values: which settings work now, and whether any is off its default. */
+    function settle() {
+      const works = P.allowed(params, get);
+      for (const d of params.filter((x) => x.needs)) {
+        el(d).closest('fieldset').disabled = !works.has(d.key);
+        el(d).setAttribute('aria-describedby', `${prefix}-${d.key}-needs`);
+        document.getElementById(`${prefix}-${d.key}-needs`).classList.toggle('hidden', works.has(d.key));
+      }
       const b = document.getElementById(`${prefix}-defaults`);
       if (b) b.disabled = reset().every((d) => get(d) === P.initial(d));
     }
-    const ask = (d, value) => { onSet(P.update([[d, value]]), d); paintReset(); };
+    const ask = (d, value) => { onSet(P.update([[d, value]]), d); settle(); };
     function listen(d) {
       if (d.kind === 'range') {
         el(d).addEventListener('input', () => { number(d).value = el(d).value; });
@@ -71,13 +83,13 @@
       if (reset().length) document.getElementById(`${prefix}-defaults`).addEventListener('click', () => {
         for (const d of reset()) put(d, d.default);
         onSet(P.update(reset().map((d) => [d, P.initial(d)])), null);
-        paintReset();
+        settle();
       });
       return params;
     }
     function fill(p) {
       for (const d of valued()) put(d, P.held(d, p) === undefined ? d.default : P.held(d, p));
-      paintReset();
+      settle();
     }
     /** What the controls stand at. */
     const read = () => P.update(valued().map((d) => [d, get(d)]));

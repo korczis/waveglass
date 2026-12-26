@@ -11,7 +11,8 @@
 //       transport  one of TRANSPORTS: how it is reached. It orders the list and decides nothing else
 //       here       false: known, but it does not answer now        may   what this page may do with it: [ability]
 //   A source reports how a device fares by the store's events, about the device `name:id`.
-//   devices.said(words)                      the words of the states, in the reader's language
+//   devices.said(words, titles)              the words of the states, in the reader's language, and the titles
+//                                            of the ways that bring none
 // This file is loaded before Alpine, which fires alpine:init as it starts.
 (function (g) {
   const { create, look, find, opened, SPECTRUM } = g.WaveglassGear;
@@ -27,6 +28,7 @@
     const gear = create();
     const ways = new Map(); // in the order of the list
     let words = (w) => w;
+    let titles = {};
     let store = null;
     const key = (d) => d.id.slice(d.way.length + 1);
     /** One device, as every place shows it. */
@@ -42,7 +44,7 @@
       const shown = at ? row(s, at) : { ...NONE, word: words('no device') };
       const seen = opened(s);
       return {
-        groups: [...ways].map(([way, w]) => ({ way, title: w.title, list: w.list, rank: w.rank, devices: s.devices.filter((d) => d.way === way).map((d) => row(s, d)) }))
+        groups: [...ways].map(([way, w]) => ({ way, title: w.title || titles[way] || '', list: w.list, rank: w.rank, devices: s.devices.filter((d) => d.way === way).map((d) => row(s, d)) }))
           .filter((x) => x.devices.length).sort((a, b) => a.rank - b.rank),
         // why it stopped, or what it says of itself while it runs, says more than the state's word alone
         now: { ...shown, state: (at && !(s.paused && at.phase === 'on') && (shown.why || (at.phase === 'on' && at.note))) || shown.word },
@@ -75,7 +77,7 @@
           paint();
         };
       },
-      said(fn) { words = fn; paint(); } };
+      said(fn, more = {}) { words = fn; titles = more; paint(); } };
   }
   g.WaveglassDevicesPage = make();
   g.WaveglassDevicesPage.make = make;

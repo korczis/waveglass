@@ -43,6 +43,15 @@ def main : IO Unit := do
     for k in List.range 60 do
       let v := lo - 20 + (k : Int) * 7
       IO.println s!"[\"snap\",{lo},{lo + width},{step},{v},{Params.snap lo width step v}]"
+  -- settings that need others: the place of the needed one, and whether it holds a value that is needed
+  for seed in List.range 200 do
+    let mut x := seed * 6151 + 1
+    let mut l : List Params.Need := []
+    for _ in List.range (1 + seed % 9) do
+      x := x * 48271 % 2147483647
+      l := l ++ [if x % 4 == 0 then none else some (x / 4 % 10, x / 40 % 4 != 0)]
+    let needs := l.map fun n => match n with | none => "null" | some (p, met) => s!"[{p},{met}]"
+    IO.println s!"[\"needs\",[{String.intercalate "," needs}],{Params.allowed l}]"
   -- runs of any events over three devices, two of which give a spectrum: what is left after each run
   for seed in List.range 300 do
     let mut s := Gear.start

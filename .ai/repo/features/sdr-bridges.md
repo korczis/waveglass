@@ -38,7 +38,7 @@ It does not authenticate a network: anyone on it can announce a bridge, so a bri
 - test: test_no_layer_reaches_up_or_sideways
 - doc: **Finds radios on the network.**
 - explained: This page's server reaches each of these radios
-- ui: bridges-list
+- ui: radio-panel
 - api: /api/bridges
 - mcp: bridges
 - opens: #run

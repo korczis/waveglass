@@ -29,7 +29,7 @@ It sends no request that transmits, and it does not drive any other SDR. Its bro
 - test: a browser without WebUSB says so
 - doc: ### A HackRF on this computer (WebUSB)
 - explained: this browser has no WebUSB
-- ui: btn-usb
+- ui: btn-add
 - opens: ?f=99.000&m=wfm
 
 ## Existence

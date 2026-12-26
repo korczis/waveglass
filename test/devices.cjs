@@ -59,6 +59,7 @@ async function step(name, fn) {
 
     await step(`${at}: one way to add a device, worked by keys, offers what this browser reaches`, async () => {
       await page.click('#btn-radio');
+      assert.ok((await page.$$eval('#radio-panel section > h3', (l) => l.map((h) => h.textContent))).every(Boolean), 'every group says how it is reached');
       await well('list');
       await page.focus('#btn-add');
       await page.keyboard.press('Enter');
@@ -70,6 +71,9 @@ async function step(name, fn) {
       await page.keyboard.press('Enter');
       await agree(page, 'Zorp 9000', inUse);
       assert.deepEqual((await row(page, 'zorp')).acts, ['disconnect']);
+      const marks = await page.$$eval('#radio-panel li button[aria-pressed]', (l) => l.map((b) => [b.querySelector('[data-name]').textContent, b.getAttribute('aria-pressed'), getComputedStyle(b).backgroundColor]));
+      assert.deepEqual(marks.filter((m) => m[1] === 'true').map((m) => m[0]), ['Zorp 9000'], 'the strongest mark is on the one in use');
+      assert.equal(marks.filter((m) => m[2] === marks.find((x) => x[1] === 'true')[2]).length, 1, JSON.stringify(marks));
       assert.equal((await row(page, 'zorp')).about, 'Zorp 9000 · serial 7');
     });
     await step(`${at}: the receiver's own settings are drawn, set, kept to their steps and put back`, async () => {
@@ -87,9 +91,12 @@ async function step(name, fn) {
       await page.focus('#in-hum');
       await page.keyboard.press('Space');
       await last('{"switches":{"hum":true}}');
+      await page.click('#in-advanced summary');
+      assert.ok(await page.isDisabled('#in-trim'), 'it needs another taper');
+      assert.match(await page.textContent('#in-trim-needs'), /Taper: Flat top$/);
       await page.selectOption('#in-taper', 'flat');
       await last('{"settings":{"taper":"flat"}}');
-      await page.click('#in-advanced summary');
+      assert.equal(await page.isVisible('#in-trim-needs'), false);
       await page.fill('#in-trim-number', '1.1');
       await page.press('#in-trim-number', 'Enter');
       await last('{"settings":{"trim":1}}');
@@ -112,6 +119,12 @@ async function step(name, fn) {
       await last('{"level":35}');
       await page.click('label:has(#unit-on)');
       await last('{"on":false}');
+      assert.ok(await page.isDisabled('#unit-level') && await page.isDisabled('#unit-level-number'));
+      assert.match(await page.textContent('#unit-level-needs'), /Lit: (on|zapnuto)$/);
+      await well('needs');
+      await page.click('label:has(#unit-on)');
+      await last('{"on":true}');
+      assert.equal(await page.isDisabled('#unit-level'), false);
       await page.click('#unit-blink');
       await last('{"blink":true}');
       const said = (await log()).length;
@@ -139,7 +152,7 @@ async function step(name, fn) {
       await page.waitForFunction(() => !/frob|hum|taper/.test(location.search), null, { timeout: 10000 }); // its settings leave the address with it
       await press(page, 'lamp', 'disconnect');
       await page.waitForFunction(() => window.__devices.log.at(-1) === 'dark');
-      assert.equal(await page.isVisible('#device-switch'), false);
+      await page.waitForSelector('#device-switch', { state: 'hidden' });
       assert.equal(errors.join('\n'), '');
     });
     if (coverage) readings.push(await coverage.stop());

@@ -135,6 +135,24 @@ test('a wrong descriptor is refused and named, and takes no other with it', () =
   assert.deepEqual(params.map((d) => d.key), ['gain']);
   assert.deepEqual(refused, ['gain: described twice', 'key: <b>']);
 });
+test('a setting works only while all it needs, however far back, is met', () => {
+  for (let r = 0; r < 2000; r++) {
+    const { roll, pick } = dice(SEED + r);
+    const list = Array.from({ length: 1 + roll(8) }, (_, i) => ({ key: `k${i}`, name: 'n', ...pick([{ kind: 'switch' }, { kind: 'choice', options: [{ value: 'a', name: 'A' }, { value: 2, name: 'B' }] }]),
+      ...(roll(3) && { needs: { key: `k${roll(9)}`, is: pick([[true], [false], ['a'], [2], ['a', 2], [true, false]]) } }) }));
+    const { params, refused } = P.of({ params: list });
+    const why = `GEAR_SEED=${SEED + r}: ${JSON.stringify(list)}`;
+    assert.equal(params.length + refused.length, list.length, why);
+    const held = new Map(params.map((d) => [d.key, d.kind === 'switch' ? roll(2) === 1 : pick(['a', 2])]));
+    const works = P.allowed(params, (d) => held.get(d.key));
+    const chain = (d) => { for (let at = d, n = 0; at.needs; n++) { assert.ok(n < params.length, `${why} waits for itself`); const on = params.find((x) => x.key === at.needs.key); assert.ok(on, why); if (!at.needs.is.includes(held.get(on.key))) return false; at = on; } return true; };
+    for (const d of params) assert.equal(works.has(d.key), chain(d), `${why} ${d.key}`);
+  }
+  const sw = { key: 's', name: 's', kind: 'switch' };
+  for (const needs of [null, {}, { key: 's' }, { key: 's', is: [] }, { key: 's', is: ['on'] }, { key: 'gain', is: [true] }, { key: 'later', is: [true] }, { key: 'x', is: [true] }]) {
+    assert.match(P.of({ params: [sw, RANGE, { ...sw, key: 'x', needs }, { ...sw, key: 'later' }] }).refused.join(), /^x: needs/, JSON.stringify(needs));
+  }
+});
 test('a radio\'s stages, switches and own settings are told and read each in its place', () => {
   const { params } = P.of({ gains: [{ id: 'lna', label: 'LNA', min: 0, max: 40, step: 8, default: 16 }], switches: [{ id: 'amp', label: 'Amp', default: false }, { id: 'led', label: 'LED', guest: true }], params: [RANGE] });
   assert.deepEqual(params.map((d) => [d.key, d.via, d.guest]), [['lna', 'gains', true], ['amp', 'switches', false], ['led', 'switches', true], ['gain', 'settings', undefined]]);
@@ -151,10 +169,10 @@ test('Alpine reads one store, and a press reaches the source it is of', () => {
   assert.equal(stores.gear.now.word, 'no device');
   const m = D.make();
   m.attach(globalThis.Alpine);
-  m.said((w) => w.toUpperCase());
+  m.said((w) => w.toUpperCase(), { far: 'Far' });
   const done = [];
   const built = m.way('built', { title: 'Built in', choose: (k) => done.push(`built ${k}`) });
-  const far = m.way('far', { title: 'Far', list: 'far-rows', choose: (k) => done.push(`far ${k}`), acts: () => [{ act: 'leave', label: 'Leave', run: (k) => done.push(`leave ${k}`) }] });
+  const far = m.way('far', { list: 'far-rows', choose: (k) => done.push(`far ${k}`), acts: () => [{ act: 'leave', label: 'Leave', run: (k) => done.push(`leave ${k}`) }] });
   built([{ id: 'sim', name: 'Sim', kind: 'radio', transport: 'page', about: 'made up' }]);
   far([{ id: 'x', name: 'Handheld', kind: 'device', transport: 'room', here: true, about: 'shared', may: ['screen'] }, { id: 'y', name: 'Roof', kind: 'radio', transport: 'webrtc', here: false }]);
   const s = stores.gear;

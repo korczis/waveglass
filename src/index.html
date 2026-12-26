@@ -90,7 +90,7 @@
                       <span class="flex-1 min-w-0"><span data-name class="block truncate text-sm font-semibold text-heading" x-text="d.name"></span><span class="flex gap-2 text-xs"><span data-word class="shrink-0 font-medium" :class="d.held ? 'text-heading' : 'text-body'" x-text="d.word"></span><span data-about class="truncate text-body" x-text="d.about"></span></span></span>
                     </button>
                     <template x-for="a in d.acts" :key="a.act">
-                      <button type="button" :data-act="a.act" :aria-label="a.label + ' ' + d.name" @click="$store.gear.act(d.id, a.act)" class="min-h-11 shrink-0 px-3 mx-1 text-xs font-medium text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" x-text="a.label"></button>
+                      <button type="button" :data-act="a.act" :aria-label="a.label + ' ' + d.name" @click="$store.gear.act(d.id, a.act)" class="min-h-11 shrink-0 px-3 mx-1 text-xs font-medium text-heading rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" x-text="a.label"></button>
                     </template>
                   </div>
                   <p data-why x-show="d.why" x-text="d.why" class="px-3 pb-2 text-xs font-medium text-fg-danger-strong"></p>
@@ -137,10 +137,10 @@
       <div id="add-device" class="hidden p-3 space-y-3 border border-default rounded-base">
         <div>
           <h3 class="text-sm font-semibold text-heading">Plugged into this computer</h3>
-          <div class="grid gap-2 mt-2" x-data>
+          <div class="grid gap-2 mt-1" x-data>
             <template x-for="w in $store.gear.ways" :key="w.api">
-              <div><button type="button" data-way :data-add="w.api" :disabled="!w.there" @click="$store.gear.add(w.api)" class="w-full min-h-11 px-3 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:outline-none focus:ring-brand-medium disabled:text-body disabled:bg-neutral-tertiary disabled:cursor-not-allowed" x-text="w.label"></button>
-              <p class="mt-1 text-xs text-body" x-text="w.about"></p></div>
+              <div class="flex items-center gap-3"><p class="flex-1 min-w-0"><span class="block text-sm font-medium text-heading" x-text="w.label"></span><span :id="'add-' + w.api + '-about'" class="block text-xs text-body" x-text="w.about"></span></p>
+              <button type="button" data-way :data-add="w.api" :disabled="!w.there" :aria-label="w.does" :aria-describedby="'add-' + w.api + '-about'" @click="$store.gear.add(w.api)" class="shrink-0 min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-4 focus-visible:ring-neutral-tertiary disabled:text-body disabled:cursor-not-allowed">Choose…</button></div>
             </template>
           </div>
           <details class="text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">What it needs, and what it does</summary><p class="pb-2">Chrome or Edge on a secure page. The browser opens its own window and asks which device this page may use; it keeps the permission for this site until you forget the device here. Nothing is opened before you click. Another program that holds the device must let it go first; Linux may need a udev rule for it, and Windows its USB driver.</p></details>

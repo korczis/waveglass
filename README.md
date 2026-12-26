@@ -88,7 +88,7 @@ server's own code compiled to wasm, demodulates them, locks to their pilot and d
 - **Fits one screen.** From a laptop screen up (1024 px wide and more), the page does not scroll: the
   receiver strip on top (dial, RDS, audio, S-meter, squelch, recorder), spectrum and waterfall
   sharing the rest, and at the left a rail with one pane open beside it: tuning (the bands and the
-  signals in view), your memories, the radio, its sound, and about. `B` folds the pane away and the
+  signals in view), your memories, the device you use, its sound, and about. `B` folds the pane away and the
   spectrum takes its place. `F` gives the charts the whole viewport. Below 1024 px the rail is the
   bar at the bottom and the
   sidebar is a drawer it or the menu button opens; as a column it is read by assistive tech like the
@@ -513,9 +513,32 @@ reads its RDS, narrows the channel without losing RDS, retunes, and switches bac
 simulated radio it also breaks the stream once (the page opens it again) and then for good (the
 server's receiver takes over).
 
+### Your devices, near and far
+
+The button at the top right says which device you hear and how it fares. It opens one list: your radios
+far away first, then those on this computer, at an address and built in. Each row has the same parts: a
+name, its state in a word and a shape, what it is, and what you can do with it. A device that could not
+be connected says why in its own row. **Add a device** offers what this browser can reach: a USB device, a
+serial port, or an address on your network.
+
+The **Device** pane shows the controls of the one that is open. They are drawn from what the device says
+of itself, and a change is sent at once; with two connected, a switch stands above them. A new kind of
+device needs no change of the page (rule `project.devices-are-data`):
+
+- **A driver** (`src/gear/local.js`) opens one on this computer. It adds
+  `{ id, api, name, about, kind, may, filters, make }` to `WaveglassDrivers`.
+- **A source** (`src/gear/page.js`) lists some from elsewhere:
+  `{ id, name, kind, transport, here, about, may }`, whatever the transport.
+- **A setting** (`src/gear/params.js`) is `{ key, name, kind, min, max, step, unit, default }`: a slider, a
+  switch, a list or a button. With `needs: { key, is }` it works only while an earlier one holds such a value. A wrong one is left out and named in the browser's console.
+
+What the page knows of them changes by the events of `src/gear/state.js` only. Lean 4 proves that no order of
+events leaves two devices in use or one connecting for ever; random runs check that every place on the page
+says the same (`GEAR_SEED=<n>` repeats one). Why it is so: `.ai/repo/adrs/0021-devices-are-data.md`.
+
 ### A HackRF on this computer (WebUSB)
 
-**Radio on this computer → Connect a HackRF** drives a HackRF One plugged into your computer from
+**Devices → Add a device → Choose a USB device** drives a HackRF One plugged into your computer from
 the page itself, over WebUSB (Chrome or Edge): no server, so it works on the public page too.
 `src/usb.js` speaks libhackrf's own vendor requests (receive only; no request that transmits is
 ever sent): it reads the board and firmware, opens the radio at 8 MS/s (2, 4, 8 or 10 offered),
@@ -536,7 +559,7 @@ a real HackRF is recorded yet. Decision and reviews: `.ai/repo/adrs/0003-webusb-
 
 ### A Flipper Zero on this computer (Web Serial)
 
-**Radio → Connect a Flipper** in the top bar, or the **Flipper** pane, opens a Flipper Zero on your computer's USB port from the page itself, in
+**Devices → Add a device → Choose a serial port** in the top bar opens a Flipper Zero on your computer's USB port from the page itself, in
 Chrome or Edge, with no server and no app. Close qFlipper first: one program holds the port. The page
 shows the Flipper's live screen, so one with a broken display is usable again. Its buttons are on the
 page, and on the keyboard once the screen has the focus: the arrows, Enter and Backspace, with Shift for a
@@ -554,6 +577,18 @@ protocol, length, key and time; a repeat is counted. It only receives, and the s
 A Flipper this browser was allowed to use before opens without a question, and one unplugged while in use
 comes back when it is plugged in. When it cannot connect, the page says what to do: nothing chosen,
 another program or tab holding the port, no answer (tried twice), or a browser that forbids it.
+
+**Share it with a friend** makes a link (`…/app/#shared=<key>`). Who opens it, on a phone too, has the Flipper in
+their list of devices and sees its live screen. To press its buttons they ask, by name; a notice over your
+page says who asks, and **Allow for 10 minutes** lets that one person press them until the time is up or you
+click **Stop it now**. The buttons open all the device's menus, which can transmit and can type into your
+computer as a keyboard, so say yes only to somebody you trust. Files and Transmit stay with you.
+
+The link works while your page is open and the device is connected, and has no end until **End the link**; the
+same one goes on after either page is loaded again. The two pages meet in a room at the public gate, which
+sees only sealed bytes: the key stands after the `#` and reaches no server
+(`.ai/repo/adrs/0019-a-device-in-a-page-is-shared-through-a-room.md`). `node test/share.cjs` plays both people in
+two browsers, by clicks, through the real gate.
 
 The browser test drives a model of the device (`test/fake-flipper.js`). `node test/flipper-real.cjs`
 drives a real one on a Mac, through Chrome's own Web Serial: it connected six times in a row, mirrored
@@ -601,6 +636,8 @@ definitions answer; the Rust modules' proofs are of their written definitions, n
 | The page in Chrome: tuning by click, wheel and keys, every mode by ear (880, 1000 and 700 Hz tones), squelch, maximize, reload, dark mode | `node test/e2e.cjs --mode sim` | a server with `driver=sim` |
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | Radio bridges in Chrome: a web server, two bridges and the picker; a bridge that goes away and comes back | `node test/bridges.cjs` | processes it starts itself, with `driver=sim` |
+| Devices nobody has heard of, in Chrome: listed, connected, their own settings drawn and set by pointer and keys, on a phone and a desktop, light and dark, in Czech | `node test/devices.cjs` | two invented drivers (`test/fake-devices.js`) |
+| The device store: what each event allows, random runs of events, settings kept to their steps, two invented drivers | `node --test test/gear.test.mjs` | the modules of `src/gear/` |
 | The radio selector in Chrome: a public https page opens a radio on the local network by its address, each way it can fail, the board across visits, a phone | `node test/radios.cjs` | a server it starts itself, with `driver=sim` |
 | Every device protocol: both ends of each field, a clock 15 % off, damaged rows, 10,000 random bursts without a reading, the time of a decode, and what the build refuses | `node test/protocols.test.mjs` | the wasm module |
 | The page's blackboard: its contract, broken, newer and blocked storage, no state kept beside it, the time of a write | `node test/board.test.mjs` | the module |

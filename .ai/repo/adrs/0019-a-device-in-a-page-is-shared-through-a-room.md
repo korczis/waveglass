@@ -44,6 +44,10 @@ The link has no end until it is revoked (ADR 0018).
    page, is not taken. Stop works at once and needs no answer from anybody.
 5. **To revoke the link is to throw its key away.** A new one makes another room.
 
+6. **The page shares any device that has a screen and buttons** (`src/gear/share.js`), not a Flipper: the
+   screen and the buttons are one part of the device pane (`src/gear/face.js`), whether the device is here or a
+   friend's. A yes lasts ten minutes. The notice that asks stands over every pane, and Stop stands in it.
+
 ## Alternatives rejected
 
 - **WebRTC between the two pages:** quicker, but it needs the relay's credentials in a public page for networks without a

@@ -5,8 +5,10 @@
 //          'choice'   options [{ value, name }]
 //          'action'                       a button; it keeps no value
 //     confirm    a sentence the reader says yes to first: for an action that cannot be taken back
+//     needs      { key, is: [values] }: it works only while an earlier switch or choice holds one of these
 //     advanced   folded away at first      guest   safe for somebody the device was shared with
-// No page and no product here. proofs/Waveglass/Params.lean proves what `snap` promises.
+// No page and no product here. proofs/Waveglass/Params.lean proves what `snap` and
+// `allowed` promise.
 (function (g) {
   const KINDS = ['range', 'switch', 'choice', 'action'];
   const text = (v) => typeof v === 'string' && v.trim() !== '' && v.length <= 80;
@@ -28,6 +30,7 @@
     if (!KINDS.includes(d.kind)) return `${d.key}: kind ${d.kind}`;
     if (!flag(d.advanced) || !flag(d.guest)) return `${d.key}: advanced and guest are true or false`;
     if (d.confirm !== undefined && (typeof d.confirm !== 'string' || !d.confirm || d.kind !== 'action')) return `${d.key}: only an action asks first, in words`;
+    if (d.needs !== undefined && !(d.needs && typeof d.needs.key === 'string' && Array.isArray(d.needs.is) && d.needs.is.length)) return `${d.key}: needs a key and the values it may have`;
     if (d.kind === 'range') {
       if (![d.min, d.max, d.step].every((n) => Number.isFinite(n) && !/e/.test(String(n)))) return `${d.key}: min, max and step are plain numbers`;
       if (!(d.min < d.max && d.step > 0 && d.step <= d.max - d.min + 1e-9)) return `${d.key}: no value between ${d.min} and ${d.max} by ${d.step}`;
@@ -50,6 +53,22 @@
   }
   const initial = (d) => fit(d, d.default);
 
+  /** Why `d` cannot need what it says, or ''. It needs one described before it, so no two wait for each other. */
+  function unmet(d, before) {
+    if (!d.needs) return '';
+    const on = before.find((x) => x.key === d.needs.key);
+    if (!on || !['switch', 'choice'].includes(on.kind)) return `${d.key}: needs ${d.needs.key}, which is no switch or choice described before it`;
+    const values = on.kind === 'switch' ? [true, false] : on.options.map((o) => o.value);
+    return d.needs.is.every((v) => values.includes(v)) ? '' : `${d.key}: needs ${d.needs.key} at a value it never has`;
+  }
+  /** The keys of those that work now, `value(d)` being what each holds: what is needed is met, and works itself. */
+  function allowed(params, value) {
+    const on = new Set();
+    const at = new Map(params.map((d) => [d.key, d]));
+    for (const d of params) if (!d.needs || (on.has(d.needs.key) && d.needs.is.includes(value(at.get(d.needs.key))))) on.add(d.key);
+    return on;
+  }
+
   /** The descriptors of a radio's limits: its gain stages, its switches, and those it describes itself.
    *  A wrong one is left out and named, so one bad entry takes no control away from the others. */
   function of(limits) {
@@ -61,7 +80,7 @@
     ];
     const params = []; const refused = [];
     for (const d of all) {
-      const why = wrong(d) || (params.some((x) => x.key === d.key) ? `${d.key}: described twice` : '');
+      const why = wrong(d) || (params.some((x) => x.key === d.key) ? `${d.key}: described twice` : unmet(d, params));
       if (why) refused.push(why); else params.push(d);
     }
     return { params, refused };
@@ -74,5 +93,5 @@
     for (const [d, value] of changes) u[d.via] = { ...u[d.via], [d.key]: value };
     return u;
   }
-  g.WaveglassParams = { snap, wrong, fit, initial, of, held, update, KINDS };
+  g.WaveglassParams = { snap, wrong, allowed, fit, initial, of, held, update, KINDS };
 })(globalThis);
