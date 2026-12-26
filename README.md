@@ -207,6 +207,11 @@ The receiver is algoglyph's `dsp` (`crates/algoglyph-kernels/src/dsp`), pinned b
 (`server/agdsp.py`, ctypes) and the wasm module the page carries: one implementation, the C ABI
 `ag_dsp_*`. State is kept across blocks, so the audio never clicks:
 
+What a scanner decides is a library of its own, `native/core/` (`spectrum-core`): plans of where to
+look next, put together from smaller ones (somebody who listens always comes first), and a ledger of
+how often each piece of spectrum was looked at, so "quiet" is only said with its bound. It has no
+dependency, clock, thread, file or network. The server and the page do not use it yet.
+
 ```mermaid
 flowchart LR
   subgraph server["server: algoglyph dsp as a native library (server/agdsp.py, ctypes)"]

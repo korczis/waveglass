@@ -1,4 +1,9 @@
 {
+  "native/core/follow.rs": { "test": "native/core/tests/follow.rs", "bench": "native/core/bench.rs", "proof": { "none": "a state machine over the caller's clock; the test holds each step to the page's own scan, recorded over random bands" } },
+  "native/core/ledger.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Evidence.lean" },
+  "native/core/lib.rs": { "test": "native/core/tests/pure.rs", "bench": "native/core/bench.rs", "proof": { "none": "it only names the modules; the test holds them to no dependency, clock, thread, file or network" } },
+  "native/core/plan.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
+  "native/core/sweep.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
   "native/aside.rs": { "test": "native/tests/aside.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Aside.lean" },
   "native/receiver.rs": { "test": "native/tests/receiver.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Width.lean" },
   "native/spectrum.rs": { "test": "native/tests/spectrum.rs", "bench": "native/bench_receiver.rs", "proof": { "none": "it passes on algoglyph's levels and orders peaks by floating-point level; the test holds every bin to the transform's definition" } },
