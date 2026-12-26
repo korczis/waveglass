@@ -562,7 +562,8 @@ radio lacks, nor for a station outside the receiver's reach; the audio in hand s
 bounds whatever the network does; the search for a gain never asks a stage for more than it has, nor
 stays where a signal is near full scale; a call the gate lets through names one radio and no other
 path; a radio gets no more calls in any minute than it may; a radio's record says nothing its schema
-does not name; the server's connections and bodies stay within their limits; and no bin of the spectrum is lost
+does not name; a radio heard on the network keeps its id whoever else claims it, and nobody is asked who
+they are more often than set; every port of a range is tried; the server's connections and bodies stay within their limits; and no bin of the spectrum is lost
 when MCP gives it in fewer points. The gate also holds the page's code to what the proven
 definitions answer; the Rust modules' proofs are of their written definitions, not yet held to the code. The modules older than the rule are listed in `scripts/proven-baseline.json`, which only shrinks.
 

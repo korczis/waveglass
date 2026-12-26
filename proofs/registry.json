@@ -1,10 +1,13 @@
 {
   "native/server/contract.rs": { "test": "native/server/tests/rendezvous.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Contract.lean" },
+  "native/server/discovery.rs": { "test": "native/server/tests/discovery.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Hearing.lean" },
   "native/server/gate.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Door.lean" },
+  "native/server/gateway.rs": { "test": "native/server/tests/gateway.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Asking.lean" },
   "native/server/http.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Bounds.lean" },
   "native/server/lib.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": { "none": "the list of the modules" }},
   "native/server/main.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": { "none": "it reads the environment and starts a program; the programs are proven in their own modules" }},
   "native/server/mcp.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Spectrum.lean" },
+  "native/server/remote.rs": { "test": "native/server/tests/remote.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Ways.lean" },
   "native/server/rendezvous.rs": { "test": "native/server/tests/rendezvous.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Calls.lean" },
   "src/arrived.js": { "test": "test/arrived.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "one statement that shows the page; it computes and decides nothing" }},
   "src/auto-gain.js": { "test": "test/auto-gain.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoGain.lean" },

@@ -8,9 +8,12 @@ use std::time::Instant;
 
 use serde_json::json;
 use waveglass::contract::check;
+use waveglass::discovery::{beacon, Table};
 use waveglass::gate::passes;
+use waveglass::gateway::{self, Gateway};
 use waveglass::http::Server;
 use waveglass::mcp::{describe, serve, Api};
+use waveglass::remote::{proof, public};
 use waveglass::rendezvous::{self, Desk, Times};
 
 /// The fastest of `n` runs, in milliseconds: the others measure the machine's other work.
@@ -75,6 +78,19 @@ fn main() {
         assert!(said.contains("radios"));
     }), 20.0);
     server.stop();
+    // each beacon of the network, forged ones too
+    let table = Table::default();
+    let said = json!({ "id": "attic", "name": "Attic", "driver": "sim", "device": "Simulated radio", "simulated": true, "frame": "frame/1", "tune_needs_token": false });
+    let raw = beacon(&said, 8073).expect("a beacon");
+    figure("native/server/discovery.rs: a beacon heard", fastest(200, || {
+        assert!(table.hear(&raw, [127, 0, 0, 1].into(), Instant::now()));
+    }), 1.0);
+    let gateway = Gateway::new(&["http://127.0.0.1:9"], Arc::new(Table::default()), gateway::Times::default()).expect("a gateway");
+    figure("native/server/gateway.rs: the bridges listed", fastest(200, || assert_eq!(gateway.bridges().len(), 1)), 1.0);
+    let sdp = format!("v=0\r\na=fingerprint:sha-256 AA\r\n{}", "a=candidate:1 1 udp 9 192.0.2.7 5 typ srflx raddr 192.0.2.8 rport 5\r\n".repeat(20));
+    figure("native/server/remote.rs: an answer proven and cleared of addresses", fastest(200, || {
+        assert!(proof("correct horse battery", "radio", &sdp).len() == 64 && !public(&sdp).contains("192.0.2.8"));
+    }), 5.0);
     figure("native/server/main.rs and native/server/lib.rs: the program starts", fastest(10, || {
         assert_eq!(Command::new(env!("CARGO_BIN_EXE_waveglass")).output().expect("it runs").status.code(), Some(2));
     }), 200.0);
