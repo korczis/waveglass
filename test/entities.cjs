@@ -610,6 +610,9 @@ async function step(name, fn) {
       // the box scrolls sideways, so what stands above or below it is cut: every part has 4 px to spare
       assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.filter((e) => { const b = e.getBoundingClientRect();
         return e.scrollHeight > e.clientHeight || [...e.querySelectorAll('math, math *')].some((m) => { const r = m.getBoundingClientRect(); return r.height && (r.top < b.top + 4 || r.bottom > b.bottom - 4); }); }).map((e) => e.id)), [], `${id}: no equation is cut`);
+      // and the parts of one keep apart, beside each other or on lines of their own
+      assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.filter((e) => { const m = [...e.querySelectorAll('math')].map((x) => x.getBoundingClientRect());
+        return m.some((r, k) => k && r.left < m[k - 1].right + 16 && r.top < m[k - 1].bottom); }).map((e) => e.id)), [], `${id}: no equation's parts run together`);
       const dead = await page.$$eval('main a[href^="#"]', (as) => as.map((a) => a.getAttribute('href')).filter((h) => !document.getElementById(h.slice(1))));
       assert.deepEqual(dead, []);
       const work = await page.locator('main a[href^="#ref-"]').first().getAttribute('href');

@@ -58,8 +58,8 @@ test('at every setting a lab draws finite numbers and says nothing odd', () => {
       const own = settings(lab, s);
       const d = lab.run(own);
       const { series, tooltip } = lab.option(d, own, ui);
-      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1\.23?( dB)?$/, id);
-      assert.ok(series.every((x) => x.data.length > 1 && x.data.every((p) => p.every(Number.isFinite))), `${id} ${JSON.stringify(s)}`);
+      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %)?$/, id);
+      assert.ok(series.every((x) => x.data.length > 1 && x.data.every(([at, v]) => Number.isFinite(at) && (v === null || Number.isFinite(v)))), `${id} ${JSON.stringify(s)}`);
       assert.doesNotMatch(Object.values(d.out).join(' '), /NaN|Infinity|undefined/, `${id} ${JSON.stringify(s)}`);
     }
   }
@@ -185,6 +185,49 @@ test('cascade: a cable adds its own loss, an amplifier before it hides it, one a
   near(run('cascade', { where: 'receiver', cable: 6, gain: 30, own: 2 }).num.figure, 8, 0.1, 'the loss and the amplifier\'s own noise');
   near(run('cascade', { where: 'antenna', cable: 6, gain: 30, own: 2 }).num.figure, 2, 0.2, 'the amplifier\'s own noise alone');
   near(run('cascade', { where: 'none', cable: 0, gain: 0, own: 1 }).num.weakest, -99, 0.1, 'kTB, 10 dB and 12 dB');
+});
+test('glimpse: the bursts counted are the share the equation gives, and one too weak for its look is never seen', () => {
+  for (const [long, look, strong] of [[20, 4, 25], [5, 4, 30], [60, 40, 20], [2, 10, 40]]) {
+    const need = look * 9 / 10 ** (strong / 10);
+    near(run('glimpse', { long, look, strong, times: 1 }).num.one, Math.min(1, (long + look - 2 * need) / 100), 0.001, `${long} ms in looks of ${look} ms at ${strong} dB`);
+  }
+  assert.deepEqual([run('glimpse', { long: 0.5, look: 20, strong: 15, times: 30 }).num.one, run('glimpse', { long: 100, look: 4, strong: 30, times: 1 }).num.one], [0, 1]);
+});
+test('alarm: the shares it gives are those of counted noise, with a carrier and without', () => {
+  const noise = kit.gauss(11);
+  for (const [averages, threshold, carrier] of [[1, 5, 3], [4, 3, 2], [8, 2, 0]]) {
+    const over = [0, 0];
+    const amp = Math.sqrt(2 * 10 ** (carrier / 10)); // the noise has the power 2: 1 in I and 1 in Q
+    for (let i = 0; i < 20000; i++) for (const c of [0, 1]) {
+      let power = 0;
+      for (let k = 0; k < averages; k++) power += (noise() + c * amp) ** 2 + noise() ** 2;
+      if (power / (2 * averages) > 10 ** (threshold / 10)) over[c]++;
+    }
+    const { num } = run('alarm', { averages: String(averages), threshold, carrier });
+    near(num.alarms / 4096 / 600, over[0] / 20000, 0.012, `${averages} spectra of noise`);
+    near(1 - num.missed, over[1] / 20000, 0.012, `${averages} spectra with a carrier`);
+  }
+});
+test('calls: with the page\'s own numbers the lab writes the log the page writes', async () => {
+  await import('../src/activity.js');
+  const { create, OPEN_DB, HANG_MS } = globalThis.WaveglassActivity;
+  const { levels, log, EVERY } = labs.calls;
+  for (const strong of [8, 10, 12, 15, 20, 30]) {
+    let t = 1e6;
+    const page = create({ now: () => t });
+    const seen = levels(strong);
+    const band = { id: 'x', width: 1000, step: 1000, plan: [{ mhz: 100.2, name: 'One' }] };
+    seen.forEach((level, i) => {
+      t = 1e6 + i * EVERY * 1000;
+      const db = Array(64).fill(-90);
+      const bin = Math.round((100.2e6 - 99.5e6) / 1e6 * 64 - 0.5);
+      db[bin] = -90 + level;
+      page.read({ freq: 100e6, rate: 1e6, bins: 64, db, floor: -90, peaks: [] }, band, []);
+    });
+    const mine = log(seen, OPEN_DB, 7, HANG_MS / 1000).map(([a, b]) => [a, b === 40 ? null : b]);
+    const theirs = page.log().map((e) => [(e.from - 1e6) / 1000, e.to === null ? null : (e.to - 1e6) / 1000]).reverse();
+    assert.deepEqual(mine.map((x) => x.map((v) => v && v.toFixed(1))), theirs.map((x) => x.map((v) => v && v.toFixed(1))), `${strong} dB`);
+  }
 });
 test('de-emphasis: 10 dB at 50 µs and 13 at 75 in mono, and stereo costs 21 dB', () => {
   const at = (sound, tau) => run('deemphasis', { sound, tau }).num;

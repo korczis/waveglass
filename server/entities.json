@@ -210,7 +210,8 @@
     "guide": [
      "principle",
      "topology",
-     "hardware"
+     "hardware",
+     "bands"
     ],
     "feature": [
      "sdr-bridges",
@@ -246,7 +247,8 @@
     "guide": [
      "topology",
      "principle",
-     "architecture"
+     "architecture",
+     "bands"
     ],
     "operation": [
      "post-api-tune"
@@ -269,8 +271,8 @@
    "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm&step=6250",
    "facts": {
     "audience": "listen, integrate",
-    "sections": 8,
-    "cites": 15
+    "sections": 20,
+    "cites": 17
    },
    "relations": {
     "band": [
@@ -297,6 +299,10 @@
     ],
     "tool": [
      "presets"
+    ],
+    "guide": [
+     "architecture",
+     "hardware"
     ]
    }
   },

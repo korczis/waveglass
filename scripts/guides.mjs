@@ -132,7 +132,10 @@ export function facts(root) {
   const limit = (file, re, what) => says(file, re, `the time limit ${what}`);
   const secs = (file, re, what) => String(Number(limit(file, re, what)) / 1000);
   const climb = (name) => pick(read(root, 'src/auto-gain.js'), new RegExp(`const ${name} = (-?\\d+);`), `the search's ${name}`)[1];
+  const kept = (file, name) => Number(pick(read(root, file), new RegExp(`const ${name} = ([\\d.]+);`), `${name} of ${file}`)[1]);
   const v = {
+    open_db: String(kept('src/activity.js', 'OPEN_DB')), close_db: String(kept('src/activity.js', 'CLOSE_DB')), hang_s: String(kept('src/activity.js', 'HANG_MS') / 1000), duty_min: String(kept('src/activity.js', 'WINDOW_MS') / 60000), echo_db: String(kept('src/activity.js', 'ECHO_DB')),
+    stay_s: String(kept('src/steady.js', 'FIRST_MS') / 1000), stay_most_min: String(kept('src/steady.js', 'MOST_MS') / 60000), scan_wait_s: String(kept('src/scanner.js', 'HANG_MS') / 1000), scan_look_s: String(kept('src/scanner.js', 'LOOK_MS') / 1000),
     adc_bits: String(hackrf.sample.bits), gain_rise_db: climb('RISE_DB'), gain_top_db: climb('TOP_DBFS'), gain_levels: String(Number(climb('LEVELS')) + 1), gain_settle_ms: climb('SETTLE_MS'),
     call_answer_s: limit('native/server/rendezvous.rs', /answer: s\((\d+)\)/, 'of an answer'), call_gate_s: limit('native/server/gate.rs', /call: s\((\d+)\)/, 'of the gate'),
     call_page_s: secs('src/remote.js', /CALL_MS = ([\d_]+)/, 'of the page'), call_open_s: secs('src/remote.js', /OPEN_MS = ([\d_]+)/, 'of the way'),
