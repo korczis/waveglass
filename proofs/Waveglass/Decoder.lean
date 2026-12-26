@@ -91,11 +91,21 @@ theorem classify_encBit (L : Line) (wf : WF L) (b : Bool) :
   | false =>
     show classify L L.zero.nom = some false
     unfold classify
-    rw [if_neg wf.mark_not_zero, if_pos wf.zero_refl]
+    split
+    · exact absurd ‹_› wf.mark_not_zero
+    · split
+      · rfl
+      · exact absurd wf.zero_refl ‹_›
   | true =>
     show classify L L.one.nom = some true
     unfold classify
-    rw [if_neg wf.mark_not_one, if_neg wf.zero_not_one, if_pos wf.one_refl]
+    split
+    · exact absurd ‹_› wf.mark_not_one
+    · split
+      · exact absurd ‹_› wf.zero_not_one
+      · split
+        · rfl
+        · exact absurd wf.one_refl ‹_›
 
 /-- The theorem: the decoder is the exact left inverse of the encoder on a row of bits. Whatever a
     well-formed device encodes, the one decoder reads back, bit for bit — for every record at once. -/
@@ -165,13 +175,18 @@ theorem classify_robust (L : Line) (h : WFWin L) (b : Bool) (p : Pair)
     simp only [symOf] at hp
     have hmark : ¬ accepts L.mark p := fun hc => not_both L.mark L.zero h.mark_zero p ⟨hc, hp⟩
     unfold classify
-    rw [if_neg hmark, if_pos hp]
+    -- `split` discharges the inner windows from `hmark`/`hp` already in context.
+    split
+    · exact absurd ‹_› hmark
+    · rfl
   | true =>
     simp only [symOf] at hp
     have hmark : ¬ accepts L.mark p := fun hc => not_both L.mark L.one h.mark_one p ⟨hc, hp⟩
     have hzero : ¬ accepts L.zero p := fun hc => not_both L.zero L.one h.zero_one p ⟨hc, hp⟩
     unfold classify
-    rw [if_neg hmark, if_neg hzero, if_pos hp]
+    split
+    · exact absurd ‹_› hmark
+    · rfl
 
 /-- A received row lies within a bit list's windows: run by run, each measured pair falls inside the
     window of the bit that was sent for it. (A self-contained stand-in for `List.Forall₂`, which this
