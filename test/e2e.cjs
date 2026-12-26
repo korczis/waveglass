@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
-const { chooseBand, showBand, pane, radios, row, press, agree, kind, add, APART, nobodyWaits, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
+const { chooseBand, showBand, pane, radios, row, press, agree, kind, add, APART, nobodyWaits, MEETING, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -80,7 +80,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP', ...APART] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  await nobodyWaits(page.context());
+  await nobodyWaits(page.context()); // on production too: an outage of the rendezvous is no fault of the page
+  const gate = []; // what the page asked the rendezvous, and who answered
+  page.on('requestfinished', (r) => { if (r.url().startsWith(MEETING)) gate.push('answered here'); });
+  page.on('requestfailed', (r) => { if (r.url().startsWith(MEETING)) gate.push(r.failure().errorText); });
   if (process.env.WG_WAIT_MS) page.setDefaultTimeout(Number(process.env.WG_WAIT_MS)); // a shorter wait for a missing element, while a change is in work
   // a HackRF over WebUSB, modelled (test/fake-hackrf.js): the browser cannot be handed a real one
   if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
@@ -3596,6 +3599,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // runs its own simulator.
     const left = consoleErrors;
     assert.deepEqual(left, [], JSON.stringify(left).slice(0, 400));
+    if (MODE === 'demo') assert.deepEqual([...new Set(gate)], ['answered here'], 'the page asked whether a radio waits, and this suite answered');
+    // and what is not that request is still an error: said by a script, and by the browser of a request
+    await page.evaluate(() => { console.error('planted'); return fetch('https://elsewhere.invalid/').catch(() => {}); });
+    for (let i = 0; left.length < 2 && i < 100; i += 1) await page.waitForTimeout(100);
+    assert.equal(left.length, 2, 'both planted errors are seen');
+    assert.match(left.splice(0).join(' '), /planted.*ERR_/);
   });
 
   if (MODE !== 'demo') {
