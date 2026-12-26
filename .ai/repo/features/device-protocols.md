@@ -32,7 +32,7 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: every field is read back at both its ends
 - test: noise is no device
 - test: a Nexus-TH and a Rubicson share a frame
-- test: recordings are read from their samples
+- test: recordings are read from their samples, counted by protocol, and a false reading is counted too
 - test: the 433 MHz view names the devices it knows
 - test: every protocol's figure sends a frame and reads it back
 - test: the Devices tab lists what the simulated devices said, and never their own number

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { test } from 'node:test';
+import { test as check } from 'node:test'; // the name the existence matrix reads
 import { fileURLToPath } from 'node:url';
 import { agrees, outcome } from '../scripts/captures.mjs';
 
@@ -27,7 +27,7 @@ function recorded(runs, rate = 250000) {
   return out;
 }
 
-test('a reading is held against every field both name, and against none it is no proof', () => {
+check('a reading is held against every field both name, and against none it is no proof', () => {
   assert.ok(agrees({ temperature: 20.3, humidity: 65 }, { temperature_F: 68.6, humidity: 65 }));
   assert.ok(!agrees({ temperature: 20.3, humidity: 65 }, { temperature_C: 20.3, humidity: 64 }));
   assert.ok(agrees({ battery_ok: true, id: 5 }, { battery_ok: 1, id: 5 }));
@@ -35,7 +35,7 @@ test('a reading is held against every field both name, and against none it is no
   assert.ok(!agrees({ rain: 3 }, { state: 'open' }), 'nothing in common');
 });
 
-test('what became of a recording has one name', () => {
+check('what became of a recording has one name', () => {
   const says = (devices, ambiguous = 0) => outcome({ devices, ambiguous }, [{ temperature_C: 20 }], 'ours', 'chip');
   const ours = (temperature) => ({ protocol: 'ours', values: { temperature } });
   assert.deepEqual([says([ours(20)]), says([ours(50)]), says([{ protocol: 'x', values: {} }]), says([{ protocol: 'chip', values: {} }]), says([], 1), says([])],
@@ -43,7 +43,7 @@ test('what became of a recording has one name', () => {
   assert.equal(outcome({ devices: [], ambiguous: 0 }, [{ id: 5, clock: '12:00' }], 'ours'), 'other_frame');
 });
 
-test('recordings are read from their samples, counted by protocol, and a false reading is counted too', () => {
+check('recordings are read from their samples, counted by protocol, and a false reading is counted too', () => {
   const dir = mkdtempSync(join(tmpdir(), 'captures-'));
   const put = (name, id, published) => {
     mkdirSync(join(dir, 'tests/a'), { recursive: true });
@@ -71,7 +71,7 @@ test('recordings are read from their samples, counted by protocol, and a false r
   } finally { rmSync(dir, { recursive: true }); }
 });
 
-test('the kept counts add up, and name protocols that are here', () => {
+check('the kept counts add up, and name protocols that are here', () => {
   const { protocols: measured } = json('protocols/captures.json');
   for (const [id, p] of Object.entries(measured)) {
     assert.ok(protocols.some((r) => r.id === id), id);

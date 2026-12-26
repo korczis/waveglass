@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { test } from 'node:test';
+import { test as check } from 'node:test'; // the name the existence matrix reads
 import { fileURLToPath } from 'node:url';
 import { bandsIn, count, dispose, findings, gather, keying, registered } from '../scripts/sources.mjs';
 
@@ -44,13 +44,13 @@ function upstreams(change = {}) {
   return { dir, pins };
 }
 
-test('the bands a text names, and the keying a decoder registers', () => {
+check('the bands a text names, and the keying a decoder registers', () => {
   assert.deepEqual(bandsIn('433.92 MHz, 433.42MHz, 868M, 915 mhz, 100 MHz, 4339 MHz, model 433'), ['433', '868', '915']);
   assert.deepEqual([keying('OOK_PULSE_PWM'), keying('FSK_PULSE_MANCHESTER_ZEROBIT'), keying('LORA'), keying('')],
     [{ keying: 'ook', coding: 'pwm' }, { keying: 'fsk', coding: 'manchester-zerobit' }, { keying: 'lora' }, { keying: 'other' }]);
 });
 
-test('the clones are read at their pins: each decoder once, with its bands and where they are stated', () => {
+check('the clones are read at their pins: each decoder once, with its bands and where they are stated', () => {
   const { dir, pins } = upstreams();
   try {
     const got = Object.fromEntries(gather(dir, pins).map((e) => [e.id, e]));
@@ -64,7 +64,7 @@ test('the clones are read at their pins: each decoder once, with its bands and w
   } finally { rmSync(dir, { recursive: true }); }
 });
 
-test('a decoder that is listed and nowhere registered, and a recording that is not there, stop the reading', () => {
+check('a decoder that is listed and nowhere registered, and a recording that is not there, stop the reading', () => {
   const lost = upstreams({ rtl_433: { 'include/rtl_433_devices.h': '    DECL(ghost) \\\n', 'src/devices/a.c': '' } });
   const bare = upstreams();
   try {
@@ -74,7 +74,7 @@ test('a decoder that is listed and nowhere registered, and a recording that is n
   } finally { rmSync(lost.dir, { recursive: true }); rmSync(bare.dir, { recursive: true }); }
 });
 
-test('what becomes of a decoder has one reason, and being covered is not being verified', () => {
+check('what becomes of a decoder has one reason, and being covered is not being verified', () => {
   const e = (more) => ({ id: 'u:x', keying: 'ook', bands: ['433'], ...more });
   const is = (x, decisions = none, records = []) => dispose(x, decisions, records);
   assert.deepEqual(is(e()), { eligibility: 'eligible', reason: 'needs a specification that is not the GPL source', implementation: 'not_started' });
@@ -86,13 +86,13 @@ test('what becomes of a decoder has one reason, and being covered is not being v
   assert.equal(is(e(), covers, [{ id: 'ours', verification: 'reference_tested' }]).verification, 'reference_tested');
 });
 
-test('a decision about nothing, or two about one decoder, is refused', () => {
+check('a decision about nothing, or two about one decoder, is refused', () => {
   const entries = [{ id: 'u:x' }, { id: 'u:x' }];
   const says = findings(entries, { covers: { 'u:x': 'ours', 'u:y': 'none' }, out: { why: ['u:x', 'u:z'] } }, [{ id: 'ours' }]).join(' | ');
   for (const like of [/two decoders have one id/, /covers u:y, which no upstream has/, /covered by none, which is no protocol/, /both covers and leaves out u:x/, /leaves out u:z/]) assert.match(says, like);
 });
 
-test('the kept list is current, says its numbers from its own rows, and a stale one is refused', () => {
+check('the kept list is current, says its numbers from its own rows, and a stale one is refused', () => {
   const dir = mkdtempSync(join(tmpdir(), 'sources-'));
   const run = (...a) => spawnSync(process.execPath, [join(dir, 'scripts/sources.mjs'), ...a], { encoding: 'utf8' });
   try {
