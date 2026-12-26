@@ -351,6 +351,7 @@ server/native/waveglass serve                       # several radios, set up in 
 | Bearer token required to tune | `WAVEGLASS_TOKEN` | none: anyone who reaches the page tunes; when set, the page asks for it and keeps it in that browser |
 | Name shown for the station | `WAVEGLASS_STATION` | the host name |
 | Read the names of the band's other stations in the background | `WAVEGLASS_SCOUT` | `1`; `0` is off |
+| Keep the last seconds of the channel listened to, 1.6 MB each | `WAVEGLASS_KEEP_S` | `30`, at most `600`; `0` keeps none |
 | systemd units shown in the station card | `WAVEGLASS_SERVICES` | `waveglass` |
 | The page to serve at `/` | `--page` / `WAVEGLASS_PAGE` | `bridge`: none, the API alone; `web` and `serve`: `dist/app/index.html` |
 | Announce the radio by UDP broadcast, or (web) find those that do | `--discover` / `WAVEGLASS_DISCOVERY=1` | off |

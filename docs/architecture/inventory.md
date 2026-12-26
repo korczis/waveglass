@@ -90,6 +90,6 @@ that stands.
 
 ## Known and not yet mended
 
-- After a retune the radio's thread holds back the spectrum for 0.12 s and nothing else: sound, IQ and the
-  devices heard get the old samples under the new frequency (`native/radio/engine.rs`).
+- The page with a radio on its own USB does not hold back what comes while the radio settles after a
+  retune; the radio's own thread does, and counts it as missing (`native/radio/engine.rs`).
 - A burst that no record reads, or several do, leaves nothing but a number (`native/devices.rs`).

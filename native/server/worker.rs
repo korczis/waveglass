@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
-use waveglass_radio::engine::{Find, Kind, No, Open, Radio, Settings};
+use waveglass_radio::engine::{CHANNEL_BYTES, Find, Kind, No, Open, Radio, Settings};
 use waveglass_radio::fan::Reader;
 use waveglass_radio::soapy::{self, Soapy};
 use waveglass_radio::source::{Air, Source};
@@ -101,6 +101,13 @@ pub fn found() -> Result<Value, String> {
     Ok(told(Soapy::load(&std::env::var(soapy::ENV).unwrap_or_default())?.find("")?, &["driver", "label", "serial"]))
 }
 
+/// Seconds of the channel kept, so that what is over can still be cut out: 1.6 MB each.
+const KEEP_S: f64 = 30.0;
+/// The bytes of so many seconds of the channel, in words from the environment.
+fn room(said: &str) -> usize {
+    (said.parse().unwrap_or(KEEP_S).clamp(0.0, 600.0) * CHANNEL_BYTES as f64) as usize
+}
+
 /// The radio of `waveglass worker`: `arguments` are SoapySDR's of the device.
 pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String) -> Result<(Radio, Record), String> {
     let record = serde_json::from_str(&env(RECORD_ENV)).map_err(|e| format!("{RECORD_ENV}: {e}"))?;
@@ -109,7 +116,7 @@ pub fn radio(id: &str, arguments: &str, env: &dyn Fn(&str) -> String) -> Result<
     let (open, find) = device(&record, arguments, &env(soapy::ENV));
     let set = Settings {
         id: id.to_owned(), name: env("WAVEGLASS_STATION").chars().take(64).collect(), record: record.clone(), open, find, scout: env("WAVEGLASS_SCOUT") != "0",
-        protocols: protocols["protocols"].as_array().cloned().unwrap_or_default(), times: Default::default(),
+        protocols: protocols["protocols"].as_array().cloned().unwrap_or_default(), keep: room(&env("WAVEGLASS_KEEP_S")), times: Default::default(),
     };
     Ok((Radio::new(set), record))
 }
@@ -214,4 +221,14 @@ pub fn run(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path,
     });
     // a device let go of is there for whoever opens it next; killed while it streams, some need replugging
     if leaves.end(LEAVE) { Ok(()) } else { Err("the device was not let go of in time".into()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::room;
+
+    #[test]
+    fn the_seconds_kept_have_a_default_and_a_bound() {
+        assert_eq!(["", "x", "0", "1", "-3", "1e9"].map(room), [48_000_000, 48_000_000, 0, 1_600_000, 0, 960_000_000]);
+    }
 }

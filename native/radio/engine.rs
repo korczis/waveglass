@@ -3,11 +3,13 @@
 //! other software can have it. What takes long (the RDS of other stations, the devices heard) is beside
 //! that thread (native/aside.rs), which never waits for it.
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use spectrum_core::block::{Block, Format};
+use spectrum_core::ring::{Piece, Ring};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
 use waveglass_dsp::receiver::{pcm, Channel, Listen, Receiver, AUDIO_RATE, COMPOSITE_RATE};
@@ -22,8 +24,10 @@ use crate::tuning::{Record, Tuning, TUNES_PER_SECOND};
 pub const FRAME: &str = "frame/1";
 /// Frames of a smooth stream for each look, the look among them.
 const BETWEEN: u32 = 3;
+/// Bytes of a second of the channel: 16-bit I and Q.
+pub const CHANNEL_BYTES: usize = COMPOSITE_RATE as usize * 4;
 /// 20 ms of the channel's IQ in bytes: a queue's length is then its age.
-const IQ_BLOCK: usize = COMPOSITE_RATE as usize / 50 * 4;
+const IQ_BLOCK: usize = CHANNEL_BYTES / 50;
 /// Spectra in one read: enough for an average, short enough to be a moment.
 const SPECTRA: usize = 8;
 
@@ -63,6 +67,8 @@ pub struct Settings {
     pub scout: bool,
     /// server/protocols.json's records: what the devices heard are read by.
     pub protocols: Vec<Value>,
+    /// Bytes of the channel's last samples kept to be cut out later; 0: none.
+    pub keep: usize,
     pub times: Times,
 }
 
@@ -118,6 +124,10 @@ struct Inner {
     stations: Arc<Mutex<Stations>>,
     plugged: Mutex<Plugged>,
     found: Condvar,
+    /// The channel's last samples, and when the newest of them came.
+    kept: Mutex<(Ring<Item>, f64)>,
+    /// How often the samples were counted anew.
+    epochs: AtomicU32,
 }
 #[derive(Clone)]
 pub struct Radio(Arc<Inner>);
@@ -153,9 +163,11 @@ pub fn wrong(why: &str) -> String {
 impl Radio {
     pub fn new(set: Settings) -> Self {
         let tuning = Mutex::new(set.record.defaults());
+        let kept = Mutex::new((Ring::new(set.keep), 0.0));
         Self(Arc::new(Inner {
             set, tuning, tunes: Mutex::default(), frames: Fan::default(), between: Fan::default(), audio: Fan::default(), iq: Fan::default(),
-            thread: Mutex::default(), ended: Condvar::new(), state: Mutex::default(), stations: Arc::default(), plugged: Mutex::default(), found: Condvar::new(),
+            thread: Mutex::default(), ended: Condvar::new(), state: Mutex::default(), stations: Arc::default(), plugged: Mutex::default(), found: Condvar::new(), kept,
+            epochs: AtomicU32::new(0),
         }))
     }
 
@@ -183,6 +195,12 @@ impl Radio {
         tunes.push(Instant::now());
         *now = new;
         Ok(self.0.set.record.shown(&now))
+    }
+
+    /// The channel's last `seconds`, or all that is kept, oldest first, and when the newest came.
+    pub fn last(&self, seconds: f64) -> (Vec<Piece<Item>>, f64) {
+        let kept = lock(&self.0.kept);
+        (kept.0.last((seconds.max(0.0) * f64::from(COMPOSITE_RATE)).round() as u64), kept.1)
     }
 
     /// A reader from now on, with the radio running for it.
@@ -293,6 +311,10 @@ struct Work<'a> {
     /// Which samples come next: another epoch after some were lost that nobody counted.
     epoch: u32,
     taken: u64,
+    /// When the radio is surely at the frequency last asked for.
+    settled: Instant,
+    /// The number of the channel's next sample.
+    cut: u64,
     heard: Arc<Mutex<Value>>,
 }
 
@@ -301,21 +323,27 @@ impl<'a> Work<'a> {
         let heard: Arc<Mutex<Value>> = Arc::default();
         Ok(Self {
             i, look: analyzer(i, t)?, receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
-            scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: 0, taken: 0, heard,
+            scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: i.epochs.fetch_add(1, Relaxed), taken: 0,
+            settled: Instant::now(), cut: 0, heard,
         })
     }
 
     /// The stream broke, and how many samples are missing is not known.
     fn broken(&mut self) {
-        (self.epoch, self.taken) = (self.epoch.wrapping_add(1), 0);
+        (self.epoch, self.taken) = (self.i.epochs.fetch_add(1, Relaxed), 0);
+        self.channel = Kept(None);
     }
 
     /// Everything one block of the radio gives. A block asked for while the radio still settled may come
-    /// long after it has: when it was asked for says whether its frequency is the new one.
+    /// long after it has: when it was asked for says whether its frequency is the new one. Of one that is
+    /// not, only the number of its samples is taken: they are missing under the new frequency.
     fn block(&mut self, t: &Tuning, iq: &[C32], asked: Instant) -> Result<(), String> {
         let i = self.i;
         let which = Block { source: 0, epoch: self.epoch, first: self.taken, count: iq.len() as u32, rate: t.rate, centre: t.freq, format: Format::F32 };
         self.taken += iq.len() as u64;
+        if asked < self.settled {
+            return Ok(());
+        }
         if i.frames.readers() > 0 {
             if let Some((aside, target)) = &mut self.scout {
                 let of = lock(target).filter(|of| (of.rate, of.freq) == (t.rate, t.freq));
@@ -330,8 +358,8 @@ impl<'a> Work<'a> {
         } else {
             self.receiver = Kept(None);
         }
-        if t.listen != 0 && i.iq.readers() > 0 {
-            self.cut(t, iq)?;
+        if t.listen != 0 && (i.iq.readers() > 0 || i.set.keep > 0) {
+            self.cut(t, iq, which.first)?;
         } else {
             self.channel = Kept(None);
         }
@@ -364,13 +392,23 @@ impl<'a> Work<'a> {
         Ok(())
     }
     /// The channel itself, for receivers in browsers, in blocks of 20 ms whatever the radio's own are.
-    fn cut(&mut self, t: &Tuning, iq: &[C32]) -> Result<(), String> {
+    /// Its samples are numbered as the radio's are, `first` of them being the block's first.
+    fn cut(&mut self, t: &Tuning, iq: &[C32], first: u64) -> Result<(), String> {
         if self.channel.0.as_ref().is_none_or(|(was, _)| !channel_stays(was, t)) {
             self.held.clear();
+            self.cut = first.div_ceil(u64::from(t.rate / COMPOSITE_RATE));
         }
         self.channel.of(t, channel_stays, || Channel::new(t.rate, (t.listen - t.freq) as f64))?.process(iq, &mut self.held);
         let whole = self.held.len() / IQ_BLOCK * IQ_BLOCK;
         for block in self.held.drain(..whole).as_slice().chunks(IQ_BLOCK) {
+            let block: Item = block.into();
+            let which = Block { source: 0, epoch: self.epoch, first: self.cut, count: (IQ_BLOCK / 4) as u32, rate: COMPOSITE_RATE, centre: t.listen, format: Format::I16 };
+            self.cut = which.end();
+            {
+                let mut kept = lock(&self.i.kept);
+                kept.0.put(which, block.clone()).map_err(|why| format!("the channel's samples: {why:?}"))?;
+                kept.1 = unix();
+            }
             self.i.iq.put(block);
         }
         lock(&self.i.state).iq += whole as f64 / 4.0 / f64::from(COMPOSITE_RATE);
@@ -563,7 +601,8 @@ impl Inner {
         }
         configure(dev, &self.set.record, new, Some(was))?;
         if new.freq != was.freq {
-            work.next = Instant::now() + self.set.times.settle;
+            work.settled = Instant::now() + self.set.times.settle;
+            work.next = work.settled;
         }
         if restart {
             work.look = analyzer(self, new)?;

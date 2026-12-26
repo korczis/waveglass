@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use spectrum_core::block::Join;
 use waveglass_dsp::C32;
 use waveglass_radio::engine::{wrong, Kind, No, Radio, Settings, Times};
 use waveglass_radio::fan::Reader;
@@ -21,7 +22,7 @@ fn set(name: &str, times: Times, open: impl Fn() -> Result<Box<dyn Source>, Stri
     let record = std::fs::read_to_string(format!("{}/../../drivers/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let protocols: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).unwrap();
     Settings { id: "t".into(), name: String::new(), record: Record::read(&serde_json::from_str(&record).unwrap()).unwrap(), open: Box::new(open),
-        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, protocols: protocols["protocols"].as_array().unwrap().clone(), times }
+        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
 }
 fn air(times: Times) -> Radio {
     Radio::new(set("sim", times, || Ok(Box::new(Air::shipped()?))))
@@ -318,4 +319,31 @@ fn no_frame_shows_the_old_frequency_under_the_new_ones_name() {
     tune(&radio, json!({ "freq": 100_000_000 }));
     let f = until(&frames, "the new frequency", |f| f["freq"] == 100_000_000);
     assert!(!carrier(&f), "{}", f["peaks"]);
+}
+
+/// The largest number in the samples of a piece.
+fn loudest(bytes: &[u8]) -> i16 {
+    bytes.chunks(2).map(|b| i16::from_le_bytes([b[0], b[1]]).saturating_abs()).max().unwrap()
+}
+#[test]
+fn what_is_over_is_cut_out_and_a_retune_is_a_gap_in_it() {
+    let radio = Radio::new(set("sim", Times::default(), || Ok(Box::new(Late { hz: 0, was: 0, told: Instant::now() }))));
+    assert_eq!(radio.last(1.0).0.len(), 0);
+    tune(&radio, json!({ "freq": 98_000_000, "rate": 2_000_000, "listen": 98_200_000 }));
+    let _frames = radio.read(Kind::Frames);
+    let held = |centre| radio.last(60.0).0.iter().filter(|p| p.block.centre == centre).count();
+    soon("the carrier is kept", || held(98_200_000) >= 3);
+    tune(&radio, json!({ "freq": 100_000_000, "listen": 100_200_000 }));
+    soon("the new channel is kept", || held(100_200_000) >= 3);
+    let (cut, at) = radio.last(60.0);
+    assert!(waveglass_radio::engine::unix() - at < 5.0, "{at}");
+    let of = |centre| cut.iter().filter(move |p| p.block.centre == centre);
+    assert!(of(98_200_000).skip(1).all(|p| loudest(p.bytes()) > 10_000), "the carrier");
+    assert!(of(100_200_000).all(|p| loudest(p.bytes()) < 50), "nothing of the old frequency is under the new one");
+    let missing = of(100_200_000).next().unwrap().join;
+    assert!(matches!(missing, Join::Retuned(n) if n > 0), "{missing:?}");
+    assert!(cut.iter().skip(1).filter(|p| p.join != missing).all(|p| p.join == Join::Next));
+    // a cut is as long as asked for, to the sample
+    let samples = |s| radio.last(s).0.iter().map(|p| p.block.count).sum::<u32>();
+    assert_eq!((samples(0.0125), samples(0.0), samples(-1.0)), (5_000, 0, 0));
 }
