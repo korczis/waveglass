@@ -77,7 +77,8 @@ fn the_simulated_devices_are_read_as_their_records_say_without_their_numbers() {
         let mut want = records().iter().find(|r| r["id"] == d["protocol"]).unwrap()["example"]["values"].clone();
         let id = want.as_object_mut().unwrap().remove("id").unwrap();
         assert_eq!(d["values"], want);
-        assert!(!d.to_string().contains(&id.to_string()));
+        // a whole number: a time may hold its digits
+        assert!(!d.to_string().split(|c: char| !c.is_ascii_digit() && c != '.').any(|n| n == id.to_string()), "{d}");
     }
 }
 #[test]
