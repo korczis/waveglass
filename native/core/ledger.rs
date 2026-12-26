@@ -107,6 +107,10 @@ impl Ledger {
             *e = e.merge(one);
         }
     }
+    /// How much spectrum was looked at after `since`, Hz.
+    pub fn looked(&self, since: i64) -> i64 {
+        self.cells.values().filter(|e| e.last > since).count() as i64 * self.cell
+    }
     /// Adds what another ledger of the same pieces knows; false, and nothing changes, for other pieces.
     pub fn merge(&mut self, other: &Self) -> bool {
         if other.cell != self.cell {

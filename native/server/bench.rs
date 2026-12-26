@@ -10,6 +10,7 @@ use serde_json::json;
 use waveglass::gate::passes;
 use waveglass::http::Server;
 use waveglass::mcp::{describe, serve, Api};
+use waveglass::survey::Survey;
 
 /// The fastest of `n` runs, in milliseconds: the others measure the machine's other work.
 fn fastest(n: usize, mut run: impl FnMut()) -> f64 {
@@ -37,6 +38,12 @@ fn main() {
     figure("native/server/mcp.rs: tools/list", fastest(200, || say(&tools)), 5.0);
     let station = ask("tools/call", json!({ "name": "entity", "arguments": { "kind": "station", "id": "99-1-mhz" } }));
     figure("native/server/mcp.rs: entity, one station", fastest(200, || say(&station)), 5.0);
+    let mut survey = Survey::new(&json!({}));
+    let peaks: Vec<_> = (0..32).map(|k| json!({ "hz": 99_100_000 + k * 25_000, "db": -40 })).collect();
+    let frame = json!({ "t": 1, "freq": 100_000_000, "rate": 2_400_000, "floor": -80, "db": vec![-80.5; 1024], "peaks": peaks });
+    figure("native/server/survey.rs: a frame remembered", fastest(200, || survey.see(&frame)), 5.0);
+    let remembered = json!({ "seconds": 0 }).as_object().cloned().unwrap_or_default();
+    figure("native/server/survey.rs: a question answered", fastest(50, || { survey.answer("emissions", &remembered, |_, _| Ok(())).expect("an answer"); }), 20.0);
     let audio: Vec<[f32; 2]> = (0..480_000).map(|i| [(i as f32 * 0.1).sin() / 2.0; 2]).collect();
     figure("native/server/mcp.rs: listen, 10 s of audio described", fastest(5, || { describe(&audio).expect("audio"); }), 1000.0);
     // a stranger's request is judged before anything else is done with it

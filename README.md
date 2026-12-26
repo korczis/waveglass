@@ -547,7 +547,12 @@ the server reaches; `WAVEGLASS_BRIDGE=<id>` asks one of them), `tune` (frequency
 span, gains, mode, de-emphasis, blend, stereo and the channel width), `spectrum`,
 `peaks`, `presets`, `receiver` (the channel's level, and in WFM the audio SNR, the high blend, the
 pilot, the stereo share and the station's RDS) and `listen` (which demodulates a few seconds and
-describes the audio: level, dominant frequency, energy per band, each channel). For Claude Code:
+describes the audio: level, dominant frequency, energy per band, each channel). The stdio server also
+remembers what the radio showed while it was asked, and answers four questions about it: `survey`
+(how much of a range was looked at, and what was found), `emissions` (the signals, there now or
+gone), `changes` (what is new since a time) and `explain` (one frequency, and on what grounds). What
+was not looked at is unknown, never quiet. The same questions work from a shell, and `waveglass help`
+lists their arguments: `server/native/waveglass emissions --seconds 10`. For Claude Code:
 
 ```sh
 claude mcp add waveglass -e WAVEGLASS_URL=http://127.0.0.1:8073 -- "$PWD/server/native/waveglass" mcp
