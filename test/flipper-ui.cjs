@@ -186,6 +186,27 @@ async function recovery(browser) {
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
   await ready(/^odpojeno$/);
   assert.equal(await page.evaluate(() => window.__flipper.port.readable), null);
+  await step('a HackRF selected during the serial chooser survives cancel and accept', async () => {
+    for (const cancel of [true, false]) {
+      await set({ choosing: true, known: false, cancel });
+      await radios(page);
+      await page.click('#btn-radio-flipper');
+      await page.waitForFunction(() =>
+        /vyberte Flipper/.test(document.getElementById('radio-flipper-state').textContent));
+      await page.click('#btn-usb');
+      await page.waitForFunction(() => window.__sdr.src.usb && window.__fakeHackrf.radio.mode === 1);
+      await page.evaluate(() => window.__flipper.choose());
+      await ready(cancel ? /vybr|zvolen/ : /Testing/);
+      assert.equal(await opens(), cancel ? 12 : 13);
+      assert.equal(await page.getAttribute('#btn-usb', 'aria-pressed'), 'true');
+      assert.ok(await page.evaluate(() => window.__sdr.src.usb && window.__fakeHackrf.radio.mode === 1));
+      await radios(page);
+      await page.click('#btn-usb');
+      await page.waitForFunction(() => window.__sdr.demo && window.__fakeHackrf.radio.mode === 0);
+    }
+    await page.click('#btn-flipper');
+    await ready(/^odpojeno$/);
+  });
   assert.deepEqual(errors, []);
   if (cov) fs.writeFileSync(coverage, JSON.stringify(await cov.stop()));
   await page.close();

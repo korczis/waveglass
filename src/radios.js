@@ -16,6 +16,18 @@
   const DOT = { on: 'rounded-full bg-success', idle: 'rounded-full border-2 border-warning', off: 'rounded-xs bg-danger' };
   const dot = (tone) => `inline-block w-2.5 h-2.5 shrink-0 ${DOT[tone]}`;
   const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  // Every route to a spectrum source shares this cancellation signal. Choosing
+  // another source cancels pending work, leaving the playing radio alone until
+  // its replacement answers. A companion (Flipper) never enters this queue.
+  window.WaveglassRadioChoice = () => {
+    let pending;
+    return () => {
+      pending?.abort();
+      pending = new AbortController();
+      return pending.signal;
+    };
+  };
+
   function paintRow(button, { name, about, tone }) {
     set(button.querySelector('[data-name]'), name);
     set(button.querySelector('[data-about]'), about);

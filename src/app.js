@@ -97,10 +97,13 @@
     };
   }
   const live = serverSource();
+  const selectRadio = window.WaveglassRadioChoice();
+  let sourceVersion = 0; // two different bridges can share the same live source object
   // The radio this server reaches for the page, when it reaches several (src/bridges.js).
   const bridges = window.WaveglassBridges({ box: $('bridges'), list: $('bridges-list'), say, word, shown: () => state.src === live, async onChange(picked) {
     if (state.src !== live && !picked) return true; // another radio plays on: this one is asked when it is chosen
-    const answered = await take(live, true);
+    if (picked) selectRadio();
+    const answered = await take(live, { again: true });
     if (answered && picked) radios.close();
     return answered;
   } });
@@ -241,6 +244,7 @@
 
   // ---- tuning ---------------------------------------------------------------------------------------
   async function tune(update) {
+    const version = sourceVersion;
     const err = $('tune-error');
     state.refused = '';
     state.tunes = (state.tunes || 0) + 1; // a status asked for before this one is out of date (follow)
@@ -256,15 +260,18 @@
         body.freq = window.WaveglassPan.placed({ freq, rate, listen, lo, hi });
       }
       const params = await state.src.tune(body);
+      if (version !== sourceVersion) return false;
       state.tunes += 1;
       err.classList.add('hidden');
       adopt(params, before);
       return true;
     } catch (e) {
+      if (version !== sourceVersion) return false;
       if (/too many tunes/.test(e.message) && !update.__retried) {
         // The server takes a bounded number of tunes per second: wait a moment and send the latest.
         await new Promise((r) => setTimeout(r, 300));
-        return tune(Object.assign({}, update, pending || {}, { __retried: true }));
+        return version === sourceVersion &&
+          tune(Object.assign({}, update, pending || {}, { __retried: true }));
       }
       state.refused = e.message;
       err.textContent = heard(e.message);
@@ -1415,9 +1422,11 @@
   }
 
   // ---- station --------------------------------------------------------------------------------------
-  async function refreshStatus() {
+  async function refreshStatus(known) {
+    const version = sourceVersion;
     try {
-      const s = await state.src.status(AbortSignal.timeout(10000));
+      const s = known || await state.src.status(AbortSignal.timeout(10000));
+      if (version !== sourceVersion) return null;
       const dev = s.devices[0] || {};
       const label = word(dev.label || dev.error || say('no device'));
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
@@ -1440,7 +1449,7 @@
         (svc ? `<div class="py-2"><dt class="mb-1 text-body">${say('Services')}</dt><dd>${svc}</dd></div>` : '');
       return s;
     } catch (e) {
-      $('station-list').innerHTML = `<div class="py-2 text-fg-danger">${esc(say('status unavailable: {1}', heard(e.message)))}</div>`;
+      if (version === sourceVersion) $('station-list').innerHTML = `<div class="py-2 text-fg-danger">${esc(say('status unavailable: {1}', heard(e.message)))}</div>`;
       return null;
     }
   }
@@ -1638,20 +1647,41 @@
   // ---- the radio this page shows ------------------------------------------------------------------
   // The one door from a radio to another. The one shown before plays on until the new one has
   // answered (each way asks it first), and is let go of here, whichever way it came.
-  async function take(src, again = false) {
+  async function take(src, { again = false, status } = {}) {
     const old = state.src;
-    if (!src.remote && !again) remotes.dropped();
+    if (!src.remote && (!again || old !== src)) remotes.dropped();
     if (old === src && !again) return true;
-    const answered = await useSource(src);
-    if (answered && state.params) adopt(state.params, null);
-    if (old !== src && old.close) await old.close();
+    // Transfer ownership before the first await. Each switch releases exactly
+    // its predecessor, even if a third radio answers during shutdown.
+    const version = ++sourceVersion;
+    clearTimeout(pendingTimer);
+    pending = null;
+    const stopped = stopAudio();
+    if (state.close) { state.close(); state.close = null; }
+    state.src = src;
+    state.demo = src.simulated;
+    if (survey) survey.begin();
+    $('demo-banner').classList.toggle('hidden', !state.demo);
     if (old.usb) paintUsb('');
+    await stopped;
+    if (old !== src && old.close) await old.close();
+    if (version !== sourceVersion) return false;
+    const s = await refreshStatus(status);
+    if (version !== sourceVersion) return false;
+    if (s) { state.limits = s.limits; state.params = s.params; }
+    paintLimits(state.limits);
+    paintRxWhere();
+    paintReceiverCost();
+    if (s && state.params) adopt(state.params, null);
+    else if (state.params) { fillForm(); writeUrl(); }
+    if (!state.paused) connect();
     board.set('radio', src.address ? `at:${src.address}` : src.simulated ? 'sim' : '');
     paintRadios();
-    return answered;
+    return !!s;
   }
   // What the page began with: this server's radio, or the simulator where there is no server.
   async function goHome() {
+    selectRadio();
     if (await take(state.home)) radios.close();
   }
   const WAYS = { usb: 'HackRF One', sim: say('Simulated radio') };
@@ -1666,23 +1696,6 @@
     $('in-token').value = state.src.token ? state.src.token() : '';
     connBadge();
   }
-  async function useSource(src) {
-    await stopAudio();
-    if (state.close) { state.close(); state.close = null; }
-    state.src = src;
-    if (survey) survey.begin();
-    state.demo = src.simulated;
-    $('demo-banner').classList.toggle('hidden', !state.demo);
-    const s = await refreshStatus();
-    if (s) { state.limits = s.limits; state.params = s.params; }
-    paintLimits(state.limits);
-    paintRxWhere();
-    paintReceiverCost();
-    if (state.params) { fillForm(); writeUrl(); }
-    if (!state.paused) connect();
-    return !!s;
-  }
-
   // ---- a radio on this computer: a HackRF over WebUSB (src/usb.js) ---------------------------------
   // Connecting it makes it the page's source in place of the server or the simulator; the
   // receiver then always runs here. It is opened by a click only, and closed by one.
@@ -1698,11 +1711,14 @@
     danger($('usb-state'), error);
   }
   async function connectUsb() {
+    const choice = selectRadio();
     const usb = window.WaveglassUsb;
     let device;
     try {
       device = await usb.request();
+      if (choice.aborted) return;
     } catch (e) {
+      if (choice.aborted) return;
       paintUsb(e.name === 'NotFoundError' ? say('no radio chosen: plug it in, and choose it in the browser\'s window') : say('no radio chosen: {1}', heard(e.message)), e.name !== 'NotFoundError');
       return;
     }
@@ -1711,13 +1727,20 @@
       // the tuning goes along; the server's radio keeps its own stages and switches
       const { gains, switches, ...tuning } = state.params || {};
       const radio = await usb.createUsbRadio(device, tuning, DEVICES.protocols);
+      if (choice.aborted) {
+        await radio.close();
+        paintUsb('');
+        return;
+      }
       // its receiver's readings stand for the channel, as this browser's receiver's do (rx=browser)
       radio.onBlock = (q, perf) => { state.local = q; state.perf = perf; paintReceiverCost(); };
       state.usbDevice = device;
-      await take(radio);
+      if (!await take(radio)) return;
       radios.close();
       paintUsb(say('{1} · firmware {2}', radio.board, (await radio.status()).devices[0].version || '?'));
     } catch (e) {
+      if (device.opened && state.src.usb !== true) await device.close().catch(() => {});
+      if (choice.aborted) { paintUsb(''); return; }
       // the usual causes: another program holds the radio, or (Windows) it has no WinUSB driver
       paintUsb(say('could not open the radio: {1}', heard(e.message)), true);
     }
@@ -1755,7 +1778,7 @@
 
   // ---- a radio over the internet (src/remote.js) ---------------------------------------------------
   // It takes the place of the page's own source, as one on USB does; leaving it gives that one back.
-  const remotes = window.WaveglassRemotes({ $, config: JSON.parse($('remote-spec').textContent), say, word, heard, danger,
+  const remotes = window.WaveglassRemotes({ $, select: selectRadio, config: JSON.parse($('remote-spec').textContent), say, word, heard, danger,
     wants: () => state.params && { covers: String((state.params.listen || state.params.freq) / 1e6), mode: mode() },
     async join(source) {
       await take(source);
@@ -1771,16 +1794,17 @@
   $('btn-setup').addEventListener('click', () => { radios.close(false); setup.open(); });
   const homeRows = window.WaveglassRadioRows({ list: $('home-list'), attr: 'home', async onChoose(id) {
     if (id === 'server') return goHome();
+    selectRadio();
     const last = board.get('tuning');
-    await take(state.home.simulated ? state.home : demoSource());
+    if (!await take(state.home.simulated ? state.home : demoSource())) return false;
     if (last) await tune({ ...last });
     radios.close();
     return true;
   } });
-  const addresses = window.WaveglassAddresses({ $, board, say, heard, danger, at: serverSource, shown: () => (state.src && state.src.address) || '',
-    async join(source) {
-      await take(source);
-      radios.close();
+  const addresses = window.WaveglassAddresses({ $, board, say, heard, danger, select: selectRadio,
+    at: serverSource, shown: () => (state.src && state.src.address) || '',
+    async join(source, status) {
+      if (await take(source, { status })) radios.close();
     } });
   // the way from a radio's own page to the public one, with this radio's address after the #: a
   // browser never sends that part to anybody
