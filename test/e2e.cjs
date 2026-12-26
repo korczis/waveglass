@@ -1916,6 +1916,32 @@ const audioProbe = async (page) => page.evaluate(async () => {
     } finally { await page.evaluate(() => window.__players.restore()); }
   });
 
+  await step('P pressed while the page opens its radio leaves it paused, until it is resumed', async () => {
+    const back = page.url();
+    const errors = consoleErrors.length;
+    await page.addInitScript(() => {
+      if (location.hash !== '#pressed-early') return;
+      // the keys work as soon as their list is made, a moment before the first frame is asked for
+      new MutationObserver((_, seen) => {
+        if (!document.querySelector('#shortcuts-list dt')) return;
+        seen.disconnect();
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }));
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const early = new globalThis.URL(back);
+    early.searchParams.set('sq', '1'); // another address, so the page is loaded and not only scrolled
+    early.hash = 'pressed-early';
+    await page.goto(early.href);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.params && window.echarts.getInstanceByDom(document.getElementById('chart-waterfall')));
+    await page.waitForTimeout(800); // frames would have come
+    assert.deepEqual(consoleErrors.slice(errors), []);
+    assert.deepEqual(await page.evaluate(() => [window.__sdr.paused, window.__sdr.frames, document.getElementById('pause-label').textContent]), [true, 0, 'Resume']);
+    await page.click('#btn-pause');
+    await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('pause-label').textContent === 'Pause');
+    await page.goto(back);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
+  });
+
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
     const windows = () => page.evaluate(() => {
       const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
@@ -3000,6 +3026,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     });
     const le = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24];
     const tuneForm = (fill) => fillTuneForm(page, fill);
+
+    await step('another radio chosen while the picture is paused has no past to look back at', async () => {
+      if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');
+      const errors = consoleErrors.length;
+      const n = await page.evaluate(() => window.__sdr.frames);
+      await page.waitForFunction((k) => window.__sdr.frames > k + 40, n); // a second or two to look back at
+      await page.click('#btn-pause');
+      await page.waitForSelector('#review-time', { state: 'visible' });
+      await page.focus('#review-time');
+      await page.keyboard.press('Home');
+      await selector(page);
+      await page.click('#btn-usb');
+      await usbState(/^HackRF One/);
+      if (await page.isVisible('#review-time')) { await page.focus('#review-time'); await page.keyboard.press('ArrowRight'); }
+      assert.deepEqual(consoleErrors.slice(errors), []);
+      assert.equal(await page.isVisible('#review-time'), false);
+      await page.click('#btn-pause');
+      const seq = await page.evaluate(() => window.__sdr.frames);
+      await page.waitForFunction((k) => window.__sdr.last.source === 'usb' && window.__sdr.frames > k + 20, seq);
+      await page.click('#btn-pause');
+      await page.waitForSelector('#review-time', { state: 'visible' }); // its own past, now that it has one
+      await page.click('#btn-pause');
+      await selector(page);
+      await page.click('#btn-usb');
+      await usbState(/^disconnected$/);
+      await page.waitForFunction(() => window.__sdr.last && window.__sdr.last.source !== 'usb');
+    });
 
     await step('a HackRF over WebUSB: opened by a click, tuned with libhackrf\'s requests, its spectrum drawn here', async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play');

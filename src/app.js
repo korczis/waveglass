@@ -382,7 +382,7 @@
   function adopt(params, before) {
     state.params = params;
     const moved = !before || before.freq !== params.freq || before.rate !== params.rate;
-    if (!before) { waterfall.clear(); state.view = wanted = null; } // another radio; a retune slides the rows (src/waterfall.js)
+    if (!before) { waterfall.clear(); initReview(); state.view = wanted = null; } // another radio; a retune slides the rows (src/waterfall.js)
     if (params.listen) state.dial = params.listen;
     else if (!state.dial || moved) state.dial = params.freq;
     if (state.demo) board.set('tuning', { freq: params.freq, rate: params.rate, listen: params.listen || 0, mode: params.mode, width: params.width });
@@ -1549,8 +1549,8 @@
     if (state.close) state.close();
     state.close = state.src.connect(onFrame, (s) => badge(heard(s), 'gray'));
   }
-  function pause() {
-    state.paused = !state.paused;
+  /** The slider over what was heard before the pause, at its end; without a history there is nothing to look back at. */
+  function initReview() {
     reviewing = null;
     const review = state.paused && frames.length > 1;
     $('review').classList.toggle('hidden', !review);
@@ -1558,10 +1558,17 @@
     $('review-time').max = frames.length - 1;
     $('review-time').value = frames.length - 1;
     $('review-age').textContent = '0 s';
+  }
+  function pause() {
+    state.paused = !state.paused;
+    initReview();
     $('pause-icon').setAttribute('d', state.paused
       ? 'M6 4v16l14-8z' : 'M5 4h5v16H5zM14 4h5v16h-5z');
     $('pause-label').textContent = state.paused ? say('Resume') : say('Pause');
-    if (state.paused) { state.close(); state.close = null; badge(say('paused'), 'gray'); } else connect();
+    if (!state.paused) { connect(); return; }
+    if (state.close) state.close(); // none while the radio is still being opened: what opens it leaves it paused
+    state.close = null;
+    badge(say('paused'), 'gray');
   }
 
   // ---- audio ----------------------------------------------------------------------------------------
@@ -2532,7 +2539,7 @@
     setTimeout(() => {
       initCharts();
       if (url.max) setMax(true, true);
-      connect();
+      if (!state.paused) connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
     if (url.remote) openRemote(url.remote, key);
