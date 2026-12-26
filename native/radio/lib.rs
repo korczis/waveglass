@@ -1,4 +1,6 @@
 //! A radio and what it takes to share it. Receive only: no code path transmits.
+#![deny(missing_docs)]
+
 pub mod engine;
 pub mod fan;
 pub mod soapy;
