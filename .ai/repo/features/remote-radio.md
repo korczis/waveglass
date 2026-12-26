@@ -27,6 +27,9 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: a page with no rendezvous asks nobody and says so
 - test: anyone sees and hears a radio behind NAT, and only its key tunes it
 - test: a lost connection comes back by itself, however long the radio is away
+- test: the radio's own program starts again: the picture returns, and nobody is shown another one meanwhile
+- test: test_only_the_way_out_is_asked_for_its_public_address
+- test: test_a_relay_that_is_late_is_asked_once_more
 - test: a shared link calls a radio that is away until it answers, and lets go when told to
 - test: a listener who leaves makes room at once for the next one who waits
 - test: test_everybody_sees_and_hears_and_only_the_key_tunes

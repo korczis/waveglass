@@ -384,7 +384,7 @@ too. Programs such as `curl` name no site, so nothing changes for them.
 
 ```sh
 # beside the radio host: an environment for aiortc, and the program that waits for callers
-python3 -m venv /opt/waveglass-rtc && /opt/waveglass-rtc/bin/pip install aiortc
+python3 -m venv /opt/waveglass-rtc && /opt/waveglass-rtc/bin/pip install aiortc==1.18.0 aioice==0.15.1
 export WAVEGLASS_RENDEZVOUS=https://rendezvous.example  # where it waits
 export WAVEGLASS_REMOTE_ID=attic WAVEGLASS_REMOTE_NAME="Attic"
 export WAVEGLASS_REMOTE_SECRET=$(openssl rand -hex 32)   # proves this radio to the rendezvous

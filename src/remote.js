@@ -4,7 +4,10 @@
 (function () {
   const { pause: pauseAfter, final, nap, chance, NOT_IT, LONG } = window.WaveglassPatience;
   const GATHER_MS = 3000; // a STUN server that does not answer is not waited for longer
-  const OPEN_MS = 20000;
+  const NAMELESS_MS = 8000; // unless nothing in the offer leads here from outside yet
+  const OPEN_MS = 12000;
+  const LIST_MS = 12000;
+  const CALL_MS = 30000; // past the 24 s the gate holds a call
   const LOST_MS = 5000;
   const ASK_MS = 15000;
 
@@ -28,9 +31,11 @@
   async function desk(config, path, body) {
     // a provider that turns a request away before the gate answers in its own words, or in none the page may read
     const busy = (status) => Object.assign(new Error('the meeting place does not answer now'), { status });
-    const res = await fetch(config.rendezvous + path, body
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }).catch(() => { throw busy(0); });
-    const said = await res.json().catch(() => { throw busy(res.status); });
+    // a question lost with the network it left on would be waited for without end. The body goes as text:
+    // for JSON the browser would first ask the gate whether it may, one more way there and back
+    const res = await fetch(config.rendezvous + path, { signal: AbortSignal.timeout(body ? CALL_MS : LIST_MS),
+      ...(body ? { method: 'POST', body: JSON.stringify(body) } : { cache: 'no-store' }) }).catch(() => { throw busy(0); });
+    const said = await res.json().catch(() => { throw busy(0); }); // not the gate's words: no refusal of its own
     if (!res.ok) throw Object.assign(new Error(said.error), { status: res.status });
     return said;
   }
@@ -86,9 +91,9 @@
     }
     try {
       await pc.setLocalDescription(await pc.createOffer());
-      await Promise.race([pause(GATHER_MS), new Promise((r) => {
-        pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') r(); };
-      })]);
+      const gathered = new Promise((r) => { pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') r(); }; });
+      await Promise.race([pause(GATHER_MS), gathered]);
+      if (!/ typ srflx/.test(pc.localDescription.sdp)) await Promise.race([pause(NAMELESS_MS - GATHER_MS), gathered]);
       const { sdp } = pc.localDescription;
       const said = await desk(config, `/radios/${id}/call`, { sdp, ...(key && { proof: await proof(key, 'page', sdp) }) });
       // the radio proves the key too: whoever stands between the two could not
@@ -103,10 +108,11 @@
     }
   }
 
-  /** A connection to `id` and what the radio says of itself; one that does not answer is closed. */
+  /** A connection to `id` and what the radio says of itself; one that does not answer is closed, and so is
+   *  one whose radio does not: its status is asked for too, which the program beside it cannot make up. */
   async function greeted(config, id, key) {
     const l = await link(config, id, key);
-    try { return [l, await l.ask('hello')]; } catch (e) { l.close(); throw e; }
+    try { return [l, (await Promise.all([l.ask('hello'), l.ask('status')]))[0]]; } catch (e) { l.close(); throw e; }
   }
 
   /** The radio `id` as a source. `onState(text)` says how the connection fares; `onEnd(error)` that it
@@ -115,9 +121,24 @@
     let closed = false;
     let [now, { radio, tune: mayTune }] = await greeted(config, id, key);
     const subs = new Set(); // each takes the stream anew from every connection
-    const attach = (s) => { s.stop = now.open(s.kind, s.onItem, () => {}); };
+    let up = true; // the connection stands: a stream can be opened on it
+    /** Opens the stream; one the radio ends while the connection stands (its program started again) is
+     *  asked for anew. */
+    function attach(s) {
+      s.stop = () => {};
+      if (!up) return;
+      const on = now;
+      s.stop = on.open(s.kind, (item) => { s.tries = 0; s.onItem(item); }, async () => {
+        if (!up || on !== now) return;
+        if (s.onState) s.onState('reconnecting');
+        s.tries += 1;
+        await nap(pauseAfter(s.tries - 1, chance()));
+        if (up && on === now && subs.has(s)) attach(s);
+      });
+    }
     async function keep() {
       await now.over;
+      up = false;
       if (closed) return;
       for (const s of subs) if (s.onState) s.onState('reconnecting');
       for (let n = 0; ; n++) {
@@ -128,6 +149,7 @@
           const [next, hello] = await greeted(config, id, key);
           if (closed) { next.close(); return; }
           now = next;
+          up = true;
           ({ radio, tune: mayTune } = hello);
           for (const s of subs) attach(s);
           onState('');
@@ -142,7 +164,7 @@
       }
     }
     keep();
-    const listen = (s) => { subs.add(s); attach(s); return () => { subs.delete(s); s.stop(); }; };
+    const listen = (s) => { s.tries = 0; subs.add(s); attach(s); return () => { subs.delete(s); s.stop(); }; };
     return {
       simulated: false,
       remote: id,

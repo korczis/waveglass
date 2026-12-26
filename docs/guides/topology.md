@@ -132,6 +132,11 @@ encrypts it. Frames, audio and questions are three data channels; what is late i
 queued. Between two networks whose NATs both change the port for each peer (many mobile networks do) there is
 no direct way; there the radio's side can wait at a TURN relay, which passes on what it cannot read.
 
+A connection is not yet a radio, so the page asks the radio's own status before it says it is connected.
+When the radio's program starts again, the stream is opened anew over the same connection. The time limits
+of a call are [proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Budget.lean) to fit into each other: the radio's side answers before the rendezvous gives
+the caller up, and keeps no place for a page that has given up.
+
 The page does not give up. A radio that is away, restarting or full is called again after 1, 2, 5 and
 10 seconds and then every 12 to 15, and at once when the browser says the network is back; the pauses are
 [proven](https://github.com/korczis/waveglass/blob/main/proofs/Waveglass/Patience.lean) to keep one page under six calls a minute, of the 30 a rendezvous

@@ -66,7 +66,8 @@ const pages = () => new Promise((resolve) => {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const site = await pages();
-  const host = await start('waveglass.py', ['--port', '0', '--device', 'driver=sim'], { WAVEGLASS_STATION: 'private-host' }, /http:\/\/[\d.]+:\d+/);
+  const radio = (port) => start('waveglass.py', ['--port', port, '--device', 'driver=sim'], { WAVEGLASS_STATION: 'private-host' }, /http:\/\/[\d.]+:\d+/);
+  let host = await radio('0');
   const desk = await start('rendezvous.py', ['--addr', '127.0.0.1', '--port', '0'],
     { WAVEGLASS_RADIOS: ['attic', 'cellar', 'booth'].map((r) => `${r}:${createHash('sha256').update(SECRET).digest('hex')}`).join(',') }, /http:\/\/[\d.]+:\d+/);
   // what the page asks passes a gate, as in public; the radio waits at the rendezvous itself
@@ -251,7 +252,11 @@ const pages = () => new Promise((resolve) => {
     await stop(attic);
     attic = await remote('attic', 'Attic', 'all');
     await state(/^reconnecting$/);
+    await page.click('#btn-play'); // a sound asked for meanwhile comes with the connection, and stops when told to
     await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !window.__sdr.player);
     let n = await page.evaluate(() => window.__sdr.frames);
     await frames(n); // the spectrum runs on over the new connection
     n = await page.evaluate(() => { window.__quickly(() => {}); return window.__sdr.frames; });
@@ -270,6 +275,26 @@ const pages = () => new Promise((resolve) => {
     turned = null;
     await page.waitForFunction(() => window.__sdr.src.simulated);
     assert.doesNotMatch(page.url(), /remote=/);
+  });
+
+  await step('the radio\'s own program starts again: the picture returns, and nobody is shown another one meanwhile', async () => {
+    const port = new URL(host.url).port;
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await frames();
+    await stop(host);
+    await page.waitForFunction(() => document.getElementById('conn-badge').textContent.trim() !== 'live', null, { timeout: 30000 });
+    host = await radio(port);
+    await frames(await page.evaluate(() => window.__sdr.frames)); // over the same connection, with no reload
+    assert.equal(await page.evaluate(() => window.__pcs.length), 1);
+    // who comes while it is down is not shown the simulator as if it were that radio
+    await stop(host);
+    await page.goto(`${APP}?remote=attic`);
+    await state(/^could not connect yet: .*It is called again until it answers\.$/, 60000);
+    assert.equal(await page.evaluate(() => !!window.__sdr.src.remote), false);
+    host = await radio(port);
+    await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
   });
 
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
