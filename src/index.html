@@ -189,6 +189,16 @@
               <li class="px-2 py-2 text-sm text-body">Waiting for the first frame…</li>
             </ul>
           </section>
+
+          <section id="plan" aria-labelledby="plan-title" class="shrink-0 pt-3 mt-2 border-t border-default">
+            <div class="flex items-baseline justify-between gap-2 px-2 mb-1 text-xs text-body">
+              <h2 id="plan-title" class="font-semibold tracking-wide uppercase">Frequency plan</h2><span id="plan-at" class="tabular-nums"></span>
+            </div>
+            <div id="plan-here" class="px-2 text-xs"></div>
+            <details id="plan-bands" class="group/plan"><summary class="flex min-h-11 items-center gap-2 px-2 text-sm font-medium text-heading rounded-base cursor-pointer hover:bg-neutral-tertiary-medium lg:min-h-8"><svg class="w-3 h-3 shrink-0 text-body transition-transform motion-reduce:transition-none group-open/plan:rotate-90" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg><span id="plan-count">Every band of the plan</span></summary>
+              <div id="plan-kinds" class="ps-2"></div>
+            </details>
+          </section>
           </div>
           <div data-pane="memories" id="pane-memories" class="calm-scroll h-full overflow-y-auto px-2 py-3 space-y-5 hidden">
           <section id="memories" aria-labelledby="memories-title">
@@ -661,6 +671,7 @@
   <script id="profiles-spec" type="application/json" translate="no"><!--PROFILES--></script>
   <script id="profile-example" type="text/plain" translate="no"><!--PROFILE_EXAMPLE--></script>
   <script id="bands-data" type="application/json" translate="no"><!--BANDS--></script>
+  <script id="plan-data" type="application/json" translate="no"><!--PLAN--></script>
   <script id="protocols-data" type="application/json" translate="no"><!--PROTOCOLS--></script>
   <script id="band-scripts" type="application/json" translate="no"><!--BAND_SCRIPTS--></script>
   <script id="band-schema" type="application/json" translate="no"><!--BAND_SCHEMA--></script>
@@ -715,6 +726,7 @@
   <script data-inline-src="./profiles.js"></script>
   <script data-inline-src="./survey.js"></script>
   <script data-inline-src="./band-list.js"></script>
+  <script data-inline-src="./allocations.js"></script>
   <script data-inline-src="./activity.js"></script>
   <!--SCRIPTS:cards-->
   <script data-inline-src="./scanner.js"></script>

@@ -21,6 +21,10 @@
   const SHIPPED = JSON.parse(document.getElementById('profiles-spec').textContent).profiles;
   let kinds = window.WaveglassProfiles.of(SHIPPED);
   const presetKinds = kinds;
+  // The national frequency plan, and a view for every band it names that no script describes
+  const PLAN = JSON.parse(document.getElementById('plan-data').textContent);
+  const PLANNED = window.WaveglassAllocations.views(PLAN, document.documentElement.lang, BANDS, kinds);
+  const VIEWS = [...BANDS, ...PLANNED];
   const RECENTRE = 300000; // a channel near the centre sits on the DC spike: move the centre away
   const rowsOf = window.WaveglassRows();
   const WATERFALL_ROWS = 24 * rowsOf.PER_S; // 24 s
@@ -604,27 +608,42 @@
     $('kpi-span').textContent = span(p.rate);
     renderDial();
     paintModes();
-    const here = bandNow();
-    for (const b of $('bands-list').querySelectorAll('button')) b.setAttribute('aria-pressed', String(!!here && here.id === b.dataset.band));
+    paintOpen();
     paintNow();
   }
-  const bandNow = () => window.WaveglassBands.at(BANDS, state.params);
+  function paintOpen() {
+    const here = bandNow();
+    for (const b of $('pane-tune').querySelectorAll('button[data-band]')) b.setAttribute('aria-pressed', String(!!here && here.id === b.dataset.band));
+  }
+  // bands of the plan lie over each other: the one that was opened stays until the dial leaves it
+  const bandNow = () => {
+    const band = window.WaveglassBands.at(state.opened ? [state.opened, ...VIEWS] : VIEWS, state.params);
+    if (band !== state.opened) state.opened = null;
+    return band;
+  };
   // Outside every band the view is that of a band nobody described.
   const elsewhere = () => window.WaveglassBands.complete('', { label: say('Outside the bands'), mhz: state.params.freq / 1e6, mode: mode(), step: state.step, panels: ['activity', 'log', 'density'] }, kinds);
   // The choices the source allows: another source (a radio over USB) allows others.
   // A band's span on this radio: its own, else the widest this radio has below it.
   const rateFor = (rate) => Math.max(...state.limits.rates.filter((r) => r <= rate), Math.min(...state.limits.rates));
+  const OPENS = '<svg class="w-3 h-3 shrink-0 text-body transition-transform motion-reduce:transition-none group-open/kind:rotate-90" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7"/></svg>';
   function paintLimits(limits) {
     frontEnd.paint(limits);
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
     // another radio receives other bands
-    $('bands-list').innerHTML = window.WaveglassBandList.rows(BANDS, { say, word, esc, modes: Object.fromEntries(BANDS.map((b) => [b.mode, { label: presetKinds.get(b.mode).short }])), limits: limits.freq, page: (b) => pageIcon(bandOf(b)) });
+    const modes = Object.fromEntries(VIEWS.map((b) => [b.mode, { label: presetKinds.get(b.mode).short }]));
+    const rows = (bands, how) => window.WaveglassBandList.rows(bands, { say, word, esc, modes, limits: limits.freq, ...how });
+    $('bands-list').innerHTML = rows(BANDS, { page: (b) => pageIcon(bandOf(b)) });
+    const uses = window.WaveglassAllocations.groups(PLAN, LANG, PLANNED);
+    $('plan-count').textContent = say('Every band of the plan: {1}', PLANNED.length);
+    $('plan-kinds').innerHTML = uses.map((k) => `<details data-kind="${k.id}" class="group/kind"><summary class="flex min-h-11 items-center gap-2 px-2 text-sm text-heading rounded-base cursor-pointer hover:bg-neutral-tertiary-medium lg:min-h-8">${OPENS}${esc(k.label)}<span class="ms-auto text-xs tabular-nums text-body">${k.count}</span></summary>
+      ${k.uses.map((u) => `<h3 class="px-2 pt-2 pb-1 text-xs text-body">${esc(u.label)}</h3><ul>${rows(u.bands, { named: false })}</ul>`).join('')}</details>`).join('');
   }
   /** How many signals stand in each band the radio looks at; nothing beside a band it does not see. */
   function paintHeard(frame) {
-    for (const el of $('bands-list').querySelectorAll('[data-heard]')) {
-      const n = window.WaveglassBandList.heard(BANDS.find((b) => b.id === el.parentElement.dataset.band), state.signals, frame);
+    for (const el of $('pane-tune').querySelectorAll('[data-heard]')) {
+      const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.parentElement.dataset.band), state.signals, frame);
       const text = n ? String(n) : '';
       if (el.textContent === text) continue;
       el.textContent = text;
@@ -667,10 +686,10 @@
   }
   function buildForm(limits) {
     paintLimits(limits);
-    $('bands-list').addEventListener('click', (ev) => {
-      const b = ev.target.closest('button[data-mhz]');
+    $('pane-tune').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-band]');
       if (!b) return;
-      const band = BANDS.find((x) => x.id === b.dataset.band);
+      const band = VIEWS.find((x) => x.id === b.dataset.band);
       const at = window.WaveglassBandList.opens(band, state.limits.freq);
       if (!at) {
         $('tune-error').textContent = say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
@@ -679,7 +698,7 @@
       }
       setStep(band.step);
       if (!band.audible) stopAudio(); // there is nothing to hear in it
-      tune({ ...at, rate: rateFor(band.rate), ...receiveIn(band) });
+      tune({ ...at, rate: rateFor(band.rate), ...receiveIn(band) }).then((ok) => { if (ok) { state.opened = band; paintOpen(); } });
     });
     $('btn-auto-gain').addEventListener('click', autoGain);
     $('tune-form').addEventListener('submit', (ev) => {
@@ -1009,11 +1028,11 @@
   // ---- the view of the band ---------------------------------------------------------------------------
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
-  const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
+  const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
     wasm: () => partOf('rhai.wasm'), kinds: () => kinds,
-    onChange: (id, band) => { Object.assign(BANDS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });
+    onChange: (id, band) => { Object.assign(VIEWS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });
   $('btn-band-edit').addEventListener('click', () => bandEditor.open(bandNow().id));
-  if (localStorage.getItem('waveglass.bands')) bandEditor.own().then((own) => { for (const [id, band] of Object.entries(own)) Object.assign(BANDS.find((b) => b.id === id), band); });
+  if (localStorage.getItem('waveglass.bands')) bandEditor.own().then((own) => { for (const [id, band] of Object.entries(own)) Object.assign(VIEWS.find((b) => b.id === id), band); });
   // The receivers somebody added, where they belong: this page's server, or this browser.
   const added = () => kinds.list.filter((p) => p.origin && p.origin !== 'shipped');
   const onServer = window.WaveglassProfileEditor.onServer(async () => { const s = await refreshStatus(); if (s) { takeLimits(s.limits); paintReceivers(); } });
@@ -1050,7 +1069,7 @@
   let outside = null;
   const nowhere = (band) => { if (!outside || outside.mode !== band.mode || outside.step !== band.step) outside = band; return outside; };
   const tuner = window.WaveglassTuner({ $, say, word, esc, seek: stepSignal, recall: (m) => recall(m),
-    kept: (band) => memories.load().filter((m) => (window.WaveglassBands.at(BANDS, { freq: m.hz, listen: m.hz, rate: band.rate, mode: m.mode }) || {}).id === band.id)
+    kept: (band) => memories.load().filter((m) => (window.WaveglassBands.at(VIEWS, { freq: m.hz, listen: m.hz, rate: band.rate, mode: m.mode }) || {}).id === band.id)
       .map((m) => ({ ...m, name: nameAt(m.hz, m.mode) || m.name })),
     tune: (hz) => setDial(hz, true),
     retune: ({ freq, listen }) => { state.dial = listen; renderDial(); return tune({ freq, listen }); },
@@ -1365,6 +1384,12 @@
     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></a>` : '');
   // The breadcrumb (the site, the radio, the band in view, the station you hear) and the mode.
   function paintNow() {
+    const asked = state.dial || state.params.freq;
+    if ($('plan-here').dataset.hz !== String(asked)) {
+      $('plan-here').dataset.hz = asked;
+      $('plan-at').textContent = mhz(asked);
+      $('plan-here').innerHTML = window.WaveglassAllocations.here(PLAN, LANG, asked, { say, esc, newTab: NEW_TAB });
+    }
     const preset = bandNow();
     crumb('crumb-band', preset && bandOf(preset));
     paintDevices(preset && bandOf(preset));

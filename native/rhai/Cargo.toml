@@ -31,6 +31,6 @@ harness = false
 
 [profile.release]
 opt-level = "z"
-lto = true
+lto = false # the page carries it: linked whole it is a tenth larger
 codegen-units = 1
 panic = "abort"

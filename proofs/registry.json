@@ -77,5 +77,9 @@
   "native/radio/source.rs": { "test": "native/radio/tests/source.rs", "bench": "native/radio/bench.rs", "proof": { "none": "it hands settings to a device in order; the test holds the order and what is left out" } },
   "native/radio/soapy.rs": { "test": "native/radio/tests/soapy.rs", "bench": "native/radio/bench.rs", "proof": { "none": "calls of a C library; the test makes each through the same interface against a library made up for it" } },
   "native/server/worker.rs": { "test": "native/server/tests/worker.rs", "bench": "native/server/bench.rs", "proof": { "none": "it puts native/radio behind the API; what it refuses is held by the test, what the radio decides is proven there" } },
-  "native/rhai/protocol.rs": { "test": "native/rhai/tests/protocol.rs", "bench": "native/rhai/bench.rs", "proof": "proofs/Waveglass/Decoder.lean" }
+  "native/rhai/protocol.rs": { "test": "native/rhai/tests/protocol.rs", "bench": "native/rhai/bench.rs", "proof": "proofs/Waveglass/Decoder.lean" },
+  "native/allocations/csv.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": { "none": "it splits text into fields; every table of the archive is read whole and every row is as wide as its header" } },
+  "native/allocations/lib.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": "proofs/Waveglass/Allocations.lean" },
+  "native/allocations/main.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": { "none": "it reads files, writes one and compares; what stands in them is proven in native/allocations/lib.rs" } },
+  "src/allocations.js": { "test": "test/allocations.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Allocations.lean" }
 }

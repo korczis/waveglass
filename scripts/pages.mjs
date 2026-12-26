@@ -356,6 +356,7 @@ export function writeSite(ctx, { dist, css, nm }) {
   write(join(dist, 'api/index.json'), jsonText({ site: r.site, openapi: `${r.site}api/openapi.json`,
     kinds: r.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, page: href(r, k.path, null), api: `${r.site}api/${k.plural}.json` })) }));
   write(join(dist, 'api/openapi.json'), jsonText(openapi(r)));
+  for (const f of readdirSync(join(root, 'server/allocations'))) write(join(dist, 'api/allocations', f), readFileSync(join(root, 'server/allocations', f), 'utf8'));
   // every page of every language, each naming its twins
   const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
   const twins = (p) => alternates(r, p).map((l) => `<xhtml:link rel="alternate" hreflang="${l.hreflang}" href="${esc(l.href)}"/>`).join('');
