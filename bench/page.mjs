@@ -99,7 +99,7 @@ const { WaveglassTypes: types, WaveglassOwnDrivers: ownDrivers } = globalThis;
 const SHIPPED = Object.fromEntries(['hackrf', 'rtlsdr', 'sim', 'flipper'].map((id) => [id, JSON.parse(readFileSync(fileURLToPath(new URL(`../drivers/${id}.json`, import.meta.url)), 'utf8'))]));
 const TYPES = types.all({ shipped: SHIPPED });
 const WHERE = { codes: [handheld], browser: { serial: true }, served: ['hackrf'] };
-const HERE = { gear: list.gear, put() {}, drivers: () => types.drivers(TYPES, [handheld]), browser: { serial: { getPorts: async () => [flipper.port], addEventListener() {} } }, context: PANE, say: (t) => t, word: (t) => t, heard: (t) => t, tell() {} };
+const HERE = { gear: list.gear, put() {}, kinds: { get: () => ({}), set() {} }, drivers: () => types.drivers(TYPES, [handheld]), browser: { serial: { getPorts: async () => [flipper.port], addEventListener() {} } }, context: PANE, say: (t) => t, word: (t) => t, heard: (t) => t, tell() {} };
 const here = local(HERE);
 const recorder = globalThis.WaveglassRecorder;
 const SPEECH = Int16Array.from({ length: 8192 }, (_, i) => 6000 * Math.sin((i >> 1) / 40) + ((i * 7919) % 97));
