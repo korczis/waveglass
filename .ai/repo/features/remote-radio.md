@@ -4,8 +4,8 @@ id: remote-radio
 kind: feature
 title: A radio at home, opened from the public page through NAT
 short_title: Radio over the internet
-headline: Open the radio you left at home from any browser, with no port forwarded and no VPN.
-summary: A radio host waits at a small rendezvous and the public page calls it there; then the two talk directly and encrypted over WebRTC. Everyone may listen when the owner says so, a tune needs the radio's key, and the key never leaves the browser.
+headline: Open your home radio, see who can tune and save a verified key for the next visit.
+summary: Hear a shared radio over WebRTC without forwarding a port. Use a private link or paste a key to unlock tuning. The browser remembers verified access for each radio and shows when you can only listen.
 status: stable
 weight: 136
 rules: [project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
@@ -45,6 +45,8 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: a_radio_that_asks_anew_gets_the_caller_not_its_older_question
 - doc: **Opens a radio at home from anywhere.**
 - explained: The browser and the radio connect directly and encrypted
+- ui: btn-unlock
+- ui: btn-remote-forget
 - ui: remote-list
 - ui: btn-remote-share
 - opens: #run

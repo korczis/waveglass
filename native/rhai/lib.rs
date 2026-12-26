@@ -13,11 +13,12 @@
 //!   field(name, bits) / field(name, bits, #{ ... })  the next bits of a frame
 //!   fixed(bits, value)                               bits that never change
 //!   agree(times)                                     a check: so many rows are the same
+pub mod profile;
 mod protocol;
 
 use rhai::{Array, Dynamic, Engine, EvalAltResult, Map};
 use serde_json::{json, Value};
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 const MAX_OPERATIONS: u64 = 1_000_000;
 const MAX_CHANNELS: usize = 1024;
@@ -92,10 +93,15 @@ fn field(name: &str, bits: i64, more: Map) -> Answer<Map> {
     Ok(out)
 }
 
-/// The engine of a script. `bases` are the levels `base` may name and `path` those already open.
-fn engine(bases: Rc<Value>, path: Vec<String>) -> Engine {
+/// The engine of a script. `bases` are the levels `base` may name and `path` those already open;
+/// `used` counts the operations of all of them together, so nesting buys no second budget.
+fn engine(bases: Rc<Value>, path: Vec<String>, used: Rc<Cell<u64>>) -> Engine {
     let mut e = Engine::new();
-    e.set_max_operations(MAX_OPERATIONS);
+    let count = used.clone();
+    e.on_progress(move |_| {
+        count.set(count.get() + 1);
+        (count.get() > MAX_OPERATIONS).then(|| Dynamic::from("Too many operations"))
+    });
     e.set_max_call_levels(32);
     e.set_max_expr_depths(64, 32);
     e.set_max_string_size(1 << 16);
@@ -126,9 +132,14 @@ fn engine(bases: Rc<Value>, path: Vec<String>) -> Engine {
             return rhai::serde::to_dynamic(record);
         }
         let within = path.iter().cloned().chain([name.to_string()]).collect();
-        engine(bases.clone(), within).eval::<Dynamic>(source).map_err(|e| format!("in base {name}: {e}").into())
+        engine(bases.clone(), within, used.clone()).eval::<Dynamic>(source).map_err(|e| format!("in base {name}: {}", said(&e)).into())
     });
     e
+}
+
+/// An error in words; one that ended on the common budget says so.
+fn said(e: &EvalAltResult) -> String {
+    if let EvalAltResult::ErrorTerminated(why, _) = e { why.to_string() } else { e.to_string() }
 }
 
 /// A script's value as JSON, or what is wrong with it and where.
@@ -138,14 +149,14 @@ pub fn eval(script: &str) -> Value {
 fn eval_on(script: &str, bases: Value) -> Value {
     let refused = |message: String, at: rhai::Position| json!({ "error": {
         "message": message, "line": at.line(), "column": at.position() } });
-    match engine(Rc::new(bases), Vec::new()).eval::<Dynamic>(script) {
+    match engine(Rc::new(bases), Vec::new(), Rc::default()).eval::<Dynamic>(script) {
         Ok(v) => match rhai::serde::from_dynamic::<Value>(&v) {
             Ok(value) => json!({ "ok": value }),
             Err(e) => refused(e.to_string(), rhai::Position::NONE),
         },
         Err(mut e) => {
             let at = e.take_position();
-            refused(e.to_string(), at)
+            refused(said(&e), at)
         }
     }
 }
@@ -154,6 +165,9 @@ fn eval_on(script: &str, bases: Value) -> Value {
 ///   { op: "record", source, bases: { path: source } }   a protocol's record, or a radio driver's
 ///   { op: "decode", records, burst: { runs, hz? } }     the readings of a burst
 ///   { op: "encode", record, values }                    the runs of a frame
+///   { op: "registry", authority, shipped, own }         the receive profiles installed (profile.rs)
+///   { op: "package", file, source }                     one receive profile's record
+///   { op: "resolve", ...the same, request }              the plan a request comes to
 pub fn call(request: &str) -> Value {
     let q: Value = match serde_json::from_str(request) {
         Ok(q) => q,
@@ -163,6 +177,7 @@ pub fn call(request: &str) -> Value {
         Some("record") => return eval_on(q["source"].as_str().unwrap_or_default(), q["bases"].clone()),
         Some("decode") => protocol::decode(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["burst"]),
         Some("encode") => protocol::encode(&q["record"], &q["values"]),
+        Some("package" | "registry" | "resolve") => return profile::answer(&q),
         _ => Err(format!("no operation {}", q["op"])),
     };
     match answer {
@@ -215,13 +230,13 @@ mod tests {
     fn a_protocol_is_composed_of_levels() {
         let record = |source: &str, bases: Value| call(&json!({ "op": "record", "source": source, "bases": bases }).to_string());
         let bases = json!({ "a": "#{ line: #{ zero: [1, 3], tolerance: 0.3 }, checks: [agree(3)] }", "b": "compose([base(\"a\"), #{ line: #{ tolerance: 0.2 } }])",
-            "loop": "base(\"loop\")", "broken": "nothing()", "json": "{ \"rates\": [1, 2], \"deep\": { \"a\": 1.5 } }", "bad": "{ nothing", "c": "base(\"b\")", "d": "base(\"c\")", "e": "base(\"d\")" });
+            "loop": "base(\"loop\")", "busy": "let n = 0; for i in 0..20000 { n += i; } n", "broken": "nothing()", "json": "{ \"rates\": [1, 2], \"deep\": { \"a\": 1.5 } }", "bad": "{ nothing", "c": "base(\"b\")", "d": "base(\"c\")", "e": "base(\"d\")" });
         let v = record(r#"compose([base("b"), #{ fields: [field("id", 8), field("t", 12, #{ signed: true }), fixed(4, 15)] }])"#, bases.clone());
         assert_eq!(v["ok"], json!({ "line": { "zero": [1, 3], "tolerance": 0.2 }, "checks": [{ "kind": "agree", "times": 3 }],
             "fields": [{ "name": "id", "bits": 8 }, { "name": "t", "bits": 12, "signed": true }, { "bits": 4, "fixed": 15 }] }));
         assert_eq!(record("compose([base(\"json\"), #{ deep: #{ b: true } }])", bases.clone())["ok"], json!({ "rates": [1, 2], "deep": { "a": 1.5, "b": true } }));
         for (source, says) in [("base(\"x\")", "no base x"), ("base(\"bad\")", "in base bad"), ("base(\"loop\")", "stands on itself"), ("base(\"broken\")", "in base broken"),
-            ("base(\"e\")", "more than 4 levels"), ("compose([1])", "takes maps"), ("field(\"a\", 1, #{ bits: 2 })", "states its bits twice")] {
+            ("for i in 0..100 { base(\"busy\") }", "Too many operations"), ("base(\"e\")", "more than 4 levels"), ("compose([1])", "takes maps"), ("field(\"a\", 1, #{ bits: 2 })", "states its bits twice")] {
             let e = record(source, bases.clone());
             assert!(e["error"]["message"].as_str().unwrap().contains(says), "{source}: {e}");
         }

@@ -51,3 +51,7 @@ plain http address; the rendezvous it chose waits for another project.
 Firefox and Safari have no such permission today, and the page says so instead of failing dumbly.
 On plain http the browser gives no AudioWorklet to the radio's own page, but the public https page has
 it, so a radio opened there gets the low-latency path without a TLS proxy.
+
+## Since
+
+- The rendezvous no longer waits for another project: it runs at home behind a gate (ADR 0013).

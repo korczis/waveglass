@@ -376,9 +376,16 @@ impl Life {
         let way = Way { base: format!("http://127.0.0.1:{port}"), secret };
         // before anybody reaches it: a worker that starts again would be back at its driver's defaults
         let first = lock(&self.start).clone();
+        let mut lacking = None;
         if !first.is_empty() {
-            if let Err(why) = self.ask(&way, "/api/tune", Some(&Value::Object(first))) {
-                return Left::Broke(format!("its start-up tuning was refused: {why}"));
+            if let Err(why) = self.ask(&way, "/api/tune", Some(&Value::Object(first.clone()))) {
+                // the receive profile it was kept with is gone, or takes those values no more: the rest of
+                // its tuning still holds, and it says what it lacks for as long as that start is kept
+                let rest: Map<String, Value> = first.iter().filter(|(k, _)| !["profile", "parameters", "mode", "width"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+                if !(first.contains_key("profile") || first.contains_key("mode")) || self.ask(&way, "/api/tune", Some(&Value::Object(rest))).is_err() {
+                    return Left::Broke(format!("its start-up tuning was refused: {why}"));
+                }
+                lacking = Some((first, format!("it started without the receiver it was kept with: {why}")));
             }
         }
         let mut deaf = 0;
@@ -392,8 +399,9 @@ impl Life {
                         (Some(_), _) => Device::Failing,
                         _ => Device::Idle,
                     };
+                    let lacks = lacking.as_ref().filter(|(start, _)| *start == *lock(&self.start)).map(|(_, why)| why.clone());
                     let mut v = lock(&self.view);
-                    (v.process, v.device, v.error) = (Process::Up, device, error);
+                    (v.process, v.device, v.error) = (Process::Up, device, error.or(lacks));
                     v.way.get_or_insert_with(|| way.clone());
                 }
                 Err(why) => {

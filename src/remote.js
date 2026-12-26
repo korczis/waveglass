@@ -101,7 +101,7 @@
       await pc.setRemoteDescription({ type: 'answer', sdp: said.sdp });
       await within(Promise.race([new Promise((r) => { api.onopen = r; }), over.then(() => { throw new Error('no direct way to that radio: both networks keep it closed'); })]),
         OPEN_MS, 'no direct way to that radio: both networks keep it closed');
-      return { ask, open, way, close, over };
+      return { ask, open, way, close, over, verified: !!said.proof };
     } catch (e) {
       close();
       throw e;
@@ -169,11 +169,13 @@
       simulated: false,
       remote: id,
       get radio() { return radio; },
+      get verified() { return now.verified; },
       get mayTune() { return mayTune; },
       way: () => now.way(),
       // the key is asked for beside the radio in the list, not as a server's token
       status: async () => ({ ...await now.ask('status'), tune_needs_token: false }),
       tune: (update) => now.ask('tune', { update }),
+      plan: (update) => now.ask('plan', update ? { update } : {}),
       connect: (onFrame, onLost) => listen({ kind: 'frames', onItem: (text) => onFrame(JSON.parse(text)), onState: onLost }),
       audioSource: () => (push, signal) => new Promise((done) => {
         const stop = listen({ kind: 'audio', onItem: (buf) => push(window.WaveglassAudio.int16ToFloat(new Uint8Array(buf), null, 2).samples) });
@@ -190,13 +192,13 @@
 
   /** `join(source)` makes a radio the page's source, `leave()` gives the page back what it had, and
    *  `wants()` says what is tuned now: the list can be asked for the radios that receive it. */
-  window.WaveglassRemotes = ({ $, config, say, word, heard, danger, join, leave, wants, changed }) => {
+  window.WaveglassRemotes = ({ $, config, say, word, heard, danger, select, join, leave, wants, changed }) => {
     let known = [];
-    const rows = window.WaveglassRadioRows({ list: $('remote-list'), attr: 'remote', onChoose: (id) => choose(id) });
+    const rows = window.WaveglassRadioRows({ list: $('remote-list'), attr: 'remote', onChoose: (id) => choose(id, undefined, true) });
     const repaint = () => rows(known.map((r) => ({ id: r.id, name: word(r.name), about: about(r), tone: 'on', current: r.id === chosen() })));
     let source = null;
     let wanted = ''; // the radio being called now
-    let turn = 0; // a later choice, or Disconnect, ends the calls of the one before
+    let turn = 0; // which choice a key belongs to: one judged for an older choice is not kept
     let asked = 0;
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     let told = 0; // how often something was said: a figure read meanwhile is late
@@ -207,11 +209,36 @@
       set($('remote-state'), text);
       danger($('remote-state'), error);
     };
-    // a key that came in a link is this tab's until the radio takes it; then the browser keeps it (kept)
-    const keyOf = (id) => sessionStorage.getItem(KEY + id) || localStorage.getItem(KEY + id) || '';
-    // radios of one owner may share a key: one that another radio took is tried where there is none
-    const lent = () => Object.keys(localStorage).filter((k) => k.startsWith(KEY)).map((k) => localStorage.getItem(k))[0] || '';
+    // A one-time candidate stays in this call until the radio proves it knows the key.
+    // Never put it in the settings board, a form value or session storage.
+    let target = '';
+    let activeKey = '';
+    function stored(id) {
+      try { return localStorage.getItem(KEY + id) || ''; } catch (_) { return ''; }
+    }
+    function commit(id, ticket, candidate, verified, forget = false) {
+      const previous = stored(id);
+      const next = window.WaveglassRemoteKeys.after(previous,
+        { latest: turn, ticket, candidate, verified, forget });
+      try {
+        if (previous !== next) {
+          if (next) localStorage.setItem(KEY + id, next);
+          else localStorage.removeItem(KEY + id);
+        }
+        return true;
+      } catch (_) { return false; }
+    }
     const chosen = () => (source ? source.remote : '');
+    const forKey = () => target || chosen() || (known.length === 1 ? known[0].id : '');
+    function paintKey() {
+      const id = forKey();
+      const saved = id && stored(id);
+      const temporary = id && id === chosen() && activeKey && activeKey !== saved;
+      $('remote-key-form').classList.toggle('hidden', !known.length && !id);
+      $('btn-remote-forget').classList.toggle('hidden', !saved && !temporary);
+      set($('remote-key-status'), !id ? '' : temporary ? say('Key for {1} works in this tab only', id)
+        : saved ? say('Key saved for {1}', id) : say('No key saved for {1}', id));
+    }
     function about(r) {
       const [low, high] = r.covers;
       return [r.simulated && say('simulated'), r.device !== r.name && word(r.device), `${low}–${high} MHz`,
@@ -222,7 +249,7 @@
       known = left ? [...found, left] : found; // the one in use stays: it waits for no other caller
       repaint();
       $('remote-none').classList.toggle('hidden', known.length > 0);
-      $('remote-key-form').classList.toggle('hidden', known.length === 0);
+      paintKey();
     }
     async function refresh() {
       asked = performance.now();
@@ -239,7 +266,8 @@
     async function letGo(why, error) {
       const s = source;
       source = null;
-      wanted = '';
+      wanted = target = activeKey = '';
+      $('in-remote-key').value = '';
       turn += 1;
       if (s) s.close();
       await leave();
@@ -250,7 +278,8 @@
     // while a radio is called, the one shown meanwhile can be chosen for good
     const paintLeave = () => {
       $('btn-remote-leave').classList.toggle('hidden', !source && !wanted);
-      $('remote-share').classList.toggle('hidden', !source || !source.mayTune);
+      $('remote-share').classList.toggle('hidden', !source?.mayTune || !activeKey || forKey() !== chosen());
+      paintKey();
       changed();
     };
     async function paintSource() {
@@ -267,48 +296,54 @@
     }
     /** Connects to the radio `id`; false, with the reason shown, when it cannot. A page with no radio yet
      *  calls it again until it answers, something else is chosen or Disconnect is pressed. `key` came in a link. */
-    async function choose(id, key) {
-      if (key) sessionStorage.setItem(KEY + id, key);
-      else if (wanted === id) return false;
-      wanted = id;
+    async function choose(id, supplied, manual = false) {
+      if (supplied === undefined && wanted === id) return false;
+      // Preserve moving between two radios with one owner's key after an explicit row click.
+      // An incoming URL never borrows a different radio's key.
+      const saved = stored(id);
+      const fallback = manual && source?.mayTune ? activeKey : '';
+      const key = supplied === undefined ? saved || fallback : supplied;
+      $('in-remote-key').value = '';
+      const choice = select();
       turn += 1;
       const mine = turn;
+      target = wanted = id;
+      choice.addEventListener('abort', () => {
+        turn += 1; // a key judged after this is not kept
+        if (!wanted) return;
+        wanted = target = '';
+        tell('');
+        paintLeave();
+      }, { once: true });
       tell(say('connecting…'));
       paintLeave();
-      for (let n = 0; mine === turn; n++) {
-        const over = await attempt(id, mine);
-        if (over !== null) { if (mine === turn) { wanted = ''; paintLeave(); } return over; }
+      for (let n = 0; !choice.aborted; n++) {
+        const over = await attempt(id, { choice, mine, key, explicit: !!(supplied || saved) });
+        if (over !== null) { if (!choice.aborted) { wanted = ''; paintLeave(); } return over; }
         await nap(pauseAfter(n, chance()));
       }
       return false;
     }
-    /** The key of a link, once the radio has judged it: a good one is kept for the next visit, a wrong one is
-     *  dropped, and the one this browser had stays. */
-    function kept(id, key, taken) {
-      if (key && taken) localStorage.setItem(KEY + id, key);
-      sessionStorage.removeItem(KEY + id);
-    }
     /** One call: true when the radio is the page's source, false when it will not be, null to call again. */
-    async function attempt(id, mine) {
+    async function attempt(id, { choice, mine, key, explicit }) {
       try {
-        const key = keyOf(id) || lent();
         const next = await createRemote(config, id, { key,
           onState: (how) => {
             if (!how) paintSource();
             else tell(how === 'away' ? say('the radio does not answer now: it is called until it does') : say('reconnecting'));
           },
           onEnd: (e) => letGo(heard(e.message), true) });
-        if (mine !== turn) { next.close(); return false; }
+        commit(id, mine, key, next.verified);
+        if (choice.aborted) { next.close(); return false; }
         source = next;
-        const [asked, unknown] = [keyOf(id), keyOf(id) && !next.mayTune];
-        kept(id, key, next.mayTune); // before the page says that it may tune: who leaves then has the key
+        activeKey = next.verified ? key : '';
         await join(next);
-        $('in-remote-key').value = next.mayTune ? key : asked;
-        if (unknown) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
+        if (choice.aborted) return false;
+        if (explicit && !next.verified) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
         refresh();
         return true;
       } catch (e) {
-        if (mine !== turn) return false;
+        if (choice.aborted) return false;
         const last = source || final(e);
         tell(last ? say('could not connect: {1}', heard(e.message)) : say('could not connect yet: {1}. It is called again until it answers.', heard(e.message)), true);
         return last ? false : null;
@@ -318,17 +353,38 @@
     $('remote-fit').addEventListener('change', refresh);
     $('remote-key-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
-      const id = chosen() || (known.length === 1 ? known[0].id : '');
+      const id = forKey();
       if (!id) { tell(say('choose the radio first: the key is kept for it'), true); return; }
-      const v = $('in-remote-key').value.trim();
-      sessionStorage.removeItem(KEY + id);
-      if (v) localStorage.setItem(KEY + id, v); else localStorage.removeItem(KEY + id);
-      choose(id);
+      const field = $('in-remote-key');
+      let key = field.value.trim();
+      field.value = '';
+      if (/^https?:\/\//i.test(key)) {
+        const url = URL.parse(key);
+        const fragment = new URLSearchParams(url?.hash.slice(1));
+        key = url?.searchParams.get('remote') === id &&
+          (fragment.get('key') || url.searchParams.get('key'));
+        if (!key) { tell(say('Paste a private link for this radio.'), true); return; }
+      }
+      if (key) choose(id, key);
+    });
+    $('btn-remote-forget').addEventListener('click', async () => {
+      const id = forKey();
+      select(); // a call with the key that is forgotten ends
+      turn += 1;
+      if (!commit(id, turn, '', false, true)) {
+        tell(say('The browser could not forget this key. Check site storage.'), true);
+        return;
+      }
+      $('in-remote-key').value = '';
+      if (id === chosen()) await letGo(say('disconnected'));
+      target = id;
+      paintKey();
+      if (known.some((r) => r.id === id && r.listen === 'all')) choose(id, '');
     });
     // the key stands after the #: a browser sends that part to no server, so it is in nobody's log
     $('btn-remote-share').addEventListener('click', async () => {
       const id = chosen();
-      const link = `${location.origin}${location.pathname}?${new URLSearchParams({ remote: id })}#${new URLSearchParams({ key: keyOf(id) })}`;
+      const link = `${location.origin}${location.pathname}?${new URLSearchParams({ remote: id })}#${new URLSearchParams({ key: activeKey })}`;
       try {
         await navigator.clipboard.writeText(link);
         tell(say('link copied: whoever has it can tune this radio'), false, true);
@@ -349,13 +405,15 @@
       if (source && !wanted && performance.now() > until) paintSource();
     }, 1000);
     return { choose, chosen, letGo,
+      focusCurrent() { target = chosen(); paintKey(); },
       /** The radio the page has or is calling: a link keeps it, so a reload calls it again. */
       wanted: () => wanted || chosen(),
       /** The page shows another radio now: this one was let go of. */
       dropped() {
         if (!source && !wanted) return;
         source = null;
-        wanted = '';
+        wanted = target = activeKey = '';
+        $('in-remote-key').value = '';
         turn += 1;
         tell('');
         paintSource();

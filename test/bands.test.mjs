@@ -7,9 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
+import '../src/profiles.js';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
-const { interpreter, check, complete } = globalThis.WaveglassBands;
+const { interpreter, check } = globalThis.WaveglassBands;
+const kinds = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'utf8')).registry.profiles);
+const complete = (id, v) => globalThis.WaveglassBands.complete(id, v, kinds);
 const schema = JSON.parse(readFileSync(join(root, 'server/band.schema.json'), 'utf8'));
 const rhai = await interpreter(readFileSync(join(root, 'src/wasm/rhai.wasm')));
 let failed = 0;
@@ -18,6 +21,18 @@ const test = (name, fn) => {
   try { fn(); held += 1; console.log('ok  ', name); } catch (e) { failed += 1; console.log('FAIL', name, e.message.slice(0, 600)); }
 };
 const run = (at, ...args) => spawnSync(process.execPath, [join(root, 'scripts/bands.mjs'), ...args, '--root', at], { encoding: 'utf8' });
+
+test('the Flipper example describes its receive channel in a valid Rhai view', () => {
+  const source = readFileSync(join(root, 'examples/bands/433-mhz-ism.rhai'), 'utf8');
+  const { ok, error } = rhai(source);
+  assert.equal(error, undefined);
+  assert.deepEqual(check(ok, schema), []);
+  const band = complete('433-mhz-ism', ok);
+  assert.equal(band.start, 433.92);
+  assert.deepEqual(band.plan, [{ mhz: band.start, name: 'Flipper RX' }]);
+  assert.equal(band.panels[0], 'density');
+  assert.equal(band.audible, false);
+});
 
 test('server/bands.json is what the scripts say, one band for each', () => {
   const r = run(root, '--check');
@@ -58,6 +73,10 @@ test('a band is known by its whole width, not by its centre alone', () => {
   assert.equal(id(1090.5, 0, 'am'), 'ads-b', 'its centre in view');
   assert.equal(id(105, 0, 'am'), undefined, 'another mode is another band');
   assert.equal(id(300, 0, 'nfm'), undefined);
+  // the frequency plan has an audible band there too (test/allocations.test.mjs); written by hand comes first
+  const plan = { id: 'plan', mhz: 436.5, mode: 'nfm', audible: true, parts: [{ from: 430, to: 440 }], plan: [] };
+  const over = (mode, freq = 433.8e6) => at([...bands, plan], { freq, listen: 0, mode, rate: 2e6 }).id;
+  assert.deepEqual([over('nfm'), over('waveglass.profile.analysis.spectrum'), over('nfm', 438e6)], ['433-mhz-ism', '433-mhz-ism', 'plan'], 'a band one looks at is also the band of the mode it is heard in');
 });
 test('a script that does not run says where, and one that runs away is stopped', () => {
   assert.equal(rhai('#{\n label: }').error.line, 2);
@@ -67,7 +86,7 @@ test('a script that does not run says where, and one that runs away is stopped',
 test('the contract says in one sentence what is wrong', () => {
   const wrong = (o) => check({ label: 'X', mhz: 100, mode: 'am', ...o }, schema).join(' | ');
   assert.match(check({}, schema).join(' | '), /label is missing/);
-  assert.match(wrong({ mode: 'lsb' }), /mode is one of wfm, nfm, am, not "lsb"/);
+  assert.match(wrong({ mode: 5 }), /mode is/);
   assert.match(wrong({ mhz: '100' }), /mhz is a number, not "100"/);
   assert.match(wrong({ mhz: -1 }), /mhz lies between/);
   assert.match(wrong({ label: '' }), /label has \d+ to \d+ characters/);

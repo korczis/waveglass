@@ -85,7 +85,7 @@ const listed = (file, key, name) => (root) => JSON.parse(read(root, file))[key].
 /** The kinds of entity that carry an article, beside the guides: where it stands, and every entity that has or owes one, under its own name. */
 export const CARRIERS = {
   stage: { dir: 'docs/stages', what: 'DSP stage of server/dsp-chain.json', of: listed('server/dsp-chain.json', 'stages', 'name') },
-  mode: { dir: 'docs/modes', what: 'mode of native/receiver.rs', of: (root) => modes(root).map((m) => ({ id: m.id, name: m.id.toUpperCase() })) },
+  mode: { dir: 'docs/modes', what: 'mode of profiles/receive', of: (root) => modes(root).map((m) => ({ id: m.id, name: m.short })) },
   protocol: { dir: 'docs/protocols', what: 'protocol of server/protocols.json', of: listed('server/protocols.json', 'protocols', 'label') },
 };
 /** The article of each entity of a kind that has one, by the entity's id: its Markdown under the entity's own name. */
@@ -123,6 +123,23 @@ export function fill(text, values, path) {
 const list = (xs) => xs.join(', ');
 const mega = (hz) => String(hz / 1e6);
 
+/** The names of a workflow's jobs in the order they run: those that wait for nothing first, then those that need them. */
+export function stages(workflow) {
+  const jobs = new Map();
+  let job = null;
+  for (const t of workflow.slice(workflow.indexOf('\njobs:\n')).split('\n')) {
+    const id = /^ {2}([\w-]+):$/.exec(t);
+    if (id) jobs.set(id[1], job = { name: id[1], needs: [] });
+    const [, key, value] = (job && /^ {4}(name|needs): (.+)$/.exec(t)) || [];
+    if (key === 'name') job.name = value;
+    if (key === 'needs') job.needs = value.replace(/[[\]]/g, '').split(', ');
+  }
+  const depth = (j) => 1 + Math.max(-1, ...j.needs.map((n) => depth(jobs.get(n))));
+  const out = [];
+  for (const j of jobs.values()) (out[depth(j)] ||= []).push(j.name);
+  return out;
+}
+
 /**
  * Every fact a guide states that the repository gives: the radio's limits and defaults from the
  * server, the page's from src/, the multiplex from the simulator, the gains from the code that
@@ -142,7 +159,7 @@ export function facts(root) {
   const [lna, vga] = ['lna', 'vga'].map((id) => hackrf.gains.find((g) => g.id === id));
   const amp = hackrf.switches.find((s) => s.id === 'amp').gain.on;
   const bandwidth = hackrf.usable_bandwidth;
-  const listen = Number(find(root, 'native/receiver.rs', /i64::from\(rate\) \* (\d+) \/ 100/, 'where a channel may lie')[1]) / 100;
+  const listen = constant(root, 'native/profile/lib.rs', 'USABLE') / 100;
   const pilot = constant(root, 'native/sim.rs', 'PILOT');
   const dspRate = Number(pick(demo, /const DSP_RATE = (\d+)/, 'DSP_RATE')[1]);
   const usbRates = pick(usb, /const RATES = \[([^\]]+)\]/, 'the WebUSB rates')[1].split(',').map(Number);
@@ -155,7 +172,7 @@ export function facts(root) {
   const test = stations.find((s) => s.pilot && s.rds && 'right_tone_hz' in s);
   const algoglyph = pick(read(root, 'native/Cargo.toml'), /rev = "([0-9a-f]{40})"/, 'the algoglyph revision')[1];
   const deemphs = JSON.parse(read(root, 'server/openapi.json')).components.schemas.Params.properties.deemph.enum;
-  const jobs = [...read(root, '.github/workflows/ci.yml').matchAll(/^ {4}name: (.+)$/gm)].map((x) => x[1]);
+  const jobs = stages(read(root, '.github/workflows/ci.yml'));
   const says = (file, re, what) => pick(read(root, file), re, what)[1];
   const [bench, adr, chain] = ['native/bench_receiver.rs', '.ai/repo/adrs/0002-dsp-in-algoglyph.md', 'server/dsp-chain.json'];
   const engine = (re, what) => Number(find(root, 'native/radio/engine.rs', re, what)[1]);
@@ -216,7 +233,7 @@ export function facts(root) {
     service_user: pick(unit, /^User=(\S+)$/m, 'the unit\'s user')[1], service_group: pick(unit, /^Group=(\S+)$/m, 'the unit\'s group')[1],
     env_file: pick(unit, /^EnvironmentFile=-?(\S+)$/m, 'the unit\'s environment file')[1],
     band_count: String(bandList(root).length), panel_count: String(panels(root).length),
-    algoglyph_short: algoglyph.slice(0, 8), ci_jobs: jobs.map((j) => `"${j}"`).join(', then '),
+    algoglyph_short: algoglyph.slice(0, 8), ci_jobs: jobs.map((side) => side.map((j) => `"${j}"`).join(' beside ')).join(', then '),
   };
   // the figures' parameters, the same numbers the text states
   v.gain = { lna: { max: v.lna_max, step: lna.step, value: lna.default },
@@ -276,7 +293,9 @@ export function readmeTable(root, heading) {
   const readme = read(root, 'README.md');
   const at = readme.indexOf(`\n## ${heading}\n`);
   if (at < 0) throw new Error(`README.md has no section ${heading}`);
-  const rows = readme.slice(at).split(/\n## /)[1].split('\n').filter((l) => l.startsWith('|'))
+  // the first run of table lines: a section may hold more tables under its ### headings
+  const [table] = /(?:^\|.*\n)+/m.exec(readme.slice(at).split(/\n## /)[1]) || [''];
+  const rows = table.split('\n').filter(Boolean)
     .map((l) => l.slice(1, -1).split('|').map((c) => c.trim()));
   return { columns: rows[0], rows: rows.slice(2) };
 }

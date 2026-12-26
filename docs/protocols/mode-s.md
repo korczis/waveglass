@@ -187,7 +187,7 @@ If a single bit of it were wrong, its remainder would name it. If it were among 
 
 ## Where this lives in waveglass
 
-Finding and reading the bits is done by the library algoglyph in the module `mode_s`, and the meaning of the bits by its module `squitter`. The record [`protocols/mode-s.rhai`](file:protocols/mode-s.rhai) is short, since the timing is the standard's: it names the fields and gives twelve messages as an example. The build sends them through the receiver of the page and compares. What was heard of each aircraft is put together in [`native/devices.rs`](file:native/devices.rs) and shown by the panels of [the band](band:ads-b). The feature is described under [device protocols](feature:device-protocols).
+Finding and reading the bits is done by the library algoglyph in the module `mode_s`, and the meaning of the bits by its module `squitter`. The record [`protocols/mode-s.rhai`](file:protocols/mode-s.rhai) is short, since the timing is the standard's: it names the fields and gives twelve messages as an example. The build sends them through the receiver of the page and compares. What was heard of each aircraft is put together in [`native/devices.rs`](file:native/devices.rs) and shown by the panels of [the band](band:ads-b): the Sky tab draws the aircraft around their own middle, and the Map tab puts them on a real map. The ground of that map comes over the internet, the aircraft do not. The feature is described under [device protocols](feature:device-protocols).
 
 ## Limits
 

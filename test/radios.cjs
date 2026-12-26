@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane, radios } = require('./panes.cjs');
+const { chooseBand, pane, radios, arrives } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -53,8 +53,12 @@ function serve(args, env = {}) {
     serve([], { WAVEGLASS_STATION: 'Shut' })]);
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
-  if (!argv.includes('--url')) await context.route(`${SITE}/**`, (route) => (new URL(route.request().url()).pathname === '/app/'
-    ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(PAGE) }) : route.fulfill({ status: 404, body: '' })));
+  if (!argv.includes('--url')) await context.route(`${SITE}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/app/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(PAGE) });
+    if (/^\/app\/\w+\.wasm$/.test(pathname)) return route.fulfill({ contentType: 'application/wasm', body: fs.readFileSync(path.join(path.dirname(PAGE), path.basename(pathname))) });
+    return route.fulfill({ status: 404, body: '' });
+  });
   const page = await context.newPage();
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];
@@ -156,6 +160,27 @@ function serve(args, env = {}) {
     await page.screenshot({ path: path.join(OUT, 'radios-1366.png') });
   });
 
+  await step('a radio elsewhere takes its receivers from who runs it, and one older than profiles is read by its modes', async () => {
+    await pane(page, 'sound');
+    await page.click('#btn-profiles');
+    assert.match(await page.textContent('#profile-where'), /stands elsewhere/);
+    await page.click('#profile-put');
+    await page.waitForFunction(() => /who runs it adds its receivers/.test(document.getElementById('profile-errors').textContent));
+    await page.click('#profile-close');
+    await page.route(`${attic}/api/status`, async (route) => {
+      const res = await route.fetch();
+      const { limits: { profiles, ...limits }, ...status } = await res.json();
+      await route.fulfill({ response: res, json: { ...status, limits: { ...limits, modes: Object.fromEntries(profiles.filter((p) => p.aliases.length).map((p) => [p.aliases[0],
+        { bandwidth: p.parameters.width.default, min: p.parameters.width.min, max: p.parameters.width.max - p.parameters.width.step, step: p.parameters.width.step }])) } } });
+    });
+    await page.goto(APP);
+    await name('Attic');
+    await frames();
+    assert.deepEqual(await page.$$eval('#mode-group button', (all) => all.map((b) => b.textContent.trim())), ['WFM', 'NFM', 'AM']);
+    assert.equal(Number(await page.getAttribute('#in-width', 'max')), 250000, 'its own limit');
+    await page.unrouteAll({ behavior: 'wait' });
+  });
+
   await step('the page remembers it: the same radio again, silent, and tuned as its listeners left it', async () => {
     assert.equal((await kept()).radio, `at:${attic}`);
     await fetch(`${attic}/api/tune`, { method: 'POST', headers: { Authorization: 'Bearer opensesame' }, body: JSON.stringify({ listen: 97.7e6 }) });
@@ -197,6 +222,10 @@ function serve(args, env = {}) {
     await radios(own);
     const href = await own.getAttribute('#radio-public', 'href');
     assert.match(href, /^https:\/\/korczis\.github\.io\/waveglass\/app\/#radio=http%3A%2F%2F127\.0\.0\.1%3A\d+$/);
+    await arrives(own, own.locator('#radio-public'));
+    await own.keyboard.press('Escape');
+    await pane(own, 'tune'); // The footer is in the sidebar, folded in the FM view.
+    await arrives(own, own.locator('footer a[href$="openapi.json"]'));
     // loading a shared radio's page again tunes nothing
     const listen = (await params(attic)).listen;
     await own.goto(`${attic}/?f=98.000&listen=96.3&m=wfm`);
@@ -230,7 +259,7 @@ function serve(args, env = {}) {
     await pane(page, 'sound');
     await page.evaluate(() => { const v = document.getElementById('in-volume'); v.value = '0.4'; v.dispatchEvent(new Event('input')); });
     await pane(page, 'tune');
-    await page.click('[data-band="pmr446"]').catch(() => {});
+    await chooseBand(page, 'pmr446').catch(() => {});
     await page.goto(APP);
     await name('Attic');
     assert.equal(await page.inputValue('#in-volume'), '0.4');
@@ -256,6 +285,117 @@ function serve(args, env = {}) {
     assert.equal(await page.isVisible('#radio-panel'), false);
     const top = await page.evaluate(() => document.getElementById('chart-spectrum').getBoundingClientRect().top / innerHeight);
     assert.ok(top < 0.75, `the spectrum is on the first screen: ${top}`);
+  });
+
+  await step('a late network answer cannot replace a newer USB radio', async () => {
+    await page.setViewportSize({ width: 1366, height: 800 });
+    await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
+    await page.goto(APP);
+    await frames();
+    await allow();
+    // Let the real status reach the browser. Delay delivery to the application
+    // even after abort, as can happen while a body is being decoded.
+    await page.evaluate((url) => {
+      const fetch = window.fetch;
+      window.fetch = async (target, options) => {
+        const reply = await fetch(target, options);
+        if (target !== url) return reply;
+        window.fetch = fetch;
+        const body = await reply.json();
+        reply.json = () => new Promise((resolve) => {
+          window.releaseStatus = () => {
+            resolve(body);
+            return options.signal.aborted;
+          };
+        });
+        return reply;
+      };
+    }, attic + '/api/status');
+    await connect(attic);
+    await page.waitForFunction(() => window.releaseStatus);
+    await page.click('#btn-usb');
+    await name('HackRF One');
+    assert.ok(await page.evaluate(() => window.releaseStatus()));
+    await said(/^$/);
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n);
+    assert.equal(await page.textContent('#radio-name'), 'HackRF One');
+    assert.equal(await page.evaluate(() => window.__fakeHackrf.radio.mode), 1);
+    assert.deepEqual((await kept()).radios || [], []);
+    await radios(page);
+    await page.click('#btn-usb');
+    await name('Simulated radio');
+  });
+
+  await step('a failed or superseded HackRF open releases its handle', async () => {
+    const open = () => page.evaluate(async () => (await navigator.usb.getDevices())[0].opened);
+    await radios(page);
+    await page.evaluate(() => window.__fakeHackrf.set({ noBulk: true }));
+    await page.click('#btn-usb');
+    await page.waitForSelector('#btn-usb:enabled');
+    assert.match(await page.textContent('#usb-state'), /could not open/);
+    assert.equal(await open(), false);
+    await page.evaluate(async () => {
+      window.__fakeHackrf.set({ noBulk: false });
+      const [device] = await navigator.usb.getDevices();
+      const claim = device.claimInterface.bind(device);
+      device.claimInterface = async (n) => {
+        await claim(n);
+        await new Promise((done) => { window.releaseClaim = done; });
+      };
+    });
+    await page.click('#btn-usb');
+    await page.waitForFunction(() => window.releaseClaim);
+    assert.ok(await open());
+    await connect(attic);
+    await name('Attic');
+    await page.evaluate(() => window.releaseClaim());
+    await page.waitForFunction(() => !document.getElementById('btn-usb').disabled);
+    assert.equal(await open(), false);
+    assert.equal(await page.evaluate(() => window.__fakeHackrf.radio.mode), 0);
+    assert.equal(await page.textContent('#radio-name'), 'Attic');
+    assert.equal((await kept()).radio, `at:${attic}`);
+  });
+
+  await step('late status and tuning replies stay with the radio that received them', async () => {
+    await radios(page);
+    await page.evaluate(() => {
+      const { src } = window.__sdr;
+      const delay = new Promise((resolve) => { window.resumeRadio = resolve; });
+      const status = src.status;
+      src.status = async () => {
+        const answer = await status();
+        window.statusReady = true;
+        await delay;
+        return answer;
+      };
+      const tune = src.tune;
+      src.tune = async (update) => {
+        const answer = await tune(update);
+        window.tuneReady = true;
+        await delay;
+        return answer;
+      };
+    });
+    await page.fill('#in-token', 'opensesame');
+    await page.click('#token-form button');
+    await page.evaluate(() => {
+      window.tuned = window.WaveglassApp.AGENT.tune({ freq_mhz: 102, listen_mhz: 102.1 })
+        .then(() => true, () => false);
+    });
+    await page.waitForFunction(() => window.statusReady && window.tuneReady);
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await page.waitForFunction(() => !document.getElementById('radio-panel').offsetParent);
+    const dial = await page.evaluate(() => window.__sdr.dial);
+    assert.equal(await page.evaluate(() => {
+      window.resumeRadio();
+      return window.tuned;
+    }), false);
+    assert.equal(await page.evaluate(() => window.__sdr.dial), dial);
+    assert.doesNotMatch(await page.textContent('#page-title'), /Attic/);
+    assert.equal(await page.isVisible('#token-form'), false);
+    assert.equal((await kept()).radio, 'sim');
   });
 
   await step('no script error', async () => assert.equal(errors.join('\n'), ''));
