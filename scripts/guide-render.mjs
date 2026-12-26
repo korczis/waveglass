@@ -108,6 +108,8 @@ export function blocks(lines, res, where, from, ctx) {
         else items.push(lines[i].replace(/^(- |\d+\. )/, ''));
       }
       out.push(`<${tag}>${items.map((x) => `<li>${inline(x, res)}</li>`).join('')}</${tag}>`);
+    } else if (starts(l)) {
+      throw new Error(`${where}: a line that opens a block and is none, such as $$ with its equation beside it: ${l}`);
     } else {
       const para = [];
       while (i < lines.length && lines[i].trim() && !starts(lines[i])) para.push(lines[i++].trim());

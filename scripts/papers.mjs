@@ -69,7 +69,7 @@ export function within(target, label, { equations, labs }, known, where) {
 
 /** An equation on its own lines, with its number where it has one. */
 export function equation(tex, id, number, where, cls) {
-  return `<div class="not-prose flex items-center gap-3 my-5 overflow-x-auto ${cls}" tabindex="0" role="group" aria-label="${number ? `Equation ${number}` : 'An equation'}"${id ? ` id="eq-${id}"` : ''}>`
+  return `<div class="not-prose flex items-center gap-3 my-3 py-2 overflow-x-auto ${cls}" tabindex="0" role="group" aria-label="${number ? `Equation ${number}` : 'An equation'}"${id ? ` id="eq-${id}"` : ''}>`
     + `<div class="flex flex-wrap grow gap-x-10 gap-y-2 justify-center text-sm sm:text-base" translate="no">${tex.split('\\qquad').map((part) => `<div>${math(part, where, true)}</div>`).join('')}</div>${number ? `<span class="shrink-0 text-body" translate="no">(${number})</span>` : ''}</div>`;
 }
 

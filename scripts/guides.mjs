@@ -123,7 +123,17 @@ export function facts(root) {
   const jobs = [...read(root, '.github/workflows/ci.yml').matchAll(/^ {4}name: (.+)$/gm)].map((x) => x[1]);
   const says = (file, re, what) => pick(read(root, file), re, what)[1];
   const [bench, adr, chain] = ['native/bench_receiver.rs', '.ai/repo/adrs/0002-dsp-in-algoglyph.md', 'server/dsp-chain.json'];
+  const engine = (re, what) => Number(find(root, 'native/radio/engine.rs', re, what)[1]);
+  const spectra = constant(root, 'native/radio/engine.rs', 'SPECTRA');
+  const room = (kind) => engine(new RegExp(`Kind::${kind} => i\\.\\w+\\.join\\((\\d+)\\)`), `the queue of ${kind}`);
+  const cushion = (name) => Number(pick(read(root, 'src/cushion.js'), new RegExp(`const ${name} = (?:Math\\.round\\()?rate \\* ([\\d.]+)`), `the cushion's ${name}`)[1]);
+  const block = (spectra * fft) / rate;
   const v = {
+    spectra: String(spectra), block_samples: String(spectra * fft), block_ms: (block * 1e3).toFixed(1), frame_ms: String(time('frame') * 1e3), settle_ms: String(time('settle') * 1e3),
+    room_frames: String(room('Frames')), room_audio: String(room('Audio')), room_iq: String(room('Iq')), room_frames_ms: String(room('Frames') * time('frame') * 1e3),
+    room_audio_s: (room('Audio') * block).toFixed(2), room_iq_s: (room('Iq') * 0.02).toFixed(2),
+    cushion_s: String(cushion('least')), cushion_most_s: String(cushion('most')), cushion_room_s: String(cushion('room')), cushion_calm_s: String(cushion('calm')),
+    engine_bound_ms: says('native/radio/bench.rs', /for every kind of reader", .*"ms", (\d+)\.0/, 'the bound of a second of the radio'),
     window_db: says(chain, /no sidelobe above (-\d+) dB/, 'the window\'s sidelobes'), stage_db: says(chain, /rejecting by (\d+) dB/, 'a stage\'s rejection'),
     target_snr_db: says(chain, /reaches (\d+) dB SNR/, 'the high blend\'s target'),
     bench_alone_db: says(bench, /"alone", &clean, (\d+)\.0/, 'the floor alone'), bench_beside_db: says(bench, /&crowded, (\d+)\.0/, 'the floor beside a neighbour'),

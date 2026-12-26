@@ -98,5 +98,6 @@ test('an article places its parts where it says, and a broken one fails the buil
   assert.deepEqual(whole.map((s) => s.id), ['one', 'lab-sampling', 'fm', 'references']);
   assert.match(whole[0].html, /id="eq-a".*href="#eq-a">\(1\)<\/a> and <a [^>]*href="#ref-shannon1949">Shannon, 1949<\/a>, <math>.*An equation/);
   assert.throws(() => specs('## One\n\n$$\na\n'), /x.md: an equation that never ends/);
+  assert.throws(() => specs('## One\n\n$$ a = b $$\n'), /x.md: a line that opens a block and is none, such as \$\$ with its equation beside it: \$\$ a = b \$\$/);
   assert.throws(() => specs('## One\n\n<!-- lab:none -->\n'), /x.md: no lab none/);
 });

@@ -10,6 +10,9 @@ const DIR = join(dirname(fileURLToPath(import.meta.url)), '../src/labs');
 export const files = readdirSync(DIR).filter((n) => n.endsWith('.js')).sort();
 for (const f of files) await import(`../src/labs/${f}`);
 export const labs = globalThis.WaveglassLabs;
+/** The page's own modules some lab runs: served beside the labs. */
+export const used = [...new Set(Object.values(labs).flatMap((l) => l.uses || []))];
+for (const f of used) await import(`../src/${f}`);
 
 /** The controls' values a lab opens with, or those of one of its tasks: text, as a page reads them. */
 export const settings = (lab, solution = {}) => Object.fromEntries(lab.controls.map((c) => [c.name, String(solution[c.name] ?? c.value)]));
@@ -23,5 +26,5 @@ export function labSpec(id, where) {
     controls: lab.controls.map((c) => ({ ...c, name: `${id}.${c.name}` })),
     readouts: Object.entries(lab.outputs).map(([name, label]) => ({ name, label, value: out[name] })),
     tasks: lab.tasks.map(({ ask, why }, i) => ({ i: String(i), ask, why })),
-    props: { lab: id }, source: `src/labs/${id}.js`, caption: lab.caption };
+    props: { lab: id, ...(lab.uses && { uses: lab.uses }) }, source: `src/labs/${id}.js`, caption: lab.caption };
 }

@@ -2,6 +2,7 @@
 // opens with, and what a lab computes is what the article's equations say.
 // Run: node --test test/labs.test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { files, labSpec, labs, settings } from '../scripts/labs.mjs';
 
@@ -27,6 +28,13 @@ test('a file is a lab of its name, and each says what it is and what it measures
     assert.deepEqual(Object.keys(lab.run(settings(lab)).out), Object.keys(lab.outputs), id);
   }
   assert.throws(() => labSpec('nowhere', 'x.md'), /x.md: no lab nowhere \(one of /);
+});
+test('each word a lab draws is in the Czech catalogue', () => {
+  const { messages, same } = JSON.parse(readFileSync(new URL('../i18n/cs.json', import.meta.url), 'utf8'));
+  const said = new Set();
+  for (const lab of Object.values(labs)) lab.option(lab.run(settings(lab)), settings(lab), { ...ui, say: (x) => { said.add(x); return x; } });
+  assert.ok(said.size > 8);
+  assert.deepEqual([...said].filter((x) => !messages[x] && !same.includes(x)), []);
 });
 test('each task is open at first, its answer is within reach and solves it', () => {
   for (const [id, lab] of Object.entries(labs)) {
@@ -104,6 +112,32 @@ test('stereo: the separation is 40 log cot of the pilot\'s error, and one degree
   for (let e = 1; e <= 44; e += 1) near(run('stereo', { side: 'left', error: e }).num.separation, 40 * Math.log10(1 / Math.tan((e * Math.PI) / 180)), 0.01, `${e} degrees`);
   near(run('stereo', { side: 'left', error: 1 }).num.separation, 70, 0.5, 'one degree');
   near(run('stereo', { side: 'left', error: 10 }).num.separation, 30, 0.5, 'ten degrees');
+});
+test('the budget: the load is work over block, a pause is behind by its own length, and what does not fit is lost', () => {
+  for (const [cost, fft] of [[60, '8192'], [100, '2048']]) {
+    const { num } = run('budget', { rate: '8', fft, cost, pause: 0, hold: 50 });
+    near(num.load, cost * 8e-3 + 0.05 / num.block, 1e-9, 'the share of the time');
+    assert.equal(num.behind, 0, 'under its budget nothing waits');
+  }
+  const { num } = run('budget', { rate: '8', fft: '8192', cost: 60, pause: 100, hold: 200 });
+  near(num.behind, 100 - num.block * (1 - num.load), 1e-9, 'the block of the pause pays its own spare time back');
+  const over = run('budget', { rate: '20', fft: '8192', cost: 60, pause: 0, hold: 50 }).num;
+  near(over.lost, over.load - 1, 0.006, 'over its budget it loses the surplus');
+});
+test('the readers: what waits grows as 1 - T/S, a queue that drops bounds the age, and the quick reader never pays for it', () => {
+  for (const take of [200, 400]) near(run('readers', { policy: 'keep', take, room: 4 }).num.age, 20000 * (1 - 100 / take) + take, 250, `${take} ms`);
+  for (let room = 1; room <= 12; room++) for (const take of [120, 300, 500]) {
+    const { num } = run('readers', { policy: 'drop', take, room });
+    assert.ok(num.age <= room * 100 + 2 * take, `${take} ms, room ${room}: ${num.age}`);
+    near(num.lost / 200, 1 - 100 / take, 0.07, 'the share it never sees');
+    assert.deepEqual([num.quick <= 105, num.still], [true, 0]);
+  }
+});
+test('the cushion: a pause it covers is silent to the ear, and a clock drains or fills it when the equation says', () => {
+  assert.equal(run('cushion', { pause: 0.5, every: 10, drift: 0 }).num.gaps, 0);
+  const slow = run('cushion', { pause: 0, every: 20, drift: -5000 });
+  near(slow.points.find(([, y], i, all) => i > 1 && y < all[i - 1][1] && y < 0.01)[0], 0.6 + 0.6 / 5000e-6, 3, 'dry after C / drift');
+  assert.ok(slow.num.gaps >= 1 && slow.num.dropped === 0);
 });
 test('de-emphasis: 10 dB at 50 µs and 13 at 75 in mono, and stereo costs 21 dB', () => {
   const at = (sound, tau) => run('deemphasis', { sound, tau }).num;

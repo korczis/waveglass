@@ -203,10 +203,15 @@
    "app": null,
    "facts": {
     "audience": "integrate, learn",
-    "sections": 7,
-    "cites": 10
+    "sections": 20,
+    "cites": 12
    },
    "relations": {
+    "guide": [
+     "principle",
+     "topology",
+     "hardware"
+    ],
     "feature": [
      "sdr-bridges",
      "dsp-chain-plates",
@@ -214,10 +219,6 @@
      "landing-matrix",
      "site-bar",
      "done-gate"
-    ],
-    "guide": [
-     "topology",
-     "principle"
     ],
     "tool": [
      "dsp-chain"
@@ -244,7 +245,8 @@
    "relations": {
     "guide": [
      "topology",
-     "principle"
+     "principle",
+     "architecture"
     ],
     "operation": [
      "post-api-tune"

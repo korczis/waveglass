@@ -192,7 +192,7 @@
   const loadHost = () => { host = host || loadAsset(root, 'bands.js').then(() => fetch(`${root}app/rhai.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => window.WaveglassBands.interpreter(b)).catch((e) => { host = null; throw e; }); return host; };
   // a lab: the arithmetic the labs share, then its own model (src/labs/)
-  const loadLab = (f) => loadAsset(root, 'labs/kit.js').then(() => loadAsset(root, `labs/${f.props.lab}.js`)).then(() => window.WaveglassLabs[f.props.lab]);
+  const loadLab = (f) => Promise.all(['labs/kit.js', ...(f.props.uses || [])].map((x) => loadAsset(root, x))).then(() => loadAsset(root, `labs/${f.props.lab}.js`)).then(() => window.WaveglassLabs[f.props.lab]);
   const NEEDS = { frame: loadHost, lab: loadLab };
   const FIGURES = {
     // a device's frame: its first row on the air, and what the decoder makes of the whole burst

@@ -6,7 +6,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl, prose } from './components.mjs';
-import { files as labFiles, labSpec } from './labs.mjs';
+import { files as labFiles, labSpec, used } from './labs.mjs';
 import { citations, parts, works } from './papers.mjs';
 import { PRE, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
@@ -343,7 +343,7 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));
   for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js', 'bands.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   mkdirSync(join(dist, 'assets/labs'), { recursive: true });
-  for (const f of labFiles) copyFileSync(join(root, 'src/labs', f), join(dist, 'assets/labs', f));
+  for (const f of [...labFiles.map((n) => `labs/${n}`), ...used]) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   for (const k of r.kinds) {
     write(join(dist, `api/${k.plural}.json`), jsonText({ kind: k.kind, title: k.title, about: k.about, source: k.source,
       count: k.count, page: href(r, k.path, null),

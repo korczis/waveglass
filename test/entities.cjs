@@ -596,17 +596,28 @@ async function step(name, fn) {
 
   await step('an equation of an article is read by its number, a citation leads to its work, and a phone shows it whole or scrolls it alone', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(at('guides/principle/'));
-    await ready();
-    const { data } = await (await page.request.get(at('api/guides/principle.json'))).json();
-    const numbers = [...data.markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]);
-    assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.map((e) => [e.id, e.getAttribute('aria-label')])), numbers.map((n, i) => [`eq-${n}`, `Equation ${i + 1}`]));
-    assert.ok(await page.$$eval('main math', (ms) => ms.every((m) => m.getBoundingClientRect().height > 4)), 'the browser draws the mathematics');
-    const dead = await page.$$eval('main a[href^="#"]', (as) => as.map((a) => a.getAttribute('href')).filter((h) => !document.getElementById(h.slice(1))));
-    assert.deepEqual(dead, []);
-    await page.click('a[href="#ref-shannon1949"]');
-    assert.ok(await page.locator('#ref-shannon1949').isVisible());
-    assert.ok(await L(() => document.documentElement.scrollWidth <= innerWidth));
+    const { items } = await (await page.request.get(at('api/guides.json'))).json();
+    let papers = 0;
+    for (const { id } of items) {
+      const { data } = await (await page.request.get(at(`api/guides/${id}.json`))).json();
+      const numbers = [...data.markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]);
+      if (!numbers.length) continue;
+      papers += 1;
+      await page.goto(at(`guides/${id}/`));
+      await ready();
+      assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.map((e) => [e.id, e.getAttribute('aria-label')])), numbers.map((n, k) => [`eq-${n}`, `Equation ${k + 1}`]));
+      assert.ok(await page.$$eval('main math', (ms) => ms.every((m) => m.getBoundingClientRect().height > 4)), 'the browser draws the mathematics');
+      // the box scrolls sideways, so what stands above or below it is cut: every part has 4 px to spare
+      assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.filter((e) => { const b = e.getBoundingClientRect();
+        return e.scrollHeight > e.clientHeight || [...e.querySelectorAll('math, math *')].some((m) => { const r = m.getBoundingClientRect(); return r.height && (r.top < b.top + 4 || r.bottom > b.bottom - 4); }); }).map((e) => e.id)), [], `${id}: no equation is cut`);
+      const dead = await page.$$eval('main a[href^="#"]', (as) => as.map((a) => a.getAttribute('href')).filter((h) => !document.getElementById(h.slice(1))));
+      assert.deepEqual(dead, []);
+      const work = await page.locator('main a[href^="#ref-"]').first().getAttribute('href');
+      await page.locator(`main a[href="${work}"]`).first().click();
+      assert.ok(await page.locator(work).isVisible());
+      assert.ok(await L(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    assert.ok(papers >= 2);
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 

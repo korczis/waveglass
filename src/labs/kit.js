@@ -6,6 +6,7 @@
 //   outputs    { name: label }       what it measures
 //   run(s)     the model: from the controls' values to { out: { name: text }, num: { … }, … }
 //   option(d, s, ui)   the ECharts option that draws what run() gave
+//   uses       modules of src/ the model runs, when it runs the page's own code
 //   tasks      [{ ask, why, done(num, s), solution }]   what to find; the lab itself tells when it is found
 // To add one: write the file, and place it in an article as <!-- lab:<id> -->. scripts/labs.mjs reads
 // it at build time, src/entity.js runs it, test/labs.test.mjs solves each of its tasks.
