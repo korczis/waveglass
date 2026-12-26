@@ -82,6 +82,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (process.env.WG_WAIT_MS) page.setDefaultTimeout(Number(process.env.WG_WAIT_MS)); // a shorter wait for a missing element, while a change is in work
   // a HackRF over WebUSB, modelled (test/fake-hackrf.js): the browser cannot be handed a real one
   if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
+  if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') }); // and a Flipper Zero, over Web Serial
   // WG_COVERAGE=<file>: the page's and its Workers' coverage of src/*.js, for scripts/coverage.mjs
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
@@ -2045,6 +2046,83 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.reload();
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
       assert.equal(await page.isDisabled('#btn-usb'), false);
+    });
+  }
+
+  if (simulated) {
+    const flipper = (fn, arg) => page.evaluate(fn, arg);
+    const log = () => flipper(() => window.__flipper.log);
+    const reads = (id, re) => page.waitForFunction(([i, r]) => new RegExp(r).test(document.getElementById(i).textContent), [id, re.source], { timeout: 10000 });
+    const connect = async (re) => { await page.click('#btn-flipper'); await reads('flipper-state', re); };
+    const choose = (name) => page.click(`#flipper-files button:has-text("${name}")`);
+    await step('a Flipper on USB: its screen, its buttons and its card', async () => {
+      await pane(page, 'flipper');
+      await flipper(() => window.__flipper.set({ cancel: true }));
+      await connect(/^No port selected by the user/);
+      await flipper(() => window.__flipper.set({ cancel: false, silent: true }));
+      await connect(/close qFlipper, or plug it in again$/);
+      await flipper(() => window.__flipper.set({ silent: false, drop: window.WaveglassFlipperWire.KIND.power }));
+      await connect(/lost/);
+      await flipper(() => window.__flipper.set({ drop: 0 }));
+      await connect(/^Testing · firmware fake-1 · battery 87 %$/);
+      await page.waitForSelector('#flipper-files button');
+      const dark = () => flipper(() => { const d = document.getElementById('flipper-screen').getContext('2d').getImageData(0, 0, 128, 64).data; for (let x = 0; x < 128; x++) if (d[x * 4] === 0) return x; return -1; });
+      assert.equal(await dark(), 0, 'its screen is drawn');
+      await page.click('[data-flipper-key="ok"]');
+      await page.click('[data-flipper-key="up"]', { delay: 500 });
+      await page.focus('#flipper-screen');
+      const dial = await flipper(() => window.__sdr.dial);
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Shift+Backspace');
+      await page.keyboard.press('Shift');
+      await page.waitForFunction(() => window.__flipper.log.includes('key 5 1'));
+      assert.deepEqual((await log()).filter((l) => /^key \d [23]/.test(l)), ['key 4 2', 'key 0 3', 'key 2 2', 'key 5 3']);
+      assert.equal(await flipper(() => window.__sdr.dial), dial, 'the arrows are the Flipper\'s, not the dial\'s');
+      assert.equal(await dark(), 16, 'the screen follows its short presses');
+      await page.click('#flipper-large');
+      await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.id === 'flipper-stage');
+      await flipper(() => document.exitFullscreen());
+      await page.locator('#pane-flipper').screenshot({ path: path.join(OUT, `${TAG}-flipper.png`) });
+    });
+    await step('a recording is sent only after a yes, once, and Stop ends it', async () => {
+      await choose('remote');
+      await choose('bad.sub');
+      await reads('flipper-air', /^not sent from here: this file names no frequency/);
+      await choose('Up a folder');
+      await choose('roll.sub');
+      await reads('flipper-air', /a rolling code/);
+      assert.ok(await page.isDisabled('#btn-flipper-send'));
+      await choose('gate.sub');
+      await reads('flipper-facts', /^433\.92 MHz · Ook650 · Princeton$/);
+      await page.click('#btn-flipper-send');
+      assert.ok(!(await log()).includes('on the air'), 'one click sends nothing');
+      await flipper(() => window.__flipper.set({ late: 1 }));
+      await page.fill('#flipper-seconds', '10');
+      await page.click('#btn-flipper-now');
+      await page.waitForFunction(() => window.__flipper.log.includes('on the air'));
+      await page.click('#btn-flipper-stop');
+      await reads('flipper-air', /^sent$/);
+      assert.deepEqual((await log()).slice(-5), ['start Sub-GHz RPC', 'load /ext/subghz/gate.sub', 'on the air', 'off the air', 'exit']);
+      assert.ok(!(await page.isVisible('#btn-flipper-now')), 'the next one needs a new yes');
+      await page.click('#btn-flipper-send');
+      await flipper(() => window.__flipper.set({ refuse: { [window.WaveglassFlipperWire.KIND.start]: 17 } }));
+      await page.click('#btn-flipper-now');
+      await reads('flipper-air', /an app is open on the Flipper/);
+      await page.click('#btn-flipper');
+      await reads('flipper-state', /^disconnected$/);
+      assert.equal((await log()).at(-1), 'close');
+      assert.equal(await page.isVisible('#flipper-device'), false);
+      await connect(/^Testing/);
+      await flipper(() => window.__flipper.unplug());
+      await reads('flipper-state', /lost/);
+      await flipper(() => sessionStorage.setItem('fake-serial', 'absent'));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3, null, { timeout: 20000 });
+      await reads('flipper-state', /^this browser has no Web Serial/);
+      assert.ok(await page.isDisabled('#btn-flipper'));
+      await flipper(() => sessionStorage.removeItem('fake-serial'));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3, null, { timeout: 20000 });
     });
   }
 

@@ -86,9 +86,11 @@ The decision and its reviews are [ADR 0003](file:.ai/repo/adrs/0003-webusb-radio
 does not say is in
 [the WebUSB lesson](file:.ai/repo/knowledge/curated/webusb-hackrf.md).
 
-## Receive only
+## What transmits
 
-No code path transmits. The server only receives, and over WebUSB the page sends only the
+The server only receives, and over WebUSB the page sends only the
 requests that read the board, set the frequency, rate, filter and gains, and switch reception on
-and off: never one that transmits. The stations of the public demo are invented, so nothing you
+and off: never one that transmits yet. A Flipper Zero on your own computer does transmit, one
+recording at a time and only after you agree to it
+([ADR 0016](file:.ai/repo/adrs/0016-the-radio-is-bidirectional.md)). The stations of the public demo are invented, so nothing you
 hear there is a recording of a real place.

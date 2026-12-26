@@ -38,7 +38,7 @@
    "title": "Device protocols",
    "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
    "source": "protocols",
-   "count": 3,
+   "count": 5,
    "page": "https://korczis.github.io/waveglass/protocols/",
    "api": "https://korczis.github.io/waveglass/api/protocols.json"
   },
@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 31,
+   "count": 32,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -813,6 +813,8 @@
     ],
     "protocol": [
      "ev1527",
+     "ht12e",
+     "ht6p20",
      "nexus-th"
     ],
     "guide": [
@@ -951,6 +953,48 @@
     "bits": 24,
     "rows": 4,
     "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "ht12e",
+   "title": "HT12E",
+   "summary": "The Holtek 2^12 encoder: eight address bits (DIP switches or solder) and four data bits for the buttons, sent four times per press at 433.92 MHz. A fixed code — heard once, known for good.",
+   "page": "https://korczis.github.io/waveglass/protocols/ht12e/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/ht12e.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 12,
+    "rows": 4,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "ht6p20",
+   "title": "HT6P20",
+   "summary": "Holtek's 2^24 OTP encoder: twenty address bits and four data bits with a four-bit anti-code, sent at 433.92 MHz behind alarms, gate and car-door remotes. A fixed code — heard once, known for good.",
+   "page": "https://korczis.github.io/waveglass/protocols/ht6p20/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/ht6p20.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 28,
+    "rows": 4,
+    "fields": 3
    },
    "relations": {
     "band": [
@@ -1809,6 +1853,24 @@
      "topology",
      "hardware"
     ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "flipper-zero",
+   "title": "Flipper Zero",
+   "summary": "Use a Flipper Zero from the page, even one with a broken display, and send its own recordings.",
+   "page": "https://korczis.github.io/waveglass/features/flipper-zero/",
+   "api": "https://korczis.github.io/waveglass/api/features/flipper-zero.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=433.920&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
    }
   },
   {

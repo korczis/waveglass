@@ -1812,6 +1812,7 @@
     initBoard();
     initToken();
     initUsb();
+    window.WaveglassFlipperView({ $, say, heard, danger, serial: navigator.serial });
     initExplain();
     state.params = s ? s.params : null;
     paintRxWhere();
