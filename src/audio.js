@@ -16,7 +16,14 @@ class PcmPlayer extends AudioWorkletProcessor {
     this.cap = ${RATE} * 4; this.l = new Float32Array(this.cap); this.r = new Float32Array(this.cap);
     this.at = 0; this.n = 0; this.underruns = 0; this.dropped = 0; this.tick = 0;
     this.hand = cushion(${RATE}); this.rise = 0;
-    this.port.onmessage = (e) => this.push(e.data);
+    this.port.onmessage = (e) => { if (e.data === 'wipe') this.wipe(); else this.push(e.data); };
+  }
+  // what waits is of another station: it fades to silence and keeps its length, so the cushion stays full
+  wipe() {
+    for (let i = 0; i < this.n; i++) {
+      const w = (this.at + i) % this.cap; const g = Math.max(0, 1 - i / FADE);
+      this.l[w] *= g; this.r[w] *= g;
+    }
   }
   push(x) {
     for (let i = 0; i + 1 < x.length; i += 2) {
@@ -79,7 +86,9 @@ registerProcessor('pcm-player', PcmPlayer);`;
   function bufferEngine(ctx, out, stats, onStats) {
     let next = 0;
     const hand = window.WaveglassCushion(RATE);
-    return (f32) => {
+    const veil = ctx.createGain(); // over what is scheduled already, when it is of another station
+    veil.connect(out);
+    const play = (f32) => {
       const now = ctx.currentTime;
       if (next < now) {
         if (next > 0) { stats.underruns += 1; hand.dry(); }
@@ -95,13 +104,20 @@ registerProcessor('pcm-player', PcmPlayer);`;
       }
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.connect(out);
+      src.connect(veil);
       src.start(next);
       next += buf.duration;
       hand.played(frames);
       stats.buffered = next - now;
       if (onStats) onStats(stats);
     };
+    const wipe = () => {
+      const now = ctx.currentTime;
+      veil.gain.cancelScheduledValues(now);
+      veil.gain.setTargetAtTime(0, now, 0.002);
+      veil.gain.setValueAtTime(1, Math.max(next, now + 0.02));
+    };
+    return { play, wipe, veil };
   }
 
   function makeContext() {
@@ -118,23 +134,29 @@ registerProcessor('pcm-player', PcmPlayer);`;
     gain.connect(analyser).connect(ctx.destination);
     const stats = { buffered: 0, underruns: 0, dropped: 0, received: 0, running: true, engine: '' };
     let deliver;
+    let sound; // before the volume, for an encoder of the browser's own
+    let wipe;
     if (ctx.audioWorklet && ctx.sampleRate === RATE) {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
       await ctx.audioWorklet.addModule(url);
       URL.revokeObjectURL(url);
       const node = new AudioWorkletNode(ctx, 'pcm-player', { outputChannelCount: [CHANNELS] });
       node.connect(gain);
+      sound = node;
       node.port.onmessage = (e) => { Object.assign(stats, e.data); if (onStats) onStats(stats); };
       deliver = (f32) => node.port.postMessage(f32, [f32.buffer]);
+      wipe = () => node.port.postMessage('wipe');
       stats.engine = 'worklet';
     } else {
-      deliver = bufferEngine(ctx, gain, stats, onStats);
+      ({ play: deliver, wipe, veil: sound } = bufferEngine(ctx, gain, stats, onStats));
       stats.engine = 'buffers';
     }
     const abort = new AbortController();
     // Taps see every block before it is handed to the engine (which takes its buffer).
     const taps = new Set();
+    const hush = window.WaveglassHush({ rate: RATE });
     const push = (f32) => {
+      hush.pass(f32);
       stats.received += f32.length / CHANNELS / RATE;
       for (const t of taps) t(f32);
       deliver(f32);
@@ -153,29 +175,18 @@ registerProcessor('pcm-player', PcmPlayer);`;
     return {
       ctx, analyser, stats,
       setVolume(v) { gain.gain.setTargetAtTime(v, ctx.currentTime, 0.02); },
+      /** The station the radio took, and the one a frame is of: between two of them it is silent. */
+      tuned(key) { if (hush.tuned(key)) wipe(); },
+      heard(key) { if (hush.heard(key)) wipe(); },
       tap(fn) { taps.add(fn); return () => taps.delete(fn); },
+      stream() {
+        const to = ctx.createMediaStreamDestination();
+        sound.connect(to);
+        return { stream: to.stream, stop() { sound.disconnect(to); } };
+      },
       async stop() { abort.abort(); await ctx.close(); },
     };
   }
 
-  // 16-bit PCM WAV from float blocks in [-1, 1], `channels` interleaved.
-  function encodeWav(blocks, rate, channels = 1) {
-    const n = blocks.reduce((a, b) => a + b.length, 0);
-    const buf = new ArrayBuffer(44 + n * 2);
-    const v = new DataView(buf);
-    const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
-    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE');
-    str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, channels, true);
-    v.setUint32(24, rate, true); v.setUint32(28, rate * 2 * channels, true); v.setUint16(32, 2 * channels, true);
-    v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
-    let o = 44;
-    for (const b of blocks) {
-      for (let i = 0; i < b.length; i++, o += 2) {
-        v.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(b[i] * 32767))), true);
-      }
-    }
-    return new Blob([buf], { type: 'audio/wav' });
-  }
-
-  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, readSource, int16ToFloat, encodeWav };
+  window.WaveglassAudio = { RATE, CHANNELS, createPlayer, readSource, int16ToFloat };
 })();

@@ -1754,7 +1754,7 @@
    "kind": "feature",
    "id": "recorder",
    "title": "Recorder",
-   "summary": "Record up to 10 seconds of a station as a WAV file with one key.",
+   "summary": "Record a station with one key, for a second or for hours.",
    "page": "https://korczis.github.io/waveglass/features/recorder/",
    "api": "https://korczis.github.io/waveglass/api/features/recorder.json",
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",

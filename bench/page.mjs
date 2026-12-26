@@ -12,6 +12,12 @@ import '../src/pan.js';
 import '../test/fake-flipper.js';
 import { page as flipperPage } from '../test/fake-dom.mjs';
 import '../src/patience.js';
+import '../src/order.js';
+import '../src/steady.js';
+import '../src/hush.js';
+import '../src/flac.js';
+import '../src/recorder.js';
+import '../src/clip.js';
 
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassPatience: patience } = globalThis;
 const ROUNDS = 200000;
@@ -28,6 +34,11 @@ async function cost(fn, rounds = ROUNDS) {
 }
 
 let sink = 0;
+const order = globalThis.WaveglassOrder.create();
+const steady = globalThis.WaveglassSteady();
+const hush = globalThis.WaveglassHush({ rate: 48000 });
+const SOUND = new Float32Array(1920).fill(0.5);
+const AIR = Array.from({ length: 40 }, (_, i) => ({ hz: 87500000 + ((i * 17) % 40) * 200000, name: i % 5 ? `Radio ${i % 9}` : '', level: i % 13 }));
 const hand = cushion(48000);
 const STAGES = [{ id: 'lna', min: 0, max: 40, step: 8 }, { id: 'vga', min: 0, max: 62, step: 2 }];
 const shown = { classList: { remove() { sink += 1; } } };
@@ -41,6 +52,10 @@ const link = await open(flipper.port);
 const pane = flipperPage(['ok']);
 globalThis.document = pane.document;
 globalThis.addEventListener = () => {};
+const recorder = globalThis.WaveglassRecorder;
+const SPEECH = Int16Array.from({ length: 8192 }, (_, i) => 6000 * Math.sin((i >> 1) / 40) + ((i * 7919) % 97));
+const controls = Object.assign(new EventTarget(), { setAttribute() {}, classList: { toggle() {} } });
+const CLIP = { $: () => controls, say: (t) => t, rate: 48000, channels: 2, player: () => null, board: { get: () => 'wav' } };
 const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
 export const FIGURES = [
   // each move of the pointer, 120 a second
@@ -56,6 +71,18 @@ export const FIGURES = [
   { module: 'src/flipper/air.js', name: 'what a recording says of itself', bound: 100000, run: () => { sink += air(null).facts(RECORDING).mhz; }, rounds: 2000 },
   // each request, the model's own answer included
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
+  // each row of the list, ten times a second
+  { module: 'src/steady.js', name: 'may a row go', bound: 2000, run: (i) => { sink += steady.gone(i % 40, 100) ? 1 : 0; } },
+  // each 20 ms of sound
+  { module: 'src/hush.js', name: 'a block let through', bound: 20000, run: () => { sink += hush.pass(SOUND)[0]; } },
+  // 85 ms of stereo sound while it is recorded as FLAC
+  { module: 'src/flac.js', name: 'a block of 4096 frames packed', bound: 20000000, run: () => { sink += globalThis.WaveglassFlac({ rate: 48000, channels: 2 }).write(SPEECH)[0].length; }, rounds: 40 },
+  // once a recording
+  { module: 'src/recorder.js', name: 'the head of a WAV', bound: 50000, run: (i) => { sink += recorder.wavHead({ n: i * 4, rate: 48000, channels: 2, bits: 16 }).byteLength; }, rounds: 20000 },
+  // once a page
+  { module: 'src/clip.js', name: 'the recorder made ready', bound: 200000, run: () => { sink += globalThis.WaveglassClip(CLIP) ? 1 : 0; }, rounds: 200 },
+  // three times a second while the board of stations is open
+  { module: 'src/order.js', name: 'forty stations put in order', bound: 1000000, run: () => { sink += order.arrange(AIR, 'name').length; }, rounds: 500 },
   // once a page
   { module: 'src/flipper/view.js', name: 'the pane made ready', bound: 200000, run: () => { view(PANE); sink += 1; }, rounds: 2000 },
   // once an attempt to reach a radio, twelve seconds apart
