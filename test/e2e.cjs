@@ -543,8 +543,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await page.inputValue('#stations-order'), 'name');
     await stands('return a[0].localeCompare(b[0], undefined, { sensitivity: "base", numeric: true }) || a[1] - b[1]', 'by name');
     await page.selectOption('#stations-order', 'level');
-    const strongest = await page.evaluate(() => { const r = [...document.querySelectorAll('#signals-list button')].map((b) => Number(b.dataset.listen)); const f = window.__sdr.last; const near = (hz) => Math.max(...f.peaks.filter((p) => Math.abs(p.hz - hz) < 60000).map((p) => p.db)); return r.sort((a, b) => near(b) - near(a))[0] / 1e6; });
-    await page.waitForFunction((m) => parseFloat(document.querySelector('#panel-stations [data-mhz]').textContent) === m, strongest, { timeout: 8000 });
+    // two of nearly one level keep their places (HOLD_DB): the first is within that of the strongest, the last is the weakest
+    await page.waitForFunction(() => {
+      const levels = new Map(window.__sdr.signals.map((x) => [(x.hz / 1e6).toFixed(3), x.level]));
+      const l = [...document.querySelectorAll('#panel-stations [data-mhz]')].map((x) => levels.get(parseFloat(x.textContent).toFixed(3)));
+      return l.length > 2 && l.every(Number.isFinite) && Math.max(...l) - l[0] <= window.WaveglassOrder.HOLD_DB && Math.min(...l) === l.at(-1);
+    }, null, { timeout: 8000 });
     await page.selectOption('#stations-order', 'frequency');
     await stands('return a[1] - b[1]', 'by frequency');
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.state')).data.order), 'frequency', 'kept for the next visit');
