@@ -1,8 +1,15 @@
 # What is built, who says what, and what comes next
 
 Read on 2026-12-26 at `e689307`, and again on the branch that takes the last Python out (pull request #99),
-for the owner's brief on architecture and runtime extension. The order of work follows ADR 0022 (pull request #94): one path from
-the samples to the value is finished before a second is begun.
+for the owner's brief on architecture and runtime extension. The order of work follows ADR 0022 (pull request
+#94): one path from the samples to the value is finished before a second is begun.
+
+Added later the same day, at `19ec2e0`: receive profiles
+([ADR 0026](../../.ai/repo/adrs/0026-receivers-are-profiles.md)) give the modes one author. Their ranges,
+defaults and steps are in `profiles/receive/**/manifest.rhai`, and the server, the page and the API read them
+from there. So the first two rows under "Facts with more than one author" describe the code before that, and
+most of step 5 of the order of work is done. A profile chooses one compiled receiver and its settings; it
+composes no pipeline.
 
 ## Layers today
 
