@@ -2,3 +2,4 @@
 pub mod gate;
 pub mod http;
 pub mod mcp;
+pub mod rooms;

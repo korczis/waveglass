@@ -5,7 +5,6 @@
 //   main(id, kind, body)       one request's bytes, its length in front
 //   fields(bytes)              [[field, value], …]: a number, or the bytes of a text or a message
 //   framer()(bytes)            the whole messages that arrived with these bytes, as read() gives them
-//   lit(frame, x, y)           is this pixel of a 128 x 64 screen frame dark?
 (function (g) {
   'use strict';
   const WIDTH = 128;
@@ -91,7 +90,6 @@
   const value = (body, field, otherwise) => { const f = body.find(([k]) => k === field); return f ? f[1] : otherwise; };
   const text = (body, field) => new TextDecoder().decode(value(body, field, new Uint8Array(0)));
   // the screen's memory is eight rows a byte, the lowest bit on top
-  const lit = (frame, x, y) => ((frame[x + (y >> 3) * WIDTH] >> (y & 7)) & 1) === 1;
 
-  g.WaveglassFlipperWire = { KIND, WIDTH, HEIGHT, varint, readVarint, number, block, main, fields, framer, value, text, lit };
+  g.WaveglassFlipperWire = { KIND, WIDTH, HEIGHT, varint, readVarint, number, block, main, fields, framer, value, text };
 })(globalThis);

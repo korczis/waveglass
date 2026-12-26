@@ -31,6 +31,10 @@ httparse = "1"
 sha2 = "0.10"
 
 [[test]]
+name = "rooms"
+path = "tests/rooms.rs"
+
+[[test]]
 name = "gate"
 path = "tests/gate.rs"
 

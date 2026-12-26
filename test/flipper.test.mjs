@@ -6,11 +6,14 @@ import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/flipper/air.js';
 import '../src/gear/local.js';
+import '../src/gear/face.js';
 import '../src/flipper/view.js';
 import './fake-flipper.js';
 import { page } from './fake-dom.mjs';
 
 const { WaveglassFlipperWire: W, WaveglassFlipperLink: open, WaveglassFlipperAir: Air, WaveglassDrivers: [Driver], fakeFlipper } = globalThis;
+const { WaveglassFace: Face } = globalThis;
+const { lit } = Face;
 const later = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
 const until = async (is, what) => { for (let i = 0; i < 400; i++) { if (is()) return; await later(5); } throw new Error(`never: ${what}`); };
 async function linked(options = {}) {
@@ -39,8 +42,8 @@ test('messages are read however they arrive, and a stream that lost its place is
 test('a pixel stands where the screen has it', () => {
   const f = new Uint8Array(1024);
   f[128 + 5] = 0b100;
-  assert.equal(W.lit(f, 5, 10), true);
-  assert.equal(W.lit(f, 5, 9), false);
+  assert.equal(lit(f, W.WIDTH, 5, 10), true);
+  assert.equal(lit(f, W.WIDTH, 5, 9), false);
 });
 
 test('a session: what the device is, its card, its screen, its keys, and the way out', async () => {
@@ -54,7 +57,7 @@ test('a session: what the device is, its card, its screen, its keys, and the way
   await link.press('ok');
   await link.press('back', true);
   assert.deepEqual(device.log.filter((l) => l.startsWith('key')), ['key 4 0', 'key 4 2', 'key 4 1', 'key 5 0', 'key 5 3', 'key 5 1']);
-  assert.ok(seen.length >= 2 && W.lit(seen.at(-1)[0], 8, 0));
+  assert.ok(seen.length >= 2 && lit(seen.at(-1)[0], W.WIDTH, 8, 0));
   await link.close();
   await device.port.close(); // which a port still held refuses
 });
@@ -148,11 +151,12 @@ function pane() {
   const dom = page(['up', 'ok']);
   const device = fakeFlipper();
   globalThis.document = dom.document;
-  const driver = Driver.make({ $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: (t) => t, danger: (el, on) => { el.bad = on; }, wait: 60 });
+  const face = Face({ $: dom.$, open: () => 'it', failed: (e) => { dom.$('unit-state').textContent = e.message; } });
+  const driver = Driver.make({ face, $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: (t) => t, danger: (el, on) => { el.bad = on; }, wait: 60 });
   const at = { link: null, said: '' };
   const connect = async (knobs = {}) => {
     device.set(knobs);
-    try { at.link = await driver.open(device.port, { note: (t) => { at.said = t; }, gone: (why) => { at.link = null; at.said = why; } }); at.said = at.link.note; } catch (e) { at.link = null; at.said = driver.why(e); }
+    try { at.link = await driver.open(device.port, { id: 'it', note: (t) => { at.said = t; }, gone: (why) => { at.link = null; at.said = why; } }); at.said = at.link.note; } catch (e) { at.link = null; at.said = driver.why(e); }
     return at.said;
   };
   const rows = () => dom.$('unit-files').kids.map((li) => li.kids[0]);

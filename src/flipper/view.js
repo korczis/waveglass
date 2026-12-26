@@ -1,6 +1,5 @@
 // The driver of a Flipper Zero on this computer's USB (src/gear/local.js says what a driver is), and the
-// controls only such a device has: what its receiver hears (433.92 MHz at first), its live screen, its
-// buttons, the recordings on its card and sending one. They stand in the pane of the device that is
+// controls only such a device has: what its receiver hears (433.92 MHz at first), the recordings on its card and sending one. They stand in the pane of the device that is
 // open. A send takes two clicks: one says what will go on the air, the next puts it there
 // (src/flipper/air.js).
 //   wait       how long an answer may take, ms (src/flipper/link.js)
@@ -11,39 +10,26 @@
   const LINE = { baudRate: 230400, bufferSize: 65536 }; // the browser's own 255 bytes are less than a frame
   const PAUSE_MS = 500;
   const HOME = '/ext/subghz';
-  const LONG_MS = 400;
   const QUIET_MS = 120; // a packet's text is whole when this long nothing follows
   const SAME_MS = 2000; // a remote repeats its packet while it is held: one row, counted
   const ROWS = 50;
-  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Backspace: 'back' };
-  const PAPER = [255, 130, 0]; // the backlit panel's own orange and black, in either theme
   const ROW = 'flex w-full min-h-11 items-center justify-between gap-2 px-2 text-left text-sm text-heading rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';
 
   /** `open(port, { note, gone })` connects one; one at a time. */
-  function make({ $, say, heard, danger, wait }) {
-    const buttons = [...document.querySelectorAll('[data-unit-key]')];
-    const pen = $('unit-screen').getContext('2d');
+  function make({ $, say, heard, danger, wait, face }) {
     let port = null;
     let link = null;
     let air = null;
     let hooks = null;
+    let own = null; // its screen and buttons in the pane (src/gear/face.js)
     let ear = null; // while it listens: { text, timer, last }
     let chosen = null; // the recording shown: { path, ticket }
     const show = (id, on) => $(id).classList.toggle('hidden', !on);
     function state(id, text, bad = false) { $(id).textContent = text; danger($(id), bad); }
 
-    function draw(frame) {
-      const image = pen.createImageData(W.WIDTH, W.HEIGHT);
-      for (let y = 0; y < W.HEIGHT; y++) {
-        for (let x = 0; x < W.WIDTH; x++) {
-          image.data.set(W.lit(frame, x, y) ? [0, 0, 0, 255] : [...PAPER, 255], (y * W.WIDTH + x) * 4);
-        }
-      }
-      pen.putImageData(image, 0, 0);
-    }
     function paint() {
       show('unit-listen', !!link);
-      show('unit-device', !!link && !ear); // the device does one or the other
+      if (own) own.rest(!!ear); // the device does one or the other
       show('unit-card', !!link && !ear);
       $('btn-unit-listen').textContent = ear ? say('Stop listening') : say('Start listening');
       if (!link) choose(null);
@@ -65,9 +51,11 @@
       if (!old) return; // said already
       port = null; link = null; air = null;
       deaf();
+      faceless();
       await old.close().catch(() => {}); // an unplugged port may refuse to close
       tell.gone(heard(error.message));
     }
+    function faceless() { if (own) own.end(); own = null; }
     /** It listens no more. */
     function deaf() {
       if (ear) { clearTimeout(ear.timer); state('unit-ear', ''); }
@@ -127,7 +115,7 @@
           await picked.open(LINE);
           opened = true;
           port = picked;
-          return await g.WaveglassFlipperLink(picked, { onFrame: draw, onGone: gone, wait });
+          return await g.WaveglassFlipperLink(picked, { onFrame: (frame) => { if (own) own.draw(frame); }, onGone: gone, wait });
         } catch (e) {
           e.held = !opened;
           port = null;
@@ -146,6 +134,7 @@
         air = g.WaveglassFlipperAir(link);
         const info = await link.info();
         const power = await link.power();
+        own = face.put(told.id, { width: W.WIDTH, height: W.HEIGHT, press: (key, long) => link.press(key, long) });
         await link.watch();
         await folder(HOME);
         hooks = told;
@@ -162,6 +151,7 @@
       if (!old) return;
       port = null; link = null; air = null;
       deaf();
+      faceless();
       await old.close();
       await held.close().catch(() => {}); // unplugged at that moment
     }
@@ -221,21 +211,6 @@
       $('btn-unit-listen').disabled = true;
       try { await (ear ? rest() : listen()); } finally { $('btn-unit-listen').disabled = false; }
     }));
-
-    const press = doing('unit-state', async (key, long) => { if (link) await link.press(key, long); });
-    for (const b of buttons) {
-      let since = 0;
-      b.addEventListener('pointerdown', (e) => { since = e.timeStamp; });
-      // a click from the keyboard has no pointer before it, and is a short press
-      b.addEventListener('click', (e) => { press(b.dataset.unitKey, since > 0 && e.timeStamp - since >= LONG_MS); since = 0; });
-    }
-    $('unit-screen').addEventListener('keydown', (e) => {
-      if (!KEYS[e.key]) return;
-      e.preventDefault();
-      e.stopPropagation(); // the page's own keys move the dial
-      press(KEYS[e.key], e.shiftKey);
-    });
-    $('unit-large').addEventListener('click', () => { $('unit-screen').focus(); return $('unit-stage').requestFullscreen(); });
 
     return { open, why };
   }

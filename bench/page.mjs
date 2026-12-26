@@ -6,8 +6,11 @@ import '../src/auto-gain.js';
 import '../src/cushion.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
+import '../src/gear/room.js';
+import '../src/gear/share.js';
 import '../src/flipper/air.js';
 import '../src/gear/local.js';
+import '../src/gear/face.js';
 import '../src/flipper/view.js';
 import '../src/gear/state.js';
 import '../src/gear/params.js';
@@ -42,9 +45,16 @@ const RECORDING = new TextEncoder().encode(`Frequency: 433920000\nPreset: FuriHa
 const flipper = globalThis.fakeFlipper();
 await flipper.port.open({ baudRate: 230400 });
 const link = await open(flipper.port);
+const sealed = await globalThis.WaveglassRoom.room(globalThis.WaveglassRoom.key());
+const SCREEN = { do: 'is', screen: 'A'.repeat(1366) };
 const pane = flipperPage(['ok']);
 globalThis.document = pane.document;
 globalThis.addEventListener = () => {};
+const pageFace = globalThis.WaveglassFace({ $: pane.$, open: () => 'a', failed() {} });
+const shownFace = pageFace.put('a', { width: 128, height: 64, press() {} });
+const BITS = Uint8Array.from({ length: 1024 }, (_, i) => i % 251);
+globalThis.localStorage = { getItem: () => null };
+const SHARING = { $: pane.$, say: (t) => t, danger() {}, gear: { get: () => ({ devices: [] }), on() {} }, face: pageFace, put() {}, post: null };
 const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {} };
 const BAND = [gear.SPECTRUM];
 const DEVICES = Array.from({ length: 20 }, (_, i) => ({ id: `a:${i}`, name: `Radio ${i}`, can: BAND }));
@@ -70,6 +80,12 @@ export const FIGURES = [
   { module: 'src/flipper/air.js', name: 'what a recording says of itself', bound: 100000, run: () => { sink += air(null).facts(RECORDING).mhz; }, rounds: 2000 },
   // each request, the model's own answer included
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
+  // each frame that leaves for a guest, four a second
+  { module: 'src/gear/room.js', name: 'a frame sealed and opened', bound: 2000000, run: async () => { sink += (await sealed.open('host', await sealed.close('host', SCREEN))).screen.length; }, rounds: 200 },
+  // each frame of a device's screen, ten a second at most
+  { module: 'src/gear/face.js', name: 'a frame drawn', bound: 5000000, run: () => { shownFace.draw(BITS); sink += 1; }, rounds: 200 },
+  // once a page
+  { module: 'src/gear/share.js', name: 'the sharing made ready', bound: 500000, run: () => { sink += globalThis.WaveglassShare(SHARING).acts({ phase: 'idle' }).length; }, rounds: 500 },
   // once a page
   { module: 'src/flipper/view.js', name: 'the driver made ready', bound: 200000, run: () => { handheld.make(PANE); sink += 1; }, rounds: 2000 },
   // each frame of the spectrum, ten a second, and each second of the clock

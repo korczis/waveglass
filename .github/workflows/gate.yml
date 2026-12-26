@@ -8,7 +8,7 @@ on:
     branches: [main]
     paths: [native/server/**, deploy/gate/**, scripts/gate-*, server/remote.json, .github/workflows/gate.yml]
   pull_request:
-    paths: [native/server/gate.rs, deploy/gate/**, scripts/gate-*, server/remote.json, .github/workflows/gate.yml]
+    paths: [native/server/gate.rs, native/server/rooms.rs, deploy/gate/**, scripts/gate-*, server/remote.json, .github/workflows/gate.yml]
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:

@@ -170,7 +170,7 @@
     if (!box || box.offsetWidth === 0 || box.offsetParent === null) {
       throw new Error('ecInit: ' + id + ' is hidden or has no width'); // untested: a mistake in the page's own code; every chart is made in a box that shows
     }
-    const chart = echarts.init(box, null, { renderer: 'canvas' });
+    const chart = echarts.init(box, window.WaveglassTheme.chart, { renderer: 'canvas' });
     const setOption = chart.setOption.bind(chart);
     chart.setOption = (opt, ...rest) => setOption(Object.assign({
       // Live data: animation would lag the stream, so only the first draw animates.
@@ -621,7 +621,7 @@
     return {
       backgroundColor: 'transparent',
       grid: { ...GRID, top: 26, bottom: 24 },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'line' },
+      tooltip: { show: $('no-radio').classList.contains('hidden'), trigger: 'axis', axisPointer: { type: 'line' },
         formatter: (ps) => { const p = ps[0]; return p ? [`${p.value[0].toFixed(4)} MHz`, `${p.value[1].toFixed(1)} dBFS`, ...partsAt(p.value[0])].join('<br>') : ''; } },
       xAxis: { type: 'value', name: 'MHz', nameLocation: 'start', nameGap: 8, nameTextStyle: { color: t.muted, align: 'right', verticalAlign: 'top', padding: [6, 0, 0, 0] }, axisLabel: { color: t.muted,
         formatter: (v) => v.toFixed(2) }, axisLine: { lineStyle: { color: t.grid } }, splitLine: { lineStyle: { color: t.grid } } },
@@ -831,6 +831,17 @@
     $('sim-badge').classList.toggle('hidden', !frame.simulated);
   }
 
+  /** The notice that no radio answers. The curve under it is the last one heard, so it is not read out:
+   * a tooltip over it would name a level nobody measures now. */
+  function radioNotice(shown) {
+    if ($('no-radio').classList.contains('hidden') !== shown) return;
+    $('no-radio').classList.toggle('hidden', !shown);
+    const chart = charts['chart-spectrum'];
+    if (!chart) return; // it reads the notice when it is made
+    chart.dispatchAction({ type: 'hideTip' });
+    chart.setOption({ tooltip: { show: !shown } });
+  }
+
   function onFrame(frame) {
     if (frame.error) {
       const raw = String(frame.error).replace(/^\w+: /, ''); // without Python's exception class
@@ -841,10 +852,10 @@
       $('no-radio-check').classList.toggle('hidden', /radio bridge/.test(raw)); // it is not at this server's computer
       const lang = new URLSearchParams(location.search).get('lang'); // the server picks the page by it
       $('no-radio-demo').href = `?demo=1${lang ? `&lang=${encodeURIComponent(lang)}` : ''}`;
-      $('no-radio').classList.remove('hidden');
+      radioNotice(true);
       return;
     }
-    $('no-radio').classList.add('hidden');
+    radioNotice(false);
     state.frames += 1;
     state.last = frame;
     const now = performance.now();
@@ -1712,8 +1723,10 @@
     unit.fill(link.values()); // what is in force, whatever was asked for
     $('unit-state').textContent = said;
   } });
+  // the screen and the buttons of the device whose pane is open, wherever it is
+  const face = window.WaveglassFace({ $, open: () => (window.WaveglassGear.opened(gear.get()) || {}).id, failed: (e) => { $('unit-state').textContent = heard(e.message); danger($('unit-state'), true); } });
   const local = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: window.WaveglassDrivers, browser: window.isSecureContext ? { usb: navigator.usb, serial: navigator.serial } : {}, say, heard, tell: tellLocal, take, leave: goHome,
-    context: { $, say, heard, danger, records: DEVICES.protocols,
+    context: { $, say, heard, danger, face, records: DEVICES.protocols,
       // the tuning goes along; another radio keeps its own stages and switches
       tuning() { const { gains, switches, settings, ...tuning } = state.params || {}; return tuning; },
       onBlock(q, perf) { state.local = q; state.perf = perf; paintReceiverCost(); } },
@@ -1730,6 +1743,21 @@
     });
     window.addEventListener('pagehide', () => local.letGo());
     return local.refresh();
+  }
+
+  // ---- a device shared by its owner, or with a guest (src/gear/share.js) ----------------------------
+  const MEET = JSON.parse($('remote-spec').textContent).rendezvous;
+  const share = window.WaveglassShare({ $, say, danger, gear, face, post: MEET && window.isSecureContext ? window.WaveglassRoom.gate(MEET) : null,
+    put: (found) => putShared(found), opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); },
+    // the public page, wherever this one is served from; the key stands after the #, which reaches no server
+    link: (key) => `${document.querySelector('link[rel=canonical]').href}#${new URLSearchParams({ shared: key })}` });
+  const putShared = window.WaveglassDevicesPage.way('room', { title: say('Shared with you'), choose: () => share.choose(), acts: (d) => share.acts(d) });
+  /** A link to somebody's device: its key leaves the address bar once it is read; the rest of the link stays. */
+  function openShared() {
+    const rest = new URLSearchParams(location.hash.slice(1));
+    const key = rest.get('shared');
+    if (key) { rest.delete('shared'); history.replaceState(null, '', location.pathname + location.search + (rest.size ? `#${rest}` : '')); }
+    return share.join(key);
   }
 
   // ---- a radio over the internet (src/remote.js) ---------------------------------------------------
@@ -1809,7 +1837,11 @@
     if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
     radios.open();
     // who came by a link came for the radio: the list that lies over it goes, unless its key was not taken
-    if (await remotes.choose(id, key) && (!key || state.src.mayTune)) radios.close();
+    const called = remotes.choose(id, key);
+    writeUrl(); // the radio is in the address while it is called, so loading the page again calls it too
+    const answered = await called;
+    writeUrl(); // and leaves it when it refused
+    if (answered && (!key || state.src.mayTune)) radios.close();
   }
 
   // ---- boot -----------------------------------------------------------------------------------------
@@ -1847,6 +1879,7 @@
     initBoard();
     initToken();
     await initLocal();
+    openShared();
     initExplain();
     state.params = s ? s.params : null;
     paintRxWhere();
@@ -1873,7 +1906,11 @@
     $('btn-pause').addEventListener('click', pause);
     if (url.remote) openRemote(url.remote, key);
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
-    window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
+    window.addEventListener('hashchange', () => {
+      const given = new URLSearchParams(location.hash.slice(1)); // each takes its own out of the address
+      if (given.has('shared')) openShared();
+      if (given.has('key')) openRemote(readUrl().remote, takeKey());
+    });
     paintRadios();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));

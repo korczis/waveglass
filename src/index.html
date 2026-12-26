@@ -277,6 +277,34 @@
             </div>
             <p class="mt-2 text-xs text-body">Hold a button for a long press. These are the device's own buttons: its menus can transmit too.</p>
           </section>
+          <section id="unit-ask" aria-labelledby="unit-ask-title" class="px-2" x-show="$store.gear.can('asks')">
+            <h2 id="unit-ask-title" class="mb-1 text-sm font-semibold text-heading">Its buttons</h2>
+            <p class="text-xs font-medium text-heading"><span id="unit-word" role="status"></span> <span id="unit-left" class="tabular-nums"></span></p>
+            <form id="unit-ask-form" class="mt-2 space-y-2">
+              <label for="in-unit-name" class="block text-sm font-medium text-heading">Your name, for the owner</label>
+              <input id="in-unit-name" type="text" maxlength="40" autocomplete="nickname" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2 placeholder:text-body">
+              <button id="btn-unit-ask" type="submit" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium w-full">Ask to press the buttons</button>
+            </form>
+          </section>
+          <section id="share" aria-labelledby="share-title" class="px-2" x-show="$store.gear.can('screen') && $store.gear.can('buttons')">
+            <h2 id="share-title" class="mb-1 text-sm font-semibold text-heading">Share it with a friend</h2>
+            <p class="text-xs text-body">Who has the link sees this screen, live. They may press the buttons only after you say yes, for ten minutes, and you can stop it at any moment.</p>
+            <div id="share-off" class="mt-2">
+              <button id="btn-share" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary w-full">Make a link</button>
+              <p id="share-none" class="mt-2 text-xs text-body">This page has no public meeting place, so nothing can be shared from it.</p>
+            </div>
+            <div id="share-on" class="hidden mt-2 space-y-2">
+              <label for="share-link" class="block text-sm font-medium text-heading">The link</label>
+              <input id="share-link" type="text" readonly translate="no" class="bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11 px-2 placeholder:text-body">
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btn-share-copy" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium">Copy the link</button>
+                <button id="btn-share-end" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">End the link</button>
+              </div>
+              <p id="share-copied" role="status" class="text-xs font-medium text-heading empty:hidden"></p>
+              <p id="share-who" class="text-xs text-body"></p>
+              <p class="text-xs text-body">It works while this page is open and the device is connected, until you end it.</p>
+            </div>
+          </section>
           <section id="unit-card" aria-labelledby="unit-card-title" class="hidden px-2" x-show="$store.gear.can('files')">
             <h2 id="unit-card-title" class="mb-1 text-sm font-semibold text-heading">Recordings on its card</h2>
             <p id="unit-path" class="text-xs text-body break-all" translate="no"></p>
@@ -545,7 +573,7 @@
             <p>The server keeps trying, and the spectrum appears here by itself. <a id="no-radio-demo" class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline" href="?demo=1">Open the simulated radio meanwhile</a></p>
           </div>
         </div>
-        <div id="chart-spectrum" class="touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to, as wide as its filter; drag its edges to change the width, or the spectrum itself to move along the band"></div>
+        <div id="chart-spectrum" class="relative z-1 touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to, as wide as its filter; drag its edges to change the width, or the spectrum itself to move along the band"></div>
         <div id="chart-waterfall" class="touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Waterfall: power over frequency and the last frames, newest at the top"></div>
         <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs tabular-nums text-body">
           <p id="honesty" class="min-h-8 line-clamp-2 tabular-nums min-w-0 basis-full lg:min-h-4 lg:line-clamp-1">–</p>
@@ -568,6 +596,15 @@
         <a id="clip-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" download>Save WAV</a>
         <a id="oscilla-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" href="https://korczis.github.io/oscilla/#m=analyzer" target="_blank" rel="noopener" title="OSCILLA, the acoustic laboratory: open the saved clip in its analyser">OSCILLA ↗</a>
         <button id="clip-close" type="button" class="inline-flex h-11 w-11 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium lg:h-8 lg:w-8"><span class="sr-only">Close</span><svg class="w-3 h-3" fill="none" viewBox="0 0 14 14" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M1 1l12 12M13 1L1 13"/></svg></button>
+      </div>
+      <div id="share-bar" role="group" aria-labelledby="share-said" class="hidden fixed inset-x-3 bottom-17 z-50 p-3 text-sm rounded-base shadow bg-neutral-primary-soft border border-warning-subtle sm:left-auto sm:max-w-sm lg:bottom-3">
+        <p class="font-medium text-heading"><span id="share-said" role="status"></span> <span id="share-left" class="tabular-nums"></span></p>
+        <p id="share-risk" class="mt-1 text-xs text-body">The buttons open all its menus: they can transmit, and type into this computer as a keyboard. Say yes only to somebody you trust.</p>
+        <div class="flex flex-wrap gap-2 mt-2">
+          <button id="btn-share-yes" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-brand hover:bg-brand-strong focus:ring-brand-medium">Allow for 10 minutes</button>
+          <button id="btn-share-no" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-neutral-tertiary">Not now</button>
+          <button id="btn-share-stop" type="button" class="min-h-11 px-3 text-xs font-medium rounded-base focus:ring-4 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed text-white bg-danger hover:bg-danger-strong focus:ring-danger-medium hidden">Stop it now</button>
+        </div>
       </div>
       <p id="tune-error" class="hidden fixed right-3 bottom-17 z-40 max-w-sm p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle lg:bottom-3" role="alert"></p>
     </main>
@@ -660,6 +697,9 @@
   <script data-inline-src="./devices.js"></script>
   <script data-inline-src="./demo.js"></script>
   <script data-inline-src="./gear/local.js"></script>
+  <script data-inline-src="./gear/face.js"></script>
+  <script data-inline-src="./gear/room.js"></script>
+  <script data-inline-src="./gear/share.js"></script>
   <script data-inline-src="./usb.js"></script>
   <script data-inline-src="./flipper/wire.js"></script>
   <script data-inline-src="./flipper/link.js"></script>

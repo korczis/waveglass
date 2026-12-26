@@ -4,7 +4,7 @@
 //   (what `set(update, descriptor)` leaves in force, `values()` says)
 //   { id, api: 'usb' | 'serial', name, about, kind: 'radio' | 'device', may: [ability], filters: [the browser's own filters],
 //     back,                      true: it is connected again by itself when it is plugged in again
-//     make(context) → { open(handle, { note(text), gone(why) }) → { note, close(), source?, params?, values?, set? },
+//     make(context) → { open(handle, { id, note(text), gone(why) }) → { note, close(), source?, params?, values?, set? },
 //                       why(error) → text } }
 //
 // `source` is given by a device that receives a band (src/usb.js), `params` by one that is set. What was
@@ -61,7 +61,7 @@
       tell('');
       const driver = made.get(k.driver);
       try {
-        k.link = await driver.open(k.handle, { note: (note) => gear.send({ type: 'trying', id, note }),
+        k.link = await driver.open(k.handle, { id, note: (note) => gear.send({ type: 'trying', id, note }),
           gone: (why) => { k.link = null; gear.send({ type: 'failed', id, why }); refresh(); } });
         const { source, params } = k.link;
         k.wanted = true;

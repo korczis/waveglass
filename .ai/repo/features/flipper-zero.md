@@ -17,6 +17,8 @@ tags: [usb, transmit, ui]
 
 It opens a Flipper by a click, mirrors its screen as it changes, and takes short and long presses from the page's buttons or from the keyboard. A recording names its frequency, modulation and protocol before anything is sent. One agreement is good for one send, and the key is always let go. Listening uses the receiver of the device's own command line, so the screen rests meanwhile and nothing can be sent.
 
+It can be shared: a link shows its live screen to a friend, who presses its buttons only after the owner says yes, for ten minutes at most, and the owner stops it with one click.
+
 ## What it does not do
 
 It sends no rolling code, writes nothing to the card and changes no setting of the device. Infrared, NFC and RFID are reached through the Flipper's own menus only. No agent can transmit through it. It works in Chrome and Edge on a computer.
@@ -29,6 +31,8 @@ It sends no rolling code, writes nothing to the card and changes no setting of t
 - test: a Flipper on USB: its screen, its buttons and its card
 - test: a recording is sent only after a yes, once, and Stop ends it
 - test: test/flipper.test.mjs
+- test: allowed, the friend's finger moves the device, and both see it
+- test: test/room.test.mjs
 - doc: ### A Flipper Zero on this computer (Web Serial)
 - explained: Remotes, doorbells and sensors the device can decode
 - ui: btn-unit-listen

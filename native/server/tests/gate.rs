@@ -15,7 +15,7 @@ const SECRET: &str = "a-secret-of-the-uplink-0123456789abcdef";
 const MS: fn(u64) -> Duration = Duration::from_millis;
 
 fn quick() -> Times {
-    Times { hold: MS(400), grace: MS(300), list: MS(600), call: MS(900), pause: (MS(20), MS(100)) }
+    Times { hold: MS(400), grace: MS(300), list: MS(600), call: MS(900), pause: (MS(20), MS(100)), stays: MS(2000) }
 }
 
 /// A gate in this process, gone when dropped.
@@ -369,4 +369,15 @@ fn a_gate_that_holds_all_it_can_says_so() {
     until("full", || status() == 429);
     drop(slow);
     until("free again", || status() == 200);
+}
+
+#[test]
+fn two_pages_meet_at_the_gate_though_nobody_is_home() {
+    let gate = Door::new();
+    let room = format!("{}/rooms/0123456789abcdef0123456789abcdef", gate.1);
+    let said = |side: &str, body: &str| ask("POST", &format!("{room}/{side}"), body, "");
+    assert_eq!(said("guest", r#"{"say":[]}"#).0, 404);
+    assert_eq!(said("host", r#"{"say":["sealed"]}"#).0, 200);
+    assert_eq!(said("guest", r#"{"after":0,"say":[]}"#).2, json!({ "at": 1, "heard": ["sealed"] }));
+    assert_eq!(ask("GET", &format!("{room}/host"), "", "").0, 404, "a room is not read by its address");
 }
