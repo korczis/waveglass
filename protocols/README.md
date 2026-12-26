@@ -67,7 +67,9 @@ A device's own number is left out of the answer.
 | `parity(#{ over: [from, bits], odd })` | one bit that makes the ones even in number, or odd |
 
 A record needs a check in its frame or three equal rows. `frame.lead: [fewest, most]` is a preamble of ones before a lone row,
-`frame.tail` the bits some makes add after a frame with a `crc`. `models` are the names it is sold under: a
+`frame.tail` the bits some makes add after a frame with a `crc`. `device: "<id>"` names the device
+where it sends its values in messages of several kinds: each kind is a record, and their values stand in one row.
+`models` are the names it is sold under: a
 name is no new decoder.
 
 ### Which coding

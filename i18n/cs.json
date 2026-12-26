@@ -1,5 +1,9 @@
 {
  "messages": {
+  "LaCrosse TX3 humidity": "LaCrosse TX3, vlhkost",
+  "The second message of an older LaCrosse outdoor sensor: how humid the air is. It stands in one row with the temperature the sensor sends beside it.": "Druhá zpráva staršího venkovního čidla LaCrosse: vlhkost vzduchu. Ukazuje se v jednom řádku s teplotou, kterou čidlo posílá vedle ní.",
+  "The outdoor sensors of older LaCrosse weather stations. The temperature and the humidity are two messages, each with a parity bit and a sum.": "Venkovní čidla starších meteostanic LaCrosse. Teplota a vlhkost jsou dvě zprávy, každá s paritním bitem a součtem.",
+  "a parity bit in the frame, an exclusive or of {1} bits in the frame, a sum of {2} bits in the frame": "paritní bit v rámci, výhradní součet v rámci ({1} bitů) a součet v rámci ({2} bity)",
   "Read a recording from a file": "Přečíst nahrávku ze souboru",
   "A Flipper Zero's .sub, or the samples of HackRF, rtl_433 or URH. It is read in this page and sent nowhere.": "Soubor .sub z Flipperu Zero, nebo vzorky z HackRF, rtl_433 či URH. Přečte se přímo v této stránce a nikam se neposílá.",
   "Format of the samples": "Formát vzorků",
@@ -2188,6 +2192,7 @@
   "Bresser 3CH",
   "Eurochron EFTH-{1}",
   "Hollarm",
+  "LaCrosse TX3",
   "Opus XT300",
   "Paradox Magellan",
   "Prologue",

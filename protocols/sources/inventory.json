@@ -1,7 +1,7 @@
 {
  "schema": "waveglass-decoder-sources/1",
  "read": "2026-12-26",
- "counts": {"decoders":558,"by_upstream":{"flipper":52,"mayhem":85,"rtl_433":421},"by_eligibility":{"out_of_scope":119,"eligible":232,"reference_only":207},"eligible":232,"eligible_covered":28,"protocols":25},
+ "counts": {"decoders":558,"by_upstream":{"flipper":52,"mayhem":85,"rtl_433":421},"by_eligibility":{"out_of_scope":119,"eligible":232,"reference_only":207},"eligible":232,"eligible_covered":29,"protocols":27},
  "decoders": [
   {"id":"flipper:alutech_at_4n","upstream":"flipper","path":"lib/subghz/protocols/alutech_at_4n.c","symbol":"alutech_at_4n","keying":"ook","bands":["433"],"evidence":["source"],"of":"a rolling code","eligibility":"out_of_scope","reason":"a rolling code","implementation":"not_started"},
   {"id":"flipper:ansonic","upstream":"flipper","path":"lib/subghz/protocols/ansonic.c","symbol":"ansonic","keying":"fsk","bands":["315","433"],"evidence":["source"],"eligibility":"eligible","reason":"needs a receiver of fsk, which algoglyph has not","implementation":"not_started"},
@@ -368,7 +368,7 @@
   {"id":"rtl_433:lacrosse_ws6868_tx231rw","upstream":"rtl_433","path":"src/devices/lacrosse_ws6868.c","symbol":"lacrosse_ws6868_tx231rw","keying":"fsk","coding":"pcm","bands":["868"],"evidence":["recordings"],"eligibility":"reference_only","reason":"states 868 MHz only","implementation":"not_started"},
   {"id":"rtl_433:lacrosse_ws6868_tx232th","upstream":"rtl_433","path":"src/devices/lacrosse_ws6868.c","symbol":"lacrosse_ws6868_tx232th","keying":"fsk","coding":"pcm","bands":["868"],"evidence":["recordings"],"eligibility":"reference_only","reason":"states 868 MHz only","implementation":"not_started"},
   {"id":"rtl_433:lacrosse_ws7000","upstream":"rtl_433","path":"src/devices/lacrosse_ws7000.c","symbol":"lacrosse_ws7000","keying":"ook","coding":"pwm","bands":["433"],"evidence":["recordings"],"eligibility":"eligible","reason":"needs a specification that is not the GPL source","implementation":"not_started"},
-  {"id":"rtl_433:lacrossetx","upstream":"rtl_433","path":"src/devices/lacrosse.c","symbol":"lacrossetx","keying":"ook","coding":"pwm","bands":["433","915"],"evidence":["source","recordings"],"eligibility":"eligible","reason":"needs a specification that is not the GPL source","implementation":"not_started"},
+  {"id":"rtl_433:lacrossetx","upstream":"rtl_433","path":"src/devices/lacrosse.c","symbol":"lacrossetx","keying":"ook","coding":"pwm","bands":["433","915"],"evidence":["source","recordings"],"eligibility":"eligible","implementation":"implemented","covers":"lacrosse-tx3","verification":"synthetic_tested"},
   {"id":"rtl_433:lacrossews","upstream":"rtl_433","path":"src/devices/lacrossews.c","symbol":"lacrossews","keying":"ook","coding":"pwm","bands":["433"],"evidence":["source","recordings"],"eligibility":"eligible","reason":"needs a specification that is not the GPL source","implementation":"not_started"},
   {"id":"rtl_433:lightwave_rf","upstream":"rtl_433","path":"src/devices/lightwave_rf.c","symbol":"lightwave_rf","keying":"ook","coding":"ppm","bands":[],"eligibility":"reference_only","reason":"nothing at hand states 433 MHz","implementation":"not_started"},
   {"id":"rtl_433:lorawan","upstream":"rtl_433","path":"src/devices/lorawan.c","symbol":"lorawan","keying":"lora","bands":["868"],"evidence":["recordings"],"eligibility":"reference_only","reason":"states 868 MHz only","implementation":"not_started"},

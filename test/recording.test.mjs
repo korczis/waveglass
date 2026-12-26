@@ -43,7 +43,7 @@ test('a file is asked about with what is said of it, and its readings stand with
 });
 
 test('pulses are not called samples, and a claim is not called a reading', async () => {
-  const open = { status: 'ambiguous', candidates: [{ protocol: 'a' }, { protocol: 'b' }], reading: null };
+  const open = { status: 'ambiguous', candidates: [{ protocol: 'a' }, { protocol: 'b' }], readings: [] };
   const raw = await panel(() => ({ status: 'ambiguous', why: null, layers: ['pulses'], heard: [open, open] })).choose({ name: 'a.sub' });
   assert.match(raw, /does not say whichT-a \/ T-bRead from pulses the Flipper measured/);
   for (const [bits, says] of [[24, '24'], [null, '?']]) {

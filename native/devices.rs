@@ -22,6 +22,8 @@ pub const TREND: usize = 32;
 const SAME_S: f64 = 1.0;
 /// Unheard for this long, a device that says a part at a time starts over: its old parts are no news.
 const STALE_S: f64 = 60.0;
+/// The same for one of `device` records, whose messages come minutes apart.
+const STALE_MESSAGES_S: f64 = 900.0;
 /// The most bursts kept that could not be given to one device.
 const UNSURE: usize = 8;
 /// Two senders without a number are told apart by their carrier, when it differs by this many hertz.
@@ -36,6 +38,9 @@ const ID: &str = "id";
 struct Device {
     /// Its name here: a number given in the order devices were first heard.
     number: u64,
+    /// The device its records name, or its one record.
+    name: String,
+    /// The record that read it first.
     protocol: String,
     id: Value,
     channel: Value,
@@ -61,6 +66,11 @@ struct Heard {
     snr_db: Option<f32>,
     /// It says a part of what the device says, so it adds to what is known.
     part: bool,
+}
+
+/// What a reading is a reading of: the device its record names, or the record itself.
+fn name(reading: &Value) -> Option<&str> {
+    reading["device"].as_str().or_else(|| reading["protocol"].as_str())
 }
 
 /// A burst more than one record reads with the same strength of proof, or that contradicts what is known.
@@ -181,7 +191,9 @@ impl Devices {
             let valid = || said["candidates"].as_array().into_iter().flatten().filter(|c| c["status"] == "valid");
             match said["status"].as_str() {
                 Some("valid") if !self.contradicts(&said["reading"], valid()) => {
-                    heard.push(Heard { reading: said["reading"].clone(), at, hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: false });
+                    for reading in said["readings"].as_array().into_iter().flatten() {
+                        heard.push(Heard { reading: reading.clone(), at, hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: reading["device"].is_string() });
+                    }
                 }
                 Some("valid" | "ambiguous") => {
                     self.ambiguous += 1;
@@ -238,12 +250,12 @@ impl Devices {
 
     fn known(&self, reading: &Value) -> bool {
         let v = &reading["values"];
-        self.table.iter().any(|d| reading["protocol"] == d.protocol.as_str() && d.id == v[ID] && d.channel == v[CHANNEL])
+        self.table.iter().any(|d| name(reading) == Some(d.name.as_str()) && d.id == v[ID] && d.channel == v[CHANNEL])
     }
     /// A sum of eight bits holds by chance once in 256 frames. So a reading that rests on one is not
     /// believed when it would make a new device of a frame that a device known here sends.
     fn contradicts<'a>(&self, reading: &Value, mut valid: impl Iterator<Item = &'a Value>) -> bool {
-        !self.known(reading) && valid.any(|c| c["protocol"] != reading["protocol"] && self.known(c))
+        !self.known(reading) && valid.any(|c| name(c) != name(reading) && self.known(c))
     }
 
     fn keep(&mut self, heard: &Heard) -> bool {
@@ -254,7 +266,8 @@ impl Devices {
         let id = values.remove(ID).unwrap_or(Value::Null);
         let channel = values.get(CHANNEL).cloned().unwrap_or(Value::Null);
         // one that sends no number is known by its carrier only, and the report says so
-        let same = |d: &Device| d.protocol == protocol && d.id == id && d.channel == channel && (!id.is_null() || (d.hz - hz).abs() < APART_HZ);
+        let of = name(reading).unwrap_or(protocol);
+        let same = |d: &Device| d.name == of && d.id == id && d.channel == channel && (!id.is_null() || (d.hz - hz).abs() < APART_HZ);
         let place = self.table.iter().position(same).unwrap_or_else(|| {
             if self.table.len() == KEPT {
                 let oldest = (0..KEPT).min_by(|&a, &b| self.table[a].last.total_cmp(&self.table[b].last)).expect("the table is full");
@@ -263,6 +276,7 @@ impl Devices {
             self.named += 1;
             self.table.push(Device {
                 number: self.named,
+                name: of.to_owned(),
                 protocol: protocol.to_owned(),
                 id: id.clone(),
                 channel: channel.clone(),
@@ -279,7 +293,7 @@ impl Devices {
             self.table.len() - 1
         });
         let d = &mut self.table[place];
-        if *part && at - d.last < STALE_S {
+        if *part && at - d.last < if reading["device"].is_string() { STALE_MESSAGES_S } else { STALE_S } {
             let mut known = d.values.clone();
             known.append(&mut values);
             values = known;
@@ -478,6 +492,29 @@ mod tests {
         }
         assert_eq!(d.table.len(), 4);
         assert_eq!(d.report()["devices"][0]["numbered"], false);
+    }
+
+    #[test]
+    fn a_device_that_says_its_parts_in_messages_is_one_device() {
+        let mut d = Devices::new(RATE, records()).unwrap();
+        let parts = [("lacrosse-tx3", json!({ "id": 90, "temperature": 23.1 })), ("lacrosse-tx3-humidity", json!({ "id": 90, "humidity": 60 }))].map(|(id, v)| (record(id), v));
+        assert_eq!(listen(&mut d, &air(&parts, 2.6, -50.0), 0.0), 2, "{}", d.report());
+        let report = d.report();
+        assert_eq!((report["devices"].as_array().unwrap().len(), &report["devices"][0]["values"]), (1, &json!({ "temperature": 23.1, "humidity": 60.0 })));
+        assert_eq!(report["devices"][0]["protocol"], "lacrosse-tx3");
+        // both messages in one burst, as its maker sends them
+        let runs = |k: usize| protocol::encode(&parts[k].0, &parts[k].1).unwrap()["runs"].as_array().unwrap().iter().map(|r| r.as_f64().unwrap() as f32).collect::<Vec<f32>>();
+        let mut band = Keyers::new(f64::from(RATE));
+        assert!(band.add(Keyer { hz: 120_000.0, level_db: -25.0, runs: [runs(0), vec![9000.0], runs(1)].concat(), first_s: 0.05, every_s: 0.0 }));
+        band.set_noise(-50.0, 7);
+        let mut iq = Vec::new();
+        band.process(RATE as usize / 2, &mut iq);
+        let mut d = Devices::new(RATE, records()).unwrap();
+        assert_eq!((listen(&mut d, &iq, 0.0), d.report()["devices"].as_array().unwrap().len()), (2, 1), "{}", d.report());
+        // a message long after the last does not keep the old part
+        let late = Heard { reading: json!({ "protocol": "lacrosse-tx3", "device": "lacrosse-tx3", "values": { "id": 90, "temperature": 1.0 } }), at: 2000.0, hz: 4.3392e8, level_db: -20.0, snr_db: None, part: true };
+        assert!(d.keep(&late));
+        assert_eq!(d.report()["devices"][0]["values"], json!({ "temperature": 1.0 }));
     }
 
     #[test]

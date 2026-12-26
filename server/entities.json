@@ -38,7 +38,7 @@
    "title": "Device protocols",
    "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
    "source": "protocols",
-   "count": 25,
+   "count": 27,
    "page": "https://korczis.github.io/waveglass/protocols/",
    "api": "https://korczis.github.io/waveglass/api/protocols.json"
   },
@@ -823,6 +823,8 @@
      "hollarm",
      "ht12e",
      "ht6p20",
+     "lacrosse-tx3-humidity",
+     "lacrosse-tx3",
      "nexus-th",
      "opus-xt300",
      "paradox-magellan",
@@ -1182,6 +1184,48 @@
     "frequency_mhz": 433.92,
     "bits": 28,
     "rows": 4,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "lacrosse-tx3-humidity",
+   "title": "LaCrosse TX3 humidity",
+   "summary": "The second message of an older LaCrosse outdoor sensor: how humid the air is. It stands in one row with the temperature the sensor sends beside it.",
+   "page": "https://korczis.github.io/waveglass/protocols/lacrosse-tx3-humidity/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/lacrosse-tx3-humidity.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 44,
+    "rows": 1,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "lacrosse-tx3",
+   "title": "LaCrosse TX3",
+   "summary": "The outdoor sensors of older LaCrosse weather stations. The temperature and the humidity are two messages, each with a parity bit and a sum.",
+   "page": "https://korczis.github.io/waveglass/protocols/lacrosse-tx3/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/lacrosse-tx3.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 44,
+    "rows": 1,
     "fields": 2
    },
    "relations": {
