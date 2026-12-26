@@ -834,6 +834,33 @@ site. It reaches Chrome's own chooser in both languages with the server response
 `node test/flipper-real.cjs` exercises real Web Serial, the display, card, keys, listening and two
 tabs contending for the port. It never transmits. See `.ai/repo/adrs/0016-the-radio-is-bidirectional.md`.
 
+#### Connection examples
+
+[Open the selector](https://korczis.github.io/waveglass/app/?pane=radios) or
+[open it with the Flipper chosen](https://korczis.github.io/waveglass/app/?pane=radios&type=flipper).
+Neither link grants access to USB or changes the tuning. To compare a signal on two receivers,
+choose **433 MHz ISM** on the spectrum source, open **Edit this view**, paste the
+[Rhai example](examples/bands/433-mhz-ism.rhai) and apply it. The density panel opens first.
+In the pane **Device** choose **Start listening** at 433.92 MHz. The script describes the spectrum
+view only. It has no USB access. Reset the view in the editor to restore the original.
+
+The [Flipper record](https://korczis.github.io/waveglass/api/features/flipper-zero.json)
+and [selector record](https://korczis.github.io/waveglass/api/features/radio-selector.json)
+carry the connection details in `facts.connection` and the page link in `app`. The same records
+are in `GET /api/entities` and the MCP tool `entity`. With a matching local server running,
+[this example](examples/flipper.mjs) compares the two responses.
+
+```sh
+node examples/flipper.mjs http://127.0.0.1:8073
+```
+
+In an MCP client, call `entity` with `{"kind":"feature","id":"flipper-zero"}` or substitute
+`radio-selector`. Only the browser's WebMCP `status` tool can also report the current session.
+Its `page` object says whether this browser has `usb` and `serial`, and lists under `devices` those it may use:
+the type, the state (`idle`, `opening`, `on`, `lost`, `failed`) and what the page can do with each.
+The tool reads memory without opening a port. No screen, file, device identifier, button press
+or transmission is exposed through these tools.
+
 ### Tools for agents (MCP)
 
 `waveglass mcp` is an MCP server over stdio. Each tool has
@@ -875,6 +902,13 @@ tools say they are read-only; `receiver` and `listen` say their content comes of
 sidebar shows whether this browser registered them.
 
 ## Proofs and benchmarks
+
+The selector and all four Flipper modules require 100% line, branch and function coverage in
+their unit suites. The browser suite also checks the actual focus order, both USB entry points
+and recovery while another source plays. Lean checks the bounds on keyboard navigation and USB
+retries, and how replies are separated from screen updates. The gate compares the same cases
+with the JavaScript implementation. Benchmarks include updating 32 rows, replacing a pending
+selection, decoding a frame and opening, querying and releasing a model serial port.
 
 Every new module of `src/` and `native/` is covered whole by its test, held to a bound by its benchmark and
 proven in Lean 4 (`proofs/`), or it does not land: `node scripts/proven.mjs` (rule
@@ -1015,7 +1049,7 @@ same data to a program.
 | [Sidebar for every reader](.ai/repo/features/sidebar-a11y.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-sidebar-a11y) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
 | [Demodulate in the browser](.ai/repo/features/browser-receiver.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-browser-receiver) | n/a | [yes](src/app.js) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [HackRF over WebUSB](.ai/repo/features/webusb-hackrf.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-webusb-hackrf) | [yes](test/e2e.cjs) | [yes](src/gear/add.js) | [yes](src/index.html) | n/a |
-| [Flipper Zero](.ai/repo/features/flipper-zero.md) | [yes](test/flipper-ui.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-flipper-zero) | [yes](test/flipper-ui.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
+| [Flipper Zero](.ai/repo/features/flipper-zero.md) | [yes](test/flipper-ui.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-flipper-zero) | [yes](test/flipper-ui.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [DSP chain, explained by algoglyph](.ai/repo/features/dsp-chain-plates.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-dsp-chain-plates) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Agents, MCP and WebMCP](.ai/repo/features/agents.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-agents) | [yes](test/e2e.cjs) | [yes](src/app.js) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [The public demo](.ai/repo/features/public-demo.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-public-demo) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
@@ -1023,7 +1057,7 @@ same data to a program.
 | [Radio bridges](.ai/repo/features/sdr-bridges.md) | [yes](test/bridges.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-sdr-bridges) | n/a | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Many radios](.ai/repo/features/many-radios.md) | [yes](test/many.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-many-radios) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Radio over the internet](.ai/repo/features/remote-radio.md) | [yes](test/remote.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-remote-radio) | n/a | [yes](src/index.html) | [yes](src/index.html) | n/a |
-| [Radio selector](.ai/repo/features/radio-selector.md) | [yes](test/flipper-ui.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-radio-selector) | [yes](test/flipper-ui.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
+| [Radio selector](.ai/repo/features/radio-selector.md) | [yes](test/radios.test.mjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-radio-selector) | [yes](test/flipper-ui.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Radio in one program](.ai/repo/features/rust-radio.md) | [yes](native/radio/tests/soapy.rs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-rust-radio) | n/a | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Landing and existence matrix](.ai/repo/features/landing-matrix.md) | [yes](test/landing.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-landing-matrix) | [yes](test/landing.cjs) | [yes](site/templates/index.html) | [yes](site/templates/index.html) | n/a |
 | [Entity pages](.ai/repo/features/entity-pages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-entity-pages) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](site/templates/index.html) | [yes](server/openapi.json) |

@@ -166,6 +166,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(await page.getAttribute('#rail [data-pane-open="tune"]', 'aria-expanded'), 'false');
     for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction(CHARTS_FIT);
       const fit = await page.evaluate(() => {
         const get = (s) => document.querySelector(s);
         const box = (s) => get(s).getBoundingClientRect();
@@ -287,7 +288,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const [left, right] = await page.evaluate(() => window.__sdr.wfWindow);
     assert.ok(Math.abs((left + right) / 2 - 99.1) < 0.02);
     assert.ok(Math.abs(right - left - 2) < 0.02);
+    // The full navigation buttons replace the FM presets when the tuning pane opens.
+    await pane(page, 'tune');
     await page.click('#zoom-fit');
+    assert.deepEqual(await page.evaluate(() => window.__sdr.zoom), [0, 100]);
+    assert.ok(!new globalThis.URL(page.url()).searchParams.has('zoom'));
   });
 
   await step('page loads with tuning from the URL', async () => {

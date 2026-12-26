@@ -5,6 +5,7 @@ import '../src/patience.js';
 import '../src/pan.js';
 import '../src/remote-keys.js';
 import '../src/rows.js';
+import '../src/radios.js';
 import '../src/auto-gain.js';
 import '../src/gear/state.js';
 import '../src/gear/params.js';
@@ -55,6 +56,9 @@ await check('an answer other than the proven one is named', async () => {
   const pan = '["pan",99700000,2400000,99200000,24000000,1766000000,100000,0,1,99700000,99200000]';
   page.view = globalThis.WaveglassFlipperView;
   page.link = globalThis.WaveglassFlipperLink;
+  page.selector = globalThis.WaveglassRadios;
+  assert.equal(await differs(['["selector","ArrowUp",0,3,2]'], page), '');
+  assert.match(await differs(['["selector","ArrowDown",2,3,1]'], page), /the page says 0/);
   const retry = '["retry",3,false,true,"NetworkError",false]';
   const frame = '["route",22,7,7,"frame"]';
   assert.equal(await differs([retry, frame], page), '');

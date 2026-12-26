@@ -176,6 +176,8 @@
     paint();
     own.read().then(() => { if (own.list().length) { paint(); changed(); } }).catch((e) => said(say('The interpreter did not load: {1}', e.message), true));
     return { paint, tell, sending: () => busy,
+      /** A link names the type to begin with; one that is not here is left alone. */
+      choose(id) { if (types.some((t) => t.id === id)) pick(id); },
       offer(address) { pick(T.ANY); fields.fill({ connect: { 'radio-address': address } }); $('add-params').querySelector('input').focus(); tell(say('A link brought this address. Connect opens it.')); } };
   };
 })();

@@ -10,6 +10,7 @@ await import('../src/setup-model.js');
 window.WaveglassSetupModel = globalThis.WaveglassSetupModel;
 await import('../src/setup-demo.js');
 await import('../src/setup.js');
+await import('../src/radios.js');
 
 const drivers = Object.fromEntries(['hackrf', 'rtlsdr', 'sim'].map((id) => [id, JSON.parse(readFileSync(at(`drivers/${id}.json`), 'utf8'))]));
 const server = window.WaveglassSetupDemo.create(drivers);
@@ -39,9 +40,17 @@ const add = window.WaveglassAddRadio({ $: (id) => window.document.getElementById
   sources: () => ({ shipped: every }), here: () => ({ codes: [], browser: {}, served: Object.keys(every), keyed: true }), connect: {}, own: { read: async () => {}, list: () => [] }, changed() {} });
 add.paint();
 const kinds = [...window.document.querySelectorAll('#add-types [data-type] > label input')];
+for (const f of ['state', 'page']) await import(`../src/gear/${f}.js`);
+const paintRows = globalThis.WaveglassRadioRows({ attr: 'home', title: 'Built in', onChoose() {} });
+const items = Array.from({ length: 32 }, (_, i) => ({ id: String(i), name: `Radio ${i}`, about: 'WebRTC', tone: 'on' }));
+const select = globalThis.WaveglassRadioChoice();
 const FIGURES = [
   ['src/gear/add.js: every type chosen, one after another', 500, 10, () => { for (const k of kinds) k.click(); }],
   ['src/profile-editor.js: opened over 64 packages', 500, 10, () => { window.document.getElementById('btn-profiles').click(); }],
+  ['src/radios.js: refresh 32 rows and supersede a selection', 100, 20, () => {
+    select();
+    return paintRows(items);
+  }],
   ['src/setup-demo.js: 32 radios answered', 20, 50, () => server.ask('GET', '')],
   ['src/setup.js: opened and closed over 32 radios', 500, 10, async () => { await setup.open(); setup.close(); }],
 ];
@@ -54,4 +63,5 @@ for (const [name, bound, n, run] of FIGURES) {
 if (window.document.querySelectorAll('#setup-list > li').length !== 32) throw new Error('the radios were not drawn');
 if (window.document.querySelectorAll('#profile-list > li').length !== 64) throw new Error('the packages were not drawn');
 if (kinds.length <= Object.keys(every).length || !window.document.querySelector('#add-types #add-form')) throw new Error('the types were not drawn');
+if (globalThis.WaveglassDevicesPage.gear.get().devices.length !== 32) throw new Error('missing rows');
 if (process.argv.includes('--check') && past) process.exit(1);

@@ -21,8 +21,16 @@ It names the radio in use and its state, and opens with a click or `C`. The pane
 
 It does not find a way through NAT by itself: this computer must reach the radio, on its network or over a VPN. It works in Chrome and Edge, which ask about the local network; another browser may refuse, and the page says so. It never tunes a radio because you opened it, and never starts the sound. A driver file is data: it teaches the page no new protocol, reaches no file and no network, and cannot switch on a voltage on the antenna by default.
 
+## Connection
+
+- role: selector
+- sources: server, bridge, address, WebRTC, WebUSB, simulator
+- companion: flipper-zero
+
 ## Evidence
 
+- test: test/radios.test.mjs
+- test: without USB and serial ports every type still says how it can be connected
 - test: the list of types reaches Web Serial on a phone before a server answers
 - test: test/add-radio.test.mjs
 - test: a Flipper recovers while the same radio keeps playing
@@ -43,5 +51,7 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - ui: add-connect
 - api: /api/drivers
 - api: /api/bridges
+- api: /api/entities
 - mcp: bridges
-- opens: #run
+- mcp: entity
+- opens: ?pane=radios

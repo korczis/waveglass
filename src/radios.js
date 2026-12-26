@@ -6,12 +6,10 @@
 //     `id` is the list's own, <attr>-list when it is not said
 //   radios = WaveglassRadios({ $, wide })   radios.open(), radios.close(), radios.isOpen(), radios.add(on)
 (function () {
-  const devices = window.WaveglassDevicesPage;
-  const { find } = window.WaveglassGear;
   const TRANSPORT = { home: 'page', remote: 'webrtc' }; // the other ways are a server's address
   // Every way to a spectrum shares this signal: choosing another one ends what is still pending, and the
   // radio that plays is left alone until its replacement answers. A device beside it never takes part.
-  window.WaveglassRadioChoice = () => {
+  globalThis.WaveglassRadioChoice = () => {
     let pending;
     return () => {
       pending?.abort();
@@ -20,7 +18,8 @@
     };
   };
 
-  window.WaveglassRadioRows = ({ attr, title, id, onChoose, acts }) => {
+  globalThis.WaveglassRadioRows = ({ attr, title, id, onChoose, acts }) => {
+    const { WaveglassDevicesPage: devices, WaveglassGear: { find } } = globalThis;
     const { gear } = devices;
     const put = devices.way(attr, { title, list: id, acts, choose(key) {
       const s = gear.get();
@@ -31,7 +30,19 @@
     return (items) => put(items.map((x) => ({ id: x.id, name: x.name, kind: 'radio', transport: TRANSPORT[attr] || 'http', here: x.tone !== 'off', about: x.about })));
   };
 
-  window.WaveglassRadios = ({ $, wide, onClose }) => {
+  // Indices refer only to visible, enabled controls. -1 means no row has focus.
+  function destination(key, at, size) {
+    if (!size) return -1;
+    switch (key) {
+      case 'Home': return 0;
+      case 'End': return size - 1;
+      case 'ArrowDown': return at + 1 === size ? 0 : at + 1;
+      case 'ArrowUp': return at <= 0 ? size - 1 : at - 1;
+      default: return -1;
+    }
+  }
+
+  globalThis.WaveglassRadios = ({ $, wide, onClose }) => {
     const button = $('btn-radio');
     const panel = $('radio-panel');
     const isOpen = () => !panel.classList.contains('hidden');
@@ -74,11 +85,12 @@
       if (ev.target.closest('input, select, textarea')) return;
       const all = buttons();
       const at = all.indexOf(document.activeElement);
-      const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? all.length - 1 : at - 1, Home: 0, End: all.length - 1 }[ev.key];
-      if (to === undefined || !all.length) return;
+      const to = destination(ev.key, at, all.length);
+      if (to < 0) return;
       ev.preventDefault();
-      all[(to + all.length) % all.length].focus();
+      all[to].focus();
     });
     return { open, close, isOpen, add };
   };
+  globalThis.WaveglassRadios.destination = destination;
 })();

@@ -96,6 +96,72 @@ async function usbStartup(page, coverage) {
   }), 'the buffered block produced audio for the selected station');
 }
 
+async function unavailable(browser) {
+  const page = await browser.newPage();
+  await page.route((u) => u.host !== root.host, (r) => r.abort());
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'serial', { value: undefined });
+    Object.defineProperty(navigator, 'usb', { value: undefined });
+  });
+  await page.goto(new URL('app/?pane=radios&type=none-such', root).href);
+  await page.waitForFunction(() => window.__sdr?.webmcp?.offered);
+  assert.equal(await page.isVisible('#add-form'), false, 'a type that is not here is not chosen');
+  await kind(page, 'flipper');
+  assert.match(await page.textContent('[data-type="flipper"]'), /Chrome|Edge/);
+  assert.ok(await page.isDisabled('#add-connect'));
+  await kind(page, 'hackrf');
+  assert.ok(await page.isDisabled('[name="add-way"][value="usb"]'));
+  assert.equal(await page.isChecked('[name="add-way"][value="address"]'), true, 'the way that is left');
+  const status = await call(page, 'status');
+  assert.deepEqual(status.page, { usb: false, serial: false, devices: [] });
+  await page.close();
+}
+
+async function call(page, name, args = {}) {
+  const reply = await page.webmcp.callTool(name, args);
+  assert.ok(!reply.isError, name);
+  return JSON.parse(reply.content[0].text);
+}
+
+async function catalogue(page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [id, query, control] of [
+    ['radio-selector', '?pane=radios', '#radio-panel'],
+    ['flipper-zero', '?pane=radios&type=flipper', '[data-type="flipper"] #add-form'],
+  ]) {
+    const response = await page.request.get(new URL(`api/features/${id}.json`, root).href);
+    assert.ok(response.ok());
+    const feature = await response.json();
+    assert.equal(new URL(feature.app).search, query);
+    await page.goto(new URL('app/' + query, root).href);
+    await page.waitForSelector(control);
+    await page.waitForFunction(() => window.__sdr?.webmcp?.offered);
+    const record = await call(page, 'entity', { kind: 'feature', id });
+    assert.deepEqual(record.facts, feature.facts);
+    assert.equal(record.app, feature.app);
+    for (const [kind, related] of Object.entries(feature.relations)) {
+      assert.deepEqual(record.relations[kind], related.map((e) => e.id));
+    }
+    assert.equal(record.facts.connection.role, id === 'radio-selector' ? 'selector' : 'companion');
+    const { page: its } = await call(page, 'status');
+    assert.deepEqual([its.usb, its.serial, its.devices.map((d) => [d.type, d.state])], [true, true, [['hackrf', 'idle']]]);
+    assert.equal(await page.evaluate(() => window.__flipper.opens), 0);
+  }
+  await page.setViewportSize({ width: 1512, height: 844 });
+  await page.goto(new URL('app/?f=434&m=nfm', root).href);
+  await page.waitForFunction(() => window.__sdr?.frames > 1);
+  await page.click('#btn-band-edit');
+  assert.equal(await page.textContent('#band-file'), 'bands/433-mhz-ism.rhai');
+  const script = path.join(__dirname, '../examples/bands/433-mhz-ism.rhai');
+  await page.fill('#band-script', fs.readFileSync(script, 'utf8'));
+  await page.click('#band-apply');
+  await page.waitForSelector('#panel-density');
+  assert.equal(await page.locator('#tab-devices').count(), 0);
+  await page.click('#band-reset');
+  await page.waitForSelector('#tab-devices', { state: 'attached' });
+  assert.equal(await page.evaluate(() => window.__flipper.opens), 0);
+}
+
 async function recovery(browser) {
   const page = await browser.newPage({ viewport: { width: 1512, height: 844 }, colorScheme: 'dark' });
   const errors = [];
@@ -104,6 +170,10 @@ async function recovery(browser) {
   const cov = coverage && await require('./browser-coverage.cjs').record(page);
   await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
   await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
+  await step('the API, WebMCP and the Rhai example open the right controls without USB access',
+    () => catalogue(page));
+  /** What the page tells an agent of the Flipper: its state, or '' when it may not use one. */
+  const told = async () => (await call(page, 'status')).page.devices.find((d) => d.type === 'flipper')?.state || '';
   const set = (k) => page.evaluate((x) => window.__flipper.set(x), k);
   const opens = () => page.evaluate(() => window.__flipper.opens);
   const reads = (id, re) => page.waitForFunction(([i, r]) => new RegExp(r).test(document.getElementById(i).textContent), [id, re.source]);
@@ -176,8 +246,10 @@ async function recovery(browser) {
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => window.__flipper.log.includes('key 1 1'));
   await shot('#pane-radio', 'recovered');
+  assert.equal(await told(), 'on');
   await press(page, 'flipper', 'disconnect');
   await reads('local-state', /^odpojeno$/);
+  assert.equal(await told(), 'idle');
   await page.evaluate(() => window.__flipper.plug());
   assert.equal(await opens(), 10, 'one that was let go of stays so');
   await set({ refuse: {} });
@@ -245,12 +317,15 @@ async function recovery(browser) {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    args: ['--enable-features=WebMCP'],
   });
   try {
     await step('the list of types reaches Web Serial on a phone before a server answers',
       () => firstClick(browser, true));
     await step('the Czech list of types reaches Web Serial before a server answers',
       () => firstClick(browser, false));
+    await step('without USB and serial ports every type still says how it can be connected',
+      () => unavailable(browser));
     await step('a Flipper recovers while the same radio keeps playing', () => recovery(browser));
   } finally {
     await browser.close();

@@ -1819,6 +1819,8 @@
     Object.values(charts).forEach((chart) => chart.resize());
   }
   function initSidebar() {
+    // A catalogue link opens the requested controls. Only a separate click may request USB.
+    const requested = new URLSearchParams(location.search);
     const btn = $('toggleSidebarMobile');
     const paint = (on) => {
       $('sidebar').classList.toggle('hidden', !on);
@@ -1851,6 +1853,10 @@
       wide.addEventListener('change', () => { if (drawer.isVisible()) drawer.hide(); else column(); rail.paint(); });
       column();
       rail.paint();
+      if (requested.get('pane') === 'radios') {
+        radios.open();
+        if (requested.has('type')) { radios.add(true); adding.choose(requested.get('type')); }
+      }
     });
   }
 
@@ -2172,7 +2178,11 @@
     if (unknown.length) throw new Error(`unknown argument(s): ${unknown.join(', ')}`);
   }
   const AGENT = {
-    status: () => state.src.status(),
+    async status() {
+      // what this browser may use, from the list as it is: no device is asked, and none is named by its own number
+      const devices = gear.get().devices.filter((d) => d.way === 'local').map((d) => ({ type: /^local:(.*)-\d+$/.exec(d.id)[1], state: d.phase, can: d.can }));
+      return { ...await state.src.status(), page: { usb: !!browser.usb, serial: !!browser.serial, devices } };
+    },
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
     presets: () => PRESETS,
     dsp_chain: () => DSP_CHAIN,

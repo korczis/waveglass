@@ -275,7 +275,7 @@ test('one that is pulled out is let go of, whatever its port says', async () => 
   p.device.jam();
   await p.disconnect();
   await until(() => !p.device.port.readable || !p.device.port.readable.locked, 'the port is let go');
-  assert.deepEqual([Driver.kind, Driver.api, Driver.back], ['device', 'serial', true]);
+  assert.deepEqual([Driver.code, Driver.api, Driver.back], ['flipper', 'serial', true]);
 });
 
 const GATE = 'Princeton 24bit\r\nKey:0x005A5A5A\r\nYek:0x005A5A5A\r\nSn:0x5A5A5 Btn:A (4b)\r\nTe:400us  GT:Te*30\r\n';

@@ -49,7 +49,7 @@ export function judge({ files, registry, baseline, was, read }) {
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, selector,
   gear, params,
 }) {
   const wall = rows();
@@ -86,6 +86,8 @@ export async function differs(lines, {
       const [taken, i] = c;
       const id = (n) => (n ? `attic-${n + 1}` : 'attic');
       said = setup.idOf('Attic', taken.map(id)); proven = id(i);
+    } else if (kind === 'selector') {
+      said = selector.destination(c[0], c[1], c[2]); proven = c[3];
     } else if (kind === 'varint') {
       const [n, bytes] = c;
       const back = wire.readVarint(wire.varint(n), 0);
@@ -177,6 +179,7 @@ async function main() {
     await import('../src/pan.js');
     await import('../src/cushion.js');
     await import('../src/rows.js');
+    await import('../src/radios.js');
     await import('../src/auto-gain.js');
     await import('../src/patience.js');
     await import('../src/flipper/wire.js');
@@ -195,6 +198,7 @@ async function main() {
     const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
+      selector: globalThis.WaveglassRadios,
       order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
       gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
