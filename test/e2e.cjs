@@ -258,7 +258,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   await step('the radio fits one screen: no page scroll, the charts take most of it', async () => {
     try {
-    for (const [w, h] of [[1600, 1000], [1366, 768]]) {
+    for (const [w, h] of [[1600, 1000], [1366, 768], [1280, 768]]) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForFunction((cw) => echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getWidth() < cw, w - 288);
       await page.waitForFunction(CHARTS_FIT);
