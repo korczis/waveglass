@@ -11,7 +11,7 @@
 //
 // Frames come ten a second and a weak signal crosses the detector's threshold many times a minute.
 // The rows must not: a signal enters once it has stood a moment, stays a while after its last
-// reading, keeps its channel while its peak wanders beside it, and its level moves when it moved.
+// reading (longer each time it came back; a named one for good), keeps its channel while its peak wanders beside it, and its level moves when it moved.
 // A band's first signals come together: a known name would otherwise stand first and be pushed down
 // by its neighbours a moment later.
 (function (g) {
@@ -19,7 +19,7 @@
   const ENTER = 5;          // readings before a signal gets a row
   const SETTLE = 8;         // readings of a new band before its first rows, all at once
   const ENTER_DB = 8;       // and how far above the noise it must stand; the detector's 6 dB keep it
-  const LINGER_MS = 15000;  // how long it keeps the row after its last reading; a named one stays
+  const LIVE_MS = 3000;     // a row is dimmed when it was not heard for so long; how long it stays: src/steady.js
   const KEEP = 0.75;        // of a step: how far a peak may wander and still be the same row
   const MOVE = 0.6;         // of a step: how far its average must be before a shown row changes channel
   const SMOOTH = 0.15;      // of each new level that reaches the shown one
@@ -31,6 +31,7 @@
     let heard = new Map();
     let shown = new Map();
     let simulated = null;
+    const steady = g.WaveglassSteady();
     let band = '';
     let looks = 0; // readings of this band
 
@@ -42,7 +43,7 @@
       return { names, name: stood >= CONFIRM_S ? name : null };
     }
     function hear(frame) {
-      if (frame.simulated !== simulated) { simulated = frame.simulated; heard = new Map(); shown = new Map(); }
+      if (frame.simulated !== simulated) { simulated = frame.simulated; heard = new Map(); shown = new Map(); steady.forget(); }
       for (const s of frame.stations || []) heard.set(s.hz, s);
       // a page that demodulates by itself hears what the server does not
       const rds = frame.channel && frame.channel.rds;
@@ -94,11 +95,11 @@
       for (const [hz, s] of shown) {
         const named = at(hz) && at(hz).name;
         const beside = s.seen !== t && kept.some((k) => Math.abs(k.hz - hz) < half); // one station, not two
-        if (beside || (s.seen !== t && !s.in) || (!named && t - s.seen > LINGER_MS)) shown.delete(hz);
+        if (beside || (s.seen !== t && !s.in) || (!named && steady.gone(hz, t - s.seen))) shown.delete(hz);
       }
       if (!settled()) return [];
       return [...shown.values()].filter((s) => s.in || (at(s.hz) || {}).name).sort((a, b) => a.hz - b.hz)
-        .map((s) => ({ ...s, live: t - s.seen < 1000, station: at(s.hz) }));
+        .map((s) => ({ ...s, live: t - s.seen < LIVE_MS, station: at(s.hz) }));
     }
     const settled = () => looks >= SETTLE;
     return { hear, at, signals, settled };
@@ -113,5 +114,5 @@
     const max = top + 1 > was[1] || was[1] - want[1] > 10 ? want[1] : was[1];
     return [min, max];
   }
-  g.WaveglassStations = { create, snap, scale, RASTER, LINGER_MS, ENTER, SETTLE };
+  g.WaveglassStations = { create, snap, scale, RASTER, ENTER, SETTLE };
 })(globalThis);

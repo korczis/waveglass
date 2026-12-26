@@ -18,5 +18,11 @@
   "src/gear/page.js": { "test": "test/gear.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it words what src/gear/state.js decided; that every surface reads one picture is a property test" }},
   "src/gear/params.js": { "test": "test/gear.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Params.lean" },
   "src/gear/state.js": { "test": "test/gear.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Gear.lean" },
+  "src/hush.js": { "test": "test/hush.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Hush.lean" },
+  "src/order.js": { "test": "test/order.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Order.lean" },
+  "src/flac.js": { "test": "test/flac.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Flac.lean" },
+  "src/recorder.js": { "test": "test/recorder.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Recorder.lean" },
+  "src/clip.js": { "test": "test/clip.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "the controls of the recorder: what it computes is in src/recorder.js and src/flac.js, and the browser suite records every format" } },
+  "src/steady.js": { "test": "test/steady.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Steady.lean" },
   "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" }
 }

@@ -504,9 +504,15 @@
               </div>
               <div class="flex items-center gap-2">
                 <canvas id="scope" class="flex-1 min-w-0 h-8 rounded-md bg-neutral-secondary" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
-                <button id="btn-record" type="button" disabled aria-pressed="false" title="Record up to 10 s of what you hear (R)" class="inline-flex items-center gap-1.5 text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-neutral-tertiary font-medium rounded-base text-xs px-2.5 min-h-11 lg:min-h-8 disabled:opacity-50 disabled:cursor-not-allowed">
-                  <span class="w-2 h-2 rounded-full bg-danger" aria-hidden="true"></span><span id="record-label">Record a clip</span>
-                </button>
+                <div class="inline-flex shrink-0" role="group" aria-label="Recording">
+                  <button id="btn-record" type="button" disabled aria-pressed="false" title="Record what you hear, for as long as you like (R)" class="inline-flex items-center gap-1.5 px-2.5 rounded-s-base text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium focus:z-10 focus:ring-4 focus:ring-neutral-tertiary font-medium text-xs min-h-11 lg:min-h-8 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <span class="w-2 h-2 rounded-full bg-danger" aria-hidden="true"></span><span id="record-label">Record</span>
+                  </button>
+                  <button id="btn-record-format" type="button" popovertarget="record-formats" aria-haspopup="menu" aria-expanded="false" aria-controls="record-formats" title="The format of the recording" class="relative -ms-px inline-flex min-w-11 items-center justify-center gap-1 px-2 rounded-e-base lg:min-w-8 text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium focus:z-10 focus:ring-4 focus:ring-neutral-tertiary font-medium text-xs min-h-11 lg:min-h-8 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <span id="record-format">WAV</span><svg class="w-2.5 h-2.5" fill="none" viewBox="0 0 10 6" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 1 4 4 4-4"/></svg>
+                  </button>
+                </div>
+                <div id="record-formats" popover role="menu" aria-label="The format of the recording" class="fixed m-0 min-w-56 p-1 rounded-base shadow-lg bg-neutral-primary-medium border border-default-medium"></div>
               </div>
               </div>
               <div data-hear="data" inert class="invisible relative">
@@ -554,7 +560,7 @@
             <p>The server keeps trying, and the spectrum appears here by itself. <a id="no-radio-demo" class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline" href="?demo=1">Open the simulated radio meanwhile</a></p>
           </div>
         </div>
-        <div id="chart-spectrum" class="touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to, as wide as its filter; drag its edges to change the width, or the spectrum itself to move along the band"></div>
+        <div id="chart-spectrum" class="relative z-1 touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to, as wide as its filter; drag its edges to change the width, or the spectrum itself to move along the band"></div>
         <div id="chart-waterfall" class="touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Waterfall: power over frequency and the last frames, newest at the top"></div>
         <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs tabular-nums text-body">
           <p id="honesty" class="min-h-8 line-clamp-2 tabular-nums min-w-0 basis-full lg:min-h-4 lg:line-clamp-1">–</p>
@@ -573,8 +579,8 @@
       </div>
       <script data-inline-src="./arrived.js"></script>
       <div id="clip-toast" class="hidden fixed inset-x-3 bottom-17 z-40 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-xs rounded-base shadow-sm bg-neutral-primary-soft border border-default-medium sm:left-auto lg:bottom-3">
-        <span id="record-state" class="min-w-0 tabular-nums text-body" role="status">Listen first; R records up to 10 s of what you hear.</span>
-        <a id="clip-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" download>Save WAV</a>
+        <span id="record-state" class="min-w-0 tabular-nums text-body" role="status">Listen first; R records what you hear, for as long as you like.</span>
+        <a id="clip-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" download></a>
         <a id="oscilla-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" href="https://korczis.github.io/oscilla/#m=analyzer" target="_blank" rel="noopener" title="OSCILLA, the acoustic laboratory: open the saved clip in its analyser">OSCILLA ↗</a>
         <button id="clip-close" type="button" class="inline-flex h-11 w-11 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium lg:h-8 lg:w-8"><span class="sr-only">Close</span><svg class="w-3 h-3" fill="none" viewBox="0 0 14 14" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M1 1l12 12M13 1L1 13"/></svg></button>
       </div>
@@ -664,6 +670,10 @@
   <script data-inline-src="alpinejs/dist/cdn.min.js"></script>
   <script data-inline-src="echarts/dist/echarts.min.js"></script>
   <script data-inline-src="./cushion.js"></script>
+  <script data-inline-src="./flac.js"></script>
+  <script data-inline-src="./recorder.js"></script>
+  <script data-inline-src="./clip.js"></script>
+  <script data-inline-src="./hush.js"></script>
   <script data-inline-src="./audio.js"></script>
   <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./devices.js"></script>
@@ -677,7 +687,9 @@
   <script data-inline-src="./webmcp.js"></script>
   <script data-inline-src="./panels/kit.js"></script>
   <script data-inline-src="./board.js"></script>
+  <script data-inline-src="./order.js"></script>
   <script data-inline-src="./rail.js"></script>
+  <script data-inline-src="./steady.js"></script>
   <script data-inline-src="./stations.js"></script>
   <script data-inline-src="./signals.js"></script>
   <script data-inline-src="./memories.js"></script>

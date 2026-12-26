@@ -45,7 +45,7 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, gain, patience, wire, air, gear, params, finder }) {
+export async function differs(lines, { pan, cushion, gain, patience, wire, air, gear, params, finder, order, steady }) {
   const hand = cushion(48000);
   for (const line of lines) {
     const [kind, ...c] = JSON.parse(line);
@@ -91,6 +91,11 @@ export async function differs(lines, { pan, cushion, gain, patience, wire, air, 
       }
       const at = (d) => (d ? d.phase + (d.phase === 'opening' ? d.left : '') : '-');
       said = [...[0, 1, 2].map((n) => at(gear.find(s, n))), s.current ?? '-'].join(' '); proven = c[1];
+    } else if (kind === 'stay') {
+      said = steady.stay(c[0]); proven = c[1];
+    } else if (kind === 'still') {
+      const [d, was, now, counts] = c;
+      said = order.hold(d, was, now); proven = counts;
     } else if (kind === 'hold') {
       said = air.hold(c[0]); proven = c[1];
     } else {
@@ -113,8 +118,8 @@ async function main() {
   try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
   const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
   if (!process.argv.includes('--list') && !wrong.length) {
-    const run = (what, cmd, args, cwd = ROOT) => {
-      const r = spawnSync(cmd, args, { cwd, encoding: 'utf8' });
+    const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
+      const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
       if (r.status !== 0) wrong.push(`${what}:\n${r.error ? r.error.message : (r.stdout + r.stderr).trim().split('\n').slice(-30).join('\n')}`);
       return r.stdout || '';
     };
@@ -123,7 +128,10 @@ async function main() {
       run(`${f}: ${test} does not cover all of it`, process.execPath, ['--test', '--experimental-test-coverage', `--test-coverage-include=${f}`,
         '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100', test]);
     }
-    for (const bench of new Set(pages.map(([, r]) => r.bench))) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check']));
+    // V8 that counts what ran is several times slower: a figure is taken without it. Empty, not
+    // left out: Node hands the variable on to a child whose environment lacks it.
+    const plain = { ...process.env, NODE_V8_COVERAGE: '' };
+    for (const bench of new Set(pages.map(([, r]) => r.bench))) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check'], ROOT, plain));
     run('Lean refuses the proofs', 'lake', ['build', '--wfail'], join(ROOT, 'proofs'));
     const cases = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
     await import('../src/pan.js');
@@ -136,8 +144,11 @@ async function main() {
     await import('../src/gear/params.js');
     await import('../src/bands.js');
     await import('../src/finder.js');
+    await import('../src/order.js');
+    await import('../src/steady.js');
     const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain,
-      patience: globalThis.WaveglassPatience, wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, finder: globalThis.WaveglassFinder }) : 'proofs/Cases.lean gave no case';
+      patience: globalThis.WaveglassPatience, wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, finder: globalThis.WaveglassFinder,
+      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
   }

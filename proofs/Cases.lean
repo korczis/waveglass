@@ -34,6 +34,12 @@ def main : IO Unit := do
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
+  for n in List.range 10 do
+    IO.println s!"[\"stay\",{n},{Steady.stay 15000 n}]"
+  for was in [(0 : Int), 7, 30] do
+    for k in List.range 13 do
+      let now := was + (k : Int) - 6
+      IO.println s!"[\"still\",3,{was},{now},{Order.hold 3 was now}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for ms in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do

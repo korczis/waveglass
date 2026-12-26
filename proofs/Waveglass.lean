@@ -11,3 +11,8 @@ import Waveglass.Flipper
 import Waveglass.Params
 import Waveglass.Gear
 import Waveglass.Ruler
+import Waveglass.Hush
+import Waveglass.Steady
+import Waveglass.Flac
+import Waveglass.Recorder
+import Waveglass.Order

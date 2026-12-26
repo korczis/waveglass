@@ -32,7 +32,7 @@
       bands = all;
       entries = F.index(bands, word);
       scale = F.ruler(bands);
-      list.innerHTML = bands.map((b) => `<li class="flex items-center"><button type="button" data-band="${esc(b.id)}" class="${ROW} aria-[current=true]:bg-brand-softer aria-[current=true]:font-medium lg:min-h-9">
+      list.innerHTML = bands.map((b) => `<li class="flex items-center"><button type="button" data-band="${esc(b.id)}" data-mhz="${Number(b.mhz)}" class="${ROW} aria-[current=true]:bg-brand-softer aria-[current=true]:font-medium lg:min-h-9">
         <span class="flex-1 min-w-0 truncate">${esc(word(b.label))}</span><span data-range class="shrink-0 text-xs tabular-nums text-body">${range(b)}</span></button>${page(b)}</li>`).join('');
       const at = (start, width) => `style="left:${start / 10}%${width ? `;width:${width / 10}%` : ''}"`;
       ruler.innerHTML = `<span class="absolute inset-x-0 top-1 h-2 bg-neutral-tertiary rounded-full"></span>${bands.map((b) => {
