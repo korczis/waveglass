@@ -1,7 +1,7 @@
 {
  "schema": "waveglass-decoder-sources/1",
  "read": "2026-12-26",
- "counts": {"decoders":558,"by_upstream":{"flipper":52,"mayhem":85,"rtl_433":421},"by_eligibility":{"out_of_scope":119,"eligible":236,"reference_only":203},"eligible":236,"eligible_covered":40,"protocols":35},
+ "counts": {"decoders":558,"by_upstream":{"flipper":52,"mayhem":85,"rtl_433":421},"by_eligibility":{"out_of_scope":119,"eligible":237,"reference_only":202},"eligible":237,"eligible_covered":41,"protocols":39},
  "decoders": [
   {"id":"flipper:alutech_at_4n","upstream":"flipper","path":"lib/subghz/protocols/alutech_at_4n.c","symbol":"alutech_at_4n","keying":"ook","bands":["433"],"evidence":["source"],"of":"a rolling code","eligibility":"out_of_scope","reason":"a rolling code","implementation":"not_started"},
   {"id":"flipper:ansonic","upstream":"flipper","path":"lib/subghz/protocols/ansonic.c","symbol":"ansonic","keying":"fsk","bands":["315","433"],"evidence":["source"],"eligibility":"eligible","reason":"needs a receiver of fsk, which algoglyph has not","implementation":"not_started"},
@@ -336,7 +336,7 @@
   {"id":"rtl_433:honeywell_wdb","upstream":"rtl_433","path":"src/devices/honeywell_wdb.c","symbol":"honeywell_wdb","keying":"ook","coding":"pwm","bands":["868","915"],"evidence":["recordings"],"eligibility":"reference_only","reason":"states 868, 915 MHz only","implementation":"not_started"},
   {"id":"rtl_433:honeywell_wdb_fsk","upstream":"rtl_433","path":"src/devices/honeywell_wdb.c","symbol":"honeywell_wdb_fsk","keying":"fsk","coding":"pwm","bands":["868","915"],"evidence":["recordings"],"eligibility":"reference_only","reason":"states 868, 915 MHz only","implementation":"not_started"},
   {"id":"rtl_433:hormann_bisecur","upstream":"rtl_433","path":"src/devices/hormann.c","symbol":"hormann_bisecur","keying":"fsk","coding":"pcm","bands":["433","868"],"evidence":["source","recordings"],"eligibility":"out_of_scope","reason":"protected content","implementation":"not_started"},
-  {"id":"rtl_433:ht680","upstream":"rtl_433","path":"src/devices/ht680.c","symbol":"ht680","keying":"ook","coding":"pwm","bands":[],"eligibility":"reference_only","reason":"nothing at hand states 433 MHz","implementation":"not_started"},
+  {"id":"rtl_433:ht680","upstream":"rtl_433","path":"src/devices/ht680.c","symbol":"ht680","keying":"ook","coding":"pwm","bands":[],"eligibility":"eligible","implementation":"implemented","covers":"ht600","verification":"synthetic_tested"},
   {"id":"rtl_433:ibis_beacon","upstream":"rtl_433","path":"src/devices/ibis_beacon.c","symbol":"ibis_beacon","keying":"ook","coding":"manchester-zerobit","bands":["433"],"evidence":["recordings"],"eligibility":"eligible","reason":"needs a specification that is not the GPL source","implementation":"not_started"},
   {"id":"rtl_433:ido","upstream":"rtl_433","path":"src/devices/ido.c","symbol":"ido","keying":"ook","coding":"ppm","bands":["433"],"evidence":["source","recordings"],"eligibility":"out_of_scope","reason":"a rolling code","implementation":"not_started"},
   {"id":"rtl_433:ikea_sparsnas","upstream":"rtl_433","path":"src/devices/ikea_sparsnas.c","symbol":"ikea_sparsnas","keying":"fsk","coding":"pcm","bands":["868"],"evidence":["recordings"],"eligibility":"out_of_scope","reason":"protected content","implementation":"not_started"},

@@ -11,7 +11,7 @@ compose([base("modulation/ook-433"), base("coding/pairs"), base("framing/rows"),
   models: ["Dooya DC1602", "Dooya DC2702"],
   line: #{ zero: [350, 700], one: [700, 350], mark: [4800, 1500], tolerance: 0.3 },
   frame: #{ bits: 40, repeats: 8 },
-  fields: [field("id", 32), field("button", 8, #{ of: [17, 30, 225, 238, 85, 170, 51, 60, 195, 204] })],
+  fields: [field("id", 32), field("button", 8, #{ only: [17, 30, 225, 238, 85, 170, 51, 60, 195, 204] })],
   // the row its author walks through, whose number he changed before he published it: open
   example: #{ raw: "54ed3cfaee", values: #{ id: 1424833786, button: 238 } },
   sources: [

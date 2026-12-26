@@ -20,6 +20,7 @@ export function keyed({ line, frame }) {
   const [zero, one] = line.complement ? [[line.zero, line.one], [line.one, line.zero]].map((two) => two.map(symbol).join(', then ')) : [symbol(line.zero), symbol(line.one)];
   return [['A zero', zero], ['A one', one], ...(line.mark ? [['A row starts with', symbol(line.mark)]] : []),
     ...(frame.lead ? [['Before the frame', `${frame.lead[0]} to ${frame.lead[1]} ones`]] : []),
+    ...(line.open ? [['A pin left open', line.open === 1 ? 'a zero, then a one' : 'a one, then a zero'], ['A pin low or high', 'two zeros or two ones']] : []),
     ...(line.unit ? [['One unit, T', `${line.unit[0]} to ${line.unit[1]} µs, measured in each burst`]] : [])];
 }
 

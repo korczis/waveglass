@@ -19,6 +19,12 @@ pub(super) fn keyfob() -> Value {
         "frame": { "bits": 24, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }],
         "fields": [{ "name": "address", "bits": 16, "tristate": true }, { "name": "data", "bits": 8, "tristate": true }] })
 }
+/// A socket's remote with code wheels: pins that are low or open, the lowest digit first, then on or off.
+pub(super) fn wheels() -> Value {
+    json!({ "id": "w", "line": { "zero": [1, 3], "one": [3, 1], "mark": [1, 31], "unit": [150, 600], "tolerance": 0.35, "open": 1 },
+        "frame": { "bits": 24, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }],
+        "fields": [{ "name": "id", "bits": 8, "digits": [0, -1, 1], "lsb": true }, { "name": "channel", "bits": 8, "digits": [0, -1, 1], "lsb": true, "add": 1 }, { "bits": 4, "fixed": 1 }, { "name": "on", "bits": 4, "of": [4, 5] }] })
+}
 pub(super) fn gapfob() -> Value {
     // a gap-first remote (HT12E/HT6P20-style): a bit is the gap before its pulse, so the record
     // states its pairs [gap, pulse] and the mark [pilot, sync]

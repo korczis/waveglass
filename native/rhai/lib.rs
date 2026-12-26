@@ -11,6 +11,8 @@
 //!   base("coding/pairs")                             another level's record, by its path; a base may be JSON
 //!   compose([a, b, ...])                             merged: maps key by key, a later value wins
 //!   field(name, bits) / field(name, bits, #{ ... })  the next bits of a frame
+//!     digits: [0, 1, 2]                              pins of three states, two bits each: low, high, open
+//!     of: [a, b]                                     which one of these the bits are
 //!   fixed(bits, value)                               bits that never change
 //!   agree(times)                                     a check: so many rows are the same
 //!   crc(width, poly, init, #{ over: [from, bits] })  a check: the remainder of these bits (pad, xor)
