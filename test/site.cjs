@@ -309,7 +309,9 @@ function measure(within) {
           if (await page.isVisible('#sidebar')) await page.click('#fm-layout');
           await page.waitForSelector('#frame-spectrum #hearing');
           assert.ok(await page.isHidden('#sidebar'));
-          assert.ok((await L(measure)).over <= 0, what + ' FM');
+          const fm = await L(measure);
+          assert.ok(fm.over <= 0, what + ' FM');
+          assert.ok(fm.footerColumns >= 2, `${what} FM: ${fm.footerColumns} footer columns side by side`);
           await audit(what + ' FM');
           await pane(page, 'tune');
         }
