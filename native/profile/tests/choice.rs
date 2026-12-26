@@ -34,8 +34,10 @@ fn a_choice_that_does_not_fit_stays_behind_and_one_refused_changes_nothing() {
     let fifty = chosen(&all, &all.first(), json!({ "deemph": 50, "stereo": false }));
     let there = chosen(&all, &fifty, json!({ "profile": "local.profile.american" }));
     assert_eq!(json!(there.wishes), json!({ "stereo": false }));
+    let look = chosen(&all, &fifty, json!({ "profile": "waveglass.profile.analysis.spectrum", "width": 10_000 }));
+    assert_eq!(look.wishes["width"], json!(10_000), "a receiver takes it, though not the first one that has a width");
     let no = |update: Value| { let e = all.choose(&fifty, update.as_object().unwrap()).unwrap_err(); (e.why, e.refusals.first().map(|r| r.code)) };
-    assert_eq!(no(json!({ "mode": "ssb" })), ("mode must be one of wfm, nfm, am, local.profile.american, local.profile.narrow, waveglass.profile.analysis.spectrum".into(), Some("unknown_profile")));
+    assert_eq!(no(json!({ "mode": "ssb" })), ("mode must be one of wfm, nfm, am, local.profile.american, local.profile.narrow, lsb, usb, waveglass.profile.analysis.spectrum".into(), Some("unknown_profile")));
     assert_eq!(no(json!({ "mode": "am", "profile": "waveglass.profile.analog.fm.voice" })).1, None);
     assert_eq!(no(json!({ "parameters": [1] })), ("parameters must be an object".into(), None));
     assert_eq!(no(json!({ "parameters": { "squelch": 3 } })).1, Some("unknown_parameter"));

@@ -593,7 +593,7 @@ fn a_package_put_in_while_the_radios_run_is_received_everywhere() {
         if answer["result"]["isError"] == true { Err(text) } else { Ok(serde_json::from_str::<Value>(&text).unwrap()) }
     };
     let before = installed("a");
-    assert_eq!((before["profiles"].as_array().unwrap().len(), before["authority"].as_str().unwrap().starts_with("server-")), (4, true));
+    assert_eq!((before["profiles"].as_array().unwrap().len(), before["authority"].as_str().unwrap().starts_with("server-")), (6, true));
 
     // who may: the server's own page with the admin key, and nobody on the address of one radio
     assert_eq!(post(&format!("{}/api/profiles", s.base), &[("Content-Type", "application/json")], json!({ "source": NARROW })).0, 401);
@@ -676,7 +676,7 @@ fn a_radio_whose_receiver_is_gone_starts_without_it_and_says_so() {
 fn what_can_be_received_is_known_before_a_radio_runs() {
     let s = site("idle", json!([{ "id": "off", "name": "Shelf", "driver": "sim" }]), "", "");
     let (status, all) = get(&format!("{}/api/profiles", s.base));
-    assert_eq!((status, all["profiles"].as_array().unwrap().len()), (200, 4), "{all}");
+    assert_eq!((status, all["profiles"].as_array().unwrap().len()), (200, 6), "{all}");
 }
 
 /// A package that no longer holds is left out by itself when a server starts, and said.

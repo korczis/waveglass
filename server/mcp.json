@@ -58,7 +58,7 @@
           },
           "mode": {
             "type": "string",
-            "description": "A receive profile: wfm, nfm, am, or an id receiver_profiles gives"
+            "description": "A receive profile: wfm, nfm, am, usb, lsb, or an id receiver_profiles gives"
           },
           "deemph": {
             "type": "integer",
@@ -168,7 +168,7 @@
         "properties": {
           "profile": {
             "type": "string",
-            "description": "A profile's id or older name (wfm, nfm, am)."
+            "description": "A profile's id or older name (wfm, nfm, am, usb, lsb)."
           }
         },
         "required": [

@@ -14,6 +14,8 @@
   const KEY = 'waveglass.profiles';
   const ID = /^local\.profile(\.[a-z0-9][a-z0-9-]*)+$/;
 
+  /** Where the channel lies beside the dial, Hz: on both sides, or on the one its receiver listens to. */
+  const span = (p, width) => (p.side === 'upper' ? [0, width] : p.side === 'lower' ? [-width, 0] : [-width / 2, width / 2]);
   const nameOf = (p) => p.aliases[0] || p.id;
   // The block that makes something to hear or to show of the band: the first of a profile.
   const receiverOf = (p) => p.compose[p.order[0]].block;
@@ -160,5 +162,5 @@
     }
   }
 
-  g.WaveglassProfiles = { of, offered, local, chosen, parted, controls, valueOf, fill, ID, OLD };
+  g.WaveglassProfiles = { of, span, offered, local, chosen, parted, controls, valueOf, fill, ID, OLD };
 })(globalThis);

@@ -164,7 +164,7 @@ export function notFoundModel({ r, repo, ext }) {
 
 /** The radio's page: its title and description, the same in its head, its card and its JSON-LD. */
 export const RADIO = { path: 'app/', title: 'The radio · waveglass',
-  description: 'Spectrum, waterfall and a WFM, NFM and AM receiver for a software-defined radio, in the browser: the live demo, '
+  description: 'Spectrum, waterfall and a WFM, NFM, AM and SSB receiver for a software-defined radio, in the browser: the live demo, '
     + 'or your own radio behind the server.' };
 
 /** The radio's head: its card, and JSON-LD naming it a web application below the landing. */

@@ -69,6 +69,9 @@
   const widthLimits = (m = mode()) => profile(m).parameters.width || null;
   const committedWidth = () => (pending && pending.width) || (state.params && state.params.width) || (widthLimits() ? widthLimits().default : profile().presentation.occupied);
   const width = () => state.preview || committedWidth();
+  // the channel's two edges on the dial, MHz; on a sideband one of them is the dial itself and does not move
+  const sides = () => window.WaveglassProfiles.span(profile(), width());
+  const channel = () => sides().map((hz) => (state.dial + hz) / 1e6);
   const khz = (hz) => (hz / 1e3).toFixed(hz % 1000 ? 1 : 0) + ' kHz';
   const { snap } = window.WaveglassStations;
 
@@ -569,13 +572,13 @@
     const bottom = px(0, Math.round(state.yMin))[1];
     const at = xs.map((x) => px(x, 0)[0]);
     handle = at.length ? Math.max(4, Math.min(HANDLE, at[1] - at[0])) : HANDLE;
-    const drawn = [at, top, bottom, handle].join();
+    const drawn = [at, top, bottom, handle, profile().side].join();
     if (drawn === edgesDrawn) return; // ten frames a second: touch the graphic only when it moves
     edgesDrawn = drawn;
     chart.setOption({ graphic: [0, 1].map((i) => {
       const x = at.length ? at[i] : 0;
       return { id: `edge-${i}`, type: 'rect', x: x - handle / 2, y: top, z: 50, cursor: 'ew-resize',
-        draggable: 'horizontal', ignore: !at.length || !chart.containPixel({ gridIndex: 0 }, [x, top + 1]),
+        draggable: 'horizontal', ignore: !at.length || !sides()[i] || !chart.containPixel({ gridIndex: 0 }, [x, top + 1]),
         shape: { x: 0, y: 0, width: handle, height: bottom - top }, style: { fill: 'rgba(0,0,0,0)' },
         // the pointer, not the handle, decides: a redraw puts the handle back on the step
         ondragstart: (ev) => { grip = ev.offsetX - (ev.target.x + handle / 2); },
@@ -586,13 +589,12 @@
   }
   function edgeWidth(chart, i, x, y) {
     const hz = chart.convertFromPixel({ gridIndex: 0 }, [x, y])[0] * 1e6;
-    return 2 * Math.max(0, i ? hz - state.dial : state.dial - hz);
+    return (profile().side ? 1 : 2) * Math.max(0, i ? hz - state.dial : state.dial - hz);
   }
   // Within a handle of an edge: a press there that moves drags the edge; one that does not is a click.
   function nearEdge(chart, ev) {
     if (chart !== charts['chart-spectrum'] || !state.dial) return false;
-    const half = width() / 2e6;
-    return [state.dial / 1e6 - half, state.dial / 1e6 + half].some((x) =>
+    return channel().some((x, i) => sides()[i] !== 0 &&
       Math.abs(chart.convertToPixel({ gridIndex: 0 }, [x, 0])[0] - ev.offsetX) <= handle / 2);
   }
 
@@ -891,21 +893,21 @@
     state.scale = window.WaveglassStations.scale(state.scale, frame.floor, top);
     [state.yMin, state.yMax] = state.scale;
     const dial = state.dial / 1e6;
-    const half = width() / 2e6;
+    const [low, high] = channel();
     const inBand = state.dial && Math.abs(state.dial - centre) < frame.rate / 2;
     charts['chart-spectrum'].setOption({
       xAxis: { min: left, max: left + frame.rate / 1e6 },
       yAxis: { min: Math.round(state.yMin), max: Math.round(state.yMax) },
       series: [
         { id: 'live', data: pts,
-          markLine: { data: inBand ? [{ xAxis: dial }, edge(dial - half), edge(dial + half)] : [] },
-          markArea: { data: inBand ? [[{ xAxis: dial - half }, { xAxis: dial + half }]] : [] } },
+          markLine: { data: inBand ? [{ xAxis: dial }, edge(low), edge(high)] : [] },
+          markArea: { data: inBand ? [[{ xAxis: low }, { xAxis: high }]] : [] } },
         { id: 'parts', markArea: { data: partsIn(left, left + frame.rate / 1e6) } },
         { id: 'hold', data: hold.map((v, i) => [start + step * (i + 0.5), v]) },
         { id: 'peaks', data: state.signals.map((s) => ({ value: [s.at / 1e6, s.db], name: nameAt(s.hz), itemStyle: { opacity: s.live ? 1 : 0.4 } })) },
       ],
     });
-    paintEdges(inBand ? [dial - half, dial + half] : []);
+    paintEdges(inBand ? [low, high] : []);
     if (!force) state.wfRows = waterfall.push(frame, rows);
     drawWaterfall();
   }
@@ -914,7 +916,8 @@
   // out, against the median noise floor.
   function meter(frame) {
     const bw = width();
-    const level = window.WaveglassSignals.level(frame, state.dial - bw / 2, state.dial + bw / 2, state.limits.dc_spike);
+    const read = profile().side ? window.WaveglassSignals.heard(frame, bw) : null;
+    const level = read ? read.level : window.WaveglassSignals.level(frame, ...channel().map((x) => x * 1e6), state.limits.dc_spike);
     // with nothing tuned the dial stands on the centre, where the radio's own carrier is all there is
     const own = state.limits.dc_spike && !state.params.listen && bw < 4 * frame.rate / frame.bins;
     if (level === null || own) {
@@ -923,7 +926,7 @@
       $('smeter-bar').style.width = '0%';
       state.snr = 0;
     } else {
-      const snr = Math.max(0, level - frame.floor);
+      const snr = read ? read.snr : Math.max(0, level - frame.floor);
       state.snr = snr;
       if (state.words) $('smeter-text').textContent = say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0));
       $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
@@ -1073,7 +1076,8 @@
     const settling = !frame.simulated && frame.freq !== state.settled;
     state.settled = frame.freq;
     if (settling) return;
-    state.signals = air.signals(frame, { step: state.step, occupied: profile().presentation.occupied });
+    state.signals = air.signals(frame, { step: Math.max(state.step, 1000), // the peak of a voice wanders by more than a finer step
+      occupied: profile().presentation.occupied });
     settleView(frame);
     render(frame, false);
     meter(frame);

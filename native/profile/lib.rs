@@ -167,6 +167,10 @@ pub struct Guard {
     pub half_of: Option<String>,
     pub beyond: i64,
 }
+/// Which half of an AM signal is received; without one the channel lies on both sides of the dial.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Side { Upper, Lower }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Block {
@@ -180,6 +184,8 @@ pub struct Block {
     pub outputs: BTreeMap<String, Port>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guard: Option<Guard>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<Side>,
     pub parameters: BTreeMap<String, Parameter>,
 }
 /// What a composition is built of: the samples it begins with and the blocks there are.
@@ -188,9 +194,12 @@ pub struct Contracts {
     pub source: Port,
     pub blocks: Vec<Block>,
 }
-/// The contracts of what is compiled in.
+/// The contracts of what is compiled in: those written here, and those native/examples/blocks.rs reads
+/// from algoglyph's list.
 pub fn contracts() -> Contracts {
-    serde_json::from_str(include_str!("blocks.json")).expect("blocks.json holds to its form")
+    let mut c: Contracts = serde_json::from_str(include_str!("blocks.json")).expect("blocks.json holds to its form");
+    c.blocks.extend(serde_json::from_str::<Vec<Block>>(include_str!("live.json")).expect("live.json holds to its form"));
+    c
 }
 /// The blocks compiled in.
 pub fn blocks() -> Vec<Block> {
@@ -269,6 +278,9 @@ pub struct Profile {
     pub parameters: BTreeMap<String, Parameter>,
     /// The domains that leave it: `audio`, `station`, `spectrum`...
     pub gives: Vec<String>,
+    /// The side of the dial its receiver listens on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub side: Option<Side>,
     pub presentation: Presentation,
 }
 
@@ -387,7 +399,8 @@ impl Registry {
         if !wrong.is_empty() {
             return Err(wrong);
         }
-        Ok(Profile { id: m.id, version: m.version, origin: origin.into(), label: m.label, short: m.short, about: m.about, group: m.group, aliases: m.aliases,
+        let side = order.iter().find_map(|n| self.blocks[&m.compose[n].block].side);
+        Ok(Profile { side, id: m.id, version: m.version, origin: origin.into(), label: m.label, short: m.short, about: m.about, group: m.group, aliases: m.aliases,
             compose: m.compose, order, parameters, gives, presentation: m.presentation })
     }
     /// The nodes in the order they run and what leaves them, or every link that does not hold.

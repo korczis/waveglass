@@ -90,7 +90,7 @@ export function readmeSection(readme, heading) {
 
 /** The landing's tab title and description, the same in its head, its card and its JSON-LD. */
 export const TITLE = 'waveglass · a software-defined radio in your browser';
-export const DESCRIPTION = 'Spectrum, waterfall and a WFM, NFM and AM receiver with stereo and RDS, in the browser: shared by every browser, '
+export const DESCRIPTION = 'Spectrum, waterfall and a WFM, NFM, AM and SSB receiver with stereo and RDS, in the browser: shared by every browser, '
   + 'script and agent on your network. Try the live demo.';
 
 /** The landing's model: every derived value and block of site/templates/index.html. */

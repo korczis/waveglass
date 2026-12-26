@@ -92,4 +92,22 @@ theorem always_a_whole_one (holds : α → Prop) (now : α) (h : holds now) (tri
       | ok new => exact built new (List.mem_cons_self ..)
     · exact fun new hn => built new (List.mem_cons_of_mem _ hn)
 
+/-! ### Where a channel lies beside the dial (span, src/profiles.js) -/
+
+inductive Side where | both | upper | lower
+
+/-- The two edges from the dial, in halves of a hertz so that a middle needs no rounding. -/
+def span : Side → Int → Int × Int
+  | .both, w => (-w, w)
+  | .upper, w => (0, 2 * w)
+  | .lower, w => (-(2 * w), 0)
+
+theorem a_span_is_as_wide_as_the_channel (s : Side) (w : Int) : (span s w).2 - (span s w).1 = 2 * w := by
+  cases s <;> simp only [span] <;> omega
+theorem the_dial_is_never_outside (s : Side) (w : Int) (h : 0 ≤ w) : (span s w).1 ≤ 0 ∧ 0 ≤ (span s w).2 := by
+  cases s <;> simp only [span] <;> omega
+/-- What one sideband takes the other leaves: nothing but the dial is in both. -/
+theorem sidebands_share_only_the_dial (w v x : Int) (up : (span .upper w).1 ≤ x) (low : x ≤ (span .lower v).2) : x = 0 := by
+  simp only [span] at up low; omega
+
 end Waveglass.Profile

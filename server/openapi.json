@@ -3,7 +3,7 @@
   "info": {
     "title": "waveglass",
     "version": "1",
-    "summary": "A browser window onto a software-defined radio, and a WFM, NFM and AM receiver. Receive only.",
+    "summary": "A browser window onto a software-defined radio, and a WFM, NFM, AM, USB and LSB receiver. Receive only.",
     "description": "One radio is shared by every viewer, listener and agent: a tune changes it for all of them, and the last change wins. Tuning is rate-limited and, when the server sets WAVEGLASS_TOKEN, needs that bearer token. A server may reach several radios (/api/bridges): `bridge` in the query names one."
   },
   "paths": {
@@ -1192,7 +1192,7 @@
           },
           "mode": {
             "type": "string",
-            "description": "The receive profile by its older name (wfm, nfm, am), or by its id where it has none. An update may say this or profile"
+            "description": "The receive profile by its older name (wfm, nfm, am, usb, lsb), or by its id where it has none. An update may say this or profile"
           },
           "blend": {
             "type": "boolean",
@@ -1797,6 +1797,14 @@
           },
           "about": {
             "type": "string"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "upper",
+              "lower"
+            ],
+            "description": "The side of the dial the channel lies on; absent where it lies around the dial"
           },
           "aliases": {
             "type": "array",

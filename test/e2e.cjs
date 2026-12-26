@@ -985,7 +985,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const noKind = await call('entity', { kind: 'planet' });
     assert.ok(noKind.error && /^unknown kind: planet \(one of guides, stations, bands/.test(noKind.value), noKind.value);
     const noId = await call('entity', { kind: 'mode', id: 'ssb' });
-    assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am, analysis-spectrum)', noId.value);
+    assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am, lsb, usb, analysis-spectrum)', noId.value);
     const st = await call('status');
     assert.equal(st.value.simulated, simulated);
     const target = simulated ? 99.1 : (await page.evaluate(() => window.__sdr.params.listen)) / 1e6;
@@ -1073,9 +1073,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.params.width === 140000);
     if (simulated) {
       await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 140000, null, { timeout: 10000 });
-      await page.waitForTimeout(1000);
-      const after = await rdsBlocks();
-      assert.ok(after >= blocksBefore + 20, `RDS blocks ${blocksBefore} before the new width, ${after} a second after`);
+      // on a busy machine the blocks come slower, but a receiver that kept its RDS never counts back
+      const after = await (await page.waitForFunction((n) => { const now = window.__sdr.last.channel?.rds?.blocks ?? 0; return (now < n || now >= n + 20) && { now }; }, blocksBefore, { polling: 20 })).evaluate((x) => x.now);
+      assert.ok(after >= blocksBefore + 20, `RDS blocks ${blocksBefore} before the new width, then ${after}`);
     }
     await page.keyboard.press('=');
     await page.keyboard.press('+');
@@ -2345,9 +2345,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.fill('#band-script', '#{\n label: }');
     await page.click('#band-apply');
     await page.waitForFunction(() => /^Line 2: /.test(document.getElementById('band-errors').textContent), null, { timeout: 15000 });
-    await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "lsb" }');
+    await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "dsb" }');
     await page.press('#band-script', 'Control+Enter');
-    await page.waitForFunction(() => /lsb/.test(document.getElementById('band-errors').textContent));
+    await page.waitForFunction(() => /dsb/.test(document.getElementById('band-errors').textContent));
     await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "nfm", colour: 1 }');
     await page.click('#band-apply');
     await page.waitForFunction(() => /^colour is not a key the contract knows: /m.test(document.getElementById('band-errors').textContent));
@@ -2413,6 +2413,47 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#profile-close');
     assert.equal(await page.locator(`#in-profile option[value="${own}"]`).count(), 0);
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 1092, span_mhz: 8, listen_mhz: 1090, mode: 'am' }));
+  });
+
+  await step('a sideband lies on its own side of the dial, and its far edge sets the width', async () => {
+    const was = page.url();
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, span_mhz: 2, listen_mhz: 98.3, mode: 'wfm' }));
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6 && window.__sdr.dial === 98.3e6);
+    const drawn = () => page.evaluate(() => {
+      const [a, b] = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().series.find((s) => s.id === 'live').markArea.data[0];
+      return [a.xAxis, b.xAxis].map((mhz) => Math.round(mhz * 1e6 - window.__sdr.dial));
+    });
+    for (const [id, mode, at] of [['upper', 'usb', [0, 2800]], ['lower', 'lsb', [-2800, 0]]]) {
+      await page.selectOption('#in-profile', `waveglass.profile.analog.ssb.${id}`); // the buttons are for the three most used
+      await page.waitForFunction((m) => window.__sdr.params.mode === m && window.__sdr.params.width === 2800, mode);
+      await page.waitForFunction((n) => window.__sdr.frames > n + 1, await page.evaluate(() => window.__sdr.frames));
+      assert.deepEqual(await drawn(), at, mode);
+      const held = await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().graphic[0].elements.map((g) => !g.ignore));
+      assert.equal(held[mode === 'usb' ? 0 : 1], false, 'the edge on the dial is the dial');
+    }
+    // its far edge is dragged: the channel becomes as wide as the edge is far from the dial
+    await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
+      .dispatchAction({ type: 'dataZoom', startValue: window.__sdr.dial / 1e6 - 0.01, endValue: window.__sdr.dial / 1e6 + 0.01 }));
+    await page.waitForFunction((n) => window.__sdr.frames > n + 2, await page.evaluate(() => window.__sdr.frames));
+    await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chart-spectrum').boundingBox();
+    const [from, to, y] = await page.evaluate(() => {
+      const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
+      const at = (hz) => c.convertToPixel({ gridIndex: 0 }, [(window.__sdr.dial + hz) / 1e6, -60]);
+      return [at(-2800)[0], at(-3800)[0], at(0)[1]];
+    });
+    await page.mouse.move(box.x + from, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + to, box.y + y, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForFunction(() => Math.abs(window.__sdr.params.width - 3800) <= 200);
+    assert.deepEqual(await page.$eval('#in-step', (el) => [el.value, el.selectedOptions[0]?.textContent]), ['100', 'step 100 Hz']);
+    await pane(page, 'sound');
+    await page.locator('#in-width').fill('2000');
+    await page.waitForFunction(() => window.__sdr.params.width === 2000);
+    await page.waitForFunction(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().series.find((s) => s.id === 'live').markArea.data[0][0].xAxis < window.__sdr.dial / 1e6 - 0.0019);
+    await page.goto(was);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 20000 });
   });
 
   await step('the URL survives a reload', async () => {

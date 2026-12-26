@@ -58,7 +58,7 @@ await test('one registry: the page makes of the shipped packages what the build 
 
 await test('what one radio offers is looked up by id and by older name, and what is missing is no other one', () => {
   const kinds = of(SHIPPED.profiles);
-  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM'], [LOOK]]);
+  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM'], ['lower', 'upper'].map((x) => `waveglass.profile.analog.ssb.${x}`).concat(LOOK)]);
   assert.deepEqual([kinds.get('wfm').id, kinds.name(FM), kinds.kin(FM), kinds.kin(LOOK), kinds.kin('x')], [FM, 'wfm', 'wfm', null, null]);
   assert.deepEqual([kinds.hears('am'), kinds.hears(LOOK), kinds.hears('x'), kinds.has('x'), kinds.name('x')], [true, false, false, false, 'x']);
   assert.equal(kinds.name(LOOK), LOOK, 'one with no older name keeps its id');
@@ -159,6 +159,20 @@ await test('a parameter is a control of its own kind, and what a package says is
   assert.deepEqual([boxes[0].checked, boxes[1].value], [false, '7']);
   fill({ querySelectorAll: () => boxes }, { a: 5 });
   assert.deepEqual([boxes[0].checked, boxes[1].value], [true, '5']);
+});
+
+await test('a channel lies on both sides of the dial, and a sideband on its own', () => {
+  const { span } = globalThis.WaveglassProfiles;
+  assert.deepEqual([span({}, 12000), span({ side: 'upper' }, 2800), span({ side: 'lower' }, 2800)], [[-6000, 6000], [0, 2800], [-2800, 0]]);
+});
+await test('a sideband is metered by its receiver, against the noise of its own width', async () => {
+  globalThis.window ??= globalThis;
+  await import('../src/signals.js');
+  const { heard } = window.WaveglassSignals;
+  const frame = { rate: 2_048_000, bins: 2048, floor: -90, channel: { db: -50, bandwidth: 10_000 } };
+  assert.deepEqual(heard(frame, 10_000), { level: -50, snr: 30 });
+  assert.equal(heard({ ...frame, channel: { db: -85, bandwidth: 10_000 } }, 10_000).snr, 0);
+  for (const channel of [undefined, { bandwidth: 10_000 }, { db: -50, bandwidth: 220_000 }]) assert.equal(heard({ ...frame, channel }, 10_000), null);
 });
 
 console.log(failed ? `profiles: ${failed} failed` : 'profiles: all passed');

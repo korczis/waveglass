@@ -27,6 +27,7 @@ const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
 const SITE = 'https://waveglass.test';
 const PACKAGE = fs.readFileSync(path.join(ROOT, 'docs/examples/profiles/voice-narrow.rhai'), 'utf8');
 const NARROW = 'local.profile.analog.fm.voice-narrow';
+const SHIPPED = Object.values(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/profiles.json'), 'utf8')).profiles);
 const KEY = 'a key of this test alone, never of a radio';
 // the invented narrowband station of sim/stations.json, by its tone
 const STATION = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.kind === 'nfm' && s.tone_hz);
@@ -204,7 +205,7 @@ async function serve() {
     await page.click(`[data-remove="${NARROW}"]`);
     await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
     await page.click('#profile-close');
-    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [4, 1]);
+    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [SHIPPED.length, SHIPPED.filter((p) => !p.presentation.quick).length]);
   });
 
   await step('on the public page the browser keeps it, receives with it, and the server says it has none', async () => {
