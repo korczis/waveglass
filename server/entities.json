@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 31,
+   "count": 32,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -1932,6 +1932,30 @@
   },
   {
    "kind": "feature",
+   "id": "many-radios",
+   "title": "Many radios",
+   "summary": "Plug in another radio, press Find devices, and it plays beside the first one.",
+   "page": "https://korczis.github.io/waveglass/features/many-radios/",
+   "api": "https://korczis.github.io/waveglass/api/features/many-radios.json",
+   "app": "https://korczis.github.io/waveglass/app/?setup=1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "bridges"
+    ],
+    "operation": [
+     "get-api-radios",
+     "post-api-radios",
+     "put-api-radios"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "remote-radio",
    "title": "Radio over the internet",
    "summary": "Open the radio you left at home from any browser, with no port forwarded and no VPN.",
@@ -2158,6 +2182,7 @@
    "relations": {
     "feature": [
      "sdr-bridges",
+     "many-radios",
      "radio-selector"
     ],
     "guide": [
@@ -2407,7 +2432,9 @@
     "responses": "200 401 403"
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "many-radios"
+    ]
    }
   },
   {
@@ -2424,7 +2451,9 @@
     "responses": "200 400 401 403"
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "many-radios"
+    ]
    }
   },
   {
@@ -2441,7 +2470,9 @@
     "responses": "200 400 401 403 409"
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "many-radios"
+    ]
    }
   },
   {
