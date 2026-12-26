@@ -1,8 +1,6 @@
 {
   "docs/guides": [],
   "docs/stages": [],
-  "docs/modes": [
-    "docs/modes/analysis-spectrum.md"
-  ],
+  "docs/modes": [],
   "docs/protocols": []
 }

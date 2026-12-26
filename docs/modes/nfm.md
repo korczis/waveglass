@@ -159,7 +159,7 @@ This is why it helps so much to move the antenna just a little. Someone who walk
 ## The way through the receiver
 
 - [The oscillator](stage:nco) brings the call to zero.
-- [The decimation](stage:decimation) lowers the rate to 400,000 samples a second as in every mode, and then by another five to 80,000.
+- [The decimation](stage:decimation) lowers the rate to 400,000 samples a second as in every mode with sound, and then by another five to 80,000.
 - [The channel filter](stage:channel-filter) works at this lower rate. It passes half the width to each side and is closed 2 kHz further out. The next channel begins behind that.
 - [The discriminator](stage:fm-discriminator) reads the frequency. A swing of 5 kHz gives the full height.
 - [The resampler](stage:resampler) makes the 48,000 samples a second for the loudspeaker and takes away what lies above 3.5 kHz.

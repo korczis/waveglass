@@ -160,5 +160,7 @@
   "src/labs/fit.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": {"none": "it solves its own equations with the shared arithmetic; test/labs.test.mjs holds the answers to them"} },
   "src/labs/rival.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": {"none": "it solves its own equations with the shared arithmetic; test/labs.test.mjs holds the answers to them"} },
   "src/labs/pair.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": {"none": "it solves its own equations with the shared arithmetic; test/labs.test.mjs holds the answers to them"} },
-  "src/labs/hollow.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": {"none": "it solves its own equations with the shared arithmetic; test/labs.test.mjs holds the answers to them"} }
+  "src/labs/hollow.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": {"none": "it solves its own equations with the shared arithmetic; test/labs.test.mjs holds the answers to them"} },
+  "src/labs/guise.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": {"none": "it solves its own equations with the shared arithmetic; test/labs.test.mjs holds the answers to them"} },
+  "src/labs/rhythm.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": {"none": "it solves its own equations with the shared arithmetic; test/labs.test.mjs holds the answers to them"} }
 }

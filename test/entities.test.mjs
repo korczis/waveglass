@@ -63,6 +63,20 @@ check('one page per entity of each source', () => {
   }
 });
 
+check('a mode runs the stages of its receiver, and one that only looks runs the spectrum\'s alone', () => {
+  const stages = json('server/dsp-chain.json').stages;
+  const spectrum = stages.filter((s) => s.part === 'spectrum').map((s) => s.id);
+  for (const e of r.kinds.find((k) => k.kind === 'mode').entities) {
+    const heard = Object.values(e.data.compose).some((n) => n.block.startsWith('waveglass.block.receiver.')); // what native/receiver.rs makes a receiver of
+    const own = stages.filter((s) => s.part === 'receiver' && s.modes.includes(e.data.path)).map((s) => s.id);
+    assert.deepEqual(e.relations.stage, [...spectrum, ...own], e.key);
+    assert.equal(own.length > 0, heard, `${e.key}: stages of a receiver`);
+    if (heard) for (const id of ['nco', 'decimation', 'channel-filter', 'resampler']) assert.ok(own.includes(id), `${e.key}: ${id}`);
+  }
+  assert.deepEqual(r.byKey.get('stage:nco').relations.mode, ['wfm', 'nfm', 'am']);
+  assert.ok(r.byKey.get('stage:fft').relations.mode.includes('analysis-spectrum'));
+});
+
 check('a tab title names the page, its kind and the product, each once', () => {
   assert.equal(pageTitle('Stations', 'waveglass', 'waveglass'), 'Stations · waveglass');
   assert.equal(pageTitle('Sim FM 3, 99.1 MHz', 'Stations', 'waveglass'), 'Sim FM 3, 99.1 MHz · Stations · waveglass');

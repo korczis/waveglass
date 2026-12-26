@@ -95,7 +95,11 @@
       "id": "nco",
       "name": "NCO",
       "part": "receiver",
-      "modes": null,
+      "modes": [
+        "wfm",
+        "nfm",
+        "am"
+      ],
       "does": "A numerically controlled oscillator mixes the channel you listen to down to 0 Hz.",
       "plate": {
         "id": "direct-digital-synthesis",
@@ -108,7 +112,11 @@
       "id": "decimation",
       "name": "Polyphase decimation",
       "part": "receiver",
-      "modes": null,
+      "modes": [
+        "wfm",
+        "nfm",
+        "am"
+      ],
       "does": "Brings the sample rate down in stages to 400 kS/s, each stage rejecting by 90 dB what would fold into the channel.",
       "plate": {
         "id": "polyphase-resampler",
@@ -121,7 +129,11 @@
       "id": "channel-filter",
       "name": "Channel filter",
       "part": "receiver",
-      "modes": null,
+      "modes": [
+        "wfm",
+        "nfm",
+        "am"
+      ],
       "does": "A linear-phase FIR designed by the window method (Kaiser), as wide as the Width you set.",
       "plate": {
         "id": "window-method-fir",
@@ -225,7 +237,11 @@
       "id": "resampler",
       "name": "Rational resampler",
       "part": "receiver",
-      "modes": null,
+      "modes": [
+        "wfm",
+        "nfm",
+        "am"
+      ],
       "does": "Up by L, filter, down by M: from the channel's rate to the 48 kHz you hear.",
       "plate": {
         "id": "polyphase-resampler",

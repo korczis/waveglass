@@ -629,3 +629,20 @@ test('modesplace: a pair is read to within a step of 5 m wherever the zones agre
   let torn = 0; for (let k = 0; k <= 800; k++) { const { state, km } = at(k / 10); if (state === 'torn') torn++; else assert.ok(km <= 2.7, `${k / 10}°: ${km} m`); } assert.ok(torn <= 1);
   assert.equal(at(0.1).zones, 59); assert.equal(at(50.1).zones, 38); assert.equal(at(50.1, 450, 10.5).state, 'old'); assert.equal(at(49.4, 600, 10).state, 'torn');
 });
+test('guise: only the unknown lies on itself, the phase can be as wide and not alike, and wide bins hide the difference', () => {
+  const at = (kind, baud, swing, size = '512') => run('guise', { kind, baud, swing, size }).num;
+  assert.equal(at('fsk', 4, 9).off, 0); near(at('fsk', 4, 9).wide, 24, 1, 'the width');
+  for (let baud = 1; baud <= 15; baud += 2) for (const kind of ['ook', 'psk']) assert.ok(at(kind, baud, 3).off > 5, `${kind} at ${baud}`);
+  for (const [baud, swing] of [[3, 9], [5, 9], [4, 8], [4, 10]]) assert.ok(at('fsk', baud, swing).off > 2, `${baud} with ${swing}`);
+  near(at('psk', 5, 3).wide / at('psk', 5, 3).theirs, 1, 0.05, 'as wide'); assert.ok(at('psk', 5, 3).off > 8); assert.ok(at('psk', 5, 3, '16').off < 3);
+  // the two humps stand twice the swing apart, and only when the bits are slower than that is there a hollow
+  const hollow = (baud, swing) => { const { own } = run('guise', { kind: 'fsk', baud, swing, size: '512' }); const level = (f) => Math.max(...own.filter(([x]) => Math.abs(Math.abs(x) - f) <= 1).map(([, v]) => v)); return level(swing) - level(0); };
+  assert.ok(hollow(4, 9) > 10, 'h of 4.5'); assert.ok(hollow(12, 3) < 0, 'h of 0.5');
+});
+test('rhythm: a sender fills its column at its own period, half of it at half the period, and a wrong one leans out', () => {
+  const at = (period, length = 4, missed = 0) => run('rhythm', { period, length, missed }).num;
+  assert.equal(at(6.44).share, 1); assert.equal(at(9.16).share, 1); near(at(4.58).share, 0.55, 0.06, 'half the period'); near(at(6.44).chance, (at(6.44).seen * 0.4) / 240, 0.002, 'chance');
+  for (const p of [6.42, 6.46]) { assert.ok(at(p).share < 0.7, `${p} s in four minutes`); assert.ok(at(p, 2).share >= 0.95, `${p} s in two`); }
+  const full = []; for (let p = 4; p <= 12; p += 0.02) if (at(Number(p.toFixed(2))).share >= 0.9) full.push(Number(p.toFixed(2)));
+  assert.deepEqual(full, [6.44, 9.16], 'no other period does it'); assert.ok(at(6.44, 10, 80).share > 5 * at(6.44, 10, 80).chance, 'with one burst in five');
+});

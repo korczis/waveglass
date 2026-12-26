@@ -209,7 +209,7 @@ Each stage keeps the last $L-1$ samples from one block to the next, so no seam c
 
 If you change the width of the channel, the filters of the stages are made anew and their memory is emptied, while the NCO keeps its angle. It makes a gap of a few hundred samples, far too short to hear as silence.
 
-The same rate comes out for every mode, for a broadcast and for a voice on the airband. A narrower channel leaves more room by equation [(4)](#eq-room), so its filters are shorter.
+The same rate comes out for every mode with sound, for a broadcast and for a voice on the airband. A narrower channel leaves more room by equation [(4)](#eq-room), so its filters are shorter.
 
 ## Limits
 
