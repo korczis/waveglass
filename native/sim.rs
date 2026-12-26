@@ -49,7 +49,7 @@ struct Station {
 
 impl Keyed {
     fn on(&self, k: i64, rate: i64) -> bool {
-        let per = |s: f64| (s * rate as f64) as i64;
+        let per = |s: f64| ((s * rate as f64) as i64).max(1); // what is shorter than a sample is one
         match self {
             Keyed::Burst(on, every) => k % per(*every) < per(*on),
             Keyed::Runs(edges, every) => {
@@ -85,7 +85,7 @@ impl Station {
             let runs = protocols["protocols"].as_array().into_iter().flatten().find(|p| p["id"] == id)
                 .and_then(|p| p["example"]["runs"].as_array()).ok_or_else(|| format!("{name}: no example of {id}"))?;
             let edges = runs.iter().filter_map(Value::as_f64).scan(0.0, |at, us| { *at += us; Some(*at) }).collect();
-            Some(Keyed::Runs(edges, need("every_s")?))
+            Some(Keyed::Runs(edges, need("every_s").and_then(|s| if s > 0.0 { Ok(s) } else { Err(format!("{name}: every_s is no time")) })?))
         } else {
             None
         };

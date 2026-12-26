@@ -185,6 +185,9 @@ impl Record {
         if !r.rates.contains(&r.default_rate) || r.rates.iter().any(|rate| *rate == 0 || rate % COMPOSITE_RATE != 0) {
             return Err(format!("the driver's record: rates are multiples of {COMPOSITE_RATE}, default_rate one of them"));
         }
+        if r.freq.min > r.freq.max {
+            return Err("the driver's record: freq.min is above freq.max".into());
+        }
         match r.gains.iter().find(|g| !g.takes(g.default)) {
             Some(g) => Err(format!("the driver's record: the default of {} is no step of its range", g.id)),
             None => Ok(r),

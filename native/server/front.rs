@@ -15,7 +15,8 @@ use std::sync::{Arc, Weak, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
+
+pub use crate::http::digest;
 
 use crate::drivers::Drivers;
 use crate::http::{Answer, Asked, Server, Unread};
@@ -141,10 +142,6 @@ pub(crate) fn say(status: u16, body: &Value) -> Answer {
 }
 pub(crate) fn no((status, why): No) -> Answer {
     say(status, &json!({ "error": why }))
-}
-/// The SHA-256 of a key in lower-case hex, as `admin.sha256` keeps it.
-pub fn digest(key: &str) -> String {
-    Sha256::digest(key).iter().map(|b| format!("{b:02x}")).collect()
 }
 /// Whether two texts are one, in a time that does not say where they part.
 pub(crate) fn same(a: &str, b: &str) -> bool {

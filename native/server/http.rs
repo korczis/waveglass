@@ -49,9 +49,16 @@ impl Held {
     }
     /// What `work` says, or 429 without calling it when there is no room.
     pub(crate) fn run(&self, work: impl FnOnce() -> Said) -> Said {
-        let said = if self.0.fetch_add(1, Ordering::SeqCst) < self.1 { work() } else { refused(429, "too many requests at once") };
-        self.0.fetch_sub(1, Ordering::SeqCst);
-        said
+        /// Gives the place back however the work ends, a panic included.
+        struct Place<'a>(&'a AtomicUsize);
+        impl Drop for Place<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let before = self.0.fetch_add(1, Ordering::SeqCst);
+        let _place = Place(&self.0);
+        if before < self.1 { work() } else { refused(429, "too many requests at once") }
     }
 }
 
@@ -333,6 +340,15 @@ impl Server {
 mod tests {
     use super::*;
 
+    #[test]
+    fn work_that_panics_gives_its_place_back() {
+        let held = Held::new(1);
+        for _ in 0..3 {
+            assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| held.run(|| panic!("on purpose")))).is_err());
+        }
+        assert_eq!(held.run(|| held.run(|| (200, None))).0, 429, "one place, and it is taken");
+        assert_eq!(held.run(|| (200, None)).0, 200);
+    }
     #[test]
     fn a_reader_that_is_late_reads_nothing_even_when_bytes_are_there() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

@@ -149,3 +149,11 @@ fn property_whatever_is_added_and_revoked_the_list_opens_for_those_on_it_alone()
         }
     }
 }
+
+#[test]
+fn what_is_printed_of_a_guest_or_a_worker_holds_no_secret() {
+    let guest = waveglass::guests::Guest { name: "ann".into(), key: "the-key".into(), tune: true, until: None };
+    let way = waveglass::supervisor::Way { base: "http://127.0.0.1:1".into(), secret: "the-secret".into() };
+    let said = format!("{guest:?} {way:?}");
+    assert!(said.contains("ann") && said.contains("127.0.0.1") && !said.contains("the-"), "{said}");
+}

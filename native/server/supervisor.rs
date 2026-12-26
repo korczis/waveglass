@@ -55,12 +55,19 @@ impl Default for Times {
 const DEAF: u32 = 3;
 
 /// How to reach a worker that is up.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Way {
     /// `http://127.0.0.1:<port>`, without a slash at the end.
     pub base: String,
     /// What [`SECRET_HEADER`] must say.
     pub secret: String,
+}
+
+impl std::fmt::Debug for Way {
+    /// Without the secret: what is printed ends in a log.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Way").field("base", &self.base).finish_non_exhaustive()
+    }
 }
 
 /// How a radio's process fares.

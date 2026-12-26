@@ -23,7 +23,7 @@ pub const MOST: usize = 64;
 const CHANCE: usize = 24;
 
 /// One entry of the list.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Guest {
     /// What the owner calls them, and revokes them by.
     pub name: String,
@@ -33,6 +33,12 @@ pub struct Guest {
     pub tune: bool,
     /// Seconds since 1970; None has no end.
     pub until: Option<u64>,
+}
+impl std::fmt::Debug for Guest {
+    /// Without the key: what is printed ends in a log.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Guest").field("name", &self.name).field("tune", &self.tune).field("until", &self.until).finish_non_exhaustive()
+    }
 }
 impl Guest {
     fn read(of: &Value) -> Option<Self> {

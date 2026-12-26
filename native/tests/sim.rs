@@ -88,5 +88,9 @@ fn a_record_that_is_no_station_is_said() {
     assert_eq!(refused(with("rds", json!({"pi": "?"}))), "A: rds needs pi and ps");
     assert_eq!(refused(with("burst", json!({"on_s": 1}))), "A: burst needs every_s");
     assert_eq!(refused(with("protocol", json!("morse"))), "A: no example of morse");
+    let id = protocols()["protocols"].as_array().unwrap().iter().find(|p| p["example"]["runs"].is_array()).unwrap()["id"].clone();
+    let mut never = with("protocol", id);
+    never["every_s"] = json!(0);
+    assert_eq!(refused(never), "A: every_s is no time");
     assert_eq!(Sim::new(&json!({}), &protocols(), 1).err().unwrap(), "no list of stations");
 }
