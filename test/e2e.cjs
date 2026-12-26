@@ -1769,6 +1769,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const formats = await page.evaluate(() => window.WaveglassRecorder.offered().map((f) => ({ id: f.id, label: f.label, extension: f.extension })));
     assert.ok(['wav', 'flac', 'opus'].every((id) => formats.some((f) => f.id === id)), JSON.stringify(formats));
     const dial = await page.evaluate(() => window.__sdr.params.listen);
+    // a recording an earlier step failed in still runs and bars the arrow: Enter would then press the button
+    // focused before, and the window it opens would cover the page for the steps after this one
+    if (await page.getAttribute('#btn-record', 'aria-pressed') === 'true') await page.click('#btn-record');
+    await page.waitForSelector('#btn-record-format:not([disabled])');
     await page.focus('#btn-record-format');
     await page.keyboard.press('Enter');
     await page.waitForSelector('#record-formats [aria-checked="true"]:focus');
