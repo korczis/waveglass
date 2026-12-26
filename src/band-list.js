@@ -49,7 +49,7 @@
   // Not received: a sign with a shape of its own, beside the word a screen reader says.
   const NO = '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="m6 6 12 12M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>';
   // a longer name has a higher row from the start, so that another font moves nothing: letters, then rows
-  const HIGH = [[30, 'lg:min-h-16'], [16, 'lg:min-h-12'], [-1, 'lg:min-h-8']];
+  const HIGH = [[28, 'lg:min-h-16'], [16, 'lg:min-h-12'], [-1, 'lg:min-h-8']];
   const high = (name) => HIGH.find(([letters]) => name.length > letters)[1];
   /** `word` gives a band's text in the page's language, `say` the page's own; `page(band)` is the link to its
    *  page. Under a heading that names them (`named: false`) the limits stand in the place of the name;
