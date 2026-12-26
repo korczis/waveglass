@@ -5,11 +5,12 @@
 // the one its first number asks for. scripts/i18n.mjs fills the same way at build time.
 (function (g) {
   'use strict';
-  /** A translation (a string, or { one, few, many, other } by {1}) with its values in place. */
+  /** A translation (a string, or { one, few, many, other } by {1}) with its values in place; a place
+   *  that no value was given for stands as it is, for a name can hold braces of its own. */
   function fill(text, values, lang) {
     const form = typeof text === 'string' ? text
       : text[new Intl.PluralRules(lang).select(Number(String(values[0]).replace(',', '.')))] || text.other;
-    return form.replace(/\{(\d+)\}/g, (_, i) => values[i - 1]);
+    return form.replace(/\{(\d+)\}/g, (place, i) => (i <= values.length ? values[i - 1] : place));
   }
   let messages = null;
   function say(message, ...values) {
