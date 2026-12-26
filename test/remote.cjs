@@ -376,8 +376,14 @@ const pages = () => new Promise((resolve) => {
     await page.goto(`${APP}?remote=attic#${new URLSearchParams({ key: KEY })}`);
     await state(tunes);
     assert.doesNotMatch(page.url(), /#|key/, 'the key has left the address bar');
-    assert.equal(await page.evaluate(() => localStorage.getItem('waveglass.remote-key.attic')), 'the key this browser had');
-    await page.reload();
+    const inBrowser = () => page.evaluate(() => [localStorage, sessionStorage].map((s) => s.getItem('waveglass.remote-key.attic')));
+    assert.deepEqual(await inBrowser(), [KEY, null], 'the key the radio took is kept, in the place of the old one');
+    await page.goto('about:blank');
+    await page.goto(`${APP}?remote=attic#key=not-the-key-of-this-radio`);
+    await state(/^the radio does not know this key: listening only$/);
+    assert.deepEqual(await inBrowser(), [KEY, null], 'a wrong key takes nobody\'s place');
+    await page.goto('about:blank');
+    await page.goto(`${APP}?remote=attic`); // the next visit, by the plain link
     await state(tunes);
     // the link is copied, and opened by somebody who has nothing yet
     await radios(page);
@@ -400,9 +406,9 @@ const pages = () => new Promise((resolve) => {
     await useKey('');
     await state(/listening only: tuning needs its key$/);
     assert.equal(await page.isVisible('#btn-remote-share'), false);
-    await page.evaluate((k) => { location.hash = new URLSearchParams({ key: k }).toString(); }, KEY);
+    await page.evaluate((k) => { location.hash = new URLSearchParams({ other: 'stays', key: k }).toString(); }, KEY);
     await state(tunes);
-    assert.doesNotMatch(page.url(), /#/);
+    assert.match(page.url(), /#other=stays$/, 'the key alone is taken out');
     await useKey('');
     await state(/listening only: tuning needs its key$/);
     page.off('request', note);
@@ -412,6 +418,7 @@ const pages = () => new Promise((resolve) => {
 
   await step('the landing leads to the real radio, and a link to the root with the key lets a friend tune it', async () => {
     const home = await remote(CONFIG.radio, 'Home', 'all');
+    await page.setViewportSize({ width: 390, height: 844 }); // where the list of radios covers the page
     await page.goto(site.url);
     await page.click('#live-radio');
     await state(/^connected directly · \d+ ms · listening only: tuning needs its key$/);
@@ -421,10 +428,36 @@ const pages = () => new Promise((resolve) => {
     await page.goto('about:blank');
     await page.goto(`${site.url}?remote=${CONFIG.radio}#${new URLSearchParams({ key: KEY })}`);
     await state(/^connected directly · \d+ ms · you may tune it$/);
+    await page.waitForFunction(() => !document.getElementById('remote').offsetParent);
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 99.1, mode: 'wfm' }));
     await page.waitForFunction(() => window.__sdr.params.listen === 99.1e6);
     assert.equal((await (await fetch(`${host.url}/api/params`)).json()).listen, 99.1e6);
-    await page.evaluate(() => sessionStorage.clear());
+    await page.goto('about:blank');
+    await page.goto(`${site.url}?remote=${CONFIG.radio}#key=not-the-key-of-this-radio`);
+    await state(/^the radio does not know this key: listening only$/);
+    assert.ok(await page.evaluate(() => !!document.getElementById('remote').offsetParent), 'the reason stays in sight');
+    // the first list a visitor sees is the radios over the internet, and a key one radio took opens the next
+    await page.goto('about:blank');
+    await page.goto(`${site.url}?remote=${CONFIG.radio}#${new URLSearchParams({ key: KEY })}`);
+    await state(/you may tune it$/);
+    await radios(page);
+    assert.ok(await page.evaluate(() => { const top = (id) => document.getElementById(id).getBoundingClientRect().top; return top('remote') < top('address') && top('remote') < top('usb'); }));
+    await page.click('#remote-list [data-remote="attic"]');
+    await page.waitForFunction(() => window.__sdr.src.remote === 'attic' && window.__sdr.src.mayTune, null, { timeout: 30000 });
+    assert.equal(await page.evaluate(() => localStorage.getItem('waveglass.remote-key.attic')), KEY);
+    // the key as a parameter works too, and is gone from the address before the radio is called
+    await page.evaluate(() => localStorage.clear());
+    assert.equal((await fetch(`${host.url}/api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"listen":0}' })).status, 200);
+    await page.goto('about:blank');
+    await page.goto(`${site.url}?${new URLSearchParams({ remote: CONFIG.radio, key: KEY })}`);
+    await state(/^connected directly · \d+ ms · you may tune it$/);
+    assert.doesNotMatch(page.url(), /key/);
+    // nothing is chosen on the radio: Listen takes its strongest signal
+    await page.waitForFunction(() => window.__sdr.params.listen === 0 && window.__sdr.signals.length > 1);
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    assert.ok(await page.evaluate(() => { const s = window.__sdr; const at = s.signals.find((x) => Math.abs(x.hz - s.params.listen) < 1e5); return at && at.db > Math.max(...s.signals.map((x) => x.db)) - 6; }), 'a strong signal is heard');
+    await page.evaluate(() => localStorage.clear());
     await stop(home);
   });
 
