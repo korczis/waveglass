@@ -164,17 +164,22 @@ function pane({ serial = true, opened } = {}) {
   const left = {};
   globalThis.document = dom.document;
   globalThis.addEventListener = (type, fn) => { left[type] = fn; };
-  View({ $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]),
+  const status = View({ $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]),
     heard: (t) => t, danger: (el, on) => { el.bad = on; },
     menu: (action, tone) => { dom.$('btn-radio-flipper').tone = tone; },
     serial: serial ? device.serial : undefined, wait: 60, ...(opened ? { onOpen: opened } : {}) });
   const rows = () => dom.$('flipper-files').kids.map((li) => li.kids[0]);
-  return { ...dom, device, leave: () => left.pagehide(), said: () => dom.$('flipper-state').textContent, hidden: (id) => dom.$(id).classList.contains('hidden'),
+  return { ...dom, device, status, leave: () => left.pagehide(), said: () => dom.$('flipper-state').textContent, hidden: (id) => dom.$(id).classList.contains('hidden'),
     rows, choose: (name) => rows().find((b) => b.kids[0].textContent === name).fire('click') };
 }
 test('the pane: connect, see, press, choose, agree, send, disconnect', async () => {
   const p = pane();
-  await p.$('btn-flipper').fire('click');
+  const idle = { supported: true, busy: false, connected: false, listening: false };
+  assert.deepEqual(p.status(), idle);
+  const connecting = p.$('btn-flipper').fire('click');
+  assert.deepEqual(p.status(), { ...idle, busy: true });
+  await connecting;
+  assert.deepEqual(p.status(), { ...idle, connected: true });
   assert.equal(p.said(), 'Testing · firmware fake-1 · battery 87 %');
   assert.equal(p.hidden('flipper-device'), false);
   await until(() => p.$('flipper-screen').painted, 'a frame');
@@ -219,6 +224,7 @@ test('the pane: connect, see, press, choose, agree, send, disconnect', async () 
 
   await p.$('btn-flipper').fire('click');
   assert.equal(p.said(), 'disconnected');
+  assert.deepEqual(p.status(), idle);
   assert.equal(p.device.log.at(-1), 'close');
   assert.equal(p.hidden('flipper-device'), true);
   p.buttons[1].fire('click');
@@ -226,6 +232,7 @@ test('the pane: connect, see, press, choose, agree, send, disconnect', async () 
 });
 test('the pane says why it cannot, and the next try works', async () => {
   const none = pane({ serial: false });
+  assert.equal(none.status().supported, false);
   assert.match(none.said(), /no Web Serial/);
   for (const id of ['btn-flipper', 'btn-radio-flipper']) assert.equal(none.$(id).disabled, true);
   let opened = 0;
@@ -386,6 +393,7 @@ test('the pane listens on 433.92 MHz, counts a repeat, and has its screen back a
   const toggle = () => p.$('btn-flipper-listen').fire('click');
   await toggle();
   assert.equal(p.device.log.at(-1), 'listen 433920000');
+  assert.equal(p.status().listening, true);
   assert.match(ear.textContent, /^listening on/);
   assert.equal(p.hidden('flipper-device'), true);
   p.device.hears(GATE);

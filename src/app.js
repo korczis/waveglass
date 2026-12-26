@@ -1233,6 +1233,8 @@
   // column is not.
   let rail = null;
   function initSidebar() {
+    // A catalogue link opens the requested controls. Only a separate click may request USB.
+    const requested = new URLSearchParams(location.search).get('pane');
     const btn = $('toggleSidebarMobile');
     const paint = (on) => {
       $('sidebar').classList.toggle('hidden', !on);
@@ -1255,6 +1257,8 @@
       wide.addEventListener('change', () => { if (drawer.isVisible()) drawer.hide(); else column(); rail.paint(); });
       column();
       rail.paint();
+      if (requested === 'flipper') rail.show('flipper');
+      if (requested === 'radios') radios.open();
     });
   }
 
@@ -1561,8 +1565,11 @@
     if (!(await tune(update))) throw new Error(state.refused);
     return state.params;
   }
+  let flipperStatus;
   const AGENT = {
-    status: () => state.src.status(),
+    async status() {
+      return { ...await state.src.status(), page: { flipper: flipperStatus() } };
+    },
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
     presets: () => PRESETS,
     dsp_chain: () => DSP_CHAIN,
@@ -1863,7 +1870,7 @@
     initTheme();
     initSidebar();
     // Both USB buttons are already visible. A slow radio must not swallow a click.
-    window.WaveglassFlipperView({
+    flipperStatus = window.WaveglassFlipperView({
       $, say, heard, danger, serial: navigator.serial,
       menu: window.WaveglassRadioAction($('btn-radio-flipper'), 'Flipper Zero', 'Web Serial'),
       onOpen() { radios.close(); rail.show('flipper'); },

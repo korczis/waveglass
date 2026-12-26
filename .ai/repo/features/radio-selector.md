@@ -21,8 +21,16 @@ It names the radio in use and its state, and opens with a click or `C`. The pane
 
 It does not find a way through NAT by itself: this computer must reach the radio, on its network or over a VPN. It works in Chrome and Edge, which ask about the local network; another browser may refuse, and the page says so. It never tunes a radio because you opened it, and never starts the sound.
 
+## Connection
+
+- role: selector
+- sources: server, bridge, address, WebRTC, WebUSB, simulator
+- companion: flipper-zero
+
 ## Evidence
 
+- test: test/radios.test.mjs
+- test: the USB shortcut focuses the explanation when neither API is available
 - test: the radio selector reaches Web Serial before a server answers
 - test: a Flipper recovers while the same radio keeps playing
 - test: a late network answer cannot replace a newer USB radio
@@ -39,5 +47,7 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - ui: btn-radio-flipper
 - ui: btn-usb
 - api: /api/bridges
+- api: /api/entities
 - mcp: bridges
-- opens: #run
+- mcp: entity
+- opens: ?pane=radios
