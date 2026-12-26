@@ -103,6 +103,9 @@ bar says what each part is.
   by a quarter of the visible span. Press the readout to see the full span again.
   **Bands** opens the band list. Expand the panel beside the spectrum for a larger view of the
   channels, activity, devices or other panels the band provides.
+  On desktop, broadcast FM opens in **FM view** with the dial, full-height station list,
+  1×, 2× and 4× zoom and the audio controls below the plots. **All controls** restores
+  the receiver settings and band tree. The choice is kept in this browser.
   In the FM station list, filter by name, frequency or RadioText, or select **With RDS** or **Saved**.
   **Pin** keeps a reference frequency. **Details** compares the levels above the noise floor.
   The waterfall menu also offers persistence and maximum versus mean power. **Pause** lets

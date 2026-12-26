@@ -829,7 +829,7 @@
 
   // ---- charts ---------------------------------------------------------------------------------------
   const WORDS_MS = 500; // how often a reading's words change
-  const GRID = { left: 56, right: 40 }; // both charts: the same frequency stands at the same place
+  const GRID = { left: 56, right: 40, outerBoundsMode: 'none' }; // both charts: the same frequency stands at the same place
   function spectrumBase() {
     const t = tokens();
     return {
@@ -1002,6 +1002,13 @@
     const set = window.WaveglassPanelKit.set;
     set($('kpi-center'), dialText(state.dial));
     set($('kpi-span'), spanText);
+    if (state.words || force) {
+      const low = Math.round(state.last.floor - 3);
+      set($('fm-low'), String(low));
+      set($('fm-high'), (low + waterfall.range) + ' dBFS');
+      const ramp = $('fm-low').nextElementSibling;
+      ramp.style.background = 'linear-gradient(to right,' + tokens().ramp.join(',') + ')';
+    }
     analysis(force);
   }
   function showView() {
@@ -1055,6 +1062,10 @@
       $('btn-pin').querySelector('span').textContent = pinned ? say('Unpin') : say('Pin');
       if (state.last) render(state.last, true);
     };
+    for (const button of $('fm-zoom').children) {
+      button.onclick = () => zoomBy(Number(button.dataset.scale) *
+        (state.zoom[1] - state.zoom[0]) / 100);
+    }
     $('zoom-in').onclick = () => zoomBy(2);
     $('zoom-out').onclick = () => zoomBy(0.5);
     $('zoom-fit').onclick = () => zoomBy(0);
@@ -1108,6 +1119,10 @@
       state.zoom = [z.start, z.end];
       const factor = 100 / (z.end - z.start);
       $('zoom-fit').textContent = local.format(factor) + '×';
+      for (const button of $('fm-zoom').children) {
+        const active = Math.abs(factor - Number(button.dataset.scale)) < 0.001;
+        button.setAttribute('aria-pressed', String(active));
+      }
       const params = new URLSearchParams(location.search);
       if (factor > 1 && Number.isFinite(factor)) params.set('zoom', String(+factor.toFixed(3)));
       else params.delete('zoom');
@@ -1208,6 +1223,7 @@
       $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
       $('smeter').setAttribute('aria-valuenow', snr.toFixed(1));
     }
+    $('fm-level').firstElementChild.style.width = $('smeter-bar').style.width;
     applySquelch();
   }
   function applySquelch() {
@@ -1691,6 +1707,29 @@
   // tech reads what is on screen at every width; the Drawer marks a closed one aria-hidden, which the
   // column is not.
   let rail = null;
+  // The compact receiver and the full console share the same running audio, dial and panels.
+  // Move the existing controls so that recording, mute and keyboard focus have only one owner.
+  const desktop = window.matchMedia('(min-width: 1024px)');
+  function fmLayout(band) {
+    const available = desktop.matches && band?.id === 'fm-broadcast';
+    const button = $('fm-layout');
+    button.classList.toggle('hidden', !available);
+    button.classList.toggle('inline-flex', available);
+    const on = available && board.get('fmDesk');
+    const page = document.documentElement;
+    button.querySelector('span').textContent = on ? say('All controls') : say('FM view');
+    page.classList.toggle('fm-desk', on);
+    if ($('frame-spectrum').contains($('hearing')) === on) return;
+    if (on) {
+      $('frame-spectrum').append($('hearing'));
+      $('btn-pin').before($('btn-remember'));
+    } else {
+      $('now-playing').parentElement.append($('hearing'));
+      $('tune-up').after($('btn-remember'));
+    }
+    rail.paint();
+    Object.values(charts).forEach((chart) => chart.resize());
+  }
   function initSidebar() {
     const btn = $('toggleSidebarMobile');
     const paint = (on) => {
@@ -1701,7 +1740,11 @@
       $('toggleSidebarMobileClose').classList.toggle('hidden', !on);
       btn.setAttribute('aria-expanded', on ? 'true' : 'false');
     };
-    const wide = window.matchMedia('(min-width: 1024px)');
+    const wide = desktop;
+    const update = () => fmLayout(state.params && bandNow());
+    board.on('fmDesk', update);
+    wide.addEventListener('change', update);
+    $('fm-layout').onclick = () => board.set('fmDesk', !board.get('fmDesk'));
     let drawer = null;
     rail = window.WaveglassRail({ $, board, wide, drawer: () => drawer, resize: () => Object.values(charts).forEach((c) => c.resize()) });
     const column = () => { if (wide.matches) $('sidebar').removeAttribute('aria-hidden'); };
@@ -1752,6 +1795,7 @@
       $('plan-here').innerHTML = window.WaveglassAllocations.here(PLAN, LANG, asked, { say, esc, newTab: NEW_TAB, known: PLAN.known, page: (id) => pageOf(entity('signal', id)) });
     }
     const preset = bandNow();
+    fmLayout(preset);
     crumb('crumb-band', preset && bandOf(preset));
     paintDevices(preset && bandOf(preset));
     crumb('crumb-station', stationAt(state.dial, state.params.mode));

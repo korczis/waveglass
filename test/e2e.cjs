@@ -155,6 +155,47 @@ const audioProbe = async (page) => page.evaluate(async () => {
     return p;
   }
 
+  await step('FM listening view keeps the dial, waterfall and station list together', async () => {
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
+    await page.waitForFunction(() => window.__sdr?.frames > 4);
+    await page.waitForSelector('#frame-spectrum #hearing');
+    assert.ok(await page.isVisible('#fm-waterfall'));
+    assert.ok(await page.isHidden('#sidebar'));
+    assert.equal(await page.getAttribute('#rail [data-pane-open="tune"]', 'aria-expanded'), 'false');
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      const fit = await page.evaluate(() => {
+        const get = (s) => document.querySelector(s);
+        const box = (s) => get(s).getBoundingClientRect();
+        const cut = ['#receiver', '#main-content', '#band-view', '#hearing', '#frame-spectrum']
+          .filter((s) => get(s).scrollWidth > get(s).clientWidth + 1);
+        return { cut, aligned: box('#receiver').top === box('#band-view').top,
+          bottom: box('#hearing').bottom, top: box('#chart-waterfall').bottom };
+      });
+      assert.deepEqual(fit.cut, [], width + ' px');
+      assert.ok(fit.aligned && fit.bottom > fit.top && fit.bottom <= 800, JSON.stringify(fit));
+    }
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    for (const scale of [2, 4, 1]) {
+      const button = '#fm-zoom [data-scale="' + scale + '"]';
+      await page.click(button);
+      await page.waitForSelector(button + '[aria-pressed=true]');
+      await page.waitForFunction((x) => {
+        const [left, right] = window.__sdr.wfWindow;
+        return Math.abs(right - left - 8 / x) < 0.02;
+      }, scale);
+    }
+    await page.click('#fm-layout');
+    await page.waitForSelector('#receiver #hearing');
+    await page.click('#fm-layout');
+    await page.waitForSelector('#frame-spectrum #hearing');
+    await page.click('#rail [data-pane-open="tune"]');
+    await page.waitForSelector('#bands-list');
+    assert.ok(await page.isVisible('#receiver #hearing'));
+    assert.equal(await page.evaluate(() => window.__sdr.dial), 99100000);
+    assert.equal(await page.locator('#btn-remember').count(), 1);
+  });
+
   if (MODE === 'demo') await step('local band order and a direct match by protocol', async () => {
     for (const language of ['cs', 'en']) {
       const route = new globalThis.URL(URL);
