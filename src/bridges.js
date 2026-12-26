@@ -8,7 +8,7 @@
   window.WaveglassBridges = ({ help, say, word, shown, showing, onChange }) => {
     const names = new Map(); // as each was last heard
     let last = null;
-    const rows = window.WaveglassRadioRows({ attr: 'bridge', list: 'bridges-list', title: say('Radios on this network'), onChoose: pick });
+    const rows = window.WaveglassRadioRows({ attr: 'bridge', id: 'bridges-list', title: say('Radios on this network'), onChoose: pick });
     let several = false;
     // The default radio's id when the address names none and it stands behind a bridge, not in the
     // server's own process: requests name it too, so a token never follows a changing default.

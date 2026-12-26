@@ -73,6 +73,11 @@ export async function differs(lines, { pan, cushion, gain, patience, wire, air, 
     } else if (kind === 'snap') {
       const [min, max, step, v, held] = c;
       said = params.snap({ min, max, step }, v); proven = held;
+    } else if (kind === 'needs') {
+      const [needs, works] = c;
+      const list = needs.map((n, i) => ({ key: `k${i}`, ...(n && { needs: { key: `k${n[0]}`, is: [n[1]] } }) }));
+      const on = params.allowed(list, () => true);
+      said = list.map((d) => on.has(d.key)); proven = works;
     } else if (kind === 'gear') {
       // what is found is told one device at a time there, a whole list at a time here
       const found = new Set();

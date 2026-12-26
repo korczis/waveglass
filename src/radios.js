@@ -3,14 +3,21 @@
 //
 //   rows = WaveglassRadioRows({ attr, title, onChoose, acts })   a way to radios; rows(items) says which there are
 //     item: { id, name, about, tone: 'on' | 'off' }              'off': it does not answer now
+//     `id` is the list's own, <attr>-list when it is not said
 //   radios = WaveglassRadios({ $, wide })   radios.open(), radios.close(), radios.isOpen(), radios.add(on)
 (function () {
   const devices = window.WaveglassDevicesPage;
+  const { find } = window.WaveglassGear;
   const TRANSPORT = { home: 'page', remote: 'webrtc' }; // the other ways are a server's address
 
-  window.WaveglassRadioRows = ({ attr, title, list, onChoose, acts }) => {
+  window.WaveglassRadioRows = ({ attr, title, id, onChoose, acts }) => {
     const { gear } = devices;
-    const put = devices.way(attr, { title, list, acts, choose: (id) => { if (gear.get().current !== `${attr}:${id}`) onChoose(id); } });
+    const put = devices.way(attr, { title, list: id, acts, choose(key) {
+      const s = gear.get();
+      const at = find(s, `${attr}:${key}`);
+      // the one in use: tried again when it stopped, and kept for good while another is being called
+      if (s.current !== at.id || at.phase === 'failed' || s.devices.some((d) => d.phase === 'opening')) onChoose(key);
+    } });
     return (items) => put(items.map((x) => ({ id: x.id, name: x.name, kind: 'radio', transport: TRANSPORT[attr] || 'http', here: x.tone !== 'off', about: x.about })));
   };
 

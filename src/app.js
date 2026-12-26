@@ -66,7 +66,7 @@
   const TOKEN_KEY = 'waveglass.token';
   const board = window.WaveglassBoard.create({ storage: window.localStorage });
   const STATES = { connecting: say('connecting'), 'in use': say('in use'), connected: say('connected'), reconnecting: say('reconnecting'), stopped: say('stopped'), available: say('available'), away: say('away'), paused: say('paused'), 'no device': say('no device') };
-  window.WaveglassDevicesPage.said((w) => STATES[w]);
+  window.WaveglassDevicesPage.said((w) => STATES[w], { remote: say('Over the internet') });
   /** A waveglass server as a source: this page's own, or with `base` one at another address. */
   function serverSource(base = '') {
     const at = (p) => (base ? `${base}/${p}` : bridges.path(p));
@@ -1040,10 +1040,15 @@
     await setRxWhere('server', true);
     $('radio-state').textContent = say('back on the server\'s receiver: {1}', heard(why));
   }
+  /** What Listen tunes while nothing is chosen: on a radio far away its strongest signal, else the dial. */
+  function firstStation() {
+    const [best] = state.src.remote ? [...state.signals].sort((a, b) => b.db - a.db) : [];
+    return best ? best.hz : state.dial || state.params.freq;
+  }
   async function togglePlay() {
     if (state.player) return stopAudio();
     if (!state.params) return undefined; // no radio has answered yet
-    if (!state.params.listen && !(await setDial(state.dial || state.params.freq, true))) {
+    if (!state.params.listen && !(await setDial(firstStation(), true))) {
       $('radio-state').textContent = heard(state.refused);
       return undefined;
     }
@@ -1716,7 +1721,7 @@
   const putLocal = window.WaveglassDevicesPage.way('local', { title: say('On this computer'), choose: (key) => local.connect(`local:${key}`), acts: (d) => local.acts(d) });
   function initLocal() {
     const store = window.Alpine.store('gear');
-    store.ways = local.ways().map((w) => ({ ...w, label: w.api === 'usb' ? say('Choose a USB device…') : say('Choose a serial port…'),
+    store.ways = local.ways().map((w) => ({ ...w, label: w.api === 'usb' ? say('USB device') : say('Serial port'), does: w.api === 'usb' ? say('Choose a USB device') : say('Choose a serial port'),
       about: w.there ? w.names.join(', ') : w.api === 'usb' ? say('this browser has no WebUSB: Chrome or Edge, on a secure page, has it') : say('this browser has no Web Serial: Chrome or Edge on a computer, on a secure page, has it') }));
     store.add = (api) => local.choose(api);
     gear.on((s, e) => { // the settings of a device worked by itself
@@ -1786,13 +1791,25 @@
     await addresses.choose(at);
   }
 
-  /** A link to a radio over the internet; its key, after the #, leaves the address bar once it is read. */
-  function openRemote(id) {
-    const key = new URLSearchParams(location.hash.slice(1)).get('key');
-    if (key) history.replaceState(null, '', location.pathname + location.search);
+  /** The key a link carries, after the # or as a parameter; it leaves the address bar as it is read. */
+  function takeKey() {
+    const q = new URLSearchParams(location.search);
+    const h = new URLSearchParams(location.hash.slice(1));
+    const inHash = h.has('key');
+    const key = h.get('key') || q.get('key') || '';
+    if (!inHash && !q.has('key')) return '';
+    q.delete('key');
+    h.delete('key'); // what else stands after the # is not this key's to clear
+    const rest = inHash ? (h.size ? '#' + h : '') : location.hash;
+    history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + rest);
+    return key;
+  }
+  /** A link to a radio over the internet. */
+  async function openRemote(id, key) {
     if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
     radios.open();
-    remotes.choose(id, key);
+    // who came by a link came for the radio: the list that lies over it goes, unless its key was not taken
+    if (await remotes.choose(id, key) && (!key || state.src.mayTune)) radios.close();
   }
 
   // ---- boot -----------------------------------------------------------------------------------------
@@ -1809,6 +1826,7 @@
   async function boot() {
     initTheme();
     initSidebar();
+    const key = takeKey(); // first: nothing the page asks for carries it
     const url = readUrl();
     state.rxWhere = url.rxWhere;
     state.src = await pickSource(url);
@@ -1853,9 +1871,9 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) openRemote(url.remote);
+    if (url.remote) openRemote(url.remote, key);
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
-    window.addEventListener('hashchange', () => { if (/^#key=/.test(location.hash)) openRemote(readUrl().remote); });
+    window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));

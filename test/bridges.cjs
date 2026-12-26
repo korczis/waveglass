@@ -215,8 +215,10 @@ const tcpPort = () => new Promise((resolve) => {
       await frames();
       await listed(2);
       await radios(page);
-      await page.locator('#bridges').scrollIntoViewIfNeeded();
-      assert.match(await page.textContent('#bridges'), /Rádia v této síti[\s\S]*simulované/);
+      await page.locator('#bridges-list').scrollIntoViewIfNeeded();
+      assert.match(await page.textContent('section:has(> #bridges-list)'), /Rádia v této síti[\s\S]*simulované/);
+      await page.click('#bridges summary');
+      assert.ok(await page.isVisible('#bridges p'));
       for (const b of await page.$$('#bridges-list button')) {
         const box = await b.boundingBox();
         assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
@@ -228,7 +230,7 @@ const tcpPort = () => new Promise((resolve) => {
   await step('another kind of radio brings its own controls, and takes none of the last one\'s', async () => {
     const rtl = await serve(['--role', 'bridge', '--device', 'driver=rtlsdr', '--port', '0', '--discover', '--discovery-addr', '127.0.0.1',
       '--discovery-port', udp, '--bridge-id', 'stick'], { WAVEGLASS_STATION: 'Stick', PYTHONPATH: [path.join(__dirname, 'fake-rtl'), path.join(ROOT, 'server')].join(path.delimiter) });
-    const controls = () => page.$$eval('#front-end input', (all) => all.map((i) => i.name));
+    const controls = () => page.$$eval('#front-end [data-param]', (all) => all.map((i) => i.dataset.param));
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto(`${URL}?bridge=garden`);
     await frames();
@@ -242,10 +244,11 @@ const tcpPort = () => new Promise((resolve) => {
     assert.deepEqual(await controls(), ['tuner', 'biastee']);
     assert.doesNotMatch(page.url(), /[?&](lna|vga|amp)=/, 'the last radio\'s gains left the address');
     assert.deepEqual(await page.$$eval('#in-rate option', (o) => o.map((x) => Number(x.value))), [1.2e6, 1.6e6, 2e6, 2.4e6]);
-    await page.evaluate(() => { const i = document.getElementById('in-tuner'); i.value = '12'; i.dispatchEvent(new Event('input')); document.getElementById('in-biastee').checked = true; });
-    assert.equal(await page.textContent('#out-tuner'), '12 dB');
     await pane(page, 'radio');
-    await page.click('#tune-form button[type="submit"]');
+    await page.fill('#in-tuner-number', '12');
+    await page.press('#in-tuner-number', 'Tab');
+    assert.equal(await page.inputValue('#in-tuner'), '12');
+    await page.click('label:has(#in-biastee)');
     await page.waitForFunction(() => window.__sdr.last.gain.tuner === 12 && window.__sdr.last.gain.biastee === true
       && /TUNER 12 dB · BIASTEE/.test(document.getElementById('honesty').textContent));
     // a band wider than this radio: the widest span it has
