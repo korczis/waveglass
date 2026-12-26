@@ -75,10 +75,14 @@ const quiet = ({ frame, fields }) => Math.max(...(bitsOf(frame.after[1], frame.a
 /** What a line says of its coding: pairs of a pulse and a gap, or cells of one length. */
 function lined(r) {
   const cells = 'code' in r.line;
-  const [needs, may] = cells ? [['cell', 'gap'], r.line.code === 'manchester' ? ['first'] : []] : [['zero', 'one'], ['mark', 'unit', 'first']];
+  const [needs, may] = cells ? [['cell', 'gap'], r.line.code === 'manchester' ? ['first'] : []] : [['zero', 'one'], ['mark', 'unit', 'first', 'complement']];
   const what = cells ? r.line.code : 'a line of pairs';
   const out = [...needs.filter((k) => !(k in r.line)).map((k) => `${what} needs line.${k}`),
     ...Object.keys(r.line).filter((k) => !['code', 'tolerance', ...needs, ...may].includes(k)).map((k) => `${what} has no line.${k}`)];
+  if (r.line.complement) {
+    if (!('mark' in r.line) || r.line.first === 'gap') out.push('a line of bits and complements has a mark, and its pulses first');
+    for (const k of ['lead', 'tail']) if (k in r.frame) out.push(`a line of bits and complements has no frame.${k}`);
+  }
   if (!cells) return [...out, ...('after' in r.frame ? ['frame.after is for a coding of cells: pairs have a mark or a lead'] : [])];
   if (!('after' in r.frame)) out.push(`${what} needs frame.after: the bits right before the frame`);
   else if (r.frame.after[0] < 12 || r.frame.after[0] > 32 || r.frame.after[1] < 1 || r.frame.after[1] >= 2 ** r.frame.after[0]) out.push('frame.after is 12 to 32 bits, one of them a one, and the number they are');

@@ -31,6 +31,11 @@ pub(super) fn station() -> Value {
         "checks": [{ "kind": "crc", "width": 8, "poly": 0x31, "init": 0, "over": [0, 24] }],
         "fields": [{ "bits": 4, "fixed": 4 }, { "name": "temperature", "bits": 12, "magnitude": true, "scale": 0.1 }, { "name": "humidity", "bits": 8, "absent": 255 }, { "bits": 8, "check": true }] })
 }
+/// A wall switch that sends every bit and then its complement, told by the gap.
+pub(super) fn switch() -> Value {
+    json!({ "id": "w", "line": { "complement": true, "zero": [250, 250], "one": [250, 1250], "mark": [250, 2500], "tolerance": 0.3 },
+        "frame": { "bits": 8, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }], "fields": [{ "name": "id", "bits": 8 }] })
+}
 pub(super) fn sent(r: &Value, v: Value) -> Vec<f64> {
     encode(r, &v).unwrap()["runs"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()
 }

@@ -33,6 +33,7 @@ fn main() {
         ("native/rhai/protocol/coding/pairs.rs and native/rhai/protocol/check/agree.rs, twelve equal rows", record(pairs.clone(), rows, json!([{ "kind": "agree", "times": 3 }]))),
         ("native/rhai/protocol/coding/cells.rs and native/rhai/protocol/coding/manchester.rs, three rows", record(cells("manchester"), after.clone(), crc.clone())),
         ("native/rhai/protocol/coding/cells.rs and native/rhai/protocol/coding/nrz.rs, three rows", record(cells("nrz"), after, crc.clone())),
+        ("native/rhai/protocol/coding/complement.rs, three rows", record(json!({ "complement": true, "zero": [250, 250], "one": [250, 1250], "mark": [250, 2500], "tolerance": 0.25 }), lone.clone(), json!([{ "kind": "agree", "times": 3 }]))),
         ("native/rhai/protocol/check/crc.rs", record(pairs.clone(), lone.clone(), crc)),
         ("native/rhai/protocol/check/sum.rs", record(pairs.clone(), lone.clone(), json!([{ "kind": "sum", "width": 8, "unit": 8, "over": [0, 32] }]))),
         ("native/rhai/protocol/check/xor.rs", record(pairs.clone(), lone.clone(), json!([{ "kind": "xor", "width": 8, "over": [0, 32] }]))),
