@@ -1,0 +1,48 @@
+#{
+  name: #{ en: "DSC (digital selective calling)", cs: "DSC (digitální selektivní volba)" },
+  summary: #{
+    en: "A ship presses one button and an automatic distress call goes out with its identity and position. It also rings a chosen station before a voice call.",
+    cs: "Loď stiskne jedno tlačítko a odejde automatické tísňové volání s její totožností a polohou. Stejně lze prozvonit zvolenou stanici před hovorem.",
+  },
+  modulation: ["fsk"],
+  uses: ["32"],
+  frequencies: [
+    #{ from: 156525000.0, to: 156525000.0, what: #{ en: "VHF channel 70, reserved for DSC", cs: "Kanál 70 VKV, vyhrazený pro DSC" },
+       cite: #{ source: "itu-r-m1084", at: "Annex 4, channel table", quote: "156.525 DSC Calling, distress &" } },
+    #{ from: 2187500.0, to: 2187500.0, what: #{ en: "Medium-wave DSC distress frequency", cs: "Tísňový kmitočet DSC na středních vlnách" },
+       cite: #{ source: "itu-r-m493", at: "Annex 4, page 59", quote: "2 187.5 kHz on MF, and channel 70 on VHF" } },
+  ],
+  facts: [
+    #{ key: "bit_rate", value: 1200,
+       note: #{ en: "On VHF the call runs at 1200 bit/s.", cs: "Na VKV běží volání rychlostí 1200 bit/s." },
+       cite: #{ source: "itu-r-m493", at: "Annex 1, § 1.3.2", quote: "the modulation rate is 1 200 (bit/s)" } },
+    #{ key: "modulation_index", value: 2,
+       note: #{ en: "The VHF modulation index is 2.0 within 10 %.", cs: "Modulační index na VKV je 2,0 s tolerancí 10 %." },
+       cite: #{ source: "itu-r-m493", at: "Annex 1, § 1.3.2", quote: "the index of modulation is 2.0" } },
+    #{ key: "preamble_bits", value: 20,
+       note: #{ en: "A VHF call starts with 20 alternating bits.", cs: "Volání na VKV začíná 20 střídajícími se bity." },
+       cite: #{ source: "itu-r-m493", at: "Annex 1, § 3.4.2", quote: "3.4.2 20 bits" } },
+  ],
+  statements: [
+    #{ text: #{ en: "On VHF the bits are two tones, 1300 and 2100 Hz, around a 1700 Hz subcarrier.", cs: "Na VKV jsou bity dva tóny, 1300 a 2100 Hz, kolem pomocné nosné 1700 Hz." },
+       cite: #{ source: "itu-r-m493", at: "Annex 1, § 1.3.2", quote: "frequency-shift between 1 300 and 2 100 Hz; the sub-carrier being at 1 700 Hz" } },
+    #{ text: #{ en: "On medium and short waves a DSC call runs at only 100 bit/s, on two frequencies 170 Hz apart.", cs: "Na středních a krátkých vlnách běží volání DSC jen rychlostí 100 bit/s, na dvou kmitočtech vzdálených 170 Hz." },
+       cite: #{ source: "itu-r-m493", at: "Annex 1, § 1.3.1", quote: "F1B or J2B 170 Hz and modulation rate of 100 (bit/s)" } },
+    #{ text: #{ en: "Each DSC character has 7 information bits and 3 check bits that count the zeros.", cs: "Každý znak DSC má 7 informačních a 3 kontrolní bity, které udávají počet nul." },
+       cite: #{ source: "itu-r-m493", at: "Annex 1, § 1.1.1", quote: "The first seven bits of the ten-bit code of Table A1-1 are information bits." } },
+    #{ text: #{ en: "Every DSC character is sent twice, on VHF 33 1/3 ms apart, so a short fade does not destroy it.", cs: "Každý znak DSC se vysílá dvakrát, na VKV s odstupem 33 1/3 ms, aby ho nezničil krátký únik." },
+       cite: #{ source: "itu-r-m493", at: "Annex 1, § 1.2.1", quote: "33⅓ ms for VHF radio-telephone channels." } },
+    #{ text: #{ en: "A DSC call lets the receiver align with six phasing characters, symbol number 125.", cs: "Volání DSC umožní přijímači zarovnání šesti fázovacími znaky, symbolem číslo 125." },
+       cite: #{ source: "itu-r-m493", at: "Annex 1, § 3.2.1", quote: "The phasing character in the DX position is symbol No. 125 of Table A1-1." } },
+    #{ text: #{ en: "The last character of a DSC call is an even parity computed over all its information characters.", cs: "Poslední znak volání DSC je sudá parita spočítaná přes všechny jeho informační znaky." },
+       cite: #{ source: "itu-r-m493", at: "Annex 1, § 10.2", quote: "modulo-2 sums of the corresponding bits of all information characters (i.e. even vertical parity)" } },
+  ],
+  recognise: #{
+    en: "On channel 70 a short warble of two tones, under a second long.",
+    cs: "Na kanálu 70 krátké zaštěbetání dvou tónů, kratší než sekunda.",
+  },
+  gaps: [
+    #{ en: "The length of a whole call is estimated from the bit rate, because the parts read do not state it.", cs: "Délka celého volání je odhadnuta z přenosové rychlosti, protože ji použité části zdroje neuvádějí." },
+    #{ en: "The division of a call into fields is not shown, because it differs by type of call and was not transcribed.", cs: "Rozdělení volání na pole zde není, protože se liší podle druhu volání a nebylo přepsáno." },
+  ],
+}

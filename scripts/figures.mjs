@@ -8,19 +8,22 @@
 // What each figure reads:
 //   hero.svg           src/demo.js (synthSpectrum, rng) over sim/stations.json, 88-108 MHz
 //   spectrum-*.svg     the same, one 8 MHz span each
-//   fm-multiplex.svg   the 99.1 MHz station's declaration and server/sim.py's multiplex
+//   fm-multiplex.svg   the 99.1 MHz station's declaration and native/sim.rs's multiplex
 //                      (pilot and RDS levels, RDS groups), synthesised here and put through an FFT
-//   rds-group.svg      one RDS group of that station, check words from server/sim.py's generator
+//   rds-group.svg      one RDS group of that station, check words from native/rds_code.rs's generator
 //   deemphasis.svg     the de-emphasis choices in server/openapi.json, their response and the
 //                      noise L-R adds over mono, from the f^2 noise of an FM discriminator
 //   README.md          the existence matrix (scripts/existence.mjs), the guides and every entity page
 //                      (scripts/routes.mjs, through its link function), each between its markers
+import { constant, find } from './rust.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as echarts from 'echarts';
 import { markdownTable, matrix } from './existence.mjs';
 import { markdownGuides, markdownIndex, routes } from './routes.mjs';
+import '../src/bands.js';
+import '../src/profiles.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'docs/figures');
@@ -30,8 +33,8 @@ const check = process.argv.includes('--check');
 const window = {};
 new Function('window', readFileSync(join(root, 'src/demo.js'), 'utf8'))(window);
 const { synthSpectrum, findPeaks, rng, DEFAULTS } = window.WaveglassDemo;
+const receivers = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'utf8')).registry.profiles);
 const stations = JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8')).stations;
-const simPy = readFileSync(join(root, 'server/sim.py'), 'utf8');
 const openapi = JSON.parse(readFileSync(join(root, 'server/openapi.json'), 'utf8'));
 
 const INK = '#111827';
@@ -44,15 +47,10 @@ const FONT = 'Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif';
 const TITLE = { color: INK, fontSize: 15, fontWeight: 600, fontFamily: FONT };
 const SUB = { color: MUTED, fontSize: 12, fontFamily: FONT };
 
-// A constant of server/sim.py (`NAME = value`), so the figures follow the simulator.
-const simConst = (name) => Number(simPy.match(new RegExp(`^${name} = ([0-9A-Fa-fx_.]+)`, 'm'))[1]
-  .replace(/_/g, ''));
-const PILOT_HZ = simConst('PILOT_HZ');
-const PILOT_LEVEL = simConst('PILOT_LEVEL');
-const RDS_LEVEL = simConst('RDS_LEVEL');
-const RDS_POLY = simConst('RDS_POLY');
-const RDS_OFFSETS = simPy.match(/^RDS_OFFSETS = \(([^)]*)\)/m)[1].split(',').map(Number);
-const RDS_NO_AF = Number(simPy.match(/(0x[0-9A-F]{4}), ps\[2 \* seg\]/)[1]); // block C of 0A
+// The simulator's own constants, so the figures follow it.
+const [PILOT_HZ, PILOT_LEVEL, RDS_LEVEL] = ['PILOT', 'PILOT_LEVEL', 'RDS_LEVEL'].map((name) => constant(root, 'native/sim.rs', name));
+const [RDS_POLY, RDS_OFFSETS] = ['POLY', 'OFFSETS'].map((name) => constant(root, 'native/rds_code.rs', name));
+const RDS_NO_AF = Number(find(root, 'native/rds_code.rs', /(0x[0-9A-F]{4}), pair\(&ps/, 'block C of group 0A')[1]);
 const RDS_BITRATE = PILOT_HZ / 16;
 const AUDIO_BAND = 15e3; // the broadcast audio band, so L+R is 0-15 kHz and L-R 38 kHz +/- 15 kHz
 // where the receiver reads the noise for the high blend, above the multiplex (kHz)
@@ -91,7 +89,7 @@ function spectrumFigure(centre, title, listen, mode) {
     for (const [m, n] of named) if (Math.abs(m * 1e6 - hz) < 150e3) best = n;
     return best || (hz / 1e6).toFixed(2);
   };
-  const half = { wfm: 0.1, nfm: 0.00625, am: 0.005 }[mode];
+  const half = receivers.get(mode).presentation.occupied / 2e6;
   return card({
     title: { text: title, left: 16, top: 10, textStyle: TITLE },
     grid: { left: 64, right: 28, top: 64, bottom: 48 },
@@ -221,13 +219,13 @@ function heroFigure() {
   }, W, top + specH + gap + fallH + 36);
 }
 
-// ---- RDS, as server/sim.py encodes it (EN 62106).
+// ---- RDS, as native/rds_code.rs encodes it (EN 62106).
 function rdsCheck(word) {
   let w = word;
   for (let i = 25; i > 9; i--) if ((w >>> i) & 1) w ^= RDS_POLY << (i - 10);
   return w & 0x3ff;
 }
-// Groups 0A (the name, four segments) between groups 2A (the text): server/sim.py rds_groups.
+// Groups 0A (the name, four segments) between groups 2A (the text): native/rds_code.rs groups.
 function rdsGroups(cfg) {
   const pi = parseInt(cfg.pi, 16);
   const pty = cfg.pty || 0;
@@ -281,7 +279,7 @@ function fft(re, im) {
 }
 
 // The stereo test station's multiplex (its instantaneous frequency, a fraction of 75 kHz), as
-// server/sim.py makes it: (L+R)/2 and (L-R)/2 on 38 kHz, the pilot, RDS on 57 kHz; L the tone, R
+// native/sim.rs makes it: (L+R)/2 and (L-R)/2 on 38 kHz, the pilot, RDS on 57 kHz; L the tone, R
 // right_tone_hz (0: silent). Through a Blackman-Harris window and an FFT, in dB of 75 kHz.
 function multiplexFigure() {
   const st = stereoStation;

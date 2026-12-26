@@ -1,0 +1,607 @@
+//! The radio's side of a connection from anywhere, against a radio made of plain sockets, the real
+//! rendezvous and a WebRTC peer in the page's place. test/remote.cjs holds it to a browser.
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::thread::{sleep, spawn};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use tokio::runtime::Runtime;
+use tokio::sync::watch;
+use tokio::time::timeout;
+use waveglass::guests::{now, Guests};
+use waveglass::http::{digest, Server};
+use waveglass::remote::{enough, without_names, ports, proof, public, Reception, Settings, Times, BLOCK, RELAY_TTL_S};
+use waveglass::rendezvous::{self, Desk};
+use webrtc::data_channel::{DataChannel, DataChannelEvent};
+use webrtc::peer_connection::{
+    PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, RTCIceGatheringState, RTCSessionDescription,
+};
+
+mod http;
+use http::{ask, until, MS};
+
+const SECRET: &str = "ssssssssssssssssssssssssssssssssssssssss";
+const KEY: &str = "correct horse battery";
+const LONG: Duration = Duration::from_secs(10);
+
+/// A radio with the HTTP API of a bridge, and what it was asked.
+struct Radio {
+    at: String,
+    asked: Arc<Mutex<Vec<String>>>,
+    /// It answers; else it hangs up.
+    on: Arc<AtomicBool>,
+}
+impl Radio {
+    fn new() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let radio = Self { at: format!("http://{}", listener.local_addr().unwrap()), asked: Arc::default(), on: Arc::new(AtomicBool::new(true)) };
+        let (asked, on) = (radio.asked.clone(), radio.on.clone());
+        spawn(move || for stream in listener.incoming() {
+            let (asked, on) = (asked.clone(), on.clone());
+            spawn(move || one(stream.unwrap(), &asked, &on));
+        });
+        radio
+    }
+    fn asked(&self) -> String {
+        self.asked.lock().unwrap().join("\n")
+    }
+}
+fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
+    let mut from = BufReader::new(to.try_clone().unwrap());
+    let (mut head, mut length) = (String::new(), 0);
+    while from.read_line(&mut head).unwrap() > 2 {
+        if let Some(n) = head.lines().last().unwrap().to_lowercase().strip_prefix("content-length: ") {
+            length = n.parse().unwrap();
+        }
+    }
+    let mut body = vec![0; length];
+    from.read_exact(&mut body).unwrap();
+    if !on.load(SeqCst) {
+        return;
+    }
+    let path = head.split(' ').nth(1).unwrap().to_owned();
+    let token = head.lines().find(|l| l.to_lowercase().starts_with("authorization")).unwrap_or("").to_owned();
+    asked.lock().unwrap().push(format!("{path} {token} {}", String::from_utf8_lossy(&body)));
+    let _ = to.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+    let said = match path.as_str() {
+        "/api/bridges" => json!({ "bridges": [{ "id": "b1", "name": "Bench", "driver": "sim", "device": "Simulated radio", "simulated": true,
+            "frame": "frame/1", "tune_needs_token": false }] }),
+        "/api/status" => json!({ "name": "waveglass", "driver": "sim", "host": "private-host", "kernel": "k", "params": { "freq": 98_000_000 },
+            "devices": [{ "driver": "sim", "label": "Simulated radio", "serial": "0001" }], "services": { "x": "active" },
+            "limits": { "freq": [1_000_000, 6_000_000_000_u64], "iq_rate": [1], "modes": { "wfm": {}, "am": {} } } }),
+        "/api/params" => json!({ "freq": 98_000_000 }),
+        "/api/plan" => json!({ "configuration": 7 }),
+        "/api/tune" => json!({ "listen": 99_100_000 }),
+        _ => {
+            let mut n = 0_u8;
+            while on.load(SeqCst) { // frames and a word of silence, or sound in pieces of no whole block
+                n = n.wrapping_add(1);
+                let part = if path == "/api/stream" { format!(": keepalive\n\ndata: {{\"schema\":\"frame/1\",\"n\":{n}}}\n\n").into_bytes() } else { vec![n; 5000] };
+                if to.write_all(&part).is_err() {
+                    return asked.lock().unwrap().push(format!("{path} left"));
+                }
+                sleep(MS(5));
+            }
+            return;
+        }
+    };
+    let _ = to.write_all(said.to_string().as_bytes());
+}
+
+/// A rendezvous in this process.
+struct Place(Arc<Server>, String);
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
+}
+fn place() -> Place {
+    let server = Arc::new(Server::bind("127.0.0.1:0").unwrap());
+    let times = rendezvous::Times { wait: MS(200), answer: LONG, seen: MS(60_000), minute: MS(1) };
+    let (s, desk) = (server.clone(), Arc::new(Desk::new(&format!("attic:{}", digest(SECRET)), times).unwrap()));
+    spawn(move || rendezvous::serve(&s, desk));
+    let base = format!("http://{}", server.addr());
+    Place(server, base)
+}
+impl Place {
+    fn radios(&self) -> Vec<Value> {
+        ask("GET", &format!("{}/radios", self.1), "", "").2["radios"].as_array().unwrap().clone()
+    }
+    fn call(&self, offer: &Value) -> (u16, Value) {
+        let (status, _, said) = ask("POST", &format!("{}/radios/attic/call", self.1), &offer.to_string(), "");
+        (status, said)
+    }
+}
+
+fn settings(radio: &Radio, at: &Place) -> Settings {
+    Settings { radio: radio.at.clone(), rendezvous: at.1.clone(), id: "attic".into(), listen: "all".into(), callers: "4".into(),
+        secret: SECRET.into(), key: KEY.into(), ..Settings::default() }
+}
+fn quick() -> Times {
+    Times { retry: (MS(10), MS(40)), ..Times::default() }
+}
+/// The radio's side, waiting at the rendezvous.
+fn remote(at: &Place, s: &Settings, times: Times) {
+    let reception = Reception::new(s, times).unwrap();
+    spawn(move || reception.run());
+    until("the radio is there", || !at.radios().is_empty());
+}
+
+struct Gathered(watch::Sender<bool>);
+#[async_trait::async_trait]
+impl PeerConnectionEventHandler for Gathered {
+    async fn on_ice_gathering_state_change(&self, state: RTCIceGatheringState) {
+        self.0.send_replace(state == RTCIceGatheringState::Complete);
+    }
+}
+/// The page's end: its channel of questions and the streams it opens.
+struct Page {
+    on: Runtime,
+    pc: Box<dyn PeerConnection>,
+    api: Arc<dyn DataChannel>,
+    offer: String,
+    n: u32,
+}
+impl Page {
+    fn new() -> Self {
+        let on = Runtime::new().unwrap();
+        let (pc, api, offer) = on.block_on(async {
+            let (tell, mut all) = watch::channel(false);
+            let pc = PeerConnectionBuilder::new().with_handler(Arc::new(Gathered(tell))).with_udp_addrs(vec!["0.0.0.0:0"]).build().await.unwrap();
+            let api = pc.create_data_channel("api", None).await.unwrap();
+            pc.set_local_description(pc.create_offer(None).await.unwrap()).await.unwrap();
+            timeout(LONG, all.wait_for(|all| *all)).await.unwrap().unwrap();
+            let offer = pc.local_description().await.unwrap().sdp;
+            (Box::new(pc) as Box<dyn PeerConnection>, api, offer)
+        });
+        Self { on, pc, api, offer, n: 0 }
+    }
+    fn asks(&self, key: &str) -> Value {
+        if key.is_empty() { json!({ "sdp": self.offer }) } else { json!({ "sdp": self.offer, "proof": proof(key, "page", &self.offer) }) }
+    }
+    fn takes(&self, answer: &str) {
+        self.on.block_on(async {
+            self.pc.set_remote_description(RTCSessionDescription::answer(answer.into()).unwrap()).await.unwrap();
+            while !matches!(timeout(LONG, self.api.poll()).await.expect("it opens"), Some(DataChannelEvent::OnOpen)) {}
+        });
+    }
+    /// A page connected to the radio at `at`, and what it was answered.
+    fn at(at: &Place, key: &str) -> (Self, Value) {
+        let page = Self::new();
+        let (status, said) = at.call(&page.asks(key));
+        assert_eq!(status, 200, "{said}");
+        page.takes(said["sdp"].as_str().unwrap());
+        (page, said)
+    }
+    fn send(&self, text: &str) -> Value {
+        self.on.block_on(async {
+            self.api.send_text(text).await.unwrap();
+            loop {
+                if let Some(DataChannelEvent::OnMessage(said)) = timeout(LONG, self.api.poll()).await.expect("an answer") {
+                    return serde_json::from_slice(&said.data).unwrap();
+                }
+            }
+        })
+    }
+    fn ask(&mut self, what: &str, update: Value) -> Value {
+        self.n += 1;
+        let said = self.send(&json!({ "n": self.n, "do": what, "update": update }).to_string());
+        assert_eq!(said["n"], self.n);
+        said
+    }
+    fn opens(&self, label: &str) -> Arc<dyn DataChannel> {
+        self.on.block_on(self.pc.create_data_channel(label, None)).unwrap()
+    }
+    /// So many messages of a stream, whether each is text.
+    fn hears(&self, from: &dyn DataChannel, count: usize) -> Vec<(bool, Vec<u8>)> {
+        let mut got = Vec::new();
+        while got.len() < count {
+            if let Some(DataChannelEvent::OnMessage(m)) = self.on.block_on(async { timeout(LONG, from.poll()).await }).expect("a message") {
+                got.push((m.is_string, m.data.to_vec()));
+            }
+        }
+        got
+    }
+    fn ends(&self, of: &dyn DataChannel) {
+        self.on.block_on(async {
+            while !matches!(timeout(LONG, of.poll()).await.expect("it ends"), None | Some(DataChannelEvent::OnClose)) {}
+        });
+    }
+    fn leaves(self) {
+        self.on.block_on(self.pc.close()).unwrap();
+    }
+}
+/// The first answer to a call that is not about the room: a page that left is noticed a moment later.
+fn once_there_is_room(at: &Place, offer: &Value) -> Value {
+    let end = Instant::now() + LONG;
+    loop {
+        let said = at.call(offer).1;
+        if !said["error"].as_str().unwrap_or("").contains("as many listeners") {
+            return said;
+        }
+        assert!(Instant::now() < end, "its place is never free");
+        sleep(MS(50));
+    }
+}
+
+#[test]
+fn everybody_sees_and_hears_and_only_the_key_tunes() {
+    let (radio, at) = (Radio::new(), place());
+    remote(&at, &Settings { token: "hush".into(), ..settings(&radio, &at) }, quick());
+    let known = at.radios();
+    assert_eq!((&known[0]["name"], &known[0]["covers"], &known[0]["modes"]), (&json!("Simulated radio"), &json!([1.0, 6000.0]), &json!(["wfm", "am"])));
+
+    let (mut page, said) = Page::at(&at, "");
+    let sdp = said["sdp"].as_str().unwrap();
+    assert!(!sdp.contains("typ host") && said["proof"] == "", "{sdp} {}", said["proof"]);
+    let hello = page.ask("hello", Value::Null);
+    assert_eq!((&hello["ok"]["tune"], &hello["ok"]["radio"]), (&json!(false), &known[0]));
+    let status = page.ask("status", Value::Null)["ok"].clone();
+    for private in ["private-host", "kernel", "serial", "0001", "iq_rate", "active"] {
+        assert!(!status.to_string().contains(private), "{private} stays at home");
+    }
+    assert_eq!((&status["devices"][0]["label"], &status["station"]), (&json!("Simulated radio"), &json!("Simulated radio")));
+    assert_eq!(page.ask("tuning", Value::Null)["ok"]["freq"], 98_000_000);
+    assert_eq!(page.ask("tune", json!({ "freq": 1 })), json!({ "n": 4, "error": "tuning this radio needs its key", "code": 401 }));
+    let frames = page.opens("frames");
+    let (text, frame) = page.hears(&*frames, 3).remove(2);
+    assert!(text && serde_json::from_slice::<Value>(&frame).unwrap()["schema"] == "frame/1");
+    let again = page.opens("frames");
+    page.ends(&*again); // one of each
+
+    let (mut owner, said) = Page::at(&at, KEY);
+    let sdp = said["sdp"].as_str().unwrap();
+    assert!(sdp.contains("typ host") && said["proof"] == proof(KEY, "radio", sdp), "the radio proves the key too");
+    assert_eq!(owner.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
+    assert!(radio.asked().to_lowercase().contains("/api/tune authorization: bearer hush {\"listen\":99100000}"));
+    assert_eq!(owner.ask("plan", Value::Null)["ok"]["configuration"], 7, "what runs, and what would");
+    assert_eq!(owner.ask("tune", json!(3))["error"], "a tune carries what to change");
+    assert_eq!(owner.ask("dance", Value::Null)["code"], 400);
+    assert_eq!(owner.send("no question"), json!({ "n": null, "error": "a question is a JSON object with n and do", "code": 400 }));
+    let sound = owner.opens("audio");
+    assert!(owner.hears(&*sound, 25).iter().all(|(text, block)| !text && block.len() == BLOCK));
+    let secrets = owner.opens("secrets");
+    owner.ends(&*secrets); // no other stream is given
+    owner.on.block_on(sound.close()).unwrap();
+    until("the radio is told that nobody listens", || radio.asked().contains("/api/audio left"));
+}
+
+#[test]
+fn a_radio_for_the_key_alone_refuses_the_others_and_gives_a_place_back() {
+    let (radio, at) = (Radio::new(), place());
+    remote(&at, &Settings { listen: "key".into(), callers: "1".into(), name: "By the sea".into(), ..settings(&radio, &at) }, quick());
+    let page = Page::new();
+    for key in ["", "another key altogether"] {
+        assert_eq!(at.call(&page.asks(key)), (401, json!({ "error": "this radio needs its key" })));
+    }
+    assert_eq!(at.call(&json!({ "sdp": "v=0" })).1["error"], "that offer names no certificate");
+    let (mut first, _) = Page::at(&at, KEY);
+    assert_eq!(first.ask("hello", Value::Null)["ok"]["radio"]["name"], "By the sea");
+    let (_second, _) = Page::at(&at, KEY); // the place kept for the key, and the one for anybody
+    assert_eq!(at.call(&page.asks(KEY)), (429, json!({ "error": "as many listeners as this radio takes: try again later" })));
+    first.leaves();
+    let bad = "v=0\r\na=fingerprint:sha-256 AA:BB\r\nm=nothing\r\n";
+    assert_eq!(once_there_is_room(&at, &json!({ "sdp": bad, "proof": proof(KEY, "page", bad) }))["error"], "that offer cannot be answered");
+    let (mut next, _) = Page::at(&at, KEY);
+    assert_eq!(next.ask("hello", Value::Null)["ok"]["tune"], true);
+}
+
+#[test]
+fn strangers_cannot_take_the_last_place_from_who_holds_the_key() {
+    let (radio, at) = (Radio::new(), place());
+    remote(&at, &Settings { callers: "1".into(), ..settings(&radio, &at) }, quick());
+    let (mut stranger, _) = Page::at(&at, "");
+    assert_eq!(at.call(&Page::new().asks("")).0, 429);
+    let (mut owner, _) = Page::at(&at, KEY);
+    assert_eq!(owner.ask("hello", Value::Null)["ok"]["tune"], true);
+    assert_eq!(stranger.ask("hello", Value::Null)["ok"]["tune"], false);
+}
+
+#[test]
+fn nobody_who_never_comes_is_waited_for() {
+    let (radio, at) = (Radio::new(), place());
+    remote(&at, &Settings { callers: "1".into(), ..settings(&radio, &at) }, Times { connect: MS(300), ..quick() });
+    let page = Page::new();
+    assert_eq!(at.call(&page.asks("")).0, 200); // and it does not take the answer
+    let bad = json!({ "sdp": "v=0\r\na=fingerprint:sha-256 AA:BB\r\nm=nothing\r\n" });
+    assert_eq!(at.call(&bad).0, 429, "the place is taken while it may still come");
+    assert_eq!(once_there_is_room(&at, &bad)["error"], "that offer cannot be answered");
+}
+
+#[test]
+fn a_radio_that_stops_ends_the_stream_and_the_connection_stays() {
+    let (radio, at) = (Radio::new(), place());
+    remote(&at, &settings(&radio, &at), quick());
+    let (mut page, _) = Page::at(&at, KEY);
+    let frames = page.opens("frames");
+    page.hears(&*frames, 1);
+    radio.on.store(false, SeqCst);
+    page.ends(&*frames);
+    assert_eq!(page.ask("status", Value::Null)["code"], 503);
+    let sound = page.opens("audio");
+    page.ends(&*sound);
+    radio.on.store(true, SeqCst);
+    let frames = page.opens("frames");
+    page.hears(&*frames, 1); // and the stream is to be had again
+}
+
+#[test]
+fn it_waits_for_its_radio_and_for_the_rendezvous_and_ends_when_that_refuses_it() {
+    let (radio, at) = (Radio::new(), place());
+    radio.on.store(false, SeqCst);
+    let on = radio.on.clone();
+    spawn(move || {
+        sleep(MS(100));
+        on.store(true, SeqCst);
+    });
+    let s = settings(&radio, &at);
+    let nobody = Settings { id: "cellar".into(), ..s.clone() };
+    assert_eq!(Reception::new(&nobody, quick()).unwrap().run(), "the rendezvous refuses this radio: no radio of that id and secret is enrolled here");
+
+    let gone = TcpListener::bind("127.0.0.1:0").unwrap(); // hangs up, answers what is no JSON, then refuses without a reason
+    let away = Settings { rendezvous: format!("http://{}", gone.local_addr().unwrap()), ..s };
+    spawn(move || for said in ["", "HTTP/1.1 502 X\r\n\r\n", "HTTP/1.1 200 X\r\n\r\n<html>", "HTTP/1.1 200 X\r\n\r\n[]", "HTTP/1.1 401 X\r\n\r\nno"] {
+        let mut to = gone.accept().unwrap().0;
+        to.read(&mut [0; 4096]).unwrap();
+        to.write_all(said.as_bytes()).unwrap();
+    });
+    assert_eq!(Reception::new(&away, quick()).unwrap().run(), "the rendezvous refuses this radio: it does not say why");
+}
+
+#[test]
+fn a_firewall_can_name_its_ports_and_a_taken_one_is_passed_over() {
+    let (radio, at) = (Radio::new(), place());
+    // one with five more above it: the system also hands out the last ones there are
+    let taken = std::iter::repeat_with(|| UdpSocket::bind("0.0.0.0:0").unwrap()).find(|s| s.local_addr().unwrap().port() <= 65_000).unwrap();
+    let first = taken.local_addr().unwrap().port();
+    remote(&at, &Settings { ports: format!("{first}-{}", first + 5), ..settings(&radio, &at) }, quick());
+    for _ in 0..3 {
+        let (mut page, said) = Page::at(&at, KEY);
+        let used: Vec<u16> = said["sdp"].as_str().unwrap().lines().filter(|l| l.starts_with("a=candidate:")).map(|l| l.split(' ').nth(5).unwrap().parse().unwrap()).collect();
+        assert!(!used.is_empty() && used.iter().all(|p| (first + 1..=first + 5).contains(p)), "{used:?}");
+        assert!(page.ask("status", Value::Null)["ok"].is_object());
+    }
+    let (radio, at) = (Radio::new(), place());
+    let six = UdpSocket::bind(format!("[::]:{first}")); // where the system keeps the two apart
+    remote(&at, &Settings { ports: first.to_string(), ..settings(&radio, &at) }, quick());
+    assert_eq!(at.call(&Page::new().asks(KEY)).1["error"], "the radio's side cannot open a connection now");
+    drop(six);
+}
+
+/// The service that gives a relay's credentials: it says `said`, and keeps what it was asked.
+fn relay_api(status: u16, said: &Value) -> (Settings, Arc<Mutex<Vec<String>>>, Arc<Server>) {
+    let server = Arc::new(Server::bind("127.0.0.1:0").unwrap());
+    let (s, asked, said) = (server.clone(), Arc::<Mutex<Vec<String>>>::default(), said.to_string());
+    let kept = asked.clone();
+    spawn(move || s.serve(&[], move |r| {
+        let body = String::from_utf8(r.body(1000).unwrap()).unwrap();
+        kept.lock().unwrap().push(format!("{} {} {body}", r.path, r.header("authorization")));
+        (status, Some(said.clone()))
+    }));
+    (Settings { relay_api: format!("http://{}/keys/", server.addr()), relay_key: "k1".into(), relay_token: "hush".into(), ..Settings::default() }, asked, server)
+}
+fn with_relay(s: Settings, relay: &Settings) -> Settings {
+    Settings { relay_api: relay.relay_api.clone(), relay_key: relay.relay_key.clone(), relay_token: relay.relay_token.clone(), ..s }
+}
+
+#[test]
+fn a_relay_that_gives_nothing_leaves_the_direct_way() {
+    for (status, said) in [(403, json!({ "error": "no such key" })), (200, json!({ "what": "no servers" })), (200, json!("x"))] {
+        let (radio, at) = (Radio::new(), place());
+        let (relay, asked, _server) = relay_api(status, &said);
+        remote(&at, &with_relay(settings(&radio, &at), &relay), quick());
+        let (mut page, _) = Page::at(&at, KEY);
+        assert!(page.ask("status", Value::Null)["ok"].is_object());
+        assert_eq!(*asked.lock().unwrap(), [format!("/keys/k1/credentials/generate-ice-servers Bearer hush {{\"ttl\":{RELAY_TTL_S}}}")]);
+    }
+}
+
+#[test]
+fn servers_that_do_not_answer_leave_the_direct_way() {
+    let (radio, at) = (Radio::new(), place());
+    let taker = UdpSocket::bind("127.0.0.1:0").unwrap(); // it takes what comes and says nothing
+    let silent = taker.local_addr().unwrap();
+    let (relay, ..) = relay_api(201, &json!({ "iceServers": [{ "urls": format!("turn:{silent}?transport=udp"), "username": "u", "credential": "p" },
+        { "urls": [format!("turn:{silent}?transport=tcp")], "username": "u", "credential": "p" }] }));
+    remote(&at, &Settings { stun: format!("stun:{silent}"), ..with_relay(settings(&radio, &at), &relay) }, Times { stun: MS(300), gather: MS(900), ..quick() });
+    let began = Instant::now();
+    let (mut page, _) = Page::at(&at, KEY);
+    assert!(began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
+    assert!(page.ask("status", Value::Null)["ok"].is_object());
+}
+
+struct Stopped(Child);
+impl Drop for Stopped {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn two_networks_without_a_direct_way_meet_at_the_relay() {
+    let program = std::env::var("WAVEGLASS_TURNSERVER").unwrap_or("turnserver".into());
+    // an address of this machine that is not the loopback; connecting a datagram socket sends nothing
+    let probe = UdpSocket::bind("0.0.0.0:0").unwrap();
+    probe.connect("192.0.2.1:9").unwrap();
+    let home = probe.local_addr().unwrap().ip();
+    let port = UdpSocket::bind((home, 0)).unwrap().local_addr().unwrap().port();
+    let turn = Command::new(program).args(["-n", "--no-cli", "--no-tls", "--no-dtls", "--lt-cred-mech", "--realm=test", "--user=u:p", "--log-file=stdout"])
+        .args([format!("--listening-ip={home}"), format!("--relay-ip={home}"), format!("--listening-port={port}")]).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let Ok(turn) = turn else {
+        // untested-begin: where coturn is installed this is not run, and CI installs it
+        assert!(std::env::var("CI").is_err(), "coturn is not installed: the relay would go untested");
+        return eprintln!("skipped: coturn is not installed");
+        // untested-end
+    };
+    let _turn = Stopped(turn);
+    sleep(MS(1000));
+    let (radio, at) = (Radio::new(), place());
+    let (relay, ..) = relay_api(201, &json!({ "iceServers": [{ "urls": ["stun:127.0.0.1:9"] },
+        { "urls": [format!("turn:{home}:{port}?transport=udp"), 5], "username": "u", "credential": "p" }, { "urls": 7, "username": "u" }] }));
+    remote(&at, &with_relay(settings(&radio, &at), &relay), quick());
+    // neither side can be reached directly: the page names a port nobody listens on, and of the radio's
+    // addresses the page is told the relay's alone
+    let mut page = Page::new();
+    let mut offer: String = page.offer.lines().filter(|l| !l.starts_with("a=candidate:")).map(|l| format!("{l}\r\n")).collect();
+    offer += &format!("a=candidate:1 1 udp 1 {home} 9 typ host\r\n");
+    let said = at.call(&json!({ "sdp": offer })).1;
+    let sdp = said["sdp"].as_str().unwrap();
+    assert!(sdp.contains(" typ relay raddr 0.0.0.0 rport 0"), "{sdp}");
+    page.takes(&sdp.lines().filter(|l| !l.starts_with("a=candidate:") || l.contains("typ relay")).map(|l| format!("{l}\r\n")).collect::<String>());
+    assert_eq!(page.ask("hello", Value::Null)["ok"]["tune"], false);
+    let frames = page.opens("frames");
+    assert_eq!(page.hears(&*frames, 3).len(), 3);
+}
+
+#[test]
+fn the_answer_without_the_key_names_no_address_inside() {
+    let sdp = "v=0\r\nc=IN IP4 198.51.100.9\r\na=candidate:1 1 udp 9 198.51.100.9 5 typ host\r\na=candidate:2 1 udp 9 192.0.2.7 5 typ srflx raddr 198.51.100.9 rport 5\r\n";
+    assert_eq!(public(sdp), "v=0\r\nc=IN IP4 0.0.0.0\r\na=candidate:2 1 udp 9 192.0.2.7 5 typ srflx raddr 0.0.0.0 rport 0\r\n");
+}
+
+#[test]
+fn settings_hold_the_secrets_to_a_length() {
+    assert_eq!((ports(""), ports("60100"), ports("60100-60199")), (Ok(None), Ok(Some(60100..=60100)), Ok(Some(60100..=60199))));
+    for bad in ["80-90", "60199-60100", "65000-70000", "many"] {
+        assert!(ports(bad).is_err(), "{bad}");
+    }
+    let (radio, at) = (Radio::new(), place());
+    let good = settings(&radio, &at);
+    assert!(Reception::new(&Settings { key: String::new(), ..good.clone() }, quick()).is_ok(), "for all, and nobody tunes");
+    let s = |change: fn(&mut Settings)| {
+        let mut s = good.clone();
+        change(&mut s);
+        Reception::new(&s, quick()).err().expect("refused")
+    };
+    for (said, why) in [
+        (s(|s| s.rendezvous.clear()), "WAVEGLASS_RENDEZVOUS"), (s(|s| s.id.clear()), "WAVEGLASS_REMOTE_ID"), (s(|s| s.listen = "some".into()), "WAVEGLASS_REMOTE_LISTEN"),
+        (s(|s| s.secret = "short".into()), "WAVEGLASS_REMOTE_SECRET"), (s(|s| s.key = "short".into()), "WAVEGLASS_REMOTE_KEY"),
+        (s(|s| { s.key.clear(); s.listen = "key".into() }), "WAVEGLASS_REMOTE_KEY"), (s(|s| s.relay_key = "k1".into()), "WAVEGLASS_RELAY_KEY"),
+        (s(|s| s.callers = "0".into()), "WAVEGLASS_REMOTE_CALLERS"), (s(|s| s.ports = "80".into()), "WAVEGLASS_REMOTE_PORTS"),
+        (s(|s| s.radio = "attic".into()), "a bridge is http://host:port"), (s(|s| s.id = "No Id".into()), "the radio.id must match"),
+    ] {
+        assert!(said.starts_with(why), "{said}");
+    }
+}
+
+#[test]
+fn the_program_takes_its_settings_from_the_environment() {
+    let (radio, at) = (Radio::new(), place());
+    let run = |id: &str| Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("remote").env("WAVEGLASS_REMOTE_RADIO", &radio.at).env("WAVEGLASS_RENDEZVOUS", &at.1)
+        .env("WAVEGLASS_STUN", "").env("WAVEGLASS_REMOTE_ID", id).env("WAVEGLASS_REMOTE_SECRET", SECRET).env("WAVEGLASS_REMOTE_KEY", KEY).output().unwrap();
+    let out = run("cellar");
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), format!("remote: Simulated radio waits for callers at {} (listen: key)\n", at.1));
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "waveglass remote: the rendezvous refuses this radio: no radio of that id and secret is enrolled here\n");
+    assert!(String::from_utf8_lossy(&run("").stderr).starts_with("waveglass remote: WAVEGLASS_REMOTE_ID"));
+}
+
+#[test]
+fn a_guest_gets_what_its_key_allows_and_no_address_inside() {
+    let (radio, at) = (Radio::new(), place());
+    let file = std::env::temp_dir().join(format!("waveglass-guest-calls-{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let guests = Guests::new(file.to_str().unwrap());
+    remote(&at, &Settings { listen: "key".into(), guests: file.to_str().unwrap().into(), ..settings(&radio, &at) }, Times { guest: MS(50), ..quick() });
+    assert_eq!(at.call(&Page::new().asks("")).0, 401, "no guests yet, and no list");
+    let (petr, eva) = (guests.add("petr", true, None).unwrap(), guests.add("eva", false, Some(now() + 3600)).unwrap());
+
+    let (mut page, said) = Page::at(&at, &petr.key);
+    let sdp = said["sdp"].as_str().unwrap();
+    assert!(!sdp.contains("typ host") && said["proof"] == proof(&petr.key, "radio", sdp), "the radio proves the guest's key, and names nothing inside: {sdp}");
+    assert_eq!(page.ask("hello", Value::Null)["ok"]["tune"], true);
+    assert_eq!(page.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
+    let (mut listener, _) = Page::at(&at, &eva.key);
+    assert_eq!(listener.ask("hello", Value::Null)["ok"]["tune"], false);
+    assert_eq!(listener.ask("tune", json!({ "freq": 1 }))["code"], 401);
+
+    guests.revoke("petr").unwrap();
+    assert_eq!(at.call(&Page::new().asks(&petr.key)).0, 401, "the link opens nothing");
+    let api = page.api.clone();
+    page.ends(&*api); // and who is here is let go
+    assert_eq!(listener.ask("status", Value::Null)["ok"]["driver"], "sim", "another guest is not touched");
+    std::fs::write(&file, "{").unwrap();
+    let api = listener.api.clone();
+    listener.ends(&*api); // a list that cannot be read lets nobody stay
+    let (mut owner, _) = Page::at(&at, KEY);
+    assert_eq!(owner.ask("hello", Value::Null)["ok"]["tune"], true, "the main key needs no list");
+    std::fs::remove_file(&file).unwrap();
+}
+
+/// A STUN server that says the caller came from 203.0.113.7:40000.
+fn stun() -> String {
+    let server = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let at = format!("stun:{}", server.local_addr().unwrap());
+    spawn(move || {
+        let mut raw = [0; 1500];
+        while let Ok((_, from)) = server.recv_from(&mut raw) {
+            let mut said = vec![1, 1, 0, 12];
+            said.extend(&raw[4..20]); // its cookie and the question's name
+            said.extend([0, 0x20, 0, 8, 0, 1]);
+            said.extend((40000_u16 ^ 0x2112).to_be_bytes());
+            said.extend([203 ^ 0x21, 0x12, 113 ^ 0xa4, 7 ^ 0x42]);
+            let _ = server.send_to(&said, from);
+        }
+    });
+    at
+}
+
+#[test]
+fn one_public_address_is_enough_for_an_answer() {
+    let (radio, at) = (Radio::new(), place());
+    let mute = UdpSocket::bind("127.0.0.1:0").unwrap();
+    remote(&at, &Settings { stun: format!("{},stun:{}", stun(), mute.local_addr().unwrap()), ..settings(&radio, &at) }, quick());
+    let page = Page::new();
+    let began = Instant::now();
+    let (status, said) = at.call(&page.asks(KEY));
+    assert!(began.elapsed() < MS(1500), "{:?}: the one that is mute is not waited for", began.elapsed());
+    let sdp = said["sdp"].as_str().unwrap();
+    assert!(status == 200 && sdp.contains("203.0.113.7 40000 typ srflx"), "{sdp}");
+    page.takes(sdp);
+}
+
+#[test]
+fn a_relay_that_missed_the_question_is_asked_again() {
+    let (radio, at) = (Radio::new(), place());
+    let mute = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let (relay, ..) = relay_api(201, &json!({ "iceServers": [{ "urls": format!("turn:{}?transport=udp", mute.local_addr().unwrap()), "username": "u", "credential": "p" }] }));
+    remote(&at, &with_relay(settings(&radio, &at), &relay), quick());
+    let began = Instant::now();
+    let _page = Page::at(&at, KEY);
+    assert!(began.elapsed() < Duration::from_secs(6), "{:?}", began.elapsed());
+    mute.set_read_timeout(Some(MS(100))).unwrap();
+    let asked = std::iter::from_fn(|| mute.recv_from(&mut [0; 1500]).ok()).count();
+    assert!(asked >= 2, "asked {asked} time(s) in the time an answer may take");
+}
+
+#[test]
+fn what_is_waited_for_is_what_was_asked_for() {
+    let times = Times::default();
+    let (host, outer, relayed) = ("a=candidate:1 1 udp 9 192.0.2.7 5 typ host\r\n", "a=candidate:2 1 udp 9 203.0.113.7 5 typ srflx raddr 0.0.0.0 rport 0\r\n", "a=candidate:3 1 udp 9 198.51.100.1 5 typ relay raddr 0.0.0.0 rport 0\r\n");
+    for bits in 0..16_u32 {
+        let on = |i: u32| bits >> i & 1 == 1;
+        let sdp = format!("v=0\r\n{host}{}{}", if on(0) { outer } else { "" }, if on(1) { relayed } else { "" });
+        let mut before = false;
+        for ms in (0..5000).step_by(100) {
+            let now = enough(&sdp, on(2), on(3), MS(ms), &times);
+            assert!(now || !before, "what was enough stays enough");
+            let missing = on(2) && !on(0) && MS(ms) < times.stun || on(3) && !on(1) && MS(ms) < times.gather;
+            assert_eq!(now, !missing, "{bits:b} at {ms} ms");
+            before = now;
+        }
+        assert!(before, "no caller waits for ever");
+    }
+}
+
+#[test]
+fn a_page_s_hidden_name_is_not_looked_for() {
+    let hidden = "a=candidate:1 1 udp 2122260223 0a1b2c3d-0000-4000-8000-000000000000.local 50000 typ host\r\n";
+    let plain = "v=0\r\na=candidate:1 1 udp 2122260223 192.0.2.7 50000 typ host\r\na=mid:0\r\n";
+    assert_eq!(without_names(&format!("{plain}{hidden}")), plain);
+    assert_eq!(without_names(plain), plain);
+}

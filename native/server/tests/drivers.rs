@@ -1,0 +1,106 @@
+//! Drivers of one's own: the examples, what is refused, and the command line.
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+use waveglass::drivers::{command, Drivers};
+use waveglass::registry::Radio;
+
+struct Dir(PathBuf);
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+/// The shipped drivers and those of `own`, in a folder of the test's.
+fn drivers(name: &str, own: &[(&str, &str)]) -> (Drivers, Dir) {
+    let dir = Dir(std::env::temp_dir().join(format!("waveglass-drivers-{name}-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    for (id, source) in own {
+        std::fs::write(dir.0.join(format!("{id}.rhai")), source).unwrap();
+    }
+    (Drivers::new(root().join("drivers"), dir.0.clone()), dir)
+}
+
+#[test]
+fn every_example_makes_a_record() {
+    let (d, _dir) = drivers("examples", &[]);
+    let mut seen = 0;
+    for file in std::fs::read_dir(root().join("examples/drivers")).unwrap().map(|f| f.unwrap().path()) {
+        let record: Value = serde_json::from_str(&command(&d, &["check", file.to_str().unwrap()]).unwrap()).unwrap();
+        assert_eq!((&record["schema"], &record["tested"]), (&json!("waveglass-driver/1"), &json!(false)), "{file:?}");
+        seen += 1;
+    }
+    assert_eq!(seen, 3);
+    let quiet = d.read("quiet", &std::fs::read_to_string(root().join("examples/drivers/hackrf-behind-lna.rhai")).unwrap()).unwrap();
+    assert_eq!((&quiet["gains"][0]["max"], &quiet["gains"][1]["max"], &quiet["switches"]), (&json!(16), &json!(30), &json!([])));
+}
+
+#[test]
+fn a_driver_stands_on_another_and_is_for_its_hardware() {
+    let (d, _dir) = drivers("own", &[("attic", "compose([base(\"rtlsdr\"), #{ label: \"Attic\" }])"), ("shed", "compose([base(\"attic\"), #{ label: \"Shed\", \"match\": #{ tuner: \"r820t\" } }])"),
+        ("airspy-one", &std::fs::read_to_string(root().join("examples/drivers/airspy-mini.rhai")).unwrap())]);
+    assert_eq!(d.ids(), ["hackrf", "rtlsdr", "sim", "airspy-one", "attic", "shed"]);
+    let shed = d.record("shed").unwrap();
+    assert_eq!((&shed["label"], &shed["gains"]), (&json!("Shed"), &d.record("rtlsdr").unwrap()["gains"]));
+    assert_eq!((d.hardware("shed"), d.hardware("gone")), ("rtlsdr".into(), "gone".into()));
+    assert_eq!((d.of("rtlsdr").as_deref(), d.of("airspy").as_deref(), d.of("lime")), (Some("rtlsdr"), Some("airspy-one"), None));
+    let radio: Radio = serde_json::from_value(json!({ "id": "a", "name": "A", "driver": "shed", "device": { "serial": "0001" } })).unwrap();
+    assert_eq!(Drivers::arguments(&shed, &radio), "driver=rtlsdr,tuner=r820t,serial=0001");
+    let listed = command(&d, &["list"]).unwrap();
+    assert!(listed.lines().any(|l| l.starts_with("shed") && l.contains("rtlsdr") && l.ends_with("Shed")), "{listed}");
+    assert_eq!(command(&d, &["check"]).unwrap(), "3 driver(s) of one's own, each makes a record");
+}
+
+#[test]
+fn what_would_do_damage_or_is_no_record_is_refused_with_its_reason() {
+    let (d, _dir) = drivers("refused", &[("hackrf", "1"), ("broken", "#{\n  label: nothing() }")]);
+    let on = |more: &str| format!("compose([base(\"rtlsdr\"), #{{ {more} }}])");
+    let tee = |more: &str| on(&format!("switches: [#{{ id: \"tee\", label: \"T\", {more} }}]"));
+    for (source, says) in [
+        ("#{", "x.rhai:1:"),
+        ("#{ label: 1 }", "x must have schema"),
+        ("base(\"none\")", "no base none"),
+        (&on("tested: 1"), "tested must be of type boolean"),
+        (&on("default_rate: 400_000"), "default_rate is none of its rates"),
+        ("let r = base(\"rtlsdr\"); r.gains[0].step = 7; r", "is no step of its range"),
+        ("let r = base(\"rtlsdr\"); r.gains[0][\"default\"] = 50; r", "is no step of its range"),
+        ("let r = base(\"rtlsdr\"); r.gains[0][\"default\"] = -1; r", "is no step of its range"),
+        (&on("library: #{ name: \"x\", command: [\"rm\"] }"), "names no program"),
+        // the mark that asks for the admin key stays, and so does what "on" means
+        (&tee("\"default\": false, setting: #{ key: \"biastee\", on: \"true\", off: \"false\" }"), "keep powers_antenna"),
+        (&tee("\"default\": false, powers_antenna: true, setting: #{ key: \"biastee\", on: \"false\", off: \"true\" }"), "keep powers_antenna"),
+        (&tee("\"default\": true, powers_antenna: true, setting: #{ key: \"biastee\", on: \"true\", off: \"false\" }"), "off by default"),
+    ] {
+        let why = d.read("x", source).unwrap_err();
+        assert!(why.contains(says), "{source}: {why}");
+    }
+    assert!(d.read("x", "base(\"hackrf\")").is_ok(), "what it takes over may name the shipped program");
+    assert!(d.read("x", &tee("\"default\": false, setting: #{ key: \"other\", on: \"1\", off: \"0\" }")).is_ok());
+    assert!(d.record("../secret").unwrap_err().contains("no driver's name"));
+    assert_eq!(d.record("gone").unwrap_err(), "no driver gone: there is hackrf, rtlsdr, sim, broken");
+    let wrong = command(&d, &["check"]).unwrap_err();
+    assert!(wrong.contains("broken.rhai:2:") && wrong.contains("hackrf is a shipped driver"), "{wrong}");
+    assert!(command(&d, &["list"]).unwrap().contains("broken: broken.rhai:2:"));
+    for (args, says) in [(vec!["check", "/no/such.rhai"], "/no/such.rhai: "), (vec!["check", "/no/Such one.rhai"], "named after its file"), (vec![], "waveglass driver list")] {
+        assert!(command(&d, &args).unwrap_err().contains(says), "{args:?}");
+    }
+}
+
+#[test]
+fn the_program_lists_and_checks() {
+    let state = Dir(std::env::temp_dir().join(format!("waveglass-drivers-program-{}", std::process::id())));
+    std::fs::create_dir_all(state.0.join("drivers")).unwrap();
+    std::fs::write(state.0.join("drivers/typo.rhai"), "#{ label: }").unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("driver").args(args)
+            .env("WAVEGLASS_ROOT", root()).env("WAVEGLASS_STATE", &state.0).output().unwrap();
+        (out.status.success(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+    };
+    let (ok, listed, _) = run(&["list"]);
+    assert!(ok && listed.contains("hackrf") && listed.contains("typo             broken: typo.rhai:1:"), "{listed}");
+    let (ok, _, why) = run(&["check"]);
+    assert!(!ok && why.contains("typo.rhai:1:"), "{why}");
+}

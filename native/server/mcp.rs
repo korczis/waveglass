@@ -1,17 +1,22 @@
-//! The MCP server (stdio): lets an agent see and tune the radio through the HTTP API.
+//! The MCP server (over stdio, and over HTTP at /mcp of a server of many radios): lets an agent see and tune the radio through the HTTP API.
 //!
 //! Every tool reads or changes the one shared radio through the endpoints the page uses, so an
 //! agent and a person see the same thing. What the tools are (server/mcp.json), the bands, the DSP
 //! chain's plates and the site's entities are the files the page is built from, held in the program.
-//! Receive only. Protocol: JSON-RPC 2.0, one message a line (the MCP stdio transport).
+//! Receive only. Protocol: JSON-RPC 2.0; over stdio one message a line, over HTTP one a request.
 use std::io::{BufRead, BufReader, Read, Write};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use algoglyph_kernels::dsp::measure::fft;
 use serde_json::{json, Map, Value};
 
+use waveglass_survey::{Survey, QUESTIONS};
+use crate::watch::Watch;
+
 pub const PROTOCOL: &str = "2025-06-18";
+/// What an agent over HTTP may say it speaks: the tools are the same in each.
+pub const VERSIONS: [&str; 3] = [PROTOCOL, "2025-03-26", "2024-11-05"];
 const HOME: &str = "http://127.0.0.1:8073";
 const AUDIO_RATE: usize = 48_000;
 /// Two channels of 16 bits.
@@ -19,16 +24,17 @@ const FRAME_BYTES: usize = 4;
 /// How long one may listen (server/mcp.json says the same): audio, and the devices of a band.
 const AUDIO_S: (f64, f64) = (0.5, 10.0);
 const DEVICES_S: (f64, f64) = (1.0, 60.0);
+const WATCH_S: (f64, f64) = (1.0, 30.0);
 
 fn file(text: &str) -> Value {
     serde_json::from_str(text).expect("a file of server/ is JSON")
 }
+static BANDS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/bands.json")));
 static SPEC: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/mcp.json")));
 static PLATES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/algoglyph-plates.json")));
 static ENTITIES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/entities.json")));
 static PRESETS: LazyLock<Value> = LazyLock::new(|| {
-    let bands = file(include_str!("../../server/bands.json"));
-    list(&bands["bands"]).map(|b| only(b, &["label", "mhz", "mode", "step"])).collect()
+    list(&BANDS["bands"]).map(|b| only(b, &["label", "mhz", "mode", "step"])).collect()
 });
 
 /// An answer, or why there is none in words for the agent.
@@ -36,6 +42,9 @@ pub type Told = Result<Value, String>;
 
 fn list(v: &Value) -> impl Iterator<Item = &Value> + Clone {
     v.as_array().into_iter().flatten()
+}
+fn names(of: &mut dyn Iterator<Item = &Value>, key: &str) -> String {
+    of.filter_map(|v| v[key].as_str()).collect::<Vec<_>>().join(", ")
 }
 /// These fields of an object.
 fn only(v: &Value, keys: &[&str]) -> Value {
@@ -55,13 +64,17 @@ pub struct Api {
     token: String,
     bridge: String,
     agent: ureq::Agent,
+    /// What this radio has shown so far, for the questions of native/survey.
+    seen: Mutex<Survey>,
+    began: Instant,
 }
 
 impl Api {
     pub fn new(base: &str, token: &str, bridge: &str) -> Self {
         let base = if base.is_empty() { HOME } else { base };
         Self { base: base.trim_end_matches('/').into(), token: token.into(), bridge: bridge.into(),
-            agent: ureq::Agent::config_builder().http_status_as_error(false).build().into() }
+            agent: ureq::Agent::config_builder().http_status_as_error(false).build().into(),
+            seen: Mutex::new(Survey::new(&BANDS)), began: Instant::now() }
     }
 
     fn at(&self, path: &str) -> String {
@@ -106,19 +119,31 @@ impl Api {
         Ok(res.into_body().into_reader())
     }
 
-    /// The last frame of `seconds` of watching. The radio hears a band for devices only while someone
+    /// Every frame of `seconds` of watching. The radio hears a band for devices only while someone
     /// watches it, and a burst that falls between two single frames is lost.
-    pub fn watch(&self, seconds: f64) -> Told {
+    pub fn watch(&self, seconds: f64, mut each: impl FnMut(&Value)) -> Result<(), String> {
         let lines = BufReader::new(self.open("/api/stream", seconds)?).lines();
         let end = Instant::now() + Duration::from_secs_f64(seconds);
-        let mut last = None;
+        let mut any = false;
         for line in lines.map_while(Result::ok) {
-            last = line.strip_prefix("data: ").and_then(|f| serde_json::from_str(f).ok()).or(last);
+            if let Some(f) = line.strip_prefix("data: ").and_then(|f| serde_json::from_str::<Value>(f).ok()) {
+                if let Some(why) = f["error"].as_str() {
+                    return Err(why.into());
+                }
+                any = true;
+                each(&f);
+            }
             if Instant::now() > end {
                 break;
             }
         }
-        last.ok_or_else(|| "the radio sent no spectrum".into())
+        if any { Ok(()) } else { Err("the radio sent no spectrum".into()) }
+    }
+
+    /// Answers a question of native/survey, from this radio's memory and what it shows meanwhile.
+    pub fn ask(&self, question: &str, args: &Map<String, Value>) -> Told {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.answer(question, args, || self.began.elapsed().as_secs_f64(), |seconds, each| self.watch(seconds, |f| each(f.clone())))
     }
 
     /// `seconds` of what the receiver hears, or as much of it as came.
@@ -183,7 +208,6 @@ pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
 /// The kinds, one kind's entities, or one entity, as the page's WebMCP tool answers too.
 fn entity(args: &Value) -> Told {
     let data = &*ENTITIES;
-    let names = |of: &mut dyn Iterator<Item = &Value>, key: &str| of.filter_map(|v| v[key].as_str()).collect::<Vec<_>>().join(", ");
     let Some(asked) = args["kind"].as_str().filter(|k| !k.is_empty()) else { return Ok(only(data, &["site", "kinds"])) };
     let kind = list(&data["kinds"]).find(|k| k["kind"] == asked || k["plural"] == asked)
         .ok_or_else(|| format!("unknown kind: {asked} (one of {})", names(&mut list(&data["kinds"]), "plural")))?;
@@ -205,17 +229,19 @@ fn hertz(args: &Value, key: &str, scale: f64) -> Result<Option<Value>, String> {
     }
 }
 
+/// Whether a tool knows every argument it is given.
+fn known(tool: &str, given: &Map<String, Value>) -> Result<(), String> {
+    let spec = list(&SPEC["tools"]).find(|t| t["name"] == tool).expect("server/mcp.json has the tool");
+    let mut unknown: Vec<&str> = given.keys().map(String::as_str).filter(|k| spec["inputSchema"]["properties"].get(k).is_none()).collect();
+    unknown.sort_unstable();
+    if unknown.is_empty() { Ok(()) } else { Err(format!("unknown argument(s): {}", unknown.join(", "))) }
+}
+
 /// The body of POST /api/tune for the tool's arguments; one the tool does not know is refused.
 pub fn tuning(args: &Value) -> Told {
-    let tune = list(&SPEC["tools"]).find(|t| t["name"] == "tune").expect("server/mcp.json has the tool tune");
-    let known = &tune["inputSchema"]["properties"];
     let empty = Map::new();
     let given = args.as_object().unwrap_or(&empty);
-    let mut unknown: Vec<&str> = given.keys().map(String::as_str).filter(|k| known.get(k).is_none()).collect();
-    if !unknown.is_empty() {
-        unknown.sort_unstable();
-        return Err(format!("unknown argument(s): {}", unknown.join(", ")));
-    }
+    known("tune", given)?;
     let mut body = Map::new();
     for (key, v) in given {
         let (name, scale) = match key.as_str() {
@@ -272,10 +298,22 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
         "entity" => entity(args),
         "tune" => api.post("/api/tune", &tuning(args)?),
         "spectrum" | "peaks" => Ok(spectrum(&frame()?, name, args)),
+        "watch" => {
+            let mut seen = Watch::default();
+            frame()?; // the first frames after a retune can still be of the old band
+            api.watch(args["seconds"].as_f64().unwrap_or(5.0).clamp(WATCH_S.0, WATCH_S.1), |f| seen.take(f))?;
+            let mut told = seen.told();
+            let speaks = api.get("/api/bridges")?;
+            told["streams"] = json!({ "frames": "/api/stream", "audio": "/api/audio" });
+            if list(&speaks["speaks"]).any(|s| s == "websocket") {
+                told["streams"]["websocket"] = json!("/api/ws");
+            }
+            Ok(told)
+        }
         "devices" => {
             let mut f = frame()?;
             if f["devices"].is_object() {
-                f = api.watch(args["seconds"].as_f64().unwrap_or(10.0).clamp(DEVICES_S.0, DEVICES_S.1))?;
+                api.watch(args["seconds"].as_f64().unwrap_or(10.0).clamp(DEVICES_S.0, DEVICES_S.1), |next| f = next.clone())?;
             }
             with(json!({ "centre_mhz": num(&f["freq"]) / 1e6, "simulated": f["simulated"] }), &f["devices"])
                 .ok_or_else(|| "no device of a known protocol sends in this span: tune freq_mhz 434, span_mhz 2".into())
@@ -285,6 +323,22 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
             with(json!({ "listen_mhz": num(&f["listen"]) / 1e6, "mode": f["mode"], "simulated": f["simulated"],
                 "demodulated_in": "server" }), &f["channel"])
                 .ok_or_else(|| "no channel: tune listen_mhz and listen first; the receiver runs while someone listens".into())
+        }
+        "receiver_profiles" => {
+            let all = api.get("/api/profiles")?;
+            let one = |p: &Value| only(p, &["id", "short", "label", "about", "aliases", "gives", "origin", "version"]);
+            Ok(json!({ "authority": all["authority"], "revision": all["revision"], "profiles": list(&all["profiles"]).map(one).collect::<Vec<_>>() }))
+        }
+        "receiver_profile" => {
+            let (all, asked) = (api.get("/api/profiles")?, args["profile"].as_str().unwrap_or_default());
+            let id = all["aliases"][asked].as_str().unwrap_or(asked);
+            let found = list(&all["profiles"]).find(|p| p["id"] == id).cloned();
+            found.ok_or_else(|| format!("no profile {asked:?} is installed on this radio (one of {})", names(&mut list(&all["profiles"]), "id")))
+        }
+        "receiver_plan" if args.as_object().is_none_or(Map::is_empty) => api.get("/api/plan"),
+        "receiver_plan" | "receiver_apply" => {
+            known(name, args.as_object().unwrap_or(&Map::new()))?;
+            api.post(if name == "receiver_plan" { "/api/plan" } else { "/api/tune" }, args)
         }
         "listen" => {
             let seconds = args["seconds"].as_f64().unwrap_or(2.0).clamp(AUDIO_S.0, AUDIO_S.1);
@@ -299,6 +353,7 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
             told["listen_mhz"] = json!(hz / 1e6);
             Ok(told)
         }
+        _ if QUESTIONS.iter().any(|q| q.name == name) => api.ask(name, args.as_object().unwrap_or(&Map::new())),
         _ => Err(format!("unknown tool: {name}")),
     }
 }
@@ -310,7 +365,7 @@ pub fn handle(api: &Api, msg: &Value) -> Option<Value> {
     let result = match method {
         "initialize" => json!({ "protocolVersion": PROTOCOL, "capabilities": { "tools": {} },
             "serverInfo": { "name": "waveglass", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "One shared, receive-only software-defined radio. Tune, read the spectrum and peaks, and listen to FM." }),
+            "instructions": "One shared, receive-only software-defined radio. Tune, read the spectrum and peaks, and listen to FM. What is seen is remembered: survey, emissions, changes and explain ask that memory." }),
         "ping" => json!({}),
         "tools/list" => json!({ "tools": SPEC["tools"] }),
         "tools/call" => {

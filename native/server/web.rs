@@ -1,0 +1,254 @@
+//! One program's page and API over the radios it is given: one of its own, or bridges elsewhere.
+//!
+//! `waveglass bridge` answers for one radio that it opens itself, with a page or without one. `waveglass web`
+//! has no radio: it finds bridges by their beacon (discovery.rs) or by their address, and passes on what they
+//! say (gateway.rs). `waveglass serve` (front.rs) is the third way, the server that keeps several radios and
+//! manages them; what the three have in common, the page and who may ask, is front.rs's.
+use std::io::{self, Write};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+use waveglass_radio::engine::Radio;
+use waveglass_radio::tuning::Record;
+
+use crate::discovery::{beacon, routes, Announcer, Listener, Table, EVERY, HERE};
+use crate::drivers::Drivers;
+use crate::front::{body, document, no, own_page, page, query, said, same, say, No, TUNE_MAX};
+use crate::gateway::{self, Bridge, Gateway, Kind, Refused, Stream};
+use crate::http::{Answer, Asked, Server};
+use crate::worker::{self, Host};
+
+/// One radio of this process.
+pub struct Own {
+    radio: Radio,
+    record: Record,
+    host: Host,
+    token: String,
+}
+impl Own {
+    /// The radio of `device`, SoapySDR's arguments with the driver first; an empty `id` is one for this start.
+    pub fn open(device: &str, id: &str, drivers: &Drivers, env: &dyn Fn(&str) -> String, root: PathBuf) -> Result<Self, String> {
+        let hardware = device.split(',').filter_map(|p| p.split_once('=')).find(|(k, _)| k.trim() == "driver").map_or("", |(_, v)| v.trim());
+        let known = drivers.of(hardware).ok_or_else(|| format!("no driver record reads driver={hardware}: `waveglass driver list` names those there are"))?;
+        let record = drivers.record(&known)?.to_string();
+        let id = if id.is_empty() { crate::supervisor::secret().map_err(|e| e.to_string())?[..12].to_owned() } else { id.to_owned() };
+        let (radio, record) = worker::radio(&id, device, &|name| if name == worker::RECORD_ENV { record.clone() } else { env(name) })?;
+        let own = Self { radio, record, host: Host::of(env, &root), token: env("WAVEGLASS_TOKEN") };
+        beacon(&own.about(), 8073)?; // an id or a name no web server would take is refused here, not there
+        Ok(own)
+    }
+    pub fn about(&self) -> Value {
+        let mut about = self.radio.about();
+        about["tune_needs_token"] = json!(!self.token.is_empty());
+        about
+    }
+    fn answer(&self, asked: &mut Asked) -> Result<Answer, No> {
+        if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.header("authorization"), &format!("Bearer {}", self.token)) {
+            return Err((401, "tuning needs the bearer token".into()));
+        }
+        if asked.path.split('?').next() == Some("/api/status") {
+            let mut status = self.radio.status();
+            let simulated = status["simulated"] == true;
+            status.as_object_mut().into_iter().for_each(|s| s.extend(self.host.about(&self.record, simulated)));
+            status["tune_needs_token"] = json!(!self.token.is_empty());
+            return Ok(say(200, &status));
+        }
+        Ok(worker::answer(&self.radio, &self.record, &self.host, asked))
+    }
+}
+
+pub enum Radios {
+    Own(Box<Own>),
+    Far(Gateway),
+}
+impl Radios {
+    fn bridges(&self) -> Vec<Value> {
+        match self {
+            Self::Far(far) => far.bridges(),
+            Self::Own(own) => {
+                let mut one = own.about();
+                (one["source"], one["online"], one["last_seen_s"]) = (json!("self"), json!(true), json!(0.0));
+                vec![one]
+            }
+        }
+    }
+}
+
+pub struct Web {
+    pub radios: Radios,
+    /// None for a bridge: its page is a web server's.
+    pub page: Option<PathBuf>,
+    pub root: PathBuf,
+    /// The sites whose pages may read this server's answers and tune from a browser.
+    pub origins: Vec<String>,
+}
+
+fn refuse(why: &Refused) -> Answer {
+    let mut told = json!({ "error": why.error });
+    if let Some(radio) = &why.radio {
+        told["radio"] = radio.clone();
+    }
+    say(why.status, &told)
+}
+fn asked_of(answer: Result<Value, Refused>) -> Answer {
+    answer.map_or_else(|why| refuse(&why), |told| say(200, &told))
+}
+/// What a bridge streams, item by item; its word of silence goes on, so that a reader who left is noticed.
+fn relay(from: Stream, kind: Kind, out: &mut dyn Write) -> io::Result<()> {
+    let events = matches!(kind, Kind::Frames | Kind::Smooth);
+    for item in from {
+        match item {
+            None => out.write_all(b": keepalive\n\n")?,
+            Some(frame) if events => out.write_all(&[b"data: ", &frame[..], b"\n\n"].concat())?,
+            Some(block) => out.write_all(&block)?,
+        }
+    }
+    Ok(())
+}
+fn stream(bridge: Result<Bridge, Refused>, kind: Kind) -> Answer {
+    let media = match kind {
+        Kind::Frames | Kind::Smooth => "text/event-stream",
+        Kind::Audio => "audio/L16; rate=48000; channels=2",
+        Kind::Iq => "application/octet-stream",
+    };
+    match bridge.and_then(|b| b.stream(kind)) {
+        Ok(from) => Answer::flow(media, move |out| relay(from, kind, out)).with("X-Accel-Buffering", "no"),
+        // an EventSource gives up on any other answer than a stream: told in one, it asks again
+        Err(why) if matches!(kind, Kind::Frames | Kind::Smooth) => Answer::new(200, media, said(&why.error)),
+        Err(why) => refuse(&why),
+    }
+}
+fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> Result<Answer, No> {
+    let bridge = gateway.find(id);
+    Ok(match path {
+        "/api/tune" => {
+            let update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
+            asked_of(bridge.and_then(|b| b.tune(&update, asked.header("authorization"))))
+        }
+        "/api/status" => asked_of(bridge.and_then(|b| b.status())),
+        "/api/params" => asked_of(bridge.and_then(|b| b.tuning())),
+        "/api/plan" if asked.method == "POST" => asked_of(serde_json::from_slice(sent).map_err(|e| Refused::new(400, e.to_string())).and_then(|u| bridge?.plan(&u))),
+        "/api/profiles" | "/api/plan" => asked_of(bridge.and_then(|b| b.read(path))),
+        "/api/spectrum" => asked_of(bridge.and_then(|b| b.snapshot())),
+        "/readyz" => match bridge.and_then(|b| b.ready()) {
+            Ok((ok, why)) => say(if ok { 200 } else { 503 }, &why),
+            Err(why) => refuse(&why),
+        },
+        "/api/stream" => stream(bridge, if query(&asked.path, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
+        "/api/audio" => stream(bridge, Kind::Audio),
+        "/api/iq" => stream(bridge, Kind::Iq),
+        "/api/recording" => bridge.and_then(|b| b.recording(&query(&asked.path, "seconds"))).unwrap_or_else(|why| refuse(&why)),
+        _ => return Err((404, "not found".into())),
+    })
+}
+
+impl Web {
+    pub fn answer(&self, asked: &mut Asked) -> Answer {
+        let origin = asked.header("origin").to_owned();
+        let named = self.origins.contains(&origin);
+        let mut answer = self.route(asked, &origin, named).unwrap_or_else(no).with("Cache-Control", "no-store");
+        if !self.origins.is_empty() {
+            answer = answer.with("Vary", "Origin");
+        }
+        if named { answer.with("Access-Control-Allow-Origin", &origin) } else { answer }
+    }
+
+    fn route(&self, asked: &mut Asked, origin: &str, named: bool) -> Result<Answer, No> {
+        let whole = asked.path.clone();
+        let path = whole.split('?').next().unwrap_or_default();
+        let id = query(&whole, "bridge");
+        match (asked.method.as_str(), path) {
+            ("OPTIONS", _) if !named => return Err((403, "this site may not use this radio: --origins names those that may".into())),
+            ("OPTIONS", _) => return Ok(Answer::empty(204).with("Access-Control-Allow-Methods", "GET, POST")
+                .with("Access-Control-Allow-Headers", "Authorization, Content-Type").with("Access-Control-Max-Age", "600")),
+            // a browser sends a plain POST for any site without asking first, and names the site; a program names none
+            ("POST", "/api/tune") if !origin.is_empty() && !named && !own_page(origin, asked.header("host")) =>
+                return Err((403, "this site may not tune this radio: --origins names those that may".into())),
+            // a plan is only looked at, so a site that may not tune may still ask
+            ("POST", "/api/tune" | "/api/plan") | ("GET", _) => {}
+            _ => return Err((404, "not found".into())),
+        }
+        match (path, &self.page) {
+            ("/" | "/index.html", Some(at)) => return page(at, &query(&whole, "lang")),
+            ("/rhai.wasm" | "/profile.wasm", Some(at)) => return crate::front::file(&at.with_file_name(&path[1..]), "application/wasm"),
+            ("/healthz", _) => return Ok(say(200, &json!({ "ok": true }))),
+            ("/api/bridges", _) => return Ok(self.bridges(&id)),
+            _ => {}
+        }
+        if let Some(told) = document(&self.root, path) {
+            return told;
+        }
+        match &self.radios {
+            Radios::Own(own) if !id.is_empty() && own.about()["id"] != id => Err((503, format!("no radio bridge {id} is known here"))),
+            Radios::Own(own) => own.answer(asked),
+            Radios::Far(gateway) => {
+                let sent = if asked.method == "POST" { body(asked, TUNE_MAX)? } else { Vec::new() };
+                far(gateway, asked, path, &id, &sent)
+            }
+        }
+    }
+
+    fn bridges(&self, id: &str) -> Answer {
+        let mut all = self.radios.bridges();
+        let first = all.first().map_or(Value::Null, |b| b["id"].clone());
+        let chosen = if id.is_empty() { first.clone() } else { json!(id) };
+        for b in &mut all {
+            (b["default"], b["chosen"]) = (json!(b["id"] == first), json!(b["id"] == chosen));
+        }
+        say(200, &json!({ "schema": "waveglass-bridges/1", "bridges": all }))
+    }
+}
+
+/// How a radio is announced, or bridges are heard: the port of the beacons and where they go.
+#[derive(Clone, Copy)]
+pub struct Beacons {
+    pub port: u16,
+    pub to: Ipv4Addr,
+}
+
+/// The bridges of a web server, and what hears them.
+pub fn elsewhere(bridges: &[String], beacons: Option<Beacons>, times: gateway::Times) -> Result<(Radios, Option<Listener>), String> {
+    if bridges.is_empty() && beacons.is_none() {
+        return Err("a web server needs radios: --discover, --bridges, or both".into());
+    }
+    let table = Arc::new(Table::default());
+    let hears = beacons.map(|b| Listener::new(table.clone(), SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, b.port), HERE).map_err(|e| format!("the beacons' port {}: {e}", b.port))).transpose()?;
+    let named: Vec<&str> = bridges.iter().map(String::as_str).collect();
+    Ok((Radios::Far(Gateway::new(&named, table, times)?), hears))
+}
+
+/// Says that a radio is here, from every address its servers answer on, until what it returns is dropped.
+pub fn announce(about: &Value, at: &[SocketAddr], beacons: Beacons) -> Result<Vec<Announcer>, String> {
+    let to = SocketAddrV4::new(beacons.to, beacons.port);
+    let mut ways: Vec<_> = at.iter().filter_map(|a| match a { SocketAddr::V4(a) => Some(*a), SocketAddr::V6(_) => None })
+        .flat_map(|a| routes(*a.ip(), to).into_iter().map(move |way| (way, a.port()))).collect();
+    ways.sort_unstable();
+    ways.dedup();
+    ways.into_iter().map(|((from, to), port)| Announcer::new(beacon(about, port)?, from, to, EVERY).map_err(|e| format!("the beacon to {}: {e}", to.ip()))).collect()
+}
+
+/// The addresses of a comma-separated list, bound.
+pub fn listen(addrs: &str, port: u16) -> Result<Vec<Server>, String> {
+    let at = |a: &str| if a.contains(':') { format!("[{a}]:{port}") } else { format!("{a}:{port}") };
+    let addrs: Vec<&str> = addrs.split(',').map(str::trim).filter(|a| !a.is_empty()).collect();
+    if addrs.is_empty() {
+        return Err("--addr names no address to listen on".into());
+    }
+    addrs.into_iter().map(|a| Server::bind(&at(a)).map_err(|e| format!("{}: {e}", at(a)))).collect()
+}
+/// The sites of a comma-separated list: each a scheme and a host, and nothing behind it.
+pub fn origins(words: &str) -> Result<Vec<String>, String> {
+    let is = |o: &str| o.strip_prefix("https://").or_else(|| o.strip_prefix("http://")).is_some_and(|h| !h.is_empty() && !h.contains(['/', '*']) && !h.contains(char::is_whitespace));
+    words.split(',').map(str::trim).filter(|o| !o.is_empty())
+        .map(|o| if is(o) { Ok(o.to_owned()) } else { Err(format!("--origins: {o} is no origin, such as https://korczis.github.io")) }).collect()
+}
+
+/// Answers at every address until each server is stopped.
+pub fn run(web: Arc<Web>, servers: &[Server]) {
+    std::thread::scope(|all| for server in servers {
+        let web = web.clone();
+        all.spawn(move || server.serve(&[], move |asked| web.answer(asked)));
+    });
+}

@@ -10,6 +10,7 @@
 // MCP tool, an API operation, every kind and entity of the section "Everything it holds") links to
 // its page through the one link function of scripts/routes.mjs. "Start here" routes each kind of
 // reader (docs/guides/guides.json) to the guides whose `audience` names them, and on.
+import { constant, modes } from './rust.mjs';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { prepare } from './components.mjs';
@@ -105,17 +106,16 @@ export function renderLanding({ root, features, matrix, steps, units, revision, 
   const openapi = JSON.parse(readFileSync(join(root, 'server/openapi.json'), 'utf8'));
   const mcp = JSON.parse(readFileSync(join(root, 'server/mcp.json'), 'utf8'));
   const demo = readFileSync(join(root, 'src/demo.js'), 'utf8');
-  const simPy = readFileSync(join(root, 'server/sim.py'), 'utf8');
   const algoglyph = /rev = "([0-9a-f]{40})"/.exec(readFileSync(join(root, 'native/Cargo.toml'), 'utf8'))[1];
-  const modes = [...demo.matchAll(/(\w+): \{ bandwidth:/g)].map((m) => m[1]);
+  const receivers = modes(root);
   const count = (s) => matrix.rows.reduce((a, r) => a + matrix.columns.filter((c) => r.cells[c].state === s).length, 0);
   const stats = [
     [stations.length, 'invented stations on the simulated band', 'sim/stations.json'],
-    [modes.length, `receiver modes (${modes.map((x) => x.toUpperCase()).join(', ')})`, 'src/demo.js'],
+    [receivers.length, `receive profiles shipped (${receivers.map((x) => x.short).join(', ')}); more are added while it runs`, 'profiles/receive'],
     [Object.keys(openapi.paths).length, 'HTTP routes in the API document', 'server/openapi.json'],
     [mcp.tools.length, 'MCP tools, stdio and WebMCP', 'server/mcp.json'],
     [steps.length, 'browser test steps in Chrome', 'test/e2e.cjs'],
-    [units, 'unit and server tests', 'tests'],
+    [units, 'unit and server tests', 'native/server/tests'],
   ];
   const blob = (file, line) => `${repo}/${statSync(join(root, file)).isDirectory() ? 'tree' : 'blob'}/${revision}/${file}${line ? `#L${line}` : ''}`;
   const statHtml = stats.map(([n, label, file]) => '<div class="flex flex-col items-center justify-center">'
@@ -181,7 +181,7 @@ export function renderLanding({ root, features, matrix, steps, units, revision, 
       algoglyph, algoglyph_short: algoglyph.slice(0, 8),
       dsp_rate_ks: String(Number(/const DSP_RATE = (\d+)/.exec(demo)[1]) / 1000),
       audio_rate_k: String(Number(/audio_rate: (\d+)/.exec(demo)[1]) / 1000),
-      pilot_k: String(Number(/^PILOT_HZ = ([\d_.]+)/m.exec(simPy)[1].replace(/_/g, '')) / 1000),
+      pilot_k: String(constant(root, 'native/sim.rs', 'PILOT') / 1000),
       stations: String(stations.length),
       entities: String(r.entities.length), entity_kinds: String(r.kinds.length), guides: String(guides.length),
     },

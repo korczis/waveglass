@@ -7,9 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
+import '../src/profiles.js';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
-const { interpreter, check, complete } = globalThis.WaveglassBands;
+const { interpreter, check } = globalThis.WaveglassBands;
+const kinds = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'utf8')).registry.profiles);
+const complete = (id, v) => globalThis.WaveglassBands.complete(id, v, kinds);
 const schema = JSON.parse(readFileSync(join(root, 'server/band.schema.json'), 'utf8'));
 const rhai = await interpreter(readFileSync(join(root, 'src/wasm/rhai.wasm')));
 let failed = 0;
@@ -39,12 +42,13 @@ test('the shortest band works: conventions fill the rest', () => {
   const { ok } = rhai('#{ label: "CB radio", mhz: 27.205, mode: "am" }');
   assert.deepEqual(check(ok, schema), []);
   assert.deepEqual(complete('cb-radio', ok), { id: 'cb-radio', label: 'CB radio', about: '', mhz: 27.205, mode: 'am', step: 25000,
-    rate: 8000000, width: 10000, plan: [], parts: [], panels: ['activity', 'log'],
+    rate: 8000000, width: 10000, plan: [], parts: [], panels: ['activity', 'log', 'found'],
     audible: true, card: 'channel', stay: 30 });
   assert.deepEqual([complete('x', { ...ok, mode: 'wfm' }), complete('x', { ...ok, audible: false }), complete('x', { ...ok, card: 'station', start: 27.2, stay: 5 })]
     .map((b) => [b.card, b.audible, b.stay, b.start]), [['station', true, 8, undefined], ['traffic', false, 30, undefined], ['station', true, 5, 27.2]]);
-  assert.deepEqual(complete('x', { ...ok, mode: 'wfm' }).panels, ['stations']);
-  assert.deepEqual(complete('x', { ...ok, plan: [{ name: '1', mhz: 27 }], order: 3 }).panels, ['channels', 'activity', 'log']);
+  assert.deepEqual(complete('x', { ...ok, mode: 'wfm' }).panels, ['stations', 'found']);
+  assert.deepEqual(complete('x', { ...ok, plan: [{ name: '1', mhz: 27 }], order: 3 }).panels, ['channels', 'activity', 'log', 'found']);
+  assert.deepEqual(complete('x', { ...ok, panels: ['found', 'log'] }).panels, ['found', 'log']);
 });
 test('a band is known by its whole width, not by its centre alone', () => {
   const { at } = globalThis.WaveglassBands;
@@ -66,7 +70,7 @@ test('a script that does not run says where, and one that runs away is stopped',
 test('the contract says in one sentence what is wrong', () => {
   const wrong = (o) => check({ label: 'X', mhz: 100, mode: 'am', ...o }, schema).join(' | ');
   assert.match(check({}, schema).join(' | '), /label is missing/);
-  assert.match(wrong({ mode: 'lsb' }), /mode is one of wfm, nfm, am, not "lsb"/);
+  assert.match(wrong({ mode: 5 }), /mode is/);
   assert.match(wrong({ mhz: '100' }), /mhz is a number, not "100"/);
   assert.match(wrong({ mhz: -1 }), /mhz lies between/);
   assert.match(wrong({ label: '' }), /label has \d+ to \d+ characters/);

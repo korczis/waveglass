@@ -5,9 +5,11 @@
 //   trim(plan, hz)                 the plan up to `hz`, as the build puts it in the page
 //   ask(plan, hz, near)            { block, uses, channels }: what one frequency is for, the narrowest use first,
 //                                  and the numbered channels it lies in
-//   views(plan, lang, bands)       a band (src/bands.js) for each place of the plan a receiver has a use for
+//   views(plan, lang, bands, how)  a band (src/bands.js) for each place of the plan a receiver has a use for;
+//                                  `how` are the receivers (src/profiles.js)
 //   script(band)                   the Rhai script that says the same band, to be changed in the page
-//   here(plan, lang, hz, say, esc) the answer for one frequency, as HTML
+//   signals(known, hz, near)       the signals of the knowledge base that are on the air there, the narrowest first
+//   here(plan, lang, hz, words)    the answer for one frequency, as HTML
 (function (g) {
   const { complete } = g.WaveglassBands;
   const { edges } = g.WaveglassBandList;
@@ -33,10 +35,7 @@
     }
     const block = plan.blocks[lo - 1];
     if (!block || hz >= block.to) return null;
-    const holds = ([from, to]) => (from === to ? Math.abs(hz - from) <= near : from <= hz && hz < to);
-    const uses = new Map(); // a use under two licences is said once
-    for (const [from, to, id] of plan.places.filter(holds).sort((a, b) => (a[1] - a[0]) - (b[1] - b[0]))) if (!uses.has(id)) uses.set(id, { id, from, to });
-    return { block, uses: [...uses.values()], channels: plan.channels.filter(holds).map(([, , id, name]) => ({ id, name })) };
+    return { block, uses: holding(plan.places, hz, near), channels: plan.channels.filter(holds(hz, near)).map(([, , id, name]) => ({ id, name })) };
   }
 
   /** How far apart the channels of a use stand here: the smallest spacing, when the others are multiples of it. */
@@ -45,11 +44,19 @@
     const least = Math.min(...all);
     return all.length && all.every((hz) => hz % least === 0) ? least : 0;
   }
+  /** The places that hold a frequency, the narrowest first; what has two of them is said once. */
+  const holds = (hz, near) => ([from, to]) => (from === to ? Math.abs(hz - from) <= near : from <= hz && hz < to);
+  function holding(places, hz, near) {
+    const out = new Map();
+    for (const [from, to, id] of places.filter(holds(hz, near)).sort((a, b) => (a[1] - a[0]) - (b[1] - b[0]))) if (!out.has(id)) out.set(id, { id, from, to });
+    return [...out.values()];
+  }
+  const signals = (known, hz, near = 0) => holding(known.places, hz, near).map((s) => s.id);
 
   /** Somebody has written a script for it: the same limits, to a twentieth of its width. */
   const written = (bands, from, to) => bands.some((b) => { const e = edges(b); return Math.abs(e.from - from) + Math.abs(e.to - to) <= (to - from) / 20; });
 
-  function views(plan, lang, bands) {
+  function views(plan, lang, bands, how) {
     const out = new Map();
     for (const [from, end, id] of plan.places) {
       const to = Math.min(end, TOP);
@@ -69,7 +76,7 @@
       const step = spacing(plan, id, from, to);
       const panels = use.panels && [...use.panels, ...(numbered.length && !use.panels.includes('channels') ? ['channels'] : [])];
       out.set(key, { use: id, ...complete(key, { label: name, kind: use.kind, about: plan.kinds[use.kind][lang], mhz: Math.round((from + to) / 2) / HZ, mode: use.mode || 'nfm',
-        audible: heard, parts: [{ from: from / HZ, to: to / HZ, name }], plan: plain, ...(panels ? { panels } : {}), ...(step ? { step } : {}), ...(wide < Infinity ? { width: wide } : {}) }) });
+        audible: heard, parts: [{ from: from / HZ, to: to / HZ, name }], plan: plain, ...(panels ? { panels } : {}), ...(step ? { step } : {}), ...(wide < Infinity ? { width: wide } : {}) }, how) });
     }
     // the narrowest first: the most exact view a frequency has is the one it opens with
     const width = (b) => { const e = edges(b); return e.to - e.from; };
@@ -85,14 +92,17 @@
       + `${channels ? `  plan: [\n${channels}  ],\n` : ''}  panels: ${q(band.panels)},\n}\n`;
   }
 
-  function here(plan, lang, hz, { say, esc, newTab }) {
-    const found = ask(plan, hz, HZ / 160); // half a channel of 12.5 kHz
+  function here(plan, lang, hz, { say, esc, newTab, known, page }) {
+    const near = HZ / 160; // half a channel of 12.5 kHz
+    const found = ask(plan, hz, near);
     if (!found) return `<p class="text-body">${esc(say('The plan does not reach this frequency.'))}</p>`;
     const { block, uses, channels } = found;
     const services = block.services.map((s) => `<span class="${s.primary ? 'font-medium text-heading' : ''}">${esc(plan.services[s.service][lang])}</span>`);
-    const line = (word, text) => (text ? `<div class="flex gap-2"><dt class="shrink-0 w-16 text-body">${esc(word)}</dt><dd class="min-w-0 text-body">${text}</dd></div>` : '');
-    return `<dl class="space-y-1">${line(say('Given to'), [...new Set(services)].join(', '))}${line(say('Used by'), uses.map((u) => esc(plan.uses[u.id].name[lang])).join(', '))}${line(say('Channel'), channels.map((c) => `${esc(plan.uses[c.id].name[lang])} ${esc(c.name)}`).join(', '))}</dl>
+    const line = (word, text) => (text ? `<div class="flex gap-2"><dt class="shrink-0 w-20 text-body">${esc(word)}</dt><dd class="min-w-0 text-body">${text}</dd></div>` : '');
+    // what the signals there are: each opens its page, with its facts, its sources and its computed wave
+    const told = signals(known, hz, near).slice(0, 4).map((id) => `<a class="inline-flex min-h-11 min-w-11 items-center me-3 font-medium text-fg-brand hover:underline lg:min-h-6" target="_blank" rel="noopener" href="${esc(page(id))}">${esc(known.names[id][lang])}${newTab}</a>`).join('');
+    return `<dl class="space-y-1">${line(say('Given to'), [...new Set(services)].join(', '))}${line(say('Used by'), uses.map((u) => esc(plan.uses[u.id].name[lang])).join(', '))}${line(say('Channel'), channels.map((c) => `${esc(plan.uses[c.id].name[lang])} ${esc(c.name)}`).join(', '))}${line(say('Learn about'), told)}</dl>
       <a class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline lg:min-h-8" target="_blank" rel="noopener" href="${esc(plan.source.page[lang] + encodeURI(block.page[lang]))}">${esc(plan.source.authority[lang])}${newTab}</a>`;
   }
-  g.WaveglassAllocations = { trim, ask, views, script, here };
+  g.WaveglassAllocations = { trim, ask, signals, views, script, here };
 })(globalThis);

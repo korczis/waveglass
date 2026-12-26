@@ -15,6 +15,7 @@
   let words = '';
   let described = null;
   let timer = 0;
+  let focused = 0; // its own: the pointer that lies still under a closing tip says so, and that is no answer to a key
 
   /** Under its control, or over it where there is no room; never past an edge of the window. */
   function place() {
@@ -26,6 +27,7 @@
   }
   function hide() {
     clearTimeout(timer);
+    clearTimeout(focused);
     if (!owner) return;
     tip.hidePopover();
     // a script may have said something new meanwhile: its words stand
@@ -58,8 +60,9 @@
   });
   document.addEventListener('focusin', (e) => {
     const el = told(e);
-    if (el && e.target.matches(':focus-visible')) show(el);
-    else hide();
+    hide();
+    // a menu that closes gives the focus back while it still closes, and no popover opens inside that
+    if (el && e.target.matches(':focus-visible')) focused = setTimeout(show, 0, el);
   });
   document.addEventListener('focusout', hide);
   document.addEventListener('pointerdown', hide);

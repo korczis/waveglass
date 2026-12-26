@@ -38,7 +38,7 @@ export function numbered(text) {
 }
 
 /** A translator into `lang`: t(text), and what it was asked for that it has not, and never used. */
-export function translator(root, lang, catalogue = null) {
+export function translator(root, lang, catalogue = null, exact = {}) {
   if (lang === 'en') return { lang, t: (x) => x, missing: new Set(), unused: () => [], entries: () => [], messages: () => null };
   const file = `i18n/${lang}.json`;
   const c = catalogue || (existsSync(join(root, file)) ? JSON.parse(readFileSync(join(root, file), 'utf8')) : { messages: {}, same: [] });
@@ -51,6 +51,7 @@ export function translator(root, lang, catalogue = null) {
     slots: [...k.matchAll(/\{\*\}|\{\d+\}/g)].map((m) => m[0]) }));
   function t(text) {
     const s = String(text).replace(/\s+/g, ' ').trim();
+    if (Object.hasOwn(exact, s)) return exact[s]; // what its own record says in both languages
     const { key, values } = numbered(s);
     if (same.has(key)) { used.add(key); return s; }
     if (c.messages[key] !== undefined) { used.add(key); return fill(c.messages[key], values, lang); }
@@ -81,12 +82,17 @@ export function translator(root, lang, catalogue = null) {
 export const said = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')
   .matchAll(/\b(?:say\(|about: )'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, '\''))))];
 
+/** What a Rust source refuses with: its owned and formatted sentences before its own tests, a value as {1}. A word
+ *  about an option or a variable is for whoever starts the program, and stands in no page. */
+const refused = (source) => [...source.split('#[cfg(test)]')[0].matchAll(/(?<!println!\()(format!\(|write!\(f, |(?:Refused::new|refused|error)\(\d+, |"error": |ok_or\(|map_err\(\|_\| )?"((?:[^"\\\n]|\\.)*)"(\.into\(\)|\.to_owned\(\))?/g)]
+  .filter((m) => (m[1] || m[3]) && !/^(?:(?:Bearer|GET,|waveglass) |WAVEGLASS_|--)/.test(m[2]) && /[a-z]{2} |[a-z] [a-z]{2}/.test(m[2])).map((m) => { let n = 0; return m[2].replace(/\\"/g, '"').replace(/\{[^}]*\}/g, () => `{${n += 1}}`); });
+
 /** What `files` answer in English for the radio to show: their errors, notes and names, a value as {1}. */
-export const raised = (root, files) => [...new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8')
-  .matchAll(/(?:(?:new Error|onState|ParamError|Denied|Busy|Absent|ValueError|RuntimeError)\(|(?:note|label|station)["']?: |"error": )f?(?:'([^'\n]+)'|"([^"\n]+)"|`((?:[^`$]|\$\{[^}]*\})+)`)( \+)?/g)].map((m) => {
+export const raised = (root, files) => [...new Set(files.flatMap((f) => (f.endsWith('.rs') ? refused(readFileSync(join(root, f), 'utf8')) : [...readFileSync(join(root, f), 'utf8')
+  .matchAll(/(?:(?:new Error|onState)\(|(?:note|label|station)["']?: |"error": )f?(?:'([^'\n]+)'|"([^"\n]+)"|`((?:[^`$]|\$\{[^}]*\})+)`)( \+)?/g)].map((m) => {
     let n = 0;
     return (m[1] || m[2] || m[3]).replace(/\$?\{[^}]*\}/g, () => `{${n += 1}}`) + (m[4] ? `{${n + 1}}` : '');
-  })))].filter((s) => / /.test(s));
+  }))))].filter((s) => / /.test(s));
 
 // ---- a page's HTML, as a tree of what it holds
 const VOID = /^(?:area|br|col|hr|img|input|link|meta|source|wbr)$/;

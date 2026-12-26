@@ -17,15 +17,16 @@ Everything left out follows a convention:
 | --- | --- | --- |
 | `label` | the name in the list | required |
 | `mhz` | the centre the radio tunes to | required |
-| `mode` | `wfm`, `nfm` or `am` | required |
+| `mode` | what receives it: `wfm`, `nfm`, `am` or the id of a [profile](../profiles/README.md); `waveglass.profile.analysis.spectrum` for a band only looked at | required |
+| `hear` | for a band only looked at: what **Listen anyway** receives it with | none |
 | `kind` | the branch of the tree it stands in, a kind of [`allocations/uses.rhai`](../allocations/uses.rhai) | that of the plan's use with the nearest limits |
 | `about` | one or two sentences for the view | none |
 | `step` | the tuning step, Hz | the mode's: 100 kHz, 12.5 kHz, 25 kHz |
 | `rate` | the span to open, Hz | 8 MHz |
-| `width` | how wide one signal is, Hz | the mode's: 220 kHz, 12.5 kHz, 10 kHz |
+| `width` | how wide one signal is, Hz | what the profile says a signal occupies: 220 kHz, 12.5 kHz, 10 kHz |
 | `plan` | the band's channels, `[#{ name, mhz, about? }]` | none: what is heard makes its own |
 | `parts` | named parts of the band, drawn over the spectrum | none |
-| `panels` | the panels of the view, first one open | `stations` for `wfm`; with a plan `channels`, `activity`, `log`; else `activity`, `log` |
+| `panels` | the panels of the view, first one open | `stations` for `wfm`; with a plan `channels`, `activity`, `log`; else `activity`, `log`; `found` joins them everywhere |
 | `audible` | whether there is anything to hear | `true`; `false` puts the band's pulse in place of the listening controls |
 | `card` | the card beside the dial: `station`, `channel` or `traffic` | `traffic` when not audible, `station` for `wfm`, else `channel` |
 | `start` | where the dial lands when the band opens, MHz | nowhere: the band is looked at |
@@ -43,7 +44,7 @@ first, prefix })` for a raster, `channel(name, mhz)` and `segment(from, to, name
 no network and no clock, and it ends after a million operations.
 
 The panels are components, each in a file of its own under `src/panels/`, and any band may use any
-of them: `stations`, `channels`, `activity`, `log`, `occupancy`, `density`. The cards beside the dial
+of them: `stations`, `channels`, `activity`, `log`, `found`, `occupancy`, `density`, `devices`, `sky`. The cards beside the dial
 live the same way under `src/cards/`.
 
 Two more things come from the plan alone. A channel with an `about` is a preset: it gets a button in

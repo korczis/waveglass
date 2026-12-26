@@ -11,7 +11,8 @@
     "kind": { "enum": ["broadcast", "aviation", "maritime", "amateur", "everybody", "professional", "networks", "devices", "programme", "links", "satellites", "science", "radar", "defence"] },
     "order": { "$comment": "no longer read, the list goes by frequency; accepted for the scripts kept in browsers", "type": "integer", "minimum": 1 },
     "mhz": { "type": "number", "minimum": 1, "maximum": 6000 },
-    "mode": { "enum": ["wfm", "nfm", "am"] },
+    "mode": { "type": "string", "minLength": 2, "maxLength": 80, "$comment": "The receive profile, by its id or older name: scripts/bands.mjs and the editor ask the registry whether it is there" },
+    "hear": { "type": "string", "minLength": 2, "maxLength": 80, "$comment": "For a band that is only looked at: the profile that Listen anyway takes" },
     "step": { "type": "integer", "minimum": 1000, "maximum": 10000000 },
     "rate": { "enum": [2000000, 4000000, 8000000, 10000000, 16000000, 20000000] },
     "width": { "type": "integer", "minimum": 1000, "maximum": 40000000 },
@@ -29,8 +30,8 @@
         "to": { "type": "number", "minimum": 0, "maximum": 6000 },
         "name": { "type": "string", "minLength": 1, "maxLength": 40 }
       } } },
-    "panels": { "type": "array", "minItems": 1, "maxItems": 6, "uniqueItems": true, "items": {
-      "enum": ["devices", "stations", "channels", "activity", "log", "occupancy", "density", "sky"] } },
+    "panels": { "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {
+      "enum": ["devices", "stations", "channels", "activity", "log", "found", "occupancy", "density", "sky", "map"] } },
     "card": { "enum": ["station", "channel", "traffic"] },
     "audible": { "type": "boolean" },
     "start": { "type": "number", "minimum": 1, "maximum": 6000 },

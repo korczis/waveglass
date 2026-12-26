@@ -1,0 +1,48 @@
+#{
+  name: #{ en: "Meteor-M LRPT (digital weather satellite pictures)", cs: "Meteor-M LRPT (digitální snímky z meteorologických družic)" },
+  summary: #{
+    en: "Russian weather satellites Meteor-M send colour pictures of the Earth as digital data that a simple antenna can receive.",
+    cs: "Ruské meteorologické družice Meteor-M vysílají barevné snímky Země jako číslicová data, která zachytí i jednoduchá anténa.",
+  },
+  modulation: ["qpsk"],
+  frequencies: [
+    #{ from: 137100000.0, to: 137100000.0, what: #{ en: "LRPT downlink of Meteor-M N2-4", cs: "Sestupný spoj LRPT družice Meteor-M N2-4" },
+       cite: #{ source: "wmo-oscar-m2-4", at: "Data access, LRPT", quote: "137.1 MHz 150 kHz RHCP" } },
+    #{ from: 137900000.0, to: 137900000.0, what: #{ en: "LRPT downlink of Meteor-M N2-4", cs: "Sestupný spoj LRPT družice Meteor-M N2-4" },
+       cite: #{ source: "wmo-oscar-m2-4", at: "Data access, LRPT", quote: "137.9 MHz 150 kHz RHCP" } },
+  ],
+  facts: [
+    #{ key: "bandwidth", value: 150000,
+       note: #{ en: "The link is listed with a bandwidth of 150 kHz.", cs: "Spoj je uveden s šířkou pásma 150 kHz." },
+       cite: #{ source: "wmo-oscar-m2-3", at: "Data access, LRPT", quote: "137.1 MHz 150 kHz RHCP" } },
+    #{ key: "sync_word", value: "0x1ACFFC1D",
+       note: #{ en: "A data frame is found by the word 0x1ACFFC1D.", cs: "Datový rámec se hledá podle slova 0x1ACFFC1D." },
+       cite: #{ source: "mit-lrpt-2023", at: "section on frame synchronisation", quote: "the word 0x1ACFFC1D to align the packet" } },
+  ],
+  statements: [
+    #{ text: #{ en: "WMO lists a data rate of 80 kbit/s for the LRPT link of Meteor-M N2-4.", cs: "WMO uvádí pro spoj LRPT družice Meteor-M N2-4 přenosovou rychlost 80 kbit/s." },
+       cite: #{ source: "wmo-oscar-m2-4", at: "Data access, LRPT", quote: "137.9 MHz 150 kHz RHCP D 80 kbps" } },
+    #{ text: #{ en: "A hobby encyclopedia gives 72 000 symbols a second; the 80 kbit/s listed by WMO and by an MIT student report does not match it directly.", cs: "Amatérská encyklopedie uvádí 72 000 symbolů za sekundu; hodnota 80 kbit/s, kterou udává WMO a studentská zpráva z MIT, s ní přímo nesouhlasí." },
+       cite: #{ source: "sigidwiki-lrpt", at: "description", quote: "(72,000 symbols per second) with a raw data rate of 144 kbps" } },
+    #{ text: #{ en: "Meteor-M N2-3 uses offset QPSK.", cs: "Meteor-M N2-3 používá ofsetovou QPSK." },
+       cite: #{ source: "mit-lrpt-2023", at: "section II", quote: "The Meteor M2-3 satellite transmits an OQPSK signal at 137.1MHz, with a baseband transmission rate of 80Kbps." } },
+    #{ text: #{ en: "LRPT turns every data bit into two coded bits, made by the generators 1111001 and 1011011, so that the receiver can repair errors.", cs: "LRPT z každého datového bitu vytvoří generátory 1111001 a 1011011 dva kódové bity, aby přijímač mohl opravovat chyby." },
+       cite: #{ source: "mit-lrpt-2023", at: "section IV", quote: "G1 = 1111001 and G2 = 1011011" } },
+    #{ text: #{ en: "An 8-bit mark, 0x27, before each 72 LRPT bits lets the receiver align its deinterleaver.", cs: "Osmibitová značka 0x27 před každými 72 bity LRPT umožní přijímači zarovnat zpětné prokládání." },
+       cite: #{ source: "mit-lrpt-2023", at: "section IV", quote: "the 8 bit UW(0x27)" } },
+    #{ text: #{ en: "LRPT spreads its bits over time with a Forney interleaver of 36 branches.", cs: "LRPT rozprostírá bity v čase Forneyovým prokladačem s 36 větvemi." },
+       cite: #{ source: "mit-lrpt-2023", at: "Fig. 2", quote: "Forney deinterleaver with elementary branch delay M = 2048 and 36 branches" } },
+    #{ text: #{ en: "LRPT uses a Reed-Solomon code that adds 32 bytes to every 223.", cs: "LRPT používá Reedův-Solomonův kód, který ke každým 223 bajtům přidá 32." },
+       cite: #{ source: "mit-lrpt-2023", at: "section on Reed-Solomon", quote: "RS(255, 223) given the 223 byte message word and 255 byte" } },
+  ],
+  recognise: #{
+    en: "A smooth hump roughly 120 to 150 kHz wide during a satellite pass; demodulated it is only noise.",
+    cs: "Hladký hrb široký zhruba 120 až 150 kHz během přeletu družice; po demodulaci je slyšet jen šum.",
+    source: "sigidwiki-lrpt",
+  },
+  gaps: [
+    #{ en: "No specification by the operator of the satellites was found, so the coding details come from a student report.", cs: "Specifikaci provozovatele družic se nepodařilo najít, podrobnosti kódování proto pocházejí ze studentské zprávy." },
+    #{ en: "The symbol rate is not settled, because the secondary sources disagree.", cs: "Symbolová rychlost není jistá, protože se sekundární zdroje rozcházejí." },
+    #{ en: "Which frequency each satellite uses at present was not verified.", cs: "Který kmitočet jednotlivé družice právě používají, nebylo ověřeno." },
+  ],
+}

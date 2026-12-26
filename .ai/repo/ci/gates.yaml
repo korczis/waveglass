@@ -35,11 +35,15 @@ gates:
     stage: [pre-commit, pre-push]
     runs: node scripts/markdown.mjs && node scripts/figures.mjs --check
     summary: README.md and docs/ have no relative link to a missing file, no anchor no heading defines, no skipped heading level outside scripts/markdown-baseline.json, and the README's figures and regions are current
+  - id: every-control-tested
+    job: test
+    runs: node test/ui-tested.test.mjs && node test/browser-coverage.test.mjs
+    summary: the gate over the controls refuses what no browser suite used, and its recorder waits for no Worker that ended; CI judges the suites' own readings with scripts/ui-tested.mjs (rule project.every-control-tested)
   - id: no-new-python
     job: test
     stage: [pre-commit, pre-push]
     runs: node scripts/python.mjs
-    summary: no Python file outside scripts/python-baseline.json, which only shrinks as the server moves to Rust (rule project.no-new-python)
+    summary: no Python file at all: scripts/python-baseline.json is empty and only shrinks (rule project.no-new-python)
   - id: proven
     job: test
     stage: [pre-commit, pre-push]
@@ -78,7 +82,7 @@ classes:
     paths: ['README.md', 'docs/**', 'scripts/markdown.mjs', 'scripts/markdown-baseline.json', 'scripts/surface-baseline.mjs', 'scripts/figures.mjs']
     gates: [markdown]
   - id: python
-    paths: ['**/*.py', 'server/**', 'tests/**', 'scripts/python.mjs', 'scripts/python-baseline.json']
+    paths: ['**/*.py', 'server/**', 'scripts/python.mjs', 'scripts/python-baseline.json']
     gates: [no-new-python]
   - id: modules
     paths: ['src/**', 'native/**', 'proofs/**', 'bench/**', 'test/**', 'scripts/proven.mjs', 'scripts/proven-baseline.json']

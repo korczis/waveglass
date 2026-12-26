@@ -3,7 +3,7 @@
 #{
   label: "ADS-B",
   about: "Aircraft send their position on 1090 MHz in bursts of 120 µs. The view puts each one together from its messages: flight, height, speed, course and place.",
-  mhz: 1092.0, start: 1090, audible: false, mode: "am", step: 100000, width: 2000000,
+  mhz: 1092.0, start: 1090, audible: false, mode: "waveglass.profile.analysis.spectrum", hear: "am", step: 100000, width: 2000000,
   plan: [#{ name: "Mode S", mhz: 1090, about: "Replies and positions of aircraft" }],
-  panels: ["devices", "sky", "density", "activity"],
+  panels: ["devices", "sky", "map", "density", "activity"],
 }

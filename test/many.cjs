@@ -1,0 +1,369 @@
+// One server, many radios, in a real browser: the Rust server (native/server/front.rs) starts a process
+// for each simulated radio, the page lists them, two readers hear different ones, and an operator changes
+// one from the command line while the other plays. Then the set-up view (src/setup.js): its key, found
+// devices, a radio's form, two operators, export and import, and the example on the static site.
+//
+//   scripts/native.sh && node test/many.cjs [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
+//   WG_COVERAGE=<file>  also record which lines of src/*.js ran
+//
+// Exit 0 pass, 1 fail.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawn } = require('node:child_process');
+const { chromium } = require('playwright-core');
+const { radios } = require('./panes.cjs');
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const ROOT = path.join(__dirname, '..');
+const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
+const PROGRAM = path.join(ROOT, 'server/native/waveglass');
+const state = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-many-'));
+const env = { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_PORT: '0', WAVEGLASS_ADDR: '', WAVEGLASS_ONLY: '', WAVEGLASS_TOKEN: '',
+  WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) };
+
+let failures = 0;
+async function step(name, fn) {
+  try { await fn(); console.log(`ok   ${name}`); }
+  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+}
+
+/** SoapySDR as the look for devices uses it: no radio is plugged in where this runs. */
+env.WAVEGLASS_SOAPYSDR = path.join(state, 'soapy.so');
+execFileSync('cc', ['-shared', '-fPIC', '-w', '-DMANY', '-o', env.WAVEGLASS_SOAPYSDR, path.join(ROOT, 'native/radio/tests/soapy.c'), '-lm']);
+
+/** The static site as the public Pages serve it. */
+function site() {
+  const dist = path.resolve(path.dirname(env.WAVEGLASS_PAGE), '..');
+  const server = http.createServer((req, res) => {
+    const p = new URL(req.url, 'http://x').pathname;
+    const file = path.join(dist, p.endsWith('/') ? `${p}index.html` : p);
+    if (!file.startsWith(dist) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'Content-Type': file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' }).end(fs.readFileSync(file));
+  });
+  return new Promise((ok) => { server.listen(0, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })); });
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  env.WAVEGLASS_ADMIN_KEY = execFileSync(PROGRAM, ['admin-key'], { env, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  const server = spawn(PROGRAM, ['serve'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const url = await new Promise((ok, no) => {
+    server.on('exit', (code) => no(new Error(`the server ended (${code})`)));
+    server.stdout.on('data', (d) => { const m = /http:\/\/[\d.]+:\d+/.exec(String(d)); if (m) ok(m[0]); });
+  });
+  const radio = (...args) => execFileSync(PROGRAM, ['radio', ...args], { env: { ...env, WAVEGLASS_URL: url } }).toString();
+  const browser = await chromium.launch({ executablePath: flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome'), headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const errors = [];
+  let coverage;
+  let example = {}; // the example's page, a reading of its own
+  const open = async (query, size = { width: 1600, height: 1000 }) => {
+    const page = await browser.newPage({ viewport: size });
+    page.on('pageerror', (e) => errors.push(e.message));
+    if (coverage === undefined) coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
+    await page.goto(`${url}/${query}`);
+    return page;
+  };
+  const title = (page, t) => page.waitForFunction((x) => document.getElementById('page-title').textContent.endsWith(x), t, { timeout: 20000 });
+  const frames = async (page) => {
+    const n = await page.evaluate(() => (window.__sdr ? window.__sdr.frames : 0));
+    await page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k + 3, n, { timeout: 20000 });
+  };
+  const names = (page) => page.$$eval('#bridges-list button', (bs) => bs.map((b) => [b.dataset.bridge, b.querySelector('[data-name]').textContent, b.getAttribute('aria-pressed')]));
+  try {
+    // the first page is the one whose coverage is read, so it does the set-up
+    const set = await open('?setup=1');
+    set.setDefaultTimeout(12000);
+    const card = (id) => set.locator(`#setup-list [data-radio="${id}"]`);
+    const told = (re) => set.waitForFunction((s) => new RegExp(s).test(document.getElementById('setup-state').textContent), re.source, { timeout: 25000 });
+    const about = (id, re) => set.waitForFunction(([i, s]) => new RegExp(s).test((document.querySelector(`[data-radio="${i}"] [data-about]`) || {}).textContent), [id, re.source], { timeout: 25000 });
+    const configured = async () => (await (await fetch(`${url}/api/radios`, { headers: { Authorization: `Bearer ${env.WAVEGLASS_ADMIN_KEY}` } })).json());
+    const manage = (method, id, body) => fetch(`${url}/api/radios/${id}`, { method, headers: { Authorization: `Bearer ${env.WAVEGLASS_ADMIN_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+    await step('a server of one radio says that its radios are not set up here', async () => {
+      await set.route(/api\/radios/, (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error": "not found"}' }));
+      await set.goto(`${url}/?setup=1`);
+      await told(/runs the one radio it was started with/);
+      await set.unroute(/api\/radios/);
+      await set.goto(`${url}/?setup=1`);
+    });
+
+    await step('the set-up view asks for the admin key, says a wrong one, and an empty server says how to begin', async () => {
+      await set.waitForSelector('#setup-key:not(.hidden)');
+      assert.equal(await set.isVisible('#setup-state'), false, 'nothing is wrong before a key was given');
+      await set.fill('#in-admin-key', 'wrong');
+      await set.click('#setup-key button');
+      await told(/needs the admin key/);
+      await set.fill('#in-admin-key', env.WAVEGLASS_ADMIN_KEY);
+      await set.click('#setup-key button');
+      await set.waitForFunction(() => /No radio yet/.test(document.getElementById('setup-side').textContent));
+      assert.match(set.url(), /[?&]setup=1/);
+      assert.deepEqual(await set.evaluate(() => [Object.values(localStorage).join().length < 1e4 && !Object.keys(localStorage).some((k) => /admin/.test(k)), document.getElementById('main-content').inert]), [true, true]);
+    });
+
+    await step('a found device becomes a radio: its form comes from its driver, a wrong frequency is refused, and it is saved', async () => {
+      await set.click('#setup-find');
+      await set.waitForSelector('[data-found]');
+      assert.deepEqual(await set.$$eval('#setup-side li', (ls) => ls.map((l) => l.querySelector('p').textContent)), ['HackRF One', 'Dongle'], 'a microphone is no radio');
+      await set.click('[data-found="1"]');
+      const f = card('rtl-sdr').locator('form');
+      await f.waitFor();
+      assert.equal(await f.locator('[data-serial]').inputValue(), '77');
+      assert.match(await f.innerText(), /Bias tee[\s\S]*puts a voltage on the antenna/);
+      await f.locator('[data-name]').fill('Cellar');
+      await f.locator('[data-serial]').fill('77');
+      await f.locator('[data-switch="biastee"]').check();
+      await f.locator('[data-switch="biastee"]').uncheck();
+      await f.locator('[data-freq]').fill('9000');
+      await f.locator('[type="submit"]').click();
+      assert.match(await f.locator('[data-error]').textContent(), /from 24 to 1766 MHz/);
+      await f.locator('[data-freq]').fill('433,92');
+      await f.locator('[data-rate]').selectOption('2000000');
+      await f.locator('[data-gain]').evaluate((el) => { el.value = '20'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+      assert.match(await f.innerText(), /20 dB/);
+      await f.locator('[type="submit"]').click();
+      await told(/^Cellar is saved\.$|Cellar is saved\. A running/);
+      const [r] = (await configured()).radios;
+      assert.deepEqual([r.name, r.device, r.enabled, r.start], ['Cellar', { serial: '77' }, false, { freq: 433920000, rate: 2000000, gains: { tuner: 20 } }]);
+      await set.click('#setup-find');
+      await set.waitForFunction(() => /set up as Cellar/.test(document.getElementById('setup-side').textContent));
+      await set.click('#setup-side [data-do="aside-close"]');
+    });
+
+    await step('a radio added by hand is switched on, keeps the tuning it has, and opens from its card', async () => {
+      await set.click('#setup-add');
+      await set.click('#setup-new [data-do="aside-close"]');
+      assert.equal(await set.isVisible('#setup-new'), false);
+      await set.click('#setup-add');
+      await set.click('#setup-new [type="submit"]');
+      await told(/Give the radio a name/);
+      await set.fill('#setup-new-name', 'Půda');
+      await set.selectOption('#setup-new-driver', 'sim');
+      await set.click('#setup-new [type="submit"]');
+      await card('puda').locator('form').waitFor();
+      for (const g of await card('puda').locator('[data-gain]').all()) {
+        await g.focus();
+        await set.keyboard.press('ArrowRight');
+        assert.equal(await g.evaluate((e) => e.closest('div').querySelector('output').textContent), `${await g.inputValue()} dB`);
+      }
+      await card('puda').locator('[data-do="undo"]').click();
+      await card('puda').locator('label:has([data-on])').click();
+      await card('puda').locator('summary').click();
+      assert.equal(await card('puda').locator('details').evaluate((d) => d.open && /bridge=puda/.test(d.textContent)), true);
+      await about('puda', /runs/);
+      assert.deepEqual([await card('rtl-sdr').locator('[data-do="open"]').isVisible(), await card('puda').locator('[data-do="open"]').isVisible()], [false, true], 'only a radio that runs is listened to');
+      assert.equal((await fetch(`${url}/api/tune?bridge=puda`, { method: 'POST', body: '{"freq": 101500000, "listen": 101700000}' })).status, 200);
+      await card('puda').locator('[data-do="edit"]').click();
+      await card('puda').locator('[data-do="take"]').click();
+      await set.waitForFunction(() => document.querySelector('[data-radio="puda"] [data-freq]').value === '101.5');
+      await card('puda').locator('[type="submit"]').click();
+      await told(/keeps its tuning; this one is for its next start/);
+      const kept = (await configured()).radios[1];
+      assert.deepEqual([kept.start.freq, kept.start.listen, kept.start.mode], [101500000, 101700000, 'wfm']);
+      await set.screenshot({ path: path.join(OUT, 'setup-desktop.png') });
+      await card('puda').locator('[data-do="open"]').click();
+      await title(set, 'Půda');
+      await frames(set);
+      assert.equal(await set.isVisible('#setup'), false);
+      assert.doesNotMatch(set.url(), /setup=/);
+    });
+
+    await step('two operators at one radio: both versions are shown, and nothing is lost unseen', async () => {
+      await radios(set);
+      await set.click('#btn-setup');
+      await card('rtl-sdr').locator('[data-do="edit"]').click();
+      const name = card('rtl-sdr').locator('[data-name]');
+      await name.fill('Mine');
+      const at = async () => (await configured()).radios[0].revision;
+      assert.equal((await manage('PATCH', 'rtl-sdr', { revision: await at(), name: 'Theirs' })).status, 200);
+      await card('rtl-sdr').locator('[data-theirs]:not(.hidden)').waitFor();
+      assert.match(await card('rtl-sdr').locator('[data-theirs]').innerText(), /Name: Theirs/);
+      assert.equal(await name.inputValue(), 'Mine');
+      await card('rtl-sdr').locator('[data-do="mine"]').click();
+      await told(/^Mine is saved/);
+      await card('rtl-sdr').locator('[data-do="edit"]').click();
+      await name.fill('Again');
+      assert.equal((await manage('PATCH', 'rtl-sdr', { revision: await at(), name: 'Theirs', device: {}, enabled: true })).status, 200);
+      await card('rtl-sdr').locator('[type="submit"]').click(); // before the view heard of it, or after
+      await card('rtl-sdr').locator('[data-do="theirs"]').click();
+      assert.equal(await name.inputValue(), 'Theirs');
+      // a draft holds the view open once
+      await name.fill('Lost');
+      await set.keyboard.press('Escape');
+      await told(/changes that are not saved/);
+      await set.keyboard.press('Escape');
+      assert.equal(await set.isVisible('#setup'), false);
+      assert.equal((await configured()).radios[0].name, 'Theirs');
+    });
+
+    await step('an export comes back as an import, shown before it is done, and starts nothing new', async () => {
+      await radios(set);
+      await set.click('#btn-setup');
+      await card('puda').waitFor();
+      const [download] = await Promise.all([set.waitForEvent('download'), set.click('#setup-export')]);
+      const file = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+      assert.deepEqual(file.radios.map((r) => [r.id, 'state' in r]), [['rtl-sdr', false], ['puda', false]]);
+      const [chooser] = await Promise.all([set.waitForEvent('filechooser'), set.click('#setup-import')]);
+      assert.equal(chooser.isMultiple(), false);
+      const give = (name, text) => set.setInputFiles('#setup-file', { name, mimeType: 'application/json', buffer: Buffer.from(text) });
+      await give('notes.json', '{"schema": "other"}');
+      await told(/notes\.json is not an export of radios/);
+      file.radios = [{ ...file.radios[1], name: 'Loft', start: { freq: 98e6 } }, { id: 'new', name: 'New', driver: 'rtlsdr', enabled: true, start: { switches: { biastee: true } } }];
+      await give('radios.json', JSON.stringify(file));
+      await set.waitForSelector('[data-do="import"]');
+      const said = await set.innerText('#setup-side');
+      for (const re of [/Půda changes: Name: Loft; It starts with: freq 98 MHz/, /New is added, switched off/, /Theirs is removed/]) assert.match(said, re);
+      await set.click('[data-do="import"]');
+      await told(/imported/);
+      const now = (await configured()).radios;
+      assert.deepEqual(now.map((r) => [r.name, r.enabled, JSON.stringify(r.start || {})]), [['Loft', true, '{"freq":98000000}'], ['New', false, '{"switches":{}}']]);
+    });
+
+    await step('a radio is removed when asked twice, and a server that is gone is said', async () => {
+      await card('new').locator('[data-do="edit"]').click();
+      const remove = card('new').locator('[data-do="remove"]');
+      await remove.click();
+      assert.match(await remove.textContent(), /Really remove New/);
+      await card('new').locator('[data-name]').focus();
+      assert.equal(await remove.textContent(), 'Remove');
+      await remove.click();
+      await remove.click();
+      await told(/New is removed/);
+      await card('puda').locator('label:has([data-on])').click();
+      await about('puda', /switched off/);
+      await set.route(/api\/radios/, (r) => r.fulfill({ status: 500, body: 'no' }));
+      await told(/./);
+      await set.unroute(/api\/radios/);
+      await set.route(/api\/radios\/found/, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error": "no SoapySDR"}' }));
+      await set.click('#setup-find');
+      await told(/no SoapySDR/);
+      await set.unroute(/api\/radios\/found/);
+      await set.click('#setup-close');
+      radio('remove', 'puda');
+    });
+
+    await step('without a server the view is an example, on a phone too, in Czech too, light and dark', async () => {
+      const pages = await site();
+      const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      p.on('pageerror', (e) => errors.push(e.message));
+      const read = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(p) : null;
+      const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+      for (const [where, title, settings] of [['app/', 'Radios of this server', 'Settings'], ['cs/app/', 'Rádia tohoto serveru', 'Nastavení']]) {
+        await p.goto(`${pages.url}/${where}?setup=1`);
+        await p.waitForSelector('#setup-list [data-radio="garden"]');
+        assert.equal(await p.textContent('#setup-title'), title);
+        assert.ok(await p.isVisible('#setup-demo'));
+        await p.locator('[data-radio="garden"] [data-do="edit"]').click();
+        assert.match(await p.innerText('#setup-list'), new RegExp(settings));
+        const small = await p.$$eval('#setup button, #setup input:not([type="checkbox"], [type="file"]), #setup select, #setup label:has(input)', (els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 90)));
+        assert.deepEqual(small, []);
+        assert.ok(await p.evaluate(() => document.getElementById('setup').scrollWidth <= innerWidth && document.documentElement.scrollWidth <= innerWidth), 'nothing is wider than the phone');
+        for (const dark of [false, true]) {
+          await p.evaluate((d) => document.documentElement.classList.toggle('dark', d), dark);
+          await p.evaluate(axe);
+          const bad = await p.evaluate(() => window.axe.run('#setup', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 120)}`)));
+          assert.deepEqual(bad, [], dark ? 'dark' : 'light');
+          await p.screenshot({ path: path.join(OUT, `setup-phone-${where.startsWith('cs') ? 'cs' : 'en'}${dark ? '-dark' : ''}.png`) });
+        }
+        await p.locator('[data-radio="garden"] [data-do="undo"]').click();
+        await p.click('#setup-find');
+        await p.click('[data-found="2"]');
+        await p.locator('[data-radio^="rtl-sdr"] [data-do="remove"]').click();
+        await p.locator('[data-radio^="rtl-sdr"] [data-do="remove"]').click();
+        await p.waitForFunction(() => !document.querySelector('[data-radio^="rtl-sdr"]'));
+        await p.locator('[data-radio="garden"] label:has([data-on])').click();
+        await p.locator('[data-radio="garden"] [data-do="edit"]').click();
+        await p.locator('[data-radio="garden"] [data-do="take"]').click();
+        await p.setInputFiles('#setup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from('{"schema": "waveglass-radios/1", "radios": [{"id": "x", "name": "X", "driver": "sim"}]}') });
+        await p.click('[data-do="import"]');
+        await p.waitForFunction(() => document.querySelectorAll('#setup-list > li').length === 1);
+      }
+      if (read) example = await read.stop();
+      await p.close();
+      pages.close();
+    });
+
+    for (const [id, name] of [['attic', 'Attic'], ['garden', 'Garden']]) {
+      radio('add', id, 'sim', `name=${name}`);
+      radio('on', id);
+    }
+    const one = await open('?f=98.000&sr=8&m=wfm');
+    let two;
+
+    await step('one server lists its radios, and a choice opens the other with its own tuning', async () => {
+      await title(one, 'Attic');
+      await frames(one);
+      await radios(one);
+      await one.waitForFunction(() => document.querySelectorAll('#bridges-list button').length === 2, null, { timeout: 20000 });
+      assert.deepEqual(await names(one), [['attic', 'Attic', 'true'], ['garden', 'Garden', 'false']]);
+      await one.screenshot({ path: path.join(OUT, 'many-radios.png') });
+      two = await open('?bridge=garden&f=105.000&sr=8&m=wfm', { width: 390, height: 844 });
+      await title(two, 'Garden');
+      await two.waitForFunction(() => window.__sdr.params.freq === 105e6 && window.__sdr.last && window.__sdr.last.freq === 105e6, null, { timeout: 20000 });
+      await one.waitForFunction(() => window.__sdr.params.freq === 98e6 && window.__sdr.last.freq === 98e6);
+    });
+
+    await step('a radio plays while another is switched off, and it comes back to its reader by itself', async () => {
+      await one.keyboard.press('Escape');
+      await one.evaluate(() => { window.__sdr.dial = 99.1e6; });
+      await one.click('#btn-play');
+      await one.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+      radio('off', 'garden');
+      await two.waitForSelector('#no-radio:not(.hidden)', { timeout: 20000 });
+      await frames(one);
+      await one.waitForFunction(() => window.__sdr.audioRms > 0.01, null, { timeout: 5000 }); // one gap on a busy machine is no silence
+      radio('on', 'garden');
+      await two.waitForFunction(() => document.getElementById('no-radio').classList.contains('hidden'), null, { timeout: 30000 });
+      await frames(two);
+    });
+
+    await step('a page reads two radios and sound over one WebSocket', async () => {
+      const tuned = await one.evaluate(async () => (await fetch('api/tune?bridge=garden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"freq": 99600000}' })).status);
+      assert.equal(tuned, 200);
+      const got = await one.evaluate(() => new Promise((resolve, reject) => {
+        const ws = new WebSocket(new URL('api/ws', location.href).href.replace(/^http/, 'ws'), 'waveglass.v1');
+        ws.binaryType = 'arraybuffer';
+        const seen = { protocol: '', frames: {}, sound: 0, rate: 0 };
+        setTimeout(() => reject(new Error(JSON.stringify(seen))), 20000);
+        ws.onopen = () => { seen.protocol = ws.protocol; [['frames', 'attic'], ['frames', 'garden'], ['audio', 'attic']].forEach(([stream, bridge], id) => ws.send(JSON.stringify({ subscribe: { id, stream, bridge } }))); };
+        ws.onmessage = ({ data }) => {
+          if (typeof data === 'string') { const m = JSON.parse(data); if (m.frame) seen.frames[m.id] = m.frame.freq; } else { seen.sound += data.byteLength - 24; seen.rate = new DataView(data).getUint32(12, true); }
+          if (Object.keys(seen.frames).length === 2 && seen.sound > 50000) { ws.onclose = (e) => resolve({ ...seen, clean: e.wasClean, code: e.code }); ws.close(1000); }
+        };
+      }));
+      assert.deepEqual([got.protocol, got.rate, got.clean, got.code, got.frames[0]], ['waveglass.v1', 48000, true, 1000, 98e6]);
+      assert.equal(got.frames[1], 99.6e6);
+    });
+
+    await step('a page of another site neither tunes nor manages', async () => {
+      const other = await browser.newPage();
+      await other.route('http://stranger.example/', (r) => r.fulfill({ contentType: 'text/html', body: '<title>stranger</title>' }));
+      await other.goto('http://stranger.example/');
+      await other.evaluate((u) => Promise.all([fetch(`${u}/api/tune?bridge=attic`, { method: 'POST', mode: 'no-cors', body: '{"freq": 433920000}' }),
+        fetch(`${u}/api/radios`, { method: 'POST', mode: 'no-cors', body: '{}' })].map((p) => p.catch(() => 0))), url);
+      assert.equal((await (await fetch(`${url}/api/params?bridge=attic`)).json()).freq, 98e6);
+      assert.equal(radio('list').trim().split('\n').length, 2);
+    });
+
+    await step('no page errors', async () => assert.deepEqual(errors, []));
+    if (coverage) {
+      const lines = await coverage.stop();
+      for (const [f, { covered, uncovered }] of Object.entries(example)) {
+        const ran = new Set([...((lines[f] || {}).covered || []), ...covered]);
+        lines[f] = { covered: [...ran], uncovered: uncovered.filter((n) => !ran.has(n)) };
+      }
+      fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(lines));
+    }
+  } finally {
+    await browser.close();
+    server.removeAllListeners('exit');
+    server.kill();
+    fs.rmSync(state, { recursive: true, force: true });
+  }
+  console.log(failures ? `many radios: ${failures} failed` : 'many radios: all passed');
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

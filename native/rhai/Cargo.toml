@@ -12,13 +12,22 @@ publish = false
 
 [lib]
 path = "lib.rs"
-# the page's module is a cdylib of it (scripts/native.sh): named here too, two builds of one run would
-# write the same file (rust-lang/cargo#6313)
+# scripts/native.sh asks for the wasm module by `cargo rustc --crate-type cdylib`. Stated here, cargo would
+# name every build of this library alike, and the server's benchmark would find another profile's.
 
 [dependencies]
 # The release algoglyph pins for its own scripts: one language in both projects.
 rhai = { version = "=1.27.0", default-features = false, features = ["std", "serde", "no_time"] }
 serde_json = "1"
+json-abi = { path = "../json" }
+# What a receive profile is (native/profile): the packages are evaluated here.
+waveglass-profile = { path = "../profile" }
+
+# cargo bench --manifest-path native/rhai/Cargo.toml --bench protocol [-- --check]
+[[bench]]
+name = "protocol"
+path = "bench.rs"
+harness = false
 
 [profile.release]
 opt-level = "z"

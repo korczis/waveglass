@@ -1,6 +1,6 @@
 // What the page's proven modules cost, one line a figure. --check refuses a figure past its bound
-// (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss. The hosted runners
-// differ twofold: one block of audio took 58 ns on one and 123 on another, of the same code.
+// (exit 1). A bound is about five times what a hosted CI runner needs, which is itself about five
+// times what a workstation does: a loaded runner passes, and a loss of an order does not.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import '../src/auto-gain.js';
@@ -15,11 +15,28 @@ import '../src/flipper/link.js';
 import '../src/flipper/air.js';
 import '../src/flipper/view.js';
 import '../src/pan.js';
+import '../src/rows.js';
+import '../src/bands.js';
+import '../src/survey.js';
+import '../src/profiles.js';
 import '../test/fake-flipper.js';
 import { page as flipperPage } from '../test/fake-dom.mjs';
 import '../src/patience.js';
+import '../src/order.js';
+import '../src/steady.js';
+import '../src/hush.js';
+import '../src/flac.js';
+import '../src/recorder.js';
+import '../src/clip.js';
+import '../src/setup-model.js';
+import '../src/watch.js';
+import '../src/wave.js';
 
-const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassPatience: patience } = globalThis;
+const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
+const wave = globalThis.WaveglassWave;
+const waves = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(fileURLToPath(new URL('../src/wasm/waves.wasm', import.meta.url))))).exports;
+const GMSK = { code: 5, states: 2, index: 0.5, bt: 0.4, roll: 0 };
+const DRAWN = { kind: 'frequency', hertz: 9600, channel: 25000, labels: {} };
 const ROUNDS = 200000;
 
 /** Nanoseconds a call, the fastest of seven runs: what else a machine does only ever adds to a run, so the
@@ -35,12 +52,25 @@ async function cost(fn, rounds = ROUNDS) {
 }
 
 let sink = 0;
+const order = globalThis.WaveglassOrder.create();
+const steady = globalThis.WaveglassSteady();
+const hush = globalThis.WaveglassHush({ rate: 48000 });
+const SOUND = new Float32Array(1920).fill(0.5);
+const AIR = Array.from({ length: 40 }, (_, i) => ({ hz: 87500000 + ((i * 17) % 40) * 200000, name: i % 5 ? `Radio ${i % 9}` : '', level: i % 13 }));
 const hand = cushion(48000);
+const wall = rows();
 const STAGES = [{ id: 'lna', min: 0, max: 40, step: 8 }, { id: 'vga', min: 0, max: 62, step: 2 }];
 const shown = { classList: { remove() { sink += 1; } } };
 const arrived = new Function('document', readFileSync(fileURLToPath(new URL('../src/arrived.js', import.meta.url)), 'utf8'));
+const memory = await globalThis.WaveglassSurvey({ wasm: readFileSync(fileURLToPath(new URL('../src/wasm/survey.wasm', import.meta.url))), bands: [] });
+const LOOK = { t: 1, freq: 98e6, rate: 8e6, floor: -90, db: Array(1024).fill(-90.5), peaks: Array.from({ length: 32 }, (_, k) => ({ hz: 98.1e6 + k * 1e5, db: -40 })) };
+const model = globalThis.WaveglassSetupModel;
+const watch = globalThis.WaveglassWatch.create();
+const BAND = { freq: 1e8, rate: 8e6, rbw: 1000, floor: -90, simulated: true, peaks: Array.from({ length: 40 }, (_, i) => ({ hz: 97e6 + i * 1e5, db: -20 - i })) };
+const RADIOS = Array.from({ length: 32 }, (_, n) => ({ id: n ? `attic-${n + 1}` : 'attic', name: 'Attic', driver: 'sim', revision: n, start: { freq: 98e6 + n, gains: { lna: 24 } } }));
+const TAKEN = RADIOS.map((r) => r.id);
 const { WaveglassFlipperWire: wire, WaveglassFlipperAir: air, WaveglassFlipperLink: open, WaveglassFlipperView: view } = globalThis;
-const FRAME = wire.main(1, wire.KIND.frame, wire.block(1, new Uint8Array(1024)));
+const SCREEN = wire.main(1, wire.KIND.frame, wire.block(1, new Uint8Array(1024)));
 const RECORDING = new TextEncoder().encode(`Frequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\nProtocol: RAW\n${'RAW_Data: 97 -2250 65\n'.repeat(2000)}`);
 const flipper = globalThis.fakeFlipper();
 await flipper.port.open({ baudRate: 230400 });
@@ -48,20 +78,61 @@ const link = await open(flipper.port);
 const pane = flipperPage(['ok']);
 globalThis.document = pane.document;
 globalThis.addEventListener = () => {};
+const recorder = globalThis.WaveglassRecorder;
+const SPEECH = Int16Array.from({ length: 8192 }, (_, i) => 6000 * Math.sin((i >> 1) / 40) + ((i * 7919) % 97));
+const control = () => Object.assign(new EventTarget(), { setAttribute() {}, classList: { toggle() {} } });
+const CLIP = { $: control, say: (t) => t, rate: 48000, channels: 2, player: () => null, board: { get: () => 'wav' } };
 const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
+const part = (f) => async () => readFileSync(fileURLToPath(new URL(`../src/wasm/${f}.wasm`, import.meta.url)));
+const receivers = await globalThis.WaveglassProfiles.local({ wasm: part('profile'), rhai: part('rhai'), storage: { getItem: () => null, setItem() {} } });
+const kinds = globalThis.WaveglassProfiles.of(receivers.registry.profiles);
+const PACKAGE = readFileSync(fileURLToPath(new URL('../docs/examples/profiles/voice-narrow.rhai', import.meta.url)), 'utf8');
+await receivers.install(PACKAGE);
 const BAND_ROWS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
 const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [24e6, 1766e6] };
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
-const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS)];
+const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds)];
 const TREE = globalThis.WaveglassTree.create(globalThis.WaveglassBandTree.source(PLAN, { lang: 'cs' }), { lang: 'cs' });
 const BRANCHES = TREE.branches(EVERY_BAND);
 const TREE_WORDS = { esc: (t) => t, row: (leaf) => globalThis.WaveglassBandList.rows([leaf.item], BAND_WORDS) };
 const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 }));
+
+// The "map" panel placed on a real map, measured with a faked MapLibre, so the figure is the panel's
+// own decide-what-changed cost, not the library's. Covered whole in test/map.test.mjs.
+const mapEl = () => { const p = { setAttribute() {} };
+  return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, style: {},
+    setAttribute() {}, getAttribute() {}, addEventListener() {}, removeEventListener() {}, append() {},
+    querySelector: () => p, set innerHTML(v) { void v; }, textContent: '' }; };
+const mapMl = (() => {
+  function MapBox() { const m = { on: () => m, addControl: () => m, addSource() {}, addLayer() {},
+    getSource: () => undefined, setPaintProperty() {}, fitBounds() {}, resize() {} }; return m; }
+  function Marker() { const k = { setLngLat: () => k, setPopup: () => k, addTo: () => k, remove() {} }; return k; }
+  function Popup() { return { setHTML() {}, remove() {} }; }
+  return { Map: MapBox, Marker, Popup, NavigationControl() {}, LngLatBounds: () => ({ extend() {} }) };
+})();
+const mapWin = { WaveglassPanelKit: { node: () => mapEl() }, WaveglassPanels: {}, matchMedia: () => ({ matches: false }), maplibregl: mapMl };
+const mapDoc = { createElement: () => mapEl(), head: { append() {} }, documentElement: { lang: 'en' }, addEventListener() {}, removeEventListener() {} };
+new Function('window', 'document', 'location', 'requestAnimationFrame',
+  readFileSync(fileURLToPath(new URL('../src/panels/map.js', import.meta.url)), 'utf8'))(
+  mapWin, mapDoc, { pathname: '/app/', hash: '' }, (f) => f());
+const mapPanel = mapWin.WaveglassPanels.map.make({ root: mapEl(), say: (s) => s, esc: (s) => s, tokens: () => ({ series: '#ef4444', muted: '#64748b' }) });
+await new Promise((r) => setTimeout(r, 0)); // the (faked) library resolves: the map is made
+const plane = (device, longitude) => ({ device,
+  trend: [{ values: { latitude: 49, longitude } }, { values: { latitude: 50, longitude } }],
+  values: { latitude: 50, longitude, altitude: 36000, speed: 450, track: 90, callsign: `SIM${device}`, id: device } });
+const MAPFRAMES = [0, 1].map((n) => ({ devices: { devices: [plane(1, 13 + n), plane(2, 14 + n), plane(3, 15 + n)] } }));
+
 export const FIGURES = [
+  // each drag of the width, 60 a second
+  { module: 'src/profiles.js', name: 'a request resolved', bound: 5e6, run: () => { sink += receivers.choose(null, { mode: 'nfm', width: 9000 }, { rate: 8e6, offset: 1e5, target: 'wasm' }).plan.nodes.length; }, rounds: 200 },
+  // each paint of a station
+  { module: 'src/profiles.js', name: 'a receiver looked up', bound: 5000, run: (i) => { sink += kinds.get(i % 2 ? 'wfm' : 'am').label.length; } },
+  // once a package
+  { module: 'src/profiles.js', name: 'a package put in', bound: 100e6, run: () => receivers.install(PACKAGE), rounds: 10 },
   // each change of the frequency
   { module: 'src/allocations.js', name: 'what one frequency is for', bound: 200000, run: (i) => { sink += globalThis.WaveglassAllocations.ask(PLAN, 1e6 + (i * 7919e3) % 5.9e9, 6250).uses.length; }, rounds: 5000 },
   // once, as the page starts
-  { module: 'src/allocations.js', name: 'a view for every band of the plan', bound: 60e6, run: () => { sink += globalThis.WaveglassAllocations.views(PLAN, 'en', BAND_ROWS).length; }, rounds: 20 },
+  { module: 'src/allocations.js', name: 'a view for every band of the plan', bound: 60e6, run: () => { sink += globalThis.WaveglassAllocations.views(PLAN, 'en', BAND_ROWS, kinds).length; }, rounds: 20 },
   // each frame, thirty a second at most: every band asked what is heard in it
   { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
   // once a radio is chosen
@@ -73,22 +144,46 @@ export const FIGURES = [
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
+  // each frame, 30 a second
+  { module: 'src/rows.js', name: 'the rows of a frame', bound: 500, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
   // each 128 samples of sound, 375 a second, on the audio thread
   { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
   // once a search
   { module: 'src/auto-gain.js', name: 'the levels of two stages', bound: 60000, run: () => { sink += gain.levels(STAGES).length; }, rounds: 2000 },
+  // each look, 10 a second, and what the open panel asks once a second
+  { module: 'src/survey.js', name: 'a look remembered', bound: 10e6, run: () => memory.see(LOOK), rounds: 100 },
+  { module: 'src/survey.js', name: 'the signals of a band', bound: 20e6, run: () => { sink += memory.ask('emissions', { limit: 100 }).emissions.length; }, rounds: 50 },
   // each change of the Flipper's screen, some 20 a second
-  { module: 'src/flipper/wire.js', name: 'a frame of the screen read', bound: 100000, run: () => { sink += wire.framer()(FRAME).length; }, rounds: 2000 },
+  { module: 'src/flipper/wire.js', name: 'a frame of the screen read', bound: 100000, run: () => { sink += wire.framer()(SCREEN).length; }, rounds: 2000 },
   // once a file
   { module: 'src/flipper/air.js', name: 'what a recording says of itself', bound: 100000, run: () => { sink += air(null).facts(RECORDING).mhz; }, rounds: 2000 },
   // each request, the model's own answer included
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
+  // each row of the list, ten times a second
+  { module: 'src/steady.js', name: 'may a row go', bound: 2000, run: (i) => { sink += steady.gone(i % 40, 100) ? 1 : 0; } },
+  // each 20 ms of sound
+  { module: 'src/hush.js', name: 'a block let through', bound: 20000, run: () => { sink += hush.pass(SOUND)[0]; } },
+  // 85 ms of stereo sound while it is recorded as FLAC
+  { module: 'src/flac.js', name: 'a block of 4096 frames packed', bound: 20000000, run: () => { sink += globalThis.WaveglassFlac({ rate: 48000, channels: 2 }).write(SPEECH)[0].length; }, rounds: 40 },
+  // once a recording
+  { module: 'src/recorder.js', name: 'the head of a WAV', bound: 50000, run: (i) => { sink += recorder.wavHead({ n: i * 4, rate: 48000, channels: 2, bits: 16 }).byteLength; }, rounds: 20000 },
+  // once a page
+  { module: 'src/clip.js', name: 'the recorder made ready', bound: 200000, run: () => { sink += globalThis.WaveglassClip(CLIP) ? 1 : 0; }, rounds: 200 },
+  // three times a second while the board of stations is open
+  { module: 'src/order.js', name: 'forty stations put in order', bound: 1000000, run: () => { sink += order.arrange(AIR, 'name').length; }, rounds: 500 },
   // once a page
   { module: 'src/flipper/view.js', name: 'the pane made ready', bound: 200000, run: () => { view(PANE); sink += 1; }, rounds: 2000 },
+  // each step of a slider: the wave asked for, computed and made into a drawing
+  { module: 'src/wave.js', name: 'the wave of AIS, computed and laid out', bound: 60e6, run: () => { sink += wave.option(wave.ask(waves, GMSK, 40), DRAWN, { colours: ['a', 'b', 'c'] }, { width: 900, height: 576 }).series.length; }, rounds: 40 },
   // once an attempt to reach a radio, twelve seconds apart
   { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
   // once a page
+  { module: 'src/setup-model.js', name: 'an id beside 32 radios', bound: 60000, run: () => { sink += model.idOf('Attic', TAKEN).length; }, rounds: 2000 },
+  { module: 'src/setup-model.js', name: 'an import of 32 radios told', bound: 6e6, run: () => { sink += model.plan(RADIOS, RADIOS).length; }, rounds: 50 },
+  { module: 'src/watch.js', name: 'a frame of 40 peaks taken', bound: 200000, run: () => watch.take(BAND), rounds: 2000 },
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
+  // each new frame placed on the map, some three a second
+  { module: 'src/panels/map.js', name: 'a paint placed on the map', bound: 200000, run: (i) => { mapPanel.paint({ frame: MAPFRAMES[i & 1] }); sink += 1; }, rounds: 2000 },
 ];
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -2,7 +2,7 @@
 // page's list of radios (src/bridges.js). Every process is this test's own, on a free port, with the
 // simulated radio; one bridge is configured, the other is heard over UDP on the loopback.
 //
-//   node test/bridges.cjs [--python python3] [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
+//   node test/bridges.cjs [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran
 //
 // Exit 0 pass, 1 fail.
@@ -12,14 +12,15 @@ const dgram = require('node:dgram');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
+const os = require('node:os');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, radios } = require('./panes.cjs');
+const { chooseBand, pane, radios, tuneForm, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const ROOT = path.join(__dirname, '..');
-const PYTHON = flag('--python', process.env.PYTHON || 'python3');
+const WAVEGLASS = path.join(ROOT, 'server/native/waveglass'); // scripts/native.sh builds it
 const PAGE = path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html')));
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
@@ -35,14 +36,20 @@ async function step(name, fn) {
 const children = new Set();
 /** A server and the address it prints. */
 function serve(args, env = {}) {
-  const child = spawn(PYTHON, [path.join(ROOT, 'server/waveglass.py'), ...args],
-    { env: { ...process.env, PYTHONUNBUFFERED: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn(WAVEGLASS, args,
+    { env: { ...process.env, WAVEGLASS_ROOT: ROOT, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
   children.add(child);
   return new Promise((resolve, reject) => {
     child.on('exit', (code) => { children.delete(child); reject(new Error(`the server ended (${code})`)); });
     child.stdout.on('data', (d) => { const m = /http:\/\/[\d.]+:\d+/.exec(String(d)); if (m) resolve({ child, url: m[0] }); });
   });
 }
+/** The library made up for native/radio's tests, in place of SoapySDR: it proves what is asked of a device, and nothing of the device. */
+const soapy = () => {
+  const to = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-bridges-')), 'soapy.so');
+  execFileSync('cc', ['-shared', '-fPIC', '-w', '-DSTEADY', '-o', to, path.join(ROOT, 'native/radio/tests/soapy.c'), '-lm']);
+  return to;
+};
 const stop = (child) => new Promise((resolve) => { child.on('exit', resolve); child.kill(); });
 const udpPort = () => new Promise((resolve) => {
   const s = dgram.createSocket('udp4');
@@ -57,12 +64,12 @@ const tcpPort = () => new Promise((resolve) => {
   fs.mkdirSync(OUT, { recursive: true });
   const udp = await udpPort();
   const atticPort = await tcpPort(); // it comes back where its web server's settings say it is
-  const sim = ['--role', 'bridge', '--device', 'driver=sim'];
-  const attic = () => serve([...sim, '--port', atticPort, '--bridge-id', 'attic'], { WAVEGLASS_STATION: 'Attic', WAVEGLASS_TOKEN: 'opensesame' });
-  const garden = () => serve([...sim, '--port', '0', '--discover', '--discovery-addr', '127.0.0.1', '--discovery-port', udp, '--bridge-id', 'garden'],
+  const sim = ['bridge', '--device', 'driver=sim'];
+  const attic = () => serve([...sim, '--port', atticPort, '--id', 'attic'], { WAVEGLASS_STATION: 'Attic', WAVEGLASS_TOKEN: 'opensesame' });
+  const garden = () => serve([...sim, '--port', '0', '--discover', '--discovery-addr', '127.0.0.1', '--discovery-port', udp, '--id', 'garden'],
     { WAVEGLASS_STATION: 'Garden', WAVEGLASS_TOKEN: 'opensesame' });
   let first = await attic();
-  const web = await serve(['--role', 'web', '--port', '0', '--page', PAGE, '--discover', '--discovery-port', udp, '--bridges', first.url]);
+  const web = await serve(['web', '--port', '0', '--page', PAGE, '--discover', '--discovery-port', udp, '--bridges', first.url]);
   const URL = `${web.url}/`;
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
@@ -89,6 +96,7 @@ const tcpPort = () => new Promise((resolve) => {
     await listed(2);
     const now = await page.evaluate(() => document.getElementById('signals').getBoundingClientRect().top + document.getElementById('memories').getBoundingClientRect().top);
     assert.equal(now, top);
+    await unfolds(page, '#bridges');
     assert.deepEqual(await rows(), [['configured-1', 'Attic', 'simulated · Simulated radio (sim/stations.json)', 'true'],
       ['garden', 'Garden', 'simulated · Simulated radio (sim/stations.json)', 'false']]);
     assert.doesNotMatch(page.url(), /bridge=/);
@@ -228,8 +236,8 @@ const tcpPort = () => new Promise((resolve) => {
   });
 
   await step('another kind of radio brings its own controls, and takes none of the last one\'s', async () => {
-    const rtl = await serve(['--role', 'bridge', '--device', 'driver=rtlsdr', '--port', '0', '--discover', '--discovery-addr', '127.0.0.1',
-      '--discovery-port', udp, '--bridge-id', 'stick'], { WAVEGLASS_STATION: 'Stick', PYTHONPATH: [path.join(__dirname, 'fake-rtl'), path.join(ROOT, 'server')].join(path.delimiter) });
+    const rtl = await serve(['bridge', '--device', 'driver=rtlsdr', '--port', '0', '--discover', '--discovery-addr', '127.0.0.1',
+      '--discovery-port', udp, '--id', 'stick'], { WAVEGLASS_STATION: 'Stick', WAVEGLASS_SOAPYSDR: soapy() });
     const controls = () => page.$$eval('#front-end input', (all) => all.map((i) => i.name));
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto(`${URL}?bridge=garden`);
@@ -244,10 +252,8 @@ const tcpPort = () => new Promise((resolve) => {
     assert.deepEqual(await controls(), ['tuner', 'biastee']);
     assert.doesNotMatch(page.url(), /[?&](lna|vga|amp)=/, 'the last radio\'s gains left the address');
     assert.deepEqual(await page.$$eval('#in-rate option', (o) => o.map((x) => Number(x.value))), [1.2e6, 1.6e6, 2e6, 2.4e6]);
-    await page.evaluate(() => { const i = document.getElementById('in-tuner'); i.value = '12'; i.dispatchEvent(new Event('input')); document.getElementById('in-biastee').checked = true; });
+    await tuneForm(page, { 'in-tuner': 12, 'in-biastee': true });
     assert.equal(await page.textContent('#out-tuner'), '12 dB');
-    await pane(page, 'radio');
-    await page.click('#tune-form button[type="submit"]');
     await page.waitForFunction(() => window.__sdr.last.gain.tuner === 12 && window.__sdr.last.gain.biastee === true
       && /TUNER 12 dB · BIASTEE/.test(document.getElementById('honesty').textContent));
     // a band wider than this radio: the widest span it has

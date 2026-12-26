@@ -1,0 +1,33 @@
+# A radio and what it takes to share it: its driver's record, the device (SoapySDR's C library, found
+# when the program runs, or the simulated air), and the one thread that cuts its samples into frames,
+# audio and IQ. No HTTP here: native/server/worker.rs serves it.
+[package]
+name = "waveglass-radio"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+waveglass-dsp = { path = ".." }
+spectrum-core = { path = "../core" }
+waveglass-profile = { path = "../profile" }
+libloading = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# cargo bench --manifest-path native/radio/Cargo.toml --bench radio [-- --check]
+[[bench]]
+name = "radio"
+path = "bench.rs"
+harness = false
+
+# the simulated air is made at 8 MS/s: too slow unoptimised
+[profile.dev]
+opt-level = 2
+
+[profile.test]
+opt-level = 2

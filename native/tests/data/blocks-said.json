@@ -1,0 +1,200 @@
+[
+  {
+    "bursts": 3,
+    "devices": [
+      {
+        "device": 1,
+        "first": 1000.1,
+        "hz": 433920000.0,
+        "last": 1001.2,
+        "level_db": -3.2,
+        "protocol": "ev1527",
+        "readings": 1,
+        "snr_db": 35.9,
+        "trend": [
+          {
+            "at": 1000.1,
+            "values": {
+              "button": 8
+            }
+          }
+        ],
+        "values": {
+          "button": 8
+        }
+      }
+    ],
+    "gaps": 0,
+    "missing_s": 0.0,
+    "read": 1,
+    "schema": "waveglass-devices/1"
+  },
+  {
+    "bursts": 3,
+    "devices": [
+      {
+        "device": 1,
+        "first": 1000.1,
+        "hz": 433920000.0,
+        "last": 1001.2,
+        "level_db": -3.2,
+        "protocol": "ev1527",
+        "readings": 1,
+        "snr_db": 35.9,
+        "trend": [
+          {
+            "at": 1000.1,
+            "values": {
+              "button": 8
+            }
+          }
+        ],
+        "values": {
+          "button": 8
+        }
+      }
+    ],
+    "gaps": 1,
+    "missing_s": 0.033,
+    "read": 1,
+    "schema": "waveglass-devices/1"
+  },
+  {
+    "bursts": 4,
+    "devices": [
+      {
+        "device": 1,
+        "first": 1000.1,
+        "hz": 433920000.0,
+        "last": 1001.2,
+        "level_db": -3.2,
+        "protocol": "ev1527",
+        "readings": 2,
+        "snr_db": 35.9,
+        "trend": [
+          {
+            "at": 1000.1,
+            "values": {
+              "button": 8
+            }
+          },
+          {
+            "at": 1001.2,
+            "values": {
+              "button": 8
+            }
+          }
+        ],
+        "values": {
+          "button": 8
+        }
+      }
+    ],
+    "gaps": 1,
+    "missing_s": 0.066,
+    "read": 2,
+    "schema": "waveglass-devices/1"
+  },
+  {
+    "bursts": 4,
+    "devices": [
+      {
+        "device": 1,
+        "first": 1000.1,
+        "hz": 433920000.0,
+        "last": 1001.2,
+        "level_db": -3.2,
+        "protocol": "ev1527",
+        "readings": 2,
+        "snr_db": 35.9,
+        "trend": [
+          {
+            "at": 1000.1,
+            "values": {
+              "button": 8
+            }
+          },
+          {
+            "at": 1001.2,
+            "values": {
+              "button": 8
+            }
+          }
+        ],
+        "values": {
+          "button": 8
+        }
+      }
+    ],
+    "gaps": 1,
+    "missing_s": 0.0,
+    "read": 2,
+    "schema": "waveglass-devices/1"
+  },
+  {
+    "bursts": 3,
+    "devices": [
+      {
+        "device": 1,
+        "first": 1000.1,
+        "hz": 433920000.0,
+        "last": 1001.2,
+        "level_db": -3.2,
+        "protocol": "ev1527",
+        "readings": 1,
+        "snr_db": 35.9,
+        "trend": [
+          {
+            "at": 1000.1,
+            "values": {
+              "button": 8
+            }
+          }
+        ],
+        "values": {
+          "button": 8
+        }
+      }
+    ],
+    "gaps": 0,
+    "missing_s": 0.0,
+    "read": 1,
+    "schema": "waveglass-devices/1"
+  },
+  {
+    "bursts": 4,
+    "devices": [
+      {
+        "device": 1,
+        "first": 1000.1,
+        "hz": 434020000.0,
+        "last": 1001.2,
+        "level_db": -3.2,
+        "protocol": "ev1527",
+        "readings": 2,
+        "snr_db": 35.9,
+        "trend": [
+          {
+            "at": 1000.1,
+            "values": {
+              "button": 8
+            }
+          },
+          {
+            "at": 1001.2,
+            "values": {
+              "button": 8
+            }
+          }
+        ],
+        "values": {
+          "button": 8
+        }
+      }
+    ],
+    "gaps": 0,
+    "missing_s": 0.0,
+    "read": 2,
+    "schema": "waveglass-devices/1"
+  }
+]

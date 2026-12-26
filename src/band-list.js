@@ -58,7 +58,7 @@
     return bands.map((b) => {
       const at = reach(b, limits);
       const link = page(b);
-      const does = { listen: modes[b.mode].label, data: say('data'), view: say('view') }[use(b)];
+      const does = b.audible ? modes[b.mode].label : use(b) === 'data' ? say('data') : say('view'); // only what is listened to has a receiver to name
       const why = at === 'no' ? say('This radio does not receive it') : at === 'part' ? say('This radio receives a part of it') : word(b.about);
       return `<li class="group relative flex items-center"><button type="button" data-band="${b.id}" data-mhz="${b.mhz}" data-mode="${b.mode}" data-reach="${at}" aria-pressed="false" title="${esc(`${range(b)} MHz. ${why}`)}"
         class="flex flex-1 min-w-0 min-h-11 items-center ${inset ? 'gap-1.5 ps-6.5' : 'gap-2 ps-2'} ${link ? 'pe-12' : 'pe-2'} text-sm text-heading rounded-base border-s-2 border-transparent hover:bg-neutral-tertiary-medium aria-pressed:border-brand aria-pressed:bg-neutral-tertiary aria-pressed:font-medium ${high(named ? word(b.label) : '')} lg:pe-2">

@@ -16,6 +16,7 @@
 //   ![alt](../figures/<f>) a figure of docs/figures, which GitHub shows too
 //   {{name}}               a fact of facts() below; a name it does not give fails the build
 //   <!-- spec:<name> -->   a derived component between two sections (scripts/guide-render.mjs)
+import { constant, find } from './rust.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -92,22 +93,21 @@ const mega = (hz) => String(hz / 1e6);
  * sets them, the pinned revision, the CI's jobs, the systemd unit's user and group.
  */
 export function facts(root) {
-  const server = read(root, 'server/radio.py');
   const hackrf = JSON.parse(read(root, 'drivers/hackrf.json'));
   const demo = read(root, 'src/demo.js');
   const usb = read(root, 'src/usb.js');
-  const sim = read(root, 'server/sim.py');
   const unit = read(root, 'deploy/waveglass.service');
-  const discovery = read(root, 'server/discovery.py');
+  const discovery = (name) => String(constant(root, 'native/server/discovery.rs', name));
+  const time = (name) => Number(find(root, 'native/radio/engine.rs', new RegExp(`\\b${name}: ms\\(([\\d_]+)\\)`), `the time ${name}`)[1].replace(/_/g, '')) / 1000;
   const rates = hackrf.rates;
-  const ffts = pick(server, /^FFT_SIZES = \(([^)]+)\)/m, 'FFT_SIZES')[1].split(',').map(num);
+  const ffts = constant(root, 'native/radio/tuning.rs', 'FFTS');
   const rate = hackrf.default_rate;
-  const fft = Number(pick(server, /"fft": (\d+)/, 'the default FFT size')[1]);
+  const fft = Number(find(root, 'native/radio/tuning.rs', /\bfft: (\d+),/, 'the default FFT size')[1]);
   const [lna, vga] = ['lna', 'vga'].map((id) => hackrf.gains.find((g) => g.id === id));
   const amp = hackrf.switches.find((s) => s.id === 'amp').gain.on;
   const bandwidth = hackrf.usable_bandwidth;
-  const listen = Number(pick(read(root, 'server/fm.py'), /return min\(rate \* ([\d.]+), rate \/ 2 - IQ_STOP\)/, 'where a channel may lie')[1]);
-  const pilot = num(pick(sim, /^PILOT_HZ = ([\d_.]+)/m, 'PILOT_HZ')[1]);
+  const listen = constant(root, 'native/profile/lib.rs', 'USABLE') / 100;
+  const pilot = constant(root, 'native/sim.rs', 'PILOT');
   const dspRate = Number(pick(demo, /const DSP_RATE = (\d+)/, 'DSP_RATE')[1]);
   const usbRates = pick(usb, /const RATES = \[([^\]]+)\]/, 'the WebUSB rates')[1].split(',').map(Number);
   const filters = pick(usb, /const FILTERS = \[([\d,\s]+)\]/, 'the MAX2837 filters')[1].split(',').map(Number);
@@ -127,13 +127,13 @@ export function facts(root) {
     lna_max: lna.max, lna_step: lna.step, vga_max: vga.max, vga_step: vga.step, amp_db: amp,
     lna_default: lna.default, vga_default: vga.default, baseband_pct: Math.round(bandwidth * 100), listen_pct: Math.round(listen * 100),
     filter_edge_pct: String(bandwidth * 50), usb_filter_pct: String(usbShare * 100),
-    display_bins: pick(read(root, 'server/dsp.py'), /^DISPLAY_BINS = (\d+)/m, 'DISPLAY_BINS')[1],
-    frame_hz: String(Math.round(1 / Number(pick(server, /^FRAME_INTERVAL = ([\d.]+)/m, 'FRAME_INTERVAL')[1]))),
-    idle_release_s: String(Number(pick(server, /^IDLE_RELEASE_S = ([\d.]+)/m, 'IDLE_RELEASE_S')[1])),
-    port: pick(read(root, 'server/waveglass.py'), /WAVEGLASS_PORT", "(\d+)"/, 'the default port')[1],
-    discovery_port: pick(discovery, /^PORT = (\d+)/m, 'the discovery port')[1],
-    beacon_every_s: String(Number(pick(discovery, /^EVERY_S = ([\d.]+)/m, 'EVERY_S')[1])),
-    beacon_expire_s: String(Number(pick(discovery, /^EXPIRE_S = ([\d.]+)/m, 'EXPIRE_S')[1])),
+    display_bins: String(constant(root, 'native/spectrum.rs', 'BINS')),
+    frame_hz: String(Math.round(1 / time('frame'))),
+    idle_release_s: String(time('idle')),
+    port: find(root, 'native/server/main.rs', /"WAVEGLASS_PORT", default_value_t = (\d+)/, 'the default port')[1],
+    discovery_port: discovery('PORT'),
+    beacon_every_s: discovery('EVERY'),
+    beacon_expire_s: discovery('EXPIRE'),
     drivers: list(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).sort().map((n) => `\`${n.slice(0, -5)}\``)),
     dsp_rate_ks: String(dspRate / 1000), iq_mbps: String((dspRate * 4) / 1e6),
     audio_rate_khz: String(Number(pick(demo, /audio_rate: (\d+)/, 'the audio rate')[1]) / 1000),
@@ -158,20 +158,20 @@ export function facts(root) {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'number' ? String(x) : x]));
 }
 
-/** The first sentence of a file's header comment (a docstring, `//` or `#` lines). */
+/** The first sentence of a file's header comment (`//!`, `//` or `#` lines). */
 export function headline(text) {
-  const doc = /^"""([\s\S]*?)(?:\n\n|""")/.exec(text);
-  const lines = doc ? doc[1].split('\n')
-    : text.split('\n').filter((l) => !l.startsWith('#!')).map((l) => l.trim()).filter((l, i, all) => i === 0 || all[i - 1].length)
-      .filter((l) => /^(\/\/|#)/.test(l)).map((l) => l.replace(/^(\/\/|#)\s?/, ''));
-  const prose = lines.join(' ').replace(/\s+/g, ' ').trim();
+  const lines = text.split('\n').filter((l) => !l.startsWith('#!')).map((l) => l.trim()).filter((l, i, all) => i === 0 || all[i - 1].length)
+      .filter((l) => /^(\/\/|#)/.test(l)).map((l) => l.replace(/^(\/\/!?|#)\s?/, ''));
+  const prose = lines.join(' ').replace(/\s+/g, ' ').replace(/\[(`[^`]+`)\]/g, '$1').trim();
   const first = (/^(.*?[.?!])(\s|$)/.exec(prose) || [, prose])[1];
   return first.length <= 200 ? first : `${first.slice(0, first.lastIndexOf(' ', 199))}…`;
 }
 
+const RUST = /^(?!bench|build)\w+\.rs$/;
 /** Every module of the server, the page and the build, with the first sentence it says of itself. */
 export function modules(root) {
-  const layers = [['server', /\.py$/, 'server (Python)'], ['src', /\.js$/, 'page (browser)'], ['scripts', /\.(mjs|sh)$/, 'build and gates (Node, shell)']];
+  const layers = [['native/server', RUST, 'server (Rust)'], ['native/radio', RUST, 'radio (Rust)'], ['native', RUST, 'receiver and devices (Rust, also wasm)'],
+    ['native/core', RUST, 'scanner (Rust, also wasm)'], ['native/survey', RUST, 'memory (Rust, also wasm)'], ['native/rhai', RUST, 'scripts (Rust, also wasm)'], ['src', /\.js$/, 'page (browser)'], ['scripts', /\.(mjs|sh)$/, 'build and gates (Node, shell)']];
   return layers.flatMap(([dir, re, layer]) => readdirSync(join(root, dir)).filter((n) => re.test(n)).sort()
     .map((n) => ({ file: `${dir}/${n}`, layer, says: headline(read(root, `${dir}/${n}`)) })));
 }

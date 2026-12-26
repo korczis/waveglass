@@ -39,7 +39,9 @@ check('one page per entity of each source', () => {
     stations: json('sim/stations.json').stations.length,
     bands: readdirSync(join(ROOT, 'bands')).filter((n) => n.endsWith('.rhai')).length,
     protocols: readdirSync(join(ROOT, 'protocols')).filter((n) => n.endsWith('.rhai')).length,
-    modes: (readFileSync(join(ROOT, 'server/fm.py'), 'utf8').match(/^ {4}"\w+": \{"bandwidth"/gm) || []).length,
+    ...Object.fromEntries(['modulations', 'signals', 'laws', 'sources'].map((k) => [k, readdirSync(join(ROOT, 'knowledge', k), { recursive: true })
+      .filter((n) => n.endsWith('.rhai') && n !== 'index.rhai').length])),
+    modes: readdirSync(join(ROOT, 'profiles/receive'), { recursive: true }).filter((f) => String(f).endsWith('manifest.rhai')).length,
     stages: json('server/dsp-chain.json').stages.length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
       .filter((n) => /^status: stable$/m.test(readFileSync(join(ROOT, '.ai/repo/features', n), 'utf8'))).length,
@@ -53,7 +55,9 @@ check('one page per entity of each source', () => {
     k.entities.forEach((e, i) => {
       assert.equal(e.prev, i ? k.entities[i - 1].key : null, `${e.key}: previous`);
       assert.equal(e.next, i < k.count - 1 ? k.entities[i + 1].key : null, `${e.key}: next`);
-      assert.deepEqual(e.breadcrumbs.map((b) => b.path), ['', k.path, e.path]);
+      const up = []; // a record of the knowledge base stands under its families, as its folder does
+      for (let x = e; x.data.parent && x.data.depth > 1; up.unshift(x.path)) x = r.byKey.get(`${k.kind}:${x.data.parent}`);
+      assert.deepEqual(e.breadcrumbs.map((b) => b.path), ['', k.path, ...up, e.path]);
       assert.deepEqual(e.search, { t: e.title, k: e.kind, s: e.summary, p: e.path });
     });
   }
@@ -290,16 +294,17 @@ check('README.md lists every kind and entity through the link function', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   const region = /<!-- entities:begin -->\n([\s\S]*?)\n<!-- entities:end -->/.exec(readme)[1];
   assert.equal(region, markdownIndex(r));
-  for (const e of r.entities) assert.ok(region.includes(`](${r.site}${e.path})`), e.key);
+  // a kind too long to read here is named with its count and linked whole
+  for (const k of r.kinds) for (const e of k.count > 60 ? [k] : k.entities) assert.ok(region.includes(`](${r.site}${e.path})`), e.key);
 });
 
 check('a guide\'s numbers, tables and links are derived, and a bad one fails the build', () => {
   const guides = r.kinds.find((k) => k.kind === 'guide').entities;
   const v = facts(ROOT);
   // a fact read from the code, not typed: the resolution bandwidth at the defaults
-  const server = readFileSync(join(ROOT, 'server/radio.py'), 'utf8');
+  const server = readFileSync(join(ROOT, 'native/radio/tuning.rs'), 'utf8');
   const rate = json('drivers/hackrf.json').default_rate;
-  assert.equal(v.default_rbw_khz, (rate / Number(/"fft": (\d+)/.exec(server)[1]) / 1e3).toFixed(2));
+  assert.equal(v.default_rbw_khz, (rate / Number(/\bfft: (\d+),/.exec(server)[1]) / 1e3).toFixed(2));
   assert.ok(readFileSync(join(DIST, 'guides/principle/index.html'), 'utf8').includes(`${v.default_rbw_khz} kHz`), 'the page states it');
   for (const g of guides) {
     const html = readFileSync(join(DIST, g.path, 'index.html'), 'utf8');
@@ -321,7 +326,7 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   assert.equal(/<!-- guides:begin -->\n([\s\S]*?)\n<!-- guides:end -->/.exec(readme)[1], markdownGuides(r));
   // the headline of a module: a docstring, comment lines, a sentence too long to show whole
-  assert.equal(headline('"""A server. It serves."""\n'), 'A server.');
+  assert.equal(headline('//! A [`server`]. It serves.\n'), 'A `server`.');
   assert.equal(headline('#!/bin/sh\n# Builds it\n# twice.\n\nnot this'), 'Builds it twice.');
   assert.match(headline(`// ${'word '.repeat(60)}`), /^word( word)*…$/);
 
@@ -396,13 +401,13 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   write('topology.json', JSON.stringify({ ...t, nodes: t.nodes.map((n, i) => (i ? n : { ...n, link: 'station:nowhere' })) }));
   assert.throws(() => guideSpecs(guide('## One\n<!-- spec:figure -->\n', 'topology'), { ...sctx, root: dir }),
     /a figure links station:nowhere, which is no entity/);
-  for (const f of ['server/radio.py', 'server/waveglass.py', 'server/discovery.py', 'server/sim.py', 'src/demo.js', 'src/usb.js', 'deploy/waveglass.service']) {
+  for (const f of ['native/radio/tuning.rs', 'src/demo.js', 'src/usb.js', 'deploy/waveglass.service']) {
     mkdirSync(join(dir, dirname(f)), { recursive: true });
     writeFileSync(join(dir, f), '');
   }
   mkdirSync(join(dir, 'drivers'));
   cpSync(join(ROOT, 'drivers/hackrf.json'), join(dir, 'drivers/hackrf.json'));
-  assert.throws(() => facts(dir), /guides: cannot read FFT_SIZES/);
+  assert.throws(() => facts(dir), /native\/radio\/tuning\.rs: cannot read FFTS/);
   writeFileSync(join(dir, 'README.md'), '# nothing\n');
   assert.throws(() => readmeTable(dir, 'Run it next to your radio'), /README.md has no section Run it next to your radio/);
 });
@@ -411,8 +416,8 @@ check('server/entities.json is current, and --check refuses a stale one', () => 
   assert.equal(readFileSync(join(ROOT, ENTITIES), 'utf8'), serialise(r));
   assert.equal(entitiesJson(r).entities.length, r.entities.length);
   const dir = mkdtempSync(join(tmpdir(), 'wg-routes-'));
-  for (const p of ['package.json', 'README.md', 'docs', 'src', 'server', 'drivers', 'sim', 'test', 'tests', '.ai/repo', '.github']) {
-    cpSync(join(ROOT, p), join(dir, p), { recursive: true });
+  for (const p of ['package.json', 'README.md', 'docs', 'src', 'server', 'drivers', 'sim', 'test', 'native', '.ai/repo', '.github']) {
+    cpSync(join(ROOT, p), join(dir, p), { recursive: true, filter: (f) => !/native\/(?:.*\/)?target$/.test(f) });
   }
   const run = (...a) => spawnSync(process.execPath, [join(ROOT, 'scripts/routes.mjs'), '--root', dir, ...a], { encoding: 'utf8' });
   writeFileSync(join(dir, ENTITIES), '{}\n');

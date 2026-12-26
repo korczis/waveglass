@@ -12,6 +12,7 @@ import vm from 'node:vm';
 import '../src/bands.js';
 import '../src/band-list.js';
 import '../src/allocations.js';
+import '../src/profiles.js';
 import '../src/tree.js';
 import '../src/band-tree.js';
 
@@ -21,6 +22,7 @@ const { create, html } = globalThis.WaveglassTree;
 const { source, kindOf, sum, heard } = globalThis.WaveglassBandTree;
 const CZ = JSON.parse(read('server/allocations/cz.json'));
 const BANDS = JSON.parse(read('server/bands.json')).bands;
+const RECEIVERS = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(new URL('../server/profiles.json', import.meta.url), 'utf8')).registry.profiles);
 const MODES = { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } };
 const leaves = (nodes) => nodes.flatMap((n) => (n.leaf ? [n.item] : leaves(n.nodes)));
 
@@ -67,7 +69,7 @@ test('every band stands once, under the kind the frequency plan gives it', () =>
   const at = (mhz) => kindOf({ uses: { 1: { kind: 'near' }, 2: { kind: 'over' } }, places: [[20e6, 21e6, '1'], [1e6, 19e6, '2']] }, { parts: [], plan: [], mhz });
   assert.deepEqual([at(18.9), at(30)], ['over', 'near'], 'one that lies over it comes first, then the nearest');
   for (const lang of ['cs', 'en']) {
-    const all = [...BANDS, ...globalThis.WaveglassAllocations.views(CZ, lang, BANDS)];
+    const all = [...BANDS, ...globalThis.WaveglassAllocations.views(CZ, lang, BANDS, RECEIVERS)];
     const tree = create(source(CZ, { lang }), { lang }).branches(all);
     assert.deepEqual(leaves(tree).map((b) => b.id).sort(), all.map((b) => b.id).sort());
     assert.deepEqual(tree.map((k) => k.label).sort(), [...new Set(all.map((b) => CZ.kinds[kindOf(CZ, b)][lang]))].sort());
@@ -76,7 +78,7 @@ test('every band stands once, under the kind the frequency plan gives it', () =>
 });
 test('a band is found by its name, its kind, its mode, in either language, and by its frequency', () => {
   const word = (t) => ({ Airband: 'Letecké pásmo' })[t] || t;
-  const all = [...BANDS, ...globalThis.WaveglassAllocations.views(CZ, 'cs', BANDS)];
+  const all = [...BANDS, ...globalThis.WaveglassAllocations.views(CZ, 'cs', BANDS, RECEIVERS)];
   const tree = create(source(CZ, { lang: 'cs', word, modes: MODES }), { lang: 'cs' });
   const ids = (text) => tree.search(all, text).map((b) => b.id);
   assert.ok(ids('letecke').includes('airband') && ids('airband').includes('airband') && ids('aviation').includes('ads-b'));

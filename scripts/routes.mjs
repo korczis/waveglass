@@ -11,7 +11,9 @@
 //   stations     sim/stations.json             the invented stations the simulators put on the air
 //   bands        bands/*.rhai                  the bands and their views (server/bands.json)
 //   protocols    protocols/*.rhai              the devices a burst can be read as (server/protocols.json)
-//   modes        server/fm.py MODES            the demodulators and their channel width ranges
+//   modulations, signals, laws, sources   server/knowledge.json   the knowledge base, made from
+//                                              knowledge/**/*.rhai by native/knowledge
+//   modes        profiles/**/manifest.rhai       what can be received (server/profiles.json)
 //   stages       server/algoglyph-plates.json  the DSP stages (server/dsp-chain.json) and their plates
 //   features     .ai/repo/features/*.md        the stable capabilities of the existence matrix
 //   tools        server/mcp.json tools         the MCP tools, stdio and WebMCP
@@ -27,7 +29,9 @@
 //   node scripts/routes.mjs [--root <dir>]          write server/entities.json (the MCP server, the
 //                                                   live API and WebMCP answer from it)
 //   node scripts/routes.mjs [--root <dir>] --check  exit 1 when the committed file is stale
+import { modes } from './rust.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { KNOWLEDGE, loadKnowledge } from './knowledge.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
@@ -66,21 +70,21 @@ const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'A
 /** The data every kind reads, from the tree. */
 export function load(root = ROOT) {
   const demo = read(root, 'src/demo.js');
-  const fm = read(root, 'server/fm.py');
-  const modes = [...fm.matchAll(/"(\w+)": \{"bandwidth": ([\d_]+), "min": ([\d_]+), "max": ([\d_]+), "step": ([\d_]+),\s*"label": "([^"]+)"\}/g)]
-    .map((m) => ({ id: m[1], bandwidth: Number(m[2].replace(/_/g, '')), min: Number(m[3].replace(/_/g, '')),
-      max: Number(m[4].replace(/_/g, '')), step: Number(m[5].replace(/_/g, '')), label: m[6] }));
   const mcp = JSON.parse(read(root, 'server/mcp.json'));
   const openapi = JSON.parse(read(root, 'server/openapi.json'));
   const all = registry(root);
   const m = matrix(root);
   return {
     guides: loadGuides(root),
+    knowledge: loadKnowledge(root),
+    bandId: (b) => slug(b.label),
+    query: appQuery,
+    plan: JSON.parse(read(root, 'server/allocations/cz.json')), // whose uses a signal belongs to
     stations: JSON.parse(read(root, 'sim/stations.json')).stations,
     bands: JSON.parse(read(root, 'server/bands.json')).bands,
     protocols: JSON.parse(read(root, 'server/protocols.json')).protocols,
     meanings: JSON.parse(read(root, 'server/kinds.json')).kinds, // what a field of a protocol means
-    modes,
+    modes: modes(root),
     // the span the radio opens a band with: what a band shows of the stations around its centre
     span: Number(/DEFAULTS = \{ freq: [\d.e]+, rate: ([\d.e]+)/.exec(demo)[1]),
     stages: JSON.parse(read(root, 'server/algoglyph-plates.json')).stages,
@@ -92,6 +96,9 @@ export function load(root = ROOT) {
   };
 }
 
+// a profile runs the stages of its receiver; one that only looks runs those every mode has
+const runs = (s, m) => !s.modes || s.modes.includes(m.path);
+export const modeOf = (b, d) => d.modes.find((m) => m.name === b.mode) || { id: b.mode, short: b.mode };
 const stationMode = (s) => STATION_MODE[s.kind] || null;
 /** The bands whose parts or channels hold a protocol's frequency. */
 const bandsOf = (p, d) => d.bands.filter((b) => {
@@ -157,10 +164,10 @@ export const KINDS = [
     items: (d) => [...d.bands].sort((a, b) => a.mhz - b.mhz),
     id: (b) => slug(b.label),
     title: (b) => b.label,
-    summary: (b) => `${b.label}: centred on ${b.mhz} MHz, demodulated as ${b.mode.toUpperCase()}, tuned in steps of ${khz(b.step)}.`,
+    summary: (b) => `${b.label}: centred on ${b.mhz} MHz, ${b.audible ? `demodulated as ${b.mode.toUpperCase()}` : 'looked at, not listened to'}, tuned in steps of ${khz(b.step)}.`,
     row: (b) => ({ centre_mhz: b.mhz, mode: b.mode, step_hz: b.step, span_mhz: b.rate / 1e6, channels: b.plan.length, panels: b.panels.join(', ') }),
     relations: (b, d) => ({
-      mode: [b.mode],
+      mode: [modeOf(b, d).id],
       station: d.stations.filter((s) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((s) => mhzSlug(s.mhz)),
       protocol: d.protocols.filter((p) => bandsOf(p, d).includes(b)).map((p) => p.id),
     }),
@@ -180,22 +187,24 @@ export const KINDS = [
       return b ? appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: b.mode, step: b.step }) : null;
     },
   },
+  ...KNOWLEDGE,
   {
-    kind: 'mode', plural: 'modes', name: 'Modes', source: 'server/fm.py',
-    about: 'The demodulators of the receiver, each with the range of channel widths it builds.',
+    kind: 'mode', plural: 'modes', name: 'Modes', source: 'profiles/receive',
+    about: 'What the radio can be asked to receive: each a profile, a package of data that names a receiver, its values and their ranges. A new one is put in while the radio runs.',
     items: (d) => d.modes,
     id: (m) => m.id,
-    title: (m) => m.id.toUpperCase(),
-    summary: (m) => `${m.label}: a channel filter of ${khz(m.min)} to ${khz(m.max)} in steps of ${khz(m.step)}, ${khz(m.bandwidth)} by default.`,
-    row: (m) => ({ default_hz: m.bandwidth, min_hz: m.min, max_hz: m.max, step_hz: m.step }),
+    title: (m) => m.short,
+    summary: (m) => `${m.label}: ${m.width ? `a channel filter of ${khz(m.width.min)} to ${khz(m.width.max)} in steps of ${khz(m.width.step)}, ${khz(m.width.default)} by default.` : m.about}`,
+    row: (m) => ({ profile: m.id_full, version: m.version, gives: m.gives.join(', '), default_hz: m.width && m.width.default, min_hz: m.width && m.width.min, max_hz: m.width && m.width.max, step_hz: m.width && m.width.step }),
     relations: (m, d) => ({
-      stage: d.stages.filter((s) => !s.modes || s.modes.includes(m.id)).map((s) => s.id),
+      stage: d.stages.filter((s) => runs(s, m)).map((s) => s.id),
       station: d.stations.filter((s) => stationMode(s) === m.id).map((s) => mhzSlug(s.mhz)),
-      band: d.bands.filter((b) => b.mode === m.id).map((b) => slug(b.label)),
+      band: d.bands.filter((b) => b.mode === m.name).map((b) => slug(b.label)),
     }),
     app: (m, d) => {
       const st = d.stations.find((s) => stationMode(s) === m.id);
-      return appQuery({ f: centreFor(st), m: m.id, listen: st.mhz, bw: m.bandwidth / 1000 });
+      if (!st) { const b = d.bands.find((x) => x.mode === m.name); return b ? appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: m.name, step: b.step }) : null; }
+      return appQuery({ f: centreFor(st), m: m.id, listen: st.mhz, bw: m.width.default / 1000 });
     },
   },
   {
@@ -206,7 +215,7 @@ export const KINDS = [
     title: (s) => s.name,
     summary: (s) => s.does,
     row: (s) => ({ part: s.part, modes: s.modes || 'every mode', plate: s.plate.status }),
-    relations: (s, d) => ({ mode: d.modes.filter((m) => !s.modes || s.modes.includes(m.id)).map((m) => m.id) }),
+    relations: (s, d) => ({ mode: d.modes.filter((m) => runs(s, m)).map((m) => m.id) }),
     app: () => null,
   },
   {
@@ -263,17 +272,19 @@ export function routes(root = ROOT, data = load(root)) {
   const byKey = new Map();
   const byPath = new Map();
   const home = { title: 'waveglass', path: '' };
-  for (const k of KINDS) {
-    const catalogue = { kind: k.kind, plural: k.plural, title: k.name, about: k.about, source: k.source,
+  for (const kind of KINDS) {
+    const k = { ...kind, about: typeof kind.about === 'function' ? kind.about(data) : kind.about };
+    const catalogue = { kind: k.kind, plural: k.plural, title: k.name, about: k.about, source: k.source, kept: k.kept || [], // the columns that hold names
       path: `${k.plural}/`, key: k.plural, entities: [], description: description(k.about, `Every one of the ${inSentence(k.name)} of waveglass.`) };
     const items = k.items(data);
     items.forEach((item) => {
       const id = k.id(item);
       const e = { kind: k.kind, plural: k.plural, id, key: `${k.kind}:${id}`, path: `${k.plural}/${id}/`,
-        title: k.title(item), name: !!k.names, summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
+        title: k.title(item), name: !!k.names, quoted: !!k.quoted, summary: k.summary(item), row: k.row(item), relations: k.relations(item, data),
         app: k.app(item, data), source: k.source, data: item };
       e.description = description(e.summary, `${e.title}: one of the ${inSentence(k.name)} of waveglass, with its own page.`);
-      e.breadcrumbs = [home, { title: k.name, path: catalogue.path }, { title: e.title, path: e.path }];
+      const up = k.above && byKey.get(`${k.kind}:${k.above(item, data)}`); // the tree is in order, so a family is there before its members
+      e.breadcrumbs = [...(up ? up.breadcrumbs : [home, { title: k.name, path: catalogue.path }]), { title: e.title, path: e.path }];
       e.search = { t: e.title, k: k.kind, s: e.summary, p: e.path };
       if (byPath.has(e.path)) throw new Error(`routes: two entities have the path ${e.path}`);
       byPath.set(e.path, e);
@@ -339,7 +350,8 @@ export function link(r, key, from, { label, cls = 'font-medium text-fg-brand und
 /** The README's region: every kind and every entity, linked on the site. */
 export function markdownIndex(r) {
   return r.kinds.map((k) => `- **[${k.title}](${href(r, k.path, null)})** (${k.count}, from \`${k.source}\`): `
-    + k.entities.map((e) => `[${e.title}](${href(r, e.path, null)})`).join(', ')).join('\n');
+    // a long kind is read in its catalogue: a hundred links here would hide the rest
+    + (k.count > 60 ? 'each on a page of its own, all in the catalogue' : k.entities.map((e) => `[${e.title}](${href(r, e.path, null)})`).join(', '))).join('\n');
 }
 
 /** The README's list of the guides: each with its readers, its summary and what it explains. */

@@ -9,6 +9,7 @@ use algoglyph_kernels::dsp::burst::BurstReceiver;
 use algoglyph_kernels::dsp::mode_s::{Frame, ModeSReceiver};
 use algoglyph_kernels::dsp::C32;
 use serde_json::{json, Map, Value};
+use spectrum_core::block::{Block, Join, Joint};
 
 #[path = "rhai/protocol.rs"]
 #[allow(dead_code)] // the encoder is the simulator's
@@ -93,21 +94,30 @@ pub struct Devices {
     named: u64,
     bursts: u64,
     read: u64,
-    /// Samples received since the receiver was made: a burst's own time is counted in them.
+    joint: Joint,
+    /// Breaks in the stream while the radio stood still, and the samples known to be missing.
+    gaps: u64,
+    missing: u64,
+    /// Samples received since the last break, and when the first of them came: a burst's own time is
+    /// counted from there.
     taken: u64,
+    began: f64,
 }
 
+/// Above this rate the receiver costs more than half a core.
+const RATE_MAX: u32 = 10_000_000;
+
 impl Devices {
+    /// Whether a device of some record would be heard in this band.
+    pub fn receives(records: &[Value], rate: u32, freq: f64) -> bool {
+        let held = |r: &Value| r["radio"]["mhz"].as_f64().is_some_and(|mhz| (mhz * 1e6 - freq).abs() < f64::from(rate) / 2.0);
+        rate <= RATE_MAX && records.iter().any(held)
+    }
+
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
         BurstReceiver::new(rate)?;
-        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, taken: 0 })
-    }
-
-    /// Forgets the band and keeps the devices: the radio was tuned elsewhere.
-    pub fn retuned(&mut self) {
-        self.ears = None;
-        self.taken = 0;
+        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0 })
     }
 
     /// The receivers of the band around `centre`, by the records whose frequency it holds.
@@ -123,21 +133,49 @@ impl Devices {
         Ears { centre, bursts, aircraft }
     }
 
-    /// One block of IQ around `centre_hz`, whose last sample came at `now`; how many readings it gave.
-    pub fn process(&mut self, iq: &[C32], centre_hz: f64, now: f64) -> usize {
-        self.taken += iq.len() as u64;
-        let end = self.taken as f64 / f64::from(self.rate);
-        let mut ears = self.ears.take().filter(|e| e.centre == centre_hz).unwrap_or_else(|| self.listen(centre_hz));
+    /// The samples of `block`, the last of which came at `now`; how many readings they gave. Over a
+    /// gap or a retune the devices are kept, and a burst begun before ends there: with what came after,
+    /// its pulses would be shorter than they were sent. Samples of another rate, or from before, are refused.
+    pub fn process(&mut self, block: &Block, iq: &[C32], now: f64) -> usize {
+        if block.rate != self.rate || block.count as usize != iq.len() {
+            return 0;
+        }
+        let join = self.joint.take(block);
+        if matches!(join, Join::Behind(_)) {
+            return 0;
+        }
         let mut heard = Vec::new();
+        if join != Join::Next {
+            if let Some(mut ears) = self.ears.take() {
+                // what was sent before the break is over: silence brings it out
+                let silence = vec![C32::default(); ears.bursts.as_ref().map_or(0, BurstReceiver::latency)];
+                self.hear(&mut ears, &silence, &mut heard);
+            }
+            self.taken = 0;
+        }
+        self.gaps += u64::from(matches!(join, Join::Gap(_) | Join::Restarted));
+        self.missing += join.missing();
+        self.taken += iq.len() as u64;
+        self.began = now - self.taken as f64 / f64::from(self.rate);
+        let mut ears = self.ears.take().unwrap_or_else(|| self.listen(block.centre as f64));
+        self.hear(&mut ears, iq, &mut heard);
+        self.ears = Some(ears);
+        let n = heard.into_iter().filter(|h| self.keep(h)).count();
+        self.read += n as u64;
+        n
+    }
+
+    /// The readings of the next samples of one unbroken stream.
+    fn hear(&mut self, ears: &mut Ears, iq: &[C32], heard: &mut Vec<Heard>) {
         for b in ears.bursts.as_mut().map(|r| r.process(iq)).unwrap_or_default() {
             self.bursts += 1;
-            let hz = centre_hz + b.hz;
+            let hz = ears.centre + b.hz;
             let burst = json!({ "hz": hz, "runs": b.runs });
             // a burst too long for the decoder is nobody's
             let readings = protocol::decode(&self.records, &burst).unwrap_or_default();
             // two records that both read a burst cannot both be right, and nothing here says which is
             if let [reading] = readings.as_array().map(Vec::as_slice).unwrap_or(&[]) {
-                heard.push(Heard { reading: reading.clone(), at: now - (end - b.at), hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: false });
+                heard.push(Heard { reading: reading.clone(), at: self.began + b.at, hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: false });
             }
         }
         if let Some((receiver, protocol, hz)) = ears.aircraft.as_mut() {
@@ -149,13 +187,9 @@ impl Devices {
                 }
                 values.insert(ID.to_owned(), json!(f.message.icao));
                 let reading = json!({ "protocol": protocol, "values": values });
-                heard.push(Heard { reading, at: now - (end - f.at), hz: *hz, level_db: f.level_db, snr_db: None, part: true });
+                heard.push(Heard { reading, at: self.began + f.at, hz: *hz, level_db: f.level_db, snr_db: None, part: true });
             }
         }
-        self.ears = Some(ears);
-        let n = heard.into_iter().filter(|h| self.keep(h)).count();
-        self.read += n as u64;
-        n
     }
 
     fn keep(&mut self, heard: &Heard) -> bool {
@@ -225,6 +259,7 @@ impl Devices {
             })
         };
         json!({ "schema": "waveglass-devices/1", "bursts": self.bursts, "read": self.read,
+            "gaps": self.gaps, "missing_s": (self.missing as f64 / f64::from(self.rate) * 1e3).round() / 1e3,
             "devices": devices.iter().map(shown).collect::<Vec<_>>() })
     }
 }
@@ -232,6 +267,7 @@ impl Devices {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spectrum_core::block::Format;
     use algoglyph_kernels::dsp::synth::{Aircraft, Keyer, Keyers, Squitters};
 
     const RATE: u32 = 2_000_000;
@@ -257,9 +293,12 @@ mod tests {
         band.process((seconds * f64::from(RATE)) as usize, &mut iq);
         iq
     }
+    fn block(rate: u32, centre: f64, first: usize, count: usize) -> Block {
+        Block { source: 0, epoch: 0, first: first as u64, count: count as u32, rate, centre: centre as i64, format: Format::F32 }
+    }
     fn listen(d: &mut Devices, iq: &[C32], from: f64) -> usize {
-        let block = 65_536;
-        iq.chunks(block).enumerate().map(|(k, b)| d.process(b, CENTRE, from + (k * block + b.len()) as f64 / f64::from(RATE))).sum()
+        let n = 65_536;
+        iq.chunks(n).enumerate().map(|(k, b)| d.process(&block(RATE, CENTRE, k * n, b.len()), b, from + (k * n + b.len()) as f64 / f64::from(RATE))).sum()
     }
 
     #[test]
@@ -298,8 +337,12 @@ mod tests {
         assert_eq!((seen(0), seen(1)), ((1, 2), (2, 1)), "{report}");
         assert_eq!(report["devices"][0]["trend"][0]["values"]["temperature"], 20.0);
         assert_eq!(report["devices"][0]["values"]["temperature"], 21.5);
-        d.retuned();
-        assert_eq!(d.report()["devices"].as_array().unwrap().len(), 2);
+        let still = [C32::default(); 64];
+        assert_eq!(d.process(&block(RATE, CENTRE + 1e5, 1 << 30, 64), &still, 9.0), 0);
+        assert_eq!(d.report()["devices"].as_array().unwrap().len(), 2, "a retune forgets the band and not the devices");
+        // samples of another rate, and fewer than were said, are nobody's
+        assert_eq!((d.process(&block(1, CENTRE, 1 << 31, 64), &still, 9.0), d.process(&block(RATE, CENTRE, 1 << 31, 65), &still, 9.0)), (0, 0));
+        assert_eq!(d.report()["gaps"], 0);
     }
 
     #[test]
@@ -352,7 +395,7 @@ mod tests {
         let mut iq = Vec::new();
         sky.process(12_000_000, &mut iq);
         for (k, b) in iq.chunks(65_536).enumerate() {
-            d.process(b, centre, 50.0 + (k * 65_536 + b.len()) as f64 / 4e6);
+            d.process(&block(4_000_000, centre, k * 65_536, b.len()), b, 50.0 + (k * 65_536 + b.len()) as f64 / 4e6);
         }
         assert!(d.ears.as_ref().unwrap().bursts.is_none(), "no record of bursts has its frequency here");
         let report = d.report();
@@ -366,7 +409,7 @@ mod tests {
         assert!(!report.to_string().contains(&0xABCDEF.to_string()) && v.get("id").is_none());
         assert!(one["trend"].as_array().unwrap().len() <= 4, "a point a second");
         // a band without the record's frequency, and one that comes back after a long silence
-        d.process(&[C32::default(); 64], 434e6, 60.0);
+        d.process(&block(4_000_000, 434e6, 12_000_000, 64), &[C32::default(); 64], 60.0);
         assert!(d.ears.as_ref().unwrap().aircraft.is_none());
         let late = Heard { reading: json!({ "protocol": "mode-s", "values": { "id": 0xABCDEF, "altitude": 3000 } }), at: 500.0, hz: 1.09e9, level_db: -20.0, snr_db: None, part: true };
         assert!(d.keep(&late));

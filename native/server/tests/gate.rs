@@ -11,8 +11,10 @@ use serde_json::{json, Value};
 use waveglass::gate::{digest, passes, serve, Gate, Kind, Times, Uplink, WORKERS};
 use waveglass::http::Server;
 
+mod http;
+use http::{ask, raw, until, MS};
+
 const SECRET: &str = "a-secret-of-the-uplink-0123456789abcdef";
-const MS: fn(u64) -> Duration = Duration::from_millis;
 
 fn quick() -> Times {
     Times { hold: MS(400), grace: MS(300), list: MS(600), call: MS(900), pause: (MS(20), MS(100)) }
@@ -39,28 +41,6 @@ impl Door {
 impl Drop for Door {
     fn drop(&mut self) {
         self.0.stop();
-    }
-}
-
-/// (status, headers in lower case, JSON) of one request.
-fn ask(method: &str, url: &str, body: &str, secret: &str) -> (u16, String, Value) {
-    let (host, path) = url.strip_prefix("http://").unwrap().split_once('/').unwrap();
-    raw(host, format!("{method} /{path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nAuthorization: Bearer {secret}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
-}
-fn raw(host: &str, bytes: &[u8]) -> (u16, String, Value) {
-    let mut s = TcpStream::connect(host).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    s.write_all(bytes).unwrap();
-    let mut text = String::new();
-    s.read_to_string(&mut text).unwrap();
-    let (head, body) = text.split_once("\r\n\r\n").unwrap();
-    (head[9..12].parse().unwrap(), head.to_lowercase(), serde_json::from_str(body).unwrap_or(Value::Null))
-}
-fn until(what: &str, ok: impl Fn() -> bool) {
-    let end = Instant::now() + Duration::from_secs(8);
-    while !ok() {
-        assert!(Instant::now() < end, "never: {what}");
-        sleep(MS(10));
     }
 }
 
@@ -271,11 +251,13 @@ fn the_two_programs_meet() {
     let (home, _) = rendezvous();
     let mut gate = Running(program("gate", &[("PORT", "0"), ("WAVEGLASS_GATE_UPLINK", &digest(SECRET))]).spawn().unwrap());
     let mut line = String::new();
-    BufReader::new(gate.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let mut out = BufReader::new(gate.0.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
+    out.read_line(&mut line).unwrap();
     let base = format!("http://127.0.0.1:{}", line.trim().rsplit(':').next().unwrap());
     let mut up = Running(program("uplink", &[("WAVEGLASS_GATE", &base), ("WAVEGLASS_GATE_SECRET", SECRET), ("WAVEGLASS_GATE_HOME", &home)]).spawn().unwrap());
     let (mut said, began) = (String::new(), Instant::now());
-    BufReader::new(up.0.stdout.take().unwrap()).read_line(&mut said).unwrap();
+    let mut tells = BufReader::new(up.0.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
+    tells.read_line(&mut said).unwrap();
     assert_eq!(said.trim(), format!("uplink: connected to {base}"));
     assert!(began.elapsed() < Duration::from_secs(5)); // said when it stands, not when the first hold ends
     assert_eq!(ask("GET", &format!("{base}/radios"), "", "").0, 200);
@@ -284,8 +266,8 @@ fn the_two_programs_meet() {
         ("uplink", vec![("WAVEGLASS_GATE", base.as_str()), ("WAVEGLASS_GATE_SECRET", "another-secret-0123456789abcdef-0123")], "refuses this uplink's secret"),
         ("uplink", vec![("WAVEGLASS_GATE", base.as_str())], "at least 32 characters"),
         ("gate", vec![], "WAVEGLASS_GATE_UPLINK is"),
-        ("gate", vec![("WAVEGLASS_GATE_UPLINK", &digest(SECRET)), ("PORT", "none")], "waveglass gate:"),
-        ("nothing", vec![], "usage: waveglass mcp"),
+        ("gate", vec![("WAVEGLASS_GATE_UPLINK", &digest(SECRET)), ("PORT", "none")], "invalid value 'none'"),
+        ("nothing", vec![], "there is no \"nothing\""),
     ] {
         let out = program(what, &env).output().unwrap();
         assert!(!out.status.success());
@@ -360,7 +342,8 @@ fn only_so_many_connections_are_kept_and_the_rest_are_closed() {
 fn a_gate_that_holds_all_it_can_says_so() {
     let door = Door::new();
     let host = door.1.strip_prefix("http://").unwrap();
-    let slow: Vec<_> = (0..80).map(|_| {
+    // more than it holds: a question of `status` between them takes a place, and the one it turns away is gone
+    let slow: Vec<_> = (0..100).map(|_| {
         let mut s = TcpStream::connect(host).unwrap();
         s.write_all(b"POST /radios/attic/call HTTP/1.1\r\nContent-Length: 2\r\n\r\n").unwrap();
         s

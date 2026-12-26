@@ -1,7 +1,7 @@
 //! The public door of a rendezvous that runs at home (ADR 0013), in two halves.
 //!
 //! `waveglass gate` runs on a public host. A page asks it what it would ask the rendezvous
-//! (server/rendezvous.py), and it knows nothing itself: it hands the question to whoever holds the
+//! (rendezvous.rs), and it knows nothing itself: it hands the question to whoever holds the
 //! uplink's secret. `waveglass uplink` runs beside the rendezvous. It opens no port: it asks the gate
 //! for questions, puts them to the rendezvous and brings the answers back. Radios do not pass here; they
 //! wait at the rendezvous directly.
@@ -15,15 +15,15 @@
 //!
 //! Both halves let nothing else through, so neither has to trust the other's filter.
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
-use crate::http::{Asked, Server, Unread};
+pub use crate::http::digest;
+use crate::http::{refused, Asked, Held, Said, Server, Unread, ANY_PAGE};
 
 /// Bytes of a question, and of an answer from home.
 const ASK_MAX: usize = 32 * 1024;
@@ -39,12 +39,6 @@ const REVISION: &str = match option_env!("WAVEGLASS_REVISION") {
     Some(commit) => commit,
     None => "development",
 };
-
-const HEADERS: &[(&str, &str)] = &[
-    ("Content-Type", "application/json"), ("Cache-Control", "no-store"), ("X-Robots-Tag", "noindex"),
-    // any page may ask: nothing here depends on cookies
-    ("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Content-Type"), ("Access-Control-Max-Age", "86400"),
-];
 
 /// How long things take. The tests shorten them.
 #[derive(Clone, Copy)]
@@ -64,10 +58,6 @@ impl Default for Times {
         let s = Duration::from_secs;
         Self { hold: s(25), grace: s(10), list: s(8), call: s(24), pause: (s(1), s(30)) }
     }
-}
-
-pub fn digest(secret: &str) -> String {
-    Sha256::digest(secret).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// What may pass: the list of radios, and a call to one.
@@ -91,12 +81,6 @@ pub fn passes(method: &str, path: &str) -> Option<Kind> {
     }
 }
 
-/// A status and its JSON; None is an answer without a body.
-type Said = (u16, Option<String>);
-fn refused(status: u16, why: &str) -> Said {
-    (status, Some(json!({ "error": why }).to_string()))
-}
-
 #[derive(Default)]
 struct Desk {
     waiting: VecDeque<Value>,
@@ -114,7 +98,7 @@ pub struct Gate {
     run: u128,
     desk: Mutex<Desk>,
     turn: Condvar,
-    held: AtomicUsize,
+    held: Held,
 }
 
 impl Gate {
@@ -124,7 +108,7 @@ impl Gate {
             return Err("WAVEGLASS_GATE_UPLINK is the SHA-256 of the uplink's secret, 64 hex digits".into());
         }
         let run = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        Ok(Self { digest: digest.into(), times, run, desk: Mutex::default(), turn: Condvar::new(), held: AtomicUsize::new(0) })
+        Ok(Self { digest: digest.into(), times, run, desk: Mutex::default(), turn: Condvar::new(), held: Held::new(HELD_MAX) })
     }
 
     fn desk(&self) -> MutexGuard<'_, Desk> {
@@ -231,23 +215,12 @@ impl Gate {
             Err(_) => refused(400, "the body is JSON"),
         }
     }
-
-    /// One request, on a thread of its own.
-    fn take(&self, asked: &mut Asked) -> Said {
-        let said = if self.held.fetch_add(1, Ordering::SeqCst) < HELD_MAX {
-            self.answer(asked)
-        } else {
-            refused(429, "too many requests at once")
-        };
-        self.held.fetch_sub(1, Ordering::SeqCst);
-        said
-    }
 }
 
 /// Serves until the server is stopped.
 pub fn serve(server: &Server, gate: &Arc<Gate>) {
     let gate = gate.clone();
-    server.serve(HEADERS, move |asked| gate.take(asked));
+    server.serve(ANY_PAGE, move |asked| gate.held.run(|| gate.answer(asked)));
 }
 
 /// The half at home.

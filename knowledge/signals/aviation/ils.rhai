@@ -1,0 +1,42 @@
+#{
+  name: #{ en: "ILS (instrument landing system)", cs: "ILS (systém přesných přibližovacích majáků)" },
+  summary: #{
+    en: "Two radio beams lead an aircraft to the runway even in fog: one shows left and right, the other shows too high and too low.",
+    cs: "Dva rádiové svazky navádějí letadlo na dráhu i v mlze: jeden ukazuje odchylku vlevo a vpravo, druhý nad sestupovou rovinou a pod ní.",
+  },
+  modulation: ["am-dsb"],
+  uses: ["48"],
+  frequencies: [
+    #{ from: 108000000.0, to: 111975000.0, what: #{ en: "Localizer (left and right)", cs: "Kurzový maják (vlevo a vpravo)" },
+       cite: #{ source: "caan-car10-v1", at: "3.1.3.2.1", quote: "The localizer shall operate in the band 108 MHz to 111.975 MHz." } },
+    #{ from: 328600000.0, to: 335400000.0, what: #{ en: "Glide path (up and down)", cs: "Sestupový maják (nahoru a dolů)" },
+       cite: #{ source: "caan-car10-v1", at: "3.1.5.2.1", quote: "The glide path equipment shall operate in the band 328.6 MHz to 335.4 MHz." } },
+    #{ from: 75000000.0, to: 75000000.0, what: #{ en: "Marker beacons, where installed", cs: "Polohová návěstidla, pokud jsou instalována" },
+       cite: #{ source: "caan-car10-v1", at: "3.1.7.2.1", quote: "The marker beacons shall operate at 75 MHz" } },
+  ],
+  statements: [
+    #{ text: #{ en: "Both beams carry two tones, 90 Hz and 150 Hz; their relative strength shows the deviation.", cs: "Oba svazky nesou dva tóny, 90 Hz a 150 Hz; poměr jejich síly ukazuje odchylku." },
+       cite: #{ source: "caan-car10-v1", at: "3.1.3.5.3 a)", quote: "the modulating tones shall be 90 Hz and 150 Hz within plus or minus 2.5 per cent" } },
+    #{ text: #{ en: "On the runway axis each localizer tone modulates the carrier by 20 %.", cs: "V ose dráhy moduluje každý tón kurzového majáku nosnou z 20 %." },
+       cite: #{ source: "caan-car10-v1", at: "3.1.3.5.1", quote: "shall be 20 per cent along the course line" } },
+    #{ text: #{ en: "On the glide path each tone modulates the carrier by 40 %.", cs: "Na sestupové rovině moduluje každý tón nosnou ze 40 %." },
+       cite: #{ source: "caan-car10-v1", at: "3.1.5.5.1", quote: "shall be 40 per cent along the ILS glide path" } },
+    #{ text: #{ en: "Seen by a landing aircraft, the 150 Hz tone is stronger on the right and the 90 Hz tone on the left.", cs: "Z pohledu přistávajícího letadla je vpravo silnější tón 150 Hz a vlevo tón 90 Hz." },
+       cite: #{ source: "caan-car10-v1", at: "3.1.3.1.2", quote: "150 Hz tone shall predominate on the observer's right hand and that due to the 90 Hz tone shall predominate on the observer's left hand" } },
+    #{ text: #{ en: "Below the glide path the 150 Hz tone is stronger, above it the 90 Hz tone.", cs: "Pod sestupovou rovinou je silnější tón 150 Hz, nad ní tón 90 Hz." },
+       cite: #{ source: "caan-car10-v1", at: "3.1.5.1.1", quote: "with the 150 Hz tone predominating below the path and the 90 Hz tone predominating above the path" } },
+    #{ text: #{ en: "The localizer sends its Morse identification with a 1020 Hz tone.", cs: "Kurzový maják vysílá svou značku morseovkou tónem 1020 Hz." },
+       cite: #{ source: "caan-car10-v1", at: "3.1.3.9.2", quote: "using a modulation tone of 1 020 Hz within plus or minus 50 Hz" } },
+    #{ text: #{ en: "The identification is sent at least six times a minute.", cs: "Značka se vysílá nejméně šestkrát za minutu." },
+       cite: #{ source: "caan-car10-v1", at: "3.1.3.9.4", quote: "shall be repeated at approximately equal intervals, not less than six times per minute" } },
+  ],
+  recognise: #{
+    en: "A steady carrier with lines very close to it (90 and 150 Hz away) and a Morse identification; in an AM receiver a low hum.",
+    cs: "Stálá nosná s čarami těsně u ní (ve vzdálenosti 90 a 150 Hz) a značkou v morseovce; v přijímači AM hluboké hučení.",
+    source: "caan-car10-v1",
+  },
+  gaps: [
+    #{ en: "The values come from a Nepalese national requirement based on ICAO Annex 10, because the ICAO original was not available.", cs: "Hodnoty pocházejí z nepálského předpisu založeného na příloze ICAO 10, protože originál ICAO nebyl dostupný." },
+    #{ en: "The table that pairs localizer and glide path frequencies is not included.", cs: "Tabulka, která páruje kmitočty kurzového a sestupového majáku, zde není." },
+  ],
+}

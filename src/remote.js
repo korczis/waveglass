@@ -1,5 +1,5 @@
-// A radio behind NAT as the page's source: found at the rendezvous (server/rendezvous.py), reached
-// directly over WebRTC, spoken to over data channels by the names server/remote.py answers. The same
+// A radio behind NAT as the page's source: found at the rendezvous (native/server/rendezvous.rs), reached
+// directly over WebRTC, spoken to over data channels by the names native/server/remote.rs answers. The same
 // client the page has for the server, the demo and USB: status, tune, connect and audioSource.
 (function () {
   const { pause: pauseAfter, final, nap, chance, NOT_IT, LONG } = window.WaveglassPatience;
@@ -174,6 +174,7 @@
       // the key is asked for beside the radio in the list, not as a server's token
       status: async () => ({ ...await now.ask('status'), tune_needs_token: false }),
       tune: (update) => now.ask('tune', { update }),
+      plan: (update) => now.ask('plan', update ? { update } : {}),
       connect: (onFrame, onLost) => listen({ kind: 'frames', onItem: (text) => onFrame(JSON.parse(text)), onState: onLost }),
       audioSource: () => (push, signal) => new Promise((done) => {
         const stop = listen({ kind: 'audio', onItem: (buf) => push(window.WaveglassAudio.int16ToFloat(new Uint8Array(buf), null, 2).samples) });
@@ -259,7 +260,9 @@
       if (!source) return;
       const s = source;
       const before = told;
-      const w = await s.way();
+      let w = await s.way();
+      // the browser names the pair a moment after the connection stands
+      while (!w && s === source && told === before) { await pause(100); w = await s.way(); }
       if (s !== source || told !== before || !w) return;
       tell([w.type === 'relay' ? say('connected through a relay') : say('connected directly'), `${w.rtt.toFixed(0)} ms`, s.mayTune ? say('you may tune it') : say('listening only: tuning needs its key')].join(' · '));
     }
@@ -298,10 +301,10 @@
           onEnd: (e) => letGo(heard(e.message), true) });
         if (mine !== turn) { next.close(); return false; }
         source = next;
+        const [asked, unknown] = [keyOf(id), keyOf(id) && !next.mayTune];
+        kept(id, key, next.mayTune); // before the page says that it may tune: who leaves then has the key
         await join(next);
-        $('in-remote-key').value = keyOf(id);
-        const unknown = keyOf(id) && !next.mayTune;
-        kept(id, key, next.mayTune);
+        $('in-remote-key').value = next.mayTune ? key : asked;
         if (unknown) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
         refresh();
         return true;
