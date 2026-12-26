@@ -69,6 +69,38 @@ async function firstClick(browser, fromMenu) {
   }
 }
 
+// A HackRF can already be streaming when a new receiver starts. Load the
+// application's actual worker script in a fresh worker after attaching the
+// profiler. Chrome can otherwise run its entry point before Playwright attaches.
+async function usbStartup(page, coverage) {
+  const [program] = await Promise.all([
+    page.waitForEvent('worker'),
+    page.evaluate(() => { window.program = window.WaveglassDsp.air(); }),
+  ]);
+  const [receiver] = await Promise.all([
+    page.waitForEvent('worker'),
+    page.evaluate(() => {
+      const empty = new Blob([''], { type: 'text/javascript' });
+      window.receiver = new Worker(URL.createObjectURL(empty));
+    }),
+  ]);
+  if (coverage) await coverage.keep();
+  await receiver.evaluate((url) => importScripts(url), program.url());
+  await page.evaluate(async () => {
+    const w = window.receiver;
+    w.onmessage = ({ data }) => { window.firstBlock = data; };
+    w.postMessage({ iq: new Int8Array(262144) });
+    const plan = { feed: true, rate: 2e6, listen: 98e6, rxKey: 'usb', mode: 'wfm',
+      width: 220000, deemph: 50, stereo: true, blend: true };
+    w.postMessage({ plan, module: await window.WaveglassDsp.module() });
+  });
+  await page.waitForFunction(() => !!window.firstBlock);
+  assert.ok(await page.evaluate(() => {
+    const { quality, frames } = window.firstBlock;
+    return quality?.listen === 98e6 && frames.length > 0 && frames.every(Number.isFinite);
+  }), 'the buffered block produced audio for the selected station');
+}
+
 async function recovery(browser) {
   const page = await browser.newPage({ viewport: { width: 1512, height: 844 }, colorScheme: 'dark' });
   const errors = [];
@@ -186,6 +218,29 @@ async function recovery(browser) {
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
   await ready(/^odpojeno$/);
   assert.equal(await page.evaluate(() => window.__flipper.port.readable), null);
+  await step('a HackRF selected during the serial chooser survives cancel and accept', async () => {
+    for (const cancel of [true, false]) {
+      await set({ choosing: true, known: false, cancel });
+      await radios(page);
+      await page.click('#btn-radio-flipper');
+      await page.waitForFunction(() =>
+        /vyberte Flipper/.test(document.getElementById('radio-flipper-state').textContent));
+      await page.click('#btn-usb');
+      await page.waitForFunction(() => window.__sdr.src.usb && window.__fakeHackrf.radio.mode === 1);
+      await page.evaluate(() => window.__flipper.choose());
+      await ready(cancel ? /vybr|zvolen/ : /Testing/);
+      assert.equal(await opens(), cancel ? 12 : 13);
+      assert.equal(await page.getAttribute('#btn-usb', 'aria-pressed'), 'true');
+      assert.ok(await page.evaluate(() => window.__sdr.src.usb && window.__fakeHackrf.radio.mode === 1));
+      await radios(page);
+      await page.click('#btn-usb');
+      await page.waitForFunction(() => window.__sdr.demo && window.__fakeHackrf.radio.mode === 0);
+    }
+    await page.click('#btn-flipper');
+    await ready(/^odpojeno$/);
+  });
+  await step('a USB receiver processes the block that arrived before its module',
+    () => usbStartup(page, cov));
   assert.deepEqual(errors, []);
   if (cov) fs.writeFileSync(coverage, JSON.stringify(await cov.stop()));
   await page.close();

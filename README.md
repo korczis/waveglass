@@ -522,6 +522,13 @@ over a VPN such as Tailscale when the radio is behind another NAT. The page spea
 other client ([OpenAPI](server/openapi.json)), so the spectrum, the sound, RDS, the gains and this browser's
 own receiver all work.
 
+When you pick another radio while a connection is pending, the latest choice wins.
+The selector shares one cancellation signal across HTTP, WebRTC, WebUSB and local sources.
+An address supplies its first status to `take()` in `src/app.js`. An obsolete USB connection
+releases its handle. Each switch has its own version so a late status or tune cannot change
+the new display. The Flipper has a separate session and can stay open across switches.
+`test/radios.cjs` delays a network reply and a USB claim in turn to check both orders.
+
 A page of any other site is refused a tune, with or without a token: only the radio's own page and the sites
 of `--origins` may send one. Behind a proxy that changes the `Host` header, name the page's address there
 too. Programs such as `curl` name no site, so nothing changes for them.

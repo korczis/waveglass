@@ -25,6 +25,8 @@ It does not find a way through NAT by itself: this computer must reach the radio
 
 - test: the radio selector reaches Web Serial before a server answers
 - test: a Flipper recovers while the same radio keeps playing
+- test: a late network answer cannot replace a newer USB radio
+- test: a failed or superseded HackRF open releases its handle
 - test: a radio at an address: its spectrum, tuning with its key, sound
 - test: each reason a radio cannot be opened is said, and the page keeps the radio it had
 - test: the top bar says which radio this is, and its panel is worked by keys alone

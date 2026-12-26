@@ -192,13 +192,13 @@
 
   /** `join(source)` makes a radio the page's source, `leave()` gives the page back what it had, and
    *  `wants()` says what is tuned now: the list can be asked for the radios that receive it. */
-  window.WaveglassRemotes = ({ $, config, say, word, heard, danger, join, leave, wants, changed }) => {
+  window.WaveglassRemotes = ({ $, config, say, word, heard, danger, select, join, leave, wants, changed }) => {
     let known = [];
     const rows = window.WaveglassRadioRows({ list: $('remote-list'), attr: 'remote', onChoose: (id) => choose(id, undefined, true) });
     const repaint = () => rows(known.map((r) => ({ id: r.id, name: word(r.name), about: about(r), tone: 'on', current: r.id === chosen() })));
     let source = null;
     let wanted = ''; // the radio being called now
-    let turn = 0; // a later choice, or Disconnect, ends the calls of the one before
+    let turn = 0; // which choice a key belongs to: one judged for an older choice is not kept
     let asked = 0;
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     let told = 0; // how often something was said: a figure read meanwhile is late
@@ -304,20 +304,28 @@
       const fallback = manual && source?.mayTune ? activeKey : '';
       const key = supplied === undefined ? saved || fallback : supplied;
       $('in-remote-key').value = '';
-      target = wanted = id;
+      const choice = select();
       turn += 1;
       const mine = turn;
+      target = wanted = id;
+      choice.addEventListener('abort', () => {
+        turn += 1; // a key judged after this is not kept
+        if (!wanted) return;
+        wanted = target = '';
+        tell('');
+        paintLeave();
+      }, { once: true });
       tell(say('connecting…'));
       paintLeave();
-      for (let n = 0; mine === turn; n++) {
-        const over = await attempt(id, mine, key, !!(supplied || saved));
-        if (over !== null) { if (mine === turn) { wanted = ''; paintLeave(); } return over; }
+      for (let n = 0; !choice.aborted; n++) {
+        const over = await attempt(id, { choice, mine, key, explicit: !!(supplied || saved) });
+        if (over !== null) { if (!choice.aborted) { wanted = ''; paintLeave(); } return over; }
         await nap(pauseAfter(n, chance()));
       }
       return false;
     }
     /** One call: true when the radio is the page's source, false when it will not be, null to call again. */
-    async function attempt(id, mine, key, explicit) {
+    async function attempt(id, { choice, mine, key, explicit }) {
       try {
         const next = await createRemote(config, id, { key,
           onState: (how) => {
@@ -326,16 +334,16 @@
           },
           onEnd: (e) => letGo(heard(e.message), true) });
         commit(id, mine, key, next.verified);
-        if (mine !== turn) { next.close(); return false; }
+        if (choice.aborted) { next.close(); return false; }
         source = next;
         activeKey = next.verified ? key : '';
         await join(next);
-        if (mine !== turn) return false;
+        if (choice.aborted) return false;
         if (explicit && !next.verified) tell(say('the radio does not know this key: listening only'), true); else await paintSource();
         refresh();
         return true;
       } catch (e) {
-        if (mine !== turn) return false;
+        if (choice.aborted) return false;
         const last = source || final(e);
         tell(last ? say('could not connect: {1}', heard(e.message)) : say('could not connect yet: {1}. It is called again until it answers.', heard(e.message)), true);
         return last ? false : null;
@@ -361,6 +369,7 @@
     });
     $('btn-remote-forget').addEventListener('click', async () => {
       const id = forKey();
+      select(); // a call with the key that is forgotten ends
       turn += 1;
       if (!commit(id, turn, '', false, true)) {
         tell(say('The browser could not forget this key. Check site storage.'), true);
