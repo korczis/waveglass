@@ -15,9 +15,11 @@ crates=$(git -C "$root" ls-files 'native/Cargo.toml' 'native/*/Cargo.toml' | xar
 # A server a test kills while it writes its reading leaves half a file: that one is left out, and a line only
 # it ran is then refused by the gate.
 for crate in $crates; do
+  began=$SECONDS
   cargo llvm-cov --quiet --failure-mode all --manifest-path "$root/$crate/Cargo.toml" --locked --lcov --output-path "$out/${crate//\//-}.lcov"
   # its own tests once more, apart: a function of the C ABI has one name in every test program, and
   # the programs read together say of it that it never ran
   cargo llvm-cov --quiet --failure-mode all --manifest-path "$root/$crate/Cargo.toml" --locked --lib --lcov --output-path "$out/${crate//\//-}-lib.lcov"
+  echo "rust-coverage: $crate, $((SECONDS - began)) s" # so a slow run says which crate it waits for
 done
 echo "rust-coverage: $(ls "$out"/*.lcov | wc -l | tr -d ' ') reading(s) in $1"
