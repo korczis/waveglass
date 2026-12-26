@@ -55,6 +55,7 @@ def settings(argv=None):
                     help="sites whose pages may use this radio from a browser that reaches it, https://host separated by commas")
     ap.add_argument("--bridge-id", default=env("WAVEGLASS_BRIDGE_ID", ""),
                     help="the id a page's address names this radio by; random for each start when not set")
+    ap.add_argument("--find", action="store_true", help="print the devices plugged in that a driver knows, as JSON, and end")
     args = ap.parse_args(argv)
     if args.role not in ROLES:
         ap.error(f"WAVEGLASS_ROLE must be one of {', '.join(ROLES)}")
@@ -107,9 +108,22 @@ def serve(args):
     return servers
 
 
+def found():
+    """The devices plugged in whose driver has a record."""
+    try:
+        from . import drivers
+    except ImportError:  # run as a script
+        import drivers
+    return drivers.found()
+
+
 def main():
     try:
-        servers = serve(settings())
+        args = settings()
+        if args.find:
+            print(json.dumps(found()), flush=True)
+            return
+        servers = serve(args)
     except ValueError as exc:  # a setting that breaks a contract, said in one line
         raise SystemExit(f"waveglass: {exc}") from None
     if os.environ.get(WORKER_SECRET):  # the server that started this radio is gone when its pipe ends

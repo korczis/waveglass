@@ -67,7 +67,7 @@
       if (!(await onChange(true))) current = '';
       await refresh();
     }
-    return { path, key, known, start, far: () => !!far,
+    return { path, key, known, start, choose: pick, far: () => !!far,
       several: () => !box.classList.contains('hidden'), repaint: () => last && paint(last) };
   };
 })();

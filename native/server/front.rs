@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -31,6 +32,8 @@ const RADIOS_BODY_MAX: usize = 256 * 1024;
 const ANSWER_MAX: u64 = 4 << 20;
 /// /readyz looks for the device for up to 20 s.
 const ASK: Duration = Duration::from_secs(25);
+/// SoapySDR takes seconds for a radio that is missing.
+const LOOK: Duration = Duration::from_secs(20);
 /// A stream with nothing to send says so this often, so that a reader that left is noticed.
 const QUIET: Duration = Duration::from_secs(5);
 /// Left and right, or I and Q: a stream is cut between these only.
@@ -75,7 +78,10 @@ pub struct Settings {
     pub token: String,
     /// The SHA-256 of the admin key in hex; "" and nobody manages.
     pub admin: String,
+    /// The program that prints the devices plugged in, a JSON list of their SoapySDR arguments.
+    pub find: Find,
 }
+pub type Find = Box<dyn Fn() -> Command + Send + Sync>;
 
 /// Why a request got no answer: a status and a sentence.
 type No = (u16, String);
@@ -87,6 +93,8 @@ pub struct Front {
     hubs: Mutex<BTreeMap<(String, Kind), Hub>>,
     /// What each radio said of itself last, for when it does not run.
     abouts: Mutex<BTreeMap<String, Value>>,
+    /// One look for devices at a time: SoapySDR opens what it looks at.
+    looking: Mutex<()>,
     /// One change at a time from the file to the processes.
     applying: Mutex<()>,
     agent: ureq::Agent,
@@ -168,7 +176,7 @@ impl Front {
     /// The radios of the file start at once.
     pub fn new(set: Settings, registry: Registry, supervisor: Supervisor) -> Arc<Self> {
         let agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
-        let front = Self { set, registry, supervisor: Arc::new(supervisor), hubs: Mutex::default(), abouts: Mutex::default(), applying: Mutex::default(), agent };
+        let front = Self { set, registry, supervisor: Arc::new(supervisor), hubs: Mutex::default(), abouts: Mutex::default(), looking: Mutex::default(), applying: Mutex::default(), agent };
         if let Ok(all) = front.registry.radios() {
             front.supervisor.apply(&all.radios);
         }
@@ -342,6 +350,17 @@ impl Front {
             .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next()
     }
 
+    /// Takes out of a radio's start-up tuning every switch that powers the antenna.
+    fn unpower(&self, radio: &mut Radio) {
+        for s in self.driver(&radio.driver)["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true) {
+            let id = s["id"].as_str().unwrap_or_default();
+            radio.start.remove(id);
+            if let Some(Value::Object(switches)) = radio.start.get_mut("switches") {
+                switches.remove(id);
+            }
+        }
+    }
+
     // ---- streams ----------------------------------------------------------------------------------
 
     fn stream(&self, radio: &Result<Radio, No>, kind: Kind) -> Result<Answer, No> {
@@ -396,6 +415,9 @@ impl Front {
         if method == "GET" && id.is_empty() {
             return Ok(self.listed(&self.registry.radios().map_err(refused)?));
         }
+        if method == "GET" && id == "found" {
+            return self.found();
+        }
         let mut sent = Map::new();
         if method != "DELETE" {
             // a page of another site cannot send this type without asking first
@@ -416,7 +438,13 @@ impl Front {
             }),
             ("PUT", "") => revision(&mut sent).and_then(|at| self.registry.change(Base::All(at), |all| {
                 sent.remove("schema");
-                all.radios = field(&mut sent, "radios")?.ok_or_else(|| Refused::Invalid("radios: the radios to be".into()))?;
+                let mut next: Vec<Radio> = field(&mut sent, "radios")?.ok_or_else(|| Refused::Invalid("radios: the radios to be".into()))?;
+                // a file from elsewhere starts nothing here and puts no voltage on an antenna
+                for r in &mut next {
+                    r.enabled &= all.find(&r.id).is_ok();
+                    self.unpower(r);
+                }
+                all.radios = next;
                 nothing_else(&sent)
             })),
             ("PATCH", id) if !id.is_empty() => revision(&mut sent).and_then(|at| self.registry.change(Base::One(id, at), |all| {
@@ -449,7 +477,46 @@ impl Front {
             }
             v
         }).collect();
-        say(200, &json!({ "schema": all.schema, "revision": all.revision, "radios": radios }))
+        say(200, &json!({ "schema": all.schema, "revision": all.revision, "radios": radios, "drivers": self.drivers() }))
+    }
+
+    /// What each driver takes, for who fills in a radio: the records without what only the radio needs.
+    fn drivers(&self) -> Value {
+        let files = std::fs::read_dir(self.set.root.join("drivers")).into_iter().flatten().flatten().map(|f| f.path());
+        let mut ids: Vec<String> = files.filter(|p| p.extension().is_some_and(|x| x == "json")).filter_map(|p| Some(p.file_stem()?.to_str()?.to_owned())).collect();
+        ids.sort();
+        const TOLD: [&str; 8] = ["label", "tested", "note", "rates", "default_rate", "freq", "gains", "switches"];
+        ids.into_iter().map(|id| {
+            let record = self.driver(&id);
+            let told: Map<_, _> = TOLD.iter().filter(|k| !record[**k].is_null()).map(|k| ((*k).to_owned(), record[*k].clone())).collect();
+            (id, Value::Object(told))
+        }).collect::<Map<_, _>>().into()
+    }
+
+    /// The devices plugged in that a driver knows, each with the radio that is configured for it.
+    fn found(&self) -> Result<Answer, No> {
+        let _turn = lock(&self.looking);
+        let mut child = (self.set.find)().stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+            .map_err(|e| (503, format!("the look for devices does not start: {e}")))?;
+        let mut out = child.stdout.take().expect("piped");
+        let (tell, said) = channel();
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = out.read_to_string(&mut text);
+            let _ = tell.send(text);
+        });
+        let text = said.recv_timeout(LOOK).unwrap_or_default();
+        let _ = child.kill(); // it has answered, or never will
+        let _ = child.wait();
+        let line = text.lines().last().unwrap_or_default(); // a driver may print above it
+        let mut all: Vec<Value> = serde_json::from_str(line).map_err(|_| (503, "the look for devices found no answer: is SoapySDR installed for the server's Python?".to_owned()))?;
+        let radios = self.registry.radios().map_err(refused)?.radios;
+        for d in &mut all {
+            let its = |r: &&Radio| d["driver"] == r.driver.as_str() && r.device.get("serial").is_none_or(|s| d["serial"] == s.as_str());
+            let radio = radios.iter().find(its).map(|r| r.id.clone());
+            d["radio"] = json!(radio);
+        }
+        Ok(say(200, &json!({ "devices": all })))
     }
 }
 
@@ -556,8 +623,9 @@ impl Site {
         }
         let admin = std::fs::read_to_string(state.join("admin.sha256")).unwrap_or_default().trim().to_owned();
         let page = or("WAVEGLASS_PAGE", &root.join("dist/app/index.html").display().to_string()).into();
-        let set = Settings { page, root: root.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin };
-        let supervisor = Supervisor::new(Default::default(), python(root, or("WAVEGLASS_PYTHON", "python3")));
+        let python3 = or("WAVEGLASS_PYTHON", "python3");
+        let set = Settings { page, root: root.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(root.clone(), python3.clone()) };
+        let supervisor = Supervisor::new(Default::default(), python(root, python3));
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
     pub fn ways(&self) -> impl Iterator<Item = (SocketAddr, &str)> {
@@ -573,6 +641,15 @@ impl Site {
     pub fn stop(&self) {
         self.servers.iter().for_each(|(s, _)| s.stop());
     }
+}
+
+/// The look for devices, by the same interpreter as the radios.
+pub fn find(root: PathBuf, python: String) -> Find {
+    Box::new(move || {
+        let mut c = Command::new(&python);
+        c.arg(root.join("server/waveglass.py")).arg("--find");
+        c
+    })
 }
 
 /// The Python radio as a worker, until it is Rust too. What the server was told for itself it is not told:

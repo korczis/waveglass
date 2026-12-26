@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use waveglass::front::{digest, own_page, python, Front, Settings, Site as Program};
+use waveglass::front::{digest, find, own_page, python, Front, Settings, Site as Program};
 use waveglass::http::Server;
 use waveglass::registry::Registry;
 use waveglass::supervisor::{Supervisor, Times};
@@ -41,7 +41,7 @@ fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     std::fs::write(&file, json!({ "schema": "waveglass-radios/1", "revision": 1, "radios": radios }).to_string()).unwrap();
     let py = std::env::var("WAVEGLASS_PYTHON").unwrap_or_else(|_| "python3".into());
     let times = Times { look: Duration::from_millis(100), pause: (Duration::from_millis(100), Duration::from_secs(1)), ..Times::default() };
-    let set = Settings { page: dir.0.join("app/index.html"), root: root.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into() };
+    let set = Settings { page: dir.0.join("app/index.html"), root: root.clone(), origins: vec![SITE.into()], token: token.into(), admin: admin.into(), find: looks(dir.0.join("found")) };
     let front = Front::new(set, Registry::open(file), Supervisor::new(times, python(root, py)));
     let servers: Vec<_> = [None, Some("b")].into_iter().map(|only| {
         let (server, front) = (Arc::new(Server::bind("127.0.0.1:0").unwrap()), front.clone());
@@ -51,6 +51,14 @@ fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     }).collect();
     let at = |i: usize| format!("http://{}", servers[i].addr());
     Site { base: at(0), only: at(1), front: Some(front), dir, servers }
+}
+/// The look for devices as a program that prints what the test wrote.
+fn looks(file: PathBuf) -> waveglass::front::Find {
+    Box::new(move || {
+        let mut c = std::process::Command::new("cat");
+        c.arg(&file);
+        c
+    })
 }
 fn two() -> Value {
     json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "start": { "freq": 98_000_000, "listen": 98_800_000 } },
@@ -257,11 +265,39 @@ fn radios_are_added_changed_switched_and_removed_while_the_others_play_and_a_res
 
     // what an export gives, an import takes back
     let mut now = manage(&s, "GET", "", Value::Null).1;
+    now.as_object_mut().unwrap().remove("drivers");
     now["radios"].as_array_mut().unwrap().iter_mut().for_each(|r| { r.as_object_mut().unwrap().remove("state"); });
     assert_eq!(manage(&s, "PUT", "", now.clone()).0, 200);
     let kept = Registry::open(s.dir.0.join("radios.json")).radios().unwrap();
     assert_eq!(kept.radios.iter().map(|r| (r.id.as_str(), r.enabled)).collect::<Vec<_>>(), [("a", true), ("b", false), ("off", false)]);
     plays();
+}
+
+#[test]
+fn found_devices_name_their_radio_and_what_each_driver_takes_is_told() {
+    let radios = json!([{ "id": "a", "name": "Attic", "driver": "hackrf", "device": { "serial": "1" } }, { "id": "b", "name": "Any", "driver": "rtlsdr" }]);
+    let s = site("found", radios, "", &digest(KEY));
+    assert_eq!(manage(&s, "GET", "/found", Value::Null).0, 503, "nothing answered");
+    let devices = json!([{ "driver": "hackrf", "serial": "1" }, { "driver": "hackrf", "serial": "2" }, { "driver": "rtlsdr", "serial": "3" }]);
+    std::fs::write(s.dir.0.join("found"), format!("a driver's own words\n{devices}\n")).unwrap();
+    let (status, found) = manage(&s, "GET", "/found", Value::Null);
+    assert_eq!((status, found["devices"].as_array().unwrap().iter().map(|d| d["radio"].clone()).collect::<Vec<_>>()), (200, vec![json!("a"), Value::Null, json!("b")]));
+    assert_eq!(get(&format!("{}/api/radios/found", s.base)).0, 401, "only with the key");
+
+    let c = find("/srv".into(), "py".into())();
+    assert_eq!((c.get_program(), c.get_args().collect::<Vec<_>>()), ("py".as_ref(), vec!["/srv/server/waveglass.py".as_ref(), "--find".as_ref()]));
+
+    let all = manage(&s, "GET", "", Value::Null).1;
+    assert_eq!(all["drivers"].as_object().unwrap().keys().collect::<Vec<_>>(), ["hackrf", "rtlsdr", "sim"]);
+    assert_eq!((&all["drivers"]["rtlsdr"]["switches"][0]["powers_antenna"], &all["drivers"]["hackrf"]["library"]), (&json!(true), &Value::Null));
+}
+
+#[test]
+fn an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna() {
+    let s = site("import", json!([]), "", &digest(KEY));
+    let start = json!({ "freq": 98_000_000, "biastee": true, "switches": { "biastee": true } });
+    let (status, now) = manage(&s, "PUT", "", json!({ "revision": 1, "radios": [{ "id": "n", "name": "New", "driver": "rtlsdr", "enabled": true, "start": start }] }));
+    assert_eq!((status, &now["radios"][0]["enabled"], &now["radios"][0]["start"]), (200, &json!(false), &json!({ "freq": 98_000_000, "switches": {} })));
 }
 
 /// The program as an operator uses it: a key, a server, radios from the command line, a restart.
