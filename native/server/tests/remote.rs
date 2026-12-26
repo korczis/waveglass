@@ -353,8 +353,9 @@ fn it_waits_for_its_radio_and_for_the_rendezvous_and_ends_when_that_refuses_it()
 #[test]
 fn a_firewall_can_name_its_ports_and_a_taken_one_is_passed_over() {
     let (radio, at) = (Radio::new(), place());
-    let taken = UdpSocket::bind("0.0.0.0:0").unwrap();
-    let first = taken.local_addr().unwrap().port().min(65_000);
+    // one with five more above it: the system also hands out the last ones there are
+    let taken = std::iter::repeat_with(|| UdpSocket::bind("0.0.0.0:0").unwrap()).find(|s| s.local_addr().unwrap().port() <= 65_000).unwrap();
+    let first = taken.local_addr().unwrap().port();
     remote(&at, &Settings { ports: format!("{first}-{}", first + 5), ..settings(&radio, &at) }, quick());
     for _ in 0..3 {
         let (mut page, said) = Page::at(&at, KEY);
