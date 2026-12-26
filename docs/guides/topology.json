@@ -110,7 +110,7 @@
     },
     {
       "id": "remote",
-      "label": "Radio's side: server/remote.py",
+      "label": "Radio's side: waveglass remote",
       "link": "operations"
     },
     {

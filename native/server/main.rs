@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use waveglass::gate::{self, Gate, Times, Uplink};
+use waveglass::remote::{self, Reception};
 use waveglass::rendezvous::{self, Desk};
 
 const USAGE: &str = "usage: waveglass mcp    the MCP server over stdio
@@ -14,6 +15,18 @@ const USAGE: &str = "usage: waveglass mcp    the MCP server over stdio
        waveglass rendezvous  where a page and a radio behind NAT find each other
   WAVEGLASS_ADDR, PORT   where it listens (0.0.0.0, 8075)
   WAVEGLASS_RADIOS       who may wait: id:sha256-of-its-secret, separated by commas
+       waveglass remote  the radio's side: it brings a radio at home to that rendezvous
+  WAVEGLASS_REMOTE_RADIO    the radio's address (http://127.0.0.1:8073)
+  WAVEGLASS_RENDEZVOUS      the rendezvous (server/remote.json's)
+  WAVEGLASS_STUN            STUN servers, separated by commas (server/remote.json's)
+  WAVEGLASS_REMOTE_ID, _SECRET   who it is there; the secret has 32 characters or more
+  WAVEGLASS_REMOTE_NAME     its public name (the radio's label)
+  WAVEGLASS_REMOTE_LISTEN   who may see and hear it: all or key (key)
+  WAVEGLASS_REMOTE_KEY      the key that tunes, 16 characters or more
+  WAVEGLASS_REMOTE_CALLERS  how many at once (4)
+  WAVEGLASS_REMOTE_PORTS    the UDP ports it uses, as 60100-60199 (any)
+  WAVEGLASS_RELAY_KEY, _TOKEN, _API  a TURN key, its secret, and where its credentials are asked for
+  WAVEGLASS_TOKEN           the token the radio asks for before it tunes
        waveglass gate   the public door of a rendezvous that runs at home
   PORT                   where it listens (8076)
   WAVEGLASS_GATE_UPLINK  the SHA-256 of the uplink's secret
@@ -45,6 +58,28 @@ fn rendezvous() -> Result<(), String> {
     // untested-end
 }
 
+fn remote() -> Result<(), String> {
+    let known: serde_json::Value = serde_json::from_str(include_str!("../../server/remote.json")).map_err(|e| e.to_string())?;
+    let stun: Vec<_> = known["stun"].as_array().into_iter().flatten().filter_map(|s| s.as_str()).collect();
+    let settings = remote::Settings {
+        radio: or(env("WAVEGLASS_REMOTE_RADIO"), "http://127.0.0.1:8073"),
+        rendezvous: or(env("WAVEGLASS_RENDEZVOUS"), known["rendezvous"].as_str().unwrap_or("")),
+        stun: std::env::var("WAVEGLASS_STUN").unwrap_or_else(|_| stun.join(",")), // set and empty: none
+        id: env("WAVEGLASS_REMOTE_ID"),
+        name: env("WAVEGLASS_REMOTE_NAME"),
+        listen: or(env("WAVEGLASS_REMOTE_LISTEN"), "key"),
+        callers: or(env("WAVEGLASS_REMOTE_CALLERS"), "4"),
+        ports: env("WAVEGLASS_REMOTE_PORTS"),
+        secret: env("WAVEGLASS_REMOTE_SECRET"),
+        key: env("WAVEGLASS_REMOTE_KEY"),
+        token: env("WAVEGLASS_TOKEN"),
+        relay_api: or(env("WAVEGLASS_RELAY_API"), remote::RELAY_API),
+        relay_key: env("WAVEGLASS_RELAY_KEY"),
+        relay_token: env("WAVEGLASS_RELAY_TOKEN"),
+    };
+    Err(Reception::new(&settings, remote::Times::default())?.run())
+}
+
 fn gate() -> Result<(), String> {
     let gate = Arc::new(Gate::new(&env("WAVEGLASS_GATE_UPLINK"), Times::default())?);
     let server = waveglass::http::Server::bind(&format!("0.0.0.0:{}", or(env("PORT"), "8076"))).map_err(|e| e.to_string())?;
@@ -66,6 +101,7 @@ fn main() -> ExitCode {
     let done = match what.as_str() {
         "mcp" => mcp(),
         "rendezvous" => rendezvous(),
+        "remote" => remote(),
         "gate" => gate(),
         "uplink" => uplink(),
         _ => {

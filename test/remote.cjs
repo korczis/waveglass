@@ -1,9 +1,9 @@
 // A radio behind NAT in a real browser: the static page as GitHub Pages serves it, a rendezvous behind its
-// public gate and uplink (native/server/gate.rs, built by scripts/native.sh), a simulated radio host and its remote side (server/remote.py), and a real WebRTC connection between
-// Chrome and aiortc on this machine. The page asks the rendezvous of server/remote.json; the test
+// public gate and uplink (native/server/gate.rs, built by scripts/native.sh), a simulated radio host and its remote side (native/server/remote.rs), and a real WebRTC connection between
+// Chrome and the radio's side on this machine. The page asks the rendezvous of server/remote.json; the test
 // builds one into the page and answers it with the gate it runs itself, and no STUN server is asked.
 //
-//   node test/remote.cjs [--python python3] [--chrome <path>] [--out test/.out]     needs aiortc
+//   node test/remote.cjs [--python python3] [--chrome <path>] [--out test/.out]
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran
 //
 // Exit 0 pass, 1 fail.
@@ -72,7 +72,7 @@ const pages = () => new Promise((resolve) => {
   const door = await run(WAVEGLASS, ['gate'], { PORT: '0', WAVEGLASS_GATE_UPLINK: createHash('sha256').update(SECRET).digest('hex') }, /http:\/\/[\d.]+:\d+/);
   door.url = door.url.replace('0.0.0.0', '127.0.0.1');
   await run(WAVEGLASS, ['uplink'], { WAVEGLASS_GATE: door.url, WAVEGLASS_GATE_SECRET: SECRET, WAVEGLASS_GATE_HOME: desk.url }, /connected to/);
-  const remote = (id, name, listen) => start('remote.py', [], { WAVEGLASS_REMOTE_RADIO: host.url, WAVEGLASS_RENDEZVOUS: desk.url, WAVEGLASS_STUN: '',
+  const remote = (id, name, listen) => run(WAVEGLASS, ['remote'], { WAVEGLASS_REMOTE_RADIO: host.url, WAVEGLASS_RENDEZVOUS: desk.url, WAVEGLASS_STUN: '',
     WAVEGLASS_REMOTE_ID: id, WAVEGLASS_REMOTE_NAME: name, WAVEGLASS_REMOTE_SECRET: SECRET, WAVEGLASS_REMOTE_KEY: KEY, WAVEGLASS_REMOTE_LISTEN: listen }, /waits for callers/);
   const APP = `${site.url}app/`;
 

@@ -27,10 +27,11 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: a page with no rendezvous asks nobody and says so
 - test: anyone sees and hears a radio behind NAT, and only its key tunes it
 - test: a lost connection comes back by itself, and a radio that is gone is said
-- test: test_everybody_sees_and_hears_and_only_the_key_tunes
-- test: test_a_radio_for_the_key_alone_refuses_the_others
+- test: everybody_sees_and_hears_and_only_the_key_tunes
+- test: a_radio_for_the_key_alone_refuses_the_others_and_gives_a_place_back
+- test: two_networks_without_a_direct_way_meet_at_the_relay
 - test: only_an_enrolled_radio_waits_and_says_only_what_the_schema_allows
-- test: test_the_answer_without_the_key_names_no_address_inside
+- test: the_answer_without_the_key_names_no_address_inside
 - test: a_radio_that_asks_anew_gets_the_caller_not_its_older_question
 - doc: **Opens a radio at home from anywhere.**
 - explained: The browser and the radio connect directly and encrypted

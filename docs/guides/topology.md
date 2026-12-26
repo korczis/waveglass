@@ -116,7 +116,7 @@ radio's own page on plain HTTP cannot.
 A radio at home opens from the public page although no address of it can be
 reached from outside. Four programs take part:
 
-- **The radio's side** (`server/remote.py`), beside a radio host. It asks the rendezvous for callers
+- **The radio's side** (`waveglass remote`), beside a radio host. It asks the rendezvous for callers
   and holds the question open, so it only ever connects outwards. It reaches the radio by
   [the HTTP API](catalogue:operations), as a web server does.
 - **The rendezvous** (`waveglass rendezvous`), a small program that may run at home too. It keeps the list of

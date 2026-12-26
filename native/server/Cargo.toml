@@ -2,6 +2,7 @@
 #
 #   waveglass mcp      the MCP server over stdio (mcp.rs)
 #   waveglass rendezvous  where a page and a radio behind NAT find each other (rendezvous.rs)
+#   waveglass remote   the radio's side of a connection from anywhere (remote.rs)
 #   waveglass gate     the public door of a rendezvous at home, and
 #   waveglass uplink   the half beside that rendezvous (gate.rs, ADR 0013)
 #
@@ -34,6 +35,17 @@ sha2 = "0.10"
 socket2 = { version = "0.6", features = ["all"] }
 # The patterns of server/*.schema.json (contract.rs).
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+
+# The radio's side of a connection from anywhere (remote.rs): WebRTC with its TURN client, and the proof of the key.
+webrtc = "0.21.5"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+async-trait = "0.1"
+bytes = "1"
+hmac = "0.12"
+
+[[test]]
+name = "remote"
+path = "tests/remote.rs"
 
 [[test]]
 name = "gateway"

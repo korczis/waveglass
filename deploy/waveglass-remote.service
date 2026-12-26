@@ -1,16 +1,14 @@
 [Unit]
-Description=waveglass: this radio, reachable from the public page through NAT (server/remote.py)
+Description=waveglass: this radio, reachable from the public page through NAT (native/server/remote.rs)
 After=network-online.target waveglass.service
 Wants=network-online.target
 
 [Service]
 User=waveglass
 Group=nogroup
-WorkingDirectory=/opt/waveglass
 # The radio's id at the rendezvous, its secret, its key and who may listen: outside the repository.
 EnvironmentFile=/etc/waveglass-remote.env
-# aiortc lives in an environment of its own: python3 -m venv /opt/waveglass-rtc && .../pip install aiortc
-ExecStart=/opt/waveglass-rtc/bin/python /opt/waveglass/server/remote.py
+ExecStart=/opt/waveglass-gate/waveglass remote
 Restart=always
 RestartSec=10
 NoNewPrivileges=true

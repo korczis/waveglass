@@ -1,6 +1,6 @@
 //! The rendezvous: where a page and a radio behind NAT find each other.
 //!
-//! A radio (server/remote.py) asks here for callers and holds the question open; a page posts its WebRTC
+//! A radio (remote.rs) asks here for callers and holds the question open; a page posts its WebRTC
 //! offer for one radio and gets that radio's answer. Then the two talk to each other directly: no spectrum,
 //! no audio and no tuning passes through here, and nothing is written down.
 //!

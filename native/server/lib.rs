@@ -5,4 +5,5 @@ pub mod gate;
 pub mod gateway;
 pub mod http;
 pub mod mcp;
+pub mod remote;
 pub mod rendezvous;

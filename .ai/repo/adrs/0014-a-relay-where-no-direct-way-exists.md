@@ -31,7 +31,7 @@ LAN (Recommended)"**.
 
 ## Decision
 
-1. `server/remote.py` opens an address at a TURN service for each caller, with a credential made for that
+1. `waveglass remote` opens an address at a TURN service for each caller, with a credential made for that
    caller, and names it in its answer beside the direct ones. ICE takes a direct way where there is one.
 2. Only the radio's side uses the service. A page gets no credential and needs none.
 3. The service is a setting (`WAVEGLASS_RELAY_KEY`, `WAVEGLASS_RELAY_TOKEN`). Without it, or when it does not

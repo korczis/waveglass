@@ -63,12 +63,6 @@
     },
     {
       "check": "python-file",
-      "finding": "server/remote.py",
-      "reason": "written before the order of 2026-12-25; ported with its layer",
-      "issue": "korczis/waveglass#51"
-    },
-    {
-      "check": "python-file",
       "finding": "server/sim.py",
       "reason": "written before the order of 2026-12-25; ported with its layer",
       "issue": "korczis/waveglass#51"
@@ -160,12 +154,6 @@
     {
       "check": "python-file",
       "finding": "tests/test_layers.py",
-      "reason": "tests a Python module, so it goes with it",
-      "issue": "korczis/waveglass#51"
-    },
-    {
-      "check": "python-file",
-      "finding": "tests/test_remote.py",
       "reason": "tests a Python module, so it goes with it",
       "issue": "korczis/waveglass#51"
     },

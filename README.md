@@ -371,18 +371,18 @@ own receiver all work.
 ### A radio behind NAT, from the public page
 
 ```sh
-# beside the radio host: an environment for aiortc, and the program that waits for callers
-python3 -m venv /opt/waveglass-rtc && /opt/waveglass-rtc/bin/pip install aiortc
+# beside the radio host: the program that waits for callers (`waveglass` alone lists every setting)
 export WAVEGLASS_RENDEZVOUS=https://rendezvous.example  # where it waits
 export WAVEGLASS_REMOTE_ID=attic WAVEGLASS_REMOTE_NAME="Attic"
 export WAVEGLASS_REMOTE_SECRET=$(openssl rand -hex 32)   # proves this radio to the rendezvous
 export WAVEGLASS_REMOTE_KEY=$(openssl rand -base64 24)   # who has it may tune
 export WAVEGLASS_REMOTE_LISTEN=all                       # or key: then listening needs it too
-/opt/waveglass-rtc/bin/python server/remote.py
+waveglass remote
 # what the rendezvous must be told, once: the id and the secret's hash, never the secret
 printf '%s:%s\n' attic "$(printf %s "$WAVEGLASS_REMOTE_SECRET" | shasum -a 256 | cut -d' ' -f1)"
 ```
 
+`waveglass remote` is one program and no other file, built by `scripts/native.sh`.
 `deploy/waveglass-remote.service` runs it under systemd with `/etc/waveglass-remote.env`. On the page
 it is under *Radio*, *Radios over the internet*, and `?remote=attic` opens it from a link. The
 rendezvous is `waveglass rendezvous`, one program and no other file: run it on a public https host with
