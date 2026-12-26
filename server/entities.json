@@ -38,7 +38,7 @@
    "title": "Device protocols",
    "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
    "source": "protocols",
-   "count": 25,
+   "count": 29,
    "page": "https://korczis.github.io/waveglass/protocols/",
    "api": "https://korczis.github.io/waveglass/api/protocols.json"
   },
@@ -816,17 +816,21 @@
      "alecto-v1-rain",
      "alecto-v1",
      "auriol-afw2a1",
+     "brennenstuhl-rcs-1000",
      "bresser-3ch",
+     "conrad-rsl366",
      "eurochron-efth-800",
      "ev1527",
      "gt-wt-03",
      "hollarm",
      "ht12e",
+     "ht600",
      "ht6p20",
      "nexus-th",
      "opus-xt300",
      "paradox-magellan",
      "prologue",
+     "pt2262",
      "rubicson",
      "thermopro-tx-2",
      "tx141w",
@@ -1045,6 +1049,27 @@
   },
   {
    "kind": "protocol",
+   "id": "brennenstuhl-rcs-1000",
+   "title": "Brennenstuhl RCS 1000",
+   "summary": "Sets of radio sockets A to D with five small switches for the house code. The sockets of ELRO send the same frame, so the brand cannot be told. There are 32 house codes, and many sets keep the one they came with.",
+   "page": "https://korczis.github.io/waveglass/protocols/brennenstuhl-rcs-1000/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/brennenstuhl-rcs-1000.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 24,
+    "rows": 4,
+    "fields": 3
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
    "id": "bresser-3ch",
    "title": "Bresser 3CH",
    "summary": "A thermometer and hygrometer with three channels. It repeats each reading, with a sum of its bytes.",
@@ -1057,6 +1082,27 @@
     "bits": 40,
     "rows": 15,
     "fields": 5
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "conrad-rsl366",
+   "title": "Conrad RSL366",
+   "summary": "Radio sockets set by two small wheels, a house from 1 to 4 and a key from 1 to 4. All of them share sixteen codes, so a neighbour's remote may switch yours.",
+   "page": "https://korczis.github.io/waveglass/protocols/conrad-rsl366/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/conrad-rsl366.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 24,
+    "rows": 4,
+    "fields": 3
    },
    "relations": {
     "band": [
@@ -1161,6 +1207,27 @@
     "frequency_mhz": 433.92,
     "bits": 12,
     "rows": 4,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "ht600",
+   "title": "HT600",
+   "summary": "Holtek's 3^18 encoders in car and house alarms, garage doors and cordless remotes: eighteen pins, each wired low, high or left open. The code never changes, so a remote once heard is known for good.",
+   "page": "https://korczis.github.io/waveglass/protocols/ht600/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/ht600.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 40,
+    "rows": 3,
     "fields": 2
    },
    "relations": {
@@ -1291,6 +1358,27 @@
     "bits": 36,
     "rows": 7,
     "fields": 6
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "pt2262",
+   "title": "PT2262",
+   "summary": "The encoder chip in remotes for sockets, gates, alarms and toys. Each of its twelve pins is wired low, high or left open, so the code is in the solder or in switches and never changes.",
+   "page": "https://korczis.github.io/waveglass/protocols/pt2262/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/pt2262.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 24,
+    "rows": 4,
+    "fields": 2
    },
    "relations": {
     "band": [

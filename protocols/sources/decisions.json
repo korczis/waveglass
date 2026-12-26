@@ -28,7 +28,8 @@
   "rtl_433:bresser_3ch": "bresser-3ch",
   "mayhem:w-bresser_3ch": "bresser-3ch",
   "rtl_433:alectov1": "alecto-v1",
-  "rtl_433:thermopro_tx2": "thermopro-tx-2"
+  "rtl_433:thermopro_tx2": "thermopro-tx-2",
+  "rtl_433:ht680": "ht600"
  },
  "out": {
   "a rolling code": [

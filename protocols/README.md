@@ -49,7 +49,9 @@ A device's own number is left out of the answer.
 | `base("coding/pairs")` | the record of a level under `base/` |
 | `compose([a, b, …])` | maps merged key by key, a later value wins |
 | `field(name, bits, #{ signed, scale, add })` | the next bits of the frame; the name is one of `server/kinds.json` |
-| `field(name, bits, #{ tristate: true })` | a tri-state field (PT2262 and its kin): every two elements are one digit, `0`, `1` or floating `F`, read as a string of digits |
+| `field(name, bits, #{ digits: [0, 1, 2], lsb })` | a number whose digits are pins of three states, two bits a pin: what a low, a high and an open pin are, or -1 for a state never sent there |
+| `field(name, bits, #{ tristate: true })` | the same pins as text, one of `0`, `1` and `F` each |
+| `field(name, bits, #{ of: [21, 69, 81, 84], add: 1 })` | which one of a list the bits are: 21 is 1, 69 is 2; a list of two is a no and a yes |
 | `field(name, bits, #{ magnitude: true })` | a value whose first bit is its sign and the rest how much |
 | `field(name, bits, #{ absent: 255 })` | the number that means "not measured": the value is left out, never shown as a zero |
 | `field(name, bits, #{ lsb, little, bcd })` | a number sent lowest bit first, lowest byte first, or four bits a digit |
@@ -84,6 +86,15 @@ check holds. For that, `after` is 12 to 32 bits and takes in the bits that end t
 repetition fits every device's preamble; `gap` is longer than the longest run of zeros the fields can make; and
 each named field stands under a check. The build refuses a record that does not hold to this.
 
+### Pins of three states
+
+An encoder chip such as the PT2262 reads each pin as low, high or left open and sends it as two bits: `00`,
+`11`, and one of the two mixed pairs for open. `line.open` says which: `1` for `01` (PT2262), `2` for `10`
+(Holtek 3^18). The other mixed pair is no pin, and a row that has it in a field of pins is not this
+record's. That is the only thing in such a frame that tells one chip from another, so give every pin to a field
+with `digits`, or to a constant. `digits` are `0` and `1`, or `0`, `1` and `2`, each for one state; the first pin is the highest,
+or the lowest with `lsb`. `base("coding/pt2262")` is the line of the PT2262 and its copies.
+
 The decoder is one file for each of these parts, in [`native/rhai/protocol/`](../native/rhai/protocol/mod.rs)
 ([ADR 0024](../.ai/repo/adrs/0024-the-decoder-is-one-file-a-part.md)).
 
@@ -96,6 +107,12 @@ The order of the files never decides. A record whose `crc` holds outweighs one t
 in `rivals`. Where nothing decides, or the frame is one a known device sends, the burst is ambiguous: it is
 counted and listed with the records that read it, and it changes no device. That is how a Rubicson is no
 longer shown as a Nexus-TH with a humidity nobody measured.
+
+Remotes for sockets are the plain case of it. The EV1527 and the PT2262 key the same 24 bits with the same pulses,
+and Brennenstuhl, ELRO and Conrad put a PT2262 behind their switches. Every word of such a remote
+is therefore a word of the chip and of an EV1527 too, and nothing in it is a check. The burst is listed with all their names
+and with no value. The other way about there is proof: a `10` where a pin should be is no PT2262, so 97 of 100
+EV1527 codes are still read as one.
 
 ## A standard with a receiver of its own
 

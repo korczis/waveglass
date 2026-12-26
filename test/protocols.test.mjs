@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
-import { proven, runs, wrong } from '../scripts/protocol-contract.mjs';
+import { proven, runs, span, wrong } from '../scripts/protocol-contract.mjs';
 import { keyed, proves } from '../scripts/protocol-air.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
@@ -68,10 +68,9 @@ for (const p of bursts) {
   const values = p.example.values;
   check(`${p.id}: every field is read back at both its ends`, () => {
     for (const f of p.fields.filter((x) => x.name)) {
-      const ends = f.bits === 1 ? [false, true] : (() => {
+      const ends = kinds[f.name].type === 'boolean' ? [false, true] : (() => {
         const step = f.scale || 1;
-        const low = f.signed ? -(2 ** (f.bits - 1)) : f.magnitude ? 1 - 2 ** (f.bits - 1) : 0;
-        const high = f.magnitude ? 2 ** (f.bits - 1) - 1 : f.bcd ? 10 ** (f.bits / 4) - 1 : low + 2 ** f.bits - 1;
+        const [low, high] = span(f);
         const to = (raw) => {
           const v = (raw + (f.add || 0)) * step;
           return f.fahrenheit ? Math.round(((v - 32) / 1.8) * 10) / 10 : Math.round(v * 1e6) / 1e6;
@@ -354,6 +353,128 @@ check('HT12E reads a datasheet waveform written by hand, not by the encoder (gap
   const [got] = decode(runs, 433.92e6).filter((r) => r.protocol === 'ht12e');
   assert.equal(got && got.raw, 'a3e', 'the hand-built HT12E a3e burst reads a3e');
   assert.deepEqual(got.values, { id: 163, button: 14 }, 'and reads its fields');
+});
+/* symbols of three states: the waveforms below are written from the sources, by no code of the encoder's */
+const PINS = {
+  // a pin as the data sheets draw it, in units: PT2262 p. 4, pulse then gap; Holtek 3^18 p. 5, gap then pulse
+  pt2262: { 0: [1, 3, 1, 3], 1: [3, 1, 3, 1], F: [1, 3, 3, 1] },
+  ht600: { 0: [1, 2, 1, 2], 1: [2, 1, 2, 1], F: [2, 1, 1, 2] },
+};
+const pins = (chip, word) => [...word.replace(/ /g, '')].flatMap((x) => PINS[chip][x]);
+/** Four words of a PT2262, each with its sync behind it, as the chip sends them. */
+const princeton = (word, us = 350) => Array.from({ length: 4 }, () => [...pins('pt2262', word), 1, 124 / 4]).flat().slice(0, -1).map((x) => x * us);
+const read = (runs, id) => examine(runs).candidates.find((c) => c.protocol === id && c.status === 'valid');
+const readers = (runs, records = protocols) => examine(runs, records).candidates.filter((c) => c.status === 'valid').map((c) => c.protocol).sort();
+const SOCKETS = ['brennenstuhl-rcs-1000', 'conrad-rsl366'];
+
+check('a measured burst of a socket remote is read as its author read it, and no brand is claimed', () => {
+  // M. Hertel's capture, "unit 3, key 1 off", in microseconds; the sync pulse and its silence come first there
+  const word = [446, 1267, 1304, 419, 439, 1276, 1299, 422, 434, 1280, 437, 1281, 436, 1281, 1293, 426, 430, 1289, 427, 1287, 429, 1291, 1283, 432,
+    426, 1291, 1283, 441, 416, 1298, 1277, 442, 417, 1301, 1273, 447, 413, 1301, 1271, 449, 410, 1308, 1266, 459, 399, 1316, 399, 1316];
+  const runs = [...[1, 2, 3].flatMap(() => [433, 13291, ...word]), 433];
+  assert.deepEqual(read(runs, 'conrad-rsl366').values, { id: 3, channel: 1, on: false });
+  assert.deepEqual([read(runs, 'pt2262').raw, read(runs, 'pt2262').count], ['511554', 3]);
+  const said = examine(runs);
+  assert.deepEqual([said.status, said.reading, readers(runs)], ['ambiguous', null, ['conrad-rsl366', 'ev1527', 'pt2262']]);
+});
+check('the words of the sources are read from pulses written by hand', () => {
+  const of = (id, word) => read(princeton(word), id)?.values;
+  // the captures of an AB440 whose switches stand on, off, on, on, on
+  for (const [bits, channel, on] of [['000100000000010101010001', 1, true], ['000100000000010101010100', 1, false], ['000100000001000101010001', 2, true], ['000100000001010001010001', 3, true]]) {
+    const word = bits.match(/../g).map((b) => ({ '00': '0', 11: '1', '01': 'F' })[b]).join('');
+    assert.deepEqual(of('brennenstuhl-rcs-1000', word), { id: 23, channel, on }, bits);
+  }
+  assert.deepEqual(of('conrad-rsl366', 'FFF0 0FFF FFF F'), { id: 4, channel: 1, on: true });
+  assert.equal(of('conrad-rsl366', '00FF 0FFF FFF F'), undefined, 'two houses at once');
+  assert.deepEqual(of('pt2262', '1F0F1010 0001'), { id: [1, 2, 0, 2, 1, 0, 1, 0].reduce((n, d) => n * 3 + d, 0), button: 1 });
+});
+check('Holtek\'s HT680 example is read from the drawings of its data sheet (gap-first, its sync no pin)', () => {
+  // p. 4: 36 units low, then the sync 1 1 2 2 1 1 2 2 1, high first; p. 5 the pins; p. 6 the word
+  const word = [1, 1, 2, 2, 1, 1, 2, 2, 1, ...pins('ht600', '0F01FF1F00FF FFF1FF')];
+  for (const T of [160, 330, 640]) {
+    const runs = [...word, 36, ...word, 36, ...word].map((x) => x * T);
+    const said = examine(runs);
+    assert.deepEqual([said.status, said.reading?.protocol, said.reading?.raw, said.reading?.count], ['valid', 'ht600', '523ae0aaba', 3], `at ${T} us`);
+  }
+  const other = [1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, ...pins('ht600', 'F01FF1F00FF FFF1FF')]; // the first pin is the pair that is none
+  assert.equal(examine([...other, 36, ...other, 36, ...other].map((x) => x * 330)).status, 'no_match');
+});
+check('sockets, chip and EV1527 share words: each names every rival it has, and no frame of theirs has one name', () => {
+  const words = {
+    'brennenstuhl-rcs-1000': () => Array.from({ length: 256 }, (_, i) => ({ id: i & 31, channel: ((i >> 5) & 3) + 1, on: i > 127 })),
+    'conrad-rsl366': () => Array.from({ length: 32 }, (_, i) => ({ id: (i & 3) + 1, channel: ((i >> 2) & 3) + 1, on: i > 15 })),
+  };
+  const near = protocols.filter((p) => ['ev1527', 'pt2262', ...SOCKETS].includes(p.id));
+  for (const id of SOCKETS) {
+    const p = protocols.find((x) => x.id === id);
+    const met = {};
+    for (const v of words[id]()) {
+      const runs = encode(p, v);
+      const said = readers(runs, near);
+      assert.ok(said.includes(id) && said.includes('pt2262') && said.includes('ev1527'), `${id} ${JSON.stringify(v)}`);
+      assert.deepEqual([examine(runs, near).status, examine(runs, near).reading], ['ambiguous', null]);
+      for (const other of said) if (other !== id) met[other] = (met[other] || 0) + 1;
+    }
+    console.log(`     ${id}: ${words[id]().length} words, of them read by ${Object.entries(met).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+    assert.deepEqual(Object.keys(met).sort(), [...p.rivals].sort(), id);
+    for (const other of p.rivals) assert.ok(protocols.find((x) => x.id === other).rivals.includes(id), `${other} names ${id}`);
+  }
+});
+check('a pair no pin makes is an EV1527 for certain, and a code without one is open', () => {
+  const ev = protocols.find((p) => p.id === 'ev1527');
+  let open = 0;
+  const tries = 5000;
+  for (let i = 0; i < tries; i += 1) {
+    const id = Math.floor(random() * 2 ** 20);
+    const button = Math.floor(random() * 16);
+    const bits = (id * 16 + button).toString(2).padStart(24, '0');
+    const said = examine(encode(ev, { id, button }));
+    const pinned = bits.match(/../g).every((b) => b !== '10');
+    assert.deepEqual([said.status, said.reading?.protocol], pinned ? ['ambiguous', undefined] : ['valid', 'ev1527'], bits);
+    open += pinned;
+  }
+  console.log(`     ${open} of ${tries} random EV1527 codes fit a PT2262 too, by count (3/4)^12 = ${((0.75 ** 12) * 100).toFixed(2)} %`);
+  assert.ok(Math.abs(open / tries - 0.75 ** 12) < 0.0125);
+});
+check('random rows of the right pulses, sent often enough: how seldom each record reads one', () => {
+  // equal rows prove a frame was sent, not by whom: this is what the pins and the constants alone keep out
+  const share = { pt2262: 0.75 ** 12, 'brennenstuhl-rcs-1000': 256 / 2 ** 24, 'conrad-rsl366': 32 / 2 ** 24, ht600: 0.75 ** 18 / 16 };
+  for (const [id, most] of Object.entries(share)) {
+    const p = protocols.find((x) => x.id === id);
+    const plain = { ...p, fields: [{ name: 'id', bits: 16 }, { name: 'button', bits: p.frame.bits - 16 }] };
+    const tries = 5000;
+    let read = 0;
+    for (let i = 0; i < tries; i += 1) {
+      const runs = encode(plain, { id: Math.floor(random() * 2 ** 16), button: Math.floor(random() * 2 ** (p.frame.bits - 16)) });
+      read += readers(runs, [p]).length;
+    }
+    console.log(`     ${id}: ${read} of ${tries} random rows, by count ${(most * 100).toPrecision(2)} %`);
+    assert.ok(Math.abs(read / tries - most) < 0.02, `${id}: ${read} of ${tries}`);
+  }
+});
+check('what is wrong with a field of symbols, or a list, is said', () => {
+  const by = (id) => protocols.find((x) => x.id === id);
+  const says = (id, change) => { const r = structuredClone(by(id)); change(r); return wrong(r, kinds).join(' | '); };
+  for (const id of ['pt2262', 'ht600', ...SOCKETS]) assert.equal(says(id, () => {}), '', id);
+  for (const [id, change, what] of [
+    ['pt2262', (r) => { delete r.line.open; }, /fields\[0\] is of symbols: the line says in open/],
+    ['pt2262', (r) => { r.fields[0].bits = 15; r.fields[1].bits = 9; }, /a symbol is two bits, and begins at an even one/],
+    ['pt2262', (r) => { r.fields[0].signed = true; r.fields[0].bcd = true; }, /is of symbols, so it has no signed, no bcd/],
+    ['pt2262', (r) => { r.fields[0].digits = [0, -1, 2]; }, /its digits are 0 and 1, or 0, 1 and 2/],
+    ['pt2262', (r) => { r.fields[0].digits = [0, 1, 1]; }, /each for one state/],
+    ['pt2262', (r) => { r.fields[0] = { name: 'id', bits: 16, tristate: true }; delete r.line.open; }, /fields\[0\] is of symbols/],
+    ['conrad-rsl366', (r) => { r.fields[0].of[0] = 256; }, /not every number of it fits its 8 bits/],
+    ['conrad-rsl366', (r) => { r.fields[0].lsb = true; }, /its bits are compared as they stand/],
+    ['conrad-rsl366', (r) => { r.fields[3].of = [0, 1, 2]; }, /on is a boolean, in 2 bits/],
+    ['conrad-rsl366', (r) => { r.fields[1].flip = true; }, /only a single bit is turned over/],
+  ]) assert.match(says(id, change), what);
+  const turned = structuredClone(by('conrad-rsl366'));
+  turned.fields[3].flip = true;
+  assert.equal(wrong(turned, kinds).join(), '', 'a list of two may be turned over, as a bit may');
+});
+check('a page says what a pin left open is on the air', () => {
+  assert.equal(keyed(protocols.find((x) => x.id === 'pt2262')).find(([k]) => k === 'A pin left open')[1], 'a zero, then a one');
+  assert.equal(keyed(protocols.find((x) => x.id === 'ht600')).find(([k]) => k === 'A pin left open')[1], 'a one, then a zero');
 });
 console.log(failed ? `protocols: ${failed} failed` : `protocols: ${held} cases held`);
 process.exitCode = failed ? 1 : 0;
