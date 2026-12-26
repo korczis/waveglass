@@ -144,7 +144,7 @@
       for (let n = 0; ; n++) {
         onState(n < LONG ? 'reconnecting' : 'away');
         await nap(pauseAfter(n, chance()));
-        if (closed) return;
+        if (closed) break;
         try {
           const [next, hello] = await greeted(config, id, key);
           if (closed) { next.close(); return; }
@@ -156,10 +156,7 @@
           keep();
           return;
         } catch (e) {
-          if (!final(e)) continue;
-          closed = true;
-          onEnd(e);
-          return;
+          if (final(e)) { closed = true; onEnd(e); return; }
         }
       }
     }
