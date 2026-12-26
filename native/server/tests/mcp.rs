@@ -137,9 +137,7 @@ fn an_agent_drives_the_simulated_radio() {
     assert_eq!(a.ask("initialize", json!({ "protocolVersion": PROTOCOL }))["result"]["serverInfo"]["name"], "waveglass");
     a.say(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
     assert_eq!(a.ask("ping", json!({}))["result"], json!({}));
-    let mut tools = read("mcp.json")["tools"].as_array().unwrap().clone();
-    tools.extend(waveglass::survey::tools());
-    assert_eq!(a.ask("tools/list", json!({}))["result"]["tools"], json!(tools));
+    assert_eq!(a.ask("tools/list", json!({}))["result"]["tools"], read("mcp.json")["tools"]);
 
     // tuning: in megahertz, each refusal in the radio's own words
     assert_eq!(a.tool("status", json!({})).unwrap()["simulated"], true);

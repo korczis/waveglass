@@ -211,6 +211,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "json-abi"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -474,8 +481,17 @@ dependencies = [
  "httparse",
  "serde_json",
  "sha2",
- "spectrum-core",
  "ureq",
+ "waveglass-survey",
+]
+
+[[package]]
+name = "waveglass-survey"
+version = "0.1.0"
+dependencies = [
+ "json-abi",
+ "serde_json",
+ "spectrum-core",
 ]
 
 [[package]]

@@ -167,48 +167,8 @@ pub fn call(request: &str) -> Value {
     }
 }
 
-// ---- the ABI: the caller allocates, writes the script, and reads back a length and the bytes -----
-
-/// Room for `len` bytes, for the caller to write a script into.
-#[no_mangle]
-pub extern "C" fn wg_alloc(len: usize) -> *mut u8 {
-    Box::into_raw(vec![0u8; len].into_boxed_slice()) as *mut u8
-}
-
-/// Gives back what wg_alloc or wg_eval returned.
-///
-/// # Safety
-/// `ptr` and `len` are those of one earlier wg_alloc, or of wg_eval's answer with its 4-byte head.
-#[no_mangle]
-pub unsafe extern "C" fn wg_free(ptr: *mut u8, len: usize) {
-    drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)));
-}
-
-/// Evaluates the UTF-8 script at `ptr`: the answer's length (u32, little endian), then its JSON.
-///
-/// # Safety
-/// `ptr` points to `len` bytes that wg_alloc returned and the caller wrote.
-#[no_mangle]
-pub unsafe extern "C" fn wg_eval(ptr: *const u8, len: usize) -> *mut u8 {
-    answered(ptr, len, eval)
-}
-
-/// Answers the UTF-8 JSON request at `ptr` (see `call`), in the same form.
-///
-/// # Safety
-/// As for wg_eval.
-#[no_mangle]
-pub unsafe extern "C" fn wg_call(ptr: *const u8, len: usize) -> *mut u8 {
-    answered(ptr, len, call)
-}
-
-unsafe fn answered(ptr: *const u8, len: usize, by: fn(&str) -> Value) -> *mut u8 {
-    let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len));
-    let answer = by(&text).to_string().into_bytes();
-    let mut out = (answer.len() as u32).to_le_bytes().to_vec();
-    out.extend(answer);
-    Box::into_raw(out.into_boxed_slice()) as *mut u8
-}
+// the ABI (native/json): wg_eval takes a script, wg_call a request to the protocol host
+json_abi::exports!(wg_eval => eval, wg_call => call);
 
 #[cfg(test)]
 mod tests {

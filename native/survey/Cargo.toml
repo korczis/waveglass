@@ -1,0 +1,38 @@
+# What a radio has shown, as questions (lib.rs), for whoever sees its frames: the program `waveglass`
+# asks it as a library, the page as a small wasm module (page.rs).
+#
+#   scripts/native.sh   builds the wasm
+[package]
+name = "waveglass-survey"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+json-abi = { path = "../json" }
+spectrum-core = { path = "../core" }
+serde_json = "1"
+
+# The list of tools is written with its keys where they stand.
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[[test]]
+name = "survey"
+path = "tests/survey.rs"
+
+[[bench]]
+name = "survey"
+path = "bench.rs"
+harness = false
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

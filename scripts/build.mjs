@@ -18,7 +18,7 @@
 //
 //   node scripts/build.mjs        exit 0 built, 1 failed
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,9 +82,12 @@ rmSync(tmp, { recursive: true });
 
 // algoglyph's DSP as wasm32 (scripts/native.sh builds it from the pinned revision): the page's
 // receiver and transmitter, inlined as base64 so the page stays one file.
-let wasm;
-try { wasm = readFileSync(join(root, 'src/wasm/agdsp.wasm')).toString('base64'); }
-catch { throw new Error('src/wasm/agdsp.wasm is missing: run scripts/native.sh first'); }
+const inlined = (file) => {
+  if (!existsSync(join(root, file))) throw new Error(`${file} is missing: run scripts/native.sh first`);
+  return readFileSync(join(root, file)).toString('base64');
+};
+const wasm = inlined('src/wasm/agdsp.wasm');
+const surveyWasm = inlined('src/wasm/survey.wasm'); // what the radio showed, remembered (native/survey)
 // The bands and the agent tools, the same file the MCP server reads.
 const mcp = JSON.stringify(JSON.parse(readFileSync(join(root, 'server/mcp.json'), 'utf8')));
 const algoglyph = readFileSync(join(root, 'native/Cargo.toml'), 'utf8').match(/rev = "([0-9a-f]{40})"/)[1];
@@ -161,6 +164,7 @@ function radio(tr) {
     .replace('<!--REMOTE-->', () => JSON.stringify(JSON.parse(readFileSync(join(root, 'server/remote.json'), 'utf8'))))
     .replace('<!--STATIONS-->', () => stations)
     .replace('<!--AGDSP_WASM-->', () => wasm)
+    .replace('<!--SURVEY_WASM-->', () => surveyWasm)
     .replace('<!--ALGOGLYPH-->', () => algoglyph)
     .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
     .replace('<!--BANDS-->', () => inPage(bandData))

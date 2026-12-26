@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use algoglyph_kernels::dsp::measure::fft;
 use serde_json::{json, Map, Value};
 
-use crate::survey::{tools, Survey, QUESTIONS};
+use waveglass_survey::{Survey, QUESTIONS};
 
 pub const PROTOCOL: &str = "2025-06-18";
 const HOME: &str = "http://127.0.0.1:8073";
@@ -57,8 +57,9 @@ pub struct Api {
     token: String,
     bridge: String,
     agent: ureq::Agent,
-    /// What this radio has shown so far, for the questions of survey.rs.
+    /// What this radio has shown so far, for the questions of native/survey.
     seen: Mutex<Survey>,
+    began: Instant,
 }
 
 impl Api {
@@ -66,7 +67,7 @@ impl Api {
         let base = if base.is_empty() { HOME } else { base };
         Self { base: base.trim_end_matches('/').into(), token: token.into(), bridge: bridge.into(),
             agent: ureq::Agent::config_builder().http_status_as_error(false).build().into(),
-            seen: Mutex::new(Survey::new(&BANDS)) }
+            seen: Mutex::new(Survey::new(&BANDS)), began: Instant::now() }
     }
 
     fn at(&self, path: &str) -> String {
@@ -126,10 +127,10 @@ impl Api {
         Ok(())
     }
 
-    /// Answers a question of survey.rs, from this radio's memory and what it shows meanwhile.
+    /// Answers a question of native/survey, from this radio's memory and what it shows meanwhile.
     pub fn ask(&self, question: &str, args: &Map<String, Value>) -> Told {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        seen.answer(question, args, |seconds, each| self.frames(seconds, each))
+        seen.answer(question, args, || self.began.elapsed().as_secs_f64(), |seconds, each| self.frames(seconds, each))
     }
 
     /// The last frame of `seconds` of watching. The radio hears a band for devices only while someone
@@ -332,7 +333,7 @@ pub fn handle(api: &Api, msg: &Value) -> Option<Value> {
             "serverInfo": { "name": "waveglass", "version": env!("CARGO_PKG_VERSION") },
             "instructions": "One shared, receive-only software-defined radio. Tune, read the spectrum and peaks, and listen to FM. What is seen is remembered: survey, emissions, changes and explain ask that memory." }),
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": list(&SPEC["tools"]).cloned().chain(tools()).collect::<Vec<_>>() }),
+        "tools/list" => json!({ "tools": SPEC["tools"] }),
         "tools/call" => {
             let p = &msg["params"];
             let told = call(api, p["name"].as_str().unwrap_or_default(), &p["arguments"]);

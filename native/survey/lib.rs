@@ -1,10 +1,12 @@
 //! What has been seen and heard, as questions: how much of a range was looked at, which signals
 //! there are, what is new, and why a signal is called what it is.
 //!
-//! Each question is one entry of [`QUESTIONS`]. The MCP tools and the command line are made from
-//! that list, so neither can say something else than the other.
+//! Each question is one entry of [`QUESTIONS`]. The MCP tools, the page's and the command line are
+//! made from that list, so none can say something else than the others. It reads no clock: the caller
+//! says what time it is.
+pub mod page;
+
 use std::fmt::Write as _;
-use std::time::Instant;
 
 use serde_json::{json, Map, Value};
 use spectrum_core::ledger::{Use, NO_LEVEL};
@@ -60,6 +62,14 @@ fn takes(q: &Question) -> impl Iterator<Item = &Arg> {
     std::iter::once(&SECONDS).chain(q.args)
 }
 
+fn question(name: &str) -> Result<&'static Question, String> {
+    QUESTIONS.iter().find(|q| q.name == name).ok_or_else(|| format!("no question {name}"))
+}
+/// How long to watch before this question is answered; what is wrong with it, before any wait.
+pub fn seconds(name: &str, asked: &Map<String, Value>) -> Result<f64, String> {
+    Ok(Given::read(question(name)?, asked)?.number(SECONDS.name))
+}
+
 /// The arguments of one question, checked and filled.
 struct Given(Map<String, Value>);
 impl Given {
@@ -107,8 +117,10 @@ struct Band {
 pub struct Survey {
     watch: Watch,
     bands: Vec<Band>,
+    /// The tuning of the frame before, Hz.
+    tuned: Option<(f64, f64)>,
     /// The time of the newest frame by the radio's clock, and when it came by ours.
-    heard: Option<(f64, Instant)>,
+    heard: Option<(f64, f64)>,
 }
 
 fn mhz(hz: i64) -> f64 {
@@ -141,15 +153,17 @@ impl Survey {
         }).collect();
         let of = bands.clone();
         let reach = move |hz: i64| of.iter().find(|b| b.parts.iter().any(|p| (p.0..=p.1).contains(&hz))).map_or(REACH, |b| b.reach.max(REACH));
-        Self { watch: Watch::new(CELL, reach), bands, heard: None }
+        Self { watch: Watch::new(CELL, reach), bands, tuned: None, heard: None }
     }
 
     /// Takes a frame of the radio (frame/1). One that only draws is passed over: its peaks are left
-    /// out, and that is not the same as having none.
-    pub fn see(&mut self, f: &Value) {
+    /// out, and that is not the same as having none. So is the first one after a retune: a radio's buffers
+    /// hold a last look at the old frequency, named as the new one. `here` is when it came, by our clock in seconds.
+    pub fn see(&mut self, f: &Value, here: f64) {
         let (Some(t), Some(freq), Some(rate), Some(floor)) = (f["t"].as_f64(), f["freq"].as_f64(), f["rate"].as_f64(), f["floor"].as_f64()) else { return };
-        self.heard = Some((t, Instant::now()));
-        if f["between"] == true {
+        self.heard = Some((t, here));
+        let retuned = self.tuned.replace((freq, rate)).is_some_and(|t| t != (freq, rate));
+        if retuned || f["between"] == true {
             return;
         }
         let db: Vec<f32> = f["db"].as_array().into_iter().flatten().filter_map(|v| v.as_f64().map(|x| x as f32)).collect();
@@ -161,23 +175,23 @@ impl Survey {
     }
 
     /// Answers a question. `watch` is given the seconds to watch the radio, once the arguments are
-    /// known to be right, and hands over each frame.
-    pub fn answer(&mut self, name: &str, asked: &Map<String, Value>, watch: impl FnOnce(f64, &mut dyn FnMut(Value)) -> Result<(), String>) -> Answer {
-        let q = QUESTIONS.iter().find(|q| q.name == name).ok_or_else(|| format!("no question {name}"))?;
+    /// known to be right, and hands over each frame; `here` reads our clock.
+    pub fn answer(&mut self, name: &str, asked: &Map<String, Value>, here: impl Fn() -> f64, watch: impl FnOnce(f64, &mut dyn FnMut(Value)) -> Result<(), String>) -> Answer {
+        let q = question(name)?;
         let given = Given::read(q, asked)?;
         let seconds = given.number(SECONDS.name);
         if seconds > 0.0 {
             let (before, mut why) = (self.heard, None);
             watch(seconds, &mut |f| {
                 why = f["error"].as_str().map(str::to_owned).or(why.take());
-                self.see(&f);
+                self.see(&f, here());
             })?;
             if self.heard == before {
                 return Err(why.unwrap_or_else(|| "the radio sent no spectrum".into()));
             }
         }
         self.watch.close();
-        let now = self.heard.map_or(0.0, |(t, came)| t + came.elapsed().as_secs_f64());
+        let now = self.heard.map_or(0.0, |(t, came)| t + here() - came);
         (q.run)(self, &given, (now * 1e3) as i64)
     }
 
@@ -250,11 +264,15 @@ impl Survey {
     }
 }
 
+/// A whole number without a fraction, as everybody writes it.
+fn plain(x: f64) -> Value {
+    if x.fract() == 0.0 { json!(x as i64) } else { json!(x) }
+}
 /// What an argument takes, as JSON Schema.
 fn schema(a: &Arg) -> Value {
     match a.takes {
-        Takes::Number { least, most, without } if (least..=most).contains(&without) => json!({ "type": "number", "minimum": least, "maximum": most, "default": without, "description": a.about }),
-        Takes::Number { least, most, .. } => json!({ "type": "number", "minimum": least, "maximum": most, "description": a.about }),
+        Takes::Number { least, most, without } if (least..=most).contains(&without) => json!({ "type": "number", "minimum": plain(least), "maximum": plain(most), "default": plain(without), "description": a.about }),
+        Takes::Number { least, most, .. } => json!({ "type": "number", "minimum": plain(least), "maximum": plain(most), "description": a.about }),
         Takes::Word(words) => json!({ "type": "string", "enum": words, "default": words[0], "description": a.about }),
     }
 }

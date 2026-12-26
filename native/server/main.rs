@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use waveglass::gate::{self, Gate, Times, Uplink};
-use waveglass::survey;
+use waveglass_survey as survey;
 
 const USAGE: &str = "usage: waveglass mcp    the MCP server over stdio
   WAVEGLASS_URL     the radio's address (http://127.0.0.1:8073)

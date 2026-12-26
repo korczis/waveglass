@@ -22,8 +22,8 @@ path = "main.rs"
 [dependencies]
 # The FFT; the revision is native/Cargo.toml's.
 algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b958960cdeafb949bb5588fccd8b5ae8ad68", default-features = false, features = ["dsp-abi"] }
-# What a scanner decides and remembers (native/core).
-spectrum-core = { path = "../core" }
+# What the radio showed, as questions (native/survey).
+waveglass-survey = { path = "../survey" }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The HTTP client: blocking, with TLS for a radio behind an HTTPS address.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
@@ -35,10 +35,6 @@ sha2 = "0.10"
 [[test]]
 name = "gate"
 path = "tests/gate.rs"
-
-[[test]]
-name = "survey"
-path = "tests/survey.rs"
 
 [[test]]
 name = "mcp"
