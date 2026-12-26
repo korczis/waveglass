@@ -39,11 +39,12 @@ impl Coding {
             Some(_) => None,
         }
     }
-    /// The rows of a burst that have the frame's length.
-    pub fn rows(&self, runs: &[f64], frame: &Frame) -> Vec<Vec<bool>> {
+    /// The rows of a burst that have the frame's length. `holds` says whether a check in a row is the one its
+    /// bits make: a coding without a mark needs it to know where a row really was.
+    pub fn rows(&self, runs: &[f64], frame: &Frame, holds: &dyn Fn(&[bool]) -> bool) -> Vec<Vec<bool>> {
         match self {
             Coding::Pairs(line) => line.rows(runs, frame.bits, frame.lead, frame.tail),
-            Coding::Cells(line) => line.rows(runs, frame),
+            Coding::Cells(line) => line.rows(runs, frame, holds),
         }
     }
     /// The burst these bits are on the air: the inverse of `rows`.

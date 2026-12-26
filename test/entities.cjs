@@ -594,6 +594,44 @@ async function step(name, fn) {
     }
   });
 
+  await step('the figure of a frame draws a line of cells too: its rows are found, one is lost, a slow clock is read', async () => {
+    // no published record uses these codings yet, so a page is given one that does
+    const device = (await (await page.request.get(at('api/protocols.json'))).json()).items.find((x) => x.id === 'nexus-th');
+    const fields = [{ name: 'id', bits: 8 }, { name: 'temperature', bits: 16, signed: true, scale: 0.1 }, { bits: 8, check: true }];
+    const checks = [{ kind: 'xor', width: 8, over: [0, 24] }];
+    const lines = [{ line: { code: 'manchester', cell: 500, gap: 4000 }, after: [12, 1] }, { line: { code: 'manchester', first: 'gap', cell: 500, gap: 4000 }, after: [12, 1] },
+      { line: { code: 'nrz', cell: 100, gap: 5000 }, after: [16, 0xaa2d] }];
+    for (const { line, after } of lines) {
+      const url = at(`protocols/${device.id}/`);
+      await page.route(url, async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.text()).replace(/(<script[^>]*id="frame-props"[^>]*>)([^<]*)/, (_, tag, text) => {
+          const props = JSON.parse(text);
+          const { label } = JSON.parse(props.record);
+          return tag + JSON.stringify({ ...props, record: JSON.stringify({ id: device.id, label, line, frame: { bits: 32, repeats: 3, after }, fields, checks }) });
+        });
+        await route.fulfill({ response: answer, body });
+      });
+      await page.goto('about:blank');
+      await page.goto(url);
+      await ready();
+      await page.locator('#frame').scrollIntoViewIfNeeded();
+      const out = (name) => page.$eval(`[data-fig-out="${name}"]`, (o) => o.textContent);
+      const drawn = (n) => page.waitForFunction((k) => Number(document.getElementById('frame').dataset.drawn || 0) > k, n, { timeout: 20000 });
+      await drawn(0);
+      const reading = await out('reading');
+      assert.match(reading, /: .+ · /, line.code);
+      assert.equal(await out('rows'), '3');
+      for (const [name, value, rows] of [['lost', 1, '2'], ['lost', 2, '1'], ['lost', 0, '3'], ['clock', 2, '3']]) {
+        const n = await L(() => Number(document.getElementById('frame').dataset.drawn));
+        await page.$eval(`#frame-frame [data-fig-control="${name}"]`, (c, v) => { c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); }, String(value));
+        await drawn(n);
+        assert.deepEqual([await out('rows'), await out('reading')], [rows, reading], `${line.code}: ${name} ${value}`);
+      }
+      await page.unroute(url);
+    }
+  });
+
   await step('a node graph is Cytoscape laid out by ELK: zoomed, moved and read by mouse, wheel, fingers, keys and buttons; a card opens its page; one that fails is tried again', async () => {
     const graph = (fn, arg) => page.evaluate(([src, x]) => {
       const f = window.WaveglassEntity.figures.find((y) => y.graph);

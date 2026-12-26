@@ -64,6 +64,14 @@ export function wrong(r, kinds) {
   return out.length ? out : k.wrong(r, kinds);
 }
 
+const bitsOf = (n, wide) => n.toString(2).padStart(wide, '0');
+const cellsOf = (line, bits) => (line.code === 'nrz' ? bits : bits.replace(/./g, (b) => ((b === '1') === (line.first !== 'gap') ? '10' : '01')));
+/** Whether cells say the same over and over, at most four at a time: a preamble, not its end. */
+const periodic = (cells) => [1, 2, 3, 4].some((p) => [...cells].every((c, i) => i < p || c === cells[i - p]));
+/** The most zeros a row of a record can have one after another: what is not constant may be a zero. */
+const quiet = ({ frame, fields }) => Math.max(...(bitsOf(frame.after[1], frame.after[0]) + fields.map((f) => ('fixed' in f ? bitsOf(f.fixed, f.bits) : '0'.repeat(f.bits))).join(''))
+  .split('1').map((zeros) => zeros.length));
+
 /** What a line says of its coding: pairs of a pulse and a gap, or cells of one length. */
 function lined(r) {
   const cells = 'code' in r.line;
@@ -73,9 +81,13 @@ function lined(r) {
     ...Object.keys(r.line).filter((k) => !['code', 'tolerance', ...needs, ...may].includes(k)).map((k) => `${what} has no line.${k}`)];
   if (!cells) return [...out, ...('after' in r.frame ? ['frame.after is for a coding of cells: pairs have a mark or a lead'] : [])];
   if (!('after' in r.frame)) out.push(`${what} needs frame.after: the bits right before the frame`);
-  else if (r.frame.after[0] < 4 || r.frame.after[0] > 32 || r.frame.after[1] < 1 || r.frame.after[1] >= 2 ** r.frame.after[0]) out.push('frame.after is 4 to 32 bits, one of them a one, and the number they are');
+  else if (r.frame.after[0] < 12 || r.frame.after[0] > 32 || r.frame.after[1] < 1 || r.frame.after[1] >= 2 ** r.frame.after[0]) out.push('frame.after is 12 to 32 bits, one of them a one, and the number they are');
+  else if (periodic(cellsOf(r.line, bitsOf(r.frame.after[1], r.frame.after[0])))) out.push('frame.after only repeats itself, as every preamble does: take in the bits that end it');
   for (const k of ['lead', 'tail']) if (k in r.frame) out.push(`${what} has no frame.${k}`);
-  if (r.line.gap > 64 * r.line.cell || r.line.gap < 3 * r.line.cell) out.push('line.gap is 3 to 64 cells: the silence between two rows, longer than any in one');
+  if (out.length) return out;
+  const gap = Math.round(r.line.gap / r.line.cell);
+  const least = r.line.code === 'nrz' ? Math.min(64, quiet(r) + 1) : 3;
+  if (gap > 64 || gap < least) out.push(`line.gap is ${least} to 64 cells: the silence between two rows, longer than any in one`);
   if (!r.checks.some((c) => c.kind !== 'agree')) out.push(`${what} has no mark that ends a row: only a check in the frame proves one`);
   return out;
 }
@@ -123,6 +135,9 @@ function summed(r, bits) {
     const [from, to] = [c.over[0], c.over[0] + c.over[1]];
     if (places[i].bits !== c.width) out.push(`the sum has ${c.width} bits, its place ${places[i].bits}`);
     for (const k of ['poly', 'init', 'xor', 'add', 'gen', 'key']) if (c[k] >= 2 ** c.width) out.push(`${k} does not fit ${c.width} bits`);
+    if (!c.over[1]) out.push(`the check ${c.kind} covers no bit`);
+    if (crcs.slice(0, i).some((x) => JSON.stringify(x) === JSON.stringify(c))) out.push(`the check ${c.kind} is stated twice: the second proves nothing`);
+    if (c.kind === 'lfsr' && c.gen < 2 ** (c.width - 1)) out.push(`the generator of a digest has its highest bit of ${c.width} set, or its keys run out`);
     if (c.kind === 'parity' && c.width !== 1) out.push('a parity is one bit');
     if (c.kind !== 'parity' && c.width < 4) out.push(`the check ${c.kind} has 4 bits at least`);
     if (c.kind === 'xor' && c.over[1] % c.width) out.push(`the xor takes ${c.width} bits at a time, and covers ${c.over[1]}`);
@@ -131,6 +146,11 @@ function summed(r, bits) {
     if (c.kind === 'sum' && c.over[1] % c.unit) out.push(`the sum adds ${c.unit} bits at a time, and covers ${c.over[1]}`);
     if (to > bits || (from < at + places[i].bits && to > at)) out.push('the sum covers itself, or bits the frame has not');
   });
+  let at = 0;
+  for (const f of r.fields) {
+    if (f.name) for (let bit = at; bit < at + f.bits; bit += 1) if (!crcs.some((c) => bit >= c.over[0] && bit < c.over[0] + c.over[1])) { out.push(`${f.name} stands under no check`); break; }
+    at += f.bits;
+  }
   if (crcs.reduce((n, c) => n + c.width, 0) < 8 && !r.checks.some((x) => x.kind === 'agree')) out.push('a sum of fewer than 8 bits proves no lone row: ask for equal rows too');
   return out;
 }
