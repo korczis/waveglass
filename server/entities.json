@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 31,
+   "count": 32,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -78,7 +78,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 11,
+   "count": 15,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -679,7 +679,7 @@
     "step_hz": 100000,
     "span_mhz": 8,
     "channels": 0,
-    "panels": "stations, activity"
+    "panels": "stations, activity, found"
    },
    "relations": {
     "mode": [
@@ -712,7 +712,7 @@
     "step_hz": 25000,
     "span_mhz": 8,
     "channels": 3,
-    "panels": "activity, log, channels"
+    "panels": "activity, log, channels, found"
    },
    "relations": {
     "mode": [
@@ -742,7 +742,7 @@
     "step_hz": 12500,
     "span_mhz": 4,
     "channels": 50,
-    "panels": "channels, activity, log"
+    "panels": "channels, activity, log, found"
    },
    "relations": {
     "mode": [
@@ -772,7 +772,7 @@
     "step_hz": 25000,
     "span_mhz": 8,
     "channels": 59,
-    "panels": "channels, activity, log"
+    "panels": "channels, activity, log, found"
    },
    "relations": {
     "mode": [
@@ -801,7 +801,7 @@
     "step_hz": 25000,
     "span_mhz": 2,
     "channels": 0,
-    "panels": "devices, log, activity, density"
+    "panels": "devices, log, activity, density, found"
    },
    "relations": {
     "mode": [
@@ -836,7 +836,7 @@
     "step_hz": 6250,
     "span_mhz": 2,
     "channels": 16,
-    "panels": "channels, activity, log"
+    "panels": "channels, activity, log, found"
    },
    "relations": {
     "mode": [
@@ -866,7 +866,7 @@
     "step_hz": 200000,
     "span_mhz": 20,
     "channels": 124,
-    "panels": "occupancy, density, channels"
+    "panels": "occupancy, density, channels, found"
    },
    "relations": {
     "mode": [
@@ -895,7 +895,7 @@
     "step_hz": 100000,
     "span_mhz": 8,
     "channels": 1,
-    "panels": "devices, sky, density, activity"
+    "panels": "devices, sky, density, activity, found"
    },
    "relations": {
     "mode": [
@@ -926,7 +926,7 @@
     "step_hz": 1000000,
     "span_mhz": 20,
     "channels": 16,
-    "panels": "density, occupancy, channels"
+    "panels": "density, occupancy, channels, found"
    },
    "relations": {
     "mode": [
@@ -1524,6 +1524,24 @@
     "guide": [
      "bands"
     ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "survey",
+   "title": "Memory of the band",
+   "summary": "See what was found in a band, and how much of it nobody has looked at yet.",
+   "page": "https://korczis.github.io/waveglass/features/survey/",
+   "api": "https://korczis.github.io/waveglass/api/features/survey.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98&m=wfm",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
    }
   },
   {
@@ -2378,6 +2396,66 @@
     "guide": [
      "topology"
     ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "survey",
+   "title": "survey",
+   "summary": "How much of a range was looked at and what was found, in stretches: the part of each that was ever seen, looks, looks that heard something, the highest level and how long ago.",
+   "page": "https://korczis.github.io/waveglass/tools/survey/",
+   "api": "https://korczis.github.io/waveglass/api/tools/survey.json",
+   "app": null,
+   "facts": {
+    "arguments": 4
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "emissions",
+   "title": "emissions",
+   "summary": "The signals found, strongest first: where, how strong, since when, in how many of the looks.",
+   "page": "https://korczis.github.io/waveglass/tools/emissions/",
+   "api": "https://korczis.github.io/waveglass/api/tools/emissions.json",
+   "app": null,
+   "facts": {
+    "arguments": 5
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "changes",
+   "title": "changes",
+   "summary": "What is new and what is gone since a time, and how much of the spectrum was looked at meanwhile.",
+   "page": "https://korczis.github.io/waveglass/tools/changes/",
+   "api": "https://korczis.github.io/waveglass/api/tools/changes.json",
+   "app": null,
+   "facts": {
+    "arguments": 3
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "explain",
+   "title": "explain",
+   "summary": "One frequency: the signal there, and what is known of it on what grounds: measured, allocated by the band plan, decoded.",
+   "page": "https://korczis.github.io/waveglass/tools/explain/",
+   "api": "https://korczis.github.io/waveglass/api/tools/explain.json",
+   "app": null,
+   "facts": {
+    "arguments": 2
+   },
+   "relations": {
+    "feature": []
    }
   },
   {

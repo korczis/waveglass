@@ -6,6 +6,8 @@ use std::time::Instant;
 use spectrum_core::follow::{Band, Follow};
 use spectrum_core::ledger::{Ledger, Look};
 use spectrum_core::plan::{Person, Plan, Sight};
+use spectrum_core::signals::Hit;
+use spectrum_core::watch::{Frame, Watch};
 use spectrum_core::sweep::{Cycle, Stalest, Sweep, Tour, Windows};
 
 fn main() {
@@ -39,5 +41,10 @@ fn main() {
         if let spectrum_core::plan::Want::Go(s) = follow.next(&Sight { now, dial, freq: 446_100_000, rate: 2_000_000, reach: 810_000, settled: true, planned: &open, live: &[], seen: &seen }) { dial = s.listen.unwrap_or(dial); }
     }
     figure("native/core/follow.rs: a reading", t.elapsed().as_secs_f64() * 10.0, 20.0);
+    let mut watch = Watch::new(10_000, |_| 6_250);
+    let (db, hits) = (vec![-80.0; 1024], (0..32).map(|k| Hit { hz: 99_100_000 + k * 25_000, db: -40.0, snr: 40.0, name: None }).collect::<Vec<_>>());
+    let t = Instant::now();
+    for at in 0..2_000 { watch.see(&Frame { at: at * 100, freq: 100_000_000, rate: 2_400_000, db: &db, hits: &hits }); }
+    figure("native/core/watch.rs, native/core/signals.rs: a frame of 32 peaks", t.elapsed().as_secs_f64() * 1e6 / 2e3, 2_000.0);
     if check && past > 0 { std::process::exit(1); }
 }

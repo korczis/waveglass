@@ -826,7 +826,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'devices', 'receiver', 'dsp_chain', 'entity'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'devices', 'receiver', 'dsp_chain', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
@@ -1389,6 +1389,43 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.keyboard.press('ArrowDown');
       assert.equal(await page.evaluate(() => window.__sdr.params.freq), b.mhz * 1e6, 'the arrows of the tabs do not move the dial');
     }
+  });
+
+  await step('Found: every look is remembered, what was not looked at is unknown, and an agent asks the same memory', async () => {
+    const tune = (args) => page.evaluate((a) => window.WaveglassApp.AGENT.tune(a), args);
+    await tune({ freq_mhz: 98, listen_mhz: 0, mode: 'wfm', span_mhz: 8 });
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6 && document.getElementById('band-title').textContent === 'FM broadcast');
+    await page.click('#tab-found');
+    const rows = page.locator('#panel-found li');
+    await page.waitForFunction(() => document.querySelectorAll('#panel-found li').length >= 3 && /[1-9]\d* % of this band looked at/.test(document.getElementById('panel-found').innerText), null, { timeout: 20000 });
+    const fog = () => page.$$eval('#panel-found [data-strip] span', (l) => l.filter((x) => /repeating/.test(x.style.background)).length);
+    assert.ok(await fog() > 0, 'nobody looked at the whole band yet');
+    // why a signal is called what it is
+    const first = rows.first();
+    const at = Number(/\d+\.\d{3}/.exec(await first.innerText())[0]);
+    await first.locator('[data-ask]').click();
+    assert.equal(await first.locator('[data-ask]').getAttribute('aria-expanded'), 'true');
+    assert.match(await first.innerText(), /Measured\s+\d+ dB over the noise at most, heard in \d+ of \d+ looks[\s\S]*Allocated\s+the band plan has FM broadcast here/);
+    await first.locator('[data-ask]').click();
+    assert.equal(await first.locator('[data-why]').isVisible(), false);
+    // a tap listens, on the raster
+    await first.locator('button').first().click();
+    await page.waitForFunction((m) => Math.abs(window.__sdr.params.listen - m * 1e6) <= 100000, at);
+    // nothing is gone, and the agent is told the same
+    await page.click('#panel-found [data-state="gone"]');
+    await page.waitForFunction(() => /Nothing found yet/.test(document.getElementById('panel-found').innerText), null, { timeout: 8000 });
+    await page.click('#panel-found [data-state="any"]');
+    const told = await page.evaluate(() => window.WaveglassApp.AGENT.emissions({ from_mhz: 94, to_mhz: 102, seconds: 1 }));
+    assert.ok(told.emissions.length >= 3 && told.emissions.every((e) => e.band === 'FM broadcast' && e.heard <= e.looks), JSON.stringify(told));
+    // what the radio left behind stays known, and stands beside what it sees now
+    const seen = async () => (await page.evaluate(() => window.WaveglassApp.AGENT.survey({ from_mhz: 87.5, to_mhz: 108, seconds: 0 }))).seen;
+    const before = await seen();
+    await tune({ freq_mhz: 105, listen_mhz: 0 });
+    await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
+    await page.waitForTimeout(2500);
+    assert.ok(await seen() > before + 0.1, 'two windows are more than one');
+    await assert.rejects(page.evaluate(() => window.WaveglassApp.AGENT.explain({})), /mhz must be a number/);
+    await page.click('#tab-stations');
   });
 
   await step('a band is its whole width: at 105 MHz the view is broadcast FM, with its stations', async () => {

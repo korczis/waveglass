@@ -862,6 +862,7 @@
     if (browserListening() && state.local && state.local.listen === frame.listen) frame.channel = { bandwidth: state.params.width, ...state.local };
     if (frame.between) { drawBetween(frame); return; }
     air.hear(frame);
+    if (survey) survey.see(frame);
     // numbers are read, not watched: they change twice a second, and at once on a new frequency
     const place = [frame.freq, frame.listen, !!frame.channel].join();
     state.words = place !== state.place || now - state.texted > WORDS_MS;
@@ -893,8 +894,12 @@
     tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
   }
 
+  // What this radio has shown so far: null until its engine stands.
+  let survey = null;
+  window.WaveglassSurvey({ wasm: Uint8Array.from(atob($('survey-wasm').textContent), (c) => c.charCodeAt(0)), bands: BANDS }).then((s) => { survey = s; });
+
   // ---- the view of the band ---------------------------------------------------------------------------
-  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart,
+  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
@@ -1625,6 +1630,7 @@
       const seconds = Math.max(0.5, Math.min(10, Number(a.seconds || 2)));
       return Object.assign(await capture(seconds), { listen_mhz: state.params.listen / 1e6 });
     },
+    ...Object.fromEntries(['survey', 'emissions', 'changes', 'explain'].map((q) => [q, (a) => survey.watch(q, a)])),
   };
   async function initWebmcp() {
     const out = await window.WaveglassWebmcp.register(SPEC.tools, AGENT);
@@ -1670,6 +1676,7 @@
     await stopAudio();
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
+    if (survey) survey.begin();
     state.demo = src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo);
     const s = await refreshStatus();

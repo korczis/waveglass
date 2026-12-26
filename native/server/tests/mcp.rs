@@ -157,6 +157,14 @@ fn an_agent_drives_the_simulated_radio() {
     let peaks = a.until(20, "peaks", |p| p.as_ref().is_ok_and(|p| !p["peaks"].as_array().unwrap().is_empty())).unwrap();
     assert!(peaks["peaks"].as_array().unwrap().iter().any(|p| (p["mhz"].as_f64().unwrap() - 99.1).abs() < 0.15), "{peaks}");
 
+    // and what was seen is remembered
+    let told = a.tool("emissions", json!({ "seconds": 3, "from_mhz": 99, "to_mhz": 99.2 })).unwrap();
+    assert_eq!((&told["emissions"][0]["band"], &told["emissions"][0]["state"]), (&json!("FM broadcast"), &json!("active")), "{told}");
+    assert_eq!(a.tool("survey", json!({ "seconds": 0, "from_mhz": 200, "to_mhz": 300 })).unwrap()["seen"], 0.0);
+    let run = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["explain", "--mhz", "99.1", "--seconds", "2"]).env("WAVEGLASS_URL", &url).output().unwrap();
+    assert!(run.status.success());
+    assert!(serde_json::from_slice::<Value>(&run.stdout).unwrap()["emission"]["mhz"].as_f64().is_some_and(|m| (m - 99.1).abs() < 0.15));
+
     // the station's tone, on the left alone
     let heard = a.tool("listen", json!({ "listen_mhz": 99.1, "seconds": 1.5 })).unwrap();
     assert!((heard["dominant_hz"].as_f64().unwrap() - 880.0).abs() < 15.0, "{heard}");

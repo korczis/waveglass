@@ -62,6 +62,8 @@ jobs:
         run: cargo bench --quiet --manifest-path native/Cargo.toml --locked --bench receiver -- --check
       - name: What the scanner's core costs (native/core/bench.rs)
         run: cargo bench --quiet --manifest-path native/core/Cargo.toml --locked --bench core -- --check
+      - name: What the radio's memory costs (native/survey/bench.rs)
+        run: cargo bench --quiet --manifest-path native/survey/Cargo.toml --locked --bench survey -- --check
       - name: What the programs in Rust cost (native/server/bench.rs)
         run: cargo bench --quiet --manifest-path native/server/Cargo.toml --locked --bench mcp -- --check
       - name: Unit and server tests (simulated radio), with line coverage of server/
@@ -121,6 +123,8 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/cushion.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/auto-gain.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/arrived.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/survey.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/found.test.mjs
       - name: Existence matrix, and its gate refuses a planted gap (rule project.landing-is-derived)
         env:
           EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
