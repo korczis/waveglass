@@ -2,7 +2,6 @@
   "docs/guides": [],
   "docs/stages": [],
   "docs/modes": [
-    "docs/modes/wfm.md",
     "docs/modes/nfm.md",
     "docs/modes/am.md"
   ],

@@ -1070,6 +1070,13 @@
     "step_hz": 10000
    },
    "relations": {
+    "band": [
+     "fm-broadcast",
+     "wi-fi-2-4-ghz"
+    ],
+    "mode": [
+     "nfm"
+    ],
     "stage": [
      "window",
      "fft",
@@ -1084,16 +1091,15 @@
      "high-blend",
      "resampler"
     ],
+    "feature": [
+     "stereo-rds"
+    ],
     "station": [
      "96-3-mhz",
      "97-7-mhz",
      "99-1-mhz",
      "101-5-mhz",
      "103-9-mhz"
-    ],
-    "band": [
-     "fm-broadcast",
-     "wi-fi-2-4-ghz"
     ],
     "guide": [
      "principle"

@@ -479,3 +479,14 @@ test('ratio: three to five with 307 numbers and 4.9 million, and a disc costs me
   assert.deepEqual([at('80').up, at('80').down, at('80').stored, at('80').each], [3, 5, 307, 103]); near(at('80').work, 4.94, 0.01, 'the work'); assert.equal(at('80', 33).stored, 61); assert.equal(at('80', 18.5, '96').stored, 422);
   assert.deepEqual([at('44.1').up, at('44.1').down], [160, 147]); assert.ok(at('44.1').stored > 25 * at('80').stored); assert.ok(at('44.1').work < at('80').work);
 });
+test('parcel: the swing, the rule of Carson and the width the article measures, and what an overdriven station loses', () => {
+  const at = (mono, side, tone, text = 2) => run('parcel', { mono, side, tone, text }).num;
+  const a = at(40, 25, 1); near(a.peak, 73.6, 0.5, 'the swing'); near(a.carson, 2 * (a.peak + 58.3), 1.5, 'its rule'); near(a.wide, 154, 2, 'the width'); assert.ok(a.lost < 1);
+  assert.ok(at(0, 65, 15).wide > at(65, 0, 15).wide + 10, 'the difference makes it wide'); assert.ok(at(0, 65, 1).lost <= 0.55); assert.ok(at(75, 75, 15).lost > 10);
+});
+test('horizon: 67 km, sixteen times less at twice the distance, 6 dB for twice the mast, and the example of the article', () => {
+  const at = (power, mast, place, away) => run('horizon', { power, mast, place, away }).num;
+  near(at('1', 200, 'window', 40).edge, 4.12 * (Math.sqrt(200) + 2), 0.01, 'the horizon'); near(at('1', 200, 'window', 40).here, 36, 0.5, 'the example'); near(at('1', 200, 'window', 40).full, 47, 0.7, 'full stereo');
+  near(at('1', 100, 'window', 20).here - at('1', 100, 'window', 40).here, 40 * Math.log10(2), 0.01, 'twice as far'); near(at('1', 400, 'window', 60).here - at('1', 200, 'window', 60).here, 20 * Math.log10(2), 0.01, 'twice as high');
+  near(at('1', 200, 'window', 40).here - at('1', 200, 'room', 40).here, 20, 0.1, 'the room');
+});
