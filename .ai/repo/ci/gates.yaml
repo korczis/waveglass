@@ -40,6 +40,11 @@ gates:
     stage: [pre-commit, pre-push]
     runs: node scripts/python.mjs
     summary: no Python file outside scripts/python-baseline.json, which only shrinks as the server moves to Rust (rule project.no-new-python)
+  - id: proven
+    job: test
+    stage: [pre-commit, pre-push]
+    runs: node test/proven.test.mjs && node scripts/proven.mjs
+    summary: every module of src/ and native/ outside scripts/proven-baseline.json is covered whole, holds its benchmark's bounds and is proven in Lean 4 (rule project.proven-and-measured)
   - id: site-audit
     job: test
     stage: [pre-push]
@@ -75,6 +80,9 @@ classes:
   - id: python
     paths: ['**/*.py', 'server/**', 'tests/**', 'scripts/python.mjs', 'scripts/python-baseline.json']
     gates: [no-new-python]
+  - id: modules
+    paths: ['src/**', 'native/**', 'proofs/**', 'bench/**', 'test/**', 'scripts/proven.mjs', 'scripts/proven-baseline.json']
+    gates: [proven]
   - id: site-sources
     paths: ['src/**', 'styles/**', 'scripts/**', 'server/**', 'sim/**', 'native/**', '.ai/repo/features/**', 'README.md', 'docs/**', 'package.json', 'yarn.lock']
     gates: [site-audit]

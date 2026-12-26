@@ -1,0 +1,110 @@
+// Every module of the page and of native/ is tested whole, measured and proven, or it does not land
+// (rule project.proven-and-measured). proofs/registry.json names, for each module, its test, its
+// benchmark and its Lean proof ({ "none": "<why>" } where there is nothing to prove);
+// scripts/proven-baseline.json lists the modules older than the rule, and only shrinks.
+//
+//   node scripts/proven.mjs          exit 0 all hold, 1 refused
+//     each registered test runs with every line, branch and function of its module covered;
+//     each benchmark holds its bounds; Lean accepts each proof, with no sorry and no axiom of its
+//     own; and the page's code answers what the proven definitions answer (proofs/Cases.lean)
+//   --list   the registry and the baseline alone, for a hook
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
+const HELPER = /(^|\/)(tests?\/|bench\.rs$|build\.rs$)/;
+
+/** What the lists get wrong. `files`: those of the repository; `read(file)`: its text; `was`: the
+ *  baseline on the trunk, or null where there is none yet. */
+export function judge({ files, registry, baseline, was, read }) {
+  const wrong = [];
+  const modules = files.filter((f) => MODULE.test(f) && !HELPER.test(f));
+  for (const f of modules) {
+    if (!registry[f] && !baseline.includes(f)) wrong.push(`${f}: no test, benchmark and proof in proofs/registry.json`);
+    if (registry[f] && baseline.includes(f)) wrong.push(`${f}: registered, so it leaves scripts/proven-baseline.json`);
+  }
+  for (const f of baseline) {
+    if (!modules.includes(f)) wrong.push(`${f}: gone, so it leaves scripts/proven-baseline.json`);
+    if (was && !was.includes(f)) wrong.push(`${f}: added to scripts/proven-baseline.json, which only shrinks`);
+  }
+  for (const [f, { test, bench, proof }] of Object.entries(registry)) {
+    if (!modules.includes(f)) wrong.push(`${f}: registered, and no module of the repository`);
+    for (const [what, file] of Object.entries({ test, bench })) if (!files.includes(file)) wrong.push(`${f}: its ${what} ${file} is not there`);
+    if (files.includes(bench) && !read(bench).includes(f)) wrong.push(`${f}: ${bench} has no figure of it`);
+    if (proof && proof.none) continue;
+    if (!files.includes(proof)) { wrong.push(`${f}: its proof ${proof} is not there`); continue; }
+    const lean = read(proof).replace(/\/-[\s\S]*?-\//g, '').replace(/--.*/g, '');
+    if (!/\btheorem\b/.test(lean)) wrong.push(`${f}: ${proof} proves nothing`);
+    const hole = lean.match(/\b(sorry|admit|axiom|native_decide|unsafe)\b/);
+    if (hole) wrong.push(`${f}: ${proof} says ${hole[0]}`);
+  }
+  return wrong;
+}
+
+/** The first case the page's code answers otherwise than the proven definitions, or ''. */
+export async function differs(lines, { pan, cushion, gain }) {
+  const hand = cushion(48000);
+  for (const line of lines) {
+    const [kind, ...c] = JSON.parse(line);
+    let said; let proven;
+    if (kind === 'pan') {
+      const [centre, rate, listen, lo, hi, step, guard, dir, ...answer] = c;
+      const a = pan.along({ centre, rate, listen, lo, hi, step, guard, dir });
+      said = [a.freq, a.listen]; proven = answer;
+    } else if (kind === 'gain') {
+      const [min, step, max, at] = c;
+      said = gain.levels([{ id: 'g', min, max, step }]).map((l) => l.g);
+      proven = at.filter((g, i) => g !== at[i - 1]); // a level that changes nothing is not tried twice
+    } else if (kind === 'climb') {
+      const [seen, k, why] = c;
+      const at = (g) => { const [floor, top] = seen[g.g] || [0, 0]; return { floor, top }; };
+      const taken = await gain.search([{ id: 'g', min: 0, max: seen.length - 1, step: 1 }], { set: async () => true, settle: async () => {}, read: async (g) => at(g) });
+      said = [taken.gains.g, taken.why]; proven = [k, why];
+    } else {
+      const [event, ...answer] = c;
+      if (event === 'd') hand.dry(); else hand.played(48000 * 60);
+      const t = hand.target();
+      said = [t, hand.excess(t + 24000), hand.excess(t + 24001)]; proven = answer;
+    }
+    if (String(said) !== String(proven)) return `${line}: the page says ${said}`;
+  }
+  return '';
+}
+
+async function main() {
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const json = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
+  const files = git('ls-files', '-co', '--exclude-standard').split('\n').filter((f) => f && existsSync(join(ROOT, f)));
+  const registry = json('proofs/registry.json');
+  let was = null;
+  try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
+  const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
+  if (!process.argv.includes('--list') && !wrong.length) {
+    const run = (what, cmd, args, cwd = ROOT) => {
+      const r = spawnSync(cmd, args, { cwd, encoding: 'utf8' });
+      if (r.status !== 0) wrong.push(`${what}:\n${r.error ? r.error.message : (r.stdout + r.stderr).trim().split('\n').slice(-30).join('\n')}`);
+      return r.stdout || '';
+    };
+    const pages = Object.entries(registry).filter(([f]) => f.endsWith('.js'));
+    for (const [f, { test }] of pages) {
+      run(`${f}: ${test} does not cover all of it`, process.execPath, ['--test', '--experimental-test-coverage', `--test-coverage-include=${f}`,
+        '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100', test]);
+    }
+    for (const bench of new Set(pages.map(([, r]) => r.bench))) process.stdout.write(run(`${bench}: a figure is past its bound`, process.execPath, [bench, '--check']));
+    run('Lean refuses the proofs', 'lake', ['build', '--wfail'], join(ROOT, 'proofs'));
+    const cases = run('proofs/Cases.lean', 'lake', ['env', 'lean', '--run', 'Cases.lean'], join(ROOT, 'proofs')).split('\n').filter(Boolean);
+    await import('../src/pan.js');
+    await import('../src/cushion.js');
+    await import('../src/auto-gain.js');
+    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain }) : 'proofs/Cases.lean gave no case';
+    if (off) wrong.push(off);
+    else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
+  }
+  for (const w of wrong) console.error(`proven: ${w}`);
+  console.log(`proven: ${Object.keys(registry).length} module(s) tested whole, measured and proven, ${json('scripts/proven-baseline.json').length} older than the rule`);
+  if (wrong.length) process.exitCode = 1;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
