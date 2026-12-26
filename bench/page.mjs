@@ -163,8 +163,8 @@ export const FIGURES = [
   // each frame, 30 a second
   { module: 'src/rows.js', name: 'the rows of a frame', bound: 500, run: (i) => { sink += wall.of(1.7667e9 + i * 0.0334); } },
   // each level of each frame, 1024 of them; and a change of theme
-  { module: 'src/ramp.js', name: 'the colours of a row', bound: 200e3, run: (i) => { for (let k = 0; k < 1024; k++) sink += WaveglassRamp.step(-90 + (k % 60), -80 - (i % 3)); } },
-  { module: 'src/ramp.js', name: 'the table of a theme', bound: 500e3, run: () => { sink += WaveglassRamp.table(WaveglassRamp.RAMPS.dark)[700]; } },
+  { module: 'src/ramp.js', name: 'the colours of a row', bound: 200e3, run: (i) => { for (let k = 0; k < 1024; k++) sink += WaveglassRamp.step(-90 + (k % 60), -80 - (i % 3)); }, rounds: 2000 },
+  { module: 'src/ramp.js', name: 'the table of a theme', bound: 500e3, run: () => { sink += WaveglassRamp.table(WaveglassRamp.RAMPS.dark)[700]; }, rounds: 500 },
   // each 128 samples of sound, 375 a second, on the audio thread
   { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
   // once a search
