@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use spectrum_core::block::{Block, Format, Joint};
 use spectrum_core::follow::{Band, Follow};
+use spectrum_core::even_row::find;
 use spectrum_core::interference::{Interference, Sight as Air};
 use spectrum_core::ledger::{Ledger, Look};
 use spectrum_core::plan::{Person, Plan, Sight};
@@ -75,5 +76,10 @@ fn main() {
     for _ in 0..1_000 { lines.see(black_box(&sight), peaks.iter().copied(), |_| false); }
     assert_eq!(lines.rows().map(<[_]>::len), Some(1));
     figure("native/core/interference.rs: a frame of 24 lines, 16 of them a row", t.elapsed().as_secs_f64() * 1e6 / 1e3, 4_000.0);
+    let mut xs: Vec<i64> = peaks.iter().map(|(hz, _)| *hz as i64).collect();
+    xs.sort_unstable();
+    let t = Instant::now();
+    for _ in 0..200 { black_box(find(black_box(&xs), 2_930, &[12_500, 25_000, 100_000])); }
+    figure("native/core/even_row.rs: a row of 16 among 24 lines", t.elapsed().as_secs_f64() * 1e6 / 200.0, 20_000.0);
     if check && past > 0 { std::process::exit(1); }
 }

@@ -1,5 +1,5 @@
-/-! When lines of the spectrum are a row: `off`, `onRaster` and `isRow` of src/interference.js, in whole Hz. -/
-namespace Waveglass.Interference
+/-! When lines of the spectrum are a row: `off`, `onRaster` and `isRow` of src/even-row.js, in whole Hz. -/
+namespace Waveglass.EvenRow
 
 /-- How far `x` is from the nearest place of a row that starts at `start` with `d` between places. -/
 def off (start d x : Int) : Int := min ((x - start) % d) (d - (x - start) % d)
@@ -85,4 +85,4 @@ theorem error_changes_nothing (d tol first last e : Int) (rasters xs : List Int)
     simp [onRaster, List.all_map, Function.comp_def, off_shift]
   simp [isRow, p, q]
 
-end Waveglass.Interference
+end Waveglass.EvenRow

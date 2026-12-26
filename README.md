@@ -148,7 +148,8 @@ bar says what each part is.
   their spacing, in the list, the channels, the log and on the dial, where a transmitter would say "on air". None is
   hidden: a band counts them apart ("1 +8 interference?"). A named station, a lone carrier or a channel raster is never marked, and where the display is too coarse
   to tell, the page says so (`src/interference.js`; the server judges by the same rule in
-  `native/core/interference.rs`).
+  `native/core/interference.rs`). Finding the row is a function of its own (`src/even-row.js`,
+  `native/core/even_row.rs`), whose place is [algoglyph](https://github.com/korczis/algoglyph/issues/204).
 - **Finds radios on the network.** The radio and the page can run on two machines: a radio bridge
   next to each radio, and one web server that finds the bridges by UDP broadcast, or by its
   settings, and lets the page choose among them (`bridge=` in the address). Discovery is off until

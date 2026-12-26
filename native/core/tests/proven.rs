@@ -2,7 +2,7 @@
 //! scripts/proven.mjs refuses a file that is not the newest).
 use serde_json::Value;
 use spectrum_core::block::{Block, Format, Join, Joint};
-use spectrum_core::interference::is_row;
+use spectrum_core::even_row::is_row;
 use spectrum_core::ledger::{Evidence, Use};
 use spectrum_core::ring::Ring;
 use spectrum_core::sweep::centre;

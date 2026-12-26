@@ -25,6 +25,7 @@ import { page as flipperPage } from '../test/fake-dom.mjs';
 import '../src/patience.js';
 import '../src/order.js';
 import '../src/steady.js';
+import '../src/even-row.js';
 import '../src/interference.js';
 import '../src/hush.js';
 import '../src/flac.js';
@@ -62,6 +63,7 @@ const EVEN = { freq: 151e6, rate: 2.4e6, fft: 16384, bins: 1024, floor: -60, sim
 const TEETH = [...Array.from({ length: 16 }, (_, k) => 20 + k * 41), 31, 77, 183, 290, 411, 777, 852, 940];
 for (const i of TEETH) EVEN.db[i] = -45;
 EVEN.peaks = TEETH.map((i) => ({ db: -45, hz: 149.8e6 + ((i + 0.5) * 2.4e6) / 1024 }));
+const SORTED = TEETH.map((i) => Math.round(149.8e6 + ((i + 0.5) * 2.4e6) / 1024)).sort((a, b) => a - b);
 const LOOKED = { step: 12500, occupied: 12000, named: () => false };
 for (let i = 0; i < 100; i++) LINES.read(EVEN, LOOKED);
 const hush = globalThis.WaveglassHush({ rate: 48000 });
@@ -195,6 +197,7 @@ export const FIGURES = [
     } },
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
   // each row of the list, ten times a second
+  { module: 'src/even-row.js', name: 'a row of 16 among 24 lines', rounds: 500, bound: 2e7, run: () => { sink += globalThis.WaveglassEvenRow.find(SORTED, 2930, [12500, 25000, 100000]).at.length; } },
   { module: 'src/interference.js', name: 'a look at 24 lines, 16 of them a row', rounds: 2000, bound: 4e6, run: () => { LINES.read(EVEN, LOOKED); sink += LINES.rows().length; } },
   { module: 'src/steady.js', name: 'may a row go', bound: 2000, run: (i) => { sink += steady.gone(i % 40, 100) ? 1 : 0; } },
   // each 20 ms of sound

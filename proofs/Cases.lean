@@ -95,7 +95,7 @@ def main : IO Unit := do
       (960, 30, 125, [0, 975, 1900, 2890, 4810]), (960, 30, 125, [0, 960, 1920, 2880, 5760]), (1000, 30, 125, [0, 1000, 2000, 3000, 4000]),
       (960, 30, 480, [7, 967, 1927, 2887, 3847]), (1000, 30, 125, [31, 1031, 2031, 3031, 4031, 5031])] do
     for who in ["row", "server-row"] do
-      IO.println s!"[\"{who}\",{d},{tol},{r},{xs},{Interference.isRow d tol xs.head! xs.getLast! [r] xs}]"
+      IO.println s!"[\"{who}\",{d},{tol},{r},{xs},{EvenRow.isRow d tol xs.head! xs.getLast! [r] xs}]"
   for was in [(0 : Int), 7, 30] do
     for k in List.range 13 do
       let now := was + (k : Int) - 6

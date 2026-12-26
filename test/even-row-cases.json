@@ -1,0 +1,9 @@
+{
+ "about": "What src/even-row.js and native/core/even_row.rs both answer: lines in Hz, how far one may stand from its place, the rasters, and the row in them.",
+ "find": [
+  {"what":"the eight lines at 150 MHz this rule was made for","xs":[150002700,150098800,150190200,150286300,150384800,150480900,150577000,150673000],"tol":2930,"rasters":[12500,25000,100000],"row":{"spacing":95877,"at":[150002700,150098800,150190200,150286300,150384800,150480900,150577000,150673000]}},
+  {"what":"four lines","xs":[150002700,150098800,150190200,150286300],"tol":2930,"rasters":[12500,25000,100000],"row":null},
+  {"what":"every eighth channel of 12.5 kHz","xs":[150000000,150100000,150200000,150300000,150400000,150500000,150600000,150700000,150800000],"tol":2930,"rasters":[12500,25000,100000],"row":null},
+  {"what":"most places empty","xs":[150000000,150096000,150192000,150288000,150576000],"tol":2930,"rasters":[12500,25000,100000],"row":null}
+ ]
+}

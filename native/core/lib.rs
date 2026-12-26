@@ -5,6 +5,7 @@
 //! [`block::Block`] says which samples are which, for all that keeps state between them;
 //! [`ring::Ring`] keeps the last of them.
 pub mod block;
+pub mod even_row;
 pub mod follow;
 pub mod interference;
 pub mod ledger;

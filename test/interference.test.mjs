@@ -2,9 +2,10 @@
 // server's display has it (the most of 16 transform bins, 8 averages), and lines, voices and data on it.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import '../src/even-row.js';
 import '../src/interference.js';
 
-const { create, find, why, isRow, off, OFF_BINS, READINGS } = globalThis.WaveglassInterference;
+const { create, why, READINGS } = globalThis.WaveglassInterference;
 let failed = 0;
 const check = (name, fn) => { try { fn(); console.log('ok  ', name); } catch (e) { failed += 1; console.log('FAIL', name, e.message.slice(0, 600)); } };
 
@@ -39,9 +40,6 @@ const OWNERS = [150.0027, 150.0988, 150.1902, 150.2863, 150.3848, 150.4809, 150.
 
 check('the owner\'s eight lines are one row 96 kHz apart, each within the tolerance and one of them near it', () => {
   const bin = 2.4e6 / BINS;
-  const found = find(OWNERS, Math.round(OFF_BINS * bin), [12500, 25000, 100000]);
-  assert.deepEqual(found.at, OWNERS);
-  assert.ok(Math.abs(found.spacing - 95900) < 300, String(found.spacing));
   const lines = watch(() => [...OWNERS.map((hz, k) => [hz, k ? 10 : 22]), [152e6, 21]]);
   assert.equal(lines.rows().length, 1);
   const note = lines.at(OWNERS[3], bin);
@@ -67,10 +65,6 @@ check('a lone carrier, and four lines, are no row', () => {
 check('two supplies are two rows, and a tooth may be missing', () => {
   const lines = watch(() => [...row(150.0e6, 96e3, 8).filter((_, k) => k !== 3), ...row(150.93e6, 141e3, 7, 14)]);
   assert.deepEqual(lines.rows().map((r) => r.at.length).sort(), [7, 7]);
-});
-check('a row with most places empty is none', () => {
-  assert.equal(find([0, 1, 2, 3, 6].map((k) => k * 96000), 3000, []), null);
-  assert.equal(find([0, 1, 2, 3, 5].map((k) => k * 96000), 3000, []).at.length, 5);
 });
 for (const [raster, freq, rate] of [[12500, 150e6, 2.4e6], [25000, 150e6, 2.4e6], [100000, 98e6, 2.4e6]]) {
   check(`always-on channels ${raster / 1000} kHz apart are none, modulated or bare, with a radio that is off too`, () => {
@@ -106,23 +100,7 @@ check('a line at the edge of the span, and one that ends, break nothing', () => 
   const ended = watch((t) => (t < 3 ? [[150.4e6, 30]] : []), { looks: 120 });
   assert.deepEqual(ended.rows(), []);
 });
-check('the distance to the row, and the row itself, as the proof defines them', () => {
-  assert.deepEqual([off(100, 10, 103), off(100, 10, 98), off(100, 10, 120)], [3, 2, 0]);
-  assert.equal(isRow(100, 3, [], [0, 100, 200, 300, 400]), true);
-  assert.equal(isRow(100, 3, [50], [0, 100, 200, 300, 400]), false);
-});
-check('rooms full of random bare lines are not taken for rows', () => {
-  const u = random(3);
-  let rows = 0;
-  for (let k = 0; k < 400; k++) {
-    const xs = Array.from({ length: 12 }, () => Math.round(150e6 + u() * 2.2e6)).sort((a, b) => a - b);
-    if (find(xs, 2930, [12500, 25000, 100000])) rows += 1;
-  }
-  console.log(`     random rows: ${rows} of 400`);
-  assert.ok(rows <= 20, `${rows} of 400`);
-});
 const cases = JSON.parse(readFileSync(new URL('interference-cases.json', import.meta.url), 'utf8'));
-for (const c of cases.find) check(`as the server: ${c.what}`, () => assert.deepEqual(find(c.xs, c.tol, c.rasters), c.row));
 for (const c of cases.airs) {
   check(`as the server: ${c.what}`, () => {
     const lines = create();

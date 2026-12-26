@@ -1,11 +1,5 @@
 {
- "about": "What src/interference.js and native/core/interference.rs both answer. `find`: lines in Hz, the tolerance and the rasters, and the row in them. `airs`: `looks` equal spectra of 1024 bins at -60 dBFS with `lines` in them, each [bin, dB over the noise, bins to each side, absent in every so-manyth look (0: never)], and the rows found: null while it has not looked long enough.",
- "find": [
-  {"what":"the eight lines at 150 MHz this rule was made for","xs":[150002700,150098800,150190200,150286300,150384800,150480900,150577000,150673000],"tol":2930,"rasters":[12500,25000,100000],"row":{"spacing":95877,"at":[150002700,150098800,150190200,150286300,150384800,150480900,150577000,150673000]}},
-  {"what":"four lines","xs":[150002700,150098800,150190200,150286300],"tol":2930,"rasters":[12500,25000,100000],"row":null},
-  {"what":"every eighth channel of 12.5 kHz","xs":[150000000,150100000,150200000,150300000,150400000,150500000,150600000,150700000,150800000],"tol":2930,"rasters":[12500,25000,100000],"row":null},
-  {"what":"most places empty","xs":[150000000,150096000,150192000,150288000,150576000],"tol":2930,"rasters":[12500,25000,100000],"row":null}
- ],
+ "about": "What src/interference.js and native/core/interference.rs both answer. `airs`: `looks` equal spectra of 1024 bins at -60 dBFS with `lines` in them, each [bin, dB over the noise, bins to each side, absent in every so-manyth look (0: never)], and the rows found: null while it has not looked long enough.",
  "airs": [
   {"what":"a row","freq":151000000,"rate":2400000,"fft":16384,"step":12500,"occupied":12500,"looks":60,"named":[],"lines":[[100,12,0,0],[141,12,0,0],[182,12,0,0],[223,12,0,0],[264,12,0,0],[305,12,0,0],[346,12,0,0],[387,12,0,0]],"rows":[{"spacing":96094,"coarse":false,"lines":8,"why":"8 steady lines 96.1 kHz apart, none wider than a bare line in bins of 2.3 kHz: looks like interference"}]},
   {"what":"a small transform: a bare line fills three bins","freq":151000000,"rate":2000000,"fft":4096,"step":12500,"occupied":12500,"looks":60,"named":[],"lines":[[100,12,1,0],[141,12,1,0],[182,12,1,0],[223,12,1,0],[264,12,1,0],[305,12,1,0],[346,12,1,0],[387,12,1,0]],"rows":[{"spacing":80078,"coarse":false,"lines":8}]},

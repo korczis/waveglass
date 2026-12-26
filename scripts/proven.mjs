@@ -49,7 +49,7 @@ export function judge({ files, registry, baseline, was, read }) {
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, selector, interference,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, selector, evenRow,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -95,7 +95,7 @@ export async function differs(lines, {
       said = steady.stay(c[0]); proven = c[1];
     } else if (kind === 'row') {
       const [d, tol, raster, xs, row] = c;
-      said = interference.isRow(d, tol, [raster], xs); proven = row;
+      said = evenRow.isRow(d, tol, [raster], xs); proven = row;
     } else if (kind === 'still') {
       const [d, was, now, counts] = c;
       said = order.hold(d, was, now); proven = counts;
@@ -172,7 +172,7 @@ async function main() {
     await import('../src/patience.js');
     await import('../src/order.js');
     await import('../src/steady.js');
-    await import('../src/interference.js');
+    await import('../src/even-row.js');
     await import('../src/setup-model.js');
     await import('../src/bands.js');
     await import('../src/band-list.js');
@@ -181,7 +181,7 @@ async function main() {
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
       selector: globalThis.WaveglassRadios,
-      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, interference: globalThis.WaveglassInterference, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations }) : 'proofs/Cases.lean gave no case';
+      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, evenRow: globalThis.WaveglassEvenRow, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }
