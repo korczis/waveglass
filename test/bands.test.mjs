@@ -34,6 +34,14 @@ test('the Flipper example describes its receive channel in a valid Rhai view', (
   assert.equal(band.audible, false);
 });
 
+test('a band of three keys is shown as itself where a use of the frequency plan lies over it', () => {
+  const cb = complete('cb-radio', rhai(readFileSync(join(root, 'examples/bands/cb-radio.rhai'), 'utf8')).ok);
+  const ism = complete('ism', { label: 'ISM', mhz: 27.12, mode: 'nfm', audible: false, parts: [{ from: 26.957, to: 27.283, name: 'ISM' }] });
+  const shown = (listen) => globalThis.WaveglassBands.at([cb, ism], { freq: 27.205e6, listen: listen * 1e6, mode: 'am', rate: 8e6 }).id;
+  assert.deepEqual([27.205, 27.2099, 27.2001].map(shown), ['cb-radio', 'cb-radio', 'cb-radio'], 'on its channel');
+  assert.deepEqual([27.22, 27.19].map(shown), ['ism', 'ism'], 'off it, the plan says what lies there');
+});
+
 test('server/bands.json is what the scripts say, one band for each', () => {
   const r = run(root, '--check');
   assert.equal(r.status, 0, r.stderr);

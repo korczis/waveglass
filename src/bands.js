@@ -74,14 +74,17 @@
   }
   /** The band a tuning is in: the one whose parts or plan hold the channel on the dial (the centre,
    *  when none is), else the one whose centre is in view. Its mode is the receiver's in both, or the one
-   *  it is heard in when somebody listens; any other band nobody can hear comes after those. */
+   *  it is heard in when somebody listens; any other band nobody can hear comes after those. A band that
+   *  names neither parts nor channels is the one channel it stands on, so it is not lost to a use of the
+   *  frequency plan that lies over it. */
   function at(bands, { freq, listen, rate, mode }) {
     const its = (b) => b.mode === mode || b.hear === mode;
     const own = [...bands.filter(its), ...bands.filter((b) => !its(b) && !b.audible)];
     const hz = listen || freq;
     const holds = (b) => {
       const edges = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
-      return edges.length > 0 && hz >= Math.min(...edges) * 1e6 && hz <= Math.max(...edges) * 1e6;
+      if (!edges.length) return Math.abs(hz - b.mhz * 1e6) <= b.width / 2;
+      return hz >= Math.min(...edges) * 1e6 && hz <= Math.max(...edges) * 1e6;
     };
     return own.find(holds) || own.find((b) => Math.abs(b.mhz * 1e6 - freq) < rate * 0.45);
   }
