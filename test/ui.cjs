@@ -272,6 +272,18 @@ async function use(page, el, kind) {
     } catch (e) { failed.push(`${kind} ${names.join(' ')}: ${e.message.split('\n')[0]}`); }
     page.off('pageerror', note);
   });
+
+  // a page of another build, which a link to the published site may open, is not judged with this one's
+  const revision = fs.readFileSync(path.join(DIST, 'revision.txt'), 'utf8').trim();
+  for (const [name, commit] of [['another-build', 'f'.repeat(40)], ['this-build', revision]]) {
+    const at = `https://${name}.test/`;
+    await context.route(at, (r) => r.fulfill({ contentType: 'text/html', body: `<meta name="waveglass-revision" content="${commit}"><button id="${name}">x</button>` }));
+    await first.goto(at);
+    await first.waitForTimeout(400); // the probe looks 150 ms after a change, and once the page is parsed
+    const key = Object.keys(record.seen.control).find((k) => k.endsWith(`#${name}`));
+    if (!!key !== (name === 'this-build')) failed.push(`${name}: its controls are ${key ? '' : 'not '}counted`);
+    delete record.seen.control[key]; // it was here to be seen, not to be tried
+  }
   await browser.close();
   site.close();
   for (const f of failed) console.log(`FAIL ${f}`);
