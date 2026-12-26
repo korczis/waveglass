@@ -596,7 +596,6 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(from > 0 && to > from && ms >= 100 && ms < 2200, `silent for ${ms.toFixed(0)} ms, blocks ${from} to ${to} of ${seen.length}`);
     assert.ok(!quiet.slice(to).includes(true), 'one silence, then the station');
     assert.ok(Math.max(...seen.slice(to).map(([top]) => top)) > 0.05, 'and it is heard');
-    assert.equal(await page.evaluate(() => window.__sdr.player.stats.underruns), 0, 'the silence keeps the cushion');
   });
 
   if (simulated) await step('every band opens on a radio with a narrow span, and a station asked for while the band changes is no error', async () => {
@@ -1583,9 +1582,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       let on = true;
       try {
         const player = await window.WaveglassAudio.createPlayer(async (push) => { // 20 ms of a tone every 20 ms
-          for (let n = 0, t0 = performance.now(); on; n++) {
-            push(Float32Array.from({ length: 1920 }, (_, i) => 0.5 * Math.sin((i >> 1) * 0.1309)));
-            await wait(Math.max(0, t0 + 20 * n - performance.now()));
+          for (let n = 0, t0 = performance.now(); on; await wait(20)) { // what is due is handed over whole, however late
+            for (; t0 + 20 * n <= performance.now(); n++) push(Float32Array.from({ length: 1920 }, (_, i) => 0.5 * Math.sin((i >> 1) * 0.1309)));
           }
         });
         const x = new Float32Array(2048);
@@ -1593,7 +1591,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         const comes = async (is) => { for (let i = 0; i < 200; i++) { if (is(top())) return i * 20; await wait(20); } return null; };
         player.tuned('one'); player.heard('one');
         const first = await comes((v) => v > 0.3);
-        await wait(500);
+        for (let i = 0; i < 200 && player.stats.buffered < 0.35; i++) await wait(20); // a stall of the machine is waited out
         const waiting = player.stats.buffered;
         player.tuned('two');
         const quiet = await comes((v) => v < 0.001);
@@ -1610,6 +1608,36 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(got.used, engine);
       assert.ok(got.first !== null && got.quiet !== null && got.second !== null, said);
       assert.ok(got.waiting > 0.3 && got.quiet < got.waiting * 1000, `what waited was not played: ${said}`);
+    }
+    // The silence keeps the length of what waited, so a change leaves no gap: told by the sound's own clock,
+    // which a busy machine does not bend.
+    const kept = (engine) => page.evaluate(async (which) => {
+      const own = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'audioWorklet');
+      if (which === 'buffers') Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', { configurable: true, get: () => undefined });
+      const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+      let more;
+      try {
+        const player = await window.WaveglassAudio.createPlayer(async (push) => {
+          for (let i = 0; i < 50; i++) push(new Float32Array(1920).fill(0.5)); // 1 s in hand
+          await new Promise((r) => { more = r; });
+          push(new Float32Array(1920)); // and 20 ms after the change
+          await wait(400);
+        });
+        while (!more) await wait(5);
+        const from = player.ctx.currentTime;
+        player.tuned('one');
+        player.tuned('two');
+        more();
+        await wait(300); // the engine tells what it holds each 0.13 s
+        const lost = 1.02 - player.stats.buffered - (player.ctx.currentTime - from);
+        const { engine: used, underruns } = player.stats;
+        await player.stop();
+        return { used, underruns, lost };
+      } finally { Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', own); }
+    }, engine);
+    for (const engine of ['worklet', 'buffers']) {
+      const got = await kept(engine);
+      assert.ok(got.used === engine && got.underruns === 0 && got.lost < 0.3, `the cushion after a change: ${JSON.stringify(got)}`);
     }
   });
 
