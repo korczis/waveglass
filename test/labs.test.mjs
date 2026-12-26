@@ -59,7 +59,7 @@ test('at every setting a lab draws finite numbers and says nothing odd', () => {
       const own = settings(lab, s);
       const d = lab.run(own);
       const { series, tooltip } = lab.option(d, own, ui);
-      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %| M)?$/, id);
+      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %| M| kHz)?$/, id);
       assert.ok(series.every((x) => x.data.length > 1 && x.data.every(([at, v]) => Number.isFinite(at) && (v === null || Number.isFinite(v)))), `${id} ${JSON.stringify(s)}`);
       assert.doesNotMatch(Object.values(d.out).join(' '), /NaN|Infinity|undefined/, `${id} ${JSON.stringify(s)}`);
     }
@@ -383,4 +383,35 @@ test('width: a neighbour takes over, a narrow channel costs stereo, and a weak s
   near(narrow.stereo, 36, 1, 'its stereo'); near(at({ width: 160, level: -40 }).stereo, 37, 1, 'without the neighbour');
   near(at({ width: 100, level: 20 }).stereo, 18, 1, 'too narrow');
   assert.ok(at({ width: 120, level: -40, snr: 0 }).sound > at({ width: 220, level: -40, snr: 0 }).sound + 5, 'fewer clicks');
+});
+test('turn: the angle is read right up to half a turn, and a station a whole rate away stands still', () => {
+  const at = (rate, swing, off) => run('turn', { rate, swing, off }).num;
+  near(at('400', 75, 0).step, 67.5, 0.1, 'a full swing');
+  for (const [rate, half] of [['400', 200], ['200', 100], ['100', 50]]) for (const swing of [5, 25, 45]) for (const off of [0, 40, 100, 150]) {
+    const d = at(rate, swing, off);
+    if (off + swing < half - 5) { assert.equal(d.wrong, 0, `${rate} ${swing} ${off}`); near(d.mean, off, 1e-6, 'the mean is the distance'); }
+    if (off + swing > half + 5) assert.ok(d.wrong > 0, `${rate} ${swing} ${off}`);
+  }
+  near(at('100', 5, 100).mean, 0, 1e-6, 'a whole rate away');
+});
+test('echo: no echo to speak of does no harm, the article\'s figures, and the spike of its equation', () => {
+  const at = (strength, way, move = 0) => run('echo', { strength, way, move }).num;
+  near(at(-6, 3).harm, 2.7, 0.05, 'half as strong'); near(at(-6, 3).spike, 4, 0.5, 'its false frequency');
+  near(at(-1, 3).harm, 7.3, 0.05, 'nearly as strong'); near(at(-1, 3).spike, 28, 0.5, 'its false frequency'); near(at(-1, 3).dip, 25, 0.5, 'its level');
+  near(at(-20, 3).harm, 0.5, 0.05, 'weak');
+  for (const strength of [-20, -12, -6]) { const a = 10 ** (strength / 20); const apart = 2 * 75 * Math.sin((Math.PI * 1e3 * 6) / 299792.458); assert.ok(at(strength, 6).spike <= (apart * a) / (1 - a) + 0.1, `${strength} dB`); }
+  assert.ok(at(-1, 0.5, 1.5).harm > 50 * at(-1, 0.5, 0).harm, 'half a wave decides near by'); assert.ok(at(-1, 0, 0).harm < 1e-6, 'no delay');
+});
+test('voice: the sound follows the modulation and the carrier, and past 100 % the length folds it', () => {
+  const at = (depth, cn) => run('voice', { depth, cn }).num;
+  for (const depth of [25, 50, 80, 100]) for (const cn of [20, 30, 40]) near(at(depth, cn).length, cn + 20 * Math.log10(depth / 100), 0.3, `${depth} % at ${cn} dB`);
+  near(at(80, 20).length, 18.1, 0.05, 'the article'); near(at(80, 0).length, -3.2, 0.05, 'a weak station'); near(at(80, 0).known, -1.6, 0.05, 'the carrier known');
+  assert.ok(at(120, 40).length < 19 && at(120, 40).known > 41, 'folded');
+  near(at(80, -3).length - at(80, -6).length, 4.3, 0.1, 'one decibel costs more than one'); near(at(100, 30).carrier, 100 / 1.5, 1e-9, 'two thirds');
+});
+test('carrier: what waveglass lets through of a fade, and what a faster hold does to a tone', () => {
+  const at = (tau, beat, tone) => run('carrier', { tau, beat, tone }).num;
+  near(at('50', 1, 100).wander, 3.6, 0.05, 'the article'); near(at('50', 1, 100).harm, 1, 0.05, 'its distortion'); near(at('5', 1, 100).harm, 9.2, 0.1, 'too fast');
+  near(at('1000', 1, 100).wander, 12, 0.2, 'too slow: the whole fade');
+  for (const [tau, tone] of [['2', 100], ['5', 50], ['50', 50]]) near(at(tau, 1, tone).lost, 10 * Math.log10(1 + 1 / (2 * Math.PI * tone * Number(tau) / 1e3) ** 2), 0.6, `${tau} ms at ${tone} Hz`);
 });

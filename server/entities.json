@@ -1382,6 +1382,13 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "nco",
+     "channel-filter",
+     "de-emphasis",
+     "pilot-pll",
+     "rds"
+    ],
     "mode": [
      "wfm",
      "nfm"
@@ -1407,6 +1414,14 @@
     "plate": "planned"
    },
    "relations": {
+    "stage": [
+     "channel-filter",
+     "fm-discriminator",
+     "resampler"
+    ],
+    "band": [
+     "airband"
+    ],
     "mode": [
      "am"
     ],

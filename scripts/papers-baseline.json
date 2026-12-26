@@ -1,6 +1,4 @@
 [
-  "docs/stages/fm-discriminator.md",
-  "docs/stages/am-envelope.md",
   "docs/stages/de-emphasis.md",
   "docs/stages/pilot-pll.md",
   "docs/stages/rds.md",
