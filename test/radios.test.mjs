@@ -116,6 +116,13 @@ test('keyboard, backdrop, focus, resizing and the ways to one more', () => {
   assert.ok(menu.isOpen());
   assert.ok(key('Escape'));
   assert.equal(document.activeElement, button);
+  key('Escape', document.body);
+  menu.open();
+  key('ArrowDown', document.body);
+  key('Escape', button);
+  assert.ok(menu.isOpen());
+  key('Escape', document.body); // the focus went with a row that is gone
+  assert.equal(document.activeElement, button);
   first.setAttribute('aria-pressed', 'true');
   menu.open();
   assert.equal(document.activeElement, first);
@@ -127,5 +134,5 @@ test('keyboard, backdrop, focus, resizing and the ways to one more', () => {
     close.click();
     assert.ok(!menu.isOpen());
   }
-  assert.equal(closed, 5, 'each way out of the selector tells the page to drop what it was asking for');
+  assert.equal(closed, 6, 'each way out of the selector tells the page to drop what it was asking for');
 });

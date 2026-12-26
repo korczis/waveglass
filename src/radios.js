@@ -78,6 +78,8 @@
     $('radio-backdrop').addEventListener('click', () => close());
     wide.addEventListener('change', () => { if (isOpen()) show(true); });
     document.addEventListener('pointerdown', (ev) => { if (isOpen() && !panel.contains(ev.target) && !button.contains(ev.target)) close(false); });
+    // a row's button that went with its device leaves the focus nowhere: Escape closes the list from there too
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && isOpen() && ev.target === document.body) close(); });
     // the page's own keys move the dial: in here they move between the devices
     panel.addEventListener('keydown', (ev) => {
       ev.stopPropagation();
