@@ -155,13 +155,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
     return p;
   }
 
-  await step('FM listening view keeps the dial, waterfall and station list together', async () => {
+  await step('FM listening view keeps the tree of bands, the dial, the waterfall and the station list together', async () => {
     await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
     await page.waitForFunction(() => window.__sdr?.frames > 4);
     await page.waitForSelector('#frame-spectrum #hearing');
     assert.ok(await page.isVisible('#fm-waterfall'));
-    assert.ok(await page.isHidden('#sidebar'));
-    assert.equal(await page.getAttribute('#rail [data-pane-open="tune"]', 'aria-expanded'), 'false');
+    // the owner's word (2026-12-26): the tree of bands is never lost, on the view opened first least of all
+    assert.ok(await page.isVisible('#bands-list [data-band="fm-broadcast"]'), 'the tree of bands, open at the band');
+    assert.equal(await page.getAttribute('#rail [data-pane-open="tune"]', 'aria-expanded'), 'true');
     for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForFunction(CHARTS_FIT);
@@ -170,10 +171,23 @@ const audioProbe = async (page) => page.evaluate(async () => {
         const box = (s) => get(s).getBoundingClientRect();
         const cut = ['#receiver', '#main-content', '#band-view', '#hearing', '#frame-spectrum']
           .filter((s) => get(s).scrollWidth > get(s).clientWidth + 1);
-        return { cut, aligned: box('#receiver').top === box('#band-view').top,
+        // side by side from the left, none over another, and nothing of the receiver outside it
+        const row = ['#sidebar', '#receiver', '#band-view'].map(box);
+        const apart = row.every((b, i) => b.width > 0 && (!i || b.left >= row[i - 1].right));
+        // a name is read whole, in the tree's signals and among the stations
+        const short = [...document.querySelectorAll('#signals-list [data-first], #panel-stations li [data-name], #rds-ps')]
+          .filter((n) => n.checkVisibility() && n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent);
+        const shown = [...document.querySelectorAll('#receiver button, #hearing :is(button, input)')].filter((b) => b.checkVisibility());
+        const out = shown.filter((b) => { const at = b.getBoundingClientRect(), of = b.closest('#receiver, #frame-spectrum').getBoundingClientRect(); return at.right > of.right || at.left < of.left; }).map((b) => b.id);
+        const under = box('#in-squelch').right > box('#out-squelch').left || box('#in-squelch').width < 40;
+        return { cut, apart, out, short, under, aligned: box('#receiver').top === box('#band-view').top,
           bottom: box('#hearing').bottom, top: box('#chart-waterfall').bottom };
       });
       assert.deepEqual(fit.cut, [], width + ' px');
+      assert.ok(fit.apart, width + ' px: the tree, the receiver and the stations side by side');
+      assert.deepEqual(fit.short, [], width + ' px: a name cut off');
+      assert.ok(!fit.under, width + ' px: the squelch has no room for its slider');
+      assert.deepEqual(fit.out, [], width + ' px: a control outside its card');
       assert.ok(fit.aligned && fit.bottom > fit.top && fit.bottom <= 800, JSON.stringify(fit));
     }
     await page.setViewportSize({ width: 1600, height: 1000 });
@@ -190,10 +204,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForSelector('#receiver #hearing');
     await page.click('#fm-layout');
     await page.waitForSelector('#frame-spectrum #hearing');
+    // the tree goes only when the reader folds it, and comes back without leaving the view
+    await page.click('#rail [data-pane-open="tune"]');
+    await page.waitForSelector('#bands-list', { state: 'hidden' });
     await page.click('#rail [data-pane-open="tune"]');
     await page.waitForSelector('#bands-list');
-    assert.ok(await page.isVisible('#receiver #hearing'));
+    assert.ok(await page.isVisible('#frame-spectrum #hearing'), 'still the FM view');
     assert.equal(await page.evaluate(() => window.__sdr.dial), 99100000);
+    await page.click('#fm-layout'); // the steps after this one use every control
+    await page.waitForSelector('#receiver #hearing');
     assert.equal(await page.locator('#btn-remember').count(), 1);
   });
 
