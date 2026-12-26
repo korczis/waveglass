@@ -59,7 +59,7 @@ test('at every setting a lab draws finite numbers and says nothing odd', () => {
       const own = settings(lab, s);
       const d = lab.run(own);
       const { series, tooltip } = lab.option(d, own, ui);
-      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %)?$/, id);
+      if (tooltip.valueFormatter) assert.match(tooltip.valueFormatter(-1.234), /^-1(\.23?)?( dB| %| M)?$/, id);
       assert.ok(series.every((x) => x.data.length > 1 && x.data.every(([at, v]) => Number.isFinite(at) && (v === null || Number.isFinite(v)))), `${id} ${JSON.stringify(s)}`);
       assert.doesNotMatch(Object.values(d.out).join(' '), /NaN|Infinity|undefined/, `${id} ${JSON.stringify(s)}`);
     }
@@ -323,4 +323,64 @@ test('shades: the bars wear the waterfall\'s own colours, and only the rainbow t
   assert.equal(bars.itemStyle.color({ dataIndex: 0 }), 'rgb(248,250,252)');
   near(kit.lightness([255, 255, 255]), 100, 1e-3, 'white'); assert.equal(kit.lightness([0, 0, 0]), 0);
   near(kit.lightness([119, 119, 119]), 50, 0.1, 'the middle grey');
+});
+test('mixer: a turning number shifts the band whole, a cosine halves it and sends it both ways', () => {
+  const { mix, station } = labs.mixer;
+  const x = station({ at: 200, level: -40 }, 1);
+  const p = (y) => kit.ordered(kit.spectrum(...y), 1024).map(([, v]) => v);
+  const [before, moved, both] = [p(x), p(mix(x, 130, 'turning')), p(mix(x, 130, 'cosine'))];
+  const at = (f) => 512 + f; // a bin is 1 kHz
+  for (let k = -15; k <= 15; k++) {
+    near(moved[at(70 + k)], before[at(200 + k)], 1e-15, `line ${k} moved`);
+    near(both[at(70 + k)], before[at(200 + k)] / 4, 1e-15, `line ${k}, half as high in one place`);
+    near(both[at(330 + k)], before[at(200 + k)] / 4, 1e-15, 'and in the other');
+  }
+  near(run('mixer', { osc: 200 }).num.weak, -40, 0.1, 'the channel holds the station whole');
+  const n = run('mixer', { by: 'cosine', osc: 200 }).num;
+  near(n.strong - n.weak, 20, 0.2, 'and with a cosine the strong one lies over it');
+  assert.equal(run('mixer', { osc: -400 }).num.place, -424, 'past the edge it is on the other side');
+  assert.equal(run('mixer', { osc: 0 }).out.weak, '—');
+});
+test('drift: a table is off by half a step at most, a turned number by a rounding a sample, waveglass by those of one block', () => {
+  for (const at of [300, -1234, 777, 3001]) {
+    const end = (made) => run('drift', { made, at }).num;
+    const dB = (x) => 20 * Math.log10(x);
+    const table = end('table').end;
+    assert.ok(table < dB(Math.PI / 1024) + 0.01 && table > dB(Math.PI / 1024) - 6, `${at}: ${table}`);
+    assert.ok(end('single').end < dB(2 ** 20 * 2 * 2 ** -24), `${at}: single`);
+    assert.ok(end('double').end < dB(2 ** 20 * 2 * 2 ** -53), `${at}: double`);
+    assert.ok(end('restart').end < dB((2 ** 15 * 4 + 2 * Math.PI * 2 ** 20 * Math.abs(at / 8000) * 2) * 2 ** -53), `${at}: restart ${end('restart').end}`);
+  }
+  assert.equal(run('drift', { made: 'table', at: 2000 }).out.end, '< -260 dB', 'a quarter of the rate is in the table itself');
+});
+test('stages: the filters are as long as the library makes them, and hold back what the article says', () => {
+  const { plan } = labs.stages;
+  assert.deepEqual(plan([5, 2, 2], 90).map((x) => x.taps), [37, 19, 41], 'as algoglyph plans 8 MS/s');
+  assert.deepEqual(plan([20], 90).map((x) => x.taps), [383]);
+  near(run('stages', { order: '5-2-2' }).num.work, 181.6, 0.05, 'waveglass'); near(run('stages', { order: '20' }).num.work, 306.4, 0.05, 'one stage');
+  near(run('stages', { order: '10-2' }).num.work, 175.2, 0.05, 'the cheapest');
+  const own = settings(labs.stages, { order: '5-2-2' });
+  const [bars] = labs.stages.option(labs.stages.run(own), own, ui).series;
+  assert.deepEqual(bars.data.map(([i, value]) => bars.label.formatter({ value: [i, value] })), ['118', '30', '33', '182'], 'each stage and all together, as the article counts');
+  assert.deepEqual(bars.data.map(([i]) => bars.itemStyle.color({ dataIndex: i }) === ui.color[0]), [true, true, true, false], 'the sum stands apart');
+  for (const order of ['20', '10-2', '5-4', '5-2-2', '2-5-2', '2-2-5', '2-10']) for (const x of plan(order.split('-').map(Number), 90)) {
+    const h = kit.lowpass(x.taps, (110 + x.stop) / 2 / x.rate, 0.1102 * (90 - 8.7));
+    const worst = Math.max(...Array.from({ length: 400 }, (_, i) => kit.db(kit.gainAt(h, (x.stop + ((x.rate / 2 - x.stop) * i) / 399) / x.rate), -200)));
+    assert.ok(worst < (order === '5-2-2' ? -88 : -85), `${order}, ${x.rate} by ${x.down}: ${worst} dB`);
+    assert.ok(Math.abs(kit.db(kit.gainAt(h, 110 / x.rate))) < 0.01, 'the station passes whole');
+  }
+});
+test('cut: the ripple of a cut wave stays, Kaiser\'s fade lowers it, and the broadcast filter holds back what the article says', () => {
+  for (const taps of [35, 75, 151, 201]) near(run('cut', { taps, beta: 0 }).num.ripple, -21, 0.5, `${taps} coefficients`);
+  const own = run('cut', { taps: 35, beta: (0.1102 * (80 - 8.7)).toFixed(2) }).num;
+  near(own.held, 78, 0.5, 'broadcast'); assert.equal(own.delay, 42.5);
+  for (const a of [60, 70, 80, 90]) assert.ok(run('cut', { taps: 151, beta: 0.1102 * (a - 8.7) }).num.ripple < 3 - a, `${a} dB`);
+});
+test('width: a neighbour takes over, a narrow channel costs stereo, and a weak station lives longer in it', () => {
+  const at = (s) => run('width', { snr: 30, ...s }).num;
+  const alone = at({ width: 220, level: -40 }); const beside = at({ width: 220, level: 20 }); const narrow = at({ width: 160, level: 20 });
+  near(alone.sound, 60, 1, 'alone'); near(beside.sound, 4, 1, 'with the neighbour'); near(narrow.sound, 58, 1, 'narrowed');
+  near(narrow.stereo, 36, 1, 'its stereo'); near(at({ width: 160, level: -40 }).stereo, 37, 1, 'without the neighbour');
+  near(at({ width: 100, level: 20 }).stereo, 18, 1, 'too narrow');
+  assert.ok(at({ width: 120, level: -40, snr: 0 }).sound > at({ width: 220, level: -40, snr: 0 }).sound + 5, 'fewer clicks');
 });

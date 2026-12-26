@@ -851,7 +851,7 @@ async function step(name, fn) {
         if (g) assert.ok(g.in && g.zoom >= (w === 390 ? 0.6 : 0.85), `${route} ${w}px: ${JSON.stringify(g)}`);
         await p.addScriptTag({ content: axe });
         assert.deepEqual(await axeOf(p), [], `${route} ${w}px ${theme}`);
-        await p.screenshot({ path: path.join(OUT, `article-${route.split('/')[1]}-${w}-${theme}.png`), fullPage: true });
+        await p.screenshot({ path: path.join(OUT, `article-${route.split('/')[1]}-${w}-${theme}.png`), fullPage: true, timeout: 120000 }); // a record, not a judge: a long page takes a busy machine half a minute
       }
     });
   });

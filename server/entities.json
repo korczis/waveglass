@@ -1287,6 +1287,12 @@
     "plate": "planned"
    },
    "relations": {
+    "stage": [
+     "decimation",
+     "fm-discriminator",
+     "pilot-pll",
+     "rds"
+    ],
     "mode": [
      "wfm",
      "nfm",
@@ -1311,6 +1317,11 @@
     "plate": "planned"
    },
    "relations": {
+    "stage": [
+     "nco",
+     "channel-filter",
+     "resampler"
+    ],
     "mode": [
      "wfm",
      "nfm",
@@ -1335,10 +1346,19 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "nco",
+     "waterfall",
+     "fm-discriminator",
+     "am-envelope"
+    ],
     "mode": [
      "wfm",
      "nfm",
      "am"
+    ],
+    "band": [
+     "airband"
     ],
     "guide": [
      "principle"

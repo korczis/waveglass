@@ -1,7 +1,4 @@
 [
-  "docs/stages/nco.md",
-  "docs/stages/decimation.md",
-  "docs/stages/channel-filter.md",
   "docs/stages/fm-discriminator.md",
   "docs/stages/am-envelope.md",
   "docs/stages/de-emphasis.md",
