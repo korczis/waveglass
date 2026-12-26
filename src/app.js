@@ -82,7 +82,7 @@
   /** A waveglass server as a source: this page's own, or with `base` one at another address. */
   function serverSource(base = '') {
     const at = (p) => (base ? `${base}/${p}` : bridges.path(p));
-    const key = () => (base ? `${TOKEN_KEY}.${base}` : bridges.key(TOKEN_KEY));
+    const key = () => (base ? `${TOKEN_KEY}.${new URL(base).origin}` : bridges.key(TOKEN_KEY)); // with port 80 said or not
     const token = () => localStorage.getItem(key()) || '';
     async function api(path, { body, signal } = {}) {
       const res = await fetch(at(path), body ? {

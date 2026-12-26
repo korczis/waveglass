@@ -11,7 +11,7 @@ import '../src/setup-model.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/flipper/view.js';
-import { differs, judge } from '../scripts/proven.mjs';
+import { differs, judge, reported } from '../scripts/proven.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
 const text = { 'bench/b.mjs': 'src/a.js', 'proofs/A.lean': '/-- no sorry here -/\ntheorem a : True := trivial' };
@@ -71,3 +71,8 @@ await check('an answer other than the proven one is named', async () => {
   assert.equal(await differs(['["id",[0,2],1]', '["id",[],0]'], page), '');
   assert.match(await differs(['["id",[0],2]'], page), /the page says attic-2/);
 });
+{
+  const report = (row) => `# src/address.js passes\n# start of coverage report\n# file | line %\n# src  |  |\n${row}# all files | 100.00 |\n# end of coverage report\n`;
+  assert.deepEqual([reported(report('#  address.js | 100.00 |\n'), 'src/address.js'), reported(report(''), 'src/address.js'), reported(report('#  my-address.js | 100.00 |\n'), 'src/address.js'), reported('', 'src/address.js')], [true, false, false, false]);
+  console.log('ok   a module its test never loads is not covered, though the report reads 100 %');
+}
