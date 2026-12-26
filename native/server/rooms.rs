@@ -1,5 +1,5 @@
 //! Where two pages meet that cannot reach each other: a room at the gate, for a device that stands at one of
-//! them (src/flipper/share.js). What they say is sealed with a key the gate never sees; it keeps the last
+//! them (src/gear/room.js). What they say is sealed with a key the gate never sees; it keeps the last
 //! few items of each side in memory, for a minute and a half after the host was last here.
 //!
 //!   POST /rooms/<32 hex digits>/host | guest

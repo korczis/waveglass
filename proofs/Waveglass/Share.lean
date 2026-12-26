@@ -1,4 +1,4 @@
-/-! Who may press a button of a device that is shared: `may` and `stop` of src/flipper/share.js. A guest's
+/-! Who may press a button of a device that is shared: `may` and `stop` of src/gear/room.js. A guest's
 page is not trusted, so all that counts is here, at the owner's side. -/
 namespace Waveglass.Share
 

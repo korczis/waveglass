@@ -1,14 +1,14 @@
-// A Flipper on one computer, shown on another: the host's page has it on USB, a guest's page opened the link.
+// A device on one computer, shown on another: the host's page has it, a guest's page opened the link.
 // They meet in a room at the gate (native/server/rooms.rs), which keeps what they say for a moment and cannot
 // read it: every item is sealed with a key that is in the link alone, behind its #.
 //
 //   key()                              a new link's key
 //   host({ key, post, press, … })      shows the screen, and presses a button only for the guest its owner allowed
-//     .frame(bytes) .facts(text)       what the device shows and says of itself
+//     .frame(bytes) .facts({ name, about, width, height })   what the device shows and says of itself
 //     .allow(guest, ms) .stop()        the owner's word: good for one guest and that long
 //     .guests()                        who is here: [{ id, name, asks }]
 //   guest({ key, post, name, … })      .ask() .press(key, long)
-//     onState({ here, about, until })  is the device there, and until when may this page press its buttons
+//     onState({ here, facts, asks, until })  is the device there, is this page's question open, and until when may it press
 //
 // `post(room, side, body)` is one request to the gate. A guest's page is not trusted: whether a button is
 // pressed is decided by the host alone (may; proofs/Waveglass/Share.lean).
@@ -54,6 +54,13 @@
   /** The owner's word: for one guest, until a moment, and not faster than a hand presses. */
   const may = (word, guest, at, last) => word !== null && word.guest === guest && at < word.until && at - last >= PRESS_MS;
 
+  /** What a host says of its device, held to what a page can show. */
+  const factsOf = (m) => {
+    const of = Object(m);
+    const side = (n, most, d) => (Number.isInteger(n) && n > 0 && n <= most ? n : d);
+    return { name: String(of.name || '').slice(0, NAME), about: String(of.about || '').slice(0, 200), width: side(of.width, 512, 128), height: side(of.height, 512, 64) };
+  };
+
   /** One side's talk with the gate: it listens until it is closed, and says what it is given in order. */
   function talk({ side, post, k, onItem, onUp, nap, pause }) {
     const other = side === 'host' ? 'guest' : 'host';
@@ -94,7 +101,7 @@
     const here = new Map(); // guest -> { name, seen, n, asks }
     let word = null;
     let last = 0;
-    let about = '';
+    let about = {};
     let shown = null;
     let due = null;
     const line = talk({ side: 'host', post, k, nap, pause, onUp: (up) => { if (up) tell(true); }, onItem: async (m) => {
@@ -106,17 +113,18 @@
       const who = here.get(m.id);
       if (!who) return;
       who.seen = now();
+      who.name = String(m.name || '').slice(0, NAME);
       if (m.do === 'here') soon(); // a screen that stands still would look like a device that is gone
       if (m.to !== me || !(m.n > who.n)) return; // said to an earlier run, or said again
       who.n = m.n;
-      if (m.do === 'ask' && !who.asks) { who.asks = true; onChange(); }
+      if (m.do === 'ask' && !who.asks) { who.asks = true; onChange(); soon(); }
       if (m.do === 'press' && KEYS.includes(m.key) && may(word, m.id, now(), last)) { last = now(); await press(m.key, m.long === true).catch(() => {}); }
     } });
     /** The device as it is now, to everybody here; nobody here, nothing said, but for a call at the start:
      *  who waited for this device says then that it is here. */
     function tell(call = false) {
       due = null;
-      if (call || here.size) line.say({ do: 'is', me, about, word: word && { guest: word.guest, left: word.until - now() }, ...(shown && { screen: to64(shown) }) });
+      if (call || here.size) line.say({ do: 'is', me, about, asks: [...here].filter(([, w]) => w.asks).map(([id]) => id), word: word && { guest: word.guest, left: word.until - now() }, ...(shown && { screen: to64(shown) }) });
     }
     const soon = () => { if (due === null) due = timer(() => tell(), FRAME_MS); };
     function stop() { word = null; onChange(); tell(); }
@@ -127,7 +135,7 @@
     }, 1000);
     return {
       frame(bytes) { shown = bytes.slice(); soon(); },
-      facts(text) { about = text; soon(); },
+      facts(said) { about = said; soon(); },
       guests: () => [...here].map(([id, { name, asks }]) => ({ id, name, asks })),
       word: () => word,
       allow(guest, ms) {
@@ -137,7 +145,7 @@
         onChange();
         tell();
       },
-      refuse(guest) { if (here.has(guest)) here.get(guest).asks = false; onChange(); },
+      refuse(guest) { if (here.has(guest)) here.get(guest).asks = false; onChange(); soon(); },
       stop,
       async close() { clearInterval(sweep); word = null; here.clear(); await line.say({ do: 'over', me }); line.close(); },
     };
@@ -148,19 +156,19 @@
     let to = '';
     let n = 0;
     let heard = 0;
-    let state = { here: false, about: '', until: 0 };
+    let state = { here: false, facts: factsOf(), asks: false, until: 0 };
     const set = (more) => { state = { ...state, ...more }; onState(state); };
-    const say = (what) => { n += 1; return line.say({ id: me, name, to, n, ...what }); };
+    const say = (what) => { n += 1; return line.say({ id: me, name: typeof name === 'function' ? name() : name, to, n, ...what }); };
     const line = talk({ side: 'guest', post, k, nap, pause, onUp: (up) => { if (up) say({ do: 'here' }); else set({ here: false, until: 0 }); }, onItem: (m) => {
       if (m.do === 'over') { to = ''; set({ here: false, until: 0 }); return; }
       heard = now();
       const other = to !== m.me;
       to = m.me;
       if (other) say({ do: 'here' });
-      set({ here: true, about: String(m.about), until: m.word && m.word.guest === me ? now() + m.word.left : 0 });
+      set({ here: true, facts: factsOf(m.about), asks: Array.isArray(m.asks) && m.asks.includes(me), until: m.word && m.word.guest === me ? now() + m.word.left : 0 });
       if (m.screen) onFrame(from64(m.screen));
     } });
-    const beat = every(() => { if (state.here && now() - heard > GONE_MS) set({ here: false, until: 0 }); say({ do: 'here' }); }, HERE_MS);
+    const beat = every(() => { if ((state.here || !heard) && now() - heard > GONE_MS) set({ here: false, until: 0 }); say({ do: 'here' }); }, HERE_MS);
     return { id: me, ask: () => say({ do: 'ask' }), press: (which, long = false) => say({ do: 'press', key: which, long }), close() { clearInterval(beat); line.close(); } };
   }
 
@@ -171,5 +179,5 @@
     if (!res.ok) throw Object.assign(new Error(said.error), { status: res.status });
     return said;
   };
-  g.WaveglassFlipperShare = { key, good, room, may, host, guest, gate, FRAME_MS, HERE_MS, GONE_MS, PRESS_MS };
+  g.WaveglassRoom = { key, good, room, may, host, guest, gate, FRAME_MS, HERE_MS, GONE_MS, PRESS_MS };
 })(globalThis);

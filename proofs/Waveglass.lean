@@ -4,6 +4,7 @@ import Waveglass.Budget
 import Waveglass.Cushion
 import Waveglass.Decoder
 import Waveglass.Door
+import Waveglass.Face
 import Waveglass.Flipper
 import Waveglass.Gear
 import Waveglass.Pan

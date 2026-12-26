@@ -39,7 +39,7 @@ The link has no end until it is revoked (ADR 0018).
    requests are bounded, and a room ends 90 s after its host left.
 3. **The gate reads nothing.** Every item is sealed with AES-GCM by a key made from the link's (HKDF), which stands behind
    the `#` and reaches no server. The room's name is made from it too, so it cannot be turned into the key.
-4. **The host alone decides about a button** (`may` in `src/flipper/share.js`, proven in `proofs/Waveglass/Share.lean`): the
+4. **The host alone decides about a button** (`may` in `src/gear/room.js`, proven in `proofs/Waveglass/Share.lean`): the
    guest the owner named, before the end, no faster than a hand. An item heard twice, or said to an earlier run of the
    page, is not taken. Stop works at once and needs no answer from anybody.
 5. **To revoke the link is to throw its key away.** A new one makes another room.

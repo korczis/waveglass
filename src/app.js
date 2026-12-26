@@ -1707,8 +1707,10 @@
     unit.fill(link.values()); // what is in force, whatever was asked for
     $('unit-state').textContent = said;
   } });
+  // the screen and the buttons of the device whose pane is open, wherever it is
+  const face = window.WaveglassFace({ $, open: () => (window.WaveglassGear.opened(gear.get()) || {}).id, failed: (e) => { $('unit-state').textContent = heard(e.message); danger($('unit-state'), true); } });
   const local = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: window.WaveglassDrivers, browser: window.isSecureContext ? { usb: navigator.usb, serial: navigator.serial } : {}, say, heard, tell: tellLocal, take, leave: goHome,
-    context: { $, say, heard, danger, records: DEVICES.protocols,
+    context: { $, say, heard, danger, face, records: DEVICES.protocols,
       // the tuning goes along; another radio keeps its own stages and switches
       tuning() { const { gains, switches, settings, ...tuning } = state.params || {}; return tuning; },
       onBlock(q, perf) { state.local = q; state.perf = perf; paintReceiverCost(); } },
@@ -1725,6 +1727,21 @@
     });
     window.addEventListener('pagehide', () => local.letGo());
     return local.refresh();
+  }
+
+  // ---- a device shared by its owner, or with a guest (src/gear/share.js) ----------------------------
+  const MEET = JSON.parse($('remote-spec').textContent).rendezvous;
+  const share = window.WaveglassShare({ $, say, danger, gear, face, post: MEET && window.isSecureContext ? window.WaveglassRoom.gate(MEET) : null,
+    put: (found) => putShared(found), opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); },
+    // the public page, wherever this one is served from; the key stands after the #, which reaches no server
+    link: (key) => `${document.querySelector('link[rel=canonical]').href}#${new URLSearchParams({ shared: key })}` });
+  const putShared = window.WaveglassDevicesPage.way('room', { title: say('Shared with you'), choose: () => share.choose(), acts: (d) => share.acts(d) });
+  /** A link to somebody's device: its key leaves the address bar once it is read; the rest of the link stays. */
+  function openShared() {
+    const rest = new URLSearchParams(location.hash.slice(1));
+    const key = rest.get('shared');
+    if (key) { rest.delete('shared'); history.replaceState(null, '', location.pathname + location.search + (rest.size ? `#${rest}` : '')); }
+    return share.join(key);
   }
 
   // ---- a radio over the internet (src/remote.js) ---------------------------------------------------
@@ -1829,6 +1846,7 @@
     initBoard();
     initToken();
     await initLocal();
+    openShared();
     initExplain();
     state.params = s ? s.params : null;
     paintRxWhere();
@@ -1855,7 +1873,7 @@
     $('btn-pause').addEventListener('click', pause);
     if (url.remote) openRemote(url.remote);
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
-    window.addEventListener('hashchange', () => { if (/^#key=/.test(location.hash)) openRemote(readUrl().remote); });
+    window.addEventListener('hashchange', () => { if (/[#&]shared=/.test(location.hash)) openShared(); if (/^#key=/.test(location.hash)) openRemote(readUrl().remote); });
     paintRadios();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));

@@ -1,221 +1,206 @@
-// A Flipper shown on another computer (src/flipper/share.js), through a gate made of a few lines here; the
-// real one is held to it by native/server/tests/rooms.rs and test/share.cjs. Run: node --test test/share.test.mjs
+// The two sides of a shared device as the page shows them (src/gear/share.js), over the real room, store and
+// face, with a gate of a few lines. Two browsers do the same in test/share.cjs. Run: node --test test/share.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import '../src/flipper/share.js';
+import '../src/gear/state.js';
+import '../src/gear/face.js';
+import '../src/gear/room.js';
+import '../src/gear/share.js';
+import { page } from './fake-dom.mjs';
 
-const S = globalThis.WaveglassFlipperShare;
+const { WaveglassGear: Gear, WaveglassFace: Face, WaveglassShare: Share, WaveglassRoom: Room } = globalThis;
 const later = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
 const until = async (is, what) => { for (let i = 0; i < 400; i++) { if (is()) return; await later(3); } throw new Error(`never: ${what}`); };
+const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), size: () => m.size }; };
+globalThis.WaveglassPatience = { nap: () => later(1), pause: () => 1, chance: () => 0 };
+const beats = [];
+globalThis.setInterval = (fn) => beats.push(fn); // the clock goes when the test says
+globalThis.clearInterval = (n) => { beats[n - 1] = () => {}; };
+const beat = async () => { for (const b of beats) b(); await later(10); };
 
-/** The gate: two lists for each room. `down` makes it fail; `items` is all that passed, as it saw it. */
+/** The gate: a guest finds nobody in a room without its host. */
 function place() {
   const rooms = new Map();
-  const at = { down: false, items: [], async post(id, side, { after, say }) {
-    if (at.down) throw Object.assign(new Error('away'), { status: 0 });
-    if (!rooms.has(id)) { if (side === 'guest') throw Object.assign(new Error('nobody shares a device here now'), { status: 404 }); rooms.set(id, { host: [], guest: [] }); }
+  return { rooms, async post(id, side, { after, say }) {
+    if (!rooms.has(id)) { if (side === 'guest') throw Object.assign(new Error('nobody'), { status: 404 }); rooms.set(id, { host: [], guest: [] }); }
     const r = rooms.get(id);
     r[side].push(...say);
-    at.items.push(...say.map((item) => ({ id, side, item })));
     const other = r[side === 'host' ? 'guest' : 'host'];
     for (let i = 0; after !== null && other.length === after && i < 5; i++) await later(1);
     return { at: other.length, heard: after === null ? [] : other.slice(after) };
   } };
-  return at;
 }
-function clock() {
-  const t = { ms: 1000, beats: [], now: () => t.ms, every: (fn) => { t.beats.push(fn); return 0; }, async pass(ms) { t.ms += ms; for (const b of t.beats) b(); await later(12); } };
-  return t;
+/** One page: its elements, its store of devices, its face and its sharing. */
+function side(post, now, name) {
+  const dom = page(['ok']);
+  globalThis.document = dom.document;
+  globalThis.localStorage = store();
+  globalThis.sessionStorage = store();
+  if (name) globalThis.localStorage.setItem('waveglass.name', name);
+  const kept = [globalThis.localStorage, globalThis.sessionStorage];
+  const gear = Gear.create();
+  const at = { opened: [], failed: [] };
+  const face = Face({ $: dom.$, open: () => (Gear.opened(gear.get()) || {}).id, failed: (e) => at.failed.push(e.message) });
+  const say = (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]);
+  const share = Share({ $: dom.$, say, danger() {}, gear, face, post, now, link: (key) => `page#${key}`, opened: (id) => at.opened.push(id),
+    put: (found) => gear.send({ type: 'seen', way: 'room', devices: found.map((d) => ({ ...d, id: `room:${d.id}`, reach: d.here, can: ['screen', 'buttons', 'asks'] })) }) });
+  return { ...dom, gear, face, share, at, kept, text: (id) => dom.$(id).textContent, hidden: (id) => dom.$(id).classList.contains('hidden'),
+    click: (id) => dom.$(id).fire('click'), device: () => gear.get().devices[0] };
 }
-const ends = [];
-test.afterEach(() => { for (const e of ends.splice(0)) e.close(); });
-const calm = { nap: () => later(1), pause: () => 1 };
-function sharing(at, t, k = S.key()) {
-  const pressed = [];
-  const h = S.host({ key: k, post: at.post, press: async (...how) => { pressed.push(how); }, now: t.now, every: t.every, timer: (fn) => setTimeout(fn, 1), ...calm });
-  ends.push(h);
-  return { h, pressed, k };
+/** The owner's: a device with a screen on this computer. */
+function owner(post, now) {
+  const o = side(post, now);
+  o.pressed = [];
+  o.add = () => {
+    o.gear.send({ type: 'seen', way: 'local', devices: [{ id: 'local:1', name: 'Thing', about: 'full', can: ['screen', 'buttons'] }] });
+    o.gear.send({ type: 'open', id: 'local:1' });
+    o.own = o.face.put('local:1', { width: 128, height: 64, press: async (...k) => { o.pressed.push(k); } });
+    o.gear.send({ type: 'opened', id: 'local:1', note: 'ready' });
+    o.gear.send({ type: 'inspect', id: 'local:1' });
+    o.own.draw(new Uint8Array(1024).fill(1));
+  };
+  o.add();
+  return o;
 }
-function visiting(at, t, k, name) {
-  const seen = { frames: [], state: {} };
-  const g = S.guest({ key: k, post: at.post, name, now: t.now, every: t.every, onFrame: (f) => seen.frames.push(f), onState: (s) => { seen.state = s; }, ...calm });
-  ends.push(g);
-  return { g, seen };
-}
+const key = (o) => o.$('share-link').value.slice(5);
 
-test('a guest sees the screen and what the device is; the gate sees neither', async () => {
-  const [at, t] = [place(), clock()];
-  const { h, k } = sharing(at, t);
-  h.facts('Testing · battery 87 %');
-  h.frame(Uint8Array.from({ length: 1024 }, (_, i) => i % 251));
-  const { seen } = visiting(at, t, k, 'Petr');
-  await until(() => seen.frames.length && h.guests().length, 'a frame, and the guest in the list');
-  assert.deepEqual([seen.frames[0].length, seen.frames[0][250], seen.state.here, seen.state.about, seen.state.until], [1024, 250, true, 'Testing · battery 87 %', 0]);
-  assert.deepEqual(h.guests().map((g) => [g.name, g.asks]), [['Petr', false]]);
-  const passed = JSON.stringify(at.items);
-  assert.ok(!passed.includes('Petr') && !passed.includes('Testing') && !passed.includes(k));
-  assert.ok(at.items.every(({ item }) => item.length <= 4096), 'an item fits the gate');
+test('a link is made, a friend sees the screen, asks, is allowed, presses, and is stopped', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  assert.deepEqual([o.hidden('share-on'), o.hidden('share-bar'), gate.rooms.size], [true, true, 0]);
+  o.click('btn-share');
+  assert.deepEqual([o.hidden('share-on'), o.$('share-link').selected, Room.good(key(o))], [false, true, true]);
+  assert.equal(o.text('share-who'), 'Nobody has opened it now.');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on' && f.$('unit-screen').painted, 'the screen is there');
+  assert.deepEqual([f.device().name, f.device().about, f.at.opened.length], ['Thing', 'full', 1]);
+  assert.equal(f.buttons[0].disabled, true);
+  await until(() => o.text('share-who') === 'Watching now: A guest', 'the owner sees who watches');
+  f.$('in-unit-name').value = ' Petr ';
+  f.$('in-unit-name').fire('change');
+  f.$('unit-ask-form').fire('submit');
+  await until(() => o.text('share-said') === 'Petr asks to press the buttons of Thing', 'the owner is asked');
+  await until(() => /^Asked/.test(f.text('unit-word')), 'the friend waits');
+  o.click('btn-share-no');
+  await until(() => /^You see/.test(f.text('unit-word')), 'refused');
+  f.$('unit-ask-form').fire('submit');
+  await until(() => !o.hidden('share-bar'), 'asked again');
+  o.click('btn-share-yes');
+  assert.deepEqual([o.text('share-left'), o.hidden('btn-share-stop'), o.hidden('btn-share-yes')], ['10:00', false, true]);
+  await until(() => !f.buttons[0].disabled, 'the buttons are free');
+  assert.deepEqual([f.hidden('unit-ask-form'), /^(10:00|9:59)$/.test(f.text('unit-left'))], [true, true]);
+  await f.buttons[0].fire('click');
+  await until(() => o.pressed.length === 1, 'the button is pressed');
+  // the device's own words change on the way
+  o.gear.send({ type: 'seen', way: 'local', devices: [{ id: 'local:1', name: 'Thing', about: 'half' }] });
+  await until(() => f.device().about === 'half', 'the friend reads it too');
+  o.gear.send({ type: 'named', id: 'local:1', title: '' });
+  o.click('btn-share-stop');
+  await until(() => f.buttons[0].disabled, 'stopped');
+  assert.equal(o.hidden('share-bar'), true);
+  await beat();
 });
-
-test('a button is pressed for the guest its owner allowed, for so long, and for nobody else', async () => {
-  const [at, t] = [place(), clock()];
-  const { h, pressed, k } = sharing(at, t);
-  const [a, b] = [visiting(at, t, k, 'Petr'), visiting(at, t, k, 'Eva')];
-  await until(() => a.seen.state.here && b.seen.state.here && h.guests().length === 2, 'both are here');
-  await a.g.press('ok');
-  await a.g.ask();
-  await until(() => h.guests().find((g) => g.id === a.g.id).asks, 'one asks');
-  assert.deepEqual(pressed, [], 'nobody was allowed yet');
-  h.allow(a.g.id, 60000);
-  await until(() => a.seen.state.until > 0, 'it is told');
-  assert.equal(b.seen.state.until, 0);
-  await a.g.press('ok', true);
-  await until(() => pressed.length === 1, 'the button');
-  await t.pass(100);
-  await b.g.press('left');
-  await a.g.press('reboot');
-  await a.g.press('up');
-  await until(() => pressed.length === 2, 'the next one');
-  await a.g.press('down'); // sooner than a hand can
-  await later(20);
-  assert.deepEqual(pressed, [['ok', true], ['up', false]]);
-  await t.pass(60000);
-  await until(() => a.seen.state.until === 0, 'its time is over');
-  await a.g.press('ok');
-  await later(20);
-  assert.equal(pressed.length, 2);
-  h.allow(a.g.id, 60000);
-  h.stop();
-  await a.g.press('ok');
-  await later(20);
-  assert.equal(pressed.length, 2, 'the owner took the word back');
-  h.refuse(a.g.id); h.refuse('nobody'); h.allow('nobody', 1000);
-  assert.equal(h.word(), null);
+test('one link, one device: it ends with its key, and comes back with the device', async () => {
+  const gate = place();
+  const o = owner(gate.post);
+  o.click('btn-share');
+  const first = key(o);
+  const f = side(gate.post);
+  await f.share.join(first);
+  await until(() => f.device().phase === 'on', 'here');
+  globalThis.localStorage = o.kept[0];
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  o.own.end();
+  await until(() => f.device().phase === 'lost', 'its owner left');
+  assert.match(f.device().why, /does not share it now/);
+  await beat();
+  assert.equal(f.text('unit-word'), '');
+  o.add();
+  assert.equal(key(o), first, 'the same link');
+  await until(() => f.device().phase === 'on', 'back');
+  o.click('btn-share-end');
+  assert.deepEqual([o.hidden('share-on'), o.kept[0].size()], [true, 0]);
+  await until(() => f.device().phase === 'lost', 'ended');
+  o.click('btn-share');
+  assert.notEqual(key(o), first);
 });
-
-test('what was said once is not taken twice, and nothing said to an earlier run or without the key', async () => {
-  const [at, t] = [place(), clock()];
-  const { h, pressed, k } = sharing(at, t);
-  const { g, seen } = visiting(at, t, k, 'Petr');
-  await until(() => seen.state.here && h.guests().length, 'here');
-  h.allow(g.id, 60000);
-  await g.press('ok');
-  await until(() => pressed.length === 1, 'the button');
-  const old = at.items.filter((i) => i.side === 'guest').at(-1);
-  await t.pass(100);
-  await at.post(old.id, 'guest', { after: null, say: [old.item, 'rubbish', '', at.items.find((i) => i.side === 'host').item] });
-  await later(30);
-  assert.equal(pressed.length, 1);
-  await h.close();
-  await until(() => !seen.state.here, 'the guest sees that it is over');
-  const next = sharing(at, t, k);
-  await until(() => seen.state.here && next.h.guests().length, 'the same link works again');
-  next.h.allow(g.id, 60000);
-  await at.post(old.id, 'guest', { after: null, say: [old.item] });
-  await later(30);
-  assert.equal(next.pressed.length, 0, 'a press said to the earlier run');
-  await g.press('ok');
-  await until(() => next.pressed.length === 1, 'a new one is taken');
+test('the link is copied, or left selected where the browser forbids it', async () => {
+  const o = owner(place().post);
+  const copied = [];
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t) => { if (copied.length) throw new Error('no'); copied.push(t); } } } });
+  o.click('btn-share');
+  await o.click('btn-share-copy');
+  assert.deepEqual([copied, o.text('share-copied')], [[o.$('share-link').value], 'link copied']);
+  await o.click('btn-share-copy');
+  assert.match(o.text('share-copied'), /yourself/);
 });
-
-test('who leaves is forgotten and loses the word; a gate or a host that is away is found again', async () => {
-  const [at, t] = [place(), clock()];
-  const { h, k } = sharing(at, t);
-  const { g, seen } = visiting(at, t, k, 'Petr');
-  await until(() => seen.state.here && h.guests().length, 'here');
-  h.allow(g.id, 10 * S.GONE_MS);
-  await later(30); // what it said last has arrived
-  g.close();
-  await t.pass(S.GONE_MS + 1);
-  assert.deepEqual([h.guests(), h.word()], [[], null]);
-  const other = visiting(at, t, k, 'Eva');
-  await until(() => other.seen.state.here, 'another');
-  at.down = true;
-  await until(() => !other.seen.state.here, 'the gate is away');
-  at.down = false;
-  await until(() => other.seen.state.here, 'and back');
+test('a link nobody answers says so, is left, and is forgotten; a wrong one is no device', async () => {
+  const gate = place();
+  const f = side(gate.post, Date.now, 'Eva');
+  assert.equal(f.$('in-unit-name').value, 'Eva', 'the name given before');
+  await f.share.join('short');
+  await f.share.join(null);
+  assert.equal(f.device(), undefined);
+  const k = Room.key();
+  await f.share.join(k);
+  assert.equal(f.device().phase, 'opening');
+  await beat();
+  await until(() => f.device().phase === 'lost', 'nobody is there');
+  await f.share.join(null); // the page loads again: this tab keeps its key
+  assert.equal(f.share.acts(f.device())[0].act, 'disconnect');
+  f.share.choose();
+  assert.equal(f.at.opened.length, 3, 'a second press looks at it');
+  f.share.acts(f.device())[0].run();
+  assert.equal(f.device().phase, 'idle');
+  f.share.choose();
+  await later(5);
+  f.share.acts(f.device())[0].run();
+  const forget = f.share.acts(f.device())[0];
+  assert.equal(forget.act, 'forget');
+  forget.run();
+  assert.deepEqual([f.device(), f.kept[1].size()], [undefined, 0]);
 });
-
-test('no more guests than the pane can show, and a host that fails to press stays', async () => {
-  const [at, t] = [place(), clock()];
-  const k = S.key();
-  let tries = 0;
-  const h = S.host({ key: k, post: at.post, press: async () => { tries += 1; throw new Error('unplugged'); }, now: t.now, every: t.every, timer: (fn) => setTimeout(fn, 1), ...calm });
-  ends.push(h);
-  const all = Array.from({ length: 10 }, (_, i) => visiting(at, t, k, 'x'.repeat(100) + i));
-  await until(() => h.guests().length === 8, 'eight');
-  await later(30);
-  assert.deepEqual([h.guests().length, h.guests()[0].name.length], [8, 40]);
-  const { id } = h.guests()[0];
-  h.allow(id, 1000);
-  await all.find((v) => v.g.id === id).g.press('ok');
-  await until(() => tries === 1, 'a try');
-  assert.equal(h.guests().length, 8);
-});
-
-test('a key is long and plain, and one of another link opens nothing', async () => {
-  const [k, other] = [S.key(), S.key()];
-  assert.ok(S.good(k) && k !== other && !S.good('short') && !S.good(`${k}x`));
-  const [a, b] = [await S.room(k), await S.room(other)];
-  assert.match(a.id, /^[0-9a-f]{32}$/);
-  assert.notEqual(a.id, b.id);
-  const item = await a.close('host', { do: 'is' });
-  assert.deepEqual(await a.open('host', item), { do: 'is' });
-  assert.deepEqual([await a.open('guest', item), await b.open('host', item)], [null, null]);
-});
-
-test('a request to the gate says what it was refused for', async () => {
-  const asked = [];
-  const post = S.gate('https://gate.example', async (url, how) => { asked.push([url, how.method, JSON.parse(how.body)]); return { ok: asked.length === 1, status: 429, json: async () => ({ at: 1, error: 'too many' }) }; });
-  assert.deepEqual(await post('ab', 'host', { say: [] }), { at: 1, error: 'too many' });
-  await assert.rejects(post('ab', 'host', { say: [] }), { message: 'too many', status: 429 });
-  assert.deepEqual(asked[0], ['https://gate.example/rooms/ab/host', 'POST', { say: [] }]);
-});
-
-/** A small generator of its own: a failure names the seed that brings it back. */
-const random = (seed) => { let s = seed; return (n) => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return Math.floor((s / 2 ** 32) * n); }; };
-
-test('property: whatever comes in whatever order, a button is pressed only inside the word given', () => {
-  // the model beside the code: the word as the owner gave it last, and when a button was last pressed
-  for (let seed = 1; seed <= 500; seed++) {
-    const pick = random(seed);
-    let [word, last, at] = [null, -1e9, 0];
-    const pressedAt = [];
-    for (let i = 0; i < 60; i++) {
-      at += pick(200);
-      const guest = `g${pick(3)}`;
-      const what = pick(6);
-      if (what === 0) word = { guest, until: at + pick(3000) };
-      else if (what === 1) word = null;
-      else if (S.may(word, guest, at, last)) {
-        assert.ok(word && word.guest === guest && at < word.until, `seed ${seed}`);
-        pressedAt.push(at);
-        last = at;
-      } else assert.ok(!word || word.guest !== guest || at >= word.until || at - last < S.PRESS_MS, `seed ${seed}: refused without a reason`);
-    }
-    for (let i = 1; i < pressedAt.length; i++) assert.ok(pressedAt[i] - pressedAt[i - 1] >= S.PRESS_MS, `seed ${seed}`);
-  }
-});
-
-test('property: every item is opened as it was sealed, and one changed in any place by nobody', async () => {
-  const r = await S.room(S.key());
-  for (let seed = 1; seed <= 120; seed++) {
-    const pick = random(seed);
-    const what = { do: 'is', about: Array.from({ length: pick(40) }, () => String.fromCodePoint(32 + pick(5000))).join(''), n: pick(1e9) };
-    const item = await r.close('host', what);
-    assert.deepEqual(await r.open('host', item), what, `seed ${seed}`);
-    const i = pick(item.length - 1); // the last character may carry bits that say nothing
-    const other = item[i] === 'A' ? 'B' : 'A';
-    assert.equal(await r.open('host', item.slice(0, i) + other + item.slice(i + 1)), null, `seed ${seed}, place ${i}`);
-  }
-});
-
-test('a screen that does not change for minutes does not look like a device that is gone', async () => {
-  const [at, t] = [place(), clock()];
-  const { h, k } = sharing(at, t);
+test('one that is left while its screen comes does not speak again, and a device without a name keeps the page\'s', async () => {
+  const gate = place();
+  const f = side(gate.post);
+  const k = Room.key();
+  const h = Room.host({ key: k, post: gate.post, press: async () => {}, nap: () => later(1), pause: () => 1, timer: (fn) => setTimeout(fn, 1) });
+  h.facts({ about: 'plain', width: 128, height: 64 });
   h.frame(new Uint8Array(1024));
-  const { seen } = visiting(at, t, k, 'Petr');
-  await until(() => seen.state.here && h.guests().length, 'here');
-  for (let i = 0; i < 20; i++) { await t.pass(S.HERE_MS); assert.ok(seen.state.here, `after ${(i + 1) * S.HERE_MS} ms`); }
-  assert.equal(h.guests().length, 1);
+  await f.share.join(k);
+  await until(() => f.device().phase === 'on', 'here');
+  assert.equal(f.device().name, 'A shared device');
+  h.frame(new Uint8Array(1024).fill(2));
+  f.share.acts(f.device())[0].run();
+  await later(20);
+  assert.equal(f.device().phase, 'idle');
+});
+test('a guest who may press and leaves may press no more; a device pulled out for good is shared no more', async () => {
+  const gate = place();
+  let ms = Date.now();
+  const o = owner(gate.post, () => ms);
+  o.click('btn-share');
+  const f = side(gate.post);
+  await f.share.join(key(o));
+  await until(() => f.device().phase === 'on', 'here');
+  f.$('unit-ask-form').fire('submit');
+  await until(() => !o.hidden('share-bar'), 'asked');
+  o.click('btn-share-yes');
+  assert.match(o.text('share-said'), /^A guest may press/);
+  f.share.acts(f.device())[0].run();
+  await later(20);
+  ms += Room.GONE_MS + 1;
+  await beat();
+  assert.equal(o.text('share-who'), 'Nobody has opened it now.');
+  assert.equal(o.hidden('share-bar'), true);
+  o.gear.send({ type: 'seen', way: 'local', devices: [] });
+  o.gear.send({ type: 'closed', id: 'local:1' });
+  assert.deepEqual([o.gear.get().devices.length, o.hidden('share-on')], [0, true]);
+});
+test('a page with no meeting place shares nothing, and says so', async () => {
+  const o = owner(null);
+  assert.deepEqual([o.$('btn-share').disabled, o.hidden('share-none')], [true, false]);
+  await o.share.join(Room.key());
+  assert.equal(o.gear.get().devices.length, 1);
 });
