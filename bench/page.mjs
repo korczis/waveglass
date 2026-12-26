@@ -9,9 +9,11 @@ import '../src/pan.js';
 import '../src/rows.js';
 import '../src/bands.js';
 import '../src/survey.js';
+import '../src/patience.js';
 import '../src/setup-model.js';
+import '../src/watch.js';
 
-const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows } = globalThis;
+const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
 const ROUNDS = 200000;
 
 /** Nanoseconds a call, the median of seven runs. */
@@ -34,6 +36,8 @@ const arrived = new Function('document', readFileSync(fileURLToPath(new URL('../
 const memory = await globalThis.WaveglassSurvey({ wasm: readFileSync(fileURLToPath(new URL('../src/wasm/survey.wasm', import.meta.url))), bands: [] });
 const LOOK = { t: 1, freq: 98e6, rate: 8e6, floor: -90, db: Array(1024).fill(-90.5), peaks: Array.from({ length: 32 }, (_, k) => ({ hz: 98.1e6 + k * 1e5, db: -40 })) };
 const model = globalThis.WaveglassSetupModel;
+const watch = globalThis.WaveglassWatch.create();
+const FRAME = { freq: 1e8, rate: 8e6, rbw: 1000, floor: -90, simulated: true, peaks: Array.from({ length: 40 }, (_, i) => ({ hz: 97e6 + i * 1e5, db: -20 - i })) };
 const RADIOS = Array.from({ length: 32 }, (_, n) => ({ id: n ? `attic-${n + 1}` : 'attic', name: 'Attic', driver: 'sim', revision: n, start: { freq: 98e6 + n, gains: { lna: 24 } } }));
 const TAKEN = RADIOS.map((r) => r.id);
 export const FIGURES = [
@@ -49,9 +53,12 @@ export const FIGURES = [
   // each look, 10 a second, and what the open panel asks once a second
   { module: 'src/survey.js', name: 'a look remembered', bound: 10e6, run: () => memory.see(LOOK), rounds: 100 },
   { module: 'src/survey.js', name: 'the signals of a band', bound: 20e6, run: () => { sink += memory.ask('emissions', { limit: 100 }).emissions.length; }, rounds: 50 },
+  // once an attempt to reach a radio, twelve seconds apart
+  { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
   // once a page
   { module: 'src/setup-model.js', name: 'an id beside 32 radios', bound: 60000, run: () => { sink += model.idOf('Attic', TAKEN).length; }, rounds: 2000 },
   { module: 'src/setup-model.js', name: 'an import of 32 radios told', bound: 6e6, run: () => { sink += model.plan(RADIOS, RADIOS).length; }, rounds: 50 },
+  { module: 'src/watch.js', name: 'a frame of 40 peaks taken', bound: 200000, run: () => watch.take(FRAME), rounds: 2000 },
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
 ];
 

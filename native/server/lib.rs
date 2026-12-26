@@ -9,5 +9,7 @@ pub mod manage;
 pub mod mcp;
 pub mod registry;
 pub mod supervisor;
+pub mod watch;
+pub mod ws;
 pub mod rendezvous;
 pub mod worker;

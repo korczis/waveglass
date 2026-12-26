@@ -24,8 +24,8 @@ pub struct Bounds {
 /// What a reader finds.
 #[derive(Debug, PartialEq)]
 pub enum Next {
-    /// The next item, after `missed` that were lost before it.
-    Item { item: Item, missed: u64 },
+    /// The next item, after `missed` that were lost before it, `skipped` bytes together.
+    Item { item: Item, missed: u64, skipped: u64 },
     /// Nothing came in time.
     Quiet,
     /// The source ended, or the reader was too slow.
@@ -36,6 +36,7 @@ pub enum Next {
 struct Queue {
     items: VecDeque<Item>,
     missed: u64,
+    skipped: u64,
     over: bool,
 }
 #[derive(Default)]
@@ -53,8 +54,9 @@ impl Seat {
     fn put(&self, item: &Item, bounds: &Bounds) -> bool {
         let mut q = lock(&self.queue);
         if q.items.len() >= bounds.queue {
-            q.items.pop_front();
+            let lost = q.items.pop_front();
             q.missed += 1;
+            q.skipped += lost.map_or(0, |i| i.len() as u64);
         }
         q.items.push_back(item.clone());
         q.over |= q.missed > bounds.patience;
@@ -164,7 +166,7 @@ impl Reader {
         let mut q = lock(&self.seat.queue);
         loop {
             if let Some(item) = q.items.pop_front() {
-                return Next::Item { item, missed: std::mem::take(&mut q.missed) };
+                return Next::Item { item, missed: std::mem::take(&mut q.missed), skipped: std::mem::take(&mut q.skipped) };
             }
             if q.over {
                 return Next::Over;

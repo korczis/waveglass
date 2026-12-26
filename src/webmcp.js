@@ -10,8 +10,8 @@
   // back (receive only, so nothing they do is consequential). The receiver's RDS text comes off
   // the air, and a radio bridge names itself: content no one here vouches for. listen returns
   // measurements, not broadcast text.
-  const READ_ONLY = new Set(['status', 'bridges', 'presets', 'spectrum', 'peaks', 'devices', 'receiver', 'dsp_chain', 'entity', 'survey', 'emissions', 'changes', 'explain']);
-  const FROM_THE_AIR = new Set(['receiver', 'bridges', 'emissions', 'changes', 'explain']);
+  const READ_ONLY = new Set(['status', 'bridges', 'presets', 'spectrum', 'peaks', 'watch', 'devices', 'receiver', 'dsp_chain', 'entity', 'survey', 'emissions', 'changes', 'explain']);
+  const FROM_THE_AIR = new Set(['receiver', 'bridges', 'watch', 'emissions', 'changes', 'explain']);
 
   const annotations = (name) => ({
     readOnlyHint: READ_ONLY.has(name),

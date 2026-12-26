@@ -1,9 +1,9 @@
-//! The MCP server (stdio): lets an agent see and tune the radio through the HTTP API.
+//! The MCP server (over stdio, and over HTTP at /mcp of a server of many radios): lets an agent see and tune the radio through the HTTP API.
 //!
 //! Every tool reads or changes the one shared radio through the endpoints the page uses, so an
 //! agent and a person see the same thing. What the tools are (server/mcp.json), the bands, the DSP
 //! chain's plates and the site's entities are the files the page is built from, held in the program.
-//! Receive only. Protocol: JSON-RPC 2.0, one message a line (the MCP stdio transport).
+//! Receive only. Protocol: JSON-RPC 2.0; over stdio one message a line, over HTTP one a request.
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -12,8 +12,11 @@ use algoglyph_kernels::dsp::measure::fft;
 use serde_json::{json, Map, Value};
 
 use waveglass_survey::{Survey, QUESTIONS};
+use crate::watch::Watch;
 
 pub const PROTOCOL: &str = "2025-06-18";
+/// What an agent over HTTP may say it speaks: the tools are the same in each.
+pub const VERSIONS: [&str; 3] = [PROTOCOL, "2025-03-26", "2024-11-05"];
 const HOME: &str = "http://127.0.0.1:8073";
 const AUDIO_RATE: usize = 48_000;
 /// Two channels of 16 bits.
@@ -21,6 +24,7 @@ const FRAME_BYTES: usize = 4;
 /// How long one may listen (server/mcp.json says the same): audio, and the devices of a band.
 const AUDIO_S: (f64, f64) = (0.5, 10.0);
 const DEVICES_S: (f64, f64) = (1.0, 60.0);
+const WATCH_S: (f64, f64) = (1.0, 30.0);
 
 fn file(text: &str) -> Value {
     serde_json::from_str(text).expect("a file of server/ is JSON")
@@ -112,33 +116,31 @@ impl Api {
         Ok(res.into_body().into_reader())
     }
 
-    /// Every frame of `seconds` of watching.
-    pub fn frames(&self, seconds: f64, mut each: impl FnMut(Value)) -> Result<(), String> {
+    /// Every frame of `seconds` of watching. The radio hears a band for devices only while someone
+    /// watches it, and a burst that falls between two single frames is lost.
+    pub fn watch(&self, seconds: f64, mut each: impl FnMut(&Value)) -> Result<(), String> {
         let lines = BufReader::new(self.open("/api/stream", seconds)?).lines();
         let end = Instant::now() + Duration::from_secs_f64(seconds);
+        let mut any = false;
         for line in lines.map_while(Result::ok) {
-            if let Some(f) = line.strip_prefix("data: ").and_then(|f| serde_json::from_str(f).ok()) {
-                each(f);
+            if let Some(f) = line.strip_prefix("data: ").and_then(|f| serde_json::from_str::<Value>(f).ok()) {
+                if let Some(why) = f["error"].as_str() {
+                    return Err(why.into());
+                }
+                any = true;
+                each(&f);
             }
             if Instant::now() > end {
                 break;
             }
         }
-        Ok(())
+        if any { Ok(()) } else { Err("the radio sent no spectrum".into()) }
     }
 
     /// Answers a question of native/survey, from this radio's memory and what it shows meanwhile.
     pub fn ask(&self, question: &str, args: &Map<String, Value>) -> Told {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        seen.answer(question, args, || self.began.elapsed().as_secs_f64(), |seconds, each| self.frames(seconds, each))
-    }
-
-    /// The last frame of `seconds` of watching. The radio hears a band for devices only while someone
-    /// watches it, and a burst that falls between two single frames is lost.
-    pub fn watch(&self, seconds: f64) -> Told {
-        let mut last = None;
-        self.frames(seconds, |f| last = Some(f))?;
-        last.ok_or_else(|| "the radio sent no spectrum".into())
+        seen.answer(question, args, || self.began.elapsed().as_secs_f64(), |seconds, each| self.watch(seconds, |f| each(f.clone())))
     }
 
     /// `seconds` of what the receiver hears, or as much of it as came.
@@ -292,10 +294,22 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
         "entity" => entity(args),
         "tune" => api.post("/api/tune", &tuning(args)?),
         "spectrum" | "peaks" => Ok(spectrum(&frame()?, name, args)),
+        "watch" => {
+            let mut seen = Watch::default();
+            frame()?; // the first frames after a retune can still be of the old band
+            api.watch(args["seconds"].as_f64().unwrap_or(5.0).clamp(WATCH_S.0, WATCH_S.1), |f| seen.take(f))?;
+            let mut told = seen.told();
+            let speaks = api.get("/api/bridges")?;
+            told["streams"] = json!({ "frames": "/api/stream", "audio": "/api/audio" });
+            if list(&speaks["speaks"]).any(|s| s == "websocket") {
+                told["streams"]["websocket"] = json!("/api/ws");
+            }
+            Ok(told)
+        }
         "devices" => {
             let mut f = frame()?;
             if f["devices"].is_object() {
-                f = api.watch(args["seconds"].as_f64().unwrap_or(10.0).clamp(DEVICES_S.0, DEVICES_S.1))?;
+                api.watch(args["seconds"].as_f64().unwrap_or(10.0).clamp(DEVICES_S.0, DEVICES_S.1), |next| f = next.clone())?;
             }
             with(json!({ "centre_mhz": num(&f["freq"]) / 1e6, "simulated": f["simulated"] }), &f["devices"])
                 .ok_or_else(|| "no device of a known protocol sends in this span: tune freq_mhz 434, span_mhz 2".into())

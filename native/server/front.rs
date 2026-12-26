@@ -11,7 +11,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Weak, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
@@ -20,8 +20,10 @@ use sha2::{Digest, Sha256};
 use crate::drivers::Drivers;
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
+use crate::mcp;
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
 use crate::supervisor::{Process, Supervisor, Times, Way, SECRET_HEADER};
+use crate::ws::{accept, speak, Opened, PROTOCOL, STREAMS};
 
 /// The schema of a frame (server/contract.py).
 const FRAME: &str = "frame/1";
@@ -54,8 +56,17 @@ enum Kind {
     Iq,
 }
 impl Kind {
+    /// The streams of a WebSocket, in the order of ws::STREAMS.
+    const ALL: [Self; STREAMS.len()] = [Self::Frames, Self::Smooth, Self::Audio, Self::Iq];
     fn path(self) -> &'static str {
         match self { Self::Frames => "/api/stream", Self::Smooth => "/api/stream?smooth=1", Self::Audio => "/api/audio", Self::Iq => "/api/iq" }
+    }
+    fn name(self) -> &'static str {
+        STREAMS[self as usize]
+    }
+    /// Samples a second.
+    fn rate(self) -> Option<u32> {
+        match self { Self::Frames | Self::Smooth => None, Self::Audio => Some(48_000), Self::Iq => Some(400_000) }
     }
     fn media(self) -> &'static str {
         match self {
@@ -107,6 +118,8 @@ pub struct Front {
     set: Settings,
     registry: Registry,
     supervisor: Arc<Supervisor>,
+    /// Itself, for what outlives a request: a WebSocket opens streams later.
+    me: Weak<Self>,
     hubs: Mutex<BTreeMap<(String, Kind), Hub>>,
     /// What each radio said of itself last, for when it does not run.
     abouts: Mutex<BTreeMap<String, Value>>,
@@ -193,11 +206,11 @@ impl Front {
     /// The radios of the file start at once.
     pub fn new(set: Settings, registry: Registry, supervisor: Supervisor) -> Arc<Self> {
         let agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
-        let front = Self { set, registry, supervisor: Arc::new(supervisor), hubs: Mutex::default(), abouts: Mutex::default(), looking: Mutex::default(), applying: Mutex::default(), agent };
+        let front = Arc::new_cyclic(|me| Self { me: me.clone(), set, registry, supervisor: Arc::new(supervisor), hubs: Mutex::default(), abouts: Mutex::default(), looking: Mutex::default(), applying: Mutex::default(), agent });
         if let Ok(all) = front.registry.radios() {
             front.supervisor.apply(&all.radios);
         }
-        Arc::new(front)
+        front
     }
 
     /// The answer to a request. With `only`, this address is that one radio and manages nothing: what the
@@ -227,7 +240,7 @@ impl Front {
         match (asked.method.as_str(), path) {
             ("OPTIONS", _) if !named => Err((403, "this site may not use this radio: --origins names those that may".into())),
             ("OPTIONS", _) => Ok(Answer::empty(204).with("Access-Control-Allow-Methods", "GET, POST")
-                .with("Access-Control-Allow-Headers", "Authorization, Content-Type").with("Access-Control-Max-Age", "600")),
+                .with("Access-Control-Allow-Headers", "Authorization, Content-Type, Mcp-Protocol-Version").with("Access-Control-Max-Age", "600")),
             ("POST", "/api/tune") => {
                 let sent = body(asked, TUNE_MAX)?;
                 if !own && !named {
@@ -235,6 +248,11 @@ impl Front {
                 }
                 self.tune(asked, &self.radio(&bridge, only)?, &sent)
             }
+            // neither is held back by a browser's own rule for pages of other sites, so both ask here
+            (_, "/api/ws" | "/mcp") if !own && !named => Err((403, "this site may not use this radio: --origins names those that may".into())),
+            ("GET", "/api/ws") => self.socket(asked, only),
+            ("POST", "/mcp") => self.agent(asked, &bridge),
+            (_, "/mcp") => Err((405, "an agent posts its messages here, one a request".into())),
             ("GET", "/" | "/index.html") => self.page(&query(&whole, "lang")),
             ("GET", "/rhai.wasm") => file(&self.set.page.with_file_name("rhai.wasm"), "application/wasm"),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
@@ -326,7 +344,7 @@ impl Front {
             b["chosen"] = json!(r.id == chosen);
             b
         }).collect();
-        Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "bridges": all })))
+        Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "speaks": ["websocket", "mcp"], "bridges": all })))
     }
 
     /// The radio's own status with this server's readers: the radio sees one of each kind.
@@ -387,17 +405,56 @@ impl Front {
     // ---- streams ----------------------------------------------------------------------------------
 
     fn stream(&self, radio: &Result<Radio, No>, kind: Kind) -> Result<Answer, No> {
-        let joined = radio.clone().and_then(|r| {
-            self.way(&r)?;
-            let full = || (503, format!("{} has as many readers as it takes", r.name));
-            self.hub(&r, kind).join().ok_or_else(full)
-        });
-        match joined {
+        match radio.clone().and_then(|r| self.join(&r, kind)) {
             Ok(reader) => Ok(Answer::flow(kind.media(), move |out| flow(&reader, kind, QUIET, out)).with("X-Accel-Buffering", "no")),
             // an EventSource gives up on any other answer than a stream: told in one, it asks again
             Err((_, why)) if kind.tells() => Ok(Answer::new(200, kind.media(), said(&why))),
             Err(why) => Err(why),
         }
+    }
+
+    /// Several streams on one connection (ws.rs).
+    fn socket(&self, asked: &Asked, only: Option<&str>) -> Result<Answer, No> {
+        let key = asked.header("sec-websocket-key");
+        if !asked.header("upgrade").eq_ignore_ascii_case("websocket") || asked.header("sec-websocket-version") != "13" || key.is_empty() {
+            return Err((400, "this address speaks WebSocket, version 13".into()));
+        }
+        let (me, only) = (self.me.clone(), only.map(str::to_owned));
+        let open = move |bridge: &str, stream: &str| {
+            let kind = Kind::ALL.into_iter().find(|k| k.name() == stream).ok_or_else(|| format!("no stream {stream:?}: frames, smooth, audio or iq"))?;
+            let front = me.upgrade().ok_or("the server ends")?;
+            let radio = front.radio(bridge, only.as_deref()).map_err(|(_, why)| why)?;
+            let reader = front.join(&radio, kind).map_err(|(_, why)| why)?;
+            Ok(Opened { reader, bridge: radio.id, rate: kind.rate() })
+        };
+        let answer = Answer::talk("websocket", move |stream, rest| speak(stream, rest, &open, QUIET)).with("Sec-WebSocket-Accept", &accept(key));
+        let offered = asked.header("sec-websocket-protocol").split(',').any(|p| p.trim() == PROTOCOL);
+        Ok(if offered { answer.with("Sec-WebSocket-Protocol", PROTOCOL) } else { answer })
+    }
+
+    /// One message of an agent (MCP's Streamable HTTP, without sessions): the tools of `waveglass mcp` over
+    /// this very server, with the asker's own token and nothing more.
+    fn agent(&self, asked: &mut Asked, bridge: &str) -> Result<Answer, No> {
+        let version = asked.header("mcp-protocol-version");
+        if !version.is_empty() && !mcp::VERSIONS.contains(&version) {
+            return Err((400, format!("this server speaks MCP {}", mcp::VERSIONS.join(", "))));
+        }
+        if !asked.header("content-type").starts_with(JSON) {
+            return Err((415, "a message is application/json".into()));
+        }
+        let token = asked.header("authorization").strip_prefix("Bearer ").unwrap_or_default().to_owned();
+        let here = asked.here().map_err(|e| (500, e.to_string()))?;
+        let Ok(msg @ Value::Object(_)) = serde_json::from_slice(&body(asked, TUNE_MAX)?) else {
+            return Ok(say(400, &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "one JSON-RPC message a request" } })));
+        };
+        let api = mcp::Api::new(&format!("http://{here}"), &token, bridge);
+        Ok(mcp::handle(&api, &msg).map_or_else(|| Answer::empty(202), |said| say(200, &said)))
+    }
+
+    /// A reader of a radio's stream.
+    fn join(&self, radio: &Radio, kind: Kind) -> Result<Reader, No> {
+        self.way(radio)?;
+        self.hub(radio, kind).join().ok_or_else(|| (503, format!("{} has as many readers as it takes", radio.name)))
     }
 
     fn hub(&self, radio: &Radio, kind: Kind) -> Hub {

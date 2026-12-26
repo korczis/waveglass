@@ -8,6 +8,7 @@ import Waveglass.Width
 import Waveglass.Aside
 import Waveglass.Evidence
 import Waveglass.Plan
+import Waveglass.Patience
 import Waveglass.AutoGain
 import Waveglass.Bounds
 import Waveglass.Calls
@@ -20,6 +21,8 @@ import Waveglass.Hub
 import Waveglass.Supervisor
 import Waveglass.Drivers
 import Waveglass.Front
+import Waveglass.Watch
+import Waveglass.Ws
 import Waveglass.Setup
 import Waveglass.Decoder
 import Waveglass.Fan

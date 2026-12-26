@@ -109,6 +109,12 @@ fn main() {
     figure("native/server/drivers.rs: a driver of one's own is read", fastest(50, || {
         assert_eq!(drivers.read("mine", mine).expect("a record")["switches"], json!([]));
     }), 10.0);
+    let mut watch = waveglass::watch::Watch::default();
+    let peaks: Vec<_> = (0..40).map(|i| json!({ "hz": 97_000_000 + i * 100_000, "db": -20 - i })).collect();
+    let frame = json!({ "freq": 100_000_000, "rate": 8_000_000, "rbw": 1000, "floor": -90, "simulated": true, "peaks": peaks });
+    figure("native/server/watch.rs: a frame of 40 peaks taken", fastest(200, || watch.take(&frame)), 1.0);
+    let block = vec![0u8; 1 << 16];
+    figure("native/server/ws.rs: 64 KiB packed for a reader", fastest(200, || assert_eq!(waveglass::ws::packed(2, &[&block]).len(), (1 << 16) + 10)), 1.0);
     // the smallest worker there is (examples/worker.rs), so the figure is the supervisor's own
     let me = std::env::current_exe().expect("this program");
     let target = me.ancestors().nth(3).expect("the folder of the build").to_owned();

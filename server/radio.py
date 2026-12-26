@@ -94,10 +94,9 @@ def validate_params(update, current=None, driver=None):
     except ValueError as e:
         raise ParamError(str(e)) from None
     if out["listen"]:
-        half = out["rate"] / 2 * 0.9
-        if abs(out["listen"] - out["freq"]) > half:
+        if abs(out["listen"] - out["freq"]) > fm.reach(out["rate"]):
             if "listen" in update:
-                raise ParamError("listen must lie inside the tuned band (centre ± 45% of the span)")
+                raise ParamError("listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)")
             out["listen"] = 0  # a retune left the channel behind: stop listening
     return out
 

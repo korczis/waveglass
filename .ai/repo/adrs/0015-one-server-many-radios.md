@@ -78,6 +78,7 @@ gone with the process.
 3. Drivers in Rhai, `waveglass driver check`, a folder for one's own, three examples. The shipped records stay
    JSON, which a script stands on by name, so the page, the guides and the Python worker read them as before. A
    script may not drop the mark of a switch that powers the antenna (`proofs/Waveglass/Drivers.lean`).
-4. WebSocket and MCP over HTTP.
+4. WebSocket and MCP over HTTP. An agent's radio is named in the address (`/mcp?bridge=<id>`), so the tools
+   stay those of `waveglass mcp` and of the page; the agent uses its own token and gains nothing from the server.
 5. In algoglyph, what compares receivers honestly: the oscillator's offset from a known carrier, and noise floor
    and gain between two radios.

@@ -461,3 +461,103 @@ fn two_drivers_for_one_device_are_one_device() {
     let said: Value = serde_json::from_str(&said.read_to_string().unwrap()).unwrap();
     assert_eq!(said["devices"], json!([{ "driver": "rtlsdr", "serial": "7", "radio": "a" }]));
 }
+
+/// A client's side of a handshake; the answer's head, and the connection.
+fn shake(url: &str, more: &str) -> (String, BufReader<std::net::TcpStream>) {
+    use std::io::Write;
+    let at = url.strip_prefix("http://").unwrap();
+    let mut s = std::net::TcpStream::connect(at).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    write!(s, "GET /api/ws HTTP/1.1\r\nHost: {at}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n{more}\r\n").unwrap();
+    let (mut from, mut head) = (BufReader::new(s), String::new());
+    while !head.ends_with("\r\n\r\n") { assert!(from.read_line(&mut head).unwrap() > 0, "{head}"); }
+    (head, from)
+}
+fn heard(from: &mut BufReader<std::net::TcpStream>) -> (u8, Vec<u8>) {
+    let mut head = [0; 2];
+    from.read_exact(&mut head).unwrap();
+    let wide = match head[1] { 126 => 2, 127 => 8, _ => 0 };
+    let mut n = vec![0; wide];
+    from.read_exact(&mut n).unwrap();
+    let mut data = vec![0; if wide == 0 { head[1] as usize } else { n.iter().fold(0, |n, b| n << 8 | *b as usize) }];
+    from.read_exact(&mut data).unwrap();
+    (head[0] & 15, data)
+}
+fn asks(from: &mut BufReader<std::net::TcpStream>, what: Value) {
+    use std::io::Write;
+    let text = what.to_string();
+    let mut raw = vec![0x81, 0x80 | text.len() as u8, 0, 0, 0, 0]; // a mask of zeros is a mask
+    raw.extend(text.bytes());
+    from.get_mut().write_all(&raw).unwrap();
+}
+
+#[test]
+fn one_websocket_carries_two_radios_and_a_strange_page_none() {
+    let s = site("socket", two(), "", "");
+    up(&s, &["a", "b"]);
+    let (head, mut from) = shake(&s.base, "Sec-WebSocket-Protocol: other, waveglass.v1\r\n");
+    assert!(head.starts_with("HTTP/1.1 101") && head.contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") && head.contains("Sec-WebSocket-Protocol: waveglass.v1") && head.contains("Connection: Upgrade"), "{head}");
+    for (id, stream, bridge) in [(1, "frames", "a"), (2, "frames", "b"), (3, "audio", "a")] {
+        asks(&mut from, json!({ "subscribe": { "id": id, "stream": stream, "bridge": bridge } }));
+    }
+    let (mut centre, mut sound) = ([0.0; 3], 0);
+    while centre[1] == 0.0 || centre[2] == 0.0 || sound < 20_000 {
+        let (kind, data) = heard(&mut from);
+        if kind == 2 { sound += data.len(); continue; }
+        if kind != 1 { continue; }
+        let said: Value = serde_json::from_slice(&data).unwrap();
+        assert!(said["error"].is_null(), "{said}");
+        if let Some(id) = said["id"].as_u64() { centre[id as usize] = said["frame"]["freq"].as_f64().unwrap(); }
+    }
+    assert_eq!((centre[1], centre[2]), (98e6, 99.6e6));
+    for (bridge, stream, says) in [("off", "frames", "no radio bridge off"), ("a", "video", "no stream")] {
+        asks(&mut from, json!({ "subscribe": { "id": 9, "stream": stream, "bridge": bridge } }));
+        loop {
+            let (kind, data) = heard(&mut from);
+            if kind == 1 && data.starts_with(b"{\"error") { assert!(String::from_utf8_lossy(&data).contains(says)); break; }
+        }
+    }
+    // an address that is one radio knows no other; without the offer no protocol is named
+    let (head, mut from) = shake(&s.only, "");
+    assert!(!head.contains("Sec-WebSocket-Protocol"));
+    heard(&mut from);
+    asks(&mut from, json!({ "subscribe": { "id": 1, "bridge": "a" } }));
+    assert!(String::from_utf8(heard(&mut from).1).unwrap().contains("no radio bridge a"));
+    assert!(shake(&s.base, "Origin: http://stranger.example\r\n").0.starts_with("HTTP/1.1 403"));
+    assert!(shake(&s.base, &format!("Origin: {SITE}\r\n")).0.starts_with("HTTP/1.1 101"));
+    assert_eq!(get(&format!("{}/api/ws", s.base)).0, 400);
+}
+
+#[test]
+fn an_agent_uses_the_radios_over_http_with_its_own_token() {
+    let s = site("agent", two(), TOKEN, &digest(KEY));
+    up(&s, &["a", "b"]);
+    let post = |url: &str, more: &[(&str, &str)], body: &str| -> (u16, Value) {
+        let mut heads = vec![("Content-Type", "application/json")];
+        heads.extend(more);
+        let (code, _, mut said) = send("POST", url, &heads, body);
+        (code, serde_json::from_str(&said.read_to_string().unwrap()).unwrap_or_default())
+    };
+    let url = format!("{}/mcp?bridge=b", s.base);
+    let tool = |more: &[(&str, &str)], name: &str, args: Value| {
+        let (code, said) = post(&url, more, &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string());
+        assert_eq!(code, 200, "{said}");
+        (said["result"]["isError"] == true, said["result"]["content"][0]["text"].as_str().unwrap().to_owned())
+    };
+    let (code, hello) = post(&url, &[("Mcp-Protocol-Version", "2025-06-18")], r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}"#);
+    assert_eq!((code, &hello["result"]["serverInfo"]["name"]), (200, &json!("waveglass")));
+    assert_eq!(post(&url, &[], r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).0, 202);
+    let (wrong, seen) = tool(&[], "watch", json!({ "seconds": 1 }));
+    let seen: Value = serde_json::from_str(&seen).unwrap();
+    assert!(!wrong && seen["frames"].as_u64() > Some(1) && seen["centre_mhz"] == 99.6 && seen["streams"]["websocket"] == "/api/ws", "{seen}");
+    let (wrong, why) = tool(&[], "tune", json!({ "freq_mhz": 101 }));
+    assert!(wrong && why.contains("bearer token"), "{why}");
+    let bearer = format!("Bearer {TOKEN}");
+    assert!(!tool(&[("Authorization", &bearer)], "tune", json!({ "freq_mhz": 101 })).0);
+    assert_eq!(get(&format!("{}/api/params?bridge=b", s.base)).1["freq"], 101_000_000);
+    assert_eq!(post(&url, &[("Origin", "http://stranger.example")], "{}").0, 403);
+    assert_eq!(post(&url, &[("Mcp-Protocol-Version", "1999-01-01")], "{}").0, 400);
+    assert_eq!((post(&url, &[], "[]").0, post(&url, &[], "{").0), (400, 400));
+    assert_eq!(send("POST", &url, &[("Content-Type", "text/plain")], "{}").0, 415);
+    assert_eq!(send("GET", &url, &[], "").0, 405);
+}

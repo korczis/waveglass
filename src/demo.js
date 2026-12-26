@@ -101,8 +101,8 @@
     p.width = Math.round(p.width / m.step) * m.step; // on the mode's step, as the server keeps it
     if (!(p.freq >= limits.freq[0] && p.freq <= limits.freq[1])) throw new Error(`freq must be within ${limits.freq[0]}..${limits.freq[1]} Hz`);
     if (!limits.rates.includes(p.rate)) throw new Error('rate must be one of ' + limits.rates.join(', '));
-    if (p.listen && Math.abs(p.listen - p.freq) > p.rate * 0.45) {
-      if ('listen' in u) throw new Error('listen must lie inside the tuned band (centre ± 45% of the span)');
+    if (p.listen && Math.abs(p.listen - p.freq) > Math.min(p.rate * 0.45, p.rate / 2 - 190000)) { // reach() of src/pan.js
+      if ('listen' in u) throw new Error('listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)');
       p.listen = 0;
     }
     return p;

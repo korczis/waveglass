@@ -222,14 +222,18 @@ class Caller:
 
     def __init__(self, host, stun, relay=()):
         self.host = host
-        servers = [*([RTCIceServer(urls=stun)] if stun else []), *relay]
-        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=servers))
+        self.relayed = bool(relay)
+        self.servers = [*([RTCIceServer(urls=stun)] if stun else []), *relay]
         self.loop = asyncio.get_running_loop()
         self.gone = threading.Event()
         self.over = asyncio.Event()
         self.holds = False
         self.closing = False
         self.pumps = {}
+        self._connection()
+
+    def _connection(self):
+        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=self.servers))
         self.pc.on("datachannel", self._channel)
         self.pc.on("connectionstatechange", self._changed)
 
@@ -240,10 +244,26 @@ class Caller:
     async def answer(self, call):
         """The answer to its offer, and whether it was admitted with the key."""
         self.holds = self.host.admit(call["sdp"], call.get("proof", ""))
-        await self.pc.setRemoteDescription(RTCSessionDescription(sdp=call["sdp"], type="offer"))
-        await self.pc.setLocalDescription(await self.pc.createAnswer())
-        sdp = self.pc.localDescription.sdp
+        sdp = await self._described(call["sdp"])
+        if self.relayed and " typ relay" not in sdp:
+            # the relay gave no address in the 5 s aioice waits: 1 of 24 calls, and a page behind a
+            # closed network then has no way at all. A second connection asks it anew.
+            print("remote: the relay gave no address in time: asked once more", flush=True)
+            first = self.pc
+            self._connection()  # before the first one ends: its end is not the caller's
+            await self._end(first)
+            sdp = await self._described(call["sdp"])
         return {"sdp": sdp if self.holds else public(sdp), **({"proof": proof(self.host.key, "radio", sdp)} if self.holds else {})}
+
+    async def _described(self, offer):
+        await self.pc.setRemoteDescription(RTCSessionDescription(sdp=offer, type="offer"))
+        await self.pc.setLocalDescription(await self.pc.createAnswer())
+        return self.pc.localDescription.sdp
+
+    @staticmethod
+    async def _end(pc):
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(pc.close(), CLOSE_S)
 
     async def stay(self):
         """Until it leaves, or never came."""
@@ -263,8 +283,7 @@ class Caller:
         """Once: a close that was cancelled never ends for aiortc, and a second would wait for it."""
         if not self.closing:
             self.closing = True
-            with suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self.pc.close(), CLOSE_S)
+            await self._end(self.pc)
 
     def _channel(self, channel):
         if channel.label == "api":

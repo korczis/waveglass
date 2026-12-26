@@ -67,10 +67,13 @@ impl Read for Until {
 
 /// What a stream writes with until its reader leaves; every write is on its way when it returns.
 pub type Flow = Box<dyn FnOnce(&mut dyn Write) -> io::Result<()> + Send>;
+/// What speaks on a connection that left HTTP; it is given what came behind the head.
+pub type Talk = Box<dyn FnOnce(TcpStream, Vec<u8>) -> io::Result<()> + Send>;
 enum Body {
     None,
     Whole(Vec<u8>),
     Flow(Flow),
+    Talk(Talk),
 }
 
 /// An answer: a status, headers of its own, and a body or a stream.
@@ -89,6 +92,10 @@ impl Answer {
     /// A stream: it ends with the connection.
     pub fn flow(kind: &str, flow: impl FnOnce(&mut dyn Write) -> io::Result<()> + Send + 'static) -> Self {
         Self { status: 200, headers: Vec::new(), body: Body::Flow(Box::new(flow)) }.with("Content-Type", kind)
+    }
+    /// The connection goes on in another protocol, by `name` (101).
+    pub fn talk(name: &str, talk: impl FnOnce(TcpStream, Vec<u8>) -> io::Result<()> + Send + 'static) -> Self {
+        Self { status: 101, headers: Vec::new(), body: Body::Talk(Box::new(talk)) }.with("Upgrade", name)
     }
     /// A header; what would end its line is left out.
     pub fn with(mut self, name: &'static str, value: &str) -> Self {
@@ -152,6 +159,11 @@ impl Asked {
         self.headers.iter().find(|(n, _)| n == name).map_or("", |(_, v)| v)
     }
 
+    /// This server's own address, as the asker reached it.
+    pub fn here(&self) -> io::Result<SocketAddr> {
+        self.stream.0.local_addr()
+    }
+
     fn more(&mut self) -> Result<(), Unread> {
         let mut part = [0; 4096];
         let n = self.stream.read(&mut part).ok().filter(|n| *n > 0).ok_or(Unread::Broken)?;
@@ -198,16 +210,17 @@ impl Asked {
 
     fn answer(mut self, headers: &[(&str, &str)], answer: Answer) {
         let status = answer.status;
-        let mut head = format!("HTTP/1.1 {status} \r\nConnection: close\r\n");
+        let mut head = format!("HTTP/1.1 {status} \r\nConnection: {}\r\n", if status == 101 { "Upgrade" } else { "close" });
         for (name, value) in headers.iter().copied().chain(answer.headers.iter().map(|(n, v)| (*n, v.as_str()))) {
             head += &format!("{name}: {value}\r\n");
         }
-        let (body, flow) = match answer.body {
-            Body::None => (Vec::new(), None),
-            Body::Whole(b) => (b, None),
-            Body::Flow(f) => (Vec::new(), Some(f)),
+        let (body, flow, talk) = match answer.body {
+            Body::None => (Vec::new(), None, None),
+            Body::Whole(b) => (b, None, None),
+            Body::Flow(f) => (Vec::new(), Some(f), None),
+            Body::Talk(t) => (Vec::new(), None, Some(t)),
         };
-        if status != 204 && flow.is_none() {
+        if status != 204 && flow.is_none() && talk.is_none() {
             head += &format!("Content-Length: {}\r\n", body.len());
         }
         let mut raw = (head + "\r\n").into_bytes();
@@ -216,6 +229,11 @@ impl Asked {
         let _ = stream.0.set_write_timeout(Some(SEND));
         // small items go out as they come, and are not held back for a fuller packet
         let _ = stream.0.set_nodelay(true);
+        if let Some(talk) = talk {
+            let rest = std::mem::take(&mut self.rest);
+            let _ = stream.0.write_all(&raw).and_then(|()| stream.0.try_clone()).and_then(|s| talk(s, rest));
+            return;
+        }
         // the reader may have left: then every step says so and none matters
         let sent = stream.0.write_all(&raw).and_then(|()| flow.map_or(Ok(()), |f| f(&mut stream.0)));
         if sent.is_ok() && stream.0.shutdown(Shutdown::Write).is_ok() {

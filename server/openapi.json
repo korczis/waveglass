@@ -53,6 +53,16 @@
                     "schema": {
                       "const": "waveglass-bridges/1"
                     },
+                    "speaks": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "websocket",
+                          "mcp"
+                        ]
+                      },
+                      "description": "What else this server speaks: /api/ws and /mcp; absent from one that speaks neither"
+                    },
                     "bridges": {
                       "type": "array",
                       "items": {
@@ -716,6 +726,78 @@
           }
         ]
       }
+    },
+    "/api/ws": {
+      "get": {
+        "summary": "Several streams of several radios on one WebSocket, from waveglass serve. Send {\"subscribe\": {\"id\": 1, \"stream\": \"frames\", \"bridge\": \"attic\"}} (stream: frames, smooth, audio or iq; id: a number of yours; at most 8 at once) and {\"unsubscribe\": 1}. A frame comes as text, {id, seq, missed, frame}. Audio and IQ come as binary: 24 bytes little-endian (id u32, seq u32, missed u32, samples a second u32, position u64 in samples since the subscription, the lost ones included), then the samples as /api/audio and /api/iq send them",
+        "responses": {
+          "101": {
+            "description": "the connection is a WebSocket; its first message is hello, with the protocol waveglass.v1"
+          },
+          "400": {
+            "description": "no WebSocket handshake of version 13"
+          },
+          "403": {
+            "description": "a page of a site that --origins does not name"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "summary": "The tools of waveglass mcp for an agent over HTTP (MCP Streamable HTTP without sessions, from waveglass serve): one JSON-RPC message a request. Tuning needs the token as everywhere, in Authorization",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "jsonrpc",
+                  "method"
+                ],
+                "properties": {
+                  "jsonrpc": {
+                    "const": "2.0"
+                  },
+                  "id": {},
+                  "method": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the JSON-RPC answer",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "202": {
+            "description": "a notification, taken"
+          },
+          "400": {
+            "description": "no single message, or an MCP version this server does not speak"
+          },
+          "403": {
+            "description": "a page of a site that --origins does not name"
+          },
+          "415": {
+            "description": "not application/json"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -805,7 +887,7 @@
           },
           "listen": {
             "type": "integer",
-            "description": "FM channel to demodulate, Hz; 0 = off; within the centre ± 45% of the span"
+            "description": "FM channel to demodulate, Hz; 0 = off; within the centre ± 45% of the span, and 190 kHz from its edge"
           },
           "deemph": {
             "type": "integer",
