@@ -23,7 +23,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps, unitTests } from './existence.mjs';
+import '../src/bands.js';
 import '../src/band-list.js';
+import '../src/allocations.js';
 import { topology } from './guides.mjs';
 import { LANGS, complete, prefix, raised, said, translatePage, translateSvg, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
@@ -136,6 +138,8 @@ const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\
 // the words of the bands: their names, descriptions, channels and parts
 const bandData = JSON.parse(readFileSync(join(root, 'server/bands.json'), 'utf8')).bands;
 const bandTexts = [...new Set(bandData.flatMap((b) => [b.label, b.about, ...b.plan.flatMap((c) => [c.name, c.about]), ...b.parts.map((p) => p.name)]).filter(Boolean))];
+// the national frequency plan, as far as a radio tunes (server/band.schema.json)
+const plan = globalThis.WaveglassAllocations.trim(JSON.parse(readFileSync(join(root, 'server/allocations/cz.json'), 'utf8')), 6e9);
 // the device protocols and what their fields mean
 const fromServer = (f) => JSON.parse(readFileSync(join(root, 'server', f), 'utf8'));
 const deviceData = { protocols: fromServer('protocols.json').protocols, kinds: fromServer('kinds.json').kinds };
@@ -165,6 +169,7 @@ function radio(tr) {
     .replace('<!--ALGOGLYPH-->', () => algoglyph)
     .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
     .replace('<!--BANDS-->', () => inPage(bandData))
+    .replace('<!--PLAN-->', () => inPage(plan))
     .replace('<!--PROTOCOLS-->', () => inPage(deviceData))
     // the rows' names at their height before any script runs, so nothing under the list moves
     .replace('<!--BAND_ROWS-->', () => globalThis.WaveglassBandList.rows(bandData, { say: (x) => x, word: (x) => x, esc: (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'), modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [0, Infinity] }).replace(/ title="[^"]*"/g, '')) // what a pointer reads comes with the script

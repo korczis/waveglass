@@ -48,18 +48,20 @@
 
   // Not received: a sign with a shape of its own, beside the word a screen reader says.
   const NO = '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="m6 6 12 12M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>';
-  /** `word` gives a band's text in the page's language, `say` the page's own; `page(band)` is the link to its page. */
-  function rows(bands, { say, word, esc, modes, limits, page = () => '' }) {
+  /** `word` gives a band's text in the page's language, `say` the page's own; `page(band)` is the link to its
+   *  page. Under a heading that names them (`named: false`) the limits stand in the place of the name. */
+  function rows(bands, { say, word, esc, modes, limits, page = () => '', named = true }) {
     return bands.map((b) => {
       const at = reach(b, limits);
+      const link = page(b);
       const does = { listen: modes[b.mode].label, data: say('data'), view: say('view') }[use(b)];
       const why = at === 'no' ? say('This radio does not receive it') : at === 'part' ? say('This radio receives a part of it') : word(b.about);
       return `<li class="group relative flex items-center"><button type="button" data-band="${b.id}" data-mhz="${b.mhz}" data-mode="${b.mode}" data-reach="${at}" aria-pressed="false" title="${esc(`${range(b)} MHz. ${why}`)}"
-        class="flex flex-1 min-w-0 min-h-11 items-center gap-2 ps-2 pe-12 text-sm text-heading rounded-base border-s-2 border-transparent hover:bg-neutral-tertiary-medium aria-pressed:border-brand aria-pressed:bg-neutral-tertiary aria-pressed:font-medium lg:min-h-8 lg:pe-2">
-        <span class="min-w-0 text-start leading-4${at === 'no' ? ' text-body' : ''}">${esc(word(b.label))}</span><span data-heard class="shrink-0 text-xs font-medium tabular-nums text-fg-brand" hidden></span>
-        <span class="ms-auto shrink-0 text-xs font-normal tabular-nums text-body">${brief(b)}</span>
-        <span class="flex shrink-0 w-9 justify-end text-xs font-normal text-body lg:group-hover:invisible lg:group-focus-within:invisible">${at === 'no' ? `${NO}<span class="sr-only">${esc(say('out of range'))}</span>` : esc(does)}</span></button>
-        <span class="absolute end-0 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">${page(b)}</span></li>`;
+        class="flex flex-1 min-w-0 min-h-11 items-center gap-2 ps-2 ${link ? 'pe-12' : 'pe-2'} text-sm text-heading rounded-base border-s-2 border-transparent hover:bg-neutral-tertiary-medium aria-pressed:border-brand aria-pressed:bg-neutral-tertiary aria-pressed:font-medium lg:min-h-8 lg:pe-2">
+        <span class="min-w-0 text-start leading-4${at === 'no' ? ' text-body' : ''}">${named ? esc(word(b.label)) : `${range(b)} MHz`}</span><span data-heard class="shrink-0 text-xs font-medium tabular-nums text-fg-brand" hidden></span>
+        <span class="ms-auto shrink-0 text-xs font-normal tabular-nums text-body">${named ? brief(b) : ''}</span>
+        <span class="flex shrink-0 w-9 justify-end text-xs font-normal text-body${link ? ' lg:group-hover:invisible lg:group-focus-within:invisible' : ''}">${at === 'no' ? `${NO}<span class="sr-only">${esc(say('out of range'))}</span>` : esc(does)}</span></button>
+        ${link && `<span class="absolute end-0 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">${link}</span>`}</li>`;
     }).join('');
   }
   g.WaveglassBandList = { edges, reach, opens, heard, use, range, brief, rows };

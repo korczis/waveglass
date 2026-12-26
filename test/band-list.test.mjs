@@ -56,5 +56,7 @@ test('a row says the name, the limits and what one does there; one out of range 
   assert.match(of(band({ mhz: 2400 })), /data-reach="no"[^>]*title="2400 MHz\. This radio does not receive it"[\s\S]*out of range/);
   assert.match(of(band({ parts: [{ from: 20, to: 30 }] })), /data-reach="part"[^>]*title="20–30 MHz\. This radio receives a part of it"/);
   assert.match(of(band(), { page: (b) => `<a>${b.id}</a>` }), /<a>x<\/a>/);
+  assert.match(of(band({ parts: [{ from: 122, to: 123.05 }] }), { named: false }), />122–123\.05 MHz<\/span>/);
+  assert.doesNotMatch(of(band(), { named: false }), />X</);
   assert.equal(rows(bands, WORDS).match(/<li /g).length, bands.length);
 });

@@ -1412,6 +1412,32 @@ const audioProbe = async (page) => page.evaluate(async () => {
     } finally { await phone.close(); }
   });
 
+  await step('the frequency plan says what the tuned frequency is for, and opens any band it names', async () => {
+    await pane(page, 'tune');
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124, listen_mhz: 124.45, mode: 'am' }));
+    await page.waitForFunction(() => document.getElementById('plan-at').textContent === '124.450 MHz' && /Aeronautical mobile/.test(document.getElementById('plan-here').textContent));
+    assert.match(await page.getAttribute('#plan-here a', 'href'), /^https:\/\/spektrum\.ctu\.gov\.cz\/en\//);
+    await page.click('#plan-bands > summary');
+    await page.click('[data-kind="everybody"] > summary');
+    const row = page.locator('[data-kind="everybody"] button[data-band]').first();
+    const id = await row.getAttribute('data-band');
+    await row.click();
+    await page.waitForFunction((i) => document.getElementById('band-title').textContent === 'CB radio' && document.querySelector(`[data-band="${i}"]`).getAttribute('aria-pressed') === 'true', id, { timeout: 15000 });
+    assert.ok(await page.evaluate(() => window.__sdr.params.freq > 26.5e6 && window.__sdr.params.freq < 27.5e6 && window.__sdr.params.mode === 'nfm'));
+    // the view made from the plan is a script like any other: changed, it holds; put back, it is the plan's
+    await page.click('#btn-band-edit');
+    const script = await page.inputValue('#band-script');
+    assert.match(script, /label: "CB radio"/);
+    await page.fill('#band-script', script.replace('label: "CB radio"', 'label: "My CB"'));
+    await page.click('#band-apply');
+    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'My CB', null, { timeout: 15000 });
+    await page.click('#band-reset');
+    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'CB radio', null, { timeout: 15000 });
+    await page.click('#band-close');
+    await pane(page, 'tune');
+    await page.click('#plan-bands > summary');
+  });
+
   await step('a band is its whole width: at 105 MHz the view is broadcast FM, with its stations', async () => {
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, listen_mhz: 0, mode: 'wfm' }));
     await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && document.getElementById('band-title').textContent === 'FM broadcast');

@@ -28,7 +28,7 @@ node -e '
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/Cargo.toml --locked
 # The band views' scripting host (native/rhai, ADR 0006): its tests, then the module the build and the page run.
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/rhai/Cargo.toml --locked
-cargo build --quiet --manifest-path native/rhai/Cargo.toml --release --locked --target wasm32-unknown-unknown
+cargo rustc --quiet --manifest-path native/rhai/Cargo.toml --release --locked --lib --crate-type cdylib --target wasm32-unknown-unknown
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_rhai.wasm" src/wasm/rhai.wasm
 # waveglass's own program (native/server, ADR 0012); its tests start the simulated radio.
 cargo build --quiet --manifest-path native/server/Cargo.toml --release --locked

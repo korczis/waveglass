@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 32,
+   "count": 33,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -1568,6 +1568,24 @@
     "operation": [
      "get-api-stream"
     ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "frequency-plan",
+   "title": "Frequency plan",
+   "summary": "Whatever you tune to, the page says who the frequency is given to and who uses it.",
+   "page": "https://korczis.github.io/waveglass/features/frequency-plan/",
+   "api": "https://korczis.github.io/waveglass/api/features/frequency-plan.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=124.000&sr=8&m=am&listen=124.45",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
    }
   },
   {
