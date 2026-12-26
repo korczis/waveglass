@@ -181,9 +181,9 @@ impl Supervisor {
         }
         for radio in radios {
             let owner = owners.entry(radio.id.clone()).or_insert_with(|| self.owner(radio));
-            // a tuning kept for the next start leaves the running radio as it is
+            // a tuning kept for the next start, and a job, leave the running radio as it is
             *lock(&owner.start) = radio.start.clone();
-            let alike = Radio { start: owner.radio.start.clone(), revision: owner.radio.revision, ..radio.clone() };
+            let alike = Radio { start: owner.radio.start.clone(), revision: owner.radio.revision, job: owner.radio.job.clone(), ..radio.clone() };
             if owner.radio != alike {
                 owner.radio = radio.clone();
                 let _ = owner.tell.send(Order::Be(Box::new(radio.clone())));

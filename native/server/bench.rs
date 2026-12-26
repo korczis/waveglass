@@ -37,6 +37,26 @@ fn root_of() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// A server whose radios never come up: what is left is the runner's own work.
+struct Nowhere;
+impl waveglass::runner::Reach for Nowhere {
+    fn view(&self, _: &str) -> Option<supervisor::View> {
+        None
+    }
+    fn record(&self, _: &Radio) -> Result<serde_json::Value, String> {
+        Err("no driver here".into())
+    }
+    fn readers(&self, _: &str) -> usize {
+        0
+    }
+    fn read(&self, _: &str) -> Option<waveglass::hub::Reader> {
+        None
+    }
+    fn tune(&self, _: &str, _: &serde_json::Value) -> waveglass::runner::Tuned {
+        waveglass::runner::Tuned::Again("nobody is there".into())
+    }
+}
+
 fn main() {
     let mut wrong = 0;
     let mut figure = |name: &str, ms: f64, bound: f64| {
@@ -151,6 +171,22 @@ fn main() {
     figure("native/server/drivers.rs: a driver of one's own is read", fastest(50, || {
         assert_eq!(drivers.read("mine.rhai", mine).expect("a record")["switches"], json!([]));
     }), 10.0);
+    // a job reads each frame of its radio, ten a second: the widest one there is
+    let event = format!("data: {}\n\n", json!({ "t": 1.5, "freq": 433_920_000, "rate": 2_000_000, "floor": -81.2, "peaks": (0..40).map(|i| json!({ "hz": 433_000_000 + i, "db": -20 - i, "name": null })).collect::<Vec<_>>(), "db": vec![-81.2; 16_384] }));
+    figure("native/server/jobs/watch.rs: what a job keeps of a frame of 16384 bins", fastest(200, || {
+        let frame = waveglass::jobs::Frame::read(event.as_bytes()).expect("a frame");
+        assert_eq!((waveglass::jobs::watch::KIND.result)(&frame)["strongest"]["dbfs"], -20.0);
+    }), 5.0);
+    let job: waveglass::jobs::Job = serde_json::from_value(json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "switches": { "biastee": false } } })).expect("a job");
+    let record = serde_json::from_str(include_str!("../../drivers/rtlsdr.json")).expect("a record");
+    figure("native/server/jobs.rs: 1000 jobs judged before they run", fastest(50, || (0..1000).for_each(|_| waveglass::jobs::guard(&job, &record).expect("it may run"))), 20.0);
+    let radios: Vec<Radio> = (0..32).map(|n| { let mut r = radio(n); (r.enabled, r.job) = (true, Some(job.clone())); r }).collect();
+    let runner = waveglass::runner::Runner::new(Arc::new(Nowhere), waveglass::runner::Times::default());
+    figure("native/server/runner.rs: the jobs of 32 radios begin and end", fastest(20, || {
+        runner.apply(&radios, None);
+        assert_eq!(runner.told("r-31").expect("a job")["state"], "starting");
+        runner.apply(&[], None);
+    }), 200.0);
     let mut watch = waveglass::watch::Watch::default();
     let peaks: Vec<_> = (0..40).map(|i| json!({ "hz": 97_000_000 + i * 100_000, "db": -20 - i })).collect();
     let frame = json!({ "freq": 100_000_000, "rate": 8_000_000, "rbw": 1000, "floor": -90, "simulated": true, "peaks": peaks });

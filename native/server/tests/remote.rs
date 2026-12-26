@@ -70,7 +70,7 @@ fn one(mut to: TcpStream, asked: &Mutex<Vec<String>>, on: &AtomicBool) {
     let said = match path.as_str() {
         "/api/bridges" => json!({ "bridges": [{ "id": "b1", "name": "Bench", "driver": "sim", "device": "Simulated radio", "simulated": true,
             "frame": "frame/1", "tune_needs_token": false }] }),
-        "/api/status" => json!({ "name": "waveglass", "driver": "sim", "host": "private-host", "kernel": "k", "params": { "freq": 98_000_000 },
+        "/api/status" => json!({ "name": "waveglass", "driver": "sim", "job": { "kind": "watch", "state": "running" }, "host": "private-host", "kernel": "k", "params": { "freq": 98_000_000 },
             "devices": [{ "driver": "sim", "label": "Simulated radio", "serial": "0001" }], "services": { "x": "active" },
             "limits": { "freq": [1_000_000, 6_000_000_000_u64], "iq_rate": [1], "modes": { "wfm": {}, "am": {} } } }),
         "/api/params" => json!({ "freq": 98_000_000 }),
@@ -244,6 +244,7 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     for private in ["private-host", "kernel", "serial", "0001", "iq_rate", "active"] {
         assert!(!status.to_string().contains(private), "{private} stays at home");
     }
+    assert_eq!(status["job"]["state"], "running", "whoever sees the radio sees what it is for");
     assert_eq!((&status["devices"][0]["label"], &status["station"]), (&json!("Simulated radio"), &json!("Simulated radio")));
     assert_eq!(page.ask("tuning", Value::Null)["ok"]["freq"], 98_000_000);
     assert_eq!(page.ask("tune", json!({ "freq": 1 })), json!({ "n": 4, "error": "tuning this radio needs its key", "code": 401 }));

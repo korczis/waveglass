@@ -1,0 +1,218 @@
+//! What a radio is for, when it is for something: its job (ADR 0028).
+//!
+//! A job is data in the radio's record: `{ "kind": "watch", "tuning": { "freq": 433920000 } }`. The kinds are a
+//! registry ([`KINDS`]), each a record and its code in a file of its own (jobs/watch.rs), so a new one is a new
+//! file and a line there, and no branch anywhere else. The server runs the job with no page open (runner.rs).
+//!
+//! A job never puts a voltage on an antenna and never transmits, whatever it says: it names only what its kind
+//! takes, and [`guard`] looks at its switches when it is saved and again before each time it tunes.
+//!
+//! What happens to a job is [`At::after`], proven in proofs/Waveglass/Jobs.lean.
+//!
+//! ```
+//! use waveglass::jobs::Job;
+//! let job: Job = serde_json::from_str(r#"{ "kind": "watch", "tuning": { "freq": 433920000 } }"#).unwrap();
+//! assert_eq!(job.check(), Ok(()));
+//! assert_eq!(serde_json::to_string(&job).unwrap(), r#"{"kind":"watch","tuning":{"freq":433920000}}"#);
+//! ```
+pub mod watch;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+
+/// The kinds of job there are.
+pub static KINDS: &[&Kind] = &[&watch::KIND];
+
+/// A kind of job: what it takes, and what it keeps of what its radio receives.
+pub struct Kind {
+    pub id: &'static str,
+    pub about: &'static str,
+    /// What its tuning may name. A name that is not here is refused, and with it anything that transmits.
+    pub tuning: &'static [&'static str],
+    /// Its own fields, beside `kind`, `tuning` and `on`.
+    pub fields: &'static [&'static str],
+    /// What else has to hold before it is saved.
+    pub check: fn(&Job) -> Result<(), String>,
+    /// The one small result it keeps, from the newest frame. It takes the place of the one before.
+    pub result: fn(&Frame) -> Value,
+}
+
+/// A radio's job as it is configured.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Job {
+    pub kind: String,
+    /// What the radio is tuned to when the job starts, in the words of POST /api/tune.
+    pub tuning: Map<String, Value>,
+    /// `false`: it was stopped, and stays so over a restart. Left out, it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+    /// Whatever else it says: its kind's own fields, or what `check` refuses by name.
+    #[serde(flatten)]
+    pub more: Map<String, Value>,
+}
+
+/// Those names that are not among `known`: the first few, and never a whole page of somebody's text.
+fn strange(given: &Map<String, Value>, known: &[&str]) -> Option<String> {
+    let names: Vec<String> = given.keys().filter(|k| !known.contains(&k.as_str())).take(8).map(|k| k.chars().take(32).collect()).collect();
+    (!names.is_empty()).then(|| names.join(", "))
+}
+
+impl Job {
+    pub fn kind(&self) -> Result<&'static Kind, String> {
+        // the word that was sent is not said again: it may be anything
+        KINDS.iter().find(|k| k.id == self.kind).copied()
+            .ok_or_else(|| format!("there is no such kind of job; there is {}", KINDS.iter().map(|k| k.id).collect::<Vec<_>>().join(", ")))
+    }
+
+    /// Whether it should run while its radio is switched on.
+    pub fn wanted(&self) -> bool {
+        self.on != Some(false)
+    }
+
+    /// Whether another one is this job, running or not.
+    pub fn same(&self, other: &Self) -> bool {
+        (&self.kind, &self.tuning, &self.more) == (&other.kind, &other.tuning, &other.more)
+    }
+
+    /// Whether it may stand by itself; what its radio says to it is [`guard`]'s.
+    pub fn check(&self) -> Result<(), String> {
+        let kind = self.kind()?;
+        if let Some(names) = strange(&self.more, kind.fields) {
+            return Err(format!("a job of the kind {} has no {names}", kind.id));
+        }
+        if let Some(names) = strange(&self.tuning, kind.tuning) {
+            return Err(format!("the tuning of a job of the kind {} takes no {names}", kind.id));
+        }
+        (kind.check)(self)
+    }
+}
+
+/// The switch that `update` turns on and that puts a voltage on the antenna, by its label.
+pub fn powers(record: &Value, update: &Value) -> Option<String> {
+    let guarded = record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true);
+    // the radio takes a switch by itself or among `switches`; anything but a plain "off" counts as on
+    let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
+    guarded.filter(|s| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id))))
+        .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next()
+}
+
+/// Whether this job may tune a radio of this driver's record.
+pub fn guard(job: &Job, record: &Value) -> Result<(), String> {
+    job.check()?;
+    match powers(record, &Value::Object(job.tuning.clone())) {
+        Some(label) => Err(format!("{label}: no job switches this on, it can damage what is connected")),
+        None => Ok(()),
+    }
+}
+
+/// What a job reads of a frame. Its spectrum is passed over, which is most of it.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Frame {
+    /// When it was received, in seconds since 1970.
+    pub t: f64,
+    pub freq: f64,
+    pub rate: f64,
+    pub floor: Option<f64>,
+    pub peaks: Vec<Peak>,
+    /// Why there is no spectrum.
+    pub error: Option<String>,
+}
+#[derive(Debug, Deserialize)]
+pub struct Peak {
+    pub hz: f64,
+    pub db: f64,
+}
+impl Frame {
+    /// The frame in an event of /api/stream.
+    pub fn read(event: &[u8]) -> Result<Self, String> {
+        let text = event.strip_prefix(b"data: ").unwrap_or(event);
+        serde_json::from_slice(text).map_err(|e| format!("the radio sent a frame nobody can read: {e}"))
+    }
+}
+
+/// Where a job is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum At {
+    /// Stopped, or its radio is switched off.
+    Off,
+    /// It starts as soon as its radio's process runs.
+    Due,
+    /// The same, and that process failed.
+    Stranded,
+    /// Saved while the radio ran: it starts when nobody reads the radio.
+    Waiting,
+    /// It tuned the radio, and no frame of its band came yet.
+    Tuning,
+    Running,
+    /// Somebody tuned the radio to another band. It stays there until it is started again.
+    Elsewhere,
+    /// Its radio gives nothing. It goes on asking, so a radio that is plugged in again is heard.
+    Deaf,
+    /// The radio does not take its tuning, or may not.
+    Refused,
+}
+
+/// What happens to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// It was saved, or its radio was switched on.
+    Save,
+    /// Somebody asked for it now, whoever reads the radio.
+    Start,
+    Stop,
+    /// The radio's process runs, is not there yet, or failed.
+    Up,
+    Down,
+    Lose,
+    /// Nobody has read the radio for a while.
+    Free,
+    /// A frame of its band, or of another one.
+    Own,
+    Other,
+    /// It tuned, and only frames of another band came.
+    Late,
+    /// The radio says that it cannot receive, or nothing at all.
+    Break,
+    Refuse,
+    /// The radio did not answer: to be asked again.
+    Again,
+}
+
+impl At {
+    pub fn after(self, e: Event) -> Self {
+        use Event as E;
+        match (self, e) {
+            (_, E::Stop) => Self::Off,
+            (_, E::Start) => Self::Due,
+            (_, E::Save) => Self::Waiting,
+            (Self::Off, _) => Self::Off,
+            // a process that starts has forgotten who tuned it, so its job begins anew
+            (_, E::Down) => Self::Due,
+            (_, E::Lose) => Self::Stranded,
+            (Self::Due | Self::Stranded, E::Up) | (Self::Waiting, E::Free) => Self::Tuning,
+            (Self::Tuning | Self::Deaf, E::Own) => Self::Running,
+            (Self::Tuning, E::Late) | (Self::Running | Self::Deaf, E::Other) => Self::Elsewhere,
+            (Self::Tuning | Self::Running, E::Break) => Self::Deaf,
+            (Self::Tuning, E::Refuse) => Self::Refused,
+            (Self::Tuning, E::Again) => Self::Due,
+            (same, _) => same,
+        }
+    }
+
+    /// Whether it reads the radio, which keeps the device.
+    pub fn reads(self) -> bool {
+        matches!(self, Self::Tuning | Self::Running | Self::Deaf)
+    }
+
+    /// Its state in the API. `paused` is kept for a take-over (ADR 0028) and said by nobody yet.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Due | Self::Waiting | Self::Tuning => "starting",
+            Self::Running => "running",
+            Self::Elsewhere => "elsewhere",
+            Self::Stranded | Self::Deaf | Self::Refused => "failed",
+        }
+    }
+}

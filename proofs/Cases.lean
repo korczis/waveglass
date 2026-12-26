@@ -109,6 +109,20 @@ def main : IO Unit := do
     for k in List.range 90 do
       let db : Int := Int.ofNat k - 15
       IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
+  -- a radio's job after every run of two events from each place, and after long runs of any
+  let ats : List Jobs.At := [.off, .due, .stranded, .waiting, .tuning, .running, .elsewhere, .deaf, .refused]
+  let events : List Jobs.Event := [.save, .start, .stop, .up, .down, .lose, .free, .own, .other, .late, .broke, .refuse, .again]
+  for a in ats do
+    for e in events do
+      let to := Jobs.after a e
+      IO.println s!"[\"job\",\"{a.name}\",\"{e.name}\",\"{to.name}\",\"{to.word}\",{to.reads}]"
+  -- a tuning against the switches of a record: said off, on, something else, or not at all
+  for marked in [false, true] do
+    for said in ([.unsaid, .off, .on, .odd] : List Jobs.Said) do
+      IO.println s!"[\"power\",{marked},\"{said.name}\",{Jobs.powers [⟨marked, said⟩]}]"
+  for db in [([] : List Int), [-40], [-40, -30, -50], [-30, -30], [-90, -80, -70], [-1, -2, -3]] do
+    let best := match Jobs.strongest db with | some x => toString x | none => "null"
+    IO.println s!"[\"strongest\",{db},{best}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for n in [0, 1, 2, 5, 32] do

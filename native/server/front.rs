@@ -22,9 +22,11 @@ use crate::profiles::{self, Own, Profiles};
 use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
+use crate::jobs::{self, Job};
 use crate::mcp;
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
-use crate::supervisor::{Process, Supervisor, Times, Way, SECRET_HEADER};
+use crate::runner::{self, Reach, Runner, Tuned};
+use crate::supervisor::{Process, Supervisor, Times, View, Way, SECRET_HEADER};
 use crate::ws::{accept, speak, Opened, PROTOCOL, STREAMS};
 
 /// The schema of a frame (contract.rs).
@@ -42,6 +44,8 @@ const ASK: Duration = Duration::from_secs(25);
 /// SoapySDR takes seconds for a radio that is missing.
 const LOOK: Duration = Duration::from_secs(20);
 /// A stream with nothing to send says so this often, so that a reader that left is noticed.
+/// A job's tuning: it is answered at once or asked again.
+const TUNED: Duration = Duration::from_secs(5);
 const QUIET: Duration = Duration::from_secs(5);
 /// Left and right, or I and Q: a stream is cut between these only.
 const SAMPLE: usize = 4;
@@ -126,7 +130,9 @@ pub struct Front {
     supervisor: Arc<Supervisor>,
     /// Itself, for what outlives a request: a WebSocket opens streams later.
     me: Weak<Self>,
-    hubs: Mutex<BTreeMap<(String, Kind), Hub>>,
+    streams: Arc<Streams>,
+    /// The radios' jobs at work (runner.rs).
+    jobs: Runner,
     /// What each radio said of itself last, for when it does not run.
     abouts: Mutex<BTreeMap<String, Value>>,
     /// One look for devices at a time: SoapySDR opens what it looks at.
@@ -134,6 +140,64 @@ pub struct Front {
     /// One change at a time from the file to the processes.
     applying: Mutex<()>,
     agent: ureq::Agent,
+}
+
+/// The streams of every radio, and what a job needs to run on one.
+struct Streams {
+    supervisor: Arc<Supervisor>,
+    drivers: Arc<Drivers>,
+    hubs: Mutex<BTreeMap<(String, Kind), Hub>>,
+    agent: ureq::Agent,
+}
+impl Streams {
+    fn hub(&self, id: &str, kind: Kind) -> Hub {
+        lock(&self.hubs).entry((id.to_owned(), kind)).or_insert_with(|| {
+            // it asks for the way at each start: a worker that came back has another port and secret
+            let (supervisor, id, agent) = (Arc::downgrade(&self.supervisor), id.to_owned(), self.agent.clone());
+            Hub::new(kind.bounds(), move |feed| {
+                let way = supervisor.upgrade().and_then(|s| s.view(&id)).and_then(|v| v.way);
+                if let Some(way) = way {
+                    let _ = pump(&agent, &way, kind, feed); // however it ends, its readers are told by the hub
+                }
+            })
+        }).clone()
+    }
+    /// The readers of these streams of a radio.
+    fn readers(&self, id: &str, kinds: &[Kind]) -> usize {
+        let hubs = lock(&self.hubs);
+        kinds.iter().filter_map(|kind| hubs.get(&(id.to_owned(), *kind))).map(Hub::readers).sum()
+    }
+}
+impl Reach for Streams {
+    fn view(&self, id: &str) -> Option<View> {
+        self.supervisor.view(id)
+    }
+    fn record(&self, radio: &Radio) -> Result<Value, String> {
+        self.drivers.record(&radio.driver).map_err(|why| unreadable(radio, &why))
+    }
+    fn readers(&self, id: &str) -> usize {
+        self.readers(id, &Kind::ALL)
+    }
+    fn read(&self, id: &str) -> Option<Reader> {
+        self.hub(id, Kind::Frames).join()
+    }
+    fn tune(&self, id: &str, tuning: &Value) -> Tuned {
+        let Some(way) = self.supervisor.view(id).and_then(|v| v.way) else { return Tuned::Again("its radio is starting".into()) };
+        let sent = self.agent.post(format!("{}/api/tune", way.base)).config().timeout_global(Some(TUNED)).build()
+            .header(SECRET_HEADER, &way.secret).header("Content-Type", JSON).send(tuning.to_string());
+        let said = sent.ok().and_then(|mut a| {
+            let status = a.status().as_u16();
+            Some((status, serde_json::from_str::<Value>(&a.body_mut().read_to_string().ok()?).ok()?))
+        });
+        match said {
+            Some((200, now)) => Tuned::Band(now["freq"].as_f64().unwrap_or(0.0), now["rate"].as_f64().unwrap_or(0.0)),
+            Some((400, no)) => Tuned::Refused(no["error"].as_str().unwrap_or("its radio refuses the tuning").to_owned()),
+            _ => Tuned::Again("its radio does not answer: it is asked again".into()),
+        }
+    }
+}
+fn unreadable(radio: &Radio, why: &str) -> String {
+    format!("the driver of {} is not readable: {why}", radio.name)
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -148,6 +212,15 @@ pub(crate) fn no((status, why): No) -> Answer {
 pub fn digest(key: &str) -> String {
     Sha256::digest(key).iter().map(|b| format!("{b:02x}")).collect()
 }
+/// What a change asks of a radio's job.
+#[derive(PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Work {
+    /// Now, whoever reads the radio.
+    Start,
+    Stop,
+}
+
 /// Whether two texts are one, in a time that does not say where they part.
 pub fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |all, (x, y)| all | (x ^ y)) == 0
@@ -211,10 +284,14 @@ fn nothing_else(body: &Map<String, Value>) -> Result<(), Refused> {
 impl Front {
     /// The radios of the file start at once.
     pub fn new(set: Settings, registry: Registry, supervisor: Supervisor) -> Arc<Self> {
-        let agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
-        let front = Arc::new_cyclic(|me| Self { me: me.clone(), set, registry, supervisor: Arc::new(supervisor), hubs: Mutex::default(), abouts: Mutex::default(), looking: Mutex::default(), applying: Mutex::default(), agent });
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
+        let supervisor = Arc::new(supervisor);
+        let streams = Arc::new(Streams { supervisor: supervisor.clone(), drivers: set.drivers.clone(), hubs: Mutex::default(), agent: agent.clone() });
+        let jobs = Runner::new(streams.clone(), runner::Times::default());
+        let front = Arc::new_cyclic(|me| Self { me: me.clone(), set, registry, supervisor, streams, jobs, abouts: Mutex::default(), looking: Mutex::default(), applying: Mutex::default(), agent });
         if let Ok(all) = front.registry.radios() {
             front.supervisor.apply(&all.radios);
+            front.jobs.apply(&all.radios, None);
         }
         front
     }
@@ -423,6 +500,9 @@ impl Front {
             b["last_seen_s"] = if up { json!(0.0) } else { Value::Null };
             b["default"] = json!(r.id == first);
             b["chosen"] = json!(r.id == chosen);
+            if let Some(job) = self.jobs.shown(r) {
+                b["job"] = job;
+            }
             b
         }).collect();
         Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "speaks": ["websocket", "mcp"], "bridges": all })))
@@ -434,9 +514,10 @@ impl Front {
         let mut said: Value = serde_json::from_slice(&raw).map_err(|e| (503, format!("the radio bridge {} said no status: {e}", radio.name)))?;
         if status == 200 {
             for (key, kinds) in [("viewers", &[Kind::Frames, Kind::Smooth][..]), ("listeners", &[Kind::Audio]), ("iq_listeners", &[Kind::Iq])] {
-                let hubs = lock(&self.hubs);
-                let all = kinds.iter().filter_map(|kind| hubs.get(&(radio.id.clone(), *kind)));
-                said["radio"][key] = json!(all.map(Hub::readers).sum::<usize>());
+                said["radio"][key] = json!(self.streams.readers(&radio.id, kinds));
+            }
+            if let Some(job) = self.jobs.shown(radio) {
+                said["job"] = job;
             }
             said["tune_needs_token"] = json!(!self.set.token.is_empty());
         } // untested: a radio that runs refuses its status to nobody
@@ -460,12 +541,15 @@ impl Front {
     /// The switch that this tuning turns on and that puts voltage on the antenna.
     fn powers(&self, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
         // a driver nobody can read any more guards nothing, so nobody without the key tunes by it
-        let record = self.set.drivers.record(&radio.driver).map_err(|why| (409, format!("the driver of {} is not readable: {why}", radio.name)))?;
-        let guarded = record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true);
-        // the radio takes a switch by itself or among `switches`; anything but a plain "off" counts as on
-        let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
-        Ok(guarded.filter(|s| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id))))
-            .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next())
+        let record = self.set.drivers.record(&radio.driver).map_err(|why| (409, unreadable(radio, &why)))?;
+        Ok(jobs::powers(&record, update))
+    }
+
+    /// Whether a radio's job may be kept: what its driver says of its switches is read now, and again when it runs.
+    fn may(&self, radio: &Radio) -> Result<(), Refused> {
+        let Some(job) = &radio.job else { return Ok(()) };
+        let holds = self.streams.record(radio).and_then(|record| jobs::guard(job, &record));
+        holds.map_err(|why| Refused::Invalid(format!("radio {}: {why}", radio.id)))
     }
 
     /// Takes out of a radio's start-up tuning every switch that powers the antenna.
@@ -535,20 +619,7 @@ impl Front {
     /// A reader of a radio's stream.
     fn join(&self, radio: &Radio, kind: Kind) -> Result<Reader, No> {
         self.way(radio)?;
-        self.hub(radio, kind).join().ok_or_else(|| (503, format!("{} has as many readers as it takes", radio.name)))
-    }
-
-    fn hub(&self, radio: &Radio, kind: Kind) -> Hub {
-        lock(&self.hubs).entry((radio.id.clone(), kind)).or_insert_with(|| {
-            // it asks for the way at each start: a worker that came back has another port and secret
-            let (supervisor, id, agent) = (Arc::downgrade(&self.supervisor), radio.id.clone(), self.agent.clone());
-            Hub::new(kind.bounds(), move |feed| {
-                let way = supervisor.upgrade().and_then(|s| s.view(&id)).and_then(|v| v.way);
-                if let Some(way) = way {
-                    let _ = pump(&agent, &way, kind, feed); // however it ends, its readers are told by the hub
-                }
-            })
-        }).clone()
+        self.streams.hub(&radio.id, kind).join().ok_or_else(|| (503, format!("{} has as many readers as it takes", radio.name)))
     }
 
     // ---- management -------------------------------------------------------------------------------
@@ -579,12 +650,14 @@ impl Front {
             sent = serde_json::from_slice(&body(asked, RADIOS_BODY_MAX)?).map_err(|e| (400, format!("a change is a JSON object: {e}")))?;
         }
         let revision = |sent: &mut Map<String, Value>| field::<u64>(sent, "revision").and_then(|r| r.ok_or_else(|| Refused::Invalid("revision: the one this change was made from".into())));
+        let mut started = false;
         // the processes follow the file in the order of its revisions
         let _turn = lock(&self.applying);
         let now = match (method.as_str(), id.as_str()) {
             ("POST", "") => self.registry.change(Base::Nothing, |all| {
                 sent.remove("revision");
-                let new = serde_json::from_value(Value::Object(sent)).map_err(|e| Refused::Invalid(e.to_string()))?;
+                let new: Radio = serde_json::from_value(Value::Object(sent)).map_err(|e| Refused::Invalid(e.to_string()))?;
+                self.may(&new)?;
                 all.radios.push(new);
                 Ok(())
             }),
@@ -595,17 +668,34 @@ impl Front {
                 for r in &mut next {
                     r.enabled &= all.find(&r.id).is_ok();
                     self.unpower(r);
+                    self.may(r)?;
+                    let had = all.find(&r.id).ok().and_then(|was| was.job.as_ref());
+                    if let Some(job) = r.job.as_mut().filter(|job| !had.is_some_and(|h| h.same(job))) {
+                        job.on = Some(false);
+                    }
                 }
                 all.radios = next;
                 nothing_else(&sent)
             })),
             ("PATCH", id) if !id.is_empty() => revision(&mut sent).and_then(|at| self.registry.change(Base::One(id, at), |all| {
                 let r = all.find_mut(id)?;
+                let was = (r.driver.clone(), r.job.clone());
                 if let Some(v) = field(&mut sent, "name")? { r.name = v }
                 if let Some(v) = field(&mut sent, "driver")? { r.driver = v }
                 if let Some(v) = field(&mut sent, "device")? { r.device = v }
                 if let Some(v) = field(&mut sent, "enabled")? { r.enabled = v }
                 if let Some(v) = field(&mut sent, "start")? { r.start = v }
+                if let Some(v) = field::<Option<Job>>(&mut sent, "job")? { r.job = v }
+                if let Some(work) = field::<Work>(&mut sent, "work")? {
+                    let job = r.job.as_mut().ok_or_else(|| Refused::Invalid(format!("radio {}: it has no job", r.id)))?;
+                    started = work == Work::Start;
+                    if started != job.wanted() {
+                        job.on = (!started).then_some(false);
+                    }
+                }
+                if was != (r.driver.clone(), r.job.clone()) {
+                    self.may(r)?;
+                }
                 nothing_else(&sent)
             })),
             ("DELETE", id) if !id.is_empty() => {
@@ -615,8 +705,9 @@ impl Front {
             _ => return Err((405, "GET, POST or PUT /api/radios, PATCH or DELETE /api/radios/<id>".into())),
         }.map_err(refused)?;
         self.supervisor.apply(&now.radios);
+        self.jobs.apply(&now.radios, started.then_some(id.as_str()));
         lock(&self.abouts).clear();
-        lock(&self.hubs).retain(|(id, _), _| now.radios.iter().any(|r| r.id == *id));
+        lock(&self.streams.hubs).retain(|(id, _), _| now.radios.iter().any(|r| r.id == *id));
         Ok(self.listed(&now))
     }
 
@@ -626,6 +717,9 @@ impl Front {
             let mut v = json!(r);
             if let Some(view) = self.supervisor.view(&r.id) {
                 v["state"] = json!({ "process": seen(r.enabled, view.process), "device": view.device, "error": view.error, "starts": view.starts });
+                if let Some(job) = self.jobs.told(&r.id) {
+                    v["state"]["job"] = job;
+                }
             }
             v
         }).collect();

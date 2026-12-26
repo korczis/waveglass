@@ -120,6 +120,23 @@ fn what_may_not_stand_is_said_and_nothing_changes() {
 }
 
 #[test]
+fn a_job_is_kept_as_it_was_given_and_an_older_file_is_read_as_before() {
+    let dir = Folder::new("job");
+    let old = r#"{"schema":"waveglass-radios/1","revision":4,"radios":[{"id":"attic","name":"Attic","driver":"sim","enabled":true,"start":{"freq":98000000},"revision":4}]}"#;
+    std::fs::write(dir.file(), old).unwrap();
+    let reg = Registry::open(dir.file());
+    let now = reg.radios().unwrap();
+    assert_eq!((now.radios[0].job.is_none(), serde_json::to_string(&now).unwrap().as_str()), (true, old));
+    let job = |tuning: &str| -> waveglass::jobs::Job { serde_json::from_str(&format!(r#"{{"kind":"watch","tuning":{tuning}}}"#)).unwrap() };
+    let give = |job: waveglass::jobs::Job| move |all: &mut Radios| { all.find_mut("attic")?.job = Some(job); Ok(()) };
+    let given = job(r#"{"freq":433920000,"gains":{"lna":16}}"#);
+    reg.change(From::One("attic", 4), give(given.clone())).unwrap();
+    assert_eq!(Registry::open(dir.file()).radios().unwrap().radios[0].job, Some(given));
+    let no = reg.change(From::One("attic", 5), give(job(r#"{"freq":1,"volts":5}"#)));
+    assert_eq!(no, Err(Refused::Invalid("radio attic: the tuning of a job of the kind watch takes no volts".into())));
+}
+
+#[test]
 fn two_operators_meet_only_at_the_same_radio() {
     let dir = Folder::new("two");
     let reg = Registry::open(dir.file());

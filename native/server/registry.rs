@@ -13,6 +13,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::jobs::Job;
+
 pub const SCHEMA: &str = "waveglass-radios/1";
 /// More than a machine has USB ports for; a bound on what one file can start.
 pub const RADIOS_MAX: usize = 32;
@@ -37,6 +39,9 @@ pub struct Radio {
     /// The tuning it starts with; what it leaves out is the driver's default.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub start: Map<String, Value>,
+    /// What it is for while nobody asks it for anything else; most radios have none (jobs.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<Job>,
     /// The file's revision in which this radio last changed; the registry's to set.
     #[serde(default)]
     pub revision: u64,
@@ -126,6 +131,9 @@ impl Radios {
             }
             if let Some((k, _)) = r.device.iter().find(|(k, v)| !is_argument(k) || !is_argument(v)) {
                 return Err(format!("radio {}: device {k:?} has an empty part, a comma or an equals sign", r.id));
+            }
+            if let Some(Err(why)) = r.job.as_ref().map(Job::check) {
+                return Err(format!("radio {}: {why}", r.id));
             }
         }
         Ok(())

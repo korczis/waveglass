@@ -4,7 +4,11 @@ use serde_json::{json, Map, Value};
 pub const USAGE: &str = "waveglass radio list
        waveglass radio add <id> <driver> [name=<name>] [<key>=<value> ...]   switched off; serial=<serial> tells its device
        waveglass radio on|off|remove <id>
-       waveglass radio keep <id>    starts with the tuning it has now";
+       waveglass radio keep <id>    starts with the tuning it has now
+       waveglass radio job <id>     what it is for, and how that fares
+       waveglass radio job <id> watch freq=<Hz> [rate=<Hz>] [gains.<name>=<dB>] ...
+       waveglass radio job <id> <file>.json     as examples/jobs/ has them
+       waveglass radio job <id> start|stop|remove";
 
 /// A server and the key to manage it.
 pub struct Server {
@@ -69,19 +73,70 @@ impl Server {
                 let at = self.revision(id)?;
                 self.ask("DELETE", &format!("/api/radios/{id}?revision={at}"), &Value::Null)
             }
+            ["job", id, what @ ..] => {
+                let all = match what {
+                    [] => self.ask("GET", "/api/radios", &Value::Null),
+                    ["start" | "stop"] => self.change(id, json!({ "work": what[0] })),
+                    ["remove"] => self.change(id, json!({ "job": null })),
+                    [file] if file.ends_with(".json") => {
+                        let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+                        let job: Value = serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))?;
+                        self.change(id, json!({ "job": job }))
+                    }
+                    [kind, more @ ..] => self.change(id, json!({ "job": { "kind": kind, "tuning": tuning(more)? } })),
+                }?;
+                let one = all["radios"].as_array().and_then(|rs| rs.iter().find(|r| r["id"] == *id));
+                return one.map(job).ok_or_else(|| format!("no radio {id} is configured"));
+            }
             _ => return Err(format!("usage: {USAGE}")),
         }?;
         Ok(table(&now))
     }
 }
 
-/// One line for a radio: its id, how it fares, its driver and name, and why it is not up.
+/// A job's tuning from `freq=433920000 gains.lna=16`: a dot names what is inside.
+fn tuning(pairs: &[&str]) -> Result<Value, String> {
+    let mut all = json!({});
+    for pair in pairs {
+        let (key, value) = pair.split_once('=').ok_or_else(|| format!("{pair}: <key>=<value>"))?;
+        let value = serde_json::from_str(value).unwrap_or_else(|_| json!(value));
+        match key.split_once('.') {
+            Some((group, name)) if all[group].is_null() || all[group].is_object() => all[group][name] = value,
+            Some((group, _)) => return Err(format!("{group} is given twice")),
+            None => all[key] = value,
+        }
+    }
+    Ok(all)
+}
+
+/// What a radio is for and how that fares, in a line.
+fn job(r: &Value) -> String {
+    let (job, fares) = (&r["job"], &r["state"]["job"]);
+    if job.is_null() {
+        return "no job".into();
+    }
+    let mhz = |v: &Value| format!("{:.4} MHz", v.as_f64().unwrap_or(0.0) / 1e6);
+    let mut line = format!("{} {}: {}", job["kind"].as_str().unwrap_or_default(), mhz(&job["tuning"]["freq"]), fares["state"].as_str().unwrap_or_default());
+    if let Some(why) = fares["why"].as_str() {
+        line += &format!(" ({why})");
+    }
+    let last = &fares["last"];
+    if let Some(floor) = last["floor_dbfs"].as_f64() {
+        line += &format!(", noise {floor} dBFS");
+    }
+    if let Some(level) = last["strongest"]["dbfs"].as_f64() {
+        line += &format!(", strongest {level} dBFS at {}", mhz(&last["strongest"]["hz"]));
+    }
+    line
+}
+
+/// One line for a radio: its id, how it fares, its driver and name, why it is not up, and its job.
 fn table(all: &Value) -> String {
     let word = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let lines: Vec<String> = all["radios"].as_array().into_iter().flatten().map(|r| {
         let (state, why) = (&r["state"], word(&r["state"]["error"]));
-        format!("{:<16} {:<9} {:<10} {:<10} {}{}", word(&r["id"]), word(&state["process"]), word(&state["device"]), word(&r["driver"]), word(&r["name"]),
-            if why.is_empty() { String::new() } else { format!("  ({why})") })
+        format!("{:<16} {:<9} {:<10} {:<10} {}{}{}", word(&r["id"]), word(&state["process"]), word(&state["device"]), word(&r["driver"]), word(&r["name"]),
+            if why.is_empty() { String::new() } else { format!("  ({why})") }, if r["job"].is_null() { String::new() } else { format!("  [{}]", job(r)) })
     }).collect();
     if lines.is_empty() { "no radio is configured".into() } else { lines.join("\n") }
 }
