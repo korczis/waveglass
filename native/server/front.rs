@@ -267,7 +267,7 @@ impl Front {
             ("POST", "/mcp") => self.agent(asked, &bridge),
             (_, "/mcp") => Err((405, "an agent posts its messages here, one a request".into())),
             ("GET", "/" | "/index.html") => page(&self.set.page, &query(&whole, "lang")),
-            ("GET", "/rhai.wasm" | "/profile.wasm") => file(&self.set.page.with_file_name(&path[1..]), "application/wasm"),
+            ("GET", _) if part(&self.set.page, path).is_some() => part(&self.set.page, path).expect("just seen"),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
             ("GET", "/api/bridges") => self.bridges(&bridge, only),
             ("GET", "/api/status") => self.status(&self.radio(&bridge, only)?),
@@ -673,6 +673,18 @@ pub(crate) fn page(page: &Path, lang: &str) -> Result<Answer, No> {
         Some(app.parent()?.join(lang).join(app.file_name()?).join(name))
     }).flatten().filter(|p| p.is_file());
     file(other.as_deref().unwrap_or(page), "text/html; charset=utf-8")
+}
+/// What the page loads when it needs it, as the build wrote it: beside the page, or among the site's assets.
+/// None for any other path.
+pub(crate) fn part(page: &Path, path: &str) -> Option<Result<Answer, No>> {
+    let assets = || page.ancestors().nth(2).unwrap_or(page).join(&path[1..]);
+    let (at, kind) = match path {
+        "/rhai.wasm" | "/profile.wasm" => (page.with_file_name(&path[1..]), "application/wasm"),
+        "/assets/maplibre-gl.js" => (assets(), "text/javascript; charset=utf-8"),
+        "/assets/maplibre-gl.css" => (assets(), "text/css; charset=utf-8"),
+        _ => return None,
+    };
+    Some(file(&at, kind))
 }
 /// What a server answers from its own files, whatever its radio; None for any other path.
 pub(crate) fn document(root: &Path, path: &str) -> Option<Result<Answer, No>> {

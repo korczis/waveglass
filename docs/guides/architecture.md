@@ -117,10 +117,11 @@ meets [the site bar](feature:site-bar).
 
 ## CI and the done gate
 
-CI runs its jobs in order, each only after the one before passed: {{ci_jobs}}. The first builds
-the receiver from the pinned revision, measures its quality, runs the crates' tests and the
-browser tests with coverage, and refuses any changed line no test ran; the deploy needs it; the
-last opens production in a real browser. Work is done only when it is on main, production serves
+CI runs its jobs in order, each only after those before it passed: {{ci_jobs}}. One runs the
+crates' tests with coverage and measures the receiver's quality and what each crate costs; the
+other builds the receiver from the pinned revision and the page, and runs the browser tests. What
+both ran is then read together, and any changed line no test ran is refused; the deploy needs all
+of them; the last opens production in a real browser. Work is done only when it is on main, production serves
 it and that check passed there: [scripts/done.mjs](file:scripts/done.mjs) answers that question
 for the supervisor ([done means deployed and verified](feature:done-gate)).
 

@@ -61,6 +61,10 @@ test('a band is known by its whole width, not by its centre alone', () => {
   assert.equal(id(1090.5, 0, 'am'), 'ads-b', 'its centre in view');
   assert.equal(id(105, 0, 'am'), undefined, 'another mode is another band');
   assert.equal(id(300, 0, 'nfm'), undefined);
+  // the frequency plan has an audible band there too (test/allocations.test.mjs); written by hand comes first
+  const plan = { id: 'plan', mhz: 436.5, mode: 'nfm', audible: true, parts: [{ from: 430, to: 440 }], plan: [] };
+  const over = (mode, freq = 433.8e6) => at([...bands, plan], { freq, listen: 0, mode, rate: 2e6 }).id;
+  assert.deepEqual([over('nfm'), over('waveglass.profile.analysis.spectrum'), over('nfm', 438e6)], ['433-mhz-ism', '433-mhz-ism', 'plan'], 'a band one looks at is also the band of the mode it is heard in');
 });
 test('a script that does not run says where, and one that runs away is stopped', () => {
   assert.equal(rhai('#{\n label: }').error.line, 2);
