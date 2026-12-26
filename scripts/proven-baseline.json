@@ -6,18 +6,10 @@
   "native/rhai/protocol.rs",
   "src/app.js",
   "src/audio.js",
-  "src/band-editor.js",
-  "src/board.js",
   "src/demo.js",
   "src/devices.js",
   "src/dsp.js",
-  "src/entity.js",
-  "src/graph-figure.js",
-  "src/graph.js",
-  "src/landing.js",
   "src/panels/devices.js",
-  "src/radios.js",
   "src/remote.js",
-  "src/usb.js",
-  "src/waterfall.js"
+  "src/usb.js"
 ]

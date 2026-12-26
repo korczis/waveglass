@@ -28,9 +28,9 @@
     }
     return elk(graph);
   }
-  /** On a narrow box the connections of one direction between two cards are one line, which says them all. */
   /** A label a card may break at a space, or after the / or _ of a path, never inside a word. */
   const breakable = (label) => label.replace(/[/_]/g, '$&\u200b');
+  /** On a narrow box the connections of one direction between two cards are one line, which says them all. */
   function merged(view) {
     const lines = new Map();
     for (const e of view.edges) {
@@ -62,6 +62,9 @@
     return { weights: points.map((p) => ((p.x - s.x) * dx + (p.y - s.y) * dy) / len2),
       distances: points.map((p) => ((p.y - s.y) * dx - (p.x - s.x) * dy) / Math.sqrt(len2)) };
   }
+  /** The height of a box that a drawing fits, no larger than it is laid out and no wider than `width`. */
+  const heightOf = (laid, width) => Math.ceil(laid.height * Math.min(1, (width - 2 * PAD) / laid.width)) + 2 * PAD;
+  const within = (least, most, asked) => Math.min(most, Math.max(least, asked));
   function elements(view, laid, size) {
     const box = new Map(laid.children.map((c) => [c.id, { x: c.x + c.width / 2, y: c.y + c.height / 2 }]));
     const els = view.nodes.map((n) => ({ group: 'nodes', data: { ...n, w: size.w, h: size.h, font: size.font }, position: box.get(n.id), classes: 'card' }));
@@ -116,7 +119,7 @@
       cy.fit(undefined, PAD);
       if (cy.zoom() > 1 && !full()) { cy.zoom(1); cy.center(); }
     };
-    g.zoom = (f, at) => cy.zoom({ level: Math.min(cy.maxZoom(), Math.max(cy.minZoom(), cy.zoom() * f)),
+    g.zoom = (f, at) => cy.zoom({ level: within(cy.minZoom(), cy.maxZoom(), cy.zoom() * f),
       renderedPosition: at || { x: box.clientWidth / 2, y: box.clientHeight / 2 } });
     g.draw = async (asked) => {
       const run = ++g.seq;
@@ -135,8 +138,7 @@
       if (run !== g.seq) return false;
       if (box.clientWidth !== width) return g.draw(asked); // the box changed while it was laid out
       Object.assign(g, { view: asked, width, dir });
-      const scale = Math.min(1, (width - 2 * PAD) / laid.width);
-      box.style.height = full() ? '' : `${Math.ceil(laid.height * scale) + 2 * PAD}px`;
+      box.style.height = full() ? '' : `${heightOf(laid, width)}px`;
       box.style.touchAction = full() ? 'none' : 'pan-y';
       cy.resize();
       cy.elements().remove();
@@ -180,7 +182,8 @@
     let pinch = null;
     const touch = (ev) => {
       const t = ev.touches;
-      if (ev.type === 'touchstart') finger = { x: t[0].clientX, y: t[0].clientY, swiped: false };
+      // one that stays when the other leaves goes on from where it is
+      if (t.length && ev.type !== 'touchmove') finger = { x: t[0].clientX, y: t[0].clientY, swiped: ev.type === 'touchend' && finger.swiped };
       if (t.length !== 2) {
         pinch = null;
         if (ev.type !== 'touchmove') return;
@@ -227,5 +230,5 @@
     });
     return g;
   }
-  window.WaveglassGraph = { mount };
+  window.WaveglassGraph = { mount, merged, segments, heightOf, within };
 })();
