@@ -13,11 +13,11 @@
   // Where this build keeps its shared assets, from wherever the app is served (/app/, /cs/app/,
   // /waveglass/app/ …). A radio that serves only the page has no /assets/, so the load fails and
   // the panel says so rather than breaking.
-  const ASSETS = (() => {
+  const assets = () => {
     const m = location.pathname.match(/^(.*?)(?:\/[a-z]{2})?\/app\/?$/);
     const base = (m ? m[1] : location.pathname.replace(/\/[^/]*$/, '')).replace(/\/+$/, '');
     return `${base}/assets/`;
-  })();
+  };
 
   // Load MapLibre once, from our own assets (never a CDN). Resolves to maplibregl, or rejects.
   let loading = null;
@@ -25,12 +25,13 @@
     if (window.maplibregl) return Promise.resolve(window.maplibregl);
     if (loading) return loading;
     loading = new Promise((resolve, reject) => {
+      const at = assets();
       const css = document.createElement('link');
       css.rel = 'stylesheet';
-      css.href = `${ASSETS}maplibre-gl.css`;
+      css.href = `${at}maplibre-gl.css`;
       document.head.append(css);
       const s = document.createElement('script');
-      s.src = `${ASSETS}maplibre-gl.js`;
+      s.src = `${at}maplibre-gl.js`;
       s.onload = () => (window.maplibregl ? resolve(window.maplibregl) : reject(new Error('maplibre absent')));
       s.onerror = () => reject(new Error('maplibre did not load'));
       document.head.append(s);
@@ -131,7 +132,6 @@
       note.textContent = placed.length
         ? say('Aircraft with a known place: {1}.', placed.length)
         : say('No aircraft has said its place yet. It takes two of its messages, sent within ten seconds.');
-      if (!made || !map) return;
       const maplibregl = window.maplibregl;
       const { series, muted } = tokens();
       const seen = new Set();

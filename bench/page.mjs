@@ -42,6 +42,32 @@ const pane = flipperPage(['ok']);
 globalThis.document = pane.document;
 globalThis.addEventListener = () => {};
 const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
+
+// The "map" panel placed on a real map, measured with a faked MapLibre, so the figure is the panel's
+// own decide-what-changed cost, not the library's. Covered whole in test/map.test.mjs.
+const mapEl = () => { const p = { setAttribute() {} };
+  return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, style: {},
+    setAttribute() {}, getAttribute() {}, addEventListener() {}, removeEventListener() {}, append() {},
+    querySelector: () => p, set innerHTML(v) { void v; }, textContent: '' }; };
+const mapMl = (() => {
+  function MapBox() { const m = { on: () => m, addControl: () => m, addSource() {}, addLayer() {},
+    getSource: () => undefined, setPaintProperty() {}, fitBounds() {}, resize() {} }; return m; }
+  function Marker() { const k = { setLngLat: () => k, setPopup: () => k, addTo: () => k, remove() {} }; return k; }
+  function Popup() { return { setHTML() {}, remove() {} }; }
+  return { Map: MapBox, Marker, Popup, NavigationControl() {}, LngLatBounds: () => ({ extend() {} }) };
+})();
+const mapWin = { WaveglassPanelKit: { node: () => mapEl() }, WaveglassPanels: {}, matchMedia: () => ({ matches: false }), maplibregl: mapMl };
+const mapDoc = { createElement: () => mapEl(), head: { append() {} }, documentElement: { lang: 'en' }, addEventListener() {}, removeEventListener() {} };
+new Function('window', 'document', 'location', 'requestAnimationFrame',
+  readFileSync(fileURLToPath(new URL('../src/panels/map.js', import.meta.url)), 'utf8'))(
+  mapWin, mapDoc, { pathname: '/app/', hash: '' }, (f) => f());
+const mapPanel = mapWin.WaveglassPanels.map.make({ root: mapEl(), say: (s) => s, esc: (s) => s, tokens: () => ({ series: '#ef4444', muted: '#64748b' }) });
+await new Promise((r) => setTimeout(r, 0)); // the (faked) library resolves: the map is made
+const plane = (device, longitude) => ({ device,
+  trend: [{ values: { latitude: 49, longitude } }, { values: { latitude: 50, longitude } }],
+  values: { latitude: 50, longitude, altitude: 36000, speed: 450, track: 90, callsign: `SIM${device}`, id: device } });
+const MAPFRAMES = [0, 1].map((n) => ({ devices: { devices: [plane(1, 13 + n), plane(2, 14 + n), plane(3, 15 + n)] } }));
+
 export const FIGURES = [
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 200, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
@@ -62,6 +88,8 @@ export const FIGURES = [
   { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
   // once a page
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
+  // each new frame placed on the map, some three a second
+  { module: 'src/panels/map.js', name: 'a paint placed on the map', bound: 200000, run: (i) => { mapPanel.paint({ frame: MAPFRAMES[i & 1] }); sink += 1; }, rounds: 2000 },
 ];
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
