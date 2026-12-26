@@ -166,7 +166,7 @@
   }
   function ecOn(box, id) {
     if (!box || box.offsetWidth === 0 || box.offsetParent === null) {
-      throw new Error('ecInit: ' + id + ' is hidden or has no width');
+      throw new Error('ecInit: ' + id + ' is hidden or has no width'); // untested: a mistake in the page's own code; every chart is made in a box that shows
     }
     const chart = echarts.init(box, null, { renderer: 'canvas' });
     const setOption = chart.setOption.bind(chart);

@@ -418,6 +418,54 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction((b) => window.__sdr.params.listen === b, before);
   });
 
+  await step('a click on a digit raises or lowers it, and the up and down keys on the display tune by the step', async () => {
+    const before = await page.evaluate(() => window.__sdr.dial);
+    const at = (hz) => page.waitForFunction((h) => window.__sdr.dial === h && window.__sdr.params.listen === h, hz);
+    const box = await page.locator('#freq-display [data-place="5"]').boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.25);
+    await at(before + 100000);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.75);
+    await at(before);
+    await page.focus('#freq-display');
+    await page.keyboard.press('ArrowUp');
+    await at(before + 100000);
+    await page.keyboard.press('ArrowDown');
+    await at(before);
+    await page.keyboard.press('Home'); // no tuning key
+    assert.equal(await page.evaluate(() => window.__sdr.dial), before);
+  });
+
+  await step('Mute silences what plays, by its button and by M, and gives it back', async () => {
+    const playing = await page.evaluate(() => !!window.__sdr.player);
+    const quiet = (on) => page.waitForFunction((q) => (window.__sdr.audioRms > 0.001) !== q, on, { timeout: 15000 });
+    if (!playing) await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player);
+    await quiet(false);
+    await page.click('#btn-mute');
+    await quiet(true);
+    assert.equal(await page.getAttribute('#btn-mute', 'aria-pressed'), 'true');
+    assert.equal(await page.isVisible('#vol-waves'), false);
+    await page.locator('#spectrum-title').click();
+    await page.keyboard.press('m');
+    assert.equal(await page.getAttribute('#btn-mute', 'aria-pressed'), 'false');
+    assert.equal(await page.isVisible('#vol-waves'), true);
+    await quiet(false);
+    if (!playing) await page.click('#btn-play');
+    await page.waitForFunction((p) => !!window.__sdr.player === p, playing);
+  });
+
+  await step('a tune the server is too busy for is sent once more', async () => {
+    const before = await page.evaluate(() => window.__sdr.dial);
+    await page.evaluate(() => { const s = window.__sdr.src; const real = s.tune; window.asked = 0;
+      s.tune = async (u) => { window.asked += 1; if (window.asked === 1) throw new Error('too many tunes: at most 20 per second'); s.tune = real; return real(u); }; });
+    await page.click('#tune-up');
+    await page.waitForFunction((b) => window.__sdr.params.listen > b, before);
+    assert.equal(await page.evaluate(() => window.asked), 2);
+    assert.equal(await page.isVisible('#tune-error'), false);
+    await page.click('#tune-down');
+    await page.waitForFunction((b) => window.__sdr.params.listen === b, before);
+  });
+
   await step('S keeps the station in memories with its RDS name, a memory recalls it, the star forgets it', async () => {
     const dial = await page.evaluate(() => window.__sdr.dial);
     const sel = `#memories-list button[data-recall="${dial}"]`;
@@ -827,6 +875,26 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(nfm.mode, 'nfm');
     assert.equal(await page.inputValue('#in-step'), '12500', 'the mode brings its step');
     assert.equal((await call('tune', { mode: 'wfm' })).value.mode, 'wfm');
+  });
+
+  await step('an agent hears the channel while nobody plays it, waits for a frame of its tuning, and is told when none comes', async () => {
+    const playing = await page.evaluate(() => !!window.__sdr.player);
+    if (playing) await page.click('#btn-play');
+    await page.waitForFunction(() => !window.__sdr.player);
+    const heardThen = await page.evaluate(() => window.WaveglassApp.AGENT.listen({ seconds: 0.5 }));
+    assert.equal(heardThen.listen_mhz, await page.evaluate(() => window.__sdr.params.listen / 1e6));
+    const why = await page.evaluate(async () => {
+      const s = window.__sdr;
+      const was = s.last;
+      Object.defineProperty(s, 'last', { configurable: true, get: () => null, set() {} }); // frames of another tuning only
+      try { return await window.WaveglassApp.AGENT.peaks().then(() => 'answered', (e) => e.message); }
+      finally { delete s.last; s.last = was; }
+    });
+    assert.equal(why, 'no frame of the current tuning arrived');
+    // a mode no receiver knows is refused by name, not by the wasm
+    assert.equal(await page.evaluate(() => { try { return window.WaveglassDsp.receiver({}, 'ssb'); } catch (e) { return e.message; } }), 'no receiver for ssb');
+    if (playing) await page.click('#btn-play');
+    await page.waitForFunction((p) => !!window.__sdr.player === p, playing);
   });
 
   await step('the channel width: the range, - and +, and a drag of the spectrum\'s edge set the filter the receiver runs', async () => {
