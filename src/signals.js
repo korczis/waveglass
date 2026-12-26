@@ -2,7 +2,7 @@
 // genre under it, its level at the end. Rows are kept by frequency and changed in place, so ten
 // frames a second neither move a row under the pointer nor take the keyboard's focus from it.
 (function () {
-  const ROW = `<button type="button" class="flex flex-1 min-w-0 min-h-12 items-center gap-3 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:ring-1 aria-pressed:ring-brand">
+  const ROW = `<button type="button" class="flex flex-1 min-w-0 min-h-12 items-center gap-3 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:inset-ring aria-pressed:inset-ring-brand">
       <span class="flex-1 min-w-0"><span data-first class="block truncate text-sm font-semibold text-heading"></span><span data-second class="block truncate text-xs tabular-nums text-body"></span></span>
       <span class="w-14 shrink-0 text-right"><span data-level class="block text-xs tabular-nums text-body"></span>
         <span class="block w-full h-1 mt-1 bg-neutral-quaternary rounded-full"><span data-bar class="block h-1 rounded-full bg-brand"></span></span></span></button><span data-page class="contents"></span>`;

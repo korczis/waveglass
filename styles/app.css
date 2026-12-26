@@ -218,6 +218,13 @@
 #band-view, #receiver { scroll-margin-block-start: 4.5rem; }
 #chart-analysis { cursor: crosshair; }
 #band-panels { overscroll-behavior: contain; scroll-padding-top: 8rem; }
+/* Keep the selected row clear of the scrollport, even with a non-overlay scrollbar.
+   The ring and focus outline paint inside the button, including at the first and last row. */
+#band-panels > [role=tabpanel]:has(ul), #signals-list { padding-inline: .25rem; }
+:is(.calm-scroll, #band-tabs, #presets) button:focus-visible {
+  outline: 2px solid var(--color-fg-brand);
+  outline-offset: -2px;
+}
 #panel-stations { height: auto; }
 #panel-stations .station-tools { padding-bottom: 0; }
 #panel-stations .station-grid {
@@ -231,11 +238,11 @@
 #panel-stations [data-says] { grid-column: 1 / -1; color: var(--color-fg-brand); }
 #panel-stations [aria-pressed=false] [data-says] { display: none; }
 #panel-stations .station-grid[aria-pressed=true] {
-  box-shadow: inset 3px 0 var(--color-brand);
+  border-radius: var(--radius-base);
+  box-shadow: inset 0 0 0 1px var(--color-brand), inset 3px 0 var(--color-brand);
   color: var(--color-fg-brand);
 }
 #panel-stations .station-grid[aria-pressed=true] :is([data-mhz], [data-name]) { color: inherit; }
-#panel-stations button:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
 @media (min-width: 1024px) {
   #main-content {
     display: grid;
@@ -415,11 +422,18 @@
   #freq-display { font-size: clamp(1.125rem, 7vw, 2rem); }
   #freq-display:not(.whole-khz) { font-size: min(4vw, 1.75rem); }
   #freq-display [data-place] { font-size: inherit; }
-  #panel-stations .station-grid { grid-template-columns: 4rem minmax(0, 1fr) 4rem 4rem; }
+  #panel-stations .station-grid {
+    grid-template-columns: 4.75rem minmax(0, 1fr) 4.25rem 3.75rem;
+    column-gap: .25rem;
+  }
+  #panel-stations [data-mhz] { white-space: nowrap; }
   #band-panels { overscroll-behavior: auto; }
 }
 
 @media (max-width: 375px) {
+  #panel-stations .station-grid { grid-template-columns: 4.75rem minmax(0, 1fr) 4.25rem; }
+  #panel-stations .station-grid > :nth-child(4) { grid-row: 2; grid-column: 3; }
+  #panel-stations [data-says] { grid-row: 2; grid-column: 1 / 3; }
   #frame-spectrum > div:first-child { display: flex; flex-wrap: wrap; }
   #frame-spectrum #plot-actions {
     display: flex;

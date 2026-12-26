@@ -10,11 +10,11 @@
     bar.firstElementChild.textContent = say('Order by');
     choice.append(...ORDERS.map((o) => new Option(o.title(say), o.id)));
     choice.value = pick(board.get('order')).id;
-    const search = node(`<input type="search" class="min-w-0 flex-1 h-11 lg:h-8 px-2 text-xs
+    const search = node(`<input id="stations-find" type="search" class="min-w-0 flex-1 h-11 lg:h-8 px-2 text-xs
       bg-neutral-secondary-medium border border-default-medium text-heading rounded-base
       focus:ring-brand focus:border-brand">`);
-    search.placeholder = say('Name, MHz, RadioText');
-    search.setAttribute('aria-label', search.placeholder);
+    search.placeholder = 'MHz, RDS';
+    search.setAttribute('aria-label', say('Name, MHz, RadioText'));
     bar.firstElementChild.className = 'sr-only';
     bar.prepend(search);
     const filters = node('<div role="group" class="flex -space-x-px mt-2"></div>');
@@ -26,7 +26,7 @@
       const button = node(`<button type="button" class="flex-1 border border-default-medium
         text-xs min-h-11 lg:min-h-8 font-medium text-heading hover:bg-neutral-tertiary-medium
         first:rounded-s-base last:rounded-e-base aria-pressed:bg-brand aria-pressed:text-white
-        focus:z-10 focus:ring-2 focus:ring-brand"></button>`);
+        focus:z-10"></button>`);
       button.textContent = label;
       button.dataset.filter = value;
       button.setAttribute('aria-pressed', String(value === 'all'));

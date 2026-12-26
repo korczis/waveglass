@@ -9,7 +9,7 @@
 //     radios.paint({ name, state, tone })   what the button says
 //     radios.open(), radios.close(), radios.isOpen()
 (function () {
-  const ROW = `<button type="button" class="flex w-full min-h-12 items-center gap-3 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-brand-softer aria-pressed:ring-1 aria-pressed:ring-brand">
+  const ROW = `<button type="button" class="flex w-full min-h-12 items-center gap-3 px-2 py-1 text-left rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:inset-ring aria-pressed:inset-ring-brand">
       <span data-dot aria-hidden="true"></span>
       <span class="flex-1 min-w-0"><span data-name class="block truncate text-sm font-semibold text-heading"></span><span data-about class="block truncate text-xs text-body"></span></span></button>`;
   // told apart by shape as well as by colour: a disc, a ring, a square

@@ -639,6 +639,28 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#btn-expand-panel');
     assert.equal(await page.getAttribute('#btn-expand-panel', 'aria-pressed'), 'true');
     await page.click('#btn-expand-panel');
+    // At either end of a scrollport the selection and keyboard focus must stay visible.
+    const inset = async (container, selector) => {
+      const row = page.locator(selector + '[aria-pressed=true]').first();
+      await row.waitFor();
+      const bounds = await row.evaluate((el, host) => {
+        const list = el.closest(host);
+        const left = list.getBoundingClientRect().left + list.clientLeft;
+        const box = el.getBoundingClientRect();
+        return [box.left - left, left + list.clientWidth - box.right, getComputedStyle(el).boxShadow];
+      }, container);
+      assert.ok(bounds[0] >= 3 && bounds[1] >= 3, selector + ' ' + bounds.join(' '));
+      assert.match(bounds[2], /inset/);
+    };
+    await inset('#band-panels', rows);
+    await inset('#signals-list', '#signals-list button[data-listen]');
+    await page.focus('#stations-order');
+    await page.keyboard.press('Tab');
+    const focus = await page.evaluate(() => {
+      const el = document.activeElement;
+      return [el.dataset.filter, getComputedStyle(el).outlineOffset];
+    });
+    assert.deepEqual(focus, ['all', '-2px']);
     await page.fill(input, '99,1');
     await page.waitForFunction((q) => document.querySelectorAll(q).length === 1, rows);
     assert.match(await page.textContent(rows), /99\.100/);
@@ -731,6 +753,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.click('#btn-expand-panel');
       for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 844 });
+        await inset('#band-panels', rows);
+        const legible = await page.locator('#panel-stations [data-mhz]').evaluateAll((cells) =>
+          cells.length > 0 && cells.every((el) => el.scrollWidth <= el.clientWidth &&
+            el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1));
+        assert.ok(legible, 'each frequency stays on one line at ' + width);
         await page.click('#btn-bands');
         await page.waitForSelector('#pane-tune');
         await page.keyboard.press('Escape');
@@ -1069,7 +1096,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await followEntityLink(page.locator('#now-mode'), 'mode:wfm');
     await followEntityLink(page.locator('#crumb-band a'), 'band:fm-broadcast');
     await pane(page, 'tune');
-    await page.click('details[data-branch="aviation"] > summary');
+    const aviation = page.locator('details[data-branch="aviation"]');
+    if (!(await aviation.evaluate((branch) => branch.open))) {
+      await aviation.locator('> summary').click();
+    }
     await followEntityLink(page.locator('#bands-list a[data-entity="band:airband"]'), 'band:airband');
     if (simulated) await page.waitForSelector('#signals-list button[data-listen="99100000"]'); // the band has been read
     await page.click('#btn-pause'); // still rows: a click lands on the row it aims at
