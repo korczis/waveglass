@@ -282,7 +282,7 @@ test('found devices are added, and one that has a radio says which', async () =>
 
 test('a radio says where programs and agents read it', async () => {
   assert.deepEqual([...card('garden').querySelectorAll('[data-ways] code')].map((c) => c.textContent), ['http://radio.example/api/stream?bridge=garden', 'http://radio.example/api/audio?bridge=garden',
-    'ws://radio.example/api/ws', '{"subscribe":{"id":1,"stream":"frames","bridge":"garden"}}', 'claude mcp add --transport http waveglass-garden http://radio.example/mcp?bridge=garden']);
+    'ws://radio.example/api/ws', '{"subscribe":{"id":1,"stream":"frames","bridge":"garden"}}', "claude mcp add --transport http waveglass-garden 'http://radio.example/mcp?bridge=garden'"]);
 });
 
 test('a driver of one\'s own that makes no record is named where a radio is added', async () => {

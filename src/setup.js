@@ -186,7 +186,7 @@
       const rows = [[say('Spectrum, as server-sent events'), at('api/stream')], [say('Sound, 16-bit PCM at 48 kHz, left and right'), at('api/audio')],
         [say('Several streams on one connection, WebSocket'), new URL('api/ws', base).href.replace(/^http/, 'ws')],
         [say('and then send'), JSON.stringify({ subscribe: { id: 1, stream: 'frames', bridge: id } })],
-        [say('An agent, over MCP'), `claude mcp add --transport http waveglass-${id} ${at('mcp')}`]];
+        [say('An agent, over MCP'), `claude mcp add --transport http waveglass-${id} '${at('mcp')}'`]];
       return `<details data-ways class="mt-2"><summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium text-fg-brand">${say('Addresses for programs and agents')}</summary>
         <dl class="space-y-3 pb-2">${rows.map(([what, where]) => `<div><dt class="text-sm text-body">${what}</dt><dd class="mt-1"><code class="block select-all rounded-base bg-neutral-secondary-medium px-3 py-2 text-sm text-heading [overflow-wrap:anywhere]">${esc(where)}</code></dd></div>`).join('')}</dl></details>`;
     }
