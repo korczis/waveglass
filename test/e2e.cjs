@@ -1389,6 +1389,24 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.match(await page.textContent('#clip-link'), new RegExp(`^Save ${f.label} \\(0:0\\d, `));
     }
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.state')).data.format), formats.at(-1).id);
+    // a format this browser cannot open after all says so, and nothing is recorded
+    await page.evaluate(() => window.WaveglassRecorder.FORMATS.push({ id: 'broken', label: 'Broken', about: () => 'for this test', extension: 'x', offered: () => true, open() { throw new Error('no encoder'); } }));
+    await page.click('#btn-record-format');
+    await page.click('#record-formats [data-format="broken"]');
+    await page.click('#btn-record');
+    await page.waitForFunction(() => document.getElementById('record-state').textContent === 'this format cannot be recorded here: no encoder');
+    assert.equal(await page.getAttribute('#btn-record', 'aria-pressed'), 'false');
+    await page.evaluate(() => window.WaveglassRecorder.FORMATS.pop());
+    // a FLAC longer than its first 128 blocks, whose numbers take more bytes, is whole for the browser's own decoder
+    const long = await page.evaluate(async () => {
+      const sink = window.WaveglassRecorder.format('flac').open({ rate: 48000, channels: 2 });
+      const block = Float32Array.from({ length: 9600 }, (_, i) => 0.3 * Math.sin((i >> 1) * 0.1309));
+      for (let i = 0; i < 200; i++) sink.write(block);
+      const a = await new OfflineAudioContext(2, 48000, 48000).decodeAudioData(await (await sink.close()).arrayBuffer());
+      const x = a.getChannelData(1).slice(-4800);
+      return { frames: a.length, top: Math.max(...x) };
+    });
+    assert.ok(long.frames === 960000 && Math.abs(long.top - 0.3) < 0.01, JSON.stringify(long));
     await page.click('#btn-record-format');
     await page.click('#record-formats [data-format="wav"]');
     await page.click('#clip-close');
@@ -1555,6 +1573,55 @@ const audioProbe = async (page) => page.evaluate(async () => {
       } finally { Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', own); }
     }, engine);
     for (const engine of ['worklet', 'buffers']) assert.deepEqual(await pause(engine), { used: engine, underruns: 1 });
+  });
+
+  await step('a change of station silences what waits to be played at once, on the page\'s two engines alike, and the new one is heard', async () => {
+    const change = (engine) => page.evaluate(async (which) => {
+      const own = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'audioWorklet');
+      if (which === 'buffers') Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', { configurable: true, get: () => undefined });
+      const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+      let on = true;
+      try {
+        const player = await window.WaveglassAudio.createPlayer(async (push) => { // 20 ms of a tone every 20 ms
+          for (let n = 0, t0 = performance.now(); on; n++) {
+            push(Float32Array.from({ length: 1920 }, (_, i) => 0.5 * Math.sin((i >> 1) * 0.1309)));
+            await wait(Math.max(0, t0 + 20 * n - performance.now()));
+          }
+        });
+        const x = new Float32Array(2048);
+        const top = () => { player.analyser.getFloatTimeDomainData(x); return Math.max(...x.map(Math.abs)); };
+        const comes = async (is) => { for (let i = 0; i < 200; i++) { if (is(top())) return i * 20; await wait(20); } return null; };
+        player.tuned('one'); player.heard('one');
+        const first = await comes((v) => v > 0.3);
+        await wait(500);
+        const waiting = player.stats.buffered;
+        player.tuned('two');
+        const quiet = await comes((v) => v < 0.001);
+        player.heard('two');
+        const second = await comes((v) => v > 0.3);
+        const used = player.stats.engine;
+        await player.stop();
+        return { used, first, waiting, quiet, second };
+      } finally { on = false; Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', own); }
+    }, engine);
+    for (const engine of ['worklet', 'buffers']) {
+      const got = await change(engine);
+      const said = JSON.stringify(got);
+      assert.equal(got.used, engine);
+      assert.ok(got.first !== null && got.quiet !== null && got.second !== null, said);
+      assert.ok(got.waiting > 0.3 && got.quiet < got.waiting * 1000, `what waited was not played: ${said}`);
+    }
+  });
+
+  await step('a signal that ended leaves the list after its stay, and one that came back stays twice as long', async () => {
+    const left = await page.evaluate(() => {
+      let t = 0;
+      const air = window.WaveglassStations.create({ now: () => t });
+      const see = (on) => { t += 100; return air.signals({ freq: 98e6, rate: 2.4e6, floor: -66, simulated: false, listen: 0, stations: [], peaks: on ? [{ hz: 97.3e6, db: -40 }] : [] }, { step: 100000, occupied: 220000 }).length; };
+      const stays = () => { for (let i = 0; i < 40; i++) see(true); const from = t; while (see(false) && t - from < 100000); return t - from; };
+      return [stays(), stays(), stays()];
+    });
+    left.forEach((ms, i) => assert.ok(Math.abs(ms - 15000 * 2 ** i) <= 200, `the stays: ${left}`));
   });
 
   await step('every band has its own view: its panels open from the tabs, by mouse and by arrow keys', async () => {
