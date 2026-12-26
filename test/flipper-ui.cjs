@@ -90,8 +90,9 @@ async function usbStartup(page, coverage) {
     const w = window.receiver;
     w.onmessage = ({ data }) => { window.firstBlock = data; };
     w.postMessage({ iq: new Int8Array(262144) });
-    const plan = { feed: true, rate: 2e6, listen: 98e6, rxKey: 'usb', mode: 'wfm',
-      width: 220000, deemph: 50, stereo: true, blend: true };
+    const how = { block: 'waveglass.block.receiver.fm-broadcast',
+      values: { width: 220000, deemph: 50, stereo: true, blend: true } };
+    const plan = { feed: true, rate: 2e6, listen: 98e6, how };
     w.postMessage({ plan, module: await window.WaveglassDsp.module() });
   });
   await page.waitForFunction(() => !!window.firstBlock);
