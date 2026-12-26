@@ -34,6 +34,9 @@ run found the browser test lost the coverage of every document it navigated away
   `test/pycov_child.py`. `scripts/*.mjs|cjs` by Node's coverage of their CI runs.
 - A changed line is covered when any of its characters ran. Blank lines, comments and
   punctuation-only lines are never judged.
+- The page's code is judged whole besides: with `--whole`, every line of every `src/**/*.js` ran in a
+  browser in one of the suites, or says why it cannot. There is no baseline: a file no page of the
+  tests loads is refused.
 - An exemption is a trailing `// untested: <reason>` on the line, or alone on the line above it,
   or a block between `// untested-begin: <reason>` and `// untested-end` (`#` in Python). A
   marker without a reason is refused, and every exemption is printed in every run.
@@ -56,4 +59,5 @@ WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo
 node test/coverage-gate.test.mjs
 node scripts/coverage.mjs --browser test/.out/cov-sim.json --browser test/.out/cov-demo.json \
   --python test/.out/cov-python.json --rust test/.out/rust/<crate>.lcov --node <NODE_V8_COVERAGE dir>
+node scripts/coverage.mjs --whole --browser <each browser suite's reading>
 ```
