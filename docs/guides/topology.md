@@ -139,6 +139,11 @@ lets one radio have. Only a refusal that a new call cannot change ends it: a wro
 wants one. A page that is left says so, and its place is free for the next listener. The link keeps the
 radio all the while: share `app/?remote=<radio>`, and it opens the radio whenever the radio is there.
 
+To let somebody tune, connect with the key and press "Copy a link with the key". The link is
+`app/?remote=<radio>#key=<key>`. A browser sends what stands after the `#` to no server; the page reads it,
+takes it out of the address bar and keeps it for that tab. The link is the key itself: whoever gets it can
+tune, and pass it on, until the owner sets another `WAVEGLASS_REMOTE_KEY` and starts the radio's side again.
+
 Who may do what is the owner's choice. With `WAVEGLASS_REMOTE_LISTEN=all` everyone sees the
 spectrum and hears the sound; a tune always needs the key. The key stays in the browser: it signs
 the fingerprint of that browser's own end of the encrypted connection, so the proof is of no use to

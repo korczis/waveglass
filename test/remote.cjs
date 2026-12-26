@@ -340,6 +340,51 @@ const pages = () => new Promise((resolve) => {
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => /remote-key/.test(k))), []);
   });
 
+  await step('a link with the key lets whoever opens it tune, and the key goes to no server', async () => {
+    const sent = [];
+    const note = (r) => sent.push(`${r.url()} ${r.postData() || ''}`);
+    page.on('request', note);
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate(() => localStorage.setItem('waveglass.remote-key.attic', 'the key this browser had'));
+    const tunes = /^connected directly · \d+ ms · you may tune it$/;
+    await page.goto(`${APP}?remote=attic#${new URLSearchParams({ key: KEY })}`);
+    await state(tunes);
+    assert.doesNotMatch(page.url(), /#|key/, 'the key has left the address bar');
+    assert.equal(await page.evaluate(() => localStorage.getItem('waveglass.remote-key.attic')), 'the key this browser had');
+    await page.reload();
+    await state(tunes);
+    // the link is copied, and opened by somebody who has nothing yet
+    await radios(page);
+    await page.click('#btn-remote-share');
+    await state(/^link copied: whoever has it can tune this radio$/);
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(link, `${APP}?remote=attic#${new URLSearchParams({ key: KEY })}`);
+    await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+    await page.goto('about:blank');
+    await page.goto(link);
+    await state(tunes);
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, listen_mhz: 97.3, mode: 'wfm' }));
+    await page.waitForFunction(() => window.__sdr.params.listen === 97.3e6);
+    assert.equal((await (await fetch(`${host.url}/api/params`)).json()).listen, 97.3e6, 'the radio itself was tuned');
+    await radios(page);
+    await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; });
+    await page.click('#btn-remote-share');
+    await state(/^the browser did not let the link be copied$/);
+    // without a key there is nothing to share; the link pasted into the same tab gives it back
+    await useKey('');
+    await state(/listening only: tuning needs its key$/);
+    assert.equal(await page.isVisible('#btn-remote-share'), false);
+    await page.evaluate((k) => { location.hash = new URLSearchParams({ key: k }).toString(); }, KEY);
+    await state(tunes);
+    assert.doesNotMatch(page.url(), /#/);
+    await useKey('');
+    await state(/listening only: tuning needs its key$/);
+    page.off('request', note);
+    assert.ok(sent.some((r) => /\/call /.test(r)), 'the calls were seen');
+    assert.deepEqual(sent.filter((r) => r.includes(KEY) || r.includes(encodeURIComponent(KEY)) || r.includes(KEY.replaceAll(' ', '+'))), []);
+  });
+
   await step('a listener who leaves makes room at once for the next one who waits', async () => {
     const booth = await remote('booth', 'Booth', 'all', { WAVEGLASS_REMOTE_CALLERS: '1' });
     const other = await context.newPage();
