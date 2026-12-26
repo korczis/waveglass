@@ -1,5 +1,6 @@
 // The gate of project.proven-and-measured refuses what it must. Run: node test/proven.test.mjs
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/pan.js';
@@ -75,4 +76,12 @@ await check('an answer other than the proven one is named', async () => {
   const report = (row) => `# src/address.js passes\n# start of coverage report\n# file | line %\n# src  |  |\n${row}# all files | 100.00 |\n# end of coverage report\n`;
   assert.deepEqual([reported(report('#  address.js | 100.00 |\n'), 'src/address.js'), reported(report(''), 'src/address.js'), reported(report('#  my-address.js | 100.00 |\n'), 'src/address.js'), reported('', 'src/address.js')], [true, false, false, false]);
   console.log('ok   a module its test never loads is not covered, though the report reads 100 %');
+}
+{
+  // a test no job names is run by nobody: the registry's own are run by scripts/proven.mjs
+  const file = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const named = `${file('.github/workflows/ci.yml')}${file('proofs/registry.json')}`;
+  const alone = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.test.mjs') && !named.includes(`test/${f}`));
+  assert.deepEqual(alone, [], 'no CI job runs these');
+  console.log('ok   every unit test is run by a CI job');
 }
