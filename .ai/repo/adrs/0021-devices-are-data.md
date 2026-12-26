@@ -56,7 +56,8 @@ a rail item, a pane and two Connect buttons.
 
 ## What the advisors said
 
-Asked with the public markup and a description of the page; each answered on its own.
+Asked with a description of the page; each answered on its own. The brief, the three answers and where they
+differ: `docs/consensus/2026-12-26-devices/`.
 
 - **codex** (gpt-6.3-astra): one list and one state component of word, shape and colour; the source of the spectrum
   is a role, not a state; a failed switch keeps the radio before. A row's click must not mean two things.
