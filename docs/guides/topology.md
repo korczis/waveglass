@@ -119,7 +119,7 @@ reached from outside. Four programs take part:
 - **The radio's side** (`server/remote.py`), beside a radio host. It asks the rendezvous for callers
   and holds the question open, so it only ever connects outwards. It reaches the radio by
   [the HTTP API](catalogue:operations), as a web server does.
-- **The rendezvous** (`server/rendezvous.py`), a small program that may run at home too. It keeps the list of
+- **The rendezvous** (`waveglass rendezvous`), a small program that may run at home too. It keeps the list of
   radios waiting now, with what each covers and demodulates, and passes one offer and one answer
   between a page and a radio. No spectrum, sound or tuning goes through it, and it writes nothing down.
 - **The gate** (`waveglass gate`), the rendezvous's public address when it runs at home. It passes on the list

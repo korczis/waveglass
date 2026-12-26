@@ -1,6 +1,7 @@
 {
   "native/server/examples/worker.rs": { "test": "native/server/tests/supervisor.rs", "bench": "native/server/bench.rs", "proof": { "none": "an example that answers with fixed words; what it must do is the supervisor's to check" }},
   "native/server/front.rs": { "test": "native/server/tests/front.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Front.lean" },
+  "native/server/contract.rs": { "test": "native/server/tests/rendezvous.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Contract.lean" },
   "native/server/gate.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Door.lean" },
   "native/server/http.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Bounds.lean" },
   "native/server/hub.rs": { "test": "native/server/tests/hub.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Hub.lean" },
@@ -10,6 +11,7 @@
   "native/server/mcp.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Spectrum.lean" },
   "native/server/registry.rs": { "test": "native/server/tests/registry.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Registry.lean" },
   "native/server/supervisor.rs": { "test": "native/server/tests/supervisor.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Supervisor.lean" },
+  "native/server/rendezvous.rs": { "test": "native/server/tests/rendezvous.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Calls.lean" },
   "src/arrived.js": { "test": "test/arrived.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "one statement that shows the page; it computes and decides nothing" }},
   "src/auto-gain.js": { "test": "test/auto-gain.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoGain.lean" },
   "src/cushion.js": { "test": "test/cushion.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
