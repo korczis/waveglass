@@ -37,8 +37,12 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends coturn
           sudo systemctl disable --now coturn || true
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust, at the version the repository pins (.rust-version)
+        id: rust
+        run: echo "version=$(tr -d '[:space:]' < .rust-version)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ steps.rust.outputs.version }}
           targets: wasm32-unknown-unknown
           components: llvm-tools-preview
       - uses: actions/setup-node@v4
