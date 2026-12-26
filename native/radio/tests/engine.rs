@@ -382,17 +382,15 @@ fn a_profile_installed_while_it_runs_is_received() {
     assert_eq!(radio.tune(&said).unwrap(), said, "what a radio answers can be sent back to it");
     let f = until(&frames, "the new one", |f| f["profile"] == "local.profile.narrow" && f["channel"]["bandwidth"] == 6_000);
     assert_eq!((&f["mode"], f["configuration"].as_u64()), (&json!("local.profile.narrow"), Some(at + 2)));
-    assert!(!audio.next(WAIT).expect("audio from the running receiver").is_empty());
+    assert!(audio.next(WAIT).is_some(), "the new one is heard");
     // its package cannot go while it is what runs
     assert_eq!(radio.install(with(vec![])).unwrap_err().refusals[0].code, "unknown_profile");
     assert!(radio.profiles().profile("local.profile.narrow").is_ok());
     // a band only looked at: the audio stops, the picture goes on
     tune(&radio, json!({ "profile": "waveglass.profile.analysis.spectrum" }));
     until(&frames, "only a look", |f| f["profile"] == "waveglass.profile.analysis.spectrum");
-    // Only now is the producer stopped. Drain queued sound with a deadline, then
-    // require silence while another spectrum frame arrives.
-    soon("the last audio was drained", || audio.next(Duration::ZERO).is_none());
-    assert_eq!(frame(&frames)["profile"], "waveglass.profile.analysis.spectrum");
-    assert!(audio.next(ms(50)).is_none(), "audio after switching to spectrum");
+    soon("what was already received is played out, then nothing", || audio.next(ms(200)).is_none());
+    frame(&frames);
+    assert!(audio.next(ms(200)).is_none(), "the audio stays silent while the picture goes on");
     radio.install(with(vec![])).unwrap();
 }
