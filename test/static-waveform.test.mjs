@@ -95,9 +95,6 @@ try {
     assert.deepEqual(problems, [], `clean console; got: ${problems.join(' | ')}`);
   });
 
-  const shot = '/private/tmp/claude-501/s/124111086961/scratchpad/static-waveform-ev1527.png';
-  await page.screenshot({ path: shot, fullPage: true });
-  console.log('screenshot:', shot);
   await browser.close();
 } catch (e) {
   failed += 1;
