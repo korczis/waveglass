@@ -23,7 +23,7 @@ const MAP = { stages: [
   { id: 'fft', name: 'FFT', part: 'spectrum', modes: null, does: 'power per bin', entry: 'fft-butterfly' },
   { id: 'pll', name: 'Pilot <PLL>', part: 'receiver', modes: ['wfm'], does: 'locks | to 19 kHz', entry: 'digital-pll' },
   { id: 'rds', name: 'RDS', part: 'receiver', modes: ['wfm', 'nfm', 'am'], does: 'blocks', entry: null },
-  { id: 'nco', name: 'NCO', part: 'receiver', modes: null, does: 'mixes', entry: 'direct-digital-synthesis' },
+  { id: 'nco', name: 'NCO', part: 'receiver', modes: ['am'], does: 'mixes', entry: 'direct-digital-synthesis' },
 ] };
 const CATALOGUE = { entries: [
   { id: 'fft-butterfly', status: 'live', title: 'Fast Fourier transform' },
@@ -78,6 +78,7 @@ check('a stage links only to a live plate; planned and none are plain', () => {
   assert.deepEqual(s[1].plate, { id: 'digital-pll', title: 'Digital phase-locked loop', status: 'planned', url: null });
   assert.deepEqual(s[2].plate, { id: null, title: null, status: 'none', url: null });
   assert.throws(() => deriveStages(MAP, {}, BASE), /no entry fft-butterfly: run node scripts\/plates.mjs --refresh/);
+  assert.throws(() => deriveStages({ stages: [{ ...MAP.stages[3], modes: null }] }, pickEntries(CATALOGUE, MAP), BASE), /nco is a stage of the receiver: name the modes/);
 });
 
 check('the snapshot records where, which revision, when, and the catalogue\'s size', () => {
@@ -109,7 +110,7 @@ check('the page\'s list: the stage name is the link, in a new tab, its accessibl
   assert.doesNotMatch(html[1], /<a /);
   assert.match(html[1], /Pilot &lt;PLL&gt;.*planned in algoglyph.*WFM/);
   assert.match(html[2], /no algoglyph plate yet.*WFM, NFM, AM/);
-  assert.match(html[3], /every mode/);
+  assert.match(html[3], /planned in algoglyph.*AM/);
   assert.match(html[4], /not in algoglyph's catalogue/);
   assert.match(html[5], /retired in algoglyph/);
 });

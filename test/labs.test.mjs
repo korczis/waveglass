@@ -511,3 +511,20 @@ test('hollow: what the two ways leave is the formula of the article, and a hollo
   for (const w of [1, 3, 6]) { near(at(1, w, 180).carrier, 20 * Math.log10(1 - a(w)), 0.01, `${w} dB, the carrier`); near(at(1, w, 0).loud, 20 * Math.log10((1 - a(w)) / (1 + a(w))), 0.02, `${w} dB, the voice`); }
   near(at(1, 1, 0).loud, -25, 0.3, 'the voice in the hollow'); near(at(1, 6, 180).harm, 39, 0.5, 'nearly four tenths'); near(at(1, 3, 180).harm, 74, 0.5, 'more than two thirds'); assert.ok(at(0, 1, 180).harm < 0.01, 'the whole channel sinks');
 });
+test('guise: only the unknown lies on itself, the phase can be as wide and not alike, and wide bins hide the difference', () => {
+  const at = (kind, baud, swing, size = '512') => run('guise', { kind, baud, swing, size }).num;
+  assert.equal(at('fsk', 4, 9).off, 0); near(at('fsk', 4, 9).wide, 24, 1, 'the width');
+  for (let baud = 1; baud <= 15; baud += 2) for (const kind of ['ook', 'psk']) assert.ok(at(kind, baud, 3).off > 5, `${kind} at ${baud}`);
+  for (const [baud, swing] of [[3, 9], [5, 9], [4, 8], [4, 10]]) assert.ok(at('fsk', baud, swing).off > 2, `${baud} with ${swing}`);
+  near(at('psk', 5, 3).wide / at('psk', 5, 3).theirs, 1, 0.05, 'as wide'); assert.ok(at('psk', 5, 3).off > 8); assert.ok(at('psk', 5, 3, '16').off < 3);
+  // the two humps stand twice the swing apart, and only when the bits are slower than that is there a hollow
+  const hollow = (baud, swing) => { const { own } = run('guise', { kind: 'fsk', baud, swing, size: '512' }); const level = (f) => Math.max(...own.filter(([x]) => Math.abs(Math.abs(x) - f) <= 1).map(([, v]) => v)); return level(swing) - level(0); };
+  assert.ok(hollow(4, 9) > 10, 'h of 4.5'); assert.ok(hollow(12, 3) < 0, 'h of 0.5');
+});
+test('rhythm: a sender fills its column at its own period, half of it at half the period, and a wrong one leans out', () => {
+  const at = (period, length = 4, missed = 0) => run('rhythm', { period, length, missed }).num;
+  assert.equal(at(6.44).share, 1); assert.equal(at(9.16).share, 1); near(at(4.58).share, 0.55, 0.06, 'half the period'); near(at(6.44).chance, (at(6.44).seen * 0.4) / 240, 0.002, 'chance');
+  for (const p of [6.42, 6.46]) { assert.ok(at(p).share < 0.7, `${p} s in four minutes`); assert.ok(at(p, 2).share >= 0.95, `${p} s in two`); }
+  const full = []; for (let p = 4; p <= 12; p += 0.02) if (at(Number(p.toFixed(2))).share >= 0.9) full.push(Number(p.toFixed(2)));
+  assert.deepEqual(full, [6.44, 9.16], 'no other period does it'); assert.ok(at(6.44, 10, 80).share > 5 * at(6.44, 10, 80).chance, 'with one burst in five');
+});

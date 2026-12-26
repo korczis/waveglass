@@ -107,7 +107,7 @@ const byKind = (mentions) => mentions.reduce((acc, key) => {
   (acc[kind] = acc[kind] || []).push(id);
   return acc;
 }, {});
-// a profile runs the stages of its receiver; one that only looks runs those every mode has
+// a profile runs the stages of its receiver; one that only looks has none, and runs those of the spectrum
 const runs = (s, m) => !s.modes || s.modes.includes(m.path);
 export const modeOf = (b, d) => d.modes.find((m) => m.name === b.mode) || { id: b.mode, short: b.mode };
 /** What an entity's article links, by kind. The guides that explain it say so themselves (routes()). */

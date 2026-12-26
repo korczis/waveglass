@@ -6925,22 +6925,38 @@
     "step_hz": null
    },
    "relations": {
-    "stage": [
-     "window",
-     "fft",
-     "waterfall",
-     "nco",
-     "decimation",
-     "channel-filter",
-     "resampler"
-    ],
-    "station": [],
     "band": [
      "433-mhz-ism",
      "gsm-900",
      "ads-b",
      "wi-fi-2-4-ghz"
-    ]
+    ],
+    "stage": [
+     "window",
+     "fft",
+     "waterfall"
+    ],
+    "feature": [
+     "frequency-plan",
+     "device-protocols"
+    ],
+    "signal": [
+     "gsm",
+     "lora",
+     "ads-b"
+    ],
+    "modulation": [
+     "ook",
+     "fsk",
+     "psk",
+     "ofdm",
+     "css"
+    ],
+    "protocol": [
+     "mode-s",
+     "nexus-th"
+    ],
+    "station": []
    }
   },
   {
@@ -7052,7 +7068,11 @@
    "app": null,
    "facts": {
     "part": "receiver",
-    "modes": "every mode",
+    "modes": [
+     "wfm",
+     "nfm",
+     "am"
+    ],
     "plate": "planned"
    },
    "relations": {
@@ -7065,8 +7085,7 @@
     "mode": [
      "wfm",
      "nfm",
-     "am",
-     "analysis-spectrum"
+     "am"
     ],
     "guide": [
      "principle"
@@ -7083,7 +7102,11 @@
    "app": null,
    "facts": {
     "part": "receiver",
-    "modes": "every mode",
+    "modes": [
+     "wfm",
+     "nfm",
+     "am"
+    ],
     "plate": "planned"
    },
    "relations": {
@@ -7095,8 +7118,7 @@
     "mode": [
      "wfm",
      "nfm",
-     "am",
-     "analysis-spectrum"
+     "am"
     ],
     "guide": [
      "principle"
@@ -7113,7 +7135,11 @@
    "app": null,
    "facts": {
     "part": "receiver",
-    "modes": "every mode",
+    "modes": [
+     "wfm",
+     "nfm",
+     "am"
+    ],
     "plate": "live"
    },
    "relations": {
@@ -7126,8 +7152,7 @@
     "mode": [
      "wfm",
      "nfm",
-     "am",
-     "analysis-spectrum"
+     "am"
     ],
     "band": [
      "airband"
@@ -7338,7 +7363,11 @@
    "app": null,
    "facts": {
     "part": "receiver",
-    "modes": "every mode",
+    "modes": [
+     "wfm",
+     "nfm",
+     "am"
+    ],
     "plate": "planned"
    },
    "relations": {
@@ -7350,8 +7379,7 @@
     "mode": [
      "wfm",
      "nfm",
-     "am",
-     "analysis-spectrum"
+     "am"
     ],
     "guide": [
      "principle"
