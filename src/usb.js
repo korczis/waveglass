@@ -252,7 +252,12 @@
   /** The driver (src/gear/local.js): `tuning()` is what the page is tuned to, `records` the devices it can hear. */
   const make = ({ say, heard, tuning, records, profiles, onBlock }) => ({
     async open(device, { settings, limits }) {
-      const source = await createUsbRadio(device, { ...await tuning(), ...settings }, records, await profiles(), limits);
+      const from = { ...await tuning(), ...settings };
+      const all = await profiles();
+      const source = await createUsbRadio(device, from, records, all, limits).catch(async (e) => {
+        if (device.opened) await device.close().catch(() => {}); // half open it would be lost to every other program
+        throw e;
+      });
       source.onBlock = (q, perf) => onBlock(q, perf); // its receiver's readings stand for the channel, as this browser's do (rx=browser)
       const { version } = (await source.status()).devices[0];
       return { source, note: say('{1} · firmware {2}', source.board, version || '?'), close: () => source.close() };

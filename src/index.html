@@ -2,6 +2,7 @@
 <html lang="<!--LANG-->">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--SEO_HEAD-->
   <meta name="waveglass-revision" content="<!--REVISION-->">
@@ -36,6 +37,14 @@
           </form>
         </div>
         <div id="nav-tools" class="flex min-w-0 items-center gap-1 sm:gap-2 *:shrink-0">
+          <button id="fm-layout" type="button" aria-controls="main-content"
+            class="hidden items-center gap-2 min-h-9 px-3 text-sm font-medium border border-default-medium
+              text-heading hover:bg-neutral-tertiary-medium rounded-base">
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16"
+              rx="2"/><path d="M15 4v16M3 10h12"/></svg>
+            <span>All controls</span>
+          </button>
           <button id="btn-radio" type="button" x-data :title="$store.gear.now.name + ': ' + $store.gear.now.state" aria-haspopup="dialog" aria-expanded="false" aria-controls="radio-panel" class="group shrink! flex w-60 min-w-0 h-11 items-center gap-2 px-2 text-left bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:outline-none focus:ring-4 focus:ring-neutral-tertiary sm:px-3">
             <span id="radio-dot" aria-hidden="true" class="inline-block w-2.5 h-2.5 shrink-0" :class="$store.gear.now.dot"></span>
             <span class="flex-1 min-w-0 leading-tight"><span class="sr-only">Radio: </span><span id="radio-name" x-text="$store.gear.now.name" class="block truncate text-sm font-semibold text-heading max-sm:text-sm">–</span>
@@ -122,12 +131,14 @@
         </div>
         <details id="remote-key" class="px-2"><summary class="flex min-h-11 items-center text-sm font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">I have a key</summary>
         <form id="remote-key-form" class="hidden mt-1 pb-2">
-          <label for="in-remote-key" class="block mb-1 text-sm font-medium text-heading">Key to tune it</label>
+          <label for="in-remote-key" class="block mb-1 text-sm font-medium text-heading">Radio key or private link</label>
+          <p id="remote-key-status" class="mb-1 text-xs text-body break-words" role="status"></p>
           <div class="flex gap-2">
-            <input id="in-remote-key" type="password" autocomplete="off" aria-describedby="remote-key-help" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand disabled:opacity-50">
-            <button type="submit" class="min-h-11 px-3 text-sm font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-4 focus:outline-none focus:ring-neutral-tertiary">Use</button>
+            <input id="in-remote-key" type="password" autocomplete="off" required aria-describedby="remote-key-status remote-key-help" class="min-w-0 flex-1 h-11 px-3 text-sm bg-neutral-secondary-medium border border-default-medium text-heading rounded-base focus:ring-brand focus:border-brand disabled:opacity-50">
+            <button type="submit" class="min-h-11 px-3 text-sm font-medium rounded-base text-white bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium">Verify</button>
           </div>
-          <p id="remote-key-help" class="mt-1 text-xs text-body">It stays in this browser: the radio gets a proof of it, never the key. An empty field forgets it.</p>
+          <p id="remote-key-help" class="mt-1 text-xs text-body">Verified keys are saved in this browser for this site. Only use a trusted device.</p>
+          <button type="button" id="btn-remote-forget" class="hidden min-h-11 text-sm font-medium text-fg-danger hover:underline focus:ring-2 rounded-base">Forget key</button>
         </form>
         </details>
         <details class="px-2 text-xs text-body"><summary class="flex min-h-11 items-center font-medium text-fg-brand cursor-pointer hover:underline lg:min-h-8">How it connects</summary><p class="pb-2">The browser and the radio connect directly and encrypted, through the NATs between them. Each side learns the other's public address.</p></details>
@@ -387,6 +398,12 @@
 
     <main id="main-content" class="max-lg:invisible relative flex flex-col gap-3 p-3 lg:gap-2 lg:py-2 w-full min-w-0 bg-neutral-secondary pb-17 lg:pb-2 lg:ml-80 lg:h-[calc(100vh-4rem)] lg:overflow-hidden">
       <h1 class="sr-only">The waveglass radio: spectrum, waterfall and receiver</h1>
+      <div id="listen-only" class="hidden flex items-center gap-2 px-3 py-1 text-sm text-fg-warning rounded-base bg-warning-soft">
+        <svg class="shrink-0 size-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+        <span class="font-semibold">Listen only</span>
+        <span class="hidden sm:inline">Tuning changes the station for everyone and requires a key.</span>
+        <button id="btn-unlock" type="button" aria-controls="radio-panel" class="ms-auto px-3 min-h-11 lg:min-h-8 font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:text-fg-brand focus:ring-2 focus:ring-brand-medium">Enter key</button>
+      </div>
       <div id="demo-banner" class="hidden flex items-center gap-2 px-3 py-2 text-xs text-fg-warning rounded-base bg-warning-soft" role="status">
         <svg class="shrink-0 w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/></svg>
         <p class="line-clamp-2 sm:line-clamp-1" title="No receiver is attached to this page: the spectrum and the stations are simulated in your browser; algoglyph's transmitter puts the stations near the dial on the air as IQ and algoglyph's receiver, the server's own code compiled to wasm, demodulates them and decodes their stereo pilot and RDS. Run the waveglass server next to a radio to see and hear the real band."><span class="font-semibold">Simulated radio:</span> invented stations, transmitted and received by algoglyph's DSP (wasm) in your browser. Run the server next to a radio for the real band.</p>
@@ -471,7 +488,10 @@
 
           <div id="rf-strip" class="order-1 flex items-center gap-2 text-xs">
             <dl class="flex-1 grid grid-cols-5 gap-x-2 tabular-nums text-body">
-              <div><dt>Signal</dt><dd id="rf-signal" class="text-fg-success">–</dd></div>
+              <div><dt>Signal</dt><dd id="rf-signal" class="text-fg-success">–</dd>
+                <span id="fm-level" aria-hidden="true" class="hidden rounded-full bg-neutral-quaternary">
+                  <span class="block h-full rounded-full bg-brand"></span>
+                </span></div>
               <div><dt>Peak</dt><dd id="rf-peak">–</dd></div>
               <div><dt>Noise floor</dt><dd id="rf-floor">–</dd></div>
               <div><dt>Median</dt><dd id="rf-median">–</dd></div>
@@ -578,6 +598,11 @@
               <button id="zoom-in" type="button" class="inline-flex items-center justify-center gap-1 px-2 text-xs font-medium text-heading border border-default-medium bg-neutral-primary-soft hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:z-10 focus:ring-2 focus:ring-brand min-h-11 lg:min-h-8  min-w-11 lg:min-w-8" title="Zoom in" aria-label="Zoom in"><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
               <button id="pan-forward" type="button" class="inline-flex items-center justify-center gap-1 px-2 text-xs font-medium text-heading border border-default-medium bg-neutral-primary-soft hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:z-10 focus:ring-2 focus:ring-brand min-h-11 lg:min-h-8 rounded-e-base min-w-11 lg:min-w-8" title="Move up the band" aria-label="Move up the band"><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
             </div>
+            <div id="fm-zoom" class="hidden -space-x-px" role="group" aria-label="Spectrum navigation">
+              <button type="button" data-scale="1" aria-pressed="true">1×</button>
+              <button type="button" data-scale="2" aria-pressed="false">2×</button>
+              <button type="button" data-scale="4" aria-pressed="false">4×</button>
+            </div>
             <button id="btn-pause" type="button" title="Pause the display (P)" class="inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-brand-medium lg:min-h-8"><span id="pause-label" class="max-lg:sr-only">Pause</span><svg class="size-5 lg:hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="pause-icon" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
             <button id="btn-max" type="button" aria-pressed="false" title="Fill the screen (F), Escape restores" class="inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium focus:ring-4 focus:ring-brand-medium lg:min-h-8"><span id="max-label" class="max-lg:sr-only">Maximize</span><svg class="size-5 lg:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
           </div>
@@ -603,6 +628,13 @@
           <output for="review-time" id="review-age" class="tabular-nums"></output>
         </div>
         <div id="chart-spectrum" class="relative z-1 touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Power spectrum in dBFS across the tuned band; the shaded band is the channel you listen to, as wide as its filter; drag its edges to change the width, or the spectrum itself to move along the band"></div>
+        <div id="fm-waterfall" class="hidden items-center justify-between my-1">
+          <h3 class="font-semibold text-heading text-sm">Waterfall</h3>
+          <div class="flex items-center gap-2 text-xs text-body tabular-nums">
+            <span id="fm-low"></span><span class="w-24 rounded-full h-1.5"></span>
+            <span id="fm-high"></span>
+          </div>
+        </div>
         <div id="chart-waterfall" class="touch-pan-y w-full h-72 viz-grow lg:h-auto cursor-crosshair" role="img" aria-label="Waterfall: power over frequency and the last frames, newest at the top"></div>
         <div id="chart-analysis" class="hidden touch-pan-y w-full h-72 viz-grow lg:h-auto" role="img" aria-label="Measurements from recent spectrum frames"></div>
         <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs tabular-nums text-body">
@@ -808,6 +840,7 @@
   <script data-inline-src="./gear/own.js"></script>
   <script data-inline-src="./gear/add.js"></script>
   <script data-inline-src="./patience.js"></script>
+  <script data-inline-src="./remote-keys.js"></script>
   <script data-inline-src="./remote.js"></script>
   <script data-inline-src="./auto-gain.js"></script>
   <script data-inline-src="./waterfall.js"></script>

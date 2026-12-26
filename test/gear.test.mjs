@@ -219,7 +219,7 @@ function bench(options = {}) {
   const said = [];
   const drivers = [
     { id: 'wave', api: 'usb', name: 'Invented receiver', about: 'a band', kind: 'radio', limits: { rates: [2] }, filters: [{ vendorId: 1, productId: 2 }], code: { make: () => ({ why: (e) => `why: ${e.message}`,
-      async open(h, { settings, limits }) { knobs.given = { settings, limits }; if (knobs.fail) throw knobs.fail; log.push('open wave'); const source = { close() { log.push('close wave'); } }; return { source, note: 'wave 1.0', close: () => source.close() }; } }) } },
+      async open(h, { settings, limits }) { knobs.given = { settings, limits }; if (knobs.waits) await knobs.waits(); if (knobs.fail) throw knobs.fail; log.push('open wave'); const source = { close() { log.push('close wave'); } }; return { source, note: 'wave 1.0', close: () => source.close() }; } }) } },
     { id: 'box', api: 'serial', name: 'Invented box', about: 'a lamp', kind: 'device', may: ['screen'], back: true, filters: [{ usbVendorId: 3, usbProductId: 4 }], code: { make: () => ({ why: (e) => `why: ${e.message}`,
       async open(h, hooks) { if (knobs.during) await knobs.during(); if (knobs.fail) throw knobs.fail; knobs.hooks = hooks; hooks.note('waking'); log.push('open box'); return { note: 'box 2.0', params: [RANGE], async close() { log.push('close box'); } }; } }) } },
     { id: 'other', api: 'usb', name: 'Another', about: 'x', kind: 'device', filters: [{ vendorId: 9, productId: 9 }], code: { make: () => ({}) } },
@@ -227,13 +227,15 @@ function bench(options = {}) {
   drivers.push({ ...drivers[0], id: 'twin', name: 'Its twin' }); // another record for the same device
   const own = { id: 'home:sim' };
   let source = own;
+  let pending;
+  const select = () => { if (pending) pending.abort(); pending = new AbortController(); return pending.signal; }; // as src/radios.js has it
   const local = Local({ gear: m.gear, put: (f) => put(f), drivers: () => drivers, browser: options.browser || { usb, serial }, context: {}, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), word: (t) => t, heard: (t) => t,
-    tell: (text, bad = false) => said.push([text, bad]), opened: (id) => log.push(`opened ${id}`),
-    async take(s) { const was = m.gear.get().current; source = s; m.gear.send({ type: 'show', id: s.id }); if (was) m.gear.send({ type: 'closed', id: was }); },
+    tell: (text, bad = false) => said.push([text, bad]), opened: (id) => log.push(`opened ${id}`), select,
+    async take(s) { if (knobs.taking) knobs.taking(); const was = m.gear.get().current; source = s; m.gear.send({ type: 'show', id: s.id }); if (was) m.gear.send({ type: 'closed', id: was }); },
     async leave() { const was = source; source = own; await was.close(); m.gear.send({ type: 'closed', id: was.id }); } });
   const put = m.way('local', { choose() {}, acts: (d) => local.acts(d) });
   const row = (id) => m.picture().groups.flatMap((x) => x.devices).find((d) => d.id === `local:${id}`);
-  return { m, local, drivers, usb, serial, log, said, knobs, handle, row, act: (id, name) => local.acts(m.gear.get().devices.find((d) => d.id === `local:${id}`)).find((a) => a.act === name).run(id) };
+  return { m, local, select, drivers, usb, serial, log, said, knobs, handle, row, act: (id, name) => local.acts(m.gear.get().devices.find((d) => d.id === `local:${id}`)).find((a) => a.act === name).run(id) };
 }
 test('what was allowed before is listed without a question, what no driver knows is not', async () => {
   const b = bench();
@@ -265,6 +267,24 @@ test('a receiver takes the page and gives it back; its row says each step', asyn
   await b.act('wave-1', 'disconnect');
   assert.deepEqual(b.said.at(-1), ['disconnected', false]);
   assert.equal(b.row('wave-1').word, 'available');
+});
+test('another radio chosen before this one answers has the page: this one is closed, and nothing is shown', async () => {
+  const b = bench();
+  b.usb.allowed.push(b.handle());
+  b.serial.allowed.push(b.handle());
+  await b.local.refresh();
+  b.knobs.waits = async () => b.select();
+  await b.local.connect('local:wave-1');
+  assert.deepEqual([b.log, b.row('wave-1').word], [['open wave', 'close wave'], 'available']);
+  b.knobs.waits = null;
+  b.knobs.taking = b.select; // chosen while the page takes this one: who has the page now closes it
+  await b.local.connect('local:wave-1');
+  assert.ok(!b.log.includes('opened local:wave-1'));
+  b.knobs.taking = null;
+  // a device beside the radio ends no choice
+  const choice = b.select();
+  await b.local.connect('local:box-1');
+  assert.equal(choice.aborted, false);
 });
 test('unplugged, it is said; another device that takes the page ends its link', async () => {
   const b = bench();

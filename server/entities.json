@@ -7899,7 +7899,7 @@
    "kind": "feature",
    "id": "remote-radio",
    "title": "Radio over the internet",
-   "summary": "Open the radio you left at home from any browser, with no port forwarded and no VPN.",
+   "summary": "Open your home radio, see who can tune and save a verified key for the next visit.",
    "page": "https://korczis.github.io/waveglass/features/remote-radio/",
    "api": "https://korczis.github.io/waveglass/api/features/remote-radio.json",
    "app": null,

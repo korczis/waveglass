@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/pan.js';
+import '../src/remote-keys.js';
 import '../src/rows.js';
 import '../src/auto-gain.js';
 import '../src/gear/state.js';
@@ -46,7 +47,11 @@ check('a proof with a hole, or without a theorem, is refused', () => {
   refused(lean('def a := 1'), /proves nothing/);
 });
 await check('an answer other than the proven one is named', async () => {
-  const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience };
+  const page = { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience };
+  assert.match(await differs(['["echo",3,2,90200000,89600000,89600000]'], page),
+    /the page says 90200000/);
+  assert.match(await differs(['["remoteKey","A",2,1,"B",true,false,"B"]'], page),
+    /the page says A/);
   const pan = '["pan",99700000,2400000,99200000,24000000,1766000000,100000,0,1,99700000,99200000]';
   page.view = globalThis.WaveglassFlipperView;
   page.link = globalThis.WaveglassFlipperLink;

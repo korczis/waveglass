@@ -9,6 +9,16 @@
   const devices = window.WaveglassDevicesPage;
   const { find } = window.WaveglassGear;
   const TRANSPORT = { home: 'page', remote: 'webrtc' }; // the other ways are a server's address
+  // Every way to a spectrum shares this signal: choosing another one ends what is still pending, and the
+  // radio that plays is left alone until its replacement answers. A device beside it never takes part.
+  window.WaveglassRadioChoice = () => {
+    let pending;
+    return () => {
+      pending?.abort();
+      pending = new AbortController();
+      return pending.signal;
+    };
+  };
 
   window.WaveglassRadioRows = ({ attr, title, id, onChoose, acts }) => {
     const { gear } = devices;
@@ -21,7 +31,7 @@
     return (items) => put(items.map((x) => ({ id: x.id, name: x.name, kind: 'radio', transport: TRANSPORT[attr] || 'http', here: x.tone !== 'off', about: x.about })));
   };
 
-  window.WaveglassRadios = ({ $, wide }) => {
+  window.WaveglassRadios = ({ $, wide, onClose }) => {
     const button = $('btn-radio');
     const panel = $('radio-panel');
     const isOpen = () => !panel.classList.contains('hidden');
@@ -47,6 +57,7 @@
     function close(focus = true) {
       if (!isOpen()) return;
       show(false);
+      onClose();
       if (focus) button.focus();
     }
     button.addEventListener('click', () => (isOpen() ? close() : open()));

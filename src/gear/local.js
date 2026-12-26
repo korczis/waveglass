@@ -18,8 +18,8 @@
   const WAY = 'local';
 
   /** `drivers()` is what src/gear/types.js makes of the records and the code, `browser` holds the browser's
-   *  `usb` and `serial`, or not; `take(source)` puts a source on the page and `leave()` gives the page its own back; `tell(text, bad)` says what no row can. */
-  g.WaveglassLocal = ({ gear, put, drivers, browser, context, say, word, heard, tell, take, leave, opened }) => {
+   *  `usb` and `serial`, or not; `select()` is the choice of a receiver this is (src/radios.js), `take(source)` puts a source on the page and `leave()` gives the page its own back; `tell(text, bad)` says what no row can. */
+  g.WaveglassLocal = ({ gear, put, drivers, browser, context, say, word, heard, tell, select, take, leave, opened }) => {
     const known = new Map(); // id → { handle, driver, link, wanted }
     const names = new Map(); // a handle's id, the same for as long as the browser gives the same handle
     const counts = {};
@@ -68,6 +68,8 @@
       const k = known.get(id);
       if (k.link && phase(id) === 'failed') await release(k);
       if (!gear.send({ type: 'open', id })) { gear.send({ type: 'inspect', id }); if (k.link) opened(id); return; }
+      // one that receives takes the page, unless another is chosen before it answers; one beside it takes nothing
+      const choice = k.driver.kind === 'radio' ? select() : null;
       tell('');
       const driver = code(k.driver);
       k.wanted = true; // a cable that comes loose while it is being opened is no farewell
@@ -75,9 +77,11 @@
       try {
         k.link = await driver.open(k.handle, { settings, limits: k.driver.limits, note: (note) => gear.send({ type: 'trying', id, note }),
           gone: (why) => { k.link = null; gear.send({ type: 'failed', id, why }); refresh(); } });
+        if (choice && choice.aborted) { const { link } = k; k.link = null; await link.close(); gear.send({ type: 'closed', id }); return; }
         const { source, params } = k.link;
         gear.send({ type: 'described', id, params: params || [] });
         if (source) { source.id = id; await take(source); }
+        if (choice && choice.aborted) return; // the one chosen since then closed it
         gear.send({ type: 'opened', id });
         gear.send({ type: 'inspect', id });
         await refresh();

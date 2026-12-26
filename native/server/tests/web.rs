@@ -224,13 +224,24 @@ fn a_radio_and_its_web_server_end_when_they_are_told() {
     // a token goes to a bridge of the settings alone, never to one that was only heard
     let (known, _) = elsewhere(&[format!("http://{}", at[0])], None, Default::default()).unwrap();
     let (there, set) = (Arc::new(listen("127.0.0.1", 0).unwrap()), Arc::new(listen("127.0.0.1", 0).unwrap()));
-    let threads = [(set.clone(), web(known, None)), (near.clone(), web(Radios::Own(Box::new(own)), None)), (there.clone(), web(far, Some("/nowhere/app/index.html".into())))]
+    let dist = std::env::temp_dir().join(format!("waveglass-map-{}", std::process::id()));
+    std::fs::create_dir(&dist).unwrap();
+    std::fs::create_dir(dist.join("assets")).unwrap();
+    std::fs::write(dist.join("assets/maplibre-gl.js"), "map").unwrap();
+    let threads = [
+        (set.clone(), web(known, None)),
+        (near.clone(), web(Radios::Own(Box::new(own)), None)),
+        (there.clone(), web(far, Some(dist.join("app/index.html")))),
+    ]
         .map(|(servers, web)| std::thread::spawn(move || run(web, &servers)));
     let says = announce(&json!({ "id": id, "name": "n", "driver": "sim", "device": "d", "simulated": true, "frame": "frame/1", "tune_needs_token": false }), &at, beacons).unwrap();
     assert!(!says.is_empty());
     let far = format!("http://{}", there[0].addr());
     listed(&far, |all| all[0]["id"] == id.as_str());
     assert_eq!((get(&far, "/api/params").0, get(&far, "/").0), (200, 404));
+    assert_eq!(some(&far, "/assets/maplibre-gl.js", 3), ("text/javascript".into(), b"map".to_vec()));
+    assert_eq!(get(&far, "/assets/maplibre-gl.css").0, 404);
+    std::fs::remove_dir_all(dist).unwrap();
     let set_far = format!("http://{}", set[0].addr());
     listed(&set_far, |all| all[0]["online"] == true);
     for at in [&format!("http://{}", at[0]), &set_far] {

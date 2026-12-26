@@ -22,11 +22,11 @@
   }
   const remote = (url) => location.protocol === 'https:' && /^http:/.test(url);
 
-  /** `at(url)` makes the source of a radio, `join(source)` puts it on the page, `tell(text, bad)` says how it goes, and
+  /** `at(url)` makes the source of a radio, whose first answer goes to `join(source, status)`, so one question is
+   *  enough; `select()` is the choice this is (src/radios.js), `tell(text, bad)` says how it goes, and
    *  `calling(url)` and `failed(url, why)` say how a kept one fares. */
-  window.WaveglassAddresses = ({ board, say, heard, tell, at, join, calling, failed }) => {
+  window.WaveglassAddresses = ({ board, say, heard, tell, at, select, join, calling, failed }) => {
     const host = (url) => url.replace(/^https?:\/\//, '');
-    let turn = 0;
     const rows = window.WaveglassRadioRows({ attr: 'address', title: say('At an address'), onChoose: (url) => choose(url),
       // one that is forgotten while the page shows it stays in the list until it is left
       acts: (d) => (board.get('radios').some((r) => d.id === `address:${r.url}`) ? [{ act: 'forget', label: say('Forget'), run: forget }] : []) });
@@ -47,23 +47,29 @@
     }
     /** Shows the radio at `url`; false, with the reason said, when it cannot, and the page keeps what it had. */
     async function choose(url) {
-      turn += 1;
-      const mine = turn;
-      tell(remote(url) && await permission() === 'prompt' ? say('The browser asks whether this page may reach your network: allow it.') : say('connecting…'));
+      const choice = select();
       calling(url);
+      choice.addEventListener('abort', () => { tell(''); failed(url, ''); }, { once: true });
+      const prompt = remote(url) && await permission() === 'prompt';
+      if (choice.aborted) return false;
+      tell(prompt ? say('The browser asks whether this page may reach your network: allow it.') : say('connecting…'));
       const source = at(url);
       let status;
-      try { status = await source.status(AbortSignal.timeout(60000)); } catch (e) {
+      try {
+        status = await source.status(AbortSignal.any([choice, AbortSignal.timeout(60000)]));
+      } catch (e) {
+        if (choice.aborted) return false;
         const said = e instanceof TypeError || e.name === 'TimeoutError' ? await why(url) : heard(e.message);
+        if (choice.aborted) return false;
         failed(url, said);
-        if (mine === turn) tell(said, true);
+        tell(said, true);
         return false;
       }
-      if (mine !== turn) { failed(url, ''); return false; } // another one was chosen meanwhile
+      if (choice.aborted) return false;
       const name = String(status.station || '').slice(0, 80);
       board.set('radios', [...board.get('radios').filter((r) => r.url !== url), { url, name }].slice(-20));
-      await join(source);
-      tell('');
+      await join(source, status);
+      if (!choice.aborted) tell('');
       return true;
     }
     board.on('radios', paint);

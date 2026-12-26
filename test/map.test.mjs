@@ -19,8 +19,7 @@ function element(tag = 'div') {
   const cls = new Set();
   const attrs = {};
   const heard = {};
-  const inner = { path: { setAttribute() {} }, svg: { style: {} } };
-  const other = { setAttribute() {}, style: {} };
+  const path = { style: {}, setAttribute() {} };
   const el = { tag, className: '', textContent: '', _html: '', style: {}, rel: '', href: '', src: '',
     onload: null, onerror: null,
     classList: {
@@ -29,7 +28,7 @@ function element(tag = 'div') {
       contains: (c) => cls.has(c) },
     setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => attrs[k],
     addEventListener: (t, f) => { heard[t] = f; }, removeEventListener: (t) => { delete heard[t]; },
-    append: () => {}, querySelector: (s) => inner[s] || other,
+    append: () => {}, querySelector: () => path,
     fire: (t, e = {}) => heard[t] && heard[t]({ preventDefault() {}, ...e }) };
   Object.defineProperty(el, 'innerHTML', { get: () => el._html, set: (v) => { el._html = v; } });
   return el;
@@ -49,7 +48,7 @@ function fakeDocument() {
 // A MapLibre stand-in: a Map whose 'load'/'error' handlers a test can fire, and markers/popups/bounds
 // that record nothing but answer the calls the panel makes.
 function fakeMaplibre() {
-  const made = { maps: [], els: [] };
+  const made = { maps: [], elements: [] };
   function Map() {
     const cbs = {};
     const sources = new Set();
@@ -61,7 +60,7 @@ function fakeMaplibre() {
     made.maps.push(m);
     return m;
   }
-  function Marker(o) { made.els.push(o.element); const mk = { setLngLat: () => mk, setPopup: () => mk, addTo: () => mk, remove() {} }; return mk; }
+  function Marker({ element }) { made.elements.push(element); const mk = { setLngLat: () => mk, setPopup: () => mk, addTo: () => mk, remove() {} }; return mk; }
   function Popup() { return { setHTML() {}, remove() {} }; }
   function NavigationControl() {}
   function LngLatBounds() { return { extend() {} }; }
@@ -115,15 +114,17 @@ test('with the library present it draws, moves, drops and enlarges — every pla
   pane.paint({ frame: frame([aircraft(), sparse, grounded]) });
   pane.paint({ frame: frame([aircraft(), sparse, grounded]) }); // identical: nothing redrawn
 
+  const icons = ml.__made.elements;
+  assert.equal(icons.length, 2);
+  assert.deepEqual(icons.map((el) => el.querySelector('svg').style.transform).sort(),
+    ['rotate(0deg)', 'rotate(90deg)']);
+  assert.ok(icons.every((el) => !el.style.transform));
   map.fire('load'); // the style loaded: the trail source and layer now exist
   pane.paint({ frame: frame([aircraft({ longitude: 15 }), sparse, grounded]) }); // the aircraft moved
   pane.paint({ frame: frame([aircraft({ longitude: 15 })]) }); // the others dropped
   pane.paint({ frame: frame([]) }); // none placed
   void doc;
-  // the map moves the marker by its own transform, so the course turns the drawing inside it
-  const { el, svg } = { el: ml.__made.els[0], svg: ml.__made.els[0].querySelector('svg') };
-  assert.match(svg.style.transform, /^rotate\(\d+(\.\d+)?deg\)$/);
-  assert.equal(el.style.transform, undefined);
+  assert.equal(typeof pane.paint, 'function');
 });
 
 test('edge frames: a frame with nothing placed, and one with no device list, are answered', async () => {
