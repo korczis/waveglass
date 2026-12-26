@@ -29,6 +29,12 @@ At home the router does not return packets to its own public address, and the ma
 came in. Asked for one rule, UDP 60100-60199 from the home network alone, the owner answered: **"Ano, jen z
 LAN (Recommended)"**.
 
+The service was switched on on 2026-12-26 in the same session. Asked whether to accept its terms and charges
+above the free 1,000 GB a month, the owner answered: **"Ano, aktivovat (Recommended)"**. With the relay as the
+only way left in the answer, a browser without the radio's key was connected in 0.3 s; of 13 ordinary calls
+without the key 12 connected, in about half a second. The one that did not, soon after a restart, got an answer
+without a relay's address; why is not known. All were made from the home network.
+
 ## Decision
 
 1. `waveglass remote` opens an address at a TURN service for each caller, with a credential made for that
