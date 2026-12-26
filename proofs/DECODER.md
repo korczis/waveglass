@@ -28,6 +28,14 @@ Built green under `proofs/` (`lake build`, Lean `v4.36.0`, no Mathlib). Verified
   repeated. Over a burst `rows_recover` recovers as `n ≥ 1` copies of one non-constant row `bs`, the
   selection returns exactly `bs` with count `n`, and the record's `agree(times)` check holds iff
   `n ≥ times`.
+- `frame_decode_tail`, `frame_tail_robust` (`proofs/Waveglass/FramingEdges.lean`) — the two
+  pulse-first length edges — **depend only on `propext`** (no `sorry`, no `Classical.choice`, no
+  `Quot.sound`). A pulse-first row (`gap_first = 0`) can end in a lone trailing carrier-on pulse — an
+  odd run count; `chunks(2)` drops it and the whole-pair prefix still decodes (`frame_decode_tail`).
+  And a received pulse-first burst whose runs land within the sent bits' windows, plus that lone
+  tail, decodes bit for bit through the framing shift (`frame_tail_robust`) — the tolerance round
+  trip carried through `rows()`, with the one window-disjointness fact re-proven here without `omega`
+  so the whole lift stays `Quot.sound`-free.
 
 The theorems, verbatim:
 
@@ -62,6 +70,14 @@ theorem reading_from_burst (L : Line) (wf : WF L) (hm : accepts L.mark L.mark.no
     maxByCount (retainNonConst (tally
         (rowsModel L bs.length (frame start (List.replicate start s ++ flatPairs (burst L bs n))))))
       = some (bs, n)
+
+-- Waveglass.FramingEdges (the two pulse-first length edges):
+theorem frame_decode_tail (L : Line) (wf : WF L) (bs : List Bool) (a : Int) :
+    decBits L (frame 0 (flatPairs (encBits L bs) ++ [a])) = bs
+
+theorem frame_tail_robust (L : Line) (h : WFWin L) (ps : List Pair) (bs : List Bool)
+    (a : Int) (hrel : InWindows L ps bs) :
+    decBits L (frame 0 (flatPairs ps ++ [a])) = bs
 ```
 
 In words: for any record whose line coding `L` is **well-formed** (`WF L`), the decoder is the exact
@@ -144,8 +160,9 @@ Honest TODO — the statements to prove next, none faked with `sorry`:
   sent bit-row, for whole-pair bursts — the gap-first case and the clean pulse-first case.
   `reading()`'s selection — that the **most-repeated** row is the sent one, with the noise guard
   (rows all one value dropped), tying to the `agree(n)` evidence check — is now proven too
-  (`proofs/Waveglass/Reading.lean`, `reading_selects` / `reading_from_burst` / `agree_holds`). What
-  remains for this item is only the two pulse-first length edges (the pulse that closes a row, and a
-  last bit whose gap ran into the silence after the burst), which are the tolerance concern of
-  `classify_robust`, not the framing; and a burst whose copies disagree under noise, where the
+  (`proofs/Waveglass/Reading.lean`, `reading_selects` / `reading_from_burst` / `agree_holds`). So
+  are the two pulse-first length edges — the lone trailing pulse that `chunks(2)` drops, and a
+  received burst read under tolerance through the framing shift —
+  (`proofs/Waveglass/FramingEdges.lean`, `frame_decode_tail`, `frame_tail_robust`; axiom-clean,
+  `propext` only). What remains for this item is a burst whose copies disagree under noise, where the
   statement is about which row repeats most, not about the framing or the inverse.
