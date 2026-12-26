@@ -102,5 +102,10 @@
   "src/graph-figure.js": { "test": "test/graph-figure.test.mjs", "bench": "bench/pages.mjs", "proof": "proofs/Waveglass/Figure.lean" },
   "src/entity.js": { "test": "test/entity.test.mjs", "bench": "bench/pages.mjs", "proof": "proofs/Waveglass/Models.lean" },
   "src/landing.js": { "test": "test/landing.test.mjs", "bench": "bench/pages.mjs", "proof": "proofs/Waveglass/Landing.lean" },
-  "src/bridges.js": { "test": "test/bridge-rows.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Bridges.lean" }
+  "src/bridges.js": { "test": "test/bridge-rows.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Bridges.lean" },
+  "src/remote.js": { "test": "test/remote.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Remote.lean" },
+  "src/dsp.js": { "test": "test/dsp.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Blocks.lean" },
+  "src/audio.js": { "test": "test/audio.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Player.lean" },
+  "src/usb.js": { "test": "test/usb.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Usb.lean" },
+  "src/demo.js": { "test": "test/demo.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Demo.lean" }
 }

@@ -5,11 +5,6 @@
   "native/rhai/lib.rs",
   "native/rhai/protocol.rs",
   "src/app.js",
-  "src/audio.js",
-  "src/demo.js",
   "src/devices.js",
-  "src/dsp.js",
-  "src/panels/devices.js",
-  "src/remote.js",
-  "src/usb.js"
+  "src/panels/devices.js"
 ]

@@ -5,6 +5,7 @@ import Waveglass.Asking
 import Waveglass.AutoGain
 import Waveglass.Bands
 import Waveglass.Board
+import Waveglass.Blocks
 import Waveglass.Bounds
 import Waveglass.Bridges
 import Waveglass.Budget
@@ -13,6 +14,7 @@ import Waveglass.Cards
 import Waveglass.Contract
 import Waveglass.Cushion
 import Waveglass.Decoder
+import Waveglass.Demo
 import Waveglass.Door
 import Waveglass.Drivers
 import Waveglass.Evidence
@@ -38,6 +40,7 @@ import Waveglass.Pan
 import Waveglass.Panels
 import Waveglass.Patience
 import Waveglass.Plan
+import Waveglass.Player
 import Waveglass.Presets
 import Waveglass.Pulse
 import Waveglass.Query
@@ -46,6 +49,7 @@ import Waveglass.Rail
 import Waveglass.Rds
 import Waveglass.Recorder
 import Waveglass.Registry
+import Waveglass.Remote
 import Waveglass.Rows
 import Waveglass.Scan
 import Waveglass.Setup
@@ -59,6 +63,7 @@ import Waveglass.Tabs
 import Waveglass.Tips
 import Waveglass.Tuning
 import Waveglass.Turn
+import Waveglass.Usb
 import Waveglass.Watch
 import Waveglass.Waterfall
 import Waveglass.Ways

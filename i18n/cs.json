@@ -966,6 +966,7 @@
   "width for {1} must be {2}..{3} Hz": "šířka pro {1} musí být {2} až {3} Hz",
   "freq must be within {1}..{2} Hz": "frekvence musí ležet mezi {1} a {2} Hz",
   "rate must be one of {1}": "vzorkovací rychlost musí být jedna z hodnot {1}",
+  "fft must be one of {1}": "fft musí být jedna z hodnot {1}",
   "request {1} answered {2}": "požadavek {1} odpověděl {2}",
   "board id {1} is not a HackRF One; this page drives only that": "deska s id {1} není HackRF One; tato stránka ovládá jen ten",
   "the radio refused a gain of {1} dB": "rádio odmítlo zisk {1} dB",

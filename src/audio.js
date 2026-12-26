@@ -7,49 +7,52 @@
   'use strict';
   const RATE = 48000;
   const CHANNELS = 2;
-  const WORKLET = `
-const cushion = ${window.WaveglassCushion.toString()};
-const FADE = ${RATE} * 0.005;
-class PcmPlayer extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.cap = ${RATE} * 4; this.l = new Float32Array(this.cap); this.r = new Float32Array(this.cap);
-    this.at = 0; this.n = 0; this.underruns = 0; this.dropped = 0; this.tick = 0;
-    this.hand = cushion(${RATE}); this.rise = 0;
-    this.port.onmessage = (e) => { if (e.data === 'wipe') this.wipe(); else this.push(e.data); };
+  // The player's ring. The AudioWorklet is given this function as text, so it uses nothing from around it.
+  // untested-begin: runs in the AudioWorklet's thread, which no profiler of the browser reads; test/audio.test.mjs runs all of it
+  function player(cushion, rate) {
+    const FADE = rate * 0.005;
+    return class extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this.cap = rate * 4; this.l = new Float32Array(this.cap); this.r = new Float32Array(this.cap);
+        this.at = 0; this.n = 0; this.underruns = 0; this.dropped = 0; this.tick = 0;
+        this.hand = cushion(rate); this.rise = 0;
+        this.port.onmessage = (e) => { if (e.data === 'wipe') this.wipe(); else this.push(e.data); };
+      }
+      // what waits is of another station: it fades to silence and keeps its length, so the cushion stays full
+      wipe() {
+        for (let i = 0; i < this.n; i++) {
+          const w = (this.at + i) % this.cap; const g = Math.max(0, 1 - i / FADE);
+          this.l[w] *= g; this.r[w] *= g;
+        }
+      }
+      push(x) {
+        for (let i = 0; i + 1 < x.length; i += 2) {
+          if (this.n === this.cap) { this.at = (this.at + 1) % this.cap; this.n--; this.dropped++; }
+          const w = (this.at + this.n) % this.cap;
+          this.l[w] = x[i]; this.r[w] = x[i + 1]; this.n++;
+        }
+        const d = this.hand.excess(this.n);
+        if (d) { this.at = (this.at + d) % this.cap; this.n -= d; this.dropped += d; this.rise = 0; }
+      }
+      process(_in, outputs) {
+        const [ol, or] = outputs[0];
+        const play = this.hand.ready(this.n) ? Math.min(this.n, ol.length) : 0;
+        for (let i = 0; i < play; i++) {
+          const g = Math.min(1, ++this.rise / FADE, this.n / FADE);
+          ol[i] = this.l[this.at] * g; if (or) or[i] = this.r[this.at] * g;
+          this.at = (this.at + 1) % this.cap; this.n--;
+        }
+        ol.fill(0, play); if (or) or.fill(0, play);
+        this.hand.played(play);
+        if (this.hand.ready(0) && play < ol.length) { this.underruns++; this.hand.dry(); this.rise = 0; }
+        if (++this.tick % 50 === 0) this.port.postMessage({ buffered: this.n / sampleRate, underruns: this.underruns, dropped: this.dropped / sampleRate });
+        return true;
+      }
+    };
   }
-  // what waits is of another station: it fades to silence and keeps its length, so the cushion stays full
-  wipe() {
-    for (let i = 0; i < this.n; i++) {
-      const w = (this.at + i) % this.cap; const g = Math.max(0, 1 - i / FADE);
-      this.l[w] *= g; this.r[w] *= g;
-    }
-  }
-  push(x) {
-    for (let i = 0; i + 1 < x.length; i += 2) {
-      if (this.n === this.cap) { this.at = (this.at + 1) % this.cap; this.n--; this.dropped++; }
-      const w = (this.at + this.n) % this.cap;
-      this.l[w] = x[i]; this.r[w] = x[i + 1]; this.n++;
-    }
-    const d = this.hand.excess(this.n);
-    if (d) { this.at = (this.at + d) % this.cap; this.n -= d; this.dropped += d; this.rise = 0; }
-  }
-  process(_in, outputs) {
-    const [ol, or] = outputs[0];
-    const play = this.hand.ready(this.n) ? Math.min(this.n, ol.length) : 0;
-    for (let i = 0; i < play; i++) {
-      const g = Math.min(1, ++this.rise / FADE, this.n / FADE);
-      ol[i] = this.l[this.at] * g; if (or) or[i] = this.r[this.at] * g;
-      this.at = (this.at + 1) % this.cap; this.n--;
-    }
-    ol.fill(0, play); if (or) or.fill(0, play);
-    this.hand.played(play);
-    if (this.hand.ready(0) && play < ol.length) { this.underruns++; this.hand.dry(); this.rise = 0; }
-    if (++this.tick % 50 === 0) this.port.postMessage({ buffered: this.n / sampleRate, underruns: this.underruns, dropped: this.dropped / sampleRate });
-    return true;
-  }
-}
-registerProcessor('pcm-player', PcmPlayer);`;
+  // untested-end
+  const WORKLET = `registerProcessor('pcm-player', (${player})(${window.WaveglassCushion}, ${RATE}));`;
 
   // Little-endian 16-bit PCM to floats, whole frames only (`channels` samples each); the bytes
   // of a split frame are carried to the next chunk.
@@ -58,6 +61,7 @@ registerProcessor('pcm-player', PcmPlayer);`;
   async function readSource(source, push, signal) {
     if (typeof source === 'function') { await source(push, signal); return; }
     const res = await fetch(source, { signal, cache: 'no-store' });
+    if (!res.ok) throw new Error(`${source}: HTTP ${res.status}`); // a refusal's words are no sound
     const reader = res.body.getReader();
     let carry = null;
     for (;;) {
@@ -90,7 +94,7 @@ registerProcessor('pcm-player', PcmPlayer);`;
     veil.connect(out);
     const play = (f32) => {
       const now = ctx.currentTime;
-      if (next < now) {
+      if (!next || next < now) { // the clock may still stand at 0 as the first block comes
         if (next > 0) { stats.underruns += 1; hand.dry(); }
         next = now + hand.target() / RATE;
       }
