@@ -1474,7 +1474,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const five = page.locator('#panel-channels button[data-open="true"]', { hasText: '446.056' });
     await five.waitFor();
     assert.match(await five.innerText(), /^5\s+on air\s+446\.056/);
-    const lit = await page.locator('#panel-channels button[data-open="true"]').allInnerTexts();
+    // of the band's own channels: a peak of the simulated noise can stand between them for a moment, as one heard
+    const lit = (await page.locator('#panel-channels button[data-open="true"]').allInnerTexts()).filter((row) => !/^heard\b/.test(row));
     assert.equal(lit.length, 1, `no other channel is lit: ${lit.map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`);
     await five.click();
     await page.waitForFunction(() => window.__sdr.params.listen === 446056250 && document.querySelector('#panel-channels button[aria-pressed="true"]'));
