@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
+import { guards } from './guards.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const { interpreter, check, complete } = globalThis.WaveglassBands;
@@ -58,6 +59,37 @@ test('a band is known by its whole width, not by its centre alone', () => {
   assert.equal(id(1090.5, 0, 'am'), 'ads-b', 'its centre in view');
   assert.equal(id(105, 0, 'am'), undefined, 'another mode is another band');
   assert.equal(id(300, 0, 'nfm'), undefined);
+});
+test('a channel on the very edge of a band is in it, whatever a double makes of its MHz', () => {
+  const { at } = globalThis.WaveglassBands;
+  const edge = [{ id: 'low', mode: 'nfm', mhz: 600, parts: [{ from: 512.0125, to: 700 }], plan: [] }];
+  assert.ok(512.0125 * 1e6 > 512012500, 'the product is not the number');
+  assert.equal((at(edge, { freq: 512012500, listen: 512012500, rate: 2e6, mode: 'nfm' }) || {}).id, 'low');
+});
+test('the band of a tuning and its panels are the proven ones', () => {
+  const { at } = globalThis.WaveglassBands;
+  for (const [[bands, mode, freq, listen, rate], band, line] of guards('Bands', 'at_')) {
+    const all = bands.map(([m, hz, edges], i) => ({ i, mode: m, mhz: hz / 1e6, plan: i % 2 && edges ? edges.map((e) => ({ mhz: e / 1e6 })) : [], parts: edges && !(i % 2) ? [{ from: edges[0] / 1e6, to: edges[1] / 1e6 }] : [] }));
+    const found = at(all, { freq, listen, rate, mode });
+    assert.deepEqual(found ? bands[found.i] : null, band, line);
+  }
+  const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'found'];
+  for (const [[found, own], all, line] of guards('Bands', 'panels')) {
+    assert.equal(names[found], 'found');
+    const band = complete('x', { label: 'X', mhz: 1, mode: 'am', panels: own.map((k) => names[k]) });
+    assert.deepEqual(band.panels, all.map((k) => names[k]), line);
+    assert.deepEqual(complete('x', band), band, 'completed once and for all');
+  }
+});
+test('what the interpreter asks of the protocol host comes back as JSON, and the contract\'s own words hold', () => {
+  assert.ok(rhai.call({ op: 'no such thing' }).error);
+  assert.deepEqual(check([1, 2, 3], { type: 'array', maxItems: 2, items: {} }), ['the band has 0 to 2 items, not 3']);
+  assert.equal(check([], { type: 'array', minItems: 1, items: {} }).length, 1);
+  assert.deepEqual(check([1], { type: 'array', items: {} }), []);
+  assert.deepEqual(check({ a: 1 }, { type: 'object', additionalProperties: true }), []);
+  assert.deepEqual(check(7, { type: 'number', maximum: 5, minimum: 1 }), ['the band lies between 1 and 5, not at 7']);
+  assert.deepEqual(check(0, { type: 'number', minimum: 1 }), ['the band lies between 1 and any, not at 0']);
+  assert.deepEqual(check('abc', { type: 'string', maxLength: 2 }), ['the band has 0 to 2 characters, not 3']);
 });
 test('a script that does not run says where, and one that runs away is stopped', () => {
   assert.equal(rhai('#{\n label: }').error.line, 2);
