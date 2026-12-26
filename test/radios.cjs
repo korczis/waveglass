@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const { ours } = require('./request.cjs');
 const { chooseBand, pane, radios, arrives } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -47,6 +48,7 @@ function serve(args, env = {}) {
 }
 
 (async () => {
+  await ours(APP);
   fs.mkdirSync(OUT, { recursive: true });
   const [attic, shut] = await Promise.all([
     serve(['--page', PAGE, '--origins', SITE], { WAVEGLASS_STATION: 'Attic', WAVEGLASS_TOKEN: 'opensesame' }),
