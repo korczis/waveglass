@@ -543,10 +543,10 @@ async function step(name, fn) {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  // every article of the site: a guide is one, a DSP stage may carry one
+  // every article of the site: a guide is one, a DSP stage, a mode and a protocol may carry one
   const articles = async () => {
     const out = [];
-    for (const plural of ['guides', 'stages']) for (const { id } of (await (await page.request.get(at(`api/${plural}.json`))).json()).items) {
+    for (const plural of ['guides', 'stages', 'modes', 'protocols']) for (const { id } of (await (await page.request.get(at(`api/${plural}.json`))).json()).items) {
       const { data } = await (await page.request.get(at(`api/${plural}/${id}.json`))).json();
       if (data.markdown) out.push({ route: `${plural}/${id}/`, ...data });
     }

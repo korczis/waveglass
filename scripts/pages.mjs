@@ -77,6 +77,17 @@ function contents(specs) {
   return `<ol class="list-decimal ps-5 lg:columns-2">${specs.map((s) => `<li><a class="${CELL_LINK}" href="${esc(target(s))}">${esc(s.title)}</a></li>`).join('')}</ol>`;
 }
 
+/** The specs of an entity's page, the facts first, with the article it may carry behind them. No two parts may share an id. */
+function withArticle(e, ctx, [facts, ...rest]) {
+  const { article } = e.data;
+  if (!article) return [facts, ...rest];
+  const specs = articleSpecs(e, article, ctx);
+  const all = [{ ...facts, items: [...facts.items, ['In it', contents(specs)]] }, ...specs, ...rest].map((s) => ({ ...s, wide: true }));
+  const twice = all.map((s) => s.id).find((id, i, ids) => id && ids.indexOf(id) !== i);
+  if (twice) throw new Error(`${article.path}: two parts of the page have the id ${twice}; name the section otherwise`);
+  return all;
+}
+
 // What each kind's page says, as component specs.
 const SPECS = {
   guide(e, ctx) {
@@ -121,14 +132,14 @@ const SPECS = {
     if (p.radio.kind === 'mode-s') {
       // the standard's own keying: algoglyph's receiver reads it, so the page tells what it reads
       const senders = [...new Set(p.example.frames.map((x) => x.slice(2, 8)))];
-      return [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
+      return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
         ['Frequency', mhz(p.radio.mhz)], ['Keying', 'pulses of half a microsecond, a bit a microsecond (PPM)'],
         ['A frame', `${p.example.frames[0].length * 4} bits, the last 24 of them its parity`], ['What proves a reading', 'the parity of the frame'],
         ['Read by', 'the Mode S receiver of algoglyph, in this browser and on the server']] },
       { type: 'table', id: 'fields', title: 'What the messages say', source: 'server/kinds.json', columns: ['Field', 'Unit', 'In the example', 'Privacy'],
         rows: p.fields.map((f) => [cell(told(f).label), cell(told(f).unit || ''), cell(told(f).personal ? '' : String(p.example.values[f.name])), cell(told(f).personal ? 'personal: it tells one device from another' : '')]) },
       { type: 'stats', title: 'The example', items: [{ value: senders.length, label: 'invented aircraft' }, { value: p.example.frames.length, label: 'messages' }] },
-      ...whole];
+      ...whole]);
     }
     const unit = p.line.unit ? ' T' : ' µs';
     // a gap-first record states each pair as [gap, pulse] (the chip keys the gap before the pulse),
@@ -155,7 +166,7 @@ const SPECS = {
       return { type: 'range', name: f.name, label: k.label, min: Math.max(f.min ?? -Infinity, real(low)), max: Math.min(f.max ?? Infinity, real(low + 2 ** f.bits - 1)),
         step: f.scale || 1, value, unit: k.unit ? ` ${k.unit}` : '' };
     });
-    return [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
+    return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
       ['Frequency', mhz(p.radio.mhz)], ['Keying', 'the carrier is switched on and off (OOK)'],
       ['A zero', symbol(p.line.zero)], ['A one', symbol(p.line.one)], ['A row starts with', symbol(p.line.mark)],
       ...(p.line.unit ? [['One unit, T', `${p.line.unit[0]} to ${p.line.unit[1]} µs, measured in each burst`]] : []),
@@ -176,12 +187,13 @@ const SPECS = {
         .map((f) => [f.name, { label: told(f).label, ...(told(f).unit ? { unit: told(f).unit } : {}) }])) },
       source: 'native/rhai/protocol.rs',
       caption: 'Computed in your browser by the decoder every protocol shares. It draws the frame a receiver would hear; nothing is transmitted. The settings live in the address.' },
-    ...whole];
+    ...whole]);
   },
   mode(e, ctx) {
     const m = e.data;
     const stages = ctx.r.kinds.find((k) => k.kind === 'stage').entities.filter((s) => e.relations.stage.includes(s.id));
-    return [{ type: 'facts', id: 'facts', title: 'The demodulator', source: 'native/receiver.rs', items: [
+    const { stage, ...others } = e.relations; // its stages are the table
+    return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'The demodulator', source: 'native/receiver.rs', items: [
       ['Name', esc(m.label)], ['Default channel width', khz(m.bandwidth)], ['Width range', `${khz(m.min)} to ${khz(m.max)}`],
       ['Width step', khz(m.step)], ['In the address', `${code(`m=${m.id}`)}, the width as ${code('bw=')} kHz`]] },
     { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },
@@ -189,20 +201,18 @@ const SPECS = {
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
       columns: ['Stage', 'Part', 'What it does'],
       rows: stages.map((s) => [cell(alone(ctx, s.key, e.path)), cell(esc(s.data.part)), cell(prose(s.data.does))]) },
-    ...related(ctx, { ...e, relations: { station: e.relations.station, band: e.relations.band, guide: e.relations.guide || [] } }, TITLES)];
+    ...related(ctx, { ...e, relations: others }, TITLES)]);
   },
   stage(e, ctx) {
     const s = e.data;
     const all = ctx.r.kinds.find((k) => k.kind === 'stage').entities;
     const plate = s.plate.url ? ext(s.plate.url, s.plate.title, CELL_LINK)
       : s.plate.id ? `${esc(s.plate.title)} (${code(s.plate.id)}), ${esc(s.plate.status)} in algoglyph` : 'no algoglyph plate yet';
-    const specs = s.article ? articleSpecs(e, s.article, ctx) : [];
-    const wide = specs.length > 0;
-    return [{ type: 'facts', id: 'facts', title: 'The stage', wide, source: 'server/dsp-chain.json', items: [
+    return withArticle(e, ctx, [{ type: 'facts', id: 'facts', title: 'The stage', source: 'server/dsp-chain.json', items: [
       ['Order', `${all.indexOf(e) + 1} of ${all.length}`], ['Part', esc(s.part)],
       ['Modes', s.modes ? s.modes.map((m) => link(ctx.r, `mode:${m}`, e.path)).join(', ') : 'every mode'],
-      ['What it does', prose(s.does)], ['algoglyph plate', plate], ...(wide ? [['In it', contents(specs)]] : [])] },
-    ...specs, ...related(ctx, e, TITLES).map((x) => ({ ...x, wide }))];
+      ['What it does', prose(s.does)], ['algoglyph plate', plate]] },
+    ...related(ctx, e, TITLES)]);
   },
   feature(e, ctx) {
     const f = e.data;
@@ -275,7 +285,7 @@ function catalogueSpecs(k, ctx) {
   return specs;
 }
 
-/** The article an entity's page carries: a guide is one, a DSP stage may have one. */
+/** The article an entity's page carries: a guide is one, a DSP stage, a mode and a protocol may have one. */
 const articleOf = (e) => (e.kind === 'guide' ? e.data : e.data.article);
 
 /** The entity as the JSON API serves it: a feature's record and matrix row, an article's Markdown filled in. */

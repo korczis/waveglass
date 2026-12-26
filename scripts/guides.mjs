@@ -17,7 +17,7 @@
 //   {{name}}               a fact of facts() below; a name it does not give fails the build
 // What a paper adds (equations, works cited, labs) is in scripts/papers.mjs.
 //   <!-- spec:<name> -->   a derived component between two sections (scripts/guide-render.mjs)
-import { constant, find } from './rust.mjs';
+import { constant, find, modes } from './rust.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -81,26 +81,35 @@ export function loadGuides(root) {
   return guides.sort((a, b) => a.meta.order - b.meta.order);
 }
 
-export const STAGES = 'docs/stages';
-/** The article of each DSP stage that has one, by the stage's id: its Markdown under the stage's own name. */
-export function loadStages(root, stages) {
+const listed = (file, key, name) => (root) => JSON.parse(read(root, file))[key].map((x) => ({ id: x.id, name: x[name] }));
+/** The kinds of entity that carry an article, beside the guides: where it stands, and every entity that has or owes one, under its own name. */
+export const CARRIERS = {
+  stage: { dir: 'docs/stages', what: 'DSP stage of server/dsp-chain.json', of: listed('server/dsp-chain.json', 'stages', 'name') },
+  mode: { dir: 'docs/modes', what: 'mode of native/receiver.rs', of: (root) => modes(root).map((m) => ({ id: m.id, name: m.id.toUpperCase() })) },
+  protocol: { dir: 'docs/protocols', what: 'protocol of server/protocols.json', of: listed('server/protocols.json', 'protocols', 'label') },
+};
+/** The article of each entity of a kind that has one, by the entity's id: its Markdown under the entity's own name. */
+export function loadWritten(root, kind, entities = CARRIERS[kind].of(root)) {
+  const { dir, what } = CARRIERS[kind];
   const out = new Map();
-  for (const n of existsSync(join(root, STAGES)) ? readdirSync(join(root, STAGES)).filter((x) => x.endsWith('.md')) : []) {
-    const path = `${STAGES}/${n}`;
-    const s = stages.find((x) => `${x.id}.md` === n);
-    if (!s) throw new Error(`${path}: no DSP stage of server/dsp-chain.json has that id`);
-    const [head, body] = [`# ${s.name}\n`, read(root, path)];
-    if (!body.startsWith(head)) throw new Error(`${path}: it begins with "${head.trim()}", the stage's own name`);
-    out.set(s.id, { path, ...told(body.slice(head.length)) });
+  for (const n of existsSync(join(root, dir)) ? readdirSync(join(root, dir)).filter((x) => x.endsWith('.md')) : []) {
+    const path = `${dir}/${n}`;
+    const e = entities.find((x) => `${x.id}.md` === n);
+    if (!e) throw new Error(`${path}: no ${what} has that id`);
+    const [head, body] = [`# ${e.name}\n`, read(root, path)];
+    if (!body.startsWith(head)) throw new Error(`${path}: it does not begin with "${head.trim()}", the ${kind}'s own name`);
+    out.set(e.id, { path, ...told(body.slice(head.length)) });
   }
   return out;
 }
 
-/** Every article there is or has to be: the guides, and one for each DSP stage, empty until it is written. */
+/** Every article there is or has to be: the guides, and one for each DSP stage, mode and protocol, empty until it is written. */
 export function loadArticles(root) {
-  const { stages } = JSON.parse(read(root, 'server/dsp-chain.json'));
-  const written = loadStages(root, stages);
-  return [...loadGuides(root), ...stages.map((s) => written.get(s.id) || { path: `${STAGES}/${s.id}.md`, body: '', sections: [] })];
+  return [...loadGuides(root), ...Object.entries(CARRIERS).flatMap(([kind, { dir, of }]) => {
+    const entities = of(root);
+    const written = loadWritten(root, kind, entities);
+    return entities.map((e) => written.get(e.id) || { path: `${dir}/${e.id}.md`, body: '', sections: [] });
+  })];
 }
 
 /** `{{name}}` replaced by its fact; a name facts() does not give is an error. */

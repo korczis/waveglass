@@ -13,8 +13,9 @@
 //
 // The mathematics becomes MathML when the page is built (Temml), which every browser draws and a
 // screen reader reads: the page loads nothing for it.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import temml from 'temml';
 import { esc } from './routes.mjs';
 
@@ -118,17 +119,39 @@ export function lacks({ body, sections }) {
     ...short(cites.length, PAPER.references, 'works cited'), ...short(labs.length, PAPER.labs, 'labs')];
 }
 
-/** What is wrong with the list of articles that are not papers yet. `was`: the trunk's, or null. */
+/** The articles still to be written: for each folder that is judged, the paths of those in it that are no papers yet. */
+export const BASELINE = 'scripts/papers-baseline.json';
+/** The trunk's list, or null when the trunk has none; without a trunk to compare with, an error: nothing would say whether the list grew. */
+export function trunkBaseline(root, trunk = 'origin/main') {
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  if (!git('ls-tree', '--name-only', trunk, BASELINE).trim()) return null;
+  const was = JSON.parse(git('show', `${trunk}:${BASELINE}`));
+  // it was a plain list while only the guides and the stages were judged
+  return Array.isArray(was) ? Object.fromEntries(['docs/guides', 'docs/stages'].map((dir) => [dir, was.filter((path) => dirname(path) === dir)])) : was;
+}
+/**
+ * What is wrong with the list of articles that are not papers yet. `was`: the trunk's, or null. A
+ * folder the trunk does not judge yet comes with all it lacks; one it judges only gets shorter, and
+ * never leaves the list, so that it cannot come back longer.
+ */
 export function judge(articles, baseline, was) {
   const wrong = [];
+  const held = new Set(Object.values(baseline).flat());
   for (const a of articles) {
     const gaps = lacks(a);
-    if (gaps.length && !baseline.includes(a.path)) wrong.push(`${a.path}: ${gaps.join(', ')}`);
-    if (!gaps.length && baseline.includes(a.path)) wrong.push(`${a.path}: it is a paper, so it leaves scripts/papers-baseline.json`);
+    if (gaps.length && !held.has(a.path)) wrong.push(`${a.path}: ${gaps.join(', ')}`);
+    if (!gaps.length && held.has(a.path)) wrong.push(`${a.path}: it is a paper, so it leaves ${BASELINE}`);
   }
-  for (const p of baseline) {
-    if (!articles.some((a) => a.path === p)) wrong.push(`${p}: gone, so it leaves scripts/papers-baseline.json`);
-    if (was && !was.includes(p)) wrong.push(`${p}: added to scripts/papers-baseline.json, which only shrinks`);
+  for (const dir of new Set([...articles.map((a) => dirname(a.path)), ...Object.keys(was || {})])) {
+    if (!baseline[dir]) wrong.push(`${dir}: it is judged, so it stays in ${BASELINE}, if only as an empty list`);
+  }
+  for (const [dir, paths] of Object.entries(baseline)) {
+    if (!articles.some((a) => dirname(a.path) === dir)) wrong.push(`${dir}: no article stands there, so nothing judges it`);
+    for (const path of paths) {
+      if (dirname(path) !== dir) wrong.push(`${path}: it does not stand in ${dir}`);
+      else if (!articles.some((a) => a.path === path)) wrong.push(`${path}: gone, so it leaves ${BASELINE}`);
+      if (was && was[dir] && !was[dir].includes(path)) wrong.push(`${path}: added to ${BASELINE}, which only shrinks`);
+    }
   }
   return wrong;
 }

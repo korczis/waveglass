@@ -29,7 +29,7 @@ export const CHECKS = ['markdown.link', 'markdown.anchor', 'markdown.heading', '
 export const published = (f) => f === 'README.md' || /^(docs\/.+|\.ai\/repo\/adrs\/\d{4}-.+)\.md$/.test(f);
 
 /** What tells a reader what to open or run now, history apart. */
-export const instructs = (f) => /^(?:README\.md|docs\/(?:guides|stages)\/.+\.(?:md|json)|\.ai\/repo\/(?:features|rules\/project)\/.+\.md|deploy\/.+|package\.json|\.github\/workflows\/.+)$/.test(f);
+export const instructs = (f) => /^(?:README\.md|docs\/(?:guides|stages|modes|protocols)\/.+\.(?:md|json)|\.ai\/repo\/(?:features|rules\/project)\/.+\.md|deploy\/.+|package\.json|\.github\/workflows\/.+)$/.test(f);
 const BUILT = /^(?:server\/native|src\/wasm|test\/\.out)\//; // build outputs, never committed
 
 /** The source files a text names: [{ line, path }]. */

@@ -32,7 +32,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
-import { loadGuides, loadStages } from './guides.mjs';
+import { loadGuides, loadWritten } from './guides.mjs';
 import { prefix } from './i18n.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -75,12 +75,12 @@ export function load(root = ROOT) {
     guides: loadGuides(root),
     stations: JSON.parse(read(root, 'sim/stations.json')).stations,
     bands: JSON.parse(read(root, 'server/bands.json')).bands,
-    protocols: JSON.parse(read(root, 'server/protocols.json')).protocols,
+    protocols: withArticles(root, 'protocol', JSON.parse(read(root, 'server/protocols.json')).protocols),
     meanings: JSON.parse(read(root, 'server/kinds.json')).kinds, // what a field of a protocol means
-    modes: modes(root),
+    modes: withArticles(root, 'mode', modes(root)),
     // the span the radio opens a band with: what a band shows of the stations around its centre
     span: Number(/DEFAULTS = \{ freq: [\d.e]+, rate: ([\d.e]+)/.exec(demo)[1]),
-    stages: withArticles(root, JSON.parse(read(root, 'server/algoglyph-plates.json')).stages),
+    stages: withArticles(root, 'stage', JSON.parse(read(root, 'server/algoglyph-plates.json')).stages),
     features: all.filter((f) => f.meta.status === 'stable')
       .map((f) => ({ ...f, body: read(root, f.path), row: m.rows.find((r) => r.id === f.meta.id) })),
     tools: mcp.tools,
@@ -89,10 +89,10 @@ export function load(root = ROOT) {
   };
 }
 
-/** The stages, each with the article written of it. */
-function withArticles(root, stages) {
-  const written = loadStages(root, stages);
-  return stages.map((s) => ({ ...s, ...(written.has(s.id) && { article: written.get(s.id) }) }));
+/** The entities of a kind, each with the article written of it. */
+function withArticles(root, kind, items) {
+  const written = loadWritten(root, kind);
+  return items.map((s) => ({ ...s, ...(written.has(s.id) && { article: written.get(s.id) }) }));
 }
 /** The entities a text links, by kind, in the order it first links each. */
 const byKind = (mentions) => mentions.reduce((acc, key) => {
@@ -100,6 +100,11 @@ const byKind = (mentions) => mentions.reduce((acc, key) => {
   (acc[kind] = acc[kind] || []).push(id);
   return acc;
 }, {});
+/** What an entity's article links, by kind. The guides that explain it say so themselves (routes()). */
+const linked = (x) => {
+  const { guide, ...links } = byKind(x.article ? x.article.mentions : []);
+  return links;
+};
 const stationMode = (s) => STATION_MODE[s.kind] || null;
 /** The bands whose parts or channels hold a protocol's frequency. */
 const bandsOf = (p, d) => d.bands.filter((b) => {
@@ -178,7 +183,7 @@ export const KINDS = [
     title: (p) => p.label,
     summary: (p) => p.about,
     row: (p) => ({ category: p.category, frequency_mhz: p.radio.mhz, bits: p.frame ? p.frame.bits : null, rows: p.frame ? p.frame.repeats : null, fields: p.fields.filter((f) => f.name).length }),
-    relations: (p, d) => ({ band: bandsOf(p, d).map((b) => slug(b.label)) }),
+    relations: (p, d) => ({ ...linked(p), band: bandsOf(p, d).map((b) => slug(b.label)) }),
     app: (p, d) => {
       const [b] = bandsOf(p, d);
       return b ? appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: b.mode, step: b.step }) : null;
@@ -192,7 +197,8 @@ export const KINDS = [
     title: (m) => m.id.toUpperCase(),
     summary: (m) => `${m.label}: a channel filter of ${khz(m.min)} to ${khz(m.max)} in steps of ${khz(m.step)}, ${khz(m.bandwidth)} by default.`,
     row: (m) => ({ default_hz: m.bandwidth, min_hz: m.min, max_hz: m.max, step_hz: m.step }),
-    relations: (m, d) => ({
+    // what its article links; its stages, stations and bands are those that use it, whatever the text names
+    relations: (m, d) => ({ ...linked(m),
       stage: d.stages.filter((s) => !s.modes || s.modes.includes(m.id)).map((s) => s.id),
       station: d.stations.filter((s) => stationMode(s) === m.id).map((s) => mhzSlug(s.mhz)),
       band: d.bands.filter((b) => b.mode === m.id).map((b) => slug(b.label)),
@@ -210,11 +216,8 @@ export const KINDS = [
     title: (s) => s.name,
     summary: (s) => s.does,
     row: (s) => ({ part: s.part, modes: s.modes || 'every mode', plate: s.plate.status }),
-    // what its article links; its modes are those it runs in, whatever the text names. A guide is told by the guide itself
-    relations: (s, d) => {
-      const { guide, ...links } = byKind(s.article ? s.article.mentions : []);
-      return { ...links, mode: d.modes.filter((m) => !s.modes || s.modes.includes(m.id)).map((m) => m.id) };
-    },
+    // what its article links; its modes are those it runs in, whatever the text names
+    relations: (s, d) => ({ ...linked(s), mode: d.modes.filter((m) => !s.modes || s.modes.includes(m.id)).map((m) => m.id) }),
     app: () => null,
   },
   {
