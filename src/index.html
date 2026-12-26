@@ -173,7 +173,9 @@
       <div class="relative flex-1 min-h-0 bg-neutral-primary-soft border-r border-default">
           <div data-pane="tune" id="pane-tune" class="calm-scroll h-full overflow-y-auto px-2 py-3 flex flex-col">
           <section aria-labelledby="bands-title" class="shrink-0">
-            <h2 id="bands-title" class="px-2 mb-1 text-xs font-semibold tracking-wide text-body uppercase">Bands</h2>
+            <div class="flex items-baseline gap-2 ps-2 pe-23 mb-1 text-xs text-body lg:pe-13">
+              <h2 id="bands-title" class="font-semibold tracking-wide uppercase">Bands</h2><span class="ms-auto">MHz</span>
+            </div>
             <ul id="bands-list"><!--BAND_ROWS--></ul>
           </section>
 
@@ -654,6 +656,7 @@
   <script data-inline-src="./waterfall.js"></script>
   <script data-inline-src="./pan.js"></script>
   <script data-inline-src="./bands.js"></script>
+  <script data-inline-src="./band-list.js"></script>
   <script data-inline-src="./activity.js"></script>
   <!--SCRIPTS:cards-->
   <script data-inline-src="./scanner.js"></script>

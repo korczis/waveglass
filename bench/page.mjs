@@ -1,8 +1,10 @@
 // What the page's proven modules cost, one line a figure. --check refuses a figure past its bound
-// (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss.
+// (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss. The hosted runners
+// differ twofold: one block of audio took 58 ns on one and 123 on another, of the same code.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import '../src/auto-gain.js';
+import '../src/band-list.js';
 import '../src/cushion.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
@@ -16,7 +18,8 @@ import '../src/patience.js';
 const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassPatience: patience } = globalThis;
 const ROUNDS = 200000;
 
-/** Nanoseconds a call, the median of seven runs. */
+/** Nanoseconds a call, the fastest of seven runs: what else a machine does only ever adds to a run, so the
+ *  fastest is nearest to what the code costs, and a slower code is slower in every one. */
 async function cost(fn, rounds = ROUNDS) {
   const runs = [];
   for (let k = 0; k < 7; k++) {
@@ -24,7 +27,7 @@ async function cost(fn, rounds = ROUNDS) {
     for (let i = 0; i < rounds; i++) { const p = fn(i); if (p) await p; }
     runs.push(((performance.now() - t) * 1e6) / rounds);
   }
-  return runs.sort((a, b) => a - b)[3];
+  return Math.min(...runs);
 }
 
 let sink = 0;
@@ -42,12 +45,19 @@ const pane = flipperPage(['ok']);
 globalThis.document = pane.document;
 globalThis.addEventListener = () => {};
 const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
+const BAND_ROWS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
+const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [24e6, 1766e6] };
+const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 }));
 export const FIGURES = [
+  // each frame, thirty a second at most: every band asked what is heard in it
+  { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
+  // once a radio is chosen
+  { module: 'src/band-list.js', name: 'the list of bands drawn', bound: 500000, run: () => { sink += globalThis.WaveglassBandList.rows(BAND_ROWS, BAND_WORDS).length; }, rounds: 2000 },
   // each move of the pointer, 120 a second
-  { module: 'src/pan.js', name: 'a move along the band', bound: 200, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
-  { module: 'src/pan.js', name: 'a move inside a zoom', bound: 200, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
+  { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
+  { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
   // each 128 samples of sound, 375 a second, on the audio thread
-  { module: 'src/cushion.js', name: 'a block of audio', bound: 100, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
+  { module: 'src/cushion.js', name: 'a block of audio', bound: 500, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
   // once a search
   { module: 'src/auto-gain.js', name: 'the levels of two stages', bound: 60000, run: () => { sink += gain.levels(STAGES).length; }, rounds: 2000 },
   // each change of the Flipper's screen, some 20 a second

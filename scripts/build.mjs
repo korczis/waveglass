@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix as existence, parseSteps, unitTests } from './existence.mjs';
+import '../src/band-list.js';
 import { topology } from './guides.mjs';
 import { LANGS, complete, prefix, raised, said, translatePage, translateSvg, translator } from './i18n.mjs';
 import { DESCRIPTION, renderLanding } from './landing.mjs';
@@ -166,7 +167,7 @@ function radio(tr) {
     .replace('<!--BANDS-->', () => inPage(bandData))
     .replace('<!--PROTOCOLS-->', () => inPage(deviceData))
     // the rows' names at their height before any script runs, so nothing under the list moves
-    .replace('<!--BAND_ROWS-->', () => bandData.map((b) => `<li class="flex min-h-11 items-center px-2 text-sm text-heading lg:min-h-9">${b.label}</li>`).join(''))
+    .replace('<!--BAND_ROWS-->', () => globalThis.WaveglassBandList.rows(bandData, { say: (x) => x, word: (x) => x, esc: (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'), modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [0, Infinity] }).replace(/ title="[^"]*"/g, '')) // what a pointer reads comes with the script
     .replace('<!--BAND_SCRIPTS-->', () => inPage(Object.fromEntries(bandData.map((b) => [b.id, scriptOf(b.id)]))))
     .replace('<!--BAND_SCHEMA-->', () => inPage(JSON.parse(readFileSync(join(root, 'server/band.schema.json'), 'utf8'))))
     .replace('<!--DSP_CHAIN-->', () => chainHtml)

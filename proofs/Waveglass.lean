@@ -1,4 +1,5 @@
 import Waveglass.Pan
+import Waveglass.Bands
 import Waveglass.Cushion
 import Waveglass.Patience
 import Waveglass.Budget

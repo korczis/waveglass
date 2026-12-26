@@ -8,7 +8,6 @@ let plan = channels(#{ from: 156.05, to: 157.4, step: 0.05 })
 for i in 0..plan.len() { if plan[i].name in jobs { plan[i].about = jobs[plan[i].name]; } }
 
 #{
-  order: 4,
   label: "Marine VHF",
   about: "Ships, ports and coast stations. Every channel has a number and a job, so the view is a board of channels; 16 is the one everybody watches.",
   mhz: 159.0, start: 156.8, mode: "nfm", step: 25000,
