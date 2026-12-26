@@ -75,6 +75,12 @@ test('a radio without a name is called by its address, and twenty are kept', asy
   await send('192.0.2.99');
   assert.deepEqual([w.rows().length, w.rows().at(-1)[0], w.rows()[0][0]], [20, '192.0.2.99:8073', '192.0.2.1:8073']);
 });
+test('a radio kept before its port 80 was said is the same one when it is typed again', async () => {
+  const w = part({ kept: [{ url: 'http://attic.local', name: 'Attic' }, { url: 'http://192.0.2.7:8073', name: 'Shed' }, { url: 'https://radio.example', name: 'Far' }] });
+  assert.deepEqual(w.board.get('radios').map((r) => r.url), ['http://attic.local:80', 'http://192.0.2.7:8073', 'https://radio.example']);
+  await send('attic.local:80');
+  assert.deepEqual(w.board.get('radios').map((r) => r.url), ['http://192.0.2.7:8073', 'https://radio.example', 'http://attic.local:80']);
+});
 test('what is no address is said, and nothing is asked', async () => {
   const w = part();
   await send('no address at all');

@@ -95,6 +95,47 @@ theorem rest_stands (past : List Nat) (values q : Query) (x : Nat) (n : x ∉ pa
     simp only [List.mem_cons, not_or] at n
     rw [List.foldl_cons, ih _ n.2, get_drop, ite_eq_right n.1]
 
+/-- The value of a stage nearest to `v` (`near` of src/front-end.js): what a link asks for, on a step. -/
+def near (lo hi step v : Int) : Int :=
+  lo + min (max 0 ((2 * (v - lo) + step) / (2 * step))) ((hi - lo) / step) * step
+
+/-- Whatever a link says, the radio is asked for a gain it has. -/
+theorem near_is_had (lo hi step v : Int) (s : 0 < step) (h : lo ≤ hi) :
+    lo ≤ near lo hi step v ∧ near lo hi step v ≤ hi ∧ (near lo hi step v - lo) % step = 0 := by
+  unfold near
+  have top : 0 ≤ (hi - lo) / step := Int.ediv_nonneg (by omega) (by omega)
+  have fits : (hi - lo) / step * step ≤ hi - lo := Int.ediv_mul_le _ (by omega)
+  generalize (hi - lo) / step = n at *
+  generalize (2 * (v - lo) + step) / (2 * step) = k
+  have low : 0 ≤ min (max 0 k) n := by omega
+  have high : min (max 0 k) n ≤ n := by omega
+  generalize min (max 0 k) n = m at *
+  have a := Int.mul_nonneg low (by omega : 0 ≤ step)
+  have b := Int.mul_le_mul_of_nonneg_right high (by omega : 0 ≤ step)
+  refine ⟨by omega, by omega, ?_⟩
+  rw [show lo + m * step - lo = m * step by omega]
+  exact Int.mul_emod_left m step
+
+/-- A gain the radio has stands as the link says it. -/
+theorem near_stands (lo hi step k : Int) (s : 0 < step) (z : 0 ≤ k) (h : lo + k * step ≤ hi) :
+    near lo hi step (lo + k * step) = lo + k * step := by
+  unfold near
+  have top : k ≤ (hi - lo) / step := (Int.le_ediv_iff_mul_le s).mpr (by omega)
+  have mid : (2 * (lo + k * step - lo) + step) / (2 * step) = k := by
+    rw [show 2 * (lo + k * step - lo) + step = step + k * (2 * step) by
+      rw [show k * (2 * step) = 2 * (k * step) by rw [Int.mul_left_comm]]; omega,
+      Int.add_mul_ediv_right _ _ (by omega), Int.ediv_eq_zero_of_lt (by omega) (by omega)]
+    omega
+  rw [mid, show min (max 0 k) ((hi - lo) / step) = k by omega]
+
+#guard near 0 40 8 30 = 32
+#guard near 0 40 8 28 = 32
+#guard near 0 40 8 27 = 24
+#guard near 0 40 8 99 = 40
+#guard near 0 62 2 (-5) = 0
+#guard near (-10) 10 7 10 = 4
+#guard near 0 40 8 16 = 16
+
 -- what the page's own code is held to as well (test/guards.mjs)
 #guard travels [] [(1, 24), (2, 20), (3, 0)] [(9, 7)] [1, 2, 3, 9] = [some 24, some 20, some 0, some 7]
 #guard travels [] [(1, 24), (2, 20), (3, 1)] [(1, 8), (4, 30)] [1, 2, 3, 4] = [some 24, some 20, some 1, some 30]

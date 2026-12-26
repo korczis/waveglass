@@ -31,6 +31,16 @@ test('what a radio writes in the address is what it reads there, and an earlier 
     assert.deepEqual(ids.map((id) => asked[`s${id}`] ?? null), read, line);
   }
 });
+test('a link asks for a gain the stage has, the nearest one, and for none where it says no number: the proven cases', () => {
+  for (const [[min, max, step, v], is, line] of guards('Query', 'near')) {
+    const { f } = made();
+    f.paint({ gains: [{ ...stage(1), min, max, step }] });
+    assert.deepEqual(f.fromUrl(new URLSearchParams(`s1=${v}`)), { gains: { s1: is } }, line);
+  }
+  const { f } = made();
+  f.paint({ gains: [stage(1)] });
+  assert.deepEqual(['s1=', 's1=loud'].map((q) => f.fromUrl(new URLSearchParams(q))), [{}, {}]);
+});
 test('the form is the radio\'s own, says each stage in dB, and answers what it was filled with', () => {
   const { box, f, names } = made();
   const hackrf = record('hackrf');

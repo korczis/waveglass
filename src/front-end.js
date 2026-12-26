@@ -4,6 +4,9 @@
 (function () {
   const TOGGLE = `<span class="relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></span>`;
 
+  /** The value nearest to `v` that the stage has: an old or edited link may ask for one between two steps. */
+  const near = (g, v) => g.min + Math.min(Math.max(0, Math.round((v - g.min) / g.step)), Math.floor((g.max - g.min) / g.step)) * g.step;
+
   window.WaveglassFrontEnd = ({ box, esc, word }) => {
     let gains = [];
     let switches = [];
@@ -40,7 +43,7 @@
       switches: Object.fromEntries(switches.map((s) => [s.id, input(s.id).checked])) });
     /** What the address asks of this radio; what it says of another one is left out. */
     function fromUrl(q) {
-      const u = { gains: Object.fromEntries(gains.filter((g) => q.has(g.id)).map((g) => [g.id, parseInt(q.get(g.id), 10)])),
+      const u = { gains: Object.fromEntries(gains.map((g) => [g, parseInt(q.get(g.id), 10)]).filter(([, v]) => Number.isFinite(v)).map(([g, v]) => [g.id, near(g, v)])),
         switches: Object.fromEntries(switches.filter((s) => q.has(s.id)).map((s) => [s.id, q.get(s.id) === '1'])) };
       return Object.fromEntries(Object.entries(u).filter(([, v]) => Object.keys(v).length));
     }

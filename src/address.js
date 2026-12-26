@@ -15,6 +15,8 @@
     if (u.port || u.protocol !== 'http:') return u.origin;
     return `${u.origin}:${/^(https?:\/\/)?[^/?#\\]*:0*80($|[/?#\\])/i.test(t) ? '80' : PORT}`;
   }
+  /** The origin of a radio's page leaves http's port 80 unsaid: with it said, `base` keeps it. */
+  const origin = (text) => (/^http:\/\/([^/:]+|\[[^\]]+\])\/?$/i.test(text) ? `${text.replace(/\/$/, '')}:80` : text);
   // An https page may ask for a plain http address only where the browser can tell from the address
   // itself that it is a local one.
   const plain = (url) => /^http:/.test(url) && !/^http:\/\/(\d+\.\d+\.\d+\.\d+|\[|localhost\b|[\w.-]+\.local\b)/.test(url);
@@ -88,12 +90,14 @@
       input.value = '';
       choose(url);
     });
+    // one kept before the port was said is the same radio, not a second one
+    board.set('radios', board.get('radios').map((r) => ({ ...r, url: origin(r.url) })));
     board.on('radios', paint);
     paint();
     return { choose, paint, base, permission, remote,
       /** An address that came with the page's own (#radio=…): shown for a yes, never opened by itself. It is
-       *  the origin of a radio's page, so one without a port is on port 80. */
-      offer(text) { input.value = base(/^http:\/\/([^/:]+|\[[^\]]+\])\/?$/i.test(text) ? `${text.replace(/\/$/, '')}:80` : text); input.focus(); if (input.value) tell(say('A link brought this address. Connect opens it.')); } };
+       *  the origin of a radio's page. */
+      offer(text) { input.value = base(origin(text)); input.focus(); if (input.value) tell(say('A link brought this address. Connect opens it.')); } };
   };
   window.WaveglassAddresses.base = base;
 })();
