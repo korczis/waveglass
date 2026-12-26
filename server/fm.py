@@ -96,6 +96,12 @@ IQ_PASS = MODES["wfm"]["max"] / 2
 IQ_STOP = IQ_PASS + WFM_TRANSITION
 
 
+def reach(rate):
+    """How far from the centre a channel may lie, in every mode: 45 % of the rate, and the widest
+    channel's filter must still fit in the band. algoglyph refuses a receiver past that."""
+    return min(rate * 0.45, rate / 2 - IQ_STOP)
+
+
 class Channel:
     """The channel `offset_hz` from the centre of IQ at `rate`, brought to IQ_RATE by algoglyph's
     channelizer, as little-endian 16-bit I and Q (full scale 32767): 1.6 MB/s."""
