@@ -42,9 +42,13 @@ exports.radios = async (page) => {
 };
 /** Chooses a band by its id: the branches of the tree that hold it are opened first, as a person opens them. */
 exports.chooseBand = async (page, id) => {
+  await showBand(page, id);
+  await page.locator(`#bands-list button[data-band="${id}"]`).click();
+};
+/** Opens the branches that hold a band, and closes none that an earlier step opened. */
+const showBand = exports.showBand = async (page, id) => {
   const row = page.locator(`#bands-list button[data-band="${id}"]`);
   for (const branch of await row.locator('xpath=ancestor::details').all()) {
     if (!(await branch.evaluate((d) => d.open))) await branch.locator('> summary').click();
   }
-  await row.click();
 };
