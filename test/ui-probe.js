@@ -29,8 +29,10 @@
     return u.pathname === location.pathname && u.hash ? '#' : place(u.pathname);
   };
   const plain = (s) => s.replace(/\d+/g, 'N');
+  // the id of a control in a row, without the row's own name: #setup-attic-freq is #setup-*-freq
+  const inRow = (el) => rules.rows.reduce((id, a) => { const row = el.closest(`[${a}]`); return row ? id.replace(`-${row.getAttribute(a)}-`, '-*-') : id; }, el.id);
   function name(el, kind) {
-    if (el.id) return `#${plain(el.id)}`;
+    if (el.id) return `#${plain(inRow(el))}`;
     const data = [...el.attributes].filter((a) => a.name.startsWith('data-'));
     const own = data.find((a) => rules.each.includes(a.name));
     if (own) return `[${own.name}=${own.value}]`;

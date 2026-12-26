@@ -879,6 +879,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal((await page.textContent('#crumb-band a')).replace(/\s*\(its page.*$/, ''), band.title);
     assert.equal(await page.getAttribute('#crumbs li[aria-current="page"]', 'aria-current'), 'page');
     assert.equal(await page.getAttribute('#crumb-home', 'href'), SITE);
+    const [home] = await Promise.all([page.context().waitForEvent('page'), page.click('#crumb-home', { modifiers: ['ControlOrMeta'] })]);
+    await home.waitForURL(SITE, { waitUntil: 'commit' });
+    await home.close();
     await assertEntityLink(page.locator('#now-mode'), 'mode:wfm');
     // every band of the sidebar links to its page
     const bands = page.locator('#bands-list a[data-entity]');
