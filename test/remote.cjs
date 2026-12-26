@@ -565,6 +565,20 @@ const pages = () => new Promise((resolve) => {
     const left = Date.now();
     await page.waitForFunction(() => window.__sdr.src?.remote === 'booth', null, { timeout: 25000 });
     assert.ok(Date.now() - left < 20000, `${Date.now() - left} ms`);
+    // Choosing another source must release this listener's slot as well.
+    await state(/^connected directly/);
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await page.waitForFunction(() => window.__sdr.src.simulated &&
+      window.__pcs.every((pc) => pc.signalingState === 'closed') &&
+      !new URLSearchParams(location.search).has('remote'));
+    await radios(page);
+    await state(/^$/);
+    assert.equal(await page.isVisible('#btn-remote-leave'), false);
+    assert.equal(await page.getAttribute('[data-home="sim"]', 'aria-pressed'), 'true');
+    await page.click('[data-remote="booth"]');
+    await state(/^connected directly/);
+    assert.equal(await page.evaluate(() => window.__sdr.src.remote), 'booth');
     await stop(booth);
   });
 
