@@ -168,7 +168,7 @@
     };
     const stop = radio.start(take, (e) => { failure = e; });
     const timer = setInterval(() => {
-      if (failure) { for (const s of subs) s.onState(`the radio stopped: ${failure.message}`); return; }
+      if (failure) { for (const s of subs) s.onState(`the radio stopped: ${failure.message}`, true); return; }
       const f = frame();
       if (f) for (const s of subs) s.onFrame(f);
     }, 100);
@@ -226,10 +226,20 @@
     };
   }
 
-  const supported = () => typeof navigator !== 'undefined' && !!navigator.usb && window.isSecureContext;
-  // The radio, chosen by the person in the browser's own chooser.
-  const request = () => navigator.usb.requestDevice({ filters: [{ vendorId: VENDOR_ID, productId: PRODUCT_ID }] });
+  /** The driver (src/gear/local.js): `tuning()` is what the page is tuned to, `records` the devices it can hear. */
+  const make = ({ say, heard, tuning, records, onBlock }) => ({
+    async open(device) {
+      const source = await createUsbRadio(device, tuning(), records);
+      source.onBlock = (q, perf) => onBlock(q, perf); // its receiver's readings stand for the channel, as this browser's do (rx=browser)
+      const { version } = (await source.status()).devices[0];
+      return { source, note: say('{1} · firmware {2}', source.board, version || '?'), close: () => source.close() };
+    },
+    // the usual causes: another program holds the radio, or (Windows) it has no WinUSB driver
+    why: (e) => say('could not open the radio: {1}', heard(e.message)),
+  });
+  window.WaveglassDrivers.push({ id: 'hackrf', api: 'usb', name: 'HackRF One', about: 'spectrum and sound, 1–6000 MHz', filters: [{ vendorId: VENDOR_ID, productId: PRODUCT_ID }],
+    kind: 'radio', make });
 
-  window.WaveglassUsb = { supported, request, createUsbRadio, open, freqBytes, rateBytes, filterFor, lnaGain, vgaGain,
+  window.WaveglassUsb = { createUsbRadio, open, freqBytes, rateBytes, filterFor, lnaGain, vgaGain,
     REQ, VENDOR_ID, PRODUCT_ID, RATES };
 })();

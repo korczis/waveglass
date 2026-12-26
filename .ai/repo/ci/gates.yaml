@@ -40,6 +40,11 @@ gates:
     stage: [pre-commit, pre-push]
     runs: node scripts/python.mjs
     summary: no Python file outside scripts/python-baseline.json, which only shrinks as the server moves to Rust (rule project.no-new-python)
+  - id: devices
+    job: test
+    stage: [pre-commit, pre-push]
+    runs: node test/devices.test.mjs && node scripts/devices.mjs
+    summary: the page's generic code names no product; a device is drawn from its record or driver (rule project.devices-are-data)
   - id: proven
     job: test
     stage: [pre-commit, pre-push]
@@ -83,6 +88,9 @@ classes:
   - id: modules
     paths: ['src/**', 'native/**', 'proofs/**', 'bench/**', 'test/**', 'scripts/proven.mjs', 'scripts/proven-baseline.json']
     gates: [proven]
+  - id: page-code
+    paths: ['src/**', 'drivers/**', 'scripts/devices.mjs', 'test/devices.test.mjs']
+    gates: [devices]
   - id: site-sources
     paths: ['src/**', 'styles/**', 'scripts/**', 'server/**', 'sim/**', 'native/**', '.ai/repo/features/**', 'README.md', 'docs/**', 'package.json', 'yarn.lock']
     gates: [site-audit]

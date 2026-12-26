@@ -2,20 +2,20 @@
 schema: feature/v1
 id: radio-selector
 kind: feature
-title: Every radio in one place in the top bar, your own at home included
+title: Every device in one list in the top bar, your own at home included
 short_title: Radio selector
 headline: Open your own radio from the public page, straight over your network or VPN, with no server between them.
-summary: One button in the top bar says which radio you hear and how it fares, and its panel holds every way to another one; this server's, those found on the network, one at an address, one over the internet, a HackRF on USB and the simulated one. The public https page reaches a radio by its address through the browser's own permission for the local network, when the radio names the site with --origins.
+summary: One button in the top bar says which radio you hear and how it fares, and its list holds every other one alike; those far away, on this computer, at an address, on the network and the simulated one. A new kind of device brings its own name and settings, and the page draws them. The public https page reaches a radio by its address through the browser's own permission for the local network, when the radio names the site with --origins.
 status: stable
 weight: 137
-rules: [project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
-docs: [README.md, .ai/repo/adrs/0008-one-selector-one-board.md]
+rules: [project.devices-are-data, project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
+docs: [README.md, .ai/repo/adrs/0008-one-selector-one-board.md, .ai/repo/adrs/0021-devices-are-data.md]
 tags: [server, ui, remote]
 ---
 
 ## What it does
 
-It names the radio in use and its state, and opens with a click or `C`. The panel moves by the arrow keys, closes with Escape and is a sheet at the bottom of a phone. A radio that does not open leaves the page with the one it had and says why: the browser's permission, the network, or the radio's own list of sites. An address is kept in this browser, opened again on the next visit when the browser need not ask, and never put into the page's address. A radio's own page links to the public one with its address after the `#`, which a browser sends to nobody.
+It names the radio in use and its state, and opens with a click or `C`. The panel moves by the arrow keys, closes with Escape and is a sheet at the bottom of a phone. One button adds a device and offers what this browser can reach. The settings of the open device are drawn from its own description. A radio that does not open leaves the page with the one it had and says why: the browser's permission, the network, or the radio's own list of sites. An address is kept in this browser, opened again on the next visit when the browser need not ask, and never put into the page's address. A radio's own page links to the public one with its address after the `#`, which a browser sends to nobody.
 
 ## What it does not do
 
@@ -26,6 +26,8 @@ It does not find a way through NAT by itself: this computer must reach the radio
 - test: a radio at an address: its spectrum, tuning with its key, sound
 - test: each reason a radio cannot be opened is said, and the page keeps the radio it had
 - test: the top bar says which radio this is, and its panel is worked by keys alone
+- test: a second device stands beside it, with its own controls
+- test: a loss is said everywhere at once
 - test: on a phone it is a sheet over the page, every target 44 px
 - test: test_a_named_site_reads_streams_and_tunes_and_another_one_is_told_nothing
 - test: test_no_site_is_let_in_unless_named

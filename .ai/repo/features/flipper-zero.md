@@ -23,15 +23,15 @@ It sends no rolling code, writes nothing to the card and changes no setting of t
 
 ## Evidence
 
-- test: the list of radios connects a Flipper, and says what to do each time it cannot
+- test: the list of devices connects a Flipper, and says what to do each time it cannot
 - test: a Flipper comes back when it is plugged in again
 - test: the Flipper listens on 433.92 MHz
 - test: a Flipper on USB: its screen, its buttons and its card
 - test: a recording is sent only after a yes, once, and Stop ends it
 - test: test/flipper.test.mjs
 - doc: ### A Flipper Zero on this computer (Web Serial)
-- explained: even when its own display is broken
-- ui: btn-radio-flipper
+- explained: Remotes, doorbells and sensors the device can decode
+- ui: btn-unit-listen
 - opens: ?f=433.920&m=nfm
 
 ## Existence

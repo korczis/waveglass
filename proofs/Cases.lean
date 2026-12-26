@@ -38,3 +38,33 @@ def main : IO Unit := do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for ms in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{ms},{Flipper.hold ms}]"
+  -- a setting's value, in its own whole units
+  for (lo, width, step) in [((0 : Int), (40 : Int), (8 : Int)), (-10, 25, 7), (5, 1, 1), (-100, 300, 100)] do
+    for k in List.range 60 do
+      let v := lo - 20 + (k : Int) * 7
+      IO.println s!"[\"snap\",{lo},{lo + width},{step},{v},{Params.snap lo width step v}]"
+  -- settings that need others: the place of the needed one, and whether it holds a value that is needed
+  for seed in List.range 200 do
+    let mut x := seed * 6151 + 1
+    let mut l : List Params.Need := []
+    for _ in List.range (1 + seed % 9) do
+      x := x * 48271 % 2147483647
+      l := l ++ [if x % 4 == 0 then none else some (x / 4 % 10, x / 40 % 4 != 0)]
+    let needs := l.map fun n => match n with | none => "null" | some (p, met) => s!"[{p},{met}]"
+    IO.println s!"[\"needs\",[{String.intercalate "," needs}],{Params.allowed l}]"
+  -- runs of any events over three devices, two of which give a spectrum: what is left after each run
+  for seed in List.range 300 do
+    let mut s := Gear.start
+    let mut said : List String := []
+    let mut x := seed * 7919 + 1
+    for _ in List.range 25 do
+      x := x * 48271 % 2147483647
+      let id := x % 3
+      let (word, e) := ([("seen", Gear.Event.seen id (id < 2)), ("unseen", .unseen id), ("open", .open id), ("trying", .trying id), ("opened", .opened id),
+        ("lost", .lost id), ("failed", .failed id), ("closed", .closed id), ("show", .show id), ("tick", .tick)] : List (String × Gear.Event)).getD (x / 3 % 10) ("tick", .tick)
+      said := said ++ [s!"[\"{word}\",{id}]"]
+      s := Gear.step s e
+    let phases := (List.range 3).map fun i => match s.device i with
+      | none => "-" | some d => match d.phase with | .idle => "idle" | .opening n => s!"opening{n}" | .on => "on" | .lost => "lost" | .failed => "failed"
+    let current := match s.current with | none => "-" | some i => toString i
+    IO.println s!"[\"gear\",[{String.intercalate "," said}],\"{String.intercalate " " (phases ++ [current])}\"]"

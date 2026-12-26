@@ -5,11 +5,12 @@ import { test } from 'node:test';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/flipper/air.js';
+import '../src/gear/local.js';
 import '../src/flipper/view.js';
 import './fake-flipper.js';
 import { page } from './fake-dom.mjs';
 
-const { WaveglassFlipperWire: W, WaveglassFlipperLink: open, WaveglassFlipperAir: Air, WaveglassFlipperView: View, fakeFlipper } = globalThis;
+const { WaveglassFlipperWire: W, WaveglassFlipperLink: open, WaveglassFlipperAir: Air, WaveglassDrivers: [Driver], fakeFlipper } = globalThis;
 const later = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
 const until = async (is, what) => { for (let i = 0; i < 400; i++) { if (is()) return; await later(5); } throw new Error(`never: ${what}`); };
 async function linked(options = {}) {
@@ -142,132 +143,103 @@ test('what a file says of itself, and what is not sent', () => {
   for (const protocol of Air.ROLLING) assert.match(air.refusal({ mhz: 433.92, protocol }), /rolling/);
 });
 
-function pane({ serial = true, opened } = {}) {
+/** The driver on a page, asked as src/gear/local.js asks it. */
+function pane() {
   const dom = page(['up', 'ok']);
   const device = fakeFlipper();
-  const left = {};
   globalThis.document = dom.document;
-  globalThis.addEventListener = (type, fn) => { left[type] = fn; };
-  View({ $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: (t) => t, danger: (el, on) => { el.bad = on; }, serial: serial ? device.serial : undefined, wait: 60, ...(opened ? { onOpen: opened } : {}) });
-  const rows = () => dom.$('flipper-files').kids.map((li) => li.kids[0]);
-  return { ...dom, device, leave: () => left.pagehide(), said: () => dom.$('flipper-state').textContent, hidden: (id) => dom.$(id).classList.contains('hidden'),
+  const driver = Driver.make({ $: dom.$, say: (t, ...v) => t.replace(/\{(\d)\}/g, (_, i) => v[i - 1]), heard: (t) => t, danger: (el, on) => { el.bad = on; }, wait: 60 });
+  const at = { link: null, said: '' };
+  const connect = async (knobs = {}) => {
+    device.set(knobs);
+    try { at.link = await driver.open(device.port, { note: (t) => { at.said = t; }, gone: (why) => { at.link = null; at.said = why; } }); at.said = at.link.note; } catch (e) { at.link = null; at.said = driver.why(e); }
+    return at.said;
+  };
+  const rows = () => dom.$('unit-files').kids.map((li) => li.kids[0]);
+  return { ...dom, device, connect, disconnect: () => at.link.close(), said: () => at.said, linked: () => !!at.link, hidden: (id) => dom.$(id).classList.contains('hidden'),
     rows, choose: (name) => rows().find((b) => b.kids[0].textContent === name).fire('click') };
 }
 test('the pane: connect, see, press, choose, agree, send, disconnect', async () => {
   const p = pane();
-  await p.$('btn-flipper').fire('click');
+  await p.connect();
   assert.equal(p.said(), 'Testing · firmware fake-1 · battery 87 %');
-  assert.equal(p.hidden('flipper-device'), false);
-  await until(() => p.$('flipper-screen').painted, 'a frame');
-  assert.deepEqual([...p.$('flipper-screen').painted.slice(0, 4)], [0, 0, 0, 255]);
-  assert.deepEqual([...p.$('flipper-screen').painted.slice(32, 36)], [255, 130, 0, 255]);
+  assert.equal(p.hidden('unit-device'), false);
+  await until(() => p.$('unit-screen').painted, 'a frame');
+  assert.deepEqual([...p.$('unit-screen').painted.slice(0, 4)], [0, 0, 0, 255]);
+  assert.deepEqual([...p.$('unit-screen').painted.slice(32, 36)], [255, 130, 0, 255]);
   const keys = () => p.device.log.filter((l) => /^key \d [23]/.test(l));
   p.buttons[0].fire('pointerdown', { timeStamp: 100 });
   p.buttons[0].fire('click', { timeStamp: 900 });
   p.buttons[1].fire('click', { timeStamp: 5000 });
-  p.$('flipper-screen').fire('keydown', { key: 'ArrowLeft' });
-  p.$('flipper-screen').fire('keydown', { key: 'q' });
+  p.$('unit-screen').fire('keydown', { key: 'ArrowLeft' });
+  p.$('unit-screen').fire('keydown', { key: 'q' });
   await until(() => keys().length === 3, 'three keys');
   assert.deepEqual(keys(), ['key 0 3', 'key 4 2', 'key 3 2']);
-  p.$('flipper-large').fire('click');
-  assert.equal(p.$('flipper-stage').full, true);
+  p.$('unit-large').fire('click');
+  assert.equal(p.$('unit-stage').full, true);
 
   assert.deepEqual(p.rows().map((b) => b.kids[0].textContent), ['remote', 'gate.sub', 'roll.sub']);
   await p.choose('remote');
   await p.choose('bad.sub');
-  assert.match(p.$('flipper-air').textContent, /names no frequency/);
+  assert.match(p.$('unit-air').textContent, /names no frequency/);
   await p.choose('Up a folder');
   await p.choose('roll.sub');
-  assert.match(p.$('flipper-air').textContent, /rolling/);
-  assert.equal(p.$('btn-flipper-send').disabled, true);
+  assert.match(p.$('unit-air').textContent, /rolling/);
+  assert.equal(p.$('btn-unit-send').disabled, true);
   await p.choose('gate.sub');
-  assert.equal(p.$('flipper-facts').textContent, '433.92 MHz · Ook650 · Princeton');
-  assert.equal(p.$('btn-flipper-send').disabled, false);
-  p.$('btn-flipper-send').fire('click');
-  assert.equal(p.hidden('flipper-agree'), false);
+  assert.equal(p.$('unit-facts').textContent, '433.92 MHz · Ook650 · Princeton');
+  assert.equal(p.$('btn-unit-send').disabled, false);
+  p.$('btn-unit-send').fire('click');
+  assert.equal(p.hidden('unit-agree'), false);
   assert.ok(!p.device.log.includes('on the air'), 'the first click sends nothing');
-  p.$('flipper-seconds').value = '10';
-  const sent = p.$('btn-flipper-now').fire('click');
+  p.$('unit-seconds').value = '10';
+  const sent = p.$('btn-unit-now').fire('click');
   await until(() => p.device.log.includes('on the air'), 'on the air');
   await later(20);
-  p.$('btn-flipper-stop').fire('click');
+  p.$('btn-unit-stop').fire('click');
   await sent;
-  assert.equal(p.$('flipper-air').textContent, 'sent');
-  p.$('btn-flipper-send').fire('click');
+  assert.equal(p.$('unit-air').textContent, 'sent');
+  p.$('btn-unit-send').fire('click');
   p.device.set({ refuse: { [W.KIND.start]: 17 } });
-  await p.$('btn-flipper-now').fire('click');
-  assert.match(p.$('flipper-air').textContent, /an app is open/);
+  await p.$('btn-unit-now').fire('click');
+  assert.match(p.$('unit-air').textContent, /an app is open/);
 
-  await p.$('btn-flipper').fire('click');
-  assert.equal(p.said(), 'disconnected');
+  await p.disconnect();
   assert.equal(p.device.log.at(-1), 'close');
-  assert.equal(p.hidden('flipper-device'), true);
-  p.buttons[1].fire('click');
-  p.leave();
+  assert.equal(p.hidden('unit-device'), true);
+  p.buttons[1].fire('click'); // nobody is there to be pressed
+  assert.equal(p.hidden('unit-card'), true);
 });
-test('the pane says why it cannot, and the next try works', async () => {
-  const none = pane({ serial: false });
-  assert.match(none.said(), /no Web Serial/);
-  for (const id of ['btn-flipper', 'btn-radio-flipper']) assert.equal(none.$(id).disabled, true);
-  let opened = 0;
-  const p = pane({ opened: () => { opened += 1; } });
-  const connect = async (knobs) => { p.device.set(knobs); await p.$('btn-radio-flipper').fire('click'); return p.said(); };
-  assert.match(await connect({ cancel: true }), /^no Flipper chosen/);
-  assert.equal(p.$('flipper-state').bad, false, 'changing one\'s mind is no error');
-  assert.equal(p.$('radio-flipper-state').textContent, p.said(), 'said in both places');
-  assert.match(await connect({ cancel: false, forbidden: true }), /may not use serial ports/);
-  assert.match(await connect({ forbidden: false, held: 2 }), /another program or tab holds the Flipper/);
-  assert.match(await connect({ mute: 2 }), /close qFlipper, or plug it in again/);
-  p.device.garbage(true);
-  assert.match(await connect({}), /cannot read/);
-  p.device.garbage(false);
-  assert.match(await connect({ refuse: { [W.KIND.info]: 4 } }), /busy/);
-  assert.equal(p.device.log.at(-1), 'close', 'the port is free for the next try');
-  assert.match(await connect({ refuse: {}, drop: W.KIND.power }), /unplugged/);
-  p.device.plug();
-  await later();
-  assert.match(p.said(), /unplugged/, 'one that never worked does not come back by itself');
-  assert.equal(opened, 0);
-  assert.match(await connect({ drop: 0, held: 1 }), /^Testing/, 'the second try is made by itself');
-  assert.equal(opened, 1);
-});
-test('one that is allowed opens without a question, one click at a time, and comes back when it is plugged in again', async () => {
+test('it says why it cannot, and the next try works', async () => {
   const p = pane();
-  p.device.set({ choosing: true });
-  const first = p.$('btn-flipper').fire('click');
-  await later();
-  assert.match(p.said(), /^choose the Flipper/);
-  assert.equal(p.$('btn-radio-flipper').disabled, true);
-  await p.$('btn-radio-flipper').fire('click'); // changes nothing
-  p.device.choose();
-  await first;
-  const asked = () => p.device.log.filter((l) => l.startsWith('asked')).length;
-  assert.equal(asked(), 1);
+  assert.match(await p.connect({ held: 2 }), /another program or tab holds the Flipper/);
+  assert.match(await p.connect({ mute: 2 }), /close qFlipper, or plug it in again/);
+  p.device.garbage(true);
+  assert.match(await p.connect(), /cannot read/);
+  p.device.garbage(false);
+  assert.match(await p.connect({ refuse: { [W.KIND.info]: 4 } }), /busy/);
+  assert.equal(p.device.log.at(-1), 'close', 'the port is free for the next try');
+  assert.match(await p.connect({ refuse: {}, drop: W.KIND.power }), /unplugged/);
+  p.device.plug();
+  assert.match(await p.connect({ drop: 0, held: 1 }), /^Testing/, 'the second try is made by itself');
+  await p.disconnect();
+  await p.disconnect(); // over already: nothing happens
+});
+test('one that is pulled out is let go of, whatever its port says', async () => {
+  const p = pane();
+  await p.connect();
   p.device.jam(); // a port that is gone refuses to close, once
   p.device.unplug();
-  await until(() => /unplugged/.test(p.said()), 'the loss is said');
-  assert.equal(p.hidden('flipper-card'), true);
+  await until(() => !p.linked(), 'the loss is told');
+  assert.match(p.said(), /unplugged/);
+  assert.equal(p.hidden('unit-card'), true);
   p.device.plug();
-  await until(() => /^Testing/.test(p.said()), 'it is back');
-  await p.$('btn-flipper').fire('click');
-  assert.equal(p.said(), 'disconnected');
-  p.device.plug();
-  await later();
-  assert.equal(p.said(), 'disconnected', 'ended by the reader, it stays so');
-  p.device.set({ mute: 1 });
   p.device.jam();
-  await p.$('btn-flipper').fire('click');
-  assert.match(p.said(), /^Testing/);
-  assert.equal(asked(), 1, 'never asked again');
+  assert.match(await p.connect({ mute: 1 }), /^Testing/);
   p.device.jam();
-  await p.$('btn-flipper-forget').fire('click');
-  assert.match(p.said(), /asks again/);
-  assert.ok(p.device.log.includes('forget'));
-  p.device.set({ choosing: false });
-  await p.$('btn-flipper').fire('click');
-  assert.equal(asked(), 2);
-  p.leave();
-  await until(() => !p.device.port.readable.locked, 'the port is let go');
+  await p.disconnect();
+  await until(() => !p.device.port.readable || !p.device.port.readable.locked, 'the port is let go');
+  assert.deepEqual([Driver.kind, Driver.api, Driver.back], ['device', 'serial', true]);
 });
 
 const GATE = 'Princeton 24bit\r\nKey:0x005A5A5A\r\nYek:0x005A5A5A\r\nSn:0x5A5A5 Btn:A (4b)\r\nTe:400us  GT:Te*30\r\n';
@@ -282,16 +254,16 @@ test('what the receiver prints is read as packets', () => {
 });
 test('the pane listens on 433.92 MHz, counts a repeat, and has its screen back afterwards', async () => {
   const p = pane();
-  await p.$('btn-flipper').fire('click');
-  const ear = p.$('flipper-ear');
-  const rows = () => p.$('flipper-heard').kids;
+  await p.connect();
+  const ear = p.$('unit-ear');
+  const rows = () => p.$('unit-heard').kids;
   const text = (li) => li.kids.map((k) => k.textContent).join('|');
-  p.$('flipper-mhz').value = '433.92';
-  const toggle = () => p.$('btn-flipper-listen').fire('click');
+  p.$('unit-mhz').value = '433.92';
+  const toggle = () => p.$('btn-unit-listen').fire('click');
   await toggle();
   assert.equal(p.device.log.at(-1), 'listen 433920000');
   assert.match(ear.textContent, /^listening on/);
-  assert.equal(p.hidden('flipper-device'), true);
+  assert.equal(p.hidden('unit-device'), true);
   p.device.hears(GATE);
   await until(() => rows().length === 1, 'a packet is shown');
   assert.match(text(rows()[0]), /^Princeton · 24 bit\|005A5A5A\|Yek/);
@@ -301,28 +273,27 @@ test('the pane listens on 433.92 MHz, counts a repeat, and has its screen back a
   await until(() => rows().length === 2, 'the next one stands first');
   assert.match(text(rows()[0]), /^Unknown thing\|\d/);
   await toggle();
-  assert.equal(p.hidden('flipper-device'), false);
+  assert.equal(p.hidden('unit-device'), false);
   assert.equal(ear.textContent, '');
-  p.$('flipper-mhz').value = '100';
+  p.$('unit-mhz').value = '100';
   await toggle();
   assert.match(ear.textContent, /cannot listen on this frequency/);
-  assert.equal(p.hidden('flipper-device'), false);
+  assert.equal(p.hidden('unit-device'), false);
   // disconnected, and unplugged, while it listens
-  p.$('flipper-mhz').value = '868.35';
+  p.$('unit-mhz').value = '868.35';
   await toggle();
-  await p.$('btn-flipper').fire('click');
-  assert.equal(p.said(), 'disconnected');
-  await p.$('btn-flipper').fire('click');
+  await p.disconnect();
+  await p.connect();
   await toggle();
   p.device.hears(GATE);
   p.device.unplug();
   await until(() => /unplugged/.test(p.said()), 'the loss is said');
-  assert.equal(p.hidden('flipper-listen'), true);
+  assert.equal(p.hidden('unit-listen'), true);
   p.device.plug();
-  await until(() => /^Testing/.test(p.said()), 'it is back');
+  await p.connect();
   p.device.set({ drop: W.KIND.streamOff });
   await toggle();
-  assert.match(p.said(), /unplugged/);
+  await until(() => /unplugged/.test(p.said()), 'the loss is told');
 });
 test('nothing is typed into a Flipper that listens', async () => {
   const { link, device } = await linked();

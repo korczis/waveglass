@@ -185,8 +185,12 @@ function serve(args, env = {}) {
     await name('Attic');
     await radios(page);
     await page.click('#address-list button[aria-label^="Forget"]');
-    assert.equal(await page.$$eval('#address-list li', (l) => l.length), 0);
     assert.deepEqual((await kept()).radios, []);
+    await page.waitForFunction(() => document.querySelectorAll('#address-list li').length === 1 && !document.querySelector('#address-list [data-act]'), null, { timeout: 5000 }); // it is still the page's
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await radios(page);
+    assert.equal(await page.$$eval('#address-list li', (l) => l.length), 0, 'left, it is gone');
     await page.keyboard.press('Escape');
   });
 
