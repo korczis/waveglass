@@ -24,7 +24,7 @@ this rule names how waveglass meets it.
 
 - **One registry.** A capability is a file `.ai/repo/features/<id>.md` (`schema: feature/v1`).
   Its `## Evidence` names anchors: `test:` (a step of `test/*.cjs`, a `check` of
-  `test/*.test.mjs` or such a file by its path, or a `test_` function of `tests/*.py`), `doc:`
+  `test/*.test.mjs` or such a file by its path, or a `#[test]` function of `native/`), `doc:`
   (a phrase of README.md), `explained:` (text of `src/*.html|js` or `site/templates/*.html`), `ui:` (an element id a
   browser test drives), `api:` (a path of `server/openapi.json`), `mcp:` (a
   tool of `server/mcp.json`), `opens:` (an app query or a landing anchor). Its `rules:` name the
@@ -57,6 +57,6 @@ node scripts/build.mjs
 node test/existence.test.mjs
 node scripts/existence.mjs
 node scripts/figures.mjs --check
-(cd dist && python3 -m http.server 8076 --bind 127.0.0.1) &
+node scripts/serve.mjs dist 8076 &
 node test/landing.cjs --url http://127.0.0.1:8076/
 ```

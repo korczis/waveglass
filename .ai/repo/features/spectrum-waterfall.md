@@ -15,7 +15,7 @@ tags: [dsp, ui]
 
 ## What it does
 
-It shows the band the radio is tuned to as a spectrum (ECharts) and a waterfall (canvas), lists the signals in view, and labels every level as uncalibrated dBFS.
+It shows the band the radio is tuned to as a spectrum (ECharts) and a waterfall (canvas), lists the signals in view, and labels every level as uncalibrated dBFS. The picture moves about 30 times a second and the waterfall holds 24 seconds at any pace; the panels, names and signals are read ten times a second.
 
 ## What it does not do
 
@@ -24,9 +24,11 @@ It does not calibrate levels to dBm, and it does not record the spectrum.
 ## Evidence
 
 - test: both charts render at a real width and the waterfall fills
+- test: the picture moves three times as often as the panels count, and the waterfall keeps its 24 seconds
+- test: a_station_nobody_listens_to_is_named_and_a_smooth_reader_gets_more_to_draw
 - test: signals in view list the stations
-- test: test_spectrum_snapshot_is_a_frame
-- test: test_stream_sends_frames_as_server_sent_events
+- test: a_band_is_shown_heard_and_named
+- test: two_radios_are_one_server_and_each_answers_for_itself
 - doc: Shows what is there.
 - explained: (uncalibrated)
 - ui: chart-spectrum

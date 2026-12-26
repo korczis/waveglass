@@ -6,7 +6,7 @@
   const LINE_PX = 33; // a wheel that counts in lines
 
   /** How far from the centre a channel may lie: 45 % of the rate, and its widest filter (190 kHz to where it
-   *  stops, server/fm.py IQ_STOP) must still fit in the band. A receiver asked for more is refused. */
+   *  stops, native/receiver.rs IQ_STOP) must still fit in the band. A receiver asked for more is refused. */
   const reach = (rate) => Math.min(Math.floor((rate * 9) / 20), Math.floor(rate / 2) - 190000);
 
   /** The centre from which `listen` is received: the one asked for, or the nearest that reaches it. A tune

@@ -27,15 +27,16 @@ It does not authenticate a network: anyone on it can announce a bridge, so a bri
 - test: a choice switches the radio, keeps it in the address
 - test: a bridge that goes away is said, and comes back by itself
 - test: another kind of radio brings its own controls
-- test: test_each_request_reaches_the_bridge_it_names
-- test: test_streams_come_as_they_are_made_and_end_when_the_reader_leaves
-- test: test_a_bridge_is_where_its_datagram_came_from_and_expires
-- test: test_a_radio_that_listens_as_it_does_by_itself_is_found_and_says_who_can_find_it
-- test: test_a_radio_open_to_the_network_is_found_on_its_own_machine_too
-- test: test_nothing_is_listed_before_the_machine_answers_as_that_bridge
-- test: test_a_token_never_goes_to_a_bridge_that_was_only_heard
-- test: test_a_radio_runs_from_its_record_alone
-- test: test_no_layer_reaches_up_or_sideways
+- test: a_bridge_and_a_web_server_are_two_programs
+- test: a_bridge_that_announces_itself_is_found
+- test: a_stream_comes_as_it_is_made_ends_when_it_falls_silent_and_its_reader_can_leave
+- test: a_bridge_is_where_its_datagram_came_from_and_expires
+- test: every_web_server_of_the_machine_hears_a_radio_that_only_the_machine_reaches
+- test: a_machine_without_the_group_still_hears_the_network
+- test: nothing_is_listed_before_the_machine_answers_as_that_bridge
+- test: a_token_never_goes_to_a_bridge_that_was_only_heard
+- test: every_example_makes_a_record
+- test: no_layer_reaches_up_or_sideways
 - doc: **Finds radios on the network.**
 - explained: This page's server reaches each of these radios
 - ui: bridges-list

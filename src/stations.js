@@ -15,7 +15,7 @@
 // A band's first signals come together: a known name would otherwise stand first and be pushed down
 // by its neighbours a moment later.
 (function (g) {
-  const RASTER = 100000; // the server's (server/stations.py STEP_HZ): broadcast channels stand on it
+  const RASTER = 100000; // the server's (native/stations.rs STEP_HZ): broadcast channels stand on it
   const ENTER = 5;          // readings before a signal gets a row
   const SETTLE = 8;         // readings of a new band before its first rows, all at once
   const ENTER_DB = 8;       // and how far above the noise it must stand; the detector's 6 dB keep it
@@ -35,7 +35,7 @@
     let band = '';
     let looks = 0; // readings of this band
 
-    // The name that stood longest, as the server's own store decides it (server/stations.py).
+    // The name that stood longest, as the server's own store decides it (native/stations.rs).
     function standing(own, ps, t) {
       const names = new Map(own.names);
       if (ps) names.set(ps, (names.get(ps) || 0) + (own.ps === ps ? Math.min(0.5, t - own.at) : 0));

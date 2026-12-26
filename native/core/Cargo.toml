@@ -1,0 +1,23 @@
+# The part of a scanner that decides: where to look next and what has been seen. It knows no radio,
+# no clock, no thread, no file and no network (tests/pure.rs), so it runs in a server and in a page.
+[package]
+name = "spectrum-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[dev-dependencies]
+serde_json = "1"
+
+# cargo bench --manifest-path native/core/Cargo.toml [-- --check]
+[[bench]]
+name = "core"
+path = "bench.rs"
+harness = false
+
+[profile.test]
+opt-level = 3

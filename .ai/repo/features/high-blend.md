@@ -24,7 +24,7 @@ It does nothing in NFM or AM, whose audio is already band-limited.
 ## Evidence
 
 - test: WFM shows the receiver's audio SNR and its high blend
-- test: test_wfm_reports_its_quality_and_the_blend_switches
+- test: a_station_without_a_pilot_has_none_and_the_blend_can_be_off
 - doc: **Keeps a weak station listenable.**
 - explained: where the high blend cuts the treble
 - ui: in-blend

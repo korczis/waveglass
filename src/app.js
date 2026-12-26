@@ -24,7 +24,8 @@
     am: { label: 'AM', occupied: 10000, step: 25000, guard: 30000 },
   };
   const RECENTRE = 300000; // a channel near the centre sits on the DC spike: move the centre away
-  const WATERFALL_ROWS = 240;
+  const rowsOf = window.WaveglassRows();
+  const WATERFALL_ROWS = 24 * rowsOf.PER_S; // 24 s
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (id) => document.getElementById(id);
   // The reader's language (src/i18n.js): say() words this page's own texts, word() a name from its
@@ -84,7 +85,7 @@
       status: (signal) => api('api/status', { signal }),
       tune: (u) => api('api/tune', { body: u }),
       connect(onFrame, onState) {
-        const es = new EventSource(at('api/stream'));
+        const es = new EventSource(at(REDUCED ? 'api/stream' : 'api/stream?smooth=1'));
         es.onmessage = (ev) => onFrame(JSON.parse(ev.data));
         es.onerror = () => onState(say('reconnecting'));
         return () => es.close();
@@ -195,7 +196,7 @@
     if (q.has('m') && MODE[q.get('m')]) out.mode = q.get('m');
     if (q.has('bw')) out.width = Math.round(num('bw') * 1e3);
     return {
-      tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1',
+      tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
       squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : q.has('f') ? 0 : board.get('squelch'),
       remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
@@ -223,6 +224,7 @@
     if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     if (state.explain) q.set('explain', '1'); else q.delete('explain');
+    if (setup.isOpen()) q.set('setup', '1'); else q.delete('setup');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
     paintSwitch(q);
   }
@@ -650,9 +652,9 @@
       grid: { ...GRID, top: 6, bottom: 2 },
       xAxis: { type: 'value', min: 0, max: 1, axisLabel: { show: false }, axisTick: { show: false },
         axisLine: { show: false }, splitLine: { show: false } },
-      yAxis: { type: 'value', min: 0, max: WATERFALL_ROWS, interval: 50, inverse: true, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
-        // how long ago a row was heard, from the frames a second measured here
-        axisLabel: { color: t.muted, showMaxLabel: false, formatter: (v) => (v ? `${Math.round(v / (state.pace || 10))} s` : '') } },
+      yAxis: { type: 'value', min: 0, max: WATERFALL_ROWS, interval: 5 * rowsOf.PER_S, inverse: true, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+        // how long ago a row was heard
+        axisLabel: { color: t.muted, showMaxLabel: false, formatter: (v) => (v ? `${v / rowsOf.PER_S} s` : '') } },
       series: [{ id: 'axis', type: 'line', data: [], silent: true,
         markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 1.5, type: 'dashed' }, label: { show: false } } }],
       graphic: [],
@@ -715,13 +717,14 @@
   function render(frame, force) {
     if (!charts['chart-waterfall']) return; // a frame may come before the charts are made; the next one draws
     const n = frame.bins;
+    const rows = force ? 0 : rowsOf.of(frame.t);
     const start = (frame.freq - frame.rate / 2) / 1e6;
     const centre = state.view === null ? frame.freq : state.view; // a gesture is ahead of the frames
     const left = (centre - frame.rate / 2) / 1e6;
     const step = frame.rate / n / 1e6;
     const pts = frame.db.map((v, i) => [start + step * (i + 0.5), v]);
     if (!hold || hold.length !== n || hold.freq !== frame.freq) { hold = frame.db.slice(); hold.freq = frame.freq; }
-    else for (let i = 0; i < n; i++) hold[i] = Math.max(frame.db[i], hold[i] - 0.3);
+    else for (let i = 0; i < n; i++) hold[i] = Math.max(frame.db[i], hold[i] - 0.1 * rows);
     const top = Math.max(...frame.db);
     state.scale = window.WaveglassStations.scale(state.scale, frame.floor, top);
     [state.yMin, state.yMax] = state.scale;
@@ -741,7 +744,7 @@
       ],
     });
     paintEdges(inBand ? [dial - half, dial + half] : []);
-    if (!force) state.wfRows = waterfall.push(frame);
+    if (!force) state.wfRows = waterfall.push(frame, rows);
     drawWaterfall();
   }
 
@@ -837,6 +840,12 @@
 
   /** What a sound is of: another one of these is another station to the player (src/hush.js). */
   const station = (p) => [p.freq, p.rate, p.listen, p.mode].join();
+  // A frame of the smooth stream between two looks: drawn, and nothing counts it.
+  function drawBetween(frame) {
+    const p = state.params;
+    if (frame.freq === p.freq && frame.rate === p.rate && frame.freq === state.settled && !document.hidden) render(frame, false);
+  }
+
   /** The notice that no radio answers. The curve under it is the last one heard, so it is not read out:
    * a tooltip over it would name a level nobody measures now. */
   function radioNotice(shown) {
@@ -850,7 +859,7 @@
 
   function onFrame(frame) {
     if (frame.error) {
-      const raw = String(frame.error).replace(/^\w+: /, ''); // without Python's exception class
+      const raw = String(frame.error).replace(/^\w+: /, ''); // without the kind of error before it
       const none = /^no (\w+) device matches$/.exec(raw); // the driver's words for an empty USB bus
       const why = none ? say('the computer with the server sees no {1}', none[1]) : heard(raw);
       badge(say('error: {1}', why), 'red');
@@ -862,9 +871,11 @@
       return;
     }
     radioNotice(false);
-    state.frames += 1;
-    state.last = frame;
-    if (state.player) state.player.heard(station(frame));
+    if (!frame.between) {
+      state.frames += 1;
+      state.last = frame;
+      if (state.player) state.player.heard(station(frame));
+    }
     const now = performance.now();
     state.stamps = (state.stamps || []).filter((t) => now - t < 3000).concat(now);
     if (state.stamps.length > 1) {
@@ -875,7 +886,9 @@
     if (!state.params || !charts['chart-spectrum']) return;
     // while this page demodulates, what it shows of the channel is its own receiver's reading
     if (browserListening() && state.local && state.local.listen === frame.listen) frame.channel = { bandwidth: state.params.width, ...state.local };
+    if (frame.between) { drawBetween(frame); return; }
     air.hear(frame);
+    if (survey) survey.see(frame);
     // numbers are read, not watched: they change twice a second, and at once on a new frequency
     const place = [frame.freq, frame.listen, !!frame.channel].join();
     state.words = place !== state.place || now - state.texted > WORDS_MS;
@@ -883,8 +896,6 @@
     if (state.words) {
       $('kpi-floor').textContent = `${frame.floor.toFixed(0)} dBFS`;
       $('kpi-fps').textContent = (state.fps || 0).toFixed(0);
-      const pace = Math.round(state.fps || 0);
-      if (pace && pace !== state.pace && charts['chart-waterfall']) { state.pace = pace; charts['chart-waterfall'].setOption({ yAxis: waterfallBase().yAxis }); }
     }
     honesty(frame);
     // the invented stations have pages; a real band's do not: links follow what is on the air
@@ -909,8 +920,12 @@
     tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
   }
 
+  // What this radio has shown so far: null until its engine stands.
+  let survey = null;
+  window.WaveglassSurvey({ wasm: Uint8Array.from(atob($('survey-wasm').textContent), (c) => c.charCodeAt(0)), bands: BANDS }).then((s) => { survey = s; });
+
   // ---- the view of the band ---------------------------------------------------------------------------
-  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart,
+  const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc, name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: JSON.parse($('band-scripts').textContent), schema: JSON.parse($('band-schema').textContent),
     wasm: async () => (await fetch('rhai.wasm')).arrayBuffer(),
@@ -1176,6 +1191,7 @@
       `<kbd class="px-2 py-1 text-xs font-semibold text-heading bg-neutral-tertiary-medium border border-default-medium rounded-base">${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(s.what)}</dd>`).join('');
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.maximized) { setMax(false); return; }
+      if (setup.isOpen()) { if (e.key === 'Escape') setup.close(); return; } // the radio's keys are under it
       if (e.key === 'Escape' && state.explain) { setExplain(false); return; }
       const t = e.target;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1236,7 +1252,7 @@
   }
 
   // ---- every entity on screen links to its page (server/entities.json, inlined at build) ----------
-  // By its address on the site, in a new tab: the radio is also served by server/waveglass.py, where
+  // By its address on the site, in a new tab: the radio is also served by waveglass serve, where
   // the pages do not exist, and a radio that is playing keeps playing.
   const PAGES = new Map(ENTITIES.entities.map((e) => [`${e.kind}:${e.id}`, e]));
   const entity = (kind, id) => PAGES.get(`${kind}:${id}`);
@@ -1573,6 +1589,18 @@
       const f = await freshFrame();
       return { centre_mhz: f.freq / 1e6, floor_dbfs: f.floor, peaks: peaksOf(f), simulated: f.simulated };
     },
+    async watch(a) {
+      const end = performance.now() + Math.max(1, Math.min(30, Number(a.seconds || 5))) * 1000;
+      const seen = window.WaveglassWatch.create();
+      let last = null;
+      await freshFrame();
+      while (performance.now() < end) {
+        if (state.last !== last) seen.take(last = state.last);
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      const speaks = state.src === live ? (await bridges.known()).speaks || [] : null;
+      return { ...seen.told(), streams: speaks && { frames: '/api/stream', audio: '/api/audio', ...(speaks.includes('websocket') ? { websocket: '/api/ws' } : {}) } };
+    },
     async spectrum(a) {
       const f = await freshFrame();
       const points = Math.max(16, Math.min(1024, parseInt(a.points || 128, 10)));
@@ -1596,6 +1624,7 @@
       const seconds = Math.max(0.5, Math.min(10, Number(a.seconds || 2)));
       return Object.assign(await capture(seconds), { listen_mhz: state.params.listen / 1e6 });
     },
+    ...Object.fromEntries(['survey', 'emissions', 'changes', 'explain'].map((q) => [q, (a) => survey.watch(q, a)])),
   };
   async function initWebmcp() {
     const out = await window.WaveglassWebmcp.register(SPEC.tools, AGENT);
@@ -1641,6 +1670,7 @@
     await stopAudio();
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
+    if (survey) survey.begin();
     state.demo = src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo);
     const s = await refreshStatus();
@@ -1725,6 +1755,11 @@
 
   // ---- the selector in the top bar, and the radios kept by their address ---------------------------
   const radios = window.WaveglassRadios({ $, wide: window.matchMedia('(min-width: 1024px)') });
+  const setup = window.WaveglassSetup({ $, say, word, heard, covered: () => [$('sidebar'), $('rail'), $('main-content'), $('explain')],
+    // the public page has no server: an example answers there
+    server: () => (state.home && state.home.simulated ? window.WaveglassSetupDemo.create(JSON.parse($('drivers').textContent)) : null),
+    onToggle: () => writeUrl(), openRadio(id) { setup.close(); bridges.choose(id); } });
+  $('btn-setup').addEventListener('click', () => { radios.close(false); setup.open(); });
   const homeRows = window.WaveglassRadioRows({ list: $('home-list'), attr: 'home', async onChoose(id) {
     if (id === 'server') return goHome();
     const last = board.get('tuning');
@@ -1829,6 +1864,7 @@
     applySquelch();
     paintPlay();
     if (url.explain) setExplain(true, true);
+    if (url.setup) setup.open();
     setTimeout(() => {
       initCharts();
       if (url.max) setMax(true, true);

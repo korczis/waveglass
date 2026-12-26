@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "waveglass-driver/1",
- "description": "One radio waveglass can drive, a file drivers/<id>.json named after SoapySDR's driver key: everything the server knows about the hardware, so that another radio is another record and no code (server/drivers.py reads it).",
+ "description": "One radio waveglass can drive, a file drivers/<id>.json named after SoapySDR's driver key: everything the server knows about the hardware, so that another radio is another record and no code (native/server/drivers.rs reads it).",
  "type": "object",
  "additionalProperties": false,
  "required": ["schema", "label", "tested", "match", "rates", "default_rate", "freq", "sample", "usable_bandwidth", "dc_spike", "agc", "gains", "switches"],
@@ -71,6 +71,7 @@
      "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
      "label": { "type": "string" },
      "default": { "type": "boolean" },
+     "powers_antenna": { "type": "boolean", "description": "Whether it puts a voltage on the antenna: a server of many radios then asks for the admin key" },
      "gain": {
       "type": "object",
       "required": ["element", "on", "off"],

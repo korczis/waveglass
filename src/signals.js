@@ -9,7 +9,7 @@
   const FULL_DB = 50; // the bar's full length
 
   /** The strongest level between two frequencies, in dBFS, or null outside the frame. With `spike`,
-   *  the bin at the centre and its neighbours are the converter's own (server/dsp.py peaks() skips
+   *  the bin at the centre and its neighbours are the converter's own (native/spectrum.rs peaks() skips
    *  the same three), so they count only when the channel holds nothing else. */
   function level(frame, from, to, spike) {
     const lo = frame.freq - frame.rate / 2;
