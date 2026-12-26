@@ -10,7 +10,7 @@ import { PRE, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
 import { writeCards } from './og.mjs';
 import { prefix } from './i18n.mjs';
-import { esc, href, inLanguage, link, STATION_MODE } from './routes.mjs';
+import { esc, href, inLanguage, link, modeOf, STATION_MODE } from './routes.mjs';
 import { alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
 
@@ -100,7 +100,7 @@ const SPECS = {
   band(e, ctx) {
     const b = e.data;
     return [{ type: 'facts', id: 'facts', title: 'The band', source: 'server/mcp.json', items: [
-      ['Centre', mhz(b.mhz)], ['Demodulated as', alone(ctx, `mode:${b.mode}`, e.path)], ['Tuning step', khz(b.step)],
+      ['Centre', mhz(b.mhz)], [b.audible ? 'Demodulated as' : 'Received as', alone(ctx, `mode:${modeOf(b, ctx.data).id}`, e.path)], ['Tuning step', khz(b.step)],
       ['What the radio opens', `${ctx.data.span / 1e6} MHz around the centre`]] },
     ...related(ctx, e, { ...TITLES, station: 'Stations in view' }), bandChart(ctx, e.path, e)];
   },
@@ -174,9 +174,15 @@ const SPECS = {
   mode(e, ctx) {
     const m = e.data;
     const stages = ctx.r.kinds.find((k) => k.kind === 'stage').entities.filter((s) => e.relations.stage.includes(s.id));
-    return [{ type: 'facts', id: 'facts', title: 'The demodulator', source: 'native/receiver.rs', items: [
-      ['Name', esc(m.label)], ['Default channel width', khz(m.bandwidth)], ['Width range', `${khz(m.min)} to ${khz(m.max)}`],
-      ['Width step', khz(m.step)], ['In the address', `${code(`m=${m.id}`)}, the width as ${code('bw=')} kHz`]] },
+    const unit = (v, p) => (typeof v === 'boolean' ? (v ? 'on' : 'off') : p.unit === 'Hz' ? khz(v) : `${v}${p.unit ? ` ${p.unit}` : ''}`);
+    const takes = (p) => (p.values ? p.values.map((v) => unit(v, p)).join(', ') : typeof p.default === 'boolean' ? 'on, off' : `${unit(p.min, p)} to ${unit(p.max, p)}, in steps of ${unit(p.step, p)}`);
+    return [{ type: 'facts', id: 'facts', title: 'The profile', source: `profiles/receive/${m.id_full.split('.').slice(2).join('/')}/manifest.rhai`, items: [
+      ['Name', esc(m.label)], ['What it is for', esc(m.about)], ['Profile', code(m.id_full)], ['Version', esc(m.version)], ['Gives', esc(m.gives.join(', '))],
+      ['Blocks', m.order.map((n) => code(m.compose[n].block)).join(', ')],
+      ['In the address', `${code(`m=${m.name}`)}${m.width ? `, the width as ${code('bw=')} kHz` : ''}`]] },
+    ...(Object.keys(m.parameters).length ? [{ type: 'table', id: 'mode-parameters', wide: true, title: 'What a listener can set', source: 'native/profile/blocks.json',
+      columns: ['Parameter', 'Takes', 'Starts at', 'What it does'],
+      rows: Object.entries(m.parameters).map(([k, p]) => [cell(`${esc(p.label)} ${code(k)}`), cell(esc(takes(p))), cell(esc(unit(p.default, p))), cell(esc(p.help))]) }] : []),
     { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },
       { value: e.relations.station.length, label: 'invented stations' }, { value: e.relations.band.length, label: 'bands' }] },
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',

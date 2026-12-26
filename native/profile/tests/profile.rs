@@ -166,7 +166,9 @@ fn a_rate_is_converted_or_refused_and_never_relabelled() {
     assert_eq!(fixed.refuses(&audio(json!({ "exactly": 44100 }))).unwrap(), "takes 48000 samples a second, and nothing between converts the rate");
     assert_eq!(step.refuses(&audio(json!({ "exactly": 44100 }))).unwrap(), "takes a multiple of 16000 samples a second, and nothing between converts the rate");
     assert!(fixed.refuses(&any).is_some() && step.refuses(&any).is_some() && fixed.refuses(&step).is_some());
-    assert_eq!(any.refuses(&audio(json!({ "channels": [1, 2] }))).unwrap(), "does not take 2 channel(s)");
+    let two = audio(json!({ "channels": [1, 2] }));
+    assert_eq!((any.refuses(&two), two.refuses(&any)), (Some("does not take 2 channel(s)".into()), None));
+    assert_eq!(any.refuses(&two).unwrap(), "does not take 2 channel(s)");
     assert_eq!(any.refuses(&port(json!({ "domain": "iq", "format": "complex", "channels": [1] }))).unwrap(), "takes audio as f32, not iq as complex");
 }
 #[test]

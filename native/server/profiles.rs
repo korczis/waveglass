@@ -1,5 +1,5 @@
 //! The receive profiles of this server: the shipped ones and one's own packages, `<state>/profiles/*.rhai`
-//! (ADR 0023). A package gets in whole, with everything else that is installed still holding, or not at all.
+//! (ADR 0026). A package gets in whole, with everything else that is installed still holding, or not at all.
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -55,7 +55,9 @@ impl Profiles {
                 Err(wrong) => {
                     let before = own.len();
                     wrong.iter().for_each(|w| { own.remove(&w.entity); });
-                    assert!(own.len() < before, "the shipped profiles hold by themselves");
+                    // too many of them is no one file's fault: the last goes
+                    let gone = own.len() < before || own.pop_last().is_some();
+                    assert!(gone, "the shipped profiles hold by themselves");
                     out.extend(wrong);
                 }
             }

@@ -650,6 +650,22 @@ fn a_package_put_in_while_the_radios_run_is_received_everywhere() {
     assert_eq!(installed("a"), before);
 }
 
+/// A radio kept with a receiver that is gone still plays: the rest of its start holds, and it says what it lacks
+/// until another start is kept.
+#[test]
+fn a_radio_whose_receiver_is_gone_starts_without_it_and_says_so() {
+    let s = site("gone", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "start": { "freq": 99_600_000, "profile": NARROW_ID, "parameters": { "width": 7_000 } } },
+        { "id": "worse", "name": "Cellar", "driver": "sim", "enabled": true, "start": { "freq": 1, "profile": NARROW_ID } }]), "", &digest(KEY));
+    up(&s, &["a"]);
+    let now = get(&format!("{}/api/params?bridge=a", s.base)).1;
+    assert_eq!((&now["freq"], &now["profile"]), (&json!(99_600_000), &json!("waveglass.profile.analog.fm.broadcast")));
+    let of = |id: &str| manage(&s, "GET", "", Value::Null).1["radios"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap().clone();
+    until("it says what it lacks", || of("a").to_string().contains("without the receiver it was kept with: profile must be one of"));
+    until("a start wrong in more than that is refused", || of("worse").to_string().contains("its start-up tuning was refused"));
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": of("a")["revision"], "start": { "freq": 99_600_000 } })).0, 200);
+    until("and no more", || !of("a").to_string().contains("without the receiver"));
+}
+
 /// A package that no longer holds is left out by itself when a server starts, and said.
 #[test]
 fn a_server_starts_without_the_package_that_broke() {
@@ -660,4 +676,8 @@ fn a_server_starts_without_the_package_that_broke() {
     let (r, out) = all.read();
     assert!(r.profile(NARROW_ID).is_ok() && out.len() == 1 && out[0].entity == "bad.rhai", "{out:?}");
     assert_eq!(all.without("nobody").unwrap_err()[0].code, "unknown_profile");
+    // more of them than a registry takes: it starts with as many as fit
+    for k in 0..512 { std::fs::write(dir.0.join(format!("m{k}.rhai")), NARROW.replace(NARROW_ID, &format!("local.profile.m{k}"))).unwrap(); }
+    let (r, out) = all.read();
+    assert!(r.profiles().count() == 511 && out.iter().any(|w| w.code == "too_many"), "512 fitted, and one of them does not hold");
 }

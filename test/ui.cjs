@@ -154,6 +154,8 @@ async function use(page, el, kind) {
   const exists = (u) => there.has(u.pathname) || fs.existsSync(path.join(DIST, decodeURIComponent(u.pathname).replace(/^\/waveglass/, '')));
 
   async function follow(page, el) {
+    // the radio writes its state into its own links once it is tuned
+    await page.waitForFunction(() => !('__sdr' in window) || !!window.__sdr.params, null, { timeout: 20000 });
     const want = new URL(await el.evaluate((e) => e.href));
     const here = page.url();
     if (await el.evaluate((e) => e.getBoundingClientRect().top + window.scrollY < 0)) { // shown to the keyboard alone

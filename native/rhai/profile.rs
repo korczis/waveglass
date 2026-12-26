@@ -1,4 +1,4 @@
-//! The packages of receive profiles (ADR 0023): their scripts evaluated, and the registry they make.
+//! The packages of receive profiles (ADR 0026): their scripts evaluated, and the registry they make.
 //! A package may stand on a shipped profile by its id: `compose([base("waveglass.profile.analog.fm.voice"), ...])`.
 use std::collections::BTreeMap;
 

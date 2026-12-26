@@ -1,0 +1,299 @@
+// A receiver nobody knew when waveglass was built, put in while it runs, in a real browser: on a
+// server, where the page, HTTP, MCP and WebMCP must tell one story, and in the public page alone,
+// where the browser keeps it and the server says it has none. The program and the page stay the same
+// bytes throughout; what is heard is measured against the simulated station's own tone.
+//
+//   node test/profiles.cjs [--chrome <path>] [--out test/.out]      needs scripts/native.sh and the build
+//   WG_COVERAGE=<file>  also record which lines of src/*.js ran
+//
+// Exit 0 pass, 1 fail.
+'use strict';
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { chromium } = require('playwright-core');
+const { pane } = require('./panes.cjs');
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const ROOT = path.join(__dirname, '..');
+const DIST = path.join(ROOT, 'dist/app');
+const WAVEGLASS = process.env.WAVEGLASS_PROGRAM || path.join(ROOT, 'server/native/waveglass'); // scripts/native.sh builds it
+const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
+const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
+const SITE = 'https://waveglass.test';
+const PACKAGE = fs.readFileSync(path.join(ROOT, 'docs/examples/profiles/voice-narrow.rhai'), 'utf8');
+const NARROW = 'local.profile.analog.fm.voice-narrow';
+const KEY = 'a key of this test alone, never of a radio';
+// the invented narrowband station of sim/stations.json, by its tone
+const STATION = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.kind === 'nfm' && s.tone_hz);
+const THERE = `f=${(STATION.mhz - 0.5).toFixed(3)}&sr=2&listen=${STATION.mhz}`;
+
+let failures = 0;
+async function step(name, fn) {
+  try { await fn(); console.log(`ok   ${name}`); }
+  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 12).join(' ')}`); }
+}
+const sums = () => [WAVEGLASS, ...['index.html', 'rhai.wasm', 'profile.wasm'].map((f) => path.join(DIST, f))]
+  .map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
+
+const state = fs.mkdtempSync(path.join(os.tmpdir(), 'waveglass-profiles-'));
+let server = null;
+async function serve() {
+  server = spawn(WAVEGLASS, ['serve'], { stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_ADDR: '127.0.0.1', WAVEGLASS_PORT: '0' } });
+  const at = await new Promise((resolve, reject) => {
+    server.on('exit', (code) => reject(new Error(`the server ended (${code})`)));
+    server.stdout.on('data', (d) => { const m = /http:\/\/[\d.]+:\d+/.exec(String(d)); if (m) resolve(m[0]); });
+  });
+  for (let i = 0; i < 100; i++) { // the radio is a process of its own
+    if ((await fetch(`${at}/api/params`)).ok) return at;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('the radio did not start');
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(state, 'radios.json'), JSON.stringify({ schema: 'waveglass-radios/1', revision: 1, radios: [{ id: 'a', name: 'Attic', driver: 'sim', enabled: true }] }));
+  fs.writeFileSync(path.join(state, 'admin.sha256'), `${crypto.createHash('sha256').update(KEY).digest('hex')}\n`);
+  const before = sums();
+  let at = await serve();
+  const get = async (p) => (await fetch(at + p)).json();
+  const post = async (p, body, headers = {}) => { const r = await fetch(at + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const mcp = async (name, args = {}) => {
+    const { result } = (await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).body;
+    if (result.isError) throw new Error(result.content[0].text);
+    return JSON.parse(result.content[0].text);
+  };
+
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const context = await browser.newContext({ viewport: { width: 1366, height: 800 }, acceptDownloads: false });
+  const publicPage = (c) => c.route(`${SITE}/**`, (route) => {
+    const file = path.join(DIST, new URL(route.request().url()).pathname.replace(/^\/app\//, '') || 'index.html');
+    if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ body: fs.readFileSync(file), contentType: file.endsWith('.wasm') ? 'application/wasm' : file.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/plain' });
+  });
+  await publicPage(context);
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.stack));
+  const open = async (url, p = page) => { await p.goto(url); await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 2 && window.__sdr.params, null, { timeout: 20000 }); };
+  const agent = (tool, args = {}, p = page) => p.evaluate(([t, a]) => window.WaveglassApp.AGENT[t](a), [tool, args]);
+  const receives = (id, p = page) => p.waitForFunction((x) => window.__sdr.params.profile === x, id, { timeout: 10000 });
+  const offers = (p = page) => p.$$eval('#in-profile option', (all) => all.map((o) => o.value).filter(Boolean));
+  const editor = async (p = page) => { await pane(p, 'sound'); await p.click('#btn-profiles'); await p.waitForSelector('#profile-dialog[open]'); };
+  const put = async (source, p = page) => {
+    await p.fill('#profile-source', source);
+    await p.click('#profile-put');
+    await p.waitForFunction(() => document.querySelector('#profile-errors li') && !document.getElementById('profile-put').disabled, null, { timeout: 20000 });
+    return p.textContent('#profile-errors');
+  };
+  const told = (plan) => ({ registry: plan.registry, profile: plan.profile, blocks: plan.nodes.map((n) => n.block), values: Object.fromEntries(Object.entries(plan.parameters).map(([k, p]) => [k, p.value])) });
+  const near = (hz, name) => assert.ok(Math.abs(hz - STATION.tone_hz) < 6, `${name} hears ${hz} Hz, the station sends ${STATION.tone_hz} Hz`);
+
+  await step('an old link receives as it did: its mode, its width and its de-emphasis', async () => {
+    await open(`${at}/?${THERE}&m=nfm&bw=11&de=75&step=12500`);
+    await receives('waveglass.profile.analog.fm.voice');
+    const p = await get('/api/params');
+    assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500 }]);
+    assert.equal(await page.inputValue('#in-width'), '11000');
+    assert.equal(await page.inputValue('#in-deviation'), '5000');
+    near((await agent('listen', { seconds: 1 })).dominant_hz, 'the page');
+  });
+
+  await step('a package that does not hold is refused in words, and nothing of it is published', async () => {
+    const was = await get('/api/profiles');
+    await editor();
+    assert.match(await page.textContent('#profile-where'), /this server/);
+    assert.match(await put(PACKAGE), /admin key/, 'nobody adds a receiver without it');
+    await page.evaluate((k) => sessionStorage.setItem('waveglass.admin', k), KEY);
+    assert.match(await put(PACKAGE.replace('max: 10000', 'max: 90000')), /width/);
+    assert.match(await put('compose(['), /package:1: Syntax error/);
+    assert.match(await put(PACKAGE.replaceAll('local.profile', 'waveglass.profile')), /belong to the shipped/);
+    assert.deepEqual(await get('/api/profiles'), was);
+    await page.click('#profile-close');
+  });
+
+  await step('the same package, whole: the page, HTTP, MCP and WebMCP tell one story of it', async () => {
+    await editor();
+    assert.match(await put(PACKAGE), /is in/);
+    assert.match(await page.textContent('#profile-list'), new RegExp(NARROW));
+    await page.click('#profile-close');
+    assert.ok((await offers()).includes(NARROW));
+    await page.selectOption('#in-profile', NARROW);
+    await receives(NARROW);
+    assert.equal(await page.inputValue('#in-step'), '6250', 'its own step');
+    await page.fill('#in-deviation', '2400');
+    await page.press('#in-deviation', 'Tab');
+    await page.waitForFunction(() => window.__sdr.params.parameters.deviation === 2400);
+    const http = await get('/api/plan');
+    const want = { registry: (await get('/api/profiles')).revision, profile: NARROW, blocks: ['waveglass.block.receiver.fm-voice', 'waveglass.block.sink.audio'], values: { width: 8000, deviation: 2400, audio_cut: 3000 } };
+    assert.deepEqual(told(http.plan), want);
+    assert.equal(http.plan.parameters.deviation.origin, 'request');
+    assert.deepEqual(await mcp('receiver_plan'), http);
+    assert.deepEqual(await agent('receiver_plan'), http);
+    assert.deepEqual(await agent('receiver_profiles'), await mcp('receiver_profiles'));
+    assert.deepEqual(await agent('receiver_profile', { profile: NARROW }), await mcp('receiver_profile', { profile: NARROW }));
+    assert.deepEqual([await page.inputValue('#in-width'), await page.inputValue('#in-deviation'), await page.inputValue('#in-audio_cut'), await page.isVisible('#in-stereo').catch(() => false)], ['8000', '2400', '3000', false]);
+    assert.match(page.url(), /p\.deviation=2400/);
+    // and as the description of the API says it: nothing it does not name, nothing it promises left out
+    const { schemas } = JSON.parse(fs.readFileSync(path.join(ROOT, 'server/openapi.json'), 'utf8')).components;
+    const all = await get('/api/profiles');
+    for (const [what, schema, value] of [['the plan', schemas.Plan, http], ['its plan', schemas.Plan.properties.plan, http.plan], ...all.profiles.map((p) => [p.id, schemas.Profile, p]),
+      ...all.profiles.flatMap((p) => Object.entries(p.parameters).map(([k, v]) => [`${p.id} ${k}`, schemas.Parameter, v]))]) {
+      if (what !== 'the plan') assert.deepEqual(Object.keys(value).filter((k) => !schema.properties[k]), [], what);
+      assert.deepEqual((schema.required || []).filter((k) => !(k in value)), [], what);
+    }
+  });
+
+  await step('it receives: the station\'s tone, from the server\'s receiver and from the browser\'s', async () => {
+    near((await mcp('listen', { seconds: 1 })).dominant_hz, 'the server');
+    near((await agent('listen', { seconds: 1 })).dominant_hz, 'the page');
+    await pane(page, 'sound');
+    await page.click('label[for="rx-browser"]');
+    await page.waitForFunction(() => window.__sdr.rxWhere === 'browser');
+    near((await agent('listen', { seconds: 1 })).dominant_hz, 'the receiver in this browser');
+    await page.click('label[for="rx-server"]');
+  });
+
+  await step('a plan changes nothing, and a change made from an old one is refused', async () => {
+    const { configuration } = await get('/api/plan');
+    const next = await agent('receiver_plan', { profile: 'am' });
+    assert.deepEqual([next.plan.profile, next.restarts, (await get('/api/plan')).configuration], ['waveglass.profile.analog.am.voice', true, configuration]);
+    await mcp('receiver_apply', { parameters: { width: 9000 } });
+    await page.waitForFunction(() => document.getElementById('in-width').value === '9000', null, { timeout: 10000 });
+    await assert.rejects(agent('receiver_apply', { parameters: { width: 7000 }, expect: configuration }), /somebody tuned/);
+    await assert.rejects(agent('receiver_apply', { depth: 1 }), /unknown argument/);
+    await assert.rejects(agent('receiver_profile', { profile: 'nobody' }), /no profile/);
+  });
+
+  await step('it stays over a restart, is not taken from under a listener, and is taken out after', async () => {
+    server.removeAllListeners('exit');
+    server.kill();
+    await new Promise((r) => server.once('exit', r));
+    at = await serve();
+    await open(`${at}/?${THERE}&m=${NARROW}&bw=8&p.deviation=2300&step=6250`);
+    await receives(NARROW);
+    assert.equal((await get('/api/params')).parameters.deviation, 2300, 'the link says its parameters');
+    await page.evaluate((k) => sessionStorage.setItem('waveglass.admin', k), KEY);
+    await editor();
+    await page.click(`[data-remove="${NARROW}"]`);
+    await page.waitForSelector('#profile-errors li');
+    assert.ok((await get('/api/profiles')).profiles.some((p) => p.id === NARROW), 'a radio receives with it');
+    await page.click('#profile-close');
+    await page.click('#mode-group [data-mode="nfm"]');
+    await receives('waveglass.profile.analog.fm.voice');
+    await editor();
+    await page.click(`[data-remove="${NARROW}"]`);
+    await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
+    await page.click('#profile-close');
+    assert.deepEqual([(await get('/api/profiles')).profiles.length, (await offers()).length], [4, 1]);
+  });
+
+  await step('on the public page the browser keeps it, receives with it, and the server says it has none', async () => {
+    await open(`${SITE}/app/?${THERE}&m=nfm`);
+    await editor();
+    assert.match(await page.textContent('#profile-where'), /this browser/);
+    assert.match(await put(PACKAGE.replace('"default": 2500', '"default": 2501')), /step/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('waveglass.profiles')), null, 'nothing of it is kept');
+    await page.setInputFiles('#profile-file', path.join(ROOT, 'docs/examples/profiles/voice-narrow.rhai'));
+    await page.waitForFunction((t) => document.getElementById('profile-source').value === t, PACKAGE);
+    await page.press('#profile-source', 'Control+Enter');
+    await page.waitForFunction(() => /is in/.test(document.getElementById('profile-errors').textContent), null, { timeout: 20000 });
+    await page.click('#profile-close');
+    await agent('receiver_apply', { profile: NARROW });
+    await receives(NARROW);
+    const { plan } = await agent('receiver_plan');
+    assert.deepEqual([plan.target, /^browser-[0-9a-f]{12}$/.test(plan.authority), told(plan).values], ['wasm', true, { width: 8000, deviation: 2500, audio_cut: 3000 }]);
+    near((await agent('listen', { seconds: 1 })).dominant_hz, 'the public page');
+    const { status, body } = await post('/api/plan', { profile: NARROW });
+    assert.deepEqual([status, body.refusals[0].code], [400, 'unknown_profile'], 'the server is not told of it');
+    await assert.rejects(mcp('receiver_profile', { profile: NARROW }), /is installed on this radio/);
+  });
+
+  await step('a station kept with it is kept without it, and its link says what is missing', async () => {
+    await page.click('#btn-remember');
+    const link = page.url();
+    await page.click('#mode-group [data-mode="wfm"]');
+    await receives('waveglass.profile.analog.fm.broadcast');
+    await page.reload();
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 2);
+    assert.ok((await offers()).includes(NARROW), 'kept over a visit');
+    await editor();
+    await page.click(`[data-edit="${NARROW}"]`);
+    assert.equal(await page.inputValue('#profile-source'), PACKAGE);
+    await page.click(`[data-remove="${NARROW}"]`);
+    await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
+    await page.click('#profile-close');
+    await pane(page, 'memories');
+    await page.click(`#memories-list [data-recall][data-mode="${NARROW}"]`);
+    await page.waitForFunction((n) => document.getElementById('tune-error').textContent.includes(n), NARROW);
+    await page.click('#btn-remember');
+    assert.ok(await page.evaluate((n) => localStorage.getItem('waveglass.memories').includes(n), NARROW), 'a change of the list keeps it');
+    await open(link);
+    assert.match(await page.textContent('#tune-error'), new RegExp(`no receiver ${NARROW}`));
+    assert.equal(await page.evaluate(() => window.__sdr.params.listen), Math.round(STATION.mhz * 1e6), 'the rest of the link is tuned');
+  });
+
+  await step('a band that is only looked at gives no sound, and says with what it can be heard', async () => {
+    await open(`${SITE}/app/`);
+    await pane(page, 'tune');
+    await page.click('#bands-list [data-band="ads-b"]');
+    await receives('waveglass.profile.analysis.spectrum');
+    assert.equal(await page.isDisabled('#in-width'), true);
+    assert.equal(await page.evaluate(() => window.__sdr.last.channel), null);
+    await page.click('#btn-hear');
+    await receives('waveglass.profile.analog.am.voice');
+    await page.keyboard.press('1');
+    await receives('waveglass.profile.analog.fm.broadcast');
+  });
+
+  await step('on a phone the receivers are at hand: 44 px each, nothing past the edge', async () => {
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await publicPage(phone);
+    const p = await phone.newPage();
+    p.on('pageerror', (e) => errors.push(e.stack));
+    await open(`${SITE}/app/?${THERE}&m=nfm`, p);
+    for (const s of ['#mode-group button', '#in-profile']) for (const box of await p.locator(s).all()) assert.ok((await box.boundingBox()).height >= 44, s);
+    await p.selectOption('#in-profile', 'waveglass.profile.analysis.spectrum');
+    await receives('waveglass.profile.analysis.spectrum', p);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
+    await p.screenshot({ path: path.join(OUT, 'profiles-phone.png') });
+    await phone.close();
+  });
+
+  await step('a part of the page that does not come is asked for again, and then said', async () => {
+    const tab = await browser.newContext();
+    await publicPage(tab);
+    let asked = 0;
+    const p = await tab.newPage();
+    const drops = (n) => p.route('**/profile.wasm', (route) => (++asked > n ? route.fallback() : route.fulfill({ status: 503, body: '' })));
+    await drops(1);
+    await open(`${SITE}/app/`, p);
+    assert.equal(asked, 2);
+    await p.unroute('**/profile.wasm');
+    await drops(Infinity);
+    await p.reload();
+    await p.waitForFunction(() => /did not load \(profile\.wasm: 503\)/.test(document.getElementById('tune-error').textContent));
+    await tab.close();
+  });
+
+  await step('neither the program nor the page changed a byte, and no script failed', async () => {
+    assert.deepEqual(sums(), before);
+    assert.deepEqual(errors, []);
+  });
+  await page.screenshot({ path: path.join(OUT, 'profiles.png') });
+  if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));
+  await browser.close();
+})().catch((e) => { failures += 1; console.log(`FAIL ${e.stack}`); }).finally(() => {
+  if (server) { server.removeAllListeners('exit'); server.kill(); }
+  fs.rmSync(state, { recursive: true, force: true });
+  console.log(failures ? `${failures} failed` : 'all passed');
+  process.exitCode = failures ? 1 : 0;
+});

@@ -7,9 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
+import '../src/profiles.js';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
-const { interpreter, check, complete } = globalThis.WaveglassBands;
+const { interpreter, check } = globalThis.WaveglassBands;
+const kinds = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'utf8')).registry.profiles);
+const complete = (id, v) => globalThis.WaveglassBands.complete(id, v, kinds);
 const schema = JSON.parse(readFileSync(join(root, 'server/band.schema.json'), 'utf8'));
 const rhai = await interpreter(readFileSync(join(root, 'src/wasm/rhai.wasm')));
 let failed = 0;
@@ -67,7 +70,7 @@ test('a script that does not run says where, and one that runs away is stopped',
 test('the contract says in one sentence what is wrong', () => {
   const wrong = (o) => check({ label: 'X', mhz: 100, mode: 'am', ...o }, schema).join(' | ');
   assert.match(check({}, schema).join(' | '), /label is missing/);
-  assert.match(wrong({ mode: 'lsb' }), /mode is one of wfm, nfm, am, not "lsb"/);
+  assert.match(wrong({ mode: 5 }), /mode is/);
   assert.match(wrong({ mhz: '100' }), /mhz is a number, not "100"/);
   assert.match(wrong({ mhz: -1 }), /mhz lies between/);
   assert.match(wrong({ label: '' }), /label has \d+ to \d+ characters/);

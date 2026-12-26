@@ -1,0 +1,163 @@
+// node test/profiles.test.mjs: the receive profiles outside a browser: what the packages of this tree say,
+// what the page's own registry (src/profiles.js over profile.wasm and rhai.wasm) makes of them and of a
+// package put in later, and that a refusal of any kind leaves everything as it was.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import '../src/bands.js';
+import '../src/profiles.js';
+
+const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
+const read = (f) => readFileSync(join(ROOT, f), 'utf8');
+const { of, offered, local, chosen, parted, controls, valueOf, fill, ID } = globalThis.WaveglassProfiles;
+const SHIPPED = JSON.parse(read('server/profiles.json')).registry;
+const PACKAGE = read('docs/examples/profiles/voice-narrow.rhai');
+const NARROW = 'local.profile.analog.fm.voice-narrow';
+const FM = 'waveglass.profile.analog.fm.broadcast';
+const LOOK = 'waveglass.profile.analysis.spectrum';
+const AT = { rate: 8_000_000, offset: 100_000, target: 'wasm' };
+let failed = 0;
+async function test(name, fn) {
+  try { await fn(); console.log('ok  ', name); } catch (e) { failed += 1; console.log('FAIL', name, e.message.slice(0, 900)); }
+}
+/** A browser's storage; `full` makes it refuse. */
+function store(kept = {}) {
+  return { kept, full: false, getItem: (k) => kept[k] ?? null, setItem(k, v) { if (this.full) throw new Error('the storage is full'); kept[k] = v; } };
+}
+const page = (storage) => local({ wasm: async () => readFileSync(join(ROOT, 'src/wasm/profile.wasm')), rhai: async () => readFileSync(join(ROOT, 'src/wasm/rhai.wasm')), storage });
+
+await test('the build refuses a package that does not hold, and a list that lags behind', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'waveglass-profiles-'));
+  const run = (...args) => spawnSync(process.execPath, [join(ROOT, 'scripts/profiles.mjs'), ...args, '--root', dir], { encoding: 'utf8' });
+  try {
+    cpSync(join(ROOT, 'profiles'), join(dir, 'profiles'), { recursive: true });
+    mkdirSync(join(dir, 'server'));
+    assert.equal(run().status, 0);
+    assert.equal(readFileSync(join(dir, 'server/profiles.json'), 'utf8'), read('server/profiles.json'), 'the committed one is what the packages say');
+    assert.equal(run('--check').status, 0);
+    writeFileSync(join(dir, 'server/profiles.json'), '{}');
+    assert.deepEqual([run('--check').status, /run node scripts\/profiles\.mjs/.test(run('--check').stderr)], [1, true]);
+    const am = join(dir, 'profiles/receive/analog/am/voice/manifest.rhai');
+    writeFileSync(am, readFileSync(am, 'utf8').replace('receiver.am-voice', 'receiver.lsb'));
+    const unknown = run();
+    assert.deepEqual([unknown.status, /am\/voice\/manifest\.rhai: compose\.receiver: no block waveglass\.block\.receiver\.lsb is compiled in/.test(unknown.stderr)], [2, true], unknown.stderr);
+    writeFileSync(am, '#{\n schema: }');
+    assert.match(run().stderr, /am\/voice\/manifest\.rhai:2:\d+: /);
+    assert.equal(readFileSync(join(dir, 'server/profiles.json'), 'utf8'), '{}', 'and nothing is written');
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+await test('one registry: the page makes of the shipped packages what the build and the server do', async () => {
+  const { registry } = await page(store());
+  assert.match(registry.authority, /^browser-[0-9a-f]{12}$/);
+  assert.deepEqual({ ...registry, authority: 'shipped' }, SHIPPED);
+});
+
+await test('what one radio offers is looked up by id and by older name, and what is missing is no other one', () => {
+  const kinds = of(SHIPPED.profiles);
+  assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM'], [LOOK]]);
+  assert.deepEqual([kinds.get('wfm').id, kinds.name(FM), kinds.kin(FM), kinds.kin(LOOK), kinds.kin('x')], [FM, 'wfm', 'wfm', null, null]);
+  assert.deepEqual([kinds.hears('am'), kinds.hears(LOOK), kinds.hears('x'), kinds.has('x'), kinds.name('x')], [true, false, false, false, 'x']);
+  const gone = kinds.get('local.profile.gone');
+  assert.deepEqual([gone.missing, gone.short, gone.parameters, gone.gives], [true, 'gone', {}, []]);
+  assert.deepEqual(kinds.how({ mode: 'wfm', width: 150000, parameters: { stereo: false } }), { block: 'waveglass.block.receiver.fm-broadcast', station: true, values: { blend: true, deemph: 50, stereo: false, width: 150000 } });
+  assert.deepEqual(parted({ freq: 1, mode: 'am', deemph: 75, expect: 4 }), { radio: { freq: 1 }, choice: { mode: 'am', deemph: 75 }, expect: 4 });
+});
+
+await test('a server older than profiles is read by its modes, with its own limits', () => {
+  const modes = { nfm: { bandwidth: 10000, min: 5000, max: 15000, step: 1000 } };
+  const list = offered({ modes }, SHIPPED.profiles);
+  assert.deepEqual(list.map((p) => [p.short, p.parameters.width.default, p.parameters.width.max]), [['NFM', 10000, 15000]]);
+  assert.equal(offered({ profiles: list }, SHIPPED.profiles), list);
+});
+
+await test('a package gets in whole, is kept over a visit, and goes', async () => {
+  const storage = store();
+  const all = await page(storage);
+  const before = all.registry;
+  const seen = [];
+  all.onChange((r) => seen.push(r.revision));
+  const p = await all.install(PACKAGE);
+  assert.deepEqual([p.id, p.origin, p.parameters.width.max, p.presentation.step, p.presentation.dc_guard], [NARROW, before.authority, 10000, 6250, 30000]);
+  assert.match(p.id, ID);
+  const again = await page(storage);
+  assert.deepEqual([again.registry.revision, again.registry.authority], [all.registry.revision, before.authority]);
+  assert.deepEqual(again.own(), [{ id: NARROW, source: PACKAGE, broken: '' }]);
+  await all.install(PACKAGE.replace('1.0.0', '1.0.1'));
+  assert.equal(all.own().length, 1, 'a newer one takes its place');
+  all.remove(NARROW);
+  assert.deepEqual(all.registry, before);
+  assert.equal(seen.length, 3);
+});
+
+await test('whatever is refused leaves the registry, the store and the watchers as they were', async () => {
+  const storage = store();
+  const all = await page(storage);
+  const radio = chosen(all);
+  await all.install(PACKAGE);
+  radio.set(radio.ask({ profile: NARROW, parameters: { width: 10000 } }, AT));
+  const [was, kept] = [all.registry, JSON.stringify(storage.kept)];
+  all.onChange(() => assert.fail('nobody is told of what did not happen'));
+  const no = async (source, code) => { await assert.rejects(all.install(source), (e) => { assert.equal(e.refusals[0]?.code, code, e.message); return true; }); };
+  await no('compose([', 'script');
+  await no('5', 'unsupported_version');
+  await no(PACKAGE.replace('2500', '2501'), 'bad_parameter');
+  await no(PACKAGE.replace('local.', 'waveglass.'), 'reserved');
+  await no(PACKAGE.replaceAll('10000', '9000'), 'bad_value'); // what is received now would no longer fit
+  assert.throws(() => all.remove(NARROW), /no profile/, 'nor is it taken from under a listener');
+  storage.full = true;
+  await assert.rejects(all.install(PACKAGE.replace('1.0.0', '1.0.1')), /full/);
+  assert.equal(all.registry, was);
+  assert.equal(JSON.stringify(storage.kept), kept);
+});
+
+await test('a kept package this build no longer takes is said and kept, and the rest works', async () => {
+  const storage = store();
+  await (await page(storage)).install(PACKAGE);
+  const kept = JSON.parse(storage.kept['waveglass.profiles']);
+  kept.packages['local.profile.old'] = { file: 'old.rhai', source: 'old', record: { schema: 0 } };
+  storage.kept['waveglass.profiles'] = JSON.stringify(kept);
+  const all = await page(storage);
+  assert.equal(all.registry.profiles.length, SHIPPED.profiles.length + 1);
+  assert.match(all.own().find((p) => p.id === 'local.profile.old').broken, /schema is 1 here/);
+  all.remove('local.profile.old');
+  assert.equal(all.own().length, 1);
+  for (const broken of ['{', 'null', '{"authority":"me","packages":{}}']) assert.equal((await page(store({ 'waveglass.profiles': broken }))).own().length, 0);
+});
+
+await test('what is received: counted when it changes, planned without a change, let go of at the end', async () => {
+  const all = await page(store());
+  const radio = chosen(all);
+  radio.set(radio.ask({}, AT));
+  assert.deepEqual([radio.told.mode, radio.number, radio.plan().plan.target], ['wfm', 1, 'wasm']);
+  radio.set(radio.ask({ mode: 'wfm' }, AT));
+  assert.equal(radio.number, 1, 'the same again is no change');
+  const next = radio.ask({ mode: 'nfm', parameters: { deviation: 2500 } }, AT);
+  assert.deepEqual([radio.preview(next).restarts, radio.preview(radio.ask({}, AT)).restarts, radio.told.mode], [true, false, 'wfm']);
+  radio.set(next);
+  assert.deepEqual([radio.number, radio.how], [2, { block: 'waveglass.block.receiver.fm-voice', station: false, values: { audio_cut: 3500, deviation: 2500, width: 12000 } }]);
+  assert.throws(() => radio.ask({ mode: 'ssb' }, AT), (e) => e.refusals[0].code === 'unknown_profile');
+  assert.throws(() => radio.ask({}, { ...AT, offset: 3_999_000 }), /does not fit/);
+  radio.leave();
+});
+
+await test('a parameter is a control of its own kind, and what a package says is text, not markup', () => {
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const html = controls({ parameters: { width: {}, a: { label: '<b>A', help: 'h', unit: 'Hz', min: 1, max: 9, step: 2, default: 3 }, b: { label: 'B', help: '', values: [50, 75], default: 50 }, c: { label: 'C', help: '', default: true } } }, { esc, word: (x) => x });
+  assert.ok(!html.includes('<b>') && html.includes('&lt;b&gt;A') && !html.includes('in-width'));
+  assert.match(html, /<input id="in-a"[^>]*type="number"[^>]*min="1" max="9" step="2"/);
+  assert.match(html, /<select id="in-b"[^>]*>.*<option value="75">75<\/option>/);
+  assert.match(html, /<input id="in-c"[^>]*type="checkbox"/);
+  assert.deepEqual([{ type: 'checkbox', checked: false }, { tagName: 'SELECT', value: '75' }, { tagName: 'SELECT', value: 'x' }, { type: 'number', value: '5' }].map(valueOf), [false, 75, 'x', 5]);
+  const boxes = [{ type: 'checkbox', dataset: { parameter: 'c' } }, { type: 'number', dataset: { parameter: 'a' } }];
+  fill({ querySelectorAll: () => boxes }, { parameters: { a: 7, c: false } });
+  assert.deepEqual([boxes[0].checked, boxes[1].value], [false, '7']);
+  fill({ querySelectorAll: () => boxes }, { a: 5 });
+  assert.deepEqual([boxes[0].checked, boxes[1].value], [true, '5']);
+});
+
+console.log(failed ? `profiles: ${failed} failed` : 'profiles: all passed');
+process.exitCode = failed ? 1 : 0;

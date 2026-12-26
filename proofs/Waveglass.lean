@@ -25,6 +25,7 @@ import Waveglass.Hush
 import Waveglass.Name
 import Waveglass.Order
 import Waveglass.Pan
+import Waveglass.Profile
 import Waveglass.Rds
 import Waveglass.Recorder
 import Waveglass.Registry

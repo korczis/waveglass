@@ -29,7 +29,7 @@ It never transmits: no code path sends anything to the air.
 - test: every_mode_gives_the_tone_its_station_sends
 - test: every_rate_a_radio_offers_works_in_blocks_of_any_size
 - doc: **Listens.**
-- explained: Wideband FM: broadcast radio
+- explained: Every other receiver this radio has
 - ui: mode-group
 - api: /api/audio
 - mcp: listen

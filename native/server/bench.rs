@@ -103,6 +103,16 @@ fn main() {
     figure("native/server/remote.rs: an answer proven and cleared of addresses", fastest(200, || {
         assert!(proof("correct horse battery", "radio", &sdp).len() == 64 && !public(&sdp).contains("192.0.2.8"));
     }), 5.0);
+    let dir = std::env::temp_dir().join(format!("waveglass-bench-profiles-{}", std::process::id()));
+    let profiles = waveglass::profiles::Profiles::open(dir.clone()).expect("a folder");
+    let package = include_str!("../../docs/examples/profiles/voice-narrow.rhai");
+    figure("native/rhai/profile.rs: a package evaluated on the shipped ones", fastest(50, || { waveglass_rhai::profile::registry("here", &waveglass_profile::shipped(), &[("a".to_owned(), package.to_owned())].into()).expect("it holds"); }), 100.0);
+    figure("native/server/profiles.rs: a package checked, kept and read again", fastest(50, || {
+        let (own, file) = profiles.with(package).expect("it holds");
+        profiles.keep(&own, &file).expect("a disk");
+        assert_eq!(profiles.read().0.profiles().count(), 5);
+    }), 300.0);
+    let _ = std::fs::remove_dir_all(&dir);
     let file = std::env::temp_dir().join(format!("waveglass-bench-guests-{}.json", std::process::id()));
     let guests = Guests::new(&file.to_string_lossy());
     let last = (0..waveglass::guests::MOST).map(|i| guests.add(&format!("g{i}"), true, None).expect("a guest").key).last().expect("a key");

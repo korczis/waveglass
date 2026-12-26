@@ -1,4 +1,4 @@
-//! Receive profiles (ADR 0023): what may be composed of the executable blocks, a registry of what is
+//! Receive profiles (ADR 0026): what may be composed of the executable blocks, a registry of what is
 //! installed, and the plan a request comes to. The server, the radio and the page ask this one place.
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -67,11 +67,7 @@ impl Port {
         (!fits).then(|| format!("takes {}, and nothing between converts the rate", self.rate()))
     }
     fn rate(&self) -> String {
-        match (self.exactly, self.multiple_of) {
-            (Some(r), _) => format!("{r} samples a second"),
-            (None, Some(m)) => format!("a multiple of {m} samples a second"),
-            (None, None) => "any rate".into(),
-        }
+        self.exactly.map_or_else(|| format!("a multiple of {} samples a second", self.multiple_of.unwrap_or(1)), |r| format!("{r} samples a second"))
     }
 }
 
@@ -464,7 +460,7 @@ impl Registry {
     /// The whole of it, the same for the same content.
     pub fn shown(&self) -> Value {
         json!({ "authority": self.authority, "revision": self.revision, "schema": SCHEMA, "host": HOST, "source": self.source,
-            "blocks": self.blocks.values().collect::<Vec<_>>(), "profiles": self.profiles.values().collect::<Vec<_>>(), "aliases": self.aliases })
+            "blocks": self.blocks.values().collect::<Vec<_>>(), "profiles": self.offered(), "aliases": self.aliases })
     }
 
     /// What `ask` comes to on a source, or every reason it cannot run.
@@ -499,12 +495,9 @@ impl Registry {
         }
         let guard = p.order.iter().filter_map(|n| self.blocks[&p.compose[n].block].guard.as_ref())
             .map(|g| g.half_of.as_ref().and_then(|k| parameters[k].value.as_i64()).unwrap_or(0) / 2 + g.beyond).max();
-        if let Some(guard) = guard {
-            let reach = reach(rate, guard);
-            if ask.offset.abs() > reach {
-                return Err(vec![Refusal::new("out_of_band", &p.id, "offset", ask.offset.into(),
-                    format!("a channel {} Hz from the centre does not fit: at {rate} samples a second it reaches {} Hz", ask.offset, reach.max(0)), "Tune the radio nearer, take a higher rate or a narrower channel.")]);
-            }
+        if let Some(reach) = guard.map(|g| reach(rate, g)).filter(|r| ask.offset.abs() > *r) {
+            return Err(vec![Refusal::new("out_of_band", &p.id, "offset", ask.offset.into(),
+                format!("a channel {} Hz from the centre does not fit: at {rate} samples a second it reaches {} Hz", ask.offset, reach.max(0)), "Tune the radio nearer, take a higher rate or a narrower channel.")]);
         }
         Ok(Plan { authority: self.authority.clone(), registry: self.revision.clone(), profile: p.id.clone(), version: p.version.clone(), target: ask.target.clone(),
             rate: ask.rate, offset: ask.offset, guard: guard.unwrap_or(0), gives: p.gives.clone(), parameters,

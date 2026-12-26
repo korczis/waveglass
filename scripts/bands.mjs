@@ -10,6 +10,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
+import '../src/profiles.js';
 
 const here = resolve(fileURLToPath(import.meta.url), '../..');
 const { interpreter, check, complete } = globalThis.WaveglassBands;
@@ -20,6 +21,7 @@ const about = 'The bands, evaluated from bands/*.rhai by node scripts/bands.mjs;
 export async function evaluate(root) {
   const rhai = await interpreter(readFileSync(join(here, 'src/wasm/rhai.wasm')));
   const schema = JSON.parse(readFileSync(join(here, 'server/band.schema.json'), 'utf8'));
+  const kinds = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(here, 'server/profiles.json'), 'utf8')).registry.profiles);
   const findings = [];
   const bands = [];
   for (const file of readdirSync(join(root, 'bands')).filter((n) => n.endsWith('.rhai')).sort()) {
@@ -27,10 +29,11 @@ export async function evaluate(root) {
     const { ok, error } = rhai(readFileSync(join(root, 'bands', file), 'utf8'));
     if (error) { findings.push(`bands/${file}:${error.line || 1}:${error.column || 1}: ${error.message}`); continue; }
     const wrong = check(ok, schema);
+    for (const k of ['mode', 'hear']) if (!wrong.length && ok[k] !== undefined && !kinds.has(ok[k])) wrong.push(`${k} is ${ok[k]}, which no receive profile is called`);
     const slug = !wrong.length && ok.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     if (slug && slug !== id) wrong.push(`the band "${ok.label}" stands in ${slug}.rhai: its page and links are named after it`);
     findings.push(...wrong.map((w) => `bands/${file}: ${w}`));
-    if (!wrong.length) bands.push(complete(id, ok));
+    if (!wrong.length) bands.push(complete(id, ok, kinds));
   }
   bands.sort((a, b) => (a.order || 1e9) - (b.order || 1e9) || a.mhz - b.mhz);
   return { bands, findings };

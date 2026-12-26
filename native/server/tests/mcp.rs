@@ -219,7 +219,7 @@ fn what_the_page_is_built_from_is_answered_without_a_radio() {
     assert!(index["entities"].as_array().unwrap().contains(&one));
     assert_eq!(one["facts"]["frequency_mhz"], 99.1);
     assert!(a.tool("entity", json!({ "kind": "planet" })).unwrap_err().starts_with("unknown kind: planet (one of guides, stations, bands"));
-    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), "no mode ssb (one of wfm, nfm, am)");
+    assert_eq!(a.tool("entity", json!({ "kind": "mode", "id": "ssb" })).unwrap_err(), "no mode ssb (one of wfm, nfm, am, analysis-spectrum)");
 
     // what is no request, no tool, no method, no radio
     a.say("\nnot json");

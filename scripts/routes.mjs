@@ -11,7 +11,7 @@
 //   stations     sim/stations.json             the invented stations the simulators put on the air
 //   bands        bands/*.rhai                  the bands and their views (server/bands.json)
 //   protocols    protocols/*.rhai              the devices a burst can be read as (server/protocols.json)
-//   modes        native/receiver.rs MODES        the demodulators and their channel width ranges
+//   modes        profiles/**/manifest.rhai       what can be received (server/profiles.json)
 //   stages       server/algoglyph-plates.json  the DSP stages (server/dsp-chain.json) and their plates
 //   features     .ai/repo/features/*.md        the stable capabilities of the existence matrix
 //   tools        server/mcp.json tools         the MCP tools, stdio and WebMCP
@@ -89,6 +89,9 @@ export function load(root = ROOT) {
   };
 }
 
+// a profile runs the stages of its receiver; one that only looks runs those every mode has
+const runs = (s, m) => !s.modes || s.modes.includes(m.path);
+export const modeOf = (b, d) => d.modes.find((m) => m.name === b.mode) || { id: b.mode, short: b.mode };
 const stationMode = (s) => STATION_MODE[s.kind] || null;
 /** The bands whose parts or channels hold a protocol's frequency. */
 const bandsOf = (p, d) => d.bands.filter((b) => {
@@ -154,10 +157,10 @@ export const KINDS = [
     items: (d) => [...d.bands].sort((a, b) => a.mhz - b.mhz),
     id: (b) => slug(b.label),
     title: (b) => b.label,
-    summary: (b) => `${b.label}: centred on ${b.mhz} MHz, demodulated as ${b.mode.toUpperCase()}, tuned in steps of ${khz(b.step)}.`,
+    summary: (b) => `${b.label}: centred on ${b.mhz} MHz, ${b.audible ? `demodulated as ${b.mode.toUpperCase()}` : 'looked at, not listened to'}, tuned in steps of ${khz(b.step)}.`,
     row: (b) => ({ centre_mhz: b.mhz, mode: b.mode, step_hz: b.step, span_mhz: b.rate / 1e6, channels: b.plan.length, panels: b.panels.join(', ') }),
     relations: (b, d) => ({
-      mode: [b.mode],
+      mode: [modeOf(b, d).id],
       station: d.stations.filter((s) => Math.abs(b.mhz - s.mhz) * 1e6 < d.span / 2).map((s) => mhzSlug(s.mhz)),
       protocol: d.protocols.filter((p) => bandsOf(p, d).includes(b)).map((p) => p.id),
     }),
@@ -178,21 +181,22 @@ export const KINDS = [
     },
   },
   {
-    kind: 'mode', plural: 'modes', name: 'Modes', source: 'native/receiver.rs',
-    about: 'The demodulators of the receiver, each with the range of channel widths it builds.',
+    kind: 'mode', plural: 'modes', name: 'Modes', source: 'profiles/receive',
+    about: 'What the radio can be asked to receive: each a profile, a package of data that names a receiver, its values and their ranges. A new one is put in while the radio runs.',
     items: (d) => d.modes,
     id: (m) => m.id,
-    title: (m) => m.id.toUpperCase(),
-    summary: (m) => `${m.label}: a channel filter of ${khz(m.min)} to ${khz(m.max)} in steps of ${khz(m.step)}, ${khz(m.bandwidth)} by default.`,
-    row: (m) => ({ default_hz: m.bandwidth, min_hz: m.min, max_hz: m.max, step_hz: m.step }),
+    title: (m) => m.short,
+    summary: (m) => `${m.label}: ${m.width ? `a channel filter of ${khz(m.width.min)} to ${khz(m.width.max)} in steps of ${khz(m.width.step)}, ${khz(m.width.default)} by default.` : m.about}`,
+    row: (m) => ({ profile: m.id_full, version: m.version, gives: m.gives.join(', '), default_hz: m.width && m.width.default, min_hz: m.width && m.width.min, max_hz: m.width && m.width.max, step_hz: m.width && m.width.step }),
     relations: (m, d) => ({
-      stage: d.stages.filter((s) => !s.modes || s.modes.includes(m.id)).map((s) => s.id),
+      stage: d.stages.filter((s) => runs(s, m)).map((s) => s.id),
       station: d.stations.filter((s) => stationMode(s) === m.id).map((s) => mhzSlug(s.mhz)),
-      band: d.bands.filter((b) => b.mode === m.id).map((b) => slug(b.label)),
+      band: d.bands.filter((b) => b.mode === m.name).map((b) => slug(b.label)),
     }),
     app: (m, d) => {
       const st = d.stations.find((s) => stationMode(s) === m.id);
-      return appQuery({ f: centreFor(st), m: m.id, listen: st.mhz, bw: m.bandwidth / 1000 });
+      if (!st) { const b = d.bands.find((x) => x.mode === m.name); return b ? appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: m.name, step: b.step }) : null; }
+      return appQuery({ f: centreFor(st), m: m.id, listen: st.mhz, bw: m.width.default / 1000 });
     },
   },
   {
@@ -203,7 +207,7 @@ export const KINDS = [
     title: (s) => s.name,
     summary: (s) => s.does,
     row: (s) => ({ part: s.part, modes: s.modes || 'every mode', plate: s.plate.status }),
-    relations: (s, d) => ({ mode: d.modes.filter((m) => !s.modes || s.modes.includes(m.id)).map((m) => m.id) }),
+    relations: (s, d) => ({ mode: d.modes.filter((m) => runs(s, m)).map((m) => m.id) }),
     app: () => null,
   },
   {

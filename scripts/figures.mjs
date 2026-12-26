@@ -22,6 +22,8 @@ import { fileURLToPath } from 'node:url';
 import * as echarts from 'echarts';
 import { markdownTable, matrix } from './existence.mjs';
 import { markdownGuides, markdownIndex, routes } from './routes.mjs';
+import '../src/bands.js';
+import '../src/profiles.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'docs/figures');
@@ -31,6 +33,7 @@ const check = process.argv.includes('--check');
 const window = {};
 new Function('window', readFileSync(join(root, 'src/demo.js'), 'utf8'))(window);
 const { synthSpectrum, findPeaks, rng, DEFAULTS } = window.WaveglassDemo;
+const receivers = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'utf8')).registry.profiles);
 const stations = JSON.parse(readFileSync(join(root, 'sim/stations.json'), 'utf8')).stations;
 const openapi = JSON.parse(readFileSync(join(root, 'server/openapi.json'), 'utf8'));
 
@@ -86,7 +89,7 @@ function spectrumFigure(centre, title, listen, mode) {
     for (const [m, n] of named) if (Math.abs(m * 1e6 - hz) < 150e3) best = n;
     return best || (hz / 1e6).toFixed(2);
   };
-  const half = { wfm: 0.1, nfm: 0.00625, am: 0.005 }[mode];
+  const half = receivers.get(mode).presentation.occupied / 2e6;
   return card({
     title: { text: title, left: 16, top: 10, textStyle: TITLE },
     grid: { left: 64, right: 28, top: 64, bottom: 48 },

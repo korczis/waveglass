@@ -174,7 +174,6 @@ impl Bridge {
         self.object(asked, 503).map(|why| (why["ok"] == true, why))
     }
 
-    /// Changes the tuning; `authorization` is the credential as it was presented.
     /// One of its documents, as it says it.
     pub fn read(&self, path: &str) -> Result<Value, Refused> {
         self.get(path)
@@ -183,6 +182,7 @@ impl Bridge {
     pub fn plan(&self, update: &Value) -> Result<Value, Refused> {
         self.object(self.agent.post(format!("{}/api/plan", self.base)).header("Content-Type", "application/json").send(update.to_string()), 200)
     }
+    /// Changes the tuning; `authorization` is the credential as it was presented.
     pub fn tune(&self, update: &Value, authorization: &str) -> Result<Value, Refused> {
         // anyone on the network could have announced it to collect tokens
         if !self.configured && self.guarded {

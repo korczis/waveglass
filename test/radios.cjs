@@ -53,8 +53,12 @@ function serve(args, env = {}) {
     serve([], { WAVEGLASS_STATION: 'Shut' })]);
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
-  if (!argv.includes('--url')) await context.route(`${SITE}/**`, (route) => (new URL(route.request().url()).pathname === '/app/'
-    ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(PAGE) }) : route.fulfill({ status: 404, body: '' })));
+  if (!argv.includes('--url')) await context.route(`${SITE}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/app/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(PAGE) });
+    if (/^\/app\/\w+\.wasm$/.test(pathname)) return route.fulfill({ contentType: 'application/wasm', body: fs.readFileSync(path.join(path.dirname(PAGE), path.basename(pathname))) });
+    return route.fulfill({ status: 404, body: '' });
+  });
   const page = await context.newPage();
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];

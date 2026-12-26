@@ -10,13 +10,9 @@
     // the front end, as drivers/sim.json says it (test/front-end.test.mjs holds them together)
     gains: [{ id: 'lna', label: 'LNA gain', min: 0, max: 40, step: 8, default: 24 }, { id: 'vga', label: 'VGA gain', min: 0, max: 62, step: 2, default: 20 }],
     switches: [{ id: 'amp', label: 'RF amplifier (+14 dB)', default: false }],
-    dc_spike: true, freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
-    // the channel filter's width per mode, Hz: default, range, step (native/receiver.rs MODES)
-    modes: { wfm: { bandwidth: 220e3, min: 100e3, max: 260e3, step: 10e3 },
-      nfm: { bandwidth: 12e3, min: 4e3, max: 16e3, step: 500 },
-      am: { bandwidth: 10e3, min: 2e3, max: 16e3, step: 500 } } };
-  const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0, deemph: 50, mode: 'wfm',
-    blend: true, stereo: true, width: 220e3 };
+    dc_spike: true, freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20 };
+  // what a request can set of the radio itself; what is received is the registry's (src/profiles.js)
+  const DEFAULTS = { freq: 98e6, rate: 8e6, lna: 24, vga: 20, amp: false, fft: 4096, listen: 0 };
   const KIND = { fm: 'wfm', nfm: 'nfm', am: 'am' };
   const DSP_RATE = 400000; // the receiver's channel rate: algoglyph's COMPOSITE_RATE
   const DSP_BLOCK = 40000; // 0.1 s
@@ -92,13 +88,6 @@
     const p = { ...params, ...u };
     const unknown = Object.keys(u).filter((k) => !(k in DEFAULTS));
     if (unknown.length) throw new Error(`unknown parameter: ${unknown[0]}`);
-    const m = limits.modes[p.mode];
-    if (!m) throw new Error('mode must be one of wfm, nfm, am');
-    // another mode's width means nothing here: start from the new mode's own
-    if ('mode' in u && u.mode !== params.mode && !('width' in u)) p.width = m.bandwidth;
-    p.width = Number(p.width);
-    if (!(p.width >= m.min && p.width <= m.max)) throw new Error(`width for ${p.mode} must be ${m.min}..${m.max} Hz`);
-    p.width = Math.round(p.width / m.step) * m.step; // on the mode's step, as the server keeps it
     if (!(p.freq >= limits.freq[0] && p.freq <= limits.freq[1])) throw new Error(`freq must be within ${limits.freq[0]}..${limits.freq[1]} Hz`);
     if (!limits.rates.includes(p.rate)) throw new Error('rate must be one of ' + limits.rates.join(', '));
     if (p.listen && Math.abs(p.listen - p.freq) > Math.min(p.rate * 0.45, p.rate / 2 - 190000)) { // reach() of src/pan.js
@@ -138,13 +127,26 @@
     };
   }
 
-  function createDemo(stations, records = []) {
+  // What both radios of this page say they can do: their own limits, and what their registry offers.
+  const offers = (limits, all) => ({ ...limits, registry: { authority: all.registry.authority, revision: all.registry.revision },
+    profiles: all.registry.profiles });
+
+  function createDemo(stations, records, all) {
     const ear = deviceEar(stations, records);
     // on the spectrum a device is a carrier for as long as its burst lasts
     const burst = (st) => ({ on_s: records.find((x) => x.id === st.protocol).example.runs.reduce((a, b) => a + b, 0) / 1e6, every_s: st.every_s });
     stations = stations.map((st) => (st.protocol ? { ...st, burst: burst(st) } : st));
     const ears = rng(11);
-    let params = { ...DEFAULTS };
+    const pick = window.WaveglassProfiles.chosen(all);
+    const HERE = { rate: DSP_RATE, offset: 0 };
+    pick.set(pick.ask({}, HERE));
+    let params = { ...DEFAULTS, ...pick.told };
+    // what a request comes to: the radio's part and the receiver's, both or neither
+    const wish = (u) => {
+      const { radio, choice, expect } = window.WaveglassProfiles.parted(u);
+      if (expect !== undefined && expect !== pick.number) throw new Error('somebody tuned since: read the plan again');
+      return [validate(params, radio), pick.ask(choice, HERE)];
+    };
     let seq = 0;
     const r = rng(7);
     const subs = new Set();
@@ -156,7 +158,7 @@
       const { peaks, floor } = findPeaks(db, params.freq, params.rate);
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: AVERAGES, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
-        listen: params.listen, mode: params.mode, simulated: true, floor, peaks, db, devices: ear(params, ears, Date.now() / 1000),
+        listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, peaks, db, devices: ear(params, ears, Date.now() / 1000),
         channel: listening && quality && quality.listen === params.listen ? { bandwidth: params.width, ...quality } : null };
     };
     let quality = null; // the receiver's own reading, from the audio loop
@@ -169,9 +171,10 @@
         return { name: 'waveglass', revision: meta ? meta.content : 'dev', station: 'demo', kernel: 'browser', simulated: true,
           devices: [{ driver: 'sim', label: 'Simulated radio (in this page)' }], services: {},
           versions: { libhackrf: '' }, radio: { streaming: subs.size > 0, viewers: subs.size, listeners: 0, overflows: 0 },
-          params, limits: LIMITS, tune_needs_token: false };
+          params, limits: offers(LIMITS, all), tune_needs_token: false };
       },
-      async tune(u) { params = validate(params, u); return { ...params }; },
+      async tune(u) { const [p, next] = wish(u); pick.set(next); params = { ...p, ...pick.told }; return { ...params }; },
+      async plan(u) { return u ? pick.preview(wish(u)[1]) : pick.plan(); },
       connect(onFrame) {
         subs.add(onFrame);
         if (!timer) timer = setInterval(() => {
@@ -203,10 +206,7 @@
                 rds: st.rds ? { pi: parseInt(st.rds.pi, 16), pty: st.rds.pty || 0, ps: st.rds.ps, rt: st.rds.rt || '' } : null });
             }
             return { txKey: [params.listen, params.rate, params.lna, params.vga, params.amp].join(),
-              // a retune builds another receiver, as the server's does: no RDS carried over
-              listen: params.listen, rxKey: [params.listen, params.mode, params.deemph].join(),
-              mode: params.mode, rate: DSP_RATE, deemph: params.deemph, width: params.width, block: DSP_BLOCK, lead: 0.3,
-              stereo: params.stereo !== false, blend: params.blend !== false, txs };
+              listen: params.listen, how: pick.how, rate: DSP_RATE, block: DSP_BLOCK, lead: 0.3, txs };
           };
           listening = true;
           try {
@@ -220,5 +220,5 @@
     };
   }
 
-  window.WaveglassDemo = { createDemo, synthSpectrum, findPeaks, rng, validate, DEFAULTS, LIMITS };
+  window.WaveglassDemo = { createDemo, synthSpectrum, findPeaks, rng, validate, offers, DEFAULTS, LIMITS };
 })();

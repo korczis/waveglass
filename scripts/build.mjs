@@ -132,19 +132,22 @@ const ctx = { ...inLang(langs[0]), langs };
 const radioTemplate = withParts(readFileSync(join(root, 'src/index.html'), 'utf8'), (dir) => readdirSync(join(root, 'src', dir)));
 const radioScripts = [...radioTemplate.matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
 const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'src/remote.js', 'native/server/remote.rs', 'native/server/rendezvous.rs', 'native/server/gate.rs', 'native/server/http.rs', 'native/server/web.rs', 'native/server/gateway.rs', 'native/receiver.rs',
-  'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/radio/source.rs', 'native/radio/soapy.rs', 'native/server/worker.rs', 'native/server/front.rs', 'native/server/registry.rs', 'native/server/supervisor.rs']);
+  'native/profile/lib.rs', 'native/profile/choice.rs', 'native/rhai/profile.rs', 'native/server/profiles.rs', 'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/radio/source.rs', 'native/radio/soapy.rs', 'native/server/worker.rs', 'native/server/front.rs', 'native/server/registry.rs', 'native/server/supervisor.rs']);
 const radioLabels = readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')))
   .flatMap((d) => [d.label, ...d.gains.map((g) => g.label), ...d.switches.map((x) => x.label)]);
 const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\}/.test(s))];
 // the words of the bands: their names, descriptions, channels and parts
 const bandData = JSON.parse(readFileSync(join(root, 'server/bands.json'), 'utf8')).bands;
 const bandTexts = [...new Set(bandData.flatMap((b) => [b.label, b.about, ...b.plan.flatMap((c) => [c.name, c.about]), ...b.parts.map((p) => p.name)]).filter(Boolean))];
+// what can be received: the names and words of the shipped profiles and of their parameters
+const receivers = JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'utf8')).registry;
+const receiverTexts = receivers.profiles.flatMap((p) => [p.label, p.about, ...Object.values(p.parameters).flatMap((x) => [x.label, x.help])]);
 // the device protocols and what their fields mean
 const fromServer = (f) => JSON.parse(readFileSync(join(root, 'server', f), 'utf8'));
 const deviceData = { protocols: fromServer('protocols.json').protocols, kinds: fromServer('kinds.json').kinds };
 const scriptOf = (id) => readFileSync(join(root, 'bands', `${id}.rhai`), 'utf8');
 const inPage = (x) => JSON.stringify(x).replace(/</g, '\\u003c');
-const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...bandTexts, ...plates.stages.map((s) => s.name),
+const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...bandTexts, ...receiverTexts, ...plates.stages.map((s) => s.name),
   ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title),
   ...Object.values(deviceData.kinds).filter((k) => !k.personal).map((k) => k.label)];
 function radio(tr) {
@@ -169,6 +172,8 @@ function radio(tr) {
     .replace('<!--ALGOGLYPH-->', () => algoglyph)
     .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
     .replace('<!--BANDS-->', () => inPage(bandData))
+    .replace('<!--PROFILES-->', () => inPage(receivers))
+    .replace('<!--PROFILE_EXAMPLE-->', () => readFileSync(join(root, 'docs/examples/profiles/voice-narrow.rhai'), 'utf8').replace(/<\//g, '<\\/'))
     .replace('<!--DRIVERS-->', () => inPage(Object.fromEntries(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => [n.slice(0, -5), JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8'))]))))
     .replace('<!--PROTOCOLS-->', () => inPage(deviceData))
     // the rows' names at their height before any script runs, so nothing under the list moves
@@ -235,6 +240,7 @@ langs.forEach(({ lang }, i) => {
   mkdirSync(join(dir, 'api'), { recursive: true });
   writeFileSync(join(dir, 'index.html'), radios[i]);
   copyFileSync(join(root, 'src/wasm/rhai.wasm'), join(dir, 'rhai.wasm')); // the band editor loads it on use
+  copyFileSync(join(root, 'src/wasm/profile.wasm'), join(dir, 'profile.wasm')); // the radios of the page itself resolve with it
   copyFileSync(join(root, 'server/openapi.json'), join(dir, 'openapi.json'));
   writeFileSync(join(dir, 'api/status'), 'waveglass: a static site, with no radio server behind it; the page runs its own simulator.\n');
 });

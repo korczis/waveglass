@@ -57,6 +57,8 @@ jobs:
         run: cargo bench --quiet --manifest-path native/core/Cargo.toml --locked --bench core -- --check
       - name: What the radio's memory costs (native/survey/bench.rs)
         run: cargo bench --quiet --manifest-path native/survey/Cargo.toml --locked --bench survey -- --check
+      - name: What a registry, a plan and a choice of receive profiles cost (native/profile/bench.rs)
+        run: cargo bench --quiet --manifest-path native/profile/Cargo.toml --locked --bench profile -- --check
       - name: What a saved minute costs (native/sigmf/bench.rs)
         run: cargo bench --quiet --manifest-path native/sigmf/Cargo.toml --locked --bench sigmf -- --check
       - name: What a shared radio costs (native/radio/bench.rs)
@@ -80,6 +82,8 @@ jobs:
           echo "${ZOLA_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
           mkdir -p "$RUNNER_TEMP/zola" && tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/zola"
           echo "$RUNNER_TEMP/zola" >> "$GITHUB_PATH"
+      - name: The receive profiles are what their packages say (ADR 0026)
+        run: NODE_V8_COVERAGE=$NODECOV node scripts/profiles.mjs --check && NODE_V8_COVERAGE=$NODECOV node test/profiles.test.mjs
       - name: The bands are what their Rhai scripts say, and a broken script is refused (ADR 0006)
         run: |
           NODE_V8_COVERAGE=$NODECOV node scripts/bands.mjs --check
@@ -173,6 +177,8 @@ jobs:
         run: node test/guest.cjs
       - name: Browser test, the radio selector and the board (it starts its radios itself)
         run: WG_COVERAGE=test/.out/cov-radios.json node test/radios.cjs
+      - name: Browser test, a receiver put in while it runs, on a server and in the public page (it starts its server itself)
+        run: WG_COVERAGE=test/.out/cov-profiles.json node test/profiles.cjs
       - name: Browser test, the landing
         run: WG_COVERAGE=test/.out/cov-landing.json node test/landing.cjs
       - name: The entity pages in a real browser, every route (rule project.every-entity-has-a-page)
@@ -203,7 +209,7 @@ jobs:
         run: |
           # first the gate's own run, recorded, then the verdict that reads it
           rust=$(printf -- '--rust %s ' test/.out/rust/*.lcov) # every crate scripts/rust-coverage.sh reads
-          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-many.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json $rust--node $NODECOV"
+          readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-many.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-profiles.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json $rust--node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
           # and the page's code whole, not only what the change touches

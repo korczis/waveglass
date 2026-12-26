@@ -267,7 +267,7 @@ impl Front {
             ("POST", "/mcp") => self.agent(asked, &bridge),
             (_, "/mcp") => Err((405, "an agent posts its messages here, one a request".into())),
             ("GET", "/" | "/index.html") => page(&self.set.page, &query(&whole, "lang")),
-            ("GET", "/rhai.wasm") => file(&self.set.page.with_file_name("rhai.wasm"), "application/wasm"),
+            ("GET", "/rhai.wasm" | "/profile.wasm") => file(&self.set.page.with_file_name(&path[1..]), "application/wasm"),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
             ("GET", "/api/bridges") => self.bridges(&bridge, only),
             ("GET", "/api/status") => self.status(&self.radio(&bridge, only)?),

@@ -1,0 +1,95 @@
+import Waveglass.Width
+/-! Receive profiles: what `Registry::read`, `linked` and `resolve` of native/profile/lib.rs and the
+publication of a package (native/server/profiles.rs, src/profiles.js) hold. -/
+namespace Waveglass.Profile
+
+/-! ### Whose value takes effect -/
+
+/-- An explicit wish, else what was saved, else the profile's own. -/
+def effective (asked saved : Option α) (own : α) : α := (asked <|> saved).getD own
+
+theorem a_wish_wins (v own : α) (saved : Option α) : effective (some v) saved own = v := rfl
+theorem a_saved_value_outlives_a_new_default (v own own' : α) : effective none (some v) own = effective none (some v) own' := rfl
+theorem else_the_profiles_own (own : α) : effective none none own = own := rfl
+
+/-! ### A profile narrows a block's range and never leaves it -/
+
+/-- A range in whole steps, a profile's step being `k` of the block's: what a profile lets through, the
+block takes, and it lies on the block's own step too. -/
+theorem narrowed (step k lo hi a b width : Nat) (hs : 0 < step) (hk : 0 < k) (hlo : lo ≤ a * (k * step))
+    (hhi : b * (k * step) ≤ hi) (l : a * (k * step) ≤ width) (h : width ≤ b * (k * step)) :
+    lo ≤ Width.onStep (k * step) width ∧ Width.onStep (k * step) width ≤ hi
+      ∧ Width.onStep (k * step) width % step = 0 := by
+  have b' := Width.between (k * step) a b width (Nat.mul_pos hk hs) l h
+  refine ⟨Nat.le_trans hlo b'.1, Nat.le_trans b'.2 hhi, ?_⟩
+  unfold Width.onStep
+  rw [← Nat.mul_assoc]
+  exact Nat.mul_mod_left _ _
+
+/-! ### A link that is accepted carries only rates its reader takes -/
+
+inductive Rate where
+  | exactly (r : Nat)
+  | multipleOf (m : Nat)
+  | any
+
+/-- The rates a port may have. -/
+def Rate.has : Rate → Nat → Prop
+  | .exactly r, n => n = r
+  | .multipleOf m, n => n % m = 0
+  | .any, _ => True
+
+/-- `Port::refuses`, its rate alone. -/
+def fits : (reader giver : Rate) → Bool
+  | .exactly r, .exactly g => g == r
+  | .exactly _, _ => false
+  | .multipleOf m, .exactly g => g % m == 0
+  | .multipleOf m, .multipleOf g => g % m == 0
+  | .multipleOf _, .any => false
+  | .any, _ => true
+
+theorem no_rate_is_relabelled (reader giver : Rate) (h : fits reader giver = true) (n : Nat)
+    (hn : giver.has n) : reader.has n := by
+  cases reader <;> cases giver <;> simp_all [fits, Rate.has]
+  exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero h) (Nat.dvd_of_mod_eq_zero hn))
+
+/-! ### The order the nodes run in -/
+
+/-- `ran` holds the nodes that had their turn, the last first: each reads the radio (`none`) or a node before it. -/
+inductive Ran (reads : Nat → Option Nat) : List Nat → Prop where
+  | nil : Ran reads []
+  | turn {n ran} : Ran reads ran → n ∉ ran → (∀ d, reads n = some d → d ∈ ran) → Ran reads (n :: ran)
+
+/-- A set of nodes that wait only for each other. -/
+def Ring (reads : Nat → Option Nat) (ring : Nat → Prop) : Prop := ∀ n, ring n → ∃ d, reads n = some d ∧ ring d
+
+theorem a_ring_never_runs (reads : Nat → Option Nat) (ring : Nat → Prop) (h : Ring reads ring)
+    (ran : List Nat) (r : Ran reads ran) : ∀ n ∈ ran, ¬ ring n := by
+  induction r with
+  | nil => intro n hn; cases hn
+  | turn _ _ ready ih =>
+    intro n hn hr
+    obtain ⟨d, hd, rd⟩ := h n hr
+    cases hn with
+    | head => exact ih d (ready d hd) rd
+    | tail _ hm => exact ih n hm hr
+
+/-! ### A package gets in whole or not at all -/
+
+/-- What is published after a try: the new registry where all of it holds, else the one there was. -/
+def published (now : α) (tried : Except ε α) : α := match tried with | .ok new => new | .error _ => now
+
+theorem a_refusal_changes_nothing (now : α) (why : ε) : published now (.error why : Except ε α) = now := rfl
+/-- What holds of every registry that can be built holds of the one published, whatever is tried. -/
+theorem always_a_whole_one (holds : α → Prop) (now : α) (h : holds now) (tries : List (Except ε α))
+    (built : ∀ new, Except.ok new ∈ tries → holds new) : holds (tries.foldl published now) := by
+  induction tries generalizing now with
+  | nil => exact h
+  | cons t rest ih =>
+    apply ih
+    · cases t with
+      | error _ => exact h
+      | ok new => exact built new (List.mem_cons_self ..)
+    · exact fun new hn => built new (List.mem_cons_of_mem _ hn)
+
+end Waveglass.Profile

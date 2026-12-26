@@ -58,11 +58,7 @@
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "wfm",
-              "nfm",
-              "am"
-            ]
+            "description": "A receive profile: wfm, nfm, am, or an id receiver_profiles gives"
           },
           "deemph": {
             "type": "integer",

@@ -1,4 +1,4 @@
-# What a receive profile is and whether it can run (ADR 0023): the contracts of the executable blocks
+# What a receive profile is and whether it can run (ADR 0026): the contracts of the executable blocks
 # (blocks.json), a registry of profiles checked against them, and the resolver that turns a request
 # into a plan. Pure: no script, no file, no network; native/rhai evaluates the packages, natively and in
 # the page, so both ask the same rules.
@@ -13,6 +13,7 @@ publish = false
 
 [lib]
 path = "lib.rs"
+bench = false
 
 [dependencies]
 json-abi = { path = "../json", optional = true }
@@ -21,6 +22,12 @@ serde_json = "1"
 
 [features]
 page = ["json-abi"]
+
+# cargo bench --manifest-path native/profile/Cargo.toml [-- --check]
+[[bench]]
+name = "profile"
+path = "bench.rs"
+harness = false
 
 [profile.release]
 strip = true

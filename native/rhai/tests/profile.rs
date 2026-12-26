@@ -49,5 +49,9 @@ fn the_page_asks_the_same_rules() {
     assert_eq!((plan["ok"]["parameters"]["width"]["value"].as_i64(), plan["ok"]["parameters"]["deviation"]["value"].as_i64()), (Some(7000), Some(2500)));
     let wrong = ask("resolve", own.clone(), json!({ "profile": "ssb", "rate": 2_000_000, "target": "wasm" }));
     assert_eq!((wrong["error"]["refusals"][0]["code"].as_str(), wrong["error"]["message"].as_str()), (Some("unknown_profile"), Some("no profile \"ssb\" is installed here")));
+    // one package alone, as a browser puts it in
+    let alone = |source: &str| call(&json!({ "op": "package", "file": "own.rhai", "source": source }).to_string());
+    assert_eq!(alone(NARROW)["ok"]["id"], "local.profile.analog.fm.voice-narrow");
+    assert_eq!(alone("let")["error"]["refusals"][0]["code"], "script");
     assert_eq!(ask("resolve", own, json!({}))["error"]["refusals"][0]["code"], "malformed");
 }

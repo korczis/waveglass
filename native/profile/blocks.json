@@ -14,9 +14,9 @@
       "guard": { "half_of": "width", "beyond": 60000 },
       "parameters": {
         "width": { "label": "Channel width", "help": "The whole channel the filter passes; it stops 60 kHz further on each side.", "unit": "Hz", "min": 100000, "max": 260000, "step": 10000, "default": 220000 },
-        "deemph": { "label": "De-emphasis", "help": "50 in Europe, 75 in the Americas.", "unit": "µs", "values": [50, 75], "default": 50 },
-        "stereo": { "label": "Stereo", "help": "Left and right where the station sends a pilot.", "default": true },
-        "blend": { "label": "High blend", "help": "Cuts the treble of a weak station.", "default": true }
+        "deemph": { "label": "De-emphasis", "help": "50 in Europe and most of the world, 75 in the Americas and Korea.", "unit": "µs", "values": [50, 75], "default": 50 },
+        "stereo": { "label": "Stereo", "help": "L−R rides on a 38 kHz subcarrier and carries about 21 dB more noise than mono: the receiver locks to the 19 kHz pilot and mixes L−R in only as far as the audio SNR leaves room. RDS is decoded from 57 kHz either way.", "default": true },
+        "blend": { "label": "High blend", "help": "A weak station's treble is mostly hiss: the receiver reads the noise above the stereo multiplex and cuts the treble until the audio reaches 38 dB SNR.", "default": true }
       }
     },
     {

@@ -120,12 +120,13 @@ fn a_bridge_and_a_web_server_are_two_programs() {
         std::fs::write(page.join(dir).join("index.html"), text).unwrap();
     }
     std::fs::write(page.join("dist/app/rhai.wasm"), "wasm").unwrap();
+    std::fs::write(page.join("dist/app/profile.wasm"), "profiles").unwrap();
     let web = start(&["web", "--bridges", &format!(" {},", bridge.1), "--port", "0", "--page", page.join("dist/app/index.html").to_str().unwrap()], "");
     let all = listed(&web.1, |all| all[0]["online"] == true);
     assert_eq!((&all[0]["id"], &all[0]["source"], all.as_array().unwrap().len()), (&json!("configured-1"), &json!("config"), 1));
     answers_as_a_radio(&web.1, &token);
     let text = |path: &str| agent().get(format!("{}{path}", web.1)).call().unwrap().body_mut().read_to_string().unwrap();
-    assert_eq!([text("/"), text("/?lang=cs"), text("/?lang=xx"), text("/rhai.wasm")], ["the page", "stránka", "the page", "wasm"]);
+    assert_eq!([text("/"), text("/?lang=cs"), text("/?lang=xx"), text("/rhai.wasm"), text("/profile.wasm")], ["the page", "stránka", "the page", "wasm", "profiles"]);
     std::fs::remove_dir_all(page).unwrap();
 
     // the bridge is gone: a stream says so in the stream, and the rest with 503

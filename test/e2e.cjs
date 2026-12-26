@@ -981,7 +981,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const noKind = await call('entity', { kind: 'planet' });
     assert.ok(noKind.error && /^unknown kind: planet \(one of guides, stations, bands/.test(noKind.value), noKind.value);
     const noId = await call('entity', { kind: 'mode', id: 'ssb' });
-    assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am)', noId.value);
+    assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am, analysis-spectrum)', noId.value);
     const st = await call('status');
     assert.equal(st.value.simulated, simulated);
     const target = simulated ? 99.1 : (await page.evaluate(() => window.__sdr.params.listen)) / 1e6;
@@ -1037,7 +1037,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     });
     assert.equal(why, 'no frame of the current tuning arrived');
     // a mode no receiver knows is refused by name, not by the wasm
-    assert.equal(await page.evaluate(() => { try { return window.WaveglassDsp.receiver({}, 'ssb'); } catch (e) { return e.message; } }), 'no receiver for ssb');
+    assert.equal(await page.evaluate(() => { try { return window.WaveglassDsp.receiver({}, { block: 'nobody', values: {} }); } catch (e) { return e.message; } }), 'this receiver gives nothing to hear');
     if (playing) await page.click('#btn-play');
     await page.waitForFunction((p) => !!window.__sdr.player === p, playing);
   });
@@ -1151,7 +1151,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal(JSON.parse(r.content[0].text).width, 180000);
     const bad = await page.webmcp.callTool('tune', { width_khz: 50 });
     provoked400();
-    assert.ok(bad.isError && /width for wfm must be 100000\.\.260000 Hz/.test(bad.content[0].text), bad.content[0].text);
+    assert.ok(bad.isError && /width must be 100000\.\.260000 Hz/.test(bad.content[0].text), bad.content[0].text);
     // a new mode starts from its own width, and the range takes its limits
     await page.webmcp.callTool('tune', { mode: 'nfm' });
     await page.waitForFunction(() => window.__sdr.params.width === 12000 && document.getElementById('out-width').textContent === '12 kHz');
@@ -1167,7 +1167,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // the page's own copy of the receiver takes a width, and says when it refuses one
       const said = await page.evaluate(async () => {
         const d = window.WaveglassDsp;
-        const rx = d.receiver(await d.load(await d.module()), 'wfm', 400000, 0, 50, 220000);
+        const rx = d.receiver(await d.load(await d.module()), { block: 'waveglass.block.receiver.fm-broadcast', values: { width: 220000, deemph: 50, stereo: true, blend: true } }, 400000, 0);
         rx.setWidth(150000);
         const took = rx.width;
         try { rx.setWidth(1e9); return `took ${took}, refused nothing`; } catch (e) { return `took ${took}, ${e.message}`; } finally { rx.free(); }
@@ -1298,7 +1298,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
       assert.equal(await page.inputValue('#in-step'), '12500');
       await pane(page, 'sound');
-      assert.equal(await page.isVisible('#deemph-row'), false, 'de-emphasis is a WFM setting');
+      assert.equal(await page.isVisible('#in-deemph'), false, 'de-emphasis is a WFM setting');
       await page.waitForFunction(() => window.__sdr.last.freq === window.__sdr.params.freq, null, { timeout: 10000 });
       await listenAndHear(1000, 'NFM');
     });
@@ -2175,7 +2175,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => /^Line 2: /.test(document.getElementById('band-errors').textContent), null, { timeout: 15000 });
     await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "lsb" }');
     await page.press('#band-script', 'Control+Enter');
-    await page.waitForFunction(() => /mode is one of/.test(document.getElementById('band-errors').textContent));
+    await page.waitForFunction(() => /lsb/.test(document.getElementById('band-errors').textContent));
     await page.fill('#band-script', '#{ label: "PMR446", mhz: 446.1, mode: "nfm", colour: 1 }');
     await page.click('#band-apply');
     await page.waitForFunction(() => /^colour is not a key the contract knows: /m.test(document.getElementById('band-errors').textContent));
@@ -2208,14 +2208,39 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#bands-list button[data-band="ads-b"]');
     await page.waitForFunction(() => window.__sdr.params.freq === 1092e6 && window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     assert.match(page.url(), /[?&]f=1092\.000/);
-    assert.match(page.url(), /[?&]m=am/);
+    assert.match(page.url(), /[?&]m=waveglass\.profile\.analysis\.spectrum(&|$)/, 'it is looked at: no receiver runs');
     assert.match(page.url(), /[?&]listen=1090(\.0+)?(&|$)/); // where every aircraft sends
     // a band of data is looked at, not listened to: the player stops
     await page.waitForFunction(() => !window.__sdr.player && document.getElementById('play-label').textContent === 'Listen');
     assert.equal(await page.getAttribute('#bands-list button[data-band="ads-b"]', 'aria-pressed'), 'true');
     await pane(page, 'sound');
-    assert.ok(await page.isVisible('#deemph-none'));
-    assert.ok(!(await page.isVisible('#deemph-row')));
+    assert.ok(!(await page.isVisible('#in-deemph')));
+    assert.equal(await page.isDisabled('#in-width'), true, 'and there is no channel to set the width of');
+    await page.click('#mode-group [data-mode="am"]');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'am' && window.__sdr.params.listen === 1090e6);
+  });
+
+  if (MODE === 'demo') await step('a receiver of your own: the example is checked, added, received with and taken out, in this browser alone', async () => {
+    const own = 'local.profile.analog.fm.voice-narrow';
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 446.1, span_mhz: 2, listen_mhz: 446.05625, mode: 'nfm' }));
+    await pane(page, 'sound');
+    await page.click('#btn-profiles');
+    assert.match(await page.inputValue('#profile-source'), /^\/\/ /, 'the example stands there to begin with');
+    await page.click('#profile-put');
+    await page.waitForFunction(() => /is in/.test(document.getElementById('profile-errors').textContent), null, { timeout: 20000 });
+    await page.click('#profile-close');
+    await page.selectOption('#in-profile', own);
+    await page.waitForFunction((id) => window.__sdr.params.profile === id && window.__sdr.params.width === 8000, own);
+    const heard = await page.evaluate(() => window.WaveglassApp.AGENT.listen({ seconds: 1 }));
+    assert.ok(Math.abs(heard.dominant_hz - 1000) < 6, `it hears ${heard.dominant_hz} Hz`);
+    await page.click('#mode-group [data-mode="nfm"]');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
+    await page.click('#btn-profiles');
+    await page.click(`[data-remove="${own}"]`);
+    await page.waitForFunction(() => /Removed/.test(document.getElementById('profile-errors').textContent));
+    await page.click('#profile-close');
+    assert.equal(await page.locator(`#in-profile option[value="${own}"]`).count(), 0);
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 1092, span_mhz: 8, listen_mhz: 1090, mode: 'am' }));
   });
 
   await step('the URL survives a reload', async () => {
@@ -2225,7 +2250,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.reload();
     await page.waitForFunction(() => document.getElementById('in-freq').value === '1092.000');
     assert.equal(await page.evaluate(() => window.__sdr.params.mode), 'am');
-    assert.equal(await page.inputValue('#in-step'), '100000');
+    assert.equal(await page.inputValue('#in-step'), '25000');
     await page.waitForFunction(() => window.__sdr.params.width === 6000 && document.getElementById('out-width').textContent === '6 kHz');
   });
 
@@ -2247,7 +2272,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction((hz) => window.__sdr.params.mode === 'wfm' && window.__sdr.params.listen === hz, mem.hz, { timeout: 15000 });
     assert.equal(await page.inputValue('#in-step'), '100000');
     await pane(page, 'sound');
-    assert.ok(await page.isVisible('#deemph-row'));
+    assert.ok(await page.isVisible('#in-deemph'));
     await pane(page, 'memories');
     await page.click(`#memories-list button[data-forget="${mem.hz}"]`);
     await page.waitForSelector('#memories-list button[data-recall]', { state: 'detached' });

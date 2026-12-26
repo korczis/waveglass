@@ -4,7 +4,7 @@
 (function () {
   const KEY = 'waveglass.bands';
 
-  window.WaveglassBandEditor = ({ $, say, scripts, schema, wasm, onChange }) => {
+  window.WaveglassBandEditor = ({ $, say, scripts, schema, wasm, kinds, onChange }) => {
     const { interpreter, check, complete } = window.WaveglassBands;
     let rhai = null;
     let id = null;
@@ -17,7 +17,8 @@
       const { ok, error } = (await load())(source);
       if (error) return { wrong: [error.line ? say('Line {1}: {2}', error.line, error.message) : error.message] };
       const wrong = check(ok, schema);
-      return wrong.length ? { wrong } : { band: complete(bandId, ok) };
+      for (const k of ['mode', 'hear']) if (!wrong.length && ok[k] !== undefined && !kinds().has(ok[k])) wrong.push(say('{1} is no receiver of this radio: {2}', ok[k], kinds().list.map((p) => kinds().name(p.id)).join(', ')));
+      return wrong.length ? { wrong } : { band: complete(bandId, ok, kinds()) };
     }
     /** The bands changed in this browser, by id: one that no longer runs is left out. */
     async function own() {

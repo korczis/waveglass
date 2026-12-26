@@ -1,4 +1,8 @@
 {
+  "native/profile/lib.rs": { "test": "native/profile/tests/profile.rs", "bench": "native/profile/bench.rs", "proof": "proofs/Waveglass/Profile.lean" },
+  "native/profile/choice.rs": { "test": "native/profile/tests/choice.rs", "bench": "native/profile/bench.rs", "proof": "proofs/Waveglass/Profile.lean" },
+  "native/rhai/profile.rs": { "test": "native/rhai/tests/profile.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Profile.lean" },
+  "native/server/profiles.rs": { "test": "native/server/tests/front.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Profile.lean" },
   "native/core/block.rs": { "test": "native/core/tests/block.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Block.lean" },
   "native/core/ring.rs": { "test": "native/core/tests/ring.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Ring.lean" },
   "native/sigmf/lib.rs": { "test": "native/sigmf/tests/sigmf.rs", "bench": "native/sigmf/bench.rs", "proof": "proofs/Waveglass/Sigmf.lean" },

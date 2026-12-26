@@ -46,9 +46,9 @@
    "kind": "mode",
    "plural": "modes",
    "title": "Modes",
-   "about": "The demodulators of the receiver, each with the range of channel widths it builds.",
-   "source": "native/receiver.rs",
-   "count": 3,
+   "about": "What the radio can be asked to receive: each a profile, a package of data that names a receiver, its values and their ranges. A new one is put in while the radio runs.",
+   "source": "profiles/receive",
+   "count": 4,
    "page": "https://korczis.github.io/waveglass/modes/",
    "api": "https://korczis.github.io/waveglass/api/modes.json"
   },
@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 35,
+   "count": 36,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -78,7 +78,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 16,
+   "count": 20,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -88,7 +88,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 23,
+   "count": 28,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -791,13 +791,13 @@
    "kind": "band",
    "id": "433-mhz-ism",
    "title": "433 MHz ISM",
-   "summary": "433 MHz ISM: centred on 434 MHz, demodulated as NFM, tuned in steps of 25 kHz.",
+   "summary": "433 MHz ISM: centred on 434 MHz, looked at, not listened to, tuned in steps of 25 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/433-mhz-ism/",
    "api": "https://korczis.github.io/waveglass/api/bands/433-mhz-ism.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=waveglass.profile.analysis.spectrum&step=25000",
    "facts": {
     "centre_mhz": 434,
-    "mode": "nfm",
+    "mode": "waveglass.profile.analysis.spectrum",
     "step_hz": 25000,
     "span_mhz": 2,
     "channels": 0,
@@ -805,7 +805,7 @@
    },
    "relations": {
     "mode": [
-     "nfm"
+     "analysis-spectrum"
     ],
     "station": [
      "433-92-mhz",
@@ -856,13 +856,13 @@
    "kind": "band",
    "id": "gsm-900",
    "title": "GSM 900",
-   "summary": "GSM 900: centred on 947 MHz, demodulated as NFM, tuned in steps of 200 kHz.",
+   "summary": "GSM 900: centred on 947 MHz, looked at, not listened to, tuned in steps of 200 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/gsm-900/",
    "api": "https://korczis.github.io/waveglass/api/bands/gsm-900.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=947.000&sr=20&m=nfm&step=200000",
+   "app": "https://korczis.github.io/waveglass/app/?f=947.000&sr=20&m=waveglass.profile.analysis.spectrum&step=200000",
    "facts": {
     "centre_mhz": 947,
-    "mode": "nfm",
+    "mode": "waveglass.profile.analysis.spectrum",
     "step_hz": 200000,
     "span_mhz": 20,
     "channels": 124,
@@ -870,7 +870,7 @@
    },
    "relations": {
     "mode": [
-     "nfm"
+     "analysis-spectrum"
     ],
     "station": [
      "950-2-mhz"
@@ -885,13 +885,13 @@
    "kind": "band",
    "id": "ads-b",
    "title": "ADS-B",
-   "summary": "ADS-B: centred on 1092 MHz, demodulated as AM, tuned in steps of 100 kHz.",
+   "summary": "ADS-B: centred on 1092 MHz, looked at, not listened to, tuned in steps of 100 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/ads-b/",
    "api": "https://korczis.github.io/waveglass/api/bands/ads-b.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=1092.000&sr=8&m=am&step=100000",
+   "app": "https://korczis.github.io/waveglass/app/?f=1092.000&sr=8&m=waveglass.profile.analysis.spectrum&step=100000",
    "facts": {
     "centre_mhz": 1092,
-    "mode": "am",
+    "mode": "waveglass.profile.analysis.spectrum",
     "step_hz": 100000,
     "span_mhz": 8,
     "channels": 1,
@@ -899,7 +899,7 @@
    },
    "relations": {
     "mode": [
-     "am"
+     "analysis-spectrum"
     ],
     "station": [
      "1090-mhz"
@@ -916,13 +916,13 @@
    "kind": "band",
    "id": "wi-fi-2-4-ghz",
    "title": "Wi-Fi 2.4 GHz",
-   "summary": "Wi-Fi 2.4 GHz: centred on 2437 MHz, demodulated as WFM, tuned in steps of 1000 kHz.",
+   "summary": "Wi-Fi 2.4 GHz: centred on 2437 MHz, looked at, not listened to, tuned in steps of 1000 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/wi-fi-2-4-ghz/",
    "api": "https://korczis.github.io/waveglass/api/bands/wi-fi-2-4-ghz.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=2437.000&sr=20&m=wfm&step=1000000",
+   "app": "https://korczis.github.io/waveglass/app/?f=2437.000&sr=20&m=waveglass.profile.analysis.spectrum&step=1000000",
    "facts": {
     "centre_mhz": 2437,
-    "mode": "wfm",
+    "mode": "waveglass.profile.analysis.spectrum",
     "step_hz": 1000000,
     "span_mhz": 20,
     "channels": 16,
@@ -930,7 +930,7 @@
    },
    "relations": {
     "mode": [
-     "wfm"
+     "analysis-spectrum"
     ],
     "station": [],
     "protocol": [],
@@ -946,7 +946,7 @@
    "summary": "The learning-code chip in doorbells, door contacts, motion sensors and cheap remotes. It sends the same number every time, so whoever has heard it once knows it for good.",
    "page": "https://korczis.github.io/waveglass/protocols/ev1527/",
    "api": "https://korczis.github.io/waveglass/api/protocols/ev1527.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=waveglass.profile.analysis.spectrum&step=25000",
    "facts": {
     "category": "remote",
     "frequency_mhz": 433.92,
@@ -967,7 +967,7 @@
    "summary": "The Holtek 2^12 encoder: eight address bits (DIP switches or solder) and four data bits for the buttons, sent four times per press at 433.92 MHz. A fixed code of only 256 addresses — it does not change, so a fob once heard is easy to copy.",
    "page": "https://korczis.github.io/waveglass/protocols/ht12e/",
    "api": "https://korczis.github.io/waveglass/api/protocols/ht12e.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=waveglass.profile.analysis.spectrum&step=25000",
    "facts": {
     "category": "remote",
     "frequency_mhz": 433.92,
@@ -988,7 +988,7 @@
    "summary": "Holtek's 2^24 OTP encoder: twenty address bits and four data bits with a fixed 0101 anti-code, sent at 433.92 MHz behind alarms, gate and car-door remotes. A fixed code — it does not change, so a remote once heard is easy to copy.",
    "page": "https://korczis.github.io/waveglass/protocols/ht6p20/",
    "api": "https://korczis.github.io/waveglass/api/protocols/ht6p20.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=waveglass.profile.analysis.spectrum&step=25000",
    "facts": {
     "category": "remote",
     "frequency_mhz": 433.92,
@@ -1009,7 +1009,7 @@
    "summary": "The transponder of an aircraft. It says its flight, height, speed and place to anyone in sight of it, a part in each message, several times a second.",
    "page": "https://korczis.github.io/waveglass/protocols/mode-s/",
    "api": "https://korczis.github.io/waveglass/api/protocols/mode-s.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=1092.000&sr=8&m=am&step=100000",
+   "app": "https://korczis.github.io/waveglass/app/?f=1092.000&sr=8&m=waveglass.profile.analysis.spectrum&step=100000",
    "facts": {
     "category": "aircraft",
     "frequency_mhz": 1090,
@@ -1033,7 +1033,7 @@
    "summary": "Room and garden thermometers with a hygrometer, sold under many names. One sends its reading about once a minute, twelve times in a row.",
    "page": "https://korczis.github.io/waveglass/protocols/nexus-th/",
    "api": "https://korczis.github.io/waveglass/api/protocols/nexus-th.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=waveglass.profile.analysis.spectrum&step=25000",
    "facts": {
     "category": "weather",
     "frequency_mhz": 433.92,
@@ -1056,6 +1056,9 @@
    "api": "https://korczis.github.io/waveglass/api/modes/wfm.json",
    "app": "https://korczis.github.io/waveglass/app/?f=95.800&m=wfm&listen=96.3&bw=220",
    "facts": {
+    "profile": "waveglass.profile.analog.fm.broadcast",
+    "version": "1.0.0",
+    "gives": "audio, level, station",
     "default_hz": 220000,
     "min_hz": 100000,
     "max_hz": 260000,
@@ -1084,8 +1087,7 @@
      "103-9-mhz"
     ],
     "band": [
-     "fm-broadcast",
-     "wi-fi-2-4-ghz"
+     "fm-broadcast"
     ],
     "guide": [
      "principle"
@@ -1101,6 +1103,9 @@
    "api": "https://korczis.github.io/waveglass/api/modes/nfm.json",
    "app": "https://korczis.github.io/waveglass/app/?f=445.556&m=nfm&listen=446.05625&bw=12",
    "facts": {
+    "profile": "waveglass.profile.analog.fm.voice",
+    "version": "1.0.0",
+    "gives": "audio, level",
     "default_hz": 12000,
     "min_hz": 4000,
     "max_hz": 16000,
@@ -1123,9 +1128,7 @@
     "band": [
      "2-m-amateur",
      "marine-vhf",
-     "433-mhz-ism",
-     "pmr446",
-     "gsm-900"
+     "pmr446"
     ],
     "guide": [
      "principle"
@@ -1141,6 +1144,9 @@
    "api": "https://korczis.github.io/waveglass/api/modes/am.json",
    "app": "https://korczis.github.io/waveglass/app/?f=123.950&m=am&listen=124.45&bw=10",
    "facts": {
+    "profile": "waveglass.profile.analog.am.voice",
+    "version": "1.0.0",
+    "gives": "audio, level",
     "default_hz": 10000,
     "min_hz": 2000,
     "max_hz": 16000,
@@ -1161,11 +1167,46 @@
      "124-45-mhz"
     ],
     "band": [
-     "airband",
-     "ads-b"
+     "airband"
     ],
     "guide": [
      "principle"
+    ]
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "analysis-spectrum",
+   "title": "Look",
+   "summary": "Spectrum only: Who sends, where and how much, for bands whose signals Waveglass does not demodulate. It gives no audio.",
+   "page": "https://korczis.github.io/waveglass/modes/analysis-spectrum/",
+   "api": "https://korczis.github.io/waveglass/api/modes/analysis-spectrum.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=waveglass.profile.analysis.spectrum&step=25000",
+   "facts": {
+    "profile": "waveglass.profile.analysis.spectrum",
+    "version": "1.0.0",
+    "gives": "spectrum",
+    "default_hz": null,
+    "min_hz": null,
+    "max_hz": null,
+    "step_hz": null
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "resampler"
+    ],
+    "station": [],
+    "band": [
+     "433-mhz-ism",
+     "gsm-900",
+     "ads-b",
+     "wi-fi-2-4-ghz"
     ]
    }
   },
@@ -1186,7 +1227,8 @@
     "mode": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "analysis-spectrum"
     ],
     "guide": [
      "principle"
@@ -1210,7 +1252,8 @@
     "mode": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "analysis-spectrum"
     ],
     "guide": [
      "principle"
@@ -1234,7 +1277,8 @@
     "mode": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "analysis-spectrum"
     ],
     "guide": [
      "principle"
@@ -1258,7 +1302,8 @@
     "mode": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "analysis-spectrum"
     ],
     "guide": [
      "principle"
@@ -1282,7 +1327,8 @@
     "mode": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "analysis-spectrum"
     ],
     "guide": [
      "principle"
@@ -1306,7 +1352,8 @@
     "mode": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "analysis-spectrum"
     ],
     "guide": [
      "principle"
@@ -1476,7 +1523,8 @@
     "mode": [
      "wfm",
      "nfm",
-     "am"
+     "am",
+     "analysis-spectrum"
     ],
     "guide": [
      "principle"
@@ -1563,6 +1611,29 @@
     ],
     "operation": [
      "get-api-audio"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "receive-profiles",
+   "title": "Your own receivers",
+   "summary": "A receiver is a short script: write it, add it, and it is on the dial.",
+   "page": "https://korczis.github.io/waveglass/features/receive-profiles/",
+   "api": "https://korczis.github.io/waveglass/api/features/receive-profiles.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "receiver-apply"
+    ],
+    "operation": [
+     "get-api-profiles",
+     "post-api-profiles"
     ]
    }
   },
@@ -2419,6 +2490,68 @@
   },
   {
    "kind": "tool",
+   "id": "receiver-profiles",
+   "title": "receiver_profiles",
+   "summary": "The receive profiles installed on this radio, as it says now: id, name, what it gives (audio, station, spectrum), where it came from.",
+   "page": "https://korczis.github.io/waveglass/tools/receiver-profiles/",
+   "api": "https://korczis.github.io/waveglass/api/tools/receiver-profiles.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "receiver-profile",
+   "title": "receiver_profile",
+   "summary": "One receive profile whole: its blocks and how they are joined, each parameter with its unit, range and default.",
+   "page": "https://korczis.github.io/waveglass/tools/receiver-profile/",
+   "api": "https://korczis.github.io/waveglass/api/tools/receiver-profile.json",
+   "app": null,
+   "facts": {
+    "arguments": 1
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "receiver-plan",
+   "title": "receiver_plan",
+   "summary": "What runs on this radio now: the profile and its version, each block, each value and where it came from.",
+   "page": "https://korczis.github.io/waveglass/tools/receiver-plan/",
+   "api": "https://korczis.github.io/waveglass/api/tools/receiver-plan.json",
+   "app": null,
+   "facts": {
+    "arguments": 2
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "receiver-apply",
+   "title": "receiver_apply",
+   "summary": "Receive with this profile and these parameters.",
+   "page": "https://korczis.github.io/waveglass/tools/receiver-apply/",
+   "api": "https://korczis.github.io/waveglass/api/tools/receiver-apply.json",
+   "app": null,
+   "facts": {
+    "arguments": 3
+   },
+   "relations": {
+    "feature": [
+     "receive-profiles"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
    "id": "listen",
    "title": "listen",
    "summary": "Demodulate the channel at `listen_mhz` (or the current one) in the current mode for `seconds` and describe the audio: level, dominant frequency, how much is speech-band energy, each channel.",
@@ -2743,6 +2876,95 @@
   },
   {
    "kind": "operation",
+   "id": "get-api-profiles",
+   "title": "GET /api/profiles",
+   "summary": "The receive profiles and blocks a radio has",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-profiles/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-profiles.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/profiles",
+    "responses": "200 503"
+   },
+   "relations": {
+    "feature": [
+     "receive-profiles"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "post-api-profiles",
+   "title": "POST /api/profiles",
+   "summary": "Install a receive profile while the server runs",
+   "page": "https://korczis.github.io/waveglass/operations/post-api-profiles/",
+   "api": "https://korczis.github.io/waveglass/api/operations/post-api-profiles.json",
+   "app": null,
+   "facts": {
+    "method": "POST",
+    "path": "/api/profiles",
+    "responses": "200 400 401 403 415"
+   },
+   "relations": {
+    "feature": [
+     "receive-profiles"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "delete-api-profiles-id",
+   "title": "DELETE /api/profiles/{id}",
+   "summary": "Take one's own receive profile out",
+   "page": "https://korczis.github.io/waveglass/operations/delete-api-profiles-id/",
+   "api": "https://korczis.github.io/waveglass/api/operations/delete-api-profiles-id.json",
+   "app": null,
+   "facts": {
+    "method": "DELETE",
+    "path": "/api/profiles/{id}",
+    "responses": "200 400 401 403 409"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-plan",
+   "title": "GET /api/plan",
+   "summary": "What runs: the profile, its blocks, each value and whose it is",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-plan/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-plan.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/plan",
+    "responses": "200 503"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "post-api-plan",
+   "title": "POST /api/plan",
+   "summary": "What a tuning would come to, with nothing changed",
+   "page": "https://korczis.github.io/waveglass/operations/post-api-plan/",
+   "api": "https://korczis.github.io/waveglass/api/operations/post-api-plan.json",
+   "app": null,
+   "facts": {
+    "method": "POST",
+    "path": "/api/plan",
+    "responses": "200 400 503"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
    "id": "get-api-dsp-chain",
    "title": "GET /api/dsp-chain",
    "summary": "The receiver's DSP stages and the algoglyph plate that explains each (server/algoglyph-plates.json; also the MCP tool dsp_chain)",
@@ -2839,7 +3061,7 @@
    "facts": {
     "method": "POST",
     "path": "/api/tune",
-    "responses": "200 400 401 403 429 503"
+    "responses": "200 400 401 403 409 429 503"
    },
    "relations": {
     "feature": [
