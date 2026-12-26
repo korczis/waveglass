@@ -963,8 +963,16 @@
     "fields": 2
    },
    "relations": {
+    "protocol": [
+     "ht12e",
+     "nexus-th",
+     "ht6p20"
+    ],
     "band": [
      "433-mhz-ism"
+    ],
+    "feature": [
+     "device-protocols"
     ]
    }
   },

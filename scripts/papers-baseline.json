@@ -7,7 +7,6 @@
     "docs/modes/am.md"
   ],
   "docs/protocols": [
-    "docs/protocols/ev1527.md",
     "docs/protocols/ht12e.md",
     "docs/protocols/ht6p20.md",
     "docs/protocols/mode-s.md",

@@ -479,3 +479,29 @@ test('ratio: three to five with 307 numbers and 4.9 million, and a disc costs me
   assert.deepEqual([at('80').up, at('80').down, at('80').stored, at('80').each], [3, 5, 307, 103]); near(at('80').work, 4.94, 0.01, 'the work'); assert.equal(at('80', 33).stored, 61); assert.equal(at('80', 18.5, '96').stored, 422);
   assert.deepEqual([at('44.1').up, at('44.1').down], [160, 147]); assert.ok(at('44.1').stored > 25 * at('80').stored); assert.ok(at('44.1').work < at('80').work);
 });
+test('evword: the clock comes from the shortest pulses, a pulse too long ends where the equation says, and noise takes all four words', () => {
+  const at = (unit, wide = 0, over = 30) => run('evword', { unit, wide, over }).num;
+  for (const u of [175, 300, 450, 575]) { near(at(u).unit, u, u * 0.02, `${u} µs`); assert.equal(at(u).right, 4, `${u} µs`); }
+  for (const u of [250, 300, 500]) { // the gap 1 - e over the measured 1 + e has to stay at 0.65
+    const most = u * (0.35 / 1.65);
+    assert.equal(at(u, Math.floor(most / 10 - 0.5) * 10).right, 4, `${u} µs`); assert.equal(at(u, Math.ceil(most / 10 + 0.5) * 10).right, 0, `${u} µs`);
+  }
+  assert.equal(at(100).known, false); assert.equal(at(700).known, false);
+  assert.deepEqual([at(300, 0, 14).right, at(300, 0, 7).right], [4, 0]);
+  const { tooltip: { formatter }, yAxis: { axisLabel } } = labs.evword.option(run('evword', {}), {}, ui);
+  assert.deepEqual([formatter([{ data: [1, 3] }]), axisLabel.formatter(10)], ['1.00 : 3.00', '10']);
+  assert.equal(run('evword', { over: 6, unit: 100, wide: 0 }).num.right, 0);
+});
+test('evrepeat: three of four words is the sum of the article, and one word is e to the overlap', () => {
+  for (const often of [0, 3, 6, 12]) for (const long of [1, 10, 40]) {
+    const { q, read } = run('evrepeat', { words: 4, often, long, need: '3' }).num;
+    near(q, Math.exp((-often * (38.4 + long)) / 1000), 1e-12, 'a word'); near(read, 100 * (4 * q ** 3 * (1 - q) + q ** 4), 1e-9, 'three of four');
+    near(run('evrepeat', { words: 4, often, long, need: '1' }).num.read, 100 * (1 - (1 - q) ** 4), 1e-9, 'one of four');
+  }
+});
+test('evtwins: the classic of 23 people holds, and 20 bits are even at about 1200', () => {
+  const at = (devices, bits) => run('evtwins', { devices, bits }).num;
+  let none = 1; for (let i = 1; i < 24; i++) none *= 1 - i / 256; near(at(24, '8').two, 100 * (1 - none), 1e-9, 'one by one');
+  near(at(1206, '20').two, 50, 0.1, 'even'); near(at(200, '20').two, 100 * (1 - Math.exp((-200 * 199) / 2 ** 21)), 0.01, 'the approximation'); near(at(200, '20').mine, (100 * 199) / 2 ** 20, 1e-4, 'mine');
+  assert.equal(at(300, '8').two, 100);
+});
