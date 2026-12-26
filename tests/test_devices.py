@@ -1,5 +1,4 @@
 """The devices heard, off the simulated air: what the records' own examples say, and no device number."""
-import json
 import sys
 import time
 import unittest
@@ -22,6 +21,15 @@ def wait(until, seconds=60):
     return until()
 
 
+def tells(number, told):
+    """Whether `told` says the number somewhere: as a value, or within a text. A moment that holds its digits does not."""
+    if isinstance(told, dict):
+        return any(tells(number, x) for pair in told.items() for x in pair)
+    if isinstance(told, list):
+        return any(tells(number, x) for x in told)
+    return str(number) in told if isinstance(told, str) else told == number
+
+
 class DevicesTest(unittest.TestCase):
     def air(self, rate=RATE, centre=CENTRE):
         dev = SimDevice()
@@ -40,7 +48,7 @@ class DevicesTest(unittest.TestCase):
         for one in told["devices"]:
             want = {k: v for k, v in examples[one["protocol"]].items() if k != "id"}
             self.assertEqual(one["values"], want)
-            self.assertNotIn(str(examples[one["protocol"]]["id"]), json.dumps(one))
+            self.assertFalse(tells(examples[one["protocol"]]["id"], one), one)
             self.assertLess(abs(time.time() - one["last"]), 60)
         self.assertEqual(told["lost"], 0)
         # a retune forgets the band and not the devices; another rate starts another receiver
@@ -49,6 +57,11 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(len(d.heard(RATE, CENTRE)["devices"]), 2)
         d.offer(np.zeros(65_536, np.complex64), 2 * RATE, CENTRE)
         self.assertTrue(wait(lambda: d.latest["devices"] == []))
+
+    def test_a_number_told_is_found_and_a_moment_is_not_mistaken_for_it(self):
+        self.assertFalse(tells(90, {"last": 1798247790.8, "trend": [{"at": 1798247790.8}], "name": "sensor"}))
+        for told in ({"id": 90}, {"trend": [{"values": {"id": 90}}]}, {"name": "sensor 90"}, {"90": 1}):
+            self.assertTrue(tells(90, told), told)
 
     def test_a_new_watch_starts_without_the_devices_of_the_one_before(self):
         d = Devices()
@@ -68,7 +81,7 @@ class DevicesTest(unittest.TestCase):
         told = {x["values"]["callsign"]: x for x in d.heard(rate, centre)["devices"]}
         self.assertEqual(told["SIM101"]["values"], {k: v for k, v in example.items() if k != "id"})
         self.assertIsNone(told["SIM101"]["snr_db"])
-        self.assertNotIn(str(example["id"]), json.dumps(told))
+        self.assertFalse(tells(example["id"], told), told)
 
     def test_only_a_band_with_such_devices_is_listened_to(self):
         d = Devices()
