@@ -18,9 +18,12 @@
 // and a block between `// untested-begin: <reason>` and `// untested-end`. Every exemption is
 // listed with its reason, so the count is visible in every run; a marker without a reason fails.
 //
+// With --whole the page's code is judged whole, not only what the change touches: every line of every
+// src/**/*.js ran in a browser, or says why it cannot.
+//
 //   node scripts/coverage.mjs --browser <sim.json> --browser <demo.json> --python <py.json> \
 //                             --rust <lcov> \
-//                             --node <dir>
+//                             --node <dir> [--whole]
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -36,7 +39,7 @@ export const JUDGED = [
   { kind: 'browser', test: (f) => /^src\/(?:[^/]+\/)*[^/]+\.js$/.test(f) },
   { kind: 'node', test: (f) => /^scripts\/[^/]+\.(mjs|cjs)$/.test(f) },
   { kind: 'python', test: (f) => /^server\/[^/]+\.py$/.test(f) },
-  { kind: 'rust', test: (f) => /^native\/(?:[^/]+\/)*[^/]+\.rs$/.test(f) && !/(?:^|\/)(?:tests\/|bench\.rs$)/.test(f) },
+  { kind: 'rust', test: (f) => /^native\/(?:[^/]+\/)*[^/]+\.rs$/.test(f) && !/(?:^|\/)(?:tests\/|bench(?:_\w+)?\.rs$)/.test(f) },
 ];
 
 function git(args, quiet = false) {
@@ -195,7 +198,47 @@ export function mergeBrowser(readings) {
   return merged;
 }
 
+/** Every line of the page's code no browser ran: `missing` those without a reason, `exempt` the others. */
+export function wholePage(files, browser, read) {
+  const missing = [];
+  const exempted = [];
+  let lines = 0;
+  for (const file of files) {
+    const source = read(file);
+    const { exempt, bad } = exemptions(source, false);
+    for (const n of bad) missing.push(`${file}:${n}: an untested marker without a reason, or a block not closed`);
+    if (!browser[file]) { missing.push(`${file}: no page of the tests loads it`); continue; }
+    const { covered, uncovered } = browser[file];
+    lines += covered.length + uncovered.length;
+    for (const n of uncovered) {
+      if (exempt.has(n)) exempted.push(`${file}:${n}: ${exempt.get(n)}`);
+      else missing.push(`${file}:${n}: never ran in a browser: ${source.split('\n')[n - 1].trim().slice(0, 90)}`);
+    }
+  }
+  return { missing, exempted, lines };
+}
+
+function judgeWhole() {
+  const readings = args('--browser');
+  const absent = readings.filter((f) => !existsSync(f));
+  if (!readings.length || absent.length) {
+    console.error(`missing no coverage reading for browser (${absent.join(', ') || '--browser'})`);
+    return false;
+  }
+  const files = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', 'src']).split('\n')
+    .filter((f) => JUDGED[0].test(f) && existsSync(join(ROOT, f)));
+  const { missing, exempted, lines } = wholePage(files, mergeBrowser(readings), (f) => readFileSync(join(ROOT, f), 'utf8'));
+  for (const l of exempted) console.log(`exempt  ${l}`);
+  for (const m of missing) console.error(`missing ${m}`);
+  console.log(`coverage: the page whole: ${lines} line(s) of ${files.length} file(s), ${exempted.length} exempt with a reason, ${missing.length} problem(s)`);
+  return missing.length === 0;
+}
+
 function main() {
+  if (process.argv.includes('--whole')) {
+    process.exitCode = judgeWhole() ? 0 : 1;
+    return;
+  }
   const from = base();
   if (!from) {
     console.error('coverage: no base to measure the change from (no origin/main, no parent)');

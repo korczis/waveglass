@@ -1,5 +1,5 @@
 {
-  "native/core/follow.rs": { "test": "native/core/tests/follow.rs", "bench": "native/core/bench.rs", "proof": { "none": "a state machine over the caller's clock; the test holds each step to the page's own scan, recorded over random bands" } },
+  "native/core/follow.rs": { "test": "native/core/tests/follow.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
   "native/core/ledger.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Evidence.lean" },
   "native/core/lib.rs": { "test": "native/core/tests/pure.rs", "bench": "native/core/bench.rs", "proof": { "none": "it only names the modules; the test holds them to no dependency, clock, thread, file or network" } },
   "native/core/plan.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
@@ -26,5 +26,6 @@
   "src/panels/found.js": { "test": "test/found.test.mjs", "bench": "bench/found.mjs", "proof": { "none": "it draws and asks; what is seen, heard or gone is decided in native/core, which is proven" } },
   "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" },
   "src/rows.js": { "test": "test/rows.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Rows.lean" },
-  "src/survey.js": { "test": "test/survey.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it hands requests to native/survey and decides nothing" } }
+  "src/survey.js": { "test": "test/survey.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it hands requests to native/survey and decides nothing" } },
+  "src/patience.js": { "test": "test/patience.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Patience.lean" }
 }

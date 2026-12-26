@@ -8,8 +8,10 @@ import Waveglass.Width
 import Waveglass.Aside
 import Waveglass.Evidence
 import Waveglass.Plan
+import Waveglass.Patience
 import Waveglass.AutoGain
 import Waveglass.Bounds
 import Waveglass.Door
 import Waveglass.Spectrum
 import Waveglass.Signals
+import Waveglass.Decoder

@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exemptions, changedLines, JUDGED, mergeBrowser, rustCoverage } from '../scripts/coverage.mjs';
+import { exemptions, changedLines, JUDGED, mergeBrowser, rustCoverage, wholePage } from '../scripts/coverage.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GATE = join(ROOT, 'scripts', 'coverage.mjs');
@@ -24,8 +24,10 @@ const check = (name, fn) => {
   try { fn(); console.log(`ok   ${name}`); } catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message}`); }
 };
 
-// The newest commit from whose parent on the page's code changed: a change of comments alone is not judged.
-const code = readFileSync(join(ROOT, 'src/app.js'), 'utf8').split('\n').map((l) => !/^\s*(?:\/\/.*)?$/.test(l));
+// The newest commit from whose parent on the page's code changed: a change of comments alone, or of a line with a reason, is not refused.
+const page = readFileSync(join(ROOT, 'src/app.js'), 'utf8');
+const { exempt: excused } = exemptions(page, false);
+const code = page.split('\n').map((l, i) => !/^\s*(?:\/\/.*)?$/.test(l) && !excused.has(i + 1));
 const base = git('log', '-50', '--format=%H^', '--', 'src/app.js').split('\n')
   .find((c) => [...(changedLines(c).get('src/app.js') || [])].some((n) => code[n - 1]));
 const none = join(tmp, 'none.json');
@@ -61,8 +63,8 @@ check('a changed Rust line no test ran is refused by file and line, and a file n
   assert.doesNotMatch(gate(from, '--browser', none, '--python', python, '--rust', unrun, '--rust', lcov('run.lcov', 1)).stderr, /native\/devices\.rs/);
   assert.equal(rustCoverage([unrun]).get('native/devices.rs').size, changed.length);
   const kind = (f) => (JUDGED.find((j) => j.test(f)) || {}).kind;
-  assert.deepEqual(['native/abi.rs', 'native/server/mcp.rs', 'native/server/tests/mcp.rs', 'native/bench.rs', 'native/server/bench.rs'].map(kind),
-    ['rust', 'rust', undefined, undefined, undefined]);
+  assert.deepEqual(['native/abi.rs', 'native/server/mcp.rs', 'native/server/tests/mcp.rs', 'native/bench.rs', 'native/bench_receiver.rs', 'native/server/bench.rs'].map(kind),
+    ['rust', 'rust', undefined, undefined, undefined, undefined]);
 });
 
 check('a changed server line no test ran is refused', () => {
@@ -88,8 +90,7 @@ check('a repository with no base to diff against is refused, never judged agains
 check('every line reaches a reader that takes its time: the gate drains its output before it exits', () => {
   // CI runs 49582510764 and 49535571971 lost the tail of a 2,600-line refusal: process.exit()
   // dropped what the pipe still held. A reader that waits a second before reading must get it all.
-  const server = git('log', '-1', '--format=%H', '--', 'server/fm.py');
-  const from = git('rev-parse', `${server}^`);
+  const from = git('rev-list', '--max-parents=0', 'HEAD').split('\n')[0]; // everything since the first commit: long whatever changed last
   const run = (sink) => spawnSync('sh', ['-c', `"${process.execPath}" "${GATE}" --browser "${none}" --python "${python}" 2>&1 >/dev/null ${sink}`],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, COVERAGE_BASE: from } }).stdout;
   const direct = run('');
@@ -130,6 +131,18 @@ check('a marker without a reason is refused; one with a reason exempts its line 
   assert.equal(block.exempt.has(4), false);
   assert.deepEqual(block.bad, [6], 'a block left open is refused (at the end of the file)');
   assert.deepEqual(exemptions('x()\n# untested-end\n', true).bad, [2], 'an end without a begin');
+});
+
+check('the page is judged whole: a line no browser ran, a file no page loads and a missing reading are refused', () => {
+  const read = (f) => ({ 'src/a.js': 'a();\nb();\nc(); // untested: why\n', 'src/b.js': 'd(); // untested\n' })[f];
+  const seen = { 'src/a.js': { covered: [1], uncovered: [2, 3] } };
+  assert.deepEqual(wholePage(['src/a.js', 'src/b.js'], seen, read), { lines: 3, exempted: ['src/a.js:3: why'],
+    missing: ['src/a.js:2: never ran in a browser: b();', 'src/b.js:1: an untested marker without a reason, or a block not closed', 'src/b.js: no page of the tests loads it'] });
+  const empty = gate(base, '--whole', '--browser', none);
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /missing src\/app\.js: no page of the tests loads it/);
+  assert.match(gate(base, '--whole').stderr, /no coverage reading for browser \(--browser\)/);
+  assert.match(gate(base, '--whole', '--browser', join(tmp, 'absent.json')).stderr, /absent\.json/);
 });
 
 check('a script in a folder of src is judged like one beside it', () => {

@@ -9,8 +9,9 @@ import '../src/pan.js';
 import '../src/rows.js';
 import '../src/bands.js';
 import '../src/survey.js';
+import '../src/patience.js';
 
-const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows } = globalThis;
+const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassRows: rows, WaveglassPatience: patience } = globalThis;
 const ROUNDS = 200000;
 
 /** Nanoseconds a call, the median of seven runs. */
@@ -45,6 +46,8 @@ export const FIGURES = [
   // each look, 10 a second, and what the open panel asks once a second
   { module: 'src/survey.js', name: 'a look remembered', bound: 10e6, run: () => memory.see(LOOK), rounds: 100 },
   { module: 'src/survey.js', name: 'the signals of a band', bound: 20e6, run: () => { sink += memory.ask('emissions', { limit: 100 }).emissions.length; }, rounds: 50 },
+  // once an attempt to reach a radio, twelve seconds apart
+  { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
   // once a page
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
 ];

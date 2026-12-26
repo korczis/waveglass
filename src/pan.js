@@ -5,20 +5,24 @@
   const DRAG_PX = 5; // less is a click, which listens there (ECharts lets one move 4 px)
   const LINE_PX = 33; // a wheel that counts in lines
 
+  /** How far from the centre a channel may lie: 45 % of the rate, and its widest filter (190 kHz to where it
+   *  stops, server/fm.py IQ_STOP) must still fit in the band. A receiver asked for more is refused. */
+  const reach = (rate) => Math.min(Math.floor((rate * 9) / 20), Math.floor(rate / 2) - 190000);
+
   /** Where the radio goes when the view's centre goes to `centre`: { view, freq, listen }. The station
-   *  stays as long as the receiver reaches it (45 % of the rate either side); then it is taken along,
+   *  stays as long as the receiver reaches it; then it is taken along,
    *  on the tuning grid, by the edge. `guard` keeps it off the radio's own spike at the centre: the
    *  radio goes past it the way the view moves (`dir`), while the view itself moves on evenly. */
   function along({ centre, rate, listen, lo, hi, step, guard, dir }) {
     const within = (x) => Math.max(lo, Math.min(hi, x));
     const view = within(Math.round(centre / 1000) * 1000);
     if (!listen) return { view, freq: view, listen: 0 };
-    const reach = Math.floor((rate * 9) / 20);
+    const far = reach(rate);
     let freq = view;
     if (Math.abs(view - listen) < guard) freq = within(listen + (dir < 0 ? -guard : guard));
     let at = listen;
-    if (freq - at > reach) at = Math.ceil((freq - reach) / step) * step;
-    else if (at - freq > reach) at = Math.floor((freq + reach) / step) * step;
+    if (freq - at > far) at = Math.ceil((freq - far) / step) * step;
+    else if (at - freq > far) at = Math.floor((freq + far) / step) * step;
     return { view, freq, listen: within(at) };
   }
 
@@ -86,5 +90,5 @@
     return { held: () => !!(drag && drag.on) };
   }
 
-  g.WaveglassPan = { along, inZoom, paced, gestures };
+  g.WaveglassPan = { reach, along, inZoom, paced, gestures };
 })(globalThis);
