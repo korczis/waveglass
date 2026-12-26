@@ -91,11 +91,37 @@ await receivers.install(PACKAGE);
 const BAND_ROWS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
 const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [24e6, 1766e6] };
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
-const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS)];
+const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds)];
 const TREE = globalThis.WaveglassTree.create(globalThis.WaveglassBandTree.source(PLAN, { lang: 'cs' }), { lang: 'cs' });
 const BRANCHES = TREE.branches(EVERY_BAND);
 const TREE_WORDS = { esc: (t) => t, row: (leaf) => globalThis.WaveglassBandList.rows([leaf.item], BAND_WORDS) };
 const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 }));
+
+// The "map" panel placed on a real map, measured with a faked MapLibre, so the figure is the panel's
+// own decide-what-changed cost, not the library's. Covered whole in test/map.test.mjs.
+const mapEl = () => { const p = { setAttribute() {} };
+  return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, style: {},
+    setAttribute() {}, getAttribute() {}, addEventListener() {}, removeEventListener() {}, append() {},
+    querySelector: () => p, set innerHTML(v) { void v; }, textContent: '' }; };
+const mapMl = (() => {
+  function MapBox() { const m = { on: () => m, addControl: () => m, addSource() {}, addLayer() {},
+    getSource: () => undefined, setPaintProperty() {}, fitBounds() {}, resize() {} }; return m; }
+  function Marker() { const k = { setLngLat: () => k, setPopup: () => k, addTo: () => k, remove() {} }; return k; }
+  function Popup() { return { setHTML() {}, remove() {} }; }
+  return { Map: MapBox, Marker, Popup, NavigationControl() {}, LngLatBounds: () => ({ extend() {} }) };
+})();
+const mapWin = { WaveglassPanelKit: { node: () => mapEl() }, WaveglassPanels: {}, matchMedia: () => ({ matches: false }), maplibregl: mapMl };
+const mapDoc = { createElement: () => mapEl(), head: { append() {} }, documentElement: { lang: 'en' }, addEventListener() {}, removeEventListener() {} };
+new Function('window', 'document', 'location', 'requestAnimationFrame',
+  readFileSync(fileURLToPath(new URL('../src/panels/map.js', import.meta.url)), 'utf8'))(
+  mapWin, mapDoc, { pathname: '/app/', hash: '' }, (f) => f());
+const mapPanel = mapWin.WaveglassPanels.map.make({ root: mapEl(), say: (s) => s, esc: (s) => s, tokens: () => ({ series: '#ef4444', muted: '#64748b' }) });
+await new Promise((r) => setTimeout(r, 0)); // the (faked) library resolves: the map is made
+const plane = (device, longitude) => ({ device,
+  trend: [{ values: { latitude: 49, longitude } }, { values: { latitude: 50, longitude } }],
+  values: { latitude: 50, longitude, altitude: 36000, speed: 450, track: 90, callsign: `SIM${device}`, id: device } });
+const MAPFRAMES = [0, 1].map((n) => ({ devices: { devices: [plane(1, 13 + n), plane(2, 14 + n), plane(3, 15 + n)] } }));
+
 export const FIGURES = [
   // each drag of the width, 60 a second
   { module: 'src/profiles.js', name: 'a request resolved', bound: 5e6, run: () => { sink += receivers.choose(null, { mode: 'nfm', width: 9000 }, { rate: 8e6, offset: 1e5, target: 'wasm' }).plan.nodes.length; }, rounds: 200 },
@@ -156,6 +182,8 @@ export const FIGURES = [
   { module: 'src/setup-model.js', name: 'an import of 32 radios told', bound: 6e6, run: () => { sink += model.plan(RADIOS, RADIOS).length; }, rounds: 50 },
   { module: 'src/watch.js', name: 'a frame of 40 peaks taken', bound: 200000, run: () => watch.take(BAND), rounds: 2000 },
   { module: 'src/arrived.js', name: 'the parts shown', bound: 500, run: () => arrived({ getElementById: () => shown }) },
+  // each new frame placed on the map, some three a second
+  { module: 'src/panels/map.js', name: 'a paint placed on the map', bound: 200000, run: (i) => { mapPanel.paint({ frame: MAPFRAMES[i & 1] }); sink += 1; }, rounds: 2000 },
 ];
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

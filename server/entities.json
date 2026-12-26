@@ -959,7 +959,7 @@
     "step_hz": 100000,
     "span_mhz": 8,
     "channels": 1,
-    "panels": "devices, sky, density, activity, found"
+    "panels": "devices, sky, map, density, activity, found"
    },
    "relations": {
     "mode": [

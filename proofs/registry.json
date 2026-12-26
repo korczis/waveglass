@@ -92,5 +92,6 @@
   "src/wave.js": { "test": "test/wave.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it reads numbers and lays out a drawing; how they come about is proven in native/waves/lib.rs" } },
   "native/allocations/remarks.rs": { "test": "native/allocations/tests/plan.rs", "bench": "native/allocations/bench.rs", "proof": { "none": "it reads a sentence of the regulator's; what it may say is held by the cases of the test and by the archive itself" } },
   "src/band-tree.js": { "test": "test/tree.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Tree.lean" },
-  "src/tree.js": { "test": "test/tree.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Tree.lean" }
+  "src/tree.js": { "test": "test/tree.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Tree.lean" },
+  "src/panels/map.js": { "test": "test/map.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it places on a real map the aircraft the decoder already placed and labels them, and loads its map library only when opened; it decides nothing — what an aircraft is, and where, is settled in the Rust decoder and proven in proofs/Waveglass/Framing.lean (proofs/DECODER.md)" } }
 }
