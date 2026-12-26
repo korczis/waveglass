@@ -191,8 +191,20 @@
   let host;
   const loadHost = () => { host = host || loadAsset(root, 'bands.js').then(() => fetch(`${root}app/rhai.wasm`)).then((r) => r.arrayBuffer())
     .then((b) => window.WaveglassBands.interpreter(b)).catch((e) => { host = null; throw e; }); return host; };
-  const NEEDS = { frame: loadHost };
+  // the waves of the knowledge base (native/waves) and their drawing (src/wave.js), loaded with the figure
+  let waves;
+  const loadWaves = () => { waves = waves || loadAsset(root, 'wave.js').then(() => fetch(`${root}assets/waves.wasm`)).then((r) => r.arrayBuffer())
+    .then((b) => WebAssembly.instantiate(b, {})).then((m) => m.instance.exports).catch((e) => { waves = null; throw e; }); return waves; };
+  const NEEDS = { frame: loadHost, wave: loadWaves };
   const FIGURES = {
+    // the wave of a modulation or a signal, from its record
+    wave(p, s, chart, f, wasm) {
+      const W = window.WaveglassWave;
+      const d = W.ask(wasm, W.set(p.wave, s), Number(s.snr));
+      chart.setOption(W.option(d, { ...p, kind: p.wave.kind }, { colours: pal(), ink: token('--viz-ink'), muted: token('--viz-muted'), grid: token('--viz-grid') },
+        { width: chart.getWidth(), height: chart.getHeight() }), { notMerge: true });
+      return W.read(d, p.hertz);
+    },
     // a device's frame: its first row on the air, and what the decoder makes of the whole burst
     frame(p, s, chart, f, ask) {
       const record = JSON.parse(p.record);

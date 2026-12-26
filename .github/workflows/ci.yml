@@ -58,6 +58,11 @@ jobs:
         run: |
           cargo run --quiet --release --manifest-path native/allocations/Cargo.toml --locked -- --check
           cargo bench --quiet --manifest-path native/allocations/Cargo.toml --locked -- --check
+      - name: The knowledge base holds to its contract and its laws, and what it costs (native/knowledge, native/waves)
+        run: |
+          cargo run --quiet --release --manifest-path native/knowledge/Cargo.toml --locked -- --check
+          cargo bench --quiet --manifest-path native/knowledge/Cargo.toml --locked -- --check
+          cargo bench --quiet --manifest-path native/waves/Cargo.toml --locked -- --check
       - name: What the programs in Rust cost (native/server/bench.rs)
         run: cargo bench --quiet --manifest-path native/server/Cargo.toml --locked --bench mcp -- --check
       - name: Unit and server tests (simulated radio), with line coverage of server/
@@ -119,6 +124,9 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/auto-gain.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/arrived.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/allocations.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/wave.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/knowledge.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/quotes.test.mjs
       - name: Existence matrix, and its gate refuses a planted gap (rule project.landing-is-derived)
         env:
           EXISTENCE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

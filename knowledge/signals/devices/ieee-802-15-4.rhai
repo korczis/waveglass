@@ -1,0 +1,52 @@
+#{
+  name: #{ en: "IEEE 802.15.4 (Zigbee, Thread)", cs: "IEEE 802.15.4 (Zigbee, Thread)" },
+  summary: #{
+    en: "The radio layer under Zigbee and Thread: bulbs, switches and home sensors. It sends slowly but saves the battery.",
+    cs: "Rádiová vrstva pod sítěmi Zigbee a Thread: žárovky, vypínače a domácí čidla. Vysílá pomalu, ale šetří baterii.",
+  },
+  wave: #{ kind: "spread" },
+  modulation: ["dsss", "qpsk"],
+  frequencies: [
+    #{ from: 2405000000.0, to: 2480000000.0, what: #{ en: "Centres of the 16 channels at 2.4 GHz, numbered 11 to 26", cs: "Středy 16 kanálů v pásmu 2,4 GHz, číslovaných 11 až 26" },
+       cite: #{ source: "ti-cc2420", at: "section 26, PDF page 50", quote: "2405 + 5 (k-11) MHz, k=11, 12, ..., 26" } },
+  ],
+  facts: [
+    #{ key: "channel_spacing", value: 5000000,
+       note: #{ en: "Channels are 5 MHz apart.", cs: "Kanály jsou od sebe 5 MHz." },
+       cite: #{ source: "ti-cc2420", at: "section 26, PDF page 50", quote: "within the 2.4 GHz band, in 5 MHz steps" } },
+    #{ key: "bit_rate", value: 250000,
+       note: #{ en: "The data rate is 250 kbit/s.", cs: "Datová rychlost je 250 kbit/s." },
+       cite: #{ source: "ti-cc2420", at: "features, PDF page 7", quote: "250 kbps data rate" } },
+    #{ key: "chip_rate", value: 2000000,
+       note: #{ en: "The chip rate is 2 million chips per second.", cs: "Čipová rychlost je 2 miliony čipů za sekundu." },
+       cite: #{ source: "ti-cc2420", at: "features, PDF page 7", quote: "2 MChip/s chip rate" } },
+    #{ key: "preamble_bits", value: 32,
+       note: #{ en: "The preamble is four zero bytes, 32 bits.", cs: "Preambuli tvoří čtyři nulové bajty, tedy 32 bitů." },
+       cite: #{ source: "ti-cc2420", at: "section 16.1, PDF page 36", quote: "the preamble sequence is defined to be 4 bytes of 0x00" } },
+    #{ key: "sync_word", value: "A7",
+       note: #{ en: "The start-of-frame byte is hexadecimal A7.", cs: "Bajt začátku rámce je hexadecimálně A7." },
+       cite: #{ source: "ti-cc2420", at: "section 16.1, PDF page 36", quote: "The SFD is one byte, set to 0xA7" } },
+    #{ key: "crc_bits", value: 16,
+       note: #{ en: "A two-byte check sequence closes the frame.", cs: "Rámec uzavírá dvoubajtová kontrolní posloupnost." },
+       cite: #{ source: "ti-cc2420", at: "section 16.4, PDF page 38", quote: "A 2-byte frame check sequence (FCS) follows the last MAC payload byte" } },
+  ],
+  statements: [
+    #{ text: #{ en: "Four bits form a symbol, sent as one of 16 sequences of 32 chips.", cs: "Čtyři bity tvoří symbol, který se vyšle jako jedna z 16 posloupností po 32 čipech." },
+       cite: #{ source: "ti-cc2420", at: "section 10, PDF page 24", quote: "Each symbol is mapped to one out of 16 pseudo-random sequences, 32 chips each" } },
+    #{ text: #{ en: "The modulation is offset QPSK with half-sine chips, which equals MSK.", cs: "Modulace je QPSK s posunem (O-QPSK) a půlsinovými čipy, což odpovídá MSK." },
+       cite: #{ source: "ti-cc2420", at: "section 10, PDF page 24", quote: "This is equivalent to MSK modulation" } },
+  ],
+  frame: [
+    #{ name: #{ en: "Preamble", cs: "Preambule" }, bits: 32, cite: #{ source: "ti-cc2420", at: "section 16.1, PDF page 36", quote: "the preamble sequence is defined to be 4 bytes of 0x00" } },
+    #{ name: #{ en: "Start of frame delimiter", cs: "Oddělovač začátku rámce" }, bits: 8, cite: #{ source: "ti-cc2420", at: "section 16.1, PDF page 36", quote: "The SFD is one byte, set to 0xA7" } },
+  ],
+  recognise: #{
+    en: "Short bursts about 2 MHz wide at fixed places 5 MHz apart; they do not hop.",
+    cs: "Krátké dávky široké asi 2 MHz na pevných místech po 5 MHz; nepřeskakují.",
+  },
+  gaps: [
+    #{ en: "The IEEE 802.15.4 standard itself was not read; the figures come from the data sheet of a radio chip.", cs: "Samotný standard IEEE 802.15.4 nebyl prostudován; údaje pocházejí z katalogového listu rádiového čipu." },
+    #{ en: "The error check polynomial is not given, because the data sheet shows it only as a drawing.", cs: "Polynom kontrolního součtu zde není, protože jej katalogový list ukazuje jen jako obrázek." },
+    #{ en: "The version of the standard for 868 MHz is not described here.", cs: "Varianta standardu pro 868 MHz zde není popsána." },
+  ],
+}

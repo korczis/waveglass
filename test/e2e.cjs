@@ -1434,6 +1434,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#plan-bands > summary');
   });
 
+  await step('the frequency plan names the signals of the knowledge base that are on the air there, and each opens its page', async () => {
+    await pane(page, 'tune');
+    await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 161.5, listen_mhz: 161.975, mode: 'nfm' }));
+    await page.waitForFunction(() => document.getElementById('plan-at').textContent === '161.975 MHz' && /Learn about/.test(document.getElementById('plan-here').textContent));
+    const links = await page.$$eval('#plan-here dd a', (a) => a.map((x) => x.href));
+    assert.match(links[0], /\/signals\/ais\/$/, `the narrowest first: ${links}`);
+    assert.ok(links.length <= 4);
+  });
+
   await step('a band is its whole width: at 105 MHz the view is broadcast FM, with its stations', async () => {
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, listen_mhz: 0, mode: 'wfm' }));
     await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && document.getElementById('band-title').textContent === 'FM broadcast');
