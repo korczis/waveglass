@@ -16,7 +16,10 @@
       "mhz": { "type": "number", "minimum": 1, "maximum": 6000 },
       "within": { "type": "number", "minimum": 0.001, "maximum": 5 }
     } },
-    "line": { "type": "object", "required": ["zero", "one", "tolerance"], "additionalProperties": false, "properties": {
+    "line": { "type": "object", "required": ["tolerance"], "additionalProperties": false, "properties": {
+      "code": { "enum": ["manchester", "nrz"] },
+      "cell": { "type": "number", "minimum": 10, "maximum": 5000 },
+      "gap": { "type": "number", "minimum": 30, "maximum": 100000 },
       "unit": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 10, "maximum": 5000 } },
       "first": { "enum": ["pulse", "gap"] },
       "zero": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 1, "maximum": 50000 } },
@@ -25,16 +28,23 @@
       "tolerance": { "type": "number", "minimum": 0.05, "maximum": 0.45 }
     } },
     "frame": { "type": "object", "required": ["bits", "repeats"], "additionalProperties": false, "properties": {
+      "after": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 4294967295 } },
       "bits": { "type": "integer", "minimum": 8, "maximum": 512 },
       "repeats": { "type": "integer", "minimum": 1, "maximum": 50 },
       "tail": { "type": "integer", "minimum": 1, "maximum": 32 },
       "lead": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 64 } }
     } },
-    "checks": { "type": "array", "minItems": 1, "maxItems": 4, "items": {
+    "checks": { "type": "array", "minItems": 1, "maxItems": 8, "items": {
       "type": "object", "required": ["kind"], "additionalProperties": false, "properties": {
-        "kind": { "enum": ["agree", "crc", "sum"] },
+        "kind": { "enum": ["agree", "crc", "sum", "xor", "lfsr", "parity"] },
+        "gen": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "key": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "reflect": { "type": "boolean" },
+        "little": { "type": "boolean" },
+        "last": { "type": "boolean" },
+        "odd": { "type": "boolean" },
         "times": { "type": "integer", "minimum": 2, "maximum": 50 },
-        "width": { "type": "integer", "minimum": 4, "maximum": 16 },
+        "width": { "type": "integer", "minimum": 1, "maximum": 16 },
         "poly": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "init": { "type": "integer", "minimum": 0, "maximum": 65535 },
         "xor": { "type": "integer", "minimum": 0, "maximum": 65535 },

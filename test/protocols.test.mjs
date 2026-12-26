@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/bands.js';
 import { proven, runs, wrong } from '../scripts/protocol-contract.mjs';
+import { keyed, proves } from '../scripts/protocol-air.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const json = (f) => JSON.parse(readFileSync(join(root, f), 'utf8'));
@@ -29,9 +30,23 @@ const examine = (runs, records = protocols) => host.call({ op: 'examine', record
 const head = (p) => (p.line.mark ? 1 : (p.frame.lead || [0, 0])[1]); // the symbols before the first bit
 const row = (p) => 2 * (p.frame.bits + head(p)); // runs of one row: its mark or its preamble, and its bits
 const agree = (p) => (p.checks.find((c) => c.kind === 'agree') || { times: 1 }).times;
-const summed = (p) => p.checks.some((c) => c.kind === 'crc');
+const summed = (p) => p.checks.some((c) => ['crc', 'xor', 'lfsr'].includes(c.kind));
+/** The bits of a record's example: its last digit has only those that are left. */
+const bitsOf = ({ example, frame }) => [...example.raw].flatMap((d, i) => [...parseInt(d, 16).toString(2).padStart(Math.min(4, frame.bits - 4 * i), '0')].map(Number));
+/** A row of a coding of cells as this file keys it: no code of the encoder's. */
+const keyedByHand = ({ line, frame }, bits) => {
+  const sync = [...frame.after[1].toString(2).padStart(frame.after[0], '0')].map(Number);
+  const high = line.first === 'gap' ? 0 : 1;
+  const cells = [...sync, ...bits].flatMap((b) => (line.code === 'nrz' ? [b] : b === high ? [1, 0] : [0, 1])).join('');
+  return cells.replace(/^0+|0+$/g, '').match(/1+|0+/g).map((run) => run.length * line.cell);
+};
 /** The burst with one bit of every row turned over, as the record writes it. */
 const turned = (p, runs, bit) => {
+  if (p.line.code) {
+    const bits = bitsOf(p);
+    bits[bit] ^= 1;
+    return keyedByHand(p, bits);
+  }
   const out = [...runs];
   for (let r = 0; r < p.frame.repeats; r += 1) {
     const at = r * row(p) + 2 * (head(p) + bit);
@@ -78,7 +93,8 @@ for (const p of bursts) {
     }
   });
   check(`${p.id}: a clock 15 % off and pulses that wander are still read`, () => {
-    for (const drift of [0.85, 1, 1.15]) for (let i = 0; i < 20; i += 1) {
+    // a line of cells has the clock of a crystal: no pulse in it says how long the others are
+    for (const drift of p.line.code ? [0.98, 1, 1.02] : [0.85, 1, 1.15]) for (let i = 0; i < 20; i += 1) {
       const runs = encode(p, values).map((r) => r * drift * (0.96 + 0.08 * random()));
       const got = examine(runs).candidates.find((c) => c.protocol === p.id && c.status === 'valid');
       assert.ok(got && got.protocol === p.id && got.raw === p.example.raw, `at ${drift}`);
@@ -190,6 +206,69 @@ check('a record says in one sentence what is wrong with it', () => {
   assert.match(example((r) => { r.example.raw = '5a9ff4f3e'; }), /make 5a9ff4f3f, not 5a9ff4f3e/);
   assert.match(example((r) => { r.fields.at(-1).max = 50; }), /is not read back/);
   assert.match(example((r) => { r.example.values.extra = 1; }), /the example's extra is read as undefined, not 1/);
+});
+// two invented devices: no record of protocols/ uses these codings and checks yet
+const INVENTED = {
+  'cellar-meter': `compose([base("modulation/ook-433"), base("coding/manchester"), base("framing/checked"), #{
+    label: "Cellar meter", category: "weather", about: "An invented thermometer in Manchester code, for the tests alone.",
+    line: #{ cell: 500, gap: 4000 }, frame: #{ bits: 32, after: [12, 1] },
+    fields: [field("id", 8), field("temperature", 16, #{ signed: true, scale: 0.1 }), check(8)], checks: [xor(8, #{ over: [0, 24] })],
+    example: #{ raw: "5a00d78d", values: #{ id: 90, temperature: 21.5 } }, sources: ["https://example.org/invented"] }])`,
+  'cellar-probe': `compose([base("modulation/ook-433"), base("coding/nrz"), base("framing/checked"), #{
+    label: "Cellar probe", category: "weather", about: "An invented probe that keys its bits as they are, for the tests alone.",
+    line: #{ cell: 100, gap: 3000 }, frame: #{ bits: 25, after: [16, 43565] },
+    fields: [field("id", 8), field("humidity", 8), check(8), check(1)],
+    checks: [lfsr(8, 152, 241, #{ over: [0, 16] }), parity(#{ over: [0, 24], odd: true })],
+    example: #{ raw: "0729ff1", values: #{ id: 7, humidity: 41 } }, sources: ["https://example.org/invented"] }])`,
+};
+const invented = (() => {
+  const dir = mkdtempSync(join(tmpdir(), 'invented-'));
+  const build = () => spawnSync(process.execPath, [join(root, 'scripts/protocols.mjs'), '--root', dir], { encoding: 'utf8' });
+  try {
+    cpSync(join(root, 'protocols/base'), join(dir, 'protocols/base'), { recursive: true });
+    mkdirSync(join(dir, 'server'));
+    for (const [id, text] of Object.entries(INVENTED)) writeFileSync(join(dir, `protocols/${id}.rhai`), text);
+    const r = build();
+    return { said: r.stderr, protocols: r.status ? [] : JSON.parse(readFileSync(join(dir, 'server/protocols.json'), 'utf8')).protocols };
+  } finally { rmSync(dir, { recursive: true }); }
+})();
+check('a line of cells is built from its script, and read as this file keys it by hand', () => {
+  assert.deepEqual([invented.said, invented.protocols.map((p) => p.id)], ['', Object.keys(INVENTED)]);
+  for (const p of invented.protocols) {
+    assert.equal(wrong(p, kinds).join(), '');
+    const sent = encode(p, p.example.values);
+    const bits = bitsOf(p);
+    assert.deepEqual(keyedByHand(p, bits), sent, p.id);
+    for (const clock of [0.98, 1, 1.02]) assert.deepEqual(examine(sent.map((x) => x * clock), [p]).reading.values, p.example.values);
+    for (let bit = 0; bit < p.frame.bits; bit += 1) assert.equal(examine(turned(p, sent, bit), [p]).reading, null, `${p.id}, bit ${bit}`);
+  }
+});
+check('what is wrong with a line of cells and its checks is said', () => {
+  const [meter, probe] = invented.protocols;
+  const says = (p, change) => { const r = structuredClone(p); change(r); return wrong(r, kinds).join(' | '); };
+  for (const [p, change, what] of [
+    [meter, (r) => { delete r.line.cell; }, /manchester needs line\.cell/], [meter, (r) => { r.line.zero = [1, 2]; }, /manchester has no line\.zero/],
+    [probe, (r) => { r.line.first = 'gap'; }, /nrz has no line\.first/], [meter, (r) => { delete r.frame.after; }, /needs frame\.after/],
+    [meter, (r) => { r.frame.after = [3, 1]; }, /frame\.after is 4 to 32 bits/], [meter, (r) => { r.frame.lead = [1, 2]; }, /has no frame\.lead/],
+    [meter, (r) => { r.line.gap = 900; }, /line\.gap is 3 to 64 cells/], [meter, (r) => { r.checks = [{ kind: 'agree', times: 3 }]; }, /only a check in the frame proves one/],
+    [probe, (r) => { r.checks[1].width = 2; }, /a parity is one bit/], [probe, (r) => { r.checks[0].width = 3; }, /has 4 bits at least/],
+    [meter, (r) => { r.checks[0].over = [0, 20]; }, /takes 8 bits at a time/], [probe, (r) => { r.checks[0].key = 256; }, /key does not fit 8 bits/],
+    [meter, (r) => { r.checks[0] = { kind: 'crc', width: 8, poly: 7, init: 0, reflect: true, over: [0, 20] }; }, /of whole bytes/],
+    [meter, (r) => { r.checks[0].little = true; r.checks[0].lsb = true; }, /in one order/],
+    [protocols.find((x) => x.id === 'nexus-th'), (r) => { r.frame.after = [8, 1]; }, /frame\.after is for a coding of cells/],
+    [protocols.find((x) => x.id === 'nexus-th'), (r) => { delete r.line.zero; }, /a line of pairs needs line\.zero/],
+  ]) assert.match(says(p, change), what);
+});
+check('a page says in words how each coding stands on the air and what proves a frame', () => {
+  const [meter, probe] = invented.protocols;
+  assert.deepEqual(keyed(meter), [['A zero', 'carrier off, then carrier on'], ['A one', 'carrier on, then carrier off'], ['Half a bit', '500 µs'], ['Before the frame', '000000000001']]);
+  assert.equal(keyed({ ...meter, line: { ...meter.line, first: 'gap' } })[1][1], 'carrier off, then carrier on');
+  assert.deepEqual(keyed(probe).slice(0, 3), [['A zero', 'carrier off'], ['A one', 'carrier on'], ['A bit', '100 µs']]);
+  assert.deepEqual(keyed({ line: { zero: [1, 2], one: [2, 1], mark: [36, 1], unit: [150, 600], first: 'gap' }, frame: {} }).map((x) => x[1]),
+    ['gap 1 T, pulse 2 T', 'gap 2 T, pulse 1 T', 'gap 36 T, pulse 1 T', '150 to 600 µs, measured in each burst']);
+  assert.deepEqual(keyed({ line: { zero: [500, 1000], one: [500, 2000] }, frame: { lead: [6, 9] } }).map((x) => x[1]), ['pulse 500 µs, gap 1000 µs', 'pulse 500 µs, gap 2000 µs', '6 to 9 ones']);
+  assert.equal(proves([{ kind: 'agree', times: 3 }, ...['crc', 'sum', 'xor', 'lfsr', 'parity'].map((kind) => ({ kind, width: 8 }))]),
+    '3 equal rows, a check of 8 bits in the frame, a sum of 8 bits in the frame, an exclusive or of 8 bits in the frame, a digest of 8 bits in the frame, a parity bit in the frame');
 });
 check('a record of Mode S is proven by its frames, and says no timing of its own', () => {
   const p = protocols.find((x) => x.radio.kind === 'mode-s');

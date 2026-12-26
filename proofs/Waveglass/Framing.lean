@@ -1,6 +1,6 @@
 import Waveglass.Decoder
 
-/-! The framing shift of `native/rhai/protocol.rs::rows`, proven over the Decoder model.
+/-! The framing shift of `native/rhai/protocol/coding/pairs.rs::rows`, proven over the Decoder model.
 
 `decode_encode` (`Waveglass.Decoder`) reads a row back from a list of stated `Pair`s — a pair of
 durations matched to the `zero`/`one`/`mark` windows in order. A real receiver never hands the

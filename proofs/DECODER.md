@@ -1,7 +1,7 @@
 # The device decoder, proven once
 
 `proofs/Waveglass/Decoder.lean` proves the core correctness of the one device decoder
-(`native/rhai/protocol.rs`, ADR 0009) **once, for every protocol record at once**. It is the
+(`native/rhai/protocol/`, ADR 0009) **once, for every protocol record at once**. It is the
 "engine-once" proof: the theorem is parameterised by the record's line coding, so each protocol
 discharges it as an instance instead of carrying its own hand-written proof.
 
@@ -34,7 +34,7 @@ theorem classify_robust (L : Line) (h : WFWin L) (b : Bool) (p : Pair)
 theorem decBits_robust (L : Line) (h : WFWin L) (ps : List Pair) (bs : List Bool)
     (hrel : InWindows L ps bs) : decBits L ps = bs
 
--- Waveglass.Framing (the framing shift of protocol.rs::rows):
+-- Waveglass.Framing (the framing shift of coding/pairs.rs::rows):
 theorem frame_decode (L : Line) (wf : WF L) (start : Nat) (s : Int) (bs : List Bool) :
     decBits L (frame start (List.replicate start s ++ flatPairs (encBits L bs))) = bs
 
@@ -49,7 +49,7 @@ left inverse of the encoder on a row of bits — whatever a device encodes, the 
 bit for bit. No protocol can be encoded into a form the decoder misreads.
 
 **Tolerance within the window.** `decode_encode` reads the bit back at the nominal pulse/gap; a real
-receiver never lands there — its clock drifts (`protocol.rs` tests push it ±15 %). `classify_robust`
+receiver never lands there — its clock drifts (`coding/pairs.rs` tests push it ±15 %). `classify_robust`
 proves the decoder reads the right bit for **any** measured pair inside the sent symbol's `near`
 window, not only its centre: `classify` is constant across each symbol's whole acceptance window.
 `decBits_robust` lifts that to a whole row — if every run lands in the window of the bit sent for it,
@@ -58,9 +58,9 @@ disjointness at the three nominal points to disjointness of the symbols as whole
 (`winDisj`/`distinct`); `WFWin.toWF` shows it implies `WF`, so a record that proves `WFWin` gets both
 the exact and the tolerant round trip at once.
 
-## The model, and its faithfulness to `protocol.rs`
+## The model, and its faithfulness to `coding/pairs.rs`
 
-- `protocol.rs::symbol` classifies a measured pulse/gap by `near(x, want) = |x − want·unit| ≤
+- `coding/pairs.rs::symbol` classifies a measured pulse/gap by `near(x, want) = |x − want·unit| ≤
   want·unit·tol`, which is exactly membership of `x` in the closed interval
   `[want·unit·(1−tol), want·unit·(1+tol)]`. The model represents each symbol by that interval
   (`Window`), so everything is linear — the interval **is** the `near` window.
@@ -90,7 +90,7 @@ and `proof`):
 2. A generated `proofs/Waveglass/Records.lean` holds one `WF` obligation per record, each closed by
    `decide`. Because `decode_encode` is already proven for all well-formed `L`, every record that
    passes `WF` is correct by instantiation — no new proof per device.
-3. `proofs/registry.json` gains `native/rhai/protocol.rs → proofs/Waveglass/Decoder.lean`, and
+3. `proofs/registry.json` gains `native/rhai/protocol/coding/pairs.rs → proofs/Waveglass/Decoder.lean`, and
    `scripts/proven.mjs` is extended to accept the engine (Rust→wasm) source alongside the JS ones.
 
 Steps 1–3 are left unimplemented here (they touch `scripts/` and `server/`, outside this stream's
@@ -111,6 +111,15 @@ the encoded pairs, and a mark-delimited burst of `n` words parses into `n` copie
 for every well-formed record, gap-first and pulse-first alike. A hand-built datasheet waveform
 decoding back to its worked example (the HT12E `a3e` case in `test/protocols.test.mjs`, which shares
 no encoder with the decoder) corroborates it on a concrete record.
+
+## Codings of cells, checks and fields
+
+`Cells.lean` proves the codings of one clock (Manchester, NRZ): the runs of a burst give back its cells, a
+row is found behind the bits that stand before it, and what was sent is what is read. `Checks.lean` proves
+that a changed bit changes a CRC, a digest and a parity, and a changed unit a sum and an exclusive or.
+`Fields.lean` proves the order of bits and the signed numbers. Each file says at its head what it does not
+cover: rounding of measured times, decimal digits and scales, more than one wrong bit. No record is yet
+shown to meet what `air_read` asks of it.
 
 ## Remaining theorems (stated, not stubbed)
 

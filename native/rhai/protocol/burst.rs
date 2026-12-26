@@ -1,0 +1,178 @@
+//! What a burst is by the records that read it.
+use super::bits::hex;
+use super::check::{agree, whole};
+use super::coding::Coding;
+use super::field::values;
+use super::frame::Frame;
+use super::{list, MAX_RUNS};
+use serde_json::{json, Value};
+
+/// What one record makes of a burst, or nothing when no row of it is this record's: `status` valid, or
+/// partial with `why` it is not one. `integrity` says only what a sum in the frame says: passed, failed
+/// or absent. Rows that agree are evidence of their own, counted beside it; `short` is how many more of
+/// them would make it a reading, for who hears the same frame again.
+fn candidate(record: &Value, runs: &[f64]) -> Option<Value> {
+    let frame = Frame::of(record)?;
+    let mut counted: Vec<(Vec<bool>, u64)> = Vec::new();
+    for row in Coding::of(record)?.rows(runs, &frame) {
+        match counted.iter_mut().find(|(r, _)| *r == row) {
+            Some((_, n)) => *n += 1,
+            None => counted.push((row, 1)),
+        }
+    }
+    // all zeros or all ones is a stuck transmitter or noise, never a device
+    counted.retain(|(r, _)| r.iter().any(|b| *b != r[0]));
+    let need = agree::needed(record);
+    let judged = |(row, count): &(Vec<bool>, u64)| {
+        let values = values(record, row)?; // a constant or a range that is not met: another device's row
+        let (integrity, sound) = match whole(record, row) {
+            None => ("absent", true),
+            Some(true) => ("passed", true),
+            Some(false) => ("failed", false),
+        };
+        let why = match () {
+            () if !sound => json!("the check in the frame does not hold"),
+            () if *count < need => json!(format!("equal rows: {count} of the {need} asked for")),
+            () => Value::Null,
+        };
+        let status = if why.is_null() { "valid" } else { "partial" };
+        let evidence = if integrity == "passed" { "checksum" } else { "repeats" };
+        Some(json!({ "protocol": record["id"], "status": status, "why": why, "integrity": integrity, "evidence": evidence,
+            "values": values, "raw": hex(row), "count": count, "short": if sound { need.saturating_sub(*count) } else { 0 } }))
+    };
+    // the most repeated row that is a reading; else the most repeated that is nearly one
+    counted.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut all: Vec<Value> = counted.iter().filter_map(judged).collect();
+    let best = all.iter().position(|c| c["status"] == "valid").unwrap_or(0);
+    (!all.is_empty()).then(|| all.swap_remove(best))
+}
+
+/// What a burst is by these records: `status` valid with the `reading`, ambiguous when more than one
+/// record reads it with the same strength of proof, partial when one nearly does, or no_match. The
+/// `candidates` say what each record made of it. A sum that holds outweighs a frame that has none; the
+/// order of the records never decides. `hz` is the burst's carrier; without it no record is left out.
+pub fn examine(records: &[Value], burst: &Value) -> Result<Value, String> {
+    let runs: Vec<f64> = list(burst, "runs").iter().filter_map(Value::as_f64).collect();
+    if runs.is_empty() || runs.len() > MAX_RUNS || runs.len() != list(burst, "runs").len() || runs.iter().any(|r| *r <= 0.0) {
+        return Err(format!("a burst is 1 to {MAX_RUNS} runs, each longer than nothing"));
+    }
+    let near = |r: &&Value| match (burst["hz"].as_f64(), r["radio"]["mhz"].as_f64(), r["radio"]["within"].as_f64()) {
+        (Some(hz), Some(mhz), Some(within)) => (hz / 1e6 - mhz).abs() <= within,
+        _ => true,
+    };
+    let candidates: Vec<Value> = records.iter().filter(near).filter_map(|r| candidate(r, &runs)).collect();
+    let valid: Vec<&Value> = candidates.iter().filter(|c| c["status"] == "valid").collect();
+    let passed: Vec<&Value> = valid.iter().copied().filter(|c| c["integrity"] == "passed").collect();
+    let (status, reading) = match (valid.as_slice(), passed.as_slice()) {
+        (_, [one]) | ([one], _) => ("valid", (*one).clone()),
+        ([], _) => (if candidates.is_empty() { "no_match" } else { "partial" }, Value::Null),
+        _ => ("ambiguous", Value::Null),
+    };
+    Ok(json!({ "status": status, "reading": reading, "candidates": candidates }))
+}
+
+/// Every record that reads the burst, whichever of them is right: `examine` weighs them.
+pub fn decode(records: &[Value], burst: &Value) -> Result<Value, String> {
+    let all = examine(records, burst)?;
+    Ok(list(&all, "candidates").iter().filter(|c| c["status"] == "valid").cloned().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::encode;
+    use super::super::samples::{heard, remote, sent, station, thermometer};
+    use super::*;
+
+    #[test]
+    fn what_is_encoded_is_read_back() {
+        for v in [json!({ "ok": true, "temperature": -1.2, "channel": 2 }), json!({ "ok": false, "temperature": 12, "channel": 16 })] {
+            let got = heard(&thermometer(), &sent(&thermometer(), v.clone()));
+            for key in ["ok", "temperature", "channel"] {
+                assert!(got[0]["values"][key] == v[key] || got[0]["values"][key].as_f64() == v[key].as_f64(), "{key}: {got}");
+            }
+            assert_eq!((&got[0]["count"], &got[0]["evidence"]), (&json!(5), &json!("repeats")));
+        }
+        let sky = sent(&remote(), json!({ "id": 165 }));
+        for clock in [0.6, 1.0, 1.9] {
+            let runs: Vec<f64> = sky.iter().map(|r| r * clock).collect();
+            assert_eq!(heard(&remote(), &runs)[0]["raw"], "a5", "at a clock {clock} times the usual");
+        }
+        assert_eq!(heard(&remote(), &sky.iter().map(|r| r * 4.0).collect::<Vec<_>>()), json!([]), "a unit no such chip has");
+    }
+
+    #[test]
+    fn a_lone_row_is_proven_by_its_sum() {
+        for (t, h) in [(-8.5, json!(41)), (0.0, json!(0)), (204.7, Value::Null), (-204.7, json!(100))] {
+            let runs = sent(&station(), json!({ "temperature": t, "humidity": h }));
+            assert_eq!(runs.len(), 2 * (9 + 32) - 1, "the last gap is silence");
+            let got = &heard(&station(), &runs)[0];
+            assert_eq!((got["values"]["temperature"].as_f64(), got["values"].get("humidity"), &got["integrity"]), (Some(t), (!h.is_null()).then_some(&h), &json!("passed")));
+            // a preamble that lost pulses, down to the fewest; then one more
+            assert_eq!(heard(&station(), &runs[6..])[0]["raw"], got["raw"]);
+            assert_eq!(heard(&station(), &runs[8..]), json!([]));
+        }
+        assert!(encode(&station(), &json!({ "temperature": -204.8, "humidity": 1 })).is_err(), "a sign and eleven bits");
+        // every single bit that is wrong is found, and said to be a sum that does not hold
+        let runs = sent(&station(), json!({ "temperature": 21.5, "humidity": 60 }));
+        for bit in 4..32 {
+            let mut hurt = runs.clone();
+            let at = 2 * (9 + bit);
+            hurt[at] = 2000.0 - hurt[at];
+            let e = examine(&[station()], &json!({ "runs": hurt })).unwrap();
+            assert_eq!((&e["status"], &e["reading"], &e["candidates"][0]["integrity"]), (&json!("partial"), &Value::Null, &json!("failed")), "bit {bit}: {e}");
+        }
+    }
+
+    #[test]
+    fn a_burst_is_one_thing_or_said_to_be_open() {
+        let (t, v) = (thermometer(), json!({ "ok": true, "temperature": 1, "channel": 1 }));
+        let runs = sent(&t, v);
+        let is = |records: &[Value], runs: &[f64]| examine(records, &json!({ "runs": runs })).unwrap();
+        let one = is(&[t.clone()], &runs);
+        assert_eq!((&one["status"], &one["reading"]["integrity"], &one["reading"]["why"]), (&json!("valid"), &json!("absent"), &Value::Null));
+        let mut twin = t.clone();
+        twin["id"] = json!("twin");
+        for records in [[t.clone(), twin.clone()], [twin, t.clone()]] {
+            let e = is(&records, &runs);
+            assert_eq!((&e["status"], &e["reading"], e["candidates"].as_array().unwrap().len()), (&json!("ambiguous"), &Value::Null, 2));
+        }
+        let few = is(&[t.clone()], &runs[..69]);
+        assert_eq!((&few["status"], &few["candidates"][0]["why"]), (&json!("partial"), &json!("equal rows: 2 of the 3 asked for")));
+        assert_eq!(is(&[t], &[500.0, 9000.0, 500.0])["status"], "no_match");
+        assert!(examine(&[], &json!({})).is_err());
+    }
+
+    #[test]
+    fn what_proves_nothing_is_not_a_reading() {
+        let t = thermometer();
+        let runs = sent(&t, json!({ "ok": true, "temperature": 1, "channel": 1 }));
+        let row = 2 * 17;
+        assert_eq!(heard(&t, &runs[..2 * row + 1]), json!([]), "two rows are not three");
+        assert_eq!(heard(&t, &runs[..3 * row + 1])[0]["count"], 3);
+        let odd: Vec<f64> = runs.iter().map(|r| if *r == 2000.0 { 1000.0 } else { *r }).collect();
+        assert_eq!(heard(&t, &odd), json!([]), "all zeros");
+        let mut other = t.clone();
+        other["fields"][1]["fixed"] = json!(5);
+        assert_eq!(heard(&other, &runs), json!([]), "a constant that is not there");
+        for v in [12.7, -12.8] {
+            assert_eq!(heard(&t, &sent(&t, json!({ "ok": true, "temperature": v, "channel": 1 }))), json!([]), "{v} is out of range");
+        }
+        let mut far = json!({ "runs": runs, "hz": 433.92e6 });
+        assert_eq!(decode(&[t.clone()], &far).unwrap().as_array().unwrap().len(), 1);
+        far["hz"] = json!(434.4e6);
+        assert_eq!(decode(&[t], &far).unwrap(), json!([]), "another frequency");
+    }
+
+    #[test]
+    fn nonsense_is_refused() {
+        for runs in [json!([]), json!([1, 0]), json!([1, "a"]), json!(vec![1; MAX_RUNS + 1])] {
+            assert!(decode(&[], &json!({ "runs": runs })).is_err());
+        }
+        let t = thermometer();
+        for (v, says) in [(json!({}), "ok has no value"), (json!({ "ok": true, "temperature": 99, "channel": 1 }), "does not fit its 8 bits"),
+            (json!({ "ok": true, "temperature": 1, "channel": 0 }), "channel does not fit")] {
+            assert!(encode(&t, &v).unwrap_err().contains(says), "{v}");
+        }
+        assert!(encode(&json!({ "fields": [{ "name": "a" }] }), &json!({})).unwrap_err().contains("1 to 512 bits"));
+    }
+}
