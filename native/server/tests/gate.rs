@@ -340,7 +340,8 @@ fn only_so_many_connections_are_kept_and_the_rest_are_closed() {
 fn a_gate_that_holds_all_it_can_says_so() {
     let door = Door::new();
     let host = door.1.strip_prefix("http://").unwrap();
-    let slow: Vec<_> = (0..80).map(|_| {
+    // more than it holds: a question of `status` between them takes a place, and the one it turns away is gone
+    let slow: Vec<_> = (0..100).map(|_| {
         let mut s = TcpStream::connect(host).unwrap();
         s.write_all(b"POST /radios/attic/call HTTP/1.1\r\nContent-Length: 2\r\n\r\n").unwrap();
         s

@@ -7,7 +7,9 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd) # cargo reads its settings from where it is called, so nothing moves
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
-for crate in native native/core native/rhai native/survey native/radio native/server; do
+# every crate git knows: a list written here left out native/core, and its lines had no reading
+crates=$(git -C "$root" ls-files 'native/Cargo.toml' 'native/*/Cargo.toml' | xargs -n1 dirname)
+for crate in $crates; do
   cargo llvm-cov --quiet --manifest-path "$root/$crate/Cargo.toml" --locked --lcov --output-path "$out/${crate//\//-}.lcov"
 done
 echo "rust-coverage: $(ls "$out"/*.lcov | wc -l | tr -d ' ') reading(s) in $1"
