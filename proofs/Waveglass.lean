@@ -14,3 +14,4 @@ import Waveglass.Front
 import Waveglass.Watch
 import Waveglass.Ws
 import Waveglass.Setup
+import Waveglass.Decoder
