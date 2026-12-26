@@ -5,10 +5,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import '../src/auto-gain.js';
 import '../src/cushion.js';
 import '../src/pan.js';
+import '../src/patience.js';
 import '../src/setup-model.js';
 import '../src/watch.js';
 
-const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain } = globalThis;
+const { WaveglassCushion: cushion, WaveglassPan: pan, WaveglassAutoGain: gain, WaveglassPatience: patience } = globalThis;
 const ROUNDS = 200000;
 
 /** Nanoseconds a call, the median of seven runs. */
@@ -40,6 +41,8 @@ export const FIGURES = [
   { module: 'src/cushion.js', name: 'a block of audio', bound: 100, run: (i) => { sink += hand.excess(i % 60000); if (hand.ready(i % 60000)) hand.played(128); if (i % 997 === 0) hand.dry(); } },
   // once a search
   { module: 'src/auto-gain.js', name: 'the levels of two stages', bound: 60000, run: () => { sink += gain.levels(STAGES).length; }, rounds: 2000 },
+  // once an attempt to reach a radio, twelve seconds apart
+  { module: 'src/patience.js', name: 'the pause before the next call', bound: 500, run: (i) => { sink += patience.pause(i % 9, i % 1000); } },
   // once a page
   { module: 'src/setup-model.js', name: 'an id beside 32 radios', bound: 60000, run: () => { sink += model.idOf('Attic', TAKEN).length; }, rounds: 2000 },
   { module: 'src/setup-model.js', name: 'an import of 32 radios told', bound: 6e6, run: () => { sink += model.plan(RADIOS, RADIOS).length; }, rounds: 50 },

@@ -3,13 +3,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import '../src/pan.js';
 
-const { along, inZoom, paced, gestures } = globalThis.WaveglassPan;
+const { reach, along, inZoom, paced, gestures } = globalThis.WaveglassPan;
 const BASE = { rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 0, dir: 1 };
 
 test('the station stays while the receiver reaches it, then goes along on the grid', () => {
   assert.deepEqual(along({ ...BASE, centre: 99.7e6 }), { view: 99.7e6, freq: 99.7e6, listen: 99.2e6 });
   assert.deepEqual(along({ ...BASE, centre: 101e6 }), { view: 101e6, freq: 101e6, listen: 100e6 });
   assert.deepEqual(along({ ...BASE, centre: 97e6, dir: -1 }), { view: 97e6, freq: 97e6, listen: 98e6 });
+});
+test('a channel the receiver takes keeps its widest filter inside the band', () => {
+  // 90.9 MHz from 91.963 at 2.4 MS/s: 45 % of the rate allows it, the receiver does not
+  assert.equal(reach(2400000), 1010000);
+  assert.equal(reach(8000000), 3600000);
+  const a = along({ ...BASE, listen: 90.9e6, centre: 91.963e6 });
+  assert.ok(Math.abs(a.listen - a.freq) <= 1010000 && a.listen === 91e6, JSON.stringify(a));
 });
 test('nothing tuned stays so, and the radio\'s range ends the way', () => {
   assert.deepEqual(along({ ...BASE, listen: 0, centre: 99.7e6 }), { view: 99.7e6, freq: 99.7e6, listen: 0 });
@@ -29,7 +36,7 @@ test('any move the page may make is one the server takes', () => {
     const listen = 24e6 + r(1742000000);
     const a = along({ ...BASE, rate, listen, step: [500, 12500, 25000, 100000][r(4)], guard: [0, 30000, 150000][r(3)],
       dir: r(2) ? 1 : -1, centre: listen + (r(4e7) - 2e7) });
-    assert.ok(Math.abs(a.listen - a.freq) <= rate * 0.45 && a.freq >= 24e6 && a.freq <= 1766e6 && a.listen >= 24e6 && a.listen <= 1766e6, JSON.stringify(a));
+    assert.ok(Math.abs(a.listen - a.freq) <= reach(rate) && a.freq >= 24e6 && a.freq <= 1766e6 && a.listen >= 24e6 && a.listen <= 1766e6, JSON.stringify(a));
   }
 });
 test('a zoomed window moves first, and the radio takes what is left', () => {

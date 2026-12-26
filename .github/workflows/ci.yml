@@ -185,6 +185,8 @@ jobs:
           readings="--browser test/.out/cov-sim.json --browser test/.out/cov-demo.json --browser test/.out/cov-bridges.json --browser test/.out/cov-many.json --browser test/.out/cov-remote.json --browser test/.out/cov-radios.json --browser test/.out/cov-landing.json --browser test/.out/cov-entities.json --browser test/.out/cov-site.json --python test/.out/cov-python.json --rust test/.out/rust/native.lcov --rust test/.out/rust/native-rhai.lcov --rust test/.out/rust/native-server.lcov --node $NODECOV"
           NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs $readings >/dev/null 2>&1 || true
           node scripts/coverage.mjs $readings
+          # and the page's code whole, not only what the change touches
+          NODE_V8_COVERAGE=$NODECOV node scripts/coverage.mjs --whole $readings
       - uses: actions/upload-artifact@v4
         if: always()
         with:

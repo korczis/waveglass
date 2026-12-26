@@ -292,6 +292,46 @@ class RemoteTest(unittest.TestCase):
             self.assertEqual(remote.Relay(env["WAVEGLASS_RELAY_API"], "k1", "hush").servers(), [])
         self.assertNotIn("hush", str(told.call_args), "a secret is not written down")
 
+    def test_a_relay_that_is_late_is_asked_once_more_and_the_caller_stays(self):
+        """A relay that never answers: two connections are tried, and the direct way of the second holds."""
+        heard = []
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as mute:
+            mute.bind(("127.0.0.1", 0))
+            mute.settimeout(0.2)
+            relay = [aiortc.RTCIceServer(urls=f"turn:127.0.0.1:{mute.getsockname()[1]}?transport=udp", username="u", credential="p")]
+
+            async def go():
+                pc = aiortc.RTCPeerConnection()
+                pc.createDataChannel("api")
+                host = mock.Mock(key=KEY)
+                host.admit.return_value = True
+                with mock.patch("builtins.print") as told:
+                    caller = remote.Caller(host, [], relay)
+                    first = caller.pc
+                    try:
+                        await pc.setLocalDescription(await pc.createOffer())
+                        said = await caller.answer({"sdp": pc.localDescription.sdp})
+                        self.assertIsNot(caller.pc, first)
+                        self.assertEqual(first.connectionState, "closed")
+                        self.assertFalse(caller.over.is_set(), "the caller has not left")
+                        await pc.setRemoteDescription(aiortc.RTCSessionDescription(said["sdp"], "answer"))
+                        for _ in range(100):
+                            if caller.pc.connectionState == "connected":
+                                break
+                            await asyncio.sleep(0.1)
+                        self.assertEqual(caller.pc.connectionState, "connected")
+                    finally:
+                        await caller.close()
+                        await pc.close()
+                self.assertIn("asked once more", str(told.call_args_list))
+            asyncio.run(go())
+            while True:
+                try:
+                    heard.append(mute.recvfrom(2048)[1])
+                except TimeoutError:
+                    break
+        self.assertEqual(len(set(heard)), 2, "each connection asks from a port of its own")
+
     def test_a_firewall_can_name_its_ports(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.bind(("127.0.0.1", 0))

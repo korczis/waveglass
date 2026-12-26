@@ -106,7 +106,7 @@ export function facts(root) {
   const [lna, vga] = ['lna', 'vga'].map((id) => hackrf.gains.find((g) => g.id === id));
   const amp = hackrf.switches.find((s) => s.id === 'amp').gain.on;
   const bandwidth = hackrf.usable_bandwidth;
-  const listen = Number(pick(server, /half = out\["rate"\] \/ 2 \* ([\d.]+)/, 'where a channel may lie')[1]) / 2;
+  const listen = Number(pick(read(root, 'server/fm.py'), /return min\(rate \* ([\d.]+), rate \/ 2 - IQ_STOP\)/, 'where a channel may lie')[1]);
   const pilot = num(pick(sim, /^PILOT_HZ = ([\d_.]+)/m, 'PILOT_HZ')[1]);
   const dspRate = Number(pick(demo, /const DSP_RATE = (\d+)/, 'DSP_RATE')[1]);
   const usbRates = pick(usb, /const RATES = \[([^\]]+)\]/, 'the WebUSB rates')[1].split(',').map(Number);
