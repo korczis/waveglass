@@ -37,7 +37,7 @@ function upstreams(change = {}) {
   const pins = { upstreams: {} };
   for (const [name, tree] of Object.entries(files)) {
     for (const [f, text] of Object.entries(tree)) { mkdirSync(dirname(join(dir, name, f)), { recursive: true }); writeFileSync(join(dir, name, f), text); }
-    const git = (...a) => execFileSync('git', ['-C', join(dir, name), '-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const git = (...a) => execFileSync('git', ['-C', join(dir, name), '-c', 'user.name=t', '-c', 'user.email=none', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     git('init', '-q'); git('add', '.'); git('commit', '-qm', 'x');
     pins.upstreams[name === 'tests' ? 'rtl_433_tests' : name] = { commit: git('rev-parse', 'HEAD').trim() };
   }
