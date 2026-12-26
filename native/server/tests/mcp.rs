@@ -131,7 +131,8 @@ fn an_agent_drives_the_simulated_radio() {
     let mut sim = Running(Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("serve").env("WAVEGLASS_ROOT", ROOT).env("WAVEGLASS_STATE", &state).env("WAVEGLASS_PORT", "0")
         .stdout(Stdio::piped()).spawn().unwrap());
     let mut line = String::new();
-    BufReader::new(sim.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let mut out = BufReader::new(sim.0.stdout.take().unwrap()); // held to the end: a program whose reader left dies of its next line
+    out.read_line(&mut line).unwrap();
     let url = line.split(' ').find(|w| w.starts_with("http://")).expect("the server says where it listens").to_string();
     let mut a = Agent::new(&format!("{url}/"), &[]);
 

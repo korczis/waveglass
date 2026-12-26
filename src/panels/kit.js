@@ -8,6 +8,7 @@
 //   name(hz)            the station's name, or ''
 //   genre(pty)          the RDS programme type
 //   listen(hz)          puts the dial there
+//   board               what the page keeps for the reader (src/board.js)
 //   tokens()            the theme's colours; chart(el, base) an ECharts instance in that theme
 (function () {
   const mhz = (hz) => (hz / 1e6).toFixed(3);

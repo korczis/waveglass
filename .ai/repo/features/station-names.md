@@ -15,7 +15,7 @@ tags: [receiver, ui]
 
 ## What it does
 
-It names the FM stations in the tuned band from their RDS, whether or not anyone listens to them, and keeps the list steady: a signal that fades for a moment keeps its row, and readings change twice a second.
+It names the FM stations in the tuned band from their RDS, whether or not anyone listens to them, and keeps the list steady: a signal that fades for a moment keeps its row, one that wavers keeps it longer each time it comes back, and readings change twice a second. The board of stations stands by name, by frequency or the strongest first. Between two stations the page is silent until the new one is there.
 
 ## What it does not do
 
@@ -25,6 +25,8 @@ It guesses no name: a station that sends no RDS, or too weak a signal to read it
 
 - test: stations by name: the list, the spectrum and the card read one name
 - test: nothing jumps or flickers
+- test: the board of stations stands by name
+- test: between two stations it is silent
 - test: it_names_a_station_nobody_listens_to
 - test: a_station_that_scrolls_keeps_the_name_it_shows_most
 - doc: **Names the stations.**

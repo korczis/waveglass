@@ -206,3 +206,20 @@ fn a_silent_reader_is_asked_and_then_let_go() {
     p.0.read_to_end(&mut left).unwrap(); // and then no more: the server closes
     assert!(!left.is_empty() && left.chunks(2).all(|c| c == [0x89, 0]), "{left:?}");
 }
+
+#[test]
+fn a_write_that_fails_ends_the_whole_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut p = Peer(TcpStream::connect(listener.local_addr().unwrap()).unwrap());
+    p.0.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let stream = listener.accept().unwrap().0;
+    let way = stream.try_clone().unwrap();
+    let talk = std::thread::spawn(move || speak(stream, Vec::new(), &|_, _| Err("no such stream".into()), Duration::from_secs(60)));
+    p.json();
+    way.shutdown(std::net::Shutdown::Write).unwrap(); // the way to the reader is gone, the one from it is not
+    p.say(json!({ "subscribe": { "id": 1, "stream": "frames" } }));
+    let _ = talk.join().unwrap(); // it does not wait a minute for a reader it cannot answer
+    let mut left = Vec::new();
+    p.0.read_to_end(&mut left).unwrap();
+    assert!(left.is_empty(), "{left:?}");
+}

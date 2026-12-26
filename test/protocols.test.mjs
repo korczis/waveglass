@@ -167,5 +167,23 @@ check('the build refuses a stale file, a broken level, a level that oversteps, a
       /base\/extra\/x\.rhai: base\/ has the folders modulation, coding, framing/]) assert.match(r.stderr, says);
   } finally { rmSync(dir, { recursive: true }); }
 });
+check('HT12E reads a datasheet waveform written by hand, not by the encoder (gap-first)', () => {
+  // Holtek 2^12-Series p.8 worked example a3e: A0..AD11 = 1 0 1 0 0 0 1 1 1 1 1 0, built straight
+  // from Fig.4 (12-bit low pilot, sync pulse) and Fig.5 (a bit is the gap, then the pulse), so this
+  // test shares no encoder with the decoder — it must fail on a pulse-first record.
+  const ht = protocols.find((p) => p.id === 'ht12e');
+  assert.ok(ht && ht.line.first === 'gap', 'ht12e is a gap-first record');
+  const T = 300;
+  const bits = [1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 0];
+  const runs = [];
+  for (let w = 0; w < 4; w += 1) {
+    runs.push(T); // the sync pulse that opens a word
+    for (const b of bits) runs.push(...(b ? [2 * T, T] : [T, 2 * T])); // each bit: gap, then pulse
+    if (w < 3) runs.push(36 * T); // the 12-bit (36-element) pilot held low between words
+  }
+  const [got] = decode(runs, 433.92e6).filter((r) => r.protocol === 'ht12e');
+  assert.equal(got && got.raw, 'a3e', 'the hand-built HT12E a3e burst reads a3e');
+  assert.deepEqual(got.values, { id: 163, button: 14 }, 'and reads its fields');
+});
 console.log(failed ? `protocols: ${failed} failed` : `protocols: ${held} cases held`);
 process.exitCode = failed ? 1 : 0;

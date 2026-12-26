@@ -16,6 +16,7 @@
     } },
     "line": { "type": "object", "required": ["zero", "one", "mark", "tolerance"], "additionalProperties": false, "properties": {
       "unit": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 10, "maximum": 5000 } },
+      "first": { "enum": ["pulse", "gap"] },
       "zero": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 1, "maximum": 50000 } },
       "one": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 1, "maximum": 50000 } },
       "mark": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 1, "maximum": 50000 } },
