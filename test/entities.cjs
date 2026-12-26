@@ -312,7 +312,7 @@ async function step(name, fn) {
     await L(() => { document.getElementById('in-freq').value = '9000'; document.getElementById('tune-form').requestSubmit(); });
     await page.waitForFunction(() => /frekvence musí ležet mezi \d+ a \d+ Hz/.test(document.getElementById('tune-error').textContent));
     assert.match(await L(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 9000 }).catch((e) => e.message)), /^freq must be within/);
-    assert.equal(await L(() => window.WaveglassApp.AGENT.presets()[1].label), 'Airband');
+    assert.equal(await L(() => window.WaveglassApp.AGENT.presets().some((b) => b.label === 'Airband')), true);
     // what fails is told in Czech too: audio that cannot start, a status that cannot be read
     await L(() => {
       const { createPlayer } = window.WaveglassAudio;

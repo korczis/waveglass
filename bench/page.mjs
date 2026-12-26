@@ -7,6 +7,8 @@ import '../src/auto-gain.js';
 import '../src/bands.js';
 import '../src/band-list.js';
 import '../src/allocations.js';
+import '../src/tree.js';
+import '../src/band-tree.js';
 import '../src/cushion.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
@@ -88,8 +90,12 @@ const PACKAGE = readFileSync(fileURLToPath(new URL('../docs/examples/profiles/vo
 await receivers.install(PACKAGE);
 const BAND_ROWS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
 const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [24e6, 1766e6] };
-const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 }));
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
+const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS)];
+const TREE = globalThis.WaveglassTree.create(globalThis.WaveglassBandTree.source(PLAN, { lang: 'cs' }), { lang: 'cs' });
+const BRANCHES = TREE.branches(EVERY_BAND);
+const TREE_WORDS = { esc: (t) => t, row: (leaf) => globalThis.WaveglassBandList.rows([leaf.item], BAND_WORDS) };
+const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 }));
 export const FIGURES = [
   // each drag of the width, 60 a second
   { module: 'src/profiles.js', name: 'a request resolved', bound: 5e6, run: () => { sink += receivers.choose(null, { mode: 'nfm', width: 9000 }, { rate: 8e6, offset: 1e5, target: 'wasm' }).plan.nodes.length; }, rounds: 200 },
@@ -104,6 +110,10 @@ export const FIGURES = [
   // each frame, thirty a second at most: every band asked what is heard in it
   { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
   // once a radio is chosen
+  { module: 'src/tree.js', name: 'the tree of every band', bound: 20e6, run: () => { sink += TREE.branches(EVERY_BAND).length; }, rounds: 50 },
+  { module: 'src/tree.js', name: 'the tree drawn', bound: 20e6, run: () => { sink += globalThis.WaveglassTree.html(BRANCHES, TREE_WORDS).length; }, rounds: 100 },
+  { module: 'src/tree.js', name: 'a search as it is typed', bound: 20e6, run: () => { sink += TREE.search(EVERY_BAND, 'letectvi 124').length; }, rounds: 50 },
+  { module: 'src/band-tree.js', name: 'the signals under every branch', bound: 2e6, run: (i) => { for (const n of BRANCHES) sink += globalThis.WaveglassBandTree.heard(n.items, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 500 },
   { module: 'src/band-list.js', name: 'the list of bands drawn', bound: 500000, run: () => { sink += globalThis.WaveglassBandList.rows(BAND_ROWS, BAND_WORDS).length; }, rounds: 2000 },
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },

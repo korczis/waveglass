@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane, radios, arrives } = require('./panes.cjs');
+const { chooseBand, pane, radios, arrives } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -258,7 +258,7 @@ function serve(args, env = {}) {
     await pane(page, 'sound');
     await page.evaluate(() => { const v = document.getElementById('in-volume'); v.value = '0.4'; v.dispatchEvent(new Event('input')); });
     await pane(page, 'tune');
-    await page.click('[data-band="pmr446"]').catch(() => {});
+    await chooseBand(page, 'pmr446').catch(() => {});
     await page.goto(APP);
     await name('Attic');
     assert.equal(await page.inputValue('#in-volume'), '0.4');

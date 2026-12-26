@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane } = require('./panes.cjs');
+const { chooseBand, pane } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -255,7 +255,7 @@ async function serve() {
   await step('a band that is only looked at gives no sound, and says with what it can be heard', async () => {
     await open(`${SITE}/app/`);
     await pane(page, 'tune');
-    await page.click('#bands-list [data-band="ads-b"]');
+    await chooseBand(page, 'ads-b');
     await receives('waveglass.profile.analysis.spectrum');
     assert.equal(await page.isDisabled('#in-width'), true);
     assert.equal(await page.evaluate(() => window.__sdr.last.channel), null);

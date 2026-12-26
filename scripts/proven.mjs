@@ -93,7 +93,7 @@ export async function differs(lines, { pan, cushion, rows, gain, setup, wire, ai
     } else if (kind === 'block') {
       const [ends, x, i] = c;
       const blocks = ends.map(([from, to]) => ({ from, to }));
-      const found = plan.ask({ blocks, places: [] }, x);
+      const found = plan.ask({ blocks, places: [], channels: [] }, x);
       said = [found && blocks.indexOf(found.block)]; proven = [i];
     } else if (kind === 'hold') {
       said = air.hold(c[0]); proven = c[1];

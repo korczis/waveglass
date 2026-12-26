@@ -19,6 +19,7 @@ Everything left out follows a convention:
 | `mhz` | the centre the radio tunes to | required |
 | `mode` | what receives it: `wfm`, `nfm`, `am` or the id of a [profile](../profiles/README.md); `waveglass.profile.analysis.spectrum` for a band only looked at | required |
 | `hear` | for a band only looked at: what **Listen anyway** receives it with | none |
+| `kind` | the branch of the tree it stands in, a kind of [`allocations/uses.rhai`](../allocations/uses.rhai) | that of the plan's use with the nearest limits |
 | `about` | one or two sentences for the view | none |
 | `step` | the tuning step, Hz | the mode's: 100 kHz, 12.5 kHz, 25 kHz |
 | `rate` | the span to open, Hz | 8 MHz |
@@ -31,8 +32,8 @@ Everything left out follows a convention:
 | `start` | where the dial lands when the band opens, MHz | nowhere: the band is looked at |
 | `stay` | how long a scan stays on one that never stops, seconds | 8 for `wfm`, 30 otherwise |
 
-The list in the radio is drawn from the same data (`src/band-list.js`): the bands stand from the lowest
-frequency up, each with its limits in MHz, taken from `plan` and `parts` (from `mhz` when it has
+The list in the radio is a tree ([how it works](../docs/tree.md); `src/tree.js`, `src/band-tree.js`): kinds by the
+alphabet, in each its bands and the uses of the frequency plan. Each band stands with its limits in MHz, taken from `plan` and `parts` (from `mhz` when it has
 neither), and with what one does there: listen in its mode, read `data` (a view with the `devices`
 panel) or `view` the spectrum. A band the chosen radio does not receive carries a crossed circle. Where the radio
 looks, a number says how many signals stand in the band; a band out of view gets none, because

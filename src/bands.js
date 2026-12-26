@@ -68,7 +68,7 @@
     const own = v.panels || (station ? ['stations'] : plan.length ? ['channels', 'activity', 'log'] : ['activity', 'log']);
     const panels = own.includes('found') ? own : [...own, 'found']; // every band has a memory
     const audible = v.audible !== false && gives.includes('audio');
-    return { id, label: v.label, about: v.about || '', mhz: v.mhz, mode: v.mode, step: v.step || usual.step,
+    return { id, label: v.label, ...(v.kind ? { kind: v.kind } : {}), about: v.about || '', mhz: v.mhz, mode: v.mode, step: v.step || usual.step,
       rate: v.rate || RATE, width: v.width || usual.occupied, plan, parts: v.parts || [], panels,
       audible, card: v.card || (!audible ? 'traffic' : station ? 'station' : 'channel'), stay: v.stay || usual.stay, ...(v.hear ? { hear: v.hear } : {}), ...(v.start ? { start: v.start } : {}) };
   }

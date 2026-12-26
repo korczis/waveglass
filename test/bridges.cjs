@@ -15,7 +15,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const os = require('node:os');
 const { chromium } = require('playwright-core');
-const { pane, radios, tuneForm, unfolds } = require('./panes.cjs');
+const { chooseBand, pane, radios, tuneForm, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -258,14 +258,14 @@ const tcpPort = () => new Promise((resolve) => {
       && /TUNER 12 dB · BIASTEE/.test(document.getElementById('honesty').textContent));
     // a band wider than this radio: the widest span it has
     await pane(page, 'tune');
-    await page.click('[data-band="airband"]');
+    await chooseBand(page, 'airband');
     await page.waitForFunction(() => window.__sdr.params.freq === 125e6 && window.__sdr.params.rate === 2.4e6);
     // out of its range: said, and nothing changes
     await pane(page, 'tune');
     assert.equal(await page.getAttribute('[data-band="wi-fi-2-4-ghz"]', 'data-reach'), 'no', 'the list says it before a click');
     assert.match(await page.textContent('[data-band="wi-fi-2-4-ghz"]'), /out of range/);
     assert.equal(await page.getAttribute('[data-band="airband"]', 'data-reach'), 'all');
-    await page.click('[data-band="wi-fi-2-4-ghz"]');
+    await chooseBand(page, 'wi-fi-2-4-ghz');
     await page.waitForSelector('#tune-error:not(.hidden)');
     assert.match(await page.textContent('#tune-error'), /Wi-Fi 2\.4 GHz lies at 2400–2483\.5 MHz\. This radio receives [\d.]+ to 1766 MHz\./);
     assert.equal(await page.evaluate(() => window.__sdr.params.freq), 125e6, 'the radio stays where it was');
