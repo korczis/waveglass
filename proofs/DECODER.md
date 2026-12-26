@@ -81,6 +81,20 @@ and `proof`):
 Steps 1–3 are left unimplemented here (they touch `scripts/` and `server/`, outside this stream's
 scope) and are stated as the remaining work, not stubbed with `sorry`.
 
+## Gap-first coding and the proof
+
+A gap-first record (`first: "gap"`, for the Holtek HT12x and HT6P20) keys the gap before the pulse.
+Its per-symbol classification is still covered by `decode_encode`: the theorem matches a pair of
+durations to the `zero`/`one`/`mark` windows **in order** and never uses which run is physically the
+carrier-on, so a record that states its pairs as `[gap, pulse]` would discharge the obligation in the
+same way a pulse-first one does — for any record that meets `WF`. No record is instantiated against the
+proof yet (see the per-record wiring TODO above), so this holds for gap-first and pulse-first alike.
+What lies outside the model is the one-run framing shift — `rows()` skips the
+burst's opening sync pulse and reads the pilot and the next word's sync as one mark — which belongs
+to the mark-delimited multi-row parsing listed below as a remaining theorem, not yet proven. Until it
+is, a hand-built datasheet waveform decoding back to its worked example (the HT12E `a3e` case in
+`test/protocols.test.mjs`, which shares no encoder with the decoder) stands in as the evidence.
+
 ## Remaining theorems (stated, not stubbed)
 
 Honest TODO — the statements to prove next, none faked with `sorry`:
