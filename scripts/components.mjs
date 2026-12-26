@@ -59,7 +59,16 @@ export function prepare(spec, ctx) {
 }
 
 /** The tab title: the page, its kind, the product, each once (a catalogue's kind is the product). */
-export const pageTitle = (...parts) => [...new Set(parts.filter(Boolean))].join(' · ');
+// A search result shows about 65 characters: a longer title leaves out the kind, then the end of the name.
+export const TITLE_MAX = 65;
+export function pageTitle(...parts) {
+  const all = [...new Set(parts.filter(Boolean))];
+  const said = all.join(' · ');
+  if (said.length <= TITLE_MAX || all.length < 2) return said;
+  const [name, last] = [all[0], ` · ${all[all.length - 1]}`];
+  const room = TITLE_MAX - last.length;
+  return (name.length <= room ? name : `${name.slice(0, room - 1).replace(/[\s,;:(–-]+\S*$/, '')}…`) + last;
+}
 
 /** The model of a catalogue's or an entity's page: what site/templates/entity.html renders. */
 export function pageModel(p, ctx) {
