@@ -1137,6 +1137,7 @@
   "No RDS name yet": "Název z RDS zatím nepřišel",
   "Stations and carriers {1} dB above the noise floor. Click one to listen.": "Stanice a nosné aspoň {1} dB nad šumem. Kliknutím začnete poslouchat.",
   "On the dial": "Naladěno",
+  "Pick a station from the list.": "Vyberte stanici ze seznamu.",
   "Pick a station from the list or the spectrum: its name, what it plays and its stereo pilot show here.": "Vyberte stanici v seznamu nebo ve spektru: tady uvidíte její název, co vysílá a stereofonní pilot.",
   "The strongest signals in the tuned band, with level above the noise floor, and the station's name where RDS gave one.": "Nejsilnější signály v naladěném pásmu s úrovní nad šumem a s názvem stanice, pokud ho RDS poslalo.",
   "No signal stands 8 dB above the noise floor in this band.": "V tomto pásmu žádný signál nevyčnívá 8 dB nad šumové dno.",

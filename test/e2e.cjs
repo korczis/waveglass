@@ -190,6 +190,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.deepEqual(fit.out, [], width + ' px: a control outside its card');
       assert.ok(fit.aligned && fit.bottom > fit.top && fit.bottom <= 800, JSON.stringify(fit));
     }
+    // with no station chosen the card says what to do, whole: a text that scrolls is out of a keyboard's reach
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+    await page.waitForSelector('.fm-desk #rds-empty');
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.deepEqual(await page.evaluate(() => { const e = document.getElementById('now-playing'); return [e.scrollHeight > e.clientHeight, e.innerText.trim().length > 0]; }), [false, true], width + ' px: the empty card fits');
+    }
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
+    await page.waitForFunction(() => window.__sdr?.frames > 4);
     await page.setViewportSize({ width: 1600, height: 1000 });
     for (const scale of [2, 4, 1]) {
       const button = '#fm-zoom [data-scale="' + scale + '"]';
