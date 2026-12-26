@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 
 use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
-use waveglass_dsp::receiver::{pcm, Channel, Listen, Mode, Receiver, AUDIO_RATE, MODES};
+use waveglass_dsp::receiver::{pcm, reach, Channel, Listen, Mode, Receiver, AUDIO_RATE, MODES};
 use waveglass_dsp::sim::Sim;
 
 fn air(freq: i64, rate: u32) -> Sim {
@@ -113,6 +113,19 @@ fn the_wire_is_always_two_channels_of_16_bits() {
     let wire = |x: &[f32], n| { let mut b = Vec::new(); pcm(x, n, &mut b); b.chunks(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect::<Vec<_>>() };
     assert_eq!(wire(&[0.0, 1.0, -3.0], 1), [0, 0, 32_767, 32_767, -32_767, -32_767]);
     assert_eq!(wire(&[0.5, -0.5], 2), [16_383, -16_383]);
+}
+#[test]
+fn every_channel_within_reach_is_received_at_every_width() {
+    assert_eq!([2_000_000, 2_400_000, 8_000_000].map(reach), [810_000, 1_010_000, 3_600_000]);
+    for rate in [2_000_000, 2_400_000, 4_000_000, 10_000_000, 20_000_000] {
+        for (m, side) in MODES.iter().flat_map(|m| [(m, 1.0), (m, -1.0)]) {
+            let at = side * reach(rate) as f64;
+            assert!(Receiver::new(rate, at, m.id, Listen { width: Some(m.max), ..Listen::default() }).is_ok(), "{} at {at} of {rate}", m.id);
+            assert!(Channel::new(rate, at).is_ok());
+        }
+    }
+    let past = Listen { width: Some(260_000), ..Listen::default() };
+    assert!(Receiver::new(2_400_000, 1_080_000.0, "wfm", past).is_err(), "the 45 % that were let through before");
 }
 #[test]
 fn what_it_cannot_receive_it_says() {

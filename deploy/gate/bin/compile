@@ -1,0 +1,4 @@
+#!/bin/sh
+# Nothing is compiled: it is proven that the program runs here, or the release is refused.
+cd "$1" && chmod 755 waveglass
+env -u WAVEGLASS_GATE_UPLINK ./waveglass gate 2>&1 | grep -q WAVEGLASS_GATE_UPLINK

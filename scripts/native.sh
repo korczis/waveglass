@@ -4,9 +4,12 @@
 #                                          both with the devices heard (native/devices.rs)
 #   src/wasm/agdsp.wasm                    the page's, inlined by scripts/build.mjs (base64)
 #   src/wasm/rhai.wasm                     the interpreter of bands/*.rhai (native/rhai)
+#   server/native/waveglass                waveglass's own program (native/server): `waveglass mcp`
+# --no-tests leaves the crates' tests to scripts/rust-coverage.sh, which runs them too (CI).
 # All are build outputs and never committed. Needs cargo and the wasm32-unknown-unknown target.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+tests=1; [ "${1:-}" = --no-tests ] && tests=
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/native/target}"
 cargo build --quiet --manifest-path native/Cargo.toml --release --locked
 mkdir -p server/native src/wasm
@@ -22,12 +25,16 @@ node -e '
   if (missing.length) { console.error("native.sh: the wasm module lacks " + missing.join(", ")); process.exit(1); }
 ' src/wasm/agdsp.wasm
 # The devices heard (native/devices.rs, native/abi.rs): their tests, off a simulated air.
-cargo test --quiet --manifest-path native/Cargo.toml --locked
+[ -z "$tests" ] || cargo test --quiet --manifest-path native/Cargo.toml --locked
 # What a scanner decides (native/core): its tests.
-cargo test --quiet --manifest-path native/core/Cargo.toml --locked
+[ -z "$tests" ] || cargo test --quiet --manifest-path native/core/Cargo.toml --locked
 # The band views' scripting host (native/rhai, ADR 0006): its tests, then the module the build and the page run.
-cargo test --quiet --manifest-path native/rhai/Cargo.toml --locked
+[ -z "$tests" ] || cargo test --quiet --manifest-path native/rhai/Cargo.toml --locked
 cargo build --quiet --manifest-path native/rhai/Cargo.toml --release --locked --target wasm32-unknown-unknown
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/waveglass_rhai.wasm" src/wasm/rhai.wasm
+# waveglass's own program (native/server, ADR 0012); its tests start the simulated radio.
+cargo build --quiet --manifest-path native/server/Cargo.toml --release --locked
+cp "$CARGO_TARGET_DIR/release/waveglass" server/native/waveglass
+[ -z "$tests" ] || cargo test --quiet --manifest-path native/server/Cargo.toml --locked
 echo "native.sh: src/wasm/rhai.wasm ($(wc -c < src/wasm/rhai.wasm | tr -d ' ') bytes)"
 echo "native.sh: server/native/libagdsp.* and src/wasm/agdsp.wasm ($(wc -c < src/wasm/agdsp.wasm | tr -d ' ') bytes) from $(grep -o 'rev = "[0-9a-f]*"' native/Cargo.toml)"

@@ -93,7 +93,7 @@ export const DESCRIPTION = 'Spectrum, waterfall and a WFM, NFM and AM receiver w
   + 'script and agent on your network. Try the live demo.';
 
 /** The landing's model: every derived value and block of site/templates/index.html. */
-export function renderLanding({ root, features, matrix, steps, pyTests, revision, repo, entities, ext, t = (x) => x }) {
+export function renderLanding({ root, features, matrix, steps, units, revision, repo, entities, ext, t = (x) => x }) {
   const { r, link } = entities;
   const to = (key, label, cls) => link(r, key, '', { label, ...(cls ? { cls } : {}) });
   // a link that stands alone (a card's title, a tool's name): a 44 px target
@@ -115,7 +115,7 @@ export function renderLanding({ root, features, matrix, steps, pyTests, revision
     [Object.keys(openapi.paths).length, 'HTTP routes in the API document', 'server/openapi.json'],
     [mcp.tools.length, 'MCP tools, stdio and WebMCP', 'server/mcp.json'],
     [steps.length, 'browser test steps in Chrome', 'test/e2e.cjs'],
-    [pyTests, 'unit and server tests', 'tests'],
+    [units, 'unit and server tests', 'tests'],
   ];
   const blob = (file, line) => `${repo}/${statSync(join(root, file)).isDirectory() ? 'tree' : 'blob'}/${revision}/${file}${line ? `#L${line}` : ''}`;
   const statHtml = stats.map(([n, label, file]) => '<div class="flex flex-col items-center justify-center">'

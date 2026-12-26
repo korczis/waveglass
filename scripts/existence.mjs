@@ -10,7 +10,8 @@
 // renamed step or a removed control fails the gate rather than leaving a stale claim. The rest is
 // read from the tree:
 //   tested      an anchor names a step of test/*.cjs, a check of test/*.test.mjs or such a file
-//               itself (test/<name>.test.mjs), or a test_ function of tests/*.py
+//               itself (test/<name>.test.mjs), a test_ function of tests/*.py, or a #[test]
+//               function of native/ (scripts/rust-coverage.sh runs them)
 //   documented  an anchor is a phrase of README.md, and every `docs:` file exists
 //   enforced    a blocking rule the feature names is named by .github/workflows/ci.yml, and one
 //               of its tests runs in a CI job before the deploy
@@ -138,6 +139,7 @@ export function parseCi(root, file = '.github/workflows/ci.yml') {
     const run = /node (test\/[\w.-]+\.[cm]js)\b(.*)$/.exec(t);
     if (run) job.runs.push({ file: run[1], mode: (/--mode (\w+)/.exec(run[2]) || [])[1] || '*', line: i + 1 });
     if (/test\/pycov\.py|unittest discover/.test(t)) job.runs.push({ file: 'tests', mode: '*', line: i + 1 });
+    if (/scripts\/rust-coverage\.sh/.test(t)) job.runs.push({ file: 'native', mode: '*', line: i + 1 });
   });
   return { file, jobs, text };
 }
@@ -177,13 +179,22 @@ export function features(root = ROOT) {
     .sort((a, b) => (Number(a.meta.weight) || 0) - (Number(b.meta.weight) || 0) || a.path.localeCompare(b.path));
 }
 
+/** The unit and server tests: the test_ functions of tests/*.py and the #[test] functions of native/. */
+export function unitTests(root = ROOT) {
+  const named = (file, start) => lines(read(root, file)).flatMap((t, i, all) => {
+    const name = start.test(all[i - 1] || '') && /^\s*(?:def|fn) (\w+)/.exec(t);
+    return name ? [{ file, line: i + 1, name: name[1], modes: [] }] : [];
+  });
+  const rust = ['native', 'native/rhai', 'native/server', 'native/server/tests'].flatMap((d) => list(root, d, /\.rs$/));
+  return [...list(root, 'tests', /^test_.*\.py$/).flatMap((f) => named(f, /^/).filter((t) => t.name.startsWith('test_'))),
+    ...rust.flatMap((f) => named(f, /^\s*#\[test\]/))];
+}
+
 /** The matrix: one row per stable feature, a cell per column, each with its evidence. */
 export function matrix(root = ROOT) {
   const steps = list(root, 'test', /\.cjs$/).flatMap((f) => parseSteps(root, f));
   const checks = list(root, 'test', /\.test\.mjs$/).flatMap((f) => parseChecks(root, f));
-  const pyTests = list(root, 'tests', /^test_.*\.py$/).flatMap((f) => lines(read(root, f))
-    .map((t, i) => [t, i]).filter(([t]) => /^\s*def test_\w+/.test(t))
-    .map(([t, i]) => ({ file: f, line: i + 1, name: /def (test_\w+)/.exec(t)[1], modes: [] })));
+  const units = unitTests(root);
   const ci = parseCi(root);
   const production = ci.jobs.filter((j) => /production/i.test(j.name));
   const before = ci.jobs.filter((j) => !production.includes(j));
@@ -209,9 +220,9 @@ export function matrix(root = ROOT) {
       return e;
     }).filter(Boolean);
     // tested
-    const named = resolve('test', (a) => steps.find((s) => s.name.includes(a)) || pyTests.find((t) => t.name === a)
+    const named = resolve('test', (a) => steps.find((s) => s.name.includes(a)) || units.find((t) => t.name === a)
       || checks.find((c) => (c.whole ? c.name === a : c.name.includes(a))),
-      'names no step of test/*.cjs, no check or file of test/*.test.mjs and no test_ function of tests/*.py');
+      'names no step of test/*.cjs, no check or file of test/*.test.mjs, no test_ function of tests/*.py and no #[test] of native/');
     cells.tested = { evidence: named.map(({ file, line, name }) => ({ file, line, text: name })) };
     // documented
     const docs = resolve('doc', (a) => find(root, 'README.md', a), 'is no phrase of README.md');

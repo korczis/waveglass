@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 require('../src/demo.js');
 require('../src/front-end.js');
 require('../src/signals.js');
+require('../src/auto-gain.js');
 const record = (id) => JSON.parse(readFileSync(new URL(`../drivers/${id}.json`, import.meta.url), 'utf8'));
 
 check('the radios in the page have the front end of their records', () => {
@@ -43,5 +44,52 @@ check('the meter leaves out the spike the radio makes itself, never a signal bes
   assert.equal(level(frame, 99.9e6, 100.1e6, true), -50);
   assert.equal(level(frame, 99.9995e6, 100.0005e6, true), -30, 'a channel of the spike only');
   assert.equal(level(frame, 90e6, 91e6, true), null, 'outside the frame');
+});
+// What a HackRF answered on 2026-12-25 ([LNA + VGA dB, floor, strongest] in dBFS): the floor lies flat on the
+// converter's noise, dips where the converter gives next to nothing, and rises with the antenna's.
+const HEARD = {
+  '433 MHz': [[0, -78.3, -74], [4, -88.5, -84.2], [18, -78.5, -74.6], [22, -78.3, -73.8], [36, -78.2, -74.3], [40, -77.8, -73.6], [44, -77.6, -73],
+    [58, -73.9, -68.4], [62, -70.2, -63.5], [66, -66.4, -58.8], [80, -56, -46.9], [84, -52.3, -43.9], [98, -39.9, -28.7], [102, -36.2, -25.3]],
+  'FM, a strong band': [[0, -78.8, -61], [4, -83.6, -69.3], [18, -80.6, -52.5], [22, -80, -47.2], [36, -74.4, -33.8], [40, -71.1, -28.8], [44, -67.4, -25.1],
+    [58, -53.2, -12.1], [62, -48.6, -7.1], [66, -45.1, -4.9], [80, -38, -5], [84, -37.4, -5.2], [98, -36.6, -4.6], [102, -36.6, -5.1]],
+  // no antenna: the converter's noise alone, with a transmitter beside it and without
+  'a transmitter near': Array.from({ length: 103 }, (_, db) => [db, -78, db - 60]),
+  nothing: Array.from({ length: 103 }, (_, db) => [db, -78, -74]),
+};
+const { gains } = record('hackrf');
+const sum = (g) => Object.values(g).reduce((a, b) => a + b, 0);
+const climb = async (band, { lost, denied } = {}) => {
+  const tuned = [];
+  const waits = [];
+  const got = await window.WaveglassAutoGain.search(gains, {
+    set: async (g) => { tuned.push(g); return tuned.length !== denied; },
+    settle: async (ms) => { waits.push(ms); },
+    read: async (g) => { const [, floor, top] = HEARD[band].find(([db]) => db === sum(g)); return lost ? null : { floor, top }; } });
+  return { got, tuned, waits };
+};
+const [quiet, fm, near, nothing] = [await climb('433 MHz'), await climb('FM, a strong band'), await climb('a transmitter near'), await climb('nothing')];
+const none = [await climb('433 MHz', { lost: true }), await climb('433 MHz', { denied: 1 }), await climb('433 MHz', { denied: quiet.tuned.length })];
+check('every level stands on the steps of its stages, from the least gain to the most', () => {
+  const { levels } = window.WaveglassAutoGain;
+  const all = levels(gains);
+  assert.deepEqual([all[0], all.at(-1)], [{ lna: 0, vga: 0 }, { lna: 40, vga: 62 }]);
+  for (const at of all) for (const g of gains) assert.equal((at[g.id] - g.min) % g.step, 0);
+  assert.equal(levels([{ id: 'agc', min: 0, max: 1, step: 1 }]).length, 2, 'a level is not tried twice');
+});
+check('the gain is found where the noise off the antenna stands over the one of the converter', () => {
+  assert.deepEqual([quiet.got.why, sum(quiet.got.gains)], ['noise', 62]);
+  assert.deepEqual([fm.got.why, sum(fm.got.gains)], ['noise', 40]);
+  assert.deepEqual(quiet.tuned.at(-1), quiet.got.gains, 'and it is what the radio is left at');
+  // every level waits for the samples of the gain before to run out
+  assert.ok(quiet.waits.length === quiet.tuned.length - 1 && quiet.waits.every((ms) => ms >= 500));
+});
+check('a strong station stops the climb where it still has room; with no antenna it takes all there is', () => {
+  assert.equal(near.got.why, 'strong');
+  assert.ok(near.got.top <= -10 && near.got.top > -25, String(near.got.top));
+  assert.deepEqual(near.tuned.at(-1), near.got.gains);
+  assert.deepEqual([nothing.got.why, nothing.got.gains], ['most', { lna: 40, vga: 62 }]);
+});
+check('a radio that refuses, or sends no frame of the gain, is no answer', () => {
+  assert.deepEqual(none.map((r) => r.got), [null, null, null]);
 });
 console.log('front end: all passed');

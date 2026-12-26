@@ -17,6 +17,8 @@ tags: [ui]
 
 It tunes the shared receiver from any of those inputs and keeps the tuning in the address, so a link reopens the same station. The wheel or a drag over the spectrum moves the view along the band and the radio after it.
 
+**Find the gain** climbs through the radio's gain stages until the noise off the antenna stands over the radio's own, or a strong station comes near full scale.
+
 ## What it does not do
 
 It does not scan or search the band on its own.
@@ -29,7 +31,10 @@ It does not scan or search the band on its own.
 - test: the wheel, a drag and the . key move along the band, and the radio follows
 - test: ? opens the shortcuts dialog
 - test: test_tune_validates_and_answers_the_tuning_in_force
+- test: Find the gain climbs until the strongest signal has just room enough, and says why it stopped
+- test: the gain is found where the noise off the antenna stands over the one of the converter
 - doc: **Tunes like a radio.**
+- doc: **Finds its gain.**
 - explained: scroll over a digit, or click its upper or lower half
 - ui: freq-display
 - api: /api/tune

@@ -1,0 +1,205 @@
+//! A small HTTP/1.1 server: a thread and a connection for each request.
+//!
+//! A gate holds requests open for half a minute. A server that hands a new connection to a worker it
+//! believes idle leaves it unread behind a held one when two come together (tiny_http 0.12 does); here
+//! nobody waits for another's thread. What a stranger can take is bounded: connections, the size of a head
+//! and of a body, and the time to send them.
+use std::io::{self, Read, Write};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const HEAD_MAX: usize = 16 * 1024;
+const HEADERS_MAX: usize = 64;
+/// Connections at once; one more is closed unanswered.
+const CONNECTIONS_MAX: usize = 256;
+/// The time to send a whole request, and to take the answer.
+const SEND: Duration = Duration::from_secs(10);
+/// The time a reader gets to close first: closed under unread bytes, a connection loses its last answer.
+const LINGER: Duration = Duration::from_secs(1);
+
+/// The stream until a moment, whatever the number of reads.
+struct Until(TcpStream, Instant);
+impl Read for Until {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let left = self.1.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        self.0.set_read_timeout(Some(left))?;
+        self.0.read(buf)
+    }
+}
+
+/// A request whose head was read.
+pub struct Asked {
+    pub method: String,
+    pub path: String,
+    headers: Vec<(String, String)>,
+    /// What came behind the head.
+    rest: Vec<u8>,
+    stream: Until,
+}
+
+/// Why a body was not read.
+#[derive(Debug, PartialEq)]
+pub enum Unread {
+    TooLarge,
+    Broken,
+}
+
+impl Asked {
+    fn read(stream: TcpStream) -> Option<Self> {
+        let mut stream = Until(stream, Instant::now() + SEND);
+        let (mut raw, mut part) = (Vec::new(), [0; 4096]);
+        loop {
+            let n = stream.read(&mut part).ok().filter(|n| *n > 0)?;
+            raw.extend_from_slice(&part[..n]);
+            let mut headers = [httparse::EMPTY_HEADER; HEADERS_MAX];
+            let mut head = httparse::Request::new(&mut headers);
+            if let httparse::Status::Complete(end) = head.parse(&raw).ok()? {
+                let headers = head.headers.iter().map(|h| (h.name.to_ascii_lowercase(), String::from_utf8_lossy(h.value).into_owned())).collect();
+                let (method, path) = (head.method?.to_owned(), head.path?.to_owned());
+                return Some(Self { method, path, headers, rest: raw.split_off(end), stream });
+            }
+            if raw.len() > HEAD_MAX {
+                return None;
+            }
+        }
+    }
+
+    /// A header by its name in lower case, or "".
+    pub fn header(&self, name: &str) -> &str {
+        self.headers.iter().find(|(n, _)| n == name).map_or("", |(_, v)| v)
+    }
+
+    fn more(&mut self) -> Result<(), Unread> {
+        let mut part = [0; 4096];
+        let n = self.stream.read(&mut part).ok().filter(|n| *n > 0).ok_or(Unread::Broken)?;
+        self.rest.extend_from_slice(&part[..n]);
+        Ok(())
+    }
+    fn take(&mut self, n: usize) -> Result<Vec<u8>, Unread> {
+        while self.rest.len() < n {
+            self.more()?;
+        }
+        let tail = self.rest.split_off(n);
+        Ok(std::mem::replace(&mut self.rest, tail))
+    }
+
+    /// The body, of `most` bytes at most.
+    pub fn body(&mut self, most: usize) -> Result<Vec<u8>, Unread> {
+        if self.header("transfer-encoding").is_empty() {
+            let length = match self.header("content-length") {
+                "" => 0,
+                n => n.parse::<usize>().map_err(|_| Unread::Broken)?,
+            };
+            return if length > most { Err(Unread::TooLarge) } else { self.take(length) };
+        }
+        let mut body = Vec::new();
+        loop {
+            let (head, size) = loop {
+                match httparse::parse_chunk_size(&self.rest).map_err(|_| Unread::Broken)? {
+                    httparse::Status::Complete(found) => break found,
+                    httparse::Status::Partial if self.rest.len() > HEAD_MAX => return Err(Unread::Broken),
+                    httparse::Status::Partial => self.more()?,
+                }
+            };
+            if size > (most - body.len()) as u64 {
+                return Err(Unread::TooLarge);
+            }
+            self.take(head)?;
+            if size == 0 {
+                return Ok(body);
+            }
+            body.extend(self.take(size as usize)?);
+            self.take(2)?;
+        }
+    }
+
+    fn answer(mut self, status: u16, headers: &[(&str, &str)], body: Option<&str>) {
+        let mut text = format!("HTTP/1.1 {status} \r\nConnection: close\r\n");
+        for (name, value) in headers {
+            text += &format!("{name}: {value}\r\n");
+        }
+        if status != 204 {
+            text += &format!("Content-Length: {}\r\n", body.map_or(0, str::len));
+        }
+        text += "\r\n";
+        text += body.unwrap_or("");
+        let stream = &mut self.stream;
+        let _ = stream.0.set_write_timeout(Some(SEND));
+        // the reader may have left: then every step says so and none matters
+        if stream.0.write_all(text.as_bytes()).is_ok() && stream.0.shutdown(Shutdown::Write).is_ok() {
+            stream.1 = Instant::now() + LINGER;
+            let _ = io::copy(stream, &mut io::sink());
+        }
+    }
+}
+
+pub struct Server {
+    listener: TcpListener,
+    over: AtomicBool,
+}
+
+impl Server {
+    pub fn bind(addr: &str) -> io::Result<Self> {
+        Ok(Self { listener: TcpListener::bind(addr)?, over: AtomicBool::new(false) })
+    }
+    pub fn addr(&self) -> SocketAddr {
+        self.listener.local_addr().expect("a bound listener has an address")
+    }
+
+    /// Answers with what `answer` says of each request, a status and a body, until `stop`.
+    pub fn serve<F>(&self, headers: &'static [(&'static str, &'static str)], answer: F)
+    where
+        F: Fn(&mut Asked) -> (u16, Option<String>) + Send + Sync + 'static,
+    {
+        let (answer, open) = (Arc::new(answer), Arc::new(AtomicUsize::new(0)));
+        for stream in self.listener.incoming() {
+            if self.over.load(Ordering::SeqCst) {
+                return;
+            }
+            let Ok(stream) = stream else {
+                // untested-begin: it needs a process without a free descriptor, which no other test would survive
+                std::thread::sleep(Duration::from_millis(50)); // one will be free
+                continue;
+                // untested-end
+            };
+            if open.fetch_add(1, Ordering::SeqCst) >= CONNECTIONS_MAX {
+                open.fetch_sub(1, Ordering::SeqCst);
+                continue;
+            }
+            let (answer, open) = (answer.clone(), open.clone());
+            std::thread::spawn(move || {
+                if let Some(mut asked) = Asked::read(stream) {
+                    let (status, body) = answer(&mut asked);
+                    asked.answer(status, headers, body.as_deref());
+                }
+                open.fetch_sub(1, Ordering::SeqCst);
+            });
+        }
+    }
+
+    pub fn stop(&self) {
+        self.over.store(true, Ordering::SeqCst);
+        let _ = TcpStream::connect(self.addr()); // the listener wakes and sees it
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reader_that_is_late_reads_nothing_even_when_bytes_are_there() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut sender = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        sender.write_all(b"late").unwrap();
+        let stream = listener.accept().unwrap().0;
+        let mut late = Until(stream.try_clone().unwrap(), Instant::now());
+        assert_eq!(late.read(&mut [0; 4]).unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert_eq!(Until(stream, Instant::now() + SEND).read(&mut [0; 4]).unwrap(), 4);
+    }
+}

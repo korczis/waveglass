@@ -1,5 +1,5 @@
 {
  "schema": "waveglass-remote/1",
- "rendezvous": "",
+ "rendezvous": "https://waveglass.gigalixirapp.com",
  "stun": ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]
 }

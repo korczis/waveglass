@@ -43,6 +43,13 @@ impl Mode {
     }
 }
 
+/// How far from the centre of a band a channel of any mode and width may lie: clear of the radio's
+/// own filter, and with the widest channel's stopband still inside. Past it the kernels refuse.
+pub fn reach(rate: u32) -> i64 {
+    let edge = i64::from(rate / 2) - i64::from(MODES[0].max / 2) - WFM_TRANSITION as i64;
+    edge.min(i64::from(rate) * 45 / 100)
+}
+
 fn whole(rate: u32) -> Result<(), String> {
     if rate == 0 || rate % COMPOSITE_RATE != 0 {
         return Err(format!("rate {rate} is not a multiple of {COMPOSITE_RATE}"));
