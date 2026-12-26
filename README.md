@@ -394,6 +394,17 @@ waveglass remote
 printf '%s:%s\n' attic "$(printf %s "$WAVEGLASS_REMOTE_SECRET" | shasum -a 256 | cut -d' ' -f1)"
 ```
 
+Do not hand out that key. A guest gets one of its own, which can be taken back alone
+([ADR 0018](.ai/repo/adrs/0018-a-guest-has-a-key-of-its-own.md)):
+
+```sh
+export WAVEGLASS_REMOTE_GUESTS=/var/lib/waveglass/guests.json   # the same for `waveglass remote`
+waveglass guest add petr               # prints the link to send; it tunes and has no end
+waveglass guest add eva --listen --days 7
+waveglass guest list
+waveglass guest revoke petr            # the link opens nothing, and who is connected by it is let go
+```
+
 `waveglass remote` is one program and no other file, built by `scripts/native.sh`.
 `deploy/waveglass-remote.service` runs it under systemd with `/etc/waveglass-remote.env`. On the page
 it is under *Radio*, *Radios over the internet*, and `?remote=attic` opens it from a link. The
@@ -429,6 +440,7 @@ settings below, the radio also waits at a relay, which passes on what it cannot 
 | Its public name | `WAVEGLASS_REMOTE_NAME` | the radio's label |
 | The secret it proves itself with (32 characters or more) | `WAVEGLASS_REMOTE_SECRET` | none: required |
 | The key to tune (16 characters or more) | `WAVEGLASS_REMOTE_KEY` | none: nobody tunes |
+| The file with the guests' keys | `WAVEGLASS_REMOTE_GUESTS` | none: no guests |
 | Who may listen: `all` or `key` | `WAVEGLASS_REMOTE_LISTEN` | `key` |
 | Callers at once; one more place is kept for who holds the key | `WAVEGLASS_REMOTE_CALLERS` | `4` |
 | The UDP ports it uses, for a firewall that must let them in | `WAVEGLASS_REMOTE_PORTS` | any |

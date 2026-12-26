@@ -3,6 +3,7 @@
   "native/server/discovery.rs": { "test": "native/server/tests/discovery.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Hearing.lean" },
   "native/server/gate.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Door.lean" },
   "native/server/gateway.rs": { "test": "native/server/tests/gateway.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Asking.lean" },
+  "native/server/guests.rs": { "test": "native/server/tests/guests.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Guests.lean" },
   "native/server/http.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Bounds.lean" },
   "native/server/lib.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": { "none": "the list of the modules" }},
   "native/server/main.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": { "none": "it reads the environment and starts a program; the programs are proven in their own modules" }},

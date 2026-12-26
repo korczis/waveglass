@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use tokio::runtime::Runtime;
 use tokio::sync::watch;
 use tokio::time::timeout;
+use waveglass::guests::{now, Guests};
 use waveglass::http::{digest, Server};
 use waveglass::remote::{ports, proof, public, Reception, Settings, Times, BLOCK, RELAY_TTL_S};
 use waveglass::rendezvous::{self, Desk};
@@ -495,4 +496,36 @@ fn the_program_takes_its_settings_from_the_environment() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), format!("remote: Simulated radio waits for callers at {} (listen: key)\n", at.1));
     assert_eq!(String::from_utf8_lossy(&out.stderr), "waveglass remote: the rendezvous refuses this radio: no radio of that id and secret is enrolled here\n");
     assert!(String::from_utf8_lossy(&run("").stderr).starts_with("waveglass remote: WAVEGLASS_REMOTE_ID"));
+}
+
+#[test]
+fn a_guest_gets_what_its_key_allows_and_no_address_inside() {
+    let (radio, at) = (Radio::new(), place());
+    let file = std::env::temp_dir().join(format!("waveglass-guest-calls-{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let guests = Guests::new(file.to_str().unwrap());
+    remote(&at, &Settings { listen: "key".into(), guests: file.to_str().unwrap().into(), ..settings(&radio, &at) }, Times { guest: MS(50), ..quick() });
+    assert_eq!(at.call(&Page::new().asks("")).0, 401, "no guests yet, and no list");
+    let (petr, eva) = (guests.add("petr", true, None).unwrap(), guests.add("eva", false, Some(now() + 3600)).unwrap());
+
+    let (mut page, said) = Page::at(&at, &petr.key);
+    let sdp = said["sdp"].as_str().unwrap();
+    assert!(!sdp.contains("typ host") && said["proof"] == proof(&petr.key, "radio", sdp), "the radio proves the guest's key, and names nothing inside: {sdp}");
+    assert_eq!(page.ask("hello", Value::Null)["ok"]["tune"], true);
+    assert_eq!(page.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
+    let (mut listener, _) = Page::at(&at, &eva.key);
+    assert_eq!(listener.ask("hello", Value::Null)["ok"]["tune"], false);
+    assert_eq!(listener.ask("tune", json!({ "freq": 1 }))["code"], 401);
+
+    guests.revoke("petr").unwrap();
+    assert_eq!(at.call(&Page::new().asks(&petr.key)).0, 401, "the link opens nothing");
+    let api = page.api.clone();
+    page.ends(&*api); // and who is here is let go
+    assert_eq!(listener.ask("status", Value::Null)["ok"]["driver"], "sim", "another guest is not touched");
+    std::fs::write(&file, "{").unwrap();
+    let api = listener.api.clone();
+    listener.ends(&*api); // a list that cannot be read lets nobody stay
+    let (mut owner, _) = Page::at(&at, KEY);
+    assert_eq!(owner.ask("hello", Value::Null)["ok"]["tune"], true, "the main key needs no list");
+    std::fs::remove_file(&file).unwrap();
 }

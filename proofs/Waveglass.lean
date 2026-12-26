@@ -5,6 +5,7 @@ import Waveglass.Calls
 import Waveglass.Contract
 import Waveglass.Cushion
 import Waveglass.Door
+import Waveglass.Guests
 import Waveglass.Hearing
 import Waveglass.Pan
 import Waveglass.Spectrum

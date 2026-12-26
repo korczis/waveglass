@@ -11,6 +11,7 @@ use waveglass::contract::check;
 use waveglass::discovery::{beacon, Table};
 use waveglass::gate::passes;
 use waveglass::gateway::{self, Gateway};
+use waveglass::guests::Guests;
 use waveglass::http::Server;
 use waveglass::mcp::{describe, serve, Api};
 use waveglass::remote::{proof, public};
@@ -91,6 +92,11 @@ fn main() {
     figure("native/server/remote.rs: an answer proven and cleared of addresses", fastest(200, || {
         assert!(proof("correct horse battery", "radio", &sdp).len() == 64 && !public(&sdp).contains("192.0.2.8"));
     }), 5.0);
+    let file = std::env::temp_dir().join(format!("waveglass-bench-guests-{}.json", std::process::id()));
+    let guests = Guests::new(&file.to_string_lossy());
+    let last = (0..waveglass::guests::MOST).map(|i| guests.add(&format!("g{i}"), true, None).expect("a guest").key).last().expect("a key");
+    figure("native/server/guests.rs: a caller looked up on a full list", fastest(200, || assert!(guests.who(|k| k == last).is_some())), 10.0);
+    let _ = std::fs::remove_file(&file);
     figure("native/server/main.rs and native/server/lib.rs: the program starts", fastest(10, || {
         assert_eq!(Command::new(env!("CARGO_BIN_EXE_waveglass")).output().expect("it runs").status.code(), Some(2));
     }), 200.0);

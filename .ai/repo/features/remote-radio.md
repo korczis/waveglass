@@ -9,13 +9,13 @@ summary: A radio host waits at a small rendezvous and the public page calls it t
 status: stable
 weight: 136
 rules: [project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
-docs: [README.md, .ai/repo/adrs/0007-radio-behind-nat.md, .ai/repo/adrs/0013-the-rendezvous-at-home-behind-a-gate.md, .ai/repo/adrs/0014-a-relay-where-no-direct-way-exists.md]
+docs: [README.md, .ai/repo/adrs/0007-radio-behind-nat.md, .ai/repo/adrs/0013-the-rendezvous-at-home-behind-a-gate.md, .ai/repo/adrs/0014-a-relay-where-no-direct-way-exists.md, .ai/repo/adrs/0018-a-guest-has-a-key-of-its-own.md]
 tags: [server, remote, webrtc]
 ---
 
 ## What it does
 
-It lists the radios waiting now with what each covers, on request only those that receive what is tuned, and connects to the one you choose. The spectrum, the sound, the station's data and the radio's own gains work as they do beside it, and with its key so do tuning and scanning. The page shows the round trip, calls once more when the first call finds no way, reconnects by itself, and gives you back what you had when you disconnect. The address keeps the radio, so a link opens it.
+It lists the radios waiting now with what each covers, on request only those that receive what is tuned, and connects to the one you choose. The spectrum, the sound, the station's data and the radio's own gains work as they do beside it, and with its key so do tuning and scanning. The page shows the round trip, calls once more when the first call finds no way, reconnects by itself, and gives you back what you had when you disconnect. The address keeps the radio, so a link opens it. A guest gets a link with a key of its own (`waveglass guest add`), which tunes or only listens, and revoking it ends the guest's connection too.
 
 ## What it does not do
 
@@ -33,6 +33,8 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: two_networks_without_a_direct_way_meet_at_the_relay
 - test: only_an_enrolled_radio_waits_and_says_only_what_the_schema_allows
 - test: the_answer_without_the_key_names_no_address_inside
+- test: a_guest_gets_what_its_key_allows_and_no_address_inside
+- test: a_guest_has_a_key_of_its_own_until_it_is_revoked
 - test: a_radio_that_asks_anew_gets_the_caller_not_its_older_question
 - doc: **Opens a radio at home from anywhere.**
 - explained: The browser and the radio connect directly and encrypted
