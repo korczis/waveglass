@@ -6,7 +6,5 @@
     "docs/modes/nfm.md",
     "docs/modes/am.md"
   ],
-  "docs/protocols": [
-    "docs/protocols/mode-s.md"
-  ]
+  "docs/protocols": []
 }

@@ -1051,6 +1051,16 @@
     "band": [
      "ads-b"
     ],
+    "protocol": [
+     "ev1527",
+     "nexus-th"
+    ],
+    "stage": [
+     "rds"
+    ],
+    "feature": [
+     "device-protocols"
+    ],
     "guide": [
      "bands"
     ]

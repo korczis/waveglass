@@ -578,3 +578,22 @@ test('nexusrange: free space is the formula of Friis, and both examples of the a
   const metre = 20 * Math.log10((4 * Math.PI) / (299.792458 / 433.92)); near(at({}).far, 10 ** ((-metre + 174 - 6 - 55.4) / 20), 40, 'more than 20 km');
   near(at({ fall: 2.8, walls: 20, noise: 15 }).far, 122, 1, 'about a hundred metres'); near(at({ walls: 10 }).spare, at({}).spare - 10, 1e-9, 'a wall is what it takes');
 });
+test('modeswave: half a sample late the halves know nothing at 2 MS/s, the row that fits best does, and 8 MS/s need neither luck', () => {
+  const at = (rate, late, over) => run('modeswave', { rate, late, over }).num;
+  assert.ok(at('2', 0.5, 24).halves > 250); assert.equal(at('2', 0.5, 24).best, 0); assert.equal(at('2', 0, 14).halves, 0); assert.equal(at('2', 0, 14).best, 0);
+  for (const late of [0, 0.3, 0.5, 0.9]) assert.equal(at('8', late, 14).whole, 6, `late by ${late}`);
+});
+test('modesparity: the message is whole, each single bit is mended, and no two look like one', () => {
+  const at = (hits, first, apart, mend) => run('modesparity', { hits, at: first, apart, mend }).num;
+  assert.equal(at(0, 1, 1, '0').state, 'whole'); assert.equal(run('modesparity', {}).out.rest, '000000');
+  for (let i = 1; i <= 60; i++) { assert.deepEqual([at(1, i, 1, '1').state, at(1, i, 1, '1').wrong], ['mended', 0]); assert.equal(at(1, i, 1, '0').state, 'lost'); for (let d = 1; d <= 10; d++) { assert.equal(at(2, i, d, '1').state, 'lost'); assert.deepEqual([at(2, i, d, '2').state, at(2, i, d, '2').wrong], ['mended', 0]); } }
+  assert.deepEqual(['0', '1', '2'].map((mend) => at(0, 1, 1, mend).patterns), [1, 113, 6329]);
+  const { tooltip: { formatter }, series: [{ itemStyle: { color } }] } = labs.modesparity.option(run('modesparity', { hits: 2, at: 5, apart: 1, mend: '0' }), {}, ui);
+  assert.deepEqual([3, 4, 5, 6].map((dataIndex) => color({ dataIndex })), ['a', 'b', 'b', 'a']); assert.deepEqual([formatter([{ data: [3, 1] }]), formatter([{ data: [4, -1] }])], ['3: 1', '4: 0']);
+  assert.equal(labs.modesparity.option(run('modesparity', { hits: 1, at: 5, apart: 1, mend: '1' }), {}, ui).series[0].itemStyle.color({ dataIndex: 4 }), 'c');
+});
+test('modesplace: a pair is read to within a step of 5 m wherever the zones agree, and refused where they do not', () => {
+  const at = (lat, speed = 0, wait = 0.5) => run('modesplace', { lat, speed, wait }).num;
+  let torn = 0; for (let k = 0; k <= 800; k++) { const { state, km } = at(k / 10); if (state === 'torn') torn++; else assert.ok(km <= 2.7, `${k / 10}°: ${km} m`); } assert.ok(torn <= 1);
+  assert.equal(at(0.1).zones, 59); assert.equal(at(50.1).zones, 38); assert.equal(at(50.1, 450, 10.5).state, 'old'); assert.equal(at(49.4, 600, 10).state, 'torn');
+});
