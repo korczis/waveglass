@@ -1856,9 +1856,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(rows.find((x) => x.href.endsWith('/protocols/ev1527/')).values, { button: '8' });
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     assert.equal(told.devices.length, 2);
-    for (const r of records.filter((x) => x.radio.kind === 'ook')) {
-      const own = String(r.example.values.id);
-      assert.ok(!JSON.stringify(told.devices.map((d) => d.values)).includes(`"id"`) && (own.length < 4 || !JSON.stringify(told).includes(own)), `${r.id} keeps its number`);
+    // a number is looked for whole and not among the times: 4660 stands in the second 1798274660 by chance
+    const numbers = (x) => (typeof x === 'number' ? [x] : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => (['at', 'first', 'last'].includes(k) ? [] : numbers(v))) : []);
+    assert.ok(!JSON.stringify(told).includes('"id"'), 'no value is called a device number');
+    for (const d of told.devices) {
+      const own = records.find((x) => x.id === d.protocol).example.values.id;
+      if (own > 999) assert.ok(!numbers(told).includes(own), `${d.protocol} keeps its number`);
     }
     await page.locator('#panel-devices li button', { hasText: '433.8' }).click();
     await page.waitForFunction(() => Math.abs(window.__sdr.params.listen - 433.82e6) <= 25000);
