@@ -817,8 +817,9 @@ async function step(name, fn) {
           const f = window.WaveglassEntity.figures.find((y) => y.id === x);
           if (!f.graph) return null;
           const b = f.graph.cy.elements().renderedBoundingBox();
-          return { zoom: f.graph.cy.zoom(), in: b.x1 >= 0 && b.y1 >= 0 && b.x2 <= f.box.clientWidth && b.y2 <= f.box.clientHeight };
+          return { words: f.graph.cy.elements().map((e) => e.data('label')).filter(Boolean), zoom: f.graph.cy.zoom(), in: b.x1 >= 0 && b.y1 >= 0 && b.x2 <= f.box.clientWidth && b.y2 <= f.box.clientHeight };
         }, id);
+        if (g) assert.ok(!g.words.some((x) => /undefined/.test(x)), `${route} ${w}px: ${g.words}`); // two lines without a word become one without
         if (g) assert.ok(g.in && g.zoom >= (w === 390 ? 0.6 : 0.85), `${route} ${w}px: ${JSON.stringify(g)}`);
         await p.addScriptTag({ content: axe });
         assert.deepEqual(await axeOf(p), [], `${route} ${w}px ${theme}`);

@@ -495,6 +495,9 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     // its job is back too, with nobody asking, and without it the radio starts as it was kept
     job_is(&format!("http://127.0.0.1:{port}"), "a", "running");
     assert_eq!(get(&format!("http://127.0.0.1:{port}/api/params")).1["freq"], 433_920_000);
+    assert!(radio(&["off", "a"]).0);
+    assert!(radio(&["job", "a"]).1.starts_with("watch 433.9200 MHz: off (its radio is switched off)"));
+    assert!(radio(&["on", "a"]).0);
     // each example is a job a radio takes and does
     for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/jobs")).unwrap().map(|f| f.unwrap().path()) {
         let given = radio(&["job", "a", file.to_str().unwrap()]);

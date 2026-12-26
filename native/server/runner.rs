@@ -286,7 +286,7 @@ impl Work {
     /// The one place where a job tunes its radio.
     fn tune(&mut self, event: Event) {
         self.go(event, None);
-        let Some(job) = self.radio.job.clone() else { return }; // untested: a radio without a job has no thread here
+        let Some(job) = self.radio.job.clone() else { return }; // a radio without a job has no thread
         // looked at again: its driver may say something else now than when the job was saved
         let allowed = self.reach.record(&self.radio).map_err(|why| (Reason::NoDriver, why))
             .and_then(|record| guard(&job, &record).map_err(|why| (Reason::NotAllowed, why)));

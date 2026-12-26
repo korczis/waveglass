@@ -192,6 +192,7 @@ impl Reach for Streams {
         match said {
             Some((200, now)) => Tuned::Band(now["freq"].as_f64().unwrap_or(0.0), now["rate"].as_f64().unwrap_or(0.0)),
             Some((400, no)) => Tuned::Refused(no["error"].as_str().unwrap_or("its radio refuses the tuning").to_owned()),
+            // untested: its process has to end between the look at it and this question; tests/jobs.rs gives this answer
             _ => Tuned::Again("its radio does not answer: it is asked again".into()),
         }
     }

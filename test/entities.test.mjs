@@ -346,6 +346,7 @@ check('a guide\'s numbers, tables and links are derived, and a bad one fails the
   assert.ok(steps.every((s) => s.from !== s.to) && steps.some((s) => s.from === 'running' && s.to === 'elsewhere' && s.event === 'Other'));
   assert.deepEqual(jobWays([{ from: 'off', to: 'starting', event: 'Save' }, { from: 'off', to: 'starting', event: 'Start' }]),
     [{ id: 'off-starting-you', from: 'off', to: 'starting', modes: ['all', 'you'], says: 'saved, started' }]);
+  assert.ok(jobWays(steps).every((w) => w.says), 'a line says what happens');
   assert.throws(() => jobWays([{ from: 'off', to: 'starting', event: 'Dance' }]), /the event Dance of a job has no name/);
   // every malformed guide, figure and link is refused, by name
   const front = 'title: X\ndescription: S';
