@@ -19,6 +19,12 @@ crate-type = ["cdylib", "rlib"]
 rhai = { version = "=1.27.0", default-features = false, features = ["std", "serde", "no_time"] }
 serde_json = "1"
 
+# cargo bench --manifest-path native/rhai/Cargo.toml --bench protocol [-- --check]
+[[bench]]
+name = "protocol"
+path = "bench.rs"
+harness = false
+
 [profile.release]
 opt-level = "z"
 lto = true
