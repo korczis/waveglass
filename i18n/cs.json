@@ -1818,7 +1818,12 @@
   "no such radio": "takové rádio není",
   "changed since: the revision is not the one in force": "mezitím se to změnilo: tato revize už neplatí",
   "the devices": "zařízení",
-  "nothing could look, with the reason": "zařízení nešlo hledat, s důvodem"
+  "nothing could look, with the reason": "zařízení nešlo hledat, s důvodem",
+  "Anti-code": "Antikód",
+  "Anti-code: <1/>": "Antikód: <1/>",
+  "The Holtek {1}^{2} encoder: eight address bits (DIP switches or solder) and four data bits for the buttons, sent four times per press at {3} MHz. A fixed code — heard once, known for good.": "Holtekův enkodér {1}^{2}: osm adresních bitů (DIP přepínače nebo propojky) a čtyři datové bity pro tlačítka, vyslané čtyřikrát na stisk na {3} MHz. Pevný kód — slyšen jednou, znám navždy.",
+  "Holtek's {1}^{2} OTP encoder: twenty address bits and four data bits with a four-bit anti-code, sent at {3} MHz behind alarms, gate and car-door remotes. A fixed code — heard once, known for good.": "Holtekův OTP enkodér {1}^{2}: dvacet adresních bitů a čtyři datové bity se čtyřbitovým antikódem, vyslané na {3} MHz za alarmy, dálkovými ovladači bran a dveří aut. Pevný kód — slyšen jednou, znám navždy.",
+  "an on-off-keyed burst of {1} runs over {2} ms": "burst s klíčováním zapnuto-vypnuto, {1} úseků za {2} ms"
  },
  "same": [
   "DELETE",

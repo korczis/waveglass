@@ -31,7 +31,8 @@ fn radio(id: &str, more: Value) -> Radio {
     serde_json::from_value(r).unwrap()
 }
 fn real() -> Supervisor {
-    Supervisor::new(QUICK, |_| Command::new(worker()))
+    let program = worker(); // before the test's clock runs: a cold build takes longer than any wait here
+    Supervisor::new(QUICK, move |_| Command::new(&program))
 }
 fn shell(script: &'static str) -> Supervisor {
     Supervisor::new(QUICK, move |_| { let mut c = Command::new("sh"); c.args(["-c", script]); c })
