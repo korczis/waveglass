@@ -19,7 +19,7 @@ function element(tag = 'div') {
   const cls = new Set();
   const attrs = {};
   const heard = {};
-  const path = { setAttribute() {} };
+  const path = { style: {}, setAttribute() {} };
   const el = { tag, className: '', textContent: '', _html: '', style: {}, rel: '', href: '', src: '',
     onload: null, onerror: null,
     classList: {
@@ -48,7 +48,7 @@ function fakeDocument() {
 // A MapLibre stand-in: a Map whose 'load'/'error' handlers a test can fire, and markers/popups/bounds
 // that record nothing but answer the calls the panel makes.
 function fakeMaplibre() {
-  const made = { maps: [] };
+  const made = { maps: [], elements: [] };
   function Map() {
     const cbs = {};
     const sources = new Set();
@@ -60,7 +60,7 @@ function fakeMaplibre() {
     made.maps.push(m);
     return m;
   }
-  function Marker() { const mk = { setLngLat: () => mk, setPopup: () => mk, addTo: () => mk, remove() {} }; return mk; }
+  function Marker({ element }) { made.elements.push(element); const mk = { setLngLat: () => mk, setPopup: () => mk, addTo: () => mk, remove() {} }; return mk; }
   function Popup() { return { setHTML() {}, remove() {} }; }
   function NavigationControl() {}
   function LngLatBounds() { return { extend() {} }; }
@@ -114,6 +114,11 @@ test('with the library present it draws, moves, drops and enlarges — every pla
   pane.paint({ frame: frame([aircraft(), sparse, grounded]) });
   pane.paint({ frame: frame([aircraft(), sparse, grounded]) }); // identical: nothing redrawn
 
+  const icons = ml.__made.elements;
+  assert.equal(icons.length, 2);
+  assert.deepEqual(icons.map((el) => el.querySelector('svg').style.transform).sort(),
+    ['rotate(0deg)', 'rotate(90deg)']);
+  assert.ok(icons.every((el) => !el.style.transform));
   map.fire('load'); // the style loaded: the trail source and layer now exist
   pane.paint({ frame: frame([aircraft({ longitude: 15 }), sparse, grounded]) }); // the aircraft moved
   pane.paint({ frame: frame([aircraft({ longitude: 15 })]) }); // the others dropped

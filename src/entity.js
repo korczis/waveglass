@@ -99,7 +99,8 @@
     for (const tr of rows) body.appendChild(tr);
     table.querySelectorAll('th[aria-sort]').forEach((th, i) => th.setAttribute('aria-sort', i === col ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
   }
-  // a page may have several tables: the first one's search is `q` in the address, another's `q-<table>`
+  // a table of a few rows has no search, and every table sorts
+  // a page may have several searches: the first one is `q` in the address, another's `q-<table>`
   const searches = [...document.querySelectorAll('[data-table-search]')].map((input, i) => ({ input, param: i ? `q-${input.dataset.tableSearch}` : 'q' }));
   for (const { input, param } of searches) {
     const id = input.dataset.tableSearch;
@@ -107,6 +108,8 @@
       filterTable(id, input.value);
       setParam(param, input.value);
     });
+  }
+  for (const { dataset: { table: id } } of document.querySelectorAll('[data-table]')) {
     for (const b of $(id).querySelectorAll('[data-sort]')) {
       b.addEventListener('click', () => {
         const col = Number(b.dataset.sort);
