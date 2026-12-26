@@ -15,7 +15,7 @@
     let current = null; // the radio the page shows; '' when it does not answer
     const asked = () => new URLSearchParams(location.search).get('bridge') || '';
     const target = () => asked() || far;
-    const query = (p, id) => (id ? `${p}?bridge=${encodeURIComponent(id)}` : p);
+    const query = (p, id) => (id ? `${p}${p.includes('?') ? '&' : '?'}bridge=${encodeURIComponent(id)}` : p);
     /** The request's path, to the radio the page shows. */
     const path = (p) => query(p, target());
     /** What this browser keeps for one radio: a token goes to the radio it was given for. */
@@ -67,7 +67,7 @@
       if (!(await onChange(true))) current = '';
       await refresh();
     }
-    return { path, key, known, start, far: () => !!far,
+    return { path, key, known, start, choose: pick, far: () => !!far,
       several: () => !box.classList.contains('hidden'), repaint: () => last && paint(last) };
   };
 })();

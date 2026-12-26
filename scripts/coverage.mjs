@@ -3,7 +3,6 @@
 //
 //   src/**/*.js         the browser test's coverage of the page and its Workers (test/e2e.cjs
 //                       with WG_COVERAGE: one reading per mode, sim and demo)
-//   server/*.py         the unit suite's coverage (test/pycov.py), the MCP server's subprocess too
 //   native/**/*.rs      cargo llvm-cov's reading of the crates' tests, as LCOV (scripts/rust-coverage.sh);
 //                       tests and benchmarks are not judged
 //   scripts/*.mjs|cjs   Node's own coverage of the CI's runs of them (NODE_V8_COVERAGE)
@@ -14,15 +13,14 @@
 // whole.
 //
 // A line that cannot run under the tests says why, on itself or alone on the line above:
-//   // untested: <reason>          (# untested: <reason> in Python)
+//   // untested: <reason>
 // and a block between `// untested-begin: <reason>` and `// untested-end`. Every exemption is
 // listed with its reason, so the count is visible in every run; a marker without a reason fails.
 //
 // With --whole the page's code is judged whole, not only what the change touches: every line of every
 // src/**/*.js ran in a browser, or says why it cannot.
 //
-//   node scripts/coverage.mjs --browser <sim.json> --browser <demo.json> --python <py.json> \
-//                             --rust <lcov> \
+//   node scripts/coverage.mjs --browser <sim.json> --browser <demo.json> --rust <lcov> \
 //                             --node <dir> [--whole]
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -38,8 +36,7 @@ const v8lines = require('../test/v8lines.cjs');
 export const JUDGED = [
   { kind: 'browser', test: (f) => /^src\/(?:[^/]+\/)*[^/]+\.js$/.test(f) },
   { kind: 'node', test: (f) => /^scripts\/[^/]+\.(mjs|cjs)$/.test(f) },
-  { kind: 'python', test: (f) => /^server\/[^/]+\.py$/.test(f) },
-  { kind: 'rust', test: (f) => /^native\/(?:[^/]+\/)*[^/]+\.rs$/.test(f) && !/(?:^|\/)(?:tests\/|bench\.rs$)/.test(f) },
+  { kind: 'rust', test: (f) => /^native\/(?:[^/]+\/)*[^/]+\.rs$/.test(f) && !/(?:^|\/)(?:tests\/|examples\/|bench(?:_\w+)?\.rs$)/.test(f) },
 ];
 
 function git(args, quiet = false) {
@@ -93,10 +90,9 @@ export function changedLines(from) {
 }
 
 /** Line -> its exemption's reason, from the markers in the source; markers without a reason. */
-export function exemptions(source, python) {
-  const c = python ? '#' : '//';
+export function exemptions(source) {
   // The marker is the line's trailing comment; one quoted in prose (between backticks) is not.
-  const marker = new RegExp(`(?:^|[\\s;{}(),])${c}\\s*untested(-begin|-end)?(?::\\s*([^\`]+?))?\\s*$`);
+  const marker = new RegExp(`(?:^|[\\s;{}(),])//\\s*untested(-begin|-end)?(?::\\s*([^\`]+?))?\\s*$`);
   const lines = source.split('\n');
   const exempt = new Map();
   const bad = [];
@@ -119,7 +115,7 @@ export function exemptions(source, python) {
       if (!m[2] || !m[2].trim()) { bad.push(n); return; }
       exempt.set(n, m[2].trim());
       // A marker alone on its line covers the next line.
-      if (text.trim().startsWith(c)) exempt.set(n + 1, m[2].trim());
+      if (text.trim().startsWith('//')) exempt.set(n + 1, m[2].trim());
     }
   });
   if (block !== null) bad.push(lines.length); // a block left open would exempt the rest of the file
@@ -205,7 +201,7 @@ export function wholePage(files, browser, read) {
   let lines = 0;
   for (const file of files) {
     const source = read(file);
-    const { exempt, bad } = exemptions(source, false);
+    const { exempt, bad } = exemptions(source);
     for (const n of bad) missing.push(`${file}:${n}: an untested marker without a reason, or a block not closed`);
     if (!browser[file]) { missing.push(`${file}: no page of the tests loads it`); continue; }
     const { covered, uncovered } = browser[file];
@@ -251,7 +247,6 @@ function main() {
   const absent = browserFiles.filter((f) => !existsSync(f));
   const browser = browserFiles.length && !absent.length ? mergeBrowser(browserFiles) : null;
   const node = nodeCoverage(arg('--node'));
-  const python = arg('--python') && existsSync(arg('--python')) ? JSON.parse(readFileSync(arg('--python'), 'utf8')) : null;
   const rust = rustCoverage(args('--rust').filter((f) => existsSync(f)));
   const changed = changedLines(from);
   const missing = [];
@@ -263,7 +258,7 @@ function main() {
     if (!kind || !existsSync(join(ROOT, file))) continue;
     const source = readFileSync(join(ROOT, file), 'utf8');
     const text = source.split('\n');
-    const { exempt, bad } = exemptions(source, kind === 'python');
+    const { exempt, bad } = exemptions(source);
     for (const n of bad) missing.push(`${file}:${n}: an untested marker without a reason, or a block not closed`);
     let uncovered;
     if (kind === 'browser') {
@@ -278,16 +273,10 @@ function main() {
       const lines = node.get(file);
       uncovered = new Set(lines ? lines.uncovered : []);
       if (!lines) text.forEach((t, i) => { if (!/^\s*(?:$|\/\/|\/\*|\*|[{}()[\];,]+\s*$)/.test(t)) uncovered.add(i + 1); });
-    } else if (kind === 'rust') {
+    } else {
       if (!/\bfn\s/.test(source)) continue; // a list of modules: nothing in it runs, so no reading names it
       if (!rust.has(file)) { unread.push(`rust (${file} is not in a reading of --rust)`); continue; }
       uncovered = rust.get(file);
-    } else {
-      if (!python) { unread.push('python (--python)'); continue; }
-      if (!python[file]) { unread.push(`python (${file} is not in the reading)`); continue; }
-      const p = python[file];
-      const ran = new Set(p.executed);
-      uncovered = new Set(p.executable.filter((n) => !ran.has(n)));
     }
     for (const n of set) {
       if (!uncovered.has(n)) continue;

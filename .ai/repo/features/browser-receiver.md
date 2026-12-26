@@ -25,7 +25,7 @@ It does not move the spectrum: the server still computes the frames.
 
 - test: this browser demodulates the server's channel
 - test: a broken IQ stream is opened again
-- test: test_iq_streams_the_listened_channel_for_a_receiver_in_the_browser
+- test: a_browsers_channel_is_the_station_at_400_ks
 - doc: ### Demodulate in the browser
 - explained: Where the receiver runs
 - ui: rx-browser

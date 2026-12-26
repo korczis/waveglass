@@ -32,7 +32,7 @@
       root.setAttribute('role', 'tabpanel');
       root.setAttribute('aria-labelledby', `tab-${kind}`);
       body.append(root);
-      made.set(kind, { root, panel: window.WaveglassPanels[kind].make({ root, say, word, ...tools }) });
+      made.set(kind, { root, panel: window.WaveglassPanels[kind].make({ root, say, word, board, ...tools }) });
     }
     function show(next) {
       const text = JSON.stringify(next); // the editor changes a band in place, so its text is compared

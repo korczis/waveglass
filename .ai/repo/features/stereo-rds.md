@@ -24,8 +24,8 @@ It decodes no RDS group beyond 0A, 2A and 4A, and no alternative-frequency list.
 ## Evidence
 
 - test: WFM decodes the station's stereo pilot and RDS
-- test: test_stereo_pilot_and_rds_from_the_simulator
-- test: test_rds_is_encoded_as_the_standard_says
+- test: stereo_and_rds_come_from_a_station_that_sends_them
+- test: the_name_comes_between_the_text
 - doc: **Stereo and RDS.**
 - explained: stereo pilot, and how much L-R the receiver lets in
 - ui: in-stereo

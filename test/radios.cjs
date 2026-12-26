@@ -3,7 +3,7 @@
 // The page is served for https://waveglass.test by the test; the radio is a real server with the
 // simulated radio on a free port. Chrome's own permission for the local network decides, as for a reader.
 //
-//   node test/radios.cjs [--python python3] [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
+//   node test/radios.cjs [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
 //   --url https://korczis.github.io/waveglass/app/   the published page in place of the build's
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran
 //
@@ -19,7 +19,7 @@ const { pane, radios } = require('./panes.cjs');
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const ROOT = path.join(__dirname, '..');
-const PYTHON = flag('--python', process.env.PYTHON || 'python3');
+const WAVEGLASS = path.join(ROOT, 'server/native/waveglass'); // scripts/native.sh builds it
 const PAGE = path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html')));
 const CHROME = flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome');
 const OUT = path.resolve(flag('--out', path.join(__dirname, '.out')));
@@ -37,8 +37,8 @@ async function step(name, fn) {
 }
 const children = new Set();
 function serve(args, env = {}) {
-  const child = spawn(PYTHON, [path.join(ROOT, 'server/waveglass.py'), '--device', 'driver=sim', '--port', '0', ...args],
-    { env: { ...process.env, PYTHONUNBUFFERED: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn(WAVEGLASS, ['bridge', '--device', 'driver=sim', '--port', '0', ...args],
+    { env: { ...process.env, WAVEGLASS_ROOT: ROOT, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
   children.add(child);
   return new Promise((resolve, reject) => {
     child.on('exit', (code) => { children.delete(child); reject(new Error(`the server ended (${code})`)); });

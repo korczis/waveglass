@@ -47,7 +47,7 @@
    "plural": "modes",
    "title": "Modes",
    "about": "The demodulators of the receiver, each with the range of channel widths it builds.",
-   "source": "server/fm.py",
+   "source": "native/receiver.rs",
    "count": 3,
    "page": "https://korczis.github.io/waveglass/modes/",
    "api": "https://korczis.github.io/waveglass/api/modes.json"
@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 32,
+   "count": 35,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -78,7 +78,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 11,
+   "count": 16,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -88,7 +88,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 14,
+   "count": 22,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -679,7 +679,7 @@
     "step_hz": 100000,
     "span_mhz": 8,
     "channels": 0,
-    "panels": "stations, activity"
+    "panels": "stations, activity, found"
    },
    "relations": {
     "mode": [
@@ -712,7 +712,7 @@
     "step_hz": 25000,
     "span_mhz": 8,
     "channels": 3,
-    "panels": "activity, log, channels"
+    "panels": "activity, log, channels, found"
    },
    "relations": {
     "mode": [
@@ -742,7 +742,7 @@
     "step_hz": 12500,
     "span_mhz": 4,
     "channels": 50,
-    "panels": "channels, activity, log"
+    "panels": "channels, activity, log, found"
    },
    "relations": {
     "mode": [
@@ -772,7 +772,7 @@
     "step_hz": 25000,
     "span_mhz": 8,
     "channels": 59,
-    "panels": "channels, activity, log"
+    "panels": "channels, activity, log, found"
    },
    "relations": {
     "mode": [
@@ -801,7 +801,7 @@
     "step_hz": 25000,
     "span_mhz": 2,
     "channels": 0,
-    "panels": "devices, log, activity, density"
+    "panels": "devices, log, activity, density, found"
    },
    "relations": {
     "mode": [
@@ -836,7 +836,7 @@
     "step_hz": 6250,
     "span_mhz": 2,
     "channels": 16,
-    "panels": "channels, activity, log"
+    "panels": "channels, activity, log, found"
    },
    "relations": {
     "mode": [
@@ -866,7 +866,7 @@
     "step_hz": 200000,
     "span_mhz": 20,
     "channels": 124,
-    "panels": "occupancy, density, channels"
+    "panels": "occupancy, density, channels, found"
    },
    "relations": {
     "mode": [
@@ -895,7 +895,7 @@
     "step_hz": 100000,
     "span_mhz": 8,
     "channels": 1,
-    "panels": "devices, sky, density, activity"
+    "panels": "devices, sky, density, activity, found"
    },
    "relations": {
     "mode": [
@@ -926,7 +926,7 @@
     "step_hz": 1000000,
     "span_mhz": 20,
     "channels": 16,
-    "panels": "density, occupancy, channels"
+    "panels": "density, occupancy, channels, found"
    },
    "relations": {
     "mode": [
@@ -1528,6 +1528,24 @@
   },
   {
    "kind": "feature",
+   "id": "survey",
+   "title": "Memory of the band",
+   "summary": "See what was found in a band, and how much of it nobody has looked at yet.",
+   "page": "https://korczis.github.io/waveglass/features/survey/",
+   "api": "https://korczis.github.io/waveglass/api/features/survey.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98&m=wfm",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
    "id": "receiver",
    "title": "WFM, NFM and AM receiver",
    "summary": "Hear broadcast FM, PMR and airband from the very samples the spectrum shows.",
@@ -1754,7 +1772,7 @@
    "kind": "feature",
    "id": "recorder",
    "title": "Recorder",
-   "summary": "Record up to 10 seconds of a station as a WAV file with one key.",
+   "summary": "Record a station with one key, for a second or for hours.",
    "page": "https://korczis.github.io/waveglass/features/recorder/",
    "api": "https://korczis.github.io/waveglass/api/features/recorder.json",
    "app": "https://korczis.github.io/waveglass/app/?f=98.000&m=wfm&listen=99.1",
@@ -1913,10 +1931,10 @@
    },
    "relations": {
     "tool": [
-     "status"
+     "watch"
     ],
     "operation": [
-     "get-api-status"
+     "post-mcp"
     ]
    }
   },
@@ -1994,6 +2012,30 @@
   },
   {
    "kind": "feature",
+   "id": "many-radios",
+   "title": "Many radios",
+   "summary": "Plug in another radio, press Find devices, and it plays beside the first one.",
+   "page": "https://korczis.github.io/waveglass/features/many-radios/",
+   "api": "https://korczis.github.io/waveglass/api/features/many-radios.json",
+   "app": "https://korczis.github.io/waveglass/app/?setup=1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "bridges"
+    ],
+    "operation": [
+     "get-api-radios",
+     "post-api-radios",
+     "put-api-radios"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "remote-radio",
    "title": "Radio over the internet",
    "summary": "Open the radio you left at home from any browser, with no port forwarded and no VPN.",
@@ -2032,6 +2074,28 @@
     ],
     "guide": [
      "topology"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "rust-radio",
+   "title": "Radio in one program",
+   "summary": "Copy one program to the machine with the radio, start it, and it receives.",
+   "page": "https://korczis.github.io/waveglass/features/rust-radio/",
+   "api": "https://korczis.github.io/waveglass/api/features/rust-radio.json",
+   "app": "https://korczis.github.io/waveglass/app/?setup=1",
+   "facts": {
+    "status": "stable",
+    "holds": 7,
+    "not_applicable": 1
+   },
+   "relations": {
+    "tool": [
+     "spectrum"
+    ],
+    "operation": [
+     "get-api-spectrum"
     ]
    }
   },
@@ -2198,7 +2262,6 @@
    },
    "relations": {
     "feature": [
-     "agents",
      "shared-server"
     ],
     "guide": [
@@ -2220,6 +2283,7 @@
    "relations": {
     "feature": [
      "sdr-bridges",
+     "many-radios",
      "radio-selector"
     ],
     "guide": [
@@ -2258,7 +2322,8 @@
    },
    "relations": {
     "feature": [
-     "spectrum-waterfall"
+     "spectrum-waterfall",
+     "rust-radio"
     ]
    }
   },
@@ -2293,6 +2358,23 @@
    "relations": {
     "feature": [
      "device-protocols"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "watch",
+   "title": "watch",
+   "summary": "What came and went on the tuned band in `seconds` of watching: each signal with its strongest level, the share of the time it was there and its station's name, the noise floor's range, and where a program reads the same without an end (SSE and WebSocket of the server; none on a page that runs its own radio).",
+   "page": "https://korczis.github.io/waveglass/tools/watch/",
+   "api": "https://korczis.github.io/waveglass/api/tools/watch.json",
+   "app": null,
+   "facts": {
+    "arguments": 1
+   },
+   "relations": {
+    "feature": [
+     "agents"
     ]
    }
   },
@@ -2399,6 +2481,66 @@
    }
   },
   {
+   "kind": "tool",
+   "id": "survey",
+   "title": "survey",
+   "summary": "How much of a range was looked at and what was found, in stretches: the part of each that was ever seen, looks, looks that heard something, the highest level and how long ago.",
+   "page": "https://korczis.github.io/waveglass/tools/survey/",
+   "api": "https://korczis.github.io/waveglass/api/tools/survey.json",
+   "app": null,
+   "facts": {
+    "arguments": 4
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "emissions",
+   "title": "emissions",
+   "summary": "The signals found, strongest first: where, how strong, since when, in how many of the looks.",
+   "page": "https://korczis.github.io/waveglass/tools/emissions/",
+   "api": "https://korczis.github.io/waveglass/api/tools/emissions.json",
+   "app": null,
+   "facts": {
+    "arguments": 5
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "changes",
+   "title": "changes",
+   "summary": "What is new and what is gone since a time, and how much of the spectrum was looked at meanwhile.",
+   "page": "https://korczis.github.io/waveglass/tools/changes/",
+   "api": "https://korczis.github.io/waveglass/api/tools/changes.json",
+   "app": null,
+   "facts": {
+    "arguments": 3
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "tool",
+   "id": "explain",
+   "title": "explain",
+   "summary": "One frequency: the signal there, and what is known of it on what grounds: measured, allocated by the band plan, decoded.",
+   "page": "https://korczis.github.io/waveglass/tools/explain/",
+   "api": "https://korczis.github.io/waveglass/api/tools/explain.json",
+   "app": null,
+   "facts": {
+    "arguments": 2
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
    "kind": "operation",
    "id": "get-healthz",
    "title": "GET /healthz",
@@ -2457,6 +2599,114 @@
   },
   {
    "kind": "operation",
+   "id": "get-api-radios",
+   "title": "GET /api/radios",
+   "summary": "The radios this server runs, each with its settings and how it fares, and what every driver takes (the server of many radios; admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-radios/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-radios.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/radios",
+    "responses": "200 401 403"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "post-api-radios",
+   "title": "POST /api/radios",
+   "summary": "Add a radio (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/post-api-radios/",
+   "api": "https://korczis.github.io/waveglass/api/operations/post-api-radios.json",
+   "app": null,
+   "facts": {
+    "method": "POST",
+    "path": "/api/radios",
+    "responses": "200 400 401 403"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "put-api-radios",
+   "title": "PUT /api/radios",
+   "summary": "Import the radios in place of all: a new one starts switched off, and no switch that powers an antenna is taken over (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/put-api-radios/",
+   "api": "https://korczis.github.io/waveglass/api/operations/put-api-radios.json",
+   "app": null,
+   "facts": {
+    "method": "PUT",
+    "path": "/api/radios",
+    "responses": "200 400 401 403 409"
+   },
+   "relations": {
+    "feature": [
+     "many-radios"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-radios-found",
+   "title": "GET /api/radios/found",
+   "summary": "The devices plugged in that a driver knows, each with the radio set up for it; it takes seconds (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-radios-found/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-radios-found.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/radios/found",
+    "responses": "200 401 403 503"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "patch-api-radios-id",
+   "title": "PATCH /api/radios/{id}",
+   "summary": "Change what is named of a radio: its name, driver, device, whether it is on, and the tuning it starts with (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/patch-api-radios-id/",
+   "api": "https://korczis.github.io/waveglass/api/operations/patch-api-radios-id.json",
+   "app": null,
+   "facts": {
+    "method": "PATCH",
+    "path": "/api/radios/{id}",
+    "responses": "200 400 401 403 404 409"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "delete-api-radios-id",
+   "title": "DELETE /api/radios/{id}",
+   "summary": "Remove a radio (admin key)",
+   "page": "https://korczis.github.io/waveglass/operations/delete-api-radios-id/",
+   "api": "https://korczis.github.io/waveglass/api/operations/delete-api-radios-id.json",
+   "app": null,
+   "facts": {
+    "method": "DELETE",
+    "path": "/api/radios/{id}",
+    "responses": "200 400 401 403 404 409"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
    "id": "get-api-status",
    "title": "GET /api/status",
    "summary": "Device, services, versions, worker state, limits, served revision",
@@ -2470,7 +2720,6 @@
    },
    "relations": {
     "feature": [
-     "agents",
      "shared-server"
     ]
    }
@@ -2619,14 +2868,16 @@
     "responses": "200 503"
    },
    "relations": {
-    "feature": []
+    "feature": [
+     "rust-radio"
+    ]
    }
   },
   {
    "kind": "operation",
    "id": "get-api-stream",
    "title": "GET /api/stream",
-   "summary": "Server-Sent Events: one Frame per event, about 10 per second",
+   "summary": "Server-Sent Events: one Frame per event, about 10 per second, or about 30 with smooth=1",
    "page": "https://korczis.github.io/waveglass/operations/get-api-stream/",
    "api": "https://korczis.github.io/waveglass/api/operations/get-api-stream.json",
    "app": null,
@@ -2689,6 +2940,42 @@
     "guide": [
      "principle",
      "topology"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-ws",
+   "title": "GET /api/ws",
+   "summary": "Several streams of several radios on one WebSocket, from waveglass serve. Send {\"subscribe\": {\"id\": 1, \"stream\": \"frames\", \"bridge\": \"attic\"}} (stream: frames, smooth, audio or iq; id: a number of yours; at most 8 at once) and {\"unsubscribe\": 1}. A frame comes as text, {id, seq, missed, frame}. Audio and IQ come as binary: 24 bytes little-endian (id u32, seq u32, missed u32, samples a second u32, position u64 in samples since the subscription, the lost ones included), then the samples as /api/audio and /api/iq send them",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-ws/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-ws.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/ws",
+    "responses": "101 400 403"
+   },
+   "relations": {
+    "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "post-mcp",
+   "title": "POST /mcp",
+   "summary": "The tools of waveglass mcp for an agent over HTTP (MCP Streamable HTTP without sessions, from waveglass serve): one JSON-RPC message a request. Tuning needs the token as everywhere, in Authorization",
+   "page": "https://korczis.github.io/waveglass/operations/post-mcp/",
+   "api": "https://korczis.github.io/waveglass/api/operations/post-mcp.json",
+   "app": null,
+   "facts": {
+    "method": "POST",
+    "path": "/mcp",
+    "responses": "200 202 400 403 415"
+   },
+   "relations": {
+    "feature": [
+     "agents"
     ]
    }
   }
