@@ -24,7 +24,8 @@ const GMSK = { code: 5, states: 2, index: 0.5, bt: 0.4, roll: 0 };
 const LOOK = { kind: 'frequency', hertz: 9600, channel: 25000, labels: {} };
 const ROUNDS = 200000;
 
-/** Nanoseconds a call, the median of seven runs. */
+/** Nanoseconds a call, the fastest of seven runs: what else a machine does only ever adds to a run, so the
+ *  fastest is nearest to what the code costs, and a slower code is slower in every one. */
 async function cost(fn, rounds = ROUNDS) {
   const runs = [];
   for (let k = 0; k < 7; k++) {
@@ -32,7 +33,7 @@ async function cost(fn, rounds = ROUNDS) {
     for (let i = 0; i < rounds; i++) { const p = fn(i); if (p) await p; }
     runs.push(((performance.now() - t) * 1e6) / rounds);
   }
-  return runs.sort((a, b) => a - b)[3];
+  return Math.min(...runs);
 }
 
 let sink = 0;
