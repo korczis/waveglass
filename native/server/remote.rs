@@ -26,7 +26,7 @@ use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::BytesMut;
 use hmac::{Hmac, Mac};
@@ -54,6 +54,8 @@ pub const SECRET_MIN: usize = 32;
 pub const BLOCK: usize = 3840;
 /// Bytes not yet sent on a channel: past it, what is live is dropped, not queued.
 const BEHIND: usize = 256 * 1024;
+/// How often the ways found so far are looked at.
+const LOOK: Duration = Duration::from_millis(20);
 pub const RELAY_API: &str = "https://rtc.live.cloudflare.com/v1/turn/keys";
 /// How long one caller's way through the relay may last.
 pub const RELAY_TTL_S: u64 = 86400;
@@ -63,9 +65,11 @@ pub const RELAY_TTL_S: u64 = 86400;
 pub struct Times {
     /// The rendezvous holds a question for 25 s.
     pub held: Duration,
-    /// A STUN server that does not answer keeps no caller waiting.
+    /// What the public address is waited for: a STUN server that does not answer keeps no caller waiting.
+    pub stun: Duration,
+    /// What all the ways, the one at the relay among them, are waited for.
     pub gather: Duration,
-    /// A caller that has not connected by then is let go.
+    /// A caller that has not connected by then is let go; its page gives up after 12 s.
     pub connect: Duration,
     /// A relay that does not answer keeps no connection from ending.
     pub close: Duration,
@@ -79,12 +83,26 @@ pub struct Times {
 impl Default for Times {
     fn default() -> Self {
         let s = Duration::from_secs;
-        Self { held: s(40), gather: s(5), connect: s(30), close: s(5), retry: (s(2), s(60)), relay: s(5), guest: s(2) }
+        Self { held: s(40), stun: s(2), gather: s(4), connect: s(14), close: s(5), retry: (s(2), s(60)), relay: s(5), guest: s(2) }
     }
 }
 
 fn shows(line: &str, kind: &str) -> bool {
     line.trim_start().starts_with(kind)
+}
+
+/// The offer without the page's `.local` names. A browser hides its addresses at home behind them, and a page
+/// elsewhere cannot be found by one: with a relay to meet at, nobody is looked for by name.
+pub fn without_names(sdp: &str) -> String {
+    sdp.split_inclusive('\n').filter(|l| !(l.starts_with("a=candidate:") && l.contains(".local "))).collect()
+}
+
+/// Whether the ways found so far are worth answering with, `past` after the search began: a public address and one at
+/// the relay, each where one is asked for and until its time is over. An address of this machine that no STUN server
+/// answers (a VPN's, a bridge's) else holds every caller up, although another has been answered.
+pub fn enough(sdp: &str, stun: bool, relay: bool, past: Duration, times: &Times) -> bool {
+    let has = |kind| sdp.lines().any(|l| l.starts_with("a=candidate:") && l.contains(kind));
+    (!stun || has(" typ srflx") || past >= times.stun) && (!relay || has(" typ relay") || past >= times.gather)
 }
 
 /// What identifies one end of a connection: the hashes of its certificate.
@@ -456,13 +474,20 @@ impl Reception {
     }
 
     /// The answer to an offer. The addresses inside this network are for the owner alone.
-    async fn answer(&self, pc: &dyn PeerConnection, sdp: &str, who: &Who, mut gathered: watch::Receiver<bool>) -> Result<Value, String> {
+    async fn answer(&self, pc: &dyn PeerConnection, sdp: &str, who: &Who, relayed: bool, gathered: watch::Receiver<bool>) -> Result<Value, String> {
         let said = async {
             pc.set_remote_description(RTCSessionDescription::offer(sdp.into())?).await?;
             let answer = pc.create_answer(None).await?;
             pc.set_local_description(answer).await?;
-            let _ = timeout(self.times.gather, gathered.wait_for(|all| *all)).await; // with what was found by then
-            Ok::<_, webrtc::error::Error>(pc.local_description().await)
+            let (began, asks) = (Instant::now(), relayed || !self.stun.is_empty());
+            loop {
+                let (now, past) = (pc.local_description().await, began.elapsed());
+                let found = asks && now.as_ref().is_some_and(|d| enough(&d.sdp, !self.stun.is_empty(), relayed, past, &self.times));
+                if found || *gathered.borrow() || past >= self.times.gather {
+                    return Ok::<_, webrtc::error::Error>(pc.local_description().await);
+                }
+                sleep(LOOK).await;
+            }
         };
         let sdp = said.await.map_err(|e| e.to_string())?.ok_or("no answer")?.sdp;
         Ok(match who {
@@ -505,6 +530,7 @@ impl Reception {
         let me = self.clone();
         let relay = spawn_blocking(move || me.relay.as_ref().map(Relay::servers).unwrap_or_default()).await.unwrap_or_default();
         let ((state, mut now), (gathered, all)) = (watch::channel(RTCPeerConnectionState::New), watch::channel(false));
+        let relayed = relay.iter().any(|s| s.urls.iter().any(|u| u.starts_with("turn")));
         let line = Arc::new(Line { host: self.host.clone(), who: who.clone(), state, gathered, streams: Arc::default() });
         let pc = match self.open(line, relay).await {
             Ok(pc) => pc,
@@ -514,7 +540,7 @@ impl Reception {
                 return;
             }
         };
-        let said = self.answer(&*pc, sdp, &who, all).await;
+        let said = self.answer(&*pc, &if relayed { without_names(sdp) } else { sdp.into() }, &who, relayed, all).await;
         let answered = said.is_ok(); // else the fault is the caller's
         let told = tell(said.unwrap_or_else(|_| json!({ "error": "that offer cannot be answered", "code": 400 }))).await;
         use RTCPeerConnectionState::{Closed, Connected, Failed};

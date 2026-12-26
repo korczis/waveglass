@@ -54,7 +54,9 @@ https page may not call a plain http one. A VPN solves it for its members only.
   dependency (WebRTC is this program's alone). It offers five things and no address.
 - **The key is proved, never sent.** The page signs its certificate's fingerprint with the key
   (HMAC-SHA-256), the radio signs its own. The rendezvous could try to stand between the two, and would
-  hold neither proof. Listening is open or needs the key; tuning always needs it.
+  hold neither proof. Listening is open or needs the key; tuning always needs it. A link may carry the key
+  after its `#`, which no browser sends to a server; the page takes it out of the address bar at once.
+  Such a link is the key: it ends only when the owner changes the key.
 - **What stays at home:** the machine's name, kernel, services and serial numbers are taken out of the
   status, and the addresses inside the network are taken out of the answer to a caller without the key.
 

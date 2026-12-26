@@ -135,6 +135,11 @@
    chart a sliver, so the chart takes most of the screen and the frame scrolls to the rest. */
 .viz-max:has(.viz-figure) { overflow-y: auto; }
 .viz-max .viz-figure { flex: 1 0 auto; min-height: 75vh; }
+/* The static burst a device page shows before (and without) JavaScript: the record's own waveform,
+   drawn at build time and sized to fill the figure, in the chart ink colour. src/entity.js removes
+   it when it mounts the live figure in the same box. */
+.viz-figure > .burst, .viz-figure > .burst > svg { display: block; width: 100%; height: 100%; }
+.viz-figure > .burst { color: var(--viz-ink); }
 
 @layer components {
   /* A range is a target a finger hits (its box: h-11, or h-6 in the radio's strip from lg up), with

@@ -14,7 +14,7 @@ use tokio::sync::watch;
 use tokio::time::timeout;
 use waveglass::guests::{now, Guests};
 use waveglass::http::{digest, Server};
-use waveglass::remote::{ports, proof, public, Reception, Settings, Times, BLOCK, RELAY_TTL_S};
+use waveglass::remote::{enough, without_names, ports, proof, public, Reception, Settings, Times, BLOCK, RELAY_TTL_S};
 use waveglass::rendezvous::{self, Desk};
 use webrtc::data_channel::{DataChannel, DataChannelEvent};
 use webrtc::peer_connection::{
@@ -404,7 +404,7 @@ fn servers_that_do_not_answer_leave_the_direct_way() {
     let silent = taker.local_addr().unwrap();
     let (relay, ..) = relay_api(201, &json!({ "iceServers": [{ "urls": format!("turn:{silent}?transport=udp"), "username": "u", "credential": "p" },
         { "urls": [format!("turn:{silent}?transport=tcp")], "username": "u", "credential": "p" }] }));
-    remote(&at, &Settings { stun: format!("stun:{silent}"), ..with_relay(settings(&radio, &at), &relay) }, Times { gather: MS(300), ..quick() });
+    remote(&at, &Settings { stun: format!("stun:{silent}"), ..with_relay(settings(&radio, &at), &relay) }, Times { stun: MS(300), gather: MS(900), ..quick() });
     let began = Instant::now();
     let (mut page, _) = Page::at(&at, KEY);
     assert!(began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
@@ -528,4 +528,77 @@ fn a_guest_gets_what_its_key_allows_and_no_address_inside() {
     let (mut owner, _) = Page::at(&at, KEY);
     assert_eq!(owner.ask("hello", Value::Null)["ok"]["tune"], true, "the main key needs no list");
     std::fs::remove_file(&file).unwrap();
+}
+
+/// A STUN server that says the caller came from 203.0.113.7:40000.
+fn stun() -> String {
+    let server = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let at = format!("stun:{}", server.local_addr().unwrap());
+    spawn(move || {
+        let mut raw = [0; 1500];
+        while let Ok((_, from)) = server.recv_from(&mut raw) {
+            let mut said = vec![1, 1, 0, 12];
+            said.extend(&raw[4..20]); // its cookie and the question's name
+            said.extend([0, 0x20, 0, 8, 0, 1]);
+            said.extend((40000_u16 ^ 0x2112).to_be_bytes());
+            said.extend([203 ^ 0x21, 0x12, 113 ^ 0xa4, 7 ^ 0x42]);
+            let _ = server.send_to(&said, from);
+        }
+    });
+    at
+}
+
+#[test]
+fn one_public_address_is_enough_for_an_answer() {
+    let (radio, at) = (Radio::new(), place());
+    let mute = UdpSocket::bind("127.0.0.1:0").unwrap();
+    remote(&at, &Settings { stun: format!("{},stun:{}", stun(), mute.local_addr().unwrap()), ..settings(&radio, &at) }, quick());
+    let page = Page::new();
+    let began = Instant::now();
+    let (status, said) = at.call(&page.asks(KEY));
+    assert!(began.elapsed() < MS(1500), "{:?}: the one that is mute is not waited for", began.elapsed());
+    let sdp = said["sdp"].as_str().unwrap();
+    assert!(status == 200 && sdp.contains("203.0.113.7 40000 typ srflx"), "{sdp}");
+    page.takes(sdp);
+}
+
+#[test]
+fn a_relay_that_missed_the_question_is_asked_again() {
+    let (radio, at) = (Radio::new(), place());
+    let mute = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let (relay, ..) = relay_api(201, &json!({ "iceServers": [{ "urls": format!("turn:{}?transport=udp", mute.local_addr().unwrap()), "username": "u", "credential": "p" }] }));
+    remote(&at, &with_relay(settings(&radio, &at), &relay), quick());
+    let began = Instant::now();
+    let _page = Page::at(&at, KEY);
+    assert!(began.elapsed() < Duration::from_secs(6), "{:?}", began.elapsed());
+    mute.set_read_timeout(Some(MS(100))).unwrap();
+    let asked = std::iter::from_fn(|| mute.recv_from(&mut [0; 1500]).ok()).count();
+    assert!(asked >= 2, "asked {asked} time(s) in the time an answer may take");
+}
+
+#[test]
+fn what_is_waited_for_is_what_was_asked_for() {
+    let times = Times::default();
+    let (host, outer, relayed) = ("a=candidate:1 1 udp 9 192.0.2.7 5 typ host\r\n", "a=candidate:2 1 udp 9 203.0.113.7 5 typ srflx raddr 0.0.0.0 rport 0\r\n", "a=candidate:3 1 udp 9 198.51.100.1 5 typ relay raddr 0.0.0.0 rport 0\r\n");
+    for bits in 0..16_u32 {
+        let on = |i: u32| bits >> i & 1 == 1;
+        let sdp = format!("v=0\r\n{host}{}{}", if on(0) { outer } else { "" }, if on(1) { relayed } else { "" });
+        let mut before = false;
+        for ms in (0..5000).step_by(100) {
+            let now = enough(&sdp, on(2), on(3), MS(ms), &times);
+            assert!(now || !before, "what was enough stays enough");
+            let missing = on(2) && !on(0) && MS(ms) < times.stun || on(3) && !on(1) && MS(ms) < times.gather;
+            assert_eq!(now, !missing, "{bits:b} at {ms} ms");
+            before = now;
+        }
+        assert!(before, "no caller waits for ever");
+    }
+}
+
+#[test]
+fn a_page_s_hidden_name_is_not_looked_for() {
+    let hidden = "a=candidate:1 1 udp 2122260223 0a1b2c3d-0000-4000-8000-000000000000.local 50000 typ host\r\n";
+    let plain = "v=0\r\na=candidate:1 1 udp 2122260223 192.0.2.7 50000 typ host\r\na=mid:0\r\n";
+    assert_eq!(without_names(&format!("{plain}{hidden}")), plain);
+    assert_eq!(without_names(plain), plain);
 }

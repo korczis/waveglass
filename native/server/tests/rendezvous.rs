@@ -138,6 +138,16 @@ fn a_refusal_is_told_and_a_silent_radio_is_absent() {
 }
 
 #[test]
+fn a_radio_that_is_full_does_not_use_up_its_calls() {
+    let p = Arc::new(place(quick()));
+    for i in 0..PER_MINUTE + 5 {
+        let radio = p.radio(json!({ "error": "as many listeners as this radio takes", "code": 429 }));
+        assert!(p.call(json!({ "sdp": OFFER })).1["error"].as_str().unwrap().contains("as many listeners"), "call {i}");
+        radio.join().unwrap();
+    }
+}
+
+#[test]
 fn a_radio_that_asks_anew_gets_the_caller_not_its_older_question() {
     let p = Arc::new(place(Times { wait: MS(4000), ..quick() }));
     let question = || { let p = p.clone(); spawn(move || p.wait(&about())) };

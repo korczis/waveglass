@@ -183,6 +183,7 @@ impl Desk {
             return refused(400, "a call carries an SDP offer");
         };
         let (tell, told) = channel();
+        let now = Instant::now();
         let name = {
             let mut seats = self.seats();
             let Some(seat) = seats.get_mut(id).filter(|s| s.about(self.times.seen).is_some()) else {
@@ -194,7 +195,6 @@ impl Desk {
             if seat.open.len() >= OPEN_MAX || seat.times.len() >= PER_MINUTE {
                 return refused(429, "many are calling that radio: try again in a minute");
             }
-            let now = Instant::now();
             seat.times.push_back(now);
             // only the radio is told the name, and only its secret brings an answer: it need not be a secret
             seat.count += 1;
@@ -208,6 +208,9 @@ impl Desk {
         self.seats().entry(id.to_owned()).and_modify(|seat| {
             seat.open.remove(&name);
             seat.calls.retain(|c| c["call"] != name.as_str());
+            if said.as_ref().is_ok_and(|s| s.get("error").is_some()) {
+                seat.times.retain(|at| *at != now); // a radio that is full costs its next caller nothing
+            }
         });
         match said {
             Err(_) => refused(503, "that radio did not answer"),
