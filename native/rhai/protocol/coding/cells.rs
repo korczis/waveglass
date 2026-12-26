@@ -7,6 +7,8 @@ use serde_json::Value;
 
 /// The most cells one run is read as: past it the carrier is stuck or the burst is over.
 const MOST: usize = 64;
+/// The most rows kept of a burst whose check does not hold: enough to say that a device was nearly heard.
+const FAILED: usize = 32;
 
 /// The cells a zero and a one are; both have the same number of them.
 pub(super) struct Symbols {
@@ -65,17 +67,23 @@ impl Line {
     fn bits(&self, cells: &[bool]) -> Option<Vec<bool>> {
         cells.chunks(self.symbols.one.len()).map(|c| if c == self.symbols.one { Some(true) } else { (c == self.symbols.zero).then_some(false) }).collect()
     }
-    /// The rows of a burst: what follows each `sync` and is all bits.
-    pub(super) fn rows(&self, runs: &[f64], frame: &Frame) -> Vec<Vec<bool>> {
+    /// The rows of a burst: what follows each `sync` and is all bits. Bits that only look like the sync stand
+    /// in a preamble or in another row, so the search goes on right behind them; only a row whose check
+    /// holds is passed over whole.
+    pub(super) fn rows(&self, runs: &[f64], frame: &Frame, holds: &dyn Fn(&[bool]) -> bool) -> Vec<Vec<bool>> {
         let (sync, long) = (self.cells(&frame.sync), frame.bits * self.symbols.one.len());
-        let mut rows = Vec::new();
+        let (mut rows, mut failed) = (Vec::new(), 0);
         for cells in self.stretches(runs) {
             let mut at = 0;
             while at + sync.len() + long <= cells.len() {
                 let from = at + sync.len();
                 let row = cells[at..].starts_with(&sync).then(|| self.bits(&cells[from..from + long])).flatten();
-                at = if row.is_some() { from + long.max(1) } else { at + 1 };
-                rows.extend(row);
+                let sound = row.as_deref().is_some_and(holds);
+                at = if sound { from + long.max(1) } else { at + 1 };
+                failed += usize::from(row.is_some() && !sound);
+                if sound || failed <= FAILED {
+                    rows.extend(row);
+                }
             }
         }
         rows
@@ -86,7 +94,12 @@ impl Line {
         // the silence before the first pulse of a row and after its last is no run of the row
         let from = cells.iter().position(|on| *on).unwrap_or(cells.len());
         let to = cells.iter().rposition(|on| *on).map_or(from, |i| i + 1);
-        let one: Vec<f64> = cells[from..to].chunk_by(|a, b| a == b).map(|run| (run.len() as f64 * self.cell).round()).collect();
+        let one: Vec<f64> = cells[from..to].chunk_by(|a, b| a == b).scan(0, |end, run| {
+            // from edge to edge, so that rounding never adds up along the row
+            let start = *end;
+            *end += run.len();
+            Some((*end as f64 * self.cell).round() - (start as f64 * self.cell).round())
+        }).collect();
         let silence = (self.gap + from + cells.len() - to) as f64 * self.cell;
         let (mut runs, mut rows) = (Vec::new(), Vec::new());
         for _ in 0..if one.is_empty() { 0 } else { frame.repeats } {
@@ -149,11 +162,40 @@ mod tests {
         assert_eq!(heard(&r, &long), heard(&r, &runs));
     }
     #[test]
+    fn a_false_sync_hides_no_row_behind_it() {
+        // ones and zeros before the frame that hold the sync itself, a few cells too early
+        let r = probe();
+        let (l, f) = (line(&r), Frame::of(&r).unwrap());
+        let v = json!({ "id": 7, "moisture": 41 });
+        let row = l.rows(&sent(&r, v.clone()), &f, &|_| true).remove(0);
+        for early in 1..24 {
+            let before: Vec<bool> = [&f.sync[..], &vec![true; early]].concat();
+            let burst = l.air(&[&before[..], &f.sync, &row].concat(), &Frame { sync: Vec::new(), ..Frame::of(&r).unwrap() });
+            assert_eq!(heard(&r, &burst.runs)[0]["values"], v, "{early}");
+        }
+    }
+    #[test]
+    fn a_burst_full_of_false_syncs_is_read_in_bounded_room() {
+        let r = probe();
+        let (l, f) = (line(&r), Frame::of(&r).unwrap());
+        let burst = l.air(&f.sync.repeat(200), &Frame { sync: Vec::new(), ..Frame::of(&r).unwrap() });
+        assert_eq!(l.rows(&burst.runs, &f, &|_| false).len(), FAILED);
+        assert_eq!(heard(&r, &burst.runs), json!([]));
+    }
+    #[test]
+    fn a_cell_of_half_a_microsecond_more_adds_up_to_nothing() {
+        let mut r = meter();
+        r["line"]["cell"] = json!(100.5);
+        let l = Line::of(&r, super::super::manchester::symbols(&r));
+        let air = l.air(&[true; 200], &Frame::of(&r).unwrap());
+        assert!((air.runs.iter().sum::<f64>() - air.at[200]).abs() <= 101.0, "{} and {}", air.runs.iter().sum::<f64>(), air.at[200]);
+    }
+    #[test]
     fn every_wrong_cell_is_found() {
         let r = probe();
         let l = line(&r);
         let f = Frame::of(&r).unwrap();
-        let row = l.rows(&sent(&r, json!({ "id": 7, "moisture": 41 })), &f).remove(0);
+        let row = l.rows(&sent(&r, json!({ "id": 7, "moisture": 41 })), &f, &|_| true).remove(0);
         for i in 0..row.len() {
             let mut other = row.clone();
             other[i] = !other[i];

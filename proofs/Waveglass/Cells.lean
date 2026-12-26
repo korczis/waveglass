@@ -8,7 +8,7 @@ decoder makes cells of runs again, looks for the sync and reads the bits after i
 - a measured run is counted right as long as it is off by no more than the tolerance (`count_near`);
 - bits written as cells are the bits read (`decode_encode`), and nothing else is read (`encode_decode`),
   for any two different symbols of one length: Manchester of both polarities and NRZ are instances;
-- a burst of rows is read as those rows and no others (`burst_read`, `air_read`).
+- of a burst of rows, those whose check holds are the rows sent, each once (`burst_read`, `air_read`).
 
 How the models stand to the Rust:
 
@@ -17,11 +17,13 @@ How the models stand to the Rust:
 - `count` is `Line::count` over whole microseconds, a tolerance of whole hundredths of a cell and exact
   arithmetic; the Rust has `f64`, and what its rounding does is outside the model.
 - `stretch`, `bitsOf` and `scan` follow `stretches`, `bits` and `rows`. Where the Rust moves an index over a
-  stretch, `scan` drops cells from its front, and `fuel` bounds the steps.
+  stretch, `scan` drops cells from its front, and `fuel` bounds the steps. `holds` says whether the check of a
+  row holds. The Rust keeps at most 32 rows whose check does not; the model keeps all.
 - `airRuns` is the `runs` of `Line::air` for a cell of whole microseconds.
 
 What the burst theorems ask, and a record has to give: every silence inside a row is shorter than the gap,
-and no place before the sync reads as a row. They do not say that a record gives it. -/
+which the contract of the records counts, and no place before the sync reads as a row whose check holds. That a
+check never holds there by chance is not proven, and cannot be. -/
 namespace Waveglass.Cells
 
 /-! ## Runs and cells -/
@@ -265,23 +267,28 @@ theorem manchester_refuses (one c : Bool) : (manchester one).bit [c, c] = none :
 def rowAt (S : Symbols) (sync : List Bool) (n : Nat) (cs : List Bool) : Option (List Bool) :=
   if S.cells sync <+: cs then bitsOf S n (cs.drop (S.cells sync).length) else none
 
-/-- The loop of `Line::rows` over one stretch: a row is taken whole, else the search goes on a cell later. -/
-def scan (S : Symbols) (sync : List Bool) (n : Nat) : Nat → List Bool → List (List Bool)
+/-- The loop of `Line::rows` over one stretch: a row whose check holds is passed over whole, else the search
+    goes on a cell later, since the sync may have stood in a preamble. -/
+def scan (S : Symbols) (holds : List Bool → Bool) (sync : List Bool) (n : Nat) :
+    Nat → List Bool → List (List Bool)
   | 0, _ => []
   | fuel + 1, cs =>
     if (S.cells sync).length + n * S.one.length ≤ cs.length then
       match rowAt S sync n cs with
-      | some row => row :: scan S sync n fuel (cs.drop ((S.cells sync).length + max (n * S.one.length) 1))
-      | none => scan S sync n fuel (cs.drop 1)
+      | some row => row :: scan S holds sync n fuel
+          (cs.drop (if holds row then (S.cells sync).length + max (n * S.one.length) 1 else 1))
+      | none => scan S holds sync n fuel (cs.drop 1)
     else []
 
 /-- The rows of one stretch. `scan_fuel` says that this many steps are enough. -/
-def rowsIn (S : Symbols) (sync : List Bool) (n : Nat) (cs : List Bool) : List (List Bool) :=
-  scan S sync n (cs.length + 1) cs
+def rowsIn (S : Symbols) (holds : List Bool → Bool) (sync : List Bool) (n : Nat) (cs : List Bool) :
+    List (List Bool) :=
+  scan S holds sync n (cs.length + 1) cs
 
 /-- The bound on the steps decides nothing: any two that are more than the cells give the same rows. -/
-theorem scan_fuel (S : Symbols) (sync : List Bool) (n : Nat) (hn : 0 < n) (f g : Nat) (cs : List Bool)
-    (hf : cs.length < f) (hg : cs.length < g) : scan S sync n f cs = scan S sync n g cs := by
+theorem scan_fuel (S : Symbols) (holds : List Bool → Bool) (sync : List Bool) (n : Nat) (hn : 0 < n)
+    (f g : Nat) (cs : List Bool) (hf : cs.length < f) (hg : cs.length < g) :
+    scan S holds sync n f cs = scan S holds sync n g cs := by
   have hw : 0 < n * S.one.length := Nat.mul_pos hn S.long
   induction f generalizing g cs with
   | zero => omega
@@ -291,7 +298,8 @@ theorem scan_fuel (S : Symbols) (sync : List Bool) (n : Nat) (hn : 0 < n) (f g :
       unfold scan
       split
       · split
-        · rw [ih g _ (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)]
+        · next row _ =>
+          rw [ih g _ (by rw [List.length_drop]; split <;> omega) (by rw [List.length_drop]; split <;> omega)]
         · exact ih g _ (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
       · rfl
 
@@ -308,13 +316,13 @@ theorem rowAt_frame (S : Symbols) (sync bits rest : List Bool) :
   rw [List.append_assoc, ite_eq_left (List.prefix_append _ _), List.drop_left, decode_then]
 
 /-- **No row is invented**: each row found stands in the cells, behind its sync, and has all its bits. -/
-theorem scan_sound (S : Symbols) (sync : List Bool) (n fuel : Nat) (cs row : List Bool)
-    (h : row ∈ scan S sync n fuel cs) :
+theorem scan_sound (S : Symbols) (holds : List Bool → Bool) (sync : List Bool) (n fuel : Nat) (cs row : List Bool)
+    (h : row ∈ scan S holds sync n fuel cs) :
     row.length = n ∧ ∃ before after, cs = before ++ (frame S sync row ++ after) := by
   induction fuel generalizing cs with
   | zero => cases h
   | succ fuel ih =>
-    have later : ∀ k, row ∈ scan S sync n fuel (cs.drop k) →
+    have later : ∀ k, row ∈ scan S holds sync n fuel (cs.drop k) →
         row.length = n ∧ ∃ before after, cs = before ++ (frame S sync row ++ after) := by
       intro k hk
       obtain ⟨hl, x, y, he⟩ := ih _ hk
@@ -336,35 +344,46 @@ theorem scan_sound (S : Symbols) (sync : List Bool) (n fuel : Nat) (cs row : Lis
       · exact later _ h
     · cases h
 
-/-- **The sync is found in its place.** Where no place before the frame reads as a row, the first row found
-    is the row sent, and the search goes on behind it. -/
-theorem scan_finds (S : Symbols) (sync bits before after : List Bool) (fuel : Nat) (hb : 0 < bits.length)
-    (first : ∀ k < before.length,
-      rowAt S sync bits.length ((before ++ (frame S sync bits ++ after)).drop k) = none) :
-    scan S sync bits.length (before.length + (fuel + 1)) (before ++ (frame S sync bits ++ after))
-      = bits :: scan S sync bits.length fuel after := by
+/-- **The sync is found in its place.** Whatever stands before the frame, the sync itself included: where no
+    row read there has a check that holds, the first row whose check holds is the row sent, and the search goes on
+    behind it. -/
+theorem scan_finds (S : Symbols) (holds : List Bool → Bool) (sync bits before after : List Bool) (fuel : Nat)
+    (hb : 0 < bits.length) (hh : holds bits = true)
+    (first : ∀ k < before.length, ∀ row,
+      rowAt S sync bits.length ((before ++ (frame S sync bits ++ after)).drop k) = some row →
+        holds row = false) :
+    (scan S holds sync bits.length (before.length + (fuel + 1))
+        (before ++ (frame S sync bits ++ after))).filter holds
+      = bits :: (scan S holds sync bits.length fuel after).filter holds := by
   have hf := frame_length S sync bits
   induction before with
   | nil =>
     have hw : 0 < bits.length * S.one.length := Nat.mul_pos hb S.long
     rw [List.length_nil, Nat.zero_add, List.nil_append, scan,
       ite_eq_left (by rw [List.length_append]; omega), rowAt_frame]
-    show _ :: scan S sync _ fuel (List.drop _ _) = _
-    rw [Nat.max_eq_left hw, ← hf, List.drop_left]
+    show List.filter holds (_ :: scan S holds sync _ fuel (List.drop _ _)) = _
+    rw [ite_eq_left hh, Nat.max_eq_left hw, ← hf, List.drop_left, List.filter_cons, ite_eq_left hh]
   | cons x before ih =>
     have h0 := first 0 (by simp)
     rw [List.drop_zero] at h0
     have e : (x :: before).length + (fuel + 1) = (before.length + (fuel + 1)) + 1 := by
       rw [List.length_cons]; omega
-    rw [e, scan, ite_eq_left (by simp only [List.length_append, List.length_cons]; omega), h0]
-    exact ih (fun k hk => first (k + 1) (by rw [List.length_cons]; omega))
+    have rest := ih (fun k hk => first (k + 1) (by rw [List.length_cons]; omega))
+    rw [e, scan, ite_eq_left (by simp only [List.length_append, List.length_cons]; omega)]
+    split
+    · next row hr =>
+      have hn := h0 row hr
+      rw [List.filter_cons, ite_eq_right (by simp [hn]), ite_eq_right (by simp [hn])]
+      exact rest
+    · exact rest
 
 /-- Silence is no row, where the sync has a pulse. -/
-theorem scan_silence (S : Symbols) (sync : List Bool) (n fuel k : Nat) (hs : true ∈ S.cells sync) :
-    scan S sync n fuel (List.replicate k false) = [] := by
+theorem scan_silence (S : Symbols) (holds : List Bool → Bool) (sync : List Bool) (n fuel k : Nat)
+    (hs : true ∈ S.cells sync) :
+    scan S holds sync n fuel (List.replicate k false) = [] := by
   apply List.eq_nil_iff_forall_not_mem.mpr
   intro row h
-  obtain ⟨_, x, y, he⟩ := scan_sound S sync n fuel _ row h
+  obtain ⟨_, x, y, he⟩ := scan_sound S holds sync n fuel _ row h
   have : true ∈ List.replicate k false := by rw [he]; simp [frame, hs]
   simp at this
 
@@ -383,9 +402,9 @@ def stretch (gap : Nat) (on : Bool) (now : List Bool) : List (Option Nat) → Li
   | none :: runs => (now ++ hidden gap) :: stretch gap (!on) (hidden gap) runs
 
 /-- `Line::rows` over counted runs: the rows of every stretch. -/
-def rows (S : Symbols) (gap : Nat) (sync : List Bool) (n : Nat) (runs : List (Option Nat)) :
-    List (List Bool) :=
-  (stretch gap true (hidden gap) runs).flatMap (rowsIn S sync n)
+def rows (S : Symbols) (holds : List Bool → Bool) (gap : Nat) (sync : List Bool) (n : Nat)
+    (runs : List (Option Nat)) : List (List Bool) :=
+  (stretch gap true (hidden gap) runs).flatMap (rowsIn S holds sync n)
 
 /-- Every run without the carrier is shorter than the gap. -/
 def Short (gap : Nat) (on : Bool) : List Nat → Prop
@@ -461,23 +480,27 @@ theorem stretch_burst (gap : Nat) (mid : List Bool) (silence : Option Nat) (hc :
       rw [stretch, ite_eq_right this]
       simp
 
-/-- **A burst is read as the rows that were sent, each once and no other.** The frame is `mid` between `i`
-    and `j` cells without the carrier, which the silence about it hides; `mid` begins and ends with a pulse.
+/-- **Of a burst, the rows whose check holds are the rows that were sent, each once and no other.** The
+    frame is `mid` between `i` and `j` cells without the carrier, which the silence about it hides; `mid` begins
+    and ends with a pulse.
     Asked are a silence that closes a stretch, no silence as long inside the row (`hs`, `hi`, `hj`), a pulse
-    in the sync, and that no place before the frame reads as a row (`first`). -/
-theorem burst_read (S : Symbols) (gap : Nat) (sync bits mid : List Bool) (i j n : Nat)
-    (silence : Option Nat) (hc : Closes gap silence) (hb : 0 < bits.length) (hp : true ∈ S.cells sync)
+    in the sync, that the check of the row sent holds (`hh`), and that none read before the frame does (`first`). -/
+theorem burst_read (S : Symbols) (holds : List Bool → Bool) (gap : Nat) (sync bits mid : List Bool) (i j n : Nat)
+    (silence : Option Nat) (hc : Closes gap silence) (hb : 0 < bits.length) (hh : holds bits = true)
+    (hp : true ∈ S.cells sync)
     (hm : frame S sync bits = List.replicate i false ++ (mid ++ List.replicate j false))
     (h0 : mid.head? = some true) (h1 : mid.getLast? = some true) (hs : Short gap true (group mid))
     (hi : i < gap) (hj : j < gap)
-    (first : ∀ k < gap - 1 - i,
-      rowAt S sync bits.length ((hidden gap ++ (mid ++ hidden gap)).drop k) = none) :
-    rows S gap sync bits.length (burst mid silence n) = List.replicate n bits := by
+    (first : ∀ k < gap - 1 - i, ∀ row,
+      rowAt S sync bits.length ((hidden gap ++ (mid ++ hidden gap)).drop k) = some row → holds row = false) :
+    (rows S holds gap sync bits.length (burst mid silence n)).filter holds = List.replicate n bits := by
   cases n with
   | zero =>
-    show rowsIn S sync _ (hidden gap ++ hidden gap) ++ [] = []
+    show (rowsIn S holds sync _ (hidden gap ++ hidden gap) ++ []).filter holds = []
     rw [List.append_nil, hidden, List.replicate_append_replicate]
-    exact scan_silence S sync _ _ _ hp
+    unfold rowsIn
+    rw [scan_silence S holds sync _ _ _ hp]
+    rfl
   | succ n =>
     have pad : hidden gap ++ (mid ++ hidden gap) = List.replicate (gap - 1 - i) false
         ++ (frame S sync bits ++ List.replicate (gap - 1 - j) false) := by
@@ -492,7 +515,7 @@ theorem burst_read (S : Symbols) (gap : Nat) (sync bits mid : List Bool) (i j n 
       simp only [List.append_assoc]
       congr 3
       rw [← a, b]
-    have one : rowsIn S sync bits.length (hidden gap ++ (mid ++ hidden gap)) = [bits] := by
+    have one : (rowsIn S holds sync bits.length (hidden gap ++ (mid ++ hidden gap))).filter holds = [bits] := by
       rw [pad] at first ⊢
       unfold rowsIn
       have hl : (List.replicate (gap - 1 - i) false
@@ -500,14 +523,15 @@ theorem burst_read (S : Symbols) (gap : Nat) (sync bits mid : List Bool) (i j n 
           = (List.replicate (gap - 1 - i) false).length
             + (((frame S sync bits).length + (gap - 1 - j)) + 1) := by
         simp only [List.length_append, List.length_replicate]; omega
-      rw [hl, scan_finds S sync bits _ _ _ hb (by rw [List.length_replicate]; exact first),
-        scan_silence S sync _ _ _ hp]
+      rw [hl, scan_finds S holds sync bits _ _ _ hb hh (by rw [List.length_replicate]; exact first),
+        scan_silence S holds sync _ _ _ hp]
+      rfl
     unfold rows
     rw [stretch_burst gap mid silence hc h0 h1 hs n]
     generalize n + 1 = m
     induction m with
     | zero => rfl
-    | succ m ih => rw [List.replicate_succ, List.flatMap_cons, one, ih]; rfl
+    | succ m ih => rw [List.replicate_succ, List.flatMap_cons, List.filter_append, one, ih]; rfl
 
 /-! ## The air -/
 
@@ -538,14 +562,15 @@ theorem group_pos (cs : List Bool) : ∀ m ∈ group cs, 0 < m := by
 
 /-- **What `air` sends, `rows` reads**: the runs of `n` rows, counted and searched, are the `n` rows. Beside
     what `burst_read` asks, no run of the row is longer than `most` cells. -/
-theorem air_read (S : Symbols) (cell tolerance gap : Nat) (sync bits mid : List Bool) (i j n : Nat)
-    (hcell : 0 < cell) (hb : 0 < bits.length) (hp : true ∈ S.cells sync)
+theorem air_read (S : Symbols) (holds : List Bool → Bool) (cell tolerance gap : Nat)
+    (sync bits mid : List Bool) (i j n : Nat)
+    (hcell : 0 < cell) (hb : 0 < bits.length) (hh : holds bits = true) (hp : true ∈ S.cells sync)
     (hm : frame S sync bits = List.replicate i false ++ (mid ++ List.replicate j false))
     (h0 : mid.head? = some true) (h1 : mid.getLast? = some true) (hs : Short gap true (group mid))
     (hmost : ∀ m ∈ group mid, m ≤ most) (hi : i < gap) (hj : j < gap)
-    (first : ∀ k < gap - 1 - i,
-      rowAt S sync bits.length ((hidden gap ++ (mid ++ hidden gap)).drop k) = none) :
-    rows S gap sync bits.length ((airRuns cell gap i j mid n).map (count cell tolerance))
+    (first : ∀ k < gap - 1 - i, ∀ row,
+      rowAt S sync bits.length ((hidden gap ++ (mid ++ hidden gap)).drop k) = some row → holds row = false) :
+    (rows S holds gap sync bits.length ((airRuns cell gap i j mid n).map (count cell tolerance))).filter holds
       = List.replicate n bits := by
   have hrow : ((group mid).map (· * cell)).map (count cell tolerance) = (group mid).map some := by
     rw [List.map_map]
@@ -564,7 +589,7 @@ theorem air_read (S : Symbols) (cell tolerance gap : Nat) (sync bits mid : List 
     | case2 => exact hrow
     | case3 n ih => rw [airRuns, List.map_append, List.map_cons, hrow, ih]; rfl
   rw [he]
-  exact burst_read S gap sync bits mid i j n _ hc hb hp hm h0 h1 hs hi hj first
+  exact burst_read S holds gap sync bits mid i j n _ hc hb hh hp hm h0 h1 hs hi hj first
 
 /-! ## The models against waveforms written by hand
 
@@ -575,7 +600,7 @@ def ofDigits (digits : List Nat) : List Bool := digits.map (· == 1)
 
 /-- The sync ad and the bits c639 in NRZ, a cell of 100 microseconds and a gap of 30 cells. -/
 theorem nrz_by_hand :
-    rows nrz 30 (ofDigits [1, 0, 1, 0, 1, 1, 0, 1]) 16
+    rows nrz (fun _ => true) 30 (ofDigits [1, 0, 1, 0, 1, 1, 0, 1]) 16
         ([100, 100, 100, 100, 200, 100, 300, 300, 200, 300, 300, 200, 100].map (count 100 25))
       = [ofDigits [1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1]] := by
   decide +kernel
@@ -583,7 +608,7 @@ theorem nrz_by_hand :
 /-- The sync 5 of four bits and the bits ca in Manchester, a cell of 500 microseconds and a gap of 8 cells.
     The first bit of the sync hides its gap in the silence. -/
 theorem manchester_by_hand :
-    rows (manchester true) 8 (ofDigits [0, 1, 0, 1]) 8
+    rows (manchester true) (fun _ => true) 8 (ofDigits [0, 1, 0, 1]) 8
         ([1000, 1000, 1000, 500, 500, 500, 500, 1000, 500, 500, 1000, 1000, 1000, 1000, 500].map
           (count 500 30))
       = [ofDigits [1, 1, 0, 0, 1, 0, 1, 0]] := by
@@ -593,12 +618,26 @@ theorem manchester_by_hand :
 theorem air_read_applies :
     let sync := ofDigits [1, 0, 1, 0, 1, 1, 0, 1]
     let bits := ofDigits [1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1]
-    rows nrz 30 sync 16 ((airRuns 100 30 0 0 (frame nrz sync bits) 3).map (count 100 25))
+    (rows nrz (· == bits) 30 sync 16
+        ((airRuns 100 30 0 0 (frame nrz sync bits) 3).map (count 100 25))).filter (· == bits)
       = List.replicate 3 bits := by
   intro sync bits
-  exact air_read nrz 100 25 30 sync bits (frame nrz sync bits) 0 0 3 (by decide) (by decide) (by decide)
-    (by simp) (by decide) (by decide)
+  have none : ∀ k < 29,
+      rowAt nrz sync bits.length ((hidden 30 ++ (frame nrz sync bits ++ hidden 30)).drop k) = none := by
+    decide +kernel
+  exact air_read nrz (· == bits) 100 25 30 sync bits (frame nrz sync bits) 0 0 3 (by decide) (by decide)
+    (by decide) (by decide) (by simp) (by decide) (by decide)
     (by simp [sync, bits, ofDigits, frame, Symbols.cells, Symbols.of, nrz, group, groupFrom, Short])
-    (by decide) (by decide) (by decide) (by decide +kernel)
+    (by decide) (by decide) (by decide) (fun k hk row h => by rw [none k hk] at h; cases h)
+
+/-- A sync that stands four cells too early hides nothing: the row it gives fails its check, and the row
+    sent is still found. A search that passed over every row would have lost it. -/
+theorem early_sync_by_hand :
+    let sync := ofDigits [1, 0, 1, 0, 1, 1, 0, 1]
+    let bits := ofDigits [1, 1, 0, 0, 0, 1, 1, 0]
+    let cells := sync ++ (ofDigits [1, 1, 1, 1] ++ frame nrz sync bits)
+    (rowsIn nrz (· == bits) sync 8 cells).filter (· == bits) = [bits]
+      ∧ bits ∉ rowsIn nrz (fun _ => true) sync 8 cells := by
+  decide +kernel
 
 end Waveglass.Cells
