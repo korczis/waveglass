@@ -369,6 +369,12 @@ await check('a new Python file is refused, by its name or by its first line, and
   const listed = await run();
   assert.equal(listed.value, 0, listed.lines.join('\n'));
   assert.match(listed.lines.join('\n'), /1 file\(s\), 1 line\(s\) still to port/);
+  writeFileSync(join(dir, 'a.py'), 'x = 1\ny = 2\n');
+  const longer = await run();
+  assert.equal(longer.value, 1);
+  assert.match(longer.lines.join('\n'), /grown: 2 line\(s\) of Python, 1 at/, 'an old file takes no new line');
+  writeFileSync(join(dir, 'a.py'), 'x = 2\n');
+  assert.equal((await run()).value, 0, 'a line may be corrected');
   writeFileSync(join(dir, 'tool'), '#!/usr/bin/env python3\nprint(1)\n');
   writeFileSync(join(dir, 'b.py'), '');
   const added = await run();

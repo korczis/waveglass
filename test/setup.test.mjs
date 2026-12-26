@@ -280,6 +280,11 @@ test('found devices are added, and one that has a radio says which', async () =>
   assert.deepEqual([said(), $('setup-find').disabled], ['no SoapySDR', false]);
 });
 
+test('a radio says where programs and agents read it', async () => {
+  assert.deepEqual([...card('garden').querySelectorAll('[data-ways] code')].map((c) => c.textContent), ['http://radio.example/api/stream?bridge=garden', 'http://radio.example/api/audio?bridge=garden',
+    'ws://radio.example/api/ws', '{"subscribe":{"id":1,"stream":"frames","bridge":"garden"}}', "claude mcp add --transport http waveglass-garden 'http://radio.example/mcp?bridge=garden'"]);
+});
+
 test('a driver of one\'s own that makes no record is named where a radio is added', async () => {
   const ask = radio.ask;
   radio.ask = async (method, ...more) => { const said = await ask(method, ...more); return method === 'GET' ? { ...said, broken: { typo: 'typo.rhai:1:4: <b>' } } : said; };
@@ -366,6 +371,7 @@ test('without a server the example answers, and says that it is one', async () =
   example = true;
   await setup.open();
   assert.deepEqual([$('setup-demo').classList.contains('hidden'), of('attic', '[data-do="open"]').hidden, asked], [false, true, []]);
+  assert.equal(of('attic', '[data-ways] code').textContent, 'http://127.0.0.1:8073/api/stream?bridge=attic', 'an example names the server one would start');
   await hand('garden', 'edit');
   await hand('garden', 'take');
   assert.equal(of('garden', '[data-freq]').value, '433.92');

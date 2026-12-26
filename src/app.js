@@ -1615,6 +1615,18 @@
       const f = await freshFrame();
       return { centre_mhz: f.freq / 1e6, floor_dbfs: f.floor, peaks: peaksOf(f), simulated: f.simulated };
     },
+    async watch(a) {
+      const end = performance.now() + Math.max(1, Math.min(30, Number(a.seconds || 5))) * 1000;
+      const seen = window.WaveglassWatch.create();
+      let last = null;
+      await freshFrame();
+      while (performance.now() < end) {
+        if (state.last !== last) seen.take(last = state.last);
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      const speaks = state.src === live ? (await bridges.known()).speaks || [] : null;
+      return { ...seen.told(), streams: speaks && { frames: '/api/stream', audio: '/api/audio', ...(speaks.includes('websocket') ? { websocket: '/api/ws' } : {}) } };
+    },
     async spectrum(a) {
       const f = await freshFrame();
       const points = Math.max(16, Math.min(1024, parseInt(a.points || 128, 10)));
