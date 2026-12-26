@@ -65,7 +65,7 @@ d_n = \Delta + f_n
 $$
 <a id="eq-shift"></a>
 
-A constant makes no sound. This is why a station in FM sounds the same when you are a few kilohertz beside it, while with single-sideband voice each hertz can be heard. It is also a gift: the mean of the reading tells how far off the station is, and in which direction. A receiver can use it to follow a transmitter that drifts. waveglass does not do that yet.
+A constant makes no sound. This is why a station in FM sounds the same when you are a few kilohertz beside it, while with single-sideband voice each hertz can be heard. It is also a gift: the mean of the reading tells how far off the station is, and in which direction. A receiver can use it to follow a transmitter that drifts. For [narrow FM](mode:nfm) waveglass does: the channel moves after the carrier as far as you allow it, and only while somebody is heard. A broadcast station keeps its frequency, so there it is left out.
 
 The room is still limited, but by another stage. Long before a step becomes half a turn, the swings on one side run into the edge of the channel filter, and what is cut off returns as distortion.
 
