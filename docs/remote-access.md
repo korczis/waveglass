@@ -64,6 +64,11 @@ node test/remote.cjs
 node test/guest.cjs
 ```
 
+For a live check, run `node test/observe.cjs https://korczis.github.io/waveglass/cs/app/ home`.
+It uses an empty browser profile and a public listening session. It checks advancing hardware
+frames, the blocked dial, and audio delivery if a channel is active. It never saves audio.
+It can fail if a different listener retunes the shared receiver during the observation.
+
 For a local simulator at the default port, compare the actual applied parameters with those
 shown in the browser. With playback running, use the page's WebMCP implementation in the
 developer console. Send the tune only to a simulator or a receiver you have permission to change.

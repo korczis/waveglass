@@ -206,6 +206,7 @@ const pages = () => new Promise((resolve) => {
     assert.equal(await page.isVisible('#rx-where-row'), false);
     assert.equal(await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99 }).then(() => 'tuned', (e) => e.message)), 'tuning this radio needs its key');
     await page.click('#radio-panel-close');
+    await require('./observe.cjs').observe(page);
     await page.click('#btn-unlock');
     assert.ok(await page.locator('#in-remote-key').evaluate((el) => el === document.activeElement));
     await useKey(`${APP}?remote=another#key=example`);
