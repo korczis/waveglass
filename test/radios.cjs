@@ -58,7 +58,9 @@ function serve(args, env = {}) {
   const page = await context.newPage();
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => errors.push(e.stack));
+  // the theme may turn before the charts are made: on a slow machine it does
+  await page.addInitScript(() => { const turn = setInterval(() => { document.dispatchEvent(new Event('dark-mode')); if (window.__sdr && window.__sdr.frames) clearInterval(turn); }, 1); });
   const allow = () => context.grantPermissions(['local-network-access'], { origin: SITE });
   const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
   const name = (n) => page.waitForFunction((x) => document.getElementById('radio-name').textContent === x, n, { timeout: 20000 });
@@ -256,7 +258,7 @@ function serve(args, env = {}) {
     assert.ok(top < 0.75, `the spectrum is on the first screen: ${top}`);
   });
 
-  await step('no script error', async () => assert.deepEqual(errors, []));
+  await step('no script error', async () => assert.equal(errors.join('\n'), ''));
 
   if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));
   await browser.close();

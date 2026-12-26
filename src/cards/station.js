@@ -19,7 +19,7 @@
     badge.title = say('The 19 kHz stereo pilot, and how much L-R the receiver lets in');
     const empty = node('<p id="rds-empty" class="text-sm text-body"></p>');
     empty.textContent = say('Pick a station from the list or the spectrum: its name, what it plays and its stereo pilot show here.');
-    const quality = facts({ snr: say('Audio SNR'), cut: say('Treble to'), pilot: say('Pilot'), rds: say('RDS blocks') }, 'quality');
+    const quality = facts({ snr: say('Audio SNR'), cut: say('Treble to'), pilot: say('Pilot'), rds: say('RDS blocks') }, { id: 'quality' });
     root.append(row, empty, quality.root);
     return { paint({ name, station, channel, quality: q, playing }) {
       const rds = (channel && channel.rds) || {};

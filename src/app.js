@@ -266,7 +266,7 @@
         state.dial = state.params.listen || state.params.freq;
         renderDial();
         paintWidth();
-        if (state.last && charts['chart-spectrum']) render(state.last, true);
+        if (state.last) render(state.last, true);
       }
       return false;
     }
@@ -550,6 +550,39 @@
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
   }
+  /** The gain the antenna asks for (auto-gain.js), found on the band as it is tuned. */
+  async function autoGain() {
+    const { search, WAIT_MS } = window.WaveglassAutoGain;
+    const tell = (text) => { $('auto-gain-state').textContent = text; };
+    const src = state.src;
+    let seen = 0;
+    const read = async (at) => { // the next frame of this gain
+      const end = Date.now() + WAIT_MS;
+      const want = Object.entries(at);
+      while (Date.now() < end && state.src === src) {
+        const f = state.last;
+        if (state.frames > seen && f.gain && want.every(([id, db]) => f.gain[id] === db)) {
+          seen = state.frames;
+          return { floor: f.floor, top: window.WaveglassSignals.level(f, f.freq - f.rate / 2, f.freq + f.rate / 2, state.limits.dc_spike) };
+        }
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      return null;
+    };
+    $('btn-auto-gain').disabled = true;
+    tell(say('Listening to the antenna…'));
+    try {
+      const got = await search(state.limits.gains, { set: (gains) => tune({ gains }), read,
+        settle: (ms) => new Promise((r) => setTimeout(() => { seen = state.frames; r(); }, ms)) });
+      const why = got && { noise: say('from here on the noise off the antenna is stronger than the radio\'s own'),
+        strong: say('any more and the strongest signal would fill the converter'),
+        most: say('all this radio has') }[got.why];
+      tell(got ? say('{1}: {2}.', window.WaveglassFrontEnd.text(got.gains), why)
+        : say('Not found: {1}.', state.refused ? heard(state.refused) : say('the radio sent no frame of that gain')));
+    } finally {
+      $('btn-auto-gain').disabled = false;
+    }
+  }
   function buildForm(limits) {
     paintLimits(limits);
     $('bands-list').innerHTML = BANDS.map((p) => `<li class="flex items-center gap-1"><button type="button" data-band="${p.id}" data-mhz="${p.mhz}" data-mode="${p.mode}"
@@ -563,6 +596,7 @@
       if (!band.audible) stopAudio(); // there is nothing to hear in it
       tune({ freq: Math.round(band.mhz * 1e6), rate: rateFor(band.rate), mode: band.mode, listen: Math.round((band.start || 0) * 1e6) });
     });
+    $('btn-auto-gain').addEventListener('click', autoGain);
     $('tune-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
       tune({
@@ -653,6 +687,7 @@
     for (const c of Object.values(charts)) c.__drawn = true;
   }
   function retheme() {
+    if (!charts['chart-spectrum']) return; // they are made in the colours of the moment
     waterfall.retheme();
     charts['chart-spectrum'].setOption(spectrumBase(), { replaceMerge: [] });
     charts['chart-waterfall'].setOption(waterfallBase(), { replaceMerge: [] });
@@ -671,6 +706,7 @@
       return [{ name: name.length * 6.5 < room ? name : '', xAxis: a }, { xAxis: b }]; // the tooltip names the narrow ones
     });
   function render(frame, force) {
+    if (!charts['chart-waterfall']) return; // a frame may come before the charts are made; the next one draws
     const n = frame.bins;
     const start = (frame.freq - frame.rate / 2) / 1e6;
     const centre = state.view === null ? frame.freq : state.view; // a gesture is ahead of the frames
@@ -717,7 +753,7 @@
     } else {
       const snr = Math.max(0, level - frame.floor);
       state.snr = snr;
-      if (state.words) $('smeter-text').textContent = say('{1} dBFS · {2} dB above noise', level.toFixed(0), snr.toFixed(0));
+      if (state.words) $('smeter-text').textContent = say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0));
       $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
       $('smeter').setAttribute('aria-valuenow', snr.toFixed(1));
     }
@@ -1456,7 +1492,7 @@
       }
     }
   }
-  // The audio described as the stdio server's describe_audio does (server/mcp_server.py): level,
+  // The audio described as the stdio server's describe does (native/server/mcp.rs): level,
   // dominant frequency, where the energy is, and each channel.
   function describeAudio(frames, rate) {
     const skip = rate / 10; // the filters settling
@@ -1529,7 +1565,7 @@
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
     presets: () => PRESETS,
     dsp_chain: () => DSP_CHAIN,
-    // as server/mcp_server.py answers it: the kinds, one kind's entities, or one entity
+    // as native/server/mcp.rs answers it: the kinds, one kind's entities, or one entity
     entity(a) {
       if (!a.kind) return { site: ENTITIES.site, kinds: ENTITIES.kinds };
       const k = ENTITIES.kinds.find((x) => a.kind === x.kind || a.kind === x.plural);

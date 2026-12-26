@@ -1,0 +1,56 @@
+// Whether a visitor gets the radio at home, asked as one: the public gate answers, home is connected, a radio
+// waits, and a real Chrome opens it from the page and receives its spectrum.
+//
+//   node scripts/gate-check.cjs --url <the site> [--radio home] [--gate https://…] [--chrome <path>] [--out <dir>]
+//     --named   the page is told this checkout's server/remote.json: before the site is built with it
+//     --local   the radio is on this machine (test/remote.cjs): no STUN server, the page names its address, and may
+//               ask a gate here: a page whose text is put in its place counts as one from outside
+//     --within <ms>  how long the page may take (60000)
+//
+// The gate is the one server/remote.json names. Exit 0 it works, 1 with what does not.
+'use strict';
+const { mkdirSync, readFileSync } = require('node:fs');
+const path = require('node:path');
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const SITE = flag('--url');
+const RADIO = flag('--radio', 'home');
+const NAMED = JSON.parse(readFileSync(path.join(__dirname, '../server/remote.json'), 'utf8'));
+const GATE = flag('--gate', NAMED.rendezvous);
+const LOCAL = argv.includes('--local');
+
+/** The gate's answer, asked again for a minute: a deploy or a restart takes seconds. */
+async function ask(at, good, why) {
+  for (let i = 1; ; i += 1) {
+    const said = await fetch(GATE + at, { signal: AbortSignal.timeout(15000) }).then((r) => r.json()).catch((e) => ({ error: e.message }));
+    if (good(said)) return said;
+    if (i >= Number(flag('--tries', 12))) throw new Error(`${why}: ${JSON.stringify(said)}`);
+    await new Promise((r) => { setTimeout(r, Number(flag('--wait', 5000))); });
+  }
+}
+
+(async () => {
+  const { revision } = await ask('/healthz', (s) => s.ok && s.home, 'the gate does not answer, or home is not connected to it');
+  console.log(`ok   the gate answers from ${revision}, and home is connected`);
+  const { radios } = await ask('/radios', (s) => (s.radios || []).some((r) => r.id === RADIO), `the radio ${RADIO} does not wait`);
+  console.log(`ok   waiting: ${radios.map((r) => r.name).join(', ')}`);
+  if (!SITE) return;
+  const { chromium } = require('playwright-core');
+  const browser = await chromium.launch({ executablePath: flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome'), headless: true, args: ['--no-sandbox', ...(LOCAL ? ['--disable-features=WebRtcHideLocalIpsWithMdns,LocalNetworkAccessChecks'] : [])] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+    if (argv.includes('--named')) {
+      const spec = JSON.stringify({ ...NAMED, rendezvous: GATE, ...(LOCAL ? { stun: [] } : {}) });
+      await page.route('**/app/?*', async (route) => {
+        const res = await route.fetch();
+        await route.fulfill({ response: res, body: (await res.text()).replace(/(<script id="remote-spec"[^>]*>)[^<]*/, (_, tag) => tag + spec) });
+      });
+    }
+    await page.goto(`${SITE}app/?remote=${RADIO}`);
+    await page.waitForFunction((id) => window.__sdr && window.__sdr.src && window.__sdr.src.remote === id && window.__sdr.last, RADIO, { timeout: Number(flag('--within', 60000)) })
+      .catch(async () => { throw new Error(`the page did not get the radio: ${await page.textContent('#remote-state')}`); });
+    console.log(`ok   the page shows it: ${await page.textContent('#remote-state')}, ${JSON.stringify(await page.evaluate(() => window.__sdr.src.way()))}`);
+    if (flag('--out')) { mkdirSync(flag('--out'), { recursive: true }); await page.screenshot({ path: path.join(flag('--out'), 'gate-check.png') }); }
+  } finally { await browser.close(); }
+})().catch((e) => { console.log(`FAIL ${e.message}`); process.exitCode = 1; });

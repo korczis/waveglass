@@ -50,6 +50,12 @@ class DevicesTest(unittest.TestCase):
         d.offer(np.zeros(65_536, np.complex64), 2 * RATE, CENTRE)
         self.assertTrue(wait(lambda: d.latest["devices"] == []))
 
+    def test_a_new_watch_starts_without_the_devices_of_the_one_before(self):
+        d = Devices()
+        d.latest = {"devices": [{"protocol": "nexus-th"}]}
+        d.offer(np.zeros(65_536, np.complex64), RATE, CENTRE)
+        self.assertEqual(d.heard(RATE, CENTRE)["devices"], [])
+
     def test_the_simulated_aircraft_are_put_together_from_their_messages(self):
         rate, centre = 8_000_000, 1_092_000_000
         dev, d = self.air(rate, centre), Devices()

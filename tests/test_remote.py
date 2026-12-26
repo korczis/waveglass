@@ -3,19 +3,22 @@ radio's side of the connection (server/remote.py) against a simulated radio and 
 The second part needs aiortc; where it is not installed that part is skipped, unless WAVEGLASS_NEEDS_RTC says it must run."""
 
 import asyncio
+import errno
 import hashlib
 import io
 import json
 import os
+import shutil
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -33,6 +36,10 @@ except ImportError:  # CI installs it: WAVEGLASS_NEEDS_RTC=1 makes its absence a
         raise
 if aiortc:
     import remote
+
+TURNSERVER = shutil.which("turnserver")  # coturn; CI installs it
+if os.environ.get("WAVEGLASS_NEEDS_RTC") and not TURNSERVER and os.environ.get("CI"):
+    raise RuntimeError("coturn is not installed: the relay would go untested")
 
 SECRET, KEY = "s" * 40, "correct horse battery"
 ENROLLED = f"attic:{hashlib.sha256(SECRET.encode()).hexdigest()}"
@@ -358,6 +365,118 @@ class RemoteTest(unittest.TestCase):
                 self.assertRaisesRegex(SystemExit, "remote: no such mode"):
             remote.main()
 
+    def relay_api(self, said, code=201):
+        """The service that gives a relay's credentials, and what it was asked."""
+        asked = []
+
+        class Api(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                asked.append((self.path, self.headers["Authorization"], body["ttl"]))
+                self.send_response(code)
+                self.end_headers()
+                self.wfile.write(json.dumps(said).encode())
+
+            def log_message(self, *_):
+                pass
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return {"WAVEGLASS_RELAY_API": f"http://127.0.0.1:{server.server_address[1]}/keys", "WAVEGLASS_RELAY_KEY": "k1",
+                "WAVEGLASS_RELAY_TOKEN": "hush"}, asked
+
+    @unittest.skipUnless(TURNSERVER, "coturn is not installed")
+    def test_two_networks_without_a_direct_way_meet_at_the_relay(self):
+        at = remote_address()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind((at, 0))
+            port = probe.getsockname()[1]
+        turn = subprocess.Popen([TURNSERVER, "-n", "--no-cli", "--no-tls", "--no-dtls", "--lt-cred-mech", "--realm=test", "--user=u:p",
+                                 f"--listening-ip={at}", f"--relay-ip={at}", f"--listening-port={port}", "--log-file=stdout"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(turn.wait)
+        self.addCleanup(turn.terminate)
+        time.sleep(1)
+        env, asked = self.relay_api({"iceServers": [{"urls": ["stun:stun.example:3478"]},
+                                                    {"urls": [f"turn:{at}:{port}?transport=udp"], "username": "u", "credential": "p"}]})
+        self.remote(**env)
+
+        async def go():
+            pc = aiortc.RTCPeerConnection()
+            page = Page(pc)
+            try:
+                await pc.setLocalDescription(await pc.createOffer())
+                # neither side can be reached directly: the page names a port nobody listens on, and
+                # of the radio's addresses the page is told the relay's alone
+                offer = nowhere(pc.localDescription.sdp, at)
+                said = (await asyncio.to_thread(ask, self.at, "/radios/attic/call", {"sdp": offer}))[2]
+                self.assertIn(" typ relay raddr 0.0.0.0 rport 0", said["sdp"])
+                kept = "".join(x for x in said["sdp"].splitlines(keepends=True) if "a=candidate:" not in x or "typ relay" in x)
+                await pc.setRemoteDescription(aiortc.RTCSessionDescription(kept, "answer"))
+                await asyncio.wait_for(page.ready.wait(), 20)
+                self.assertEqual((await page.ask("hello"))["ok"]["radio"]["name"], "Simulated radio (sim/stations.json)")
+                self.assertEqual(len(await page.hear("frames", 3)), 3)
+            finally:
+                await pc.close()
+        asyncio.run(go())
+        self.assertEqual(asked, [("/keys/k1/credentials/generate-ice-servers", "Bearer hush", remote.RELAY_TTL_S)])
+
+    def test_a_relay_that_gives_nothing_leaves_the_direct_way(self):
+        env, asked = self.relay_api({"error": "no such key"}, 403)
+        self.remote(**env)
+
+        async def status(page):
+            self.assertIn("ok", await page.ask("status"))
+        self.talk(status, KEY)
+        self.assertEqual(len(asked), 1)
+        env, _ = self.relay_api({"what": "no servers"})
+        with mock.patch("builtins.print") as told:
+            self.assertEqual(remote.Relay(env["WAVEGLASS_RELAY_API"], "k1", "hush").servers(), [])
+        self.assertNotIn("hush", str(told.call_args), "a secret is not written down")
+
+    def test_a_firewall_can_name_its_ports(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            first = min(probe.getsockname()[1], 65000)
+        self.remote(WAVEGLASS_REMOTE_PORTS=f"{first}-{first + 99}")
+
+        async def where(page):
+            ports = {int(line.split()[5]) for line in page.said["sdp"].splitlines() if line.startswith("a=candidate:")}
+            self.assertTrue(ports)
+            self.assertLessEqual(ports, set(range(first, first + 100)))
+            self.assertIn("ok", await page.ask("status"))
+        self.talk(where, KEY)
+
+    def test_a_taken_port_is_passed_over_and_another_fault_is_told(self):
+        async def go():
+            loop, at = asyncio.get_running_loop(), "127.0.0.1"
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as taken:
+                taken.bind((at, 0))
+                port = taken.getsockname()[1]
+                plain, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=(at, 0))
+                other = plain.get_extra_info("sockname")[1]
+                plain.close()
+                await asyncio.sleep(0)
+                remote.keep_to(loop, [port, other])
+                for _ in range(8):  # the order is random: the taken one comes first in half of them
+                    way, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=(at, 0))
+                    self.assertEqual(way.get_extra_info("sockname")[1], other)
+                    way.close()
+                    await asyncio.sleep(0)
+            # a port that is named, or none asked for, is as it was
+            way, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=(at, port))
+            self.assertEqual(way.get_extra_info("sockname")[1], port)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
+                second.bind((at, other))
+                with self.assertRaisesRegex(OSError, "is taken"):
+                    await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=(at, 0))
+            way.close()
+            with self.assertRaises(OSError) as fault:
+                await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=("192.0.2.1", 0))
+            self.assertNotEqual(fault.exception.errno, errno.EADDRINUSE)
+        asyncio.run(go())
+
     def test_nobody_who_never_comes_is_waited_for(self):
         async def go():
             caller = remote.Caller(mock.Mock(), [])
@@ -365,6 +484,27 @@ class RemoteTest(unittest.TestCase):
                 await caller.stay()
             return caller.gone.is_set()
         self.assertTrue(asyncio.run(go()))
+
+    def test_a_close_that_was_cancelled_or_never_ends_holds_nobody(self):
+        async def go():
+            begun = asyncio.Event()
+
+            async def never():
+                begun.set()
+                await asyncio.sleep(60)
+            caller, other = remote.Caller(mock.Mock(), []), remote.Caller(mock.Mock(), [])
+            with mock.patch.object(caller.pc, "close", never), mock.patch.object(remote, "CONNECT_S", 0):
+                leaving = asyncio.create_task(caller.stay())
+                await begun.wait()
+                leaving.cancel()  # the program ends while the page leaves
+                with self.assertRaises(asyncio.CancelledError):
+                    await leaving
+                await asyncio.wait_for(caller.close(), 1)
+            with mock.patch.object(other.pc, "close", never), mock.patch.object(remote, "CLOSE_S", 0.05):
+                await asyncio.wait_for(other.close(), 1)
+            await caller.pc.close()
+            await other.pc.close()
+        asyncio.run(go())
 
     def test_the_answer_without_the_key_names_no_address_inside(self):
         sdp = "v=0\r\na=candidate:1 1 udp 9 198.51.100.9 5 typ host\r\na=candidate:2 1 udp 9 192.0.2.7 5 typ srflx raddr 198.51.100.9 rport 5\r\n"
@@ -377,10 +517,27 @@ class RemoteTest(unittest.TestCase):
         for change in ({}, {"WAVEGLASS_REMOTE_KEY": "", "WAVEGLASS_REMOTE_LISTEN": "all"}):
             with mock.patch.dict(os.environ, {**good, **change}):
                 self.assertEqual(remote.settings([]).id, "attic")
+                self.assertEqual(remote.settings(["--ports", "60100-60199"]).ports, range(60100, 60200))
+                self.assertEqual((remote.settings(["--ports", "60100"]).ports, remote.settings([]).ports), (range(60100, 60101), range(0)))
+                for bad in ("80-90", "60199-60100", "65000-70000", "many"):
+                    with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                        remote.settings(["--ports", bad])
         for change in ({"WAVEGLASS_RENDEZVOUS": ""}, {"WAVEGLASS_REMOTE_ID": ""}, {"WAVEGLASS_REMOTE_SECRET": "short"},
-                       {"WAVEGLASS_REMOTE_KEY": "short"}, {"WAVEGLASS_REMOTE_KEY": ""}):
+                       {"WAVEGLASS_REMOTE_KEY": "short"}, {"WAVEGLASS_REMOTE_KEY": ""}, {"WAVEGLASS_RELAY_KEY": "k1"}):
             with mock.patch.dict(os.environ, {**good, **change}), mock.patch("sys.stderr"), self.assertRaises(SystemExit):
                 remote.settings([])
+
+
+def remote_address():
+    """An address of this machine that is not the loopback: aioice offers no other."""
+    from aioice.ice import get_host_addresses
+    return get_host_addresses(True, False)[0]
+
+
+def nowhere(sdp, at):
+    """The offer with one candidate alone, where nobody listens."""
+    lines = [x for x in sdp.splitlines(keepends=True) if not x.startswith("a=candidate:")]
+    return "".join(lines) + f"a=candidate:1 1 udp 1 {at} 9 typ host\r\n"
 
 
 class Page:

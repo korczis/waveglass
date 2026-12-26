@@ -1289,19 +1289,64 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('the page holds its places while it loads, tuned to a station, on a phone and a wide screen', async () => {
-    for (const [width, height] of [[390, 844], [1280, 900]]) {
+    // the third on a slow line, where the page is drawn while it still comes
+    for (const [width, height, slow] of [[390, 844], [1280, 900], [390, 844, 400 * 1024]]) {
       const p = await page.context().browser().newPage({ viewport: { width, height } });
+      if (slow) {
+        const line = await p.context().newCDPSession(p);
+        await line.send('Network.enable');
+        await line.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: slow, uploadThroughput: slow });
+      }
       await p.addInitScript(() => {
         window.__moved = [];
         new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__moved.push(e.value); }).observe({ type: 'layout-shift', buffered: true });
       });
       await p.goto(`${URL}?f=100.000&sr=8&m=wfm&listen=99.1`);
-      await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 15, null, { timeout: 20000 });
+      await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 15, null, { timeout: 40000 });
       const moved = await p.evaluate(() => window.__moved);
       const sum = moved.reduce((a, b) => a + b, 0);
-      assert.ok(sum < 0.03, `${width}: the layout moved by ${sum.toFixed(3)} while loading: ${moved.map((x) => x.toFixed(3))}`);
+      assert.ok(sum < 0.03, `${width}${slow ? ' on a slow line' : ''}: the layout moved by ${sum.toFixed(3)} while loading: ${moved.map((x) => x.toFixed(3))}`);
       await p.close();
     }
+  });
+
+  await step('Find the gain climbs until the strongest signal has just room enough, and says why it stopped', async () => {
+    await page.click('#bands-list button[data-band="fm-broadcast"]');
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6);
+    const was = await page.evaluate(() => ({ ...window.__sdr.params }));
+    await pane(page, 'radio');
+    const says = async (re) => {
+      await page.waitForFunction(() => !document.getElementById('btn-auto-gain').disabled, null, { timeout: 90000 });
+      assert.match(await page.textContent('#auto-gain-state'), re);
+    };
+    try {
+      await page.click('#btn-auto-gain');
+      // full of strong stations; beside a server they lift the floor of the band at last
+      await says(MODE === 'demo' ? /^LNA \d+ · VGA \d+ dB: any more and the strongest signal would fill the converter\.$/
+        : /^LNA \d+ · VGA \d+ dB: (any more and the strongest signal|from here on the noise off the antenna) .*\.$/);
+      const now = await page.evaluate(() => ({ ...window.__sdr.params }));
+      assert.ok(now.lna + now.vga > was.lna + was.vga, `${now.lna} + ${now.vga} dB`);
+      assert.equal(await page.inputValue('#in-lna'), String(now.lna), 'the sliders follow');
+      if (MODE === 'demo') { // a band with no station: the noise off the antenna is what ends the climb, higher up
+        await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 300 }));
+        await page.click('#btn-auto-gain');
+        await says(/^LNA \d+ · VGA \d+ dB: from here on the noise off the antenna is stronger than the radio's own\.$/);
+        assert.ok(await page.evaluate((n) => window.__sdr.params.lna + window.__sdr.params.vga > n.lna + n.vga, now));
+        await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98 }));
+      }
+      // a radio that refuses says so, and the button is there again
+      await page.evaluate(() => { const s = window.__sdr.src; const t = s.tune; s.tune = async () => { s.tune = t; throw new Error('no such gain'); }; });
+      await page.click('#btn-auto-gain');
+      await says(/^Not found: .*no such gain/);
+      // and one that sends nothing of that gain
+      await page.evaluate(() => { const s = window.__sdr.src; const t = s.tune; s.tune = async () => { s.tune = t; return window.__sdr.params; }; });
+      await page.click('#btn-auto-gain');
+      await says(/^Not found: the radio sent no frame of that gain\.$/);
+      assert.equal(await page.isEnabled('#btn-auto-gain'), true);
+    } finally { // the steps after this one hear the band as it was
+      await page.evaluate((p) => window.WaveglassApp.AGENT.tune({ lna: p.lna, vga: p.vga }), was);
+    }
+    await pane(page, 'tune');
   });
 
   await step('the 433 MHz view names the devices it knows, each with its page; another band names none', async () => {
@@ -1455,7 +1500,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.mouse.click(bar.x, bar.y);
     await page.waitForFunction(() => window.__sdr.params.listen === 942400000);
     await open('ads-b', 'density');
-    await page.waitForFunction(() => { const c = document.querySelector('#panel-density canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 60); });
+    await page.waitForFunction(() => { const c = document.querySelector('#panel-density canvas'); return !!c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 60); });
     const box = await page.locator('#panel-density canvas').boundingBox();
     await page.mouse.click(box.x + box.width * 0.25, box.y + 10);
     await page.waitForFunction(() => Math.abs(window.__sdr.params.listen - 1090e6) < 2e5);

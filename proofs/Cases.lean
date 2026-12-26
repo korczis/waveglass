@@ -14,6 +14,19 @@ def main : IO Unit := do
           let freq := Pan.centre lo hi guard listen view down
           let at_ := Pan.station lo hi reach step listen freq
           IO.println s!"[\"pan\",{view},{rate},{listen},{lo},{hi},{step},{guard},{if down then -1 else 1},{freq},{at_}]"
+  -- the stages of a HackRF and of an RTL-SDR in tenths of a decibel, then climbs of every kind
+  for (min, step, steps) in [((0 : Nat), (8 : Nat), (5 : Nat)), (0, 2, 31), (0, 14, 1), (10, 5, 93)] do
+    let at_ := (List.range 14).map (AutoGain.level min step steps 13)
+    IO.println s!"[\"gain\",{min},{step},{min + steps * step},{at_}]"
+  for seed in List.range 200 do
+    let noise := fun k => ((seed * 7919 + k * 104729 + seed * k * 31) % 1009 : Nat)
+    let seen := (List.range (1 + seed % 14)).map fun k =>
+      ((-(90 : Int) + (noise k % (3 + seed % 9) : Nat) + (if k > seed % 11 then 2 * (k - seed % 11 : Nat) else 0),
+        -(70 : Int) + (noise (k + 50) % (20 + seed % 60) : Nat)) : Int × Int)
+    match AutoGain.climb [] none 0 seen with
+    | some (k, why) =>
+      IO.println s!"[\"climb\",{seen.map (fun p => [p.1, p.2])},{k},\"{why.said}\"]"
+    | none => IO.println s!"[\"climb\",[],null,null]"
   let mut t := 28800
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t

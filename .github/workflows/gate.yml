@@ -1,0 +1,73 @@
+name: The gate of the radio at home
+
+# ADR 0013. `check` asks as a visitor does, from GitHub's network: the gate, home, the radio, and the page in
+# a real browser. `deploy` puts this commit's gate on Gigalixir: when its sources change on main, and every
+# week, because the free tier stops an application without a deploy for 30 days.
+on:
+  push:
+    branches: [main]
+    paths: [native/server/**, deploy/gate/**, scripts/gate-*, server/remote.json, .github/workflows/gate.yml]
+  pull_request:
+    paths: [native/server/gate.rs, deploy/gate/**, scripts/gate-*, server/remote.json, .github/workflows/gate.yml]
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  deploy:
+    name: Deploy the gate
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is a deploy due (a change, a call by hand, or Monday)
+        id: due
+        run: |
+          if [ "${{ github.event_name }}" != schedule ] || [ "$(date -u +%u)" = 1 ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.due.outputs.yes
+      - name: Build the program from this commit
+        if: steps.due.outputs.yes
+        env:
+          WAVEGLASS_REVISION: ${{ github.sha }}
+        run: cargo build --release --locked --manifest-path native/server/Cargo.toml
+      - name: Push it and wait until the public address answers from this commit
+        if: steps.due.outputs.yes
+        env:
+          WAVEGLASS_REVISION: ${{ github.sha }}
+          GIGALIXIR_EMAIL: ${{ secrets.GIGALIXIR_EMAIL }}
+          GIGALIXIR_API_KEY: ${{ secrets.GIGALIXIR_API_KEY }}
+        run: |
+          [ -n "$GIGALIXIR_API_KEY" ] || { echo "::error::the secrets GIGALIXIR_EMAIL and GIGALIXIR_API_KEY are not set"; exit 1; }
+          scripts/gate-deploy.sh native/server/target/release/waveglass
+
+  check:
+    name: A visitor gets the radio
+    needs: deploy
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: yarn install --frozen-lockfile
+      - name: The gate, home, the radio, and the page in Chrome
+        run: |
+          node scripts/gate-check.cjs --out test/.out/gate ${{ github.event_name == 'pull_request' && '--named' || '' }} \
+            --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-check
+          path: test/.out/
+          include-hidden-files: true
