@@ -268,3 +268,37 @@ test('de-emphasis: 10 dB at 50 µs and 13 at 75 in mono, and stereo costs 21 dB'
   near(at('mono', '75').saved, 13, 0.5, '75 µs');
   near(at('stereo', '50').level - at('mono', '50').level, 21, 0.5, 'stereo over mono');
 });
+test('butterfly: four passes are the transform, each frequency in the place of its digits read backwards', () => {
+  const [n, noise] = [16, kit.gauss(3)];
+  const [re, im] = [Array.from({ length: n }, noise), Array.from({ length: n }, noise)];
+  const by = Array.from({ length: n }, (_, k) => re.reduce((sum, x, i) => { const t = (-2 * Math.PI * k * i) / n; return [sum[0] + x * Math.cos(t) - im[i] * Math.sin(t), sum[1] + x * Math.sin(t) + im[i] * Math.cos(t)]; }, [0, 0]));
+  for (const len of [16, 8, 4, 2]) labs.butterfly.pass(re, im, len);
+  const place = (k) => parseInt(k.toString(2).padStart(4, '0').split('').reverse().join(''), 2);
+  by.forEach(([x, y], k) => { near(re[place(k)], x, 1e-9, `bin ${k}`); near(im[place(k)], y, 1e-9, `bin ${k}`); });
+  for (let tone = 0; tone < n; tone++) for (let passes = 0; passes <= 4; passes++) {
+    const { num, bars } = run('butterfly', { tone, passes });
+    assert.equal(num.used, n >> passes, 'each pass halves the places');
+    near(Math.max(...bars.map(([, v]) => v)), 2 ** passes, 1e-9, 'and doubles what is in them');
+  }
+  assert.equal(run('butterfly', { tone: 3, passes: 4 }).num.first, 12);
+});
+test('patience: a longer block lifts the carrier as the equation says, more blocks calm the noise', () => {
+  // the carrier over the noise of a bin: its power times the samples over the window's noise bandwidth, and the noise itself
+  for (const size of ['1024', '4096']) near(run('patience', { size, blocks: '64' }).num.over, 10 * Math.log10(1 + (Number(size) * 0.01) / 2.004), 0.8, size);
+  const highest = (blocks) => { const { num } = run('patience', { size: '1024', blocks }); return num.over - num.clear; };
+  assert.ok(highest('1') > 7 && highest('16') < 4 && highest('64') < 2, `${highest('1')} ${highest('16')} ${highest('64')}`);
+});
+test('the FFT in single precision is wrong by less than the article says', () => {
+  for (const n of [64, 4096, 65536]) {
+    const noise = kit.gauss(5);
+    const own = [Float64Array.from({ length: n }, noise), Float64Array.from({ length: n }, noise)];
+    const single = own.map((v) => Float32Array.from(v));
+    const exact = single.map((v) => Float64Array.from(v));
+    kit.fft(...single); kit.fft(...exact);
+    let [off, all] = [0, 0];
+    for (let k = 0; k < n; k++) { off += (single[0][k] - exact[0][k]) ** 2 + (single[1][k] - exact[1][k]) ** 2; all += exact[0][k] ** 2 + exact[1][k] ** 2; }
+    const db = 10 * Math.log10(off / all);
+    if (process.env.SAY) console.log(n, db);
+    assert.ok(db < -135, `${n}: ${db} dB`);
+  }
+});

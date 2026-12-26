@@ -74,6 +74,8 @@
   "src/labs/alarm.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "chi-square tails in floating point; the test holds them to counted noise" } },
   "src/labs/calls.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "a picture of the rule of src/activity.js; the test holds it to that module's own log" } },
   "src/labs/glimpse.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "counted bursts; the test holds the count to the article's equation" } },
+  "src/labs/butterfly.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "butterflies in floating point; the test holds four passes to the transform by its definition" } },
+  "src/labs/patience.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "a spectrum of seeded noise in floating point; the test holds its means to the article's equations" } },
   "src/labs/between.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "a spectrum in floating point; the test holds the levels it reads to the article's equation" } },
   "src/labs/taper.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "the article's equation in floating point; the test holds it to the transform of a sampled window" } },
   "src/labs/cascade.js": { "test": "test/labs.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "Friis' formula in floating-point decibels; the test holds it to the article's equations" } },

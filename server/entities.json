@@ -1223,6 +1223,13 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "window",
+     "waterfall"
+    ],
+    "band": [
+     "433-mhz-ism"
+    ],
     "mode": [
      "wfm",
      "nfm",
