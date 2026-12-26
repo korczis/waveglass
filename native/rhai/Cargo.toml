@@ -23,6 +23,12 @@ json-abi = { path = "../json" }
 # What a receive profile is (native/profile): the packages are evaluated here.
 waveglass-profile = { path = "../profile" }
 
+# cargo bench --manifest-path native/rhai/Cargo.toml --bench protocol [-- --check]
+[[bench]]
+name = "protocol"
+path = "bench.rs"
+harness = false
+
 [profile.release]
 opt-level = "z"
 lto = true
