@@ -88,3 +88,19 @@ fn what_would_do_damage_or_is_no_record_is_refused_with_its_reason() {
         assert!(command(&d, &args).unwrap_err().contains(says), "{args:?}");
     }
 }
+
+#[test]
+fn the_program_lists_and_checks() {
+    let state = Dir(std::env::temp_dir().join(format!("waveglass-drivers-program-{}", std::process::id())));
+    std::fs::create_dir_all(state.0.join("drivers")).unwrap();
+    std::fs::write(state.0.join("drivers/typo.rhai"), "#{ label: }").unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("driver").args(args)
+            .env("WAVEGLASS_ROOT", root()).env("WAVEGLASS_STATE", &state.0).output().unwrap();
+        (out.status.success(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+    };
+    let (ok, listed, _) = run(&["list"]);
+    assert!(ok && listed.contains("hackrf") && listed.contains("typo             broken: typo.rhai:1:"), "{listed}");
+    let (ok, _, why) = run(&["check"]);
+    assert!(!ok && why.contains("typo.rhai:1:"), "{why}");
+}
