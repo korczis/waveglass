@@ -185,7 +185,9 @@ export function unitTests(root = ROOT) {
     const name = start.test(all[i - 1] || '') && /^\s*(?:def|fn) (\w+)/.exec(t);
     return name ? [{ file, line: i + 1, name: name[1], modes: [] }] : [];
   });
-  const rust = ['native', 'native/rhai', 'native/server', 'native/server/tests'].flatMap((d) => list(root, d, /\.rs$/));
+  // every crate there is, with its tests: a list written here did not know the core's
+  const crates = ['native', ...list(root, 'native', /^[^.]+$/)].filter((d) => existsSync(join(root, d, 'Cargo.toml')));
+  const rust = crates.flatMap((d) => [d, `${d}/tests`]).flatMap((d) => list(root, d, /\.rs$/));
   return [...list(root, 'tests', /^test_.*\.py$/).flatMap((f) => named(f, /^/).filter((t) => t.name.startsWith('test_'))),
     ...rust.flatMap((f) => named(f, /^\s*#\[test\]/))];
 }

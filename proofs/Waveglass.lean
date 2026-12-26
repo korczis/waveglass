@@ -8,6 +8,7 @@ import Waveglass.Width
 import Waveglass.Aside
 import Waveglass.Evidence
 import Waveglass.Plan
+import Waveglass.Block
 import Waveglass.Patience
 import Waveglass.Budget
 import Waveglass.AutoGain

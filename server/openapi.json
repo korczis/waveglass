@@ -583,6 +583,8 @@
           "schema": {"const": "waveglass-devices/1"},
           "bursts": {"type": "integer", "description": "Bursts of an on-off keyed carrier received since the band was tuned"},
           "read": {"type": "integer", "description": "Readings they gave"},
+          "gaps": {"type": "integer", "description": "Times samples were missing in the stream; no transmission is put together over one"},
+          "missing_s": {"type": "number", "description": "How long the missing samples last where their number is known, s"},
           "lost": {"type": "integer", "description": "Blocks of samples the receiver had no time for"},
           "devices": {"type": "array", "description": "The latest heard first", "items": {
             "type": "object",

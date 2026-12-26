@@ -84,6 +84,16 @@ class DevicesTest(unittest.TestCase):
         for _ in range(d.blocks.maxsize + 2):
             d.offer(np.zeros(16, np.complex64), RATE, CENTRE)
         self.assertEqual(d.heard(RATE, CENTRE)["lost"], 2)
+        # the receiver is told which samples are missing, and when nobody counted them
+        d.thread = None
+        d.offer(np.zeros(RATE, np.complex64), RATE, CENTRE)  # a third one lost, a second long
+        self.assertTrue(wait(d.blocks.empty))
+        d.offer(np.zeros(16, np.complex64), RATE, CENTRE)
+        self.assertTrue(wait(lambda: d.latest and d.latest["gaps"] == 1), d.latest)
+        self.assertEqual(d.latest["missing_s"], 1.0)
+        d.broken()
+        d.offer(np.zeros(16, np.complex64), RATE, CENTRE)
+        self.assertTrue(wait(lambda: d.latest["gaps"] == 2), d.latest)
 
 
 if __name__ == "__main__":

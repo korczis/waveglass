@@ -246,6 +246,7 @@ class Radio:
             self.driver.configure(dev, RX, p)
             stream = dev.setupStream(RX, self.driver.record["sample"]["stream"])
             dev.activateStream(stream)
+            self.devices.broken()
             self.state.update(streaming=True, error=None, since=time.time(), frames=0, overflows=0, retries=0)
             look = dsp.Analyzer(p["fft"], self.driver.record["dc_spike"])
             chunk = np.empty(p["fft"] * 8, np.complex64)
@@ -272,10 +273,12 @@ class Radio:
                         look = dsp.Analyzer(p["fft"], self.driver.record["dc_spike"])
                         chunk = np.empty(p["fft"] * 8, np.complex64)
                         dev.activateStream(stream)
+                        self.devices.broken()
                 sr = dev.readStream(stream, [chunk], len(chunk), timeoutUs=500_000)
                 if sr.ret <= 0:
                     if sr.ret < 0:
                         self.state["overflows"] += 1
+                        self.devices.broken()
                     if time.monotonic() - heard > SILENT_S:
                         raise RuntimeError("the radio stopped sending samples")
                     continue

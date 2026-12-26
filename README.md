@@ -611,6 +611,7 @@ definitions answer; the Rust modules' proofs are of their written definitions, n
 | The same page with no server: algoglyph's transmitter and receiver as wasm in a Worker (the page's main thread stays free), and the WebMCP tools called as an agent calls them | `node test/e2e.cjs --mode demo` | the static page (what GitHub Pages serves) |
 | Radio bridges in Chrome: a web server, two bridges and the picker; a bridge that goes away and comes back | `node test/bridges.cjs` | processes it starts itself, with `driver=sim` |
 | The radio selector in Chrome: a public https page opens a radio on the local network by its address, each way it can fail, the board across visits, a phone | `node test/radios.cjs` | a server it starts itself, with `driver=sim` |
+| A stream with lost, repeated and retuned blocks of samples: one report in Rust and in wasm | `cargo test --manifest-path native/Cargo.toml --test blocks`, `node test/blocks.test.mjs` |
 | Every device protocol: both ends of each field, a clock 15 % off, damaged rows, 10,000 random bursts without a reading, the time of a decode, and what the build refuses | `node test/protocols.test.mjs` | the wasm module |
 | The page's blackboard: its contract, broken, newer and blocked storage, no state kept beside it, the time of a write | `node test/board.test.mjs` | the module |
 | The same page on real hardware | `node test/e2e.cjs --mode live [--engine buffered]` | a server with a HackRF |

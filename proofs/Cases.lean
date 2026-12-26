@@ -13,7 +13,19 @@ def told : Evidence.Use → String
   | .quiet u => s!"2,{u}"
   | .heard h _ => s!"3,{h}"
 
+def joined : Block.Join → String
+  | .next => "0,0"
+  | .gap n => s!"1,{n}"
+  | .retuned n => s!"2,{n}"
+  | .restarted => "3,0"
+  | .behind n => s!"4,{n}"
+
 def main : IO Unit := do
+  for first in [(0 : Nat), 1, 99, 100, 101, 5000, 9007199254740991] do
+    for (epoch, rate, centre) in [((0 : Nat), (2000000 : Nat), (433920000 : Int)), (1, 2000000, 433920000), (0, 8000000, 433920000), (0, 2000000, 868300000)] do
+      let a : Block.Block := { epoch := 0, first := 0, count := 100, rate := 2000000, centre := 433920000 }
+      let b : Block.Block := { epoch, first, count := 100, rate, centre }
+      IO.println s!"[\"join\",{epoch},{first},{rate},{centre},{joined (Block.join a b)}]"
   for (low, half) in [((88000000 : Int), (960000 : Int)), (24000000, 960000), (1000000, 3200000), (0, 1)] do
     for i in [(0 : Int), 1, 2, 17, 453] do
       for moved in [false, true] do

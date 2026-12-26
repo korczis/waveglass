@@ -34,7 +34,7 @@
       empty.classList.toggle('hidden', devices.length > 0);
       set(empty, heard ? say('No device was heard yet. A thermometer sends about once a minute, a remote only when it is pressed, an aircraft twice a second.')
         : heard === null ? say('No device of a known protocol sends in this span: tune 433 MHz ISM or ADS-B.') : say('This radio does not say what devices it hears.'));
-      set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) : '');
+      set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.gaps ? ` · ${say('samples lost {1} times: a transmission cut there counts as two', heard.gaps)}` : '') : '');
       paintRows(devices, (d) => d.device, (li, d) => {
         for (const dd of li.querySelectorAll('dd')) set(dd, dd.dataset.kind in d.values ? shown(dd.dataset.kind, d.values[dd.dataset.kind]) : '–');
         set(li.querySelector('a'), `${d.values.callsign || word(protocol(d.protocol).title)} · ${say('device {1}', d.device)}`);

@@ -1,6 +1,8 @@
 //! What a scanner decides, apart from every radio and every screen: a [`plan::Plan`] says where to
 //! look next, [`ledger::Ledger`] what has been seen and what has not. Frequencies are whole hertz,
 //! times whole milliseconds the caller gives.
+//! [`block::Block`] says which samples are which, for all that keeps state between them.
+pub mod block;
 pub mod follow;
 pub mod ledger;
 pub mod plan;

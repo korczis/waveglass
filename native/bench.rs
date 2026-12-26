@@ -3,7 +3,9 @@
 use std::time::Instant;
 
 use algoglyph_kernels::dsp::synth::{Aircraft, Keyer, Keyers, Squitters};
+use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
+use spectrum_core::block::{Block, Format};
 use waveglass_dsp::devices::{protocol, Devices};
 use waveglass_dsp::{rds_code, sim::Sim};
 
@@ -12,6 +14,11 @@ const CENTRE: f64 = 434_000_000.0;
 /// A burst every so often, for this long.
 const EVERY_S: f64 = 1.5;
 const SECONDS: usize = 30;
+
+/// A block of a stream that lost nothing: its last sample is the `end`th.
+fn block(rate: u32, centre: f64, end: usize, iq: &[C32]) -> Block {
+    Block { source: 0, epoch: 0, first: (end - iq.len()) as u64, count: iq.len() as u32, rate, centre: centre as i64, format: Format::F32 }
+}
 
 fn main() {
     let all: Value = serde_json::from_str(include_str!("../server/protocols.json")).expect("the records are JSON");
@@ -37,7 +44,7 @@ fn main() {
             let t = Instant::now();
             for b in iq.chunks(65_536) {
                 heard += b.len(); // the clock of the samples
-                read += d.process(b, CENTRE, heard as f64 / f64::from(RATE));
+                read += d.process(&block(RATE, CENTRE, heard, b), b, heard as f64 / f64::from(RATE));
             }
             took += t.elapsed().as_secs_f64();
         }
@@ -65,7 +72,7 @@ fn main() {
     let read: usize = (1..=SECONDS).map(|s| {
         iq.clear();
         quiet.process(RATE as usize, &mut iq);
-        d.process(&iq, CENTRE, s as f64)
+        d.process(&block(RATE, CENTRE, s * iq.len(), &iq), &iq, s as f64)
     }).sum();
     figure("false readings in noise alone", read as f64, "", read == 0);
     // a crowded sky at the widest rate the server gives the receiver
@@ -83,7 +90,7 @@ fn main() {
         iq.clear();
         sky.process(WIDE as usize / 5, &mut iq);
         let t = Instant::now();
-        d.process(&iq, 1_092_000_000.0, f64::from(s) / 5.0);
+        d.process(&block(WIDE, 1_092_000_000.0, s as usize * iq.len(), &iq), &iq, f64::from(s) / 5.0);
         took = took.min(t.elapsed().as_secs_f64());
     }
     let report = d.report();
