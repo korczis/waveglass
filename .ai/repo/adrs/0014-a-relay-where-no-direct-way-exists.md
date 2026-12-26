@@ -42,6 +42,9 @@ without a relay's address; why is not known. All were made from the home network
 2. Only the radio's side uses the service. A page gets no credential and needs none.
 3. The service is a setting (`WAVEGLASS_RELAY_KEY`, `WAVEGLASS_RELAY_TOKEN`). Without it, or when it does not
    answer within 5 s, the caller is answered with the direct ways alone.
+   Since 2026-12-26 the relay is asked twice, 2 s each time, and only the address the way out leads from is
+   asked for its public one. aioice asks every address and waits 5 s for all; on the owner's machine five of
+   six answered within 18 ms and Tailscale's never did, so every caller waited the 5 s.
 4. `WAVEGLASS_REMOTE_PORTS` keeps the radio's sockets in a range that a firewall can name.
 
 ## Alternatives rejected

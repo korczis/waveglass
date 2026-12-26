@@ -13,7 +13,6 @@
 (function (g) {
   const HANG_MS = 2500; // after the last word, for the reply
   const LOOK_MS = 3000; // in a new window, before it counts as empty
-  const USED = 0.9;     // of the window: its edges are the filter's
 
   /** The windows that cover the band, lowest first, each { freq: its centre, from: where its part
    *  begins }; none when the band fits in one. */
@@ -21,7 +20,7 @@
     const edges = [...band.parts.flatMap((p) => [p.from, p.to]), ...band.plan.map((c) => c.mhz)].map((m) => m * 1e6);
     if (!edges.length) return [];
     const [lo, hi] = [Math.min(...edges), Math.max(...edges)];
-    const count = Math.ceil((hi - lo) / (rate * USED));
+    const count = Math.ceil((hi - lo) / (2 * g.WaveglassPan.reach(rate) - 1000)); // the centre is rounded to a kHz, and the edge must stay in reach
     if (count < 2) return [];
     const stride = (hi - lo) / count;
     return Array.from({ length: count }, (_, i) => ({ freq: Math.round((lo + stride * (i + 0.5)) / 1000) * 1000, from: Math.round(lo + stride * i) }));

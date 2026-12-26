@@ -128,7 +128,7 @@ const ctx = { ...inLang(langs[0]), langs };
 // the page's own scripts, as src/index.html loads them: each file's texts are translated
 const radioTemplate = withParts(readFileSync(join(root, 'src/index.html'), 'utf8'), (dir) => readdirSync(join(root, 'src', dir)));
 const radioScripts = [...radioTemplate.matchAll(/data-inline-src="\.\/([^"]+)"/g)].map((m) => `src/${m[1]}`);
-const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'server/radio.py', 'server/drivers.py', 'server/web.py', 'server/gateway.py', 'server/fm.py']);
+const answers = raised(root, ['src/demo.js', 'src/usb.js', 'src/dsp.js', 'src/remote.js', 'server/remote.py', 'native/server/rendezvous.rs', 'native/server/http.rs', 'server/radio.py', 'server/drivers.py', 'server/web.py', 'server/gateway.py', 'server/fm.py']);
 const radioLabels = readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).map((n) => JSON.parse(readFileSync(join(root, 'drivers', n), 'utf8')))
   .flatMap((d) => [d.label, ...d.gains.map((g) => g.label), ...d.switches.map((x) => x.label)]);
 const radioSays = [...said(root, radioScripts), ...answers.filter((s) => /\{\d+\}/.test(s))];

@@ -3,6 +3,7 @@ radio's side of the connection (server/remote.py) against a simulated radio and 
 It needs aiortc; where that is not installed it is skipped, unless WAVEGLASS_NEEDS_RTC says it must run."""
 
 import asyncio
+import contextlib
 import errno
 import hashlib
 import io
@@ -267,7 +268,9 @@ class RemoteTest(unittest.TestCase):
                 # neither side can be reached directly: the page names a port nobody listens on, and
                 # of the radio's addresses the page is told the relay's alone
                 offer = nowhere(pc.localDescription.sdp, at)
+                asked_at = time.monotonic()
                 said = (await asyncio.to_thread(ask, self.at, "/radios/attic/call", {"sdp": offer}))[2]
+                self.assertLess(time.monotonic() - asked_at, 4, "a relay that answers is not waited for further")
                 self.assertIn(" typ relay raddr 0.0.0.0 rport 0", said["sdp"])
                 kept = "".join(x for x in said["sdp"].splitlines(keepends=True) if "a=candidate:" not in x or "typ relay" in x)
                 await pc.setRemoteDescription(aiortc.RTCSessionDescription(kept, "answer"))
@@ -291,6 +294,89 @@ class RemoteTest(unittest.TestCase):
         with mock.patch("builtins.print") as told:
             self.assertEqual(remote.Relay(env["WAVEGLASS_RELAY_API"], "k1", "hush").servers(), [])
         self.assertNotIn("hush", str(told.call_args), "a secret is not written down")
+
+    def reached(self, caller, change=lambda sdp: sdp):
+        """How long `caller` took to answer a page's offer (s), its answer, and that the two connected."""
+        async def go():
+            pc = aiortc.RTCPeerConnection()
+            pc.createDataChannel("api")
+            it = caller()
+            try:
+                await pc.setLocalDescription(await pc.createOffer())
+                asked = time.monotonic()
+                said = await it.answer({"sdp": change(pc.localDescription.sdp)})
+                took = time.monotonic() - asked
+                await pc.setRemoteDescription(aiortc.RTCSessionDescription(said["sdp"], "answer"))
+                for _ in range(100):
+                    if it.pc.connectionState == "connected":
+                        break
+                    await asyncio.sleep(0.1)
+                self.assertEqual(it.pc.connectionState, "connected")
+                return took, said["sdp"]
+            finally:
+                await it.close()
+                await pc.close()
+        return asyncio.run(go())
+
+    def test_a_relay_that_is_late_is_asked_once_more(self):
+        host = mock.Mock(key=KEY)
+        host.admit.return_value = True
+        heard = set()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as mute:
+            mute.bind(("127.0.0.1", 0))
+            mute.settimeout(0.2)
+            relay = [aiortc.RTCIceServer(urls=f"turn:127.0.0.1:{mute.getsockname()[1]}?transport=udp", username="u", credential="p")]
+            with mock.patch("builtins.print") as told, mock.patch.object(remote, "RELAY_TRY_S", 0.6):
+                took, sdp = self.reached(lambda: remote.Caller(host, [], relay))
+            with contextlib.suppress(TimeoutError):
+                while True:
+                    heard.add(mute.recvfrom(2048)[1])
+        self.assertIn("asked once more", str(told.call_args_list))
+        self.assertEqual(len(heard), 2, "each question leaves from a port of its own")
+        self.assertNotIn("typ relay", sdp)
+        self.assertLess(took, 3, "the caller is answered without waiting aioice's 5 s")
+
+    def test_only_the_way_out_is_asked_for_its_public_address(self):
+        """An address no answer comes back to (Tailscale's, a bridge's) made every caller wait 5 s."""
+        host, at, asked = mock.Mock(key=KEY), remote_address(), []
+        host.admit.return_value = True
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
+            server.bind((at, 0))
+
+            def answer():
+                with contextlib.suppress(OSError):
+                    while True:
+                        data, source = server.recvfrom(2048)
+                        asked.append(source[0])
+                        said = remote.ice.stun.Message(message_method=remote.ice.stun.Method.BINDING, message_class=remote.ice.stun.Class.RESPONSE,
+                                                       transaction_id=remote.ice.stun.parse_message(data).transaction_id)
+                        said.attributes["XOR-MAPPED-ADDRESS"] = ("203.0.113.7", 40000)
+                        server.sendto(bytes(said), source)
+            threading.Thread(target=answer, daemon=True).start()
+            stun = f"stun:{at}:{server.getsockname()[1]}"
+            with mock.patch.object(remote.ice, "get_host_addresses", lambda **_: [at, "127.0.0.1"]):
+                took, sdp = self.reached(lambda: remote.Caller(host, [stun], []))
+        self.assertIn("203.0.113.7 40000 typ srflx", sdp)
+        self.assertEqual(set(asked), {at})
+        self.assertLess(took, 2)
+
+    def test_a_page_s_hidden_name_is_not_looked_for_when_there_is_a_relay(self):
+        hidden = "a=candidate:1 1 udp 2122260223 0a1b2c3d-0000-4000-8000-000000000000.local 50000 typ host\r\n"
+        self.assertEqual(remote.without_names(OFFER + hidden), OFFER)
+        kept = "a=candidate:1 1 udp 2122260223 192.0.2.7 50000 typ host\r\n"
+        self.assertEqual(remote.without_names(OFFER + kept), OFFER + kept)
+
+    def test_a_stream_of_a_silent_radio_is_let_go_of_too(self):
+        caller = mock.Mock()
+        left = threading.Event()
+
+        def silent():
+            yield "one"
+            left.set()
+            yield None
+            self.fail("the radio was still asked")
+        caller.gone.is_set.return_value = False
+        self.assertEqual(list(remote.Caller._while_wanted(caller, silent(), left)), ["one"])
 
     def test_a_firewall_can_name_its_ports(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:

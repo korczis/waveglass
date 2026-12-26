@@ -1,0 +1,91 @@
+# The device decoder, proven once
+
+`proofs/Waveglass/Decoder.lean` proves the core correctness of the one device decoder
+(`native/rhai/protocol.rs`, ADR 0009) **once, for every protocol record at once**. It is the
+"engine-once" proof: the theorem is parameterised by the record's line coding, so each protocol
+discharges it as an instance instead of carrying its own hand-written proof.
+
+## What is proven
+
+Built green under `proofs/` (`lake build`, Lean `v4.36.0`, no Mathlib). Verified axiom-clean:
+
+- `classify_encBit` — one bit survives a round trip — **depends on no axioms**.
+- `decode_encode` — the row round trip — **depends only on `propext`** (no `sorry`, no
+  `Classical.choice`).
+- `classify_robust`, `decBits_robust` — the tolerance round trip — **depend on `propext` and
+  `Quot.sound`** (no `sorry`, no `Classical.choice`). `Quot.sound` enters only through `omega`'s
+  integer arithmetic; both are Lean-core trusted axioms.
+
+The theorems, verbatim:
+
+```lean
+theorem decode_encode (L : Line) (wf : WF L) (bs : List Bool) :
+    decBits L (encBits L bs) = bs
+
+theorem classify_robust (L : Line) (h : WFWin L) (b : Bool) (p : Pair)
+    (hp : accepts (symOf L b) p) : classify L p = some b
+
+theorem decBits_robust (L : Line) (h : WFWin L) (ps : List Pair) (bs : List Bool)
+    (hrel : InWindows L ps bs) : decBits L ps = bs
+```
+
+In words: for any record whose line coding `L` is **well-formed** (`WF L`), the decoder is the exact
+left inverse of the encoder on a row of bits — whatever a device encodes, the one decoder reads back
+bit for bit. No protocol can be encoded into a form the decoder misreads.
+
+**Tolerance within the window.** `decode_encode` reads the bit back at the nominal pulse/gap; a real
+receiver never lands there — its clock drifts (`protocol.rs` tests push it ±15 %). `classify_robust`
+proves the decoder reads the right bit for **any** measured pair inside the sent symbol's `near`
+window, not only its centre: `classify` is constant across each symbol's whole acceptance window.
+`decBits_robust` lifts that to a whole row — if every run lands in the window of the bit sent for it,
+the row reads back bit for bit. The obligation this needs, `WFWin`, strengthens `WF` from
+disjointness at the three nominal points to disjointness of the symbols as whole intervals
+(`winDisj`/`distinct`); `WFWin.toWF` shows it implies `WF`, so a record that proves `WFWin` gets both
+the exact and the tolerant round trip at once.
+
+## The model, and its faithfulness to `protocol.rs`
+
+- `protocol.rs::symbol` classifies a measured pulse/gap by `near(x, want) = |x − want·unit| ≤
+  want·unit·tol`, which is exactly membership of `x` in the closed interval
+  `[want·unit·(1−tol), want·unit·(1+tol)]`. The model represents each symbol by that interval
+  (`Window`), so everything is linear — the interval **is** the `near` window.
+- Classification priority (`mark`, then `zero`, then `one`, else none) mirrors `symbol()` exactly.
+- `encode()` emits, per bit, the nominal pulse/gap of `one` (set) or `zero` (clear). The marks that
+  delimit a row are handled by `rows()`; this proof covers the bit content between the marks, which
+  is the reading.
+
+## The obligation each record owes (`WF`)
+
+A record's line gives a `Line` (three `SymSpec`s: a pulse window, a gap window, a nominal pair).
+`WF L` is the obligation that makes the record decodable without confusion:
+
+- `zero_refl`, `one_refl` — each nominal pair sits inside its own windows.
+- `mark_not_zero`, `mark_not_one`, `zero_not_one` — the three symbols' acceptance windows are
+  pairwise disjoint at the nominal points the encoder actually sends.
+
+These are decidable, linear conditions. For a concrete record they are closed by `decide`/`omega`.
+
+## Per-record wiring (the generated obligation) — TODO
+
+The intended wiring, following `proofs/registry.json` (which maps each source to its `test`, `bench`
+and `proof`):
+
+1. The record build (`scripts/protocols.mjs`) emits, per record, a `Line` instance from its `line`
+   (windows = the `near` intervals of `zero`/`one`/`mark`, nominal = the record's nominal pulse/gap).
+2. A generated `proofs/Waveglass/Records.lean` holds one `WF` obligation per record, each closed by
+   `decide`. Because `decode_encode` is already proven for all well-formed `L`, every record that
+   passes `WF` is correct by instantiation — no new proof per device.
+3. `proofs/registry.json` gains `native/rhai/protocol.rs → proofs/Waveglass/Decoder.lean`, and
+   `scripts/proven.mjs` is extended to accept the engine (Rust→wasm) source alongside the JS ones.
+
+Steps 1–3 are left unimplemented here (they touch `scripts/` and `server/`, outside this stream's
+scope) and are stated as the remaining work, not stubbed with `sorry`.
+
+## Remaining theorems (stated, not stubbed)
+
+Honest TODO — the statements to prove next, none faked with `sorry`:
+
+- **Unit inference**: `Line::unit` reads the base unit from the shortest pulses of the burst; prove
+  the inferred unit scales the windows so a resistor-clocked device still decodes.
+- **Mark-delimited multi-row parsing**: `rows()` splits a burst on marks; prove the most-repeated
+  row is the sent row, tying to the `agree(n)` evidence check.

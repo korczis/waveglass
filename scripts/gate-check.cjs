@@ -48,8 +48,19 @@ async function ask(at, good, why) {
       });
     }
     await page.goto(`${SITE}app/?remote=${RADIO}`);
-    await page.waitForFunction((id) => window.__sdr && window.__sdr.src && window.__sdr.src.remote === id && window.__sdr.last, RADIO, { timeout: Number(flag('--within', 60000)) })
-      .catch(async () => { throw new Error(`the page did not get the radio: ${await page.textContent('#remote-state')}`); });
+    // the frame the simulator drew last stays on the page while the radio joins: only one that comes after it is the
+    // radio's own (the page closes the old source before it takes the new one)
+    const { simulated } = radios.find((r) => r.id === RADIO);
+    await page.waitForFunction(({ id, sim }) => {
+      // untested-begin: it runs in the page, where Node's coverage does not see; test/remote.cjs proves both its answers
+      const s = window.__sdr;
+      if (!s || !s.src || s.src.remote !== id) return false;
+      if (!window.__before) window.__before = { frame: s.last };
+      return s.last && s.last !== window.__before.frame && s.last.simulated === sim
+        && /^connected/.test(document.getElementById('remote-state').textContent);
+      // untested-end
+    }, { id: RADIO, sim: simulated }, { timeout: Number(flag('--within', 60000)) })
+      .catch(async () => { throw new Error(`the page did not get the radio's spectrum: ${await page.textContent('#remote-state')}`); });
     console.log(`ok   the page shows it: ${await page.textContent('#remote-state')}, ${JSON.stringify(await page.evaluate(() => window.__sdr.src.way()))}`);
     if (flag('--out')) { mkdirSync(flag('--out'), { recursive: true }); await page.screenshot({ path: path.join(flag('--out'), 'gate-check.png') }); }
   } finally { await browser.close(); }

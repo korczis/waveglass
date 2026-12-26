@@ -6,7 +6,7 @@ open Waveglass
 def main : IO Unit := do
   let lo := 24000000; let hi := 1766000000
   for (rate, step, guard) in [((2400000 : Int), (100000 : Int), (0 : Int)), (8000000, 100000, 150000), (2000000, 12500, 30000)] do
-    let reach := rate * 9 / 20
+    let reach := min (rate * 9 / 20) (rate / 2 - 190000)
     for listen in [(24100000 : Int), 99200000, 446006250, 1765900000] do
       for k in List.range 41 do
         let view := Pan.within lo hi ((listen + (k - 20 : Int) * 137000) / 1000 * 1000)
@@ -27,6 +27,9 @@ def main : IO Unit := do
     | some (k, why) =>
       IO.println s!"[\"climb\",{seen.map (fun p => [p.1, p.2])},{k},\"{why.said}\"]"
     | none => IO.println s!"[\"climb\",[],null,null]"
+  for n in List.range 9 do
+    for u in [(0 : Nat), 1, 250, 499, 998, 999] do
+      IO.println s!"[\"pause\",{n},{u},{Patience.pause n u}]"
   let mut t := 28800
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t

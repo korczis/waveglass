@@ -15,7 +15,7 @@ tags: [server, remote, webrtc]
 
 ## What it does
 
-It lists the radios waiting now with what each covers, on request only those that receive what is tuned, and connects to the one you choose. The spectrum, the sound, the station's data and the radio's own gains work as they do beside it, and with its key so do tuning and scanning. The page shows the round trip, reconnects by itself, and gives you back what you had when you disconnect. The address keeps the radio, so a link opens it.
+It lists the radios waiting now with what each covers, on request only those that receive what is tuned, and connects to the one you choose. The spectrum, the sound, the station's data and the radio's own gains work as they do beside it, and with its key so do tuning and scanning. The page shows the round trip and gives you back what you had when you disconnect. The address keeps the radio, so a link opens it, and a radio that is away, restarting or full is called again until it answers. Whoever holds the key can copy a link that carries it, and the one who opens the link can tune too.
 
 ## What it does not do
 
@@ -26,7 +26,13 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: the public page lists the radios that wait, and those that receive what is tuned
 - test: a page with no rendezvous asks nobody and says so
 - test: anyone sees and hears a radio behind NAT, and only its key tunes it
-- test: a lost connection comes back by itself, and a radio that is gone is said
+- test: a lost connection comes back by itself, however long the radio is away
+- test: the radio's own program starts again: the picture returns, and nobody is shown another one meanwhile
+- test: test_only_the_way_out_is_asked_for_its_public_address
+- test: test_a_relay_that_is_late_is_asked_once_more
+- test: a shared link calls a radio that is away until it answers, and lets go when told to
+- test: a link with the key lets whoever opens it tune, and the key goes to no server
+- test: a listener who leaves makes room at once for the next one who waits
 - test: test_everybody_sees_and_hears_and_only_the_key_tunes
 - test: test_a_radio_for_the_key_alone_refuses_the_others
 - test: only_an_enrolled_radio_waits_and_says_only_what_the_schema_allows
@@ -35,6 +41,7 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - doc: **Opens a radio at home from anywhere.**
 - explained: The browser and the radio connect directly and encrypted
 - ui: remote-list
+- ui: btn-remote-share
 - opens: #run
 
 ## Existence
