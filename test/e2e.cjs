@@ -2492,9 +2492,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(await give('c.cu8', iq, 'error'), /say the rate and the centre/);
     await box.locator('input[name="rate"]').fill('250');
     await box.locator('input[name="centre"]').fill('433.92');
-    await box.locator('input[name="centre"]').blur();
+    await box.locator('input[name="centre"]').press('Enter'); // the form is sent, and the page stays
     await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 15000 });
     assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C[\s\S]*Read from samples/);
+    // a name that says no format: the reader chooses it
+    assert.match(await give('capture.bin', iq, 'unsupported'), /say the format/);
+    await box.locator('select[name="format"]').selectOption('cu8');
+    await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 15000 });
+    assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C/);
     await box.locator('summary').click();
   });
 
