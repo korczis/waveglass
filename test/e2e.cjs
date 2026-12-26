@@ -3165,7 +3165,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
       await kind(page, 'hackrf');
       assert.equal(await page.isDisabled('[name="add-way"][value="usb"]'), true);
-      assert.equal(await page.isChecked('[name="add-way"][value="address"]'), true);
+      // the first way that is left: the page's own server where there is one
+      const left = MODE === 'sim' ? 'server' : 'address';
+      assert.equal(await page.isChecked(`[name="add-way"][value="${left}"]`), true);
       assert.match(await page.textContent('#add-way-usb'), /^this browser has no WebUSB: Chrome or Edge, on a secure page, has it$/);
       assert.equal(await row(page, 'hackrf'), null);
       await page.evaluate(() => sessionStorage.removeItem('fake-usb'));
