@@ -12,6 +12,7 @@ import { writeCards } from './og.mjs';
 import { prefix } from './i18n.mjs';
 import { esc, href, inLanguage, link, STATION_MODE } from './routes.mjs';
 import { alternates, notFoundModel } from './shell.mjs';
+import { burstSvg } from './waveform.mjs';
 
 const LABELS = { tested: 'Tested', documented: 'Documented', enforced: 'Enforced', landing: 'Landing',
   deployed: 'Deployed', explained: 'Explained', ui: 'UI', api_mcp: 'API + MCP' };
@@ -152,6 +153,9 @@ const SPECS = {
     { type: 'table', id: 'fields', title: 'What the bits hold', source: 'server/kinds.json', columns: ['Bits', 'Width', 'Field', 'Range', 'Privacy'], rows },
     { type: 'figure', id: 'frame', kind: 'frame', wide: true, height: 'h-72', title: 'Send a frame and read it back',
       label: 'The first row of the burst: when the carrier is on and off, with the field each part belongs to',
+      // the burst the record describes, drawn at build time from its own runs so a reader without
+      // JavaScript (and a crawler) sees the waveform; src/entity.js replaces it with the live figure
+      burst: burstSvg(p.example.runs, { width: 720, height: 160 }),
       controls: [...controls,
         { type: 'range', name: 'clock', label: 'Clock of the transmitter', min: -40, max: 40, step: 1, value: 0, unit: ' %' },
         { type: 'range', name: 'lost', label: 'Rows damaged on the way', min: 0, max: p.frame.repeats, step: 1, value: 0, unit: '' }],

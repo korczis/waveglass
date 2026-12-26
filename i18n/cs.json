@@ -1664,7 +1664,8 @@
   "The example": "Příklad",
   "invented aircraft": "vymyšlená letadla",
   "messages": "zprávy",
-  "Drawn from what the scripts of the bands answer. A bold line leads to the panel a view opens with, a thin one to a panel in a tab. A band opens its page, a panel the page of the band views.": "Nakresleno z toho, co odpovídají skripty pásem. Silná čára vede k panelu, kterým se pohled otevře, tenká k panelu v záložce. Pásmo otevře svou stránku, panel stránku o pohledech pásem."
+  "Drawn from what the scripts of the bands answer. A bold line leads to the panel a view opens with, a thin one to a panel in a tab. A band opens its page, a panel the page of the band views.": "Nakresleno z toho, co odpovídají skripty pásem. Silná čára vede k panelu, kterým se pohled otevře, tenká k panelu v záložce. Pásmo otevře svou stránku, panel stránku o pohledech pásem.",
+  "an on-off-keyed burst of {1} runs over {2} ms": "burst s klíčováním zapnuto-vypnuto, {1} úseků za {2} ms"
  },
  "same": [
   "OSCILLA ↗",

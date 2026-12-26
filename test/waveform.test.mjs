@@ -1,11 +1,11 @@
-// The burst waveform (src/waveform.js): the OOK step line a record draws from its own
+// The burst waveform (scripts/waveform.mjs): the OOK step line a record draws from its own
 // example.runs. Run with `node test/waveform.test.mjs`. Every record in the build is drawn, so a
 // protocol added to protocols/ is held here without a line written for it.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { burstPoints, burstSvg } from '../src/waveform.js';
+import { burstPoints, burstSvg } from '../scripts/waveform.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const { protocols } = JSON.parse(readFileSync(join(root, 'server/protocols.json'), 'utf8'));
