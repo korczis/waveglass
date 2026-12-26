@@ -1382,6 +1382,19 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  /** The bands whose row grows or loses a letter when every letter takes more room. */
+  const growing = (p) => p.evaluate(() => {
+    const list = document.getElementById('bands-list');
+    list.querySelectorAll('details').forEach((d) => { d.open = true; });
+    const rows = [...list.querySelectorAll('button')];
+    const was = rows.map((b) => b.offsetHeight);
+    list.style.letterSpacing = '0.15em';
+    const cut = (b) => [...b.querySelectorAll('span')].some((s) => s.offsetWidth && s.scrollWidth > s.clientWidth + 1 && !s.classList.contains('sr-only'));
+    const grew = rows.filter((b, n) => b.offsetHeight !== was[n] || cut(b)).map((b) => `${b.dataset.band}: ${b.offsetHeight}`);
+    list.style.letterSpacing = '';
+    return rows.length > 20 && was.every(Boolean) ? grew : [`only ${rows.length} rows to judge`];
+  });
+
   await step('the list of bands says where each lies, what one does there and how many signals are heard', async () => {
     const bands = JSON.parse(await page.textContent('#bands-data'));
     await pane(page, 'tune');
@@ -1401,10 +1414,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // the medium waves begin under the radio's first megahertz
       assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], r.id);
     }
-    // another system's font is wider: a name takes a second line before it loses a letter
-    await page.evaluate(() => { document.getElementById('bands-list').style.letterSpacing = '0.06em'; });
-    assert.deepEqual((await read(page)).filter((r) => r.cut || r.height !== rows.find((x) => x.id === r.id).height).map((r) => r.id), [], 'and no row grows, so nothing under it moves');
-    await page.evaluate(() => { document.getElementById('bands-list').style.letterSpacing = ''; });
+    // another system's font is wider, the one on the CI's Linux too: a name takes a second line before it loses a letter
+    assert.deepEqual(await growing(page), [], 'and no row grows, so nothing under it moves');
     assert.ok(await page.isHidden('[data-band="airband"] [data-heard]'), 'of a band out of view nothing is said');
     await chooseBand(page, 'airband');
     await page.waitForFunction(() => window.__sdr.last.freq === 125e6 && document.querySelector('[data-band="fm-broadcast"] [data-heard]').hidden);
@@ -1478,9 +1489,13 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await broadcast.locator('> summary').click();
     if (simulated) await page.waitForFunction(() => /^[1-9]\d*$/.test(document.querySelector('[data-heard-in="broadcast"]').textContent), null, { timeout: 15000 });
     assert.match(await broadcast.locator('> summary [title^="Bands: "]').getAttribute('title'), /^Bands: \d+, between 0\.5265 and 694 MHz$/);
-    assert.deepEqual(await page.evaluate(() => { const b = JSON.parse(localStorage.getItem('waveglass.state')).data.branches; return [b.broadcast]; }), [false]);
+    // a browser says that a branch was opened or closed a moment after the click
+    const kept = (branch, open) => page.waitForFunction(([b, o]) => JSON.parse(localStorage.getItem('waveglass.state')).data.branches[b] === o, [branch, open]);
+    await kept('broadcast', false);
     await professional.locator('> summary').click(); // closed by a hand, then opened by it
+    await kept('professional', false);
     await professional.locator('> summary').click();
+    await kept('professional', true);
     await page.reload();
     await page.waitForFunction(() => window.__sdr && window.__sdr.last);
     await pane(page, 'tune');
@@ -2496,6 +2511,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await ready('cs');
       const at = new globalThis.URL(p.url()).searchParams; // whichever was written first
       assert.deepEqual([at.get('listen'), at.get('lang')], ['99.1', 'cs']);
+      await pane(p, 'tune');
+      assert.deepEqual(await growing(p), [], 'the longest names are the Czech ones');
       await p.waitForFunction(() => /Ladění\s*otevřené každému/.test(document.getElementById('station-list').textContent));
       await p.evaluate(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 97.7 }));
       await p.waitForFunction(() => /lang=cs/.test(location.search) && /listen=97\.7/.test(document.getElementById('lang-switch').href));
