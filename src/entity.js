@@ -198,9 +198,10 @@
       const record = JSON.parse(p.record);
       const values = Object.fromEntries(record.fields.filter((x) => x.name).map((x) => [x.name, typeof s[x.name] === 'boolean' ? s[x.name] : Number(s[x.name])]));
       const sent = ask.call({ op: 'encode', record, values }).ok;
-      const row = 2 * (record.frame.bits + 1);
+      const lead = record.line.mark ? 1 : (record.frame.lead || [0, 0])[1]; // the symbols before the first bit
+      const row = 2 * (record.frame.bits + lead);
       const runs = sent.runs.map((x) => x * (1 + Number(s.clock) / 100));
-      for (let i = 0; i < Number(s.lost); i++) runs[i * row + 3 + 2 * (i % record.frame.bits)] *= 9; // one gap of the row, each time another
+      for (let i = 0; i < Number(s.lost); i++) runs[i * row + 2 * lead + 1 + 2 * (i % record.frame.bits)] *= 9; // one gap of the row, each time another
       const [got] = ask.call({ op: 'decode', records: [record], burst: { runs } }).ok;
       const c = pal();
       const first = [];
@@ -208,9 +209,9 @@
       let t = 0;
       runs.slice(0, row).forEach((x, i) => { if (i % 2 === 0) starts.push(t); first.push([t, i % 2 ? 0 : 1]); t += x / 1000; first.push([t, i % 2 ? 0 : 1]); });
       starts.push(t);
-      let at = 1; // the mark comes before the first bit
+      let at = lead;
       const areas = record.fields.map((x, i) => {
-        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: starts[at], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: starts[at + x.bits] }];
+        const area = [{ name: x.name ? p.names[x.name].label : '', xAxis: starts[at], itemStyle: { color: x.name ? c[i % c.length] : token('--viz-grid'), opacity: 0.16 } }, { xAxis: starts[at + x.bits] ?? t }];
         at += x.bits;
         return area;
       });
@@ -228,8 +229,8 @@
         const { label, unit } = p.names[name];
         return `${label}: ${typeof v === 'boolean' ? (v ? say('yes') : say('no')) : v}${unit ? ` ${unit}` : ''}`;
       };
-      return { raw: sent.raw, rows: got ? String(got.count) : say('fewer than {1}', record.checks[0].times),
-        reading: got ? Object.keys(p.names).map(tell).join(' · ') : say('nothing: too few rows agree, so no reading is shown') };
+      return { raw: sent.raw, rows: got ? String(got.count) : say('fewer than {1}', (record.checks.find((x) => x.kind === 'agree') || { times: 1 }).times),
+        reading: got ? Object.keys(p.names).map(tell).join(' · ') : say('nothing: the frame is not proven, so no reading is shown') };
     },
     // an FM signal at the receiver's channel rate: its IQ, the discriminator's reading, its spectrum
     fm(p, s, chart) {

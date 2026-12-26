@@ -13,6 +13,8 @@
 //!   field(name, bits) / field(name, bits, #{ ... })  the next bits of a frame
 //!   fixed(bits, value)                               bits that never change
 //!   agree(times)                                     a check: so many rows are the same
+//!   crc(width, poly, init, #{ over: [from, bits] })  a check: the remainder of these bits (pad, xor)
+//!   check(bits)                                      where in the frame that remainder stands
 mod protocol;
 
 use rhai::{Array, Dynamic, Engine, EvalAltResult, Map};
@@ -113,6 +115,12 @@ fn engine(bases: Rc<Value>, path: Vec<String>) -> Engine {
     e.register_fn("field", field);
     e.register_fn("fixed", |bits: i64, value: i64| Map::from([("bits".into(), bits.into()), ("fixed".into(), value.into())]));
     e.register_fn("agree", |times: i64| Map::from([("kind".into(), "agree".into()), ("times".into(), times.into())]));
+    e.register_fn("check", |bits: i64| Map::from([("bits".into(), bits.into()), ("check".into(), true.into())]));
+    e.register_fn("crc", |width: i64, poly: i64, init: i64, more: Map| {
+        let mut out = Map::from([("kind".into(), "crc".into()), ("width".into(), width.into()), ("poly".into(), poly.into()), ("init".into(), init.into())]);
+        out.extend(more);
+        out
+    });
     e.register_fn("base", move |name: &str| -> Answer<Dynamic> {
         let Some(source) = bases[name].as_str() else { return Err(format!("no base {name}").into()) };
         if path.iter().any(|p| p == name) {
@@ -149,6 +157,7 @@ fn eval_on(script: &str, bases: Value) -> Value {
 /// One request to the protocol host:
 ///   { op: "record", source, bases: { path: source } }   a protocol's record
 ///   { op: "decode", records, burst: { runs, hz? } }     the readings of a burst
+///   { op: "examine", records, burst }                   what it is, and what each record made of it
 ///   { op: "encode", record, values }                    the runs of a frame
 pub fn call(request: &str) -> Value {
     let q: Value = match serde_json::from_str(request) {
@@ -158,6 +167,7 @@ pub fn call(request: &str) -> Value {
     let answer = match q["op"].as_str() {
         Some("record") => return eval_on(q["source"].as_str().unwrap_or_default(), q["bases"].clone()),
         Some("decode") => protocol::decode(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["burst"]),
+        Some("examine") => protocol::examine(q["records"].as_array().map(Vec::as_slice).unwrap_or(&[]), &q["burst"]),
         Some("encode") => protocol::encode(&q["record"], &q["values"]),
         _ => Err(format!("no operation {}", q["op"])),
     };

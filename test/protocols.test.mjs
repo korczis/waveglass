@@ -25,7 +25,21 @@ let seed = 7;
 const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
 const encode = (p, values) => { const { ok, error } = host.call({ op: 'encode', record: p, values }); assert.ok(ok, error && error.message); return ok.runs; };
 const decode = (runs, hz) => host.call({ op: 'decode', records: protocols, burst: { runs, ...(hz ? { hz } : {}) } }).ok;
-const row = (p) => 2 * (p.frame.bits + 1); // runs of one row: its mark and its bits
+const examine = (runs, records = protocols) => host.call({ op: 'examine', records, burst: { runs } }).ok;
+const head = (p) => (p.line.mark ? 1 : (p.frame.lead || [0, 0])[1]); // the symbols before the first bit
+const row = (p) => 2 * (p.frame.bits + head(p)); // runs of one row: its mark or its preamble, and its bits
+const agree = (p) => (p.checks.find((c) => c.kind === 'agree') || { times: 1 }).times;
+const summed = (p) => p.checks.some((c) => c.kind === 'crc');
+/** The burst with one bit of every row turned over, as the record writes it. */
+const turned = (p, runs, bit) => {
+  const out = [...runs];
+  for (let r = 0; r < p.frame.repeats; r += 1) {
+    const at = r * row(p) + 2 * (head(p) + bit);
+    const is = (k) => p.line[k].every((us, i) => at + i >= runs.length || runs[at + i] === us);
+    p.line[is('one') ? 'zero' : 'one'].forEach((us, i) => { if (at + i < runs.length) out[at + i] = us; });
+  }
+  return out;
+};
 
 check('server/protocols.json is what the scripts say, and every field kind has a meaning', () => {
   const r = spawnSync(process.execPath, [join(root, 'scripts/protocols.mjs'), '--check'], { encoding: 'utf8' });
@@ -40,12 +54,15 @@ for (const p of bursts) {
   check(`${p.id}: every field is read back at both its ends`, () => {
     for (const f of p.fields.filter((x) => x.name)) {
       const ends = f.bits === 1 ? [false, true] : (() => {
-        const low = f.signed ? -(2 ** (f.bits - 1)) : 0;
+        const low = f.signed ? -(2 ** (f.bits - 1)) : f.magnitude ? 1 - 2 ** (f.bits - 1) : 0;
+        const high = f.magnitude ? 2 ** (f.bits - 1) - 1 : low + 2 ** f.bits - 1;
         const to = (raw) => Math.round((raw + (f.add || 0)) * (f.scale || 1) * 1e6) / 1e6;
-        return [Math.max(to(low), f.min ?? -Infinity), Math.min(to(low + 2 ** f.bits - 1), f.max ?? Infinity)];
+        return [Math.max(to(low), f.min ?? -Infinity), Math.min(to(high), f.max ?? Infinity)];
       })();
       for (const end of ends) {
-        const [got] = decode(encode(p, { ...values, [f.name]: end }));
+        const said = examine(encode(p, { ...values, [f.name]: end }));
+        const got = said.reading;
+        assert.ok(got, `${f.name} at ${end}: ${said.status}`);
         assert.deepEqual([got.protocol, got.values], [p.id, { ...values, [f.name]: end }], `${f.name} at ${end}`);
         assert.equal(got.count, p.frame.repeats);
       }
@@ -55,12 +72,20 @@ for (const p of bursts) {
   check(`${p.id}: a clock 15 % off and pulses that wander are still read`, () => {
     for (const drift of [0.85, 1, 1.15]) for (let i = 0; i < 20; i += 1) {
       const runs = encode(p, values).map((r) => r * drift * (0.96 + 0.08 * random()));
-      const [got] = decode(runs);
-      assert.ok(got && got.raw === p.example.raw, `at ${drift}`);
+      const got = examine(runs).reading;
+      assert.ok(got && got.protocol === p.id && got.raw === p.example.raw, `at ${drift}`);
     }
   });
-  check(`${p.id}: what does not repeat is not shown`, () => {
+  if (summed(p)) check(`${p.id}: no single wrong bit gets past its check`, () => {
     const runs = encode(p, values);
+    for (let bit = 0; bit < p.frame.bits; bit += 1) {
+      const [mine] = examine(turned(p, runs, bit), [p]).candidates;
+      assert.ok(!mine || (mine.status === 'partial' && mine.integrity === 'failed'), `bit ${bit}`);
+    }
+  });
+  if (agree(p) >= 3) check(`${p.id}: what does not repeat is not shown`, () => {
+    const runs = encode(p, values);
+    const decode = (r) => host.call({ op: 'decode', records: [p], burst: { runs: r } }).ok;
     assert.deepEqual(decode(runs.slice(0, 2 * row(p) + 1)), [], 'two rows');
     assert.equal(decode(runs.slice(0, 3 * row(p) + 1))[0].count, 3, 'three rows');
     // another bit damaged in each row but two: nothing three rows agree on
@@ -72,14 +97,49 @@ for (const p of bursts) {
   });
   check(`${p.id}: only near its own frequency`, () => {
     const runs = encode(p, values);
-    const at = (off) => decode(runs, (p.radio.mhz + off) * 1e6).length;
+    const at = (off) => decode(runs, (p.radio.mhz + off) * 1e6).filter((r) => r.protocol === p.id).length;
     assert.deepEqual([at(0), at(p.radio.within * 0.9), at(p.radio.within * 1.2)], [1, 1, 0]);
   });
 }
+check('a Nexus-TH and a Rubicson share a frame: the check decides, whatever the order, and what it cannot decide is said', () => {
+  const [nexus, rubicson] = ['nexus-th', 'rubicson'].map((id) => protocols.find((p) => p.id === id));
+  let shared = 0;
+  let open = 0;
+  for (let t = -500; t <= 700; t += 1) {
+    const cold = { id: 90, battery_ok: true, channel: 2, temperature: t / 10 };
+    const runs = encode(rubicson, cold);
+    for (const records of [protocols, [...protocols].reverse()]) {
+      const said = examine(runs, records);
+      assert.deepEqual([said.status, said.reading.protocol, said.reading.integrity, said.reading.values], ['valid', 'rubicson', 'passed', cold]);
+      if (said.candidates.length === 2) shared += 1;
+    }
+    // and a real Nexus: a humidity that happens to be the check is the one frame that cannot be told
+    for (const humidity of [0, 37, 100]) {
+      const said = examine(encode(nexus, { ...cold, humidity }));
+      assert.equal(said.candidates.find((c) => c.protocol === 'nexus-th').values.humidity, humidity);
+      if (said.reading.protocol !== 'nexus-th') { open += 1; assert.equal(said.candidates.length, 2, 'the rival is named'); }
+    }
+  }
+  console.log(`     ${shared / 2} of 1201 Rubicson frames read as a Nexus too; ${open} of 3603 Nexus frames pass the check by chance`);
+  assert.ok(shared > 0 && open / 3603 < 2 / 256);
+});
 check('noise is no device: ten thousand random bursts, no reading', () => {
   for (let i = 0; i < 10000; i += 1) {
     const runs = Array.from({ length: 40 + Math.floor(random() * 200) }, () => 100 + random() ** 3 * 8000);
     assert.deepEqual(decode(runs), []);
+  }
+});
+check('noise made of the right pulses is a reading as seldom as the check allows', () => {
+  // the worst case for a lone row: every pulse is one the record knows, only the bits are random
+  for (const p of bursts.filter((x) => agree(x) === 1)) {
+    const tries = 20000;
+    let read = 0;
+    for (let i = 0; i < tries; i += 1) {
+      const bits = Array.from({ length: head(p) + p.frame.bits }, (_, k) => k < head(p) || random() < 0.5);
+      read += examine(bits.flatMap((b) => p.line[b ? 'one' : 'zero']).slice(0, -1), [p]).status === 'valid';
+    }
+    console.log(`     ${p.id}: ${read} of ${tries} random frames`);
+    assert.ok(read / tries < 1 / 256 / 8, `${read} of ${tries}`); // the eight bits of the sum, and the constant bits
   }
 });
 check('benchmark: one burst against every protocol in under 5 ms, half of 200 tries', () => {
@@ -99,6 +159,23 @@ check('a record says in one sentence what is wrong with it', () => {
   assert.match(says((r) => { r.fields[0].name = 'humidity'; }), /names humidity again/);
   assert.match(says((r) => { r.fields[2].fixed = 2; }), /fields\[2\] is fixed/);
   assert.match(says((r) => { r.fields[0].name = 'battery_ok'; }), /battery_ok is a boolean, in 8 bits/);
+  assert.match(says((r) => { r.fields[0].signed = true; r.fields[0].magnitude = true; }), /two ways to be negative/);
+  assert.match(says((r) => { r.fields[0].absent = 256; }), /absent does not fit its 8 bits/);
+  assert.match(says((r) => { r.frame.tail = 2; }), /only a sum in the frame makes that safe/);
+  assert.match(says((r) => { r.frame.lead = [1, 2]; }), /frame\.lead is/);
+  assert.match(says((r) => { r.checks.push({ kind: 'crc', width: 8, poly: 7, init: 0, over: [0, 28] }); }), /1 sums are stated and 0 stand in the frame/);
+  assert.match(says((r) => { r.checks[0].poly = 7; }), /the check agree has no poly/);
+  const lone = protocols.find((x) => x.id === 'wh2');
+  const sums = (change) => { const r = structuredClone(lone); change(r); return wrong(r, kinds).join(' | '); };
+  assert.equal(sums(() => {}), '');
+  assert.match(sums((r) => { r.frame.repeats = 2; }), /without a mark a frame is one row/);
+  assert.match(sums((r) => { r.line.zero = [500, 2000]; }), /a bit is told by its pulse/);
+  assert.match(sums((r) => { r.fields.at(-1).name = 'id'; }), /is the check: it has bits and nothing else/);
+  assert.match(sums((r) => { delete r.checks[0].init; }), /the check crc needs init/);
+  assert.match(sums((r) => { r.checks[0].width = 9; }), /the sum has 9 bits, its place 8/);
+  assert.match(sums((r) => { r.checks[0].poly = 256; }), /poly does not fit 8 bits/);
+  assert.match(sums((r) => { r.checks[0].over = [0, 33]; }), /the sum covers itself/);
+  assert.match(sums((r) => { r.checks[0].width = 4; r.fields.at(-1).bits = 4; r.frame.bits = 36; r.checks[0].poly = 3; }), /fewer than 8 bits proves no lone row/);
   const example = (change) => { const r = structuredClone(p); change(r); return proven(host, r).join(' | '); };
   assert.equal(example(() => {}), '');
   assert.match(example((r) => { r.example.values.channel = 9; }), /does not encode: channel does not fit/);

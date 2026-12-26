@@ -1567,7 +1567,6 @@
   "on": "zapnuto",
   "carrier": "nosná",
   "fewer than {1}": "méně než {1}",
-  "nothing: too few rows agree, so no reading is shown": "nic: shoduje se příliš málo řad, takže se údaj neukáže",
   "Device protocols": "Protokoly zařízení",
   "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.": "Jak čidla a ovladače klíčují své krátké dávky: každý protokol je záznam časování, rámce a toho, co údaj dokazuje. Jen čtení, nic se nevysílá zpět.",
   "The learning-code chip in doorbells, door contacts, motion sensors and cheap remotes. It sends the same number every time, so whoever has heard it once knows it for good.": "Čip s učícím se kódem ve zvoncích, dveřních kontaktech, pohybových čidlech a levných ovladačích. Pokaždé pošle stejné číslo, takže kdo ho jednou slyšel, zná ho napořád.",
@@ -1714,7 +1713,21 @@
   "Data, not sound.": "Data, ne zvuk.",
   "The Holtek {1}^{2} encoder: eight address bits (DIP switches or solder) and four data bits for the buttons, sent four times per press at {3} MHz. A fixed code of only {4} addresses — it does not change, so a fob once heard is easy to copy.": "Holtekův enkodér {1}^{2}: osm adresních bitů (DIP přepínače nebo propojky) a čtyři datové bity pro tlačítka, vyslané čtyřikrát na stisk na {3} MHz. Pevný kód o pouhých {4} adresách — nemění se, takže ovladač slyšený jednou je snadné zkopírovat.",
   "Holtek's {1}^{2} OTP encoder: twenty address bits and four data bits with a fixed {3} anti-code, sent at {4} MHz behind alarms, gate and car-door remotes. A fixed code — it does not change, so a remote once heard is easy to copy.": "Holtekův OTP enkodér {1}^{2}: dvacet adresních bitů a čtyři datové bity s pevným antikódem {3}, vyslané na {4} MHz za alarmy, dálkovými ovladači bran a dveří aut. Pevný kód — nemění se, takže ovladač slyšený jednou je snadné zkopírovat.",
-  "an on-off-keyed burst of {1} runs over {2} ms": "burst s klíčováním zapnuto-vypnuto, {1} úseků za {2} ms"
+  "an on-off-keyed burst of {1} runs over {2} ms": "burst s klíčováním zapnuto-vypnuto, {1} úseků za {2} ms",
+  "open: {1}": "nerozhodnuto: {1}",
+  "{1} MHz: {2}. The frame does not say which.": "{1} MHz: {2}. Z rámce se nepozná, které z nich to je.",
+  "check holds": "kontrola souhlasí",
+  "nothing: the frame is not proven, so no reading is shown": "nic: rámec není doložený, takže se údaj neukáže",
+  "Room and garden thermometers without a hygrometer, sold under many names in Europe. One sends its reading twelve times in a row, with a check.": "Pokojové a venkovní teploměry bez vlhkoměru, v Evropě prodávané pod mnoha jmény. Každý pošle údaj dvanáctkrát za sebou i s kontrolním součtem.",
+  "The outdoor thermometer of cheap weather stations, with or without a hygrometer. It sends one frame about every {1} seconds, with a check that a damaged frame does not pass.": "Venkovní teploměr levných meteostanic, s vlhkoměrem nebo bez něj. Asi každých {1} sekund pošle jeden rámec s kontrolním součtem, kterým poškozený rámec neprojde.",
+  "a check of {1} bits in the frame, {2} equal rows": "kontrolní součet v rámci ({1} bitů) a {2} shodné řady",
+  "Sold as": "Prodává se jako",
+  "Check": "Kontrolní součet",
+  "made of the other bits": "počítá se z ostatních bitů",
+  "Before the frame": "Před rámcem",
+  "{1} to {2} ones": "{1} až {2} jedniček",
+  "{1} bits, sent once": "{1} bitů, posláno jednou",
+  "a check of {1} bits in the frame": "kontrolní součet v rámci ({1} bitů)"
  },
  "same": [
   "OSCILLA ↗",
@@ -1761,6 +1774,7 @@
   "mode-s",
   "ft",
   "kt",
-  "+{1} dB · {2} dBFS"
+  "+{1} dB · {2} dBFS",
+  "Rubicson"
  ]
 }

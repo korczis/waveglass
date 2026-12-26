@@ -32,11 +32,26 @@ page, its controls, `/api/protocols` and the MCP tool `entity` follow by themsel
 | `compose([a, b, …])` | maps merged key by key, a later value wins |
 | `field(name, bits, #{ signed, scale, add })` | the next bits of the frame; the name is one of `server/kinds.json` |
 | `field(name, bits, #{ tristate: true })` | a tri-state field (PT2262 and its kin): every two elements are one digit, `0`, `1` or floating `F`, read as a string of digits |
+| `field(name, bits, #{ magnitude: true })` | a value whose first bit is its sign and the rest how much |
+| `field(name, bits, #{ absent: 255 })` | the number that means "not measured": the value is left out, never shown as a zero |
 | `fixed(bits, value)` | bits that never change |
+| `check(bits)` | where the frame carries the remainder of `crc` |
 | `agree(times)` | the check that so many rows are equal, at least 3 |
+| `crc(width, poly, init, #{ over: [from, bits], pad, xor })` | the check that the remainder of these bits is the one in the frame, nothing reflected |
+
+A record needs one of the two checks. `frame.lead: [fewest, most]` is a preamble of ones before a lone row,
+`frame.tail` the bits some makes add after a frame with a `crc`. `models` are the names it is sold under: a
+name is no new decoder.
 
 The times of `line` are microseconds, or multiples of a `unit: [shortest, longest]` that the decoder
 measures in each burst. A script has no files, no network and no clock.
+
+## When two records read one burst
+
+The order of the files never decides. A record whose `crc` holds outweighs one that has none, and names it
+in `rivals`. Where nothing decides, or the frame is one a known device sends, the burst is ambiguous: it is
+counted and listed with the records that read it, and it changes no device. That is how a Rubicson is no
+longer shown as a Nexus-TH with a humidity nobody measured.
 
 ## A standard with a receiver of its own
 

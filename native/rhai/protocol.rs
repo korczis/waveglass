@@ -72,8 +72,11 @@ impl Line {
             _ => Symbol::None,
         }
     }
-    /// The rows of a burst: what stands between two marks, or a mark and an end, and is all bits.
-    fn rows(&self, runs: &[f64], bits: usize) -> Vec<Vec<bool>> {
+    /// The rows of a burst: what stands between two marks, or a mark and an end, and is all bits. A record
+    /// without a mark has its rows apart by a gap no bit has. `lead` is how many ones may stand before the
+    /// `bits`; they are taken off, so a preamble that lost its first pulse is no other frame.
+    fn rows(&self, runs: &[f64], bits: usize, lead: Option<[usize; 2]>, tail: usize) -> Vec<Vec<bool>> {
+        let marked = self.mark[0] > 0.0;
         let Some(unit) = self.unit(runs) else { return Vec::new() };
         let mut rows = Vec::new();
         let mut row = Vec::new();
@@ -82,7 +85,7 @@ impl Line {
         // above still measured the original runs, so the sync pulse counted.
         let start = usize::from(self.gap_first);
         for p in runs.get(start..).unwrap_or(&[]).chunks(2) {
-            if !self.gap_first && p.len() == 1 && row.len() == bits {
+            if !self.gap_first && marked && p.len() == 1 && row.len() == bits {
                 break; // the pulse that closes the last row, not one bit more
             }
             match self.symbol(p[0], p.get(1).copied(), unit) {
@@ -91,7 +94,7 @@ impl Line {
                 other => {
                     // a last bit whose gap ran into the silence after the burst is still a bit
                     // (pulse-first only; a gap-first word ends on a whole pulse-gap-… pair)
-                    if other == Symbol::None && !self.gap_first && row.len() + 1 == bits && self.zero[0] != self.one[0] {
+                    if other == Symbol::None && !self.gap_first && (row.len() + 1 == bits || !marked) && self.zero[0] != self.one[0] {
                         match self.symbol(p[0], None, unit) {
                             Symbol::Zero => row.push(false),
                             Symbol::One => row.push(true),
@@ -103,8 +106,13 @@ impl Line {
             }
         }
         rows.push(row);
-        rows.retain(|r| r.len() == bits);
-        rows
+        if tail > 0 {
+            rows.retain(|r| (bits..=bits + tail).contains(&r.len()));
+            rows.iter_mut().for_each(|r| r.truncate(bits)); // some makes send a few bits more, which say nothing
+        }
+        let [least, most] = lead.unwrap_or([0, 0]);
+        rows.retain(|r| (bits + least..=bits + most).contains(&r.len()) && r[..r.len() - bits].iter().all(|b| *b));
+        rows.iter().map(|r| r[r.len() - bits..].to_vec()).collect()
     }
 }
 
@@ -119,8 +127,13 @@ fn value(f: &Value, raw: u64, bits: u32) -> Value {
     if bits == 1 {
         return json!(raw == 1);
     }
-    let signed = f["signed"] == true && raw >> (bits - 1) == 1;
-    let n = raw as i64 - if signed { 1i64 << bits } else { 0 } + f["add"].as_i64().unwrap_or(0);
+    let negative = raw >> (bits - 1) == 1;
+    let raw = raw as i64;
+    let n = match () {
+        () if negative && f["signed"] == true => raw - (1i64 << bits),
+        () if negative && f["magnitude"] == true => -(raw - (1i64 << (bits - 1))), // a sign, then how much
+        () => raw,
+    } + f["add"].as_i64().unwrap_or(0);
     match f["scale"].as_f64() {
         Some(s) => json!((n as f64 * s * 1e6).round() / 1e6), // -12 * 0.1 is -1.2, without a tail of digits
         None => json!(n),
@@ -156,6 +169,12 @@ fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>> {
             continue;
         }
         let raw = read(slice);
+        if f["check"] == true {
+            continue; // `whole` judged it
+        }
+        if f["absent"].as_u64() == Some(raw) {
+            continue; // the device says that it does not measure this: no value, and not a zero
+        }
         if let Some(fixed) = f["fixed"].as_u64() {
             if raw != fixed {
                 return None;
@@ -172,11 +191,45 @@ fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>> {
     Some(out)
 }
 
-/// The reading of one record in a burst: its most repeated row, when every check of the record holds.
-fn reading(record: &Value, runs: &[f64]) -> Option<Value> {
+/// Where the check of a record's rows stands: its first bit and its width.
+fn checked(record: &Value) -> Option<(usize, usize)> {
+    let mut at = 0;
+    for f in list(record, "fields") {
+        if f["check"] == true {
+            return Some((at, width(f)));
+        }
+        at += width(f);
+    }
+    None
+}
+/// A cyclic redundancy check, bit by bit from the highest, with nothing reflected: the remainder of
+/// the bits `over` names, and `pad` zeros after them, by the polynomial `poly` from `init`.
+fn crc(c: &Value, row: &[bool]) -> Option<u64> {
+    let (wide, poly) = (c["width"].as_u64()?, c["poly"].as_u64()?);
+    let [from, bits] = pair(&c["over"]).map(|x| x as usize);
+    let (top, all) = (1u64 << (wide - 1), (1u64 << wide) - 1);
+    let zeros = std::iter::repeat(&false).take(c["pad"].as_u64().unwrap_or(0) as usize);
+    let left = row.get(from..from + bits)?.iter().chain(zeros).fold(c["init"].as_u64().unwrap_or(0), |left, b| {
+        let out = (left & top != 0) != *b;
+        (left << 1 & all) ^ if out { poly } else { 0 }
+    });
+    Some(left ^ c["xor"].as_u64().unwrap_or(0))
+}
+/// Whether the sum in a row is the one its bits make: None for a record that sends none.
+fn whole(record: &Value, row: &[bool]) -> Option<bool> {
+    let c = list(record, "checks").iter().find(|c| c["kind"] == "crc")?;
+    let (at, wide) = checked(record)?;
+    Some(crc(c, row) == row.get(at..at + wide).map(read))
+}
+
+/// What one record makes of a burst, or nothing when no row of it is this record's: `status` valid, or
+/// partial with `why` it is not one. `integrity` says only what a sum in the frame says: passed, failed
+/// or absent. Rows that agree are evidence of their own, counted beside it.
+fn candidate(record: &Value, runs: &[f64]) -> Option<Value> {
     let bits = record["frame"]["bits"].as_u64()? as usize;
+    let lead = record["frame"]["lead"].is_array().then(|| pair(&record["frame"]["lead"]).map(|x| x as usize));
     let mut counted: Vec<(Vec<bool>, u64)> = Vec::new();
-    for row in Line::of(record).rows(runs, bits) {
+    for row in Line::of(record).rows(runs, bits, lead, record["frame"]["tail"].as_u64().unwrap_or(0) as usize) {
         match counted.iter_mut().find(|(r, _)| *r == row) {
             Some((_, n)) => *n += 1,
             None => counted.push((row, 1)),
@@ -184,16 +237,36 @@ fn reading(record: &Value, runs: &[f64]) -> Option<Value> {
     }
     // all zeros or all ones is a stuck transmitter or noise, never a device
     counted.retain(|(r, _)| r.iter().any(|b| *b != r[0]));
-    let (row, count) = counted.into_iter().max_by_key(|(_, n)| *n)?;
-    let holds = |c: &Value| c["kind"] == "agree" && count >= c["times"].as_u64().unwrap_or(u64::MAX);
-    if !list(record, "checks").iter().all(holds) {
-        return None;
-    }
-    Some(json!({ "protocol": record["id"], "values": values(record, &row)?, "raw": hex(&row), "count": count, "evidence": "repeats" }))
+    let need = list(record, "checks").iter().find(|c| c["kind"] == "agree").map_or(1, |c| c["times"].as_u64().unwrap_or(u64::MAX));
+    let judged = |(row, count): &(Vec<bool>, u64)| {
+        let values = values(record, row)?; // a constant or a range that is not met: another device's row
+        let (integrity, sound) = match whole(record, row) {
+            None => ("absent", true),
+            Some(true) => ("passed", true),
+            Some(false) => ("failed", false),
+        };
+        let why = match () {
+            () if !sound => json!("the check in the frame does not hold"),
+            () if *count < need => json!(format!("equal rows: {count} of the {need} asked for")),
+            () => Value::Null,
+        };
+        let status = if why.is_null() { "valid" } else { "partial" };
+        let evidence = if integrity == "passed" { "checksum" } else { "repeats" };
+        Some(json!({ "protocol": record["id"], "status": status, "why": why, "integrity": integrity, "evidence": evidence,
+            "values": values, "raw": hex(row), "count": count }))
+    };
+    // the most repeated row that is a reading; else the most repeated that is nearly one
+    counted.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut all: Vec<Value> = counted.iter().filter_map(judged).collect();
+    let best = all.iter().position(|c| c["status"] == "valid").unwrap_or(0);
+    (!all.is_empty()).then(|| all.swap_remove(best))
 }
 
-/// Every record that reads the burst. `hz` is the burst's carrier; without it no record is left out.
-pub fn decode(records: &[Value], burst: &Value) -> Result<Value, String> {
+/// What a burst is by these records: `status` valid with the `reading`, ambiguous when more than one
+/// record reads it with the same strength of proof, partial when one nearly does, or no_match. The
+/// `candidates` say what each record made of it. A sum that holds outweighs a frame that has none; the
+/// order of the records never decides. `hz` is the burst's carrier; without it no record is left out.
+pub fn examine(records: &[Value], burst: &Value) -> Result<Value, String> {
     let runs: Vec<f64> = list(burst, "runs").iter().filter_map(Value::as_f64).collect();
     if runs.is_empty() || runs.len() > MAX_RUNS || runs.len() != list(burst, "runs").len() || runs.iter().any(|r| *r <= 0.0) {
         return Err(format!("a burst is 1 to {MAX_RUNS} runs, each longer than nothing"));
@@ -202,7 +275,21 @@ pub fn decode(records: &[Value], burst: &Value) -> Result<Value, String> {
         (Some(hz), Some(mhz), Some(within)) => (hz / 1e6 - mhz).abs() <= within,
         _ => true,
     };
-    Ok(records.iter().filter(near).filter_map(|r| reading(r, &runs)).collect())
+    let candidates: Vec<Value> = records.iter().filter(near).filter_map(|r| candidate(r, &runs)).collect();
+    let valid: Vec<&Value> = candidates.iter().filter(|c| c["status"] == "valid").collect();
+    let passed: Vec<&Value> = valid.iter().copied().filter(|c| c["integrity"] == "passed").collect();
+    let (status, reading) = match (valid.as_slice(), passed.as_slice()) {
+        (_, [one]) | ([one], _) => ("valid", (*one).clone()),
+        ([], _) => (if candidates.is_empty() { "no_match" } else { "partial" }, Value::Null),
+        _ => ("ambiguous", Value::Null),
+    };
+    Ok(json!({ "status": status, "reading": reading, "candidates": candidates }))
+}
+
+/// Every record that reads the burst, whichever of them is right: `examine` weighs them.
+pub fn decode(records: &[Value], burst: &Value) -> Result<Value, String> {
+    let all = examine(records, burst)?;
+    Ok(list(&all, "candidates").iter().filter(|c| c["status"] == "valid").cloned().collect())
 }
 
 /// The runs a device of this record would send for these values: the decoder's exact inverse. It
@@ -232,21 +319,34 @@ pub fn encode(record: &Value, given: &Value) -> Result<Value, String> {
         }
         let raw = match f["fixed"].as_u64() {
             Some(v) => v,
+            None if f["check"] == true => 0, // made of the others, below
+            None if f["absent"].is_u64() && given[f["name"].as_str().unwrap_or_default()].is_null() => f["absent"].as_u64().unwrap_or(0),
             None => {
                 let name = f["name"].as_str().unwrap_or_default();
                 let v = &given[name];
                 let v = v.as_f64().or_else(|| v.as_bool().map(|b| f64::from(u8::from(b)))).ok_or_else(|| format!("{name} has no value"))?;
                 let raw = (v / f["scale"].as_f64().unwrap_or(1.0)).round() as i64 - f["add"].as_i64().unwrap_or(0);
-                let range = if f["signed"] == true { -(1i64 << (n - 1))..1i64 << (n - 1) } else { 0..1i64 << n };
+                let half = 1i64 << (n - 1);
+                let range = match () {
+                    () if f["signed"] == true => -half..half,
+                    () if f["magnitude"] == true => 1 - half..half,
+                    () => 0..1i64 << n,
+                };
                 if !range.contains(&raw) {
                     return Err(format!("{name} does not fit its {n} bits"));
                 }
+                let raw = if f["magnitude"] == true && raw < 0 { half - raw } else { raw };
                 raw as u64 & ((1u64 << n) - 1)
             }
         };
         bits.extend((0..n).rev().map(|i| raw >> i & 1 == 1));
     }
+    if let (Some((at, wide)), Some(c)) = (checked(record), list(record, "checks").iter().find(|c| c["kind"] == "crc")) {
+        let sum = crc(c, &bits).ok_or("the check covers bits the frame has not")?;
+        (0..wide).for_each(|i| bits[at + i] = sum >> (wide - 1 - i) & 1 == 1);
+    }
     let line = Line::of(record);
+    let lead = pair(&record["frame"]["lead"])[1] as usize; // the ones before the frame, all of them
     let unit = line.unit.map_or(1.0, |[low, high]| (low * high).sqrt());
     let repeats = record["frame"]["repeats"].as_u64().unwrap_or(1);
     let mut runs: Vec<f64> = Vec::new();
@@ -265,6 +365,12 @@ pub fn encode(record: &Value, given: &Value) -> Result<Value, String> {
             runs.push(u(line.mark[0]));
         }
         runs.pop(); // the pilot after the last row is the silence of the air, no run
+    } else if line.mark[0] == 0.0 {
+        // one row and nothing around it: its last gap is the silence of the air
+        for b in std::iter::repeat(&true).take(lead).chain(&bits) {
+            runs.extend((if *b { line.one } else { line.zero }).map(u));
+        }
+        runs.pop();
     } else {
         for _ in 0..repeats {
             runs.extend(line.mark.map(u));
@@ -357,6 +463,77 @@ mod tests {
         // (sky[2..]); the opening word is then unframed, but a3 still reads from the later rows
         let clipped: Vec<f64> = sky[2..].to_vec();
         assert_eq!(heard(&gapfob(), &clipped)[0]["raw"], "a3", "a clipped opening still reads the later rows");
+    }
+
+    /// One lone row told by its pulses, with a sum of eight bits over the rest.
+    fn station() -> Value {
+        json!({ "id": "s", "line": { "zero": [1500, 1000], "one": [500, 1000], "tolerance": 0.25 }, "frame": { "bits": 32, "repeats": 1, "lead": [6, 9] },
+            "checks": [{ "kind": "crc", "width": 8, "poly": 0x31, "init": 0, "over": [0, 24] }],
+            "fields": [{ "bits": 4, "fixed": 4 }, { "name": "temperature", "bits": 12, "magnitude": true, "scale": 0.1 }, { "name": "humidity", "bits": 8, "absent": 255 }, { "bits": 8, "check": true }] })
+    }
+    #[test]
+    fn a_lone_row_is_proven_by_its_sum() {
+        for (t, h) in [(-8.5, json!(41)), (0.0, json!(0)), (204.7, Value::Null), (-204.7, json!(100))] {
+            let runs = sent(&station(), json!({ "temperature": t, "humidity": h }));
+            assert_eq!(runs.len(), 2 * (9 + 32) - 1, "the last gap is silence");
+            let got = &heard(&station(), &runs)[0];
+            assert_eq!((got["values"]["temperature"].as_f64(), got["values"].get("humidity"), &got["integrity"]), (Some(t), (!h.is_null()).then_some(&h), &json!("passed")));
+            // a preamble that lost pulses, down to the fewest; then one more
+            assert_eq!(heard(&station(), &runs[6..])[0]["raw"], got["raw"]);
+            assert_eq!(heard(&station(), &runs[8..]), json!([]));
+        }
+        assert!(encode(&station(), &json!({ "temperature": -204.8, "humidity": 1 })).is_err(), "a sign and eleven bits");
+        // every single bit that is wrong is found, and said to be a sum that does not hold
+        let runs = sent(&station(), json!({ "temperature": 21.5, "humidity": 60 }));
+        for bit in 4..32 {
+            let mut hurt = runs.clone();
+            let at = 2 * (9 + bit);
+            hurt[at] = 2000.0 - hurt[at];
+            let e = examine(&[station()], &json!({ "runs": hurt })).unwrap();
+            assert_eq!((&e["status"], &e["reading"], &e["candidates"][0]["integrity"]), (&json!("partial"), &Value::Null, &json!("failed")), "bit {bit}: {e}");
+        }
+    }
+    #[test]
+    fn a_remainder_is_the_published_one() {
+        // the check values the catalogues of CRCs give for "123456789"
+        let bits: Vec<bool> = b"123456789".iter().flat_map(|c| (0..8).rev().map(move |i| c >> i & 1 == 1)).collect();
+        for (width, poly, init, xor, is) in [(8, 0x07, 0, 0, 0xf4), (8, 0x31, 0, 0, 0xa2), (16, 0x1021, 0xffff, 0, 0x29b1), (16, 0x1021, 0xffff, 0xffff, 0xd64e)] {
+            assert_eq!(crc(&json!({ "width": width, "poly": poly, "init": init, "xor": xor, "over": [0, 72] }), &bits), Some(is), "{width} {poly:x}");
+        }
+        assert_eq!(crc(&json!({ "width": 8, "poly": 7, "over": [0, 80] }), &bits), None, "bits the row has not");
+        let mut wide = station();
+        wide["checks"][0]["over"] = json!([0, 99]);
+        assert!(encode(&wide, &json!({ "temperature": 1, "humidity": 1 })).unwrap_err().contains("covers bits"));
+        let mut nowhere = station();
+        nowhere["fields"][3] = json!({ "bits": 8, "fixed": 0 });
+        assert_eq!(whole(&nowhere, &[false; 32]), None);
+    }
+    #[test]
+    fn a_burst_is_one_thing_or_said_to_be_open() {
+        let (t, v) = (thermometer(), json!({ "ok": true, "temperature": 1, "channel": 1 }));
+        let runs = sent(&t, v);
+        let is = |records: &[Value], runs: &[f64]| examine(records, &json!({ "runs": runs })).unwrap();
+        let one = is(&[t.clone()], &runs);
+        assert_eq!((&one["status"], &one["reading"]["integrity"], &one["reading"]["why"]), (&json!("valid"), &json!("absent"), &Value::Null));
+        let mut twin = t.clone();
+        twin["id"] = json!("twin");
+        for records in [[t.clone(), twin.clone()], [twin, t.clone()]] {
+            let e = is(&records, &runs);
+            assert_eq!((&e["status"], &e["reading"], e["candidates"].as_array().unwrap().len()), (&json!("ambiguous"), &Value::Null, 2));
+        }
+        let few = is(&[t.clone()], &runs[..69]);
+        assert_eq!((&few["status"], &few["candidates"][0]["why"]), (&json!("partial"), &json!("equal rows: 2 of the 3 asked for")));
+        assert_eq!(is(&[t], &[500.0, 9000.0, 500.0])["status"], "no_match");
+        assert!(examine(&[], &json!({})).is_err());
+    }
+    #[test]
+    fn bits_after_the_frame_are_left_out() {
+        let mut long = remote();
+        long["frame"]["tail"] = json!(2);
+        let row = 2 * 9;
+        let runs = sent(&remote(), json!({ "id": 165 }));
+        let more: Vec<f64> = runs[..4 * row].chunks(row).flat_map(|r| [r, &r[2..6]].concat()).chain(runs[4 * row..].to_vec()).collect();
+        assert_eq!((heard(&remote(), &more), &heard(&long, &more)[0]["raw"], &heard(&long, &runs)[0]["count"]), (json!([]), &json!("a5"), &json!(4)));
     }
 
     #[test]

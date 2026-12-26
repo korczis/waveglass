@@ -61,9 +61,12 @@ export async function evaluate(root) {
     const sent = runs(host, p);
     p.example = { ...p.example, runs: sent }; // what the simulated radio sends
     if (p.radio.kind !== 'ook') continue; // no burst: no record of bursts is asked about it
-    for (const r of host.call({ op: 'decode', records: protocols, burst: { runs: sent, hz: p.radio.mhz * 1e6 } }).ok) {
-      if (r.protocol !== p.id) findings.push(`protocols/${p.id}.rhai: its example is read by ${r.protocol} too`);
+    // a rival a record names may read it, and then only as the weaker of the two
+    const said = host.call({ op: 'examine', records: protocols, burst: { runs: sent, hz: p.radio.mhz * 1e6 } }).ok;
+    for (const r of said.candidates.filter((c) => c.status === 'valid' && c.protocol !== p.id)) {
+      if (!(p.rivals || []).includes(r.protocol) || said.reading?.protocol !== p.id) findings.push(`protocols/${p.id}.rhai: its example is read by ${r.protocol} too`);
     }
+    for (const id of p.rivals || []) if (!protocols.some((x) => x.id === id)) findings.push(`protocols/${p.id}.rhai: its rival ${id} is no protocol`);
   }
   return { protocols, findings };
 }

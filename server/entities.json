@@ -38,7 +38,7 @@
    "title": "Device protocols",
    "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
    "source": "protocols",
-   "count": 5,
+   "count": 7,
    "page": "https://korczis.github.io/waveglass/protocols/",
    "api": "https://korczis.github.io/waveglass/api/protocols.json"
   },
@@ -815,7 +815,9 @@
      "ev1527",
      "ht12e",
      "ht6p20",
-     "nexus-th"
+     "nexus-th",
+     "rubicson",
+     "wh2"
     ],
     "guide": [
      "bands"
@@ -1040,6 +1042,48 @@
     "bits": 36,
     "rows": 12,
     "fields": 5
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "rubicson",
+   "title": "Rubicson",
+   "summary": "Room and garden thermometers without a hygrometer, sold under many names in Europe. One sends its reading twelve times in a row, with a check.",
+   "page": "https://korczis.github.io/waveglass/protocols/rubicson/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/rubicson.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 36,
+    "rows": 12,
+    "fields": 4
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "wh2",
+   "title": "WH2",
+   "summary": "The outdoor thermometer of cheap weather stations, with or without a hygrometer. It sends one frame about every 48 seconds, with a check that a damaged frame does not pass.",
+   "page": "https://korczis.github.io/waveglass/protocols/wh2/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/wh2.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "weather",
+    "frequency_mhz": 433.92,
+    "bits": 40,
+    "rows": 1,
+    "fields": 3
    },
    "relations": {
     "band": [

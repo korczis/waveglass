@@ -574,13 +574,26 @@
           "schema": {"const": "waveglass-devices/1"},
           "bursts": {"type": "integer", "description": "Bursts of an on-off keyed carrier received since the band was tuned"},
           "read": {"type": "integer", "description": "Readings they gave"},
+          "partial": {"type": "integer", "description": "Bursts that were nearly a reading: too few equal rows, or a check in the frame that does not hold"},
+          "ambiguous": {"type": "integer", "description": "Bursts that more than one record reads and nothing decides between; they are no reading and change no device"},
+          "unsure": {"type": "array", "maxItems": 8, "description": "The latest ambiguous bursts, the newest first: which records read them, never what they read", "items": {
+            "type": "object",
+            "properties": {
+              "at": {"type": "number", "description": "Unix time, s"},
+              "hz": {"type": "number"},
+              "snr_db": {"type": "number"},
+              "protocols": {"type": "array", "items": {"type": "string"}}
+            }
+          }},
           "lost": {"type": "integer", "description": "Blocks of samples the receiver had no time for"},
           "devices": {"type": "array", "description": "The latest heard first", "items": {
             "type": "object",
             "properties": {
               "device": {"type": "integer", "description": "Its place in this list since the band was tuned; a device's own number is never given out"},
               "protocol": {"type": "string", "description": "The record that read it (/api/protocols)"},
-              "values": {"type": "object", "description": "What it said last, by kind"},
+              "integrity": {"enum": ["passed", "absent"], "description": "What proved its last reading: a check in the frame, or equal rows alone"},
+              "numbered": {"type": "boolean", "description": "False for a device that sends no number: it is told from others by its carrier only"},
+              "values": {"type": "object", "description": "What it said last, by kind; a value the device does not measure is left out"},
               "hz": {"type": "number"},
               "level_db": {"type": "number", "description": "Height of its pulses, dBFS"},
               "snr_db": {"type": ["number", "null"], "description": "How far they stand out of the gaps, dB; null where the receiver measures no gaps (aircraft)"},

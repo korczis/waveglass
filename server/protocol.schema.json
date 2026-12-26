@@ -8,13 +8,15 @@
   "properties": {
     "label": { "type": "string", "minLength": 1, "maxLength": 40 },
     "about": { "type": "string", "minLength": 20, "maxLength": 400 },
+    "models": { "type": "array", "minItems": 1, "maxItems": 40, "uniqueItems": true, "items": { "type": "string", "minLength": 2, "maxLength": 60 } },
+    "rivals": { "type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "minLength": 2, "maxLength": 40 } },
     "category": { "enum": ["weather", "remote", "aircraft"] },
     "radio": { "type": "object", "required": ["kind", "mhz", "within"], "additionalProperties": false, "properties": {
       "kind": { "enum": ["ook", "mode-s"] },
       "mhz": { "type": "number", "minimum": 1, "maximum": 6000 },
       "within": { "type": "number", "minimum": 0.001, "maximum": 5 }
     } },
-    "line": { "type": "object", "required": ["zero", "one", "mark", "tolerance"], "additionalProperties": false, "properties": {
+    "line": { "type": "object", "required": ["zero", "one", "tolerance"], "additionalProperties": false, "properties": {
       "unit": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 10, "maximum": 5000 } },
       "first": { "enum": ["pulse", "gap"] },
       "zero": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 1, "maximum": 50000 } },
@@ -24,12 +26,20 @@
     } },
     "frame": { "type": "object", "required": ["bits", "repeats"], "additionalProperties": false, "properties": {
       "bits": { "type": "integer", "minimum": 8, "maximum": 512 },
-      "repeats": { "type": "integer", "minimum": 1, "maximum": 50 }
+      "repeats": { "type": "integer", "minimum": 1, "maximum": 50 },
+      "tail": { "type": "integer", "minimum": 1, "maximum": 8 },
+      "lead": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 64 } }
     } },
     "checks": { "type": "array", "minItems": 1, "maxItems": 4, "items": {
-      "type": "object", "required": ["kind", "times"], "additionalProperties": false, "properties": {
-        "kind": { "enum": ["agree"] },
-        "times": { "type": "integer", "minimum": 3, "maximum": 50 }
+      "type": "object", "required": ["kind"], "additionalProperties": false, "properties": {
+        "kind": { "enum": ["agree", "crc"] },
+        "times": { "type": "integer", "minimum": 3, "maximum": 50 },
+        "width": { "type": "integer", "minimum": 4, "maximum": 16 },
+        "poly": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "init": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "xor": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "over": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 512 } },
+        "pad": { "type": "integer", "minimum": 0, "maximum": 16 }
       } } },
     "fields": { "type": "array", "minItems": 1, "maxItems": 40, "items": {
       "type": "object", "required": [], "additionalProperties": false, "properties": {
@@ -37,6 +47,9 @@
         "bits": { "type": "integer", "minimum": 1, "maximum": 32 },
         "fixed": { "type": "integer", "minimum": 0 },
         "signed": { "type": "boolean" },
+        "magnitude": { "type": "boolean" },
+        "absent": { "type": "integer", "minimum": 0 },
+        "check": { "enum": [true] },
         "scale": { "type": "number", "minimum": 0.000001, "maximum": 1000 },
         "add": { "type": "integer", "minimum": -100000, "maximum": 100000 },
         "tristate": { "type": "boolean" }

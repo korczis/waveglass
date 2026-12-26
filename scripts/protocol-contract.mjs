@@ -22,6 +22,12 @@ function named(r, kinds, more = () => []) {
   const seen = new Set();
   r.fields.forEach((f, i) => {
     const at = `fields[${i}]`;
+    if (f.check) {
+      if (Object.keys(f).some((k) => !['bits', 'check'].includes(k))) out.push(`${at} is the check: it has bits and nothing else`);
+      return;
+    }
+    if (f.signed && f.magnitude) out.push(`${at} has two ways to be negative`);
+    if ('absent' in f && f.absent >= 2 ** f.bits) out.push(`${at}: absent does not fit its ${f.bits} bits`);
     if ('fixed' in f) {
       if ('name' in f || f.fixed >= 2 ** f.bits) out.push(`${at} is fixed: it has no name and fits its ${f.bits} bits`);
       return;
@@ -57,12 +63,38 @@ function bursts(r, kinds) {
   if (out.length) return out;
   const bits = r.fields.reduce((n, f) => n + f.bits, 0);
   if (bits !== r.frame.bits) out.push(`the fields hold ${bits} bits, the frame ${r.frame.bits}`);
-  const pairs = ['zero', 'one', 'mark'];
+  const pairs = ['zero', 'one', 'mark'].filter((k) => k in r.line);
   pairs.forEach((a, i) => pairs.slice(i + 1).forEach((b) => {
     if (r.line[a].every((x, k) => meet(x, r.line[b][k], r.line.tolerance))) out.push(`${a} and ${b} cannot be told apart at a tolerance of ${r.line.tolerance}`);
   }));
+  if (!('mark' in r.line) && (r.frame.repeats > 1 || r.line.first === 'gap')) out.push('without a mark a frame is one row, its pulse first');
+  if (!('mark' in r.line) && r.line.zero[0] === r.line.one[0]) out.push('without a mark a bit is told by its pulse: the last gap is lost in the silence');
+  if (r.frame.lead && ('mark' in r.line || r.frame.lead[0] > r.frame.lead[1])) out.push('frame.lead is the fewest and the most ones before a row without a mark');
+  if (r.frame.tail && !r.checks.some((c) => c.kind === 'crc')) out.push('frame.tail takes rows of other lengths: only a sum in the frame makes that safe');
+  out.push(...summed(r, bits));
   for (const c of r.checks) if (c.times > r.frame.repeats) out.push(`${c.times} equal rows are asked for, ${r.frame.repeats} are sent`);
   out.push(...named(r, kinds, (f, kind, at) => ((kind.type === 'boolean') !== (f.bits === 1) ? [`${at}: ${f.name} is a ${kind.type}, in ${f.bits} bits`] : [])));
+  return out;
+}
+
+/** What proves a frame: rows that agree, or a sum in it that covers every bit that says something. */
+function summed(r, bits) {
+  const [crcs, places] = [r.checks.filter((c) => c.kind === 'crc'), r.fields.filter((f) => f.check)];
+  const out = [];
+  for (const c of r.checks) {
+    const [needs, may] = c.kind === 'crc' ? [['width', 'poly', 'init', 'over'], ['pad', 'xor']] : [['times'], []];
+    for (const k of needs) if (!(k in c)) out.push(`the check ${c.kind} needs ${k}`);
+    for (const k of Object.keys(c)) if (k !== 'kind' && ![...needs, ...may].includes(k)) out.push(`the check ${c.kind} has no ${k}`);
+  }
+  if (crcs.length !== places.length || crcs.length > 1) out.push(`${crcs.length} sums are stated and ${places.length} stand in the frame: one of each, or none`);
+  if (out.length || !crcs.length) return out;
+  const [c] = crcs;
+  const at = r.fields.slice(0, r.fields.indexOf(places[0])).reduce((n, f) => n + f.bits, 0);
+  const [from, to] = [c.over[0], c.over[0] + c.over[1]];
+  if (places[0].bits !== c.width) out.push(`the sum has ${c.width} bits, its place ${places[0].bits}`);
+  for (const k of ['poly', 'init', 'xor']) if (c[k] >= 2 ** c.width) out.push(`${k} does not fit ${c.width} bits`);
+  if (to > bits || (from < at + places[0].bits && to > at)) out.push('the sum covers itself, or bits the frame has not');
+  if (c.width < 8 && !r.checks.some((x) => x.kind === 'agree')) out.push('a sum of fewer than 8 bits proves no lone row: ask for equal rows too');
   return out;
 }
 
@@ -122,6 +154,7 @@ export function proven(host, r, dsp) {
   if (sent.ok.raw !== r.example.raw) return [`the example's values make ${sent.ok.raw}, not ${r.example.raw}`];
   const [got] = host.call({ op: 'decode', records: [r], burst: { runs: sent.ok.runs } }).ok;
   if (!got) return ['the example is not read back'];
+  if (got.raw !== r.example.raw) return [`the example is read as ${got.raw}`];
   const names = [...new Set([...Object.keys(r.example.values), ...Object.keys(got.values)])];
   return names.filter((k) => got.values[k] !== r.example.values[k]).map((k) => `the example's ${k} is read as ${got.values[k]}, not ${r.example.values[k]}`);
 }

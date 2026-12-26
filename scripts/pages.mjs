@@ -132,24 +132,26 @@ const SPECS = {
       at += f.bits;
       const k = f.name && told(f);
       const range = !k ? '' : 'max' in f ? `${f.min} to ${f.max} ${k.unit}` : f.bits === 1 ? 'yes or no' : `${f.add || 0} to ${2 ** f.bits - 1 + (f.add || 0)}`;
-      return [cell(f.bits === 1 ? `${from}` : `${from}–${at - 1}`, from), cell(String(f.bits)), cell(k ? k.label : 'Constant'),
-        cell(k ? range : code(bitsOf(f))), cell(k && k.personal ? 'personal: it tells one device from another' : '')];
+      return [cell(f.bits === 1 ? `${from}` : `${from}–${at - 1}`, from), cell(String(f.bits)), cell(k ? k.label : f.check ? 'Check' : 'Constant'),
+        cell(k ? range : f.check ? 'made of the other bits' : code(bitsOf(f))), cell(k && k.personal ? 'personal: it tells one device from another' : '')];
     });
     const controls = p.fields.filter((f) => f.name).map((f) => {
       const k = told(f);
       const value = p.example.values[f.name];
       if (f.bits === 1) return { type: 'checkbox', name: f.name, label: k.label, value };
-      const low = f.signed ? -(2 ** (f.bits - 1)) : 0;
+      const low = f.signed ? -(2 ** (f.bits - 1)) : f.magnitude ? 1 - 2 ** (f.bits - 1) : 0;
       const real = (raw) => Math.round((raw + (f.add || 0)) * (f.scale || 1) * 1e6) / 1e6;
-      return { type: 'range', name: f.name, label: k.label, min: Math.max(f.min ?? -Infinity, real(low)), max: Math.min(f.max ?? Infinity, real(low + 2 ** f.bits - 1)),
+      return { type: 'range', name: f.name, label: k.label, min: Math.max(f.min ?? -Infinity, real(low)), max: Math.min(f.max ?? Infinity, real(f.magnitude ? -low : low + 2 ** f.bits - 1)),
         step: f.scale || 1, value, unit: k.unit ? ` ${k.unit}` : '' };
     });
     return [{ type: 'facts', id: 'facts', title: 'On the air', source: `protocols/${p.id}.rhai`, items: [
       ['Frequency', mhz(p.radio.mhz)], ['Keying', 'the carrier is switched on and off (OOK)'],
-      ['A zero', symbol(p.line.zero)], ['A one', symbol(p.line.one)], ['A row starts with', symbol(p.line.mark)],
+      ['A zero', symbol(p.line.zero)], ['A one', symbol(p.line.one)], ...(p.line.mark ? [['A row starts with', symbol(p.line.mark)]] : []),
+      ...(p.frame.lead ? [['Before the frame', `${p.frame.lead[0]} to ${p.frame.lead[1]} ones`]] : []),
       ...(p.line.unit ? [['One unit, T', `${p.line.unit[0]} to ${p.line.unit[1]} µs, measured in each burst`]] : []),
-      ['A frame', `${p.frame.bits} bits, sent ${p.frame.repeats} times in a row`],
-      ['What proves a reading', `${p.checks[0].times} equal rows`]] },
+      ['A frame', p.frame.repeats === 1 ? `${p.frame.bits} bits, sent once` : `${p.frame.bits} bits, sent ${p.frame.repeats} times in a row`],
+      ['What proves a reading', p.checks.map((c) => (c.kind === 'crc' ? `a check of ${c.width} bits in the frame` : `${c.times} equal rows`)).join(', ')],
+      ...(p.models ? [['Sold as', p.models.map((m) => `<span translate="no">${esc(m)}</span>`).join(', ')]] : [])] },
     { type: 'table', id: 'fields', title: 'What the bits hold', source: 'server/kinds.json', columns: ['Bits', 'Width', 'Field', 'Range', 'Privacy'], rows },
     { type: 'figure', id: 'frame', kind: 'frame', wide: true, height: 'h-72', title: 'Send a frame and read it back',
       label: 'The first row of the burst: when the carrier is on and off, with the field each part belongs to',

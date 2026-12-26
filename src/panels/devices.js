@@ -4,8 +4,11 @@
   window.WaveglassPanels.devices = { title: (say) => say('Devices'), make({ root, say, word, listen, kinds, protocol }) {
     const list = node('<ul class="space-y-1"></ul>');
     const empty = node('<p class="p-2 text-sm text-body"></p>');
+    const open = node('<ul class="px-2 space-y-0.5 text-xs text-body" data-unsure></ul>');
     const sum = node('<p class="px-2 pt-1 text-xs tabular-nums text-body"></p>');
-    root.append(list, empty, sum);
+    root.append(list, empty, open, sum);
+    // what more than one kind of device sends alike: named, and never put among the devices
+    const paintOpen = keyed(open, () => node('<li></li>'));
     const order = (names) => [...names].sort((a, b) => kinds[a].order - kinds[b].order);
     const shown = (k, v) => (kinds[k].type === 'string' ? v : kinds[k].type === 'boolean' ? (v ? say('good') : say('low'))
       : `${Number(v).toLocaleString(document.documentElement.lang, { minimumFractionDigits: kinds[k].digits || 0 })}${kinds[k].unit ? ` ${kinds[k].unit}` : ''}`);
@@ -34,12 +37,15 @@
       empty.classList.toggle('hidden', devices.length > 0);
       set(empty, heard ? say('No device was heard yet. A thermometer sends about once a minute, a remote only when it is pressed, an aircraft twice a second.')
         : heard === null ? say('No device of a known protocol sends in this span: tune 433 MHz ISM or ADS-B.') : say('This radio does not say what devices it hears.'));
-      set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) : '');
+      set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.ambiguous ? ` · ${say('open: {1}', heard.ambiguous)}` : '') : '');
+      paintOpen((heard && heard.unsure || []).slice(0, 3), (u) => `${u.at} ${u.hz}`, (li, u) => {
+        set(li, say('{1} MHz: {2}. The frame does not say which.', mhz(u.hz), u.protocols.map((id) => word(protocol(id).title)).join(' / ')));
+      });
       paintRows(devices, (d) => d.device, (li, d) => {
         for (const dd of li.querySelectorAll('dd')) set(dd, dd.dataset.kind in d.values ? shown(dd.dataset.kind, d.values[dd.dataset.kind]) : '–');
         set(li.querySelector('a'), `${d.values.callsign || word(protocol(d.protocol).title)} · ${say('device {1}', d.device)}`);
         set(part(li, 'mhz'), `${mhz(d.hz)} MHz`);
-        set(part(li, 'level'), d.snr_db === null ? say('{1} dBFS · readings: {2}', Math.round(d.level_db), d.readings) : say('+{1} dB · readings: {2}', Math.round(d.snr_db), d.readings));
+        set(part(li, 'level'), d.snr_db === null ? say('{1} dBFS · readings: {2}', Math.round(d.level_db), d.readings) : say('+{1} dB · readings: {2}', Math.round(d.snr_db), d.readings) + (d.integrity === 'passed' ? ` · ${say('check holds')}` : ''));
         set(part(li, 'age'), ago(now - d.last * 1000, say));
       });
     } };
