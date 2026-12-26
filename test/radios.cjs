@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane, radios } = require('./panes.cjs');
+const { pane, radios, arrives } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -197,6 +197,9 @@ function serve(args, env = {}) {
     await radios(own);
     const href = await own.getAttribute('#radio-public', 'href');
     assert.match(href, /^https:\/\/korczis\.github\.io\/waveglass\/app\/#radio=http%3A%2F%2F127\.0\.0\.1%3A\d+$/);
+    await arrives(own, own.locator('#radio-public'));
+    await own.keyboard.press('Escape');
+    await arrives(own, own.locator('footer a[href$="openapi.json"]'));
     // loading a shared radio's page again tunes nothing
     const listen = (await params(attic)).listen;
     await own.goto(`${attic}/?f=98.000&listen=96.3&m=wfm`);

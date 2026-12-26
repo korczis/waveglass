@@ -38,7 +38,8 @@
       empty.classList.toggle('hidden', devices.length > 0);
       set(empty, heard ? say('No device was heard yet. A thermometer sends about once a minute, a remote only when it is pressed, an aircraft twice a second.')
         : heard === null ? say('No device of a known protocol sends in this span: tune 433 MHz ISM or ADS-B.') : say('This radio does not say what devices it hears.'));
-      set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.ambiguous ? ` · ${say('open: {1}', heard.ambiguous)}` : '') : '');
+      set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.ambiguous ? ` · ${say('open: {1}', heard.ambiguous)}` : '')
+        + (heard.gaps ? ` · ${say('samples lost {1} times: a transmission cut there counts as two', heard.gaps)}` : '') : '');
       paintOpen((heard && heard.unsure || []).slice(0, 3), (u) => `${u.at} ${u.hz}`, (li, u) => {
         set(li, say('{1} MHz: {2}. The frame does not say which.', mhz(u.hz), u.protocols.map((id) => word(protocol(id).title)).join(' / ')));
       });

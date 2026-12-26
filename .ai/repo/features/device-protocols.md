@@ -21,6 +21,8 @@ In the 433 MHz view the Devices tab lists those the radio hears, each with what 
 
 Two kinds of device can send the same frame. The check in a frame decides where there is one; where nothing decides, the tab names both and shows no value.
 
+When the computer or the radio loses samples, the list says how many times. A transmission is never put together over a gap: the part before it and the part after it are read each for itself (`native/core/block.rs`).
+
 In the ADS-B view it reads the aircraft in sight of the aerial, with algoglyph's Mode S receiver: flight, height, speed, course, climb and place, put together from their messages. The Sky tab draws them on a map, each with the way it came.
 
 A recording from a file goes the same way: a Flipper Zero's raw `.sub`, or the samples of HackRF, rtl_433 or URH. Open it in the Devices tab, where it stays in the page, or run `waveglass read`. What a file only claims is shown as a claim.
@@ -42,6 +44,8 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: a recording from a file is read in this page, from pulses and from samples
 - test: a record of Mode S is proven by its frames
 - test: a HackRF on USB hears the devices of the band, read in this page
+- test: a block lost on its way is said, and the devices are heard on
+- test: a_gap_is_said_and_no_transmission_is_put_together_over_it
 - doc: **Device protocols as records.**
 - explained: Those heard stand in the Devices tab
 - ui: band-devices

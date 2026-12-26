@@ -174,6 +174,20 @@ fn the_device_is_open_only_while_somebody_reads() {
 }
 
 #[test]
+fn samples_the_radio_lost_are_a_gap_for_the_devices_heard() {
+    let (radio, dev) = fake();
+    tune(&radio, json!({ "freq": 433_900_000 }));
+    let r = radio.read(Kind::Frames);
+    let whole = until(&r, "the band read", |f| f["devices"]["gaps"].is_u64());
+    assert_eq!((&whole["devices"]["gaps"], &whole["devices"]["missing_s"]), (&json!(0), &json!(0.0)));
+    dev.gives.store(usize::MAX, SeqCst);
+    soon("a loss is counted", || radio.state()["overflows"].as_u64() > Some(0));
+    dev.gives.store(8192, SeqCst);
+    let f = until(&r, "the gap", |f| f["devices"]["gaps"].as_u64() > Some(0));
+    assert_eq!((&f["devices"]["gaps"], &f["devices"]["missing_s"]), (&json!(1), &json!(0.0)), "nobody knows how many are missing");
+}
+
+#[test]
 fn a_radio_that_fails_says_so_and_is_tried_again() {
     let (radio, dev) = fake();
     let r = radio.read(Kind::Frames);

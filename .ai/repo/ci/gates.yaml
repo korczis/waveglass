@@ -35,6 +35,10 @@ gates:
     stage: [pre-commit, pre-push]
     runs: node scripts/markdown.mjs && node scripts/figures.mjs --check
     summary: README.md and docs/ have no relative link to a missing file, no anchor no heading defines, no skipped heading level outside scripts/markdown-baseline.json, and the README's figures and regions are current
+  - id: every-control-tested
+    job: test
+    runs: node test/ui-tested.test.mjs && node test/browser-coverage.test.mjs
+    summary: the gate over the controls refuses what no browser suite used, and its recorder waits for no Worker that ended; CI judges the suites' own readings with scripts/ui-tested.mjs (rule project.every-control-tested)
   - id: no-new-python
     job: test
     stage: [pre-commit, pre-push]

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # What the Rust tests ran, as LCOV for the coverage gate (scripts/coverage.mjs --rust): each crate's
-# tests, run once with cargo llvm-cov, so this is the tests' run too.
+# tests with cargo llvm-cov, so this is the tests' run too.
 #
-#   scripts/rust-coverage.sh <out-dir>     <out-dir>/<crate>.lcov
+#   scripts/rust-coverage.sh <out-dir>     <out-dir>/<crate>.lcov and <crate>-lib.lcov
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd) # cargo reads its settings from where it is called, so nothing moves
 mkdir -p "$1"

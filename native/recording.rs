@@ -10,6 +10,7 @@ use algoglyph_kernels::dsp::C32;
 use serde_json::{json, Value};
 
 use crate::devices::{protocol, Devices};
+use spectrum_core::block::{Block, Format as Sample};
 
 /// The longest file read, in bytes.
 pub const LONGEST: usize = 256 << 20;
@@ -227,8 +228,9 @@ fn samples(bytes: &[u8], format: Format, name: &str, given: Given, records: &[Va
     };
     let whole = bytes.len() / format.size();
     let mut hear = |block: &mut Vec<C32>| {
+        let part = Block { source: 0, epoch: 0, first: heard as u64, count: block.len() as u32, rate, centre: centre.round() as i64, format: Sample::F32 };
         heard += block.len();
-        devices.process(block, centre, heard as f64 / f64::from(rate) - AROUND_S);
+        devices.process(&part, block, heard as f64 / f64::from(rate) - AROUND_S);
         block.clear();
     };
     for k in 0..whole + 2 * around {

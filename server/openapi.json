@@ -996,6 +996,8 @@
               "protocols": {"type": "array", "items": {"type": "string"}}
             }
           }},
+          "gaps": {"type": "integer", "description": "Times samples were missing in the stream; no transmission is put together over one"},
+          "missing_s": {"type": "number", "description": "How long the missing samples last where their number is known, s"},
           "lost": {"type": "integer", "description": "Blocks of samples the receiver had no time for"},
           "devices": {"type": "array", "description": "The latest heard first", "items": {
             "type": "object",

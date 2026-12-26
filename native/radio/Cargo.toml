@@ -13,6 +13,7 @@ path = "lib.rs"
 
 [dependencies]
 waveglass-dsp = { path = ".." }
+spectrum-core = { path = "../core" }
 libloading = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

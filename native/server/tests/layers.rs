@@ -23,6 +23,7 @@ fn reaches(name: &str, source: &str, banned: &[&str]) -> Vec<String> {
     source.lines().map(|l| l.split("//").next().unwrap()).flat_map(|l| banned.iter().filter(move |b| l.contains(**b))).map(|b| format!("{name} reaches {b}")).collect()
 }
 
+// native/core stands below all: it depends on nothing, which its own tests/pure.rs holds
 #[test]
 fn no_layer_reaches_up_or_sideways() {
     let web: Vec<String> = sources("server").iter().filter(|(n, _)| !HOLDS.contains(&n.as_str())).flat_map(|(n, s)| reaches(n, s, &RADIO)).collect();
@@ -31,7 +32,7 @@ fn no_layer_reaches_up_or_sideways() {
         let found: Vec<String> = sources(dir).iter().flat_map(|(n, s)| reaches(n, s, &NETWORK)).collect();
         assert_eq!(found, Vec::<String>::new(), "native/{dir} opens no connection");
     }
-    for (crate_, may) in [("radio/Cargo.toml", &["waveglass-dsp", "libloading", "serde", "serde_json"][..]), ("Cargo.toml", &["algoglyph-kernels", "serde_json"])] {
+    for (crate_, may) in [("radio/Cargo.toml", &["waveglass-dsp", "spectrum-core", "libloading", "serde", "serde_json"][..]), ("Cargo.toml", &["algoglyph-kernels", "serde_json", "spectrum-core"])] {
         let text = fs::read_to_string(native(crate_)).unwrap();
         let needs = text.split("[dependencies]\n").nth(1).unwrap().split("\n[").next().unwrap();
         let named: Vec<&str> = needs.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(" = ")).map(|(n, _)| n).collect();

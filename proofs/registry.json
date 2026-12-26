@@ -1,4 +1,5 @@
 {
+  "native/core/block.rs": { "test": "native/core/tests/block.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Block.lean" },
   "native/core/follow.rs": { "test": "native/core/tests/follow.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Plan.lean" },
   "native/core/ledger.rs": { "test": "native/core/tests/sweep.rs", "bench": "native/core/bench.rs", "proof": "proofs/Waveglass/Evidence.lean" },
   "native/core/lib.rs": { "test": "native/core/tests/pure.rs", "bench": "native/core/bench.rs", "proof": { "none": "it only names the modules; the test holds them to no dependency, clock, thread, file or network" } },
