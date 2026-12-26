@@ -6,10 +6,10 @@ title: A radio at home, opened from the public page through NAT
 short_title: Radio over the internet
 headline: Open the radio you left at home from any browser, with no port forwarded and no VPN.
 summary: A radio host waits at a small rendezvous and the public page calls it there; then the two talk directly and encrypted over WebRTC. Everyone may listen when the owner says so, a tune needs the radio's key, and the key never leaves the browser.
-status: draft
+status: stable
 weight: 136
 rules: [project.new-code-tested, project.layers-stay-apart, fleet.capability-exists-on-every-surface]
-docs: [README.md, .ai/repo/adrs/0007-radio-behind-nat.md]
+docs: [README.md, .ai/repo/adrs/0007-radio-behind-nat.md, .ai/repo/adrs/0013-the-rendezvous-at-home-behind-a-gate.md, .ai/repo/adrs/0014-a-relay-where-no-direct-way-exists.md]
 tags: [server, remote, webrtc]
 ---
 
@@ -19,7 +19,7 @@ It lists the radios waiting now with what each covers, on request only those tha
 
 ## What it does not do
 
-It has no public rendezvous yet: it waits for the owner's Majordomus (ADR 0007), so today it works with a rendezvous of your own, and the published page says so. It has no relay: two networks that both hide their ports find no direct way, and the page says so. It does not send the channel's IQ, so the receiver runs beside the radio. It transmits nothing. It does not hide what a direct connection shows: each side learns the other's public address.
+The published page's rendezvous takes only the radios enrolled there; for others you run your own. Two networks that both hide their ports need the relay its owner sets up; without one the page says there is no direct way. It does not send the channel's IQ, so the receiver runs beside the radio. It transmits nothing. It does not hide what a direct connection shows: each side learns the other's public address.
 
 ## Evidence
 
@@ -40,4 +40,4 @@ It has no public rendezvous yet: it waits for the owner's Majordomus (ADR 0007),
 ## Existence
 
 - api_mcp: not applicable, the rendezvous is a program of its own beside the radio's API; on the radio's network an agent uses the radio's own tools, and in the browser WebMCP answers from the radio the page shows (row Agents)
-- deployed: not applicable, it needs a radio that waits behind NAT; CI runs it in Chrome over a real WebRTC connection before every deploy
+- deployed: not applicable, the radios stand at homes, not on Pages; gate.yml asks the public gate every day whether home and a radio answer, and CI runs the whole way in Chrome over a real WebRTC connection before every deploy

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import '../src/cushion.js';
 import '../src/pan.js';
 import '../src/rows.js';
+import '../src/auto-gain.js';
 import { differs, judge } from '../scripts/proven.mjs';
 
-const check = (name, fn) => { fn(); console.log(`ok   ${name}`); };
+const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
 const text = { 'bench/b.mjs': 'src/a.js', 'proofs/A.lean': '/-- no sorry here -/\ntheorem a : True := trivial' };
 const good = { files: ['src/a.js', 'src/old.js', 'test/a.mjs', 'bench/b.mjs', 'proofs/A.lean', 'native/tests/x.rs'], baseline: ['src/old.js'], was: ['src/old.js'],
   registry: { 'src/a.js': { test: 'test/a.mjs', bench: 'bench/b.mjs', proof: 'proofs/A.lean' } }, read: (f) => text[f] };
@@ -35,10 +36,13 @@ check('a proof with a hole, or without a theorem, is refused', () => {
   refused(lean('axiom a : False\ntheorem b : False := a'), /says axiom/);
   refused(lean('def a := 1'), /proves nothing/);
 });
-check('an answer other than the proven one is named', () => {
-  const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows };
+await check('an answer other than the proven one is named', async () => {
+  const page = { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain };
   const pan = '["pan",99700000,2400000,99200000,24000000,1766000000,100000,0,1,99700000,99200000]';
-  assert.equal(differs([pan, '["cushion","d",43200,0,24001]', '["cushion","c",38880,0,24001]', '["rows",1000,1]', '["rows",1100,3]'], page), '');
-  assert.match(differs(['["rows",1000,2]'], page), /the page says 1/);
-  assert.match(differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
+  assert.equal(await differs([pan, '["cushion","d",43200,0,24001]', '["cushion","c",38880,0,24001]', '["rows",1000,1]', '["rows",1100,3]'], page), '');
+  assert.match(await differs(['["rows",1000,2]'], page), /the page says 1/);
+  assert.match(await differs([pan.replace(/99200000]$/, '99300000]')], page), /the page says 99700000,99200000/);
+  const climb = '["climb",[[-90,-70],[-90,-60],[-90,-5]],1,"strong"]';
+  assert.equal(await differs(['["gain",0,8,16,[0,0,8,16]]'.replace('0,0,8,16', '0,0,0,0,8,8,8,8,8,8,16,16,16,16'), climb], page), '');
+  assert.match(await differs([climb.replace('1,"strong"', '2,"most"')], page), /the page says 1,strong/);
 });

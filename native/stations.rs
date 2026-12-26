@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::C32;
 
-use crate::receiver::{Listen, Receiver, COMPOSITE_RATE};
+use crate::receiver::{reach, Listen, Receiver, COMPOSITE_RATE};
 use crate::spectrum::Peak;
 
 /// The band whose stations send RDS.
@@ -166,7 +166,7 @@ impl Scout {
         if seen.rate > SCOUT_RATE_MAX || seen.rate % COMPOSITE_RATE != 0 {
             return None;
         }
-        let reach = i64::from(seen.rate) * 45 / 100;
+        let reach = reach(seen.rate);
         candidates(seen.peaks, seen.floor).into_iter()
             .filter(|hz| Some(*hz) != seen.listening && (STEP_HZ..=reach).contains(&(hz - seen.freq).abs()))
             .filter_map(|hz| {

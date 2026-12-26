@@ -55,7 +55,7 @@ searched for or found by a search engine. This rule says how waveglass meets the
   `api/<kind>.json`, `api/<kind>/<id>.json` and `api/openapi.json` are written from the routes.
   `dist/openapi.json` and `dist/app/openapi.json` stay the radio's own API.
 - **For agents.** `server/entities.json` is the index (written by `node scripts/routes.mjs`); the
-  MCP tool `entity` (stdio, `server/mcp_server.py`, and WebMCP in the page, `src/app.js`) and
+  MCP tool `entity` (stdio, `native/server/mcp.rs`, and WebMCP in the page, `src/app.js`) and
   `GET /api/entities` answer from it.
 
 # Failure behaviour

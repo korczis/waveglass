@@ -4,6 +4,8 @@
 //   src/**/*.js         the browser test's coverage of the page and its Workers (test/e2e.cjs
 //                       with WG_COVERAGE: one reading per mode, sim and demo)
 //   server/*.py         the unit suite's coverage (test/pycov.py), the MCP server's subprocess too
+//   native/**/*.rs      cargo llvm-cov's reading of the crates' tests, as LCOV (scripts/rust-coverage.sh);
+//                       tests and benchmarks are not judged
 //   scripts/*.mjs|cjs   Node's own coverage of the CI's runs of them (NODE_V8_COVERAGE)
 //
 // The change is the diff from a base: COVERAGE_BASE when set (CI: the commit before the push, or
@@ -17,6 +19,7 @@
 // listed with its reason, so the count is visible in every run; a marker without a reason fails.
 //
 //   node scripts/coverage.mjs --browser <sim.json> --browser <demo.json> --python <py.json> \
+//                             --rust <lcov> \
 //                             --node <dir>
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -33,6 +36,7 @@ export const JUDGED = [
   { kind: 'browser', test: (f) => /^src\/(?:[^/]+\/)*[^/]+\.js$/.test(f) },
   { kind: 'node', test: (f) => /^scripts\/[^/]+\.(mjs|cjs)$/.test(f) },
   { kind: 'python', test: (f) => /^server\/[^/]+\.py$/.test(f) },
+  { kind: 'rust', test: (f) => /^native\/(?:[^/]+\/)*[^/]+\.rs$/.test(f) && !/(?:^|\/)(?:tests\/|bench\.rs$)/.test(f) },
 ];
 
 function git(args, quiet = false) {
@@ -51,7 +55,7 @@ export function base() {
   const head = (git(['rev-parse', 'HEAD'], true) || '').trim();
   const mb = (git(['merge-base', 'origin/main', 'HEAD'], true) || '').trim();
   if (mb && mb !== head) return mb;
-  const dirty = (git(['status', '--porcelain', '--', 'src', 'server', 'scripts'], true) || '').trim();
+  const dirty = (git(['status', '--porcelain', '--', 'src', 'server', 'scripts', 'native'], true) || '').trim();
   if (mb && dirty) return head;
   const parent = (git(['rev-parse', 'HEAD^1'], true) || '').trim();
   return parent || null;
@@ -60,7 +64,7 @@ export function base() {
 /** File -> the line numbers (1-based, in the working tree) the change adds or modifies. */
 export function changedLines(from) {
   const out = new Map();
-  const diff = git(['diff', '-U0', '--no-color', '--no-ext-diff', from, '--', 'src', 'server', 'scripts']);
+  const diff = git(['diff', '-U0', '--no-color', '--no-ext-diff', from, '--', 'src', 'server', 'scripts', 'native']);
   // A diff git could not make is no reading, never "nothing changed".
   if (diff === null) throw new Error(`git diff from ${from} failed`);
   let file = null;
@@ -77,7 +81,7 @@ export function changedLines(from) {
       out.set(file, set);
     }
   }
-  const untracked = git(['ls-files', '--others', '--exclude-standard', '--', 'src', 'server', 'scripts']) || '';
+  const untracked = git(['ls-files', '--others', '--exclude-standard', '--', 'src', 'server', 'scripts', 'native']) || '';
   for (const file of untracked.split('\n').filter(Boolean)) {
     const n = readFileSync(join(ROOT, file), 'utf8').split('\n').length;
     out.set(file, new Set(Array.from({ length: n }, (_, i) => i + 1)));
@@ -141,6 +145,25 @@ function nodeCoverage(dir) {
   return lines;
 }
 
+/** File -> its uncovered lines, from LCOV: a line several readings hold ran if any of them ran it. */
+export function rustCoverage(files) {
+  const out = new Map();
+  for (const f of files) {
+    let hits = null;
+    for (const line of readFileSync(f, 'utf8').split('\n')) {
+      if (line.startsWith('SF:')) {
+        const file = relative(ROOT, line.slice(3));
+        hits = out.get(file) || new Map();
+        out.set(file, hits);
+      } else if (line.startsWith('DA:')) {
+        const [n, count] = line.slice(3).split(',').map(Number);
+        hits.set(n, (hits.get(n) || 0) + count);
+      }
+    }
+  }
+  return new Map([...out].map(([file, hits]) => [file, new Set([...hits].filter(([, c]) => c === 0).map(([n]) => n))]));
+}
+
 function arg(name) {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : '';
@@ -186,6 +209,7 @@ function main() {
   const browser = browserFiles.length && !absent.length ? mergeBrowser(browserFiles) : null;
   const node = nodeCoverage(arg('--node'));
   const python = arg('--python') && existsSync(arg('--python')) ? JSON.parse(readFileSync(arg('--python'), 'utf8')) : null;
+  const rust = rustCoverage(args('--rust').filter((f) => existsSync(f)));
   const changed = changedLines(from);
   const missing = [];
   const listed = [];
@@ -211,6 +235,10 @@ function main() {
       const lines = node.get(file);
       uncovered = new Set(lines ? lines.uncovered : []);
       if (!lines) text.forEach((t, i) => { if (!/^\s*(?:$|\/\/|\/\*|\*|[{}()[\];,]+\s*$)/.test(t)) uncovered.add(i + 1); });
+    } else if (kind === 'rust') {
+      if (!/\bfn\s/.test(source)) continue; // a list of modules: nothing in it runs, so no reading names it
+      if (!rust.has(file)) { unread.push(`rust (${file} is not in a reading of --rust)`); continue; }
+      uncovered = rust.get(file);
     } else {
       if (!python) { unread.push('python (--python)'); continue; }
       if (!python[file]) { unread.push(`python (${file} is not in the reading)`); continue; }

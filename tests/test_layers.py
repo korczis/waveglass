@@ -26,7 +26,6 @@ MAY = {
     "rendezvous": {"contract"},
     "remote": {"contract", "gateway", "aiortc"},
     "waveglass": {"web", "gateway", "discovery", "radio"},
-    "mcp_server": {"numpy"},
     "fmbench": {"fm", "numpy", "scipy"},
 }
 # Python's own, but a layer's: the radio speaks no HTTP and opens no socket, and the web has no radio.

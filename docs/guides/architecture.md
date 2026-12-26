@@ -10,7 +10,7 @@ description: How waveglass is built: the processes, the one receiver written onc
   being listened to. It serves the page, [the HTTP API](catalogue:operations) and its OpenAPI document.
   `--role bridge` and `--role web` make it two processes, the radio's and the page's
   ([radio bridges](feature:sdr-bridges)).
-- **The MCP server**, `server/mcp_server.py`: a separate process an agent starts over stdio; it
+- **The MCP server**, `waveglass mcp`: a separate process an agent starts over stdio; it
   answers [the MCP tools](catalogue:tools) through the radio host's HTTP API, and the DSP chain and the
   site's entities from the files the site is built from.
 - **The page** has three threads of its own: the main thread draws the spectrum with ECharts and

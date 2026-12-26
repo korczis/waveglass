@@ -26,7 +26,7 @@ It types no page: a thing that is not in the data has no page, and a page that n
 - test: every route loads and mounts its components
 - test: every link into the radio opens it at the state it names
 - test: one page per entity of each source
-- test: test_entity_answers_the_index_the_pages_are_built_from
+- test: what_the_page_is_built_from_is_answered_without_a_radio
 - doc: ## Every entity has its own page
 - explained: Every thing the radio's data holds has its own page
 - ui: entity-kinds

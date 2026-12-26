@@ -6,3 +6,7 @@ import Waveglass.Turn
 import Waveglass.Name
 import Waveglass.Width
 import Waveglass.Aside
+import Waveglass.AutoGain
+import Waveglass.Bounds
+import Waveglass.Door
+import Waveglass.Spectrum

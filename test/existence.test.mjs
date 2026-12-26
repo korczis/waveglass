@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASELINE, ROOT, baseBaseline, gapsOf, judge, markdownTable, matrix, parseChecks, parseCi, parseFeature,
-  parseSteps, readBaseline } from '../scripts/existence.mjs';
+  parseSteps, readBaseline, unitTests } from '../scripts/existence.mjs';
 
 const GATE = join(ROOT, 'scripts', 'existence.mjs');
 const tmp = mkdtempSync(join(tmpdir(), 'wg-existence-'));
@@ -85,6 +85,17 @@ check('the fixture holds, and the gate passes it', () => {
   const r = gate(root);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /existence: 2 feature\(s\), 16 cell\(s\) hold, 0 not applicable, 0 gap\(s\) in the baseline: 0 finding\(s\)/);
+});
+
+check('a #[test] of native/ is evidence, where CI runs them; a function that is no test is none', () => {
+  const files = { 'native/server/tests/a.rs': '#[test]\nfn it_holds() {}\nfn helper() {}\n',
+    '.github/workflows/ci.yml': CI.replace(/python3? test\/pycov\.py[^\n]*/, 'scripts/rust-coverage.sh out') };
+  assert.deepEqual(unitTests(fixture(files)).map((t) => `${t.file}:${t.line} ${t.name}`),
+    ['tests/test_a.py:1 test_alpha', 'tests/test_a.py:4 test_beta', 'native/server/tests/a.rs:2 it_holds']);
+  const names = (test) => matrix(fixture({ ...files, '.ai/repo/features/beta.md': FEATURE('beta', [`test: ${test}`]) }))
+    .rows.find((r) => r.id === 'beta');
+  assert.equal(names('it_holds').errors.some((e) => e.startsWith('test:')), false);
+  assert.equal(names('helper').errors.some((e) => e.startsWith('test:')), true);
 });
 
 check('a planted gap fails the gate, by feature and column', () => {
