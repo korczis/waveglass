@@ -2850,6 +2850,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.locator('#in-width').fill('2000');
     await page.waitForFunction(() => window.__sdr.params.width === 2000);
     await page.waitForFunction(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().series.find((s) => s.id === 'live').markArea.data[0][0].xAxis < window.__sdr.dial / 1e6 - 0.0019);
+    // and it is heard: the carrier of the AM station, 1 kHz above the dial, is a tone in the upper sideband
+    if (simulated) {
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124.2, span_mhz: 2, listen_mhz: 124.449, mode: 'usb' }));
+      await page.waitForFunction(() => window.__sdr.params.mode === 'usb' && window.__sdr.params.listen === 124449000);
+      await listenAndHear(1000, 'the upper sideband of 124.449 MHz');
+    }
     await page.goto(was);
     await page.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 20000 });
   });
