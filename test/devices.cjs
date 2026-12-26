@@ -199,6 +199,13 @@ async function step(name, fn) {
       await radios(page);
       if (!(await page.isVisible('#add-device'))) await page.click('#btn-add');
       await page.click('#own-drivers > summary');
+      // the words of the field's own button stand inside it, in the other theme too
+      const button = await page.evaluate(() => [0, 1].map(() => {
+        document.documentElement.classList.toggle('dark');
+        const s = getComputedStyle(document.getElementById('own-file'), '::file-selector-button');
+        return [parseFloat(s.marginInlineStart), parseFloat(s.paddingInlineStart) >= 12, parseFloat(s.paddingInlineEnd) >= 12];
+      }));
+      assert.deepEqual(button, [[0, true, true], [0, true, true]], 'the button of the file field is cut');
       await give('shed.rhai', 'let r = base("zorp");\nr.label = "Shed receiver";\nr.gains[0]["default"] = 7;\nr');
       await said(/shed.rhai/);
       assert.ok(await red(), 'a default that is no step of its range');
