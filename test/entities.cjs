@@ -122,7 +122,7 @@ async function step(name, fn) {
           return c ? Math.min(c.getWidth(), c.getHeight() * 2) : 0;
         });
         const tables = [...document.querySelectorAll('[data-table]')].map((el) => ({
-          rows: el.querySelectorAll('tbody tr').length, said: el.querySelector('[data-table-count]').textContent }));
+          rows: el.querySelectorAll('tbody tr').length, said: el.querySelector('[data-table-count]')?.textContent ?? null })); // a few rows are not counted
         const ld = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
         return { h1: document.querySelector('h1').textContent.trim(), canonical: document.querySelector('link[rel="canonical"]').href,
           og: meta('meta[property="og:url"]'), title: meta('meta[property="og:title"]'), ld, charts, tables,
@@ -139,7 +139,7 @@ async function step(name, fn) {
       else assert.equal(trail, flat, `${route}: breadcrumbs`);
       assert.ok(got.components >= 2, `${route}: ${got.components} components`);
       for (const w of got.charts) assert.ok(w > 200, `${route}: a chart drawn ${w} px (the lesser of its width and twice its height)`);
-      for (const t of got.tables) assert.equal(t.said, route.startsWith('cs/') ? `zobrazeno ${t.rows}` : `${t.rows} shown`, `${route}: the table says its rows`);
+      for (const t of got.tables) assert.equal(t.said, t.rows < 8 ? null : route.startsWith('cs/') ? `zobrazeno ${t.rows}` : `${t.rows} shown`, `${route}: the table says its rows`);
     });
     assert.ok(routes.length >= byKind.size * 2, `${routes.length} routes`);
   });
