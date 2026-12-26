@@ -126,7 +126,11 @@ const SPECS = {
       ...whole];
     }
     const unit = p.line.unit ? ' T' : ' µs';
-    const symbol = ([on, off]) => `pulse ${on}${unit}, gap ${off}${unit}`;
+    // a gap-first record states each pair as [gap, pulse] (the chip keys the gap before the pulse),
+    // so name them in the order the air carries them, not the pulse-first [pulse, gap] order
+    const symbol = p.line.first === 'gap'
+      ? ([gap, pulse]) => `gap ${gap}${unit}, pulse ${pulse}${unit}`
+      : ([on, off]) => `pulse ${on}${unit}, gap ${off}${unit}`;
     const bitsOf = (f) => f.fixed.toString(2).padStart(f.bits, '0');
     let at = 0;
     const rows = p.fields.map((f) => {

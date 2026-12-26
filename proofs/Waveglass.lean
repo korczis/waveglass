@@ -12,3 +12,4 @@ import Waveglass.Flipper
 import Waveglass.Allocations
 import Waveglass.Knowledge
 import Waveglass.Waves
+import Waveglass.Framing
