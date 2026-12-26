@@ -88,7 +88,7 @@ enum Body {
 
 /// An answer: a status, headers of its own, and a body or a stream.
 pub struct Answer {
-    status: u16,
+    pub(crate) status: u16,
     headers: Vec<(&'static str, String)>,
     body: Body,
 }

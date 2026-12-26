@@ -13,7 +13,7 @@ use waveglass_radio::fan::Reader;
 use waveglass_radio::soapy::{self, Soapy};
 use waveglass_radio::source::{Air, Source};
 use waveglass_profile::Registry;
-use waveglass_radio::tuning::{Record, Wrong};
+use waveglass_radio::tuning::{Record, Wrong, TUNES_PER_SECOND};
 
 use crate::http::{Answer, Asked, Server};
 use crate::profiles::{self, told as refusals, Own, Profiles};
@@ -197,11 +197,15 @@ fn wish(asked: &mut Asked) -> Result<Value, No> {
     let sent = asked.body(4096).map_err(|_| "the body did not come, or is over 4096 bytes".to_owned());
     sent.and_then(|b| if b.is_empty() { Ok(json!({})) } else { serde_json::from_slice(&b).map_err(|e| e.to_string()) }).map_err(|why| No::Wrong(Wrong::from(why)))
 }
+/// Why a tuning is refused that came too soon: the page waits for these words and asks again.
+fn often() -> String {
+    format!("too many tunes: at most {TUNES_PER_SECOND} per second")
+}
 fn refused(no: No) -> Answer {
     match no {
         No::Wrong(no) if no.refusals.is_empty() => error(400, &no.why),
         No::Wrong(no) => json(400, &json!({ "error": no.why, "refusals": no.refusals })),
-        No::Often => error(429, "too many tunes: at most 20 per second"),
+        No::Often => error(429, &often()),
         No::Stale(now) => json(409, &json!({ "error": "somebody tuned the radio since: read its state again", "configuration": now })),
     }
 }
@@ -292,10 +296,16 @@ pub fn run(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path,
 
 #[cfg(test)]
 mod tests {
-    use super::room;
+    use super::{often, refused, room, No};
 
     #[test]
     fn the_seconds_kept_have_a_default_and_a_bound() {
         assert_eq!(["", "x", "0", "1", "-3", "1e9"].map(room), [48_000_000, 48_000_000, 0, 1_600_000, 0, 960_000_000]);
+    }
+
+    #[test]
+    fn a_tuning_too_soon_is_told_the_limit_the_radio_keeps() {
+        assert_eq!(often(), "too many tunes: at most 20 per second");
+        assert_eq!(refused(No::Often).status, 429);
     }
 }
