@@ -60,6 +60,13 @@ impl Watch {
         o.top.iter_mut().zip(f.db).for_each(|(t, d)| *t = t.max(*d));
         o.hits.extend_from_slice(f.hits);
     }
+    /// Ends the look that is open when its second is over. Whoever asks often asks after this: a look cut
+    /// short by each question would count as many looks.
+    pub fn settle(&mut self, now: i64) {
+        if self.open.as_ref().is_some_and(|o| now - o.since >= LOOK_MS) {
+            self.close();
+        }
+    }
     /// Ends the look that is open: before an answer that must hold everything seen so far.
     pub fn close(&mut self) {
         let Some(mut o) = self.open.take() else { return };

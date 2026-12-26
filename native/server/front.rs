@@ -16,11 +16,13 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+use waveglass_survey::QUESTIONS;
 
 use crate::drivers::Drivers;
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
 use crate::mcp;
+use crate::memory::{Memory, SAVE};
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
 use crate::supervisor::{Process, Supervisor, Times, Way, SECRET_HEADER};
 use crate::ws::{accept, speak, Opened, PROTOCOL, STREAMS};
@@ -108,6 +110,8 @@ pub struct Settings {
     pub admin: String,
     /// The program that prints the devices plugged in, a JSON list of their SoapySDR arguments.
     pub find: Find,
+    /// What each radio has shown.
+    pub memory: Arc<Memory>,
 }
 pub type Find = Box<dyn Fn() -> Command + Send + Sync>;
 
@@ -139,6 +143,11 @@ fn say(status: u16, body: &Value) -> Answer {
 fn no((status, why): No) -> Answer {
     say(status, &json!({ "error": why }))
 }
+/// The question a path asks (native/survey).
+fn question(path: &str) -> Option<&'static str> {
+    let name = path.strip_prefix("/api/")?;
+    QUESTIONS.iter().map(|q| q.name).find(|q| *q == name)
+}
 pub fn digest(key: &str) -> String {
     Sha256::digest(key).iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -147,10 +156,15 @@ pub fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |all, (x, y)| all | (x ^ y)) == 0
 }
 
+/// The names and values of the query, as they stand there.
+fn queries(path: &str) -> impl Iterator<Item = (&str, &str)> {
+    path.split_once('?').map_or("", |(_, q)| q).split('&').filter_map(|p| p.split_once('='))
+}
 /// A value of the query, percent-decoded.
 fn query(path: &str, name: &str) -> String {
-    let all = path.split_once('?').map_or("", |(_, q)| q);
-    let raw = all.split('&').filter_map(|p| p.split_once('=')).find(|(n, _)| *n == name).map_or("", |(_, v)| v);
+    queries(path).find(|(n, _)| *n == name).map_or_else(String::new, |(_, v)| decoded(v))
+}
+fn decoded(raw: &str) -> String {
     let (mut out, mut bytes) = (Vec::new(), raw.bytes());
     while let Some(b) = bytes.next() {
         out.push(match b {
@@ -265,6 +279,7 @@ impl Front {
             ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
             ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
             ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
+            ("GET", _) if question(path).is_some() => self.recall(&self.radio(&bridge, only)?, question(path).unwrap_or_default(), &whole),
             ("GET", _) => match DOCUMENTS.iter().find(|(p, _)| *p == path) {
                 Some((_, name)) => file(&self.set.root.join("server").join(name), JSON),
                 None => Err((404, "not found".into())),
@@ -306,6 +321,15 @@ impl Front {
         Ok((answer.status().as_u16(), said))
     }
 
+    /// A question to a radio's memory. It wakes no radio, so there is nothing to wait for.
+    fn recall(&self, radio: &Radio, question: &str, whole: &str) -> Result<Answer, No> {
+        let mut asked: Map<String, Value> = queries(whole).filter(|(n, _)| *n != "bridge").map(|(n, v)| (n.to_owned(), json!(decoded(v)))).collect();
+        if asked.insert("seconds".into(), json!(0)).is_some() {
+            return Err((400, "over HTTP a question asks only what is remembered: it takes no seconds, read /api/stream to watch".into()));
+        }
+        self.set.memory.answer(&radio.id, question, &asked).map(|told| say(200, &told)).map_err(|why| (400, why))
+    }
+
     fn driver(&self, id: &str) -> Value {
         self.set.drivers.record(id).unwrap_or_default()
     }
@@ -344,7 +368,7 @@ impl Front {
             b["chosen"] = json!(r.id == chosen);
             b
         }).collect();
-        Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "speaks": ["websocket", "mcp"], "bridges": all })))
+        Ok(say(200, &json!({ "schema": "waveglass-bridges/1", "speaks": ["websocket", "mcp", "memory"], "bridges": all })))
     }
 
     /// The radio's own status with this server's readers: the radio sees one of each kind.
@@ -460,11 +484,11 @@ impl Front {
     fn hub(&self, radio: &Radio, kind: Kind) -> Hub {
         lock(&self.hubs).entry((radio.id.clone(), kind)).or_insert_with(|| {
             // it asks for the way at each start: a worker that came back has another port and secret
-            let (supervisor, id, agent) = (Arc::downgrade(&self.supervisor), radio.id.clone(), self.agent.clone());
+            let (supervisor, id, agent, memory) = (Arc::downgrade(&self.supervisor), radio.id.clone(), self.agent.clone(), self.set.memory.clone());
             Hub::new(kind.bounds(), move |feed| {
                 let way = supervisor.upgrade().and_then(|s| s.view(&id)).and_then(|v| v.way);
                 if let Some(way) = way {
-                    let _ = pump(&agent, &way, kind, feed); // however it ends, its readers are told by the hub
+                    let _ = pump(&agent, &way, kind, feed, &|event| memory.see(&id, event)); // however it ends, its readers are told by the hub
                 }
             })
         }).clone()
@@ -538,7 +562,7 @@ impl Front {
             })),
             ("DELETE", id) if !id.is_empty() => {
                 let at = query(whole, "revision").parse().map_err(|_| (400, "?revision=: the one this change was made from".to_owned()))?;
-                self.registry.change(Base::One(id, at), |all| { all.radios.retain(|r| r.id != id); Ok(()) })
+                self.registry.change(Base::One(id, at), |all| { all.radios.retain(|r| r.id != id); Ok(()) }).inspect(|_| self.set.memory.forget(id))
             }
             _ => return Err((405, "GET, POST or PUT /api/radios, PATCH or DELETE /api/radios/<id>".into())),
         }.map_err(refused)?;
@@ -642,7 +666,7 @@ fn flow(reader: &Reader, kind: Kind, quiet: Duration, out: &mut dyn Write) -> io
 }
 
 /// A worker's stream into its hub, while anybody reads.
-fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed) -> Result<(), Box<dyn std::error::Error>> {
+fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed, seen: &dyn Fn(&[u8])) -> Result<(), Box<dyn std::error::Error>> {
     let answer = agent.get(format!("{}{}", way.base, kind.path())).config().timeout_recv_response(Some(ASK)).build()
         .header(SECRET_HEADER, &way.secret).call()?;
     if answer.status() != 200 {
@@ -654,6 +678,7 @@ fn pump(agent: &ureq::Agent, way: &Way, kind: Kind, feed: &Feed) -> Result<(), B
         while from.by_ref().take(ANSWER_MAX).read_until(b'\n', &mut line)? > 0 && line.ends_with(b"\n") {
             let stays = if line.starts_with(b"data: ") {
                 line.push(b'\n');
+                seen(&line);
                 feed.put(line.as_slice())
             } else {
                 feed.wanted()
@@ -708,7 +733,8 @@ impl Site {
         let page = or("WAVEGLASS_PAGE", &root.join("dist/app/index.html").display().to_string()).into();
         let program: PathBuf = or("WAVEGLASS_WORKER", &std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()).into();
         let drivers = Arc::new(Drivers::new(root.join("drivers"), state.join("drivers")));
-        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()) };
+        let set = Settings { page, root: root.clone(), drivers: drivers.clone(), origins: words("WAVEGLASS_ORIGINS"), token: env("WAVEGLASS_TOKEN"), admin, find: find(program.clone()),
+            memory: Arc::new(Memory::new(state.join("memory"), mcp::bands().clone(), SAVE)) };
         let supervisor = supervised(Default::default(), root, program, drivers);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
@@ -782,7 +808,7 @@ mod tests {
         std::thread::spawn(move || serves.serve(&[], |_| (503, None)));
         let way = Way { base: format!("http://{at}"), secret: String::new() };
         let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
-        let hub = Hub::new(Kind::Iq.bounds(), move |feed| assert!(pump(&agent, &way, Kind::Iq, feed).is_ok()));
+        let hub = Hub::new(Kind::Iq.bounds(), move |feed| assert!(pump(&agent, &way, Kind::Iq, feed, &|_| ()).is_ok()));
         assert_eq!(hub.join().unwrap().next(Duration::from_secs(5)), Next::Over);
         server.stop();
     }

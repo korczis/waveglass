@@ -7,6 +7,7 @@ pub mod http;
 pub mod hub;
 pub mod manage;
 pub mod mcp;
+pub mod memory;
 pub mod registry;
 pub mod supervisor;
 pub mod watch;

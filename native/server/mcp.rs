@@ -5,7 +5,7 @@
 //! chain's plates and the site's entities are the files the page is built from, held in the program.
 //! Receive only. Protocol: JSON-RPC 2.0; over stdio one message a line, over HTTP one a request.
 use std::io::{BufRead, BufReader, Read, Write};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use algoglyph_kernels::dsp::measure::fft;
@@ -17,6 +17,8 @@ use crate::watch::Watch;
 pub const PROTOCOL: &str = "2025-06-18";
 /// What an agent over HTTP may say it speaks: the tools are the same in each.
 pub const VERSIONS: [&str; 3] = [PROTOCOL, "2025-03-26", "2024-11-05"];
+/// Frames of one second are one look (native/core/watch.rs).
+const LOOK: Duration = Duration::from_secs(1);
 const HOME: &str = "http://127.0.0.1:8073";
 const AUDIO_RATE: usize = 48_000;
 /// Two channels of 16 bits.
@@ -63,6 +65,8 @@ pub struct Api {
     agent: ureq::Agent,
     /// What this radio has shown so far, for the questions of native/survey.
     seen: Mutex<Survey>,
+    /// Whether the server remembers by itself: it saw more than this program did.
+    remembers: OnceLock<bool>,
     began: Instant,
 }
 
@@ -71,7 +75,7 @@ impl Api {
         let base = if base.is_empty() { HOME } else { base };
         Self { base: base.trim_end_matches('/').into(), token: token.into(), bridge: bridge.into(),
             agent: ureq::Agent::config_builder().http_status_as_error(false).build().into(),
-            seen: Mutex::new(Survey::new(&BANDS)), began: Instant::now() }
+            seen: Mutex::new(Survey::new(&BANDS)), remembers: OnceLock::new(), began: Instant::now() }
     }
 
     fn at(&self, path: &str) -> String {
@@ -137,8 +141,18 @@ impl Api {
         if any { Ok(()) } else { Err("the radio sent no spectrum".into()) }
     }
 
-    /// Answers a question of native/survey, from this radio's memory and what it shows meanwhile.
+    /// Answers a question of native/survey, from this radio's memory and what it shows meanwhile: from the
+    /// server's own memory where it has one, else from what this program saw.
     pub fn ask(&self, question: &str, args: &Map<String, Value>) -> Told {
+        let seconds = waveglass_survey::seconds(question, args)?;
+        if *self.remembers.get_or_init(|| self.get("/api/bridges").is_ok_and(|b| list(&b["speaks"]).any(|s| s == "memory"))) {
+            if seconds > 0.0 {
+                self.watch(seconds, |_| ())?;
+                std::thread::sleep(LOOK); // the look that is open ends within it
+            }
+            let words = args.iter().filter(|(k, _)| *k != "seconds").map(|(k, v)| format!("{k}={}", v.as_str().map_or_else(|| v.to_string(), str::to_owned)));
+            return self.get(&format!("/api/{question}?{}", words.collect::<Vec<_>>().join("&")));
+        }
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         seen.answer(question, args, || self.began.elapsed().as_secs_f64(), |seconds, each| self.watch(seconds, |f| each(f.clone())))
     }

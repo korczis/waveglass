@@ -111,15 +111,21 @@ impl Ledger {
     pub fn looked(&self, since: i64) -> i64 {
         self.cells.values().filter(|e| e.last > since).count() as i64 * self.cell
     }
+    /// What is known of each piece looked at, by its number: for who keeps it.
+    pub fn pieces(&self) -> impl Iterator<Item = (i64, &Evidence)> {
+        self.cells.iter().map(|(k, e)| (*k, e))
+    }
+    /// Adds what was known of a piece.
+    pub fn add(&mut self, piece: i64, e: Evidence) {
+        let mine = self.cells.entry(piece).or_default();
+        *mine = mine.merge(e);
+    }
     /// Adds what another ledger of the same pieces knows; false, and nothing changes, for other pieces.
     pub fn merge(&mut self, other: &Self) -> bool {
         if other.cell != self.cell {
             return false;
         }
-        for (k, e) in &other.cells {
-            let mine = self.cells.entry(*k).or_default();
-            *mine = mine.merge(*e);
-        }
+        other.cells.iter().for_each(|(k, e)| self.add(*k, *e));
         true
     }
     /// `low..high` in at most `points` stretches, for any zoom. Never finer than the pieces are.

@@ -43,8 +43,9 @@ pub struct Signal {
     /// Looks at its frequency since it was found, and those that heard it.
     pub visits: u32,
     pub hits: u32,
-    looked: i64,
-    misses: u32,
+    /// The last look at its frequency, and the looks without it since it was heard.
+    pub looked: i64,
+    pub misses: u32,
 }
 impl Signal {
     pub fn state(&self, now: i64) -> State {
@@ -69,6 +70,12 @@ pub struct Signals {
     named: u64,
 }
 impl Signals {
+    /// The signals kept by somebody, as [`Signals::all`] gave them.
+    pub fn restore(mut all: Vec<Signal>) -> Self {
+        all.sort_by_key(|s| s.hz);
+        let named = all.iter().map(|s| s.id).max().unwrap_or(0);
+        Self { all, named }
+    }
     pub fn all(&self) -> &[Signal] {
         &self.all
     }

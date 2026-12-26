@@ -9,12 +9,14 @@ pub mod page;
 use std::fmt::Write as _;
 
 use serde_json::{json, Map, Value};
-use spectrum_core::ledger::{Use, NO_LEVEL};
-use spectrum_core::signals::{Hit, Signal, State, CLOSES_DB, OPENS_DB};
+use spectrum_core::ledger::{Evidence, Use, NO_LEVEL};
+use spectrum_core::signals::{Hit, Signal, Signals, State, CLOSES_DB, OPENS_DB};
 use spectrum_core::watch::{Frame, Watch};
 
 /// A piece of the ledger, Hz.
 const CELL: i64 = 10_000;
+/// The form of a memory that is kept.
+pub const MEMORY: &str = "waveglass-memory/1";
 /// How far apart two peaks may stand and be one signal where no band says so.
 const REACH: i64 = 6_250;
 
@@ -191,8 +193,45 @@ impl Survey {
             }
         }
         self.watch.close();
-        let now = self.heard.map_or(0.0, |(t, came)| t + here() - came);
-        (q.run)(self, &given, (now * 1e3) as i64)
+        (q.run)(self, &given, self.now(here()))
+    }
+    /// The radio's clock, ms, when ours says `here`.
+    fn now(&self, here: f64) -> i64 {
+        (self.heard.map_or(0.0, |(t, came)| t + here - came) * 1e3) as i64
+    }
+    /// Answers from what is remembered, for many who ask at once: a look that still lasts is not in it.
+    pub fn recall(&mut self, name: &str, asked: &Map<String, Value>, here: f64) -> Answer {
+        let q = question(name)?;
+        let given = Given::read(q, asked)?;
+        let now = self.now(here);
+        self.watch.settle(now);
+        (q.run)(self, &given, now)
+    }
+
+    /// All that is remembered, to be kept (waveglass-memory/1).
+    pub fn save(&self) -> Value {
+        let pieces: Vec<Value> = self.watch.ledger.pieces().map(|(k, e)| json!([k, e.visits, e.hits, e.time, e.last, e.top])).collect();
+        let signals: Vec<Value> = self.watch.signals.all().iter().map(|s| json!({ "id": s.id, "hz": s.hz, "name": s.name, "db": s.db, "best": s.best, "first": s.first,
+            "last": s.last, "ended": s.ended, "visits": s.visits, "hits": s.hits, "looked": s.looked, "misses": s.misses })).collect();
+        json!({ "schema": MEMORY, "cell": CELL, "pieces": pieces, "signals": signals })
+    }
+    /// What `save` gave, remembered again at `here`, by the clock its frames had.
+    pub fn restore(bands: &Value, saved: &Value, here: f64) -> Result<Self, String> {
+        let mut s = Self::new(bands);
+        if saved["schema"] != MEMORY || saved["cell"] != CELL {
+            return Err(format!("no {MEMORY} in pieces of {CELL} Hz"));
+        }
+        let piece = |v: &Value| Some((v[0].as_i64()?, Evidence { visits: v[1].as_u64()? as u32, hits: v[2].as_u64()? as u32, time: v[3].as_u64()?, last: v[4].as_i64()?, top: v[5].as_i64()? as i16 }));
+        let signal = |v: &Value| Some(Signal { id: v["id"].as_u64()?, hz: v["hz"].as_i64()?, name: v["name"].as_str().map(str::to_owned), db: v["db"].as_f64()? as f32, best: v["best"].as_f64()? as f32,
+            first: v["first"].as_i64()?, last: v["last"].as_i64()?, ended: v["ended"].as_i64(), visits: v["visits"].as_u64()? as u32, hits: v["hits"].as_u64()? as u32, looked: v["looked"].as_i64()?, misses: v["misses"].as_u64()? as u32 });
+        for v in saved["pieces"].as_array().into_iter().flatten() {
+            let (k, e) = piece(v).ok_or_else(|| format!("a piece of spectrum is not readable: {v}"))?;
+            s.watch.ledger.add(k, e);
+        }
+        let signals = saved["signals"].as_array().into_iter().flatten().map(|v| signal(v).ok_or_else(|| format!("a signal is not readable: {v}")));
+        s.watch.signals = Signals::restore(signals.collect::<Result<_, _>>()?);
+        s.heard = Some((here, here));
+        Ok(s)
     }
 
     fn survey(&self, given: &Given, now: i64) -> Answer {
