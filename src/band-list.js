@@ -56,7 +56,7 @@
       const why = at === 'no' ? say('This radio does not receive it') : at === 'part' ? say('This radio receives a part of it') : word(b.about);
       return `<li class="group relative flex items-center"><button type="button" data-band="${b.id}" data-mhz="${b.mhz}" data-mode="${b.mode}" data-reach="${at}" aria-pressed="false" title="${esc(`${range(b)} MHz. ${why}`)}"
         class="flex flex-1 min-w-0 min-h-11 items-center gap-2 ps-2 pe-12 text-sm text-heading rounded-base border-s-2 border-transparent hover:bg-neutral-tertiary-medium aria-pressed:border-brand aria-pressed:bg-neutral-tertiary aria-pressed:font-medium lg:min-h-8 lg:pe-2">
-        <span class="text-start truncate max-lg:whitespace-normal max-lg:leading-tight${at === 'no' ? ' text-body' : ''}">${esc(word(b.label))}</span><span data-heard class="shrink-0 text-xs font-medium tabular-nums text-fg-brand" hidden></span>
+        <span class="min-w-0 text-start leading-tight${at === 'no' ? ' text-body' : ''}">${esc(word(b.label))}</span><span data-heard class="shrink-0 text-xs font-medium tabular-nums text-fg-brand" hidden></span>
         <span class="ms-auto shrink-0 text-xs font-normal tabular-nums text-body">${brief(b)}</span>
         <span class="flex shrink-0 w-9 justify-end text-xs font-normal text-body lg:group-hover:invisible lg:group-focus-within:invisible">${at === 'no' ? `${NO}<span class="sr-only">${esc(say('out of range'))}</span>` : esc(does)}</span></button>
         <span class="absolute end-0 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">${page(b)}</span></li>`;

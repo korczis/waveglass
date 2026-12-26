@@ -1388,7 +1388,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.last.freq === 98e6);
     await page.waitForFunction(() => /^[1-9]\d*$/.test(document.querySelector('[data-band="fm-broadcast"] [data-heard]').textContent), null, { timeout: 15000 });
     const read = (p) => p.$$eval('#bands-list button', (l) => l.map((b) => ({ id: b.dataset.band, text: b.textContent.replace(/\s+/g, ' ').trim(), reach: b.dataset.reach, title: b.title, height: b.offsetHeight,
-      cut: [...b.querySelectorAll('span')].some((s) => s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).overflow === 'hidden' && !s.classList.contains('sr-only')) })));
+      cut: [...b.querySelectorAll('span')].some((s) => s.offsetWidth && s.scrollWidth > s.clientWidth + 1 && !s.classList.contains('sr-only')) })));
     const rows = await read(page);
     assert.deepEqual(rows.map((r) => r.id), bands.map((b) => b.id));
     for (const r of rows) {
@@ -1396,6 +1396,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.match(r.title, /^[\d.–]+ MHz\. ./, r.id);
       assert.deepEqual([r.reach, r.cut], ['all', false], r.id);
     }
+    // another system's font is wider: a name takes a second line before it loses a letter
+    await page.evaluate(() => { document.getElementById('bands-list').style.letterSpacing = '0.06em'; });
+    assert.deepEqual((await read(page)).filter((r) => r.cut).map((r) => r.id), []);
+    await page.evaluate(() => { document.getElementById('bands-list').style.letterSpacing = ''; });
     assert.ok(await page.isHidden('[data-band="airband"] [data-heard]'), 'of a band out of view nothing is said');
     await page.click('#bands-list button[data-band="airband"]');
     await page.waitForFunction(() => window.__sdr.last.freq === 125e6 && document.querySelector('[data-band="fm-broadcast"] [data-heard]').hidden);
