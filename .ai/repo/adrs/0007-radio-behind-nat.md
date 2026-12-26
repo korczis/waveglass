@@ -39,22 +39,24 @@ https page may not call a plain http one. A VPN solves it for its members only.
 
 - **WebRTC data channels, page to radio.** ICE with public STUN servers finds the way through both
   NATs, DTLS encrypts it, and every browser has it. The media does not pass through a server.
-- **A rendezvous that knows nothing.** `server/rendezvous.py` runs from Python's standard library,
+- **A rendezvous that knows nothing.** `waveglass rendezvous` (`native/server/rendezvous.rs`; Python until ADR 0012)
   holds its state in memory and passes one offer and one answer. A radio waits there by a held HTTP
   request, so it needs no WebSocket and no open port. Only enrolled radios may wait (the SHA-256 of
   a secret in the setting `WAVEGLASS_RADIOS`), so nobody else can put a name on the public page.
 - **Where the public one runs** (superseded by ADR 0013: at home, behind a gate): in the owner's Majordomus, as an extension, once it can carry one. Until
   then `server/remote.json` names none, the published page asks nobody and says so, and the feature is a
-  draft. `server/rendezvous.py` is the contract the extension must keep, and works for anyone who
+  draft. `waveglass rendezvous` is the contract the extension must keep, and works for anyone who
   hosts it.
 - **Capabilities, not addresses.** A radio says its range, modes, kind and who may use it
   (`server/remote-radio.schema.json`), and the list can be asked by them (`/radios?covers=98&mode=wfm`).
-- **The radio's side is a program of its own** (`server/remote.py`). It speaks to the radio by the HTTP API
+- **The radio's side is a program of its own** (`waveglass remote`, native/server/remote.rs). It speaks to the radio by the HTTP API
   every web server uses, so it works with any radio waveglass drives, and the radio's process gains no
-  dependency (aiortc is this program's alone). It offers five things and no address.
+  dependency (WebRTC is this program's alone). It offers five things and no address.
 - **The key is proved, never sent.** The page signs its certificate's fingerprint with the key
   (HMAC-SHA-256), the radio signs its own. The rendezvous could try to stand between the two, and would
-  hold neither proof. Listening is open or needs the key; tuning always needs it.
+  hold neither proof. Listening is open or needs the key; tuning always needs it. A link may carry the key
+  after its `#`, which no browser sends to a server; the page takes it out of the address bar at once.
+  Such a link is the key: it ends only when the owner changes the key.
 - **What stays at home:** the machine's name, kernel, services and serial numbers are taken out of the
   status, and the addresses inside the network are taken out of the answer to a caller without the key.
 
@@ -72,5 +74,6 @@ https page may not call a plain http one. A VPN solves it for its members only.
 
 - Two networks whose NATs both choose a new port for each peer find no way. The page says so.
 - Each listener costs the home line about 1.6 Mbit/s of audio and 0.5 Mbit/s of frames;
-  `WAVEGLASS_REMOTE_CALLERS` bounds them, 4 by default.
+  `WAVEGLASS_REMOTE_CALLERS` bounds them, 4 by default. One more place is kept for who holds the key, so
+  strangers cannot shut the owner out.
 - What is received tells roughly where the radio stands. The owner accepted that.

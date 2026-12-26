@@ -14,6 +14,7 @@ provenance:
 
 # ADR 0003: the page drives a HackRF over WebUSB
 
+- Amended by ADR 0016: a HackRF may transmit under its rules. This code only receives yet.
 - Inputs: `docs/consensus/2026-12-14-webusb-hackrf/` (brief, codex, deepseek, decision).
 
 ## Context

@@ -6,10 +6,9 @@ description: How to put a HackRF, or another SoapySDR device, behind waveglass: 
 ## What you need
 
 A HackRF One, or any device SoapySDR has a module for, on a machine that will be the radio host.
-The server needs Python 3.10 or later with NumPy and SciPy, SoapySDR with its Python binding and
-the device's module (on Debian or Ubuntu: `python3-numpy python3-scipy python3-soapysdr
-soapysdr-module-hackrf`); the build needs Rust with the `wasm32-unknown-unknown` target, for the
-receiver, and Node 22 or later with Yarn and Zola (the version in
+The server is one program; it needs SoapySDR and the device's module (on Debian or Ubuntu:
+`libsoapysdr0.8 soapysdr-module-hackrf`). The build needs Rust with the `wasm32-unknown-unknown` target,
+and Node 22 or later with Yarn and Zola (the version in
 [.zola-version](file:.zola-version)), for the page. Where the host sits among the browsers,
 scripts and agents is [the topology guide](guide:topology).
 
@@ -86,9 +85,11 @@ The decision and its reviews are [ADR 0003](file:.ai/repo/adrs/0003-webusb-radio
 does not say is in
 [the WebUSB lesson](file:.ai/repo/knowledge/curated/webusb-hackrf.md).
 
-## Receive only
+## What transmits
 
-No code path transmits. The server only receives, and over WebUSB the page sends only the
+The server only receives, and over WebUSB the page sends only the
 requests that read the board, set the frequency, rate, filter and gains, and switch reception on
-and off: never one that transmits. The stations of the public demo are invented, so nothing you
+and off: never one that transmits yet. A Flipper Zero on your own computer does transmit, one
+recording at a time and only after you agree to it
+([ADR 0016](file:.ai/repo/adrs/0016-the-radio-is-bidirectional.md)). The stations of the public demo are invented, so nothing you
 hear there is a recording of a real place.

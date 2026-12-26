@@ -11,7 +11,7 @@
 //   stations     sim/stations.json             the invented stations the simulators put on the air
 //   bands        bands/*.rhai                  the bands and their views (server/bands.json)
 //   protocols    protocols/*.rhai              the devices a burst can be read as (server/protocols.json)
-//   modes        server/fm.py MODES            the demodulators and their channel width ranges
+//   modes        native/receiver.rs MODES        the demodulators and their channel width ranges
 //   stages       server/algoglyph-plates.json  the DSP stages (server/dsp-chain.json) and their plates
 //   features     .ai/repo/features/*.md        the stable capabilities of the existence matrix
 //   tools        server/mcp.json tools         the MCP tools, stdio and WebMCP
@@ -27,6 +27,7 @@
 //   node scripts/routes.mjs [--root <dir>]          write server/entities.json (the MCP server, the
 //                                                   live API and WebMCP answer from it)
 //   node scripts/routes.mjs [--root <dir>] --check  exit 1 when the committed file is stale
+import { modes } from './rust.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,10 +67,6 @@ const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'A
 /** The data every kind reads, from the tree. */
 export function load(root = ROOT) {
   const demo = read(root, 'src/demo.js');
-  const fm = read(root, 'server/fm.py');
-  const modes = [...fm.matchAll(/"(\w+)": \{"bandwidth": ([\d_]+), "min": ([\d_]+), "max": ([\d_]+), "step": ([\d_]+),\s*"label": "([^"]+)"\}/g)]
-    .map((m) => ({ id: m[1], bandwidth: Number(m[2].replace(/_/g, '')), min: Number(m[3].replace(/_/g, '')),
-      max: Number(m[4].replace(/_/g, '')), step: Number(m[5].replace(/_/g, '')), label: m[6] }));
   const mcp = JSON.parse(read(root, 'server/mcp.json'));
   const openapi = JSON.parse(read(root, 'server/openapi.json'));
   const all = registry(root);
@@ -80,7 +77,7 @@ export function load(root = ROOT) {
     bands: JSON.parse(read(root, 'server/bands.json')).bands,
     protocols: JSON.parse(read(root, 'server/protocols.json')).protocols,
     meanings: JSON.parse(read(root, 'server/kinds.json')).kinds, // what a field of a protocol means
-    modes,
+    modes: modes(root),
     // the span the radio opens a band with: what a band shows of the stations around its centre
     span: Number(/DEFAULTS = \{ freq: [\d.e]+, rate: ([\d.e]+)/.exec(demo)[1]),
     stages: JSON.parse(read(root, 'server/algoglyph-plates.json')).stages,
@@ -181,7 +178,7 @@ export const KINDS = [
     },
   },
   {
-    kind: 'mode', plural: 'modes', name: 'Modes', source: 'server/fm.py',
+    kind: 'mode', plural: 'modes', name: 'Modes', source: 'native/receiver.rs',
     about: 'The demodulators of the receiver, each with the range of channel widths it builds.',
     items: (d) => d.modes,
     id: (m) => m.id,

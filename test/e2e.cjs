@@ -82,6 +82,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (process.env.WG_WAIT_MS) page.setDefaultTimeout(Number(process.env.WG_WAIT_MS)); // a shorter wait for a missing element, while a change is in work
   // a HackRF over WebUSB, modelled (test/fake-hackrf.js): the browser cannot be handed a real one
   if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
+  if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') }); // and a Flipper Zero, over Web Serial
   // WG_COVERAGE=<file>: the page's and its Workers' coverage of src/*.js, for scripts/coverage.mjs
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const consoleErrors = [];
@@ -168,7 +169,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(last.floor < -20 && last.floor > -140, `plausible noise floor ${last.floor}`);
     assert.match(await page.textContent('#conn-badge'), simulated ? /streaming/ : /live/);
     const fps = parseFloat(await page.textContent('#kpi-fps'));
-    assert.ok(fps > 2 && fps < 20, `frame rate ${fps}`);
+    assert.ok(fps > 2 && fps < 45, `frame rate ${fps}`);
+  });
+
+  await step('the picture moves three times as often as the panels count, and the waterfall keeps its 24 seconds', async () => {
+    const seen = await page.evaluate(async () => {
+      const s = window.__sdr; const [n, t] = [s.frames, performance.now()];
+      await new Promise((r) => setTimeout(r, 3000));
+      const axis = echarts.getInstanceByDom(document.getElementById('chart-waterfall')).getOption().yAxis[0];
+      return { looks: ((s.frames - n) * 1000) / (performance.now() - t), drawn: s.fps, oldest: axis.axisLabel.formatter(axis.max), first: axis.axisLabel.formatter(axis.interval) };
+    });
+    assert.ok(seen.drawn > 2 * seen.looks, JSON.stringify(seen));
+    assert.deepEqual([seen.first, seen.oldest], ['5 s', '24 s']);
   });
 
   await step('the page says what it measures, and whether it is simulated', async () => {
@@ -815,7 +827,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const l = listed.find((x) => x.name === t.name);
       assert.equal(l.description, t.description, `${t.name}: the server's description`);
       assert.deepEqual(l.inputSchema, t.inputSchema, `${t.name}: the server's schema`);
-      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'devices', 'receiver', 'dsp_chain', 'entity'].includes(t.name), `${t.name}: read-only`);
+      assert.equal(!!(l.annotations || {}).readOnly, ['status', 'bridges', 'presets', 'spectrum', 'peaks', 'watch', 'devices', 'receiver', 'dsp_chain', 'entity', 'survey', 'emissions', 'changes', 'explain'].includes(t.name), `${t.name}: read-only`);
     }
     const call = async (name, input = {}) => {
       const r = await page.webmcp.callTool(name, input);
@@ -849,6 +861,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     provoked400();
     const peaks = (await call('peaks')).value;
     assert.ok(peaks.peaks.length > 0 && peaks.peaks.every((p) => p.above_floor_db >= 6));
+    const watched = (await call('watch', { seconds: 1.5 })).value;
+    assert.ok(watched.frames > 3 && watched.signals.length > 0 && watched.signals[0].present_percent > 50, JSON.stringify(watched).slice(0, 300));
+    assert.equal(watched.streams === null, MODE === 'demo', 'a page with its own radio has no address for a program');
     const sp = (await call('spectrum', { points: 64 })).value;
     assert.equal(sp.db.length, 64);
     assert.equal((await call('spectrum', { points: 100 })).value.db.length, 100, 'exactly the points asked for');
@@ -1074,8 +1089,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await page.locator('#spectrum-title').click();
         await page.keyboard.press('-');
         await page.waitForFunction(() => window.__sdr.params.width === 210000 && window.__sdr.last.channel.bandwidth === 210000);
-        await page.waitForTimeout(1000);
-        const after = await page.evaluate(() => window.__sdr.local.rds.blocks);
+        // on a busy machine the blocks come slower, but a receiver that kept its RDS never counts back
+        const after = await (await page.waitForFunction((n) => { const now = window.__sdr.local.rds?.blocks ?? 0; return (now < n || now >= n + 20) && { now }; }, blocks, { polling: 20 })).evaluate((x) => x.now);
         assert.ok(after >= blocks + 20, `RDS blocks ${blocks}, then ${after}`);
         await page.click('#btn-width-reset');
         await page.waitForFunction(() => window.__sdr.params.width === 220000);
@@ -1380,6 +1395,43 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }
   });
 
+  await step('Found: every look is remembered, what was not looked at is unknown, and an agent asks the same memory', async () => {
+    const tune = (args) => page.evaluate((a) => window.WaveglassApp.AGENT.tune(a), args);
+    await tune({ freq_mhz: 98, listen_mhz: 0, mode: 'wfm', span_mhz: 8 });
+    await page.waitForFunction(() => window.__sdr.last.freq === 98e6 && document.getElementById('band-title').textContent === 'FM broadcast');
+    await page.click('#tab-found');
+    const rows = page.locator('#panel-found li');
+    await page.waitForFunction(() => document.querySelectorAll('#panel-found li').length >= 3 && /[1-9]\d* % of this band looked at/.test(document.getElementById('panel-found').innerText), null, { timeout: 20000 });
+    const fog = () => page.$$eval('#panel-found [data-strip] span', (l) => l.filter((x) => /repeating/.test(x.style.background)).length);
+    assert.ok(await fog() > 0, 'nobody looked at the whole band yet');
+    // why a signal is called what it is
+    const first = rows.first();
+    const at = Number(/\d+\.\d{3}/.exec(await first.innerText())[0]);
+    await first.locator('[data-ask]').click();
+    assert.equal(await first.locator('[data-ask]').getAttribute('aria-expanded'), 'true');
+    assert.match(await first.innerText(), /Measured\s+\d+ dB over the noise at most, heard in \d+ of \d+ looks[\s\S]*Allocated\s+the band plan has FM broadcast here/);
+    await first.locator('[data-ask]').click();
+    assert.equal(await first.locator('[data-why]').isVisible(), false);
+    // a tap listens, on the raster
+    await first.locator('button').first().click();
+    await page.waitForFunction((m) => Math.abs(window.__sdr.params.listen - m * 1e6) <= 100000, at);
+    // nothing is gone, and the agent is told the same
+    await page.click('#panel-found [data-state="gone"]');
+    await page.waitForFunction(() => /Nothing found yet/.test(document.getElementById('panel-found').innerText), null, { timeout: 8000 });
+    await page.click('#panel-found [data-state="any"]');
+    const told = await page.evaluate(() => window.WaveglassApp.AGENT.emissions({ from_mhz: 94, to_mhz: 102, seconds: 1 }));
+    assert.ok(told.emissions.length >= 3 && told.emissions.every((e) => e.band === 'FM broadcast' && e.heard <= e.looks), JSON.stringify(told));
+    // what the radio left behind stays known, and stands beside what it sees now
+    const seen = async () => (await page.evaluate(() => window.WaveglassApp.AGENT.survey({ from_mhz: 87.5, to_mhz: 108, seconds: 0 }))).seen;
+    const before = await seen();
+    await tune({ freq_mhz: 105, listen_mhz: 0 });
+    await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
+    await page.waitForTimeout(2500);
+    assert.ok(await seen() > before + 0.1, 'two windows are more than one');
+    await assert.rejects(page.evaluate(() => window.WaveglassApp.AGENT.explain({})), /mhz must be a number/);
+    await page.click('#tab-stations');
+  });
+
   await step('a band is its whole width: at 105 MHz the view is broadcast FM, with its stations', async () => {
     await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, listen_mhz: 0, mode: 'wfm' }));
     await page.waitForFunction(() => window.__sdr.last.freq === 105e6 && document.getElementById('band-title').textContent === 'FM broadcast');
@@ -1579,7 +1631,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const five = page.locator('#panel-channels button[data-open="true"]', { hasText: '446.056' });
     await five.waitFor();
     assert.match(await five.innerText(), /^5\s+on air\s+446\.056/);
-    const lit = await page.locator('#panel-channels button[data-open="true"]').allInnerTexts();
+    // of the band's own channels: a peak of the simulated noise can stand between them for a moment, as one heard
+    const lit = (await page.locator('#panel-channels button[data-open="true"]').allInnerTexts()).filter((row) => !/^heard\b/.test(row));
     assert.equal(lit.length, 1, `no other channel is lit: ${lit.map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`);
     await five.click();
     await page.waitForFunction(() => window.__sdr.params.listen === 446056250 && document.querySelector('#panel-channels button[aria-pressed="true"]'));
@@ -2084,7 +2137,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await fake(reset);
         assert.equal(await page.textContent('#btn-usb'), 'Connect a HackRF', `${re}: the page keeps its source`);
       };
-      await refused({ cancel: true }, /^no radio chosen: No device selected\.$/);
+      await refused({ cancel: true }, /^no radio chosen: plug it in, and choose it in the browser's window$/);
       await refused({ board: 7 }, /^could not open the radio: board id 7 is not a HackRF One/);
       await refused({ noBulk: true }, /no bulk IN endpoint/);
       await refused({ fail: 14 }, /request 14 answered stall/);
@@ -2150,6 +2203,147 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.reload();
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
       assert.equal(await page.isDisabled('#btn-usb'), false);
+    });
+  }
+
+  if (simulated) {
+    const flipper = (fn, arg) => page.evaluate(fn, arg);
+    const log = () => flipper(() => window.__flipper.log);
+    const reads = (id, re) => page.waitForFunction(([i, r]) => new RegExp(r).test(document.getElementById(i).textContent), [id, re.source], { timeout: 20000 }); // two tries of 5 s each, at most
+    const connect = async (re) => { await page.click('#btn-flipper'); await reads('flipper-state', re); };
+    const knobs = (k) => flipper((x) => window.__flipper.set(x), k);
+    // the way a reader takes: the list of radios in the top bar
+    const fromList = async (re, k = {}) => { await knobs(k); await selector(page); await page.click('#btn-radio-flipper'); await reads('radio-flipper-state', re); };
+    const settled = () => page.waitForFunction(() => !document.getElementById('btn-radio-flipper').disabled);
+    const choose = (name) => page.click(`#flipper-files button:has-text("${name}")`);
+    await step('the list of radios connects a Flipper, and says what to do each time it cannot', async () => {
+      const red = () => page.$eval('#radio-flipper-state', (e) => e.classList.contains('text-fg-danger'));
+      await selector(page);
+      const box = await page.locator('#btn-radio-flipper').boundingBox();
+      assert.ok(box && box.height >= 44, 'it stands in the list, a target of 44 px');
+      await fromList(/^no Flipper chosen: plug it in/, { cancel: true });
+      assert.equal(await red(), false, 'closing the browser\'s window is no error');
+      assert.ok(await page.isVisible('#radio-panel'), 'the list stays, for the next try');
+      await fromList(/may not use serial ports/, { cancel: false, forbidden: true });
+      assert.equal(await red(), true);
+      await fromList(/another program or tab holds the Flipper: close qFlipper/, { forbidden: false, held: 2 });
+      await fromList(/^the Flipper was unplugged$/, { drop: await flipper(() => window.WaveglassFlipperWire.KIND.power) });
+      await flipper(() => { window.__flipper.port.connected = true; });
+      await settled();
+      await fromList(/close qFlipper, or plug it in again$/, { drop: 0, mute: 2 });
+      await settled();
+      // the browser's window is open: nothing can be pressed twice
+      await flipper(() => window.__flipper.port.forget());
+      await fromList(/^choose the Flipper in the browser's window…$/, { choosing: true, held: 1 });
+      assert.ok(await page.isDisabled('#btn-radio-flipper') && await page.isDisabled('#btn-flipper'));
+      await flipper(() => window.__flipper.choose());
+      await reads('radio-flipper-state', /^Testing · firmware fake-1 · battery 87 %$/); // at the second opening
+      await page.waitForSelector('#pane-flipper');
+      assert.equal(await page.isVisible('#radio-panel'), false, 'connected: the list makes way for the pane');
+      assert.ok(await page.isVisible('#flipper-screen'));
+    });
+    await step('a Flipper comes back when it is plugged in again, opens without a question, and is forgotten', async () => {
+      const asked = async () => (await log()).filter((l) => l.startsWith('asked')).length;
+      const before = await asked();
+      await flipper(() => window.__flipper.unplug());
+      await reads('flipper-state', /^the Flipper was unplugged$/);
+      assert.equal(await page.isVisible('#flipper-device'), false);
+      await flipper(() => window.__flipper.plug());
+      await reads('flipper-state', /^Testing/);
+      await selector(page);
+      assert.equal(await page.textContent('#btn-radio-flipper'), 'Disconnect the Flipper');
+      await page.click('#btn-radio-flipper');
+      await reads('radio-flipper-state', /^disconnected$/);
+      await page.click('#btn-radio-flipper');
+      await page.waitForSelector('#pane-flipper #flipper-files button');
+      assert.equal(await asked(), before, 'the browser was not asked again');
+      await page.click('#btn-flipper-forget');
+      await reads('flipper-state', /^forgotten: the browser asks again next time$/);
+      assert.ok((await log()).includes('forget'));
+      await knobs({ choosing: false });
+    });
+    await step('a Flipper on USB: its screen, its buttons and its card', async () => {
+      await pane(page, 'flipper');
+      await connect(/^Testing · firmware fake-1 · battery 87 %$/);
+      await page.waitForSelector('#flipper-files button');
+      const dark = () => flipper(() => { const d = document.getElementById('flipper-screen').getContext('2d').getImageData(0, 0, 128, 64).data; for (let x = 0; x < 128; x++) if (d[x * 4] === 0) return x; return -1; });
+      assert.equal(await dark(), 0, 'its screen is drawn');
+      await page.click('[data-flipper-key="ok"]');
+      await page.click('[data-flipper-key="up"]', { delay: 500 });
+      await page.focus('#flipper-screen');
+      const dial = await flipper(() => window.__sdr.dial);
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Shift+Backspace');
+      await page.keyboard.press('Shift');
+      await page.waitForFunction(() => window.__flipper.log.includes('key 5 1'));
+      assert.deepEqual((await log()).filter((l) => /^key \d [23]/.test(l)), ['key 4 2', 'key 0 3', 'key 2 2', 'key 5 3']);
+      assert.equal(await flipper(() => window.__sdr.dial), dial, 'the arrows are the Flipper\'s, not the dial\'s');
+      assert.equal(await dark(), 16, 'the screen follows its short presses');
+      await page.click('#flipper-large');
+      await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.id === 'flipper-stage');
+      await flipper(() => document.exitFullscreen());
+      await page.locator('#pane-flipper').screenshot({ path: path.join(OUT, `${TAG}-flipper.png`) });
+    });
+    await step('the Flipper listens on 433.92 MHz: what it hears is listed, repeats are counted, and its screen comes back', async () => {
+      await pane(page, 'flipper');
+      if (!(await page.isVisible('#flipper-listen'))) await connect(/^Testing/);
+      const sent = (await log()).filter((l) => l === 'on the air').length;
+      assert.equal(await page.inputValue('#flipper-mhz'), '433.92');
+      await page.click('#btn-flipper-listen');
+      await reads('flipper-ear', /^listening on 433\.92 MHz/);
+      assert.equal(await page.isVisible('#flipper-screen'), false);
+      const gate = 'Princeton 24bit\r\nKey:0x005A5A5A\r\nYek:0x005A5A5A\r\nSn:0x5A5A5 Btn:A (4b)\r\nTe:400us  GT:Te*30\r\n';
+      await flipper((x) => window.__flipper.hears(x), gate + gate);
+      await reads('flipper-heard', /^Princeton · 24 bit005A5A5A.*433\.92 MHz×2$/);
+      await flipper(() => window.__flipper.hears('Holtek 40bit\r\nKey:0x1234567890\r\n'));
+      await reads('flipper-heard', /^Holtek · 40 bit1234567890/);
+      await page.click('#btn-flipper-listen');
+      await page.waitForSelector('#flipper-screen');
+      await page.fill('#flipper-mhz', '100');
+      await page.click('#btn-flipper-listen');
+      await reads('flipper-ear', /cannot listen on this frequency/);
+      await page.waitForSelector('#flipper-screen');
+      assert.equal((await log()).filter((l) => l === 'on the air').length, sent, 'it transmitted nothing');
+    });
+    await step('a recording is sent only after a yes, once, and Stop ends it', async () => {
+      await choose('remote');
+      await choose('bad.sub');
+      await reads('flipper-air', /^not sent from here: this file names no frequency/);
+      await choose('Up a folder');
+      await choose('roll.sub');
+      await reads('flipper-air', /a rolling code/);
+      assert.ok(await page.isDisabled('#btn-flipper-send'));
+      await choose('gate.sub');
+      await reads('flipper-facts', /^433\.92 MHz · Ook650 · Princeton$/);
+      await page.click('#btn-flipper-send');
+      assert.ok(!(await log()).includes('on the air'), 'one click sends nothing');
+      await flipper(() => window.__flipper.set({ late: 1 }));
+      await page.fill('#flipper-seconds', '10');
+      await page.click('#btn-flipper-now');
+      await page.waitForFunction(() => window.__flipper.log.includes('on the air'));
+      await page.click('#btn-flipper-stop');
+      await reads('flipper-air', /^sent$/);
+      assert.deepEqual((await log()).slice(-5), ['start Sub-GHz RPC', 'load /ext/subghz/gate.sub', 'on the air', 'off the air', 'exit']);
+      assert.ok(!(await page.isVisible('#btn-flipper-now')), 'the next one needs a new yes');
+      await page.click('#btn-flipper-send');
+      await flipper(() => window.__flipper.set({ refuse: { [window.WaveglassFlipperWire.KIND.start]: 17 } }));
+      await page.click('#btn-flipper-now');
+      await reads('flipper-air', /an app is open on the Flipper/);
+      await page.click('#btn-flipper');
+      await reads('flipper-state', /^disconnected$/);
+      assert.equal((await log()).at(-1), 'close');
+      assert.equal(await page.isVisible('#flipper-device'), false);
+      await connect(/^Testing/);
+      await flipper(() => window.__flipper.unplug());
+      await reads('flipper-state', /unplugged/);
+      await flipper(() => sessionStorage.setItem('fake-serial', 'absent'));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3, null, { timeout: 20000 });
+      await reads('flipper-state', /^this browser has no Web Serial/);
+      assert.ok(await page.isDisabled('#btn-flipper'));
+      await flipper(() => sessionStorage.removeItem('fake-serial'));
+      await page.reload();
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3, null, { timeout: 20000 });
     });
   }
 
@@ -2278,7 +2472,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (MODE === 'sim') await step('a radio with an access token: refused without it, the dial says what is in force; kept, it tunes; an empty field forgets it', async () => {
     const p = page; // the page whose coverage is read
     try {
-      // the server's own answers with WAVEGLASS_TOKEN set (server/radio.py, its test in tests/)
+      // the server's own answers with WAVEGLASS_TOKEN set (native/server/worker.rs)
       await p.route('**/api/status', async (route) => {
         const res = await route.fetch();
         await route.fulfill({ response: res, json: { ...(await res.json()), tune_needs_token: true } });
@@ -2317,8 +2511,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   if (MODE === 'sim') await step('a missing radio: the page says so, with the cause and what to check, and shows the spectrum by itself when the radio is back', async () => {
     try {
-      // the server's own words without a device (server/radio.py, DeviceErrorTest)
-      await page.route('**/api/stream', (route) => route.fulfill({ contentType: 'text/event-stream',
+      // the server's own words without a device (native/server/tests/worker.rs)
+      await page.route('**/api/stream*', (route) => route.fulfill({ contentType: 'text/event-stream',
         body: 'retry: 500\ndata: {"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}\n\n' }));
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');
       await page.waitForSelector('#no-radio:not(.hidden)');
@@ -2338,9 +2532,72 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');
       await page.waitForSelector('#no-radio:not(.hidden)');
     } finally {
-      await page.unroute('**/api/stream');
+      await page.unroute('**/api/stream*');
     }
     await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
+    // the tooltip of the spectrum: in the colours of the page, under a notice, and silent while no radio answers
+    const tip = () => page.evaluate(() => {
+      const el = [...document.querySelectorAll('#chart-spectrum > div')].find((d) => /MHz/.test(d.textContent));
+      return !!el && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0' && getComputedStyle(el).display !== 'none'
+        ? getComputedStyle(el).backgroundColor : null;
+    });
+    const hover = async () => {
+      const box = await page.locator('#chart-spectrum').boundingBox();
+      await page.mouse.move(box.x + 90, box.y + 90);
+      await page.mouse.move(box.x + 100, box.y + 100, { steps: 3 });
+    };
+    for (const [dark, color] of [[true, 'rgb(17, 24, 39)'], [false, 'rgb(255, 255, 255)']]) {
+      await page.evaluate((d) => { if (document.documentElement.classList.contains('dark') !== d) window.Alpine.store('theme').toggle(); }, dark);
+      await hover();
+      for (let i = 0; i < 40 && await tip() !== color; i++) await page.waitForTimeout(100);
+      assert.equal(await tip(), color, dark ? 'dark' : 'light');
+    }
+    // the radio goes away under a curve already drawn, with the pointer on it: the tooltip lay over the notice
+    const [over, under] = await page.evaluate(() => ['no-radio', 'chart-spectrum'].map((id) => Number(getComputedStyle(document.getElementById(id)).zIndex)));
+    assert.ok(over > under, `the notice (${over}) stands over the chart and its tooltip (${under})`);
+    const frame = await page.evaluate(async () => {
+      const reader = (await fetch('api/stream')).body.getReader();
+      const words = new TextDecoder();
+      for (let text = ''; ;) {
+        text += words.decode((await reader.read()).value, { stream: true });
+        const one = /data: (\{.*\})\n\n/.exec(text);
+        if (one) { reader.cancel(); return one[1]; }
+      }
+    });
+    let lost = false;
+    await page.route('**/api/stream*', (route) => route.fulfill({ contentType: 'text/event-stream',
+      body: `retry: 150\ndata: ${lost ? '{"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}' : frame}\n\n` }));
+    try {
+      await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      await hover();
+      for (let i = 0; i < 40 && !await tip(); i++) await page.waitForTimeout(100);
+      assert.ok(await tip(), 'the curve is read out while the radio answers');
+      lost = true;
+      await page.waitForSelector('#no-radio:not(.hidden)');
+      for (let i = 0; i < 20 && await tip(); i++) await page.waitForTimeout(100);
+      assert.equal(await tip(), null, 'the tooltip goes when the radio does');
+      await hover();
+      await page.waitForTimeout(400);
+      assert.equal(await tip(), null, 'nothing is read out while no radio answers');
+    } finally {
+      await page.unroute('**/api/stream*');
+    }
+    await page.waitForFunction(() => window.__sdr.frames > 3 && document.getElementById('no-radio').classList.contains('hidden'));
+  });
+
+  if (MODE === 'demo') await step('the static page sets up invented radios: it finds a device and adds it, saying it is an example', async () => {
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await p.goto(`${URL}?setup=1`);
+      await p.waitForSelector('#setup-list [data-radio="garden"]');
+      assert.ok(await p.isVisible('#setup-demo'));
+      await p.click('#setup-find');
+      await p.click('[data-found="2"]');
+      await p.waitForSelector('#setup-list [data-radio^="rtl-sdr"]');
+    } finally {
+      await p.close();
+    }
   });
 
   await step('no console errors', async () => {

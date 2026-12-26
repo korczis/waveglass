@@ -1,9 +1,37 @@
 import Waveglass
 /-! What the proven definitions answer, one JSON array a line, for scripts/proven.mjs to hold the
-page's own code to: `lake env lean --run Cases.lean`. -/
+page's own code to: `lake env lean --run Cases.lean`. The cases of Rust are kept in
+the files RUST_CASES of that script names, which its tests read. -/
 open Waveglass
 
+/-- Data words of all kinds: single bits, runs of them, and a walk through the rest. -/
+def words : List Nat := (List.range 16).map (2 ^ ·) ++ (List.range 17).map (2 ^ · - 1) ++ (List.range 60).map (· * 40503 % 65536)
+
+def told : Evidence.Use → String
+  | .unseen => "0,0"
+  | .tooFewLooks k => s!"1,{k}"
+  | .quiet u => s!"2,{u}"
+  | .heard h _ => s!"3,{h}"
+
 def main : IO Unit := do
+  for (low, half) in [((88000000 : Int), (960000 : Int)), (24000000, 960000), (1000000, 3200000), (0, 1)] do
+    for i in [(0 : Int), 1, 2, 17, 453] do
+      for moved in [false, true] do
+        IO.println s!"[\"centre\",{low},{half},{if moved then 1 else 0},{i},{Plan.centre low half moved i}]"
+  for v in List.range 45 ++ [100, 999, 1000, 1001, 3000, 3001, 70000] do
+    for h in [0, 1, 7] do
+      IO.println s!"[\"use\",{v},{h},{told (Evidence.usage v h)}]"
+  for (least, most, step) in [(100000, 260000, 10000), (4000, 16000, 500), (2000, 16000, 500)] do
+    for k in List.range 60 do
+      let width := least + k * (most - least) / 59
+      IO.println s!"[\"width\",{least},{width},{Width.onStep step width}]"
+  for d in words do
+    for o in [0x0FC, 0x198, 0x168, 0x1B4] do
+      IO.println s!"[\"rds\",{d},{o},{(Rds.block (BitVec.ofNat 26 (d * 1024)) (BitVec.ofNat 26 o)).toNat}]"
+  for hz in [(-3999999 : Int), -80000, 0, 19000, 660, 9999999] do
+    for rate in [(2000000 : Int), 2400000, 20000000] do
+      for k in [(0 : Int), 1, 1999999, 28800000123, 1728000000077] do
+        IO.println s!"[\"turn\",{hz},{k},{rate},{Turn.turn hz k rate}]"
   let lo := 24000000; let hi := 1766000000
   for (rate, step, guard) in [((2400000 : Int), (100000 : Int), (0 : Int)), (8000000, 100000, 150000), (2000000, 12500, 30000)] do
     let reach := min (rate * 9 / 20) (rate / 2 - 190000)
@@ -14,6 +42,16 @@ def main : IO Unit := do
           let freq := Pan.centre lo hi guard listen view down
           let at_ := Pan.station lo hi reach step listen freq
           IO.println s!"[\"pan\",{view},{rate},{listen},{lo},{hi},{step},{guard},{if down then -1 else 1},{freq},{at_}]"
+  -- frames at 30, 24 and 10 a second, two at once, a pause, and a clock set back
+  let mut ms : Int := 1766700000123
+  let mut next := Rows.row ms - 1
+  for k in List.range 400 do
+    let (rows, after) := Rows.fill next (Rows.row ms)
+    IO.println s!"[\"rows\",{ms},{rows}]"
+    next := after
+    let step : Int := if k % 97 = 96 then -5000 else if k % 61 = 60 then 700 else if k % 23 = 22 then 1
+      else if k < 150 then 27 + Int.ofNat (k * 7 % 14) else if k < 280 then 42 else 93 + Int.ofNat (k * 5 % 15)
+    ms := ms + step
   -- the stages of a HackRF and of an RTL-SDR in tenths of a decibel, then climbs of every kind
   for (min, step, steps) in [((0 : Nat), (8 : Nat), (5 : Nat)), (0, 2, 31), (0, 14, 1), (10, 5, 93)] do
     let at_ := (List.range 14).map (AutoGain.level min step steps 13)
@@ -34,3 +72,21 @@ def main : IO Unit := do
   for e in "dddccdcccdddddddccccccccccccccccccccccccccccc".toList do
     t := if e == 'd' then Cushion.dry 72000 t else Cushion.calm 28800 t
     IO.println s!"[\"cushion\",\"{e}\",{t},{Cushion.excess 24000 t (t + 24000)},{Cushion.excess 24000 t (t + 24001)}]"
+  -- the numbers taken of one name: 0 is the name itself, n is the name and n + 1
+  for taken in [([] : List Nat), [0], [0, 1], [1], [0, 2], [0, 1, 2, 3], [3, 1, 0]] do
+    if let some i := Setup.pick (List.range (taken.length + 1)) taken then
+      IO.println s!"[\"id\",{taken},{i}]"
+  -- a reader's queue after some items came, for every small room
+  for room in List.range 5 do
+    for n in List.range 9 do
+      let came := (List.range n).map (fun k => (k * 7 + room) % 10)
+      IO.println s!"[\"fan\",{room},{came},{came.foldl (Fan.push room) []}]"
+  -- the steps of a HackRF's stages and of one that starts under zero, and levels beside them
+  for (min, max, step) in [((0 : Int), (40 : Int), (8 : Int)), (0, 62, 2), (0, 49, 1), (-10, 20, 5)] do
+    for k in List.range 90 do
+      let db : Int := Int.ofNat k - 15
+      IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
+  for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
+    IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
+  for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
+    IO.println s!"[\"hold\",{held},{Flipper.hold held}]"

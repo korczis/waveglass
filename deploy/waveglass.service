@@ -10,7 +10,7 @@ WorkingDirectory=/opt/waveglass
 # Station-specific settings (listen addresses, token, station name) live outside the repository.
 EnvironmentFile=-/etc/waveglass.env
 Environment=WAVEGLASS_PAGE=/opt/waveglass/dist/app/index.html
-ExecStart=/usr/bin/python3 /opt/waveglass/server/waveglass.py
+ExecStart=/opt/waveglass/server/native/waveglass bridge
 Restart=always
 RestartSec=5
 NoNewPrivileges=true

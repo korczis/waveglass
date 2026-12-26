@@ -1,66 +1,466 @@
-//! The `waveglass` program: `mcp` is the MCP server, `gate` and `uplink` the public door of a rendezvous at home.
+//! The `waveglass` program. Every setting is an option and a variable of the environment; a secret is a
+//! variable alone, because the options of a running program can be read by everybody on its machine.
 use std::io::{stdin, stdout};
+use std::net::Ipv4Addr;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use waveglass::gate::{self, Gate, Times, Uplink};
+use clap::{Args, CommandFactory, Parser, Subcommand};
+use waveglass::discovery;
+use waveglass::drivers::Drivers;
+use waveglass::front::Site;
+use waveglass::gate::{self, Gate, Uplink};
+use waveglass::guests::{self, Guests};
+use waveglass::http::Server;
+use waveglass::remote::{self, Reception};
+use waveglass::rendezvous::{self, Desk};
+use waveglass::web::{self, Beacons, Own, Radios, Web};
+use waveglass_survey as survey;
 
-const USAGE: &str = "usage: waveglass mcp    the MCP server over stdio
-  WAVEGLASS_URL     the radio's address (http://127.0.0.1:8073)
-  WAVEGLASS_BRIDGE  which radio of a web server that reaches several
-  WAVEGLASS_TOKEN   the token a radio asks for before it tunes
-       waveglass gate   the public door of a rendezvous that runs at home
-  PORT                   where it listens (8076)
-  WAVEGLASS_GATE_UPLINK  the SHA-256 of the uplink's secret
-       waveglass uplink beside that rendezvous: brings it the gate's questions
-  WAVEGLASS_GATE         the gate's https address
-  WAVEGLASS_GATE_SECRET  the secret, 32 characters or more
-  WAVEGLASS_GATE_HOME    the rendezvous (http://127.0.0.1:8075)";
+/// A software-defined radio in a browser window
+#[derive(Parser)]
+#[command(name = "waveglass", version, max_term_width = 110)]
+struct Cli {
+    #[command(subcommand)]
+    what: What,
+}
+
+#[derive(Subcommand)]
+enum What {
+    /// The page and the API over the radios of this machine, a process for each
+    #[command(after_help = "WAVEGLASS_TOKEN  the token a tuning needs")]
+    Serve(Serve),
+    /// One radio and its API, for a web server elsewhere, or with --page for a browser
+    #[command(after_help = "WAVEGLASS_TOKEN     the token a tuning needs\nWAVEGLASS_STATION   the name it is shown by\nWAVEGLASS_SOAPYSDR  the SoapySDR library to load")]
+    Bridge(Bridge),
+    /// The page and the API over bridges elsewhere; it needs no radio
+    Web(Elsewhere),
+    /// One radio of `serve`, which starts it
+    #[command(hide = true)]
+    Worker { id: String, arguments: String },
+    /// The devices plugged in, as JSON
+    Find,
+    /// Makes the key that manages the radios, and shows it this once
+    AdminKey(State),
+    /// Manages the radios of a running server
+    #[command(after_help = "WAVEGLASS_ADMIN_KEY  the key `waveglass admin-key` made")]
+    Radio {
+        #[command(flatten)]
+        at: At,
+        #[command(subcommand)]
+        what: Manage,
+    },
+    /// The drivers there are, one's own among them
+    Driver {
+        #[command(flatten)]
+        state: State,
+        #[command(subcommand)]
+        what: Driver,
+    },
+    /// The MCP server over stdio
+    #[command(after_help = "WAVEGLASS_TOKEN  the token a radio asks for before it tunes")]
+    Mcp(At),
+    /// The radio's side of a connection from anywhere: brings a radio at home to the rendezvous
+    #[command(after_help = "WAVEGLASS_REMOTE_SECRET  what it shows the rendezvous, 32 characters or more\nWAVEGLASS_REMOTE_KEY     the key to tune, 16 characters or more\nWAVEGLASS_TOKEN          the radio's own token\nWAVEGLASS_RELAY_KEY, WAVEGLASS_RELAY_TOKEN  a relay for networks without a direct way")]
+    Remote(Remote),
+    /// Keys for guests, each limited and revoked alone
+    Guest {
+        #[command(flatten)]
+        of: Issuer,
+        #[command(subcommand)]
+        what: Keys,
+    },
+    /// Where a page and a radio behind NAT find each other
+    Rendezvous {
+        #[arg(long, env = "WAVEGLASS_ADDR", default_value = "0.0.0.0")]
+        addr: String,
+        #[arg(long, env = "PORT", default_value_t = 8075)]
+        port: u16,
+        /// Who may wait: id:sha256-of-its-secret, separated by commas
+        #[arg(long, env = "WAVEGLASS_RADIOS", default_value = "")]
+        radios: String,
+    },
+    /// The public door of a rendezvous that runs at home
+    Gate {
+        #[arg(long, env = "PORT", default_value_t = 8076)]
+        port: u16,
+        /// The SHA-256 of the uplink's secret
+        #[arg(long, env = "WAVEGLASS_GATE_UPLINK", default_value = "")]
+        uplink: String,
+    },
+    /// Beside that rendezvous: brings it the gate's questions
+    #[command(after_help = "WAVEGLASS_GATE_SECRET  the secret, 32 characters or more")]
+    Uplink {
+        /// The gate's https address
+        #[arg(long, env = "WAVEGLASS_GATE", default_value = "")]
+        gate: String,
+        #[arg(long, env = "WAVEGLASS_GATE_HOME", default_value = "http://127.0.0.1:8075")]
+        home: String,
+    },
+    /// A question of native/survey
+    #[command(external_subcommand)]
+    Ask(Vec<String>),
+}
+
+#[derive(Args)]
+struct Listen {
+    /// The address to listen on; several separated by commas
+    #[arg(long, env = "WAVEGLASS_ADDR", default_value = "127.0.0.1")]
+    addr: String,
+    #[arg(long, env = "WAVEGLASS_PORT", default_value_t = 8073)]
+    port: u16,
+    /// Sites whose pages may use the radio, https://host separated by commas
+    #[arg(long, env = "WAVEGLASS_ORIGINS", default_value = "")]
+    origins: String,
+}
+#[derive(Args)]
+struct State {
+    /// The folder that remembers the radios, the drivers of one's own and the admin key's digest [default: ~/.local/state/waveglass]
+    #[arg(long, env = "WAVEGLASS_STATE")]
+    state: Option<PathBuf>,
+}
+impl State {
+    fn dir(&self) -> PathBuf {
+        let service = || Some(env("STATE_DIRECTORY")).filter(|s| !s.is_empty()).map(PathBuf::from);
+        self.state.clone().or_else(service).unwrap_or_else(|| PathBuf::from(env("HOME")).join(".local/state/waveglass"))
+    }
+    fn drivers(&self) -> Drivers {
+        Drivers::new(root().join("drivers"), self.dir().join("drivers"))
+    }
+}
+#[derive(Args)]
+struct Serve {
+    #[command(flatten)]
+    listen: Listen,
+    #[command(flatten)]
+    state: State,
+    /// The page served at /: the radio, not the landing [default: dist/app/index.html of the installation]
+    #[arg(long, env = "WAVEGLASS_PAGE")]
+    page: Option<PathBuf>,
+    /// <id>=<address>:<port>, an address that is one radio and manages nothing; several separated by commas
+    #[arg(long, env = "WAVEGLASS_ONLY", default_value = "")]
+    only: String,
+    /// Another program for the radios, started as <program> worker <id> <arguments>
+    #[arg(long, env = "WAVEGLASS_WORKER")]
+    worker: Option<PathBuf>,
+}
+#[derive(Args)]
+struct Bridge {
+    #[command(flatten)]
+    listen: Listen,
+    #[command(flatten)]
+    state: State,
+    /// SoapySDR's arguments of the device, or driver=sim for the simulated radio
+    #[arg(long, env = "WAVEGLASS_DEVICE", default_value = "driver=hackrf")]
+    device: String,
+    /// The id a page's address names this radio by; a new one for each start when not set
+    #[arg(long, env = "WAVEGLASS_BRIDGE_ID", default_value = "")]
+    id: String,
+    /// A page to serve at /, such as dist/app/index.html; without one it is a bridge alone
+    #[arg(long, env = "WAVEGLASS_PAGE")]
+    page: Option<PathBuf>,
+    /// Announce this radio to the web servers of the network
+    #[arg(long, env = "WAVEGLASS_DISCOVERY", value_parser = clap::builder::FalseyValueParser::new())]
+    discover: bool,
+    #[arg(long, env = "WAVEGLASS_DISCOVERY_PORT", default_value_t = discovery::PORT)]
+    discovery_port: u16,
+    /// Where the beacon goes: the broadcast address of the network, or one web server
+    #[arg(long, env = "WAVEGLASS_DISCOVERY_ADDR", default_value_t = Ipv4Addr::BROADCAST)]
+    discovery_addr: Ipv4Addr,
+}
+#[derive(Args)]
+struct Elsewhere {
+    #[command(flatten)]
+    listen: Listen,
+    #[arg(long, env = "WAVEGLASS_PAGE")]
+    page: Option<PathBuf>,
+    /// Bridges to reach without discovery, http://host:port separated by commas
+    #[arg(long, env = "WAVEGLASS_BRIDGES", value_delimiter = ',')]
+    bridges: Vec<String>,
+    /// Find the bridges that announce themselves on the network
+    #[arg(long, env = "WAVEGLASS_DISCOVERY", value_parser = clap::builder::FalseyValueParser::new())]
+    discover: bool,
+    #[arg(long, env = "WAVEGLASS_DISCOVERY_PORT", default_value_t = discovery::PORT)]
+    discovery_port: u16,
+}
+#[derive(Args)]
+struct At {
+    /// The radio's address
+    #[arg(long, env = "WAVEGLASS_URL", default_value = "http://127.0.0.1:8073")]
+    url: String,
+    /// Which radio of a server that reaches several
+    #[arg(long, env = "WAVEGLASS_BRIDGE", default_value = "")]
+    bridge: String,
+}
+impl At {
+    fn api(&self) -> waveglass::mcp::Api {
+        waveglass::mcp::Api::new(&self.url, &env("WAVEGLASS_TOKEN"), &self.bridge)
+    }
+}
+#[derive(Subcommand)]
+enum Manage {
+    /// The radios, and how each fares
+    List,
+    /// Adds a radio, switched off; serial=<serial> tells its device from another
+    Add { id: String, driver: String, #[arg(value_name = "KEY=VALUE")] settings: Vec<String> },
+    On { id: String },
+    Off { id: String },
+    /// It starts with the tuning it has now
+    Keep { id: String },
+    Remove { id: String },
+}
+#[derive(Subcommand)]
+enum Driver {
+    /// Every driver there is
+    List,
+    /// Whether one's own make a record, or what is wrong and where
+    Check { file: Option<String> },
+}
+#[derive(Args)]
+struct Issuer {
+    /// The file with the guests' keys, each as its digest
+    #[arg(long, env = "WAVEGLASS_REMOTE_GUESTS", default_value = "")]
+    guests: String,
+    /// The radio a link opens
+    #[arg(long, env = "WAVEGLASS_REMOTE_ID", default_value = "")]
+    id: String,
+    /// The page a link opens
+    #[arg(long, env = "WAVEGLASS_PAGE", default_value = "https://korczis.github.io/waveglass/app/")]
+    page: String,
+}
+#[derive(Subcommand)]
+enum Keys {
+    /// Makes a guest's key and shows its link this once
+    Add {
+        name: String,
+        /// The guest hears and sees, and tunes nothing
+        #[arg(long)]
+        listen: bool,
+        /// The key is over after so many days, 1 to 3650
+        #[arg(long)]
+        days: Option<String>,
+    },
+    List,
+    Revoke { name: String },
+}
+#[derive(Args)]
+struct Remote {
+    #[arg(long, env = "WAVEGLASS_REMOTE_RADIO", default_value = "http://127.0.0.1:8073")]
+    radio: String,
+    /// Where the radio waits for callers [default: the page's own, server/remote.json]
+    #[arg(long, env = "WAVEGLASS_RENDEZVOUS")]
+    rendezvous: Option<String>,
+    /// STUN servers separated by commas; set and empty, none [default: server/remote.json]
+    #[arg(long, env = "WAVEGLASS_STUN")]
+    stun: Option<String>,
+    #[arg(long, env = "WAVEGLASS_REMOTE_ID", default_value = "")]
+    id: String,
+    #[arg(long, env = "WAVEGLASS_REMOTE_NAME", default_value = "")]
+    name: String,
+    /// Who may listen: all or key
+    #[arg(long, env = "WAVEGLASS_REMOTE_LISTEN", default_value = "key")]
+    listen: String,
+    /// Callers at once; one more place is kept for who holds the key
+    #[arg(long, env = "WAVEGLASS_REMOTE_CALLERS", default_value = "4")]
+    callers: String,
+    /// The UDP ports a firewall lets through, such as 50000-50100
+    #[arg(long, env = "WAVEGLASS_REMOTE_PORTS", default_value = "")]
+    ports: String,
+    #[arg(long, env = "WAVEGLASS_REMOTE_GUESTS", default_value = "")]
+    guests: String,
+    #[arg(long, env = "WAVEGLASS_RELAY_API", default_value = remote::RELAY_API)]
+    relay_api: String,
+}
 
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_default()
 }
-fn or(value: String, default: &str) -> String {
-    if value.is_empty() { default.into() } else { value }
+fn root() -> PathBuf {
+    let exe = || std::env::current_exe().ok()?.canonicalize().ok()?.ancestors().nth(3).map(PathBuf::from); // <root>/server/native/waveglass
+    Some(env("WAVEGLASS_ROOT")).filter(|r| !r.is_empty()).map(PathBuf::from).or_else(exe).unwrap_or_default()
+}
+// untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
+fn page() -> PathBuf {
+    root().join("dist/app/index.html")
+}
+// untested-end
+
+fn admin_key(state: &State) -> Result<(), String> {
+    let (key, dir) = (waveglass::supervisor::secret().map_err(|e| e.to_string())?, state.dir());
+    let path = dir.join("admin.sha256");
+    std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, waveglass::front::digest(&key))).map_err(|e| format!("{}: {e}", path.display()))?;
+    println!("{key}");
+    eprintln!("The admin key, shown this once: {} keeps only its digest. Restart the server to use it; a key made before is void then.", path.display());
+    Ok(())
 }
 
-fn mcp() -> Result<(), String> {
-    let api = waveglass::mcp::Api::new(&env("WAVEGLASS_URL"), &env("WAVEGLASS_TOKEN"), &env("WAVEGLASS_BRIDGE"));
-    waveglass::mcp::serve(&api, stdin().lock(), stdout().lock()).map_err(|e| e.to_string())
+fn serve(set: &Serve) -> Result<(), String> {
+    let path = |p: &Option<PathBuf>| p.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+    let told = |name: &str| match name {
+        "WAVEGLASS_ADDR" => set.listen.addr.clone(),
+        "WAVEGLASS_PORT" => set.listen.port.to_string(),
+        "WAVEGLASS_ORIGINS" => set.listen.origins.clone(),
+        "WAVEGLASS_ONLY" => set.only.clone(),
+        // untested-begin: it ends by a signal, which writes no reading; the_program_makes_a_key_serves_and_manages runs these lines
+        "WAVEGLASS_PAGE" => path(&set.page),
+        "WAVEGLASS_WORKER" => path(&set.worker),
+        other => env(other),
+        // untested-end
+    };
+    web::origins(&set.listen.origins)?;
+    let site = Site::open(&told, &set.state.dir(), root())?;
+    // untested-begin: it ends by a signal, which writes no reading; the_program_makes_a_key_serves_and_manages runs these lines
+    site.ways().for_each(|(addr, what)| println!("waveglass on http://{addr} ({what})"));
+    site.run();
+    Ok(())
+    // untested-end
 }
 
-fn gate() -> Result<(), String> {
-    let gate = Arc::new(Gate::new(&env("WAVEGLASS_GATE_UPLINK"), Times::default())?);
-    let server = waveglass::http::Server::bind(&format!("0.0.0.0:{}", or(env("PORT"), "8076"))).map_err(|e| e.to_string())?;
+fn bridge(set: &Bridge) -> Result<(), String> {
+    let (origins, servers) = (web::origins(&set.listen.origins)?, web::listen(&set.listen.addr, set.listen.port)?);
+    let own = Own::open(&set.device, &set.id, &set.state.drivers(), &env, root())?;
+    // untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
+    let (about, at) = (own.about(), servers.iter().map(Server::addr).collect::<Vec<_>>());
+    let _says = if set.discover { web::announce(&about, &at, Beacons { port: set.discovery_port, to: set.discovery_addr })? } else { Vec::new() };
+    at.iter().for_each(|a| println!("waveglass on http://{a} ({})", set.device));
+    if set.discover && at.iter().all(|a| a.ip().is_loopback()) {
+        println!("waveglass: announced on this computer only; --addr lets the network reach this radio");
+    }
+    web::run(Arc::new(Web { radios: Radios::Own(Box::new(own)), page: set.page.clone(), root: root(), origins }), &servers);
+    Ok(())
+    // untested-end
+}
+
+fn elsewhere(set: &Elsewhere) -> Result<(), String> {
+    let origins = web::origins(&set.listen.origins)?;
+    let bridges: Vec<String> = set.bridges.iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
+    let beacons = set.discover.then_some(Beacons { port: set.discovery_port, to: Ipv4Addr::BROADCAST });
+    let (radios, _hears) = web::elsewhere(&bridges, beacons, Default::default())?;
+    // untested-begin: it ends by a signal, which writes no reading; a_bridge_and_a_web_server_are_two_programs runs these lines
+    let servers = web::listen(&set.listen.addr, set.listen.port)?;
+    servers.iter().for_each(|s| println!("waveglass on http://{} (web)", s.addr()));
+    web::run(Arc::new(Web { radios, page: Some(set.page.clone().unwrap_or_else(page)), root: root(), origins }), &servers);
+    Ok(())
+    // untested-end
+}
+
+fn manage(at: &At, what: &Manage) -> Result<(), String> {
+    let words: Vec<&str> = match what {
+        Manage::List => vec!["list"],
+        Manage::Add { id, driver, settings } => ["add", id, driver].into_iter().chain(settings.iter().map(String::as_str)).collect(),
+        Manage::On { id } => vec!["on", id],
+        Manage::Off { id } => vec!["off", id],
+        Manage::Keep { id } => vec!["keep", id],
+        Manage::Remove { id } => vec!["remove", id],
+    };
+    println!("{}", waveglass::manage::Server { url: at.url.clone(), key: env("WAVEGLASS_ADMIN_KEY") }.run(&words)?);
+    Ok(())
+}
+
+fn driver(state: &State, what: &Driver) -> Result<(), String> {
+    let words: Vec<&str> = match what {
+        Driver::List => vec!["list"],
+        Driver::Check { file } => ["check"].into_iter().chain(file.as_deref()).collect(),
+    };
+    println!("{}", waveglass::drivers::command(&state.drivers(), &words)?);
+    Ok(())
+}
+
+fn guest(of: &Issuer, what: &Keys) -> Result<(), String> {
+    let words: Vec<&str> = match what {
+        Keys::Add { name, listen, days } => ["add", name].into_iter().chain(listen.then_some("--listen")).chain(days.iter().flat_map(|d| ["--days", d])).collect(),
+        Keys::List => vec!["list"],
+        Keys::Revoke { name } => vec!["revoke", name],
+    };
+    println!("{}", guests::command(&words, &Guests::new(&of.guests), &of.page, &of.id)?);
+    Ok(())
+}
+
+fn reach(set: Remote) -> Result<(), String> {
+    let known: serde_json::Value = serde_json::from_str(include_str!("../../server/remote.json")).map_err(|e| e.to_string())?;
+    let stun = || known["stun"].as_array().into_iter().flatten().filter_map(|s| s.as_str()).collect::<Vec<_>>().join(",");
+    let settings = remote::Settings {
+        radio: set.radio, rendezvous: set.rendezvous.unwrap_or_else(|| known["rendezvous"].as_str().unwrap_or("").into()), stun: set.stun.unwrap_or_else(stun),
+        id: set.id, name: set.name, listen: set.listen, callers: set.callers, ports: set.ports, guests: set.guests, relay_api: set.relay_api,
+        secret: env("WAVEGLASS_REMOTE_SECRET"), key: env("WAVEGLASS_REMOTE_KEY"), token: env("WAVEGLASS_TOKEN"),
+        relay_key: env("WAVEGLASS_RELAY_KEY"), relay_token: env("WAVEGLASS_RELAY_TOKEN"),
+    };
+    Err(Reception::new(&settings, remote::Times::default())?.run())
+}
+
+fn meet(at: &str, radios: &str) -> Result<(), String> {
+    let desk = Arc::new(Desk::new(radios, rendezvous::Times::default())?);
+    let server = Server::bind(at).map_err(|e| e.to_string())?;
+    // untested-begin: it ends by a signal, which writes no reading; the_program_listens_where_it_is_told runs these lines
+    println!("rendezvous on http://{}", server.addr());
+    rendezvous::serve(&server, desk);
+    Ok(())
+    // untested-end
+}
+
+fn door(port: u16, uplink: &str) -> Result<(), String> {
+    let gate = Arc::new(Gate::new(uplink, gate::Times::default())?);
     // untested-begin: a gate ends by a signal, which writes no reading; the_two_programs_meet runs these lines
+    let server = Server::bind(&format!("0.0.0.0:{port}")).map_err(|e| e.to_string())?;
     println!("gate on http://{}", server.addr());
     gate::serve(&server, &gate);
     Ok(())
     // untested-end
 }
 
-fn uplink() -> Result<(), String> {
-    let home = or(env("WAVEGLASS_GATE_HOME"), "http://127.0.0.1:8075");
-    Err(Uplink::new(&env("WAVEGLASS_GATE"), &env("WAVEGLASS_GATE_SECRET"), &home, Times::default())?.run())
+/// One question of native/survey, answered from what the radio shows meanwhile.
+fn ask(words: &[String]) -> Result<(), String> {
+    let (question, args) = words.split_first().ok_or("ask what?")?;
+    let at = At { url: Some(env("WAVEGLASS_URL")).filter(|u| !u.is_empty()).unwrap_or_else(|| "http://127.0.0.1:8073".into()), bridge: env("WAVEGLASS_BRIDGE") };
+    println!("{:#}", at.api().ask(question, &survey::command(args)?)?);
+    Ok(())
+}
+
+fn run(what: What) -> Result<(), String> {
+    match what {
+        What::Serve(set) => serve(&set),
+        What::Bridge(set) => bridge(&set),
+        What::Web(set) => elsewhere(&set),
+        What::Worker { id, arguments } => waveglass::worker::run(&id, &arguments, &env, &root(), stdin(), &mut stdout()),
+        What::Find => waveglass::worker::found().map(|all| println!("{all}")),
+        What::AdminKey(state) => admin_key(&state),
+        What::Radio { at, what } => manage(&at, &what),
+        What::Driver { state, what } => driver(&state, &what),
+        What::Mcp(at) => waveglass::mcp::serve(&at.api(), stdin().lock(), stdout().lock()).map_err(|e| e.to_string()),
+        What::Remote(set) => reach(set),
+        What::Guest { of, what } => guest(&of, &what),
+        What::Rendezvous { addr, port, radios } => meet(&format!("{addr}:{port}"), &radios),
+        What::Gate { port, uplink } => door(port, &uplink),
+        What::Uplink { gate, home } => Err(Uplink::new(&gate, &env("WAVEGLASS_GATE_SECRET"), &home, gate::Times::default())?.run()),
+        What::Ask(words) => ask(&words),
+    }
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let what = args.join(" ");
-    let done = match what.as_str() {
-        "mcp" => mcp(),
-        "gate" => gate(),
-        "uplink" => uplink(),
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::from(2);
+    // a variable that is set and empty is one not set, as in a unit's file; no STUN server is a choice
+    for (name, value) in std::env::vars_os() {
+        if value.is_empty() && name.to_str().is_some_and(|n| (n.starts_with("WAVEGLASS_") && n != "WAVEGLASS_STUN") || n == "PORT") {
+            std::env::remove_var(name);
         }
-    };
-    match done {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("waveglass {what}: {e}");
-            ExitCode::FAILURE
+    }
+    let questions = format!("Questions, answered in JSON from what the radio shows in 5 s, or --seconds:\n{}", survey::usage());
+    let cli = Cli::command().after_help(questions).get_matches();
+    let what = <Cli as clap::FromArgMatches>::from_arg_matches(&cli).unwrap_or_else(|e| e.exit()).what;
+    if let What::Ask(words) = &what {
+        if !survey::QUESTIONS.iter().any(|q| words.first().is_some_and(|w| w == q.name)) {
+            Cli::command().error(clap::error::ErrorKind::InvalidSubcommand, format!("there is no {:?}: --help lists what there is", words.first().map_or("", |w| w))).exit();
         }
+    }
+    let name = std::env::args().nth(1).unwrap_or_default();
+    run(what).map_or_else(|why| { eprintln!("waveglass {name}: {why}"); ExitCode::FAILURE }, |()| ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    /// clap finds a clash of names only when a command is asked for: here every one is.
+    #[test]
+    fn every_command_and_option_is_well_formed() {
+        <super::Cli as clap::CommandFactory>::command().debug_assert();
     }
 }

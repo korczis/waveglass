@@ -68,7 +68,8 @@
 
   function complete(id, v) {
     const plan = v.plan || [];
-    const panels = v.panels || (v.mode === 'wfm' ? ['stations'] : plan.length ? ['channels', 'activity', 'log'] : ['activity', 'log']);
+    const own = v.panels || (v.mode === 'wfm' ? ['stations'] : plan.length ? ['channels', 'activity', 'log'] : ['activity', 'log']);
+    const panels = own.includes('found') ? own : [...own, 'found']; // every band has a memory
     const audible = v.audible !== false;
     return { id, label: v.label, about: v.about || '', mhz: v.mhz, mode: v.mode, step: v.step || MODES[v.mode].step,
       rate: v.rate || RATE, width: v.width || MODES[v.mode].width, plan, parts: v.parts || [], panels,

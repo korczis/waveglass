@@ -130,7 +130,16 @@ pub struct Devices {
     taken: u64,
 }
 
+/// Above this rate the receiver costs more than half a core.
+const RATE_MAX: u32 = 10_000_000;
+
 impl Devices {
+    /// Whether a device of some record would be heard in this band.
+    pub fn receives(records: &[Value], rate: u32, freq: f64) -> bool {
+        let held = |r: &Value| r["radio"]["mhz"].as_f64().is_some_and(|mhz| (mhz * 1e6 - freq).abs() < f64::from(rate) / 2.0);
+        rate <= RATE_MAX && records.iter().any(held)
+    }
+
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
         BurstReceiver::new(rate)?;
