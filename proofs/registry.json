@@ -1,4 +1,11 @@
 {
+  "native/server/gate.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Door.lean" },
+  "native/server/http.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Bounds.lean" },
+  "native/server/lib.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": { "none": "the list of the modules" }},
+  "native/server/main.rs": { "test": "native/server/tests/gate.rs", "bench": "native/server/bench.rs", "proof": { "none": "it reads the environment and starts a program; the programs are proven in their own modules" }},
+  "native/server/mcp.rs": { "test": "native/server/tests/mcp.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Spectrum.lean" },
+  "src/arrived.js": { "test": "test/arrived.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "one statement that shows the page; it computes and decides nothing" }},
+  "src/auto-gain.js": { "test": "test/auto-gain.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoGain.lean" },
   "src/cushion.js": { "test": "test/cushion.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Cushion.lean" },
   "src/pan.js": { "test": "test/pan.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Pan.lean" },
   "src/rows.js": { "test": "test/rows.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Rows.lean" }

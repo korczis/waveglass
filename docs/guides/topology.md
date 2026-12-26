@@ -33,7 +33,7 @@ point of the [shared server](feature:shared-server).
   failed streams in a row the host's receiver takes over again ([the feature](feature:browser-receiver)).
 - **Scripts** call [the HTTP API](catalogue:operations) with any HTTP client; the API describes itself as
   OpenAPI at `/openapi.json`.
-- **Agents** run the MCP server `server/mcp_server.py` over stdio; it reaches the host through the
+- **Agents** run the MCP server `waveglass mcp` over stdio; it reaches the host through the
   same HTTP API at `WAVEGLASS_URL`, and offers [the MCP tools](catalogue:tools), from
   [the radio's status](tool:status) to [listening](tool:listen).
 - **A TLS proxy** in front gives browsers a secure origin, which they require before they grant an
@@ -114,20 +114,23 @@ radio's own page on plain HTTP cannot.
 ## A radio behind NAT
 
 A radio at home opens from the public page although no address of it can be
-reached from outside. Three programs take part:
+reached from outside. Four programs take part:
 
 - **The radio's side** (`server/remote.py`), beside a radio host. It asks the rendezvous for callers
   and holds the question open, so it only ever connects outwards. It reaches the radio by
   [the HTTP API](catalogue:operations), as a web server does.
-- **The rendezvous** (`server/rendezvous.py`), a small program on a public host. It keeps the list of
+- **The rendezvous** (`server/rendezvous.py`), a small program that may run at home too. It keeps the list of
   radios waiting now, with what each covers and demodulates, and passes one offer and one answer
-  between a page and a radio. The published page has no public one yet; with your own it works today. No spectrum, sound or tuning goes through it, and it writes nothing down.
+  between a page and a radio. No spectrum, sound or tuning goes through it, and it writes nothing down.
+- **The gate** (`waveglass gate`), the rendezvous's public address when it runs at home. It passes on the list
+  and a call, and nothing else. `waveglass uplink`, beside the rendezvous, fetches them from it, so home
+  opens no port.
 - **The page**, which asks for the list, filtered by what is tuned when you say so, and calls one.
 
 The two then connect directly over WebRTC: ICE with STUN finds the way through the NATs, and DTLS
 encrypts it. Frames, audio and questions are three data channels; what is late is dropped, not
-queued. There is no relay, so between two networks whose NATs both change the port for each peer (many mobile
-networks do) no way is found, and the page says so.
+queued. Between two networks whose NATs both change the port for each peer (many mobile networks do) there is
+no direct way; there the radio's side can wait at a TURN relay, which passes on what it cannot read.
 
 Who may do what is the owner's choice. With `WAVEGLASS_REMOTE_LISTEN=all` everyone sees the
 spectrum and hears the sound; a tune always needs the key. The key stays in the browser: it signs

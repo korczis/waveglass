@@ -6,7 +6,7 @@ __pycache__/
 *.pyc
 .ai/local/
 .ai/repo/**/.tmp.*
-native/target/
+native/**/target/
 server/native/
 src/wasm/
 site/content/

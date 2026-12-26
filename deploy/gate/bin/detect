@@ -1,0 +1,3 @@
+#!/bin/sh
+# Gigalixir runs this inline buildpack: the program comes built (scripts/gate-deploy.sh).
+echo waveglass-gate

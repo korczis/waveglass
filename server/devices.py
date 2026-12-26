@@ -47,6 +47,7 @@ class Devices:
         except queue.Full:
             self.lost += 1
         if self.thread is None or not self.thread.is_alive():
+            self.latest = None  # the devices of an earlier watch are not these
             self.thread = threading.Thread(target=self._run, name="devices", daemon=True)
             self.thread.start()
 

@@ -7,11 +7,11 @@
 // gate's real run then judges (--node <dir>).
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exemptions, changedLines, JUDGED, mergeBrowser } from '../scripts/coverage.mjs';
+import { exemptions, changedLines, JUDGED, mergeBrowser, rustCoverage } from '../scripts/coverage.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GATE = join(ROOT, 'scripts', 'coverage.mjs');
@@ -24,9 +24,10 @@ const check = (name, fn) => {
   try { fn(); console.log(`ok   ${name}`); } catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message}`); }
 };
 
-// A commit whose change touches the page's code: judged from its parent.
-const touching = git('log', '-1', '--format=%H', '--', 'src/app.js');
-const base = git('rev-parse', `${touching}^`);
+// The newest commit from whose parent on the page's code changed: a change of comments alone is not judged.
+const code = readFileSync(join(ROOT, 'src/app.js'), 'utf8').split('\n').map((l) => !/^\s*(?:\/\/.*)?$/.test(l));
+const base = git('log', '-50', '--format=%H^', '--', 'src/app.js').split('\n')
+  .find((c) => [...(changedLines(c).get('src/app.js') || [])].some((n) => code[n - 1]));
 const none = join(tmp, 'none.json');
 writeFileSync(none, '{}');
 const python = join(tmp, 'python.json');
@@ -42,6 +43,26 @@ check('a changed line of the page no test ran is refused, by file and line', () 
   const r = gate(base, '--browser', none, '--python', python);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /missing src\/app\.js:\d+: never ran under the tests: /);
+});
+
+check('a changed Rust line no test ran is refused by file and line, and a file no reading holds is too', () => {
+  const devices = git('log', '-1', '--format=%H', '--', 'native/devices.rs');
+  const from = git('rev-parse', `${devices}^`);
+  const changed = [...changedLines(from).get('native/devices.rs')];
+  const lcov = (name, hits) => {
+    const file = join(tmp, name);
+    writeFileSync(file, `SF:${join(ROOT, 'native/devices.rs')}\n${changed.map((n) => `DA:${n},${hits}`).join('\n')}\nend_of_record\n`);
+    return file;
+  };
+  const absent = gate(from, '--browser', none, '--python', python);
+  assert.match(absent.stderr, /no coverage reading for rust \(native\/devices\.rs is not in a reading of --rust\)/);
+  const unrun = lcov('unrun.lcov', 0);
+  assert.match(gate(from, '--browser', none, '--python', python, '--rust', unrun).stderr, /missing native\/devices\.rs:\d+: never ran under the tests: /);
+  assert.doesNotMatch(gate(from, '--browser', none, '--python', python, '--rust', unrun, '--rust', lcov('run.lcov', 1)).stderr, /native\/devices\.rs/);
+  assert.equal(rustCoverage([unrun]).get('native/devices.rs').size, changed.length);
+  const kind = (f) => (JUDGED.find((j) => j.test(f)) || {}).kind;
+  assert.deepEqual(['native/abi.rs', 'native/server/mcp.rs', 'native/server/tests/mcp.rs', 'native/bench.rs', 'native/server/bench.rs'].map(kind),
+    ['rust', 'rust', undefined, undefined, undefined]);
 });
 
 check('a changed server line no test ran is refused', () => {

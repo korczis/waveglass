@@ -1,5 +1,6 @@
 // src/activity.js: who transmitted, where and for how long, read from frames by a clock the test holds.
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import '../src/activity.js';
 
 const { create, density, HANG_MS, KEPT } = globalThis.WaveglassActivity;
@@ -103,6 +104,18 @@ check('the density darkens where a level stays and fades where it left', () => {
   assert.ok(top() < seen / 5);
   d.read(frame([], { freq: 447e6 }));
   assert.equal(top(), 0, 'another span starts empty');
+});
+check('the simulated band without a station is quiet for five minutes: its noise is no transmission', () => {
+  globalThis.window = globalThis;
+  createRequire(import.meta.url)('../src/demo.js');
+  const { synthSpectrum, findPeaks, rng, DEFAULTS: p } = globalThis.WaveglassDemo;
+  const [r, w] = [rng(7), watched(FREE)];
+  for (let i = 0; i < 3000; i++) {
+    const db = synthSpectrum([], p, 1024, r);
+    w.t += 100;
+    w.act.read({ freq: p.freq, rate: p.rate, bins: 1024, simulated: true, db, ...findPeaks(db, p.freq, p.rate) }, FREE, []);
+  }
+  assert.deepEqual(w.act.log().map((e) => e.snr), []);
 });
 console.log(failed ? `activity: ${failed} failed` : `activity: ${held} cases held`);
 process.exitCode = failed ? 1 : 0;

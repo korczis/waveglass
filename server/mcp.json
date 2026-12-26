@@ -1,5 +1,5 @@
 {
-  "about": "The tools waveglass offers an agent and the bands it offers everyone: read by the MCP server (server/mcp_server.py), by the page's WebMCP tools and its band list (inlined by scripts/build.mjs), so all three say the same.",
+  "about": "The tools waveglass offers an agent and the bands it offers everyone: read by the MCP server (waveglass mcp), by the page's WebMCP tools and its band list (inlined by scripts/build.mjs), so all three say the same.",
   "tools": [
     {
       "name": "status",
@@ -111,10 +111,12 @@
     },
     {
       "name": "devices",
-      "description": "The thermometers, door contacts and remotes heard near 433.92 MHz since the band was tuned: what each last said, its frequency, level and trend. A device is numbered in the order it was first heard; its own number is never given out. Each protocol has a page (entity protocol).",
+      "description": "The devices of known protocols heard on the tuned band: thermometers, door contacts and remotes near 433.92 MHz, aircraft at 1090 MHz. What each last said, its frequency, level and trend. The radio hears them only while someone watches, so the stdio server watches for `seconds` first; the page watches all along and answers at once. A device is numbered in the order it was first heard; its own number is never given out. Each protocol has a page (entity protocol).",
       "inputSchema": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "seconds": { "type": "number", "minimum": 1, "maximum": 60, "default": 10 }
+        }
       }
     },
     {

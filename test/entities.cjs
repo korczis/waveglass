@@ -291,7 +291,7 @@ async function step(name, fn) {
     const text = (id) => page.textContent(`#${id}`);
     assert.match(await text('btn-play'), /Poslech/);
     assert.equal(await text('conn-badge'), 'běží');
-    assert.match(await text('smeter-text'), /^-?[\d.]+ dBFS · [\d.]+ dB nad šumem$/);
+    assert.match(await text('smeter-text'), /^\+\d+ dB · -?\d+ dBFS$/);
     assert.match(await text('honesty'), /kreslí demo · .* · šumové dno -?[\d.]+ dBFS \(nekalibrováno\)/);
     assert.match(await text('bands-list'), /Letecké pásmo/);
     assert.match(await text('station-list'), /Zařízení\s*Simulované rádio \(na této stránce\)/);

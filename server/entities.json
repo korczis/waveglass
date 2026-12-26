@@ -68,7 +68,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 30,
+   "count": 31,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -1932,6 +1932,24 @@
   },
   {
    "kind": "feature",
+   "id": "remote-radio",
+   "title": "Radio over the internet",
+   "summary": "Open the radio you left at home from any browser, with no port forwarded and no VPN.",
+   "page": "https://korczis.github.io/waveglass/features/remote-radio/",
+   "api": "https://korczis.github.io/waveglass/api/features/remote-radio.json",
+   "app": null,
+   "facts": {
+    "status": "stable",
+    "holds": 6,
+    "not_applicable": 2
+   },
+   "relations": {
+    "tool": [],
+    "operation": []
+   }
+  },
+  {
+   "kind": "feature",
    "id": "radio-selector",
    "title": "Radio selector",
    "summary": "Open your own radio from the public page, straight over your network or VPN, with no server between them.",
@@ -2203,12 +2221,12 @@
    "kind": "tool",
    "id": "devices",
    "title": "devices",
-   "summary": "The thermometers, door contacts and remotes heard near 433.92 MHz since the band was tuned: what each last said, its frequency, level and trend.",
+   "summary": "The devices of known protocols heard on the tuned band: thermometers, door contacts and remotes near 433.92 MHz, aircraft at 1090 MHz.",
    "page": "https://korczis.github.io/waveglass/tools/devices/",
    "api": "https://korczis.github.io/waveglass/api/tools/devices.json",
    "app": null,
    "facts": {
-    "arguments": 0
+    "arguments": 1
    },
    "relations": {
     "feature": [

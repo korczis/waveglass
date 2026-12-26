@@ -4,7 +4,7 @@ version: 1
 kind: rule
 title: Every line a change adds runs under the tests, the page's code in a real browser
 description: A change to src/**/*.js, server/*.py or scripts/*.mjs|cjs ships with tests that run every line it adds or modifies; the page's code, its Workers included, is exercised end to end by the Playwright browser test. scripts/coverage.mjs refuses a changed line no test ran, unless the line carries a written reason why it cannot run under the tests.
-statement: Cover every line a change adds or modifies with tests that run it - the page's code (src/**/*.js) through test/e2e.cjs in a real browser, the page and every Worker it starts (WG_COVERAGE, sim and demo), the server (server/*.py) through the unit suite (test/pycov.py, the MCP server's subprocess included), the Node scripts through their CI runs (NODE_V8_COVERAGE) - and keep the CI step "Every changed line ran under the tests" green; a line that cannot run under the tests carries `// untested: <reason>` (or a block between `// untested-begin: <reason>` and `// untested-end`; `#` in Python), and every exemption is listed in every run.
+statement: Cover every line a change adds or modifies with tests that run it - the page's code (src/**/*.js) through test/e2e.cjs in a real browser, the page and every Worker it starts (WG_COVERAGE, sim and demo), the server (server/*.py) through the unit suite (test/pycov.py), the Rust (native/**/*.rs) through its crates' tests (scripts/rust-coverage.sh, cargo llvm-cov), the Node scripts through their CI runs (NODE_V8_COVERAGE) - and keep the CI step "Every changed line ran under the tests" green; a line that cannot run under the tests carries `// untested: <reason>` (or a block between `// untested-begin: <reason>` and `// untested-end`; `#` in Python), and every exemption is listed in every run.
 status: active
 class: blocking
 depends_on: []
@@ -55,5 +55,5 @@ WG_COVERAGE=test/.out/cov-sim.json node test/e2e.cjs --mode sim
 WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo
 node test/coverage-gate.test.mjs
 node scripts/coverage.mjs --browser test/.out/cov-sim.json --browser test/.out/cov-demo.json \
-  --python test/.out/cov-python.json --node <NODE_V8_COVERAGE dir>
+  --python test/.out/cov-python.json --rust test/.out/rust/<crate>.lcov --node <NODE_V8_COVERAGE dir>
 ```

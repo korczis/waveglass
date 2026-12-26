@@ -1,0 +1,343 @@
+//! The MCP server (stdio): lets an agent see and tune the radio through the HTTP API.
+//!
+//! Every tool reads or changes the one shared radio through the endpoints the page uses, so an
+//! agent and a person see the same thing. What the tools are (server/mcp.json), the bands, the DSP
+//! chain's plates and the site's entities are the files the page is built from, held in the program.
+//! Receive only. Protocol: JSON-RPC 2.0, one message a line (the MCP stdio transport).
+use std::io::{BufRead, BufReader, Read, Write};
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
+
+use algoglyph_kernels::dsp::measure::fft;
+use serde_json::{json, Map, Value};
+
+pub const PROTOCOL: &str = "2025-06-18";
+const HOME: &str = "http://127.0.0.1:8073";
+const AUDIO_RATE: usize = 48_000;
+/// Two channels of 16 bits.
+const FRAME_BYTES: usize = 4;
+/// How long one may listen (server/mcp.json says the same): audio, and the devices of a band.
+const AUDIO_S: (f64, f64) = (0.5, 10.0);
+const DEVICES_S: (f64, f64) = (1.0, 60.0);
+
+fn file(text: &str) -> Value {
+    serde_json::from_str(text).expect("a file of server/ is JSON")
+}
+static SPEC: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/mcp.json")));
+static PLATES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/algoglyph-plates.json")));
+static ENTITIES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/entities.json")));
+static PRESETS: LazyLock<Value> = LazyLock::new(|| {
+    let bands = file(include_str!("../../server/bands.json"));
+    list(&bands["bands"]).map(|b| only(b, &["label", "mhz", "mode", "step"])).collect()
+});
+
+/// An answer, or why there is none in words for the agent.
+pub type Told = Result<Value, String>;
+
+fn list(v: &Value) -> impl Iterator<Item = &Value> + Clone {
+    v.as_array().into_iter().flatten()
+}
+/// These fields of an object.
+fn only(v: &Value, keys: &[&str]) -> Value {
+    keys.iter().map(|k| (k.to_string(), v[*k].clone())).collect()
+}
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or(0.0)
+}
+fn round(v: f64, places: i32) -> f64 {
+    let p = 10f64.powi(places);
+    (v * p).round() / p
+}
+
+/// The radio's HTTP API.
+pub struct Api {
+    base: String,
+    token: String,
+    bridge: String,
+    agent: ureq::Agent,
+}
+
+impl Api {
+    pub fn new(base: &str, token: &str, bridge: &str) -> Self {
+        let base = if base.is_empty() { HOME } else { base };
+        Self { base: base.trim_end_matches('/').into(), token: token.into(), bridge: bridge.into(),
+            agent: ureq::Agent::config_builder().http_status_as_error(false).build().into() }
+    }
+
+    fn at(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+
+    /// The JSON of an answer; a refusal's own words when it is one.
+    fn answer(res: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Told {
+        let mut res = res.map_err(|e| format!("the radio does not answer: {e}"))?;
+        let status = res.status();
+        let text = res.body_mut().read_to_string().map_err(|e| format!("the radio's answer broke off: {e}"))?;
+        let value: Option<Value> = serde_json::from_str(&text).ok();
+        match value {
+            Some(v) if status.is_success() => Ok(v),
+            Some(Value::Object(o)) if o.contains_key("error") => Err(o["error"].as_str().unwrap_or("refused").into()),
+            _ => Err(format!("the radio answered {status}, and no JSON this tool can read")),
+        }
+    }
+
+    pub fn get(&self, path: &str) -> Told {
+        let req = self.agent.get(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build();
+        Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.call())
+    }
+
+    pub fn post(&self, path: &str, body: &Value) -> Told {
+        let mut req = self.agent.post(self.at(path)).config().timeout_global(Some(Duration::from_secs(15))).build()
+            .header("Content-Type", "application/json");
+        if !self.token.is_empty() {
+            req = req.header("Authorization", format!("Bearer {}", self.token));
+        }
+        Self::answer(if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.send(body.to_string()))
+    }
+
+    fn open(&self, path: &str, seconds: f64) -> Result<impl Read, String> {
+        let req = self.agent.get(self.at(path)).config()
+            .timeout_global(Some(Duration::from_secs_f64(seconds + 15.0))).build();
+        let res = if self.bridge.is_empty() { req } else { req.query("bridge", &self.bridge) }.call()
+            .map_err(|e| format!("the radio does not answer: {e}"))?;
+        if !res.status().is_success() {
+            return Err(Self::answer(Ok(res)).err().unwrap_or_default());
+        }
+        Ok(res.into_body().into_reader())
+    }
+
+    /// The last frame of `seconds` of watching. The radio hears a band for devices only while someone
+    /// watches it, and a burst that falls between two single frames is lost.
+    pub fn watch(&self, seconds: f64) -> Told {
+        let lines = BufReader::new(self.open("/api/stream", seconds)?).lines();
+        let end = Instant::now() + Duration::from_secs_f64(seconds);
+        let mut last = None;
+        for line in lines.map_while(Result::ok) {
+            last = line.strip_prefix("data: ").and_then(|f| serde_json::from_str(f).ok()).or(last);
+            if Instant::now() > end {
+                break;
+            }
+        }
+        last.ok_or_else(|| "the radio sent no spectrum".into())
+    }
+
+    /// `seconds` of what the receiver hears, or as much of it as came.
+    pub fn audio(&self, seconds: f64) -> Result<Vec<[f32; 2]>, String> {
+        let need = (seconds * AUDIO_RATE as f64) as usize * FRAME_BYTES;
+        let mut raw = Vec::with_capacity(need);
+        // a stream that breaks off is described as far as it came
+        let _ = self.open("/api/audio", seconds)?.take(need as u64).read_to_end(&mut raw);
+        let sample = |b: &[u8]| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0;
+        Ok(raw.chunks_exact(FRAME_BYTES).map(|f| [sample(&f[..2]), sample(&f[2..])]).collect())
+    }
+}
+
+/// Stereo audio in words an agent reads: level, dominant frequency, where the energy is, each channel.
+pub fn describe(audio: &[[f32; 2]]) -> Told {
+    let skip = AUDIO_RATE / 10; // the filters settling
+    let heard = audio.get(skip..).filter(|h| h.len() >= skip).ok_or("no audio arrived")?;
+    let rms = |of: &dyn Fn(&[f32; 2]) -> f32| {
+        (heard.iter().map(|f| f64::from(of(f)).powi(2)).sum::<f64>() / heard.len() as f64).sqrt()
+    };
+    let mid = |f: &[f32; 2]| (f[0] + f[1]) / 2.0;
+    let size = 1 << heard.len().ilog2();
+    let turn = std::f64::consts::TAU / (size - 1) as f64;
+    let mut re: Vec<f64> = heard[..size].iter().enumerate()
+        .map(|(i, f)| f64::from(mid(f)) * (0.5 - 0.5 * (turn * i as f64).cos())).collect();
+    let mut im = vec![0.0; size];
+    fft(&mut re, &mut im);
+    let power: Vec<(f64, f64)> = (0..=size / 2).map(|k| ((k * AUDIO_RATE) as f64 / size as f64, re[k].powi(2) + im[k].powi(2)))
+        .filter(|(hz, _)| *hz >= 30.0).collect();
+    let total: f64 = power.iter().map(|(_, p)| p).sum();
+    let share = |lo: f64, hi: f64| {
+        let part: f64 = power.iter().filter(|(hz, _)| (lo..hi).contains(hz)).map(|(_, p)| p).sum();
+        round(100.0 * part / if total > 0.0 { total } else { 1.0 }, 1)
+    };
+    let top = power.iter().copied().fold((0.0, 0.0), |best, p| if p.1 > best.1 { p } else { best });
+    Ok(json!({ "seconds": round(heard.len() as f64 / AUDIO_RATE as f64, 2), "rms": round(rms(&mid), 4),
+        "peak": round(heard.iter().map(|f| f64::from(mid(f).abs())).fold(0.0, f64::max), 4), "dominant_hz": round(top.0, 1),
+        "energy_percent": { "30-300 Hz": share(30.0, 300.0), "300-3000 Hz": share(300.0, 3000.0),
+            "3-8 kHz": share(3000.0, 8000.0), "8-15 kHz": share(8000.0, 15_000.0) },
+        "stereo": { "left_rms": round(rms(&|f| f[0]), 4), "right_rms": round(rms(&|f| f[1]), 4),
+            "difference_rms": round(rms(&|f| f[0] - f[1]), 4) } }))
+}
+
+/// The newest frame of the current tuning: just after a retune the newest one can still be of the
+/// old band, so this waits, up to `wait`, for one whose centre and rate match.
+pub fn fresh_frame(mut get: impl FnMut(&str) -> Told, wait: Duration) -> Told {
+    let status = get("/api/status")?;
+    let asked = &status["params"];
+    let end = Instant::now() + wait;
+    loop {
+        let f = get("/api/spectrum")?;
+        if let Some(e) = f["error"].as_str() {
+            return Err(e.into());
+        }
+        if (num(&f["freq"]), num(&f["rate"])) == (num(&asked["freq"]), num(&asked["rate"])) || Instant::now() > end {
+            return Ok(f);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The kinds, one kind's entities, or one entity, as the page's WebMCP tool answers too.
+fn entity(args: &Value) -> Told {
+    let data = &*ENTITIES;
+    let names = |of: &mut dyn Iterator<Item = &Value>, key: &str| of.filter_map(|v| v[key].as_str()).collect::<Vec<_>>().join(", ");
+    let Some(asked) = args["kind"].as_str().filter(|k| !k.is_empty()) else { return Ok(only(data, &["site", "kinds"])) };
+    let kind = list(&data["kinds"]).find(|k| k["kind"] == asked || k["plural"] == asked)
+        .ok_or_else(|| format!("unknown kind: {asked} (one of {})", names(&mut list(&data["kinds"]), "plural")))?;
+    let mut every = list(&data["entities"]).filter(|e| e["kind"] == kind["kind"]);
+    let Some(id) = args["id"].as_str().filter(|i| !i.is_empty()) else {
+        let mut told = kind.clone();
+        told["entities"] = every.map(|e| only(e, &["id", "title", "summary", "page"])).collect();
+        return Ok(told);
+    };
+    every.clone().find(|e| e["id"] == id).cloned()
+        .ok_or_else(|| format!("no {} {id} (one of {})", kind["kind"].as_str().unwrap_or_default(), names(&mut every, "id")))
+}
+
+/// A frequency or a width as the API takes it: whole hertz.
+fn hertz(args: &Value, key: &str, scale: f64) -> Result<Option<Value>, String> {
+    match args.get(key) {
+        None => Ok(None),
+        Some(v) => v.as_f64().map(|x| Some(json!((x * scale).round_ties_even() as i64))).ok_or_else(|| format!("{key} must be a number")),
+    }
+}
+
+/// The body of POST /api/tune for the tool's arguments; one the tool does not know is refused.
+pub fn tuning(args: &Value) -> Told {
+    let tune = list(&SPEC["tools"]).find(|t| t["name"] == "tune").expect("server/mcp.json has the tool tune");
+    let known = &tune["inputSchema"]["properties"];
+    let empty = Map::new();
+    let given = args.as_object().unwrap_or(&empty);
+    let mut unknown: Vec<&str> = given.keys().map(String::as_str).filter(|k| known.get(k).is_none()).collect();
+    if !unknown.is_empty() {
+        unknown.sort_unstable();
+        return Err(format!("unknown argument(s): {}", unknown.join(", ")));
+    }
+    let mut body = Map::new();
+    for (key, v) in given {
+        let (name, scale) = match key.as_str() {
+            "freq_mhz" => ("freq", 1e6),
+            "span_mhz" => ("rate", 1e6),
+            "listen_mhz" => ("listen", 1e6),
+            "width_khz" => ("width", 1e3),
+            _ => {
+                body.insert(key.clone(), v.clone());
+                continue;
+            }
+        };
+        body.extend(hertz(args, key, scale)?.map(|hz| (name.into(), hz)));
+    }
+    Ok(body.into())
+}
+
+/// The spectrum in `points` levels, each the highest of its share of the bins.
+fn levels(db: &Value, points: usize) -> Vec<f64> {
+    let db: Vec<f64> = list(db).map(num).collect();
+    (0..points).filter_map(|i| {
+        let from = i * db.len() / points;
+        let to = ((i + 1) * db.len() / points).max(from + 1);
+        db.get(from..to).map(|part| round(part.iter().copied().fold(f64::NEG_INFINITY, f64::max), 1))
+    }).collect()
+}
+
+fn spectrum(f: &Value, name: &str, args: &Value) -> Value {
+    let peaks: Value = list(&f["peaks"]).map(|p| json!({ "mhz": round(num(&p["hz"]) / 1e6, 4), "dbfs": p["db"],
+        "above_floor_db": round(num(&p["db"]) - num(&f["floor"]), 1), "station": p["name"] })).collect();
+    let centre = num(&f["freq"]) / 1e6;
+    if name == "peaks" {
+        return json!({ "centre_mhz": centre, "floor_dbfs": f["floor"], "peaks": peaks, "simulated": f["simulated"] });
+    }
+    let points = args["points"].as_f64().unwrap_or(128.0).clamp(16.0, 1024.0) as usize;
+    json!({ "centre_mhz": centre, "span_mhz": num(&f["rate"]) / 1e6, "rbw_hz": f["rbw"], "averages": f["averages"],
+        "floor_dbfs": f["floor"], "simulated": f["simulated"], "peaks": peaks, "db": levels(&f["db"], points) })
+}
+
+/// `more`'s fields after those of `told`; nothing when there are none.
+fn with(mut told: Value, more: &Value) -> Option<Value> {
+    let more = more.as_object().filter(|m| !m.is_empty())?;
+    told.as_object_mut()?.extend(more.clone());
+    Some(told)
+}
+
+pub fn call(api: &Api, name: &str, args: &Value) -> Told {
+    let frame = || fresh_frame(|path| api.get(path), Duration::from_secs(5));
+    match name {
+        "status" => api.get("/api/status"),
+        "bridges" => api.get("/api/bridges"),
+        "presets" => Ok(PRESETS.clone()),
+        "dsp_chain" => Ok(PLATES.clone()),
+        "entity" => entity(args),
+        "tune" => api.post("/api/tune", &tuning(args)?),
+        "spectrum" | "peaks" => Ok(spectrum(&frame()?, name, args)),
+        "devices" => {
+            let mut f = frame()?;
+            if f["devices"].is_object() {
+                f = api.watch(args["seconds"].as_f64().unwrap_or(10.0).clamp(DEVICES_S.0, DEVICES_S.1))?;
+            }
+            with(json!({ "centre_mhz": num(&f["freq"]) / 1e6, "simulated": f["simulated"] }), &f["devices"])
+                .ok_or_else(|| "no device of a known protocol sends in this span: tune freq_mhz 434, span_mhz 2".into())
+        }
+        "receiver" => {
+            let f = frame()?;
+            with(json!({ "listen_mhz": num(&f["listen"]) / 1e6, "mode": f["mode"], "simulated": f["simulated"],
+                "demodulated_in": "server" }), &f["channel"])
+                .ok_or_else(|| "no channel: tune listen_mhz and listen first; the receiver runs while someone listens".into())
+        }
+        "listen" => {
+            let seconds = args["seconds"].as_f64().unwrap_or(2.0).clamp(AUDIO_S.0, AUDIO_S.1);
+            if let Some(hz) = hertz(args, "listen_mhz", 1e6)? {
+                api.post("/api/tune", &json!({ "listen": hz }))?;
+            }
+            let hz = num(&api.get("/api/params")?["listen"]);
+            if hz == 0.0 {
+                return Err("no channel: pass listen_mhz inside the tuned band".into());
+            }
+            let mut told = describe(&api.audio(seconds)?)?;
+            told["listen_mhz"] = json!(hz / 1e6);
+            Ok(told)
+        }
+        _ => Err(format!("unknown tool: {name}")),
+    }
+}
+
+/// One JSON-RPC message in, the response out; none for a notification.
+pub fn handle(api: &Api, msg: &Value) -> Option<Value> {
+    let id = msg.get("id").filter(|id| !id.is_null())?;
+    let method = msg["method"].as_str().unwrap_or_default();
+    let result = match method {
+        "initialize" => json!({ "protocolVersion": PROTOCOL, "capabilities": { "tools": {} },
+            "serverInfo": { "name": "waveglass", "version": env!("CARGO_PKG_VERSION") },
+            "instructions": "One shared, receive-only software-defined radio. Tune, read the spectrum and peaks, and listen to FM." }),
+        "ping" => json!({}),
+        "tools/list" => json!({ "tools": SPEC["tools"] }),
+        "tools/call" => {
+            let p = &msg["params"];
+            let told = call(api, p["name"].as_str().unwrap_or_default(), &p["arguments"]);
+            let (text, wrong) = told.map_or_else(|e| (e, true), |v| (v.to_string(), false));
+            json!({ "content": [{ "type": "text", "text": text }], "isError": wrong })
+        }
+        _ => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("method not found: {method}") } })),
+    };
+    Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+/// Answers every line of `input` until it ends.
+pub fn serve(api: &Api, input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
+    for line in input.lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let out = serde_json::from_str(&line).map_or_else(
+            |_| Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "parse error" } })),
+            |msg| handle(api, &msg));
+        if let Some(out) = out {
+            writeln!(output, "{out}")?;
+            output.flush()?;
+        }
+    }
+    Ok(())
+}
