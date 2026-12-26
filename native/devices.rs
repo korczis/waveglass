@@ -374,14 +374,23 @@ mod tests {
 
     #[test]
     fn every_record_is_read_off_the_air_and_no_device_number_is_given_out() {
+        // the frames that records share to the last bit: said to be open, with every name, and no device
+        let shared = json!({
+            "wh5": ["wh2", "wh5"],
+            "pt2262": ["conrad-rsl366", "ev1527", "pt2262"],
+            "brennenstuhl-rcs-1000": ["brennenstuhl-rcs-1000", "ev1527", "pt2262"],
+            "conrad-rsl366": ["conrad-rsl366", "ev1527", "pt2262"],
+        });
         for r in records().into_iter().filter(|r| r["radio"]["kind"] == "ook") {
             let mut d = Devices::new(RATE, records()).unwrap();
             let values = r["example"]["values"].clone();
             let read = listen(&mut d, &air(&[(r.clone(), values.clone())], 1.6, -50.0), 100.0);
             let report = d.report();
-            // the one frame two records share to the last bit: said to be open, and no device
-            if r["id"] == "wh5" {
-                assert_eq!((read, &report["devices"], &report["unsure"][0]["protocols"]), (0, &json!([]), &json!(["wh2", "wh5"])));
+            if let Some(names) = shared.get(r["id"].as_str().unwrap()) {
+                assert_eq!((read, &report["devices"], &report["unsure"][0]["protocols"]), (0, &json!([]), names));
+                // its own record alone reads it, so it is the others that keep it open and not the air
+                let mut alone = Devices::new(RATE, vec![r.clone()]).unwrap();
+                assert_eq!(listen(&mut alone, &air(&[(r.clone(), values)], 1.6, -50.0), 100.0), 1, "{}", r["id"]);
                 continue;
             }
             assert_eq!(read, 1, "{}: {report}", r["id"]);

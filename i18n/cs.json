@@ -2138,9 +2138,36 @@
   "Wind: <1/>": "Vítr: <1/>",
   "Gusts: <1/>": "Nárazy: <1/>",
   "Wind from: <1/>": "Vítr od: <1/>",
-  "Alecto V1 rain": "Alecto V1, srážkoměr"
+  "Alecto V1 rain": "Alecto V1, srážkoměr",
+  "Switched on": "Zapnuto",
+  "The whole group": "Celá skupina",
+  "Message number": "Číslo zprávy",
+  "Message number: <1/>": "Číslo zprávy: <1/>",
+  "Reports the end too": "Hlásí i konec",
+  "Checks in on its own": "Hlásí se samo",
+  "Remotes of motors for blinds and curtains, sold under many names. The button is {1}, {2}, {3} or {4} to open, {5} or {6} to stop, {7}, {8}, {9} or {10} to close: two kinds of remote send the opposite bits.": "Ovladače motorů rolet a závěsů, prodávané pod mnoha názvy. Tlačítko {1}, {2}, {3} nebo {4} otevírá, {5} nebo {6} zastaví, {7}, {8}, {9} nebo {10} zavírá: dva druhy ovladačů posílají opačné bity.",
+  "Wall switches and remotes of self-learning sockets, sold as KlikAanKlikUit, Intertechno and Nexa. Each has a number of its own and says which channel goes on or off. The command of a dimmer is not read.": "Nástěnné vypínače a ovladače samoučících se zásuvek, prodávané jako KlikAanKlikUit, Intertechno a Nexa. Každý má vlastní číslo a řekne, který kanál se zapíná nebo vypíná. Příkaz stmívače se nečte.",
+  "Door contacts and motion sensors of Visonic alarms. Each sends its number, whether it is in alarm, its cover and its battery. This page only listens: nothing here can send or silence one, and the keyfobs with a changing code are not read.": "Dveřní kontakty a pohybová čidla alarmů Visonic. Každé pošle své číslo, zda hlásí poplach, stav krytu a baterie. Stránka jen poslouchá: nic tu nemůže čidlo napodobit ani umlčet a klíčenky s proměnným kódem se nečtou.",
+  "Door contacts, motion sensors and pendants of X10 alarms. Each sends its number and a message, both with a check. This page only listens: nothing here can send or silence one.": "Dveřní kontakty, pohybová čidla a přívěsky alarmů X10. Každé zařízení pošle své číslo a zprávu, obojí s kontrolou. Stránka jen poslouchá: nic tu nemůže čidlo napodobit ani umlčet.",
+  "Remotes and motion sensors that switch the lamps and appliances of an X10 house. A frame says a house, a unit and what to do, each byte followed by its complement. The button is a number: which unit it is, and on or off, stands in its bits.": "Ovladače a pohybová čidla, která spínají lampy a spotřebiče v domě s X10. Rámec říká dům, jednotku a co udělat, za každým bajtem jde jeho doplněk. Tlačítko je číslo: která jednotka to je a zda zapnout, nebo vypnout, stojí v jeho bitech.",
+  "pulse {1} µs, gap {2} µs, then pulse {3} µs, gap {4} µs": "pulz {1} µs, mezera {2} µs, potom pulz {3} µs, mezera {4} µs",
+  "an exclusive or of {1} bits in the frame, {2} equal rows": "exkluzivní součet v rámci ({1} bity) a {2} shodné řady",
+  "an exclusive or of {1} bits in the frame, an exclusive or of {2} bits in the frame": "dva exkluzivní součty v rámci ({1} a {2} bitů)",
+  "The encoder chip in remotes for sockets, gates, alarms and toys. Each of its twelve pins is wired low, high or left open, so the code is in the solder or in switches and never changes.": "Kódovací čip v ovladačích zásuvek, vrat, alarmů a hraček. Každý z dvanácti vývodů je připojený na nízkou nebo vysokou úroveň, nebo je volný. Kód je tedy daný pájením nebo přepínači a nikdy se nemění.",
+  "Sets of radio sockets A to D with five small switches for the house code. The sockets of ELRO send the same frame, so the brand cannot be told. There are {1} house codes, and many sets keep the one they came with.": "Sady rádiových zásuvek A až D s pěti přepínači pro kód domu. Zásuvky ELRO posílají stejný rámec, takže se značka nedá poznat. Kódů domu je {1} a mnoha sadám zůstává ten z výroby.",
+  "Radio sockets set by two small wheels, a house from {1} to {2} and a key from {3} to {4}. All of them share sixteen codes, so a neighbour's remote may switch yours.": "Rádiové zásuvky, které se nastavují dvěma kolečky: dům od {1} do {2} a tlačítko od {3} do {4}. Všechny se dělí o šestnáct kódů, takže vaši zásuvku může přepnout i sousedův ovladač.",
+  "Holtek's {1}^{2} encoders in car and house alarms, garage doors and cordless remotes: eighteen pins, each wired low, high or left open. The code never changes, so a remote once heard is known for good.": "Kódovací čipy Holtek {1}^{2} v alarmech aut a domů, garážových vratech a bezdrátových ovladačích: osmnáct vývodů, každý na nízké nebo vysoké úrovni, nebo volný. Kód se nikdy nemění, takže ovladač, který jednou zachytíte, už poznáte vždycky.",
+  "A pin left open": "Volný vývod",
+  "a zero, then a one": "nula, pak jednička",
+  "a one, then a zero": "jednička, pak nula",
+  "A pin low or high": "Vývod na nízké nebo vysoké úrovni",
+  "two zeros or two ones": "dvě nuly nebo dvě jedničky"
  },
  "same": [
+  "Dooya",
+  "KlikAanKlikUit",
+  "Visonic PowerCode",
+  "X10 Security",
   "OSCILLA ↗",
   "SoapySDR",
   "postMessage",
@@ -2206,6 +2233,8 @@
   "Opus XT300",
   "Paradox Magellan",
   "Prologue",
-  "ThermoPro TX-{1}"
+  "ThermoPro TX-{1}",
+  "Brennenstuhl RCS {1}",
+  "Conrad RSL366"
  ]
 }

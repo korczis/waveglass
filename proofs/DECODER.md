@@ -115,9 +115,12 @@ no encoder with the decoder) corroborates it on a concrete record.
 ## Codings of cells, checks and fields
 
 `Cells.lean` proves the codings of one clock (Manchester, NRZ): the runs of a burst give back its cells, a
-row is found behind the bits that stand before it, and what was sent is what is read. `Checks.lean` proves
+row is found behind the bits that stand before it, and what was sent is what is read. `Complement.lean` proves
+the same of bits sent each with its complement, and that one wrong symbol leaves no row. `Checks.lean` proves
 that a changed bit changes a CRC, a digest and a parity, and a changed unit a sum and an exclusive or.
-`Fields.lean` proves the order of bits and the signed numbers. Each file says at its head what it does not
+`Fields.lean` proves the order of bits and the signed numbers. `States.lean` proves the pins of three states: every
+number of a field comes back, a row that is read is the row that number is written as, and the fourth pair is
+read nowhere. Each file says at its head what it does not
 cover: rounding of measured times, decimal digits and scales, more than one wrong bit. No record is yet
 shown to meet what `air_read` asks of it.
 

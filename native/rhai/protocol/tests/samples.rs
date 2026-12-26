@@ -19,6 +19,12 @@ pub(super) fn keyfob() -> Value {
         "frame": { "bits": 24, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }],
         "fields": [{ "name": "address", "bits": 16, "tristate": true }, { "name": "data", "bits": 8, "tristate": true }] })
 }
+/// A socket's remote with code wheels: pins that are low or open, the lowest digit first, then on or off.
+pub(super) fn wheels() -> Value {
+    json!({ "id": "w", "line": { "zero": [1, 3], "one": [3, 1], "mark": [1, 31], "unit": [150, 600], "tolerance": 0.35, "open": 1 },
+        "frame": { "bits": 24, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }],
+        "fields": [{ "name": "id", "bits": 8, "digits": [0, -1, 1], "lsb": true }, { "name": "channel", "bits": 8, "digits": [0, -1, 1], "lsb": true, "add": 1 }, { "bits": 4, "fixed": 1 }, { "name": "on", "bits": 4, "of": [4, 5] }] })
+}
 pub(super) fn gapfob() -> Value {
     // a gap-first remote (HT12E/HT6P20-style): a bit is the gap before its pulse, so the record
     // states its pairs [gap, pulse] and the mark [pilot, sync]
@@ -30,6 +36,11 @@ pub(super) fn station() -> Value {
     json!({ "id": "s", "line": { "zero": [1500, 1000], "one": [500, 1000], "tolerance": 0.25 }, "frame": { "bits": 32, "repeats": 1, "lead": [6, 9] },
         "checks": [{ "kind": "crc", "width": 8, "poly": 0x31, "init": 0, "over": [0, 24] }],
         "fields": [{ "bits": 4, "fixed": 4 }, { "name": "temperature", "bits": 12, "magnitude": true, "scale": 0.1 }, { "name": "humidity", "bits": 8, "absent": 255 }, { "bits": 8, "check": true }] })
+}
+/// A wall switch that sends every bit and then its complement, told by the gap.
+pub(super) fn switch() -> Value {
+    json!({ "id": "w", "line": { "complement": true, "zero": [250, 250], "one": [250, 1250], "mark": [250, 2500], "tolerance": 0.3 },
+        "frame": { "bits": 8, "repeats": 4 }, "checks": [{ "kind": "agree", "times": 3 }], "fields": [{ "name": "id", "bits": 8 }] })
 }
 pub(super) fn sent(r: &Value, v: Value) -> Vec<f64> {
     encode(r, &v).unwrap()["runs"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()

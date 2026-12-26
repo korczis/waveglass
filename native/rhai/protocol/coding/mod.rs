@@ -5,6 +5,7 @@ use super::frame::Frame;
 use serde_json::Value;
 
 mod cells;
+mod complement;
 mod manchester;
 mod nrz;
 mod pairs;
@@ -25,6 +26,8 @@ pub(super) struct Air {
 pub(super) enum Coding {
     /// A bit is a pulse and a gap, of lengths of their own.
     Pairs(pairs::Line),
+    /// A bit is two such symbols, the second the complement of the first.
+    Complement(pairs::Line),
     /// A bit is one or two cells of one length, each with the carrier on or off.
     Cells(cells::Line),
 }
@@ -33,6 +36,7 @@ impl Coding {
     /// The coding of a record, or nothing for a name that is none.
     pub fn of(record: &Value) -> Option<Coding> {
         match record["line"]["code"].as_str() {
+            None if record["line"]["complement"] == true => Some(Coding::Complement(pairs::Line::of(record))),
             None => Some(Coding::Pairs(pairs::Line::of(record))),
             Some("manchester") => Some(Coding::Cells(cells::Line::of(record, manchester::symbols(record)))),
             Some("nrz") => Some(Coding::Cells(cells::Line::of(record, nrz::symbols()))),
@@ -44,6 +48,7 @@ impl Coding {
     pub fn rows(&self, runs: &[f64], frame: &Frame, holds: &dyn Fn(&[bool]) -> bool) -> Vec<Vec<bool>> {
         match self {
             Coding::Pairs(line) => line.rows(runs, frame.bits, frame.lead, frame.tail),
+            Coding::Complement(line) => complement::rows(line, runs, frame.bits),
             Coding::Cells(line) => line.rows(runs, frame, holds),
         }
     }
@@ -51,6 +56,7 @@ impl Coding {
     pub fn air(&self, bits: &[bool], frame: &Frame) -> Air {
         match self {
             Coding::Pairs(line) => line.air(bits, frame.lead.map_or(0, |[_, most]| most), frame.repeats),
+            Coding::Complement(line) => complement::air(line, bits, frame.repeats),
             Coding::Cells(line) => line.air(bits, frame),
         }
     }

@@ -33,6 +33,14 @@ or, a digest, a parity or a reflected CRC.
 - Codings of one clock share `coding/cells.rs`. They have no mark, so a record states the bits before its
   frame (`frame.after`) and must carry a check.
 - The encoder says where the rows and bits of its burst stand, so the page draws a coding it does not know.
+- Pins of three states (PT2262, Holtek 3^18) are read from the bits of a row, in `states.rs`, and are
+  no coding: their pulses are those of `coding/pairs`, and only the meaning of two bits is new. `line.open` says which mixed
+  pair is an open pin, and the other makes the row nobody's. It holds for the fields of pins alone, because
+  Holtek sends that very pair twice as its sync. A field states what each state is as a digit; a field with a list says
+  which of its numbers the bits are, for switches where one pin of four is low.
+- A chip and the brands that use it are records of their own and rivals of each other and of the EV1527. A brand is never
+  put before its chip for having more constants: a burst of theirs is open, as ADR 0020 asks, and that costs the
+  names of 3.2 percent of the EV1527 codes, which were certain before and are open now.
 - What is written here is written from the rules themselves. No code, table or layout of a GPL decoder is taken.
 
 ## Alternatives rejected

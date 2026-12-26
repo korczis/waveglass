@@ -31,7 +31,17 @@
   "rtl_433:lacrossetx": "lacrosse-tx3",
   "rtl_433:ambient_weather": "ambient-f007th",
   "mayhem:w-ambient": "ambient-f007th",
-  "rtl_433:thermopro_tx2": "thermopro-tx-2"
+  "rtl_433:ht680": "ht600",
+  "rtl_433:thermopro_tx2": "thermopro-tx-2",
+  "flipper:intertechno_v3": "klikaanklikuit",
+  "mayhem:s-intertechnov3": "klikaanklikuit",
+  "rtl_433:newkaku": "klikaanklikuit",
+  "rtl_433:X10_RF": "x10",
+  "mayhem:s-x10": "x10",
+  "rtl_433:x10_sec": "x10-security",
+  "rtl_433:visonic_powercode": "visonic-powercode",
+  "flipper:dooya": "dooya",
+  "mayhem:s-dooya": "dooya"
  },
  "out": {
   "a rolling code": [

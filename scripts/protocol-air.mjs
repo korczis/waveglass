@@ -16,8 +16,11 @@ export function keyed({ line, frame }) {
   const symbol = line.first === 'gap'
     ? ([gap, pulse]) => `gap ${gap}${unit}, pulse ${pulse}${unit}`
     : ([on, off]) => `pulse ${on}${unit}, gap ${off}${unit}`;
-  return [['A zero', symbol(line.zero)], ['A one', symbol(line.one)], ...(line.mark ? [['A row starts with', symbol(line.mark)]] : []),
+  // a bit and its complement: two symbols a bit, the first of which is the bit
+  const [zero, one] = line.complement ? [[line.zero, line.one], [line.one, line.zero]].map((two) => two.map(symbol).join(', then ')) : [symbol(line.zero), symbol(line.one)];
+  return [['A zero', zero], ['A one', one], ...(line.mark ? [['A row starts with', symbol(line.mark)]] : []),
     ...(frame.lead ? [['Before the frame', `${frame.lead[0]} to ${frame.lead[1]} ones`]] : []),
+    ...(line.open ? [['A pin left open', line.open === 1 ? 'a zero, then a one' : 'a one, then a zero'], ['A pin low or high', 'two zeros or two ones']] : []),
     ...(line.unit ? [['One unit, T', `${line.unit[0]} to ${line.unit[1]} µs, measured in each burst`]] : [])];
 }
 

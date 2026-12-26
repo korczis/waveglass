@@ -1,6 +1,6 @@
 //! What the bits of a row say by the fields of a record, and the bits that say it.
 use super::bits::{ordered, read, written};
-use super::list;
+use super::{list, states};
 use serde_json::{json, Map, Value};
 
 /// The number a field's bits are: four bits a digit where it is written in decimal, None for no digit.
@@ -48,32 +48,28 @@ pub(super) fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>>
         let n = width(f);
         let slice = row.get(at..at + n)?;
         at += n;
-        // a tri-state field (PT2262 and its kin): every two elements are one digit, 0, 1 or F (float)
         if f["tristate"] == true {
-            let mut code = String::new();
-            for p in slice.chunks(2) {
-                if p.len() != 2 {
-                    return None;
-                }
-                code.push(match (p[0], p[1]) {
-                    (false, false) => '0',
-                    (true, true) => '1',
-                    (false, true) => 'F',
-                    (true, false) => return None, // a wide-then-narrow pair keys no tri-state digit
-                });
-            }
-            out.insert(f["name"].as_str()?.into(), json!(code));
+            out.insert(f["name"].as_str()?.into(), json!(states::text(&record["line"], slice)?));
             continue;
         }
         if f["check"] == true || f["spare"] == true {
             continue; // `whole` judged the one, and nobody knows what the other says
         }
-        let raw = number(f, slice)?;
+        let mut raw = if f["digits"].is_array() { states::number(&record["line"], f, slice)? } else { number(f, slice)? };
+        let mut wide = n;
         if let Some(known) = f["of"].as_array() {
-            if !known.contains(&json!(raw)) {
-                return None;
+            let place = known.iter().position(|k| *k == json!(raw))?;
+            if f["name"].is_null() {
+                continue;
             }
-            continue;
+            if f["name"].is_null() {
+                continue;
+            }
+            // a field that has a name says which of them it is; two are a no and a yes, as of a single bit
+            (raw, wide) = (place as u64, if known.len() == 2 { 1 } else { n });
+        }
+        if f["only"].as_array().is_some_and(|known| !known.contains(&json!(raw))) {
+            return None; // it is itself the number, and this one is not among those the device sends
         }
         if f["absent"].as_u64() == Some(raw) {
             continue; // the device says that it does not measure this: no value, and not a zero
@@ -84,7 +80,7 @@ pub(super) fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>>
             }
             continue;
         }
-        let v = value(f, raw, n as u32);
+        let v = value(f, raw, wide as u32);
         let beyond = |key: &str, off: fn(f64, f64) -> bool| f[key].as_f64().zip(v.as_f64()).is_some_and(|(limit, x)| off(x, limit));
         if beyond("min", |x, low| x < low) || beyond("max", |x, high| x > high) {
             return None; // a humidity of 180 % is another device's frame
@@ -94,30 +90,19 @@ pub(super) fn values(record: &Value, row: &[bool]) -> Option<Map<String, Value>>
     Some(out)
 }
 
-/// The bits of one field for the values given: the inverse of `values`.
-pub(super) fn bits(f: &Value, given: &Value) -> Result<Vec<bool>, String> {
+/// The bits of one field for the values given, on this line: the inverse of `values`.
+pub(super) fn bits(line: &Value, f: &Value, given: &Value) -> Result<Vec<bool>, String> {
     let n = width(f);
     if f["tristate"] == true {
         let name = f["name"].as_str().unwrap_or_default();
         let code = given[name].as_str().ok_or_else(|| format!("{name} has no value"))?;
-        if code.chars().count() * 2 != n {
-            return Err(format!("{name} does not fit its {n} bits"));
-        }
-        let mut pairs = Vec::with_capacity(n);
-        for c in code.chars() {
-            pairs.extend(match c {
-                '0' => [false, false],
-                '1' => [true, true],
-                'F' | 'f' => [false, true],
-                _ => return Err(format!("{name} is not a tri-state code of 0, 1 and F")),
-            });
-        }
-        return Ok(pairs);
+        let pins = states::from_text(line, code).ok_or_else(|| format!("{name} is not a code of 0, 1 and F"))?;
+        return if pins.len() == n { Ok(pins) } else { Err(format!("{name} does not fit its {n} bits")) };
     }
     let raw = match f["fixed"].as_u64() {
         Some(v) => v,
         None if f["check"] == true || f["spare"] == true => 0, // the one is made of the others below; the other is not known
-        None if f["of"].is_array() => f["of"][0].as_u64().unwrap_or(0),
+        None if f["of"].is_array() && f["name"].is_null() => f["of"][0].as_u64().unwrap_or(0),
         None if f["absent"].is_u64() && given[f["name"].as_str().unwrap_or_default()].is_null() => f["absent"].as_u64().unwrap_or(0),
         None => {
             let name = f["name"].as_str().unwrap_or_default();
@@ -129,14 +114,22 @@ pub(super) fn bits(f: &Value, given: &Value) -> Result<Vec<bool>, String> {
             let range = match () {
                 () if f["signed"] == true => -half..half,
                 () if f["magnitude"] == true => 1 - half..half,
-                () => 0..1i64 << n,
+                () => 0..f["of"].as_array().map(|of| of.len() as i64).or(states::room(f, n).map(|r| r as i64)).unwrap_or(1i64 << n),
             };
+            if f["only"].as_array().is_some_and(|known| !known.contains(&json!(raw))) {
+                return Err(format!("{name} is none of the numbers it can be"));
+            }
             if !range.contains(&raw) {
                 return Err(format!("{name} does not fit its {n} bits"));
             }
             let sign = if f["magnitude"] == true && raw < 0 { half } else { 0 };
             let raw = if sign > 0 { -raw } else { raw };
-            if f["bcd"] == true {
+            if f["digits"].is_array() {
+                return states::written(line, f, raw as u64, n).ok_or_else(|| format!("{name} is {raw}, which no state of its pins makes"));
+            }
+            if let Some(known) = f["of"].as_array() {
+                known[raw as usize].as_u64().unwrap_or(0)
+            } else if f["bcd"] == true {
                 if raw >= 10i64.pow(n as u32 / 4) || (f["magnitude"] == true && raw >= 8 * 10i64.pow(n as u32 / 4 - 1)) {
                     return Err(format!("{name} does not fit its {} digits", n / 4));
                 }
@@ -151,7 +144,7 @@ pub(super) fn bits(f: &Value, given: &Value) -> Result<Vec<bool>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::samples::{heard, keyfob, sent};
+    use super::super::samples::{heard, sent};
     use super::super::{encode, examine};
     use super::*;
 
@@ -175,22 +168,31 @@ mod tests {
     }
 
     #[test]
-    fn a_tri_state_code_is_read_back() {
-        let v = json!({ "address": "0F1F0F10", "data": "1F0F" });
-        let got = heard(&keyfob(), &sent(&keyfob(), v.clone()));
-        assert_eq!(got[0]["values"]["address"], json!("0F1F0F10"), "{got}");
-        assert_eq!(got[0]["values"]["data"], json!("1F0F"), "{got}");
-        assert_eq!(got[0]["count"], json!(4));
-        // a wide pulse and then a narrow one is no digit, and neither is half a pair
-        let mut row = written(0, 24);
-        row[0] = true;
-        assert!(values(&keyfob(), &row).is_none());
-        assert!(values(&json!({ "fields": [{ "name": "code", "bits": 3, "tristate": true }] }), &row[1..]).is_none());
-        // a code of the wrong length, and a digit that is no tri-state digit, are refused
-        assert!(encode(&keyfob(), &json!({ "address": "0F1F0F1", "data": "1F0F" })).unwrap_err().contains("does not fit"));
-        assert!(encode(&keyfob(), &json!({ "address": "0F1F0FX0", "data": "1F0F" })).unwrap_err().contains("tri-state code"));
+    fn a_field_may_be_one_of_a_list() {
+        let r = json!({ "id": "l", "line": { "zero": [500, 1000], "one": [500, 2000], "mark": [500, 4000], "tolerance": 0.25 }, "frame": { "bits": 16, "repeats": 3 }, "checks": [{ "kind": "agree", "times": 3 }],
+            "fields": [{ "name": "channel", "bits": 8, "of": [0x15, 0x45, 0x51, 0x54], "add": 1 }, { "name": "on", "bits": 4, "of": [4, 1] }, { "name": "off", "bits": 4, "of": [4, 1], "flip": true }] });
+        for (channel, on, raw) in [(1, true, "1514"), (4, false, "5441")] {
+            let v = json!({ "channel": channel, "on": on, "off": on });
+            let got = &heard(&r, &sent(&r, v.clone()))[0];
+            assert_eq!((&got["values"], &got["raw"]), (&v, &json!(raw)));
+        }
+        for channel in [0, 5] {
+            assert!(encode(&r, &json!({ "channel": channel, "on": true, "off": true })).unwrap_err().contains("channel does not fit"), "{channel}");
+        }
+        assert!(values(&r, &written(0x1614, 16)).is_none(), "0x16 is none of the list");
     }
 
+    #[test]
+    fn a_named_field_may_be_one_of_a_few_numbers() {
+        let r = json!({ "id": "f", "line": { "zero": [500, 1000], "one": [500, 2000], "mark": [500, 4000], "tolerance": 0.25 },
+            "frame": { "bits": 8, "repeats": 3 }, "checks": [{ "kind": "agree", "times": 3 }], "fields": [{ "name": "button", "bits": 8, "only": [17, 85] }] });
+        let runs = sent(&r, json!({ "button": 85 }));
+        assert_eq!(heard(&r, &runs)[0]["values"], json!({ "button": 85 }));
+        assert!(encode(&r, &json!({ "button": 18 })).unwrap_err().contains("none of the numbers"));
+        let mut other = r.clone();
+        other["fields"][0]["only"] = json!([17, 18]);
+        assert_eq!(examine(&[other], &json!({ "runs": runs })).unwrap()["status"], "no_match");
+    }
     #[test]
     fn every_way_to_write_a_field_is_encoded_and_read_back() {
         let r = |fields: Value, checks: Value, bits: u64| json!({ "id": "f", "line": { "zero": [500, 1000], "one": [500, 2000], "mark": [500, 4000], "tolerance": 0.25 },

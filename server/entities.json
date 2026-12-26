@@ -38,7 +38,7 @@
    "title": "Device protocols",
    "about": "How sensors and remotes key their short bursts, each a record of its timing, its frame and what proves a reading. Read only: nothing is sent back.",
    "source": "protocols",
-   "count": 30,
+   "count": 39,
    "page": "https://korczis.github.io/waveglass/protocols/",
    "api": "https://korczis.github.io/waveglass/api/protocols.json"
   },
@@ -817,13 +817,18 @@
      "alecto-v1",
      "ambient-f007th",
      "auriol-afw2a1",
+     "brennenstuhl-rcs-1000",
      "bresser-3ch",
+     "conrad-rsl366",
+     "dooya",
      "eurochron-efth-800",
      "ev1527",
      "gt-wt-03",
      "hollarm",
      "ht12e",
+     "ht600",
      "ht6p20",
+     "klikaanklikuit",
      "lacrosse-tx3-humidity",
      "lacrosse-tx3",
      "nexus-th",
@@ -832,15 +837,19 @@
      "oregon-wgr800",
      "paradox-magellan",
      "prologue",
+     "pt2262",
      "rubicson",
      "thermopro-tx-2",
      "tx141w",
+     "visonic-powercode",
      "wh0530",
      "wh1050",
      "wh1080",
      "wh2",
      "wh2a",
-     "wh5"
+     "wh5",
+     "x10-security",
+     "x10"
     ],
     "guide": [
      "bands"
@@ -1071,6 +1080,27 @@
   },
   {
    "kind": "protocol",
+   "id": "brennenstuhl-rcs-1000",
+   "title": "Brennenstuhl RCS 1000",
+   "summary": "Sets of radio sockets A to D with five small switches for the house code. The sockets of ELRO send the same frame, so the brand cannot be told. There are 32 house codes, and many sets keep the one they came with.",
+   "page": "https://korczis.github.io/waveglass/protocols/brennenstuhl-rcs-1000/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/brennenstuhl-rcs-1000.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 24,
+    "rows": 4,
+    "fields": 3
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
    "id": "bresser-3ch",
    "title": "Bresser 3CH",
    "summary": "A thermometer and hygrometer with three channels. It repeats each reading, with a sum of its bytes.",
@@ -1083,6 +1113,48 @@
     "bits": 40,
     "rows": 15,
     "fields": 5
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "conrad-rsl366",
+   "title": "Conrad RSL366",
+   "summary": "Radio sockets set by two small wheels, a house from 1 to 4 and a key from 1 to 4. All of them share sixteen codes, so a neighbour's remote may switch yours.",
+   "page": "https://korczis.github.io/waveglass/protocols/conrad-rsl366/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/conrad-rsl366.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 24,
+    "rows": 4,
+    "fields": 3
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "dooya",
+   "title": "Dooya",
+   "summary": "Remotes of motors for blinds and curtains, sold under many names. The button is 17, 30, 225 or 238 to open, 85 or 170 to stop, 51, 60, 195 or 204 to close: two kinds of remote send the opposite bits.",
+   "page": "https://korczis.github.io/waveglass/protocols/dooya/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/dooya.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 40,
+    "rows": 8,
+    "fields": 2
    },
    "relations": {
     "band": [
@@ -1197,6 +1269,27 @@
   },
   {
    "kind": "protocol",
+   "id": "ht600",
+   "title": "HT600",
+   "summary": "Holtek's 3^18 encoders in car and house alarms, garage doors and cordless remotes: eighteen pins, each wired low, high or left open. The code never changes, so a remote once heard is known for good.",
+   "page": "https://korczis.github.io/waveglass/protocols/ht600/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/ht600.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 40,
+    "rows": 3,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
    "id": "ht6p20",
    "title": "HT6P20",
    "summary": "Holtek's 2^24 OTP encoder: twenty address bits and four data bits with a fixed 0101 anti-code, sent at 433.92 MHz behind alarms, gate and car-door remotes. A fixed code — it does not change, so a remote once heard is easy to copy.",
@@ -1209,6 +1302,27 @@
     "bits": 28,
     "rows": 4,
     "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "klikaanklikuit",
+   "title": "KlikAanKlikUit",
+   "summary": "Wall switches and remotes of self-learning sockets, sold as KlikAanKlikUit, Intertechno and Nexa. Each has a number of its own and says which channel goes on or off. The command of a dimmer is not read.",
+   "page": "https://korczis.github.io/waveglass/protocols/klikaanklikuit/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/klikaanklikuit.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 32,
+    "rows": 5,
+    "fields": 4
    },
    "relations": {
     "band": [
@@ -1410,6 +1524,27 @@
   },
   {
    "kind": "protocol",
+   "id": "pt2262",
+   "title": "PT2262",
+   "summary": "The encoder chip in remotes for sockets, gates, alarms and toys. Each of its twelve pins is wired low, high or left open, so the code is in the solder or in switches and never changes.",
+   "page": "https://korczis.github.io/waveglass/protocols/pt2262/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/pt2262.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 24,
+    "rows": 4,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
    "id": "rubicson",
    "title": "Rubicson",
    "summary": "Room and garden thermometers without a hygrometer, sold under many names in Europe. One sends its reading twelve times in a row, with a check.",
@@ -1464,6 +1599,27 @@
     "bits": 64,
     "rows": 3,
     "fields": 5
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "visonic-powercode",
+   "title": "Visonic PowerCode",
+   "summary": "Door contacts and motion sensors of Visonic alarms. Each sends its number, whether it is in alarm, its cover and its battery. This page only listens: nothing here can send or silence one, and the keyfobs with a changing code are not read.",
+   "page": "https://korczis.github.io/waveglass/protocols/visonic-powercode/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/visonic-powercode.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "security",
+    "frequency_mhz": 433.92,
+    "bits": 36,
+    "rows": 6,
+    "fields": 6
    },
    "relations": {
     "band": [
@@ -1590,6 +1746,48 @@
     "bits": 40,
     "rows": 1,
     "fields": 3
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "x10-security",
+   "title": "X10 Security",
+   "summary": "Door contacts, motion sensors and pendants of X10 alarms. Each sends its number and a message, both with a check. This page only listens: nothing here can send or silence one.",
+   "page": "https://korczis.github.io/waveglass/protocols/x10-security/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/x10-security.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "security",
+    "frequency_mhz": 433.92,
+    "bits": 32,
+    "rows": 1,
+    "fields": 2
+   },
+   "relations": {
+    "band": [
+     "433-mhz-ism"
+    ]
+   }
+  },
+  {
+   "kind": "protocol",
+   "id": "x10",
+   "title": "X10",
+   "summary": "Remotes and motion sensors that switch the lamps and appliances of an X10 house. A frame says a house, a unit and what to do, each byte followed by its complement. The button is a number: which unit it is, and on or off, stands in its bits.",
+   "page": "https://korczis.github.io/waveglass/protocols/x10/",
+   "api": "https://korczis.github.io/waveglass/api/protocols/x10.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=434.000&sr=2&m=nfm&step=25000",
+   "facts": {
+    "category": "remote",
+    "frequency_mhz": 433.92,
+    "bits": 32,
+    "rows": 1,
+    "fields": 2
    },
    "relations": {
     "band": [

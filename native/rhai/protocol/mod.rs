@@ -12,6 +12,7 @@
 //! | [`frame`] | how many bits a frame has and what stands around them |
 //! | [`coding`] | how bits stand on the air: runs to rows, and back |
 //! | [`check`] | what proves a row |
+//! | [`states`] | pins that are low, high or open, two bits each |
 //! | [`field`] | what the bits of a row say, and back |
 //! | [`burst`] | what a burst is by the records: `examine`, `decode` |
 //! | [`encode`] | the burst a device of a record would send |
@@ -24,6 +25,7 @@ mod coding;
 mod encode;
 mod field;
 mod frame;
+mod states;
 #[cfg(test)]
 #[path = "tests/samples.rs"]
 mod samples;
