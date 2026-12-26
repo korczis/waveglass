@@ -26,6 +26,7 @@ import Waveglass.Registry
 import Waveglass.Ring
 import Waveglass.Rows
 import Waveglass.Setup
+import Waveglass.Sigmf
 import Waveglass.Signals
 import Waveglass.Spectrum
 import Waveglass.Supervisor

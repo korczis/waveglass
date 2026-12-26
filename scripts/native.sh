@@ -23,6 +23,8 @@ node -e '
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/Cargo.toml --locked
 # What a scanner decides (native/core): its tests.
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/core/Cargo.toml --locked
+# A cut of the channel as a SigMF archive (native/sigmf): its tests.
+[ -z "$tests" ] || cargo test --quiet --manifest-path native/sigmf/Cargo.toml --locked
 # The band views' scripting host (native/rhai, ADR 0006): its tests, then the module the build and the page run.
 [ -z "$tests" ] || cargo test --quiet --manifest-path native/rhai/Cargo.toml --locked
 cargo rustc --quiet --manifest-path native/rhai/Cargo.toml --release --locked --target wasm32-unknown-unknown --lib --crate-type cdylib

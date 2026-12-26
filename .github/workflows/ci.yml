@@ -57,6 +57,8 @@ jobs:
         run: cargo bench --quiet --manifest-path native/core/Cargo.toml --locked --bench core -- --check
       - name: What the radio's memory costs (native/survey/bench.rs)
         run: cargo bench --quiet --manifest-path native/survey/Cargo.toml --locked --bench survey -- --check
+      - name: What a saved minute costs (native/sigmf/bench.rs)
+        run: cargo bench --quiet --manifest-path native/sigmf/Cargo.toml --locked --bench sigmf -- --check
       - name: What a shared radio costs (native/radio/bench.rs)
         run: cargo bench --quiet --manifest-path native/radio/Cargo.toml --locked --bench radio -- --check
       - name: What the programs in Rust cost (native/server/bench.rs)
