@@ -102,6 +102,70 @@ async function usbStartup(page, coverage) {
   }), 'the buffered block produced audio for the selected station');
 }
 
+async function unavailable(browser) {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'serial', { value: undefined });
+    Object.defineProperty(navigator, 'usb', { value: undefined });
+  });
+  await page.goto(new URL('app/?pane=radios', root).href);
+  await page.waitForFunction(() => window.__sdr?.frames > 1);
+  await page.click('#radio-usb-shortcut');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'usb');
+  assert.ok(await page.isDisabled('#btn-radio-flipper'));
+  assert.ok(await page.isDisabled('#btn-usb'));
+  assert.match(await page.textContent('#radio-flipper-state'), /no Web Serial/);
+  assert.match(await page.textContent('#usb-state'), /no WebUSB/);
+  assert.equal((await call(page, 'status')).page.flipper.supported, false);
+  await page.close();
+}
+
+async function call(page, name, args = {}) {
+  const reply = await page.webmcp.callTool(name, args);
+  assert.ok(!reply.isError, name);
+  return JSON.parse(reply.content[0].text);
+}
+
+async function catalogue(page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [id, target, control] of [
+    ['radio-selector', 'radios', '#radio-panel'],
+    ['flipper-zero', 'flipper', '#btn-flipper'],
+  ]) {
+    const response = await page.request.get(new URL(`api/features/${id}.json`, root).href);
+    assert.ok(response.ok());
+    const feature = await response.json();
+    const query = new URL(feature.app).search;
+    assert.equal(query, '?pane=' + target);
+    await page.goto(new URL('app/' + query, root).href);
+    await page.waitForSelector(control);
+    await page.waitForFunction(() => window.__sdr?.webmcp?.offered);
+    const record = await call(page, 'entity', { kind: 'feature', id });
+    assert.deepEqual(record.facts, feature.facts);
+    assert.equal(record.app, feature.app);
+    for (const [kind, related] of Object.entries(feature.relations)) {
+      assert.deepEqual(record.relations[kind], related.map((e) => e.id));
+    }
+    assert.equal(record.facts.connection.role, target === 'radios' ? 'selector' : 'companion');
+    assert.deepEqual((await call(page, 'status')).page.flipper,
+      { supported: true, busy: false, connected: false, listening: false });
+    assert.equal(await page.evaluate(() => window.__flipper.opens), 0);
+  }
+  await page.setViewportSize({ width: 1512, height: 844 });
+  await page.goto(new URL('app/?f=434&m=nfm', root).href);
+  await page.waitForFunction(() => window.__sdr?.frames > 1);
+  await page.click('#btn-band-edit');
+  assert.equal(await page.textContent('#band-file'), 'bands/433-mhz-ism.rhai');
+  const script = path.join(__dirname, '../examples/bands/433-mhz-ism.rhai');
+  await page.fill('#band-script', fs.readFileSync(script, 'utf8'));
+  await page.click('#band-apply');
+  await page.waitForSelector('#panel-density');
+  assert.equal(await page.locator('#tab-devices').count(), 0);
+  await page.click('#band-reset');
+  await page.waitForSelector('#tab-devices', { state: 'attached' });
+  assert.equal(await page.evaluate(() => window.__flipper.opens), 0);
+}
+
 async function recovery(browser) {
   const page = await browser.newPage({ viewport: { width: 1512, height: 844 }, colorScheme: 'dark' });
   const errors = [];
@@ -109,6 +173,8 @@ async function recovery(browser) {
   const cov = coverage && await require('./browser-coverage.cjs').record(page);
   await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
   await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
+  await step('the API, WebMCP and the Rhai example open the right controls without USB access',
+    () => catalogue(page));
   const set = (k) => page.evaluate((x) => window.__flipper.set(x), k);
   const opens = () => page.evaluate(() => window.__flipper.opens);
   const ready = (re) => page.waitForFunction((pattern) =>
@@ -132,9 +198,18 @@ async function recovery(browser) {
   await page.keyboard.press('ArrowDown');
   assert.equal(await focus(), 'btn-usb');
   await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Home');
+  const first = await focus();
+  await page.keyboard.press('End');
+  assert.notEqual(await focus(), first);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await focus(), first);
+  await page.click('#radio-usb-shortcut');
+  assert.equal(await focus(), 'btn-radio-flipper');
   await set({ known: true, held: 3 });
   await page.keyboard.press('Enter');
   await ready(/NetworkError/);
+  assert.equal((await call(page, 'status')).page.flipper.connected, false);
   assert.equal(await opens(), 3);
   assert.ok(await page.isVisible('#btn-radio-flipper-pick'));
   await shot('#radio-panel', 'busy');
@@ -173,6 +248,8 @@ async function recovery(browser) {
   assert.equal(await opens(), 10);
   assert.match(await page.textContent('#flipper-path'), /není karta/);
   await page.waitForSelector('#flipper-screen');
+  assert.deepEqual((await call(page, 'status')).page.flipper,
+    { supported: true, busy: false, connected: true, listening: false });
   await page.focus('#flipper-screen');
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => window.__flipper.log.includes('key 1 1'));
@@ -181,6 +258,7 @@ async function recovery(browser) {
   await page.click('#btn-radio-flipper-show');
   await page.click('#btn-flipper');
   await ready(/^odpojeno$/);
+  assert.equal((await call(page, 'status')).page.flipper.connected, false);
   await page.evaluate(() => window.__flipper.plug());
   assert.equal(await opens(), 10);
   await set({ refuse: {} });
@@ -251,12 +329,15 @@ async function recovery(browser) {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    args: ['--enable-features=WebMCP'],
   });
   try {
     await step('the radio selector reaches Web Serial before a server answers',
       () => firstClick(browser, true));
     await step('the Czech Flipper pane reaches Web Serial before a server answers',
       () => firstClick(browser, false));
+    await step('the USB shortcut focuses the explanation when neither API is available',
+      () => unavailable(browser));
     await step('a Flipper recovers while the same radio keeps playing', () => recovery(browser));
   } finally {
     await browser.close();

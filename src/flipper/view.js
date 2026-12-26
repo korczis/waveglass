@@ -315,10 +315,14 @@
     });
     $('flipper-large').addEventListener('click', () => { $('flipper-screen').focus(); return $('flipper-stage').requestFullscreen(); });
 
+    // A snapshot for WebMCP, without probing USB or exposing the screen, files or device identity.
+    const status = () => ({
+      supported: !!serial, busy, connected: !!link && !busy, listening: !!ear,
+    });
     paint();
     if (!serial) {
       tell(say('this browser has no Web Serial: Chrome or Edge on a computer, on a secure page, has it'), true);
-      return;
+      return status;
     }
     $('btn-radio-flipper-show').addEventListener('click', onOpen);
     for (const id of WAYS) {
@@ -333,6 +337,7 @@
       else connect(knownPort);
     });
     g.addEventListener('pagehide', () => { if (link) return disconnect(); });
+    return status;
   };
   g.WaveglassFlipperView.retry = retry;
 })(globalThis);

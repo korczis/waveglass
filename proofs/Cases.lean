@@ -111,6 +111,13 @@ def main : IO Unit := do
       IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
+  for n in [0, 1, 2, 5, 32] do
+    for pos in List.range (n + 1) do
+      let i := Int.ofNat pos - 1
+      for (key, name) in [(Selector.Key.home, "Home"), (.last, "End"),
+          (.up, "ArrowUp"), (.down, "ArrowDown"), (.other, "Tab")] do
+        let to := Selector.destination key i n
+        IO.println s!"[\"selector\",\"{name}\",{i},{n},{to}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
   -- a band against a radio's range: apart, touching, inside, across either end, and one frequency

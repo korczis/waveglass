@@ -21,8 +21,18 @@ It opens a Flipper by a click, mirrors its screen as it changes, and takes short
 
 It sends no rolling code, writes nothing to the card and changes no setting of the device. Infrared, NFC and RFID are reached through the Flipper's own menus only. No agent can transmit through it. It works in Chrome and Edge on a computer.
 
+## Connection
+
+- role: companion
+- transport: Web Serial
+- permission: user gesture
+- local_status: WebMCP status.page.flipper
+- control: in the page only
+
 ## Evidence
 
+- test: the API, WebMCP and the Rhai example open the right controls without USB access
+- test: test/bands.test.mjs
 - test: the Czech Flipper pane reaches Web Serial before a server answers
 - test: a Flipper recovers while the same radio keeps playing
 - test: the list of radios connects a Flipper, and says what to do each time it cannot
@@ -35,8 +45,7 @@ It sends no rolling code, writes nothing to the card and changes no setting of t
 - explained: even when its own display is broken
 - ui: btn-radio-flipper
 - ui: btn-flipper-pick
-- opens: ?f=433.920&m=nfm
-
-## Existence
-
-- api_mcp: not applicable, the Flipper hangs on the visitor's own computer and only the page reaches it; there is no server for an HTTP route, and no agent may transmit without a person's word in the page (ADR 0016)
+- api: /api/entities
+- mcp: entity
+- mcp: status
+- opens: ?pane=flipper

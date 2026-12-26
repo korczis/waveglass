@@ -35,6 +35,7 @@ import Waveglass.Recorder
 import Waveglass.Registry
 import Waveglass.Ring
 import Waveglass.Rows
+import Waveglass.Selector
 import Waveglass.Setup
 import Waveglass.Sigmf
 import Waveglass.Signals
