@@ -74,7 +74,7 @@
     }
     return { root, set: (values) => { for (const [key, dd] of Object.entries(cells)) set(dd, values[key]); } };
   }
-  const BUTTON = 'text-left rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:ring-1 aria-pressed:ring-brand';
+  const BUTTON = 'text-left rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:inset-ring aria-pressed:inset-ring-brand';
   window.WaveglassPanels = {};
   window.WaveglassCards = {}; // the card on the dial (src/cards/): the same contract, one to a band
   window.WaveglassPanelKit = { mhz, keyed, hold, set, part, node, lasted, ago, facts, BUTTON };

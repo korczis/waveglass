@@ -124,5 +124,7 @@
     return { held: () => !!(drag && drag.on) };
   }
 
-  g.WaveglassPan = { reach, placed, centred, aimed, along, inZoom, paced, gestures };
+  // A new intent invalidates all older replies, even while the dial is still debouncing.
+  const accepted = (latest, ticket, dial, echo) => ticket === latest ? echo : dial;
+  g.WaveglassPan = { accepted, reach, placed, centred, aimed, along, inZoom, paced, gestures };
 })(globalThis);

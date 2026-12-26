@@ -25,6 +25,7 @@ Turning the dial finds no station by itself: the scan is a button of its own.
 
 ## Evidence
 
+- test: the newest station wins over wheel, retries and stale replies
 - test: arrow keys tune by the step
 - test: the wheel over a digit tunes that digit
 - test: a click on the spectrum listens there

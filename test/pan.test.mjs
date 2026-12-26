@@ -179,3 +179,8 @@ test('property: a pick in the view is reached, off the spike, and shifts it by t
     assert.ok(Math.abs(c - freq) <= Math.max(guard, rate / 2 - reach(rate)) + 1000, say);
   }
 });
+
+test('an older response never moves a newer selection', () => {
+  const apply = (hz, [ticket, echo]) => globalThis.WaveglassPan.accepted(3, ticket, hz, echo);
+  assert.equal([[3, 90200000], [1, 89600000], [2, 90900000]].reduce(apply, 99000000), 90200000);
+});

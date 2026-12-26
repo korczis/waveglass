@@ -48,7 +48,9 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, rows, gain, setup, wire, air, patience, order, steady, list, plan }) {
+export async function differs(lines, {
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, selector,
+}) {
   const wall = rows();
   const hand = cushion(48000);
   for (const line of lines) {
@@ -58,6 +60,13 @@ export async function differs(lines, { pan, cushion, rows, gain, setup, wire, ai
       const [centre, rate, listen, lo, hi, step, guard, dir, ...answer] = c;
       const a = pan.along({ centre, rate, listen, lo, hi, step, guard, dir });
       said = [a.freq, a.listen]; proven = answer;
+    } else if (kind === 'remoteKey') {
+      const [previous, latest, ticket, candidate, verified, forget, answer] = c;
+      said = remoteKeys.after(previous, { latest, ticket, candidate, verified, forget });
+      proven = answer;
+    } else if (kind === 'echo') {
+      said = pan.accepted(c[0], c[1], c[2], c[3]);
+      proven = c[4];
     } else if (kind === 'rows') {
       said = wall.of(c[0] / 1000); proven = c[1];
     } else if (kind === 'gain') {
@@ -76,6 +85,8 @@ export async function differs(lines, { pan, cushion, rows, gain, setup, wire, ai
       const [taken, i] = c;
       const id = (n) => (n ? `attic-${n + 1}` : 'attic');
       said = setup.idOf('Attic', taken.map(id)); proven = id(i);
+    } else if (kind === 'selector') {
+      said = selector.destination(c[0], c[1], c[2]); proven = c[3];
     } else if (kind === 'varint') {
       const [n, bytes] = c;
       const back = wire.readVarint(wire.varint(n), 0);
@@ -97,6 +108,10 @@ export async function differs(lines, { pan, cushion, rows, gain, setup, wire, ai
       said = [found && blocks.indexOf(found.block)]; proven = [i];
     } else if (kind === 'hold') {
       said = air.hold(c[0]); proven = c[1];
+    } else if (kind === 'retry') {
+      said = view.retry(...c.slice(0, 4)); proven = c[4];
+    } else if (kind === 'route') {
+      said = link.route(...c.slice(0, 3)); proven = c[3];
     } else {
       const [event, ...answer] = c;
       if (event === 'd') hand.dry(); else hand.played(48000 * 60);
@@ -141,12 +156,16 @@ async function main() {
       if (!existsSync(join(ROOT, file)) || readFileSync(join(ROOT, file), 'utf8') !== rust) wrong.push(`${file} is not what proofs/Cases.lean says: node scripts/proven.mjs --write`);
     }
     const cases = said.filter((l) => !Object.values(RUST_CASES).flat().includes(kind(l)));
+    await import('../src/remote-keys.js');
     await import('../src/pan.js');
     await import('../src/cushion.js');
     await import('../src/rows.js');
+    await import('../src/radios.js');
     await import('../src/auto-gain.js');
     await import('../src/flipper/wire.js');
     await import('../src/flipper/air.js');
+    await import('../src/flipper/link.js');
+    await import('../src/flipper/view.js');
     await import('../src/patience.js');
     await import('../src/order.js');
     await import('../src/steady.js');
@@ -154,8 +173,10 @@ async function main() {
     await import('../src/bands.js');
     await import('../src/band-list.js');
     await import('../src/allocations.js');
-    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
+    const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
+      link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
+      selector: globalThis.WaveglassRadios,
       order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);

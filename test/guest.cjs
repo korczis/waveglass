@@ -106,6 +106,11 @@ const site = () => new Promise((resolve) => {
     eva = await visit(linkOf(guest('add', 'eva', '--listen')));
     await state(eva, /^connected directly · \d+ ms · listening only/);
     await live(eva);
+    assert.equal(await eva.evaluate(() => !!localStorage.getItem('waveglass.remote-key.attic')), true);
+    await eva.reload();
+    await state(eva, /^connected directly · \d+ ms · listening only/);
+    await live(eva);
+    assert.equal(await eva.isVisible('#btn-remote-share'), false);
     assert.equal(await tune(eva, 101), 'tuning this radio needs its key');
   });
   await step('revoked, a guest is let go at once and the link opens nothing, and the other guest stays', async () => {

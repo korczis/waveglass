@@ -15,6 +15,7 @@ import '../src/flipper/link.js';
 import '../src/flipper/air.js';
 import '../src/flipper/view.js';
 import '../src/pan.js';
+import '../src/remote-keys.js';
 import '../src/rows.js';
 import '../src/bands.js';
 import '../src/survey.js';
@@ -82,7 +83,8 @@ const recorder = globalThis.WaveglassRecorder;
 const SPEECH = Int16Array.from({ length: 8192 }, (_, i) => 6000 * Math.sin((i >> 1) / 40) + ((i * 7919) % 97));
 const control = () => Object.assign(new EventTarget(), { setAttribute() {}, classList: { toggle() {} } });
 const CLIP = { $: control, say: (t) => t, rate: 48000, channels: 2, player: () => null, board: { get: () => 'wav' } };
-const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
+const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, menu() {},
+  serial: flipper.serial };
 const part = (f) => async () => readFileSync(fileURLToPath(new URL(`../src/wasm/${f}.wasm`, import.meta.url)));
 const receivers = await globalThis.WaveglassProfiles.local({ wasm: part('profile'), rhai: part('rhai'), storage: { getItem: () => null, setItem() {} } });
 const kinds = globalThis.WaveglassProfiles.of(receivers.registry.profiles);
@@ -99,16 +101,17 @@ const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 
 
 // The "map" panel placed on a real map, measured with a faked MapLibre, so the figure is the panel's
 // own decide-what-changed cost, not the library's. Covered whole in test/map.test.mjs.
-const mapEl = () => { const p = { setAttribute() {} };
+const mapEl = () => { const p = { style: {}, setAttribute() {} };
   return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, style: {},
     setAttribute() {}, getAttribute() {}, addEventListener() {}, removeEventListener() {}, append() {},
     querySelector: () => p, set innerHTML(v) { void v; }, textContent: '' }; };
+let mapMarkers = 0;
 const mapMl = (() => {
   function MapBox() { const m = { on: () => m, addControl: () => m, addSource() {}, addLayer() {},
     getSource: () => undefined, setPaintProperty() {}, fitBounds() {}, resize() {} }; return m; }
-  function Marker() { const k = { setLngLat: () => k, setPopup: () => k, addTo: () => k, remove() {} }; return k; }
+  function Marker() { mapMarkers += 1; const k = { setLngLat: () => k, setPopup: () => k, addTo: () => k, remove() {} }; return k; }
   function Popup() { return { setHTML() {}, remove() {} }; }
-  return { Map: MapBox, Marker, Popup, NavigationControl() {}, LngLatBounds: () => ({ extend() {} }) };
+  return { Map: MapBox, Marker, Popup, NavigationControl: class {}, LngLatBounds: class { extend() {} } };
 })();
 const mapWin = { WaveglassPanelKit: { node: () => mapEl() }, WaveglassPanels: {}, matchMedia: () => ({ matches: false }), maplibregl: mapMl };
 const mapDoc = { createElement: () => mapEl(), head: { append() {} }, documentElement: { lang: 'en' }, addEventListener() {}, removeEventListener() {} };
@@ -121,6 +124,8 @@ const plane = (device, longitude) => ({ device,
   trend: [{ values: { latitude: 49, longitude } }, { values: { latitude: 50, longitude } }],
   values: { latitude: 50, longitude, altitude: 36000, speed: 450, track: 90, callsign: `SIM${device}`, id: device } });
 const MAPFRAMES = [0, 1].map((n) => ({ devices: { devices: [plane(1, 13 + n), plane(2, 14 + n), plane(3, 15 + n)] } }));
+mapPanel.paint({ frame: MAPFRAMES[0] });
+if (mapMarkers !== 3) throw new Error('the benchmark must draw all three markers');
 
 export const FIGURES = [
   // each drag of the width, 60 a second
@@ -142,6 +147,14 @@ export const FIGURES = [
   { module: 'src/band-tree.js', name: 'the signals under every branch', bound: 2e6, run: (i) => { for (const n of BRANCHES) sink += globalThis.WaveglassBandTree.heard(n.items, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 500 },
   { module: 'src/band-list.js', name: 'the list of bands drawn', bound: 500000, run: () => { sink += globalThis.WaveglassBandList.rows(BAND_ROWS, BAND_WORDS).length; }, rounds: 2000 },
   // each move of the pointer, 120 a second
+  { module: 'src/remote-keys.js', name: 'one radio credential decision', bound: 500,
+    run: (i) => {
+      sink += globalThis.WaveglassRemoteKeys.after('A', {
+        latest: 2, ticket: i % 3, candidate: 'B', verified: !!(i & 1), forget: !!(i & 2),
+      }).length;
+    } },
+  { module: 'src/pan.js', name: 'the latest tuning echo', bound: 500,
+    run: (i) => { sink += pan.accepted(i, i - (i & 1), 90200000, 89600000); } },
   { module: 'src/pan.js', name: 'a move along the band', bound: 500, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },
   { module: 'src/pan.js', name: 'a move inside a zoom', bound: 500, run: (i) => { sink += pan.inZoom([20, 60], (i % 100) / 100).rest; } },
   // each frame, 30 a second
@@ -158,6 +171,19 @@ export const FIGURES = [
   // once a file
   { module: 'src/flipper/air.js', name: 'what a recording says of itself', bound: 100000, run: () => { sink += air(null).facts(RECORDING).mhz; }, rounds: 2000 },
   // each request, the model's own answer included
+  { module: 'src/flipper/link.js', name: 'route a reply among screen frames', bound: 500,
+    run: (i) => { sink += open.route(i % 3 ? 22 : 4, i % 4, 1).length; } },
+  { module: 'src/flipper/view.js', name: 'decide whether to reopen a port', bound: 500,
+    run: (i) => { sink += Number(view.retry(i % 4 + 1, i % 2 === 0, true, 'NetworkError')); } },
+  { module: 'src/flipper/link.js', name: 'open, ping, inspect and release a simulated USB port',
+    bound: 5e6, rounds: 50, run: async () => {
+      const { port } = globalThis.fakeFlipper();
+      await port.open({ baudRate: 230400 });
+      const session = await open(port);
+      sink += (await session.info()).firmware_version.length;
+      await session.close();
+      await port.close();
+    } },
   { module: 'src/flipper/link.js', name: 'a request and its answer', bound: 2000000, run: async () => { sink += (await link.power()).charge_level.length; }, rounds: 200 },
   // each row of the list, ten times a second
   { module: 'src/steady.js', name: 'may a row go', bound: 2000, run: (i) => { sink += steady.gone(i % 40, 100) ? 1 : 0; } },

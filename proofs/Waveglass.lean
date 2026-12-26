@@ -28,12 +28,14 @@ import Waveglass.Hush
 import Waveglass.Name
 import Waveglass.Order
 import Waveglass.Pan
+import Waveglass.RemoteKeys
 import Waveglass.Profile
 import Waveglass.Rds
 import Waveglass.Recorder
 import Waveglass.Registry
 import Waveglass.Ring
 import Waveglass.Rows
+import Waveglass.Selector
 import Waveglass.Setup
 import Waveglass.Sigmf
 import Waveglass.Signals
