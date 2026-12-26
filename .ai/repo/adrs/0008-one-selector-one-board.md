@@ -62,3 +62,4 @@ it, so a radio opened there gets the low-latency path without a TLS proxy.
   announcements of the servers on a network stay out of its reach, and the page says so.
 - A radio that only its key tunes keeps its own frequency. The page names the one that was asked for, and
   tunes it once the key is verified.
+- A page is no longer held to one radio: several run, one is shown and one is heard (ADR 0028).

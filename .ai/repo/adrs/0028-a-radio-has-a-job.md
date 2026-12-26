@@ -1,0 +1,97 @@
+---
+schema: adr/v1
+id: adr-0028
+kind: adr
+title: A radio has a job, so several radios work at once
+status: accepted
+date: 2026-12-26
+tags:
+  - devices
+  - radios
+  - jobs
+  - selector
+provenance:
+  origin: authored
+---
+
+# ADR 0028: a radio has a job, so several radios work at once
+
+- Input, the owner's order of 2026-12-26, verbatim: "potrebuji lepsi device management, muzu mit vice radios,
+  a chci je pouzivat zaroven a kazde k necemu jinemu, tudiz se musi zmenit logika flow".
+- The owner's answers the same evening (session 43177c4e-07b0-486d-a0b6-0d2a3b1f8bc5), each the first of the
+  choices offered:
+  - Where does a radio's job run? "Na serveru, trvale (Recommended)".
+  - How are several running radios shown? "Přehled + detail (Recommended)".
+  - What about the sound? "Hraje jedno (Recommended)".
+- Builds on ADR 0015 (one server, many radios), ADR 0021 (devices are data) and ADR 0026 (receivers are profiles).
+- Amends ADR 0008: `take()` is no longer the only way from one radio to another. Its rule that a page never
+  tunes, plays or asks for a permission on load stands.
+
+## Context
+
+The server runs up to 32 radios, each a process with its own tuning. The page does not follow it. It holds one
+source (`state.src`), one player (`state.player`) and one current device (`gear.current`), and choosing another
+radio closes the first. A radio also exists only while somebody reads it: the engine lets the device go 3 s after
+the last reader left (`native/radio/engine.rs`, `idle`). So a second radio cannot be left to watch 433.92 MHz while
+the first is listened to, and nothing is received with no page open.
+
+## Decision
+
+1. **A job is data in the radio's record.** It says what the radio is for: `listen`, `watch` (a band's spectrum),
+   `decode` (protocols), `scan` or `record`, with a tuning, a profile and the job's own parameters. The kinds are a
+   registry, so a new kind adds a record and its code, and no branch in the page. A radio has one job or none.
+2. **The server runs the job, with no page open.** The job is a reader like any other, so the engine keeps the
+   device. It starts again after a restart of the server or a replug. Its state is one of: off, starting, running,
+   paused, failed with a reason.
+3. **Results outlive the page.** What a job decoded, heard or recorded is kept within a bound of size and age that
+   the job names, and is read through the API, MCP and the page.
+4. **A tuning belongs to the job.** Retuning a radio that has a running job is refused with the job's name, over
+   HTTP, MCP and remote access alike. Who may tune can **take over**: the job is paused, everybody sees by whom, and
+   it goes on when it is given back or the one who took it has been gone for the time the job names.
+   Listening inside the band the radio already receives takes nothing over.
+5. **Open, shown and heard are three things.** Any number of radios may be running, one is shown in detail and one
+   is heard. Showing another radio changes neither the sound nor any job. Closing a detail stops nothing.
+6. **The page opens on what runs.** Each radio has a card: its name, its job, its state in words, a small spectrum
+   and its last result. A card leads to the radio's detail, which has an address of its own. With one radio and no
+   job the page looks as it does today.
+7. **One radio is heard.** The bar of the sound names it. Choosing **Listen** on another moves the sound there.
+8. **A radio in this browser works while the page is open.** A job for a radio on WebUSB or Web Serial has the same
+   form and the same card, and the card says that it ends with the page.
+9. **Changing a job is managing.** It needs the admin key, as every other change of a radio's record does. A guest's
+   key reads jobs and results and changes none.
+
+## Order of delivery
+
+Each step is a pull request of its own, with its tests in a real browser and its proof where there is a law.
+
+1. **Jobs on the server:** the record, the registry of kinds, `watch` and `decode`, the pause and the take-over, HTTP,
+   MCP and the command line. Before the rates are set, what two radios cost the host is measured.
+2. **The page without a single source:** a session for each radio in one store, with shown and heard apart. Nothing
+   looks different yet, and today's tests hold.
+3. **Overview and detail:** the cards, the address of a radio, the job's form drawn from its kind, in both languages,
+   on a phone first.
+4. **Results:** kept, searched and shown; then `scan` and `record`.
+5. **Radios in this browser:** the same jobs for WebUSB and Web Serial.
+
+## What has to be proved
+
+- A radio never has two owners of its tuning.
+- A job that was paused by a take-over is resumed once, and never while somebody holds the radio.
+- Showing or closing a radio changes no job and not what is heard.
+- Of any number of open radios, at most one is heard.
+
+## Alternatives rejected
+
+- **Several radios kept by the page alone:** quicker to deliver, but a job ends when the page is closed or the phone
+  sleeps, and what was received is lost.
+- **Full waterfalls side by side:** of no use on a phone, and each costs a full stream and its drawing.
+- **A mixer of all radios:** more controls, and more data for each remote radio.
+- **Two jobs on one radio:** they agree only while both fit one band. It can be added without changing the record's
+  meaning, once one job works.
+
+## Consequences
+
+- The host at home has to run the Rust server for both radios. That replacement is the owner's to approve and is
+  asked separately.
+- A radio with a job holds its device and its USB bandwidth all the time, not only while somebody listens.
+- Links that name a tuning keep working; on a radio with a job they offer the take-over instead of tuning.
