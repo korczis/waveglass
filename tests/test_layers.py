@@ -24,7 +24,7 @@ MAY = {
     "discovery": {"contract"},
     "gateway": {"contract"},
     "rendezvous": {"contract"},
-    "remote": {"contract", "gateway", "aiortc"},
+    "remote": {"contract", "gateway", "aiortc", "aioice"},
     "waveglass": {"web", "gateway", "discovery", "radio"},
     "fmbench": {"fm", "numpy", "scipy"},
 }

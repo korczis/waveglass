@@ -185,7 +185,7 @@
 
   // ---- the list of them, in the radio pane -------------------------------------------------------
   const EVERY_MS = 15000;
-  const READ_MS = 8000; // why something failed stays this long before the connection's figures return
+  const READ_MS = 8000; // why something failed, or what was done, stays this long before the connection's figures return
   const KEY = 'waveglass.remote-key.';
 
   /** `join(source)` makes a radio the page's source, `leave()` gives the page back what it had, and
@@ -201,13 +201,14 @@
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     let told = 0; // how often something was said: a figure read meanwhile is late
     let until = 0;
-    const tell = (text, error = false) => {
+    const tell = (text, error = false, keep = error) => {
       told += 1;
-      until = error ? performance.now() + READ_MS : 0;
+      until = keep ? performance.now() + READ_MS : 0;
       set($('remote-state'), text);
       danger($('remote-state'), error);
     };
-    const keyOf = (id) => localStorage.getItem(KEY + id) || '';
+    // a key that came in a link is this tab's alone: it does not replace the one kept in the browser
+    const keyOf = (id) => sessionStorage.getItem(KEY + id) || localStorage.getItem(KEY + id) || '';
     const chosen = () => (source ? source.remote : '');
     function about(r) {
       const [low, high] = r.covers;
@@ -245,7 +246,11 @@
       refresh();
     }
     // while a radio is called, the one shown meanwhile can be chosen for good
-    const paintLeave = () => { $('btn-remote-leave').classList.toggle('hidden', !source && !wanted); changed(); };
+    const paintLeave = () => {
+      $('btn-remote-leave').classList.toggle('hidden', !source && !wanted);
+      $('remote-share').classList.toggle('hidden', !source || !source.mayTune);
+      changed();
+    };
     async function paintSource() {
       paintLeave();
       repaint();
@@ -257,9 +262,10 @@
       tell([w.type === 'relay' ? say('connected through a relay') : say('connected directly'), `${w.rtt.toFixed(0)} ms`, s.mayTune ? say('you may tune it') : say('listening only: tuning needs its key')].join(' · '));
     }
     /** Connects to the radio `id`; false, with the reason shown, when it cannot. A page with no radio yet
-     *  calls it again until it answers, something else is chosen or Disconnect is pressed. */
-    async function choose(id) {
-      if (wanted === id) return false;
+     *  calls it again until it answers, something else is chosen or Disconnect is pressed. `key` came in a link. */
+    async function choose(id, key) {
+      if (key) sessionStorage.setItem(KEY + id, key);
+      else if (wanted === id) return false;
       wanted = id;
       turn += 1;
       const mine = turn;
@@ -302,8 +308,18 @@
       const id = chosen() || (known.length === 1 ? known[0].id : '');
       if (!id) { tell(say('choose the radio first: the key is kept for it'), true); return; }
       const v = $('in-remote-key').value.trim();
+      sessionStorage.removeItem(KEY + id);
       if (v) localStorage.setItem(KEY + id, v); else localStorage.removeItem(KEY + id);
       choose(id);
+    });
+    // the key stands after the #: a browser sends that part to no server, so it is in nobody's log
+    $('btn-remote-share').addEventListener('click', async () => {
+      const id = chosen();
+      const link = `${location.origin}${location.pathname}?${new URLSearchParams({ remote: id })}#${new URLSearchParams({ key: keyOf(id) })}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        tell(say('link copied: whoever has it can tune this radio'), false, true);
+      } catch (_) { tell(say('the browser did not let the link be copied'), true); }
     });
     // a key is proved with the browser's own cryptography, which a plain http page does not get
     if (!window.isSecureContext) { $('in-remote-key').disabled = true; set($('remote-key-help'), say('A key works on a secure page (https) only.')); }
