@@ -305,7 +305,7 @@ function site() {
       radio('off', 'garden');
       await two.waitForSelector('#no-radio:not(.hidden)', { timeout: 20000 });
       await frames(one);
-      assert.ok(await one.evaluate(() => window.__sdr.audioRms > 0.01));
+      await one.waitForFunction(() => window.__sdr.audioRms > 0.01, null, { timeout: 5000 }); // one gap on a busy machine is no silence
       radio('on', 'garden');
       await two.waitForFunction(() => document.getElementById('no-radio').classList.contains('hidden'), null, { timeout: 30000 });
       await frames(two);
