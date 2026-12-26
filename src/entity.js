@@ -32,6 +32,7 @@
   const charts = {};
   function ecInit(id) {
     const box = $(id);
+    box.replaceChildren(); // drop the static burst (a device page draws one before JS) so the live figure is alone
     const chart = echarts.init(box, window.WaveglassTheme.chart, { renderer: 'canvas' });
     const setOption = chart.setOption.bind(chart);
     chart.setOption = (opt, ...rest) => setOption(Object.assign({
