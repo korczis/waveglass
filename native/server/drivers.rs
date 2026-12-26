@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use crate::contract::check;
 use crate::registry::{is_id, Radio};
 
+/// The two folders of records. No record is kept in memory: every question reads the files again.
 pub struct Drivers {
     shipped: PathBuf,
     own: PathBuf,

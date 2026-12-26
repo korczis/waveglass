@@ -48,14 +48,16 @@ use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
 
 /// Characters of a key: a proof can be tried offline by whoever holds one.
-pub const KEY_MIN: usize = 16;
-pub const SECRET_MIN: usize = 32;
+const KEY_MIN: usize = 16;
+/// Characters of the secret the radio shows the rendezvous, at least.
+const SECRET_MIN: usize = 32;
 /// 20 ms of audio: whole samples of both sides, so a dropped block shifts nothing.
 pub const BLOCK: usize = 3840;
 /// Bytes not yet sent on a channel: past it, what is live is dropped, not queued.
 const BEHIND: usize = 256 * 1024;
 /// How often the ways found so far are looked at.
 const LOOK: Duration = Duration::from_millis(20);
+/// Where a relay's credentials are asked for, unless told otherwise.
 pub const RELAY_API: &str = "https://rtc.live.cloudflare.com/v1/turn/keys";
 /// How long one caller's way through the relay may last.
 pub const RELAY_TTL_S: u64 = 86400;
@@ -165,9 +167,11 @@ pub fn ports(text: &str) -> Result<Option<RangeInclusive<u16>>, String> {
 pub struct Settings {
     /// The radio's HTTP API.
     pub radio: String,
+    /// The address of the rendezvous.
     pub rendezvous: String,
     /// STUN servers, separated by commas.
     pub stun: String,
+    /// The radio's id there.
     pub id: String,
     /// The radio's public name; its label when empty.
     pub name: String,
@@ -177,14 +181,19 @@ pub struct Settings {
     pub callers: String,
     /// The UDP ports it uses; any when empty.
     pub ports: String,
+    /// What it shows the rendezvous, 32 characters or more. No caller learns it.
     pub secret: String,
+    /// The owner's key, 16 characters or more. Empty only when `listen` is `all`: then nobody but a guest tunes.
     pub key: String,
     /// The file with the guests' keys (guests.rs); none when empty.
     pub guests: String,
     /// What the radio itself asks for before it tunes.
     pub token: String,
+    /// The TURN service's address, such as [`RELAY_API`].
     pub relay_api: String,
+    /// The id of the TURN key; empty for no relay. It goes together with `relay_token`.
     pub relay_key: String,
+    /// That key's secret.
     pub relay_token: String,
 }
 

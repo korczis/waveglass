@@ -23,7 +23,9 @@ use serde_json::{Map, Value};
 
 use crate::registry::Radio;
 
+/// The header that carries a worker's secret with every request.
 pub const SECRET_HEADER: &str = "X-Waveglass-Worker";
+/// The variable a worker is given it in. It is new at each start.
 pub const SECRET_ENV: &str = "WAVEGLASS_WORKER_SECRET";
 const ANNOUNCED: &str = "worker/1";
 /// A worker's last words, kept for the operator.
@@ -55,24 +57,34 @@ const DEAF: u32 = 3;
 /// How to reach a worker that is up.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Way {
+    /// `http://127.0.0.1:<port>`, without a slash at the end.
     pub base: String,
+    /// What [`SECRET_HEADER`] must say.
     pub secret: String,
 }
 
+/// How a radio's process fares.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Process {
+    /// The radio is switched off.
     Off,
+    /// It was started and has not yet said its port, taken its tuning and answered.
     Starting,
+    /// It answers.
     Up,
     /// It ended or could not be started; another start follows while the radio is on.
     Failed,
 }
+/// How its device fares, as the worker says.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Device {
+    /// No worker is up to say it.
     Unknown,
+    /// Let go of, because nobody reads.
     Idle,
+    /// Open, and samples come.
     Streaming,
     /// The worker runs and its device does not.
     Failing,
@@ -83,13 +95,16 @@ pub enum Device {
 /// How a radio fares.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct View {
+    /// The worker's.
     pub process: Process,
+    /// The radio's hardware.
     pub device: Device,
     /// Why it is not up, or what its device says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     /// Starts since it was last switched on.
     pub starts: u32,
+    /// How to reach it; None unless it is up. It holds a secret, so it is left out of what is served.
     #[serde(skip)]
     pub way: Option<Way>,
 }
@@ -100,9 +115,9 @@ impl View {
 }
 
 /// The program that serves a radio.
-pub type Program = dyn Fn(&Radio) -> Result<Command, String> + Send + Sync;
+type Program = dyn Fn(&Radio) -> Result<Command, String> + Send + Sync;
 /// The hardware a radio is for: two drivers may be for one device.
-pub type Hardware = dyn Fn(&Radio) -> String + Send + Sync;
+type Hardware = dyn Fn(&Radio) -> String + Send + Sync;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -152,6 +167,7 @@ struct Owner {
     thread: Option<JoinHandle<()>>,
 }
 
+/// The radios' processes. Dropping it ends them all and waits until they are gone.
 pub struct Supervisor {
     program: Arc<Program>,
     hardware: Arc<Hardware>,
@@ -161,6 +177,8 @@ pub struct Supervisor {
 }
 
 impl Supervisor {
+    /// Runs `program` for each radio, where a driver's name is also its hardware's. Nothing starts before
+    /// [`Supervisor::apply`].
     pub fn new(times: Times, program: impl Fn(&Radio) -> Command + Send + Sync + 'static) -> Self {
         Self::with(times, |r| r.driver.clone(), move |r| Ok(program(r)))
     }
@@ -201,6 +219,7 @@ impl Supervisor {
         Owner { radio: radio.clone(), start, tell, view, thread: Some(thread) }
     }
 
+    /// How the radio fares now; None when it is not configured. It asks the worker nothing: the last look says it.
     pub fn view(&self, id: &str) -> Option<View> {
         lock(&self.owners).get(id).map(|o| lock(&o.view).clone())
     }

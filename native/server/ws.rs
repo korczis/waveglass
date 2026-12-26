@@ -1,7 +1,7 @@
 //! A WebSocket that carries several streams of several radios (RFC 6455, `waveglass.v1`).
 //!
 //! The reader asks in JSON: `{"subscribe": {"id": 1, "stream": "frames", "bridge": "attic"}}` and
-//! `{"unsubscribe": 1}`; the stream is `frames`, `audio` or `iq`, and `id` is the reader's own number.
+//! `{"unsubscribe": 1}`; the stream is `frames`, `smooth`, `audio` or `iq`, and `id` is the reader's own number.
 //! A frame of the spectrum comes as text, `{"id": 1, "seq": 7, "missed": 0, "frame": {...}}`. Audio and IQ
 //! come as binary: the header `HEADER` describes, then 16-bit samples as `/api/audio` and `/api/iq` send
 //! them. Each subscription has its own hub reader and thread, so a stream nobody takes fast enough loses
@@ -19,8 +19,9 @@ use sha1::{Digest, Sha1};
 use crate::hub::{Next, Reader};
 
 /// What may be subscribed to: a look ten times a second, that and more to draw, sound, the channel's IQ.
-pub const STREAMS: [&str; 4] = ["frames", "smooth", "audio", "iq"];
-pub const PROTOCOL: &str = "waveglass.v1";
+pub(crate) const STREAMS: [&str; 4] = ["frames", "smooth", "audio", "iq"];
+/// The subprotocol a reader may offer, and what `hello` names.
+pub(crate) const PROTOCOL: &str = "waveglass.v1";
 /// Subscriptions of one connection.
 pub const MOST: usize = 8;
 /// A reader's message: a subscription is far below it.
@@ -63,7 +64,14 @@ pub fn packed(kind: u8, parts: &[&[u8]]) -> Vec<u8> {
 
 /// One frame of a reader's.
 #[derive(Debug, PartialEq)]
-pub struct Got { pub last: bool, pub kind: u8, pub data: Vec<u8> }
+pub struct Got {
+    /// Whether its message ends with it.
+    pub last: bool,
+    /// The opcode: 0 goes on with a message, 1 is text, 2 binary, 8 close, 9 ping, 10 pong.
+    pub kind: u8,
+    /// What it carries, unmasked.
+    pub data: Vec<u8>,
+}
 
 /// The next frame of a reader's, or the close code for what is none: 1002 breaks the protocol, 1009 is
 /// too much. `Err(0)` is a connection that is gone.
@@ -92,7 +100,14 @@ pub fn unpacked(from: &mut impl Read) -> Result<Got, u16> {
 }
 
 /// A stream a subscription opened: its reader, its radio, and the samples a second of a binary one.
-pub struct Opened { pub reader: Reader, pub bridge: String, pub rate: Option<u32> }
+pub struct Opened {
+    /// Where its items come from.
+    pub reader: Reader,
+    /// The id of the radio it is of, also when the default one was asked for.
+    pub bridge: String,
+    /// Samples a second, 4 bytes each; None for spectra, which go out as text.
+    pub rate: Option<u32>,
+}
 /// Opens a stream by the radio's id ("" for the default one) and the stream's name.
 pub type Open = dyn Fn(&str, &str) -> Result<Opened, String> + Send + Sync;
 

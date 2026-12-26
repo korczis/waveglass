@@ -22,9 +22,12 @@ pub const MOST: usize = 64;
 /// Bytes of chance in a key.
 const CHANCE: usize = 24;
 
+/// One entry of the list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Guest {
+    /// What the owner calls them, and revokes them by.
     pub name: String,
+    /// The key itself, not a digest: what a caller proves is an HMAC under it.
     pub key: String,
     /// It may tune; else it sees and hears.
     pub tune: bool,
@@ -45,6 +48,7 @@ impl Guest {
     }
 }
 
+/// Seconds since 1970, as [`Guest::until`] counts them.
 pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(u64::MAX, |d| d.as_secs()) // a clock before 1970: every end has passed
 }
@@ -54,6 +58,7 @@ pub fn now() -> u64 {
 pub struct Guests(Option<PathBuf>);
 
 impl Guests {
+    /// The list in `file`, which need not be there yet; an empty name is no list.
     pub fn new(file: &str) -> Self {
         Self((!file.is_empty()).then(|| file.into()))
     }
