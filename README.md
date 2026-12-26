@@ -920,7 +920,7 @@ shrinks.
 | Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
 | Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --rust …` | the readings below |
-| Every line of the page's code ran in a browser | `node scripts/coverage.mjs --whole --browser …` | the readings of the browser suites CI runs |
+| Every line of the page's code ran in a browser, every line of the Rust under its tests, or says why not | `node scripts/coverage.mjs --whole --browser … --rust …` | the readings of the suites CI runs |
 
 Receiver quality is measured, not judged by ear: `cargo bench --manifest-path native/Cargo.toml --bench receiver`
 sends a synthetic stereo broadcast (pre-emphasised tones on L and R, 19 kHz pilot, 38 kHz L-R) with and
@@ -933,7 +933,8 @@ attached over CDP and mapped back to `src/dsp.js`); `scripts/rust-coverage.sh` r
 `native/` over the crates' tests; Node records `scripts/`. `scripts/coverage.mjs`
 then refuses any changed line none of them ran, by file and line, unless the line says why it
 cannot run (`// untested: <reason>`, listed in every run). With `--whole` it judges the page's code
-whole: every line of `src/**/*.js` ran in Chrome, or says why not. `test/coverage-gate.test.mjs` proves it
+and the Rust whole: every line of `src/**/*.js` ran in Chrome and every line of `native/` under the crates'
+tests, or says why not. `test/coverage-gate.test.mjs` proves it
 refuses what it must.
 
 On every pull request and every push to `main`, CI (`.github/workflows/ci.yml`) runs the crates' tests and
