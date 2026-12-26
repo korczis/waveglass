@@ -85,15 +85,17 @@
   /** The Worker that reads one file and is done. */
   // untested-begin: runs once as the Worker starts, before the browser test's profiler can attach
   function reader() {
-    onmessage = async ({ data }) => {
+    const read = async (data) => {
       const x = (await WebAssembly.instantiate(data.module, {})).exports;
       [data.bytes, new TextEncoder().encode(data.said)].forEach((part, what) => {
         const at = x.wg_recording_input(what, part.length);
         new Uint8Array(x.memory.buffer, at, part.length).set(part);
       });
       const n = x.wg_recording_read();
-      postMessage(JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_recording_answer(), n))));
+      return JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.wg_recording_answer(), n)));
     };
+    // what fails after a wait is no error of the Worker: unsaid, the page would wait for ever
+    onmessage = ({ data }) => read(data).then(postMessage, () => postMessage(null));
   }
   // untested-end
   function recorded(module, records, bytes, said) {
@@ -101,8 +103,9 @@
     const worker = new Worker(url);
     URL.revokeObjectURL(url);
     return new Promise((done, fail) => {
-      worker.onmessage = ({ data }) => done(data);
-      worker.onerror = (e) => { e.preventDefault(); fail(new Error('the file could not be read')); };
+      const failed = () => fail(new Error('the file could not be read'));
+      worker.onmessage = ({ data }) => (data ? done(data) : failed());
+      worker.onerror = (e) => { e.preventDefault(); failed(); };
       worker.postMessage({ module, bytes, said: JSON.stringify({ ...said, records }) }, [bytes.buffer]);
     }).finally(() => worker.terminate());
   }

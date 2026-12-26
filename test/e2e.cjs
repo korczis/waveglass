@@ -2497,6 +2497,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await box.locator('input[name="centre"]').press('Enter'); // the form is sent, and the page stays
     await box.locator('[data-out][data-status="valid"]').waitFor({ timeout: 15000 });
     assert.match(await box.locator('[data-out]').innerText(), /Nexus[\s\S]*-1\.2 °C[\s\S]*Read from samples/);
+    // a Worker that fails while it reads says so: without an answer the page would say "Reading…" for ever
+    assert.equal(await page.evaluate(async () => {
+      const empty = await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+      return Promise.race([window.WaveglassDevices.recorded(empty, [], new Uint8Array(1), {}).then(() => 'read', (e) => e.message), new Promise((r) => { setTimeout(r, 10000, 'no answer'); })]);
+    }), 'the file could not be read');
     // a name that says no format: the reader chooses it
     assert.match(await give('capture.bin', iq, 'unsupported'), /say the format/);
     await box.locator('select[name="format"]').selectOption('cu8');
