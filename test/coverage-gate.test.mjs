@@ -61,8 +61,8 @@ check('a changed Rust line no test ran is refused by file and line, and a file n
   assert.doesNotMatch(gate(from, '--browser', none, '--python', python, '--rust', unrun, '--rust', lcov('run.lcov', 1)).stderr, /native\/devices\.rs/);
   assert.equal(rustCoverage([unrun]).get('native/devices.rs').size, changed.length);
   const kind = (f) => (JUDGED.find((j) => j.test(f)) || {}).kind;
-  assert.deepEqual(['native/abi.rs', 'native/server/mcp.rs', 'native/server/tests/mcp.rs', 'native/bench.rs', 'native/server/bench.rs'].map(kind),
-    ['rust', 'rust', undefined, undefined, undefined]);
+  assert.deepEqual(['native/abi.rs', 'native/server/mcp.rs', 'native/server/tests/mcp.rs', 'native/bench.rs', 'native/bench_receiver.rs', 'native/server/bench.rs'].map(kind),
+    ['rust', 'rust', undefined, undefined, undefined, undefined]);
 });
 
 check('a changed server line no test ran is refused', () => {
