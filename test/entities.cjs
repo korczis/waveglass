@@ -358,7 +358,10 @@ async function step(name, fn) {
       assert.match(await page.textContent('#entity-newer'), /A newer build of this site is served/);
       await page.unroute(rev);
       await page.route(rev, (route) => route.fulfill({ status: 503, contentType: 'text/html', body: '<h1>503</h1>' }));
-      assert.equal(await L(() => window.WaveglassEntity.checkRevision()), false, 'an error page names no build');
+      // the browser itself reports the 503 this step asks for: that one line is taken off the list of errors
+      const [told] = await Promise.all([page.waitForEvent('console', (m) => /status of 503/.test(m.text())),
+        L(() => window.WaveglassEntity.checkRevision()).then((newer) => assert.equal(newer, false, 'an error page names no build'))]);
+      consoleErrors.splice(consoleErrors.indexOf(`${page.url()}: ${told.text()}`), 1);
       assert.ok(await page.isHidden('#entity-newer'));
     } finally {
       await page.unroute(rev);
