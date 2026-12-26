@@ -9,7 +9,11 @@ use std::time::Instant;
 use serde_json::json;
 use waveglass::contract::check;
 use waveglass::drivers::Drivers;
+use waveglass::discovery::{beacon, Table};
 use waveglass::gate::passes;
+use waveglass::gateway::{self, Gateway};
+use waveglass::web::{Own, Radios, Web};
+use waveglass::guests::Guests;
 use waveglass::http::Server;
 use waveglass::front::{digest, Front, Settings};
 use waveglass::hub::{Bounds, Hub, Next};
@@ -17,6 +21,7 @@ use waveglass::manage;
 use waveglass::mcp::{describe, serve, Api};
 use waveglass::registry::{From, Radio, Registry};
 use waveglass::supervisor::{self, Process, Supervisor};
+use waveglass::remote::{proof, public};
 use waveglass::rendezvous::{self, Desk, Times};
 
 /// The fastest of `n` runs, in milliseconds: the others measure the machine's other work.
@@ -26,6 +31,10 @@ fn fastest(n: usize, mut run: impl FnMut()) -> f64 {
         run();
         t.elapsed().as_secs_f64() * 1e3
     }).fold(f64::INFINITY, f64::min)
+}
+
+fn root_of() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn main() {
@@ -81,6 +90,24 @@ fn main() {
         assert!(said.contains("radios"));
     }), 20.0);
     server.stop();
+    // each beacon of the network, forged ones too
+    let table = Table::default();
+    let said = json!({ "id": "attic", "name": "Attic", "driver": "sim", "device": "Simulated radio", "simulated": true, "frame": "frame/1", "tune_needs_token": false });
+    let raw = beacon(&said, 8073).expect("a beacon");
+    figure("native/server/discovery.rs: a beacon heard", fastest(200, || {
+        assert!(table.hear(&raw, [127, 0, 0, 1].into(), Instant::now()));
+    }), 1.0);
+    let gateway = Gateway::new(&["http://127.0.0.1:9"], Arc::new(Table::default()), gateway::Times::default()).expect("a gateway");
+    figure("native/server/gateway.rs: the bridges listed", fastest(200, || assert_eq!(gateway.bridges().len(), 1)), 1.0);
+    let sdp = format!("v=0\r\na=fingerprint:sha-256 AA\r\n{}", "a=candidate:1 1 udp 9 192.0.2.7 5 typ srflx raddr 192.0.2.8 rport 5\r\n".repeat(20));
+    figure("native/server/remote.rs: an answer proven and cleared of addresses", fastest(200, || {
+        assert!(proof("correct horse battery", "radio", &sdp).len() == 64 && !public(&sdp).contains("192.0.2.8"));
+    }), 5.0);
+    let file = std::env::temp_dir().join(format!("waveglass-bench-guests-{}.json", std::process::id()));
+    let guests = Guests::new(&file.to_string_lossy());
+    let last = (0..waveglass::guests::MOST).map(|i| guests.add(&format!("g{i}"), true, None).expect("a guest").key).last().expect("a key");
+    figure("native/server/guests.rs: a caller looked up on a full list", fastest(200, || assert!(guests.who(|k| k == last).is_some())), 10.0);
+    let _ = std::fs::remove_file(&file);
     figure("native/server/main.rs and native/server/lib.rs: the program starts", fastest(10, || {
         assert_eq!(Command::new(env!("CARGO_BIN_EXE_waveglass")).output().expect("it runs").status.code(), Some(2));
     }), 200.0);
@@ -133,7 +160,7 @@ fn main() {
             }
         }
     }), 2000.0);
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = root_of();
     let set = Settings { page: dir.join("index.html"), drivers: Arc::new(Drivers::new(root.join("drivers"), dir.join("drivers"))), root, origins: Vec::new(), token: String::new(), admin: digest("key"), find: Box::new(|| Command::new("true")) };
     let front = Front::new(set, registry, supervisor);
     let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
@@ -143,6 +170,13 @@ fn main() {
     figure("native/server/front.rs and native/server/manage.rs: 32 radios listed", fastest(50, || {
         assert_eq!(desk.run(&["list"]).expect("it answers").lines().count(), 32);
     }), 100.0);
+    server.stop();
+    let own = Own::open("driver=sim", "attic", &Drivers::new(root_of().join("drivers"), dir.join("drivers")), &|_| String::new(), root_of()).expect("a simulated radio");
+    let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: root_of(), origins: Vec::new() });
+    let server = Arc::new(Server::bind("127.0.0.1:0").expect("a port"));
+    let (url, serving) = (format!("http://{}/api/params", server.addr()), server.clone());
+    std::thread::spawn(move || serving.serve(&[], move |asked| web.answer(asked)));
+    figure("native/server/web.rs: a radio's tuning asked", fastest(100, || assert_eq!(ureq::get(&url).call().expect("it answers").status(), 200)), 100.0);
     server.stop();
     std::fs::remove_dir_all(&dir).expect("the bench's own folder");
     let record = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../drivers/sim.json")).expect("a record");

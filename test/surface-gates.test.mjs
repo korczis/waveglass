@@ -293,6 +293,20 @@ await check('a broken link, a missing anchor and a skipped level are found; the 
     'README.md:6 markdown.anchor README.md: (#nope) no heading or id of README.md is #nope']);
 });
 
+await check('a file or a command a reader is told of must be there; history may name what is gone', () => {
+  const files = {
+    'native/server/main.rs': 'enum What {\n    /// about\n    Serve(Serve),\n    AdminKey(State),\n    #[command(external_subcommand)]\n    Ask(Vec<String>),\n}\n',
+    'native/survey/lib.rs': 'Question { name: "survey", about: "" }',
+    'README.md': '# T\nwaveglass tunes a radio. `server/old.py` and `server/native/waveglass serve`, `waveglass dance`\n```sh\nTOKEN=x waveglass admin-key\nserver/native/waveglass fly --x\nwaveglass survey\n```\n',
+    'docs/guides/topology.json': '{"label": "Radio host: server/gone.rs", "about": "see https://a.example/server/x.py"}',
+    'docs/consensus/old.md': '# O\n`server/old.py`\n', 'deploy/a.service': 'ExecStart=/opt/waveglass/server/native/waveglass jump\n',
+  };
+  const found = md.findings(Object.keys(files), (f) => files[f]).map((f) => `${f.where} ${f.finding.split(': ')[1]}`);
+  assert.deepEqual(found, ['README.md:2 names server/old.py, which is no file of the repository', 'README.md:2 runs waveglass dance, which is no command of it',
+    'README.md:5 runs waveglass fly, which is no command of it', 'deploy/a.service:1 runs waveglass jump, which is no command of it',
+    'docs/guides/topology.json:1 names server/gone.rs, which is no file of the repository']);
+});
+
 await check('the Markdown gate judges the tree against its baseline and the base', async () => {
   const dir = repo({ 'README.md': '# T\n[x](gone.md)\n', 'scripts/markdown-baseline.json': baseline([entry('markdown.link',
     'README.md: (gone.md) leads to no file of the repository')]), 'scripts/markdown.mjs': "'markdown.link' 'markdown.heading'\n" });

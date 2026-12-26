@@ -66,7 +66,7 @@ gone with the process.
 
 ## Consequences
 
-- The server's Python web role stays until discovery and the gateway are ported; both must keep the same API.
+- The Python web role was ported on 2026-12-26 as `waveglass web` and `waveglass bridge`, over the same API; no Python is left.
 - Two processes and one more hop for each radio: `native/server` measures what the hop costs.
 - The reviewers were few. Codex was at its limit, and Gemini and GitLab Duo refuse this account.
 

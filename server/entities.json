@@ -47,7 +47,7 @@
    "plural": "modes",
    "title": "Modes",
    "about": "The demodulators of the receiver, each with the range of channel widths it builds.",
-   "source": "server/fm.py",
+   "source": "native/receiver.rs",
    "count": 3,
    "page": "https://korczis.github.io/waveglass/modes/",
    "api": "https://korczis.github.io/waveglass/api/modes.json"

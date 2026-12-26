@@ -25,8 +25,8 @@ It guesses no name: a station that sends no RDS, or too weak a signal to read it
 
 - test: stations by name: the list, the spectrum and the card read one name
 - test: nothing jumps or flickers
-- test: test_it_names_a_station_nobody_listens_to
-- test: test_a_station_that_scrolls_its_name_keeps_the_one_it_shows_most
+- test: it_names_a_station_nobody_listens_to
+- test: a_station_that_scrolls_keeps_the_name_it_shows_most
 - doc: **Names the stations.**
 - explained: Pick a station from the list or the spectrum
 - ui: signals-list

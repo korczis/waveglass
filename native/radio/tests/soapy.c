@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 typedef struct { size_t size; char **keys; char **vals; } Kwargs;
 static char said[8192], fail[32];
 static int reads;
@@ -61,13 +62,18 @@ void *SoapySDRDevice_setupStream(void *d, int dir, const char *f, const size_t *
 int SoapySDRDevice_closeStream(void *d, void *s) { say("close", "", 0); return 0; }
 int SoapySDRDevice_activateStream(void *d, void *s, int f, long long t, size_t n) { say("start", "", 0); return unless("start"); }
 int SoapySDRDevice_deactivateStream(void *d, void *s, int f, long long t) { say("stop", "", 0); return 0; }
-/* a quarter turn a sample; every fourth read nothing comes, and every fifth some are lost */
+/* a quarter turn a sample; every fourth read nothing comes, and every fifth some are lost. With STEADY nothing
+ * is, and all that is asked for comes, at 2.4 MS/s: a page's test needs whole blocks (test/bridges.cjs) */
 int SoapySDRDevice_readStream(void *d, void *s, void *const *to, size_t n, int *f, long long *t, long wait) {
+#ifdef STEADY
+    usleep(n * 10 / 24);
+#else
     int k = reads++;
     if (k % 5 == 3) return -1;
     if (k % 5 == 4) return -4;
-    float *x = to[0];
     if (n > 512) n = 512;
+#endif
+    float *x = to[0];
     for (size_t i = 0; i < n; i++) { x[2 * i] = cosf(i * 1.5707963f); x[2 * i + 1] = sinf(i * 1.5707963f); }
     return (int)n;
 }

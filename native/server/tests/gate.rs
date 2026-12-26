@@ -264,8 +264,8 @@ fn the_two_programs_meet() {
         ("uplink", vec![("WAVEGLASS_GATE", base.as_str()), ("WAVEGLASS_GATE_SECRET", "another-secret-0123456789abcdef-0123")], "refuses this uplink's secret"),
         ("uplink", vec![("WAVEGLASS_GATE", base.as_str())], "at least 32 characters"),
         ("gate", vec![], "WAVEGLASS_GATE_UPLINK is"),
-        ("gate", vec![("WAVEGLASS_GATE_UPLINK", &digest(SECRET)), ("PORT", "none")], "waveglass gate:"),
-        ("nothing", vec![], "usage: waveglass serve"),
+        ("gate", vec![("WAVEGLASS_GATE_UPLINK", &digest(SECRET)), ("PORT", "none")], "invalid value 'none'"),
+        ("nothing", vec![], "there is no \"nothing\""),
     ] {
         let out = program(what, &env).output().unwrap();
         assert!(!out.status.success());

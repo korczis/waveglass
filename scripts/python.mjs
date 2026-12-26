@@ -1,6 +1,5 @@
-// No new Python (rule project.no-new-python): the server, its tools and their tests move to Rust and
-// Rhai, so a Python file this repository does not list already is refused, a file that was ported leaves
-// the list, and no change leaves more lines of Python than it found. The list is scripts/python-baseline.json, judged as the other shrink-only
+// No Python (rule project.no-new-python): the last file was ported on 2026-12-26. Any Python file is refused; the list
+// scripts/python-baseline.json is empty, and is judged as the other shrink-only
 // baselines are (scripts/surface-baseline.mjs).
 //
 //   node scripts/python.mjs [--root <dir>]     exit 0 no more Python than before, 1 refused

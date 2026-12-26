@@ -315,7 +315,7 @@ fn it_says_how_it_is_used_and_when_it_cannot_go_on() {
     let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_waveglass")).args(args).output().unwrap();
     let told = run(&["fly"]);
     assert_eq!(told.status.code(), Some(2));
-    assert!(String::from_utf8(told.stderr).unwrap().starts_with("usage: waveglass serve"));
+    assert!(String::from_utf8(told.stderr).unwrap().contains("Usage: waveglass"));
     // input that is no text ends it, with the reason
     let mut child = Command::new(env!("CARGO_BIN_EXE_waveglass")).arg("mcp").stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     child.stdin.take().unwrap().write_all(b"\xff\xfe\n").unwrap();

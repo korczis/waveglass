@@ -6,10 +6,9 @@ description: How to put a HackRF, or another SoapySDR device, behind waveglass: 
 ## What you need
 
 A HackRF One, or any device SoapySDR has a module for, on a machine that will be the radio host.
-The server needs Python 3.10 or later with NumPy and SciPy, SoapySDR with its Python binding and
-the device's module (on Debian or Ubuntu: `python3-numpy python3-scipy python3-soapysdr
-soapysdr-module-hackrf`); the build needs Rust with the `wasm32-unknown-unknown` target, for the
-receiver, and Node 22 or later with Yarn and Zola (the version in
+The server is one program; it needs SoapySDR and the device's module (on Debian or Ubuntu:
+`libsoapysdr0.8 soapysdr-module-hackrf`). The build needs Rust with the `wasm32-unknown-unknown` target,
+and Node 22 or later with Yarn and Zola (the version in
 [.zola-version](file:.zola-version)), for the page. Where the host sits among the browsers,
 scripts and agents is [the topology guide](guide:topology).
 

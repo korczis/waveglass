@@ -838,7 +838,7 @@
   }
   function onFrame(frame) {
     if (frame.error) {
-      const raw = String(frame.error).replace(/^\w+: /, ''); // without Python's exception class
+      const raw = String(frame.error).replace(/^\w+: /, ''); // without the kind of error before it
       const none = /^no (\w+) device matches$/.exec(raw); // the driver's words for an empty USB bus
       const why = none ? say('the computer with the server sees no {1}', none[1]) : heard(raw);
       badge(say('error: {1}', why), 'red');
@@ -1272,7 +1272,7 @@
   }
 
   // ---- every entity on screen links to its page (server/entities.json, inlined at build) ----------
-  // By its address on the site, in a new tab: the radio is also served by server/waveglass.py, where
+  // By its address on the site, in a new tab: the radio is also served by waveglass serve, where
   // the pages do not exist, and a radio that is playing keeps playing.
   const PAGES = new Map(ENTITIES.entities.map((e) => [`${e.kind}:${e.id}`, e]));
   const entity = (kind, id) => PAGES.get(`${kind}:${id}`);

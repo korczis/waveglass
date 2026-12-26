@@ -8,10 +8,10 @@ const found = (f, re, per = 1) => { const m = re.exec(read(f)); assert.ok(m, `${
 
 test('the proof is about the limits the code has', () => {
   const code = {
-    relayKey: found('server/remote.py', /^RELAY_WAIT_S = (\d+)/m),
-    stun: found('server/remote.py', /^STUN_S = (\d+)/m),
-    relayTry: found('server/remote.py', /^RELAY_TRY_S = (\d+)/m),
-    connect: found('server/remote.py', /^CONNECT_S = (\d+)/m),
+    relayKey: found('native/server/remote.rs', /relay: s\((\d+)\)/),
+    stun: found('native/server/remote.rs', /stun: s\((\d+)\)/),
+    gather: found('native/server/remote.rs', /gather: s\((\d+)\)/),
+    connect: found('native/server/remote.rs', /connect: s\((\d+)\)/),
     answer: found('native/server/rendezvous.rs', /answer: s\((\d+)\)/),
     gateCall: found('native/server/gate.rs', /call: s\((\d+)\)/),
     pageOpen: found('src/remote.js', /const OPEN_MS = (\d+)/, 1000),

@@ -1,6 +1,6 @@
 //! The rendezvous: where a page and a radio behind NAT find each other.
 //!
-//! A radio (server/remote.py) asks here for callers and holds the question open; a page posts its WebRTC
+//! A radio (remote.rs) asks here for callers and holds the question open; a page posts its WebRTC
 //! offer for one radio and gets that radio's answer. Then the two talk to each other directly: no spectrum,
 //! no audio and no tuning passes through here, and nothing is written down.
 //!
@@ -11,7 +11,7 @@
 //!   POST /radios/<id>/wait        from the radio, with its secret: what it says of itself, held until
 //!                                 somebody calls ({"call", "sdp", "proof"?}) or the hold is over (204)
 //!   POST /radios/<id>/answer      from the radio, with its secret: {"call", "sdp", "proof"?} or
-//!                                 {"call", "error"}
+//!                                 {"call", "error", "code"?}: 400, 401, 429 or 503, as the page then gets it
 //!
 //! Only the radios of WAVEGLASS_RADIOS (id:sha256-of-its-secret, separated by commas) may wait here, so
 //! nobody else can put a name on the public page. What a caller can cause is bounded: the size of a body,
@@ -183,7 +183,8 @@ impl Desk {
             return refused(400, "a call carries an SDP offer");
         };
         let (tell, told) = channel();
-        let (name, now) = {
+        let now = Instant::now();
+        let name = {
             let mut seats = self.seats();
             let Some(seat) = seats.get_mut(id).filter(|s| s.about(self.times.seen).is_some()) else {
                 return refused(503, "that radio is not here now");
@@ -194,7 +195,6 @@ impl Desk {
             if seat.open.len() >= OPEN_MAX || seat.times.len() >= PER_MINUTE {
                 return refused(429, "many are calling that radio: try again in a minute");
             }
-            let now = Instant::now();
             seat.times.push_back(now);
             // only the radio is told the name, and only its secret brings an answer: it need not be a secret
             seat.count += 1;
@@ -202,7 +202,7 @@ impl Desk {
             seat.open.insert(name.clone(), tell);
             seat.calls.push_back(json!({ "call": name, "sdp": sdp, "proof": text(offer, "proof", 128) }));
             self.turn.notify_all();
-            (name, now)
+            name
         };
         let said = told.recv_timeout(self.times.answer);
         self.seats().entry(id.to_owned()).and_modify(|seat| {
@@ -214,7 +214,11 @@ impl Desk {
         });
         match said {
             Err(_) => refused(503, "that radio did not answer"),
-            Ok(said) if said.get("error").is_some() => refused(429, &text(&said, "error", 200)),
+            Ok(said) if said.get("error").is_some() => {
+                // why the radio refuses: 401 is final without its key, 429 and 503 may pass
+                let code = said["code"].as_u64().and_then(|c| [400, 401, 429, 503].into_iter().find(|k| u64::from(*k) == c));
+                refused(code.unwrap_or(429), &text(&said, "error", 200))
+            }
             Ok(said) => found(json!({ "sdp": text(&said, "sdp", BODY_MAX), "proof": text(&said, "proof", 128) })),
         }
     }

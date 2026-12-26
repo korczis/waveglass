@@ -1,4 +1,5 @@
 //! One request over a real socket, for the tests of the programs that serve.
+#![allow(dead_code)] // each test program takes what it needs
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::thread::sleep;

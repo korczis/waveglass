@@ -125,13 +125,25 @@ fn a_call_gets_the_radio_s_answer() {
 #[test]
 fn a_refusal_is_told_and_a_silent_radio_is_absent() {
     let p = Arc::new(place(quick()));
-    let radio = p.radio(json!({ "error": "full" }));
-    assert_eq!(p.call(json!({ "sdp": OFFER })), (429, json!({ "error": "full" })));
-    radio.join().unwrap();
+    for (code, status) in [(json!(null), 429), (json!(401), 401), (json!(503), 503), (json!(200), 429), (json!("401"), 429)] {
+        let radio = p.radio(json!({ "error": "no", "code": code }));
+        assert_eq!(p.call(json!({ "sdp": OFFER })), (status, json!({ "error": "no" })), "{code}");
+        radio.join().unwrap();
+    }
     assert_eq!(p.call(json!({ "sdp": OFFER })), (503, json!({ "error": "that radio did not answer" })));
     assert_eq!(p.wait(&about()).0, 204, "nothing is kept of the call that ended");
     for offer in [json!({ "sdp": "hello" }), json!({ "sdp": 5 }), json!({})] {
         assert_eq!(p.call(offer).0, 400);
+    }
+}
+
+#[test]
+fn a_radio_that_is_full_does_not_use_up_its_calls() {
+    let p = Arc::new(place(quick()));
+    for i in 0..PER_MINUTE + 5 {
+        let radio = p.radio(json!({ "error": "as many listeners as this radio takes", "code": 429 }));
+        assert!(p.call(json!({ "sdp": OFFER })).1["error"].as_str().unwrap().contains("as many listeners"), "call {i}");
+        radio.join().unwrap();
     }
 }
 
@@ -177,16 +189,6 @@ fn calls_are_bounded() {
 }
 
 /// The pages that wait for a place would else keep out the one who calls when it is free.
-#[test]
-fn a_radio_that_is_full_does_not_use_up_its_calls() {
-    let p = Arc::new(place(quick()));
-    for _ in 0..PER_MINUTE + 5 {
-        let radio = p.radio(json!({ "error": "as many listeners as this radio takes" }));
-        assert_eq!(p.call(json!({ "sdp": OFFER })), (429, json!({ "error": "as many listeners as this radio takes" })));
-        radio.join().unwrap();
-    }
-}
-
 #[test]
 fn it_answers_any_page_and_refuses_what_is_no_request() {
     let p = place(quick());

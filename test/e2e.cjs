@@ -1630,7 +1630,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const five = page.locator('#panel-channels button[data-open="true"]', { hasText: '446.056' });
     await five.waitFor();
     assert.match(await five.innerText(), /^5\s+on air\s+446\.056/);
-    const lit = await page.locator('#panel-channels button[data-open="true"]').allInnerTexts();
+    // of the band's own channels: a peak of the simulated noise can stand between them for a moment, as one heard
+    const lit = (await page.locator('#panel-channels button[data-open="true"]').allInnerTexts()).filter((row) => !/^heard\b/.test(row));
     assert.equal(lit.length, 1, `no other channel is lit: ${lit.map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`);
     await five.click();
     await page.waitForFunction(() => window.__sdr.params.listen === 446056250 && document.querySelector('#panel-channels button[aria-pressed="true"]'));
@@ -2329,7 +2330,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (MODE === 'sim') await step('a radio with an access token: refused without it, the dial says what is in force; kept, it tunes; an empty field forgets it', async () => {
     const p = page; // the page whose coverage is read
     try {
-      // the server's own answers with WAVEGLASS_TOKEN set (server/radio.py, its test in tests/)
+      // the server's own answers with WAVEGLASS_TOKEN set (native/server/worker.rs)
       await p.route('**/api/status', async (route) => {
         const res = await route.fetch();
         await route.fulfill({ response: res, json: { ...(await res.json()), tune_needs_token: true } });
@@ -2368,7 +2369,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
   if (MODE === 'sim') await step('a missing radio: the page says so, with the cause and what to check, and shows the spectrum by itself when the radio is back', async () => {
     try {
-      // the server's own words without a device (server/radio.py, DeviceErrorTest)
+      // the server's own words without a device (native/server/tests/worker.rs)
       await page.route('**/api/stream*', (route) => route.fulfill({ contentType: 'text/event-stream',
         body: 'retry: 500\ndata: {"schema": "frame/1", "error": "RuntimeError: no hackrf device matches"}\n\n' }));
       await page.goto(URL + '?f=98.000&sr=8&m=wfm');

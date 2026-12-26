@@ -66,7 +66,7 @@ impl Host {
             services: or(env("WAVEGLASS_SERVICES"), "waveglass").split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect(),
         }
     }
-    fn about(&self, record: &Record, simulated: bool) -> Map<String, Value> {
+    pub(crate) fn about(&self, record: &Record, simulated: bool) -> Map<String, Value> {
         let active = |s: &String| (s.clone(), Value::from(match said(&["systemctl".into(), "is-active".into(), s.clone()], SAID) { a if a.is_empty() => "unknown".into(), a => a }));
         let version = |l: &waveglass_radio::tuning::Library| {
             let all = said(&l.command, SAID);

@@ -25,11 +25,11 @@ use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
 use crate::supervisor::{Process, Supervisor, Times, Way, SECRET_HEADER};
 use crate::ws::{accept, speak, Opened, PROTOCOL, STREAMS};
 
-/// The schema of a frame (server/contract.py).
+/// The schema of a frame (contract.rs).
 const FRAME: &str = "frame/1";
 const JSON: &str = "application/json";
 /// A tuning, and a management body: every radio with its device and start-up tuning fits.
-const TUNE_MAX: usize = 4096;
+pub(crate) const TUNE_MAX: usize = 4096;
 const RADIOS_BODY_MAX: usize = 256 * 1024;
 /// One answer of a worker; the largest is a frame of 16384 bins.
 const ANSWER_MAX: u64 = 4 << 20;
@@ -42,7 +42,7 @@ const QUIET: Duration = Duration::from_secs(5);
 /// Left and right, or I and Q: a stream is cut between these only.
 const SAMPLE: usize = 4;
 
-/// The documents, answered from the files beside the Python server.
+/// The documents, answered from the files of server/.
 const DOCUMENTS: [(&str, &str); 5] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
     ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/protocols", "protocols.json")];
 
@@ -112,7 +112,7 @@ pub struct Settings {
 pub type Find = Box<dyn Fn() -> Command + Send + Sync>;
 
 /// Why a request got no answer: a status and a sentence.
-type No = (u16, String);
+pub(crate) type No = (u16, String);
 
 pub struct Front {
     set: Settings,
@@ -133,10 +133,10 @@ pub struct Front {
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
-fn say(status: u16, body: &Value) -> Answer {
+pub(crate) fn say(status: u16, body: &Value) -> Answer {
     Answer::new(status, JSON, body.to_string())
 }
-fn no((status, why): No) -> Answer {
+pub(crate) fn no((status, why): No) -> Answer {
     say(status, &json!({ "error": why }))
 }
 pub fn digest(key: &str) -> String {
@@ -148,7 +148,7 @@ pub fn same(a: &str, b: &str) -> bool {
 }
 
 /// A value of the query, percent-decoded.
-fn query(path: &str, name: &str) -> String {
+pub(crate) fn query(path: &str, name: &str) -> String {
     let all = path.split_once('?').map_or("", |(_, q)| q);
     let raw = all.split('&').filter_map(|p| p.split_once('=')).find(|(n, _)| *n == name).map_or("", |(_, v)| v);
     let (mut out, mut bytes) = (Vec::new(), raw.bytes());
@@ -165,8 +165,8 @@ fn query(path: &str, name: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Whether a page of `origin` is one this server served, asked at `host` (server/web.py says why the two
-/// agreeing is not enough): over plain http the name must be one no stranger can point at this machine.
+/// Whether a page of `origin` is one this server served, asked at `host` (the two agree
+/// for a stranger's name too, once it is pointed at this machine, and a certificate rules that out): over plain http the name must be one no stranger can point at this machine.
 pub fn own_page(origin: &str, host: &str) -> bool {
     let Some((scheme, at)) = origin.split_once("://") else { return false };
     if !["http", "https"].contains(&scheme) || at.is_empty() || !at.eq_ignore_ascii_case(host) {
@@ -179,7 +179,7 @@ pub fn own_page(origin: &str, host: &str) -> bool {
     scheme == "https" || !name.contains(['.', ':']) || name.ends_with(".local") || name.ends_with(".ts.net") || name.parse::<IpAddr>().is_ok()
 }
 
-fn body(asked: &mut Asked, most: usize) -> Result<Vec<u8>, No> {
+pub(crate) fn body(asked: &mut Asked, most: usize) -> Result<Vec<u8>, No> {
     asked.body(most).map_err(|e| match e {
         Unread::TooLarge => (413, format!("a body of at most {most} bytes")),
         Unread::Broken => (400, "the body broke off".into()),
@@ -253,7 +253,7 @@ impl Front {
             ("GET", "/api/ws") => self.socket(asked, only),
             ("POST", "/mcp") => self.agent(asked, &bridge),
             (_, "/mcp") => Err((405, "an agent posts its messages here, one a request".into())),
-            ("GET", "/" | "/index.html") => self.page(&query(&whole, "lang")),
+            ("GET", "/" | "/index.html") => page(&self.set.page, &query(&whole, "lang")),
             ("GET", "/rhai.wasm") => file(&self.set.page.with_file_name("rhai.wasm"), "application/wasm"),
             ("GET", "/healthz") => Ok(say(200, &json!({ "ok": true }))),
             ("GET", "/api/bridges") => self.bridges(&bridge, only),
@@ -265,10 +265,7 @@ impl Front {
             ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
             ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
             ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
-            ("GET", _) => match DOCUMENTS.iter().find(|(p, _)| *p == path) {
-                Some((_, name)) => file(&self.set.root.join("server").join(name), JSON),
-                None => Err((404, "not found".into())),
-            },
+            ("GET", _) => document(&self.set.root, path).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
         }
     }
@@ -470,15 +467,6 @@ impl Front {
         }).clone()
     }
 
-    fn page(&self, lang: &str) -> Result<Answer, No> {
-        let page = &self.set.page;
-        let other = (lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_lowercase())).then(|| {
-            let (name, app) = (page.file_name()?, page.parent()?);
-            Some(app.parent()?.join(lang).join(app.file_name()?).join(name))
-        }).flatten().filter(|p| p.is_file());
-        file(other.as_ref().unwrap_or(page), "text/html; charset=utf-8")
-    }
-
     // ---- management -------------------------------------------------------------------------------
 
     fn admin(&self, asked: &Asked) -> Result<(), No> {
@@ -590,7 +578,7 @@ impl Front {
         let _ = child.kill(); // it has answered, or never will
         let _ = child.wait();
         let line = text.lines().last().unwrap_or_default(); // a driver may print above it
-        let mut all: Vec<Value> = serde_json::from_str(line).map_err(|_| (503, "the look for devices found no answer: is SoapySDR installed for the server's Python?".to_owned()))?;
+        let mut all: Vec<Value> = serde_json::from_str(line).map_err(|_| (503, "the look for devices found no answer: is SoapySDR installed on this machine?".to_owned()))?;
         let radios = self.registry.radios().map_err(refused)?.radios;
         all.retain(|d| d["driver"].as_str().is_some_and(|h| self.set.drivers.of(h).is_some()));
         for d in &mut all {
@@ -603,7 +591,20 @@ impl Front {
     }
 }
 
-fn file(path: &Path, kind: &str) -> Result<Answer, No> {
+/// The page in a language: dist/<lang>/app/index.html beside dist/app/index.html, where the build wrote it;
+/// any other language, or none, is the page itself.
+pub(crate) fn page(page: &Path, lang: &str) -> Result<Answer, No> {
+    let other = (lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_lowercase())).then(|| {
+        let (name, app) = (page.file_name()?, page.parent()?);
+        Some(app.parent()?.join(lang).join(app.file_name()?).join(name))
+    }).flatten().filter(|p| p.is_file());
+    file(other.as_deref().unwrap_or(page), "text/html; charset=utf-8")
+}
+/// What a server answers from its own files, whatever its radio; None for any other path.
+pub(crate) fn document(root: &Path, path: &str) -> Option<Result<Answer, No>> {
+    DOCUMENTS.iter().find(|(p, _)| *p == path).map(|(_, name)| file(&root.join("server").join(name), JSON))
+}
+pub(crate) fn file(path: &Path, kind: &str) -> Result<Answer, No> {
     std::fs::read(path).map(|raw| Answer::new(200, kind, raw)).map_err(|_| (404, "not found".into()))
 }
 
@@ -617,7 +618,7 @@ fn seen(enabled: bool, process: Process) -> Value {
 }
 
 /// The event that says why no frames come.
-fn said(why: &str) -> String {
+pub(crate) fn said(why: &str) -> String {
     format!("data: {}\n\n", json!({ "schema": FRAME, "error": why }))
 }
 
@@ -688,7 +689,7 @@ impl Site {
     pub fn open(env: &dyn Fn(&str) -> String, state: &Path, root: PathBuf) -> Result<Self, String> {
         let or = |name: &str, other: &str| Some(env(name)).filter(|v| !v.is_empty()).unwrap_or_else(|| other.to_owned());
         let words = |name: &str| env(name).split(',').map(str::trim).filter(|w| !w.is_empty()).map(str::to_owned).collect::<Vec<_>>();
-        if !root.join("server/waveglass.py").is_file() {
+        if !root.join("server/openapi.json").is_file() {
             return Err(format!("no waveglass in {:?}: WAVEGLASS_ROOT names its folder", root.display().to_string()));
         }
         std::fs::create_dir_all(state).map_err(|e| format!("{}: {e}", state.display()))?;

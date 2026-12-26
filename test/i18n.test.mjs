@@ -73,8 +73,8 @@ check('a script says its messages in the page\'s language, English when the page
   assert.equal(say('{1} of {2} shown', 1, 10), '1 of 10 shown');
   delete globalThis.document;
   // what a server and a Worker answer: found in their sources, told in the page's language, values too
-  const answers = raised(ROOT, ['src/demo.js', 'src/dsp.js', 'server/radio.py', 'server/gateway.py', 'server/fm.py', 'native/server/registry.rs', 'native/server/front.rs']);
-  for (const a of ['rate must be one of {1}', 'reconnecting: {1}', 'the server ended the IQ stream', 'freq must be within {1}..{2} Hz', 'the radio bridge {1} does not answer', 'too many tunes: at most {1} per second', 'this changed since: revision {1} is in force', 'managing the radios needs the admin key']) assert.ok(answers.includes(a), a);
+  const answers = raised(ROOT, ['src/demo.js', 'src/dsp.js', 'native/radio/tuning.rs', 'native/radio/engine.rs', 'native/receiver.rs', 'native/server/worker.rs', 'native/server/gateway.rs', 'native/server/registry.rs', 'native/server/front.rs']);
+  for (const a of ['rate must be one of {1}', 'reconnecting: {1}', 'the server ended the IQ stream', 'freq must be within {1}..{2} Hz', 'the radio bridge {1} does not answer', 'too many tunes: at most 20 per second', 'this changed since: revision {1} is in force', 'managing the radios needs the admin key']) assert.ok(answers.includes(a), a);
 });
 
 check('every Czech page of dist/ is in Czech: its head, its body and the data its scripts draw', () => {

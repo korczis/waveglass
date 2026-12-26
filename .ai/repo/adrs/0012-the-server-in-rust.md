@@ -42,6 +42,17 @@ provenance:
    contract with two differences: a radio's secret is judged before its body is read, and a body sent in
    chunks is taken. At home it runs from the one program that is also the uplink.
 
+9. **Done on 2026-12-26: no Python is left.** The last to go were the web server, the bridge and the shared radio
+   (`server/*.py`), their tests and the measuring of coverage. What the one process with its three roles did is
+   three commands: `waveglass serve` for the radios of a machine (ADR 0015), `waveglass bridge` for one radio, with a
+   page or without, and `waveglass web` for bridges elsewhere. `waveglass bridge` reads the variables the old
+   service read, so a unit changes one line.
+10. Options and their variables are declared once, with clap: `--help` of each command is the list. A secret is a
+    variable and never an option, because every user of a machine can read a running program's options.
+11. A text that tells a reader to open a file or run a command that is not there is refused
+    (`scripts/markdown.mjs`, `markdown.named`). A guide named `server/waveglass.py` by hand, and nothing would have
+    noticed when it was gone.
+
 ## Alternatives rejected
 
 - **All layers in one change:** 3,400 lines with no step to go back to.
@@ -50,6 +61,5 @@ provenance:
 ## Consequences
 
 An agent's configuration changes from `python3 server/mcp_server.py` to `server/native/waveglass mcp`.
-Nothing here has a property worth a Lean proof: the parts are parsing and forwarding, and the bounds of the
-rendezvous are comparisons under one lock, which its tests reach. The gateway's table
-and its bounds (ADR 0005) will.
+A radio host needs SoapySDR and one file, and no NumPy, SciPy or aiortc. What has a property worth a proof has one
+in `proofs/`: who may tune (`proofs/Waveglass/Web.lean`), the gateway's questions, the beacons' table, the queues.

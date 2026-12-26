@@ -1,5 +1,5 @@
 // waveglass demo: a simulated radio in the browser, for the public page where no server exists.
-// It reads the same invented stations as the Python simulator (sim/stations.json, inlined at
+// It reads the same invented stations as the server's simulator (sim/stations.json, inlined at
 // build) and synthesises frame/1 spectra. What you hear is real signal processing: the stations
 // near the dial go on the air as IQ through algoglyph's transmitter, and algoglyph's receiver
 // (the server's very code, as wasm, in a Worker) demodulates them, decodes their pilot and RDS,
@@ -11,7 +11,7 @@
     gains: [{ id: 'lna', label: 'LNA gain', min: 0, max: 40, step: 8, default: 24 }, { id: 'vga', label: 'VGA gain', min: 0, max: 62, step: 2, default: 20 }],
     switches: [{ id: 'amp', label: 'RF amplifier (+14 dB)', default: false }],
     dc_spike: true, freq: [1e6, 6e9], audio_rate: 48000, tunes_per_second: 20,
-    // the channel filter's width per mode, Hz: default, range, step (server/fm.py MODES)
+    // the channel filter's width per mode, Hz: default, range, step (native/receiver.rs MODES)
     modes: { wfm: { bandwidth: 220e3, min: 100e3, max: 260e3, step: 10e3 },
       nfm: { bandwidth: 12e3, min: 4e3, max: 16e3, step: 500 },
       am: { bandwidth: 10e3, min: 2e3, max: 16e3, step: 500 } } };
@@ -35,7 +35,7 @@
 
   const gainDb = (p) => p.lna + p.vga + (p.amp ? 14 : 0) - 44;
 
-  // Power of each display bin, in dBFS: noise floor, stations, DC spike. Mirrors server/sim.py.
+  // Power of each display bin, in dBFS: noise floor, stations, DC spike. Mirrors native/sim.rs.
   function synthSpectrum(stations, p, bins, r, t = 0) {
     const lo = p.freq - p.rate / 2;
     const step = p.rate / bins;
@@ -182,7 +182,7 @@
         return () => { subs.delete(onFrame); if (!subs.size) { clearInterval(timer); timer = null; } };
       },
       // Audio of the listened station, demodulated: the stations within the receiver's reach
-      // (its 400 kS/s channel) transmitted by algoglyph, plus the band's noise as the Python
+      // (its 400 kS/s channel) transmitted by algoglyph, plus the band's noise as the server's
       // simulator makes it (-70 dBFS over the whole span), into the receiver of the mode chosen.
       // All of it runs in a Worker (dsp.js `air`); the page sends it the plan when the tuning
       // changes and plays what comes back.
