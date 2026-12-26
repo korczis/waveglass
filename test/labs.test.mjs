@@ -479,3 +479,35 @@ test('ratio: three to five with 307 numbers and 4.9 million, and a disc costs me
   assert.deepEqual([at('80').up, at('80').down, at('80').stored, at('80').each], [3, 5, 307, 103]); near(at('80').work, 4.94, 0.01, 'the work'); assert.equal(at('80', 33).stored, 61); assert.equal(at('80', 18.5, '96').stored, 422);
   assert.deepEqual([at('44.1').up, at('44.1').down], [160, 147]); assert.ok(at('44.1').stored > 25 * at('80').stored); assert.ok(at('44.1').work < at('80').work);
 });
+test('parcel: the swing, the rule of Carson and the width the article measures, and what an overdriven station loses', () => {
+  const at = (mono, side, tone, text = 2) => run('parcel', { mono, side, tone, text }).num;
+  const a = at(40, 25, 1); near(a.peak, 73.6, 0.5, 'the swing'); near(a.carson, 2 * (a.peak + 58.3), 1.5, 'its rule'); near(a.wide, 154, 2, 'the width'); assert.ok(a.lost < 1);
+  assert.ok(at(0, 65, 15).wide > at(65, 0, 15).wide + 10, 'the difference makes it wide'); assert.ok(at(0, 65, 1).lost <= 0.55); assert.ok(at(75, 75, 15).lost > 10);
+});
+test('horizon: 67 km, sixteen times less at twice the distance, 6 dB for twice the mast, and the example of the article', () => {
+  const at = (power, mast, place, away) => run('horizon', { power, mast, place, away }).num;
+  near(at('1', 200, 'window', 40).edge, 4.12 * (Math.sqrt(200) + 2), 0.01, 'the horizon'); near(at('1', 200, 'window', 40).here, 36, 0.5, 'the example'); near(at('1', 200, 'window', 40).full, 47, 0.7, 'full stereo');
+  near(at('1', 100, 'window', 20).here - at('1', 100, 'window', 40).here, 40 * Math.log10(2), 0.01, 'twice as far'); near(at('1', 400, 'window', 60).here - at('1', 200, 'window', 60).here, 20 * Math.log10(2), 0.01, 'twice as high');
+  near(at('1', 200, 'window', 40).here - at('1', 200, 'room', 40).here, 20, 0.1, 'the room');
+});
+test('fit: 43 dB in 12 kHz for either swing, a ship gains 5 dB with 16, and a narrow channel holds off a neighbour 30 dB stronger', () => {
+  const at = (far, width, level = -40, cn = 40, next = '12.5') => run('fit', { far, width, next, level, cn }).num;
+  near(at('2.5', 12).voice, 43, 0.6, 'a handheld'); assert.ok(at('2.5', 12).gain < 0.15); assert.ok(at('5', 16).voice - at('5', 12).voice > 5, 'a ship');
+  near(at('2.5', 12, 30).voice, 20, 0.6, 'the neighbour'); near(at('2.5', 6, 30).voice, 32, 0.6, 'kept out'); assert.ok(at('2.5', 7, -40, 6).voice > at('2.5', 12, -40, 6).voice + 3);
+});
+test('rival: the table of the article, 6 dB for twice the swing, and AM longest at the edge', () => {
+  const at = (cn, drive = 80) => run('rival', { cn, drive }).num;
+  for (const [cn, ...three] of [[30, 30, 31, 38], [20, 20, 21, 28], [12, 12, 13, 20], [6, 5, 3, 4], [2, 0, -9, -6]]) ['am', 'small', 'large'].forEach((k, i) => near(at(cn)[k], three[i], 0.6, `${k} at ${cn} dB`));
+  near(at(30).large - at(30).small, 20 * Math.log10(2), 0.8, 'twice the swing'); near(at(24).am - at(24, 20).am, 20 * Math.log10(4), 0.3, 'a quarter of the voice');
+});
+test('pair: AM keeps the second voice as much weaker as its carrier, FM pushes it down, and equal ones spoil FM', () => {
+  const at = (weak, apart = 0) => run('pair', { weak, apart }).num;
+  for (const w of [-3, -6, -10, -20]) { near(at(w).am, w, 0.02, `${w} dB in AM`); assert.ok(at(w).fm < w - 12, `${w} dB in FM`); }
+  near(at(-6, 300).am, -8.2, 0.5, 'beside the whistle'); near(at(-6, 300).whistle, -4.4, 0.2, 'the whistle'); near(at(-6, 300).rest, -9.2, 0.2, 'the rest'); near(at(-6, 300).fm, -21.4, 2, 'the second in FM'); assert.ok(at(0, 1000).rest > 0);
+});
+test('hollow: what the two ways leave is the formula of the article, and a hollow on the carrier folds the voice', () => {
+  const at = (late, weak, angle, tone = 500, depth = 60) => run('hollow', { late, weak, angle, tone, depth }).num;
+  const a = (db) => 10 ** (-db / 20);
+  for (const w of [1, 3, 6]) { near(at(1, w, 180).carrier, 20 * Math.log10(1 - a(w)), 0.01, `${w} dB, the carrier`); near(at(1, w, 0).loud, 20 * Math.log10((1 - a(w)) / (1 + a(w))), 0.02, `${w} dB, the voice`); }
+  near(at(1, 1, 0).loud, -25, 0.3, 'the voice in the hollow'); near(at(1, 6, 180).harm, 39, 0.5, 'nearly four tenths'); near(at(1, 3, 180).harm, 74, 0.5, 'more than two thirds'); assert.ok(at(0, 1, 180).harm < 0.01, 'the whole channel sinks');
+});

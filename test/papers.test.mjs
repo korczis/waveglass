@@ -9,9 +9,10 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { guideSpecs } from '../scripts/guide-render.mjs';
-import { loadArticles, loadGuides, loadStages, parseGuide } from '../scripts/guides.mjs';
-import { PAPER, citation, citations, equation, judge, lacks, math, parts, referencesSpec, withReferences, within, works, writeReferences } from '../scripts/papers.mjs';
-import { load, routes } from '../scripts/routes.mjs';
+import { CARRIERS, loadArticles, loadGuides, loadWritten, parseGuide } from '../scripts/guides.mjs';
+import { siteModels } from '../scripts/pages.mjs';
+import { BASELINE, PAPER, citation, citations, equation, judge, lacks, math, parts, referencesSpec, trunkBaseline, withReferences, within, works, writeReferences } from '../scripts/papers.mjs';
+import { KINDS, href, link, load, routes } from '../scripts/routes.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const known = works(ROOT);
@@ -19,40 +20,101 @@ const guides = loadGuides(ROOT);
 const articles = loadArticles(ROOT);
 
 test('every article is a paper or stands in the list of those to be written, which only shrinks', () => {
-  let was = null;
-  try { was = JSON.parse(execFileSync('git', ['show', 'origin/main:scripts/papers-baseline.json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { /* the trunk has none yet */ }
-  assert.deepEqual(judge(articles, JSON.parse(readFileSync(join(ROOT, 'scripts/papers-baseline.json'), 'utf8')), was), []);
+  assert.deepEqual(judge(articles, JSON.parse(readFileSync(join(ROOT, BASELINE), 'utf8')), trunkBaseline(ROOT)), []);
 });
 test('what is not a paper is told what it lacks, and the list cannot hide one', () => {
-  const thin = { path: 'a.md', body: 'Two words.', sections: ['One'] };
+  const thin = { path: 'docs/a/x.md', body: 'Two words.', sections: ['One'] };
   const whole = guides.find((g) => g.meta.id === 'principle');
   assert.deepEqual(lacks(whole), []);
   assert.deepEqual(lacks(thin), ['it does not open with Abstract', 'no section Limits', 'no section Conclusion', 'no references', `2 words of ${PAPER.words}`,
     `0 equations of ${PAPER.equations}`, `0 works cited of ${PAPER.references}`, `0 labs of ${PAPER.labs}`]);
-  assert.match(judge([thin], [], null)[0], /^a.md: it does not open/);
-  assert.deepEqual(judge([thin], ['a.md'], null), []);
-  assert.deepEqual(judge([thin], ['a.md'], []), ['a.md: added to scripts/papers-baseline.json, which only shrinks']);
-  assert.match(judge([whole], [whole.path], null)[0], /it is a paper, so it leaves/);
-  assert.match(judge([], ['b.md'], null)[0], /b.md: gone/);
+  assert.match(judge([thin], { 'docs/a': [] }, null)[0], /^docs\/a\/x.md: it does not open/);
+  assert.deepEqual(judge([thin], { 'docs/a': [thin.path] }, null), []);
+  assert.match(judge([whole], { 'docs/guides': [whole.path] }, null)[0], /it is a paper, so it leaves/);
+  assert.deepEqual(judge([whole], { 'docs/guides': ['docs/guides/b.md'] }, null), ['docs/guides/b.md: gone, so it leaves scripts/papers-baseline.json']);
+  assert.deepEqual(judge([whole, thin], { 'docs/guides': [thin.path], 'docs/a': [] }, null), ['docs/a/x.md: it does not stand in docs/guides']);
 });
-test('a stage\'s article stands under the stage\'s own name and id, and one that does not is refused', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'wg-stages-'));
-  const stages = [{ id: 'one', name: 'First' }];
-  assert.equal(loadStages(dir, stages).size, 0, 'a repository may have none');
-  mkdirSync(join(dir, 'docs/stages'), { recursive: true });
-  const write = (n, text) => writeFileSync(join(dir, 'docs/stages', n), text);
-  write('one.md', '# First\n\n## Abstract\n\nSee [the FFT](stage:fft).\n');
-  const one = loadStages(dir, stages).get('one');
-  assert.deepEqual([one.path, one.sections, one.mentions], ['docs/stages/one.md', ['Abstract'], ['stage:fft']]);
-  write('one.md', '# Second\n');
-  assert.throws(() => loadStages(dir, stages), /one\.md: it begins with "# First"/);
-  rmSync(join(dir, 'docs/stages/one.md'));
-  write('two.md', '# Two\n');
-  assert.throws(() => loadStages(dir, stages), /two\.md: no DSP stage/);
+test('a folder newly judged brings what it lacks once; from then on its list only shrinks and never goes away', () => {
+  const [one, two] = ['one', 'two'].map((id) => ({ path: `docs/a/${id}.md`, body: '', sections: [] }));
+  const paper = guides.find((g) => g.meta.id === 'principle');
+  const both = { 'docs/a': [one.path, two.path], 'docs/guides': [] };
+  assert.deepEqual(judge([one, two, paper], both, { 'docs/guides': [] }), [], 'the trunk does not judge the folder yet');
+  assert.deepEqual(judge([one, two, paper], both, both), [], 'nothing changed');
+  assert.deepEqual(judge([one, two, paper], both, { ...both, 'docs/a': [one.path] }), ['docs/a/two.md: added to scripts/papers-baseline.json, which only shrinks']);
+  assert.deepEqual(judge([one, two, paper], both, { ...both, 'docs/a': [] }).length, 2, 'an empty list of the trunk refuses each');
+  // dropped, the folder could come back in the next change with a longer list
+  assert.deepEqual(judge([paper], { 'docs/guides': [] }, both), ['docs/a: it is judged, so it stays in scripts/papers-baseline.json, if only as an empty list']);
+  assert.match(judge([one], {}, null)[1], /^docs\/a: it is judged/);
+  assert.deepEqual(judge([paper], both, null)[0], 'docs/a: no article stands there, so nothing judges it');
+  // every kind that carries an article is judged, in this very tree
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(ROOT, BASELINE), 'utf8'))).sort(), ['docs/guides', ...Object.values(CARRIERS).map((c) => c.dir)].sort());
+});
+test('the trunk\'s list is read from the trunk: none, the plain list of old, or by folder; and without a trunk nothing is judged', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-trunk-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir, stdio: 'ignore' });
+  git('init', '-q', '-b', 'trunk');
+  assert.throws(() => trunkBaseline(dir, 'trunk'), 'no commit to compare with');
+  git('commit', '-q', '--allow-empty', '-m', 'none');
+  assert.equal(trunkBaseline(dir, 'trunk'), null);
+  mkdirSync(join(dir, 'scripts'));
+  const commit = (x) => { writeFileSync(join(dir, BASELINE), JSON.stringify(x)); git('add', BASELINE); git('commit', '-q', '-m', 'list'); };
+  commit(['docs/guides/bands.md', 'docs/stages/nco.md']);
+  assert.deepEqual(trunkBaseline(dir, 'trunk'), { 'docs/guides': ['docs/guides/bands.md'], 'docs/stages': ['docs/stages/nco.md'] });
+  commit([]);
+  assert.deepEqual(trunkBaseline(dir, 'trunk'), { 'docs/guides': [], 'docs/stages': [] }, 'judged, with nothing left');
+  commit({ 'docs/modes': ['docs/modes/am.md'] });
+  assert.deepEqual(trunkBaseline(dir, 'trunk'), { 'docs/modes': ['docs/modes/am.md'] });
   rmSync(dir, { recursive: true });
+});
+test('an article stands under its entity\'s own name and id, and one that does not is refused', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-carriers-'));
+  const all = [{ id: 'one', name: 'First' }];
+  for (const [kind, { dir: place, of, what }] of Object.entries(CARRIERS)) {
+    const load = () => loadWritten(dir, kind, all);
+    assert.equal(load().size, 0, 'a repository may have none');
+    mkdirSync(join(dir, place), { recursive: true });
+    const write = (n, text) => writeFileSync(join(dir, place, n), text);
+    write('one.md', '# First\n\n## Abstract\n\nSee [the FFT](stage:fft).\n');
+    const one = load().get('one');
+    assert.deepEqual([one.path, one.sections, one.mentions], [`${place}/one.md`, ['Abstract'], ['stage:fft']]);
+    write('one.md', '# Second\n');
+    assert.throws(load, new RegExp(`one\\.md: it does not begin with "# First", the ${kind}'s own name`));
+    rmSync(join(dir, place, 'one.md'));
+    write('two.md', '# Two\n');
+    assert.throws(load, new RegExp(`two\\.md: no ${what} has that id`));
+    // the name an article stands under is the title of the entity's page
+    const k = KINDS.find((x) => x.kind === kind);
+    assert.deepEqual(of(ROOT), k.items(ctx().data).map((x) => ({ id: k.id(x), name: k.title(x) })));
+  }
+  rmSync(dir, { recursive: true });
+  assert.deepEqual(articles.map((a) => a.path), [...guides.map((g) => g.path), ...Object.values(CARRIERS).flatMap((c) => c.of(ROOT).map((e) => `${c.dir}/${e.id}.md`))], 'each has or owes one');
   // the page's data carries the article, and what it links is on the page
   const window = routes(ROOT).byKey.get('stage:window');
   assert.ok(window.data.article.sections.includes('Limits') && window.relations.stage.includes('fft'));
+});
+test('an entity of each kind shows its article: the facts first with its contents, then the article, then the rest', () => {
+  const article = (title) => ({ path: 'x.md', body: `## ${title}\n\nSee [the FFT](stage:fft), [narrow FM](mode:nfm) and [the bands](guide:bands).\n`, sections: [title], images: [], mentions: ['stage:fft', 'mode:nfm', 'guide:bands'] });
+  const page = (kind, id, a) => {
+    const data = load(ROOT);
+    const items = { mode: data.modes, protocol: data.protocols, stage: data.stages }[kind];
+    const x = items.find((y) => y.id === id);
+    if (a) x.article = a; else delete x.article;
+    const r = routes(ROOT, data);
+    const langs = [{ lang: 'en', t: (s) => s }];
+    return { entity: r.byKey.get(`${kind}:${id}`), specs: siteModels({ ...ctx(), data, r, link, href, ext: 'svg', langs }).find((p) => p.path === `${kind}s/${id}/`).model.specs };
+  };
+  for (const [kind, id] of [['mode', 'am'], ['protocol', 'ev1527'], ['protocol', 'mode-s'], ['stage', 'nco']]) {
+    const [bare, told] = [page(kind, id), page(kind, id, article('Its own part'))];
+    const ids = (p) => p.specs.map((s) => s.id);
+    assert.equal(ids(told)[1], 'its-own-part', `${kind}:${id}`);
+    assert.deepEqual(ids(told).filter((x) => x !== 'its-own-part').slice(0, ids(bare).length - 1), ids(bare).slice(0, -1), 'what was there still is');
+    assert.ok(told.specs.every((s) => s.wide), 'one column');
+    assert.match(JSON.stringify(told.specs[0]), /In it.*#its-own-part/);
+    assert.equal(told.entity.relations.guide?.includes('bands') || false, bare.entity.relations.guide?.includes('bands') || false, 'a guide says so itself');
+    if (kind === 'protocol') assert.deepEqual([told.entity.relations.stage, told.entity.relations.mode, told.entity.relations.band], [['fft'], ['nfm'], bare.entity.relations.band]);
+    if (kind === 'mode') assert.deepEqual([told.entity.relations.stage, told.entity.relations.mode], [bare.entity.relations.stage, ['nfm']], 'its stages are those it runs');
+  }
+  assert.throws(() => page('mode', 'am', article('Mode stages')), /x\.md: two parts of the page have the id mode-stages; name the section otherwise/);
 });
 test('every work of the list is cited by an article, whole, and named as its entry says', () => {
   const cited = new Set(articles.flatMap((g) => parts(g.body).cites));
@@ -104,7 +166,7 @@ test('mathematics is MathML, broken where the text allows it, and what cannot be
   assert.match(equation('a', undefined, undefined, 'x.md', 'c'), /aria-label="An equation"><div/);
   for (const g of guides) assert.doesNotMatch(JSON.stringify(guideSpecs({ path: 'guides/x/', data: g }, ctx())), /tml-err|\$\$|<!-- (?:lab|ref)|&lt;a id/, g.path);
 });
-let context;
+let context = null;
 /** What a guide is rendered with, read once. */
 function ctx() {
   const data = context ? null : load(ROOT);

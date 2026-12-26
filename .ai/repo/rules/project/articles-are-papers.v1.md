@@ -3,8 +3,8 @@ id: project.articles-are-papers
 version: 1
 kind: rule
 title: An article of the site is a paper, with labs the reader drives
-description: The owner's order of 2026-12-26. test/papers.test.mjs refuses an article of docs/guides/ or docs/stages/ without an abstract, equations, cited works, labs with tasks, its limits and a conclusion; the list of those still to be written only shrinks.
-statement: Write each article of docs/guides/ and docs/stages/ as a paper - an Abstract first, numbered equations, works cited from docs/guides/references.json, at least two labs of src/labs/ beside what they explain, Limits, a Conclusion and the References - in both languages; give each lab tasks it judges itself, each with an answer that solves it; hold every number of waveglass to the code and every claim of a lab to its equation by a test; remove an article from scripts/papers-baseline.json in the change that makes it a paper, and never add one.
+description: The owner's order of 2026-12-26. test/papers.test.mjs refuses an article of docs/guides/, docs/stages/, docs/modes/ or docs/protocols/ without an abstract, equations, cited works, labs with tasks, its limits and a conclusion; the list of those still to be written only shrinks.
+statement: Write each article of docs/guides/, docs/stages/, docs/modes/ and docs/protocols/ as a paper - an Abstract first, numbered equations, works cited from docs/guides/references.json, at least two labs of src/labs/ beside what they explain, Limits, a Conclusion and the References - in both languages; give each lab tasks it judges itself, each with an answer that solves it; hold every number of waveglass to the code and every claim of a lab to its equation by a test; remove an article from scripts/papers-baseline.json in the change that makes it a paper, and never add one.
 status: active
 class: blocking
 depends_on: [project.every-entity-has-a-page@1, project.new-code-tested@1, project.proven-and-measured@1]
@@ -28,10 +28,18 @@ as the model for the rest.
   article places it with `<!-- lab:<id> -->`; its settings stand in the address under its own name.
 - A lab is the page's own computation. Where it stands for the receiver, the article says so in its Limits.
 
-# What it does not do yet
+# What it judges
 
-It judges the guides and the DSP stages: `docs/stages/<id>.md` is a stage's article, under the stage's own name, and the stages still without
-one stand in `scripts/papers-baseline.json`. The pages of the modes and protocols come under it when the first of them is written.
+The guides, and an article for each DSP stage (`docs/stages/<id>.md`), mode (`docs/modes/<id>.md`) and device protocol
+(`docs/protocols/<id>.md`), each under the entity's own name (`CARRIERS` of `scripts/guides.mjs`). A new entity of these
+kinds comes with its article.
+
+Those still without one stand in `scripts/papers-baseline.json`, listed by folder. The trunk's list is what it is held to:
+
+- A folder the trunk already judges only gets shorter. A path added to it is refused.
+- A folder the trunk does not judge yet comes with everything it lacks, once.
+- A folder never leaves the list, also when it is empty. Otherwise it could come back in the next change with a longer one.
+- Without a trunk to compare with, the test fails.
 
 # Failure behaviour
 

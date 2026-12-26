@@ -218,7 +218,7 @@ for (const tr of langs.slice(1)) {
 }
 const landing = landings[0];
 // The README's figures the pages show, in each language: the same drawing, its words translated.
-const figures = [...new Set([...landing.figures, ...[...data.guides, ...data.stages.flatMap((s) => s.article || [])].flatMap((g) => g.images)])];
+const figures = [...new Set([...landing.figures, ...[...data.guides, ...[...data.stages, ...data.modes, ...data.protocols].flatMap((x) => x.article || [])].flatMap((g) => g.images)])];
 for (const { lang, t } of langs) {
   const dir = join(dist, prefix(lang), 'figures');
   mkdirSync(dir, { recursive: true });

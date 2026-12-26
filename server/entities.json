@@ -6784,6 +6784,12 @@
     "step_hz": 10000
    },
    "relations": {
+    "band": [
+     "fm-broadcast"
+    ],
+    "mode": [
+     "nfm"
+    ],
     "stage": [
      "window",
      "fft",
@@ -6798,15 +6804,15 @@
      "high-blend",
      "resampler"
     ],
+    "feature": [
+     "stereo-rds"
+    ],
     "station": [
      "96-3-mhz",
      "97-7-mhz",
      "99-1-mhz",
      "101-5-mhz",
      "103-9-mhz"
-    ],
-    "band": [
-     "fm-broadcast"
     ],
     "guide": [
      "principle"
@@ -6831,6 +6837,16 @@
     "step_hz": 500
    },
    "relations": {
+    "band": [
+     "cb-radio",
+     "2-m-amateur",
+     "marine-vhf",
+     "pmr446"
+    ],
+    "mode": [
+     "wfm",
+     "am"
+    ],
     "stage": [
      "window",
      "fft",
@@ -6843,12 +6859,6 @@
     ],
     "station": [
      "446-05625-mhz"
-    ],
-    "band": [
-     "cb-radio",
-     "2-m-amateur",
-     "marine-vhf",
-     "pmr446"
     ],
     "guide": [
      "principle"
@@ -6873,6 +6883,9 @@
     "step_hz": 500
    },
    "relations": {
+    "band": [
+     "airband"
+    ],
     "stage": [
      "window",
      "fft",
@@ -6883,11 +6896,11 @@
      "am-envelope",
      "resampler"
     ],
+    "mode": [
+     "nfm"
+    ],
     "station": [
      "124-45-mhz"
-    ],
-    "band": [
-     "airband"
     ],
     "guide": [
      "principle"
