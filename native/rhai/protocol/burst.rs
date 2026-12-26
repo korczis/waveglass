@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 fn candidate(record: &Value, runs: &[f64]) -> Option<Value> {
     let frame = Frame::of(record)?;
     let mut counted: Vec<(Vec<bool>, u64)> = Vec::new();
-    for row in Coding::of(record)?.rows(runs, &frame) {
+    for row in Coding::of(record)?.rows(runs, &frame, &|row| whole(record, row) == Some(true)) {
         match counted.iter_mut().find(|(r, _)| *r == row) {
             Some((_, n)) => *n += 1,
             None => counted.push((row, 1)),
