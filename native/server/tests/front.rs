@@ -34,7 +34,9 @@ impl Drop for Site {
 fn site(name: &str, radios: Value, token: &str, admin: &str) -> Site {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     let dir = Dir(std::env::temp_dir().join(format!("waveglass-front-{name}-{}", std::process::id())));
-    for (path, text) in [("app/index.html", "the page"), ("cs/app/index.html", "stránka"), ("app/rhai.wasm", "\0asm")] {
+    for (path, text) in [("app/index.html", "the page"), ("cs/app/index.html", "stránka"), ("app/rhai.wasm", "\0asm"),
+                         ("assets/maplibre-gl.js", "script"), ("assets/maplibre-gl.css", "styles"),
+                         ("assets/other.js", "not for the page")] {
         let path = dir.0.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -186,6 +188,14 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
     let (_, heads, mut wasm) = send("GET", &format!("{}/rhai.wasm", s.base), &[], "");
     assert!(heads.contains(&("content-type".into(), "application/wasm".into())) && heads.contains(&("cache-control".into(), "no-store".into())));
     assert_eq!(wasm.read_to_vec().unwrap(), b"\0asm");
+    for (ext, mime, body) in [("js", "text/javascript", "script"), ("css", "text/css", "styles")] {
+        let url = format!("{}/assets/maplibre-gl.{ext}", s.base);
+        let (code, heads, mut reply) = send("GET", &url, &[], "");
+        assert_eq!(code, 200);
+        assert!(heads.contains(&("content-type".into(), mime.into())));
+        assert_eq!(reply.read_to_vec().unwrap(), body.as_bytes());
+    }
+    assert_eq!(page("assets/other.js").0, 404);
     for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/protocols", "protocols"), ("api/entities", "kinds")] {
         assert!(!page(path).1[key].is_null(), "{path}");
     }

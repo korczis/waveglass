@@ -173,6 +173,8 @@ impl Web {
         match (path, &self.page) {
             ("/" | "/index.html", Some(at)) => return page(at, &query(&whole, "lang")),
             ("/rhai.wasm" | "/profile.wasm", Some(at)) => return crate::front::file(&at.with_file_name(&path[1..]), "application/wasm"),
+            ("/assets/maplibre-gl.js" | "/assets/maplibre-gl.css", Some(at)) =>
+                return crate::front::map_asset(at, path),
             ("/healthz", _) => return Ok(say(200, &json!({ "ok": true }))),
             ("/api/bridges", _) => return Ok(self.bridges(&id)),
             _ => {}
