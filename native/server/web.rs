@@ -39,6 +39,7 @@ impl Own {
         beacon(&own.about(), 8073)?; // an id or a name no web server would take is refused here, not there
         Ok(own)
     }
+    /// Who it is, as a beacon says it. `tune_needs_token` is this program's own rule.
     pub fn about(&self) -> Value {
         let mut about = self.radio.about();
         about["tune_needs_token"] = json!(!self.token.is_empty());
@@ -59,8 +60,11 @@ impl Own {
     }
 }
 
+/// Where the radios are.
 pub enum Radios {
+    /// One, opened by this process.
     Own(Box<Own>),
+    /// Others, behind bridges.
     Far(Gateway),
 }
 impl Radios {
@@ -76,10 +80,13 @@ impl Radios {
     }
 }
 
+/// What the program serves.
 pub struct Web {
+    /// The radios it answers for.
     pub radios: Radios,
     /// None for a bridge: its page is a web server's.
     pub page: Option<PathBuf>,
+    /// The repository's root: the documents are read from its `server/`.
     pub root: PathBuf,
     /// The sites whose pages may read this server's answers and tune from a browser.
     pub origins: Vec<String>,
@@ -142,6 +149,7 @@ fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> R
 }
 
 impl Web {
+    /// The answer to one request. It blocks while a bridge is asked; a stream runs after it, as the answer is sent.
     pub fn answer(&self, asked: &mut Asked) -> Answer {
         let origin = asked.header("origin").to_owned();
         let named = self.origins.contains(&origin);
@@ -200,7 +208,9 @@ impl Web {
 /// How a radio is announced, or bridges are heard: the port of the beacons and where they go.
 #[derive(Clone, Copy)]
 pub struct Beacons {
+    /// The UDP port, [`crate::discovery::PORT`] by default.
     pub port: u16,
+    /// Where they are sent: a broadcast address or one web server. Who only listens does not use it.
     pub to: Ipv4Addr,
 }
 

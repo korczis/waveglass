@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use crate::contract::check;
 use crate::registry::{is_id, Radio};
 
+/// The two folders of records. No record is kept in memory: every question reads the files again.
 pub struct Drivers {
     shipped: PathBuf,
     own: PathBuf,
@@ -29,10 +30,13 @@ fn list<'a>(record: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     record[key].as_array().into_iter().flatten()
 }
 
-/// What the schema cannot say of a record: its defaults are among what it offers.
+/// What the schema cannot say of a record: its defaults are among what it offers, and its range is one.
 fn sound(r: &Value) -> Result<(), String> {
     if !list(r, "rates").any(|v| *v == r["default_rate"]) {
         return Err("default_rate is none of its rates".into());
+    }
+    if r["freq"]["min"].as_i64() > r["freq"]["max"].as_i64() {
+        return Err("freq.min is above freq.max".into());
     }
     for g in list(r, "gains") {
         let of = |k: &str| g[k].as_i64().unwrap_or_default();

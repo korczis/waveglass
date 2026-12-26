@@ -13,6 +13,9 @@
 //!   field(name, bits) / field(name, bits, #{ ... })  the next bits of a frame
 //!   fixed(bits, value)                               bits that never change
 //!   agree(times)                                     a check: so many rows are the same
+#![deny(missing_docs)]
+
+#[allow(missing_docs)] // another branch replaces this file by a folder
 mod protocol;
 
 use rhai::{Array, Dynamic, Engine, EvalAltResult, Map};

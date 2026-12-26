@@ -5,6 +5,7 @@ use algoglyph_kernels::dsp::narrow::{AmReceiver, NfmReceiver};
 use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::C32;
 
+/// The sample rate of every receiver's audio, per channel, whatever its mode and the radio's rate.
 pub const AUDIO_RATE: u32 = 48_000;
 /// The rate a channel is brought down to; every rate of a radio is a multiple of it.
 pub const COMPOSITE_RATE: u32 = 400_000;
@@ -17,13 +18,21 @@ const NFM_AUDIO: f64 = 3_500.0;
 /// receiver builds, and the step a listener moves it by.
 #[derive(Debug, PartialEq)]
 pub struct Mode {
+    /// What a request names it by.
     pub id: &'static str,
+    /// What a listener reads.
     pub label: &'static str,
+    /// The width a listener gets who asks for none.
     pub width: u32,
+    /// The narrowest the receiver builds.
     pub min: u32,
+    /// The widest it builds, itself allowed.
     pub max: u32,
+    /// Every width is a multiple of this.
     pub step: u32,
 }
+/// Every mode there is. The first is the default of a tuning, and its `max` the widest channel of all:
+/// [`reach`] and [`Channel`] rely on that.
 pub const MODES: [Mode; 3] = [
     Mode { id: "wfm", label: "Wideband FM (broadcast)", width: 220_000, min: 100_000, max: 260_000, step: 10_000 },
     Mode { id: "nfm", label: "Narrowband FM (PMR, 2 m, marine)", width: 12_000, min: 4_000, max: 16_000, step: 500 },
@@ -31,6 +40,16 @@ pub const MODES: [Mode; 3] = [
 ];
 
 impl Mode {
+    /// The mode of this id, exactly as written; the error lists the ids there are.
+    ///
+    /// ```
+    /// use waveglass_dsp::receiver::Mode;
+    ///
+    /// let nfm = Mode::of("nfm").unwrap();
+    /// assert_eq!(nfm.width(12_300), Ok(12_500)); // on its step of 500 Hz
+    /// assert!(nfm.width(200_000).is_err());
+    /// assert!(Mode::of("NFM").is_err());
+    /// ```
     pub fn of(id: &str) -> Result<&'static Self, String> {
         MODES.iter().find(|m| m.id == id).ok_or_else(|| format!("mode must be one of {}", MODES.map(|m| m.id).join(", ")))
     }
@@ -66,6 +85,8 @@ enum Chain {
 /// How it is listened to.
 #[derive(Clone, Copy, Debug)]
 pub struct Listen {
+    /// WFM: the time constant the transmitter raised the treble with, microseconds: 50 in Europe, 75 in the
+    /// Americas. The other modes ignore it.
     pub deemphasis_us: f64,
     /// WFM: cut the treble of a weak station.
     pub blend: bool,
@@ -91,7 +112,9 @@ pub struct Quality<'a> {
     pub pilot: f32,
     /// How much stereo is let in, 0 to 1.
     pub separation: f32,
+    /// Whether the RDS decoder has found where the blocks begin and still holds it.
     pub synced: bool,
+    /// All that RDS has said since the receiver was made. It outlives a loss of `synced`.
     pub rds: &'a RdsState,
 }
 
@@ -122,6 +145,7 @@ impl Receiver {
         };
         Ok(Self { mode, width, chain })
     }
+    /// The channel filter's whole width now, Hz: what was asked for, on the mode's step.
     pub fn width(&self) -> u32 {
         self.width
     }
@@ -191,6 +215,8 @@ pub struct Channel {
     room: Vec<C32>,
 }
 impl Channel {
+    /// The channel `offset` Hz from the centre of IQ at `rate`. An error for a rate that is no multiple of
+    /// [`COMPOSITE_RATE`] and for an offset past [`reach`].
     pub fn new(rate: u32, offset: f64) -> Result<Self, String> {
         whole(rate)?;
         let pass = f64::from(MODES[0].max) / 2.0;
@@ -198,6 +224,8 @@ impl Channel {
             .map_err(|e| format!("no channel {offset} Hz from the centre at {rate} S/s: {e:?}"))?;
         Ok(Self { block, room: Vec::new() })
     }
+    /// Adds the channel of `iq` to `out`, 4 bytes a sample. The filter keeps its state between calls, so blocks of
+    /// any length join without a seam; what is over full scale is clipped.
     pub fn process(&mut self, iq: &[C32], out: &mut Vec<u8>) {
         self.room.clear();
         self.block.process(iq, &mut self.room);

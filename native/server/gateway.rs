@@ -24,7 +24,7 @@ use ureq::{Agent, Body, BodyReader};
 use crate::discovery::{announced, Table, ABOUT};
 
 /// The spectrum frame this server's page reads.
-pub const FRAME: &str = "frame/1";
+const FRAME: &str = "frame/1";
 /// Bytes of an answer or of one frame.
 pub const ANSWER_MAX: u64 = 1 << 20;
 /// Characters of a bridge's sentence.
@@ -33,6 +33,7 @@ pub const ERROR_MAX: usize = 300;
 /// How long things take, and how many questions go to bridges only heard. The tests shorten them.
 #[derive(Clone, Copy)]
 pub struct Times {
+    /// For a connection to a bridge to stand.
     pub connect: Duration,
     /// Past a bridge's own word of silence, every 5 s.
     pub read: Duration,
@@ -62,23 +63,30 @@ impl Default for Times {
 /// 429 too many, 503 the radio or the bridge to it does not answer now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Refused {
+    /// The HTTP status it is passed on with.
     pub status: u16,
+    /// Why, in a sentence for people.
     pub error: String,
     /// The radio's state, when it said it.
     pub radio: Option<Value>,
 }
 impl Refused {
+    /// A refusal that says nothing of the radio's state.
     pub fn new(status: u16, error: impl Into<String>) -> Self {
         Self { status, error: error.into(), radio: None }
     }
 }
 
+/// What a bridge streams.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Kind {
+    /// Spectra with their peaks, about ten a second.
     Frames,
     /// The frames and those between them, marked `between`: a spectrum to draw.
     Smooth,
+    /// The channel demodulated: 16-bit samples at 48 kHz, left and right.
     Audio,
+    /// The channel itself: 16-bit I and Q at 400 kS/s.
     Iq,
 }
 
@@ -93,6 +101,7 @@ fn tenth(d: Duration) -> f64 {
 #[derive(Clone, Debug)]
 pub struct Bridge {
     base: String,
+    /// What refusals call it.
     pub name: String,
     /// Only a bridge of the configuration is given a viewer's token.
     configured: bool,
@@ -104,6 +113,18 @@ pub struct Bridge {
 }
 
 impl Bridge {
+    /// A bridge at `base`; nothing is asked of it yet. `configured` is one the operator named, which alone is given
+    /// a viewer's token; `guarded` says that it wants one to tune. An error for a base with a path, a query or a
+    /// user's name.
+    ///
+    /// ```
+    /// use waveglass::gateway::{Bridge, Times};
+    ///
+    /// let at = |base| Bridge::new(base, "attic", true, false, &Times::default());
+    /// assert!(at("http://192.0.2.7:8073").is_ok());
+    /// assert!(at("http://[2001:db8::7]:8073").is_ok());
+    /// assert!(at("http://192.0.2.7:8073/api").is_err());
+    /// ```
     pub fn new(base: &str, name: &str, configured: bool, guarded: bool, times: &Times) -> Result<Self, String> {
         let url = base.parse::<Uri>().ok().filter(|u| {
             matches!(u.scheme_str(), Some("http" | "https")) && u.path() == "/" && u.query().is_none()
@@ -156,9 +177,11 @@ impl Bridge {
         Ok(ABOUT.iter().map(|k| ((*k).to_owned(), known[*k].clone())).collect())
     }
 
+    /// The answer of its `/api/status`, as it came.
     pub fn status(&self) -> Result<Value, Refused> {
         self.get("/api/status")
     }
+    /// The tuning in force, the answer of its `/api/params`.
     pub fn tuning(&self) -> Result<Value, Refused> {
         self.get("/api/params")
     }
@@ -186,6 +209,8 @@ impl Bridge {
         self.object(asked.send(update.to_string()), 200)
     }
 
+    /// Opens a stream, which starts the radio when nobody read it. It blocks until the bridge answers; the error is
+    /// a 503, whatever the bridge said.
     pub fn stream(&self, kind: Kind) -> Result<Stream, Refused> {
         let path = match kind {
             Kind::Frames => "/api/stream",
@@ -317,6 +342,9 @@ pub struct Gateway {
 }
 
 impl Gateway {
+    /// Reaches the bridges at these addresses and those `table` hears. Two kinds of thread start and end with it:
+    /// one for each configured bridge asks who it is every `ask`, and one proves those heard. An error when an
+    /// address is none; a bridge that does not answer is no error.
     pub fn new(configured: &[&str], table: Arc<Table>, times: Times) -> Result<Self, String> {
         let configured = configured.iter().zip(1..).map(|(base, n)| {
             let bridge = Bridge::new(base, &n.to_string(), true, false, &times)?;
@@ -385,6 +413,8 @@ impl Gateway {
         out
     }
 
+    /// Every bridge known now, the default one first: what it says of itself, with `source` (`config` or
+    /// `beacon`), `online` and `last_seen_s`, null for one that never answered. It asks nobody.
     pub fn bridges(&self) -> Vec<Value> {
         self.known().into_iter().map(|(entry, _)| entry).collect()
     }

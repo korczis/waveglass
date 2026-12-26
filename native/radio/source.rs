@@ -10,6 +10,7 @@ use crate::tuning::{Record, Tuning};
 /// What one read gave.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Got {
+    /// So many samples, from the start of the buffer on; the rest of it is as it was.
     Samples(usize),
     /// Nothing in the time a read waits.
     Nothing,
@@ -19,14 +20,22 @@ pub enum Got {
 
 /// An open receiver. Setting it may fail; a read says what came.
 pub trait Source {
+    /// Sets the sample rate, samples a second, and the width of the filter before the converter, Hz.
     fn rate(&mut self, rate: u32, bandwidth: f64) -> Result<(), String>;
+    /// Tunes the centre of the band to `hz`. Samples already on their way are still of the old one.
     fn freq(&mut self, hz: i64) -> Result<(), String>;
     /// Switches the tuner's own gain control off.
     fn manual(&mut self) -> Result<(), String>;
+    /// Sets one gain stage, by SoapySDR's name of it, in dB.
     fn gain(&mut self, element: &str, db: i64) -> Result<(), String>;
+    /// Writes one of the device's own settings, such as a bias tee: key and value are the driver's words.
     fn setting(&mut self, key: &str, value: &str) -> Result<(), String>;
+    /// Lets samples flow. Called again after [`Source::stop`] when the rate or the block changes.
     fn start(&mut self) -> Result<(), String>;
+    /// Ends the flow; the device stays open until it is dropped.
     fn stop(&mut self) -> Result<(), String>;
+    /// Waits for the next samples, at most until `into` is full or the device's own time is over. Called only
+    /// between [`Source::start`] and [`Source::stop`].
     fn read(&mut self, into: &mut [C32]) -> Got;
 }
 

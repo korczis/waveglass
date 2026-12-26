@@ -15,7 +15,8 @@ use std::sync::{Arc, Weak, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
+
+pub use crate::http::digest;
 
 use crate::drivers::Drivers;
 use crate::http::{Answer, Asked, Server, Unread};
@@ -93,6 +94,7 @@ impl Kind {
     }
 }
 
+/// What the operator decides.
 pub struct Settings {
     /// The radio's page; the build wrote the other languages beside it.
     pub page: PathBuf,
@@ -109,11 +111,13 @@ pub struct Settings {
     /// The program that prints the devices plugged in, a JSON list of their SoapySDR arguments.
     pub find: Find,
 }
+/// Makes the command that looks for devices. It runs once for each look, and has 20 s.
 pub type Find = Box<dyn Fn() -> Command + Send + Sync>;
 
 /// Why a request got no answer: a status and a sentence.
 pub(crate) type No = (u16, String);
 
+/// The server over many radios, without its sockets: [`Site`] gives it those.
 pub struct Front {
     set: Settings,
     registry: Registry,
@@ -139,11 +143,8 @@ pub(crate) fn say(status: u16, body: &Value) -> Answer {
 pub(crate) fn no((status, why): No) -> Answer {
     say(status, &json!({ "error": why }))
 }
-pub fn digest(key: &str) -> String {
-    Sha256::digest(key).iter().map(|b| format!("{b:02x}")).collect()
-}
 /// Whether two texts are one, in a time that does not say where they part.
-pub fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |all, (x, y)| all | (x ^ y)) == 0
 }
 
@@ -713,6 +714,7 @@ impl Site {
         let supervisor = supervised(Default::default(), root, program, drivers);
         Ok(Self { front: Front::new(set, radios, supervisor), servers })
     }
+    /// Each address it listens on, with the id of the one radio it is there, or the words "every radio".
     pub fn ways(&self) -> impl Iterator<Item = (SocketAddr, &str)> {
         self.servers.iter().map(|(s, only)| (s.addr(), only.as_deref().unwrap_or("every radio")))
     }
@@ -723,6 +725,7 @@ impl Site {
             all.spawn(move || server.serve(&[], move |asked| front.answer(asked, only.as_deref())));
         });
     }
+    /// Ends [`Site::run`]: no further request is taken. Streams that are open go on until their reader leaves.
     pub fn stop(&self) {
         self.servers.iter().for_each(|(s, _)| s.stop());
     }

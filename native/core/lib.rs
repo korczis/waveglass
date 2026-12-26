@@ -2,6 +2,8 @@
 //! look next, [`ledger::Ledger`] what has been seen and what has not, [`signals::Signals`] who was there;
 //! [`watch::Watch`] fills both from what a radio sees. Frequencies are whole hertz,
 //! times whole milliseconds the caller gives.
+#![deny(missing_docs)]
+
 pub mod follow;
 pub mod ledger;
 pub mod plan;

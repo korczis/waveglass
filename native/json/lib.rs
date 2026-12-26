@@ -4,6 +4,8 @@
 //! The caller takes room with `wg_alloc`, writes UTF-8 into it, calls the entry with its place and
 //! length, reads the answer (its length as u32, little endian, then the JSON) and gives both back
 //! with `wg_free`. The names are exported from wasm only: a program that holds two such modules would have each twice.
+#![deny(missing_docs)]
+
 pub use serde_json::Value;
 
 /// Room for `len` bytes, for the caller to write into.
@@ -29,6 +31,7 @@ pub unsafe fn answered(ptr: *const u8, len: usize, by: fn(&str) -> Value) -> *mu
     Box::into_raw(out.into_boxed_slice()) as *mut u8
 }
 
+/// Gives the module its `wg_alloc` and `wg_free`, and an entry for each `name => function`.
 #[macro_export]
 macro_rules! exports {
     ($($name:ident => $by:path),+) => {
