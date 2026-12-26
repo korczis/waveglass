@@ -115,6 +115,9 @@ function site() {
       assert.equal(await f.locator('[data-serial]').inputValue(), '77');
       assert.match(await f.innerText(), /Bias tee[\s\S]*puts a voltage on the antenna/);
       await f.locator('[data-name]').fill('Cellar');
+      await f.locator('[data-serial]').fill('77');
+      await f.locator('[data-switch="biastee"]').check();
+      await f.locator('[data-switch="biastee"]').uncheck();
       await f.locator('[data-freq]').fill('9000');
       await f.locator('[type="submit"]').click();
       assert.match(await f.locator('[data-error]').textContent(), /from 24 to 1766 MHz/);
@@ -133,14 +136,24 @@ function site() {
 
     await step('a radio added by hand is switched on, keeps the tuning it has, and opens from its card', async () => {
       await set.click('#setup-add');
+      await set.click('#setup-new [data-do="aside-close"]');
+      assert.equal(await set.isVisible('#setup-new'), false);
+      await set.click('#setup-add');
       await set.click('#setup-new [type="submit"]');
       await told(/Give the radio a name/);
       await set.fill('#setup-new-name', 'Půda');
       await set.selectOption('#setup-new-driver', 'sim');
       await set.click('#setup-new [type="submit"]');
       await card('puda').locator('form').waitFor();
+      for (const g of await card('puda').locator('[data-gain]').all()) {
+        await g.focus();
+        await set.keyboard.press('ArrowRight');
+        assert.equal(await g.evaluate((e) => e.closest('div').querySelector('output').textContent), `${await g.inputValue()} dB`);
+      }
       await card('puda').locator('[data-do="undo"]').click();
       await card('puda').locator('label:has([data-on])').click();
+      await card('puda').locator('summary').click();
+      assert.equal(await card('puda').locator('details').evaluate((d) => d.open && /bridge=puda/.test(d.textContent)), true);
       await about('puda', /runs/);
       assert.deepEqual([await card('rtl-sdr').locator('[data-do="open"]').isVisible(), await card('puda').locator('[data-do="open"]').isVisible()], [false, true], 'only a radio that runs is listened to');
       assert.equal((await fetch(`${url}/api/tune?bridge=puda`, { method: 'POST', body: '{"freq": 101500000, "listen": 101700000}' })).status, 200);
@@ -194,6 +207,8 @@ function site() {
       const [download] = await Promise.all([set.waitForEvent('download'), set.click('#setup-export')]);
       const file = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
       assert.deepEqual(file.radios.map((r) => [r.id, 'state' in r]), [['rtl-sdr', false], ['puda', false]]);
+      const [chooser] = await Promise.all([set.waitForEvent('filechooser'), set.click('#setup-import')]);
+      assert.equal(chooser.isMultiple(), false);
       const give = (name, text) => set.setInputFiles('#setup-file', { name, mimeType: 'application/json', buffer: Buffer.from(text) });
       await give('notes.json', '{"schema": "other"}');
       await told(/notes\.json is not an export of radios/);

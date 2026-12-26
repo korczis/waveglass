@@ -15,6 +15,8 @@
   ],
   // an attribute whose every value is a control of its own; any other data-* names one control a list repeats
   each: [],
+  // what names one row of a list: a control of the row is the same control in every row
+  rows: ["data-radio"],
   // a control, address parameter or page that cannot be tried says why; one that is tried must leave
   untried: #{},
 }
