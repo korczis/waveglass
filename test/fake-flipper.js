@@ -4,7 +4,8 @@
 // takes the place of navigator.serial; sessionStorage 'fake-serial' = 'absent' gives the browser none.
 //
 // Knobs: device.set({ cancel, silent, late: <loads the app misses while it starts>, refuse: { <kind>: <status> },
-// drop: <the kind of request it is unplugged at> }), unplug(), end(), garbage(on), jam(); device.log lists what it did.
+// drop: <the kind of request it is unplugged at>, mute: <openings it stays silent for>, held: <openings another program
+// spoils>, known: is it allowed already, forbidden }); device.unplug(), device.plug(), unplug(), end(), garbage(on), jam(); device.log lists what it did.
 ((g) => {
   const W = () => g.WaveglassFlipperWire;
   const CARD = {
@@ -15,7 +16,10 @@
   const FILES = { '/ext/subghz/gate.sub': sub('Princeton'), '/ext/subghz/roll.sub': sub('KeeLoq'), '/ext/subghz/remote/bad.sub': 'nothing of the kind' };
   function make() {
     const log = [];
-    let knobs = { cancel: false, silent: false, late: 0, refuse: {} };
+    let knobs = { cancel: false, silent: false, late: 0, refuse: {}, mute: 0, held: 0, known: false, forbidden: false };
+    const refusal = (name, call, text) => new DOMException(`Failed to execute '${call}: ${text}`, name);
+    const heard = {};
+    let quiet = false;
     let out = null;
     let frames = null; // the session's messages, while there is one
     let watching = false;
@@ -23,7 +27,7 @@
     let shift = 0;
     let garbled = false;
     let port = null;
-    const say = (bytes) => { if (out && !knobs.silent) out.enqueue(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes); };
+    const say = (bytes) => { if (out && !knobs.silent && !quiet) out.enqueue(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes); };
     function answer(id, kind = 4, body = [], { status = 0, more = false } = {}) {
       const w = W();
       const m = [...w.number(1, id), ...w.number(2, status), ...w.number(3, more ? 1 : 0), ...w.block(kind, body)];
@@ -65,12 +69,28 @@
     function hear(bytes) {
       if (frames) { for (const m of frames(bytes)) serve(m); return; }
       const text = new TextDecoder().decode(bytes);
+      const rx = /^subghz rx (\d+) 0\r$/.exec(text);
+      if (rx) {
+        log.push(`listen ${rx[1]}`);
+        say(`${text}\n`);
+        if (rx[1] < 281e6 || rx[1] > 962e6) { say(`Frequency must be in 281-361, 378-481, 749-962MHz range, not ${rx[1]}\r\n\r\n>: `); return; }
+        say('Load_keystore keeloq_mfcodes \x1b[0;32mOK\x1b[0m\r\nListening at frequency: ');
+        setTimeout(() => say(`${rx[1] - 170} device: 0. Press CTRL+C to stop\r\n`), 0); // in its own time
+        return;
+      }
       if (text === 'start_rpc_session\r') { frames = W().framer(); say('start_rpc_session\r\n'); if (garbled) say(Uint8Array.from([255, 255, 255, 1])); return; }
       say(`${text.includes('\x03') ? 'Welcome to a Flipper that is a model\r\n' : ''}\r\n>: `);
     }
     port = {
       readable: null, writable: null,
+      connected: true,
+      getInfo: () => ({ usbVendorId: 0x0483, usbProductId: 0x5740 }),
+      async forget() { log.push('forget'); knobs.known = false; },
       async open(o) {
+        if (port.readable) throw refusal('InvalidStateError', "open' on 'SerialPort'", 'The port is already open.');
+        if (knobs.held > 0) { knobs.held -= 1; throw refusal('NetworkError', "open' on 'SerialPort'", 'Failed to open serial port.'); }
+        quiet = knobs.mute > 0;
+        if (quiet) knobs.mute -= 1;
         log.push(`open ${o.baudRate}`);
         port.readable = new ReadableStream({ start(c) { out = c; }, cancel() { out = null; } });
         port.writable = new WritableStream({ write: (b) => { hear(b); } });
@@ -78,15 +98,30 @@
       async close() {
         if (port.readable.locked || port.writable.locked) throw new Error('the port is locked');
         log.push('close');
-        out = null; frames = null;
+        out = null; frames = null; watching = false; app = null;
+        port.readable = null; port.writable = null;
       },
     };
     const device = { log, port, set: (k) => { knobs = { ...knobs, ...k }; }, say,
+      hears: (text) => { say(text.slice(0, 9)); say(text.slice(9)); }, // USB cuts it where it likes
       end() { const o = out; out = null; o.close(); },
       garbage(on) { garbled = on; },
-      jam() { port.close = async () => { throw new Error('the port is gone'); }; },
-      unplug() { const o = out; out = null; o.error(new Error('The device has been lost.')); },
-      serial: { async requestPort(o) { log.push(`asked ${o.filters[0].usbVendorId}:${o.filters[0].usbProductId}`); if (knobs.cancel) throw new Error('No port selected by the user.'); return port; } } };
+      jam() { const close = port.close; port.close = async () => { port.close = close; await close(); throw new Error('the port is gone'); }; },
+      unplug(e = new DOMException('The device has been lost.', 'NetworkError')) { const o = out; out = null; port.connected = false; o.error(e); },
+      plug() { port.connected = true; for (const fn of heard.connect || []) fn(); },
+      serial: {
+        addEventListener: (type, fn) => { (heard[type] = heard[type] || []).push(fn); },
+        // one of another make is allowed too, and is not taken for a Flipper
+        getPorts: async () => [{ connected: true, getInfo: () => ({ usbVendorId: 0x2341, usbProductId: 0x43 }) }, ...(knobs.known ? [port] : [])],
+        async requestPort(o) {
+          log.push(`asked ${o.filters[0].usbVendorId}:${o.filters[0].usbProductId}`);
+          if (knobs.choosing) await new Promise((done) => { heard.choose = done; });
+          if (knobs.forbidden) throw refusal('SecurityError', "requestPort' on 'Serial'", 'Access to the feature "serial" is disallowed by permissions policy.');
+          if (knobs.cancel) throw refusal('NotFoundError', "requestPort' on 'Serial'", 'No port selected by the user.');
+          knobs.known = true;
+          return port;
+        } },
+      choose: () => heard.choose() };
     return device;
   }
   g.fakeFlipper = make;

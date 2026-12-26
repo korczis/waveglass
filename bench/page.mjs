@@ -39,7 +39,8 @@ await flipper.port.open({ baudRate: 230400 });
 const link = await open(flipper.port);
 const pane = flipperPage(['ok']);
 globalThis.document = pane.document;
-const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {} };
+globalThis.addEventListener = () => {};
+const PANE = { $: pane.$, say: (t) => t, heard: (t) => t, danger() {}, serial: flipper.serial };
 export const FIGURES = [
   // each move of the pointer, 120 a second
   { module: 'src/pan.js', name: 'a move along the band', bound: 200, run: (i) => { sink += pan.along({ centre: 99e6 + i * 10, rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 150000, dir: 1 }).freq; } },

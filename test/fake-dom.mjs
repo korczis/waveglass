@@ -10,6 +10,7 @@ export function element(tag = 'div') {
     append: (...k) => { el.kids.push(...k); }, replaceChildren: (...k) => { el.kids = k; }, focus: () => { el.focused = true; },
     requestFullscreen: () => { el.full = true; }, painted: null,
     getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: (i) => { el.painted = i.data; } }) };
+  Object.defineProperty(el, 'children', { get: () => el.kids });
   return el;
 }
 export function page(keys) {

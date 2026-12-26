@@ -535,7 +535,7 @@ a real HackRF is recorded yet. Decision and reviews: `.ai/repo/adrs/0003-webusb-
 
 ### A Flipper Zero on this computer (Web Serial)
 
-**Flipper → Connect a Flipper** opens a Flipper Zero on your computer's USB port from the page itself, in
+**Radio → Connect a Flipper** in the top bar, or the **Flipper** pane, opens a Flipper Zero on your computer's USB port from the page itself, in
 Chrome or Edge, with no server and no app. Close qFlipper first: one program holds the port. The page
 shows the Flipper's live screen, so one with a broken display is usable again. Its buttons are on the
 page, and on the keyboard once the screen has the focus: the arrows, Enter and Backspace, with Shift for a
@@ -546,9 +546,19 @@ Choose a file to see its frequency, modulation and protocol. **Transmit…** say
 sooner. A rolling code is never sent from here, and a frequency the firmware refuses stays refused. Send
 only what is yours, on a frequency you may use. The device's own menus can transmit too.
 
-The browser test drives a model of the device (`test/fake-flipper.js`). The protocol code also ran
-against a real Flipper Zero (Momentum mntm-011) on 2026-12-26: its facts, its card and its screen were
-read; no transmission by a real device is recorded yet. Decision: `.ai/repo/adrs/0016-the-radio-is-bidirectional.md`.
+**What is in the air** listens on 433.92 MHz, or on the frequency you set (281–361, 378–481 and
+749–962 MHz). Each packet the Flipper decodes (AM: remotes, doorbells, sensors) is listed with its
+protocol, length, key and time; a repeat is counted. It only receives, and the screen rests meanwhile.
+
+A Flipper this browser was allowed to use before opens without a question, and one unplugged while in use
+comes back when it is plugged in. When it cannot connect, the page says what to do: nothing chosen,
+another program or tab holding the port, no answer (tried twice), or a browser that forbids it.
+
+The browser test drives a model of the device (`test/fake-flipper.js`). `node test/flipper-real.cjs`
+drives a real one on a Mac, through Chrome's own Web Serial: it connected six times in a row, mirrored
+the screen, pressed its buttons, listened, and told a second tab who holds the port (Momentum mntm-011,
+2026-12-26). CI has no Flipper, so it does not run there. No packet heard and no transmission by a real
+device is recorded yet. Decision: `.ai/repo/adrs/0016-the-radio-is-bidirectional.md`.
 
 `waveglass mcp` is an MCP server over stdio, one program in Rust (`native/server`, built by
 `scripts/native.sh` into `server/native/waveglass`; it needs no Python), with the tools `status`, `bridges` (the radios

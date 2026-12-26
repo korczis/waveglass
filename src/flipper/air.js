@@ -83,4 +83,24 @@
     };
   }
   g.WaveglassFlipperAir = Object.assign(make, { hold, gate, ROLLING });
+  /** What the receiver printed, as packets: { name, bits, key, about }. Each begins with its protocol and
+   *  length ("Princeton 24bit"); a text that does not is kept whole, so nothing heard is lost. */
+  g.WaveglassFlipperAir.packets = (text) => {
+    const out = [];
+    // KeeLoq ends without a line end, so its repeat follows on the same line;
+    // dots stand for a receiver that fell behind, colours for a terminal
+    for (const raw of text.replace(/\x1b\[[\d;]*m/g, '').replace(/KeeLoq \d+bit/g, '\n$&').split(/[\r\n]+/)) {
+      const line = raw.replace(/^\.+/, '').trim();
+      if (!line) continue;
+      const head = /^([^:]+?) (\d+) ?b(?:its?)?$/i.exec(line);
+      if (head) out.push({ name: head[1], bits: Number(head[2]), key: '', about: [] });
+      else if (!out.length) out.push({ name: line, bits: 0, key: '', about: [] });
+      else {
+        const p = out.at(-1);
+        const key = p.key ? null : /^Key: ?(?:0x)?([\dA-F]+)$/i.exec(line);
+        if (key) p.key = key[1]; else p.about.push(line);
+      }
+    }
+    return out.map((p) => ({ ...p, about: p.about.join(' · ') }));
+  };
 })(globalThis);

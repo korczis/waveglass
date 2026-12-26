@@ -6,6 +6,8 @@
 //     link.info(), link.power()       { key: value }
 //     link.press('ok', long)          a button of the device
 //     link.list(path), link.read(path)
+//     link.listen(hz, onText)         its receiver, as the command line prints it; nothing else is asked meanwhile
+//     link.session()                  back from listening to requests
 //     link.ask(kind, body)            the bodies of the answer
 //     link.close()                    the stream and the session end, and the port is free again
 (function (g) {
@@ -47,7 +49,7 @@
           if (done) break;
           take(value);
         }
-      } catch (e) { ended = e; }
+      } catch (e) { if (e.name !== 'NetworkError') ended = e; } // that one is the browser's word for a cable pulled out
       ended = ended || new Error(say('the Flipper was unplugged'));
       if (asked) asked.fail(ended);
       if (closing) return;
@@ -60,10 +62,10 @@
       const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(what)), wait); });
       return Promise.race([promise, late]).finally(() => clearTimeout(timer));
     };
-    /** Sends a line to the command line and waits for `token` in what it says. */
-    async function line(send, token) {
+    /** Sends a line to the command line and waits for one of `tokens` in what it says. */
+    async function line(send, ...tokens) {
       talk = '';
-      const heard = new Promise((done) => { hear = () => { if (talk.includes(token)) done(); }; });
+      const heard = new Promise((done) => { hear = () => { if (tokens.some((x) => talk.includes(x))) done(); }; });
       await writer.write(new TextEncoder().encode(send));
       await within(heard, say('the Flipper does not answer: close qFlipper, or plug it in again'));
       hear = null;
@@ -71,6 +73,7 @@
     function ask(kind, body) {
       const turn = last.then(() => {
         if (ended) throw ended;
+        if (talk !== null) throw new Error(say('the Flipper is listening: stop that first')); // the command line would take it as typing
         id += 1;
         const answer = new Promise((done, fail) => { asked = { id, bodies: [], done, fail }; });
         answer.catch(() => {}); // the race below hears it; a late one has no one left to tell
@@ -88,7 +91,7 @@
     }
     const pairs = async (kind) => Object.fromEntries((await ask(kind)).map((b) => [W.text(b, 1), W.text(b, 2)]));
 
-    try {
+    async function session() {
       await line('\x03\r', '>: '); // Ctrl-C ends a command somebody left running
       const echo = 'start_rpc_session\r\n';
       await line('start_rpc_session\r', echo);
@@ -96,7 +99,13 @@
       talk = null;
       take(Uint8Array.from(rest, (c) => c.charCodeAt(0)));
       await ask(W.KIND.ping);
-    } catch (e) { await free(); throw e; }
+    }
+    async function leave() {
+      await ask(W.KIND.streamOff);
+      await ask(W.KIND.stop);
+      await line('\r\r', '>: '); // the first may be swallowed
+    }
+    try { await session(); } catch (e) { await free(); throw e; }
 
     return {
       ask,
@@ -118,12 +127,22 @@
         for (const p of parts) { out.set(p, at); at += p.length; }
         return out;
       },
+      /** The receiver of the command line: it decodes and sends nothing. A frequency the radio cannot
+       *  take is refused, and the session is back. */
+      async listen(hz, onText) {
+        await leave();
+        const start = 'to stop\r\n';
+        await line(`subghz rx ${hz} 0\r`, start, 'must be in');
+        if (!talk.includes(start)) { await session(); throw new Error(say('the Flipper cannot listen on this frequency')); }
+        talk = talk.slice(talk.indexOf(start) + start.length); // a packet may have come with it
+        hear = () => { const text = talk; talk = ''; if (text) onText(text); };
+        hear();
+      },
+      session,
       /** Back to the command line before the port is let go: one left inside a session can stay deaf. */
       async close() {
         try {
-          await ask(W.KIND.streamOff);
-          await ask(W.KIND.stop);
-          await line('\r\r', '>: '); // the first may be swallowed
+          if (talk === null) await leave(); else await line('\x03', '>: ');
         } catch (_) { /* unplugged, or silent: there is nothing left to end */ }
         await free();
       },
