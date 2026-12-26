@@ -36,8 +36,8 @@ function frame(p) {
   return figure('frame', 'frame', { record, names }, `${p.fields.filter((f) => f.name).map((f) => (f.bits === 1 ? `<input type="checkbox" data-fig-control="${f.name}">` : range(f.name, 1))).join('')}${range('clock', 0)}${range('lost', 0, p.frame.repeats)}${outs('raw', 'rows', 'reading')}`);
 }
 
-export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures = [], protocol, charts = {}, table = [], second = [], echarts: there = true } = {}) {
-  const tabled = (id, rows) => (rows.length ? `<input data-table-search="${id}"><table id="${id}"><thead><tr>${rows[0].map((_, i) => `<th aria-sort="none"><button data-sort="${i}"></button></th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td data-sort-value="${v}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table><p data-table-count="${id}"></p>` : '');
+export function open({ hash = '', reduce, revision = 'abc', lang = 'en', figures = [], protocol, charts = {}, table = [], second = [], few = false, echarts: there = true } = {}) {
+  const tabled = (id, rows) => (rows.length ? `<section data-table="${id}">${few ? '' : `<input data-table-search="${id}">`}<table id="${id}"><thead><tr>${rows[0].map((_, i) => `<th aria-sort="none"><button data-sort="${i}"></button></th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td data-sort-value="${v}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>${few ? '' : `<p data-table-count="${id}"></p>`}</section>` : '');
   const p = visit(`<html lang="${lang}"><meta name="waveglass-root" content="../"><meta name="waveglass-revision" content="${revision}"><body><p id="entity-newer" class="hidden"></p><input id="entity-search"><ul id="entity-search-results"></ul>
     ${Object.entries(charts).map(([id, props]) => chart(id, props)).join('')}
     ${tabled('t', table)}${tabled('u', second)}

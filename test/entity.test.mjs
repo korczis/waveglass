@@ -66,6 +66,13 @@ test('a table is filtered over every cell and sorted by any column, numbers as n
   assert.deepEqual(sort(2)[0], ['Vltava', 'Beta', 'alfa'], 'a column with an empty cell is text');
   assert.deepEqual([...document.querySelectorAll('th')].map((h) => h.getAttribute('aria-sort')), ['none', 'none', 'ascending']);
 });
+test('a table of a few rows has no filter, and is sorted all the same, by a hand and by the address', () => {
+  const w = open({ table: TABLE, few: true, hash: '#?q=beta&sort=t.0.desc' });
+  const rows = () => [...w.$('t').tBodies[0].rows].filter((r) => !r.hidden).map((r) => r.cells[0].textContent);
+  assert.deepEqual([rows(), document.querySelector('[data-table-search]')], [['Vltava', 'Beta', 'alfa'], null]);
+  document.querySelector('[data-sort="1"]').click();
+  assert.deepEqual([rows(), w.asked().get('sort')], [['alfa', 'Vltava', 'Beta'], 't.1.asc']);
+});
 test('the address opens the view it carries', () => {
   const w = open({ table: TABLE, charts: { one: BARS }, hash: '#?q=a&sort=t.1.desc&max=one-frame' });
   assert.deepEqual([...w.$('t').tBodies[0].rows].map((r) => r.cells[0].textContent), ['Beta', 'Vltava', 'alfa']);
