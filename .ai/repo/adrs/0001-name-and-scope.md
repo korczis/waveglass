@@ -56,7 +56,7 @@ Measured on GitHub (2026-12-13): 186 repositories carry `sdr-web` in their name,
 - v1 scope: spectrum, waterfall, peaks, tuning, mono wideband FM in the browser, a seeded
   simulator shared by CI and the public demo, an OpenAPI description and an MCP server from one
   schema, an honesty label on every view. Not in v1: stereo, RDS, recording, several devices.
-- Receive only. No code path transmits.
+- Receive only. No code path transmits. (Amended by ADR 0016 on 2026-12-26: the radio is bidirectional.)
 - The public tree carries no host name, device serial or real capture; the public demo and CI
   run on the simulator.
 
@@ -64,6 +64,6 @@ Measured on GitHub (2026-12-13): 186 repositories carry `sdr-web` in their name,
 
 - The scope of v1 has been passed since: stereo, RDS and recording arrived with the receiver of
   ADR 0002, and each has its record in `.ai/repo/features/`. Several devices at once have not.
-- Receive only still holds: no code path transmits.
+- Receive only held until 2026-12-26. ADR 0016 makes the radio bidirectional.
 - The leak scan (`scripts/leak-scan.sh`) runs in CI and refuses a host name or an address in the
   public tree.
