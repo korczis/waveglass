@@ -18,7 +18,9 @@
     const places = plan.places.filter(([from]) => from < hz);
     const used = new Set(places.map((p) => p[2]));
     return { source: plan.source, kinds: plan.kinds, services: plan.services, licences: plan.licences, places,
+      // untested: scripts/build.mjs cuts the plan for the page, no browser does; test/allocations.test.mjs runs it
       uses: Object.fromEntries(Object.entries(plan.uses).filter(([id]) => used.has(id))), blocks: plan.blocks.filter((b) => b.from < hz),
+      // untested: scripts/build.mjs cuts the plan for the page, no browser does; test/allocations.test.mjs runs it
       channels: plan.channels.filter(([from]) => from < hz), steps: plan.steps.filter(([from]) => from < hz) };
   }
 

@@ -93,7 +93,7 @@
     const { esc, row, beside = () => '', open = () => false } = paint;
     return nodes.map((n) => (n.leaf ? row(n, parent)
       : `<li><details data-branch="${esc(n.id)}"${open(n.id) ? ' open' : ''}><summary class="flex min-h-11 items-center gap-2 px-2 text-sm text-heading rounded-base cursor-pointer hover:bg-neutral-tertiary-medium lg:min-h-8">${
-        TURNS}<span class="min-w-0">${esc(n.label)}</span><span class="ms-auto flex shrink-0 items-center gap-2 text-xs tabular-nums text-body">${beside(n)}</span></summary><ul class="ms-2.5 border-s border-default">${
+        TURNS}<span class="min-w-0 leading-4">${esc(n.label)}</span><span class="ms-auto flex shrink-0 items-center gap-2 text-xs tabular-nums text-body">${beside(n)}</span></summary><ul class="ms-2.5 border-s border-default">${
         html(n.nodes, paint, n)}</ul></details></li>`)).join('');
   }
   globalThis.WaveglassTree = { create, html };
