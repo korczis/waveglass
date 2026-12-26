@@ -32,7 +32,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { features as registry, matrix } from './existence.mjs';
-import { loadGuides } from './guides.mjs';
+import { loadGuides, loadStages } from './guides.mjs';
 import { prefix } from './i18n.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -80,7 +80,7 @@ export function load(root = ROOT) {
     modes: modes(root),
     // the span the radio opens a band with: what a band shows of the stations around its centre
     span: Number(/DEFAULTS = \{ freq: [\d.e]+, rate: ([\d.e]+)/.exec(demo)[1]),
-    stages: JSON.parse(read(root, 'server/algoglyph-plates.json')).stages,
+    stages: withArticles(root, JSON.parse(read(root, 'server/algoglyph-plates.json')).stages),
     features: all.filter((f) => f.meta.status === 'stable')
       .map((f) => ({ ...f, body: read(root, f.path), row: m.rows.find((r) => r.id === f.meta.id) })),
     tools: mcp.tools,
@@ -89,6 +89,17 @@ export function load(root = ROOT) {
   };
 }
 
+/** The stages, each with the article written of it. */
+function withArticles(root, stages) {
+  const written = loadStages(root, stages);
+  return stages.map((s) => ({ ...s, ...(written.has(s.id) && { article: written.get(s.id) }) }));
+}
+/** The entities a text links, by kind, in the order it first links each. */
+const byKind = (mentions) => mentions.reduce((acc, key) => {
+  const [kind, id] = key.split(':');
+  (acc[kind] = acc[kind] || []).push(id);
+  return acc;
+}, {});
 const stationMode = (s) => STATION_MODE[s.kind] || null;
 /** The bands whose parts or channels hold a protocol's frequency. */
 const bandsOf = (p, d) => d.bands.filter((b) => {
@@ -114,11 +125,7 @@ export const KINDS = [
     summary: (g) => g.meta.summary,
     row: (g) => ({ audience: g.meta.audience.join(', '), sections: g.sections.length, cites: g.mentions.length }),
     // exactly the entities its text links, by kind, in the order it first links each
-    relations: (g) => g.mentions.reduce((acc, key) => {
-      const [kind, id] = key.split(':');
-      (acc[kind] = acc[kind] || []).push(id);
-      return acc;
-    }, {}),
+    relations: (g) => byKind(g.mentions),
     // the radio state of the entity it names to open (`opens: <kind>:<id>`), if any
     app: (g, d) => {
       if (!g.meta.opens) return null;
@@ -203,7 +210,11 @@ export const KINDS = [
     title: (s) => s.name,
     summary: (s) => s.does,
     row: (s) => ({ part: s.part, modes: s.modes || 'every mode', plate: s.plate.status }),
-    relations: (s, d) => ({ mode: d.modes.filter((m) => !s.modes || s.modes.includes(m.id)).map((m) => m.id) }),
+    // what its article links; its modes are those it runs in, whatever the text names. A guide is told by the guide itself
+    relations: (s, d) => {
+      const { guide, ...links } = byKind(s.article ? s.article.mentions : []);
+      return { ...links, mode: d.modes.filter((m) => !s.modes || s.modes.includes(m.id)).map((m) => m.id) };
+    },
     app: () => null,
   },
   {

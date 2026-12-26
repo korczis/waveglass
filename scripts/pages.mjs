@@ -8,7 +8,7 @@ import { dirname, join, normalize, relative } from 'node:path';
 import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl, prose } from './components.mjs';
 import { files as labFiles, labSpec, used } from './labs.mjs';
 import { citations, parts, works } from './papers.mjs';
-import { PRE, guideMarkdown, guideSpecs } from './guide-render.mjs';
+import { PRE, articleSpecs, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
 import { writeCards } from './og.mjs';
 import { prefix } from './i18n.mjs';
@@ -71,6 +71,12 @@ function featureChart(ctx, from) {
         .map(([s, name, slot]) => ({ name, slot, values: cols.map((c) => n(c, s)) })) } };
 }
 
+/** What an article holds, each part a link to it. */
+function contents(specs) {
+  const target = (s) => `#${s.type === 'figure' ? `${s.id}-frame` : s.anchor ? s.id : `${s.id}-title`}`;
+  return `<ol class="list-decimal ps-5 lg:columns-2">${specs.map((s) => `<li><a class="${CELL_LINK}" href="${esc(target(s))}">${esc(s.title)}</a></li>`).join('')}</ol>`;
+}
+
 // What each kind's page says, as component specs.
 const SPECS = {
   guide(e, ctx) {
@@ -78,10 +84,9 @@ const SPECS = {
     const specs = guideSpecs(e, ctx);
     const who = audiences(ctx.root);
     const landing = href(ctx.r, '', e.path);
-    const target = (s) => `#${s.type === 'figure' ? `${s.id}-frame` : s.anchor ? s.id : `${s.id}-title`}`;
     return [{ type: 'facts', id: 'facts', title: 'This guide', wide: true, source: g.path, items: [
       ['Written for', `<span class="flex flex-wrap gap-x-6">${g.meta.audience.map((a) => `<a class="${CELL_LINK}" href="${esc(`${landing}#start-${a}`)}">${esc(who.find((x) => x.id === a).title)}</a>`).join(' ')}</span>`],
-      ['In it', `<ol class="list-decimal ps-5 lg:columns-2">${specs.map((s) => `<li><a class="${CELL_LINK}" href="${esc(target(s))}">${esc(s.title)}</a></li>`).join('')}</ol>`],
+      ['In it', contents(specs)],
       ['It explains', `${Object.values(e.relations).flat().length} pages of this site, each linked where the text names it and listed below`]] },
     ...specs, ...related(ctx, e, { ...TITLES, guide: 'The other guides' }).map((s) => ({ ...s, wide: true }))];
   },
@@ -191,11 +196,13 @@ const SPECS = {
     const all = ctx.r.kinds.find((k) => k.kind === 'stage').entities;
     const plate = s.plate.url ? ext(s.plate.url, s.plate.title, CELL_LINK)
       : s.plate.id ? `${esc(s.plate.title)} (${code(s.plate.id)}), ${esc(s.plate.status)} in algoglyph` : 'no algoglyph plate yet';
-    return [{ type: 'facts', id: 'facts', title: 'The stage', source: 'server/dsp-chain.json', items: [
+    const specs = s.article ? articleSpecs(e, s.article, ctx) : [];
+    const wide = specs.length > 0;
+    return [{ type: 'facts', id: 'facts', title: 'The stage', wide, source: 'server/dsp-chain.json', items: [
       ['Order', `${all.indexOf(e) + 1} of ${all.length}`], ['Part', esc(s.part)],
       ['Modes', s.modes ? s.modes.map((m) => link(ctx.r, `mode:${m}`, e.path)).join(', ') : 'every mode'],
-      ['What it does', prose(s.does)], ['algoglyph plate', plate]] },
-    ...related(ctx, e, TITLES)];
+      ['What it does', prose(s.does)], ['algoglyph plate', plate], ...(wide ? [['In it', contents(specs)]] : [])] },
+    ...specs, ...related(ctx, e, TITLES).map((x) => ({ ...x, wide }))];
   },
   feature(e, ctx) {
     const f = e.data;
@@ -268,11 +275,16 @@ function catalogueSpecs(k, ctx) {
   return specs;
 }
 
-/** The entity as the JSON API serves it: a feature's record and matrix row, a guide's Markdown filled in. */
+/** The article an entity's page carries: a guide is one, a DSP stage may have one. */
+const articleOf = (e) => (e.kind === 'guide' ? e.data : e.data.article);
+
+/** The entity as the JSON API serves it: a feature's record and matrix row, an article's Markdown filled in. */
 function record(e, r, ctx) {
+  const a = articleOf(e);
+  const read = a && { sections: a.sections, labs: parts(a.body).labs.map((id) => labSpec(id, a.path)), markdown: guideMarkdown(a, ctx) };
   const data = e.kind === 'feature'
     ? { meta: e.data.meta, existence: Object.fromEntries(Object.entries(e.data.row.cells).map(([c, x]) => [c, x.state])) }
-    : e.kind === 'guide' ? { meta: e.data.meta, sections: e.data.sections, labs: labsOf(e.data).map((id) => labSpec(id, e.data.path)), markdown: guideMarkdown(e.data, ctx) } : e.data;
+    : e.kind === 'guide' ? { meta: e.data.meta, ...read } : { ...e.data, ...(a && { article: undefined, ...read }) };
   return { kind: e.kind, id: e.id, title: e.title, summary: e.summary, page: href(r, e.path, null),
     app: e.app ? r.site + e.app : null, source: e.source, facts: e.row, data,
     relations: Object.fromEntries(Object.entries(e.relations).map(([k, ids]) => [k, ids.map((id) => {
@@ -282,14 +294,15 @@ function record(e, r, ctx) {
     prev: e.prev, next: e.next };
 }
 
-/** An entity's schema.org type: a guide is a TechArticle for its readers, every other entity a DefinedTerm. */
+/** An entity's schema.org type: an article is a TechArticle, a guide with its readers; every other entity is a DefinedTerm. */
 function ld(e, ctx) {
-  if (e.kind !== 'guide') return { ldType: 'DefinedTerm' };
+  const a = articleOf(e);
+  if (!a) return { ldType: 'DefinedTerm' };
   const who = audiences(ctx.root);
   const { t = (x) => x } = ctx;
-  const { cites } = parts(e.data.body);
-  return { ldType: 'TechArticle', ld: { ...(cites.length ? { citation: citations(cites, works(ctx.root)) } : {}), headline: t(e.title), inLanguage: ctx.r.lang, articleSection: e.data.sections.map(t),
-    audience: { '@type': 'Audience', audienceType: e.data.meta.audience.map((a) => t(who.find((x) => x.id === a).title)).join(', ') } } };
+  const { cites } = parts(a.body);
+  return { ldType: 'TechArticle', ld: { ...(cites.length ? { citation: citations(cites, works(ctx.root)) } : {}), headline: t(e.title), inLanguage: ctx.r.lang, articleSection: a.sections.map(t),
+    ...(e.kind === 'guide' && { audience: { '@type': 'Audience', audienceType: e.data.meta.audience.map((a) => t(who.find((x) => x.id === a).title)).join(', ') } }) } };
 }
 
 /** The static API, described. */
@@ -312,7 +325,6 @@ export function openapi(r) {
   servers: [{ url: r.site.replace(/\/$/, '') }], paths, components: { schemas: { Entity: entity } } };
 }
 
-const labsOf = (g) => parts(g.body).labs;
 const write = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
 const jsonText = (v) => `${JSON.stringify(v, null, 1)}\n`;
 

@@ -48,8 +48,12 @@ export function parseGuide(text, path, place) {
   for (const [k, name] of [['title', 'title'], ['summary', 'description'], ['audience', 'audience'], ['figure', 'figure']]) {
     if (!meta[k] || !meta[k].length) throw new Error(`${path}: it has no ${name}`);
   }
-  const body = m[2];
-  return { path, meta, body,
+  return { path, meta, ...told(m[2]) };
+}
+
+/** What an article's Markdown says: every entity it links, its sections and its pictures. */
+function told(body) {
+  return { body,
     // every entity it links, in the order it first does
     mentions: [...new Set([...body.matchAll(/\]\(([a-z]+:[a-z0-9-]+)\)/g)].map((x) => x[1])
       .filter((k) => !/^(file|site|catalogue|https?):/.test(k)))],
@@ -75,6 +79,28 @@ export function loadGuides(root) {
   }
   for (const a of who) if (!guides.some((g) => g.meta.audience.includes(a))) throw new Error(`guides: no guide is written for ${a}`);
   return guides.sort((a, b) => a.meta.order - b.meta.order);
+}
+
+export const STAGES = 'docs/stages';
+/** The article of each DSP stage that has one, by the stage's id: its Markdown under the stage's own name. */
+export function loadStages(root, stages) {
+  const out = new Map();
+  for (const n of existsSync(join(root, STAGES)) ? readdirSync(join(root, STAGES)).filter((x) => x.endsWith('.md')) : []) {
+    const path = `${STAGES}/${n}`;
+    const s = stages.find((x) => `${x.id}.md` === n);
+    if (!s) throw new Error(`${path}: no DSP stage of server/dsp-chain.json has that id`);
+    const [head, body] = [`# ${s.name}\n`, read(root, path)];
+    if (!body.startsWith(head)) throw new Error(`${path}: it begins with "${head.trim()}", the stage's own name`);
+    out.set(s.id, { path, ...told(body.slice(head.length)) });
+  }
+  return out;
+}
+
+/** Every article there is or has to be: the guides, and one for each DSP stage, empty until it is written. */
+export function loadArticles(root) {
+  const { stages } = JSON.parse(read(root, 'server/dsp-chain.json'));
+  const written = loadStages(root, stages);
+  return [...loadGuides(root), ...stages.map((s) => written.get(s.id) || { path: `${STAGES}/${s.id}.md`, body: '', sections: [] })];
 }
 
 /** `{{name}}` replaced by its fact; a name facts() does not give is an error. */

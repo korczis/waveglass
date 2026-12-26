@@ -1191,6 +1191,14 @@
     "plate": "live"
    },
    "relations": {
+    "stage": [
+     "fft",
+     "waterfall",
+     "channel-filter"
+    ],
+    "band": [
+     "433-mhz-ism"
+    ],
     "mode": [
      "wfm",
      "nfm",

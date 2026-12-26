@@ -302,9 +302,8 @@ const DERIVED = {
     html: `<pre class="${PRE}" tabindex="0" aria-label="Commands to run waveglass"><code>${esc(readmeCode(ctx.root, 'Run it next to your radio'))}</code></pre>` }),
 };
 
-/** A guide's page as component specs: its sections and the derived components it places. */
-export function guideSpecs(e, ctx) {
-  const g = e.data;
+/** An article as component specs: its sections, its labs, its literature and the derived components it places. */
+export function articleSpecs(e, g, ctx) {
   const values = valuesOf(ctx);
   const own = parts(g.body);
   const known = own.cites.length ? works(ctx.root) : {};
@@ -341,6 +340,13 @@ export function guideSpecs(e, ctx) {
     }
   }
   flush();
+  return specs;
+}
+
+/** A guide's page: its article, with one figure in it. */
+export function guideSpecs(e, ctx) {
+  const g = e.data;
+  const specs = articleSpecs(e, g, ctx);
   if (specs.filter((s) => s.type === 'figure' && s.kind !== 'lab').length !== 1) throw new Error(`${g.path}: a guide places its figure once (<!-- spec:figure -->)`);
   return specs;
 }

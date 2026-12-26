@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import * as echarts from 'echarts';
 import { files, labSpec, labs, settings } from '../scripts/labs.mjs';
 
 const { WaveglassLabKit: kit } = globalThis;
@@ -44,7 +45,7 @@ test('each task is open at first, its answer is within reach and solves it', () 
       assert.deepEqual(Object.keys(solution).sort(), lab.controls.map((c) => c.name).sort(), `${id}: the answer sets every control`);
       for (const c of lab.controls) {
         const v = solution[c.name];
-        assert.ok(c.options ? c.options.some(([o]) => o === v) : v >= c.min && v <= c.max && Number.isInteger((v - c.min) / c.step), `${id}: ${c.name} can be ${v}`);
+        assert.ok(c.options ? c.options.some(([o]) => o === v) : v >= c.min && v <= c.max && Math.abs((v - c.min) / c.step - Math.round((v - c.min) / c.step)) < 1e-9, `${id}: ${c.name} can be ${v}`);
       }
       const at = (s) => done(lab.run(settings(lab, s)).num, settings(lab, s));
       assert.equal(at({}), false, `${id}: "${ask}" is solved before the reader begins`);
@@ -228,6 +229,38 @@ test('calls: with the page\'s own numbers the lab writes the log the page writes
     const theirs = page.log().map((e) => [(e.from - 1e6) / 1000, e.to === null ? null : (e.to - 1e6) / 1000]).reverse();
     assert.deepEqual(mine.map((x) => x.map((v) => v && v.toFixed(1))), theirs.map((x) => x.map((v) => v && v.toFixed(1))), `${strong} dB`);
   }
+});
+test('taper: the equation gives the spectrum of a sampled window, and the numbers of the known ones', () => {
+  const { shape } = labs.taper;
+  const N = 4096;
+  for (const a of [[1], [0.5, 0.5], [0.35875, 0.48829, 0.14128, 0.01168]]) for (const x of [0, 0.5, 1, 2, 2.7, 4.3, 7.5]) {
+    let [re, im] = [0, 0];
+    for (let n = 0; n < N; n++) {
+      const w = a.reduce((sum, c, k) => sum + (k % 2 ? -c : c) * Math.cos((2 * Math.PI * k * n) / N), 0) / N / a[0];
+      re += w * Math.cos((2 * Math.PI * x * n) / N); im += w * Math.sin((2 * Math.PI * x * n) / N);
+    }
+    near(Math.abs(shape(a, x)), Math.hypot(re, im), 1e-5, `${a.length} terms at ${x} bins`);
+  }
+  for (const [one, two, three, top, noise] of [[0, 0, 0, -13.3, 1], [0.5, 0, 0, -31.5, 1.5], [0.46, 0, 0, -42.7, 1.36]]) {
+    const { num } = run('taper', { one, two, three });
+    near(num.top, top, 0.05, 'the highest skirt'); near(num.noise, noise, 0.005, 'the noise');
+  }
+});
+test('between: a level is read as low as the equation says, and a parabola finds the place', () => {
+  const own = { rect: [1], hann: [0.5, 0.5], blackmanharris: [0.35875, 0.48829, 0.14128, 0.01168] };
+  for (const [window, a] of Object.entries(own)) for (const off of [0, 0.1, 0.3, 0.5]) near(run('between', { window, off }).num.level, 20 * Math.log10(labs.taper.shape(a, off)), 0.01, `${window} at ${off}`);
+  const worst = (window) => Math.max(...Array.from({ length: 101 }, (_, i) => Math.abs(run('between', { window, off: i / 100 - 0.5 }).num.curve)));
+  assert.deepEqual([worst('rect') > 0.15, worst('hann') < 0.02, worst('blackmanharris') < 0.005], [true, true, true]);
+});
+test('a bar is as long as its bin is high: an empty one has none, though 0 dB is the top', () => {
+  const own = settings(labs.between, { window: 'rect', off: 0 });
+  const chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width: 600, height: 400 });
+  chart.setOption({ animation: false, ...labs.between.option(labs.between.run(own), own, ui) });
+  const bars = chart.getModel().getSeriesByIndex(0).getData();
+  const long = Array.from({ length: bars.count() }, (_, i) => Math.abs(bars.getItemLayout(i).height));
+  chart.dispose();
+  assert.ok(long[6] > 200, `the carrier's bar is ${long[6]} px`);
+  assert.ok(long.every((h, i) => i === 6 || h < 2), String(long));
 });
 test('de-emphasis: 10 dB at 50 µs and 13 at 75 in mono, and stereo costs 21 dB', () => {
   const at = (sound, tau) => run('deemphasis', { sound, tau }).num;

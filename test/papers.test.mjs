@@ -9,18 +9,19 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { guideSpecs } from '../scripts/guide-render.mjs';
-import { loadGuides, parseGuide } from '../scripts/guides.mjs';
+import { loadArticles, loadGuides, loadStages, parseGuide } from '../scripts/guides.mjs';
 import { PAPER, citation, citations, equation, judge, lacks, math, parts, referencesSpec, withReferences, within, works, writeReferences } from '../scripts/papers.mjs';
 import { load, routes } from '../scripts/routes.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const known = works(ROOT);
 const guides = loadGuides(ROOT);
+const articles = loadArticles(ROOT);
 
 test('every article is a paper or stands in the list of those to be written, which only shrinks', () => {
   let was = null;
   try { was = JSON.parse(execFileSync('git', ['show', 'origin/main:scripts/papers-baseline.json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { /* the trunk has none yet */ }
-  assert.deepEqual(judge(guides, JSON.parse(readFileSync(join(ROOT, 'scripts/papers-baseline.json'), 'utf8')), was), []);
+  assert.deepEqual(judge(articles, JSON.parse(readFileSync(join(ROOT, 'scripts/papers-baseline.json'), 'utf8')), was), []);
 });
 test('what is not a paper is told what it lacks, and the list cannot hide one', () => {
   const thin = { path: 'a.md', body: 'Two words.', sections: ['One'] };
@@ -34,8 +35,27 @@ test('what is not a paper is told what it lacks, and the list cannot hide one', 
   assert.match(judge([whole], [whole.path], null)[0], /it is a paper, so it leaves/);
   assert.match(judge([], ['b.md'], null)[0], /b.md: gone/);
 });
+test('a stage\'s article stands under the stage\'s own name and id, and one that does not is refused', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-stages-'));
+  const stages = [{ id: 'one', name: 'First' }];
+  assert.equal(loadStages(dir, stages).size, 0, 'a repository may have none');
+  mkdirSync(join(dir, 'docs/stages'), { recursive: true });
+  const write = (n, text) => writeFileSync(join(dir, 'docs/stages', n), text);
+  write('one.md', '# First\n\n## Abstract\n\nSee [the FFT](stage:fft).\n');
+  const one = loadStages(dir, stages).get('one');
+  assert.deepEqual([one.path, one.sections, one.mentions], ['docs/stages/one.md', ['Abstract'], ['stage:fft']]);
+  write('one.md', '# Second\n');
+  assert.throws(() => loadStages(dir, stages), /one\.md: it begins with "# First"/);
+  rmSync(join(dir, 'docs/stages/one.md'));
+  write('two.md', '# Two\n');
+  assert.throws(() => loadStages(dir, stages), /two\.md: no DSP stage/);
+  rmSync(dir, { recursive: true });
+  // the page's data carries the article, and what it links is on the page
+  const window = routes(ROOT).byKey.get('stage:window');
+  assert.ok(window.data.article.sections.includes('Limits') && window.relations.stage.includes('fft'));
+});
 test('every work of the list is cited by an article, whole, and named as its entry says', () => {
-  const cited = new Set(guides.flatMap((g) => parts(g.body).cites));
+  const cited = new Set(articles.flatMap((g) => parts(g.body).cites));
   assert.deepEqual(Object.keys(known).filter((k) => !cited.has(k)), []);
   for (const [k, w] of Object.entries(known)) for (const f of ['authors', 'title', 'in', ...(w.number ? ['number'] : ['volume', 'issue', 'pages']), 'year', 'doi']) assert.ok(w[f] && w[f].length !== 0, `${k}: ${f}`);
   assert.equal(citation({ authors: ['C. E. Shannon'], year: 1949 }), 'Shannon, 1949');

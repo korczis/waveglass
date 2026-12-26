@@ -543,14 +543,22 @@ async function step(name, fn) {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
+  // every article of the site: a guide is one, a DSP stage may carry one
+  const articles = async () => {
+    const out = [];
+    for (const plural of ['guides', 'stages']) for (const { id } of (await (await page.request.get(at(`api/${plural}.json`))).json()).items) {
+      const { data } = await (await page.request.get(at(`api/${plural}/${id}.json`))).json();
+      if (data.markdown) out.push({ route: `${plural}/${id}/`, ...data });
+    }
+    assert.ok(out.some((a) => a.route.startsWith('stages/')) && out.some((a) => a.route.startsWith('guides/')));
+    return out;
+  };
   await step('every lab of an article is solved in the browser: each task by hand or by its answer, its settings in the address, in both languages', async () => {
-    const items = (await (await page.request.get(at('api/guides.json'))).json()).items;
     let count = 0;
-    for (const { id } of items) {
-      const { labs } = (await (await page.request.get(at(`api/guides/${id}.json`))).json()).data;
+    for (const { route, labs } of await articles()) {
       if (!labs.length) continue;
       for (const [lang, found] of [['', 'Found'], ['cs/', 'Nalezeno']]) {
-        await page.goto(at(`${lang}guides/${id}/`));
+        await page.goto(at(`${lang}${route}`));
         await ready();
         for (const lab of labs) {
           const frame = page.locator(`#${lab.id}-frame`);
@@ -596,23 +604,21 @@ async function step(name, fn) {
 
   await step('an equation of an article is read by its number, a citation leads to its work, and a phone shows it whole or scrolls it alone', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const { items } = await (await page.request.get(at('api/guides.json'))).json();
     let papers = 0;
-    for (const { id } of items) {
-      const { data } = await (await page.request.get(at(`api/guides/${id}.json`))).json();
-      const numbers = [...data.markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]);
+    for (const { route, markdown } of await articles()) {
+      const numbers = [...markdown.matchAll(/^<a id="eq-([a-z]+)"><\/a>$/gm)].map((m) => m[1]);
       if (!numbers.length) continue;
       papers += 1;
-      await page.goto(at(`guides/${id}/`));
+      await page.goto(at(route));
       await ready();
       assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.map((e) => [e.id, e.getAttribute('aria-label')])), numbers.map((n, k) => [`eq-${n}`, `Equation ${k + 1}`]));
       assert.ok(await page.$$eval('main math', (ms) => ms.every((m) => m.getBoundingClientRect().height > 4)), 'the browser draws the mathematics');
       // the box scrolls sideways, so what stands above or below it is cut: every part has 4 px to spare
       assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.filter((e) => { const b = e.getBoundingClientRect();
-        return e.scrollHeight > e.clientHeight || [...e.querySelectorAll('math, math *')].some((m) => { const r = m.getBoundingClientRect(); return r.height && (r.top < b.top + 4 || r.bottom > b.bottom - 4); }); }).map((e) => e.id)), [], `${id}: no equation is cut`);
+        return e.scrollHeight > e.clientHeight || [...e.querySelectorAll('math, math *')].some((m) => { const r = m.getBoundingClientRect(); return r.height && (r.top < b.top + 4 || r.bottom > b.bottom - 4); }); }).map((e) => e.id)), [], `${route}: no equation is cut`);
       // and the parts of one keep apart, beside each other or on lines of their own
       assert.deepEqual(await page.$$eval('[id^="eq-"]', (es) => es.filter((e) => { const m = [...e.querySelectorAll('math')].map((x) => x.getBoundingClientRect());
-        return m.some((r, k) => k && r.left < m[k - 1].right + 16 && r.top < m[k - 1].bottom); }).map((e) => e.id)), [], `${id}: no equation's parts run together`);
+        return m.some((r, k) => k && r.left < m[k - 1].right + 16 && r.top < m[k - 1].bottom); }).map((e) => e.id)), [], `${route}: no equation's parts run together`);
       const dead = await page.$$eval('main a[href^="#"]', (as) => as.map((a) => a.getAttribute('href')).filter((h) => !document.getElementById(h.slice(1))));
       assert.deepEqual(dead, []);
       const work = await page.locator('main a[href^="#ref-"]').first().getAttribute('href');
@@ -819,9 +825,9 @@ async function step(name, fn) {
     }
   });
 
-  await step('every guide at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
+  await step('every article at 390 and 1280 px, light and dark, its figure drawn: no sideways scroll, and axe finds no WCAG 2.2 AA violation', async () => {
     const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-    const guides = all.filter((p) => p.startsWith('guides/') && p !== 'guides/');
+    const guides = (await articles()).map((a) => a.route);
     await each(LOOKS, async (p, [w, h, theme]) => {
       await p.setViewportSize({ width: w, height: h });
       await p.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
@@ -829,7 +835,8 @@ async function step(name, fn) {
         await p.goto(at(route));
         await ready(p);
         assert.equal(await p.evaluate(() => document.documentElement.classList.contains('dark')), theme === 'dark');
-        const id = await p.getAttribute('[data-figure]:not([data-figure="lab"])', 'id');
+        // its figure, or in an article without one its first lab
+        const id = await p.evaluate(() => (document.querySelector('[data-figure]:not([data-figure="lab"])') || document.querySelector('[data-figure]')).id);
         await p.locator(`#${id}`).scrollIntoViewIfNeeded();
         await p.waitForFunction((x) => Number(document.getElementById(x).dataset.drawn || 0) > 0, id, { timeout: 15000 });
         const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -844,7 +851,7 @@ async function step(name, fn) {
         if (g) assert.ok(g.in && g.zoom >= (w === 390 ? 0.6 : 0.85), `${route} ${w}px: ${JSON.stringify(g)}`);
         await p.addScriptTag({ content: axe });
         assert.deepEqual(await axeOf(p), [], `${route} ${w}px ${theme}`);
-        await p.screenshot({ path: path.join(OUT, `guide-${route.split('/')[1]}-${w}-${theme}.png`), fullPage: true });
+        await p.screenshot({ path: path.join(OUT, `article-${route.split('/')[1]}-${w}-${theme}.png`), fullPage: true });
       }
     });
   });
