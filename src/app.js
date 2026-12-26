@@ -166,7 +166,7 @@
   }
   function ecOn(box, id) {
     if (!box || box.offsetWidth === 0 || box.offsetParent === null) {
-      throw new Error('ecInit: ' + id + ' is hidden or has no width');
+      throw new Error('ecInit: ' + id + ' is hidden or has no width'); // untested: a mistake in the page's own code; every chart is made in a box that shows
     }
     const chart = echarts.init(box, null, { renderer: 'canvas' });
     const setOption = chart.setOption.bind(chart);
@@ -220,7 +220,7 @@
     q.set('step', String(state.step));
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
     if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
-    if (state.src.remote) q.set('remote', state.src.remote); else q.delete('remote');
+    if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
     if (state.maximized) q.set('max', '1'); else q.delete('max');
     if (state.explain) q.set('explain', '1'); else q.delete('explain');
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
@@ -318,7 +318,7 @@
     const p = state.params;
     const centre = (pending && pending.freq) || p.freq;
     const off = Math.abs(hz - centre);
-    if (off > p.rate * 0.45 || off < MODE[mode()].guard) {
+    if (off > window.WaveglassPan.reach(p.rate) || off < MODE[mode()].guard) {
       return { freq: Math.round((hz - RECENTRE) / 1000) * 1000, listen: hz };
     }
     return { listen: hz };
@@ -1635,12 +1635,12 @@
   // answered (each way asks it first), and is let go of here, whichever way it came.
   async function take(src, again = false) {
     const old = state.src;
+    if (!src.remote && !again) remotes.dropped();
     if (old === src && !again) return true;
     const answered = await useSource(src);
     if (answered && state.params) adopt(state.params, null);
     if (old !== src && old.close) await old.close();
     if (old.usb) paintUsb('');
-    if (old.remote && !src.remote) remotes.dropped();
     board.set('radio', src.address ? `at:${src.address}` : src.simulated ? 'sim' : '');
     paintRadios();
     return answered;
@@ -1654,7 +1654,7 @@
   function paintRadios() {
     const own = state.home === live;
     homeRows([...(own && !bridges.several() ? [{ id: 'server', name: state.src === live ? radioName() : say('This server\'s radio'), about: say('beside the server of this page'), tone: 'on', current: state.src === live }] : []),
-      { id: 'sim', name: WAYS.sim, about: say('invented stations, received by the real receiver'), tone: 'on', current: state.demo }]);
+      { id: 'sim', name: WAYS.sim, about: say('invented stations, received by the real receiver'), tone: 'on', current: state.demo && !remotes.wanted() }]);
     bridges.repaint();
     addresses.paint();
     $('radio-public').classList.toggle('hidden', !own);
@@ -1693,7 +1693,7 @@
     try {
       device = await usb.request();
     } catch (e) {
-      paintUsb(say('no radio chosen: {1}', heard(e.message)), true);
+      paintUsb(e.name === 'NotFoundError' ? say('no radio chosen: plug it in, and choose it in the browser\'s window') : say('no radio chosen: {1}', heard(e.message)), e.name !== 'NotFoundError');
       return;
     }
     try {
@@ -1745,7 +1745,7 @@
     async join(source) {
       await take(source);
     },
-    leave: goHome });
+    leave: goHome, changed: () => paintRadios() });
 
   // ---- the selector in the top bar, and the radios kept by their address ---------------------------
   const radios = window.WaveglassRadios({ $, wide: window.matchMedia('(min-width: 1024px)') });
@@ -1781,6 +1781,15 @@
     await addresses.choose(at);
   }
 
+  /** A link to a radio over the internet; its key, after the #, leaves the address bar once it is read. */
+  function openRemote(id) {
+    const key = new URLSearchParams(location.hash.slice(1)).get('key');
+    if (key) history.replaceState(null, '', location.pathname + location.search);
+    if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
+    radios.open();
+    remotes.choose(id, key);
+  }
+
   // ---- boot -----------------------------------------------------------------------------------------
   async function pickSource(url) {
     if (url.demo && !url.remote) return demoSource();
@@ -1812,6 +1821,7 @@
     initBoard();
     initToken();
     initUsb();
+    window.WaveglassFlipperView({ $, say, heard, danger, serial: navigator.serial, onOpen() { radios.close(); rail.show('flipper'); } });
     initExplain();
     state.params = s ? s.params : null;
     paintRxWhere();
@@ -1836,7 +1846,9 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote && /^[a-z0-9-]{1,32}$/.test(url.remote)) { radios.open(); remotes.choose(url.remote); }
+    if (url.remote) openRemote(url.remote);
+    // the same link pasted into this tab differs after the # only, and the browser loads nothing
+    window.addEventListener('hashchange', () => { if (/^#key=/.test(location.hash)) openRemote(readUrl().remote); });
     paintRadios();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));

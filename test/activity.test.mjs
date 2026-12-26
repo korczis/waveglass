@@ -62,6 +62,11 @@ check('the receiver\'s echoes of a strong carrier are nobody\'s transmission', (
   // 220 kHz above the centre: its image, and its third and fifth harmonics folded into the span
   w.see([[446.22e6, 40], [445.78e6, 15], [446.34e6, 14], [446.1e6, 13], [445.9e6, 14]], 5);
   assert.deepEqual(w.act.log().map((e) => e.hz).sort(), [445.9e6, 446.22e6], 'a weak one elsewhere counts');
+  // both places are read to a bin, and the fifth harmonic moves five times as far as its carrier does:
+  // measured on the page, 446.056 on air and its echo at 445.878, 3.3 bins from where it was due
+  const wandered = watched(FREE);
+  wandered.see([[446.05625e6, 40], [445.878e6, 14]], 5, { freq: 446.1e6 });
+  assert.deepEqual(wandered.act.log().map((e) => e.hz), [446.05625e6]);
   const even = watched(FREE);
   even.see([[446.22e6, 40], [445.78e6, 30]], 5);
   assert.equal(even.act.log().length, 2, 'as does a strong one where an echo would be');

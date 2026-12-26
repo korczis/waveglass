@@ -61,7 +61,7 @@ Each spectrum frame says the gains it was taken with, so a reading can always be
 The sample rate is the width of the spectrum you see, centred on the frequency you tune:
 {{server_rates}} MS/s through the server. The server sets the radio's baseband filter to
 {{baseband_pct}} % of the rate, and a channel you listen to must lie within {{listen_pct}} % of
-the span either side of the centre. Past {{filter_edge_pct}} % the filter already weakens it, so
+the span either side of the centre, less at a low rate, where the widest channel filter must still fit. Past {{filter_edge_pct}} % the filter already weakens it, so
 centre the span nearer to a weak station. The receiver then decimates
 whatever the rate is to its {{dsp_rate_ks}} kS/s channel, so the span you choose changes what
 you see around the station, not the channel the receiver demodulates. The FFT size sets the resolution bandwidth, the rate over the
@@ -86,9 +86,11 @@ The decision and its reviews are [ADR 0003](file:.ai/repo/adrs/0003-webusb-radio
 does not say is in
 [the WebUSB lesson](file:.ai/repo/knowledge/curated/webusb-hackrf.md).
 
-## Receive only
+## What transmits
 
-No code path transmits. The server only receives, and over WebUSB the page sends only the
+The server only receives, and over WebUSB the page sends only the
 requests that read the board, set the frequency, rate, filter and gains, and switch reception on
-and off: never one that transmits. The stations of the public demo are invented, so nothing you
+and off: never one that transmits yet. A Flipper Zero on your own computer does transmit, one
+recording at a time and only after you agree to it
+([ADR 0016](file:.ai/repo/adrs/0016-the-radio-is-bidirectional.md)). The stations of the public demo are invented, so nothing you
 hear there is a recording of a real place.

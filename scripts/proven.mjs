@@ -45,7 +45,7 @@ export function judge({ files, registry, baseline, was, read }) {
 }
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
-export async function differs(lines, { pan, cushion, gain }) {
+export async function differs(lines, { pan, cushion, gain, wire, air, patience }) {
   const hand = cushion(48000);
   for (const line of lines) {
     const [kind, ...c] = JSON.parse(line);
@@ -58,11 +58,20 @@ export async function differs(lines, { pan, cushion, gain }) {
       const [min, step, max, at] = c;
       said = gain.levels([{ id: 'g', min, max, step }]).map((l) => l.g);
       proven = at.filter((g, i) => g !== at[i - 1]); // a level that changes nothing is not tried twice
+    } else if (kind === 'pause') {
+      const [n, u, ms] = c;
+      said = patience.pause(n, u); proven = ms;
     } else if (kind === 'climb') {
       const [seen, k, why] = c;
       const at = (g) => { const [floor, top] = seen[g.g] || [0, 0]; return { floor, top }; };
       const taken = await gain.search([{ id: 'g', min: 0, max: seen.length - 1, step: 1 }], { set: async () => true, settle: async () => {}, read: async (g) => at(g) });
       said = [taken.gains.g, taken.why]; proven = [k, why];
+    } else if (kind === 'varint') {
+      const [n, bytes] = c;
+      const back = wire.readVarint(wire.varint(n), 0);
+      said = [...wire.varint(n), back.n, back.next]; proven = [...bytes, n, bytes.length];
+    } else if (kind === 'hold') {
+      said = air.hold(c[0]); proven = c[1];
     } else {
       const [event, ...answer] = c;
       if (event === 'd') hand.dry(); else hand.played(48000 * 60);
@@ -99,7 +108,11 @@ async function main() {
     await import('../src/pan.js');
     await import('../src/cushion.js');
     await import('../src/auto-gain.js');
-    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain }) : 'proofs/Cases.lean gave no case';
+    await import('../src/flipper/wire.js');
+    await import('../src/flipper/air.js');
+    await import('../src/patience.js');
+    const off = cases.length ? await differs(cases, { pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, gain: globalThis.WaveglassAutoGain,
+      wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, patience: globalThis.WaveglassPatience }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code`);
   }
