@@ -44,6 +44,7 @@ async function step(name, fn) {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
   const page = patient(await browser.newPage({ viewport: { width: 1440, height: 900 } }));
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
+  await require('./panes.cjs').nobodyWaits(page.context());
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('pageerror', (e) => consoleErrors.push(e.message));
