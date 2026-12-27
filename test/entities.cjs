@@ -287,12 +287,38 @@ async function step(name, fn) {
     await L(() => window.WaveglassEntity.find('zzz'));
     assert.match(await page.textContent('#entity-search-results'), /Nic neodpovídá/);
     // the switch: the same page in English, its filter kept, and back
+    const marked = () => L(() => { const e = document.getElementById('lang-button'); return [document.querySelector('#lang-menu [aria-current]').lang, e.getBoundingClientRect().height >= 44]; });
+    assert.deepEqual(await marked(), ['cs', true]);
+    // the menu: Escape closes it and gives the focus back, a click elsewhere closes it too
+    const menu = () => L(() => [document.getElementById('lang-button').getAttribute('aria-expanded'), getComputedStyle(document.getElementById('lang-menu')).display !== 'none', document.activeElement.id]);
+    // said to be open and seen in one go: Tab at once after Enter leads in, though no frame was drawn between them
+    const noFrame = await L(async () => {
+      const [frame, button] = [window.requestAnimationFrame, document.getElementById('lang-button')];
+      const seen = async () => { button.click(); await new Promise((done) => setTimeout(done)); return [button.getAttribute('aria-expanded'), document.getElementById('lang-menu').checkVisibility()]; };
+      window.requestAnimationFrame = () => 0;
+      try { return [await seen(), await seen()]; } finally { window.requestAnimationFrame = frame; }
+    });
+    assert.deepEqual(noFrame, [['true', true], ['false', false]]);
+    await page.click('#language button');
+    await page.focus('#lang-switch');
+    assert.deepEqual(await menu(), ['true', true, 'lang-switch']);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.id === 'lang-button' && document.getElementById('lang-button').ariaExpanded === 'false');
+    assert.deepEqual(await menu(), ['false', false, 'lang-button']);
+    await page.click('#language button');
+    await page.click('h1');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('lang-menu')).display === 'none');
+    await page.click('#language button');
     await page.click('#lang-switch');
     await page.waitForURL(at('stations/#?q=99.1'));
     await ready(page);
     assert.equal(await page.textContent('[data-table-count]'), `1 of ${STATIONS} shown`);
     assert.equal(await L(() => document.documentElement.lang), 'en');
-    await page.click('#lang-switch');
+    assert.deepEqual(await marked(), ['en', true]);
+    await page.focus('#language button');
+    await page.keyboard.press('Enter'); // by the keyboard as by a click, and Tab at once
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
     await page.waitForURL(at('cs/stations/#?q=99.1'));
     // an ECharts figure and a node graph name what they draw in Czech
     await page.goto(at('cs/guides/principle/#?max=fm-frame'));
@@ -343,6 +369,7 @@ async function step(name, fn) {
     // the switch: the same radio in English, tuned as it was
     if (coverage) await coverage.keep();
     await L(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 97.7 }));
+    await page.click('#language button');
     await page.click('#lang-switch');
     await page.waitForURL((u) => u.href.startsWith(at('app/?')) && u.searchParams.get('listen') === '97.7');
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
