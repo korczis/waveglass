@@ -630,7 +630,7 @@ impl Inner {
             match dev.read(&mut room) {
                 Got::Samples(n) => {
                     heard = Instant::now();
-                    if pace.races(n, t.rate, heard - std::mem::replace(&mut last, heard)) {
+                    if pace.races(n, t.rate, (heard - std::mem::replace(&mut last, heard)).as_nanos() as u64) {
                         return Err("the radio gave the same samples again: it is opened anew".into());
                     }
                     work.block(&t, &room[..n], asked)?;
