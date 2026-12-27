@@ -12,6 +12,7 @@ use spectrum_core::block::{Block, Format};
 use spectrum_core::pace::Pace;
 use spectrum_core::ring::{Piece, Ring};
 use waveglass_dsp::aside::Aside;
+use waveglass_dsp::carrier;
 use waveglass_dsp::devices::Devices;
 use waveglass_dsp::receiver::{pcm, Channel, How, Receiver, AUDIO_RATE, COMPOSITE_RATE};
 use waveglass_dsp::spectrum::{Analyzer, Look, Peak};
@@ -569,6 +570,7 @@ impl<'a> Work<'a> {
             said["lost"] = json!(self.devices.lost());
             said
         }).into();
+        head["devices_need"] = carrier::needs(&i.set.protocols, t.rate, t.freq);
         if let Some((aside, _)) = &mut self.scout {
             // the station listened to is the receiver's only while somebody listens
             let listening = receiver.map(|_| t.listen);

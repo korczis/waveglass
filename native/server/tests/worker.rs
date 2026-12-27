@@ -91,6 +91,7 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
 
     assert_eq!(w.tune(r#"{"freq":98500000,"rate":2000000,"listen":99100000}"#).1["listen"], 99_100_000);
     assert_eq!(w.tune("").0, 200);
+    assert_eq!(w.tune(r#"{"mode":"auto"}"#).1["mode"], "wfm");
     assert_eq!(w.tune("{").0, 400);
     assert_eq!(w.tune(&"x".repeat(5000)), (400, json!({ "error": "the body did not come, or is over 4096 bytes" })));
     assert_eq!(w.tune(r#"{"freq":1}"#), (400, json!({ "error": "freq must be within 1000000..6000000000 Hz" })));

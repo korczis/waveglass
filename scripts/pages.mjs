@@ -366,6 +366,7 @@ export function writeSite(ctx, { dist, css, nm }) {
   write(join(dist, 'api/index.json'), jsonText({ site: r.site, openapi: `${r.site}api/openapi.json`,
     kinds: r.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, page: href(r, k.path, null), api: `${r.site}api/${k.plural}.json` })) }));
   copyFileSync(join(root, 'server/knowledge.json'), join(dist, 'api/knowledge.json')); // the knowledge base, whole
+  copyFileSync(join(root, 'server/modulations.json'), join(dist, 'api/algoglyph-modulations.json')); // algoglyph's list, whole
   write(join(dist, 'api/openapi.json'), jsonText(openapi(r)));
   for (const f of readdirSync(join(root, 'server/allocations'))) write(join(dist, 'api/allocations', f), readFileSync(join(root, 'server/allocations', f), 'utf8'));
   // every page of every language, each naming its twins

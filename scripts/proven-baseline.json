@@ -4,6 +4,5 @@
   "native/lib.rs",
   "native/rhai/lib.rs",
   "src/app.js",
-  "src/devices.js",
-  "src/panels/devices.js"
+  "src/devices.js"
 ]

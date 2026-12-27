@@ -49,7 +49,19 @@ shown, and a script could ask for a panel of devices where no decoder reads any.
 ## Consequences
 
 - A link with a frequency and no mode now takes the band's receiver, where it used to keep the radio's.
-- Tuning by hand into another band does not change the receiver; the page offers the band's own.
+- **The receiver goes with the dial** (amended 2026-12-27). The first version only offered the band's own receiver on a
+  tune by hand. The owner found three places that played noise that way and asked for the choice to be made everywhere.
+  Until somebody picks a receiver, a tune into another band takes that band's (`src/auto-receiver.js`,
+  `proofs/Waveglass/AutoReceiver.lean`); *Auto* beside the receivers, or the key 0, gives it back.
+- **A shared radio:** the receiver is the radio's, so it changes for every listener, as the frequency does, and only by a
+  tune of somebody who may tune. Looking at a radio changes nothing.
+- **What an old link meant cannot be known.** The page used to write `m` into every link. A link with `m`, `de`, `hb` and
+  `st` together was written by it, so its receiver gives way to the band's; `hand=1` marks a pick by hand since. A shorter
+  link such as `?f=98&m=nfm` was written by somebody and still means what it says.
+- **What cannot be heard is not played.** A place of the plan with nothing to listen to has the profile that only looks,
+  not NFM. The spectrum and the panels stay; *Listen anyway* is a pick by hand.
+- **A wide channel is a channel over its whole width.** T-DAB had the step of a voice channel, so 204.6 MHz missed
+  block 9B and led to wireless microphones in WFM. Where the plan states no spacing, it is read from the numbered channels.
 - Twenty bands of the frequency plan lost a devices panel that no decoder could fill. It comes back by itself with
   the first protocol sent there.
 - **The server answers too** (`/api/module`, `/api/modules`, the tool `module`; `native/server/modules.rs`). The

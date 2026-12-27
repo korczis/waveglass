@@ -476,6 +476,29 @@ fn a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why() {
     assert!(get("/api/radios")["radios"][0]["start"].as_object().is_none_or(|m| m.is_empty()));
 }
 
+/// Which types of radio there are is told to everybody, what is wrong with a file only to who runs the server.
+#[test]
+fn the_types_are_told_to_all_and_a_broken_file_to_the_admin_alone() {
+    let s = site("types", json!([]), "", &digest(KEY));
+    let own = s.dir.0.join("drivers");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("shed.rhai"), "compose([base(\"sim\"), #{ label: \"Shed\" }])").unwrap();
+    std::fs::write(own.join("typo.rhai"), "#{ label: }").unwrap();
+    let key = format!("Bearer {KEY}");
+    let ask = |base: &str, headers: &[(&str, &str)]| said(send("GET", &format!("{base}/api/drivers"), headers, ""));
+    let (status, all) = ask(&s.base, &[]);
+    assert_eq!((status, &all["schema"], &all["drivers"]["shed"]["label"]), (200, &json!("waveglass-drivers/1"), &json!("Shed")));
+    assert_eq!((&all["drivers"]["typo"], &all["broken"]), (&Value::Null, &Value::Null), "{all}");
+    let (status, mine) = ask(&s.base, &[("Authorization", &key)]);
+    assert_eq!((status, &mine["drivers"]), (200, &all["drivers"]));
+    assert!(mine["broken"]["typo"].as_str().unwrap().contains("typo.rhai:1:"), "{mine}");
+    // a wrong key, and a page of another site that holds the right one
+    for headers in [&[("Authorization", "Bearer no")][..], &[("Authorization", &key), ("Origin", SITE)]] {
+        assert_eq!(ask(&s.base, headers), (200, all.clone()));
+    }
+    assert_eq!(ask(&s.only, &[("Authorization", &key)]).0, 404, "an address that is one radio offers no types");
+}
+
 /// The radio that runs has the switches it was started with, whatever its driver's file says since.
 #[test]
 fn a_switch_renamed_in_the_file_of_a_driver_still_powers_the_radio_that_runs() {

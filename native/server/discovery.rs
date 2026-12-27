@@ -21,8 +21,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use socket2::{Domain, Socket, Type};
+use waveglass_rhai::contract::check;
 
-use crate::contract::check;
 
 /// The UDP port beacons go to and are heard on, unless told otherwise.
 pub const PORT: u16 = 8074;

@@ -14,12 +14,12 @@ impl Drop for Dir {
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
-/// The shipped drivers and those of `own`, in a folder of the test's.
+/// The shipped drivers and those of `own`, in a folder of the test's; a name without a kind is a script.
 fn drivers(name: &str, own: &[(&str, &str)]) -> (Drivers, Dir) {
     let dir = Dir(std::env::temp_dir().join(format!("waveglass-drivers-{name}-{}", std::process::id())));
     std::fs::create_dir_all(&dir.0).unwrap();
     for (id, source) in own {
-        std::fs::write(dir.0.join(format!("{id}.rhai")), source).unwrap();
+        std::fs::write(dir.0.join(if id.contains('.') { (*id).to_owned() } else { format!("{id}.rhai") }), source).unwrap();
     }
     (Drivers::new(root().join("drivers"), dir.0.clone()), dir)
 }
@@ -75,7 +75,7 @@ fn every_example_makes_a_record() {
         seen += 1;
     }
     assert_eq!(seen, 3);
-    let quiet = d.read("quiet", &std::fs::read_to_string(root().join("examples/drivers/hackrf-behind-lna.rhai")).unwrap()).unwrap();
+    let quiet = d.read("quiet.rhai", &std::fs::read_to_string(root().join("examples/drivers/hackrf-behind-lna.rhai")).unwrap()).unwrap();
     assert_eq!((&quiet["gains"][0]["max"], &quiet["gains"][1]["max"], &quiet["switches"]), (&json!(16), &json!(30), &json!([])));
 }
 
@@ -101,13 +101,13 @@ fn what_would_do_damage_or_is_no_record_is_refused_with_its_reason() {
     let on = |more: &str| format!("compose([base(\"rtlsdr\"), #{{ {more} }}])");
     let tee = |more: &str| on(&format!("switches: [#{{ id: \"tee\", label: \"T\", {more} }}]"));
     for (source, says) in [
-        ("#{", "x.rhai:1:"),
-        ("#{ label: 1 }", "x must have schema"),
+        ("#{", "x.rhai:1:3: "),
+        ("#{ label: 1 }", "x.rhai:1:1: x must have schema"),
         ("base(\"none\")", "no base none"),
-        (&on("tested: 1"), "tested must be of type boolean"),
+        (&on("tested: 1"), "x.rhai:1:29: x.tested must be of type boolean"),
         (&on("default_rate: 400_000"), "default_rate is none of its rates"),
         (&on("freq: #{ min: 2_000_000, max: 1_000_000 }"), "freq.min is above freq.max"),
-        ("let r = base(\"rtlsdr\"); r.gains[0].step = 7; r", "is no step of its range"),
+        ("let r = base(\"rtlsdr\");\nr.gains[0][\"default\"] = 7; r.gains[0].step = 7; r.gains[0].min = 1; r", "x.rhai:2:12: x: the default of \"tuner\" is no step of its range"),
         ("let r = base(\"rtlsdr\"); r.gains[0][\"default\"] = 50; r", "is no step of its range"),
         ("let r = base(\"rtlsdr\"); r.gains[0][\"default\"] = -1; r", "is no step of its range"),
         (&on("library: #{ name: \"x\", command: [\"rm\"] }"), "names no program"),
@@ -116,17 +116,17 @@ fn what_would_do_damage_or_is_no_record_is_refused_with_its_reason() {
         (&tee("\"default\": false, powers_antenna: true, setting: #{ key: \"biastee\", on: \"false\", off: \"true\" }"), "keep powers_antenna"),
         (&tee("\"default\": true, powers_antenna: true, setting: #{ key: \"biastee\", on: \"true\", off: \"false\" }"), "off by default"),
     ] {
-        let why = d.read("x", source).unwrap_err();
+        let why = d.read("x.rhai", source).unwrap_err();
         assert!(why.contains(says), "{source}: {why}");
     }
-    assert!(d.read("x", "base(\"hackrf\")").is_ok(), "what it takes over may name the shipped program");
-    assert!(d.read("x", &tee("\"default\": false, setting: #{ key: \"other\", on: \"1\", off: \"0\" }")).is_ok());
+    assert!(d.read("x.rhai", "base(\"hackrf\")").is_ok(), "what it takes over may name the shipped program");
+    assert!(d.read("x.rhai", &tee("\"default\": false, setting: #{ key: \"other\", on: \"1\", off: \"0\" }")).is_ok());
     assert!(d.record("../secret").unwrap_err().contains("no driver's name"));
-    assert_eq!(d.record("gone").unwrap_err(), "no driver gone: there is hackrf, rtlsdr, sim, broken");
+    assert_eq!(d.record("gone").unwrap_err(), "no driver gone: there is flipper, hackrf, rtlsdr, sim, broken");
     let wrong = command(&d, &["check"]).unwrap_err();
     assert!(wrong.contains("broken.rhai:2:") && wrong.contains("hackrf is a shipped driver"), "{wrong}");
     assert!(command(&d, &["list"]).unwrap().contains("broken: broken.rhai:2:"));
-    for (args, says) in [(vec!["check", "/no/such.rhai"], "/no/such.rhai: "), (vec!["check", "/no/Such one.rhai"], "named after its file"), (vec![], "waveglass driver list")] {
+    for (args, says) in [(vec!["check", "/no/such.rhai"], "/no/such.rhai: "), (vec![], "waveglass driver list")] {
         assert!(command(&d, &args).unwrap_err().contains(says), "{args:?}");
     }
 }
@@ -145,4 +145,15 @@ fn the_program_lists_and_checks() {
     assert!(ok && listed.contains("hackrf") && listed.contains("typo             broken: typo.rhai:1:"), "{listed}");
     let (ok, _, why) = run(&["check"]);
     assert!(!ok && why.contains("typo.rhai:1:"), "{why}");
+}
+
+#[test]
+fn a_record_may_be_written_as_json_and_a_device_of_the_browser_is_no_radio_of_a_server() {
+    let shed = std::fs::read_to_string(root().join("drivers/rtlsdr.json")).unwrap().replace("\"RTL-SDR\"", "\"Shed\"");
+    let (d, _dir) = drivers("json", &[("shed.json", &shed), ("typo.json", "{\n \"label\": }"), ("both", "compose([base(\"shed\"), #{ label: \"Script\" }])"), ("both.json", &shed)]);
+    assert_eq!(d.all(), ["flipper", "hackrf", "rtlsdr", "sim", "both", "shed", "typo"]);
+    assert_eq!(d.ids(), ["hackrf", "rtlsdr", "sim", "both", "shed", "typo"]);
+    assert_eq!((&d.record("shed").unwrap()["label"], &d.record("both").unwrap()["label"]), (&json!("Shed"), &json!("Script")));
+    assert!(d.record("typo").unwrap_err().starts_with("typo.json:2:11: "), "{:?}", d.record("typo"));
+    assert!(command(&d, &["list"]).unwrap().contains("Flipper Zero"));
 }

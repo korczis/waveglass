@@ -21,6 +21,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { ours, patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
+const { APART, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -51,12 +52,12 @@ async function step(name, fn) {
   await ours(URL);
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
-    args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+    args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const consoleErrors = [];
   // a page of its own context, so its theme and its media are its own; its errors are kept
   const open = async (viewport = { width: 1440, height: 900 }) => {
     const context = await browser.newContext({ viewport });
-    await require('./panes.cjs').nobodyWaits(context);
+    await nobodyWaits(context); // the app asks once, on its own, whether a real radio waits
     const p = patient(await context.newPage());
     p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${p.url()}: ${m.text()}`); });
     p.on('pageerror', (e) => consoleErrors.push(`${p.url()}: ${e.message}`));
@@ -827,8 +828,8 @@ async function step(name, fn) {
     const isTarget = (u) => u.href === target;
     await page.route(isTarget, (r) => r.abort('aborted'));
     at2 = await spot('server');
-    const [req] = await Promise.all([page.waitForRequest((q) => q.url() === target, { timeout: 10000 }), page.mouse.click(at2.x, at2.y)]);
-    assert.equal(req.url(), target);
+    const [req] = await Promise.all([page.waitForEvent('requestfailed', { predicate: (q) => q.url() === target, timeout: 10000 }), page.mouse.click(at2.x, at2.y)]);
+    assert.equal(req.url(), target); // held back above: the page stays
     await page.unroute(isTarget);
     // what does not load is said, and tried again: a library, then the layout's worker
     for (const asset of ['cytoscape.min.js', 'elk-worker.min.js']) {
