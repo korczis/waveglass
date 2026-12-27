@@ -29,7 +29,7 @@ It never transmits. What can transmit is a Flipper Zero of your own, in a view o
 - test: every_mode_gives_the_tone_its_station_sends
 - test: every_rate_a_radio_offers_works_in_blocks_of_any_size
 - doc: **Listens.**
-- explained: Every other receiver this radio has
+- explained: what this radio receives can be chosen
 - ui: mode-group
 - api: /api/audio
 - mcp: listen

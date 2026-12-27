@@ -38,6 +38,15 @@ def main : IO Unit := do
   for v in List.range 45 ++ [100, 999, 1000, 1001, 3000, 3001, 70000] do
     for h in [0, 1, 7] do
       IO.println s!"[\"use\",{v},{h},{told (Evidence.usage v h)}]"
+  -- the centre of a band at every rate a radio offers and two that suit nobody, and what is read from there
+  for (carrier, need) in [((1090000000 : Int), (1000000 : Int)), (433920000, 150000)] do
+    for rate in [(250000 : Int), 1200000, 1600000, 2000000, 2400000, 4000000, 8000000, 10000000, 16000000] do
+      for off in [(-2000000 : Int), -1000000, -200001, -200000, 0, 1, 200000, 200001, 850000, 2000000, 3000001] do
+        let centre := carrier + off
+        let read := decide (Carrier.reads 10000000 rate need carrier centre)
+        IO.println s!"[\"reads\",{carrier},{need},{rate},{centre},{read}]"
+        if 2 * need ≤ rate ∧ rate ≤ 10000000 then
+          IO.println s!"[\"opened\",{carrier},{need},{rate},{centre},{Carrier.place rate need carrier centre}]"
   for (least, most, step) in [(100000, 260000, 10000), (4000, 16000, 500), (2000, 16000, 500)] do
     for k in List.range 60 do
       let width := least + k * (most - least) / 59
@@ -174,6 +183,11 @@ def main : IO Unit := do
         IO.println s!"[\"selector\",\"{name}\",{i},{n},{to}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
+  -- the gain a band asks for on each stage of drivers/*.json, and what the stage gets when the band is left
+  for (least, most, step) in [((0 : Int), (40 : Int), (8 : Int)), (0, 62, 2), (0, 49, 1), (-3, 20, 5)] do
+    for db in [(0 : Int), 1, 7, 8, 32, 39, 50, 62, 63, 100] do
+      let set := BandGain.stage least most step db
+      IO.println s!"[\"stage\",{least},{most},{step},{db},{set},{BandGain.back set set (least + step)},{BandGain.back (set + step) set (least + step)}]"
   -- a band against a radio's range: apart, touching, inside, across either end, and one frequency
   for (lo, hi) in [((24000000 : Int), (1766000000 : Int)), (100000000, 446006250), (2400000000, 2400000000)] do
     for (a, b) in [((87500000 : Int), (108000000 : Int)), (446000000, 446200000), (1090000000, 1090000000), (2400000000, 2483500000), (1766000000, 1800000000)] do
@@ -189,6 +203,14 @@ def main : IO Unit := do
           let b : Modules.Candidate := ⟨q, h, v⟩
           let first := if Modules.rank b < Modules.rank a then 1 else 0
           IO.println s!"[\"module\",{p},{g},{s},{q},{h},{v},{first}]"
+  -- the receiver after a tune, and whether there is anything to hear: receivers 0 to 2 are in the radio, 2 is mute
+  for hand in [false, true] do
+    for now in [0, 1, 2, 3] do
+      for mode in [0, 1, 2, 3] do
+        for audible in [false, true] do
+          let has := fun r => decide (r < 3)
+          let band := some (AutoReceiver.Band.mk mode audible)
+          IO.println s!"[\"receiver\",{hand},{now},{mode},{audible},{AutoReceiver.after has hand now band},{AutoReceiver.silent (fun r => decide (r < 2)) hand now band},{AutoReceiver.theirs has (if hand then 1 else 0) now band}]"
   -- the block of a frequency, at every edge of a small plan and beyond both its ends
   let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
   let ends := plan.map fun s => [s.lo, s.hi]

@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
-const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
+const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width', 'reads'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
   'native/radio/tests/data/proven.jsonl': ['fan', 'step'], 'native/server/tests/data/proven.jsonl': ['module'],
   'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'begins', 'strongest', 'row', 'keep', 'held', 'steps'] };
 // what the page and the server both decide: held to in both
@@ -52,7 +52,7 @@ export function judge({ files, registry, baseline, was, read }) {
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector, stations,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector, carrier, bandGain, stations, auto,
   gear, params,
 }) {
   const wall = rows();
@@ -132,6 +132,22 @@ export async function differs(lines, {
         parts: grade === 1 ? [{ from: 99, to: 101, name: 'P' }] : [{ from: 98, to: 99, name: 'P' }, { from: 101, to: 102, name: 'Q' }] });
       const two = [made(...c.slice(0, 3)), made(...c.slice(3, 6))];
       said = [two.indexOf(modules.resolve(two, { freq: 1e8, listen: 0, rate: 8e6 }).band)]; proven = [c[6]];
+    } else if (kind === 'stage') {
+      const [min, max, step, db, set, back, moved] = c;
+      const stages = [{ id: 'g', min, max, step }];
+      const { kept } = bandGain.change({ band: { gain: { g: db } }, stages, now: { g: min + step }, kept: null });
+      const left = (now) => ({ g: now, ...bandGain.change({ band: {}, stages, now: { g: now }, kept }).gains }).g;
+      said = [kept.set.g, left(set), left(set + step)]; proven = [set, back, moved];
+    } else if (kind === 'opened') {
+      const [hz, need, rate, centre, answer] = c;
+      const [mhz, within] = [hz / 1e6, need / 1e6];
+      const opened = carrier.place({ freq: centre }, { mhz, plan: [], parts: [] }, [{ mhz, within }], { rate, rates: [rate], freq: [0, 6e9] });
+      said = [opened.freq, carrier.reads({ mhz, within }, rate, opened.freq)]; proven = [answer, true];
+    } else if (kind === 'receiver') {
+      const [hand, now, mode, audible, ...answer] = c;
+      const kinds = { has: (r) => r < 3, get: (r) => ({ id: r }), name: (r) => r, hears: (r) => r < 2 };
+      const at = { hand, now, band: { mode, audible } };
+      said = [auto.next(at, kinds) ?? now, auto.silent(at, kinds), auto.theirs({ ...at, radio: { viewers: Number(at.hand) } }, kinds)]; proven = answer;
     } else if (kind === 'block') {
       const [ends, x, i] = c;
       const blocks = ends.map(([from, to]) => ({ from, to }));
@@ -208,6 +224,9 @@ async function main() {
     await import('../src/band-list.js');
     await import('../src/allocations.js');
     await import('../src/modules.js');
+    await import('../src/carrier.js');
+    await import('../src/band-gain.js');
+    await import('../src/auto-receiver.js');
     await import('../src/stations.js');
     const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
@@ -215,6 +234,7 @@ async function main() {
       selector: globalThis.WaveglassRadios,
       order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations,
       gear: globalThis.WaveglassGear, params: globalThis.WaveglassParams, modules: globalThis.WaveglassModules,
+      carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain, auto: globalThis.WaveglassAutoReceiver,
       stations: globalThis.WaveglassStations }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);

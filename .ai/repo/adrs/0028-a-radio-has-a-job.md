@@ -129,7 +129,8 @@ oprav, pokryj testy, zdokumentuj, napoj, .ai majordomus, commit, push, deploy, l
 while building it, each of them a value or a word that can be changed:
 
 - **What needs a take-over.** Only `freq` and `rate` move a band, so a tuning is refused when it names another value of
-  either than the job's. A channel inside the band, a gain and the FFT's size take nothing over. A switch that powers the
+  either than the job's. A channel inside the band, a gain and the FFT's size take nothing over. A band's own gain is
+  the page's doing and nobody's hand, so opening a band brings it only with the take-over. A switch that powers the
   antenna does, with the admin key too: found in the review before landing, a voltage turned on beside a job at work stayed
   on for as long as the job ran, because the job never lets the device go
   ([proven](../../../proofs/Waveglass/Jobs.lean), `works_unpowered`).

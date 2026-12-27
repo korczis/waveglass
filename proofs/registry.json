@@ -1,4 +1,9 @@
 {
+  "src/carrier.js": { "test": "test/carrier.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Carrier.lean" },
+  "src/band-gain.js": { "test": "test/band-gain.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/BandGain.lean" },
+  "src/aircraft.js": { "test": "test/aircraft.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it chooses the sentence that fits: whether aircraft can be read from a centre is src/carrier.js, proven in proofs/Waveglass/Carrier.lean, and how long one may be silent is a number of protocols/mode-s.rhai" } },
+  "native/carrier.rs": { "test": "native/tests/carrier.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Carrier.lean" },
+  "src/panels/devices.js": { "test": "test/devices-panel.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it writes out what the receiver put together and what src/carrier.js says is missing; it decides nothing: which device sent what is settled in native/devices.rs, and where a device can be read is proven in proofs/Waveglass/Carrier.lean" } },
   "src/profiles.js": { "test": "test/profiles.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Profile.lean" },
   "src/profile-editor.js": { "test": "test/profile-editor.test.mjs", "bench": "bench/setup.mjs", "proof": { "none": "it draws and asks; what may be put in is decided in native/profile and published by src/profiles.js, which are proven" } },
   "native/profile/lib.rs": { "test": "native/profile/tests/profile.rs", "bench": "native/profile/bench.rs", "proof": "proofs/Waveglass/Profile.lean" },
@@ -106,6 +111,8 @@
   "src/band-path.js": { "test": "test/band-path.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it words and draws what src/modules.js decided, which is proven" } },
   "native/server/modules.rs": { "test": "native/server/tests/modules.rs", "bench": "native/server/bench.rs", "proof": "proofs/Waveglass/Modules.lean" },
   "src/modules.js": { "test": "test/modules.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Modules.lean" },
+  "src/auto-receiver.js": { "test": "test/auto-receiver.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/AutoReceiver.lean" },
+  "src/modulations.js": { "test": "test/modulations.test.mjs", "bench": "bench/page.mjs", "proof": { "none": "it sorts algoglyph's list by family and words it; what may be chosen is what the profiles say, which its test holds" } },
   "src/allocations.js": { "test": "test/allocations.test.mjs", "bench": "bench/page.mjs", "proof": "proofs/Waveglass/Allocations.lean" },
   "native/knowledge/lib.rs": { "test": "native/knowledge/tests/contract.rs", "bench": "native/knowledge/bench.rs", "proof": "proofs/Waveglass/Knowledge.lean" },
   "native/knowledge/main.rs": { "test": "native/knowledge/tests/contract.rs", "bench": "native/knowledge/bench.rs", "proof": { "none": "it reads files, writes one and compares; what stands in them is proven in native/knowledge/lib.rs" } },

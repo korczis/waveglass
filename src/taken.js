@@ -11,6 +11,7 @@
 
   window.WaveglassTaken = ({ $, say, word, tune, give, ask, harmless }) => {
     let wish = null; // the tuning that was refused
+    let picked = false; // and whether its receiver was picked by hand
     let kind = ''; // the job somebody took the radio from
     let timer = 0;
     const JOB = { watch: say('watch'), decode: say('decode'), scan: say('scan') };
@@ -30,11 +31,12 @@
       wish = null;
       $('taken').classList.add('hidden');
     }
-    /** What a server said of a tuning: whether it was that the radio is at work. Then this card asks. */
-    function refused(message, update) {
+    /** What a server said of a tuning: whether it was that the radio is at work. Then this card asks, and tunes the same
+     *  if it may: `hand` says whether the receiver was picked by hand. */
+    function refused(message, update, hand) {
       const [, job] = REFUSED.exec(message) || [];
       if (!job) return false;
-      wish = harmless(update);
+      [wish, picked] = [harmless(update), hand];
       paint(say('This radio works for its job {1}. Take it over? The job waits, and goes on when you give the radio back or leave.', named(job)),
         { yes: say('Take over'), no: say('Leave it') });
       return true;
@@ -63,9 +65,9 @@
         { yes: say('Keep it'), no: say('Give back'), soon: left <= SOON_MIN });
     }
     $('taken-yes').addEventListener('click', () => {
-      const update = wish || {};
+      const [update, hand] = wish ? [wish, picked] : [{}, undefined];
       hide(); // what comes of it is said by the radio's next status, or by its refusal
-      return tune({ ...update, take: 'page' });
+      return tune({ ...update, take: 'page' }, hand);
     });
     $('taken-no').addEventListener('click', () => {
       const back = kind && !wish;
@@ -81,4 +83,6 @@
     return { refused, show, leave };
   };
   window.WaveglassTaken.minutes = minutes;
+  /** Whether a radio's job is what it does now: only then does its job keep the band and the gain. */
+  window.WaveglassTaken.works = (job) => !!job && ['starting', 'running'].includes(job.state);
 })();

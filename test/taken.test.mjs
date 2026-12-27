@@ -20,11 +20,13 @@ const seen = () => !$('taken').classList.contains('hidden');
 const text = () => $('taken-text').textContent;
 const offers = () => ['taken-yes', 'taken-no'].filter((id) => !$(id).classList.contains('hidden')).map((id) => $(id).textContent);
 let did;
+let picked;
 let card;
 beforeEach(() => {
   for (const id of ['taken-yes', 'taken-no']) $(id).replaceWith($(id).cloneNode(true));
   did = [];
-  card = window.WaveglassTaken({ $, say, word: String, tune: (u) => did.push(['tune', u]), give: () => did.push(['give']), ask: () => did.push(['ask']),
+  picked = [];
+  card = window.WaveglassTaken({ $, say, word: String, tune: (u, hand) => { did.push(['tune', u]); picked.push(hand); }, give: () => did.push(['give']), ask: () => did.push(['ask']),
     harmless: ({ volts, ...rest }) => rest });
   card.leave();
 });
@@ -32,11 +34,12 @@ beforeEach(() => {
 test('a tuning the job stands in the way of is offered again, as a take-over', () => {
   assert.equal(card.refused('freq must be within 1..2 Hz', { freq: 3 }), false);
   assert.equal(seen(), false);
-  assert.equal(card.refused(REFUSED, { freq: 98e6 }), true);
+  assert.equal(card.refused(REFUSED, { freq: 98e6 }, true), true);
   assert.match(text(), /works for its job watch\. Take it over\?/);
   assert.deepEqual(offers(), ['Take over', 'Leave it']);
   $('taken-yes').click();
   assert.deepEqual([did, seen()], [[['tune', { freq: 98e6, take: 'page' }]], false]);
+  assert.deepEqual(picked, [true], 'a receiver picked by hand is so after the take-over too');
   card.refused('this radio works for its job later-kind: take it over first, with take', { freq: 98e6, volts: true });
   assert.match(text(), /works for its job later-kind\./, 'a kind this page does not know');
   $('taken-yes').click();
@@ -44,6 +47,12 @@ test('a tuning the job stands in the way of is offered again, as a take-over', (
   card.refused(REFUSED, { freq: 98e6 });
   $('taken-no').click();
   assert.deepEqual([did.length, seen()], [2, false], 'left alone, nothing is sent');
+});
+
+test('a job keeps the band and the gain only while it is what the radio does', () => {
+  const { works } = window.WaveglassTaken;
+  assert.deepEqual(Object.entries(states).filter(([, job]) => works(job)).map(([state]) => state).sort(), ['running', 'starting']);
+  assert.deepEqual([works(null), works(undefined)], [false, false]);
 });
 
 test('each kind of job the server has is said in the words of the page, not by its id', () => {

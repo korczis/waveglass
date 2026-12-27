@@ -6,6 +6,8 @@ compose([base("modulation/mode-s"), #{
     #{ name: "id" }, #{ name: "callsign" }, #{ name: "altitude" }, #{ name: "speed" },
     #{ name: "track" }, #{ name: "climb" }, #{ name: "latitude" }, #{ name: "longitude" },
   ],
+  // one that says nothing for a minute has flown out of reach or has landed: it leaves the list and the map
+  silent_s: 60,
   // three invented aircraft over the Atlantic, four messages each: callsign, velocity, and the even
   // and the odd half of a position; the values are the first one's
   example: #{ frames: [

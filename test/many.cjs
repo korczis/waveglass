@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { radios, kind, APART } = require('./panes.cjs');
+const { radios, kind, chooseBand, APART } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -431,6 +431,26 @@ function site() {
       await page.click('#taken-no');
       await at(433.92);
       await is('running');
+      await page.waitForFunction(() => /went back to its job watch/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      await page.click('#taken-no');
+      // a band that is opened moves neither the radio nor its gain, and a receiver picked by hand stays, until it is taken over
+      const now = async () => { const { params } = await (await fetch(`${url}/api/status?bridge=cellar`)).json(); return { freq: params.freq, gains: params.gains }; };
+      const stood = await now();
+      const auto = () => page.getAttribute('#btn-auto-receiver', 'aria-pressed');
+      if (await auto() === 'true') await page.evaluate(() => window.WaveglassApp.AGENT.tune({ mode: 'am' }));
+      await chooseBand(page, 'ads-b');
+      await page.waitForFunction(() => /works for its job watch\. Take it over\?/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      assert.deepEqual([await now(), await auto()], [stood, 'false']);
+      await is('running');
+      await page.click('#taken-yes');
+      await page.waitForFunction(() => Math.abs(window.__sdr.params.freq - 1090e6) < 5e6, null, { timeout: 25000 });
+      assert.notDeepEqual((await now()).gains, stood.gains, 'the band brought its gain with the take-over');
+      assert.equal(await auto(), 'true', 'and its receiver');
+      await page.waitForFunction(() => document.getElementById('taken-no').textContent === 'Give back' && !document.getElementById('taken').classList.contains('hidden'), null, { timeout: 25000 });
+      await page.click('#taken-no');
+      await at(433.92);
+      await is('running');
+      assert.deepEqual((await now()).gains, stood.gains, 'the job goes on with its own');
       await page.waitForFunction(() => /went back to its job watch/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
       await page.click('#taken-no');
       // an agent in the page does the same with its tool; on a Czech phone the card is Czech and inside the screen

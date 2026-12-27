@@ -149,6 +149,7 @@ const bandTexts = [...new Set(bandData.flatMap((b) => [b.label, b.about, ...b.pl
 const receivers = JSON.parse(readFileSync(join(root, 'server/profiles.json'), 'utf8')).registry;
 const receiverTexts = receivers.profiles.flatMap((p) => [p.label, p.about, ...Object.values(p.parameters).flatMap((x) => [x.label, x.help])]);
 // the national frequency plan, as far as a radio tunes (server/band.schema.json)
+const modulations = JSON.parse(readFileSync(join(root, 'server/modulations.json'), 'utf8')); // algoglyph's list
 const plan = globalThis.WaveglassAllocations.trim(JSON.parse(readFileSync(join(root, 'server/allocations/cz.json'), 'utf8')), 6e9);
 plan.known = onTheAir(loadKnowledge(root)); // and the signals of the knowledge base, by where they are on the air
 // the device protocols and what their fields mean
@@ -157,7 +158,7 @@ const deviceData = { protocols: fromServer('protocols.json').protocols, kinds: f
 const scriptOf = (id) => readFileSync(join(root, 'bands', `${id}.rhai`), 'utf8');
 const inPage = (x) => JSON.stringify(x).replace(/</g, '\\u003c');
 const radioData = [...radioLabels.filter((l) => / /.test(l)), ...answers.filter((s) => !/\{\d+\}/.test(s)), ...bandTexts, ...receiverTexts, ...plates.stages.map((s) => s.name),
-  ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title),
+  ...topology(root).modes.flatMap((x) => [x.label, x.about]), ...new Set(modulations.modulations.map((m) => m.family_name)), ...r.entities.filter((e) => ['band', 'mode', 'guide'].includes(e.kind)).map((e) => e.title),
   ...Object.values(deviceData.kinds).filter((k) => !k.personal).map((k) => k.label)];
 function radio(tr) {
   const { r: own, t } = inLang(tr);
@@ -180,6 +181,7 @@ function radio(tr) {
     .replace('<!--SURVEY_WASM-->', () => surveyWasm)
     .replace('<!--ALGOGLYPH-->', () => algoglyph)
     .replace('<!--MCP-->', () => mcp.replace(/</g, '\\u003c'))
+    .replace('<!--MODULATIONS-->', () => inPage(modulations))
     .replace('<!--BANDS-->', () => inPage(bandData))
     .replace('<!--PROFILES-->', () => inPage(receivers))
     .replace('<!--PROFILE_EXAMPLE-->', () => readFileSync(join(root, 'docs/examples/profiles/voice-narrow.rhai'), 'utf8').replace(/<\//g, '<\\/'))
