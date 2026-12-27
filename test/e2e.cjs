@@ -116,10 +116,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
   }
   // The ADS-B Map tab's basemap (OpenFreeMap tiles) is a free online enhancement; the panel is built
   // to place the aircraft without it (src/panels/map.js: the markers are DOM overlays added whether or
-  // not the style loads). Abort every request to that CDN — in the simulated/demo runs and on
-  // production alike — so this suite never depends on tiles.openfreemap.org being reachable, and the
-  // Map-tab step below proves the reader still sees the aircraft when the basemap never loads.
-  await page.context().route(/openfreemap\.org/, (route) => route.abort());
+  // not the style loads). Answer the tile host with an empty but valid MapLibre style instead of the
+  // CDN — in the simulated/demo runs and on production alike — so this suite needs no network for the
+  // basemap and the Map-tab step below still proves the reader sees the aircraft over a blank basemap.
+  // An empty style references no sprite, glyph or tile, so nothing else is fetched; and fulfilling
+  // (rather than aborting) logs no net::ERR_FAILED, which the "no console errors" step would catch.
+  const EMPTY_BASEMAP = JSON.stringify({ version: 8, sources: {}, layers: [] });
+  await page.context().route(/openfreemap\.org/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: EMPTY_BASEMAP,
+  }));
   const pageOf = (key) => ENTITIES.entities.find((e) => `${e.kind}:${e.id}` === key);
   // A link to an entity: the page entities.json names for it, one dist/ holds, opened in a new tab.
   async function assertEntityLink(link, key) {
@@ -2484,9 +2489,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await chooseBand(page, 'ads-b');
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     await page.click('#tab-map');
-    // The tile CDN is aborted for this whole suite (see the route above), so this proves the real
-    // reader path when the basemap never loads: the library loads from our own assets and mounts its
-    // canvas, and the aircraft show as their own overlay above a blank basemap — no tiles needed.
+    // The tile host is answered with an empty basemap for this whole suite (see the route above), so
+    // this proves the real reader path with no map imagery: the library loads from our own assets and
+    // mounts its canvas, and the aircraft show as their own overlay above a blank basemap — no CDN.
     await page.waitForFunction(() => { const r = document.getElementById('panel-map'); return r && r.querySelector('canvas.maplibregl-canvas'); }, null, { timeout: 30000 });
     // the built-in Mode S sample is three aircraft over the Atlantic, each shown at its place
     await page.waitForFunction(() => document.querySelectorAll('#panel-map .wg-plane').length === 3, null, { timeout: 30000 });
