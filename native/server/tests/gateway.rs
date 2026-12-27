@@ -32,7 +32,7 @@ fn canned(answers: Vec<Vec<u8>>) -> String {
     spawn(move || for answer in answers {
         let mut conn = s.accept().unwrap().0;
         let mut asked = [0; 4096];
-        conn.read(&mut asked).unwrap();
+        assert!(conn.read(&mut asked).unwrap() > 0);
         let _ = conn.write_all(&answer);
         let _ = conn.shutdown(Shutdown::Write);
         while conn.read(&mut asked).is_ok_and(|n| n > 0) {} // closing on what is unread would reset the answer
@@ -104,7 +104,7 @@ fn a_stream_comes_as_it_is_made_ends_when_it_falls_silent_and_its_reader_can_lea
             let mut conn = s.accept().unwrap().0;
             assert!(conn.read(&mut [0; 4096]).unwrap() > 0);
             conn.write_all(&answer(200, "abcd")).unwrap(); // and nothing more, with the connection open
-            left.push(conn.read(&mut [0; 9]).map_or(0, |n| n)); // 0 when the reader has left
+            left.push(conn.read(&mut [0; 9]).unwrap_or(0)); // 0 when the reader has left
         }
         left
     });

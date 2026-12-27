@@ -1414,7 +1414,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const r = await page.webmcp.callTool(name, input);
       return { error: r.isError, value: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
     };
-    if (simulated) assert.match((await call('readings')).value, /^this radio has no job/);
+    if (simulated) {
+      // the demo's radio says so itself, a server's with a 404, which Chrome logs: this one is asked for
+      assert.match((await call('readings')).value, MODE === 'demo' ? /^this radio has no job/ : /^the radio ci has no job that keeps readings$/);
+      for (let i = 0; MODE === 'sim' && !consoleErrors.some((m) => /status of 404/.test(m)) && i < 50; i += 1) await page.waitForTimeout(100);
+      if (MODE === 'sim') consoleErrors.splice(consoleErrors.findIndex((m) => /status of 404/.test(m)), 1);
+    }
     assert.deepEqual((await call('presets')).value, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'bands.json'), 'utf8')).bands.map(({ label, mhz, mode, step }) => ({ label, mhz, mode, step })));
     // a server with its own radio is its one bridge, so there is nothing to choose; the demo has none
     const there = (await call('bridges')).value.bridges;

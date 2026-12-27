@@ -93,7 +93,7 @@ impl waveglass::runner::Reach for Nowhere {
     fn read(&self, _: &str) -> Option<waveglass::hub::Reader> {
         None
     }
-    fn tune(&self, _: &str, _: &serde_json::Value) -> waveglass::runner::Tuned {
+    fn tune(&self, _: &Radio, _: &serde_json::Value) -> waveglass::runner::Tuned {
         waveglass::runner::Tuned::Again("nobody is there".into())
     }
 }
@@ -176,7 +176,7 @@ fn main() {
     let _ = std::fs::remove_dir_all(&dir);
     let file = std::env::temp_dir().join(format!("waveglass-bench-guests-{}.json", std::process::id()));
     let guests = Guests::new(&file.to_string_lossy());
-    let last = (0..waveglass::guests::MOST).map(|i| guests.add(&format!("g{i}"), true, None).expect("a guest").key).last().expect("a key");
+    let last = (0..waveglass::guests::MOST).map(|i| guests.add(&format!("g{i}"), true, None).expect("a guest").key).collect::<Vec<_>>().pop().expect("a guest");
     figure("native/server/guests.rs: a caller looked up on a full list", fastest(200, || assert!(guests.who(|k| k == last).is_some())), 10.0);
     let _ = std::fs::remove_file(&file);
     figure("native/server/main.rs and native/server/lib.rs: the program starts", fastest(10, || {
