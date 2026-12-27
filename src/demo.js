@@ -48,13 +48,15 @@
       const f = st.mhz * 1e6;
       if (f <= lo || f >= lo + p.rate || (st.burst && t % st.burst.every_s >= st.burst.on_s)) continue;
       const level = st.dbfs + gainDb(p);
-      const width = st.kind === 'fm' ? 2 * ((st.deviation_hz || 75000) + st.tone_hz) : step; // a carrier has one top, not a flat one
+      // a carrier has one top, not a flat one
+      const flat = st.kind === 'fm' ? 2 * ((st.deviation_hz || 75000) + st.tone_hz) : st.symbol_rate || 0;
+      const width = Math.max(flat, step);
       const c = (f - lo) / step - 0.5;
       const half = Math.max(0.5, width / step / 2);
       for (let i = Math.max(0, Math.floor(c - half - 3)); i <= Math.min(bins - 1, Math.ceil(c + half + 3)); i++) {
         const d = Math.abs(i - c);
         const shape = d <= half ? 0 : -6 * (d - half) * (d - half);
-        lin[i] += Math.pow(10, (level - (st.kind === 'fm' ? 10 * Math.log10(Math.max(1, width / step)) - 6 : 0) + shape) / 10);
+        lin[i] += Math.pow(10, (level - (st.kind === 'fm' ? 10 * Math.log10(Math.max(1, width / step)) - 6 : st.symbol_rate ? 10 * Math.log10(width / step) : 0) + shape) / 10);
       }
     }
     lin[bins / 2] += Math.pow(10, -30 / 10);
@@ -155,7 +157,7 @@
     const r = rng(7);
     const subs = new Set();
     let timer = null;
-    let listening = false;
+    let listening = null; // the receiver running now; one that ends after another began takes nothing with it
     const frame = () => {
       seq += 1;
       const db = synthSpectrum(stations, params, 1024, r, performance.now() / 1000);
@@ -202,6 +204,10 @@
             const txs = [{ mode: 'nfm', offset: 0, level: -300, tone: 0, deviation: 0,
               noise: -70 + 10 * Math.log10(DSP_RATE / params.rate), seed: 11 }];
             for (const st of near) {
+              if (st.symbol_rate) {
+                txs.push({ symbols: { row: st.kind, symbolRate: st.symbol_rate, rolloff: st.rolloff }, offset: Math.round(st.mhz * 1e6 - params.listen), level: st.dbfs + gainDb(params) });
+                continue;
+              }
               txs.push({ mode: KIND[st.kind] || 'nfm', offset: Math.round(st.mhz * 1e6 - params.listen),
                 level: st.dbfs + gainDb(params), tone: st.tone_hz || 0,
                 deviation: st.kind === 'am' ? (st.depth || 0.5) : st.tone_hz ? (st.deviation_hz || 75000) : 0,
@@ -212,12 +218,12 @@
             return { txKey: [params.listen, params.rate, params.lna, params.vga, params.amp].join(),
               listen: params.listen, how: pick.how, rate: DSP_RATE, block: DSP_BLOCK, lead: 0.3, txs };
           };
-          listening = true;
+          const mine = {};
+          listening = mine;
           try {
-            await dsp.receive(plan, (q) => { quality = q; airBlocks++; })(push, signal);
+            await dsp.receive(plan, (q) => { if (listening !== mine) return; quality = q; airBlocks++; })(push, signal);
           } finally {
-            listening = false;
-            quality = null;
+            if (listening === mine) { listening = null; quality = null; }
           }
         };
       },

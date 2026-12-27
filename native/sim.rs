@@ -7,6 +7,7 @@ use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
 
 use crate::rds_code;
+use crate::symbols::{self, Message};
 
 const PILOT: i64 = 19_000;
 const FULL_HZ: f64 = 75_000.0; // the full deviation of broadcast FM, of which the next two are parts
@@ -32,6 +33,8 @@ enum Sound {
     Carrier,
     Angle { deviation: f64, tone: i64, right: Option<i64>, pilot: bool, rds: Vec<f32> },
     Amplitude { depth: f64, tone: i64 },
+    /// A row of algoglyph's that is received as points.
+    Symbols(Message),
 }
 enum Keyed {
     /// On for this long of every so long, in seconds.
@@ -76,6 +79,10 @@ impl Station {
                 rds: if r["rds"].is_null() { Vec::new() } else { rds_code::levels(&r["rds"]).ok_or_else(|| format!("{name}: rds needs pi and ps"))? },
             },
             "am" => Sound::Amplitude { depth: r["depth"].as_f64().unwrap_or(0.5), tone: tone()? },
+            row if symbols::table(row).is_some() => {
+                let rate = need("symbol_rate")?;
+                Sound::Symbols(Message::new(row, rate as u32, need("rolloff")?).ok_or_else(|| format!("{name}: no receiver of {row} takes its symbol_rate or its rolloff"))?)
+            }
             _ => Sound::Carrier,
         };
         let keyed = if let Some(b) = r.get("burst") {
@@ -132,6 +139,9 @@ impl Station {
     fn add(&self, from: i64, out: &mut [C32], rate: i64, freq: i64, gain: f64) {
         let off = self.hz - freq;
         let level = gain * linear(self.dbfs);
+        if let Sound::Symbols(message) = &self.sound {
+            return symbols::add(message, off, level, from, out, rate, |k| self.keyed.as_ref().is_none_or(|key| key.on(k, rate)));
+        }
         let step = (1..=(rate / GRID_HZ).max(1)).rev().find(|d| rate % d == 0).unwrap_or(1);
         let end = from + out.len() as i64;
         let mut j = from - from % step;

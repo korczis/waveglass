@@ -10,14 +10,16 @@ const { window } = new JSDOM('<!DOCTYPE html><html lang="en"><main></main></html
 Object.assign(globalThis, { window, document: window.document, Option: window.Option, devicePixelRatio: 2 });
 Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassOrder: globalThis.WaveglassOrder });
 let drawn = 0;
-window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, fillRect() { drawn += 1; }, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() { drawn += 1; } });
+window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() { drawn += 1; }, fillRect() { drawn += 1; }, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() { drawn += 1; } });
 await import('../src/panels/kit.js');
-for (const kind of ['log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
+for (const kind of ['constellation', 'log', 'occupancy', 'density', 'channels', 'activity', 'sky', 'stations']) await import(`../src/panels/${kind}.js`);
 for (const kind of ['channel', 'station', 'traffic']) await import(`../src/cards/${kind}.js`);
 
 const NOW = 1.7667e12;
+const PLACES = { label: '64-QAM', table: Array.from({ length: 64 }, (_, k) => [(k % 8) * 300 - 1050, (k >> 3) * 300 - 1050]) };
+const POINTS = Array.from({ length: 512 }, (_, k) => Math.sin(k)); // as many as a frame carries
 const chart = (box, base) => { base(); return { on() {}, setOption() { drawn += 1; }, getWidth: () => 600, getHeight: () => 300 }; };
-const page = { say: (t) => t, word: String, esc: String, name: () => '', genre: String, listen() {}, saved: () => [], chart, board: { get: () => 'level', set() {} }, tones: { green: '', gray: '' },
+const page = { say: (t) => t, word: String, esc: String, name: () => '', genre: String, listen() {}, saved: () => [], chart, board: { get: () => 'level', set() {} }, tones: { green: '', gray: '' }, receiver: () => PLACES,
   tokens: () => ({ series: '#2a78d6', muted: '#6b7280', grid: '#e5e7eb' }) };
 /** The band at paint `i`: 124 channels, 200 transmissions, 40 stations, 60 aircraft; all of it moves. */
 function view(i) {
@@ -27,7 +29,7 @@ function view(i) {
   return { now, dial: channels[i % 124].hz, channels, settled: true, name: `Radio ${i}`, playing: true, station: null, pulse: Array(120).fill(0.5),
     band: { width: 2e5, parts: [{ from: 935, to: 960, name: 'down' }] }, frame: { freq: 947e6, rate: 2e7, bins: 1024, floor: -90, db: Array(1024).fill(-80 + (i % 9)),
       devices: { bursts: 9, read: 9, devices: Array.from({ length: 60 }, (_, k) => ({ device: k, protocol: 'mode-s', hz: 1090e6, snr_db: 20, readings: i, last: now / 1000, values: values(k), trend: Array(60).fill({ values: values(k) }) })) } },
-    channel: { rds: { pi: 'C0DE', pty: 10, rt: `Song ${i}` } }, quality: { snr: `${i} dB`, cut: '15 kHz', pilot: '9 %', rds: '99 %', stereo: 'stereo', on: true },
+    channel: { db: -30, symbols: { rate: 4800 + i, locked: i % 2 > 0, evm: 0.05, carrier: i, points: POINTS }, rds: { pi: 'C0DE', pty: 10, rt: `Song ${i}` } }, quality: { snr: `${i} dB`, cut: '15 kHz', pilot: '9 %', rds: '99 %', stereo: 'stereo', on: true },
     log: Array.from({ length: 200 }, (_, k) => ({ hz: channels[(i - k + 248) % 124].hz, name: '', from: now - k * 300, to: k < 5 ? null : now - k * 300 + 1400, snr: 20 + (k % 20) })), // one more each time
     signals: Array.from({ length: 40 }, (_, k) => ({ hz: 88e6 + k * 5e5, level: (k * 17 + i) % 60, station: { at: now / 1000 - k, rt: `Song ${i}`, pty: k % 30 } })) };
 }
@@ -38,6 +40,7 @@ const rows = window.WaveglassPanelKit.keyed(root(), () => document.createElement
 const NUMBERS = Array.from({ length: 200 }, (_, k) => k);
 const FIGURES = [
   ['src/panels/kit.js', '200 rows turned round', 150, (i) => rows(i % 2 ? NUMBERS : [...NUMBERS].reverse(), String, (el, k) => window.WaveglassPanelKit.set(el, `${k} ${i}`))],
+  ['src/panels/constellation.js', '256 points over 64 places', 20, made(window.WaveglassPanels, 'constellation')],
   ['src/panels/log.js', '60 transmissions of 200', 250, made(window.WaveglassPanels, 'log')],
   ['src/panels/occupancy.js', '124 channels', 20, made(window.WaveglassPanels, 'occupancy')],
   ['src/panels/density.js', 'a frame read and 12288 cells', 100, made(window.WaveglassPanels, 'density')],

@@ -77,6 +77,11 @@ package says only what differs. `default` is a word of Rhai's own, so it stands 
 | `waveglass.block.receiver.am-voice` | audio, level | `width`, `noise_squelch`, `hang`, `afc` |
 | `waveglass.block.analysis.spectrum` | spectrum | none |
 | `waveglass.block.sink.audio` | what you hear | none |
+| `waveglass.block.algoglyph.<row>` (15: PSK, QAM, APSK) | level, points; no sound | `symbol-rate`, `rolloff`, `carrier-loop` |
+
+The fifteen receivers of symbols have no package here. Their profiles, `waveglass.profile.symbols.<row>`, are
+derived from algoglyph's list by `scripts/profiles.mjs`, with every range, default and text. Numbers are whole:
+where a kernel wants a fraction, `per` in the parameter says how many units make one (`rolloff` 35 is 0.35).
 
 Their contracts are in [`blocks.json`](../native/profile/blocks.json) and in the answer of `GET /api/profiles`.
 A receiver is one block: a profile sets it and cannot change its inside. Another kind of demodulation needs

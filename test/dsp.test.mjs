@@ -8,7 +8,9 @@ import { afterEach, mock, test } from 'node:test';
 import { guards } from './guards.mjs';
 import { inPlace } from './in-place.mjs';
 import { load } from './load.mjs';
-import { how } from './receivers.mjs';
+import { cases } from './lean-cases.mjs';
+import { how, kinds } from './receivers.mjs';
+import { sent } from './symbols-air.mjs';
 
 globalThis.window = globalThis;
 const wasm = readFileSync(new URL('../src/wasm/agdsp.wasm', import.meta.url));
@@ -138,7 +140,89 @@ test('a receiver algoglyph refuses is said by its name, and nothing of it stays'
   const live = (row, width) => Dsp.receiver(counted, { block: `waveglass.block.algoglyph.${row}`, values: { width } }, RATE, 0);
   assert.throws(() => live('none', 2800), /^Error: the none receiver refused \(-?\d+\)$/);
   assert.throws(() => live('usb', 9000), /^Error: the receiver refused a width of 9000 Hz$/);
-  assert.equal(freed.mock.callCount(), 2);
+  assert.throws(() => Dsp.receiver(counted, how('qpsk', { 'symbol-rate': 10 }), RATE, 0), /^Error: the qpsk receiver refused symbol-rate 10$/);
+  assert.equal(freed.mock.callCount(), 3);
+});
+
+// ---- a receiver of symbols ---------------------------------------------------------------------------
+const DRAWN = kinds.list.filter((p) => kinds.draws(p.id));
+/** What a receiver says after `iq`, in blocks as the Worker gives them, and that none of it is sound. */
+function points(rx, iq) {
+  for (let i = 0; i < iq.length; i += 80000) assert.equal(rx.frames(iq.subarray(i, i + 80000)), null, 'points are no sound');
+  return rx.symbols();
+}
+test('the newest points are kept, however the stream was cut, as proven', () => {
+  for (const [most, was, block, is] of cases('Symbols', 'window')) assert.deepEqual(Dsp.newest(was, Float32Array.from(block), most), is);
+});
+test('every modulation of symbols is locked to and its points stand on its own table', () => {
+  assert.equal(DRAWN.length, 15);
+  for (const { aliases: [row], table } of DRAWN) {
+    // the wider loop finds the densest tables within the second and a half
+    const rx = Dsp.receiver(x, how(row, { 'carrier-loop': 30 }), RATE, 20000);
+    const { bandwidth, symbols: s } = points(rx, sent({ row, table, rate: RATE, seconds: 1.6, off: 20020 }));
+    const said = `${row}: ${JSON.stringify({ ...s, points: s.points.length })}`;
+    assert.ok(s.locked && s.evm < 0.05 && Math.abs(s.rate - 4800) < 5 && Math.abs(s.carrier - 20) < 3, said);
+    assert.deepEqual([bandwidth, s.points.length], [6480, 2 * Dsp.MOST], said);
+    const far = (i, q) => Math.min(...table.map(([a, b]) => Math.hypot(i - a / 1000, q - b / 1000)));
+    let worst = 0;
+    for (let k = 0; k < s.points.length; k += 2) worst = Math.max(worst, far(s.points[k], s.points[k + 1]));
+    assert.ok(worst < 0.12, `${said}: ${worst} from the nearest place`);
+    assert.ok(Number.isFinite(rx.level), said);
+    rx.free();
+  }
+});
+test('a receiver of symbols takes the sender\'s rate and roll-off, and does not lock to another rate or to noise', () => {
+  const { table } = kinds.get('qpsk');
+  const air = { row: 'qpsk', table, rate: RATE, seconds: 1, symbolRate: 9600, rolloff: 0.2 };
+  const run = (parameters, iq) => { const rx = Dsp.receiver(x, how('qpsk', parameters), RATE, 0); const said = points(rx, iq); rx.free(); return said; };
+  const right = run({ 'symbol-rate': 9600, rolloff: 20 }, sent(air));
+  assert.ok(right.symbols.locked && right.bandwidth === 11520, JSON.stringify(right.symbols));
+  assert.equal(run({ 'symbol-rate': 7000, rolloff: 20 }, sent(air)).symbols.locked, false);
+  assert.equal(run({}, sent({ ...air, level: 0 })).symbols.locked, false);
+  const none = Dsp.receiver(x, how('qpsk'), RATE, 0);
+  assert.deepEqual(none.symbols(), { bandwidth: 6480, symbols: { rate: 4800, locked: false, evm: 1, carrier: 0, points: [] } });
+  none.free();
+  const usb = Dsp.receiver(x, how('usb'), RATE, 0);
+  assert.deepEqual(usb.symbols(), {}, 'one that gives sound says nothing of points');
+  usb.free();
+});
+/** The exports of native/symbols.rs as the page calls them, over the sender of the tests. */
+function stations(real) {
+  const open = new Map();
+  let last = 0;
+  const room = (n) => real.ag_dsp_input(real.ag_dsp_spectrum_new ? spare(real) : 0, n);
+  return { open, wg_symbols_new: (rate, offset, level) => { open.set(++last, { rate, offset, level }); return last; },
+    wg_symbols_text: (h, n) => { const s = open.get(h); s.len = n; s.at = room(64); return s.at; },
+    wg_symbols_open: (h, symbolRate, rolloff) => {
+      const s = open.get(h);
+      const row = new TextDecoder().decode(new Uint8Array(real.memory.buffer, s.at, s.len));
+      if (!kinds.draws(row)) return false;
+      s.iq = sent({ row, table: kinds.get(row).table, rate: s.rate, seconds: 1.2, symbolRate, rolloff, off: s.offset, level: 10 ** (s.level / 20) });
+      s.from = 0;
+      return true;
+    },
+    wg_symbols_run: (h, n) => {
+      const s = open.get(h);
+      const at = room(n);
+      new Float32Array(real.memory.buffer, at, 2 * n).set(s.iq.subarray(2 * s.from, 2 * (s.from + n)));
+      s.from += n;
+      return at;
+    },
+    wg_symbols_free: (h) => open.delete(h) };
+}
+let kept = 0;
+const spare = (real) => { kept ||= real.ag_dsp_tx_new(RATE, 0, 0, -300, 0, 0); return kept; };
+test('a station of symbols is named, sent and freed, and one nobody sends is refused', () => {
+  const air = stations(x);
+  const both = { ...x, memory: x.memory, ...air };
+  const s = Dsp.sender(both, RATE, 0, -20, { row: 'qpsk', symbolRate: 4800, rolloff: 0.35 });
+  const iq = s.make(40000);
+  assert.equal(iq.length, 80000);
+  const power = iq.reduce((a, v) => a + v * v, 0) / 40000;
+  assert.ok(Math.abs(10 * Math.log10(power) + 20) < 1, `${power}`);
+  s.free();
+  assert.throws(() => Dsp.sender(both, RATE, 0, -20, { row: 'usb', symbolRate: 4800, rolloff: 0.35 }), /^Error: no station sends usb at 4800 symbols a second$/);
+  assert.equal(air.open.size, 0);
 });
 test('stereo keeps left and right apart, RDS says who sends, and a width is changed on the way', () => {
   const tx = Dsp.transmitter(x, 'wfm', RATE, 0, -20, 880, 40000).setStereo(0).setRds(0xc0de, 10, 'SIM FM 3', 'RDS by algoglyph').setNoise(-90, 5);
@@ -229,6 +313,18 @@ test('the demo\'s air: its stations are sent, received and paced ahead of the cl
   w.next();
   assert.deepEqual(w.said.at(-1), { error: 'this receiver gives nothing to hear' });
   assert.equal(w.later.length, 0, 'it ends there');
+});
+test('the demo\'s air sends symbols too: its receiver answers with points and no sound', async () => {
+  const instantiate = WebAssembly.instantiate;
+  mock.method(WebAssembly, 'instantiate', async (...a) => { const i = await instantiate(...a); kept = 0; return { exports: { ...i.exports, ...stations(i.exports) } }; });
+  const w = worker();
+  await w.tell({ module, plan: { txKey: '1', how: how('qpsk'), rate: RATE, block: 40000, lead: 0.3, listen: 1296.2e6,
+    txs: [noise, { symbols: { row: 'qpsk', symbolRate: 4800, rolloff: 0.35 }, offset: 0, level: -35 }] } });
+  for (let i = 0; i < 10; i++) { assert.ok(w.later.length, JSON.stringify(w.said.at(-1))); w.next(); }
+  const { frames, quality } = w.said.at(-1);
+  assert.equal(frames, null);
+  assert.deepEqual([quality.listen, quality.bandwidth, quality.symbols.locked, quality.rds], [1296.2e6, 6480, true, null]);
+  kept = 0;
 });
 test('a module of another ABI is said, and a message without one starts nothing', async () => {
   const w = worker();

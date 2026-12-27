@@ -165,7 +165,7 @@
     },
     {
       "name": "receiver",
-      "description": "What the receiver reads of the channel it listens to: level, and in WFM the audio SNR, where the high blend cuts, the stereo pilot, how much stereo it mixes in, and the station's RDS (name, RadioText, programme type, PI, block counts); `demodulated_in` says which receiver read it: the server's, or (on the page, with Demodulate in: this browser) the page's own.",
+      "description": "What the receiver reads of the channel it listens to: level, and in WFM the audio SNR, where the high blend cuts, the stereo pilot, how much stereo it mixes in, and the station's RDS (name, RadioText, programme type, PI, block counts); of a digital signal (PSK, QAM, APSK) the lock, symbol rate, error, carrier offset and newest points, and no sound; `demodulated_in` says which receiver read it: the server's, or (on the page, with Demodulate in: this browser) the page's own.",
       "inputSchema": {
         "type": "object",
         "properties": {}

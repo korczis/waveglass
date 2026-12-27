@@ -16,3 +16,4 @@ pub mod replay;
 pub mod sim;
 pub mod spectrum;
 pub mod stations;
+pub mod symbols;

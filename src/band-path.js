@@ -20,14 +20,14 @@
       view: () => say('No module has this frequency; this one is the nearest in view. Press to see and change its script.'),
       '': () => say('No module has this frequency, so the view is a general one. Press to write a module for it.'),
     };
-    const receiver = now.hears ? now.receiver : say('spectrum');
+    const receiver = now.hears || now.draws ? now.receiver : say('spectrum');
     const listed = now.decoders.map(word).join(', ');
     return [
       { key: 'frequency', title: say('Frequency, MHz'), value: `${mhz(now.hz)}${by === 'channel' ? ` · ${word(now.name)}` : ''}`, says: say('The dial is here, and this chooses the rest. Press to go to another frequency.') },
       { key: 'module', title: say('Module'), value: band ? word(band.label) : say('general'), says: WHY[by]() },
       now.own ? { key: 'receiver', title: say('Receiver'), value: `${receiver} → ${now.own}`, says: say('You receive in {1}, this module uses {2}. Press to take it.', receiver, now.own), warn: true }
         : { key: 'receiver', title: say('Receiver'), value: receiver, off: true,
-          says: now.hears ? say('It turns the signal into sound, in {1}.', now.receiver) : say('Nothing is made into sound here: the signal is looked at and decoded.') },
+          says: now.draws ? say('It turns the signal into points, in {1}, and there is nothing to hear.', now.receiver) : now.hears ? say('It turns the signal into sound, in {1}.', now.receiver) : say('Nothing is made into sound here: the signal is looked at and decoded.') },
       { key: 'decoder', title: say('Decoder'), value: !listed ? say('not needed') : now.decoders.length === 1 ? listed : say('{1} protocols', now.decoders.length), off: !listed,
         says: listed ? say('It reads what devices send here: {1}. Press for what was read.', listed) : say('Nothing sent here is read as data.') },
       { key: 'view', title: say('View'), value: now.open, off: now.panels.length < 2, says: say('The module shows it in {1}. Press for the next one.', now.panels.join(', ')) },

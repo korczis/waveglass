@@ -11,7 +11,7 @@ import { audiences } from './guides.mjs';
 import { knowledgeSpecs } from './knowledge.mjs';
 import { writeCards } from './og.mjs';
 import { prefix } from './i18n.mjs';
-import { esc, href, inLanguage, link, modeOf, STATION_MODE } from './routes.mjs';
+import { esc, href, inLanguage, link, modeOf, stationMode } from './routes.mjs';
 import { alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
 
@@ -87,10 +87,11 @@ const SPECS = {
   },
   station(e, ctx) {
     const s = e.data;
-    const mode = STATION_MODE[s.kind];
+    const mode = stationMode(s);
     const items = [['Name', `<span translate="no">${esc(s.name)}</span>`], ['Frequency', mhz(s.mhz)],
       ['Demodulated as', mode ? alone(ctx, `mode:${mode}`, e.path) : 'nothing: an unmodulated carrier'],
       ['Level', `${s.dbfs} dBFS`]];
+    if (s.symbol_rate) items.push(['Symbol rate', `${s.symbol_rate} Bd`], ['Roll-off', `${Math.round(s.rolloff * 100)} %`]);
     if (s.tone_hz) items.push(['Tone', `${s.tone_hz} Hz${s.right_tone_hz === 0 ? ' on the left only (the stereo test)' : ''}`]);
     if (s.deviation_hz) items.push(['Deviation', khz(s.deviation_hz)]);
     if (s.depth) items.push(['Modulation depth', `${Math.round(s.depth * 100)} %`]);

@@ -71,8 +71,10 @@ impl Registry {
         };
         let mut next = Choice { profile: to.id.clone(), wishes: now.wishes.clone() };
         if to.id != now.profile {
-            // another profile's width means nothing here: only a choice that fits it goes along
-            next.wishes.retain(|k, v| self.parameter(k).is_some_and(|p| p.range().is_none()) && to.parameters.get(k).is_none_or(|p| p.take(v).is_ok()));
+            // another profile's width means nothing here: only a choice that fits it goes along. A station of
+            // symbols keeps its symbol rate while one table after another is tried on it.
+            let tables = to.table.is_some() && self.profile(&now.profile).is_ok_and(|p| p.table.is_some());
+            next.wishes.retain(|k, v| self.parameter(k).is_some_and(|p| tables || p.range().is_none()) && to.parameters.get(k).is_none_or(|p| p.take(v).is_ok()));
         }
         let none = Map::new();
         let own = match update.get("parameters") {

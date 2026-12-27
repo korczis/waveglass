@@ -456,7 +456,9 @@ impl<'a> Work<'a> {
                 self.devices.offer((which, unix(), iq.to_vec())); // one there is no room for leaves its numbers out
             }
         }
-        if t.listen != 0 && i.audio.readers() > 0 {
+        // points are drawn, not heard: whoever sees the frames is enough of a reader for them
+        let points = t.plan.gives.iter().any(|g| g == "points");
+        if t.listen != 0 && (i.audio.readers() > 0 || (points && i.frames.readers() > 0)) {
             self.listen(t, iq)?;
         } else {
             self.receiver = Kept(None);
@@ -587,6 +589,10 @@ fn channel(r: &Receiver) -> Value {
         let more = json!({ "snr": tenth(q.snr), "cutoff": q.cutoff.round() as i64, "pilot": to(f64::from(q.pilot), 3), "separation": to(f64::from(q.separation), 2),
             "rds": serde_json::from_str::<Value>(&rds).unwrap_or_default() });
         c.as_object_mut().into_iter().for_each(|c| c.extend(more.as_object().cloned().unwrap_or_default()));
+    }
+    if let Some(s) = r.symbols() {
+        c["symbols"] = json!({ "rate": to(s.rate, 1), "locked": s.locked, "evm": s.evm.map(|e| to(e, 4)), "carrier": s.carrier.map(|hz| to(hz, 1)),
+            "points": s.points.iter().map(|x| to(f64::from(*x), 3)).collect::<Vec<_>>() });
     }
     c
 }

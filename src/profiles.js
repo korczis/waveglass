@@ -20,6 +20,8 @@
   const nameOf = (p) => p.aliases[0] || p.id;
   // The block that makes something to hear or to show of the band: the first of a profile.
   const receiverOf = (p) => p.compose[p.order[0]].block;
+  // A number of the page is whole; its receiver takes it divided by `per` (Plan::told of native/profile).
+  const told = (v, per) => (per ? v / per : v);
 
   function of(list) {
     const by = new Map(list.flatMap((p) => [p.id, ...p.aliases].map((name) => [name, p])));
@@ -33,12 +35,20 @@
       /** The older name of the first profile with the same receiver: whose page and explanation fit. */
       kin: (name) => { const p = by.get(name); const like = p && list.find((q) => q.aliases.length && receiverOf(q) === receiverOf(p)); return like ? nameOf(like) : null; },
       hears: (name) => by.has(name) && by.get(name).gives.includes('audio'),
+      /** Whether it gives points: a digital signal, drawn and not heard. */
+      draws: (name) => by.has(name) && by.get(name).gives.includes('points'),
+      /** How wide a signal of symbols is, Hz, as its rate and its roll-off say; 0 of any other receiver. */
+      wide(params) {
+        if (!this.draws(params.profile || params.mode)) return 0;
+        const { values } = this.how(params);
+        return Math.round(values['symbol-rate'] * (1 + values.rolloff));
+      },
       name: (name) => (by.has(name) ? nameOf(by.get(name)) : name),
       /** What a receiver in this page is built from: the block, and every value it takes. */
       how(params) {
         const p = by.get(params.profile || params.mode);
         const own = (k, spec) => (params.parameters && k in params.parameters ? params.parameters[k] : OLD.includes(k) && params[k] != null ? params[k] : spec.default);
-        return { block: receiverOf(p), station: p.gives.includes('station'), values: Object.fromEntries(Object.entries(p.parameters).map(([k, spec]) => [k, own(k, spec)])) };
+        return { block: receiverOf(p), station: p.gives.includes('station'), values: Object.fromEntries(Object.entries(p.parameters).map(([k, spec]) => [k, told(own(k, spec), spec.per)])) };
       },
     };
   }
@@ -127,7 +137,7 @@
     return {
       get told() { return now.told; },
       get number() { return number; },
-      get how() { const node = now.plan.nodes[0]; return { block: node.block, station: now.plan.gives.includes('station'), values: Object.fromEntries(Object.entries(now.plan.parameters).map(([k, p]) => [k, p.value])) }; },
+      get how() { const node = now.plan.nodes[0]; return { block: node.block, station: now.plan.gives.includes('station'), values: Object.fromEntries(Object.entries(now.plan.parameters).map(([k, p]) => [k, told(p.value, p.per)])) }; },
       ask: (update, at) => ({ ...all.choose(now && now.choice, update, at), at }),
       set(next) { if (!now || !alike(now, next)) number += 1; now = next; },
       leave,

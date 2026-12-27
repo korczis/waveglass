@@ -34,6 +34,11 @@ function factory(root) {
   }
 
   const num = (v) => (Number.isFinite(v) ? v : null);
+  const round = (v, digits) => (num(v) === null ? null : Math.round(v * 10 ** digits) / 10 ** digits);
+  // The newest `most` numbers of what was there and a block after it, however the stream was cut
+  // (proofs/Waveglass/Symbols.lean). A frame carries as many points as the server's (native/symbols.rs).
+  const MOST = 256;
+  const newest = (was, block, most = 2 * MOST) => [...was, ...block.slice(-most)].slice(-most);
 
   // One handle: views on wasm memory are made after every call, since a call may grow it.
   class Block {
@@ -56,7 +61,7 @@ function factory(root) {
         this.view(this.x.ag_dsp_input(this.h, n), iq.length).set(iq);
         k = this.x.ag_dsp_run(this.h, n);
       }
-      return this.view(this.x.ag_dsp_output(this.h), k).slice();
+      return this.view(this.x.ag_dsp_output(this.h), k * (this.wide || 1)).slice();
     }
     get level() { return num(this.x.ag_dsp_level(this.h)); }
     free() { if (this.h) this.x.ag_dsp_free(this.h); this.h = 0; }
@@ -140,6 +145,23 @@ function factory(root) {
     return s;
   }
 
+  // An invented station that sends symbols (native/symbols.rs), for the demo's air.
+  class Sender {
+    constructor(x, rate, offset, levelDb, { row, symbolRate, rolloff }) {
+      this.x = x;
+      this.h = x.wg_symbols_new(rate, offset, levelDb);
+      const name = new TextEncoder().encode(row);
+      const at = x.wg_symbols_text(this.h, name.length); // may grow the memory, so the view is made after it
+      new Uint8Array(x.memory.buffer, at, name.length).set(name);
+      if (!x.wg_symbols_open(this.h, symbolRate, rolloff)) { this.free(); throw new Error(`no station sends ${row} at ${symbolRate} symbols a second`); }
+    }
+    make(n) {
+      const at = this.x.wg_symbols_run(this.h, n); // may grow the memory too
+      return new Float32Array(this.x.memory.buffer, at, 2 * n).slice();
+    }
+    free() { this.x.wg_symbols_free(this.h); }
+  }
+
   class Transmitter extends Block {
     setStereo(rightHz) { this.x.ag_dsp_tx_stereo(this.h, rightHz); return this; }
     setRds(pi, pty, ps, rt) {
@@ -173,10 +195,34 @@ function factory(root) {
       new Uint8Array(this.x.memory.buffer, at, bytes.length).set(bytes);
       return bytes.length;
     }
-    open(row) {
+    open(row, values) {
       const code = this.x.ag_dsp_modem_open(this.h, this.name(row));
       if (code) throw new Error(`the ${row} receiver refused (${code})`);
+      for (const [id, v] of Object.entries(values)) {
+        if (id === 'width') this.setWidth(v);
+        else if (this.x.ag_dsp_modem_set(this.h, this.name(id), Number(v))) throw new Error(`the ${row} receiver refused ${id} ${v}`);
+      }
+      this.wide = this.status().wide;
+      this.points = this.wide === 2 ? [] : null; // two numbers a moment, and none of them sound
+      if (this.points) this.bandwidth = Math.round(values['symbol-rate'] * (1 + values.rolloff));
       return this;
+    }
+    status() {
+      const at = this.x.ag_dsp_modem_status(this.h);
+      const [, wide, rate, locked, evm, carrier] = new Float64Array(this.x.memory.buffer, at, 6);
+      return { wide, rate, locked: locked === 1, evm, carrier };
+    }
+    /** What a receiver of symbols reads, as a frame of the server says it; nothing of one that gives sound. */
+    symbols() {
+      if (!this.points) return {};
+      const { rate, locked, evm, carrier } = this.status();
+      return { bandwidth: this.bandwidth, symbols: { rate: round(rate, 1), locked, evm: round(evm, 4), carrier: round(carrier, 1), points: this.points.map((v) => round(v, 3)) } };
+    }
+    /** Sound for the player; of a receiver of symbols none: its points are kept for the drawing. */
+    frames(iq) {
+      if (!this.points) return super.frames(iq);
+      this.points = newest(this.points, this.process(iq));
+      return null;
     }
     setWidth(hz) {
       if (this.x.ag_dsp_modem_set(this.h, this.name('width'), hz)) throw new Error(`the receiver refused a width of ${hz} Hz`);
@@ -187,8 +233,7 @@ function factory(root) {
     if (block.startsWith(LIVE)) {
       const r = new Live(x, x.ag_dsp_modem_new(rate, offset), block);
       try {
-        r.open(block.slice(LIVE.length)).setWidth(values.width);
-        return r;
+        return r.open(block.slice(LIVE.length), values);
       } catch (e) { r.free(); throw e; } // a receiver that is not handed on is nobody's to free
     }
     if (!RECEIVER[block]) throw new Error('this receiver gives nothing to hear');
@@ -200,7 +245,9 @@ function factory(root) {
     return new Transmitter(x, x.ag_dsp_tx_new(rate, MODULATION[mode], offset, levelDb, toneHz, deviation), 'transmitter');
   }
 
-  root.WaveglassDsp = { module, load, receiver, transmitter, spectrum, RECEIVER, ABI };
+  const sender = (x, rate, offset, levelDb, what) => new Sender(x, rate, offset, levelDb, what);
+
+  root.WaveglassDsp = { module, load, receiver, transmitter, sender, spectrum, newest, RECEIVER, ABI, MOST };
 }
 
 // The Worker's side. A plan says what the receiver listens to and how: its rate, the
@@ -210,7 +257,8 @@ function factory(root) {
 // channel (/api/iq: 16-bit I and Q at the plan's rate), paced by the network; or `feed`, the
 // page's own radio (a HackRF over USB, src/usb.js): 8-bit I and Q at the radio's rate, the station
 // `offset` Hz from its centre, posted by the page as it arrives. Each block is answered with its
-// audio (transferred) and the receiver's readings.
+// audio (transferred; none of a receiver of symbols, whose points are among its readings) and the
+// receiver's readings.
 function air(self) {
   const dsp = self.WaveglassDsp;
   let x = null;
@@ -240,6 +288,7 @@ function air(self) {
   const buildTx = (p) => {
     freeTx();
     for (const t of p.txs) {
+      if (t.symbols) { txs.push(dsp.sender(x, p.rate, t.offset, t.level, t.symbols)); continue; }
       const b = dsp.transmitter(x, t.mode, p.rate, t.offset, t.level, t.tone, t.deviation);
       txs.push(b);
       if (t.stereo) b.setStereo(t.right);
@@ -260,7 +309,7 @@ function air(self) {
     // mono out mixes no L-R in, whatever the stereo decoder would allow
     // `listen`: whose readings these are; after a retune the page still holds the last station's
     const quality = { listen: plan.listen, db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
-      separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null, ...rx.carrier() };
+      separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null, ...rx.carrier(), ...(rx.symbols ? rx.symbols() : {}) };
     const now = performance.now();
     const k = Math.min(1, iq.length / 2 / plan.rate); // a block's share of a second
     perf.load += k * ((now - t0) / 1000 / (iq.length / 2 / plan.rate) - perf.load);
@@ -269,7 +318,7 @@ function air(self) {
       bytes = 0;
       since = now;
     }
-    self.postMessage({ frames, quality, perf }, [frames.buffer]);
+    self.postMessage({ frames, quality, perf }, frames ? [frames.buffer] : []);
   };
   const step = () => {
     try {
@@ -372,7 +421,7 @@ function air(self) {
           if (e.data.error) { reject(new Error(e.data.error)); return; }
           if (e.data.note) { if (onNote) onNote(e.data.note, e.data.perf); return; }
           onBlock(e.data.quality, e.data.perf);
-          push(e.data.frames);
+          if (e.data.frames) push(e.data.frames); // points make none
         };
         let sent = JSON.stringify(plan());
         dsp.module().then((module) => worker.postMessage({ module, plan: JSON.parse(sent) }), reject);

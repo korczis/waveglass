@@ -348,6 +348,25 @@ fn what_is_over_is_cut_out_and_a_retune_is_a_gap_in_it() {
     assert_eq!((samples(0.0125), samples(0.0), samples(-1.0)), (5_000, 0, 0));
 }
 
+/// A receiver of symbols runs for whoever sees the frames, its points go with them, and a listener gets nothing.
+#[test]
+fn points_go_with_the_frames_and_make_no_sound() {
+    let radio = air(Times::default());
+    tune(&radio, json!({ "freq": 1_296_500_000_i64, "rate": 2_000_000, "listen": 1_296_200_000_i64, "mode": "qpsk" }));
+    let frames = radio.read(Kind::Frames);
+    let f = until(&frames, "a locked receiver", |f| f["channel"]["symbols"]["locked"] == true && f["channel"]["symbols"]["points"].as_array().unwrap().len() == 512);
+    let s = &f["channel"]["symbols"];
+    assert!(s["evm"].as_f64().unwrap() < 0.15 && (s["rate"].as_f64().unwrap() - 4_800.0).abs() < 5.0 && s["carrier"].as_f64().unwrap().abs() < 20.0, "{s}");
+    assert_eq!((&f["mode"], &f["channel"]["bandwidth"]), (&json!("qpsk"), &json!(6_480)));
+    let audio = radio.read(Kind::Audio);
+    assert!(audio.next(ms(400)).is_none(), "points are not sound");
+    let told = tune(&radio, json!({ "parameters": { "symbol-rate": 9_600 } }));
+    assert_eq!((&told["parameters"]["symbol-rate"], &told["width"]), (&json!(9_600), &Value::Null));
+    until(&frames, "another receiver, which finds no 9600 there", |f| f["channel"]["bandwidth"] == 12_960 && f["channel"]["symbols"]["locked"] == false);
+    tune(&radio, json!({ "mode": "nfm" }));
+    until(&frames, "no symbols", |f| f["mode"] == "nfm" && f["channel"]["symbols"].is_null() && !f["channel"].is_null());
+}
+
 /// A package installed while the radio runs is received at the next tuning, and what is refused changes nothing.
 #[test]
 fn a_profile_installed_while_it_runs_is_received() {

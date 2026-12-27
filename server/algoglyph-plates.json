@@ -178,6 +178,35 @@
       }
     },
     {
+      "id": "symbols",
+      "name": "Symbol receiver",
+      "part": "receiver",
+      "modes": [
+        "apsk-16",
+        "apsk-32",
+        "bpsk",
+        "bpsk-pi2",
+        "d8psk",
+        "dbpsk",
+        "dqpsk",
+        "dqpsk-pi4",
+        "psk-8",
+        "psk-8-3pi8",
+        "qam-16",
+        "qam-32",
+        "qam-4",
+        "qam-64",
+        "qpsk"
+      ],
+      "does": "A matched filter, a timing loop and a carrier loop: one point for each symbol, held against the places of its modulation. It makes no sound.",
+      "plate": {
+        "id": null,
+        "title": null,
+        "status": "none",
+        "url": null
+      }
+    },
+    {
       "id": "de-emphasis",
       "name": "De-emphasis",
       "part": "receiver",
@@ -241,7 +270,13 @@
       "id": "resampler",
       "name": "Rational resampler",
       "part": "receiver",
-      "modes": null,
+      "modes": [
+        "wfm",
+        "nfm",
+        "am",
+        "usb",
+        "lsb"
+      ],
       "does": "Up by L, filter, down by M: from the channel's rate to the 48 kHz you hear.",
       "plate": {
         "id": "polyphase-resampler",

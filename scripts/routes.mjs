@@ -64,7 +64,7 @@ export function description(summary, about) {
 }
 
 // A station's kind in the receiver's terms: the mode that demodulates it (a carrier has none).
-export const STATION_MODE = { fm: 'wfm', nfm: 'nfm', am: 'am' };
+export const STATION_MODE = { fm: 'wfm', nfm: 'nfm', am: 'am' }; // a station of symbols names its own
 const STATION_KIND = { fm: 'wideband FM broadcast', nfm: 'narrowband FM', am: 'AM', cw: 'unmodulated carrier', ook: 'on-off keyed', 'mode-s': 'Mode S' };
 
 /** The data every kind reads, from the tree. */
@@ -99,7 +99,7 @@ export function load(root = ROOT) {
 // a profile runs the stages of its receiver; one that only looks runs those every mode has
 const runs = (s, m) => !s.modes || s.modes.includes(m.path);
 export const modeOf = (b, d) => d.modes.find((m) => m.name === b.mode) || { id: b.mode, short: b.mode };
-const stationMode = (s) => STATION_MODE[s.kind] || null;
+export const stationMode = (s) => STATION_MODE[s.kind] || (s.symbol_rate ? s.kind : null);
 /** The bands whose parts or channels hold a protocol's frequency. */
 const bandsOf = (p, d) => d.bands.filter((b) => {
   const at = [...b.parts.flatMap((x) => [x.from, x.to]), ...b.plan.map((c) => c.mhz)];
@@ -145,8 +145,9 @@ export const KINDS = [
     items: (d) => [...d.stations].sort((a, b) => a.mhz - b.mhz),
     id: (s) => mhzSlug(s.mhz),
     title: (s) => `${s.name}, ${s.mhz} MHz`,
-    summary: (s) => `A simulated ${STATION_KIND[s.kind]} ${s.protocol ? 'device' : 'station'} at ${s.mhz} MHz, ${s.dbfs} dBFS`
+    summary: (s) => `A simulated ${STATION_KIND[s.kind] || s.kind.toUpperCase()} ${s.protocol ? 'device' : 'station'} at ${s.mhz} MHz, ${s.dbfs} dBFS`
       + `${s.tone_hz ? `, carrying a ${s.tone_hz} Hz tone` : ''}${s.pilot ? ', stereo pilot' : ''}`
+      + `${s.symbol_rate ? `, ${s.symbol_rate} symbols a second` : ''}`
       + `${s.rds ? `, RDS "${s.rds.ps.trim()}"` : ''}.`,
     row: (s) => ({ frequency_mhz: s.mhz, kind: s.kind, level_dbfs: s.dbfs, tone_hz: s.tone_hz || null }),
     relations: (s, d) => ({
@@ -204,7 +205,7 @@ export const KINDS = [
     app: (m, d) => {
       const st = d.stations.find((s) => stationMode(s) === m.id);
       if (!st) { const b = d.bands.find((x) => x.mode === m.name); return b ? appQuery({ f: b.mhz.toFixed(3), sr: b.rate / 1e6, m: m.name, step: b.step }) : null; }
-      return appQuery({ f: centreFor(st), m: m.id, listen: st.mhz, bw: m.width.default / 1000 });
+      return appQuery({ f: centreFor(st), m: m.id, listen: st.mhz, ...(m.width && { bw: m.width.default / 1000 }) });
     },
   },
   {

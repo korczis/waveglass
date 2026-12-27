@@ -10,7 +10,10 @@ use algoglyph_kernels::dsp::narrow::{AmReceiver, NfmReceiver};
 use algoglyph_kernels::dsp::rds::RdsState;
 use algoglyph_kernels::dsp::squelch::SquelchRules;
 use algoglyph_kernels::dsp::C32;
+use serde_json::{json, Value};
 use waveglass_profile::Plan;
+
+use crate::symbols::{table, Symbols, Window};
 
 /// The sample rate of every receiver's audio, per channel, whatever its mode and the radio's rate.
 pub const AUDIO_RATE: u32 = 48_000;
@@ -109,40 +112,92 @@ pub enum How {
         /// Squelch and AFC.
         aids: Aids,
     },
-    /// A modulation by algoglyph's name of it ([`live_blocks`]).
+    /// A modulation of algoglyph's list ([`live_blocks`]).
     Live {
-        /// Algoglyph's name.
-        row: &'static str,
-        /// The channel filter, Hz; of a sideband, how far it reaches from the dial.
-        width: u32,
+        /// Its place there: its name and what it may be told.
+        row: &'static Live,
+        /// What it is told, in the order of the row's settings; 0 past the last.
+        told: [f64; SETTINGS],
     },
 }
+/// The most settings a row of algoglyph's has. A longer one stops the build of its block.
+pub const SETTINGS: usize = 4;
 
 /// What stands before algoglyph's name of a modulation in the id of its block.
 const LIVE: &str = "waveglass.block.algoglyph.";
-/// The modulations algoglyph receives live as sound, without those that have a receiver here.
-fn heard_live() -> impl Iterator<Item = &'static Live> {
+/// The modulations algoglyph receives live, without those that have a receiver here.
+fn rows() -> impl Iterator<Item = &'static Live> {
     let ours = ["wfm", "nfm", "am"];
-    live::LIVE.iter().filter(move |l| !ours.contains(&l.id) && variants::find(l.id).is_some_and(|v| v.recipe.answer() == Answer::Audio))
+    live::LIVE.iter().filter(move |l| !ours.contains(&l.id))
 }
-/// Their blocks for native/profile, everything in them read from algoglyph's list. The width is the one
-/// thing such a receiver may be told; one that takes more has no place here yet and stops the build.
+/// A record without what is not said of it.
+fn said(record: Value) -> Value {
+    match record {
+        Value::Object(mut m) => { m.retain(|_, v| !v.is_null()); m.into() }
+        other => other,
+    }
+}
+/// A setting as a parameter. A profile's numbers are whole, so one in parts is told in smaller ones: a share
+/// in per cent, per cent in thousandths; `per` leads back (proofs/Waveglass/Symbols.lean).
+fn parameter(s: &live::Setting) -> Value {
+    let numbers: Vec<f64> = match s.choice {
+        Choice::Range { min, max, step } => vec![min, max, step, s.default],
+        Choice::Of(values) => values.iter().map(|v| v.0).chain([s.default]).collect(),
+        Choice::Switch => return json!({ "label": s.label, "help": s.about, "default": s.default == 1.0 }),
+    };
+    let whole = |per: &i64| numbers.iter().all(|n| { let n = n * *per as f64; (n - n.round()).abs() < 1e-6 });
+    let per = [1, 10, 100].into_iter().find(whole).unwrap_or_else(|| panic!("{} is finer than hundredths", s.id));
+    let unit = match (s.unit, per) {
+        ("", 1) => None,
+        (unit, 1) => Some(unit),
+        ("", 100) => Some("%"),
+        ("%", 10) => Some("\u{2030}"),
+        (unit, _) => panic!("{} has no smaller unit than {unit:?} here", s.id),
+    };
+    let n = |v: f64| (v * per as f64).round() as i64;
+    let (min, max, step, values) = match s.choice {
+        Choice::Range { min, max, step } => (Some(n(min)), Some(n(max)), Some(n(step)), None),
+        _ => (None, None, None, Some(numbers[..numbers.len() - 1].iter().map(|v| n(*v)).collect::<Vec<_>>())),
+    };
+    said(json!({ "label": s.label, "help": s.about, "unit": unit, "min": min, "max": max, "step": step, "values": values,
+        "per": (per > 1).then_some(per), "default": n(s.default) }))
+}
+/// The most that a setting of a row can be; 0 where the row has none of that name.
+fn most(row: &Live, id: &str) -> f64 {
+    row.settings.iter().find(|s| s.id == id).map_or(0.0, |s| if let Choice::Range { max, .. } = s.choice { max } else { s.default })
+}
+/// Their blocks for native/profile: every setting, its range, default and words are read from algoglyph's list,
+/// and so is where the points of a receiver of symbols belong. A setting no parameter can carry, and a row that
+/// gives neither sound nor points, stop the build.
 pub fn live_blocks() -> String {
-    let blocks: Vec<_> = heard_live().map(|l| {
+    let blocks: Vec<_> = rows().map(|l| {
         let v = variants::find(l.id).expect("a live row is a row");
-        let [w] = l.settings else { panic!("{} takes more than its width", l.id) };
-        let Choice::Range { min, max, step } = w.choice else { panic!("the width of {} is no range", l.id) };
+        assert!(l.settings.len() <= SETTINGS, "{} takes more than {SETTINGS} settings", l.id);
+        let sound = v.recipe.answer() == Answer::Audio;
+        let points = table(l.id).and_then(|(map, _)| map.points().ok());
+        assert!(sound || points.is_some(), "{} gives neither sound nor points", l.id);
         let side = match l.id { "usb" => Some("upper"), "lsb" => Some("lower"), _ => None };
-        let iq = serde_json::json!({ "domain": "iq", "format": "complex", "channels": [1], "multiple_of": COMPOSITE_RATE });
-        serde_json::json!({
+        let port = |domain: &str, wide: u32, exactly: Option<u32>| said(json!({ "domain": domain, "format": "f32", "channels": [wide], "exactly": exactly }));
+        let level = port("level", 1, None);
+        let (about, outputs, beyond) = if sound {
+            ("Channel filter and detector of algoglyph's modem, as one compiled receiver.", json!({ "audio": port("audio", 1, Some(AUDIO_RATE)), "level": level }), 40_000)
+        } else {
+            // half the signal and one symbol rate of transition, at the widest it can be told
+            let (rate, rolloff) = (most(l, "symbol-rate"), most(l, "rolloff"));
+            ("Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
+                json!({ "points": port("points", 2, None), "level": level }), (rate * (1.0 + rolloff) / 2.0 + rate).ceil() as i64)
+        };
+        let thousandths = |x: f32| (f64::from(x) * 1e3).round() as i64;
+        let ideal = points.map(|c| c.points().iter().map(|z| [thousandths(z.re), thousandths(z.im)]).collect::<Vec<_>>());
+        let parameters: serde_json::Map<_, _> = l.settings.iter().map(|s| (s.id.to_owned(), parameter(s))).collect();
+        said(json!({
             "id": format!("{LIVE}{}", l.id), "version": "1.0.0", "opaque": true, "targets": ["native", "wasm"],
-            "label": v.name, "about": "Channel filter and detector of algoglyph's modem, as one compiled receiver.", "side": side, "input": iq,
-            "outputs": { "audio": { "domain": "audio", "format": "f32", "channels": [1], "exactly": AUDIO_RATE }, "level": { "domain": "level", "format": "f32", "channels": [1] } },
-            "guard": { "beyond": 40_000 },
-            "parameters": { "width": { "label": w.label, "help": w.about, "unit": w.unit, "min": min as i64, "max": max as i64, "step": step as i64, "default": w.default as i64 } }
-        })
+            "label": v.name, "about": about, "side": side, "table": ideal,
+            "input": { "domain": "iq", "format": "complex", "channels": [1], "multiple_of": COMPOSITE_RATE },
+            "outputs": outputs, "guard": { "beyond": beyond }, "parameters": parameters
+        }))
     }).collect();
-    format!("{:#}\n", serde_json::json!(blocks))
+    format!("{:#}\n", json!(blocks))
 }
 impl How {
     /// A broadcast station as a listener first hears it.
@@ -154,20 +209,49 @@ impl How {
             "waveglass.block.receiver.fm-broadcast" => Some(Self::Broadcast { width: n("width"), deemphasis_us: n("deemph"), blend: plan.on("blend"), stereo: plan.on("stereo") }),
             "waveglass.block.receiver.fm-voice" => Some(Self::FmVoice { width: n("width"), deviation: n("deviation"), audio_cut: n("audio_cut"), aids: Aids::of(plan) }),
             "waveglass.block.receiver.am-voice" => Some(Self::AmVoice { width: n("width"), aids: Aids::of(plan) }),
-            other => heard_live().find(|l| other.strip_prefix(LIVE) == Some(l.id)).map(|l| Self::Live { row: l.id, width: n("width") }),
+            other => other.strip_prefix(LIVE).and_then(|row| Self::live(row, |id| plan.told(id))),
         })
     }
-    /// The channel filter it is built with, Hz.
-    pub fn width(&self) -> u32 {
-        match *self { Self::Broadcast { width, .. } | Self::FmVoice { width, .. } | Self::AmVoice { width, .. } | Self::Live { width, .. } => width }
+    /// A row of algoglyph's list, told what `told` says and its own default for the rest; none for a name that is
+    /// not there or has a receiver of its own here.
+    pub fn live(row: &str, told: impl Fn(&str) -> Option<f64>) -> Option<Self> {
+        let row = rows().find(|l| l.id == row)?;
+        let mut all = [0.0; SETTINGS];
+        for (to, s) in all.iter_mut().zip(row.settings) {
+            *to = told(s.id).unwrap_or(s.default);
+        }
+        Some(Self::Live { row, told: all })
     }
-    /// The same with another channel filter: what a running receiver takes without a new start.
+    /// Which of its settings is the width, of a modulation of algoglyph's list.
+    fn wide(row: &Live) -> Option<usize> {
+        row.settings.iter().position(|s| s.id == "width")
+    }
+    /// The channel filter it is built with, Hz. Of a sideband, how far it reaches from the dial; of a signal of
+    /// symbols, how wide its rate and its roll-off make it.
+    pub fn width(&self) -> u32 {
+        match *self {
+            Self::Broadcast { width, .. } | Self::FmVoice { width, .. } | Self::AmVoice { width, .. } => width,
+            Self::Live { row, told } => {
+                let of = |id: &str| row.settings.iter().position(|s| s.id == id).map_or(0.0, |i| told[i]);
+                Self::wide(row).map_or_else(|| of("symbol-rate") * (1.0 + of("rolloff")), |i| told[i]).round() as u32
+            }
+        }
+    }
+    /// The same with another channel filter: what a running receiver takes without a new start. A receiver whose
+    /// width follows from its other settings stays as it is.
     pub fn at(mut self, to: u32) -> Self {
-        match &mut self { Self::Broadcast { width, .. } | Self::FmVoice { width, .. } | Self::AmVoice { width, .. } | Self::Live { width, .. } => *width = to }
+        match &mut self {
+            Self::Broadcast { width, .. } | Self::FmVoice { width, .. } | Self::AmVoice { width, .. } => *width = to,
+            Self::Live { row, told } => if let Some(i) = Self::wide(row) { told[i] = f64::from(to) },
+        }
         self
     }
+    /// Whether what comes out is sound; if not, it is points ([`Receiver::symbols`]).
+    pub fn sounds(&self) -> bool {
+        !matches!(self, Self::Live { row, .. } if table(row.id).is_some())
+    }
     fn name(&self) -> &'static str {
-        match self { Self::Broadcast { .. } => "broadcast FM", Self::FmVoice { .. } => "narrowband FM", Self::AmVoice { .. } => "AM", Self::Live { row, .. } => row }
+        match self { Self::Broadcast { .. } => "broadcast FM", Self::FmVoice { .. } => "narrowband FM", Self::AmVoice { .. } => "AM", Self::Live { row, .. } => row.id }
     }
 }
 
@@ -212,6 +296,9 @@ pub struct Quality<'a> {
 pub struct Receiver {
     how: How,
     chain: Chain,
+    /// The newest points of a receiver of symbols, and room for the next.
+    points: Window,
+    room: Vec<f32>,
 }
 
 impl Receiver {
@@ -238,13 +325,17 @@ impl Receiver {
                 aided!(r, aids, how.name());
                 Chain::Am(Box::new(r))
             }
-            How::Live { row, width } => {
-                let mut s = Stream::new(row, rate, offset).map_err(|e| format!("no {row} receiver {offset} Hz from the centre at {rate} S/s: {e:?}"))?;
-                s.set("width", f64::from(width)).map_err(|e| format!("the {row} receiver refused a width of {width} Hz: {e:?}"))?;
+            How::Live { row, told } => {
+                let mut s = Stream::new(row.id, rate, offset).map_err(|e| format!("no {} receiver {offset} Hz from the centre at {rate} S/s: {e:?}", row.id))?;
+                for (set, value) in row.settings.iter().zip(told) {
+                    if s.get(set.id) != Some(value) {
+                        s.set(set.id, value).map_err(|e| format!("the {} receiver refused {} {value}: {e:?}", row.id, set.id))?;
+                    }
+                }
                 Chain::Live(Box::new(s))
             }
         };
-        Ok(Self { how, chain })
+        Ok(Self { how, chain, points: Window::default(), room: Vec::new() })
     }
     /// The channel filter's whole width now, Hz: what was asked for, on the mode's step.
     pub fn width(&self) -> u32 {
@@ -263,6 +354,11 @@ impl Receiver {
         .map_err(|e| format!("the {} receiver refused a width of {width} Hz: {e}", self.how.name()))?;
         self.how = self.how.at(width);
         Ok(())
+    }
+    /// What a receiver of symbols has read; none of one that gives sound.
+    pub fn symbols(&self) -> Option<Symbols<'_>> {
+        let Chain::Live(r) = &self.chain else { return None };
+        (!self.how.sounds()).then(|| Symbols::of(&r.status(), self.points.points()))
     }
     /// How many channels `process` gives: two only for WFM in stereo.
     pub fn channels(&self) -> usize {
@@ -302,9 +398,16 @@ impl Receiver {
         let Chain::Wfm(w) = &self.chain else { return None };
         Some(w.rds.json())
     }
-    /// The audio of `iq` at [`AUDIO_RATE`], added to `out`.
+    /// The audio of `iq` at [`AUDIO_RATE`], added to `out`. A receiver of symbols adds nothing: its points are in
+    /// [`Self::symbols`].
     pub fn process(&mut self, iq: &[C32], out: &mut Vec<f32>) {
+        let sounds = self.how.sounds();
         match &mut self.chain {
+            Chain::Live(r) if !sounds => {
+                self.room.clear();
+                r.process(iq, &mut self.room);
+                self.points.add(&self.room);
+            }
             Chain::Wfm(r) => r.process(iq, out),
             Chain::Nfm(r) => r.process(iq, out),
             Chain::Am(r) => r.process(iq, out),

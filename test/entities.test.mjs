@@ -41,7 +41,8 @@ check('one page per entity of each source', () => {
     protocols: readdirSync(join(ROOT, 'protocols')).filter((n) => n.endsWith('.rhai')).length,
     ...Object.fromEntries(['modulations', 'signals', 'laws', 'sources'].map((k) => [k, readdirSync(join(ROOT, 'knowledge', k), { recursive: true })
       .filter((n) => n.endsWith('.rhai') && n !== 'index.rhai').length])),
-    modes: readdirSync(join(ROOT, 'profiles/receive'), { recursive: true }).filter((f) => String(f).endsWith('manifest.rhai')).length,
+    modes: readdirSync(join(ROOT, 'profiles/receive'), { recursive: true }).filter((f) => String(f).endsWith('manifest.rhai')).length
+      + json('native/profile/live.json').filter((b) => b.table).length, // a receiver of symbols has no package
     stages: json('server/dsp-chain.json').stages.length,
     features: readdirSync(join(ROOT, '.ai/repo/features')).filter((n) => n !== 'README.md' && n.endsWith('.md'))
       .filter((n) => /^status: stable$/m.test(readFileSync(join(ROOT, '.ai/repo/features', n), 'utf8'))).length,

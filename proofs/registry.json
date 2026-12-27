@@ -23,6 +23,7 @@
   "native/aside.rs": { "test": "native/tests/aside.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Aside.lean" },
   "native/examples/blocks.rs": { "test": "native/tests/receiver.rs", "bench": "native/bench_receiver.rs", "proof": { "none": "it prints what native/receiver.rs reads of algoglyph's list; the test runs it and holds the committed file to it" } },
   "native/receiver.rs": { "test": "native/tests/receiver.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Aids.lean" },
+  "native/symbols.rs": { "test": "native/tests/receiver.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Symbols.lean" },
   "native/spectrum.rs": { "test": "native/tests/spectrum.rs", "bench": "native/bench_receiver.rs", "proof": { "none": "it passes on algoglyph's levels and orders peaks by floating-point level; the test holds every bin to the transform's definition" } },
   "native/stations.rs": { "test": "native/tests/stations.rs", "bench": "native/bench_receiver.rs", "proof": "proofs/Waveglass/Name.lean" },
   "native/rds_code.rs": { "test": "native/tests/proven.rs", "bench": "native/bench.rs", "proof": "proofs/Waveglass/Rds.lean" },
@@ -57,6 +58,7 @@
   "src/panels/kit.js": { "test": "test/panels.test.mjs", "bench": "bench/panels.mjs", "proof": "proofs/Waveglass/Kit.lean" },
   "src/panels/log.js": { "test": "test/panels.test.mjs", "bench": "bench/panels.mjs", "proof": { "none": "it writes out the transmissions src/activity.js kept, the newest sixty as they come; which row stands where and how a length is said is in src/panels/kit.js, which is proven" } },
   "src/panels/occupancy.js": { "test": "test/panels.test.mjs", "bench": "bench/panels.mjs", "proof": "proofs/Waveglass/Panels.lean" },
+  "src/panels/constellation.js": { "test": "test/panels.test.mjs", "bench": "bench/panels.mjs", "proof": "proofs/Waveglass/Symbols.lean" },
   "src/panels/density.js": { "test": "test/panels.test.mjs", "bench": "bench/panels.mjs", "proof": "proofs/Waveglass/Panels.lean" },
   "src/panels/channels.js": { "test": "test/panels.test.mjs", "bench": "bench/panels.mjs", "proof": "proofs/Waveglass/Panels.lean" },
   "src/panels/activity.js": { "test": "test/panels.test.mjs", "bench": "bench/panels.mjs", "proof": "proofs/Waveglass/Panels.lean" },
@@ -139,6 +141,7 @@
   "src/bridges.js": { "test": "test/bridge-rows.test.mjs", "bench": "bench/state.mjs", "proof": "proofs/Waveglass/Bridges.lean" },
   "src/remote.js": { "test": "test/remote.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Remote.lean" },
   "src/dsp.js": { "test": "test/dsp.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Blocks.lean" },
+  "src/unheard.js": { "test": "test/unheard.test.mjs", "bench": "bench/signal.mjs", "proof": { "none": "it starts and ends one source by its key and decides nothing of the signal; the test holds each way it can end" } },
   "src/audio.js": { "test": "test/audio.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Player.lean" },
   "src/usb.js": { "test": "test/usb.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Usb.lean" },
   "src/demo.js": { "test": "test/demo.test.mjs", "bench": "bench/signal.mjs", "proof": "proofs/Waveglass/Demo.lean" }

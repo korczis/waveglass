@@ -156,6 +156,60 @@ async function serve() {
     await page.setViewportSize(was);
   });
 
+  const DIGITAL = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/stations.json'), 'utf8')).stations.find((s) => s.symbol_rate);
+  const drawn = async (p) => {
+    await p.waitForFunction((hz) => { const { channel, freq } = window.__sdr.last; return freq && channel && channel.symbols && channel.symbols.locked && Math.abs(channel.symbols.carrier) < 100 && window.__sdr.params.listen === hz; }, Math.round(DIGITAL.mhz * 1e6), { timeout: 30000 });
+    await p.waitForFunction(() => document.querySelector('[data-reading]') && /dots stand around the 4 places/.test(document.querySelector('[data-reading]').textContent));
+    const seen = await p.evaluate(() => ({ points: window.__sdr.last.channel.symbols.points.length, evm: window.__sdr.last.channel.symbols.evm, rate: document.getElementById('symbols-rate').textContent, play: document.getElementById('btn-play').disabled, player: !!window.__sdr.player,
+      label: document.querySelector('#band-panels canvas[role="img"]').getAttribute('aria-label'), advice: !!document.querySelector('[data-advice]').offsetParent }));
+    assert.deepEqual({ ...seen, evm: seen.evm < 0.15 }, { points: 512, evm: true, rate: `${DIGITAL.symbol_rate} Bd`, play: true, player: false, label: 'Constellation: QPSK. locked', advice: false }, JSON.stringify(seen));
+  };
+  const digital = (at0) => `${at0}/?f=${(DIGITAL.mhz - 0.5).toFixed(3)}&sr=2&listen=${DIGITAL.mhz}&m=qpsk`;
+  await step('a digital signal is drawn as its points and gives no sound, from the server\'s receiver and from the browser\'s', async () => {
+    await open(`${digital(at)}&rx=server`);
+    await drawn(page);
+    await assert.rejects(agent('listen', { seconds: 0.5 }), /gives points and no sound/);
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => !!window.__sdr.player), false, 'Space starts nothing');
+    await open(`${digital(at)}&rx=browser`);
+    await drawn(page);
+    await assert.rejects(mcp('listen', { seconds: 0.5 }), /gives points and no sound/);
+    await page.click('#btn-settings');
+    for (const k of ['symbol-rate', 'rolloff', 'carrier-loop']) assert.equal(await page.locator(`#receiver-settings #in-${k}`).count(), 1, k);
+    // at another rate it lets go, and says what to try
+    await page.fill('#receiver-settings [data-parameter="symbol-rate"]', '7000');
+    await page.press('#receiver-settings [data-parameter="symbol-rate"]', 'Enter');
+    await page.waitForFunction(() => !window.__sdr.last.channel.symbols.locked && document.querySelector('[data-advice]').offsetParent);
+    assert.equal(new URL(page.url()).searchParams.get('p.symbol-rate'), '7000', 'a link says it');
+    await page.click('#btn-settings-keep');
+    await page.click('#btn-settings-reset');
+    await page.waitForFunction(() => window.__sdr.params.parameters['symbol-rate'] === 4800);
+    await page.keyboard.press('Escape');
+    await drawn(page);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'qpsk'));
+    assert.equal(kept.parameters['symbol-rate'], 7000);
+    await pane(page, 'memories');
+    await page.click(`#memories-list [data-recall="${kept.hz}"][data-mode="qpsk"]`);
+    await page.waitForFunction(() => window.__sdr.params.parameters['symbol-rate'] === 7000);
+    await page.click(`#memories-list [data-forget="${kept.hz}"][data-mode="qpsk"]`);
+    // a receiver that gives sound again: the drawing leaves and the player is back
+    await pane(page, 'tune');
+    await page.click('#mode-group [data-mode="nfm"]');
+    await page.waitForFunction(() => !document.querySelector('#band-panels [data-advice]') && !document.getElementById('btn-play').disabled);
+  });
+  await step('the public page draws a digital signal by itself, and the drawing fits a phone', async () => {
+    const p = await context.newPage();
+    await open(digital(`${SITE}/app`), p);
+    await drawn(p);
+    for (const width of [390, 768, 1024, 1440]) {
+      await p.setViewportSize({ width, height: 844 });
+      const box = await p.locator('#band-panels canvas[role="img"]').boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 150 && Math.abs(box.width - box.height) < 2, `${width}: ${JSON.stringify(box)}`);
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: no sideways scroll`);
+    }
+    await p.close();
+  });
+
   await step('a package that does not hold is refused in words, and nothing of it is published', async () => {
     const was = await get('/api/profiles');
     await editor();
