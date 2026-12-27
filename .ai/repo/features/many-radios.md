@@ -19,7 +19,7 @@ The view opens from the radio's panel in the top bar. A radio's form comes from 
 
 ## What it does not do
 
-It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A job records no samples, what it decoded is forgotten when the server restarts, and the page does not show it yet. Who took a radio over is told by a word, not by a name. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
+It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A job records no samples, what it decoded is forgotten when the server restarts, and the page shows who has the radio, not yet what the job found. Who took a radio over is told by a word, not by a name. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
 
 ## Evidence
 

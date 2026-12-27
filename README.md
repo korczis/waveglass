@@ -485,6 +485,41 @@ you save it, and a radio somebody else changed meanwhile is shown both ways. Exp
 import says what it would change before it does, starts new radios switched off and never puts a voltage on an
 antenna. [Try it on invented radios](https://korczis.github.io/waveglass/app/?setup=1).
 
+**Give a radio a job.** A radio with a job works with no page open, so two radios can each do something of their
+own. There are two kinds. `watch`: the radio stands on a band, and the server keeps when it last received,
+the noise floor, the strongest signal and the last frame as a row of at most 64 levels. `decode`: it stands on a
+band and the server keeps what its thermometers, contacts, remotes or aircraft said, while you listen to FM on the
+other radio.
+
+```sh
+server/native/waveglass radio job garden watch freq=433920000 rate=2000000   # it starts when nobody reads the radio
+server/native/waveglass radio job garden          # watch 433.9200 MHz: running, noise -81.2 dBFS, strongest ...
+server/native/waveglass radio job garden stop     # and start, remove
+server/native/waveglass radio job garden decode freq=434000000 rate=2000000 protocols=nexus-th keep.readings=500
+server/native/waveglass radio readings garden     # what it received, the newest last
+```
+
+A `decode` job keeps the newest 1000 readings of the last 24 hours unless `keep` says otherwise (at most 4000, at most
+a week; [proven](proofs/Waveglass/Readings.lean)), **in memory only: a restart of the server forgets them**.
+Tune beside the devices' own frequency, 434 MHz for 433.92: in the very middle of a band stands the radio's own spike.
+A protocol nobody knows and a band no protocol sends in are refused when the job is saved. The list of radios carries
+the newest reading, `/api/readings` all of them, and an agent asks the tool `readings`. A device has the number the
+job gave it, never its own.
+
+The job comes back after a restart of the server or of the radio's process, unless you stopped it. A job saved
+while somebody uses the radio waits until they have been gone for 5 seconds; `start` does not wait. Anybody may listen
+inside its band. A tuning that would leave the band is answered 409 with the job's name until it says `"take": true`:
+then the job is `paused`, `held` says by whom and until when, and it goes on after `{"give": true}`, after 60 seconds with
+nobody there, or an hour after the last tuning. The page asks with a card, an agent has `take_over` and `give_back`. A job
+from a newer server costs its radio the job only; a server older than jobs refuses the file, so remove them first. A radio at work holds its device and counts as one of its `viewers`; `job_viewers` in its status says how many of
+them are jobs, so equal numbers mean that nobody watches. A job begins from the tuning the radio is saved with, so nothing
+of who had it stays, and every switch that powers an antenna is off. No job transmits or puts a voltage on
+an antenna: one that says so is refused when it is saved and again before it runs
+([the proof for the antenna](proofs/Waveglass/Jobs.lean)). In the API a job is `job` of a radio, set with `PATCH /api/radios/<id>`
+and the admin key; anybody who sees the radio reads it and its state in `/api/bridges` and `/api/status`, an agent
+with the tool `bridges`. A job as a file: [watch](examples/jobs/watch-433-mhz.json), [decode](examples/jobs/decode-433-mhz.json); [an example of each state](test/job-states.json), and [why it is built
+so](.ai/repo/adrs/0028-a-radio-has-a-job.md).
+
 **What a radio's process is.** The same program: `waveglass serve` starts `waveglass worker` for each radio
 (`native/radio`). SoapySDR and the device's module are loaded when a real device is opened; `waveglass find`
 lists the devices they see. Each listener has a queue of its own: a slow one loses its oldest data and the

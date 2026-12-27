@@ -1110,7 +1110,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Refusals"
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "job": {
+                      "type": "string",
+                      "description": "The kind of the job the radio works for"
+                    },
+                    "configuration": {
+                      "type": "integer",
+                      "description": "The number of the tuning now, where expect named an older one"
+                    }
+                  }
                 }
               }
             }
@@ -2053,15 +2069,15 @@
           {
             "type": "object",
             "required": [
-              "kind",
-              "tuning"
+              "kind"
             ],
             "properties": {
               "kind": {
                 "type": "string"
               },
               "tuning": {
-                "type": "object"
+                "type": "object",
+                "description": "Absent from a job this server does not understand"
               },
               "on": {
                 "type": "boolean"

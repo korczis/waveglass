@@ -17,7 +17,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
 const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
   'native/radio/tests/data/proven.jsonl': ['fan', 'step'], 'native/server/tests/data/proven.jsonl': ['module'],
-  'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'strongest', 'row', 'keep'] };
+  'native/server/tests/data/proven-jobs.jsonl': ['job', 'returns', 'moves', 'power', 'begins', 'strongest', 'row', 'keep'] };
 // what the page and the server both decide: held to in both
 const BOTH = ['module'];
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;

@@ -146,6 +146,22 @@ impl Record {
         }
     }
 
+    /// The tuning a radio's job begins with: the driver's defaults, what the radio itself starts with, then the job's
+    /// own. Whatever somebody tuned before is gone, and no switch puts a voltage on the antenna, whoever turned one
+    /// on: nobody may be there to turn it off. A start that no longer holds is left out.
+    pub fn begins(&self, start: &Value, job: &Value, all: &Registry) -> Result<Tuning, Wrong> {
+        let plain = self.defaults(all);
+        let mut from = self.tune(&plain, start, all).unwrap_or(plain);
+        for (switch, on) in self.switches.iter().zip(&mut from.switches) {
+            *on &= !switch.powers_antenna;
+        }
+        let t = self.tune(&from, job, all)?;
+        match self.switches.iter().zip(&t.switches).find(|(switch, on)| switch.powers_antenna && **on) {
+            Some((switch, _)) => Err(format!("{}: no job switches this on, it can damage what is connected", switch.label).into()),
+            None => Ok(t),
+        }
+    }
+
     /// `now` with what `update` asks for, every part of it checked: all of it holds, or none.
     pub fn tune(&self, now: &Tuning, update: &Value, all: &Registry) -> Result<Tuning, Wrong> {
         let update = update.as_object().ok_or("body must be a JSON object")?;

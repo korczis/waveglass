@@ -231,6 +231,19 @@ theorem never_powers (all : List (Switch × Bool)) (h : ∀ p ∈ all, p.1.marke
     have before := h (s, was) hs marked
     cases hsaid : s.said <;> simp_all [set]
 
+/-- How a job begins: from what the radio starts with, every switch that powers the antenna off, and then the job's
+own word. What stood before is no part of it. -/
+def begins (all : List (Switch × Bool)) : List (Switch × Bool) :=
+  run (all.map fun (s, was) => (s, was && !s.marked))
+
+/-- Whatever was on before a job, and whoever turned it on, no switch that powers the antenna is on when it begins. -/
+theorem begins_unpowered (all : List (Switch × Bool)) : ∀ p ∈ begins all, p.1.marked = true → p.2 = false := by
+  apply never_powers
+  intro p hp marked
+  simp only [List.mem_map] at hp
+  obtain ⟨⟨s, was⟩, _, rfl⟩ := hp
+  simp_all
+
 /-- The strongest of the levels: the first of the highest. -/
 def strongest : List Int → Option Int
   | [] => none

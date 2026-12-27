@@ -130,6 +130,12 @@ def main : IO Unit := do
   for marked in [false, true] do
     for said in ([.unsaid, .off, .on, .odd] : List Jobs.Said) do
       IO.println s!"[\"power\",{marked},\"{said.name}\",{Jobs.powers [⟨marked, said⟩]}]"
+  -- how a job begins: a switch, whether the radio starts with it on, what the job says; refused or not, and then on or not
+  for marked in [false, true] do
+    for start in [false, true] do
+      for said in ([.unsaid, .off, .on] : List Jobs.Said) do
+        let on := (Jobs.begins [(⟨marked, said⟩, start)]).any (·.2)
+        IO.println s!"[\"begins\",{marked},{start},\"{said.name}\",{Jobs.powers [⟨marked, said⟩]},{on}]"
   for db in [([] : List Int), [-40], [-40, -30, -50], [-30, -30], [-90, -80, -70], [-1, -2, -3]] do
     let best := match Jobs.strongest db with | some x => toString x | none => "null"
     IO.println s!"[\"strongest\",{db},{best}]"

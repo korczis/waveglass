@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use waveglass::front::{digest, find, own_page, supervised, Front, Settings, Site as Program};
+use waveglass::front::{began, digest, find, own_page, supervised, Front, Settings, Site as Program};
 use waveglass::http::Server;
 use waveglass::registry::Registry;
 use waveglass::drivers::Drivers;
@@ -220,6 +220,18 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
 }
 
 #[test]
+fn a_radio_that_cannot_begin_a_job_says_so_and_is_not_tuned_without_it() {
+    use waveglass::runner::Tuned;
+    assert!(matches!(began(Some((200, json!({ "freq": 1e8, "rate": 2e6 })))), Tuned::Band(f, r) if (f, r) == (1e8, 2e6)));
+    assert!(matches!(began(Some((400, json!({ "error": "no" })))), Tuned::Refused(why) if why == "no"));
+    assert!(matches!(began(Some((400, json!({})))), Tuned::Refused(why) if why == "its radio refuses the tuning"));
+    assert!(matches!(began(Some((404, json!({ "error": "not found" })))), Tuned::Refused(why) if why.contains("another version")));
+    for said in [None, Some((503, json!({})))] {
+        assert!(matches!(began(said), Tuned::Again(_)));
+    }
+}
+
+#[test]
 fn a_page_is_the_servers_own_only_under_a_name_no_stranger_can_own() {
     for (origin, host, own) in [
         ("http://192.0.2.5:8073", "192.0.2.5:8073", true), ("http://[2001:db8::1]:8073", "[2001:db8::1]:8073", true),
@@ -407,11 +419,19 @@ fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_tak
     let agent = |arguments: Value| post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "tune", "arguments": arguments } })).1;
     let no = agent(json!({ "freq_mhz": 98 }));
     assert!(no["result"]["isError"] == true && no.to_string().contains("works for its job watch"), "{no}");
-    agent(json!({ "freq_mhz": 99, "take_over": true }));
+    let before = status("a")["params"].clone();
+    agent(json!({ "freq_mhz": 99, "span_mhz": 4, "gains": { "lna": 40 }, "fft": 1024, "take_over": true }));
+    assert_eq!((&status("a")["params"]["rate"], &status("a")["params"]["gains"]["lna"]), (&json!(4_000_000), &json!(40)));
     assert_eq!((job_of(&s.base, "a")["held"]["by"].clone(), status("a")["params"]["freq"].clone()), (json!("agent"), json!(99_000_000)));
+    assert_eq!((get(&format!("{}/api/spectrum?bridge=a", s.base)).0, job_of(&s.base, "a")["state"].clone()), (200, json!("paused")));
     agent(json!({ "give_back": true }));
     job_is(&s.base, "a", "running");
-    assert_eq!(status("a")["params"]["freq"], 433_920_000);
+    let after = status("a")["params"].clone();
+    for its in ["freq", "rate", "fft", "gains", "switches"] {
+        assert_eq!(after[its], before[its], "{its}: nothing of who had it stays");
+    }
+    // only the server itself begins a job
+    assert_eq!(post(&format!("{}/api/job?bridge=a", s.base), &[], json!({ "start": {}, "tuning": {} })).0, 404);
     // a tuning the radio does not take pauses nothing, and take and give say what they are
     assert_eq!((tune(json!({ "freq": 1, "take": true })).0, job_of(&s.base, "a")["state"].clone()), (400, json!("running")));
     assert_eq!(tune(json!({ "take": "somebody" })), (400, json!({ "error": "take is true, or who takes the radio: page, agent, remote, program" })));

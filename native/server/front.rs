@@ -182,20 +182,25 @@ impl Reach for Streams {
     fn read(&self, id: &str) -> Option<Reader> {
         self.hub(id, Kind::Frames).join()
     }
-    fn tune(&self, id: &str, tuning: &Value) -> Tuned {
-        let Some(way) = self.supervisor.view(id).and_then(|v| v.way) else { return Tuned::Again("its radio is starting".into()) };
-        let sent = self.agent.post(format!("{}/api/tune", way.base)).config().timeout_global(Some(TUNED)).build()
-            .header(SECRET_HEADER, &way.secret).header("Content-Type", JSON).send(tuning.to_string());
+    fn tune(&self, radio: &Radio, tuning: &Value) -> Tuned {
+        let Some(way) = self.supervisor.view(&radio.id).and_then(|v| v.way) else { return Tuned::Again("its radio is starting".into()) };
+        let sent = self.agent.post(format!("{}/api/job", way.base)).config().timeout_global(Some(TUNED)).build()
+            .header(SECRET_HEADER, &way.secret).header("Content-Type", JSON).send(json!({ "start": radio.start, "tuning": tuning }).to_string());
         let said = sent.ok().and_then(|mut a| {
             let status = a.status().as_u16();
             Some((status, serde_json::from_str::<Value>(&a.body_mut().read_to_string().ok()?).ok()?))
         });
-        match said {
-            Some((200, now)) => Tuned::Band(now["freq"].as_f64().unwrap_or(0.0), now["rate"].as_f64().unwrap_or(0.0)),
-            Some((400, no)) => Tuned::Refused(no["error"].as_str().unwrap_or("its radio refuses the tuning").to_owned()),
-            // untested: its process has to end between the look at it and this question; tests/jobs.rs gives this answer
-            _ => Tuned::Again("its radio does not answer: it is asked again".into()),
-        }
+        began(said)
+    }
+}
+/// What the answer of a radio's process to the tuning of its job means: its status and what it said, if anything.
+pub fn began(said: Option<(u16, Value)>) -> Tuned {
+    match said {
+        Some((200, now)) => Tuned::Band(now["freq"].as_f64().unwrap_or(0.0), now["rate"].as_f64().unwrap_or(0.0)),
+        Some((400, no)) => Tuned::Refused(no["error"].as_str().unwrap_or("its radio refuses the tuning").to_owned()),
+        // another version of the program, replaced while the server ran: never tuned without the reset instead
+        Some((404, _)) => Tuned::Refused("its radio runs another version of waveglass, which knows no jobs: restart the server".into()),
+        _ => Tuned::Again("its radio does not answer: it is asked again".into()),
     }
 }
 fn unreadable(radio: &Radio, why: &str) -> String {
@@ -376,7 +381,11 @@ impl Front {
                 Ok(Answer::new(status, JSON, said))
             }
             ("GET", "/api/params" | "/api/plan" | "/api/spectrum" | "/readyz") => {
-                let (status, said) = self.ask(&self.radio(&bridge, only)?, path, None)?;
+                let radio = self.radio(&bridge, only)?;
+                if path == "/api/spectrum" {
+                    self.jobs.read(&radio.id);
+                }
+                let (status, said) = self.ask(&radio, path, None)?;
                 Ok(Answer::new(status, JSON, said))
             }
             ("GET", "/api/stream") => self.stream(&self.radio(&bridge, only), if query(&whole, "smooth") == "1" { Kind::Smooth } else { Kind::Frames }),
@@ -469,6 +478,7 @@ impl Front {
 
     /// The radio's last seconds as a file, passed on as they come.
     fn recording(&self, radio: &Radio, seconds: &str) -> Result<Answer, No> {
+        self.jobs.read(&radio.id);
         let way = self.way(radio)?;
         let asked = self.agent.get(format!("{}{}", way.base, back(seconds))).config().timeout_recv_response(Some(ASK)).build();
         asked.header(SECRET_HEADER, &way.secret).call().map(passed).map_err(|_| (503, format!("the radio bridge {} does not answer", radio.name)))
