@@ -306,7 +306,6 @@ function serve(args, env = {}) {
     assert.match(href, /^https:\/\/korczis\.github\.io\/waveglass\/app\/#radio=http%3A%2F%2F127\.0\.0\.1%3A\d+$/);
     await arrives(own, own.locator('#radio-public'));
     await own.keyboard.press('Escape');
-    await pane(own, 'tune'); // The footer is in the sidebar, folded in the FM view.
     await arrives(own, own.locator('footer a[href$="openapi.json"]'));
     // loading a shared radio's page again tunes nothing
     const listen = (await params(attic)).listen;

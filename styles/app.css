@@ -496,6 +496,8 @@
     padding-inline: .75rem;
     gap: .75rem;
   }
+  /* the footer's row, until src/app.js brings it */
+  .fm-desk #main-content:not(:has(> footer)) { padding-bottom: 3rem; }
   .fm-desk #main-content.panel-wide {
     grid-template-columns: minmax(0, 1fr) min(42%, 42rem);
   }
