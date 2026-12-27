@@ -1980,6 +1980,25 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
   });
 
+  await step('a link without a squelch keeps the reader\'s own, and one that says it is off opens with it off', async () => {
+    const back = page.url();
+    const opened = async (q, value) => {
+      await page.goto(`${URL}?f=98.000&sr=8&m=wfm&listen=99.1${q}${/[?&]demo=1/.test(back) ? '&demo=1' : ''}`);
+      await page.waitForFunction((v) => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === v, value);
+    };
+    await page.locator('#in-squelch').fill('17'); // the reader's own, kept in this browser
+    await opened('', '17');
+    assert.match(page.url(), /[?&]sq=17(&|$)/, 'the link of this page says it');
+    await opened('&sq=0', '0');
+    assert.equal(await page.textContent('#out-squelch'), 'off');
+    assert.match(page.url(), /[?&]sq=0(&|$)/, 'off is said in the link, so that it is off for who opens it');
+    await opened('', '17'); // a link changes the page it opens, not the reader's setting
+    await page.locator('#in-squelch').fill('0');
+    await opened('', '0');
+    await page.goto(back);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
+  });
+
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
     const windows = () => page.evaluate(() => {
       const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
@@ -2648,8 +2667,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await chooseBand(page, 'ads-b');
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     await page.click('#tab-devices');
-    await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 3 && !/–/.test(document.getElementById('panel-devices').innerText), null, { timeout: 30000 })
+    // a minute: the simulated air itself runs at half speed on a computer that is busy elsewhere; how long it took is told
+    const asked = Date.now();
+    await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 3 && !/–/.test(document.getElementById('panel-devices').innerText), null, { timeout: 60000 })
       .catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} ${await aircraftHeard(page)}`); });
+    const took = (Date.now() - asked) / 1000;
+    console.log(`     the list of aircraft was whole after ${took.toFixed(1)} s${took > 30 ? `, SLOW: ${await aircraftHeard(page)}` : ''}`);
     const { example } = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'mode-s'));
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     const first = told.devices.find((d) => d.values.callsign === example.values.callsign);
@@ -3724,6 +3747,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const ready = (lang) => p.waitForFunction((l) => document.documentElement.lang === l && window.__sdr && window.__sdr.frames > 2, lang, { timeout: 20000 });
       await p.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
       await ready('en');
+      await p.click('#language button');
       await p.click('#lang-switch');
       await ready('cs');
       const at = new globalThis.URL(p.url()).searchParams; // whichever was written first
@@ -3733,6 +3757,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.waitForFunction(() => /Ladění\s*otevřené každému/.test(document.getElementById('station-list').textContent));
       await p.evaluate(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 97.7 }));
       await p.waitForFunction(() => /lang=cs/.test(location.search) && /listen=97\.7/.test(document.getElementById('lang-switch').href));
+      await p.click('#language button');
       await p.click('#lang-switch');
       await ready('en');
       assert.match(p.url(), /[?&]listen=97\.7/);

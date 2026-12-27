@@ -30,7 +30,7 @@ It translates no name, code, address or API field, and quotes the repository's o
 - test: test/i18n.test.mjs
 - doc: ## Two languages
 - explained: Every page is in English and Czech
-- ui: lang-switch
+- ui: language
 - opens: #top
 
 ## Existence
