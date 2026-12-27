@@ -26,8 +26,10 @@ struct Module {
     parts: Vec<(f64, f64, String)>,
 }
 
-fn hz(v: &Value) -> f64 {
-    v.as_f64().unwrap_or(0.0) * 1e6
+/// Megahertz in whole hertz, as a radio is tuned: 512.0003 * 1e6 is a hair over 512000300, and a band's own edge
+/// would lie outside it.
+pub fn hz(v: &Value) -> f64 {
+    (v.as_f64().unwrap_or(0.0) * 1e6).round()
 }
 fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_owned()
@@ -45,8 +47,8 @@ impl Module {
             all.push(hz(&record["mhz"]));
         }
         Self {
-            from: all.iter().copied().fold(f64::INFINITY, f64::min).round(),
-            to: all.iter().copied().fold(f64::NEG_INFINITY, f64::max).round(),
+            from: all.iter().copied().fold(f64::INFINITY, f64::min),
+            to: all.iter().copied().fold(f64::NEG_INFINITY, f64::max),
             near: record["width"].as_f64().unwrap_or(0.0).min(record["step"].as_f64().unwrap_or(0.0)) / 2.0,
             planned: record.get("use").is_some(),
             silent: record["audible"] != true,
