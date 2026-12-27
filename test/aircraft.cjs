@@ -35,7 +35,7 @@ const RATES = [...new Set(['rtlsdr', 'hackrf', 'sim'].flatMap((d) => json(`drive
 let failures = 0;
 async function step(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); }
-  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ')}`); }
+  catch (e) { failures += 1; console.log(`FAIL ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 14).join(' ')}`); }
 }
 
 /** A simulated radio that offers these rates alone. */
@@ -337,6 +337,11 @@ const radio = (id, rates) => {
       await popup.waitFor({ state: 'detached' });
       await page.setViewportSize({ width: 1280, height: 844 });
     });
+    const pictured = (n) => page.waitForFunction((k) => { // each with its middle in the picture, and not under its edge
+      const map = document.querySelector('#panel-map canvas').getBoundingClientRect();
+      const planes = [...document.querySelectorAll('#panel-map .wg-plane svg')].map((e) => e.getBoundingClientRect());
+      return planes.length === k && planes.every((p) => p.left >= map.left && p.right <= map.right && p.top >= map.top && p.bottom <= map.bottom);
+    }, n);
     await step('aircraft heard one after another all stand inside the map', async () => {
       await type('98'); // the band is left and opened again, and with it a new map
       await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
@@ -348,11 +353,7 @@ const radio = (id, rates) => {
       await page.click('#tab-map');
       for (const n of Array.from({ length: SENT }, (_, i) => i + 1)) {
         await page.evaluate((k) => { window.__most = k; }, n);
-        await page.waitForFunction((k) => { // each with its middle in the picture, and not under its edge
-          const map = document.querySelector('#panel-map canvas').getBoundingClientRect();
-          const planes = [...document.querySelectorAll('#panel-map .wg-plane svg')].map((e) => e.getBoundingClientRect());
-          return planes.length === k && planes.every((p) => p.left >= map.left && p.right <= map.right && p.top >= map.top && p.bottom <= map.bottom);
-        }, n);
+        await pictured(n);
         await page.waitForTimeout(600); // the map has come to rest before the next one is heard
       }
     });
@@ -401,6 +402,33 @@ const radio = (id, rates) => {
       await why('quiet', 'map');
       await page.click('#tab-devices');
       await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 0);
+    });
+    await step('without a network, so without a basemap, all of them stand inside the map', async () => {
+      await page.unroute('https://tiles.openfreemap.org/**');
+      await page.route('https://tiles.openfreemap.org/**', (r) => r.abort());
+      await open('dongle', 'module=ads-b');
+      await page.click('#tab-map');
+      await page.waitForSelector('#panel-map canvas');
+      await pictured(SENT);
+    });
+    await step('a map whose library comes late, behind another tab, still shows all of them', async () => {
+      let go;
+      const held = new Promise((ok) => { go = ok; });
+      await page.route('**/maplibre-gl.js', async (r) => { await held; await r.continue(); });
+      await open('dongle', 'module=ads-b');
+      await page.click('#tab-devices');
+      await listed();
+      await page.click('#tab-map');
+      await page.waitForFunction((n) => document.querySelector('#panel-map') && window.__sdr.last.devices.devices.filter((d) => 'latitude' in d.values).length === n, SENT);
+      await page.waitForTimeout(500); // the map has the frame, and waits
+      await page.click('#tab-devices');
+      go();
+      await page.waitForFunction((n) => document.querySelectorAll('#panel-map .wg-plane').length === n, SENT);
+      await page.waitForTimeout(1500);
+      await page.click('#tab-map');
+      await page.waitForTimeout(1500); // the map has learnt its size
+      await pictured(SENT);
+      await page.unroute('**/maplibre-gl.js');
     });
     await step('no error on the page', async () => assert.deepEqual(errors, []));
     if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));

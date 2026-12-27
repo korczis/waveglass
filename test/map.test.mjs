@@ -30,7 +30,7 @@ function fakeMaplibre() {
     const m = { on: (e, cb) => { cbs[e] = cb; return m; }, addControl: () => m,
       addSource: (id) => sources.add(id), addLayer: () => {},
       getSource: (id) => (sources.has(id) ? { setData: (d) => made.data.push(d) } : undefined),
-      setPaintProperty: (...p) => made.paint.push(p), fitBounds: (_, { padding }) => made.fits.push({ padding, measured: m.resized }), easeTo: (to) => made.moves.push(to), resized: 0, resize: () => { m.resized += 1; },
+      setPaintProperty: (...p) => made.paint.push(p), fitBounds: (_, { padding, animate }) => made.fits.push({ padding, measured: m.resized, animate }), easeTo: (to) => made.moves.push(to), resized: 0, resize: () => { m.resized += 1; },
       removed: 0, remove: () => { m.removed += 1; if (open) open.remove(); }, fire: (e, ev) => cbs[e] && cbs[e](ev) };
     made.maps.push(m);
     return m;
@@ -118,7 +118,7 @@ test('the first aircraft are fitted into the map as high as it is now, beside it
     Object.defineProperty(at.root.querySelector('[role=img]'), 'clientHeight', { value: height });
     await flush();
     at.paint([full(), sparse]);
-    assert.deepEqual(ml.made.fits, [{ padding: { left: 64, right: 64, top: over, bottom: over }, measured: 1 }]);
+    assert.deepEqual(ml.made.fits, [{ padding: { left: 64, right: 64, top: over, bottom: over }, measured: 1, animate: false }], 'at once, while no basemap has come');
   }
 });
 
@@ -129,8 +129,9 @@ test('the map makes room for each aircraft that comes, until the reader takes ho
     const at = load({ maplibregl: ml }).make();
     await flush();
     at.paint([full()]);
+    ml.made.maps[0].fire('load');
     at.paint([full(), sparse]); // from outside
-    assert.equal(ml.made.fits.length, 2);
+    assert.deepEqual(ml.made.fits.map((f) => f.animate), [false, true], 'it glides only over a basemap');
     at.paint([full(), sparse, other(5, 15, 49)]); // between them
     at.paint([full(), other(1, 17, 48), other(5, 15, 49)]); // one that flies on moves no map
     assert.equal(ml.made.fits.length, 2);
@@ -138,6 +139,19 @@ test('the map makes room for each aircraft that comes, until the reader takes ho
     at.paint([full(), other(1, 17, 48), other(5, 15, 49), other(6, 20, 40)]);
     assert.equal(ml.made.fits.length, fits);
   }
+});
+
+test('a map whose library comes while another tab is open makes room for the aircraft when it is seen', async () => {
+  const ml = fakeMaplibre();
+  const at = load({ maplibregl: ml }).make();
+  at.root.classList.add('hidden');
+  at.paint([full(), sparse]);
+  await flush();
+  assert.deepEqual([ml.made.markers.length, ml.made.fits.length], [2, 0]);
+  at.root.classList.remove('hidden');
+  at.paint([full(), sparse]); // nothing new was said
+  at.paint([full(), sparse]);
+  assert.equal(ml.made.fits.length, 1);
 });
 
 test('a click on an aircraft opens all it said, lights its way, and goes on telling how long ago it was heard', async () => {
@@ -178,7 +192,7 @@ test('an aircraft is brought so low in the map that all of its reading stands ab
     await flush();
     at.paint([full()]);
     ml.made.markers[0].el.click();
-    assert.deepEqual(ml.made.moves, [{ center: [14, 50], offset: [0, low - high / 2], animate: true }]);
+    assert.deepEqual(ml.made.moves, [{ center: [14, 50], offset: [0, low - high / 2], animate: false }]);
     assert.equal(box.firstChild.className, 'maplibregl-ctrl-attrib');
   }
 });

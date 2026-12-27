@@ -65,9 +65,12 @@
     let failed = false;
     let pending = null; // the last frame seen before the map was made
     let area = null;    // what the map was fitted to
+    let more = false;   // an aircraft came from outside it, and the map has not made room yet
     let mine = false;   // the reader took hold of the map: it is not moved under them any more
     let lastTrails = { type: 'FeatureCollection', features: [] };
     let chosen = null;  // the aircraft whose reading is open: its way and its name stand out
+    // the library moves nothing by steps before the basemap's style is there: without a network it never arrived
+    const glides = () => styled && !reduce();
     const markers = new Map(); // device -> { marker, el, popup }
 
     const relabel = () => grow.setAttribute('aria-label', root.classList.contains('wg-max') ? say('Shrink the map') : say('Enlarge the map'));
@@ -148,13 +151,13 @@
       if (!open) chosen = null; // it flew away: its reading goes with it
       if (open) markers.get(chosen).popup.setHTML(reading(open, now)); // its age goes on
       const key = JSON.stringify([chosen, ...placed.map((d) => [d.device, d.values])]);
-      if (key === drawn) return;
+      const room = () => more && !mine && !location.hash.includes('map=');
+      if (key === drawn && !room()) return;
       drawn = key;
       note.textContent = placed.length ? say('Aircraft with a known place: {1}.', placed.length) : '';
       const maplibregl = window.maplibregl;
       const { series, muted } = tokens();
       const seen = new Set();
-      let more = false; // an aircraft came from outside what the map shows
       for (const d of placed) {
         seen.add(d.device);
         const lngLat = [d.values.longitude, d.values.latitude];
@@ -172,7 +175,7 @@
             // so low in the map that all of the reading stands above it, however tall the text is
             const [high, tall] = [box.clientHeight, popup.getElement().offsetHeight];
             const low = Math.min(high - 12, Math.max(high * 0.75, tall + 20));
-            map.easeTo({ center: marker.getLngLat(), offset: [0, low - high / 2], animate: !reduce() });
+            map.easeTo({ center: marker.getLngLat(), offset: [0, low - high / 2], animate: glides() });
           });
           popup.on('close', () => { if (chosen === d.device) { chosen = null; again(); } });
           const marker = new maplibregl.Marker({ element: el }).setLngLat(lngLat).setPopup(popup).addTo(map);
@@ -200,14 +203,16 @@
         map.setPaintProperty('wg-trails', 'line-color', ['case', ['get', 'on'], series, muted || '#64748b']);
       }
       // They are heard one after another: the map makes room for each, unless the reader has moved it or a link names its view.
-      if (more && !mine && !location.hash.includes('map=')) {
+      // Behind another tab the map has no size to fit anything into: the library may come only then.
+      if (room() && !root.closest('.hidden')) {
+        more = false;
         area ||= new maplibregl.LngLatBounds();
         for (const d of placed) area.extend([d.values.longitude, d.values.latitude]);
         // The reason over the map may just have gone: the library learns the new height only later, and into a
         // box lower than its padding it fits nothing. Beside, there is room for the controls in both corners.
         map.resize();
         const over = Math.min(60, box.clientHeight / 4);
-        map.fitBounds(area, { padding: { left: 64, right: 64, top: over, bottom: over }, maxZoom: 8, animate: !reduce() });
+        map.fitBounds(area, { padding: { left: 64, right: 64, top: over, bottom: over }, maxZoom: 8, animate: glides() });
       }
     }
 
