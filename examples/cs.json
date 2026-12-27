@@ -4,9 +4,8 @@
     "The strongest transmissions stand here once one is heard.": "Nejsilnější vysílání tu budou stát, jakmile se nějaké ozve.",
     "The loudest: the strongest transmissions heard since the band was opened, each with a bar.": "Nejhlasitější: nejsilnější vysílání zachycená od otevření pásma, každé s pruhem.",
     "waiting for a call": "čeká na volání",
-    "CB radio: centred on {1} MHz, demodulated as AM, tuned in steps of {2} kHz.": "CB radio: střed na {1} MHz, demodulace AM, ladění po {2} kHz."
+    "CB radio: centred on {1} MHz, demodulated as AM, tuned in steps of {2} kHz.": "CB radio: střed na {1} MHz, demodulace AM, ladění po {2} kHz.",
+    "loudest, log, found": "nejhlasitější, záznam, nalezené"
   },
-  "same": [
-    "loudest, log, found"
-  ]
+  "same": []
 }
