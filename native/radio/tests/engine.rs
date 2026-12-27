@@ -1,5 +1,5 @@
 //! The shared radio: on the simulated air for what it says, on a device made up here for how it fails.
-use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -110,6 +110,8 @@ struct Fake {
     /// Samples a read gives; 0: nothing comes; more than a thousand and one: it says some were lost.
     gives: Arc<AtomicUsize>,
     refuses: Arc<AtomicUsize>,
+    /// It waits for nothing, as a driver that has lost count of its buffers.
+    races: Arc<AtomicBool>,
 }
 impl Fake {
     fn did(&self, what: String) -> Result<(), String> {
@@ -129,7 +131,7 @@ impl Source for Fake {
     fn start(&mut self) -> Result<(), String> { self.did("start".into()) }
     fn stop(&mut self) -> Result<(), String> { self.did("stop".into()) }
     fn read(&mut self, into: &mut [C32]) -> Got {
-        std::thread::sleep(ms(2));
+        if !self.races.load(SeqCst) { std::thread::sleep(ms(4)); } // 8192 samples take 3.4 ms at 2.4 MS/s
         match self.gives.load(SeqCst) {
             0 => Got::Nothing,
             usize::MAX => Got::Lost(-4),
@@ -212,6 +214,18 @@ fn a_radio_that_fails_says_so_and_is_tried_again() {
     until(&r, "a device that does not open", |f| f["error"] == "busy");
     drop(r);
     soon("nobody waits for it", || radio.end(ms(1)));
+}
+
+#[test]
+fn a_radio_that_gives_the_same_samples_again_is_opened_anew() {
+    let (radio, dev) = fake();
+    let r = radio.read(Kind::Frames);
+    frame(&r);
+    dev.races.store(true, SeqCst);
+    until(&r, "it is noticed", |f| f["error"] == "the radio gave the same samples again: it is opened anew");
+    dev.races.store(false, SeqCst);
+    until(&r, "a frame again", |f| f["db"].is_array());
+    assert!(dev.opened.load(SeqCst) >= 2 && dev.closed.load(SeqCst) >= 1);
 }
 
 #[test]

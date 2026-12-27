@@ -37,10 +37,12 @@ import { entitiesJson, href, inLanguage, link, load, routes } from './routes.mjs
 import { RADIO, THEME_TOGGLE, radioFooter, radioLinks, radioHead, radioSwitch, siteModel } from './shell.mjs';
 import { records, version } from './release.mjs';
 import { renderSite } from './zola.mjs';
+import { alone } from './one-build.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const nm = join(root, 'node_modules');
 const dist = join(root, 'dist');
+alone(join(root, '.build.lock')); // the checkout's own: many worktrees share one node_modules
 
 /** The radio's template with every part of a folder of src/ where it says <!--SCRIPTS:<folder>-->: a
  *  panel or a card is one file, and being in its folder is what puts it in the page. A file the
@@ -255,7 +257,7 @@ langs.forEach(({ lang }, i) => {
 // The landing's card and the radio's.
 writeCards([...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A software-defined radio in your browser'), kind: 'waveglass', description: t(DESCRIPTION) })),
   ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))],
-{ dir: join(dist, 'og'), site: r.site, revision, ext });
+{ dir: join(dist, 'og'), site: r.site, ext });
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
 const routed = writeSite(ctx, { dist, css: siteCss, nm });
 for (const tr of langs) {

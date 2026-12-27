@@ -306,14 +306,15 @@ function measure(within) {
         await L((t) => localStorage.setItem('color-theme', t), theme);
         await open(route);
         if (route.endsWith('app/')) {
-          if (await page.isVisible('#sidebar')) await page.click('#fm-layout');
+          if (await page.isVisible('#receiver #hearing')) await page.click('#fm-layout');
           await page.waitForSelector('#frame-spectrum #hearing');
-          assert.ok(await page.isHidden('#sidebar'));
+          assert.ok(await page.isVisible('#sidebar #bands-list'), what + ' FM: the tree of bands in view');
           const fm = await L(measure);
           assert.ok(fm.over <= 0, what + ' FM');
           assert.ok(fm.footerColumns >= 2, `${what} FM: ${fm.footerColumns} footer columns side by side`);
           await audit(what + ' FM');
-          await pane(page, 'tune');
+          await page.click('#fm-layout');
+          await page.waitForSelector('#receiver #hearing');
         }
         const m = await L(measure);
         assert.ok(m.over <= 0, `${what}: scrolls sideways by ${m.over} px`);
