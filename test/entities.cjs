@@ -289,6 +289,17 @@ async function step(name, fn) {
     // the switch: the same page in English, its filter kept, and back
     const marked = () => L(() => { const e = document.getElementById('lang-button'); return [document.querySelector('#lang-menu [aria-current]').lang, e.getBoundingClientRect().height >= 44]; });
     assert.deepEqual(await marked(), ['cs', true]);
+    // the menu: Escape closes it and gives the focus back, a click elsewhere closes it too
+    const menu = () => L(() => [document.getElementById('lang-button').getAttribute('aria-expanded'), getComputedStyle(document.getElementById('lang-menu')).display !== 'none', document.activeElement.id]);
+    await page.click('#language button');
+    await page.focus('#lang-switch');
+    assert.deepEqual(await menu(), ['true', true, 'lang-switch']);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.id === 'lang-button' && document.getElementById('lang-button').ariaExpanded === 'false');
+    assert.deepEqual(await menu(), ['false', false, 'lang-button']);
+    await page.click('#language button');
+    await page.click('h1');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('lang-menu')).display === 'none');
     await page.click('#language button');
     await page.click('#lang-switch');
     await page.waitForURL(at('stations/#?q=99.1'));
