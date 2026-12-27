@@ -16,7 +16,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { chooseBand, pane, tuneForm } = require('./panes.cjs');
+const { chooseBand, pane, tuneForm, kind } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -47,7 +47,8 @@ const radio = (id, rates) => {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   fs.mkdirSync(path.join(state, 'drivers'));
-  const radios = [...RATES.map((r) => radio(`at-${r / 1e5}`, [r])), radio('dongle', RTL), radio('narrow', RTL.filter((r) => r < 2e6))];
+  const own = Object.fromEntries([...RATES.map((r) => [`at-${r / 1e5}`, [r]]), ['dongle', RTL], ['narrow', RTL.filter((r) => r < 2e6)]]);
+  const radios = Object.entries(own).map(([id, rates]) => radio(id, rates));
   fs.writeFileSync(path.join(state, 'radios.json'), JSON.stringify({ schema: 'waveglass-radios/1', revision: 1, radios }));
   const env = { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_PORT: '0', WAVEGLASS_ADDR: '', WAVEGLASS_ONLY: '', WAVEGLASS_TOKEN: '',
     WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) };
@@ -440,6 +441,15 @@ const radio = (id, rates) => {
       await page.waitForTimeout(1500); // the map has learnt its size
       await pictured(SENT);
       await page.unroute('**/maplibre-gl.js');
+    });
+    await step('each record of the server is a type to add, under its name and with its own rates', async () => {
+      await open('dongle');
+      for (const [id, rates] of Object.entries(own)) {
+        await kind(page, id, 'address');
+        assert.ok((await page.textContent('#add-title')).includes(`Simulated ${id}`));
+        assert.deepEqual(await page.$$eval('#add-start-rate option', (l) => l.map((o) => Number(o.value)).sort((a, b) => a - b)), [...rates].sort((a, b) => a - b), id);
+      }
+      await page.keyboard.press('Escape');
     });
     await step('no error on the page', async () => assert.deepEqual(errors, []));
     if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));
