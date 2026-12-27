@@ -52,6 +52,35 @@ Two more things come from the plan alone. A channel with an `about` is a preset:
 the tuning bar and a key, Shift+1 to Shift+9. The scan walks from the lowest to the highest of
 `plan` and `parts`, one window after another when the band is wider than the radio sees at once.
 
+## A band is a module
+
+A frequency leads to a module: the band's record, with its receiver, its decoders, its card and its
+panels ([`src/modules.js`](../src/modules.js), ADR 0029). The receiver has no say in which one, so
+121.5 MHz is the airband in NFM too, and the page offers its receiver, AM. The order is:
+
+1. the module the address names, `?module=airband`, until the step **Module** is pressed;
+2. the band you opened, until the dial leaves it;
+3. the closest hold on the frequency: a channel of `plan`, then one of `parts`, then the span between
+   them. A script comes before a band made from the frequency plan;
+4. a script whose centre is in view.
+
+The steps under the band's name (frequency, module, receiver, decoder, view) show it, and each says why
+when you point at it. A link needs only what differs from the module:
+`?f=125&listen=121.5` takes the receiver and the step from the airband, and `?module=ads-b` opens it
+where it lies. A value the link does carry always wins.
+
+The decoders are the records of [`protocols/`](../protocols/README.md) sent within the band; nobody
+lists them. A panel that shows readings (`devices`, `sky`, `map`) needs one of them, and the build
+refuses a script that asks for such a panel where nothing could fill it.
+
+A program asks the same at `/api/module?mhz=121.5`, an agent with the tool `module`.
+[`examples/module.mjs`](../examples/module.mjs) asks a running server and prints a line for each frequency.
+
+**New module** in that editor writes one of your own (id `own-<label>`), kept in the browser, saved to and
+opened from a `.rhai` file. It is asked before the shipped ones, so it wins a tie.
+A kept script that does not run stops neither the page nor the others: the page says how many there are, and
+the editor lists each with what is wrong, to be mended or deleted. A script the page cannot show is not kept.
+
 To try a change without a build, open the band in the radio and press **Edit this view**: the same
 interpreter runs in the page, says what is wrong and on which line, and keeps your version in your
 browser until you reset it.

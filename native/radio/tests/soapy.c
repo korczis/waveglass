@@ -8,11 +8,38 @@
 #include <unistd.h>
 typedef struct { size_t size; char **keys; char **vals; } Kwargs;
 static char said[8192], fail[32];
-static int reads;
+static int reads, left; /* left: of a buffer read in part, kept over a stop as SoapyHackRF keeps it */
 static void say(const char *what, const char *more, double n) {
     size_t at = strlen(said);
     snprintf(said + at, sizeof said - at, "%s %s %.0f\n", what, more, n);
 }
+#ifdef RING
+/* The buffers of SoapyHackRF 0.3.6, counted as HackRF_Streaming.cpp counts them, with the samples numbered: a start
+ * sets the count to 0 and keeps the buffer half read, giving that one back lowers the count, and a read waits for
+ * the radio only when the count is exactly 0. */
+#define BUFFERS 4
+#define LENGTH 512
+static float ring[BUFFERS][LENGTH], number;
+static unsigned head, count;
+static int half = -1, offset;
+static void arrives(void) {
+    float *to = ring[(head + count) % BUFFERS];
+    for (int i = 0; i < LENGTH; i++) to[i] = ++number;
+    if (count == BUFFERS) head = (head + 1) % BUFFERS; else count++;
+}
+static int ring_read(float *to, size_t n) {
+    if (half < 0) {
+        if (count == 0) arrives();
+        half = head, offset = 0;
+        head = (head + 1) % BUFFERS;
+    }
+    if (n > LENGTH - offset) n = LENGTH - offset;
+    for (size_t i = 0; i < n; i++) to[2 * i] = ring[half][offset + i], to[2 * i + 1] = 0;
+    offset += n;
+    if (offset == LENGTH) half = -1, count--;
+    return (int)n;
+}
+#endif
 #ifndef ABI
 #define ABI "0.8"
 #endif
@@ -59,12 +86,23 @@ void *SoapySDRDevice_setupStream(void *d, int dir, const char *f, const size_t *
     say("stream", f, dir);
     return strcmp(fail, "stream") ? (void *)fail : NULL;
 }
-int SoapySDRDevice_closeStream(void *d, void *s) { say("close", "", 0); return 0; }
-int SoapySDRDevice_activateStream(void *d, void *s, int f, long long t, size_t n) { say("start", "", 0); return unless("start"); }
+int SoapySDRDevice_closeStream(void *d, void *s) { say("close", "", 0); left = 0;
+#ifdef RING
+    half = -1, count = head = 0;
+#endif
+    return 0; }
+int SoapySDRDevice_activateStream(void *d, void *s, int f, long long t, size_t n) { say("start", "", 0); if (left) say("old samples", "", left);
+#ifdef RING
+    count = head = 0;
+#endif
+    return unless("start"); }
 int SoapySDRDevice_deactivateStream(void *d, void *s, int f, long long t) { say("stop", "", 0); return 0; }
 /* a quarter turn a sample; every fourth read nothing comes, and every fifth some are lost. With STEADY nothing
  * is, and all that is asked for comes, at 2.4 MS/s: a page's test needs whole blocks (test/bridges.cjs) */
 int SoapySDRDevice_readStream(void *d, void *s, void *const *to, size_t n, int *f, long long *t, long wait) {
+#ifdef RING
+    return ring_read(to[0], n);
+#endif
 #ifdef STEADY
     usleep(n * 10 / 24);
 #else
@@ -73,6 +111,7 @@ int SoapySDRDevice_readStream(void *d, void *s, void *const *to, size_t n, int *
     if (k % 5 == 4) return -4;
     if (n > 512) n = 512;
 #endif
+    left = 512;
     float *x = to[0];
     for (size_t i = 0; i < n; i++) { x[2 * i] = cosf(i * 1.5707963f); x[2 * i + 1] = sinf(i * 1.5707963f); }
     return (int)n;

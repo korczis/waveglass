@@ -285,10 +285,25 @@ const tcpPort = () => new Promise((resolve) => {
     await page.waitForSelector('#tune-error:not(.hidden)');
     assert.match(await page.textContent('#tune-error'), /Wi-Fi 2\.4 GHz lies at 2400–2483\.5 MHz\. This radio receives [\d.]+ to 1766 MHz\./);
     assert.equal(await page.evaluate(() => window.__sdr.params.freq), 125e6, 'the radio stays where it was');
-    // a link carries this radio's controls
-    await page.goto(`${URL}?bridge=stick&f=98.000&tuner=20&biastee=0`);
+    // the voltage on the antenna is on since the form turned it on: a link neither turns it off nor carries it
+    const linked = async (query, tuner, biastee) => {
+      await page.goto(`${URL}?bridge=stick&f=98.000&${query}`);
+      await frames();
+      await page.waitForFunction(([t, on]) => window.__sdr.last?.gain.tuner === t && window.__sdr.last.gain.biastee === on && !/biastee/.test(location.search), [tuner, biastee]);
+    };
+    const notice = () => page.textContent('#tune-error');
+    await linked('tuner=21&biastee=0', 21, true);
+    await tuneForm(page, { 'in-biastee': false });
+    await page.waitForFunction(() => window.__sdr.last.gain.biastee === false);
+    await linked('tuner=22&biastee=1', 22, false);
+    assert.match(await notice(), /^Bias tee.* was left as it was: it puts a voltage on the antenna/);
+    // what the link's own tune says stays beside it
+    await page.goto(`${URL}?bridge=stick&f=5000.000&biastee=1`);
     await frames();
-    await page.waitForFunction(() => window.__sdr.last.gain.tuner === 20 && window.__sdr.last.gain.biastee === false);
+    await page.waitForFunction(() => /was left as it was/.test(document.getElementById('tune-error').textContent));
+    assert.match(await notice(), /^(?!Bias tee).+ Bias tee.* was left as it was/);
+    // a link carries this radio's other controls
+    await linked('tuner=20', 20, false);
     assert.equal(await page.inputValue('#in-tuner'), '20');
     await pane(page, 'radio');
     await page.locator('#settings').screenshot({ path: path.join(OUT, 'bridges-rtl.png') });
