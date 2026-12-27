@@ -71,10 +71,11 @@ fn a_job_begins_from_what_the_radio_starts_with_and_never_with_a_voltage() {
     assert_eq!((own.freq, r.front_end(&own)["tuner"].clone()), (90_000_000, json!(8)), "the job's own word counts");
     // a start that no longer holds leaves the driver's own
     assert_eq!(r.begins(&json!({ "profile": "gone" }), &json!({}), &all).unwrap().freq, r.defaults(&all).freq);
-    for job in [json!({ "biastee": true }), json!({ "switches": { "biastee": true } })] {
-        assert_eq!(r.begins(&json!({}), &job, &all).unwrap_err().why, "Bias tee (4.5 V on the antenna): no job switches this on, it can damage what is connected");
+    let on = json!({ "switches": { "biastee": true } });
+    assert_eq!(r.begins(&json!({}), &on, &all).unwrap_err().why, "Bias tee (4.5 V on the antenna): no job switches this on, it can damage what is connected");
+    for unknown in [json!({ "switches": { "renamed": true } }), json!({ "biastee": true })] {
+        assert!(r.begins(&json!({}), &unknown, &all).is_err(), "what this radio does not know by that name: {unknown}");
     }
-    assert!(r.begins(&json!({}), &json!({ "switches": { "renamed": true } }), &all).is_err(), "a switch nobody knows");
 }
 
 #[test]

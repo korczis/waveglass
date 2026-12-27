@@ -262,7 +262,7 @@ fn everybody_sees_and_hears_and_only_the_key_tunes() {
     assert_eq!(owner.ask("tune", json!({ "listen": 99_100_000 }))["ok"]["listen"], 99_100_000);
     assert!(radio.asked().to_lowercase().contains("/api/tune authorization: bearer hush {\"listen\":99100000}"));
     // whoever takes a radio over from far away is said to be far away, whatever they say of themselves
-    page.ask("tune", json!({ "listen": 99_100_000, "take": "page" }));
+    owner.ask("tune", json!({ "listen": 99_100_000, "take": "page" }));
     assert!(radio.asked().contains("\"take\":\"remote\"") && !radio.asked().contains("\"take\":\"page\""), "{}", radio.asked());
     assert_eq!(owner.ask("plan", Value::Null)["ok"]["configuration"], 7, "what runs, and what would");
     assert_eq!(owner.ask("tune", json!(3))["error"], "a tune carries what to change");
@@ -352,7 +352,7 @@ fn it_waits_for_its_radio_and_for_the_rendezvous_and_ends_when_that_refuses_it()
     let away = Settings { rendezvous: format!("http://{}", gone.local_addr().unwrap()), ..s };
     spawn(move || for said in ["", "HTTP/1.1 502 X\r\n\r\n", "HTTP/1.1 200 X\r\n\r\n<html>", "HTTP/1.1 200 X\r\n\r\n[]", "HTTP/1.1 401 X\r\n\r\nno"] {
         let mut to = gone.accept().unwrap().0;
-        to.read(&mut [0; 4096]).unwrap();
+        assert!(to.read(&mut [0; 4096]).unwrap() > 0);
         to.write_all(said.as_bytes()).unwrap();
     });
     assert_eq!(Reception::new(&away, quick()).unwrap().run(), "the rendezvous refuses this radio: it does not say why");
