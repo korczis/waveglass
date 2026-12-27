@@ -42,9 +42,38 @@ pub struct Radio {
     /// What it is for while nobody asks it for anything else; most radios have none (jobs.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<Job>,
+    /// What the file says of a job this server cannot take. It costs the radio its job and nothing else.
+    #[serde(skip)]
+    pub lost: Option<Lost>,
     /// The file's revision in which this radio last changed; the registry's to set.
     #[serde(default)]
     pub revision: u64,
+}
+
+/// A job as the file has it, kept there word for word, and why it does not run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lost {
+    pub raw: Value,
+    pub why: String,
+}
+
+/// The radios of a file. A job nobody here understands (a kind of a newer server, a protocol that has another name
+/// now) is put aside: its radio runs without it, and so do all the others.
+fn read(raw: &[u8]) -> Result<Radios, String> {
+    let mut all: Value = serde_json::from_slice(raw).map_err(|e| e.to_string())?;
+    let mut lost = Vec::new();
+    for (i, r) in all["radios"].as_array_mut().into_iter().flatten().enumerate() {
+        let Some(job) = r.get("job").filter(|j| !j.is_null()) else { continue };
+        let holds = serde_json::from_value::<Job>(job.clone()).map_err(|e| format!("its job is not readable: {e}")).and_then(|j| j.check());
+        if let Err(why) = holds {
+            lost.push((i, Lost { raw: r["job"].take(), why }));
+        }
+    }
+    let mut radios: Radios = serde_json::from_value(all).map_err(|e| e.to_string())?;
+    for (i, job) in lost {
+        radios.radios[i].lost = Some(job);
+    }
+    radios.check().map(|()| radios)
 }
 
 /// What a change was made from.
@@ -158,10 +187,7 @@ impl Registry {
     pub fn open(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
         let now = match fs::read(&path) {
-            Ok(raw) => serde_json::from_slice::<Radios>(&raw)
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.check().map(|()| r))
-                .map_err(|e| format!("{} is damaged and was left as it is: {e}", path.display())),
+            Ok(raw) => read(&raw).map_err(|e| format!("{} is damaged and was left as it is: {e}", path.display())),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(Radios::default()),
             Err(e) => Err(format!("{} cannot be read: {e}", path.display())),
         };
@@ -216,7 +242,13 @@ fn beside(path: &Path, more: &str) -> PathBuf {
 
 fn write(path: &Path, radios: &Radios) -> std::io::Result<()> {
     let new = beside(path, ".new");
-    let mut text = serde_json::to_vec_pretty(radios)?;
+    let mut all = serde_json::to_value(radios)?;
+    for (i, r) in radios.radios.iter().enumerate().filter(|(_, r)| r.job.is_none()) {
+        if let Some(lost) = &r.lost {
+            all["radios"][i]["job"] = lost.raw.clone(); // a newer server may understand it
+        }
+    }
+    let mut text = serde_json::to_vec_pretty(&all)?;
     text.push(b'\n');
     let mut file = File::create(&new)?;
     file.write_all(&text)?;

@@ -358,6 +358,8 @@ struct Work<'a> {
     settled: Instant,
     /// The number of the channel's next sample.
     cut: u64,
+    /// Which tuning it works by.
+    number: u64,
     heard: Arc<Mutex<Value>>,
 }
 
@@ -367,7 +369,7 @@ impl<'a> Work<'a> {
         Ok(Self {
             i, look: analyzer(i, t)?, receiver: Kept(None), channel: Kept(None), audio: Vec::new(), held: Vec::new(), next: Instant::now(), drawn: 0,
             scout: i.set.scout.then(|| scout(i.stations.clone())), devices: devices(i.set.protocols.clone(), heard.clone()), epoch: i.epochs.fetch_add(1, Relaxed), taken: 0,
-            settled: Instant::now(), cut: 0, heard,
+            settled: Instant::now(), cut: 0, number: 0, heard,
         })
     }
 
@@ -465,7 +467,7 @@ impl<'a> Work<'a> {
         let (i, now) = (self.i, unix());
         let seq = { let mut s = lock(&i.state); s.frames += 1; s.frames };
         let mut head = json!({ "schema": FRAME, "t": now, "seq": seq, "freq": t.freq, "rate": t.rate, "bins": seen.db.len(), "listen": t.listen,
-            "mode": lock(&i.profiles).profile(&t.plan.profile).map_or(t.plan.profile.as_str(), |p| p.mode()), "profile": t.plan.profile, "configuration": i.tuned.load(Relaxed), "simulated": i.simulated(), "floor": tenth(seen.floor), "peaks": [] });
+            "mode": lock(&i.profiles).profile(&t.plan.profile).map_or(t.plan.profile.as_str(), |p| p.mode()), "profile": t.plan.profile, "configuration": self.number, "simulated": i.simulated(), "floor": tenth(seen.floor), "peaks": [] });
         if self.drawn != 0 {
             head["between"] = json!(true);
             return i.between.put(event(&with_levels(&head, &seen.db)));
@@ -603,14 +605,21 @@ impl Inner {
         }
     }
 
+    /// The tuning with its own number: a frame that named a later one would vouch for a tuning it never saw.
+    fn numbered(&self) -> (Tuning, u64) {
+        let t = lock(&self.tuning);
+        (t.clone(), self.tuned.load(Relaxed))
+    }
+
     /// Opens the device and serves it until nobody reads; an error is what went wrong with it.
     fn receive(&self) -> Result<(), String> {
-        let mut t = lock(&self.tuning).clone();
+        let (mut t, number) = self.numbered();
         let mut dev = (self.set.open)()?;
         configure(&mut *dev, &self.set.record, &t, None)?;
         dev.start()?;
         *lock(&self.state) = State { streaming: true, since: Some(unix()), ..State::default() };
         let mut work = Work::new(self, &t)?;
+        work.number = number;
         let mut room = vec![C32::new(0.0, 0.0); t.fft * SPECTRA];
         let (mut heard, mut idle) = (Instant::now(), None);
         while !self.over() {
@@ -619,7 +628,8 @@ impl Inner {
             } else if idle.get_or_insert_with(Instant::now).elapsed() > self.set.times.idle {
                 break;
             }
-            let new = lock(&self.tuning).clone();
+            let (new, number) = self.numbered();
+            work.number = number;
             if new != t {
                 self.retune(&mut *dev, &mut work, &mut room, &t, &new)?;
                 t = new;

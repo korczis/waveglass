@@ -61,8 +61,8 @@
       $('scan-way').textContent = [say('window {1} of {2}, at {3} MHz', at, windows, mhz(on * 1e6)),
         say('passes done: {1}', passes), say('one pass takes about {1} s', lasts)].join(' · ');
       $('scan-why').textContent = job.why ? heard(job.why) : moves
-        ? say('It moves the radio, and the spectrum with it. Listen to a find or tune, and the radio is yours: the scan then waits until it is started again.')
-        : say('What it found stays here.');
+        ? say('It moves the radio, and the spectrum with it. To listen to a find or to tune, take the radio over: the scan waits, and goes on when you give it back.')
+        : say('What it found stays here until the server starts again.');
       arrange();
     }
     const paint = (dial, now = Date.now()) => { if (panel && view === 'scan') panel.paint({ dial, now }); };

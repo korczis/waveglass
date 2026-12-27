@@ -46,17 +46,19 @@ fn frame(t: f64, freq: f64, rate: f64) -> Value {
         "peaks": here.iter().map(|s| json!({ "hz": s, "db": -50.0, "name": if *s < 102e6 { json!("Test FM") } else { json!(null) } })).collect::<Vec<_>>() })
 }
 
-struct Tuner { freq: f64, rate: f64, stale: Vec<(f64, f64)>, viewers: usize, listeners: usize, asked: Vec<Value>, answers: Vec<Tuned>, highest: f64, back: bool }
+struct Tuner { freq: f64, rate: f64, stale: Vec<(f64, f64)>, viewers: usize, listeners: usize, asked: Vec<Value>, answers: Vec<Tuned>, highest: f64, back: bool, number: u64, first: Option<f64>, lost: bool, unread: usize }
 struct Air { tuner: Arc<Mutex<Tuner>>, hub: Hub }
 impl Air {
     fn new(rate: f64) -> Arc<Self> {
-        let tuner = Arc::new(Mutex::new(Tuner { freq: 50e6, rate, stale: vec![], viewers: 0, listeners: 0, asked: vec![], answers: vec![], highest: f64::INFINITY, back: false }));
+        let tuner = Arc::new(Mutex::new(Tuner { freq: 50e6, rate, stale: vec![], viewers: 0, listeners: 0, asked: vec![], answers: vec![], highest: f64::INFINITY, back: false, number: 0, first: None, lost: false, unread: 0 }));
         let (of, sent) = (tuner.clone(), AtomicU32::new(0));
         let hub = Hub::new(Bounds { readers: 4, queue: 64, patience: 64 }, move |feed| {
             while feed.wanted() {
-                let (freq, rate) = { let mut t = of.lock().unwrap(); t.stale.pop().unwrap_or((t.freq, t.rate)) };
+                let ((freq, rate), number) = { let mut t = of.lock().unwrap(); (t.stale.pop().unwrap_or((t.freq, t.rate)), t.number) };
                 let n = f64::from(sent.fetch_add(1, Relaxed)) * 0.05; // its clock runs twenty-five times as fast as ours
-                let _ = feed.put(format!("data: {}\n\n", frame(n, freq, rate)).into_bytes());
+                let mut said = frame(n, freq, rate);
+                said["configuration"] = json!(number);
+                let _ = feed.put(format!("data: {said}\n\n").into_bytes());
                 std::thread::sleep(ms(2));
             }
         });
@@ -75,7 +77,13 @@ impl Reach for Air {
         Some(View { process: Process::Up, device: Device::Idle, error: None, starts: 1, way: Some(way) })
     }
     fn record(&self, _: &Radio) -> Result<Value, String> {
-        Ok(json!({ "switches": [{ "id": "biastee", "label": "Bias tee", "powers_antenna": true }] }))
+        self.with(|t| {
+            if t.unread > 0 {
+                t.unread -= 1;
+                return Err("it is being written".into());
+            }
+            Ok(json!({ "switches": [{ "id": "biastee", "label": "Bias tee", "powers_antenna": true }] }))
+        })
     }
     fn readers(&self, _: &str) -> usize {
         self.hub.readers() + self.with(|t| t.viewers + t.listeners)
@@ -90,10 +98,16 @@ impl Reach for Air {
         self.with(|t| {
             t.asked.push(tuning.clone());
             if let Some(answer) = t.answers.pop() { return answer; }
+            if let Some(first) = t.first.take() {
+                (t.freq, t.number) = (first, t.number + 1); // somebody was faster
+            }
+            if tuning.get("expect").is_some_and(|seen| *seen != json!(t.number)) { return Tuned::Since; }
             let freq = tuning["freq"].as_f64().unwrap();
             if freq > t.highest { return Tuned::Refused(format!("the radio reaches {} Hz", t.highest)); }
             t.stale = vec![(t.freq, t.rate); 3];
+            t.number += 1;
             if !t.back { t.freq = freq; } // else somebody tunes it back at once
+            if std::mem::take(&mut t.lost) { return Tuned::Again("not a word".into()); }
             Tuned::Band(freq, t.rate)
         })
     }
@@ -104,7 +118,7 @@ impl Stage {
     fn new(rate: f64, set: impl FnOnce(&mut Tuner)) -> Self {
         let air = Air::new(rate);
         air.with(set);
-        let runner = Runner::new(air.clone(), Times { look: ms(5), left: ms(20), late: ms(3000), stale: ms(300) });
+        let runner = Runner::new(air.clone(), Times { look: ms(5), left: ms(20), late: ms(3000), stale: ms(300), gone: ms(200), hold: ms(60_000) });
         let radio: Radio = serde_json::from_value(json!({ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": scan(&json!({})) })).unwrap();
         runner.apply(&[radio], Some("a"));
         Self { air, runner }
@@ -153,7 +167,7 @@ fn it_goes_through_the_range_and_says_what_it_found_and_how_much_it_saw() {
     // it asks for a middle and its rate, and never leaves the range
     let asked = s.air.with(|t| t.asked.clone());
     for a in &asked {
-        assert_eq!(a.as_object().unwrap().keys().collect::<Vec<_>>(), ["rate", "freq"]);
+        assert!(a.as_object().unwrap().keys().all(|k| ["rate", "freq", "expect"].contains(&k.as_str())), "{a}");
         assert!((FROM..=TO).contains(&a["freq"].as_f64().unwrap()), "{a}");
     }
 }
@@ -184,10 +198,73 @@ fn it_stands_still_while_somebody_listens_and_moves_on_before_who_only_looks() {
 }
 
 #[test]
+fn a_page_that_loads_again_loses_no_window() {
+    let s = Stage::new(RATE, |_| {});
+    s.until("some windows", |t| t["last"]["window"].as_u64() >= Some(2));
+    s.air.with(|t| t.listeners = 1);
+    s.until("held", |t| t["code"] == "in-use");
+    s.air.with(|t| t.listeners = 0);
+    let (gone, before) = (Instant::now(), s.air.centres().len());
+    s.until("on again", |_| s.air.centres().len() > before);
+    assert!(gone.elapsed() >= ms(15), "it waits as long as a page needs to load: {:?}", gone.elapsed());
+}
+
+#[test]
+fn a_step_never_undoes_a_tuning_it_did_not_see() {
+    let s = Stage::new(RATE, |_| {});
+    s.until("some windows", |t| t["last"]["window"].as_u64() >= Some(2));
+    s.air.with(|t| t.first = Some(433_920_000.0));
+    s.until("elsewhere", |t| t["state"] == "elsewhere");
+    assert_eq!(s.air.with(|t| t.freq), 433_920_000.0, "whoever was faster has the radio");
+
+    // the same band with another gain: the step is decided anew, on what the next frame says
+    let s = Stage::new(RATE, |_| {});
+    s.until("some windows", |t| t["last"]["window"].as_u64() >= Some(2));
+    s.air.with(|t| t.first = Some(t.freq));
+    s.pass(1);
+}
+
+#[test]
+fn a_step_the_radio_took_without_a_word_is_a_step() {
+    let s = Stage::new(RATE, |_| {});
+    s.until("some windows", |t| t["last"]["window"].as_u64() >= Some(2));
+    s.air.with(|t| t.lost = true);
+    s.pass(1);
+    assert!(!s.air.with(|t| t.lost), "an answer was lost on the way");
+}
+
+#[test]
+fn a_driver_that_is_being_written_stops_no_scan() {
+    let s = Stage::new(RATE, |_| {});
+    s.until("some windows", |t| t["last"]["window"].as_u64() >= Some(2));
+    s.air.with(|t| t.unread = 40);
+    let told = s.until("said", |t| t["code"] == "no-driver");
+    assert_eq!((&told["state"], &told["why"]), (&json!("running"), &json!("it is being written")));
+    s.pass(1);
+}
+
+#[test]
+fn a_channel_of_a_band_it_is_about_to_leave_is_a_wish_for_the_radio() {
+    let s = Stage::new(RATE, |_| {});
+    s.until("some windows", |t| t["last"]["window"].as_u64() >= Some(2));
+    let listen = |hz: u64, by| s.runner.tuned("a", &json!({ "listen": hz }), by, || (true, ()));
+    assert_eq!(listen(101_300_000, None), Err("scan".into()));
+    assert_eq!(listen(0, None), Ok(()), "to stop listening takes nothing");
+    assert_eq!(listen(101_300_000, Some("page")), Ok(()));
+    let told = s.until("taken over", |t| t["state"] == "paused");
+    assert!(told["last"]["seen"].as_f64().unwrap() > 0.0, "what it found stays");
+    let before = s.air.centres().len();
+    assert_eq!(listen(104_700_000, None), Ok(()), "whoever has it chooses");
+    assert_eq!(s.air.centres().len(), before);
+    assert!(s.runner.give("a"));
+    s.pass(1);
+}
+
+#[test]
 fn a_radio_somebody_tuned_is_theirs() {
     let s = Stage::new(RATE, |_| {});
     s.until("some windows", |t| t["last"]["window"].as_u64() >= Some(3));
-    s.air.with(|t| { t.viewers = 1; t.stale.clear(); t.freq = 433_920_000.0; });
+    s.air.with(|t| { t.viewers = 1; t.number += 1; t.stale.clear(); t.freq = 433_920_000.0; });
     let told = s.until("elsewhere", |t| t["state"] == "elsewhere");
     assert!(told["last"]["seen"].as_f64().unwrap() > 0.0, "what it found stays");
     let before = s.air.centres();
@@ -258,6 +335,50 @@ fn what_cannot_be_scanned_is_said_before_it_is_saved() {
     ] {
         assert_eq!(no(more), why);
     }
+}
+
+#[test]
+fn a_running_scan_is_what_its_example_says() {
+    let file: Value = serde_json::from_str(include_str!("../../../test/job-states.json")).unwrap();
+    let example = &file["scan"]["running"];
+    let given: serde_json::Map<String, Value> = ["kind", "tuning", "from", "to", "look_ms"].iter().map(|k| ((*k).to_owned(), example[*k].clone())).collect();
+    let job = job(Value::Object(given));
+    assert_eq!(job.check(), Ok(()));
+    let mut kept: Box<dyn Keep> = (job.kind().unwrap().keeper)(&job);
+    // two windows of the four, and the first look at a third: a look is a second, and the way there another
+    let mut t = 1_766_700_000.0;
+    for n in 0..5 {
+        let hz = kept.centre().unwrap() as f64;
+        let mut frame: Frame = serde_json::from_value(frame(0.0, hz, RATE)).unwrap();
+        frame.t = t;
+        kept.take(frame);
+        t += if n < 4 { 1.0 } else { 0.0 };
+    }
+    let told = kept.last(t).unwrap();
+    assert_eq!(told, example["last"], "{told}");
+}
+
+#[test]
+fn a_clock_set_back_does_not_stop_it_and_a_pass_is_told_as_long_as_it_takes() {
+    let job = job(scan(&json!({ "look_ms": 1000 })));
+    let mut kept: Box<dyn Keep> = (job.kind().unwrap().keeper)(&job);
+    let first = kept.centre().unwrap();
+    let mut at = |kept: &mut Box<dyn Keep>, t: f64, freq: u64| kept.take(Frame { t, freq: freq as f64, rate: RATE, ..Frame::default() });
+    at(&mut kept, 5000.0, first);
+    assert_eq!(kept.last(5000.0).unwrap()["pass_s"], 9.0, "nine looks, until it knows better");
+    at(&mut kept, 5000.6, first);
+    at(&mut kept, 1400.0, first); // an hour back
+    assert_eq!(kept.centre(), Some(first));
+    at(&mut kept, 1400.5, first);
+    let second = kept.centre().unwrap();
+    assert_ne!(second, first, "a second was looked at, whatever the clock says");
+    // half a second on the way, then a second there
+    for (t, freq) in [(1401.0, second), (1401.5, second), (1402.0, second)] {
+        at(&mut kept, t, freq);
+    }
+    assert_ne!(kept.centre(), Some(second));
+    let told = kept.last(1402.0).unwrap();
+    assert_eq!(told["pass_s"], 12.0, "1.1 s and 1.5 s for two of nine: {told}");
 }
 
 #[test]

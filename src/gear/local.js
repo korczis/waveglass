@@ -40,7 +40,12 @@
       const found = [];
       for (const api of Object.keys(APIS)) {
         if (!browser[api]) continue;
-        for (const handle of await browser[api][APIS[api].list]()) {
+        let handles;
+        try { handles = await browser[api][APIS[api].list](); } catch (e) { // what was known of it stays, and the page goes on
+          handles = [...known.values()].filter((k) => k.driver.api === api).map((k) => k.handle);
+          tell(heard(e.message), true);
+        }
+        for (const handle of handles) {
           const held = known.get(names.get(handle));
           // one in use stays what it is, whatever becomes of its record
           const driver = handle.connected !== false && (held && (held.link || phase(names.get(handle)) === 'opening') ? held.driver : driverOf(api, handle));

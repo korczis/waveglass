@@ -149,6 +149,8 @@ export function facts(root) {
     frame_hz: String(Math.round(1 / time('frame'))),
     idle_release_s: String(time('idle')),
     job_left_s: find(root, 'native/server/runner.rs', /\bleft: Duration::from_secs\((\d+)\)/, 'how long nobody reads a radio before its job starts')[1],
+    job_gone_s: find(root, 'native/server/runner.rs', /\bgone: Duration::from_secs\((\d+)\)/, 'how long who took a radio over may be away')[1],
+    job_hold_min: String(find(root, 'native/server/runner.rs', /\bhold: Duration::from_secs\((\d+)\)/, 'how long a take-over lasts at most')[1] / 60),
     job_row: String(constant(root, 'native/server/jobs/watch.rs', 'ROW')),
     job_look_ms: String(constant(root, 'native/server/jobs/scan.rs', 'LOOK_MS')), job_windows: String(constant(root, 'native/server/jobs/scan.rs', 'WINDOWS_MAX')),
     job_readings: String(kept('READINGS')), job_readings_max: String(kept('READINGS_MAX')), job_age_h: String(kept('AGE_S') / 3600), job_age_max_d: String(kept('AGE_MAX_S') / 86400),

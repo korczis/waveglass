@@ -35,7 +35,7 @@
     function row(s, d) {
       const l = look(s, d);
       const spectrum = d.can.includes(SPECTRUM);
-      return { id: d.id, name: l.name, about: d.about, word: words(l.word), why: l.held && d.phase !== 'on' ? l.why : '', note: d.note, dot: dot(l.shape), held: l.held, live: d.phase === 'on', inUse: l.inUse,
+      return { id: d.id, name: l.name, about: d.about, word: words(l.word), why: l.held && d.phase !== 'on' ? words(l.why) || l.why : '', note: d.note, dot: dot(l.shape), held: l.held, live: d.phase === 'on', inUse: l.inUse,
         can: [...d.can, ...(d.params.length ? ['params'] : [])], attrs: { [`data-${d.way}`]: key(d) }, pressed: spectrum ? String(l.inUse) : null,
         acts: ways.get(d.way).acts(d).map(({ act, label }) => ({ act, label })) };
     }

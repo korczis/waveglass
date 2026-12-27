@@ -29,7 +29,7 @@
   }
   const remote = (url) => location.protocol === 'https:' && /^http:/.test(url);
 
-  /** `at(url)` makes the source of a radio, whose first answer goes to `join(source, status)`, so one question is
+  /** `at(url)` makes the source of a radio, whose first answer goes to `join(source, status)` (true when the page shows it then), so one question is
    *  enough; `select()` is the choice this is (src/radios.js), `tell(text, bad)` says how it goes, and
    *  `calling(url)` and `failed(url, why)` say how a kept one fares. */
   window.WaveglassAddresses = ({ board, say, heard, tell, at, select, join, calling, failed }) => {
@@ -53,7 +53,8 @@
       } catch (_) { return silent; }
       return say('a server answers, but lets no page of this site in: start the radio with --origins {1}', location.origin);
     }
-    /** Shows the radio at `url`; false, with the reason said, when it cannot, and the page keeps what it had. */
+    /** Shows the radio at `url`; false, with the reason said, when it cannot, and the page keeps what it had.
+     *  True says that the page shows this radio now, so what is set next reaches it and no other. */
     async function choose(url) {
       const choice = select();
       calling(url);
@@ -76,9 +77,10 @@
       if (choice.aborted) return false;
       const name = String(status.station || '').slice(0, 80);
       board.set('radios', [...board.get('radios').filter((r) => r.url !== url), { url, name }].slice(-20));
-      await join(source, status);
-      if (!choice.aborted) tell('');
-      return true;
+      const shown = await join(source, status);
+      if (choice.aborted) return false; // another was chosen meanwhile: the page is that one's
+      tell('');
+      return shown;
     }
     board.on('radios', paint);
     paint();

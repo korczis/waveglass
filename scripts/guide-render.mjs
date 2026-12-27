@@ -198,8 +198,8 @@ const JOB_EVENTS = [
   ['radio', 'Its radio', 'The process of the radio starts, ends or fails, and the device sends frames, nothing, or an error.',
     { Up: 'the process runs', Down: 'the process starts again', Lose: 'the process failed', Own: 'its band is heard',
       Break: 'the radio sends nothing', Refuse: 'the tuning is refused' }],
-  ['others', 'Somebody else', 'Others may tune the radio. The job never tunes it back by itself.',
-    { Other: 'tuned to another band', Late: 'its band did not come' }]];
+  ['others', 'Somebody else', 'Whoever may tune can take the radio over: the job waits, and goes on when they give it back or are gone.',
+    { Take: 'taken over', Give: 'given back, or they are gone', Other: 'tuned to another band', Late: 'its band did not come' }]];
 
 /** The lines from state to state, one for each who moves the job, with what they do in words. */
 export function jobWays(steps, tr = String) {

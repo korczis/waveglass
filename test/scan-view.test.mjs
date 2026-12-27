@@ -49,7 +49,7 @@ test('only a scan that has looked at something opens the view, and its end close
   assert.equal($('scan-why').textContent, '(somebody listens)');
   scan.show(job({ state: 'elsewhere' }));
   assert.equal($('scan-title').textContent, 'The scan of 87.5 to 108 MHz stands');
-  assert.equal($('scan-why').textContent, 'What it found stays here.');
+  assert.equal($('scan-why').textContent, 'What it found stays here until the server starts again.');
   scan.show(null);
   assert.equal(seen('scan-view'), false);
 });

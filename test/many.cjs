@@ -347,15 +347,18 @@ function site() {
         fetch(`${u}/api/radios`, { method: 'POST', mode: 'no-cors', body: '{}' })].map((p) => p.catch(() => 0))), url);
       assert.equal((await (await fetch(`${url}/api/params?bridge=attic`)).json()).freq, 98e6);
       assert.equal(radio('list').trim().split('\n').length, 2);
+      await other.close();
     });
 
     await step('a driver file in the server\'s folder is a type in the page at once, and Connect adds a radio of it to the server', async () => {
+      await Promise.all([one, two].map((p) => p.close())); // their spectra are drawn for nobody from here on
       fs.mkdirSync(path.join(state, 'drivers'), { recursive: true });
       fs.writeFileSync(path.join(state, 'drivers', 'shed.rhai'), 'let r = base("sim");\nr.label = "Shed receiver";\nr.gains[0]["default"] = 8;\nr');
       fs.writeFileSync(path.join(state, 'drivers', 'wrong.rhai'), 'let r = base("sim");\nr.default_rate = 7;\nr');
       const said = async (headers) => (await (await fetch(`${url}/api/drivers`, { headers })).json());
       const all = await said({});
       assert.deepEqual([all.schema, all.drivers.shed.label, all.broken, 'wrong' in all.drivers], ['waveglass-drivers/1', 'Shed receiver', undefined, false], 'what is wrong is the owner\'s to know');
+      assert.equal(all.drivers.shed.dc_spike, true, 'a page that opens it over USB knows of the spike at its centre');
       const { broken } = await said({ Authorization: `Bearer ${env.WAVEGLASS_ADMIN_KEY}` });
       assert.match(JSON.stringify(broken), /wrong[\s\S]*2:3/, 'with its line and column');
       await set.evaluate(() => sessionStorage.clear());
@@ -379,7 +382,7 @@ function site() {
       assert.equal(await set.$('#add-admin-key'), null, 'the key it took is not asked for twice');
     });
 
-    await step('a radio does its job with no page open, waits for a page that listens, and says when it was tuned elsewhere', async () => {
+    await step('a radio does its job with no page open, waits for a page that listens, and is taken over and given back', async () => {
       const job = async () => ((await (await fetch(`${url}/api/bridges`)).json()).bridges.find((b) => b.id === 'cellar') || {}).job || {};
       const is = async (state) => {
         const end = Date.now() + 30000;
@@ -401,9 +404,38 @@ function site() {
       await is('running');
       // the page is somebody, the job is not
       await page.waitForFunction(() => /\b[01] viewer\(s\) · 1 job\(s\) · /.test(document.getElementById('station-list').textContent), null, { timeout: 25000 });
-      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98 }));
+      // its band is left only by who takes the radio over: the page asks, and nothing moves before the answer
+      const card = page.locator('#taken');
+      const refused = (mhz) => page.evaluate((freq_mhz) => window.WaveglassApp.AGENT.tune({ freq_mhz }).then(() => '', (e) => e.message), mhz);
+      assert.match(await refused(98), /works for its job watch/);
+      await page.waitForFunction(() => /Take it over\?/.test(document.getElementById('taken-text').textContent));
+      await page.click('#taken-no');
+      assert.equal(await card.isVisible(), false);
+      await is('running');
+      await refused(98);
+      await page.click('#taken-yes');
       await at(98);
-      await is('elsewhere');
+      assert.equal((await is('paused')).held.by, 'page');
+      await page.waitForFunction(() => /Somebody at a page of this server has this radio; its job watch waits/.test(document.getElementById('taken-text').textContent));
+      assert.deepEqual(await page.$$eval('#taken button', (all) => all.map((b) => [b.textContent, b.getBoundingClientRect().height >= 44])), [['Keep it', true], ['Give back', true]]);
+      await page.click('#taken-yes');
+      await page.waitForFunction(() => /Give back/.test(document.getElementById('taken-no').textContent) && !document.getElementById('taken').classList.contains('hidden'));
+      await page.click('#taken-no');
+      await at(433.92);
+      await is('running');
+      await page.waitForFunction(() => /went back to its job watch/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      await page.click('#taken-no');
+      // an agent in the page does the same with its tool; on a Czech phone the card is Czech and inside the screen
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, take_over: true }));
+      assert.equal((await is('paused')).held.by, 'agent');
+      const phone = await open('cs/?bridge=cellar', { viewport: { width: 390, height: 844 } });
+      await phone.waitForFunction(() => /má toto rádio/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      const box = await phone.locator('#taken').boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844, JSON.stringify(box));
+      await phone.close();
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ give_back: true }));
+      await is('running');
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, take_over: true }));
       watch(446);
       assert.match((await is('starting')).why || 'somebody uses the radio', /somebody uses the radio/);
       await page.waitForTimeout(6000);
@@ -412,8 +444,8 @@ function site() {
       await is('starting');
       assert.match(radio('job', 'cellar', 'start'), /^watch 446\.0000 MHz: starting/);
       await at(446);
-      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98 }));
-      await is('elsewhere');
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, take_over: true }));
+      await is('paused');
       watch(868);
       await page.close();
       await is('running');
@@ -462,10 +494,15 @@ function site() {
       // a find is listened to: the radio is the reader's, and what the scan found stays to go on with
       const at = Number(/\d+\.\d{3}/.exec(await rows.nth(1).innerText())[0]);
       await rows.nth(1).locator('button').first().click();
+      await page.waitForFunction(() => /works for its job scan\. Take it over\?/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      await page.click('#taken-yes');
       await page.waitForFunction((m) => Math.abs(window.__sdr.params.listen - m * 1e6) <= 100000, at, { timeout: 25000 });
-      await until('it is the reader\'s', (j) => j.state === 'elsewhere');
+      await until('it is the reader\'s', (j) => j.state === 'paused' && j.held.by === 'page');
       await page.waitForFunction(() => /^The scan of 87\.5 to 108 MHz stands$/.test(document.getElementById('scan-title').textContent), null, { timeout: 25000 });
       assert.ok(await rows.count() >= 3);
+      const { last: stood } = await job();
+      await page.click('#taken-no');
+      await until('it goes on from there when the radio is given back', (j) => j.state === 'running' && j.last.passes >= stood.passes && j.last.at > stood.at);
       await page.close();
       // on a phone, in Czech, light and dark
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');

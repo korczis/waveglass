@@ -1,5 +1,5 @@
 {
- "about": "What the server says of a radio's job, one example a state: `job` of a radio in GET /api/bridges, and of GET /api/status. The job's record comes first (kind, tuning, and on: false when it was stopped), then its state and since, when that state began; code (one of a closed list) and why (its sentence) come together or not at all, last when a frame came: hz are the edges of its row, at most 64 values, each the strongest of its bins. This radio is an invented one with four bins. native/server/tests/jobs.rs compares it with what the server answers. decode has the same states; its running one is under decode, with last as that kind has it (devices and readings within its bound, and the newest reading or null when it heard none), and readings is the whole answer of GET /api/readings for it. A later state, paused, will say who holds the radio and until when in a field of its own, held; a page shows a state it does not know by its name.",
+ "about": "What the server says of a radio's job, one example a state: `job` of a radio in GET /api/bridges, and of GET /api/status. The job's record comes first (kind, tuning, and on: false when it was stopped), then its state and since, when that state began; code (one of a closed list) and why (its sentence) come together or not at all, last when a frame came: hz are the edges of its row, at most 64 values, each the strongest of its bins. This radio is an invented one with four bins. native/server/tests/jobs.rs compares it with what the server answers. decode has the same states; its running one is under decode, with last as that kind has it (devices and readings within its bound, and the newest reading or null when it heard none), and readings is the whole answer of GET /api/readings for it. scan has a running one of its own: how far it is, how much of its range it has seen (seen, of 1), how many signals it found and the strongest three. paused says in held who took the radio over and until when at most. A page shows a state it does not know by its name.",
  "states": {
   "off": {
    "kind": "watch",
@@ -24,6 +24,16 @@
    "since": 1766700000.25,
    "last": { "hz": [432920000, 434920000], "row": [-80, -60, -41, -81], "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
   },
+  "paused": {
+   "kind": "watch",
+   "tuning": { "freq": 433920000, "rate": 2000000 },
+   "state": "paused",
+   "since": 1766700000.25,
+   "code": "taken",
+   "why": "somebody took the radio over: the job goes on when they give it back, or when they are gone",
+   "held": { "by": "page", "until": 1766703600.25 },
+   "last": { "hz": [432920000, 434920000], "row": [-80, -60, -41, -81], "at": 1766700000.5, "floor_dbfs": -81.2, "strongest": { "hz": 433950000, "dbfs": -40.5 } }
+  },
   "elsewhere": {
    "kind": "watch",
    "tuning": { "freq": 433920000, "rate": 2000000 },
@@ -38,6 +48,18 @@
    "since": 1766700000.25,
    "code": "device",
    "why": "no device found"
+  }
+ },
+ "scan": {
+  "running": {
+   "kind": "scan",
+   "tuning": { "rate": 2000000 },
+   "from": 100000000,
+   "to": 106000000,
+   "look_ms": 1000,
+   "state": "running",
+   "since": 1766700000.25,
+   "last": null
   }
  },
  "decode": {

@@ -480,6 +480,65 @@ function serve(args, env = {}) {
     assert.equal((await kept()).radio, 'sim');
   });
 
+  await step('the radio that plays stays the page\'s while another is called', async () => {
+    await connect(attic);
+    await name('Attic');
+    await gone();
+    // from now on no radio that is called answers
+    await page.evaluate(() => {
+      const { fetch } = window;
+      window.calls = [];
+      window.answerAgain = () => { window.fetch = fetch; };
+      window.fetch = (target, options) => (options && options.signal && /\/api\/status$/.test(target)
+        ? new Promise((_, no) => {
+          const call = { target, over: false };
+          window.calls.push(call);
+          options.signal.addEventListener('abort', () => { call.over = true; no(options.signal.reason); });
+        })
+        : fetch(target, options));
+    });
+    // the page asks the radio it shows by itself too, so only the calls to the other one are counted
+    const called = (made, over) => page.waitForFunction(([u, m, o]) => {
+      const its = window.calls.filter((c) => c.target.startsWith(u));
+      return its.length === m && its.filter((c) => c.over).length === o;
+    }, [shut, made, over]);
+    const attics = () => page.evaluate((url) => {
+      const row = document.querySelector(`[data-address="${url}"]`);
+      return { top: document.getElementById('radio-name').textContent, word: row.closest('li').querySelector('[data-word]').textContent, pressed: row.getAttribute('aria-pressed') };
+    }, attic);
+    await connect(shut);
+    await called(1, 0);
+    assert.deepEqual(await attics(), { top: 'Attic', word: 'in use', pressed: 'true' });
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n);
+    assert.deepEqual(await attics(), { top: 'Attic', word: 'in use', pressed: 'true' });
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    await called(1, 1);
+    await page.evaluate(() => window.answerAgain());
+  });
+
+  await step('a browser that refuses to list its devices starts the page all the same, and a link\'s key leaves the address first', async () => {
+    await page.addInitScript(() => {
+      if (!new URLSearchParams(location.search).has('refuses')) return;
+      window.asked = [];
+      navigator.usb.getDevices = async () => { window.asked.push(location.hash); throw new Error('no list today'); };
+    });
+    await page.goto(`${APP}?refuses=1&f=98.000&m=wfm#key=letmein`);
+    await frames();
+    assert.deepEqual(await page.evaluate(() => [[...new Set(window.asked)], location.hash]), [[''], '']);
+    await page.click('[data-pane-open="radio"]');
+    await page.waitForFunction(() => document.getElementById('local-state').textContent.includes('no list today'));
+  });
+
+  await step('a link to an FM station, opened on a radio that stands elsewhere: the footer is in the sidebar', async () => {
+    const tuned = await fetch(`${attic}/api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer opensesame' }, body: JSON.stringify({ freq: 433.92e6, mode: 'nfm' }) });
+    assert.equal(tuned.status, 200, await tuned.text());
+    await page.goto(`${attic}/?f=98.000&m=wfm`);
+    await frames();
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.classList.contains('fm-desk'), document.querySelector('footer').parentElement.id]), [false, 'sidebar']);
+  });
+
   await step('no script error', async () => assert.equal(errors.join('\n'), ''));
 
   if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));

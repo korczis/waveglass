@@ -5,7 +5,7 @@
 //! native/core's and native/survey's, the same that answer an agent about one band; the spectrum and its peaks are
 //! the receiver's. Here is only which window comes next. The radio is moved by the runner, in the one place where a
 //! job tunes, and never away from somebody who listens: the scan stands still until they stop. Who only looks sees the
-//! radio move; when they tune it, it is theirs.
+//! radio move; to tune it, or to choose a channel, they take it over.
 //!
 //! It is kept in memory: a restart of the server, or another job, forgets it.
 //!
@@ -87,8 +87,11 @@ struct Scan {
     rate: u64,
     /// Windows it is done with since it began: the one it stands in is the next.
     done: usize,
-    /// When the first frame of this window came, in seconds since 1970.
-    since: Option<f64>,
+    /// How long it has looked at this window; None before its first frame. It is the time between frames, added up:
+    /// a computer whose clock is set back an hour does not stand still for that hour.
+    stood: Option<f64>,
+    /// How long all windows it is done with took, the way to each of them included.
+    spent: f64,
     /// When it began, and its newest frame.
     began: Option<f64>,
     at: f64,
@@ -103,7 +106,7 @@ impl Scan {
             from, to, rate,
             look: field(job, "look_ms").unwrap_or(LOOK_MS) as f64 / 1e3,
             windows: windows(from, to, rate).or_else(|| windows(1, 2, RATES.0)).expect("a range of one hertz has windows"),
-            done: 0, since: None, began: None, at: 0.0,
+            done: 0, stood: None, spent: 0.0, began: None, at: 0.0,
             survey: Survey::new(&crate::mcp::BANDS),
         }
     }
@@ -117,7 +120,7 @@ impl Scan {
     fn way(&self, now: f64) -> Value {
         let count = self.windows.count();
         json!({ "at": self.at, "hz": [self.from, self.to], "passes": self.done / count, "window": self.done % count + 1, "windows": count,
-            "pass_s": (count as f64 * self.look).round(), "on_mhz": Self::mhz(self.here() as u64), "seen": self.told("survey", 1, now)["seen"] })
+            "pass_s": (count as f64 * if self.done == 0 { self.look } else { self.spent / self.done as f64 }).round(), "on_mhz": Self::mhz(self.here() as u64), "seen": self.told("survey", 1, now)["seen"] })
     }
     /// An answer about the whole range, in at most so many stretches or signals.
     fn told(&self, question: &str, most: u64, now: f64) -> Value {
@@ -132,13 +135,17 @@ impl Keep for Scan {
         let rate = f.rate as u64;
         if rate != self.rate {
             if let Some(w) = windows(self.from, self.to, rate) {
-                (self.windows, self.rate, self.done, self.since) = (w, rate, 0, None);
+                (self.windows, self.rate, self.done, self.stood, self.spent) = (w, rate, 0, None, 0.0);
             }
         }
+        let passed = self.began.map_or(0.0, |_| (f.t - self.at).clamp(0.0, self.look));
         self.at = f.t;
         self.began.get_or_insert(f.t);
+        if self.stood.is_none_or(|s| s < self.look) {
+            self.spent += passed; // while somebody holds it here, no window takes longer for that
+        }
         if (f.freq - self.here() as f64).abs() <= f.rate / 1e3 {
-            self.since.get_or_insert(f.t);
+            self.stood = Some(self.stood.map_or(0.0, |s| s + passed));
         }
         let Some(floor) = f.floor else { return };
         let peaks = f.peaks.into_iter().map(|p| (p.hz, p.db, p.name)).collect();
@@ -146,8 +153,8 @@ impl Keep for Scan {
     }
 
     fn centre(&mut self) -> Option<u64> {
-        if self.since.is_some_and(|since| self.at - since >= self.look) {
-            (self.done, self.since) = (self.done + 1, None);
+        if self.stood.is_some_and(|s| s >= self.look) {
+            (self.done, self.stood) = (self.done + 1, None);
             self.survey.close();
         }
         Some(self.here() as u64)

@@ -320,6 +320,33 @@ fn found_devices_name_their_radio_and_what_each_driver_takes_is_told() {
 }
 
 #[test]
+fn a_job_of_a_newer_server_stops_no_radio_and_an_import_starts_no_stopped_one() {
+    let later = json!({ "kind": "later", "tuning": { "freq": 1 } });
+    let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    let mut stopped = watch.clone();
+    stopped["on"] = json!(false);
+    let radios = json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": later },
+                        { "id": "b", "name": "Garden", "driver": "sim", "enabled": true, "job": stopped }]);
+    let s = site("later", radios, "", &digest(KEY));
+    up(&s, &["a", "b"]);
+    let public = job_of(&s.base, "a");
+    assert_eq!((&public["state"], &public["code"], &public["why"], &public["kind"]), (&json!("failed"), &json!("not-understood"), &json!("this server cannot take its job"), &json!("later")));
+    let all = manage(&s, "GET", "", Value::Null).1;
+    assert_eq!(all["radios"][0]["state"]["job"]["why"], "there is no such kind of job; there is watch, decode", "its operator reads why");
+    // brought back as a file whose job runs: it stays stopped, and what nobody understood stays in the file
+    let mut next: Vec<Value> = all["radios"].as_array().unwrap().clone();
+    next.iter_mut().for_each(|r| { r.as_object_mut().unwrap().remove("state"); });
+    next[1]["job"] = watch.clone();
+    let (status, now) = manage(&s, "PUT", "", json!({ "revision": all["revision"], "radios": next }));
+    assert_eq!((status, &now["radios"][1]["job"]), (200, &stopped));
+    let on_disk = || serde_json::from_slice::<Value>(&std::fs::read(s.dir.0.join("radios.json")).unwrap()).unwrap()["radios"][0].get("job").cloned();
+    assert_eq!(on_disk(), Some(later));
+    // its operator takes it away
+    assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": now["radios"][0]["revision"], "job": null })).0, 200);
+    assert_eq!((on_disk(), job_of(&s.base, "a")), (None, Value::Null));
+}
+
+#[test]
 fn an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna() {
     let s = site("import", json!([]), "", &digest(KEY));
     let start = json!({ "freq": 98_000_000, "biastee": true, "switches": { "biastee": true } });
@@ -339,7 +366,7 @@ fn job_is(base: &str, id: &str, state: &str) -> Value {
 }
 
 #[test]
-fn a_radio_does_its_job_with_no_page_open_and_says_when_it_was_tuned_elsewhere() {
+fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_takes_it_over() {
     let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
     let radios = json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": watch },
                         { "id": "b", "name": "Garden", "driver": "sim", "enabled": true, "start": { "freq": 99_600_000 } }]);
@@ -369,13 +396,32 @@ fn a_radio_does_its_job_with_no_page_open_and_says_when_it_was_tuned_elsewhere()
     up(&s, &["b"]);
     assert_eq!((job_of(&s.base, "b"), status("b").get("job"), &status("b")["radio"]["streaming"]), (Value::Null, None, &json!(false)));
 
-    // anybody tunes it as before: the job says so, lets the device go, and is not back by itself
-    let tune = |freq: u64| post(&format!("{}/api/tune?bridge=a", s.base), &[], json!({ "freq": freq })).0;
-    assert_eq!(tune(98_000_000), 200);
-    job_is(&s.base, "a", "elsewhere");
+    // a tuning that would take it from its band is refused with the job's name; one inside it is not
+    let tune = |body: Value| post(&format!("{}/api/tune?bridge=a", s.base), &[], body);
+    let busy = json!({ "job": "watch", "error": "this radio works for its job watch: take it over first, with take" });
+    assert_eq!(tune(json!({ "freq": 98_000_000 })), (409, busy));
+    assert_eq!((tune(json!({ "listen": 433_500_000 })).0, status("a")["job"]["state"].clone()), (200, json!("running")));
+    // an agent hears the same, and takes it over with its own tool
+    let agent = |arguments: Value| post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "tune", "arguments": arguments } })).1;
+    let no = agent(json!({ "freq_mhz": 98 }));
+    assert!(no["result"]["isError"] == true && no.to_string().contains("works for its job watch"), "{no}");
+    agent(json!({ "freq_mhz": 99, "take_over": true }));
+    assert_eq!((job_of(&s.base, "a")["held"]["by"].clone(), status("a")["params"]["freq"].clone()), (json!("agent"), json!(99_000_000)));
+    agent(json!({ "give_back": true }));
+    job_is(&s.base, "a", "running");
+    assert_eq!(status("a")["params"]["freq"], 433_920_000);
+    // a tuning the radio does not take pauses nothing, and take and give say what they are
+    assert_eq!((tune(json!({ "freq": 1, "take": true })).0, job_of(&s.base, "a")["state"].clone()), (400, json!("running")));
+    assert_eq!(tune(json!({ "take": "somebody" })), (400, json!({ "error": "take is true, or who takes the radio: page, agent, remote, program" })));
+    for body in [json!({ "give": true, "freq": 98_000_000 }), json!({ "give": 1 }), json!({ "give": true, "take": true })] {
+        assert_eq!(tune(body), (400, json!({ "error": "give takes true, and nothing beside it" })));
+    }
+    assert_eq!(tune(json!({ "freq": 98_000_000, "take": true })).0, 200);
+    let held = job_of(&s.base, "a");
+    assert_eq!((&held["state"], &held["code"], &held["held"]["by"]), (&json!("paused"), &json!("taken"), &json!("program")));
     until("the device is let go", || status("a")["radio"]["streaming"] == false);
     assert_eq!(watched(), json!([0, 0, 0]));
-    assert_eq!(status("a")["params"]["freq"], 98_000_000);
+    assert_eq!((tune(json!({ "freq": 97_000_000, "take": false })).0, status("a")["params"]["freq"].clone()), (200, json!(97_000_000)), "it is theirs");
     let revision = |id: &str| manage(&s, "GET", "", Value::Null).1["radios"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap()["revision"].clone();
     let change = |id: &str, mut body: Value| { body["revision"] = revision(id); manage(&s, "PATCH", &format!("/{id}"), body) };
     let starts = || manage(&s, "GET", "", Value::Null).1["radios"][0]["state"]["starts"].clone();
@@ -941,6 +987,15 @@ fn a_radio_that_scans_stands_still_for_a_listener_and_answers_for_its_whole_rang
         leaves();
         until(&format!("it goes on when who listened {who} is gone"), || window() != held && job_of(&s.base, "a").get("why").is_none());
     }
+
+    // who wants to hear a channel of it takes it over, and an agent is told the same
+    let tune = |v: Value| post(&format!("{}/api/tune?bridge=a", s.base), &[("Content-Type", "application/json")], v);
+    let (code, why) = tune(json!({ "listen": 98_000_000 }));
+    assert_eq!((code, &why["job"]), (409, &json!("scan")), "{why}");
+    assert_eq!(tune(json!({ "listen": 98_000_000, "freq": 98_000_000, "take": "page" })).0, 200);
+    job_is(&s.base, "a", "paused");
+    assert_eq!(tune(json!({ "give": true })).0, 200);
+    job_is(&s.base, "a", "running");
 
     // the four questions, of the range it scans; and a radio that scans nothing says so
     let ask = |q: &str| get(&format!("{}/api/{q}", s.base));

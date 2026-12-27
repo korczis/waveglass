@@ -3,24 +3,24 @@ and `row` of native/server/jobs/watch.rs, and the table of native/server/runner.
 keeps is in Readings.lean. -/
 namespace Waveglass.Jobs
 
-inductive At | off | due | stranded | waiting | tuning | running | elsewhere | deaf | refused
+inductive At | off | due | stranded | waiting | tuning | running | paused | elsewhere | deaf | refused
   deriving DecidableEq
 
-inductive Event | save | start | stop | up | down | lose | free | own | other | late | broke | refuse | again
+inductive Event | save | start | stop | up | down | lose | free | own | other | late | broke | refuse | again | take | give
   deriving DecidableEq
 
 def At.name : At → String
   | .off => "Off" | .due => "Due" | .stranded => "Stranded" | .waiting => "Waiting" | .tuning => "Tuning"
-  | .running => "Running" | .elsewhere => "Elsewhere" | .deaf => "Deaf" | .refused => "Refused"
+  | .running => "Running" | .paused => "Paused" | .elsewhere => "Elsewhere" | .deaf => "Deaf" | .refused => "Refused"
 
 def Event.name : Event → String
   | .save => "Save" | .start => "Start" | .stop => "Stop" | .up => "Up" | .down => "Down" | .lose => "Lose"
   | .free => "Free" | .own => "Own" | .other => "Other" | .late => "Late" | .broke => "Break"
-  | .refuse => "Refuse" | .again => "Again"
+  | .refuse => "Refuse" | .again => "Again" | .take => "Take" | .give => "Give"
 
 def At.word : At → String
   | .off => "off" | .due | .waiting | .tuning => "starting" | .running => "running"
-  | .elsewhere => "elsewhere" | .stranded | .deaf | .refused => "failed"
+  | .paused => "paused" | .elsewhere => "elsewhere" | .stranded | .deaf | .refused => "failed"
 
 def At.reads : At → Bool
   | .tuning | .running | .deaf => true
@@ -31,6 +31,7 @@ def after : At → Event → At
   | _, .start => .due
   | _, .save => .waiting
   | .off, _ => .off
+  | .paused, .down | .paused, .lose => .paused
   | _, .down => .due
   | _, .lose => .stranded
   | .due, .up | .stranded, .up | .waiting, .free => .tuning
@@ -38,7 +39,9 @@ def after : At → Event → At
   | .tuning, .late | .running, .other | .deaf, .other => .elsewhere
   | .tuning, .broke | .running, .broke => .deaf
   | .tuning, .refuse | .running, .refuse => .refused
-  | .tuning, .again => .due
+  | .tuning, .again | .paused, .give => .due
+  | .refused, .take => .refused
+  | _, .take => .paused
   | s, _ => s
 
 /-- A job tunes its radio exactly when it comes to `tuning`. -/
@@ -68,10 +71,78 @@ theorem stopped_never_reads (events : List Event) (h : ∀ e ∈ events, asked e
     rw [List.foldl_cons, this]
     exact ih fun x hx => h x (by simp [hx])
 
+/-- What ends a take-over: it is given back, by whoever took it or by the server's clock, or the operator speaks. -/
+def frees : Event → Bool
+  | .give | .save | .start | .stop => true
+  | _ => false
+
+/-- A radio that somebody took over stays theirs whatever else happens, its process starting again included, and
+its job neither reads nor tunes it. -/
+theorem paused_stays (events : List Event) (h : ∀ e ∈ events, frees e = false) :
+    events.foldl after .paused = .paused ∧ (events.foldl after .paused).reads = false := by
+  suffices events.foldl after .paused = .paused by rw [this]; exact ⟨rfl, rfl⟩
+  induction events with
+  | nil => rfl
+  | cons e rest ih =>
+    have he := h e (by simp)
+    have : after .paused e = .paused := by cases e <;> simp_all [frees, after]
+    rw [List.foldl_cons, this]
+    exact ih fun x hx => h x (by simp [hx])
+
+theorem paused_never_tunes (e : Event) : tunes .paused e = false := by cases e <;> rfl
+
+/-- It is resumed once: given back it is due, and to give it back again changes nothing. -/
+theorem given_back_once : after .paused .give = .due ∧ ∀ s, s ≠ .paused → s ≠ .off → after s .give = s := by
+  refine ⟨rfl, ?_⟩
+  intro s h _
+  cases s <;> simp_all [after]
+
+/-- Whoever works on a radio can be asked to let it go: from every place where a job reads it. -/
+theorem taken_from_every_reader (s : At) (h : s.reads = true) : after s .take = .paused := by
+  cases s <;> simp_all [after, At.reads]
+
+/-- Whether a radio goes back to its job: tuned `tuned` ago, read by nobody for `quiet`. -/
+def returns (tuned : Nat) (quiet : Option Nat) (gone hold : Nat) : Bool :=
+  decide (hold ≤ tuned) || match quiet with
+    | some q => decide (gone ≤ min q tuned)
+    | none => false
+
+/-- No take-over lasts longer than the bound, whoever still reads. -/
+theorem never_held_longer (tuned gone hold : Nat) (quiet : Option Nat) (h : hold ≤ tuned) :
+    returns tuned quiet gone hold = true := by simp [returns, h]
+
+/-- Nobody loses the radio while they read it, before the bound. -/
+theorem kept_while_read (tuned gone hold : Nat) (h : tuned < hold) : returns tuned none gone hold = false := by
+  simp [returns]; omega
+
+/-- Nor just after they tuned it, read or not. -/
+theorem kept_after_tuning (tuned gone hold : Nat) (quiet : Option Nat) (h : tuned < hold) (g : tuned < gone) :
+    returns tuned quiet gone hold = false := by
+  cases quiet <;> simp [returns] <;> omega
+
+/-- Whether a tuning takes the radio off a band: only its centre and its rate can. -/
+def moves (freq rate : Option Int) (band : Option (Int × Int)) : Bool :=
+  let goes := fun (asked at_ : Option Int) => asked.isSome && (at_.isNone || asked != at_)
+  goes freq (band.map (·.1)) || goes rate (band.map (·.2))
+
+/-- What passes without a take-over leaves the job its band. -/
+theorem passed_leaves_the_band (freq rate : Option Int) (f r : Int) (h : moves freq rate (some (f, r)) = false) :
+    (freq.getD f, rate.getD r) = (f, r) := by
+  cases freq <;> cases rate <;> simp_all [moves]
+
+/-- The same for a job that goes from band to band: there a channel is wanted for longer than the job stays. -/
+def takes (freq rate listen : Option Int) (band : Option (Int × Int)) (wanders : Bool) : Bool :=
+  moves freq rate band || (wanders && listen.getD 0 != 0)
+
+/-- What passes without a take-over names no channel of a band that the job is about to leave. -/
+theorem passed_wants_no_channel (freq rate listen : Option Int) (band : Option (Int × Int))
+    (h : takes freq rate listen band true = false) : listen.getD 0 = 0 := by
+  simp_all [takes]
+
 /-- A job whose radio was tuned elsewhere stays there and never tunes by itself: only somebody who asks for it,
-or a process that starts anew, takes it back. -/
+a process that starts anew, or who took the radio over and gave it back, brings it back. -/
 theorem elsewhere_stays (events : List Event)
-    (h : ∀ e ∈ events, asked e = false ∧ restarted e = false ∧ e ≠ .stop) :
+    (h : ∀ e ∈ events, asked e = false ∧ restarted e = false ∧ e ≠ .stop ∧ e ≠ .take) :
     events.foldl after .elsewhere = .elsewhere := by
   induction events with
   | nil => rfl
@@ -93,27 +164,29 @@ theorem tunes_only_when_due (s : At) (e : Event) (h : tunes s e = true) :
     s = .due ∨ s = .stranded ∨ s = .waiting := by
   cases s <;> cases e <;> simp_all [tunes, after]
 
-/-- What the runner sends to the radio: it starts the job, or goes on to the next middle its kind names, after a frame
-of its own band and while nobody listens. `allowed` is the answer of `guard`, asked before each of the two. -/
-def sends (allowed : Bool) (s : At) (e : Event) (listeners : Nat) (moves : Bool) : Bool :=
-  allowed && (tunes s e || (e = .own && after s e = .running && listeners = 0 && moves))
+/-- Whether a job goes on to another band after a frame of its own: only while it runs and nobody listens. -/
+def steps (s : At) (quiet wants : Bool) : Bool := s = .running && quiet && wants
+
+/-- What the runner sends to the radio: it starts the job, or goes on to the next middle its kind names. `allowed`
+stands for the answer of `guard`; that the runner asks it before each of the two is shown by its tests, not here. -/
+def sends (allowed : Bool) (s : At) (e : Event) (quiet wants : Bool) : Bool :=
+  allowed && (tunes s e || (e = .own && steps (after s e) quiet wants))
 
 /-- Nothing is sent that `guard` did not allow, and only at a start or for a step the job asked for, which no listener
 hears. -/
-theorem sends_only (allowed : Bool) (s : At) (e : Event) (listeners : Nat) (moves : Bool)
-    (h : sends allowed s e listeners moves = true) :
-    allowed = true ∧ ((s = .due ∨ s = .stranded ∨ s = .waiting) ∨ (s.reads = true ∧ e = .own ∧ listeners = 0 ∧ moves = true)) := by
-  simp only [sends, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-  obtain ⟨ok, start | step⟩ := h
+theorem sends_only (allowed : Bool) (s : At) (e : Event) (quiet wants : Bool)
+    (h : sends allowed s e quiet wants = true) :
+    allowed = true ∧ ((s = .due ∨ s = .stranded ∨ s = .waiting) ∨ (s.reads = true ∧ e = .own ∧ quiet = true ∧ wants = true)) := by
+  simp only [sends, steps, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+  obtain ⟨ok, start | ⟨own, ⟨run, still⟩, go⟩⟩ := h
   · exact ⟨ok, Or.inl (tunes_only_when_due s e start)⟩
-  · obtain ⟨⟨⟨own, run⟩, quiet⟩, go⟩ := step
-    subst own
-    exact ⟨ok, Or.inr ⟨by cases s <;> simp_all [after, At.reads], rfl, quiet, go⟩⟩
+  · subst own
+    exact ⟨ok, Or.inr ⟨by cases s <;> simp_all [after, At.reads], rfl, still, go⟩⟩
 
-/-- A radio that is somebody else's gets nothing from the job, whatever happens there. -/
-theorem elsewhere_sends_nothing (allowed : Bool) (e : Event) (listeners : Nat) (moves : Bool) :
-    sends allowed .elsewhere e listeners moves = false := by
-  cases allowed <;> cases e <;> simp [sends, tunes, after]
+/-- A radio that is somebody else's, taken over or not, gets nothing from the job, whatever happens there. -/
+theorem others_get_nothing (allowed : Bool) (s : At) (h : s = .elsewhere ∨ s = .paused) (e : Event) (quiet wants : Bool) :
+    sends allowed s e quiet wants = false := by
+  rcases h with rfl | rfl <;> cases allowed <;> cases e <;> simp [sends, steps, tunes, after]
 
 /-- The jobs at work, by their radio. -/
 def put (table : List (Nat × α)) (radio : Nat) (job : Option α) : List (Nat × α) :=

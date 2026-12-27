@@ -80,6 +80,29 @@ fn a_damaged_file_is_never_written_over() {
 }
 
 #[test]
+fn a_job_nobody_here_understands_costs_its_radio_the_job_and_nothing_else() {
+    let dir = Folder::new("later");
+    let later = json!({ "kind": "scan", "tuning": { "rate": 20_000_000 }, "from": 1, "to": 2 });
+    let odd = json!({ "tuning": 7 });
+    let known = json!({ "kind": "watch", "tuning": { "freq": 433_920_000 } });
+    let one = |id: &str, job: &serde_json::Value| { let mut r = json!(radio(id)); r["job"] = job.clone(); r };
+    fs::write(dir.file(), json!({ "schema": SCHEMA, "revision": 4, "radios": [one("later", &later), one("odd", &odd), one("known", &known), json!(radio("none"))] }).to_string()).unwrap();
+    let reg = Registry::open(dir.file());
+    let all = reg.radios().unwrap().radios;
+    assert_eq!(all.iter().map(|r| (r.job.is_some(), r.lost.is_some())).collect::<Vec<_>>(), [(false, true), (false, true), (true, false), (false, false)]);
+    assert!(all[0].lost.as_ref().unwrap().why.starts_with("there is no such kind of job"));
+    assert!(all[1].lost.as_ref().unwrap().why.starts_with("its job is not readable"));
+    // changed otherwise, the file still says what it said: a newer server finds it
+    let now = reg.change(From::One("later", all[0].revision), |all| { all.radios[0].name = "Roof".into(); Ok(()) }).unwrap();
+    let on_disk: serde_json::Value = serde_json::from_slice(&fs::read(dir.file()).unwrap()).unwrap();
+    assert_eq!((&on_disk["radios"][0]["name"], &on_disk["radios"][0]["job"], &on_disk["radios"][1]["job"]), (&json!("Roof"), &later, &odd));
+    assert_eq!(Registry::open(dir.file()).radios().unwrap(), now);
+    // a job of its own takes its place
+    let kept = reg.change(From::One("later", now.radios[0].revision), |all| { all.radios[0].job = serde_json::from_value(known.clone()).ok(); all.radios[0].lost = None; Ok(()) }).unwrap();
+    assert_eq!(Registry::open(dir.file()).radios().unwrap(), kept);
+}
+
+#[test]
 fn a_change_that_cannot_be_kept_is_not_in_force() {
     let dir = Folder::new("away");
     let reg = Registry::open(dir.0.join("gone/radios.json"));

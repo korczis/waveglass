@@ -79,9 +79,9 @@ it is. Over HTTP the same are [how much was looked at](operation:get-api-survey)
 [one frequency](operation:get-api-explain); an agent asks the tools [`survey`](tool:survey),
 [`emissions`](tool:emissions), [`changes`](tool:changes) and [`explain`](tool:explain).
 
-**It moves the radio.** While somebody listens it stands still, and goes on when they stop. Who only looks at the
-spectrum sees it jump; tune, and the radio is yours, as with every job. Listening to a find is such a tune: the scan
-stops there, keeps what it found, and waits until you start it again.
+**It moves the radio.** While somebody listens it stands still, and goes on {{job_left_s}} s after they stop. Who only
+looks at the spectrum sees it jump. To tune it, or to hear a find, **take it over**: the scan keeps what
+it found, waits, and goes on when you give the radio back.
 
 A name in a find comes from the air, where anybody can send one. What it found is kept in memory only, so a restart
 of the server forgets it.
@@ -92,7 +92,9 @@ of the server forgets it.
 - **starting**: it waits for the radio's process, for the first frame of its band, or for whoever uses the
   radio to leave.
 - **running**: frames of its band arrive.
-- **elsewhere**: somebody tuned the radio to another band.
+- **paused**: somebody took the radio over. The job says who, and until when at most.
+- **elsewhere**: the radio is on another band and nobody took it over, which happens when its process is tuned past
+  the server. The job returns when you start it.
 - **failed**: the radio gives nothing or does not take the tuning, and the job says why, in a sentence and in a short code that a program can rely on. It goes on
   by itself when a radio that went silent is back; a tuning that was refused waits until you start it again.
 
@@ -105,9 +107,23 @@ After a restart of the server, or of the radio's process, the job begins again, 
 A job that is saved takes the radio from nobody: it starts when nobody has read it for {{job_left_s}} s.
 **start** does not wait, and tunes the radio at once.
 
-Whoever may tune still may. The radio moves, the job says **elsewhere** and lets the device go, and it never
-tunes back by itself: start it again, or restart the radio. A pause that says who took the radio over, and gives
-it back, is not there yet.
+A radio at work stays on its band. Whoever may tune can listen to any channel **inside** that band and set the gain,
+and the job goes on. A tuning that would leave the band is refused with the job's name, and the page asks whether to
+**take over**. Then the job is paused and everybody sees by whom.
+
+The radio goes back to its job when you press **Give back**, when nobody has read or tuned it for {{job_gone_s}} s, or
+{{job_hold_min}} minutes after the last tuning, even if you still listen: a tab left open must not end a job for good. The
+page counts the minutes, marks the last five, and **Keep it** begins them again.
+
+Over HTTP a [tuning](operation:post-api-tune) carries `"take": true`, and `{"give": true}` gives the radio back. An
+agent has `take_over` and `give_back` in the tool [`tune`](tool:tune).
+
+## When the server is replaced
+
+A job this server does not know, from a newer one or with a protocol that has another name now, stays in the file as it
+is. Its radio runs without it and says so; the other radios notice nothing. A server from before there were jobs is
+stricter: it refuses the whole file. Before you go back to one, remove the jobs with `waveglass radio job garden
+remove`, or restore the file `radios.json.before` if it has none.
 
 ## What a job never does
 

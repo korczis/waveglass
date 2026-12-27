@@ -90,6 +90,9 @@ impl waveglass::runner::Reach for Nowhere {
     fn readers(&self, _: &str) -> usize {
         0
     }
+    fn listeners(&self, _: &str) -> usize {
+        0
+    }
     fn read(&self, _: &str) -> Option<waveglass::hub::Reader> {
         None
     }
