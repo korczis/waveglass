@@ -21,7 +21,7 @@ pub mod watch;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use crate::drivers::powered;
 

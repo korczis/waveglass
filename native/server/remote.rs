@@ -51,7 +51,7 @@ use waveglass_profile::choice::chooses;
 
 /// What a tuning may hold, beside the choice of a receiver, that is no switch of the radio's own; anything else is
 /// looked at before it goes on. `lna` and `vga` can be switches: a driver of one's own names them.
-const NO_SWITCH: [&str; 6] = ["expect", "freq", "rate", "fft", "listen", "gains"];
+const NO_SWITCH: [&str; 8] = ["expect", "freq", "rate", "fft", "listen", "gains", "take", "give"];
 /// Characters of a key: a proof can be tried offline by whoever holds one.
 pub const KEY_MIN: usize = 16;
 pub const SECRET_MIN: usize = 32;
