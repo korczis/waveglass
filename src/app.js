@@ -121,7 +121,7 @@
     const answered = await take(live, { again: true });
     if (answered && picked) radios.close();
     return answered;
-  } });
+  }, onJob: (job) => scanView.show(state.src === live ? job : null) });
   const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), say, onSet: async (u) => { if (!(await tune(u))) fillForm(); } });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
@@ -1450,6 +1450,7 @@
     const band = bandNow() || elsewhere();
     bandView.show(band);
     bandView.frame(frame, state.signals, state.dial, air.settled());
+    scanView.paint(state.dial);
     if (state.words) { paintNowPlaying(frame); paintHearing(band); }
     tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
   }
@@ -1463,6 +1464,11 @@
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
     name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
+  // What a radio that scans has found, over its whole range; its server remembers it.
+  const scanView = window.WaveglassScan({ $, say, word, heard,
+    tools: { listen: (hz) => setDial(snap(hz, state.step), true),
+      bandPage: (label) => { const b = BANDS.find((x) => x.label === label); const e = b && entity('band', b.id); return e ? pageOf(e) : ''; } },
+    ask: async (q) => { const res = await fetch(bridges.path(q), { cache: 'no-store' }); if (!res.ok) throw new Error(res.statusText); return res.json(); } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
     wasm: () => partOf('rhai.wasm'), kinds: () => kinds,
     onChange: (id, band) => { Object.assign(VIEWS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });

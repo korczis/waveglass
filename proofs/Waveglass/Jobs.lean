@@ -37,7 +37,7 @@ def after : At → Event → At
   | .tuning, .own | .deaf, .own => .running
   | .tuning, .late | .running, .other | .deaf, .other => .elsewhere
   | .tuning, .broke | .running, .broke => .deaf
-  | .tuning, .refuse => .refused
+  | .tuning, .refuse | .running, .refuse => .refused
   | .tuning, .again => .due
   | s, _ => s
 
@@ -88,10 +88,32 @@ theorem elsewhere_never_tunes (e : Event) : tunes .elsewhere e = false := by cas
 theorem waits_for_readers (e : Event) (h : tunes .waiting e = true) : e = .free := by
   cases e <;> simp_all [tunes, after]
 
-/-- A job tunes only from where it waits for its turn: never while it runs, stopped, elsewhere or refused. -/
+/-- A job is started only from where it waits for its turn: never while it runs, stopped, elsewhere or refused. -/
 theorem tunes_only_when_due (s : At) (e : Event) (h : tunes s e = true) :
     s = .due ∨ s = .stranded ∨ s = .waiting := by
   cases s <;> cases e <;> simp_all [tunes, after]
+
+/-- What the runner sends to the radio: it starts the job, or goes on to the next middle its kind names, after a frame
+of its own band and while nobody listens. `allowed` is the answer of `guard`, asked before each of the two. -/
+def sends (allowed : Bool) (s : At) (e : Event) (listeners : Nat) (moves : Bool) : Bool :=
+  allowed && (tunes s e || (e = .own && after s e = .running && listeners = 0 && moves))
+
+/-- Nothing is sent that `guard` did not allow, and only at a start or for a step the job asked for, which no listener
+hears. -/
+theorem sends_only (allowed : Bool) (s : At) (e : Event) (listeners : Nat) (moves : Bool)
+    (h : sends allowed s e listeners moves = true) :
+    allowed = true ∧ ((s = .due ∨ s = .stranded ∨ s = .waiting) ∨ (s.reads = true ∧ e = .own ∧ listeners = 0 ∧ moves = true)) := by
+  simp only [sends, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+  obtain ⟨ok, start | step⟩ := h
+  · exact ⟨ok, Or.inl (tunes_only_when_due s e start)⟩
+  · obtain ⟨⟨⟨own, run⟩, quiet⟩, go⟩ := step
+    subst own
+    exact ⟨ok, Or.inr ⟨by cases s <;> simp_all [after, At.reads], rfl, quiet, go⟩⟩
+
+/-- A radio that is somebody else's gets nothing from the job, whatever happens there. -/
+theorem elsewhere_sends_nothing (allowed : Bool) (e : Event) (listeners : Nat) (moves : Bool) :
+    sends allowed .elsewhere e listeners moves = false := by
+  cases allowed <;> cases e <;> simp [sends, tunes, after]
 
 /-- The jobs at work, by their radio. -/
 def put (table : List (Nat × α)) (radio : Nat) (job : Option α) : List (Nat × α) :=

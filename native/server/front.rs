@@ -178,6 +178,9 @@ impl Reach for Streams {
     fn readers(&self, id: &str) -> usize {
         self.readers(id, &Kind::ALL)
     }
+    fn listeners(&self, id: &str) -> usize {
+        self.readers(id, &[Kind::Audio, Kind::Iq])
+    }
     fn read(&self, id: &str) -> Option<Reader> {
         self.hub(id, Kind::Frames).join()
     }
@@ -363,6 +366,17 @@ impl Front {
                 let radio = self.radio(&bridge, only)?;
                 let most = match query(&whole, "limit") { all if all.is_empty() => usize::MAX, n => n.parse().map_err(|_| (400, "limit takes a whole number".to_owned()))? };
                 self.jobs.readings(&radio.id, most).map(|v| say(200, &v)).ok_or_else(|| (404, format!("the radio {} has no job that keeps readings", radio.name)))
+            }
+            // the questions of native/survey, asked of what a radio's scan remembers
+            ("GET", "/api/survey" | "/api/emissions" | "/api/changes" | "/api/explain") => {
+                let radio = self.radio(&bridge, only)?;
+                let given = whole.split_once('?').map_or("", |(_, q)| q).split('&').filter_map(|p| p.split_once('=')).map(|(name, _)| name).filter(|n| *n != "bridge");
+                let asked = given.map(|name| (name.to_owned(), json!(query(&whole, name)))).collect();
+                match self.jobs.ask(&radio.id, &path[5..], &asked) {
+                    Some(Ok(told)) => Ok(say(200, &told)),
+                    Some(Err(why)) => Err((400, why)),
+                    None => Err((404, format!("the radio {} has no job that scans", radio.name))),
+                }
             }
             ("GET", "/api/profiles") => match self.radio(&bridge, only).and_then(|r| self.ask(&r, path, None)) {
                 Ok((status, said)) => Ok(Answer::new(status, JSON, said)),

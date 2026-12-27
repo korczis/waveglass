@@ -1,5 +1,6 @@
 // What has been found in this band: how much of it was looked at, which signals there are or were,
-// and on what grounds each is called what it is. All of it is the engine's (src/survey.js).
+// and on what grounds each is called what it is. All of it is the engine's (src/survey.js). With a `range`
+// it shows that one instead, as the scan of a whole range does (src/scan-view.js).
 (function () {
   const { mhz, keyed, set, part, node, ago, BUTTON } = window.WaveglassPanelKit;
   const EVERY_MS = 1000;
@@ -9,7 +10,7 @@
   // unseen is hatched: it is not the same as empty
   const FOG = 'repeating-linear-gradient(135deg, var(--color-default-medium) 0 2px, transparent 2px 5px)';
 
-  window.WaveglassPanels.found = { title: (say) => say('Found'), make({ root, say, word, listen, survey }) {
+  window.WaveglassPanels.found = { title: (say) => say('Found'), make({ root, say, word, listen, survey, range: whole, bandPage }) {
     const words = { any: say('All'), active: say('On air'), gone: say('Gone') };
     const said = { active: say('on air'), gone: say('gone'), unknown: say('not looked at lately') };
     const head = node(`<div class="mb-1"><div data-strip role="img" class="flex h-6 overflow-hidden rounded-base border border-default"></div>
@@ -36,6 +37,13 @@
         <span data-when class="shrink-0 text-right tabular-nums text-body"></span><span data-level class="shrink-0 min-w-12 whitespace-nowrap text-right tabular-nums text-body"></span></button>
         <button type="button" data-ask aria-expanded="false" class="shrink-0 min-h-11 min-w-11 px-2 text-xs font-medium text-fg-brand rounded-base hover:underline"></button>
         <dl data-why class="hidden w-full grid-cols-[auto_1fr] gap-x-2 px-2 pb-2 text-xs"></dl></li>`);
+      const page = s.band && bandPage ? bandPage(s.band) : '';
+      if (page) {
+        const a = node('<a data-band class="inline-flex shrink-0 min-h-11 max-w-32 items-center px-2 text-xs font-medium text-fg-brand hover:underline"><span class="truncate"></span></a>');
+        a.href = page;
+        set(a.firstChild, word(s.band));
+        li.insertBefore(a, part(li, 'ask'));
+      }
       const why = part(li, 'why');
       set(part(li, 'ask'), say('Why?'));
       li.firstChild.addEventListener('click', () => listen(Math.round(s.mhz * 1e6)));
@@ -65,9 +73,11 @@
       const memory = survey();
       if (!memory || now - painted < EVERY_MS) return;
       painted = now;
-      const edges = band.parts.length ? band.parts.flatMap((p) => [p.from, p.to]) : [(frame.freq - frame.rate / 2) / 1e6, (frame.freq + frame.rate / 2) / 1e6];
+      const edges = whole ? [whole.from_mhz, whole.to_mhz] : band.parts.length ? band.parts.flatMap((p) => [p.from, p.to]) : [(frame.freq - frame.rate / 2) / 1e6, (frame.freq + frame.rate / 2) / 1e6];
       const range = { from_mhz: Math.min(...edges), to_mhz: Math.max(...edges) };
       const map = memory.ask('survey', { ...range, points: CELLS });
+      const found = memory.ask('emissions', { ...range, state, limit: SHOWN });
+      if (!map || !found) { painted = 0; return; } // asked of a server, and not answered yet
       const cells = new Map(map.stretches.map((p) => [Math.round((p.from_mhz - range.from_mhz) / map.step_mhz), p]));
       [...strip.children].forEach((el, i) => {
         const p = cells.get(i);
@@ -75,9 +85,9 @@
         el.style.opacity = p && p.heard ? String(0.35 + 0.65 * Math.min(1, p.heard / p.looks)) : '1';
       });
       const share = Math.round(map.seen * 100);
-      set(part(head, 'seen'), say('{1} % of this band looked at since the page opened; the hatched rest is unknown, not empty.', share));
-      strip.setAttribute('aria-label', say('{1} % of this band looked at', share));
-      const { emissions, more } = memory.ask('emissions', { ...range, state, limit: SHOWN });
+      set(part(head, 'seen'), whole ? say('{1} % of the range looked at; the hatched rest is unknown, not empty.', share) : say('{1} % of this band looked at since the page opened; the hatched rest is unknown, not empty.', share));
+      strip.setAttribute('aria-label', whole ? say('{1} % of the range looked at', share) : say('{1} % of this band looked at', share));
+      const { emissions, more } = found;
       paintRows(emissions.sort((a, b) => a.mhz - b.mhz), (s) => s.id, (li, s) => row(li, s, dial));
       set(empty, !emissions.length ? say('Nothing found yet that this list would show.') : more ? say('and {1} weaker ones', more) : '');
     } };

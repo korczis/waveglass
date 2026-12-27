@@ -29,7 +29,7 @@ const WATCH_S: (f64, f64) = (1.0, 30.0);
 fn file(text: &str) -> Value {
     serde_json::from_str(text).expect("a file of server/ is JSON")
 }
-static BANDS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/bands.json")));
+pub(crate) static BANDS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/bands.json")));
 static SPEC: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/mcp.json")));
 static PLATES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/algoglyph-plates.json")));
 static ENTITIES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/entities.json")));
@@ -140,8 +140,17 @@ impl Api {
         if any { Ok(()) } else { Err("the radio sent no spectrum".into()) }
     }
 
-    /// Answers a question of native/survey, from this radio's memory and what it shows meanwhile.
+    /// Answers a question of native/survey: from what the radio's scan remembers where it has one, else from what this
+    /// radio showed us and what it shows meanwhile. To watch a radio that scans would only stop it.
     pub fn ask(&self, question: &str, args: &Map<String, Value>) -> Told {
+        let plain = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_owned);
+        let pairs: Vec<String> = args.iter().map(|(name, v)| format!("{name}={}", plain(v))).collect();
+        // anything but numbers and words is refused below, by name
+        if pairs.iter().all(|p| p.bytes().all(|b| b.is_ascii_alphanumeric() || b"_=.-".contains(&b))) {
+            if let Ok(told) = self.get(&format!("/api/{question}?{}", pairs.join("&"))) {
+                return Ok(told);
+            }
+        }
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         seen.answer(question, args, || self.began.elapsed().as_secs_f64(), |seconds, each| self.watch(seconds, |f| each(f.clone())))
     }

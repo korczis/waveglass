@@ -26,6 +26,8 @@ path = "main.rs"
 algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "52e2b958960cdeafb949bb5588fccd8b5ae8ad68", default-features = false, features = ["dsp-abi"] }
 # What the radio showed, as questions (native/survey).
 waveglass-survey = { path = "../survey" }
+# Which window of a wide range comes next (jobs/scan.rs).
+spectrum-core = { path = "../core" }
 # The radio of a worker (native/radio).
 waveglass-radio = { path = "../radio" }
 waveglass-profile = { path = "../profile" }

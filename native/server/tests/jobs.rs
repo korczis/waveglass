@@ -16,7 +16,7 @@ use waveglass::supervisor::{Device, Process, View, Way};
 const fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
-const QUICK: Times = Times { look: ms(5), left: ms(60), late: ms(400) };
+const QUICK: Times = Times { look: ms(5), left: ms(60), late: ms(400), stale: ms(100) };
 const BAND: (f64, f64) = (433_920_000.0, 2_000_000.0);
 
 fn job(v: Value) -> Job {
@@ -30,7 +30,7 @@ fn tee() -> Value {
 fn the_states_are_the_proven_ones() {
     let all_at = [At::Off, At::Due, At::Stranded, At::Waiting, At::Tuning, At::Running, At::Elsewhere, At::Deaf, At::Refused];
     let events = [Event::Save, Event::Start, Event::Stop, Event::Up, Event::Down, Event::Lose, Event::Free, Event::Own, Event::Other, Event::Late, Event::Break, Event::Refuse, Event::Again];
-    let mut seen = [0; 5];
+    let mut seen = [0; 6];
     for line in include_str!("data/proven.jsonl").lines() {
         let case: Vec<Value> = serde_json::from_str(line).unwrap();
         match case[0].as_str().unwrap() {
@@ -45,6 +45,11 @@ fn the_states_are_the_proven_ones() {
                 let said = match case[2].as_str().unwrap() { "unsaid" => json!({}), "off" => json!({ "x": false }), "on" => json!({ "x": true }), _ => json!({ "x": "yes" }) };
                 assert_eq!((powers(&record, &said).is_some(), powers(&record, &json!({ "switches": said })).is_some()), (case[3] == true, case[3] == true), "{line}");
                 seen[1] += 1;
+            }
+            "held" => {
+                let n = |i: usize| case[i].as_i64().unwrap();
+                assert_eq!(waveglass::jobs::scan::held(n(1), n(2), n(3)), n(4), "{line}");
+                seen[5] += 1;
             }
             "row" => {
                 let db: Vec<f64> = serde_json::from_value(case[1].clone()).unwrap();
@@ -69,7 +74,7 @@ fn the_states_are_the_proven_ones() {
             }
         }
     }
-    assert_eq!(seen, [117, 8, 6, 21, 30]);
+    assert_eq!(seen, [117, 8, 6, 21, 30, 8]);
 }
 
 /// What keeps the results of a decode job on 433.92 MHz with these fields.
@@ -180,6 +185,9 @@ impl Reach for Fake {
     }
     fn readers(&self, _: &str) -> usize {
         *self.others.lock().unwrap() + usize::from(self.reads())
+    }
+    fn listeners(&self, _: &str) -> usize {
+        0
     }
     fn read(&self, _: &str) -> Option<Reader> {
         self.hub.lock().unwrap().as_ref()?.join()

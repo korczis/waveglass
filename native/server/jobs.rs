@@ -1,7 +1,7 @@
 //! What a radio is for, when it is for something: its job (ADR 0028).
 //!
 //! A job is data in the radio's record: `{ "kind": "watch", "tuning": { "freq": 433920000 } }`. The kinds are a
-//! registry ([`KINDS`]), each a record and its code in a file of its own (jobs/watch.rs, jobs/decode.rs), so a new one is a new
+//! registry ([`KINDS`]), each a record and its code in a file of its own (jobs/watch.rs, jobs/decode.rs, jobs/scan.rs), so a new one is a new
 //! file and a line there, and no branch anywhere else. The server runs the job with no page open (runner.rs).
 //!
 //! A job never puts a voltage on an antenna and never transmits, whatever it says: it names only what its kind
@@ -16,13 +16,14 @@
 //! assert_eq!(serde_json::to_string(&job).unwrap(), r#"{"kind":"watch","tuning":{"freq":433920000}}"#);
 //! ```
 pub mod decode;
+pub mod scan;
 pub mod watch;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 /// The kinds of job there are.
-pub static KINDS: &[&Kind] = &[&watch::KIND, &decode::KIND];
+pub static KINDS: &[&Kind] = &[&watch::KIND, &decode::KIND, &scan::KIND];
 
 /// A kind of job: what it takes, and what it keeps of what its radio receives.
 pub struct Kind {
@@ -44,6 +45,16 @@ pub trait Keep: Send {
     fn take(&mut self, frame: Frame);
     /// `last` in the API: a small one for a card, at `now` in seconds since 1970. None before the first frame.
     fn last(&self, now: f64) -> Option<Value>;
+    /// Its answer to a question of native/survey (what was looked at, what was found, what is new, why) at `now`; None
+    /// for a kind that remembers no spectrum.
+    fn ask(&self, _question: &str, _asked: &Map<String, Value>, _now: f64) -> Option<Result<Value, String>> {
+        None
+    }
+    /// Where it wants the middle of its band next, in Hz: asked before the radio is tuned, and with each frame of the
+    /// band while nobody listens. None for a kind that stands where its tuning says.
+    fn centre(&mut self) -> Option<u64> {
+        None
+    }
     /// All it keeps, the newest `most` of it; None for a kind that keeps only the last.
     fn all(&self, _now: f64, _most: usize) -> Option<Value> {
         None
@@ -100,13 +111,19 @@ impl Job {
     }
 }
 
+fn whole(v: &Value) -> bool {
+    v.as_u64().is_some_and(|n| n > 0)
+}
 /// Whether its tuning names a band: it has a centre, and every value is of its kind. Whether the radio reaches it,
 /// the radio says.
 fn band(job: &Job) -> Result<(), String> {
-    let whole = |v: &Value| v.as_u64().is_some_and(|n| n > 0);
     if !job.tuning.get("freq").is_some_and(whole) {
         return Err(format!("a job of the kind {} needs tuning.freq, the middle of its band in whole Hz", job.kind));
     }
+    values(job)
+}
+/// Whether every value of its tuning is of its kind.
+fn values(job: &Job) -> Result<(), String> {
     let each = |v: &Value, holds: fn(&Value) -> bool| v.as_object().is_some_and(|o| o.values().all(holds));
     for (name, value) in &job.tuning {
         let (holds, wrong) = match name.as_str() {
@@ -149,6 +166,8 @@ pub struct Frame {
     pub rate: f64,
     pub floor: Option<f64>,
     pub peaks: Vec<Peak>,
+    /// It only draws: its peaks were left out, which is not the same as having none.
+    pub between: bool,
     /// The levels over the band, in dBFS.
     pub db: Vec<f64>,
     /// What the devices of the band said, where some protocol sends in it.
@@ -160,6 +179,8 @@ pub struct Frame {
 pub struct Peak {
     pub hz: f64,
     pub db: f64,
+    /// What its own transmission calls it: anybody can send a name.
+    pub name: Option<String>,
 }
 impl Frame {
     /// The frame in an event of /api/stream.
@@ -274,7 +295,7 @@ impl At {
             (Self::Tuning | Self::Deaf, E::Own) => Self::Running,
             (Self::Tuning, E::Late) | (Self::Running | Self::Deaf, E::Other) => Self::Elsewhere,
             (Self::Tuning | Self::Running, E::Break) => Self::Deaf,
-            (Self::Tuning, E::Refuse) => Self::Refused,
+            (Self::Tuning | Self::Running, E::Refuse) => Self::Refused,
             (Self::Tuning, E::Again) => Self::Due,
             (same, _) => same,
         }

@@ -129,6 +129,9 @@ def main : IO Unit := do
       for age in [10, 1000] do
         let kept := Readings.keep number age 100 (came.foldl (fun all t => Readings.put t all) [])
         IO.println s!"[\"keep\",{number},{age},100,{came},{kept}]"
+  -- where a window of a scan is tuned to, inside the range and past either end
+  for c in [(-3 : Int), 9, 10, 11, 19, 20, 21, 400] do
+    IO.println s!"[\"held\",{c},10,20,{Scan.held c 10 20}]"
   -- a frame's levels as a row of at most so many values
   for n in [0, 1, 3, 4, 5, 10, 37] do
     for most in [1, 4, 64] do
