@@ -156,6 +156,7 @@ bar says what each part is.
   kept in this browser, listed in the About pane and forgotten with one button. Loading the page
   again never tunes a radio others listen to, and never starts the sound. A link that says nothing of the
   squelch leaves yours as it is; `sq=0` in it opens the page with the squelch off, `sq=12` at 12 dB.
+  Narrow FM and AM have a squelch of their own, `p.squelch`, and `sq` does not touch it.
 - **Opens a radio at home from anywhere.** A radio behind NAT waits at a small rendezvous, the page calls it
   there, and the two talk directly and encrypted over WebRTC: no port forwarded, no VPN. Everyone may listen
   when its owner says so; a tune needs its key. See
@@ -228,6 +229,11 @@ bar says what each part is.
 - **Shows what is there.** Live spectrum with peak hold, a waterfall, the strongest carriers
   snapped to the channel grid, an S-meter (dB above the noise floor), squelch, and the channel you
   listen to shaded on the spectrum.
+- **Is silent while nobody speaks.** Narrow FM and AM open when a signal quiets the noise above the voice, so the
+  gain does not matter. While the channel is shut, the page says so and has a button to open it. Narrow FM follows
+  a transmitter up to 2.5 kHz off its frequency, but not a neighbour's channel, and names the low tone (CTCSS)
+  that says which group is called. An expression of your own can decide instead. What was measured, and where it
+  fails, is in [`profiles/`](profiles/README.md#the-blocks).
 - **Records what you hear.** `R` starts a recording of the demodulated audio (48 kHz stereo) and ends it, a
   second or hours later. The arrow beside **Record** chooses the format: WAV and FLAC are exact, Opus and
   AAC are small and offered where the browser has them, and a 32-bit float WAV is for further work. The

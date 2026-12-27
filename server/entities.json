@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 41,
+   "count": 42,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -7462,6 +7462,29 @@
   },
   {
    "kind": "feature",
+   "id": "voice-squelch",
+   "title": "Squelch and carrier following",
+   "summary": "An empty voice channel is silent, a transmitter off its frequency is followed, and the tone that names a group is read.",
+   "page": "https://korczis.github.io/waveglass/features/voice-squelch/",
+   "api": "https://korczis.github.io/waveglass/api/features/voice-squelch.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "receiver-apply"
+    ],
+    "operation": [
+     "get-api-profiles",
+     "post-api-profiles"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "band-tree",
    "title": "The tree of bands",
    "summary": "Find a band by its kind, its name or a frequency, and see where something is heard before you go there.",
@@ -8520,6 +8543,7 @@
    "relations": {
     "feature": [
      "receive-profiles",
+     "voice-squelch",
      "agents"
     ]
    }
@@ -8866,7 +8890,8 @@
    },
    "relations": {
     "feature": [
-     "receive-profiles"
+     "receive-profiles",
+     "voice-squelch"
     ]
    }
   },
@@ -8885,7 +8910,8 @@
    },
    "relations": {
     "feature": [
-     "receive-profiles"
+     "receive-profiles",
+     "voice-squelch"
     ]
    }
   },

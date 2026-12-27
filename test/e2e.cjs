@@ -2078,6 +2078,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.goto(`${URL}?f=98.000&sr=8&m=wfm&listen=99.1${q}${/[?&]demo=1/.test(back) ? '&demo=1' : ''}`);
       await page.waitForFunction((v) => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === v, value);
     };
+    await opened('&sq=0', '0'); // on a receiver that goes by the level: the step before may leave one with a squelch of its own
     await page.locator('#in-squelch').fill('17'); // the reader's own, kept in this browser
     await opened('', '17');
     assert.match(page.url(), /[?&]sq=17(&|$)/, 'the link of this page says it');
@@ -2088,7 +2089,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.locator('#in-squelch').fill('0');
     await opened('', '0');
     await page.goto(back);
-    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
   });
 
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
