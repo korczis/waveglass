@@ -6,15 +6,30 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { atOnce, writeCards } from '../scripts/og.mjs';
+import { crc32 } from 'node:zlib';
+import { atOnce, wholePng, writeCards } from '../scripts/og.mjs';
 
 const site = 'https://example.test/';
 const page = (n, title = `T${n}`) => ({ path: `p${n}/`, title, kind: 'K', description: 'D' });
 const tmp = () => mkdtempSync(join(tmpdir(), 'wg-og-'));
-/** A renderer in shell: $8 is the file it writes, `log` its own diary. */
+/** A whole PNG of 1200x630 that says `words` in a text chunk. */
+function png(words) {
+  const size = Buffer.alloc(13);
+  size.writeUInt32BE(1200, 0);
+  size.writeUInt32BE(630, 4);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), ...[['IHDR', size], ['tEXt', Buffer.from(words)], ['IEND', Buffer.alloc(0)]].flatMap(([type, data]) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [long, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    long.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return [long, body, sum];
+  })]);
+}
+/** A renderer in shell: $8 is the file it writes, `log` its own diary, `png` draws what it is given. */
 function renderer(dir, body) {
   const bin = join(dir, 'draw.sh');
-  writeFileSync(bin, `#!/bin/sh\nlog='${dir}/log'\n${body}\n`, { mode: 0o755 });
+  writeFileSync(join(dir, 'png.mjs'), `import { readFileSync } from 'node:fs';\nimport { crc32 } from 'node:zlib';\n${png}\nprocess.stdout.write(png(readFileSync(0, 'utf8')));\n`);
+  writeFileSync(bin, `#!/bin/sh\nlog='${dir}/log'\npng() { NODE_V8_COVERAGE= '${process.execPath}' '${dir}/png.mjs' > "$8"; }\n${body}\n`, { mode: 0o755 });
   return { ext: 'png', site, bin, dir: join(dir, 'og'), drawn: join(dir, 'drawn') };
 }
 const lines = (dir) => (existsSync(join(dir, 'log')) ? readFileSync(join(dir, 'log'), 'utf8').trim().split('\n') : []);
@@ -25,14 +40,14 @@ test('half of the processors draw, one at least and four at most', () => {
 });
 test('a card drawn once is copied after that, and one whose words changed is drawn', async () => {
   const dir = tmp();
-  const how = renderer(dir, 'echo drawn >> "$log"; cat > "$8"');
+  const how = renderer(dir, 'echo drawn >> "$log"; png "$@"');
   for (const title of ['X', 'X', 'Y', 'X']) assert.deepEqual(await writeCards([page(1, title)], how), ['p1']);
   assert.equal(lines(dir).length, 2);
   assert.match(readFileSync(join(how.dir, 'p1.png'), 'utf8'), />X</);
 });
 test('cards the pages no longer use leave the cache when only theirs are kept', async () => {
   const dir = tmp();
-  const how = renderer(dir, 'echo drawn >> "$log"; cat > "$8"');
+  const how = renderer(dir, 'echo drawn >> "$log"; png "$@"');
   await writeCards([page(1), page(2)], how);
   await writeCards([page(2), page(3)], how);
   assert.equal(readdirSync(how.drawn).length, 3, 'a build keeps what other branches drew');
@@ -40,6 +55,41 @@ test('cards the pages no longer use leave the cache when only theirs are kept', 
   assert.equal(readdirSync(how.drawn).length, 2);
   await writeCards([page(2), page(3)], how);
   assert.equal(lines(dir).length, 3, 'those kept are the ones in use');
+});
+test('a PNG is whole only with every chunk, its sum and its end', () => {
+  const whole = png('words');
+  assert.ok(wholePng(whole));
+  for (let n = 0; n < whole.length; n += 1) assert.equal(wholePng(whole.subarray(0, n)), false, `cut to ${n}`);
+  for (let n = 0; n < whole.length; n += 1) {
+    const bad = Buffer.from(whole);
+    bad[n] ^= 1;
+    assert.equal(wholePng(bad), false, `byte ${n} changed`);
+  }
+  assert.equal(wholePng(Buffer.concat([whole, Buffer.from('x')])), false, 'something after its end');
+});
+test('a kept card that is cut or changed is drawn again, and the cache holds it whole after that', async () => {
+  const dir = tmp();
+  const how = renderer(dir, 'echo drawn >> "$log"; png "$@"');
+  await writeCards([page(1)], how);
+  const kept = join(how.drawn, readdirSync(how.drawn)[0]);
+  const good = readFileSync(kept);
+  const changed = Buffer.from(good);
+  changed[60] ^= 1;
+  for (const [n, bad] of [good.subarray(0, 200), changed, Buffer.alloc(0)].entries()) {
+    writeFileSync(kept, bad);
+    await writeCards([page(1)], how);
+    assert.ok(readFileSync(join(how.dir, 'p1.png')).equals(good), 'the page gets the whole one');
+    assert.ok(readFileSync(kept).equals(good), 'and so does the cache');
+    assert.equal(lines(dir).length, n + 2);
+  }
+});
+test('a renderer that says all is well and leaves half a card, or none, is refused', async () => {
+  const dir = tmp();
+  for (const body of ['printf half > "$8"', ':']) {
+    const how = renderer(dir, body);
+    await assert.rejects(writeCards([page(1)], how), /left no whole PNG for the card of 'p1\/'/);
+    assert.deepEqual(readdirSync(how.drawn), []);
+  }
 });
 test('without a renderer each card stays SVG', async () => {
   const dir = tmp();
@@ -49,7 +99,7 @@ test('without a renderer each card stays SVG', async () => {
 test('as many draw at a time as asked, never more, and each page gets its own card', async () => {
   const dir = tmp();
   // each says how many draw beside it, itself included
-  const how = renderer(dir, `mkdir -p '${dir}/now'; : > '${dir}/now/'$$; cat > "$8"; sleep 0.3; ls '${dir}/now' | wc -l >> "$log"; rm '${dir}/now/'$$`);
+  const how = renderer(dir, `mkdir -p '${dir}/now'; : > '${dir}/now/'$$; png "$@"; sleep 0.3; ls '${dir}/now' | wc -l >> "$log"; rm '${dir}/now/'$$`);
   const pages = Array.from({ length: 9 }, (_, n) => page(n));
   assert.deepEqual(await writeCards(pages, { ...how, parallel: 3 }), pages.map((p) => p.path.slice(0, -1)));
   const beside = lines(dir).map(Number);
@@ -60,7 +110,7 @@ test('as many draw at a time as asked, never more, and each page gets its own ca
 });
 test('a refused card is an error that names its page, no further card starts and nothing of it is kept', async () => {
   const dir = tmp();
-  const how = renderer(dir, 'svg=$(cat); echo x >> "$log"; printf half > "$8"; case "$svg" in *T1*) echo "bad font" >&2; exit 3;; esac');
+  const how = renderer(dir, 'svg=$(cat); echo x >> "$log"; printf %s "$svg" | png "$@"; case "$svg" in *T1*) echo "bad font" >&2; exit 3;; esac');
   await assert.rejects(writeCards([page(0), page(1), page(2), page(3)], { ...how, parallel: 1 }), /refused the card of 'p1\/': bad font/);
   assert.equal(lines(dir).length, 2);
   assert.deepEqual(readdirSync(how.drawn).filter((f) => !/^[0-9a-f]{64}\.png$/.test(f)), []);
@@ -83,7 +133,7 @@ test('a build stopped while it draws leaves no card to be copied, and the next o
   assert.deepEqual(readdirSync(how.drawn).filter((f) => f.endsWith('.png')), [], 'half a card is no card');
   const other = join(how.drawn, `${'0'.repeat(64)}.png.${process.pid}.part`);
   writeFileSync(other, 'another build draws it now');
-  await writeCards([page(1)], { ...how, ...renderer(dir, 'cat > "$8"') });
+  await writeCards([page(1)], { ...how, ...renderer(dir, 'png "$@"') });
   assert.match(readFileSync(join(how.dir, 'p1.png'), 'utf8'), />T1</);
   assert.deepEqual(readdirSync(how.drawn).filter((f) => f.endsWith('.part')), [other.slice(how.drawn.length + 1)], 'one that is being drawn stays');
 });

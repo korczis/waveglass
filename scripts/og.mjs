@@ -6,10 +6,11 @@
 // which, and Pages, built in CI, always gets PNG (test/entities.test.mjs refuses anything else).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32 } from 'node:zlib';
 import { esc } from './routes.mjs';
 import { ogName } from './shell.mjs';
 
@@ -78,6 +79,18 @@ export function pngSize(bytes) {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
+/** Whether the bytes are one whole PNG: every chunk as long as it says and with its CRC, IEND the last. */
+export function wholePng(bytes) {
+  if (!pngSize(bytes)) return false;
+  for (let at = 8; at + 12 <= bytes.length;) {
+    const end = at + 12 + bytes.readUInt32BE(at);
+    if (end > bytes.length || crc32(bytes.subarray(at + 4, end - 4)) !== bytes.readUInt32BE(end - 4)) return false;
+    if (bytes.toString('latin1', at + 4, at + 8) === 'IEND') return end === bytes.length;
+    at = end;
+  }
+  return false;
+}
+
 /** 'png' when `bin` renders, else 'svg': the format every card of this build has. */
 export function format(bin = 'rsvg-convert') {
   const r = spawnSync(bin, ['--version'], { encoding: 'utf8' });
@@ -108,7 +121,7 @@ function draw(bin, svg, file, path) {
 
 /** Writes og/<name>.<ext> for every page into `dir`, `parallel` at a time; gives the names. A refused
  * card is an error, and one drawn before is copied from `drawn`: a build draws only the cards that
- * changed. A card enters `drawn` by a rename once it is whole, so a build that was stopped leaves no
+ * changed. One that is no whole PNG is drawn again. A card enters `drawn` by a rename once it is whole, so a build that was stopped leaves no
  * half card there to be copied by the next. With `only`, cards these pages do not use leave `drawn`. */
 export async function writeCards(pages, { dir, site, ext, bin = 'rsvg-convert', drawn = DRAWN, parallel = atOnce(), only = false }) {
   mkdirSync(dir, { recursive: true });
@@ -123,11 +136,17 @@ export async function writeCards(pages, { dir, site, ext, bin = 'rsvg-convert', 
     if (ext === 'svg') { writeFileSync(join(dir, `${name}.svg`), svg); return; }
     const kept = join(drawn, `${createHash('sha256').update(svg).digest('hex')}.png`);
     used.add(kept);
-    if (!existsSync(kept)) {
+    let png = existsSync(kept) && readFileSync(kept);
+    if (!png || !wholePng(png)) {
       const part = `${kept}.${process.pid}.part`;
-      try { await draw(bin, svg, part, p.path); renameSync(part, kept); } finally { rmSync(part, { force: true }); }
+      try {
+        await draw(bin, svg, part, p.path);
+        png = existsSync(part) && readFileSync(part);
+        if (!png || !wholePng(png)) throw new Error(`og: ${bin} left no whole PNG for the card of '${p.path}'`);
+        renameSync(part, kept);
+      } finally { rmSync(part, { force: true }); }
     }
-    copyFileSync(kept, join(dir, `${name}.png`));
+    writeFileSync(join(dir, `${name}.png`), png);
   };
   const used = new Set();
   const left = [...pages];
