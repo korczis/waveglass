@@ -144,7 +144,7 @@ for a tone with the angular frequency $\omega$. The voice is still there, at hal
 
 What does the detector do if nobody is transmitting? The mean settles on the noise, and the noise is divided by itself. A length of pure noise varies by half of its mean, so the result is as loud as a station with a tone at 74 % of modulation. The noise of an empty channel is as loud as a voice, however weak it is in truth.
 
-That is not a fault but the other side of dividing. It cannot be mended in this stage, because the length alone does not tell the two apart. This is what the squelch is for. It listens above the voice, where nobody speaks: a carrier makes the noise there quieter, however weak or strong the radio's gain leaves both. If the noise is not quieted by as much as you ask, the sound stays closed. An AM carrier quiets it slowly, so a good value is 4 dB, less than with FM.
+That is not a fault but the other side of dividing. It cannot be mended in this stage, because the length alone does not tell the two apart. This is what the squelch is for. It listens above the voice, where nobody speaks: a carrier makes the noise there quieter, however weak or strong the radio's gain leaves both. If the noise is not quieted by as much as you ask, the sound stays closed. An AM carrier quiets it slowly, so waveglass asks for only 2 dB here, less than with FM. In ten minutes of synthetic white noise that never opened it, though the noise came close.
 
 ## What to do when you listen
 
