@@ -118,7 +118,7 @@
     if (answered && picked) radios.close();
     return answered;
   } });
-  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s) });
+  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), records: JSON.parse($('drivers').textContent) });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
@@ -662,6 +662,8 @@
   const HANDLE = 12; // px, at most: two close edges share the room between them
   let grip = 0; // where in the handle the pointer took hold, px from its middle
   let handle = HANDLE;
+  let widthHeld = 0; // the channel's width when the press took hold of an edge
+  let edgeMoved = false; // this press has set the width, so its end is no click
   let edgesDrawn = '';
   function paintEdges(xs) {
     const chart = charts['chart-spectrum'];
@@ -679,9 +681,9 @@
         draggable: 'horizontal', ignore: !at.length || !chart.containPixel({ gridIndex: 0 }, [x, top + 1]),
         shape: { x: 0, y: 0, width: handle, height: bottom - top }, style: { fill: 'rgba(0,0,0,0)' },
         // the pointer, not the handle, decides: a redraw puts the handle back on the step
-        ondragstart: (ev) => { grip = ev.offsetX - (ev.target.x + handle / 2); },
+        ondragstart: (ev) => { grip = ev.offsetX - (ev.target.x + handle / 2); widthHeld = width(); },
         // each edge moves its own way: the left one past the dial only narrows the channel
-        ondrag: (ev) => setWidth(edgeWidth(chart, i, ev.offsetX - grip, top), false),
+        ondrag: (ev) => { setWidth(edgeWidth(chart, i, ev.offsetX - grip, top), false); edgeMoved ||= width() !== widthHeld; },
         ondragend: (ev) => { edgesDrawn = ''; setWidth(edgeWidth(chart, i, ev.offsetX - grip, top)); } };
     }) });
   }
@@ -1197,11 +1199,13 @@
   const AIM_PX = 8;
   function clickToListen(id) {
     const chart = charts[id];
-    chart.getZr().on('click', (ev) => {
+    $(id).addEventListener('pointerdown', () => { edgeMoved = false; }, { capture: true });
+    window.WaveglassPan.presses($(id), (px, py) => {
+      if (edgeMoved) return;
       if (id === 'chart-analysis' && view() === 'history') return;
-      if (!chart.containPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY])) return;
-      const [x] = chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY]);
-      const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX + AIM_PX, ev.offsetY])[0] - x) * 1e6;
+      if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return;
+      const [x] = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
+      const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [px + AIM_PX, py])[0] - x) * 1e6;
       const signals = (state.signals || []).filter((s) => s.live).map((s) => s.hz);
       const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: onGrid });
       if (hz !== state.dial || !state.params.listen) setDial(hz, true);
@@ -2541,6 +2545,16 @@
     if (await remotes.choose(id, key || undefined) && (!key || state.src.verified)) radios.close();
   }
 
+  /** Says which switch of this radio the link asked for in vain, after an error its tune may have shown. */
+  function sayHeldBack(link) {
+    const held = frontEnd.heldBack(link).join(', ');
+    if (!held) return;
+    const box = $('tune-error');
+    const before = box.classList.contains('hidden') ? [] : [box.textContent];
+    box.textContent = [...before, say('{1} was left as it was: it puts a voltage on the antenna, so no link turns it on or off. That is done by hand.', held)].join(' ');
+    box.classList.remove('hidden');
+  }
+
   // ---- boot -----------------------------------------------------------------------------------------
   async function pickSource(url) {
     if (url.demo && !url.remote) return demoSource();
@@ -2579,6 +2593,7 @@
     takeLimits(s ? s.limits : { ...window.WaveglassDemo.LIMITS, profiles: SHIPPED });
     buildForm(state.limits);
     Object.assign(url.tune, frontEnd.fromUrl(new URLSearchParams(location.search))); // the radio has said its gains
+    const link = new URLSearchParams(location.search); // before the address is written anew
     initRadio();
     initDial();
     initKeys();
@@ -2612,6 +2627,7 @@
     if (state.lacking && state.params && !state.refused) sayLacking();
     state.notice = state.lacking = '';
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
+    if (!url.remote) sayHeldBack(link);
     applySquelch();
     paintPlay();
     if (url.explain) setExplain(true, true);
@@ -2622,7 +2638,7 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) openRemote(url.remote, key);
+    if (url.remote) openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();

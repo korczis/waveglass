@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use spectrum_core::block::{Block, Format};
+use spectrum_core::pace::Pace;
 use spectrum_core::ring::{Piece, Ring};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
@@ -612,7 +613,8 @@ impl Inner {
         *lock(&self.state) = State { streaming: true, since: Some(unix()), ..State::default() };
         let mut work = Work::new(self, &t)?;
         let mut room = vec![C32::new(0.0, 0.0); t.fft * SPECTRA];
-        let (mut heard, mut idle) = (Instant::now(), None);
+        let (mut heard, mut idle, mut pace) = (Instant::now(), None, Pace::default());
+        let mut last = heard;
         while !self.over() {
             if self.readers() > 0 {
                 idle = None;
@@ -628,6 +630,9 @@ impl Inner {
             match dev.read(&mut room) {
                 Got::Samples(n) => {
                     heard = Instant::now();
+                    if pace.races(n, t.rate, (heard - std::mem::replace(&mut last, heard)).as_nanos() as u64) {
+                        return Err("the radio gave the same samples again: it is opened anew".into());
+                    }
                     work.block(&t, &room[..n], asked)?;
                 }
                 got => {
