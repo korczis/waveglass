@@ -35,9 +35,11 @@ impl Wrong {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Choice {
     pub profile: String,
-    /// As it was asked for: the plan says what each came to.
     #[serde(default)]
     pub wishes: BTreeMap<String, Value>,
+    /// The same as they were asked for, before each was brought to a step: told in the plan, never run by.
+    #[serde(default)]
+    pub words: BTreeMap<String, Value>,
     /// Those the last request named; the others were kept from an earlier one.
     #[serde(default)]
     pub asked: BTreeSet<String>,
@@ -73,7 +75,7 @@ impl Registry {
             Some(p) => p,
             None => self.profile(&now.profile).map_err(|e| Wrong::of(vec![e]))?,
         };
-        let mut next = Choice { profile: to.id.clone(), wishes: now.wishes.clone(), asked: BTreeSet::new() };
+        let mut next = Choice { profile: to.id.clone(), wishes: now.wishes.clone(), words: now.words.clone(), asked: BTreeSet::new() };
         if to.id != now.profile {
             // another profile's width means nothing here: only a choice that fits it goes along
             next.wishes.retain(|k, v| self.parameter(k).is_some_and(|p| p.range().is_none()) && to.parameters.get(k).is_none_or(|p| p.take(v).is_ok()));
@@ -88,9 +90,10 @@ impl Registry {
             let spec = to.parameters.get(&name).or_else(|| if strict { None } else { self.parameter(&name) });
             let no = |code, message: String, remedy: &str| Wrong::of(vec![Refusal::new(code, &to.id, &name, value.clone(), message, remedy)]);
             let spec = spec.ok_or_else(|| no("unknown_parameter", format!("{} has no parameter {name}", to.label), "Ask for its parameters first."))?;
-            spec.take(value).map_err(|why| no("bad_value", format!("{name} {why}"), "Choose a value it takes."))?;
+            let taken = spec.take(value).map_err(|why| no("bad_value", format!("{name} {why}"), "Choose a value it takes."))?;
             next.asked.insert(name.clone());
-            next.wishes.insert(name, value.clone());
+            next.words.insert(name.clone(), value.clone());
+            next.wishes.insert(name, taken);
         }
         Ok(next)
     }
@@ -98,7 +101,11 @@ impl Registry {
     pub fn plan(&self, of: &Choice, at: Place) -> Result<Plan, Wrong> {
         let its = &self.profile(&of.profile).map_err(|e| Wrong::of(vec![e]))?.parameters;
         let (parameters, saved) = of.wishes.iter().filter(|(k, _)| its.contains_key(*k)).map(|(k, v)| (k.clone(), v.clone())).partition(|(k, _)| of.asked.contains(k));
-        self.resolve(&Request { profile: of.profile.clone(), parameters, saved, rate: at.rate, offset: at.offset, target: at.target.into() }).map_err(Wrong::of)
+        let mut plan = self.resolve(&Request { profile: of.profile.clone(), parameters, saved, rate: at.rate, offset: at.offset, target: at.target.into() }).map_err(Wrong::of)?;
+        for (name, p) in plan.parameters.iter_mut().filter(|(_, p)| p.origin != "profile") {
+            p.requested = of.words.get(name).unwrap_or(&p.requested).clone();
+        }
+        Ok(plan)
     }
     /// A choice as a radio's API answers it: the profile with its parameters, and the older form.
     pub fn told(&self, of: &Choice, plan: &Plan) -> Map<String, Value> {
@@ -106,10 +113,7 @@ impl Registry {
         let own: Map<_, _> = plan.parameters.iter().map(|(k, p)| (k.clone(), p.value.clone())).collect();
         let mut said = Map::from_iter([("mode".to_owned(), json!(mode)), ("profile".into(), json!(of.profile))]);
         for name in OLD {
-            let kept = || {
-                let p = self.parameter(name).filter(|p| p.range().is_none())?;
-                Some(of.wishes.get(name).and_then(|v| p.take(v).ok()).unwrap_or(p.default.clone()))
-            };
+            let kept = || Some(of.wishes.get(name).cloned().unwrap_or(self.parameter(name).filter(|p| p.range().is_none())?.default.clone()));
             said.insert(name.into(), own.get(name).cloned().or_else(kept).unwrap_or_default());
         }
         said.insert("parameters".into(), own.into());

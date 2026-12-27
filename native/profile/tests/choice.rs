@@ -38,6 +38,18 @@ fn a_plan_says_who_asked_for_a_value_and_in_what_words() {
     // and what goes along to another profile and back was not asked for there
     let back = chosen(&all, &chosen(&all, &next, json!({ "mode": "nfm" })), json!({ "mode": "wfm" }));
     assert_eq!((of(&back, "width").2, of(&back, "deemph")), ("profile", (json!(75), json!(75), "saved")));
+    // the words are told and nothing runs by them: the older form has numbers, and a new version of a
+    // profile that takes the value in force is not refused for the words it was asked in
+    let voice = chosen(&all, &chosen(&all, &first, json!({ "deemph": "75" })), json!({ "mode": "nfm" }));
+    assert_eq!(all.told(&voice, &all.plan(&voice, HERE).unwrap())["deemph"], json!(75));
+    let own = |most: i64| { let mut p = narrow(); p["parameters"] = json!({ "width": { "default": 6000, "max": most } }); Registry::with("test", [("n".to_owned(), Ok(p))]).unwrap() };
+    let c = chosen(&own(12_000), &own(12_000).first(), json!({ "profile": "local.profile.narrow", "width": 10_200 }));
+    let p = own(10_000).plan(&c, HERE).unwrap().parameters.remove("width").unwrap();
+    assert_eq!((p.requested, p.value), (json!(10_200), json!(10_000)));
+    // a choice of before the words were kept still runs
+    let older = Choice { profile: c.profile, wishes: c.wishes, ..Choice::default() };
+    let p = own(12_000).plan(&older, HERE).unwrap().parameters.remove("width").unwrap();
+    assert_eq!((p.requested, p.value, p.origin), (json!(10_000), json!(10_000), "saved"));
 }
 #[test]
 fn a_choice_that_does_not_fit_stays_behind_and_one_refused_changes_nothing() {
