@@ -1841,7 +1841,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => window.__sdr.params.listen === 446406250);
       await page.waitForFunction(() => window.__sdr.player && window.__sdr.last.channel && window.__sdr.last.channel.open === false, null, { timeout: 20000 });
       await page.waitForSelector('#squelch-why', { state: 'visible' });
-      assert.match(await page.textContent('#squelch-why'), /no signal strong enough/);
+      assert.match(await page.textContent('#squelch-why'), /the squelch is shut/);
       assert.match(await page.getAttribute('#squelch-why', 'title'), /weak station can still be there/);
       assert.equal(await page.textContent('#squelch-state'), 'closed');
       await page.waitForTimeout(700);
@@ -2033,6 +2033,19 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '25');
     await page.goto(back);
     await page.waitForFunction((v) => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === v, before);
+  });
+
+  await step('a receiver with a squelch of its own takes it from p.squelch, and sq of an older link leaves it as shipped', async () => {
+    const back = page.url();
+    for (const [said, value] of [['sq=12', '4'], ['sq=0', '4'], ['p.squelch=0', '0'], ['p.squelch=7&sq=12', '7']]) {
+      await page.goto(`${URL}?f=446.1&m=nfm&${said}${/[?&]demo=1/.test(back) ? '&demo=1' : ''}`);
+      await page.waitForFunction((v) => window.__sdr && window.__sdr.frames > 1 && window.__sdr.params.mode === 'nfm' && document.getElementById('in-squelch').value === v, value)
+        .catch(async () => { throw new Error(`${said}: the squelch stands at ${await page.inputValue('#in-squelch')} and not at ${value}`); });
+      const q = new URLSearchParams(page.url().split('?')[1]);
+      assert.deepEqual([q.get('sq'), q.get('p.squelch')], [null, value === '4' ? null : value], `${said}: the link of this page`);
+    }
+    await page.goto(back);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);
   });
 
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {

@@ -296,7 +296,8 @@
     }
     q.set('step', String(state.step));
     if (state.module) q.set('module', state.module); else q.delete('module');
-    if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
+    // only where the level decides: a receiver's own squelch is one of its parameters, p.squelch
+    if (state.squelch && !(p && noiseSquelch())) q.set('sq', String(state.squelch)); else q.delete('sq');
     if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
     if (state.src.remote) q.delete('demo');
     if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');

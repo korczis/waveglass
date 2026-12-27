@@ -171,6 +171,7 @@ Nothing has to change. `wfm`, `nfm` and `am` are other names of three shipped pr
 | Before | Now, beside it |
 | --- | --- |
 | `?m=nfm&bw=11` in a link | `m` takes any id; other settings are `p.<name>`, such as `p.deviation=2500` |
+| `?m=nfm&sq=12` in a link | `p.squelch=12`; `sq` is by level and counts only where a receiver has no squelch of its own, `p.squelch=0` opens it |
 | `{"mode": "nfm", "width": 11000}` | `{"profile": "waveglass.profile.analog.fm.voice", "parameters": {"width": 11000}}` |
 | `deemph`, `blend`, `stereo` in an answer | the same values also in `parameters` |
 | `limits.modes` in the status | `limits.profiles`: every profile, with its settings |
