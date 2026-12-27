@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 40,
+   "count": 41,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -118,7 +118,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 20,
+   "count": 21,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -128,7 +128,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 28,
+   "count": 30,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -314,7 +314,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=446.100&sr=2&m=nfm&step=6250",
    "facts": {
     "audience": "listen, integrate",
-    "sections": 9,
+    "sections": 10,
     "cites": 15
    },
    "relations": {
@@ -7405,6 +7405,28 @@
   },
   {
    "kind": "feature",
+   "id": "frequency-modules",
+   "title": "From a frequency to a view",
+   "summary": "Five steps show how the frequency on the dial became what you see, and each can be pressed.",
+   "page": "https://korczis.github.io/waveglass/features/frequency-modules/",
+   "api": "https://korczis.github.io/waveglass/api/features/frequency-modules.json",
+   "app": "https://korczis.github.io/waveglass/app/?module=airband",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "module"
+    ],
+    "operation": [
+     "get-api-module"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "frequency-plan",
    "title": "Frequency plan",
    "summary": "Whatever you tune to, the page says who the frequency is given to and who uses it.",
@@ -8304,6 +8326,23 @@
   },
   {
    "kind": "tool",
+   "id": "module",
+   "title": "module",
+   "summary": "What the page does with one frequency: the band it leads to and why, the receiver, the decoders and the panels of its view.",
+   "page": "https://korczis.github.io/waveglass/tools/module/",
+   "api": "https://korczis.github.io/waveglass/api/tools/module.json",
+   "app": null,
+   "facts": {
+    "arguments": 1
+   },
+   "relations": {
+    "feature": [
+     "frequency-modules"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
    "id": "receiver",
    "title": "receiver",
    "summary": "What the receiver reads of the channel it listens to: level, and in WFM the audio SNR, where the high blend cuts, the stereo pilot, how much stereo it mixes in, and the station's RDS (name, RadioText, programme type, PI, block counts); `demodulated_in` says which receiver read it: the server's, or (on the page, with Demodulate in: this browser) the page's own.",
@@ -8843,6 +8882,42 @@
     "guide": [
      "bands"
     ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-module",
+   "title": "GET /api/module",
+   "summary": "What the page does with one frequency: the band it leads to and by what, its receiver, decoders and panels (also the MCP tool module)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-module/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-module.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/module",
+    "responses": "200 400"
+   },
+   "relations": {
+    "feature": [
+     "frequency-modules"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-modules",
+   "title": "GET /api/modules",
+   "summary": "Every module a frequency can lead to: the bands of bands/*.rhai, then those of the frequency plan, each with its decoders (server/modules.json)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-modules/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-modules.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/modules",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": []
    }
   },
   {
