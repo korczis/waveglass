@@ -109,8 +109,8 @@ function draw(bin, svg, file, path) {
 /** Writes og/<name>.<ext> for every page into `dir`, `parallel` at a time; gives the names. A refused
  * card is an error, and one drawn before is copied from `drawn`: a build draws only the cards that
  * changed. A card enters `drawn` by a rename once it is whole, so a build that was stopped leaves no
- * half card there to be copied by the next. */
-export async function writeCards(pages, { dir, site, ext, bin = 'rsvg-convert', drawn = DRAWN, parallel = atOnce() }) {
+ * half card there to be copied by the next. With `only`, cards these pages do not use leave `drawn`. */
+export async function writeCards(pages, { dir, site, ext, bin = 'rsvg-convert', drawn = DRAWN, parallel = atOnce(), only = false }) {
   mkdirSync(dir, { recursive: true });
   mkdirSync(drawn, { recursive: true });
   for (const f of readdirSync(drawn)) {
@@ -122,17 +122,20 @@ export async function writeCards(pages, { dir, site, ext, bin = 'rsvg-convert', 
     const svg = card(p, site);
     if (ext === 'svg') { writeFileSync(join(dir, `${name}.svg`), svg); return; }
     const kept = join(drawn, `${createHash('sha256').update(svg).digest('hex')}.png`);
+    used.add(kept);
     if (!existsSync(kept)) {
       const part = `${kept}.${process.pid}.part`;
       try { await draw(bin, svg, part, p.path); renameSync(part, kept); } finally { rmSync(part, { force: true }); }
     }
     copyFileSync(kept, join(dir, `${name}.png`));
   };
+  const used = new Set();
   const left = [...pages];
   const refused = [];
   await Promise.all(Array.from({ length: parallel }, async () => {
     while (left.length && !refused.length) await one(left.shift()).catch((e) => refused.push(e));
   }));
   if (refused.length) throw refused[0];
+  if (only) for (const f of readdirSync(drawn)) if (f.endsWith('.png') && !used.has(join(drawn, f))) rmSync(join(drawn, f));
   return pages.map((p) => ogName(p.path));
 }

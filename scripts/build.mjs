@@ -262,7 +262,7 @@ for (const tr of langs) {
   else complete(tr);
 }
 // The cards last: drawing them takes longest, and by now nothing else can refuse the build.
-await writeCards([...own, ...cards], { dir: join(dist, 'og'), site: r.site, ext });
+await writeCards([...own, ...cards], { dir: join(dist, 'og'), site: r.site, ext, only: !!process.env.CI }); // CI keeps the cache between runs: only what is used
 console.log(`dist/app/index.html ${(app.length / 1024).toFixed(0)} KiB (css ${(css.length / 1024).toFixed(0)} KiB, `
   + `dsp ${(wasm.length / 1024).toFixed(0)} KiB), dist/index.html ${(page.length / 1024).toFixed(0)} KiB `
   + `(${stable.length} features, ${landing.figures.length} figures), ${routed.length} addresses in the sitemap `

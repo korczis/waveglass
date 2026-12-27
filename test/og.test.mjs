@@ -30,6 +30,17 @@ test('a card drawn once is copied after that, and one whose words changed is dra
   assert.equal(lines(dir).length, 2);
   assert.match(readFileSync(join(how.dir, 'p1.png'), 'utf8'), />X</);
 });
+test('cards the pages no longer use leave the cache when only theirs are kept', async () => {
+  const dir = tmp();
+  const how = renderer(dir, 'echo drawn >> "$log"; cat > "$8"');
+  await writeCards([page(1), page(2)], how);
+  await writeCards([page(2), page(3)], how);
+  assert.equal(readdirSync(how.drawn).length, 3, 'a build keeps what other branches drew');
+  await writeCards([page(2), page(3)], { ...how, only: true });
+  assert.equal(readdirSync(how.drawn).length, 2);
+  await writeCards([page(2), page(3)], how);
+  assert.equal(lines(dir).length, 3, 'those kept are the ones in use');
+});
 test('without a renderer each card stays SVG', async () => {
   const dir = tmp();
   assert.deepEqual(await writeCards([page(1), page(2)], { dir, site, ext: 'svg', drawn: join(dir, 'drawn') }), ['p1', 'p2']);
