@@ -727,6 +727,22 @@ fn a_switch_renamed_in_the_file_of_a_driver_still_powers_the_radio_that_runs() {
     assert_eq!((post(&url, &[], json!({ "switches": { "volts": false } })).0, volts()), (200, json!(false)), "off is anybody's");
 }
 
+/// A radio that does not say what its switches do is not switched, and nobody waits long to hear that.
+#[test]
+fn a_radio_that_stopped_answering_is_not_switched() {
+    let s = site("mute", json!([{ "id": "mute", "name": "Attic", "driver": "sim", "enabled": true }]), "", &digest(KEY));
+    up(&s, &["mute"]);
+    // only this test's radio, among the programs that this process started
+    let tell = |signal: &str| std::process::Command::new("pkill").args([signal, "-P", &std::process::id().to_string(), "-f", "worker mute "]).status().unwrap().success();
+    assert!(tell("-STOP"));
+    let asked = Instant::now();
+    let (code, why) = post(&format!("{}/api/tune", s.base), &[], json!({ "switches": { "amp": true } }));
+    let waited = asked.elapsed();
+    assert!(tell("-CONT"));
+    assert_eq!((code, &why["error"]), (503, &json!("the radio Attic did not say what its switches do, so nothing was changed")));
+    assert!(waited < Duration::from_secs(8), "{waited:?}");
+}
+
 /// Two drivers for one device: the second radio is refused it, and what is found names a driver.
 #[test]
 fn two_drivers_for_one_device_are_one_device() {
