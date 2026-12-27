@@ -1536,6 +1536,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }, null, { timeout: 10000 }).then(() => true, () => false);
     assert.ok(spans, `the shaded channel: ${await shaded()}`);
     await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 200000, null, { timeout: 10000 });
+    // a pull of 4 px, too short to be a drag of the band, still sets the width, and only the width
+    const [e0] = await px(listen + 100000);
+    await page.mouse.move(box.x + e0, box.y + y0);
+    await page.mouse.down();
+    await page.mouse.move(box.x + e0 + 4, box.y + y0, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__sdr.params.width > 200000);
+    await page.waitForTimeout(400); // a tune that should not come would be here by now
+    assert.equal((await sdr()).listen, listen, 'a short pull of the edge does not retune');
+    await page.evaluate(() => { const r = document.getElementById('in-width'); r.value = '200000'; r.dispatchEvent(new Event('change')); });
+    await page.waitForFunction(() => { // the edges are where they were, for the next pull
+      const drawn = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().series[0].markArea.data[0].map((d) => d.xAxis);
+      return window.__sdr.params.width === 200000 && Math.abs((drawn[1] - drawn[0]) * 1e6 - 200000) < 1;
+    });
     // the left edge pulled right across the dial narrows the channel to the least the mode takes
     const [l0] = await px(listen - 100000);
     const [l1] = await px(listen + 60000);
