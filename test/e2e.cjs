@@ -3087,6 +3087,21 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(seen, ['ab', 'ab', 'bc']);
   });
 
+  await step('the first device of a new band has a row of its own, though it has the number of the first one before', async () => {
+    const labels = await page.evaluate(() => {
+      const { kinds, protocols } = JSON.parse(document.getElementById('protocols-data').textContent);
+      const root = document.createElement('div');
+      const panel = window.WaveglassPanels.devices.make({ root, say: (s) => s, word: (w) => w.en || w, listen() {}, kinds,
+        protocol: (id) => ({ title: id, href: '#', says: protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => kinds[n]) }) });
+      return ['nexus-th', 'mode-s'].map((id) => {
+        const { example } = protocols.find((p) => p.id === id);
+        panel.paint({ now: 0, frame: { devices: { bursts: 1, read: 1, gaps: 0, devices: [{ device: 1, protocol: id, values: example.values, hz: 1e9, level_db: -30, snr_db: null, last: 0, readings: 1 }] } } });
+        return [...root.querySelectorAll('dd')].map((d) => d.dataset.kind).filter((k) => k !== 'id').sort();
+      });
+    });
+    assert.deepEqual(labels, [['battery_ok', 'channel', 'humidity', 'temperature'], ['altitude', 'callsign', 'climb', 'latitude', 'longitude', 'speed', 'track']]);
+  });
+
   await step('a band\'s script is changed in the page: an error names its line, the change holds over a reload, and the original comes back', async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'pmr446');
