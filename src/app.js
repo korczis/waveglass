@@ -23,7 +23,7 @@
   const presetKinds = kinds;
   // The national frequency plan, and a view for every band it names that no script describes
   const PLAN = JSON.parse(document.getElementById('plan-data').textContent);
-  const PLANNED = window.WaveglassAllocations.views(PLAN, document.documentElement.lang, BANDS, kinds);
+  const PLANNED = window.WaveglassAllocations.views(PLAN, document.documentElement.lang, BANDS, kinds, DEVICES.protocols);
   const VIEWS = [...BANDS, ...PLANNED];
   const RECENTRE = 300000; // a channel near the centre sits on the DC spike: move the centre away
   const rowsOf = window.WaveglassRows();
@@ -196,7 +196,7 @@
   const panelCharts = new Map();
   function panelChart(box, base) {
     const chart = ecOn(box, 'panel');
-    for (const [old] of panelCharts) if (!old.isConnected) panelCharts.delete(old);
+    for (const old of panelCharts.keys()) if (!old.isConnected) { echarts.getInstanceByDom(old).dispose(); panelCharts.delete(old); }
     panelCharts.set(box, () => chart.setOption(base()));
     chart.setOption(base());
     chart.__drawn = true;
@@ -239,9 +239,35 @@
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
       squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : q.has('f') ? 0 : board.get('squelch'),
-      remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
+      module: q.get('module') || '', remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
       rxWhere: q.get('rx') === 'browser' || (!q.has('f') && board.get('receiver') === 'browser') ? 'browser' : 'server',
     };
+  }
+  /** Said beside the dial now, and still after the tune a link brings. */
+  function notice(text) {
+    state.notice = text;
+    $('tune-error').textContent = text;
+    $('tune-error').classList.remove('hidden');
+  }
+  const sayLacking = () => notice(say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short));
+  const beyond = (band) => say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
+  /** What a link leaves out, its module says: the module it names, else the one its frequency is in. */
+  function fromModule(url) {
+    const named = VIEWS.find((b) => b.id === url.module);
+    if (url.module && !named) notice(say('This page has no module {1}: the frequency chooses the view.', url.module));
+    if (named) state.module = named.id;
+    const { tune: t } = url;
+    if (named && !t.freq) {
+      const at = window.WaveglassBandList.opens(named, state.limits.freq);
+      if (at) Object.assign(t, at); else notice(beyond(named));
+    }
+    if (!t.freq) return;
+    const band = named || window.WaveglassModules.resolve(VIEWS, { freq: t.freq, listen: t.listen, rate: t.rate || 0 }).band;
+    if (!band) return;
+    if (!t.rate && named) t.rate = rateFor(band.rate);
+    if (!t.mode) Object.assign(t, receiveIn(band));
+    // the band's step is for the band's receiver: with another one, that one's own is taken (12.5 kHz in NFM at 98 MHz)
+    if (!t.mode || kinds.get(t.mode).id === kinds.get(band.mode).id) url.step = url.step || band.step;
   }
   function writeUrl() {
     const q = new URLSearchParams(location.search);
@@ -261,6 +287,7 @@
       if (p.width) q.set('bw', String(p.width / 1e3)); else q.delete('bw');
     }
     q.set('step', String(state.step));
+    if (state.module) q.set('module', state.module); else q.delete('module');
     if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
     if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
     if (state.src.remote) q.delete('demo');
@@ -350,10 +377,9 @@
       err.classList.add('hidden');
       adopt(params, before);
       if (state.lacking) { // said until the next tune
-        err.textContent = say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short);
-        err.classList.remove('hidden');
-        state.lacking = '';
-      }
+        sayLacking();
+      } else if (state.notice) notice(state.notice);
+      state.notice = state.lacking = '';
       return true;
     } catch (e) {
       if (ticket !== latest) return false;
@@ -708,11 +734,20 @@
     }
   }
   // bands of the plan lie over each other: the one that was opened stays until the dial leaves it
-  const bandNow = () => {
-    const band = window.WaveglassBands.at(state.opened ? [state.opened, ...VIEWS] : VIEWS, state.params);
-    if (band !== state.opened) state.opened = null;
-    return band;
+  const moduleNow = () => {
+    const found = window.WaveglassModules.resolve(VIEWS, state.params, { named: state.module, opened: state.opened });
+    if (found.by !== 'opened') state.opened = null;
+    return found;
   };
+  const bandNow = () => moduleNow().band;
+  /** The way from the frequency to the view, as the steps under the band's name (src/band-path.js). */
+  function paintPath() {
+    const { band, by, name } = moduleNow();
+    const other = !!band && band.audible && kinds.has(band.mode) && kinds.kin(mode()) !== kinds.name(band.mode);
+    path.paint({ hz: state.params.listen || state.dial || state.params.freq, by, name, band, receiver: profile().short, own: other ? profile(band.mode).short : '', hears: kinds.hears(mode()),
+      decoders: band ? window.WaveglassModules.decoders(band, DEVICES.protocols).map((p) => p.label) : [],
+      panels: bandView.band().panels.map((k) => window.WaveglassPanels[k].title(say)), open: window.WaveglassPanels[bandView.open()].title(say) });
+  }
   // Outside every band the view is that of a band nobody described.
   const elsewhere = () => window.WaveglassBands.complete('', { label: say('Outside the bands'), mhz: state.params.freq / 1e6, mode: mode(), step: state.step, panels: ['activity', 'log', 'density'] }, kinds);
   // The choices the source allows: another source (a radio over USB) allows others.
@@ -867,14 +902,14 @@
       const band = VIEWS.find((x) => x.id === b.dataset.band);
       const at = window.WaveglassBandList.opens(band, state.limits.freq);
       if (!at) {
-        $('tune-error').textContent = say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
+        $('tune-error').textContent = beyond(band);
         $('tune-error').classList.remove('hidden');
         return;
       }
       if (locked()) { askKey(); return; }
       setStep(band.step);
       if (!band.audible) stopAudio(); // there is nothing to hear in it
-      tune({ ...at, rate: rateFor(band.rate), ...receiveIn(band) }).then((ok) => { if (ok) { state.opened = band; paintOpen(); } });
+      tune({ ...at, rate: rateFor(band.rate), ...receiveIn(band) }).then((ok) => { if (ok) { state.opened = band; state.module = ''; writeUrl(); paintOpen(); } });
     });
     $('btn-auto-gain').addEventListener('click', autoGain);
     $('tune-form').addEventListener('submit', (ev) => {
@@ -1438,6 +1473,7 @@
     paintHeard(frame);
     const band = bandNow() || elsewhere();
     bandView.show(band);
+    if (state.words) paintPath();
     bandView.frame(frame, state.signals, state.dial, air.settled());
     if (state.words) { paintNowPlaying(frame); paintHearing(band); }
     tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
@@ -1453,10 +1489,47 @@
     name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
-    wasm: () => partOf('rhai.wasm'), kinds: () => kinds,
-    onChange: (id, band) => { Object.assign(VIEWS.find((b) => b.id === id), band); if (state.last) bandView.show(bandNow() || elsewhere()); } });
-  $('btn-band-edit').addEventListener('click', () => bandEditor.open(bandNow().id));
-  if (localStorage.getItem('waveglass.bands')) bandEditor.own().then((own) => { for (const [id, band] of Object.entries(own)) Object.assign(VIEWS.find((b) => b.id === id), band); });
+    wasm: () => partOf('rhai.wasm'), kinds: () => kinds, lacks: (band) => window.WaveglassModules.lacks(band, DEVICES.protocols),
+    start: () => ({ hz: state.dial || state.params.freq, mode: mode(), label: say('My module') }),
+    onChange(id, band) {
+      if (!band && state.module === id) state.module = '';
+      if (!band && state.opened && state.opened.id === id) state.opened = null;
+      if (band && !VIEWS.some((b) => b.id === id)) state.module = id; // a new one is shown at once
+      putView(id, band);
+      paintBands();
+      if (state.params) writeUrl();
+      if (state.last) bandView.show(bandNow() || elsewhere());
+    } });
+  /** A module changed, added or, without one, taken away. One written here is asked first, so it wins a tie. */
+  function putView(id, band) {
+    const i = VIEWS.findIndex((b) => b.id === id);
+    if (!band) { if (i >= 0) VIEWS.splice(i, 1); return; } // one that does not run stood nowhere
+    if (i < 0) { VIEWS.unshift(band); return; }
+    for (const k of ['kind', 'hear', 'start']) delete VIEWS[i][k]; // what the script no longer says
+    Object.assign(VIEWS[i], band);
+  }
+  const editNow = () => { const b = bandNow(); if (b) bandEditor.open(b.id); else bandEditor.create(); };
+  $('btn-band-edit').addEventListener('click', editNow);
+  const path = window.WaveglassBandPath.create({ root: $('band-path'), about: $('band-about'), say, word, act: {
+    frequency: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); },
+    module() {
+      if (!state.module) { editNow(); return; }
+      state.module = '';
+      writeUrl();
+      paintOpen();
+    },
+    receiver: () => setMode(bandNow().mode),
+    decoder: () => bandView.go('devices'),
+    view: () => bandView.go(),
+  } });
+  // before a link is read: it may name one of them
+  const ownViews = async () => {
+    if (!localStorage.getItem('waveglass.bands')) return;
+    try {
+      const broken = await bandEditor.own((id, band) => { putView(id, band); paintBands(); });
+      if (broken) notice(say('Modules of yours that do not run: {1}. The button beside the band\'s name opens the editor, which says why.', broken));
+    } catch (e) { notice(say('The interpreter did not load: {1}', e.message)); }
+  };
   // The receivers somebody added, where they belong: this page's server, or this browser.
   const added = () => kinds.list.filter((p) => p.origin && p.origin !== 'shipped');
   const onServer = window.WaveglassProfileEditor.onServer(async () => { const s = await refreshStatus(); if (s) { takeLimits(s.limits); paintReceivers(); } });
@@ -1493,7 +1566,7 @@
   let outside = null;
   const nowhere = (band) => { if (!outside || outside.mode !== band.mode || outside.step !== band.step) outside = band; return outside; };
   const tuner = window.WaveglassTuner({ $, say, word, esc, seek: stepSignal, recall: (m) => recall(m),
-    kept: (band) => memories.load().filter((m) => (window.WaveglassBands.at(VIEWS, { freq: m.hz, listen: m.hz, rate: band.rate, mode: m.mode }) || {}).id === band.id)
+    kept: (band) => memories.load().filter((m) => (window.WaveglassModules.resolve(VIEWS, { freq: m.hz, listen: m.hz, rate: band.rate }).band || {}).id === band.id)
       .map((m) => ({ ...m, name: nameAt(m.hz, m.mode) || m.name })),
     tune: (hz) => setDial(hz, true),
     retune: ({ freq, listen }) => { if (locked()) return askKey(listen); state.dial = listen; renderDial(); return tune({ freq, listen }); },
@@ -2158,6 +2231,7 @@
     },
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
     presets: () => PRESETS,
+    module: ({ mhz: asked }) => window.WaveglassModules.told(VIEWS, DEVICES.protocols, asked),
     dsp_chain: () => DSP_CHAIN,
     // as native/server/mcp.rs answers it: the kinds, one kind's entities, or one entity
     entity(a) {
@@ -2514,11 +2588,14 @@
     paintReceiverCost();
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
+    await ownViews();
+    fromModule(url);
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
     setStep(url.step || profile(m).presentation.step);
     if (state.src === live) await bridges.start(!!s); // whose radio it is, before a tune takes a token to it
     if (url.tune.mode && !kinds.has(url.tune.mode)) { // a link to a receiver nobody put in here: the rest of it is tuned
       state.lacking = url.tune.mode;
+      if (!url.step) setStep(profile((state.params && state.params.mode) || 'wfm').presentation.step); // the radio's own receiver goes on
       for (const k of ['mode', 'width', 'parameters']) delete url.tune[k];
     }
     if ('width' in url.tune) url.tune.width = clampWidth(url.tune.width, widthLimits(url.tune.mode || m)); // an old or edited link
@@ -2527,6 +2604,9 @@
     // a link tunes when it is opened; loading the page again leaves a shared radio where its listeners have it
     const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
     const tuned = !url.remote && !again && Object.keys(url.tune).length > 0 && await tune(url.tune);
+    // a link that tuned nothing says now what this radio lacks; the next tune, of something else, must not
+    if (state.lacking && state.params && !state.refused) sayLacking();
+    state.notice = state.lacking = '';
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
     applySquelch();
     paintPlay();
