@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { radios, kind, chooseBand, APART } = require('./panes.cjs');
+const { radios, kind, chooseBand, APART, arrives } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -515,6 +515,16 @@ function site() {
       assert.match(await rows.first().locator('[data-band]').getAttribute('href'), /bands\/fm-broadcast/);
       await rows.first().locator('[data-ask]').click();
       assert.match(await rows.first().innerText(), /Measured[\s\S]*Allocated/);
+      // the list shows what is on the air, or what is gone, alone, and everything again
+      const only = async (state, on) => {
+        await page.click(`#scan-found [data-state="${state}"]`);
+        assert.equal(await page.getAttribute(`#scan-found [data-state="${state}"]`, 'aria-pressed'), 'true');
+        await page.waitForFunction((want) => [...document.querySelectorAll('#scan-found li [data-when]')].every((e) => (e.textContent === 'on air') === want), on, { timeout: 25000 });
+      };
+      await only('gone', false);
+      await only('active', true);
+      await page.click('#scan-found [data-state="any"]');
+      await rows.nth(2).waitFor({ timeout: 25000 });
       await page.screenshot({ path: path.join(OUT, 'scan-desktop.png') });
       await page.click('#scan-switch [data-view="band"]');
       assert.deepEqual([await page.locator('#band-tabs').isVisible(), await page.locator('#scan-view').isVisible()], [true, false]);
@@ -531,6 +541,7 @@ function site() {
       const { last: stood } = await job();
       await page.click('#taken-no');
       await until('it goes on from there when the radio is given back', (j) => j.state === 'running' && j.last.passes >= stood.passes && j.last.at > stood.at);
+      await arrives(page, rows.first().locator('[data-band]')); // a find leads to the page of its band
       await page.close();
       // on a phone, in Czech, light and dark
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
