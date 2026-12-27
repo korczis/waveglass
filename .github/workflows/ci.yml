@@ -125,10 +125,13 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node scripts/bands.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/modules.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/auto-receiver.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/modulations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/module-example.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-path.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-editor.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-view.test.mjs
+          node test/aircraft-recording.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/one-build.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/protocols.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/protocols.test.mjs
@@ -257,6 +260,11 @@ jobs:
           rc=0; NODE_V8_COVERAGE=$NODECOV node scripts/plates.mjs --check || rc=$?
           if [ "$rc" = 12 ]; then echo "::warning::algoglyph's catalogue could not be fetched: the plate links were not checked"; exit 0; fi
           exit "$rc"
+      - name: The receiver menu has every modulation algoglyph has or plans
+        run: |
+          rc=0; NODE_V8_COVERAGE=$NODECOV node scripts/modulations.mjs --check || rc=$?
+          if [ "$rc" = 12 ]; then echo "::warning::algoglyph could not be asked: its modulations were not checked"; exit 0; fi
+          exit "$rc"
       - name: Leak scan (generic)
         run: scripts/leak-scan.sh
       - name: The readings of every part are asked for, and a missing one is refused
@@ -294,6 +302,8 @@ jobs:
         run: node examples/flipper.mjs http://127.0.0.1:8075
       - name: The module example asks the running server
         run: node examples/module.mjs http://127.0.0.1:8075 121.5 1090 433.92
+      - name: The aircraft example lists the simulated ones over HTTP
+        run: node examples/aircraft.mjs http://127.0.0.1:8075
       - name: Flipper in both languages, cold start and USB recovery in Chrome
         run: WG_COVERAGE=test/.out/cov-flipper.json node test/flipper-ui.cjs http://127.0.0.1:8076/
       - name: Browser test, simulated server
@@ -324,6 +334,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs
       - name: Browser test, one server with many radios (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-many.json node test/many.cjs
+      - name: Browser test, ADS-B on a radio of every sample rate (it starts its radios itself)
+        run: WG_COVERAGE=test/.out/cov-aircraft.json node test/aircraft.cjs
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:

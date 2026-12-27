@@ -58,7 +58,7 @@
           },
           "mode": {
             "type": "string",
-            "description": "A receive profile: wfm, nfm, am, or an id receiver_profiles gives"
+            "description": "A receive profile: wfm, nfm, am, or an id receiver_profiles gives; auto takes the one of the band the tune goes to"
           },
           "deemph": {
             "type": "integer",
@@ -107,7 +107,7 @@
     },
     {
       "name": "devices",
-      "description": "The devices of known protocols heard on the tuned band: thermometers, door contacts and remotes near 433.92 MHz, aircraft at 1090 MHz. What each last said, its frequency, level and trend. The radio hears them only while someone watches, so the stdio server watches for `seconds` first; the page watches all along and answers at once. A device is numbered in the order it was first heard; its own number is never given out. Each protocol has a page (entity protocol).",
+      "description": "The devices of known protocols heard on the tuned band: thermometers, door contacts and remotes near 433.92 MHz, aircraft at 1090 MHz. What each last said, its frequency, level and trend. The radio hears them only while someone watches, so the stdio server watches for `seconds` first; the page watches all along and answers at once. A device is numbered in the order it was first heard; its own number is never given out. Aircraft are read only with 1 MHz of the span on each side of 1090 MHz: from a centre or a span that lacks it, the answer is an error that says where to tune. Each protocol has a page (entity protocol).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -254,6 +254,15 @@
           }
         },
         "additionalProperties": false
+      }
+    },
+    {
+      "name": "modulations",
+      "description": "Every modulation algoglyph has or plans, by family: whether it is followed live, only read from recorded samples, or planned. What this radio receives now is receiver_profiles.",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
       }
     },
     {

@@ -86,7 +86,8 @@ async function serve() {
   const open = async (url, p = page) => { await p.goto(url); await p.waitForFunction(() => window.__sdr && window.__sdr.frames > 2 && window.__sdr.params, null, { timeout: 20000 }); };
   const agent = (tool, args = {}, p = page) => p.evaluate(([t, a]) => window.WaveglassApp.AGENT[t](a), [tool, args]);
   const receives = (id, p = page) => p.waitForFunction((x) => window.__sdr.params.profile === x, id, { timeout: 10000 });
-  const offers = (p = page) => p.$$eval('#in-profile option', (all) => all.map((o) => o.value).filter(Boolean));
+  // the receivers beside the buttons; the groups under them list modulations, and name a button's receiver too
+  const offers = (p = page) => p.$$eval('#in-profile > option', (all) => all.map((o) => o.value).filter(Boolean));
   const editor = async (p = page) => { await pane(p, 'sound'); await p.click('#btn-profiles'); await p.waitForSelector('#profile-dialog[open]'); };
   const put = async (source, p = page) => {
     await p.fill('#profile-source', source);

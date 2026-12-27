@@ -96,8 +96,13 @@ test('the build refuses a stale file, a broken script, a broken contract and a m
     writeFileSync(join(dir, 'bands/broken.rhai'), '#{');
     writeFileSync(join(dir, 'bands/short.rhai'), '#{ label: "Short" }');
     writeFileSync(join(dir, 'bands/no-planes.rhai'), '#{ label: "No planes", mhz: 300, mode: "am", panels: ["map", "log"] }');
+    writeFileSync(join(dir, 'bands/loud.rhai'), '#{ label: "Loud", mhz: 300, mode: "am", gain: #{ lna: 8, mixer: 10 } }');
+    writeFileSync(join(dir, 'bands/amplified.rhai'), '#{ label: "Amplified", mhz: 300, mode: "am", gain: #{ amp: 1 } }');
     const r = run(dir);
     assert.equal(r.status, 2);
+    assert.match(r.stderr, /bands\/loud\.rhai: gain\.mixer is no gain stage of drivers\/\*\.json: .*lna/);
+    assert.match(r.stderr, /bands\/amplified\.rhai: gain\.amp is no gain stage/, 'a switch is none');
+    assert.doesNotMatch(r.stderr, /gain\.lna/);
     assert.match(r.stderr, /bands\/other\.rhai: the band "CB radio 2" stands in cb-radio-2\.rhai/);
     assert.match(r.stderr, /bands\/broken\.rhai:\d+:\d+: /);
     assert.match(r.stderr, /bands\/short\.rhai: mhz is missing/);

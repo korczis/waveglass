@@ -50,7 +50,8 @@ const QUIET: Duration = Duration::from_secs(5);
 const SAMPLE: usize = 4;
 
 /// The documents, answered from the files of server/.
-const DOCUMENTS: [(&str, &str); 6] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
+const DOCUMENTS: [(&str, &str); 7] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
+    ("/api/algoglyph-modulations", "modulations.json"),
     ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/modules", "modules.json"), ("/api/protocols", "protocols.json")];
 
 /// What a radio streams.

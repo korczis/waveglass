@@ -3,11 +3,17 @@
 // times what a workstation does: a loaded runner passes, and a loss of an order does not.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { JSDOM } from 'jsdom';
 import '../src/auto-gain.js';
 import '../src/bands.js';
 import '../src/band-list.js';
+import '../src/carrier.js';
+import '../src/band-gain.js';
+import '../src/aircraft.js';
 import '../src/allocations.js';
 import '../src/modules.js';
+import '../src/auto-receiver.js';
+import '../src/modulations.js';
 import '../src/band-editor.js';
 import '../src/band-path.js';
 import '../src/tree.js';
@@ -124,6 +130,7 @@ const BAND_SCHEMA = JSON.parse(readFileSync(fileURLToPath(new URL('../server/ban
 const SAID = { label: 'Own', mhz: 446.1, mode: 'nfm', parts: [{ from: 446, to: 446.2, name: 'PMR' }], plan: Array.from({ length: 16 }, (_, i) => ({ name: `PMR ${i}`, mhz: 446.00625 + i / 80 })), panels: ['channels', 'log'] };
 const { protocols: PROTOCOLS } = JSON.parse(readFileSync(fileURLToPath(new URL('../server/protocols.json', import.meta.url)), 'utf8'));
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
+const EVERY_MODULATION = JSON.parse(readFileSync(new URL('../server/modulations.json', import.meta.url), 'utf8')).modulations;
 const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds, PROTOCOLS)];
 const TREE = globalThis.WaveglassTree.create(globalThis.WaveglassBandTree.source(PLAN, { lang: 'cs' }), { lang: 'cs' });
 const BRANCHES = TREE.branches(EVERY_BAND);
@@ -132,8 +139,8 @@ const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 
 
 // The "map" panel placed on a real map, measured with a faked MapLibre, so the figure is the panel's
 // own decide-what-changed cost, not the library's. Covered whole in test/map.test.mjs.
-const mapEl = () => { const p = { style: {}, setAttribute() {} };
-  return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, style: {},
+const mapEl = () => { const p = { style: {}, setAttribute() {}, classList: { toggle() {} } };
+  return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, closest: () => null, style: {},
     setAttribute() {}, getAttribute() {}, addEventListener() {}, removeEventListener() {}, append() {},
     querySelector: () => p, set innerHTML(v) { void v; }, textContent: '' }; };
 let mapMarkers = 0;
@@ -141,15 +148,17 @@ const mapMl = (() => {
   function MapBox() { const m = { on: () => m, addControl: () => m, addSource() {}, addLayer() {},
     getSource: () => undefined, setPaintProperty() {}, fitBounds() {}, resize() {} }; return m; }
   function Marker() { mapMarkers += 1; const k = { setLngLat: () => k, setPopup: () => k, addTo: () => k, remove() {} }; return k; }
-  function Popup() { return { setHTML() {}, remove() {} }; }
+  function Popup() { const p = { setHTML: () => p, on: () => p, remove() {} }; return p; }
   return { Map: MapBox, Marker, Popup, NavigationControl: class {}, LngLatBounds: class { extend() {} } };
 })();
-const mapWin = { WaveglassPanelKit: { node: () => mapEl() }, WaveglassPanels: {}, matchMedia: () => ({ matches: false }), maplibregl: mapMl };
+const mapKit = { node: () => mapEl(), reader: () => ({ value: (k, v) => `${v}`, order: (names) => names }), because: () => ({ root: mapEl(), set() {} }), ago: () => '' };
+const mapWin = { WaveglassPanelKit: mapKit, WaveglassPanels: {}, matchMedia: () => ({ matches: false }), maplibregl: mapMl };
 const mapDoc = { createElement: () => mapEl(), head: { append() {} }, documentElement: { lang: 'en' }, addEventListener() {}, removeEventListener() {} };
 new Function('window', 'document', 'location', 'requestAnimationFrame',
   readFileSync(fileURLToPath(new URL('../src/panels/map.js', import.meta.url)), 'utf8'))(
   mapWin, mapDoc, { pathname: '/app/', hash: '' }, (f) => f());
-const mapPanel = mapWin.WaveglassPanels.map.make({ root: mapEl(), say: (s) => s, esc: (s) => s, tokens: () => ({ series: '#ef4444', muted: '#64748b' }) });
+const mapPanel = mapWin.WaveglassPanels.map.make({ root: mapEl(), say: (s) => s, word: (s) => s, esc: (s) => s, tokens: () => ({ series: '#ef4444', muted: '#64748b' }),
+  kinds: {}, protocol: () => ({ says: [] }), aircraft: { why: () => null, mend() {} } });
 await new Promise((r) => setTimeout(r, 0)); // the (faked) library resolves: the map is made
 const plane = (device, longitude) => ({ device,
   trend: [{ values: { latitude: 49, longitude } }, { values: { latitude: 50, longitude } }],
@@ -158,7 +167,36 @@ const MAPFRAMES = [0, 1].map((n) => ({ devices: { devices: [plane(1, 13 + n), pl
 mapPanel.paint({ frame: MAPFRAMES[0] });
 if (mapMarkers !== 3) throw new Error('the benchmark must draw all three markers');
 
+// The panel of devices in jsdom, a full table of them (native/devices.rs keeps 64), each saying something new.
+const at = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
+const { protocols: RECORDS } = JSON.parse(readFileSync(at('server/protocols.json'), 'utf8'));
+const { kinds: KINDS } = JSON.parse(readFileSync(at('server/kinds.json'), 'utf8'));
+const dom = new JSDOM('<html lang="en"><main></main></html>').window;
+for (const file of ['src/panels/kit.js', 'src/panels/devices.js']) new Function('window', 'document', readFileSync(at(file), 'utf8'))(dom, dom.document);
+const devicesPanel = dom.WaveglassPanels.devices.make({ root: dom.document.querySelector('main'), say: (s, ...v) => s + v, word: (s) => s, listen() {}, kinds: KINDS, aircraft: { sent: () => true, why: () => null, mend() {} },
+  protocol: (id) => ({ title: id, href: '#', says: RECORDS.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !KINDS[n].personal) }) });
+const TABLES = [0, 1].map((n) => ({ now: 1e12 + n * 1000, frame: { devices: { bursts: 64 + n, read: 64, devices: Array.from({ length: 64 }, (_, i) => ({ device: i, protocol: 'mode-s', hz: 1090e6,
+  level_db: -40 - n, snr_db: null, last: 1e9, readings: 5 + n, values: { callsign: `SIM${i}`, altitude: 30000 + n * 25, speed: 400, track: 90 } })) } } }));
+devicesPanel.paint(TABLES[0]);
+if (dom.document.querySelectorAll('li').length !== 64) throw new Error('the benchmark must list all the devices');
+const carrier = globalThis.WaveglassCarrier;
+const aircraft = globalThis.WaveglassAircraft;
+const AIRCRAFT = RECORDS.find((p) => p.id === 'mode-s');
+const DEVICE_RADIOS = RECORDS.map((p) => p.radio);
+const ADSB = BAND_ROWS.find((b) => b.id === 'ads-b');
+const NARROW = { rates: [1.2e6, 1.6e6, 2e6, 2.4e6], rate: 2.4e6, freq: [24e6, 1766e6] };
+
 export const FIGURES = [
+  // each click on a band and each move of the dial into another
+  { module: 'src/band-gain.js', name: 'the gain of a band', bound: 50000, run: (i) => { sink += globalThis.WaveglassBandGain.change({ band: ADSB, stages: STAGES, now: { lna: 24, vga: i % 62 }, kept: null }).gains.vga; }, rounds: 20000 },
+  // each frame, ten a second, with a full table
+  { module: 'src/aircraft.js', name: 'who is still there', bound: 500000, run: (i) => { sink += aircraft.present({ t: 1e9 + 59 + (i % 3), devices: TABLES[0].frame.devices }, RECORDS).devices.length; }, rounds: 2000 },
+  { module: 'src/aircraft.js', name: 'why there is none', bound: 100000, run: (i) => { sink += aircraft.why({ devices: null, rate: 2.4e6, freq: 1091e6 + i }, AIRCRAFT, NARROW).text.length; }, rounds: 20000 },
+  // each click on a band, and each frame of a radio of this page
+  { module: 'src/carrier.js', name: 'a band placed', bound: 15000, run: (i) => { sink += carrier.place({ freq: 1092e6 + i, listen: 1090e6 }, ADSB, DEVICE_RADIOS, NARROW).freq; }, rounds: 20000 },
+  { module: 'src/carrier.js', name: 'what a band lacks', bound: 2000, run: (i) => { sink += carrier.needs(DEVICE_RADIOS, 2.4e6, 1091e6 + (i % 1000)).hz; }, rounds: 20000 },
+  // about three times a second while the panel is open
+  { module: 'src/panels/devices.js', name: 'sixty-four devices painted', bound: 500e6, run: (i) => { devicesPanel.paint(TABLES[i & 1]); sink += 1; }, rounds: 20 },
   // each drag of the width, 60 a second
   { module: 'src/profiles.js', name: 'a request resolved', bound: 5e6, run: () => { sink += receivers.choose(null, { mode: 'nfm', width: 9000 }, { rate: 8e6, offset: 1e5, target: 'wasm' }).plan.nodes.length; }, rounds: 200 },
   // each paint of a station
@@ -169,6 +207,8 @@ export const FIGURES = [
   { module: 'src/allocations.js', name: 'what one frequency is for', bound: 200000, run: (i) => { sink += globalThis.WaveglassAllocations.ask(PLAN, 1e6 + (i * 7919e3) % 5.9e9, 6250).uses.length; }, rounds: 5000 },
   // each frame, a few times
   { module: 'src/modules.js', name: 'the module of a frequency', bound: 500000, run: (i) => { sink += globalThis.WaveglassModules.resolve(EVERY_BAND, { freq: 1e6 + (i * 7919e3) % 5.9e9, listen: 0, rate: 8e6 }).by.length; }, rounds: 5000 },
+  { module: 'src/auto-receiver.js', name: 'whether the receiver changes with the band', bound: 20000, run: (i) => { const at = { hand: false, now: 'nfm', band: EVERY_BAND[i % EVERY_BAND.length] }; sink += (globalThis.WaveglassAutoReceiver.next(at, kinds) || '').length + globalThis.WaveglassAutoReceiver.silent(at, kinds); }, rounds: 50000 },
+  { module: 'src/modulations.js', name: 'the menu of every modulation', bound: 5000000, run: () => { sink += globalThis.WaveglassModulations.menu(EVERY_MODULATION, kinds, { esc: String, word: String, say: String }).length; }, rounds: 200 },
   // twice a second
   { module: 'src/band-path.js', name: 'the steps to the view', bound: 100000, run: (i) => { sink += globalThis.WaveglassBandPath.steps({ hz: 121.5e6 + i, by: 'channel', name: 'Emergency', band: BAND_ROWS[2], receiver: 'AM', own: '', hears: true, decoders: ['Mode S'], panels: ['Activity', 'Log'], open: 'Log' }, { say: (t) => t, word: (t) => t }).length; }, rounds: 5000 },
   // each time a script is applied

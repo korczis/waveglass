@@ -9,6 +9,7 @@
 //   genre(pty)          the RDS programme type
 //   listen(hz)          puts the dial there
 //   board               what the page keeps for the reader (src/board.js)
+//   aircraft            why(frame): why none has a place (src/aircraft.js), mend(): opens their band
 //   tokens()            the theme's colours; chart(el, base) an ECharts instance in that theme
 (function () {
   const mhz = (hz) => (hz / 1e6).toFixed(3);
@@ -74,8 +75,28 @@
     }
     return { root, set: (values) => { for (const [key, dd] of Object.entries(cells)) set(dd, values[key]); } };
   }
+  /** What a device said, as text: value(kind, v) with its unit, order(names) as server/kinds.json orders them. */
+  const reader = (kinds, say, word) => ({
+    value: (k, v) => (kinds[k].type === 'string' ? word(kinds[k].words && kinds[k].words[v] || v) : kinds[k].type === 'boolean' ? (v ? say('good') : say('low'))
+      : `${Number(v).toLocaleString(document.documentElement.lang, { minimumFractionDigits: kinds[k].digits || 0 })}${kinds[k].unit ? ` ${kinds[k].unit}` : ''}`),
+    order: (names) => [...names].sort((a, b) => kinds[a].order - kinds[b].order),
+  });
+  /** Why a panel has nothing to show, and the button that puts it right: { root, set(reason) }, a reason
+   *  being { text, fix } of src/aircraft.js, or null to say nothing. */
+  function because(say, mend) {
+    const root = node('<div class="p-2 hidden" data-why><div class="text-sm text-body"></div><button type="button" data-mend class="mt-2 min-h-11 px-4 text-sm font-medium text-white bg-brand rounded-base hover:bg-brand-strong focus:outline-none focus:ring-4 focus:ring-brand-medium"></button></div>');
+    const [text, button] = root.children;
+    button.textContent = say('Tune to where they are read');
+    button.addEventListener('click', mend);
+    return { root, set(reason) {
+      root.classList.toggle('hidden', !reason);
+      root.dataset.why = reason && reason.kind ? reason.kind : '';
+      button.classList.toggle('hidden', !(reason && reason.fix));
+      if (reason) set(text, reason.text);
+    } };
+  }
   const BUTTON = 'text-left rounded-base hover:bg-neutral-tertiary-medium aria-pressed:bg-brand-softer aria-pressed:inset-ring aria-pressed:inset-ring-brand';
   window.WaveglassPanels = {};
   window.WaveglassCards = {}; // the card on the dial (src/cards/): the same contract, one to a band
-  window.WaveglassPanelKit = { mhz, keyed, hold, set, part, node, lasted, ago, facts, BUTTON };
+  window.WaveglassPanelKit = { mhz, keyed, hold, set, part, node, lasted, ago, facts, reader, because, BUTTON };
 })();

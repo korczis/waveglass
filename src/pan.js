@@ -16,6 +16,9 @@
     return Math.max(lo, Math.min(hi, Math.max(listen - far, Math.min(listen + far, freq))));
   };
 
+  /** The station that is left when only the centre goes to `freq`: the same while it is reached, else none. */
+  const kept = ({ freq, listen, rate }) => (listen && Math.abs(listen - freq) <= reach(rate) ? listen : 0);
+
   /** The centre for a station picked in the view, so that the picture stays under the pointer: where the radio
    *  is, unless the receiver does not reach the station from there or the radio's own spike lies on it. Then it
    *  moves by the least that will do. A station outside the view gets a view of its own, `beside` its centre. */
@@ -141,5 +144,5 @@
 
   // A new intent invalidates all older replies, even while the dial is still debouncing.
   const accepted = (latest, ticket, dial, echo) => ticket === latest ? echo : dial;
-  g.WaveglassPan = { accepted, reach, placed, centred, aimed, along, inZoom, paced, gestures, presses };
+  g.WaveglassPan = { accepted, reach, placed, kept, centred, aimed, along, inZoom, paced, gestures, presses };
 })(globalThis);

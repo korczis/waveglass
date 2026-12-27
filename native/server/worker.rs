@@ -13,9 +13,10 @@ use waveglass_radio::fan::Reader;
 use waveglass_radio::soapy::{self, Soapy};
 use waveglass_radio::source::{Air, Source};
 use waveglass_profile::Registry;
-use waveglass_radio::tuning::{Record, Wrong};
+use waveglass_radio::tuning::{inside, Record, Wrong};
 
 use crate::http::{Answer, Asked, Server};
+use crate::modules::automatic;
 use crate::profiles::{self, told as refusals, Own, Profiles};
 use crate::supervisor::{SECRET_ENV, SECRET_HEADER};
 
@@ -175,7 +176,7 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
         ("POST", "/api/profiles") => install(radio, asked),
         ("GET", "/api/spectrum") => snapshot(radio, SNAPSHOT),
         ("POST", "/api/tune") => {
-            match wish(asked).and_then(|u| radio.tune(&u)) {
+            match wish(asked).and_then(|u| radio.tune(&automatic(u, &radio.tuning(), inside))) {
                 Ok(now) => json(200, &now),
                 Err(no) => refused(no),
             }
