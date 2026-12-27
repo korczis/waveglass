@@ -47,8 +47,16 @@ const select = globalThis.WaveglassRadioChoice();
 await import('../src/taken.js');
 const taken = window.WaveglassTaken({ $: (id) => window.document.getElementById(id), say: String, word: String, tune() {}, give() {}, ask() {} });
 const { paused } = JSON.parse(readFileSync(at('test/job-states.json'), 'utf8')).states;
+for (const f of ['bands', 'panels/kit', 'panels/log', 'cards/traffic', 'band-view']) await import(`../src/${f}.js`);
+await import('../src/activity.js');
+Object.assign(window, { WaveglassActivity: globalThis.WaveglassActivity, WaveglassPanels: globalThis.WaveglassPanels || window.WaveglassPanels });
+document.documentElement.lang = 'en'; // the build says it
+let kept = {};
+const view = window.WaveglassBandView({ $: (id) => window.document.getElementById(id), say: String, word: String, tools: { esc: String }, board: { get: () => kept, set: (_, v) => { kept = v; } } });
+const bandOf = (id) => ({ id, label: id, card: 'traffic', panels: ['log'], plan: [], parts: [], step: 25000, width: 8000 });
 const FIGURES = [
   ['src/gear/add.js: every type chosen, one after another', 500, 10, () => { for (const k of kinds) k.click(); }],
+  ['src/band-view.js: another band, its tabs and its first panel', 50, 50, () => { view.show(bandOf('one')); view.show(bandOf('two')); }],
   ['src/profile-editor.js: opened over 64 packages', 500, 10, () => { window.document.getElementById('btn-profiles').click(); }],
   ['src/radios.js: refresh 32 rows and supersede a selection', 100, 20, () => {
     select();

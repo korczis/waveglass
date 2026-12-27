@@ -34,7 +34,7 @@ fn the_states_are_the_proven_ones() {
     let all_at = [At::Off, At::Due, At::Stranded, At::Waiting, At::Tuning, At::Running, At::Paused, At::Elsewhere, At::Deaf, At::Refused];
     let events = [Event::Save, Event::Start, Event::Stop, Event::Up, Event::Down, Event::Lose, Event::Free, Event::Own, Event::Other, Event::Late, Event::Break, Event::Refuse, Event::Again, Event::Take, Event::Give];
     let mut seen = [0; 7];
-    for line in include_str!("data/proven.jsonl").lines() {
+    for line in include_str!("data/proven-jobs.jsonl").lines() {
         let case: Vec<Value> = serde_json::from_str(line).unwrap();
         match case[0].as_str().unwrap() {
             "job" => {

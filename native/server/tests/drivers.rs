@@ -2,7 +2,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use waveglass::drivers::{command, Drivers};
+use waveglass::drivers::{command, powered, Drivers, SHIPPED};
 use waveglass::registry::Radio;
 
 struct Dir(PathBuf);
@@ -22,6 +22,25 @@ fn drivers(name: &str, own: &[(&str, &str)]) -> (Drivers, Dir) {
         std::fs::write(dir.0.join(if id.contains('.') { (*id).to_owned() } else { format!("{id}.rhai") }), source).unwrap();
     }
     (Drivers::new(root().join("drivers"), dir.0.clone()), dir)
+}
+
+#[test]
+fn the_program_carries_every_shipped_record() {
+    let (d, _dir) = drivers("carried", &[]);
+    assert_eq!(SHIPPED.map(|(id, _)| id).to_vec(), d.ids());
+    for (id, text) in SHIPPED {
+        assert_eq!(serde_json::from_str::<Value>(text).unwrap(), d.record(id).unwrap(), "{id}");
+    }
+}
+
+#[test]
+fn a_switch_is_on_unless_it_is_plainly_off() {
+    let all = json!([{ "id": "amp" }, { "id": "volts", "powers_antenna": true }]);
+    let on = |update: Value| powered(&all, &update, |s| s["powers_antenna"] == true).len();
+    for v in [json!(true), json!(1), json!("on"), json!("true"), Value::Null] {
+        assert_eq!((on(json!({ "volts": v })), on(json!({ "switches": { "volts": v } }))), (1, 1), "{v}");
+    }
+    assert_eq!((on(json!({ "volts": false, "switches": { "volts": false, "amp": true } })), on(json!({ "amp": true })), on(json!(3))), (0, 0, 0));
 }
 
 #[test]

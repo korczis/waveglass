@@ -24,6 +24,7 @@ use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
 use crate::jobs::{self, Job};
 use crate::mcp;
+use crate::modules;
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
 use crate::runner::{self, Reach, Runner, Tuned};
 use crate::supervisor::{Process, Supervisor, Times, View, Way, SECRET_HEADER};
@@ -51,8 +52,8 @@ const QUIET: Duration = Duration::from_secs(5);
 const SAMPLE: usize = 4;
 
 /// The documents, answered from the files of server/.
-const DOCUMENTS: [(&str, &str); 5] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
-    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/protocols", "protocols.json")];
+const DOCUMENTS: [(&str, &str); 6] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
+    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/modules", "modules.json"), ("/api/protocols", "protocols.json")];
 
 /// What a radio streams.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -382,7 +383,7 @@ impl Front {
             ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
             ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
             ("GET", "/api/recording") => self.recording(&self.radio(&bridge, only)?, &query(&whole, "seconds")),
-            ("GET", _) => document(&self.set.root, path).unwrap_or_else(|| Err((404, "not found".into()))),
+            ("GET", _) => document(&self.set.root, &whole).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
         }
     }
@@ -827,8 +828,12 @@ pub(crate) fn map_asset(page: &Path, path: &str) -> Result<Answer, No> {
     }
 }
 
-/// What a server answers from its own files, whatever its radio; None for any other path.
-pub(crate) fn document(root: &Path, path: &str) -> Option<Result<Answer, No>> {
+/// What a server answers from its own files, whatever its radio; None for any other path. `whole` has the query.
+pub(crate) fn document(root: &Path, whole: &str) -> Option<Result<Answer, No>> {
+    let path = whole.split('?').next().unwrap_or_default();
+    if path == "/api/module" {
+        return Some(modules::told(query(whole, "mhz").parse().unwrap_or(f64::NAN)).map(|m| say(200, &m)).map_err(|why| (400, why)));
+    }
     DOCUMENTS.iter().find(|(p, _)| *p == path).map(|(_, name)| file(&root.join("server").join(name), JSON))
 }
 pub(crate) fn file(path: &Path, kind: &str) -> Result<Answer, No> {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://korczis.github.io/waveglass/band.schema.json",
-  "$comment": "band/1: what a band script (bands/<id>.rhai) answers",
+  "$comment": "module/1: what a band script (bands/<id>.rhai) answers. Beyond the keys, a panel that shows readings needs a protocol sent in the band (src/modules.js)",
   "type": "object",
   "required": ["label", "mhz", "mode"],
   "additionalProperties": false,

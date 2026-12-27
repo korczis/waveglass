@@ -23,6 +23,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::drivers::powered;
+
 /// The kinds of job there are.
 pub static KINDS: &[&Kind] = &[&watch::KIND, &decode::KIND];
 
@@ -125,11 +127,8 @@ fn band(job: &Job) -> Result<(), String> {
 
 /// The switch that `update` turns on and that puts a voltage on the antenna, by its label.
 pub fn powers(record: &Value, update: &Value) -> Option<String> {
-    let guarded = record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true);
-    // the radio takes a switch by itself or among `switches`; anything but a plain "off" counts as on
-    let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
-    guarded.filter(|s| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id))))
-        .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next()
+    let on = powered(&record["switches"], update, |s| s["powers_antenna"] == true);
+    on.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned())
 }
 
 /// Whether this job may tune a radio of this driver's record.

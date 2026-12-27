@@ -11,6 +11,7 @@ pub mod jobs;
 pub mod manage;
 pub mod profiles;
 pub mod mcp;
+pub mod modules;
 pub mod registry;
 pub mod remote;
 pub mod rendezvous;

@@ -5,7 +5,7 @@
 //! when it is asked for, so a change counts from the radio's next start.
 use std::path::{Path, PathBuf};
 
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use waveglass_rhai::driver;
 
 use crate::registry::{is_id, Radio};
@@ -13,6 +13,18 @@ use crate::registry::{is_id, Radio};
 pub struct Drivers {
     shipped: PathBuf,
     own: PathBuf,
+}
+
+/// The shipped records as this program was built with them, for the relay's side, which has no folder beside it.
+pub const SHIPPED: [(&str, &str); 3] =
+    [("hackrf", include_str!("../../drivers/hackrf.json")), ("rtlsdr", include_str!("../../drivers/rtlsdr.json")), ("sim", include_str!("../../drivers/sim.json"))];
+
+/// The switches among `all` that `powers` the antenna and that this tuning turns on, by their own name or among
+/// `switches`. Anything but a plain "off" counts as on.
+pub fn powered<'a>(all: &'a Value, update: &Value, powers: impl Fn(&Value) -> bool) -> Vec<&'a Value> {
+    let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
+    let asked = |s: &Value| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id)));
+    all.as_array().into_iter().flatten().filter(|s| powers(s) && asked(s)).collect()
 }
 
 /// The texts of a folder's files that end in one of `kinds`, by their names: of two alike the first kind stands.

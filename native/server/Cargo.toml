@@ -63,6 +63,10 @@ waveglass-dsp = { path = ".." }
 spectrum-core = { path = "../core" }
 
 [[test]]
+name = "modules"
+path = "tests/modules.rs"
+
+[[test]]
 name = "remote"
 path = "tests/remote.rs"
 

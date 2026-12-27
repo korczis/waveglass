@@ -1,0 +1,17 @@
+name: The simulated radio and the static site
+description: The server with a simulated radio on port 8075 and dist/ on port 8076, until the job ends
+runs:
+  using: composite
+  steps:
+    - name: Start the simulated server and a static server
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/state"
+        echo '{"schema":"waveglass-radios/1","revision":1,"radios":[{"id":"ci","name":"ci","driver":"sim","enabled":true}]}' > "$RUNNER_TEMP/state/radios.json"
+        WAVEGLASS_STATE="$RUNNER_TEMP/state" WAVEGLASS_PORT=8075 server/native/waveglass serve &
+        node scripts/serve.mjs dist 8076 &
+        for _ in $(seq 1 30); do
+          if curl -fsS 127.0.0.1:8075/api/status && curl -fsS -o /dev/null 127.0.0.1:8076/; then exit 0; fi
+          sleep 1
+        done
+        echo "a server did not answer within 30 s"; exit 1
