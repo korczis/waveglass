@@ -8,7 +8,7 @@
 #include <unistd.h>
 typedef struct { size_t size; char **keys; char **vals; } Kwargs;
 static char said[8192], fail[32];
-static int reads;
+static int reads, left; /* left: of a buffer read in part, kept over a stop as SoapyHackRF keeps it */
 static void say(const char *what, const char *more, double n) {
     size_t at = strlen(said);
     snprintf(said + at, sizeof said - at, "%s %s %.0f\n", what, more, n);
@@ -59,8 +59,8 @@ void *SoapySDRDevice_setupStream(void *d, int dir, const char *f, const size_t *
     say("stream", f, dir);
     return strcmp(fail, "stream") ? (void *)fail : NULL;
 }
-int SoapySDRDevice_closeStream(void *d, void *s) { say("close", "", 0); return 0; }
-int SoapySDRDevice_activateStream(void *d, void *s, int f, long long t, size_t n) { say("start", "", 0); return unless("start"); }
+int SoapySDRDevice_closeStream(void *d, void *s) { say("close", "", 0); left = 0; return 0; }
+int SoapySDRDevice_activateStream(void *d, void *s, int f, long long t, size_t n) { say("start", "", 0); if (left) say("old samples", "", left); return unless("start"); }
 int SoapySDRDevice_deactivateStream(void *d, void *s, int f, long long t) { say("stop", "", 0); return 0; }
 /* a quarter turn a sample; every fourth read nothing comes, and every fifth some are lost. With STEADY nothing
  * is, and all that is asked for comes, at 2.4 MS/s: a page's test needs whole blocks (test/bridges.cjs) */
@@ -73,6 +73,7 @@ int SoapySDRDevice_readStream(void *d, void *s, void *const *to, size_t n, int *
     if (k % 5 == 4) return -4;
     if (n > 512) n = 512;
 #endif
+    left = 512;
     float *x = to[0];
     for (size_t i = 0; i < n; i++) { x[2 * i] = cosf(i * 1.5707963f); x[2 * i + 1] = sinf(i * 1.5707963f); }
     return (int)n;
