@@ -241,7 +241,7 @@ fn a_sideband_is_heard_and_the_other_one_is_not() {
         };
         let ((own, tone, level), (other, _, beside)) = (heard(side), heard(-side));
         assert!(own > 0.05 && tone > 0.95 && level > beside + 30.0, "{mode}: {own} {tone} {level} {beside}");
-        assert!(other < own, "{mode}: {other} of {own}");
+        assert!(other < own * 0.01, "{mode}: the other side is heard {:.1} dB below its own", 20.0 * (own / other).log10());
         let mut r = Receiver::new(2_000_000, 300_000.0, how(&Registry::shipped(), mode)).unwrap();
         assert!(r.set_width(9_000).err().unwrap().starts_with(&format!("the {mode} receiver refused a width of 9000 Hz")));
     }

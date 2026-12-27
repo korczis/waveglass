@@ -30,7 +30,7 @@
       const kept = load();
       $('memories-empty').classList.toggle('hidden', kept.length > 0);
       list.innerHTML = kept.map((m) => {
-        const mhz = (m.hz / 1e6).toFixed(3);
+        const mhz = (m.hz / 1e6).toFixed(6).replace(/0{1,3}$/, ''); // to the hertz: two sidebands may be 300 Hz apart
         const called = name(m.hz, m.mode) || m.name;
         const forget = say('Forget {1} MHz', mhz);
         return `<li class="flex items-center gap-1">
