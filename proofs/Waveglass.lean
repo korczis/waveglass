@@ -21,6 +21,7 @@ import Waveglass.Flac
 import Waveglass.Flipper
 import Waveglass.Allocations
 import Waveglass.Knowledge
+import Waveglass.Modules
 import Waveglass.Waves
 import Waveglass.Framing
 import Waveglass.Front

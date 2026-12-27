@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.build.lock
 test/.out/
 tests/fixture-page.html
 __pycache__/

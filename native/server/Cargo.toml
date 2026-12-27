@@ -57,6 +57,10 @@ bytes = "1"
 hmac = "0.12"
 
 [[test]]
+name = "modules"
+path = "tests/modules.rs"
+
+[[test]]
 name = "remote"
 path = "tests/remote.rs"
 
