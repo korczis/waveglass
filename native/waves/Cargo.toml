@@ -18,7 +18,7 @@ bench = false # its bench is bench.rs
 
 [dependencies]
 # The revision is native/Cargo.toml's; Cargo.lock pins it.
-algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "a0a3f78dbc0e1baf497573af2ac07a544503eba7", default-features = false, features = ["dsp"] }
+algoglyph-kernels = { git = "https://github.com/korczis/algoglyph", rev = "69c129c451d058a126298c3934285b745ca43808", default-features = false, features = ["dsp"] }
 
 [[test]]
 name = "waves"
