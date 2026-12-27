@@ -108,6 +108,12 @@ fn main() {
     let profiles = waveglass::profiles::Profiles::open(dir.clone()).expect("a folder");
     let package = include_str!("../../docs/examples/profiles/voice-narrow.rhai");
     figure("native/rhai/profile.rs: a package evaluated on the shipped ones", fastest(50, || { waveglass_rhai::profile::registry("here", &waveglass_profile::shipped(), &[("a".to_owned(), package.to_owned())].into()).expect("it holds"); }), 100.0);
+    waveglass::modules::told(100.0).expect("a frequency"); // the modules are read once
+    figure("native/server/modules.rs: the module of a frequency, a hundred times", fastest(50, || {
+        for i in 0..100 {
+            assert!(waveglass::modules::told(1.0 + f64::from(i) * 59.0).is_ok());
+        }
+    }), 20.0);
     figure("native/server/profiles.rs: a package checked, kept and read again", fastest(50, || {
         let (own, file) = profiles.with(package).expect("it holds");
         profiles.keep(&own, &file).expect("a disk");

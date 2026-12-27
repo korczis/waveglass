@@ -17,6 +17,18 @@ pub struct Drivers {
     schema: Value,
 }
 
+/// The shipped records as this program was built with them, for the relay's side, which has no folder beside it.
+pub const SHIPPED: [(&str, &str); 3] =
+    [("hackrf", include_str!("../../drivers/hackrf.json")), ("rtlsdr", include_str!("../../drivers/rtlsdr.json")), ("sim", include_str!("../../drivers/sim.json"))];
+
+/// The switches among `all` that `powers` the antenna and that this tuning turns on, by their own name or among
+/// `switches`. Anything but a plain "off" counts as on.
+pub fn powered<'a>(all: &'a Value, update: &Value, powers: impl Fn(&Value) -> bool) -> Vec<&'a Value> {
+    let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
+    let asked = |s: &Value| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id)));
+    all.as_array().into_iter().flatten().filter(|s| powers(s) && asked(s)).collect()
+}
+
 /// The names in a folder of the files that end in `kind`.
 fn names(dir: &PathBuf, kind: &str) -> Vec<String> {
     let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path());

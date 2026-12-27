@@ -200,8 +200,11 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
     for path in ["assets/maplibre-gl.css", "assets/other.js", "assets/site.css", "assets/../app/index.html"] {
         assert_eq!(page(path).0, 404, "{path}");
     }
-    for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/protocols", "protocols"), ("api/entities", "kinds")] {
+    for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/modules", "modules"), ("api/module?mhz=121.5", "module"), ("api/protocols", "protocols"), ("api/entities", "kinds")] {
         assert!(!page(path).1[key].is_null(), "{path}");
+    }
+    for wrong in ["api/module", "api/module?mhz=", "api/module?mhz=air", "api/module?mhz=0"] {
+        assert_eq!(page(wrong), (400, json!({ "error": "mhz must be a number from 0.001 to 10000" })), "{wrong}");
     }
     assert_eq!((page("healthz").1, page("nowhere").0, send("PUT", &format!("{}/healthz", s.base), &[], "").0), (json!({ "ok": true }), 404, 404));
     assert_eq!(page("api/bridges").1["bridges"], json!([]));

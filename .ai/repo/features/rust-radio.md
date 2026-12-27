@@ -15,7 +15,7 @@ tags: [server, receiver]
 
 ## What it does
 
-waveglass serve runs each radio as waveglass worker. waveglass find lists the devices SoapySDR sees. waveglass bridge gives one radio to a web server elsewhere, or to a browser, and with --discover announces it on the network; waveglass web finds such radios, and waveglass remote brings one at home to a rendezvous.
+waveglass serve runs each radio as waveglass worker. waveglass find lists the devices SoapySDR sees. waveglass bridge gives one radio to a web server elsewhere, or to a browser, and with --discover announces it on the network; waveglass web finds such radios, and waveglass remote brings one at home to a rendezvous. A radio gives only so many samples a second. When one gives more, its driver is handing out old ones again, heard as noise and stutter in every mode; the device is then opened anew, and the page says so.
 
 ## What it does not do
 
@@ -27,6 +27,9 @@ It announces nothing on the network unless it is told to. It brings no driver: S
 - test: a radio plays while another is switched off, and it comes back to its reader by itself
 - test: the_server_gets_every_answer_and_a_stranger_none
 - test: a_queue_and_a_step_are_what_the_proofs_say
+- test: a_restarted_radio_gives_no_sample_twice
+- test: a_radio_that_gives_the_same_samples_again_is_opened_anew
+- test: a_radio_that_keeps_time_is_never_told_and_one_that_repeats_is_within_a_second
 - test: no_frame_in_time_is_said
 - doc: **What a radio's process is.**
 - explained: The server is one program.

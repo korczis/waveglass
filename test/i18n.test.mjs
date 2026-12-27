@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createContext, runInContext } from 'node:vm';
 import { complete, numbered, parse, raised, said, translateHtml, translatePage, translateSvg, translator } from '../scripts/i18n.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,6 +22,15 @@ check('a number is a place in the message, so a derived figure may change', () =
   const { t } = cs({ '{1} stations': { one: '{1} stanice', few: '{1} stanice', other: '{1} stanic' } });
   assert.deepEqual(['1 stations', '3 stations', '10 stations'].map(t), ['1 stanice', '3 stanice', '10 stanic']);
   assert.equal(fill({ other: '{2} z {1}' }, ['5', 'x'], 'cs'), 'x z 5', 'a form it lacks falls to other');
+});
+
+check('a name every object has is a name like any other, in the page too', () => {
+  const page = { document: { documentElement: { lang: 'cs' }, getElementById: () => ({ textContent: '{"Read":"Číst"}' }) } };
+  createContext(page);
+  runInContext(readFileSync(join(ROOT, 'src/i18n.js'), 'utf8'), page);
+  const { word, heard } = page.WaveglassI18n;
+  assert.deepEqual(['Read', 'constructor', 'toString', '__proto__'].map(word), ['Číst', 'constructor', 'toString', '__proto__']);
+  assert.equal(heard('valueOf'), 'valueOf');
 });
 
 check('a page\'s words are translated; its names, code, links and quotes stand', () => {
