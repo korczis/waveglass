@@ -7,5 +7,7 @@
     receiver: #{ block: "waveglass.block.receiver.am-voice" },
     listener: #{ block: "waveglass.block.sink.audio", from: "receiver.audio" },
   },
+  // as for FM: a carrier quiets AM more slowly, so a voice as faint needs the lower number
+  parameters: #{ squelch: #{ "default": 2 } },
   presentation: #{ quick: 3, step: 25000, stay: 30, occupied: 10000, dc_guard: 30000 },
 }

@@ -178,7 +178,8 @@ fn every_block_builds_at_the_ends_of_its_contract() {
     let look: Request = serde_json::from_value(serde_json::json!({ "profile": "waveglass.profile.analysis.spectrum", "rate": 2_000_000, "target": "native" })).unwrap();
     assert_eq!(How::of(&Registry::shipped().resolve(&look).unwrap()), None, "what is only looked at has no receiver");
 }
-/// The three receivers are what they were before profiles: the kernels built by hand with the old numbers.
+/// The three receivers are what they were before profiles: the kernels built by hand with the old numbers. The
+/// voices with their squelch off; it is on in what is shipped, and keeps the sound back for 30 ms.
 #[test]
 fn the_shipped_profiles_sound_as_the_modes_did() {
     use algoglyph_kernels::dsp::{fm::WfmReceiver, narrow::{AmReceiver, NfmReceiver}};
@@ -191,8 +192,30 @@ fn the_shipped_profiles_sound_as_the_modes_did() {
             "nfm" => NfmReceiver::new(2_000_000, 300e3, 6e3, 5e3, 3.5e3).map(|mut r| r.process(&iq, &mut old)),
             _ => AmReceiver::new(2_000_000, 300e3, 10e3).map(|mut r| r.process(&iq, &mut old)),
         }.unwrap();
-        Receiver::new(2_000_000, 300e3, how(&Registry::shipped(), mode)).unwrap().process(&iq, &mut new);
+        let mut how = how(&Registry::shipped(), mode);
+        if let How::FmVoice { voice, .. } | How::AmVoice { voice, .. } = &mut how { voice.squelch = 0; }
+        Receiver::new(2_000_000, 300e3, how).unwrap().process(&iq, &mut new);
         assert!(!old.is_empty() && old == new, "{mode}: not one sample differs");
+    }
+}
+/// The shipped voices are silent on an empty channel and let the simulator's stations through. How the two
+/// numbers were chosen: profiles/README.md.
+#[test]
+fn a_shipped_voice_is_silent_in_noise_and_opens_for_a_station() {
+    use algoglyph_kernels::dsp::synth::add_noise;
+    for (mode, hz, squelch) in [("nfm", 446_056_250, 4), ("am", 124_450_000, 2)] {
+        let how = how(&Registry::shipped(), mode);
+        assert_eq!(how.voice().unwrap().squelch, squelch);
+        let loudest = |iq: &[C32]| {
+            let mut out = Vec::new();
+            Receiver::new(2_000_000, 300e3, how).unwrap().process(iq, &mut out);
+            out[out.len() / 2..].iter().fold(0.0_f32, |m, v| m.max(v.abs()))
+        };
+        let mut iq = vec![C32::new(0.0, 0.0); 4_000_000];
+        add_noise(&mut iq, -40.0, 5);
+        assert!(loudest(&iq) < 1e-3, "{mode}: noise alone, {}", loudest(&iq));
+        air(hz - 300_000, 2_000_000).read(&mut iq);
+        assert!(loudest(&iq) > 0.05, "{mode}: a station, {}", loudest(&iq));
     }
 }
 /// A fourth profile, from a package alone: half the deviation, so the same station is twice as loud, and

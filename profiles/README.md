@@ -85,6 +85,24 @@ a kernel in [algoglyph](https://github.com/korczis/algoglyph), a contract here, 
 (`native/receiver.rs`, `src/dsp.js`) and a new build.
 
 `squelch` (dB) is how far a signal must quiet the noise above the voice before it is heard; `0` is always open.
+The shipped voice profiles have it on, so that an empty channel is silent: FM at 4 dB, AM at 2. Both were chosen by
+measurement. Speech as understandable as the other's is let through, and noise alone never opened either in ten minutes. Silence
+does not mean that nobody is there: a weaker voice is shut out too, until you open the squelch.
+
+| Voice over the noise of its channel | FM at 4 dB lets through | AM at 2 dB lets through |
+| --- | --- | --- |
+| 2 dB | 2 to 10 % (index 0.50 to 0.61) | 0 % (0.50) |
+| 3 dB | 93 to 99 % (0.55 to 0.65) | 6 % (0.54) |
+| 4 dB | 100 % (0.58 to 0.70) | 24 % (0.56) |
+| 5 dB | 100 % | 97 % (0.58) |
+| 6 dB | 100 % | 100 % (0.60) |
+
+The index is STOI, a calculated measure of how much of speech is understood, 1 being all; the two numbers of FM are for
+2.5 and 5 kHz of deviation. In AM the noise came as near as 1.8 dB to opening it, so a rare click is possible; 3 dB is
+safe from that and loses voices under 7 dB.
+**Limits:** two synthetic voices in white noise, no recording from the air. A hum, a pulse or a neighbour's carrier on an
+empty channel is not covered and may open it.
+
 `afc` (Hz) is how far the channel may follow a transmitter that is off its frequency; `0` leaves it where it is
 tuned. `ctcss` names the low tone under a voice.
 

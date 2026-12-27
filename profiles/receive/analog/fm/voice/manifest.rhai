@@ -7,6 +7,8 @@
     receiver: #{ block: "waveglass.block.receiver.fm-voice" },
     listener: #{ block: "waveglass.block.sink.audio", from: "receiver.audio" },
   },
-  parameters: #{ width: #{ min: 4000 } },
+  // an empty channel is silent: ten minutes of noise never opened it, and a voice is through from about
+  // 4 dB over the noise of its channel, where it begins to be understood (profiles/README.md)
+  parameters: #{ width: #{ min: 4000 }, squelch: #{ "default": 4 } },
   presentation: #{ quick: 2, step: 12500, stay: 30, occupied: 12500, dc_guard: 30000 },
 }

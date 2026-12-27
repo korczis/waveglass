@@ -1294,7 +1294,7 @@
     } else {
       const snr = read ? read.snr : Math.max(0, level - window.WaveglassFloor.at(frame, state.dial));
       state.snr = snr;
-      if (state.words) $('smeter-text').textContent = [say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0)), ...voiceSaid(frame.channel)].join(' · ');
+      if (state.words) $('smeter-text').textContent = [hushed() ? `+${snr.toFixed(0)} dB` : say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0)), ...voiceSaid(frame.channel)].join(' · ');
       $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
       $('smeter').setAttribute('aria-valuenow', snr.toFixed(1));
     }
@@ -1308,6 +1308,8 @@
   // radio; for the others this page goes by the signal's strength, for itself.
   const noiseSquelch = () => profile().parameters.squelch || null;
   const squelchNow = () => (noiseSquelch() ? (state.params.parameters || {}).squelch || 0 : state.squelch);
+  /** Its own squelch keeps the receiver that plays silent. */
+  const hushed = () => Boolean(state.player && noiseSquelch() && state.last?.channel?.open === false);
   function setSquelch(v, done) {
     if (!noiseSquelch()) { state.squelch = v; board.set('squelch', v); applySquelch(); writeUrl(); return; }
     if (done) tune(asParameter('squelch', v)); else $('out-squelch').textContent = v ? `${v} dB` : say('off');
@@ -1319,7 +1321,7 @@
     $('in-squelch').max = String(spec ? spec.max : 40);
     $('in-squelch').value = String(squelchNow());
     $('squelch-rule').textContent = own.squelch ? say('by a rule') : spec ? say('by noise') : say('by level');
-    $('squelch-rule').title = own.squelch ? say('This receiver decides by an expression of its own when you hear it.')
+    $('squelch-rule').parentElement.title = own.squelch ? say('This receiver decides by an expression of its own when you hear it.')
       : spec ? say('Opens when the signal quiets the noise above the voice by this much. The gain does not move it.') : say('Opens when the signal stands this far above the noise floor. It works in this page only.');
   }
   function applySquelch() {
@@ -1330,6 +1332,9 @@
     state.sqOpen = spec ? true : open;
     const set = squelchNow();
     $('squelch-state').textContent = open ? say('open') : say('closed');
+    const silent = hushed();
+    $('squelch-said').hidden = silent;
+    $('squelch-why').hidden = $('btn-unsquelch').hidden = !silent;
     if (document.activeElement !== $('in-squelch')) $('out-squelch').textContent = set ? set + ' dB' : say('off');
     const mark = $('squelch-mark');
     mark.classList.toggle('hidden', !!spec || !state.squelch);
@@ -1741,6 +1746,7 @@
     $('in-width').addEventListener('change', (e) => setWidth(parseInt(e.target.value, 10)));
     $('btn-width-reset').addEventListener('click', () => setWidth(widthLimits().default));
     $('in-squelch').addEventListener('input', (e) => setSquelch(parseInt(e.target.value, 10), false));
+    $('btn-unsquelch').addEventListener('click', () => { $('in-squelch').focus(); $('in-squelch').value = '0'; setSquelch(0, false); setSquelch(0, true); });
     $('in-squelch').addEventListener('change', (e) => setSquelch(parseInt(e.target.value, 10), true));
     $('signals-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-listen]');
