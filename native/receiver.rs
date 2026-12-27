@@ -185,7 +185,7 @@ pub fn live_blocks() -> String {
             // half the signal and one symbol rate of transition, at the widest it can be told
             let (rate, rolloff) = (most(l, "symbol-rate"), most(l, "rolloff"));
             ("Channel filter, timing, carrier and decision of algoglyph's modem, as one compiled receiver: points, and no sound.",
-                json!({ "points": port("points", 2, None), "level": level }), (rate * (1.0 + rolloff) / 2.0 + rate).ceil() as i64)
+                json!({ "symbols": port("symbols", 2, None), "level": level }), (rate * (1.0 + rolloff) / 2.0 + rate).ceil() as i64)
         };
         let thousandths = |x: f32| (f64::from(x) * 1e3).round() as i64;
         let ideal = points.map(|c| c.points().iter().map(|z| [thousandths(z.re), thousandths(z.im)]).collect::<Vec<_>>());
@@ -198,6 +198,16 @@ pub fn live_blocks() -> String {
         }))
     }).collect();
     format!("{:#}\n", json!(blocks))
+}
+/// Tells a modulation of algoglyph's what differs from what it runs with, before its first sample or later: of a
+/// sideband its width, of a receiver of symbols each of its settings.
+fn tell(stream: &mut Stream, row: &Live, told: &[f64; SETTINGS]) -> Result<(), String> {
+    for (set, value) in row.settings.iter().zip(told) {
+        if stream.get(set.id) != Some(*value) {
+            stream.set(set.id, *value).map_err(|e| format!("the {} receiver refused {} {value}: {e:?}", row.id, set.id))?;
+        }
+    }
+    Ok(())
 }
 impl How {
     /// A broadcast station as a listener first hears it.
@@ -327,11 +337,7 @@ impl Receiver {
             }
             How::Live { row, told } => {
                 let mut s = Stream::new(row.id, rate, offset).map_err(|e| format!("no {} receiver {offset} Hz from the centre at {rate} S/s: {e:?}", row.id))?;
-                for (set, value) in row.settings.iter().zip(told) {
-                    if s.get(set.id) != Some(value) {
-                        s.set(set.id, value).map_err(|e| format!("the {} receiver refused {} {value}: {e:?}", row.id, set.id))?;
-                    }
-                }
+                tell(&mut s, row, &told)?;
                 Chain::Live(Box::new(s))
             }
         };

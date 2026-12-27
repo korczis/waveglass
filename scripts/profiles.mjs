@@ -22,7 +22,7 @@ const about = `The receive profiles, evaluated from profiles/**/manifest.rhai, a
 /** The records of the receivers that give points, by where each comes from. A signal is as wide as its symbol
  *  rate and its roll-off make it; the spike in the middle of a band is kept out of the widest. */
 export function symbols(blocks) {
-  return Object.fromEntries(blocks.filter((b) => b.outputs.points).map((b) => {
+  return Object.fromEntries(blocks.filter((b) => Object.values(b.outputs).some((o) => o.domain === 'symbols')).map((b) => {
     const row = b.id.split('.').pop();
     const of = (name, key) => b.parameters[name][key] / (b.parameters[name].per || 1);
     const wide = (key) => Math.round(of('symbol-rate', key) * (1 + of('rolloff', key)));

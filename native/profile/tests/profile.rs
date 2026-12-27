@@ -193,7 +193,7 @@ fn a_profile_listens_on_the_side_of_its_receiver() {
 fn a_receiver_of_symbols_gives_points_and_tells_its_kernel_shares() {
     let all = Registry::shipped();
     let p = all.profile("qpsk").unwrap();
-    assert_eq!((&p.gives[..], p.table.as_ref().map(Vec::len), p.side), (&["level".to_owned(), "points".into()][..], Some(4), None));
+    assert_eq!((&p.gives[..], p.table.as_ref().map(Vec::len), p.side), (&["level".to_owned(), "symbols".into()][..], Some(4), None));
     assert!(all.profile("nfm").unwrap().table.is_none());
     let plan = all.resolve(&ask("qpsk", json!({ "rolloff": 25, "carrier-loop": 2 }))).unwrap();
     assert_eq!((plan.told("symbol-rate"), plan.told("rolloff"), plan.told("carrier-loop"), plan.told("width")), (Some(4_800.0), Some(0.25), Some(0.2), None));

@@ -253,6 +253,17 @@ fn the_token_and_the_bridge_go_where_they_must() {
 }
 
 #[test]
+fn a_receiver_of_symbols_has_nothing_to_listen_to_and_says_so_at_once() {
+    let radio = Fake::new(false, |path| match path {
+        "/api/plan" => ok(json!({ "configuration": 1, "plan": { "gives": ["level", "symbols"] } })),
+        other => panic!("{other} is not to be asked: no sound will come"),
+    });
+    let mut a = Agent::new(&radio.url, &[]);
+    assert!(a.tool("listen", json!({})).unwrap_err().contains("gives points and no sound"));
+    a.end();
+}
+
+#[test]
 fn a_radio_that_answers_badly_is_named_never_believed() {
     for (cut, status, body, says) in [
         (false, 502, "<h1>Bad gateway</h1>", "the radio answered 502"),

@@ -355,7 +355,7 @@ fn call(api: &Api, name: &str, args: &Value) -> Told {
             }
             // points are read with the tool `receiver`: waiting for their sound would only time out
             let gives = api.get("/api/plan").unwrap_or_default();
-            if list(&gives["plan"]["gives"]).any(|g| g == "points") {
+            if list(&gives["plan"]["gives"]).any(|g| g == "symbols") {
                 return Err("this receiver gives points and no sound: read them with the tool receiver, or tune another mode".into());
             }
             let hz = num(&api.get("/api/params")?["listen"]);

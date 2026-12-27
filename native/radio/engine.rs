@@ -457,7 +457,7 @@ impl<'a> Work<'a> {
             }
         }
         // points are drawn, not heard: whoever sees the frames is enough of a reader for them
-        let points = t.plan.gives.iter().any(|g| g == "points");
+        let points = t.plan.gives.iter().any(|g| g == "symbols");
         if t.listen != 0 && (i.audio.readers() > 0 || (points && i.frames.readers() > 0)) {
             self.listen(t, iq)?;
         } else {

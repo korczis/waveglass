@@ -2504,7 +2504,7 @@
   "How much wider than its symbol rate the signal is; the sender's own gives the cleanest points.": "O kolik je signál širší než jeho symbolová rychlost; nejčistší body dá hodnota, kterou má vysílač.",
   "It does not find the right settings by itself. A carrier more than about {1} kHz off the dial is not followed, and a radio whose program is older has fewer settings.": "Správné nastavení samo nenajde. Nosnou vzdálenou od naladěné frekvence víc než asi {1} kHz nesleduje a rádio se starším programem má nastavení méně.",
   "It draws a control for each parameter the receiver's profile declares, keeps a station with their values in this browser, and brings them back on a recall. The status line says how far the carrier lies from the dial, whether the squelch is shut, and the CTCSS tone.": "Pro každý parametr, který profil přijímače uvádí, nakreslí ovládací prvek, stanici s jejich hodnotami uloží v tomto prohlížeči a při vyvolání je vrátí. Stavový řádek říká, jak daleko je nosná od naladěné frekvence, jestli je umlčovač zavřený, a tón CTCSS.",
-  "level, points": "úroveň, body",
+  "level, symbols": "úroveň, symboly",
   "locked": "zavěšeno",
   "not locked": "nezavěšeno",
   "nothing received yet": "zatím nic přijatého",

@@ -341,7 +341,7 @@ fn symbols(row: &str, rate: u32, rolloff: f64, off: i64, seconds: f64) -> Vec<C3
 }
 /// The mode names of the profiles that give points.
 fn rows() -> Vec<String> {
-    Registry::shipped().offered().iter().filter(|p| p.gives.contains(&"points".into())).map(|p| p.mode().to_owned()).collect()
+    Registry::shipped().offered().iter().filter(|p| p.gives.contains(&"symbols".into())).map(|p| p.mode().to_owned()).collect()
 }
 /// Every row of algoglyph's that gives points, as a profile's plan builds it: locked on its own station, the
 /// points beside the places its block names, and no sound.

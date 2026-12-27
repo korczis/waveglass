@@ -2002,7 +2002,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What it puts out: audio, level, station, spectrum, points. One that gives points gives no sound"
+            "description": "What it puts out: audio, level, station, spectrum, symbols. One that gives symbols gives no sound: its points are in the frames"
           },
           "origin": {
             "type": "string",

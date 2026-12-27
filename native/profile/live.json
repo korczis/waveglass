@@ -125,11 +125,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -204,11 +204,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -283,11 +283,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -370,11 +370,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -473,11 +473,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -576,11 +576,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -655,11 +655,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -742,11 +742,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -829,11 +829,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -932,11 +932,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -1019,11 +1019,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -1154,11 +1154,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -1353,11 +1353,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -1680,11 +1680,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },
@@ -1815,11 +1815,11 @@
         "domain": "level",
         "format": "f32"
       },
-      "points": {
+      "symbols": {
         "channels": [
           2
         ],
-        "domain": "points",
+        "domain": "symbols",
         "format": "f32"
       }
     },

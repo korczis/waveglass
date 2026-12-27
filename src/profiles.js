@@ -35,13 +35,13 @@
       /** The older name of the first profile with the same receiver: whose page and explanation fit. */
       kin: (name) => { const p = by.get(name); const like = p && list.find((q) => q.aliases.length && receiverOf(q) === receiverOf(p)); return like ? nameOf(like) : null; },
       hears: (name) => by.has(name) && by.get(name).gives.includes('audio'),
-      /** Whether it gives points: a digital signal, drawn and not heard. */
-      draws: (name) => by.has(name) && by.get(name).gives.includes('points'),
+      /** Whether an output of it is of the domain `symbols`, whatever the modulation: drawn and not heard. */
+      draws: (name) => by.has(name) && by.get(name).gives.includes('symbols'),
       /** How wide a signal of symbols is, Hz, as its rate and its roll-off say; 0 of any other receiver. */
       wide(params) {
         if (!this.draws(params.profile || params.mode)) return 0;
         const { values } = this.how(params);
-        return Math.round(values['symbol-rate'] * (1 + values.rolloff));
+        return Math.round(values['symbol-rate'] * (1 + values.rolloff)) || 0;
       },
       name: (name) => (by.has(name) ? nameOf(by.get(name)) : name),
       /** What a receiver in this page is built from: the block, and every value it takes. */

@@ -7022,7 +7022,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.apsk-16",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7053,7 +7053,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.apsk-32",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7084,7 +7084,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.bpsk",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7115,7 +7115,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.bpsk-pi2",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7146,7 +7146,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.d8psk",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7177,7 +7177,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.dbpsk",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7208,7 +7208,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.dqpsk",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7239,7 +7239,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.dqpsk-pi4",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7270,7 +7270,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.psk-8",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7301,7 +7301,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.psk-8-3pi8",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7332,7 +7332,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.qam-16",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7363,7 +7363,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.qam-32",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7394,7 +7394,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.qam-4",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7425,7 +7425,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.qam-64",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
@@ -7456,7 +7456,7 @@
    "facts": {
     "profile": "waveglass.profile.symbols.qpsk",
     "version": "1.0.0",
-    "gives": "level, points",
+    "gives": "level, symbols",
     "default_hz": null,
     "min_hz": null,
     "max_hz": null,
