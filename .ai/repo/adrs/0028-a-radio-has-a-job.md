@@ -168,3 +168,22 @@ The scan (2026-12-27, `feature/radio-jobs-scan`). The owner asked for the explor
 - **What stops it for good** is a tuning the radio refuses, or a driver that would power an antenna. A lost answer or
   a driver's file that is being written is tried again.
 - **Its time is counted between frames**, not read off the clock, so a clock set back does not stop it.
+
+The job in the page, and `listen` (2026-12-28, `feature/jobs-in-the-page`). The owner asked for several radios used at
+once, each for something else. Choices made while building it:
+
+- **What a kind takes is data.** `server/jobs.json` names the fields of each kind; the page puts them together with the
+  driver's record and the receivers, and the server refuses a name that is not there. A test holds the file to the
+  server's own bounds, so a new kind, driver or receiver needs no code in the page.
+- **A job is judged when it is saved, by the step that begins it.** Until now a radio that could not do its job failed
+  later, in a line nobody read. The refusal names its field (`{ "error", "field" }`), and the form says it there. The
+  judging is the radio's (`begins` in `worker.rs`), so `jobs.rs` stays free of the radio
+  (`project.layers-stay-apart`).
+- **The form offers no switch that powers the antenna**, not even a disabled one
+  ([proven](../../../proofs/Waveglass/JobForm.lean)); the server refuses it besides.
+- **A listening radio holds its station.** For the other kinds a channel inside the band is free. Here the channel is
+  the job, so another one, or another receiver, needs the take-over
+  ([proven](../../../proofs/Waveglass/Jobs.lean), `station_stays`). The gain stays free, as everywhere.
+- **The sound starts with a press.** A card's **Listen** is one; a page that is only opened stays silent (ADR 0008).
+- **An agent reads jobs and sets none.** The tool `jobs` answers the kinds and who is at work. To manage radios takes
+  the admin key, which no agent is given.

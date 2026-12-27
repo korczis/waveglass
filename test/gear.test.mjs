@@ -115,12 +115,13 @@ test('any valid setting holds a value of its own, and holding it again changes n
     const step = pick([1, 2, 7, 0.5, 0.1, 0.25, 100]);
     const min = roll(200) - 100;
     const d = pick([{ ...RANGE, step, min, max: min + step * (1 + roll(50)) + roll(2) * step * 0.4 },
-      { key: 'k', name: 'n', kind: 'switch' }, { key: 'k', name: 'n', kind: 'choice', options: [{ value: 'a', name: 'A' }, { value: 2, name: 'B' }] }]);
+      { key: 'k', name: 'n', kind: 'switch' }, { key: 'k', name: 'n', kind: 'choice', options: [{ value: 'a', name: 'A', also: ['3'] }, { value: 2, name: 'B' }] },
+      { key: 'k', name: 'n', kind: 'number', min, scale: 1e6 }, { key: 'k', name: 'n', kind: 'many', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] }]);
     d.max = d.max && Number(d.max.toFixed(3));
     assert.equal(P.wrong(d), '', `GEAR_SEED=${SEED + r}`);
-    const v = P.fit(d, pick([roll(400) - 200, roll(1000) / 7, NaN, Infinity, '3', true, 'a', undefined]));
+    const v = P.fit(d, pick([roll(400) - 200, roll(1000) / 7, NaN, Infinity, '3', true, 'a', undefined, ['b', 'x', 'a']]));
     const why = `GEAR_SEED=${SEED + r}: ${JSON.stringify(d)} holds ${v}`;
-    assert.equal(P.fit(d, v), v, why);
+    assert.deepEqual(P.fit(d, v), v, why);
     if (d.kind === 'range') { const k = (v - d.min) / d.step; assert.ok(v >= d.min && v <= d.max && Math.abs(k - Math.round(k)) < 1e-6, why); }
   }
 });
@@ -129,7 +130,8 @@ test('a wrong descriptor is refused and named, and takes no other with it', () =
     { ...RANGE, max: '9' }, { ...RANGE, default: 0.3 }, { ...RANGE, confirm: 'sure?' }, { key: 'a', name: 'a', kind: 'action', confirm: '' }, { key: 'a', name: 'a', kind: 'action', confirm: 1 }, { key: 's', name: 's', kind: 'switch', default: 1 },
     ...[undefined, [], [null], [{ value: 1, name: '' }], [{ value: {}, name: 'x' }], [{ value: 1, name: 'x' }, { value: '1', name: 'y' }]].map((options) => ({ key: 'c', name: 'c', kind: 'choice', options })),
     { key: 'c', name: 'c', kind: 'choice', options: [{ value: 1, name: 'x' }], default: 2 }];
-  bad.push({ key: 't', name: 't', kind: 'text', default: 3 });
+  bad.push({ key: 't', name: 't', kind: 'text', default: 3 }, { key: 'm', name: 'm', kind: 'many', options: [] },
+    ...[{ min: 'x' }, { scale: 0 }, { max: NaN }, { min: 3, max: 2 }, { min: 3, default: 2 }, { max: 3, default: 4 }].map((x) => ({ key: 'n', name: 'n', kind: 'number', ...x })));
   for (const d of [{ key: 't', name: 't', kind: 'text' }, { key: 't', name: 't', kind: 'text', default: 'x' }]) assert.equal(P.wrong(d), '');
   assert.deepEqual([P.fit({ kind: 'text' }, ' a '), P.fit({ kind: 'text' }), P.initial({ kind: 'switch', default: true, powers: true })], ['a', '', false]);
   assert.equal(P.of({ switches: [{ id: 'lnb', label: 'LNB', default: true, powers_antenna: true }] }).params[0].default, false, 'a voltage on the antenna is nobody\'s default');
@@ -138,6 +140,13 @@ test('a wrong descriptor is refused and named, and takes no other with it', () =
   const { params, refused } = P.of({ params: [RANGE, { ...RANGE }, bad[1]] });
   assert.deepEqual(params.map((d) => d.key), ['gain']);
   assert.deepEqual(refused, ['gain: described twice', 'key: <b>']);
+});
+test('a number is written in its own unit, a comma counts as a point, and what is no number is kept as it was written', () => {
+  const mhz = { kind: 'number', scale: 1e6 };
+  assert.deepEqual(['99.1', ' 99,1 ', '', ' ', 'far', '1e3'].map((t) => P.typed(mhz, t)), [99100000, 99100000, undefined, undefined, 'far', 1e9]);
+  assert.deepEqual([P.written(mhz, 99100000), P.written(mhz, 'far'), P.written(mhz, undefined), P.written({ kind: 'number' }, 500), P.typed({ kind: 'number' }, '500')], ['99.1', 'far', '', '500', 500]);
+  assert.equal(P.fit({ kind: 'choice', options: [{ value: 1, name: 'x' }, { value: 2, name: 'y', also: ['older'] }] }, 'older'), 2);
+  assert.equal(P.fit({ kind: 'many', options: [{ value: 'a', name: 'A' }] }, undefined), undefined);
 });
 test('a setting works only while all it needs, however far back, is met', () => {
   for (let r = 0; r < 2000; r++) {

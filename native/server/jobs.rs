@@ -35,7 +35,7 @@ use crate::drivers::powering;
 pub static KINDS: &[&Kind] = &[&watch::KIND, &decode::KIND, &scan::KIND, &listen::KIND];
 
 /// What a job of each kind takes, as the page and an agent read it.
-static SPEC: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../server/jobs.json")).expect("server/jobs.json is JSON"));
+pub static SPEC: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../server/jobs.json")).expect("server/jobs.json is JSON"));
 
 /// A kind of job: what its values have to be, and what it keeps of what its radio receives. The names it takes are
 /// server/jobs.json's.

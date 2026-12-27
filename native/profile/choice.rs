@@ -84,7 +84,7 @@ impl Registry {
         let none = Map::new();
         let own = match update.get("parameters") {
             None => &none,
-            Some(v) => v.as_object().ok_or_else(|| Wrong::from("parameters must be an object").at("parameters"))?,
+            Some(v) => v.as_object().ok_or_else(|| Wrong::from("parameters must be an object".to_owned()).at("parameters"))?,
         };
         let old = OLD.iter().filter_map(|k| Some(((*k).to_owned(), update.get(*k)?, false)));
         for (name, value, strict) in old.chain(own.iter().map(|(k, v)| (k.clone(), v, true))) {

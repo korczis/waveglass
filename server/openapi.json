@@ -389,7 +389,26 @@
             }
           },
           "400": {
-            "description": "refused, with the reason"
+            "description": "refused, with the reason; of a job, field is the place in it that is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string",
+                      "description": "Of a job alone: which of its fields, by its place, such as tuning.freq or keep.readings; empty when it is about no one field"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "the admin key is missing or wrong"
@@ -1283,6 +1302,54 @@
         }
       }
     },
+    "/api/jobs": {
+      "get": {
+        "summary": "The kinds of job a radio can have, and what each takes: every field with its place in the job, its bounds or its options and its unit (server/jobs.json). A form is drawn from it",
+        "responses": {
+          "200": {
+            "description": "the kinds, and the parts of a tuning they name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema",
+                    "tuning",
+                    "kinds"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "const": "waveglass-jobs/1"
+                    },
+                    "about": {
+                      "type": "string"
+                    },
+                    "tuning": {
+                      "type": "object",
+                      "description": "Each name a job's tuning may have, by that name"
+                    },
+                    "kinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label",
+                          "about",
+                          "tuning",
+                          "needed",
+                          "fields"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/protocols": {
       "get": {
         "summary": "Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai (server/protocols.json)",
@@ -2144,9 +2211,10 @@
             "enum": [
               "watch",
               "decode",
-              "scan"
+              "scan",
+              "listen"
             ],
-            "description": "watch: the radio stands on a band. decode: it stands on one and keeps what its devices said. scan: it goes through a whole range, window by window, and remembers what it found"
+            "description": "listen: the radio stays on one station with its receiver, and whoever opens it hears it. watch: the radio stands on a band. decode: it stands on one and keeps what its devices said. scan: it goes through a whole range, window by window, and remembers what it found"
           },
           "tuning": {
             "type": "object",
@@ -2154,11 +2222,23 @@
             "properties": {
               "freq": {
                 "type": "integer",
-                "description": "The middle of the band, Hz. The radio's own spike stands there, so a decode job is tuned beside the frequency its devices send at. watch and decode need it, a scan takes none"
+                "description": "The middle of the band, Hz. The radio's own spike stands there, so a decode job is tuned beside the frequency its devices send at. watch and decode need it, a scan takes none; listen puts it beside its station when it is left out"
+              },
+              "listen": {
+                "type": "integer",
+                "description": "listen only, and needed there: the frequency of its station, Hz"
+              },
+              "profile": {
+                "type": "string",
+                "description": "listen only: its receiver, a profile of /api/profiles that gives sound, or an older name of one"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "listen only: the receiver's own settings, by their names"
               },
               "rate": {
                 "type": "integer",
-                "description": "Its width, Hz; left out, what the radio has then. A decode job needs it, from 250000 to 10000000. A scan needs it too, the width of one window, from 250000 to 20000000"
+                "description": "Its width, Hz; left out, what the radio has then. A decode job needs it, from 300000 to 10000000. A scan needs it too, the width of one window, from 250000 to 20000000"
               },
               "fft": {
                 "type": "integer"
@@ -2284,7 +2364,7 @@
           },
           "last": {
             "type": "object",
-            "description": "The small result of its kind; absent before the first frame. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz. Of a decode: at, how many devices and readings it keeps, and the newest reading or null; /api/readings has them all. Of a scan: at, the two ends hz of its range, how far it is, how much of the range it ever saw, how many signals it found and up to three of the strongest; /api/survey, /api/emissions, /api/changes and /api/explain have the rest",
+            "description": "The small result of its kind; absent before the first frame. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz. Of a listen: at, the band hz, floor_dbfs, and station with its hz, its dbfs and the name it last sent, or null. Of a decode: at, how many devices and readings it keeps, and the newest reading or null; /api/readings has them all. Of a scan: at, the two ends hz of its range, how far it is, how much of the range it ever saw, how many signals it found and up to three of the strongest; /api/survey, /api/emissions, /api/changes and /api/explain have the rest",
             "properties": {
               "hz": {
                 "type": "array",
@@ -2294,6 +2374,26 @@
                 "minItems": 2,
                 "maxItems": 2,
                 "description": "The edges of the row, from and to"
+              },
+              "station": {
+                "type": "object",
+                "properties": {
+                  "hz": {
+                    "type": "integer"
+                  },
+                  "dbfs": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
               },
               "row": {
                 "type": "array",

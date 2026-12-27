@@ -553,6 +553,132 @@ function site() {
       radio('remove', 'mast');
     });
 
+    await step('a job is set in the page with the fields of its radio, a refusal stands under its field, and what is decoded is listed', async () => {
+      radio('add', 'loft', 'sim', 'name=Loft');
+      radio('on', 'loft');
+      const p = await counted('?bridge=loft');
+      await p.waitForFunction(() => window.__sdr && window.__sdr.last, null, { timeout: 25000 });
+      assert.equal(await p.locator('#scan-switch').isVisible(), false, 'without a job and without the key there is nothing to choose');
+      await p.evaluate((key) => sessionStorage.setItem('waveglass.admin', key), env.WAVEGLASS_ADMIN_KEY);
+      await p.locator('#scan-switch [data-view="job"]').click({ timeout: 25000 });
+      const form = p.locator('#job-set form');
+      await form.waitFor({ timeout: 25000 });
+      await p.selectOption('#job-here-kind', 'decode');
+      assert.deepEqual(await form.locator('[data-param^="tuning-gains"]').count() > 0, true);
+      assert.doesNotMatch(await form.innerText(), /voltage/);
+      await p.fill('#job-here-tuning-freq', '9000');
+      await form.locator('[type="submit"]').click();
+      await p.waitForFunction(() => /no protocol known here sends in this band/.test(document.getElementById('job-here-tuning-freq-wrong').textContent), null, { timeout: 25000 });
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'job-here-tuning-freq');
+      await p.fill('#job-here-tuning-freq', '434');
+      await p.selectOption('#job-here-tuning-rate', '2000000');
+      assert.equal(await p.locator('#job-here-tuning-freq-wrong').isVisible(), false);
+      await form.locator('[type="submit"]').click();
+      await p.waitForFunction(() => /is saved and starts/.test(document.getElementById('job-said').textContent), null, { timeout: 25000 });
+      const row = p.locator('#job-readings li').first();
+      await row.waitFor({ timeout: 60000 });
+      assert.match(await row.locator('a').getAttribute('href'), /protocols\//);
+      const times = await p.$$eval('#job-readings time', (all) => all.map((t) => t.dateTime));
+      assert.deepEqual(times, [...times].sort().reverse(), 'the newest first');
+      await p.screenshot({ path: path.join(OUT, 'job-desktop.png') });
+      await p.evaluate(fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'));
+      for (const width of [390, 320]) {
+        await p.setViewportSize({ width, height: 844 });
+        const small = await p.$$eval('#job-view :is(button, summary, select, #job-readings a, input:not([type="checkbox"], [type="range"]), label:has(input))', (els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 90)));
+        assert.deepEqual(small, [], `${width}`);
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `nothing is wider than ${width}`);
+        const bad = await p.evaluate(() => window.axe.run('#job-view', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 120)}`)));
+        assert.deepEqual(bad, []);
+        await p.locator('#job-view').screenshot({ path: path.join(OUT, `job-view-phone-${width}.png`) });
+      }
+      await p.setViewportSize({ width: 1600, height: 1000 });
+      const told = await p.evaluate(() => window.WaveglassApp.AGENT.jobs({}));
+      assert.ok(told.kinds.length === 4 && told.radios.some((r) => r.bridge === 'loft' && r.job.kind === 'decode'), JSON.stringify(told.radios));
+      await form.locator('[data-job-second]').click();
+      await p.waitForFunction(() => /is stopped/.test(document.getElementById('job-said').textContent), null, { timeout: 25000 });
+      // with a key that is no longer the one the state is still told, and the way to the key
+      await p.evaluate(() => sessionStorage.setItem('waveglass.admin', 'old'));
+      await p.locator('#job-key').click({ timeout: 25000 });
+      await p.waitForSelector('#setup-key:not(.hidden)');
+      await p.close();
+    });
+
+    await step('a radio that listens is heard by whoever opens it, and keeps its station until it is taken over', async () => {
+      radio('job', 'loft', 'listen', 'listen=99100000', 'profile=wfm');
+      const job = async () => ((await (await fetch(`${url}/api/bridges`)).json()).bridges.find((b) => b.id === 'loft') || {}).job || {};
+      for (const end = Date.now() + 40000; (await job()).state !== 'running' && Date.now() < end;) await new Promise((ok) => { setTimeout(ok, 200); });
+      assert.equal((await job()).last.station.hz, 99100000);
+      const p = await counted('?setup=1');
+      await p.fill('#in-admin-key', env.WAVEGLASS_ADMIN_KEY);
+      await p.click('#setup-key button');
+      const its = p.locator('#setup-list [data-radio="loft"]');
+      await p.waitForFunction(() => /Listen to a station · 99\.1 MHz · runs/.test(document.querySelector('[data-radio="loft"] [data-job-now]').textContent), null, { timeout: 25000 });
+      // the same form stands on its card, and says a refusal there
+      await its.locator('[data-do="job"]').click();
+      await p.fill('#job-loft-tuning-listen', '9000');
+      await its.locator('[data-job] [type="submit"]').click();
+      await p.waitForFunction(() => document.getElementById('job-loft-tuning-listen-wrong').textContent, null, { timeout: 25000 });
+      await its.locator('[data-do="job"]').click();
+      assert.equal(await its.locator('[data-job]').isVisible(), false);
+      assert.equal((await job()).last.station.hz, 99100000, 'a refused job changes nothing');
+      assert.equal(await p.getAttribute('#btn-play', 'aria-pressed'), 'false', 'nothing sounds before it is asked for');
+      await its.locator('[data-do="open"]').click();
+      await p.waitForFunction(() => document.getElementById('btn-play').getAttribute('aria-pressed') === 'true' && window.__sdr.params.listen === 99.1e6, null, { timeout: 25000 });
+      assert.equal((await job()).state, 'running', 'to hear it takes nothing');
+      const tune = (body) => fetch(`${url}/api/tune?bridge=loft`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      assert.equal((await tune({ listen: 99.5e6 })).status, 409);
+      assert.equal((await tune({ gains: { lna: 16 } })).status, 200);
+      assert.equal((await tune({ listen: 99.5e6, take: true })).status, 200);
+      assert.equal((await job()).state, 'paused');
+      assert.equal((await tune({ give: true })).status, 200);
+      for (const end = Date.now() + 40000; (await job()).state !== 'running' && Date.now() < end;) await new Promise((ok) => { setTimeout(ok, 200); });
+      await p.waitForFunction(() => window.__sdr.params.listen === 99.1e6, null, { timeout: 25000 });
+      await p.close();
+      radio('remove', 'loft');
+    });
+
+    await step('the form of a job on a phone, every kind of it, in Czech too', async () => {
+      const pages = await site();
+      const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+      for (const width of [390, 320]) {
+        const p = await browser.newPage({ viewport: { width, height: 844 } });
+        p.on('pageerror', (e) => errors.push(e.message));
+        const read = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(p) : null;
+        for (const where of ['app/', 'cs/app/']) {
+          await p.goto(`${pages.url}/${where}?setup=1`);
+          await p.locator('[data-radio="garden"] [data-do="job"]').click();
+          for (const kind of ['listen', 'watch', 'decode', 'scan']) {
+            await p.selectOption('#job-garden-kind', kind);
+            const more = p.locator('#job-garden-advanced > summary');
+            if (await more.count() && !(await p.evaluate(() => document.getElementById('job-garden-advanced').open))) await more.click();
+            const small = await p.$$eval('[data-radio="garden"] :is(button, summary, select, input:not([type="checkbox"], [type="range"]), label:has(input))', (els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 90)));
+            assert.deepEqual(small, [], `${where} ${width} ${kind}`);
+            assert.ok(await p.evaluate(() => document.getElementById('setup').scrollWidth <= innerWidth && document.documentElement.scrollWidth <= innerWidth), `${kind} is wider than ${width}`);
+          }
+          await p.evaluate(axe);
+          for (const dark of [false, true]) {
+            await p.evaluate((d) => document.documentElement.classList.toggle('dark', d), dark);
+            const bad = await p.evaluate(() => window.axe.run('#setup', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 120)}`)));
+            assert.deepEqual(bad, [], dark ? 'dark' : 'light');
+          }
+          await p.screenshot({ path: path.join(OUT, `job-phone-${width}-${where.startsWith('cs') ? 'cs' : 'en'}.png`) });
+          // the example's radio is given its job and stopped, and an import says which job would change
+          const garden = p.locator('[data-radio="garden"]');
+          await p.fill('#job-garden-from', '87.5');
+          await p.fill('#job-garden-to', '108');
+          await garden.locator('[data-job] [type="submit"]').click();
+          await garden.locator('[data-job-second]').click();
+          await p.waitForFunction(() => /87\.5–108 MHz/.test(document.querySelector('[data-radio="garden"] [data-job-now]').textContent));
+          const file = { schema: 'waveglass-radios/1', radios: [{ id: 'garden', name: 'Garden', driver: 'rtlsdr', job: { kind: 'watch', tuning: { freq: 446e6 } } }] };
+          await p.setInputFiles('#setup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+          await p.waitForFunction(() => /446 MHz/.test(document.getElementById('setup-side').textContent));
+        }
+        if (read) others.push(await read.stop());
+        await p.close();
+      }
+      pages.close();
+    });
+
     await step('no page errors', async () => assert.deepEqual(errors, []));
     if (coverage) {
       const lines = await coverage.stop();

@@ -237,6 +237,12 @@ def main : IO Unit := do
     for k in List.range 60 do
       let v := lo - 20 + (k : Int) * 7
       IO.println s!"[\"snap\",{lo},{lo + width},{step},{v},{Params.snap lo width step v}]"
+  -- the form of a job: the switches it offers, and a number written in a unit of its own and read again
+  for l in ([[], [true], [false], [true, false], [false, true, false], [true, true]] : List (List Bool)) do
+    IO.println s!"[\"offered\",{l},{JobForm.offered l}]"
+  for scale in [1, 3600, 1000000] do
+    for v in [0, 1, 7, 1000, 86400, 99100000, 433920000, 1090000001, 5999999999] do
+      IO.println s!"[\"form\",{scale},{v},{JobForm.written scale v}]"
   -- settings that need others: the place of the needed one, and whether it holds a value that is needed
   for seed in List.range 200 do
     let mut x := seed * 6151 + 1

@@ -255,6 +255,17 @@ fn a_listen_job_says_how_its_station_is_and_what_it_calls_itself() {
     assert_eq!(narrow.last(3.0).unwrap()["station"]["dbfs"], Value::Null, "a frame without levels says none");
 }
 
+#[test]
+fn a_running_listen_is_what_its_example_says() {
+    let file: Value = serde_json::from_str(include_str!("../../../test/job-states.json")).unwrap();
+    let example = &file["listen"]["running"];
+    let job = job(json!({ "kind": example["kind"], "tuning": example["tuning"] }));
+    let mut kept = (job.kind().unwrap().keeper)(&job);
+    let frame = json!({ "t": 1_766_700_000.5, "freq": job.tunes()["freq"], "rate": 2_000_000, "floor": -81.2, "db": [-80.0, -40.5, -60.0, -70.0], "peaks": [{ "hz": 99_100_000, "db": -40.5, "name": "Test FM" }] });
+    kept.take(serde_json::from_value(frame).unwrap());
+    assert_eq!(kept.last(0.0).unwrap(), example["last"]);
+}
+
 /// The station is the job's: whoever wants another one, or another receiver, takes the radio over.
 #[test]
 fn a_radio_that_listens_keeps_its_station_and_comes_back_to_it() {

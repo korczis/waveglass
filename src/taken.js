@@ -14,7 +14,7 @@
     let picked = false; // and whether its receiver was picked by hand
     let kind = ''; // the job somebody took the radio from
     let timer = 0;
-    const JOB = { watch: say('watch'), decode: say('decode'), scan: say('scan') };
+    const JOB = { watch: say('watch'), decode: say('decode'), scan: say('scan'), listen: say('listening') };
     const named = (its) => JOB[its] || word(its); // a server may have a kind this page does not know
     const WHO = { page: say('Somebody at a page of this server'), agent: say('An agent'), remote: say('Somebody far away'), program: say('A program') };
 

@@ -201,7 +201,7 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
     for path in ["assets/maplibre-gl.css", "assets/other.js", "assets/site.css", "assets/../app/index.html"] {
         assert_eq!(page(path).0, 404, "{path}");
     }
-    for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/modules", "modules"), ("api/module?mhz=121.5", "module"), ("api/protocols", "protocols"), ("api/entities", "kinds")] {
+    for (path, key) in [("openapi.json", "paths"), ("api/bands", "bands"), ("api/modules", "modules"), ("api/module?mhz=121.5", "module"), ("api/protocols", "protocols"), ("api/jobs", "kinds"), ("api/entities", "kinds")] {
         assert!(!page(path).1[key].is_null(), "{path}");
     }
     for wrong in ["api/module", "api/module?mhz=", "api/module?mhz=air", "api/module?mhz=0"] {
@@ -410,6 +410,15 @@ fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_tak
         let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": {} } })).1.to_string();
         assert!(told.contains("433920000") && told.contains("strongest"), "{name}: {told}");
     }
+    // the tool for jobs alone says the kinds too, only of the radios that have one, and takes nothing to set
+    let jobs = |arguments: Value| {
+        let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "jobs", "arguments": arguments } })).1;
+        told["result"]["content"][0]["text"].as_str().unwrap().to_owned()
+    };
+    let told: Value = serde_json::from_str(&jobs(json!({}))).unwrap();
+    assert_eq!((told["radios"].as_array().unwrap().len(), &told["radios"][0]["bridge"], &told["radios"][0]["job"]["kind"]), (1, &json!("a"), &json!("watch")));
+    assert_eq!(told["kinds"], get(&format!("{}/api/jobs", s.base)).1["kinds"]);
+    assert_eq!(jobs(json!({ "work": "stop" })), "unknown argument(s): work");
     // a radio without one is as it was
     up(&s, &["b"]);
     assert_eq!((job_of(&s.base, "b"), status("b").get("job"), &status("b")["radio"]["streaming"]), (Value::Null, None, &json!(false)));
@@ -590,7 +599,7 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/jobs")).unwrap().map(|f| f.unwrap().path()) {
         let given = radio(&["job", "a", file.to_str().unwrap()]);
         let kind = file.file_name().unwrap().to_str().unwrap().split('-').next().unwrap();
-        assert!(given.0 && given.1.starts_with(&format!("{kind} {}", if kind == "scan" { "87.5000 MHz to 108.0000 MHz: " } else { "43" })), "{file:?}: {given:?}");
+        assert!(given.0 && given.1.starts_with(&format!("{kind} {}", match kind { "scan" => "87.5000 MHz to 108.0000 MHz: ", "listen" => "99.1000 MHz", _ => "43" })), "{file:?}: {given:?}");
         assert!(radio(&["job", "a", "start"]).0);
         until("the example runs", || { let now = radio(&["job", "a"]).1; [": running, noise -", ": running, devices ", ": running, passes "].iter().any(|w| now.contains(w)) });
     }

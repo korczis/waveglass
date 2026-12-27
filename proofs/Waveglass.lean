@@ -33,6 +33,7 @@ import Waveglass.Hearing
 import Waveglass.Hub
 import Waveglass.Hush
 import Waveglass.Jobs
+import Waveglass.JobForm
 import Waveglass.Scan
 import Waveglass.Readings
 import Waveglass.Name
