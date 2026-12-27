@@ -2507,6 +2507,45 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#btn-auto-receiver');
     await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
     assert.deepEqual(await now(), { mode: 'wfm', auto: 'true', hand: null });
+    // "more…" is no receiver, so choosing it picks nothing
+    await page.$eval('#in-profile', (s) => { s.value = ''; s.dispatchEvent(new Event('change')); });
+    assert.deepEqual(await now(), { mode: 'wfm', auto: 'true', hand: null });
+    // a memory kept with another receiver than the band's own comes back with it, as picked
+    const kept = await page.evaluate(() => localStorage.getItem('waveglass.memories'));
+    await goto(103.7); // where no step before this one kept a station
+    if (await page.isVisible('#fm-layout')) await page.click('#fm-layout'); // all controls
+    await page.click('#mode-group [data-mode="nfm"]');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && /hand=1/.test(location.search));
+    await page.locator('#spectrum-title').click();
+    await page.keyboard.press('s');
+    await pane(page, 'memories');
+    const memory = '#memories-list button[data-recall="103700000"]';
+    await page.waitForSelector(memory);
+    await page.click('#btn-auto-receiver');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+    await page.click(memory);
+    await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
+    assert.deepEqual(await now(), { mode: 'nfm', auto: 'false', hand: '1' });
+    if (MODE === 'demo') { // the simulated radio of a page opened without an address goes on where it was, the choice with it
+      await page.goto(`${base}${keep ? '?' + keep.slice(1) : ''}`);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params.listen === 103700000);
+      assert.deepEqual(await now(), { mode: 'nfm', auto: 'false', hand: '1' }, 'opened again');
+    }
+    await page.click('#btn-play');
+    await page.waitForFunction(() => !!window.__sdr.player);
+    assert.equal((await now()).mode, 'nfm', 'playing keeps it');
+    await page.click('#btn-play');
+    await page.evaluate((k) => (k === null ? localStorage.removeItem('waveglass.memories') : localStorage.setItem('waveglass.memories', k)), kept);
+    await page.click('#btn-auto-receiver');
+    await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+    // the form moves the centre alone: the station left behind does not choose the receiver
+    await pane(page, 'radio');
+    await page.fill('#in-freq', '121.5');
+    await page.press('#in-freq', 'Enter');
+    await page.waitForFunction(() => window.__sdr.params.freq === 121500000);
+    assert.equal((await now()).mode, 'am');
+    await goto(99.1);
+    assert.deepEqual(await now(), { mode: 'wfm', auto: 'true', hand: null });
     await page.click('#btn-play');
     await page.waitForFunction(() => document.getElementById('btn-play').getAttribute('aria-pressed') === 'true' || /playing|hraje/i.test(document.getElementById('radio-state').textContent));
     await goto(204.6);
@@ -3796,6 +3835,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await other.waitForFunction(() => window.__sdr.params.mode === 'wfm', null, { timeout: 8000 });
       assert.equal(await auto(other), 'true', 'the band\'s own again');
       await page.click('#btn-play');
+      // the other way round: who comes after the choice finds it, is told, and leaves it when playing
+      if (await page.isVisible('#fm-layout')) await page.click('#fm-layout'); // the band's own receiver brought the FM view back
+      await page.click('#mode-group [data-mode="nfm"]');
+      await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
+      await other.goto(URL);
+      await other.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      assert.equal(await auto(other), 'false', 'picked before this page came');
+      assert.match(await other.textContent('#tune-error'), /Another listener chose the receiver NFM/);
+      await other.click('#btn-play');
+      await other.waitForFunction(() => !!window.__sdr.player);
+      assert.deepEqual(await Promise.all([page, other].map((p) => p.evaluate(() => window.__sdr.params.mode))), ['nfm', 'nfm'], 'coming later changes nobody\'s receiver');
+      await other.click('#btn-play');
+      await page.click('#btn-auto-receiver');
+      await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
     } finally {
       await other.close();
     }

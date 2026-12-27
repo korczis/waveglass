@@ -142,7 +142,7 @@ def main : IO Unit := do
         for audible in [false, true] do
           let has := fun r => decide (r < 3)
           let band := some (AutoReceiver.Band.mk mode audible)
-          IO.println s!"[\"receiver\",{hand},{now},{mode},{audible},{AutoReceiver.after has hand now band},{AutoReceiver.silent (fun r => decide (r < 2)) hand now band}]"
+          IO.println s!"[\"receiver\",{hand},{now},{mode},{audible},{AutoReceiver.after has hand now band},{AutoReceiver.silent (fun r => decide (r < 2)) hand now band},{AutoReceiver.theirs has (if hand then 1 else 0) now band}]"
   -- the block of a frequency, at every edge of a small plan and beyond both its ends
   let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
   let ends := plan.map fun s => [s.lo, s.hi]

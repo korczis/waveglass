@@ -113,7 +113,7 @@ export async function differs(lines, {
       const [hand, now, mode, audible, ...answer] = c;
       const kinds = { has: (r) => r < 3, get: (r) => ({ id: r }), name: (r) => r, hears: (r) => r < 2 };
       const at = { hand, now, band: { mode, audible } };
-      said = [auto.next(at, kinds) ?? now, auto.silent(at, kinds)]; proven = answer;
+      said = [auto.next(at, kinds) ?? now, auto.silent(at, kinds), auto.theirs({ ...at, radio: { viewers: Number(at.hand) } }, kinds)]; proven = answer;
     } else if (kind === 'block') {
       const [ends, x, i] = c;
       const blocks = ends.map(([from, to]) => ({ from, to }));

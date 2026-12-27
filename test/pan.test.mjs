@@ -4,13 +4,19 @@ import { test } from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import '../src/pan.js';
 
-const { reach, placed, centred, aimed, along, inZoom, paced, gestures, presses } = globalThis.WaveglassPan;
+const { reach, placed, kept, centred, aimed, along, inZoom, paced, gestures, presses } = globalThis.WaveglassPan;
 const BASE = { rate: 2400000, listen: 99200000, lo: 24e6, hi: 1766e6, step: 100000, guard: 0, dir: 1 };
 
 test('the station stays while the receiver reaches it, then goes along on the grid', () => {
   assert.deepEqual(along({ ...BASE, centre: 99.7e6 }), { view: 99.7e6, freq: 99.7e6, listen: 99.2e6 });
   assert.deepEqual(along({ ...BASE, centre: 101e6 }), { view: 101e6, freq: 101e6, listen: 100e6 });
   assert.deepEqual(along({ ...BASE, centre: 97e6, dir: -1 }), { view: 97e6, freq: 97e6, listen: 98e6 });
+});
+test('a station stays when only the centre moves, for as long as it is reached', () => {
+  assert.equal(kept({ freq: 100e6, listen: 99.1e6, rate: 8e6 }), 99.1e6);
+  assert.equal(kept({ freq: 99.1e6 + reach(8e6), listen: 99.1e6, rate: 8e6 }), 99.1e6);
+  assert.equal(kept({ freq: 99.1e6 + reach(8e6) + 1, listen: 99.1e6, rate: 8e6 }), 0);
+  assert.equal(kept({ freq: 100e6, listen: 0, rate: 8e6 }), 0);
 });
 test('a channel the receiver takes keeps its widest filter inside the band', () => {
   // 90.9 MHz from 91.963 at 2.4 MS/s: 45 % of the rate allows it, the receiver does not

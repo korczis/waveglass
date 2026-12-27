@@ -415,6 +415,11 @@
       if (sending === ticket) sending = 0;
     }
   }
+  /** Where the simulated radio is, and whether its receiver was picked: a page opened without an address goes on there. */
+  function keepPlace() {
+    const p = state.params;
+    if (state.demo && p) board.set('tuning', { freq: p.freq, rate: p.rate, listen: p.listen || 0, mode: p.mode, width: p.width, hand: state.hand });
+  }
   // The tuning in force, whoever asked for it: this page, another viewer or an agent.
   function adopt(params, before) {
     state.params = params;
@@ -422,7 +427,7 @@
     if (!before) { waterfall.clear(); state.view = wanted = null; } // another radio; a retune slides the rows (src/waterfall.js)
     if (params.listen) state.dial = params.listen;
     else if (!state.dial || moved) state.dial = params.freq;
-    if (state.demo) board.set('tuning', { freq: params.freq, rate: params.rate, listen: params.listen || 0, mode: params.mode, width: params.width });
+    keepPlace();
     fillForm();
     writeUrl();
     if (!state.player) return;
@@ -451,10 +456,19 @@
     const theirs = s.params.mode !== before.mode && !!receiverAt({}, { hand: false, params: s.params });
     if (s.params.mode !== before.mode) state.hand = theirs;
     adopt(s.params, before);
-    if (theirs) {
-      notice(say('Another listener chose the receiver {1} for this radio. Auto goes back to the one for the frequency.', profile().short));
-      state.notice = ''; // the next tune here answers it
-    }
+    if (theirs) sayTheirs();
+  }
+  function sayTheirs() {
+    notice(say('Another listener chose the receiver {1} for this radio. Auto goes back to the one for the frequency.', profile().short));
+    state.notice = ''; // the next tune here answers it
+  }
+  /** A radio come to while somebody is on it: the receiver they picked stays. `s` was read before this page joined. */
+  function heedOthers(s) {
+    if (state.demo || !s) return false;
+    const { band } = window.WaveglassModules.resolve(VIEWS, s.params, { named: state.module, opened: state.opened });
+    if (!window.WaveglassAutoReceiver.theirs({ radio: s.radio, now: s.params.mode, band }, kinds)) return false;
+    state.hand = true;
+    return true;
   }
   // Arrow keys and the wheel can fire faster than the server takes tunes: keep the newest only.
   let pending = null;
@@ -653,16 +667,24 @@
   /** The receiver of the band a tune goes to, when it is another one than runs now; null to stay. */
   function receiverAt({ freq, listen, rate }, { hand, params: p } = { hand: state.hand, params: state.params }) {
     if (!p) return null;
-    const to = { freq: freq ?? p.freq, listen: listen ?? p.listen, rate: rate ?? p.rate };
+    const to = { freq: freq ?? p.freq, rate: rate ?? p.rate };
+    to.listen = listen ?? window.WaveglassPan.kept({ ...to, listen: p.listen });
     const { band } = window.WaveglassModules.resolve(VIEWS, to, { named: state.module, opened: state.opened });
     const next = window.WaveglassAutoReceiver.next({ hand, now: p.mode, band }, kinds);
     return next && { mode: next, step: band.step };
   }
   const nothingToHear = () => window.WaveglassAutoReceiver.silent({ hand: state.hand, now: mode(), band: bandNow() }, kinds);
   /** The reader's own choice: it stays, wherever the dial goes, until Auto is pressed. */
-  function pickMode(m, step) {
+  async function pickMode(m, step) {
+    if (!kinds.has(m)) return false; // "more…" is no receiver
+    const before = state.hand;
     state.hand = true;
-    return setMode(m, step);
+    const ok = await setMode(m, step);
+    state.hand = ok || before; // a receiver that was refused was not picked
+    paintModes();
+    keepPlace();
+    writeUrl();
+    return ok;
   }
   /** The receiver follows the frequency again, from here on. */
   async function autoReceiver() {
@@ -671,12 +693,15 @@
     const own = receiverAt({});
     if (own) await setMode(own.mode, own.step);
     paintModes();
+    keepPlace();
     writeUrl();
     return true;
   }
   async function setMode(m, step) {
-    if (!kinds.has(m)) return;
-    if (await tune({ mode: m })) setStep(step || profile().presentation.step);
+    if (!kinds.has(m)) return false;
+    const ok = await tune({ mode: kinds.name(m) }); // a radio older than profiles knows only the older name
+    if (ok) setStep(step || profile().presentation.step);
+    return ok;
   }
   /** The step of the arrows, and its name in the menu: a band may have one the menu lacks, as the 1.712 MHz of DAB. */
   function showStep(step) {
@@ -1658,7 +1683,10 @@
     setStep([...$('in-step').options].some((o) => o.value === String(m.step)) ? m.step : profile(m.mode).presentation.step);
     state.dial = m.hz;
     renderDial();
-    return tune({ ...listenUpdate(m.hz), ...known(m.mode) });
+    const to = { ...listenUpdate(m.hz), ...known(m.mode) };
+    // kept with another receiver than the band's own, it was picked, and is again
+    if (to.mode) state.hand = !!receiverAt(to, { hand: false, params: { ...state.params, mode: to.mode } });
+    return tune(to);
   }
   // An empty field forgets it.
   function initToken() {
@@ -1759,6 +1787,10 @@
     return startAudio();
   }
   async function startAudio() {
+    if (locked() && nothingToHear()) { // to hear anything here the radio must be tuned, and Play is no request for that
+      $('radio-state').textContent = heard('tuning this radio needs its key');
+      return;
+    }
     $('btn-play').disabled = true;
     // what only looks at the band gives nothing to hear: the band says what to hear it with
     const own = receiverAt({}); // a radio left with another receiver than its band has
@@ -2428,12 +2460,15 @@
     const s = await refreshStatus(status);
     if (version !== sourceVersion) return false;
     if (s) { takeLimits(s.limits); state.params = s.params; }
+    state.hand = false; // what was picked was picked for the radio before
+    const theirs = heedOthers(s);
     paintLimits(state.limits);
     paintReceivers();
     paintRxWhere();
     paintReceiverCost();
     if (s && state.params) adopt(state.params, null);
     else if (state.params) { fillForm(); writeUrl(); }
+    if (theirs) sayTheirs();
     if (!state.paused) connect();
     board.set('radio', src.address ? `at:${src.address}` : src.simulated ? 'sim' : '');
     paintRadios();
@@ -2565,7 +2600,11 @@
     selectRadio();
     const last = board.get('tuning');
     if (!await take(state.home.simulated ? state.home : await demoSource())) return false;
-    if (last) await tune({ ...last });
+    if (last) {
+      const { hand, ...tuning } = last;
+      state.hand = !!hand;
+      await tune(tuning);
+    }
     radios.close();
     return true;
   } });
@@ -2679,6 +2718,7 @@
     await ownViews();
     state.hand = url.hand;
     fromModule(url);
+    const theirs = !url.tune.freq && !url.tune.mode && heedOthers(s);
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
     setStep(url.step || profile(m).presentation.step);
     if (state.src === live) await bridges.start(!!s); // whose radio it is, before a tune takes a token to it
@@ -2689,7 +2729,11 @@
     }
     if ('width' in url.tune) url.tune.width = clampWidth(url.tune.width, widthLimits(url.tune.mode || m)); // an old or edited link
     if (!url.tune.width) delete url.tune.width;
-    if (url.bare && state.demo && board.get('tuning')) url.tune = { ...board.get('tuning') };
+    if (url.bare && state.demo && board.get('tuning')) {
+      const { hand, ...tune } = board.get('tuning');
+      url.tune = tune;
+      state.hand = !!hand;
+    }
     // a link tunes when it is opened; loading the page again leaves a shared radio where its listeners have it
     const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
     const tuned = !url.remote && !again && Object.keys(url.tune).length > 0 && await tune(url.tune);
@@ -2697,6 +2741,7 @@
     if (state.lacking && state.params && !state.refused) sayLacking();
     state.notice = state.lacking = '';
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
+    if (theirs) sayTheirs();
     if (!url.remote) sayHeldBack(link);
     applySquelch();
     paintPlay();

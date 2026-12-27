@@ -19,6 +19,26 @@ def silent (hears : Nat → Bool) (hand : Bool) (now : Nat) : Option Band → Bo
   | none => !hears now
   | some b => !hears now || (!hand && !b.audible)
 
+/-- Whether the receiver that runs is taken for the choice of somebody else on the radio. -/
+def theirs (has : Nat → Bool) (others : Nat) (now : Nat) (band : Option Band) : Bool :=
+  decide (0 < others) && (next has false now band).isSome
+
+/-- Coming to a radio somebody is on changes nobody's receiver: what differs from the band's own counts as
+picked, and what does not differ is left as it is. -/
+theorem coming_changes_nothing (has : Nat → Bool) (others now : Nat) (band : Option Band) (h : 0 < others) :
+    after has (theirs has others now band) now band = now := by
+  cases e : next has false now band with
+  | none => simp [theirs, after, e]
+  | some r =>
+    have t : theirs has others now band = true := by simp [theirs, e, h]
+    rw [t]
+    cases band <;> simp [after, next]
+
+/-- With nobody else there, the receiver is the band's own. -/
+theorem alone_it_follows (has : Nat → Bool) (now : Nat) (b : Band) (h : has b.mode = true) :
+    after has (theirs has 0 now (some b)) now (some b) = b.mode := by
+  by_cases e : now = b.mode <;> simp [theirs, after, next, h, e]
+
 /-- What the reader picked is never changed. -/
 theorem hand_stays (has : Nat → Bool) (now : Nat) (band : Option Band) : after has true now band = now := by
   cases band <;> simp [after, next]

@@ -3,6 +3,7 @@
 //
 //   picked(query)                 whether the receiver a link names was picked by hand
 //   next({ hand, now, band }, kinds)   the receiver to go over to, or null to stay with `now`
+//   theirs({ radio, now, band }, kinds)  whether the receiver a radio runs is the choice of somebody on it
 //   silent({ hand, now, band }, kinds)  whether there is nothing to listen to: noise is not played
 (function (g) {
   // Until 2026-12-27 the page wrote `m` into every link, picked or not, and these three beside it always.
@@ -15,7 +16,11 @@
     if (hand || !band || !kinds.has(band.mode) || same(kinds, now, band.mode)) return null;
     return kinds.name(band.mode);
   }
+  /** How many are on a radio, by its status read before the page joins it. A program that says no number has nobody. */
+  const others = ({ viewers = 0, listeners = 0 } = {}) => viewers + listeners;
+  /** Not the band's own, and somebody else is there: it stays. With nobody there it was only left behind. */
+  const theirs = ({ radio, now, band }, kinds) => others(radio) > 0 && next({ hand: false, now, band }, kinds) !== null;
   /** A radio older than the profile that only looks goes on in NFM: the band still has nothing to hear. */
   const silent = ({ hand, now, band }, kinds) => !kinds.hears(now) || (!hand && !!band && !band.audible);
-  g.WaveglassAutoReceiver = { picked, next, silent };
+  g.WaveglassAutoReceiver = { picked, next, theirs, silent };
 })(globalThis);

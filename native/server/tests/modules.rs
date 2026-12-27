@@ -1,6 +1,7 @@
 //! The module of a frequency: the server answers as the page does, and ranks as the proof says.
 use serde_json::{json, Value};
 use waveglass::modules::{automatic, hz, rank, told};
+use waveglass_radio::tuning::inside;
 
 fn lines(name: &str) -> Vec<Value> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name);
@@ -39,7 +40,10 @@ fn the_rank_is_the_proven_one() {
 #[test]
 fn a_tune_may_leave_the_receiver_to_the_frequency() {
     let now = json!({ "freq": 98_000_000, "listen": 0, "mode": "wfm" });
-    let sent = |u| automatic(u, &now);
+    let sent = |u| automatic(u, &now, inside);
+    let heard = json!({ "freq": 98_000_000, "listen": 99_100_000, "rate": 8_000_000, "mode": "wfm" });
+    assert_eq!(automatic(json!({ "freq": 121_500_000, "mode": "auto" }), &heard, inside)["mode"], "am", "the station left behind does not choose");
+    assert_eq!(automatic(json!({ "freq": 100_000_000, "mode": "auto" }), &heard, inside)["mode"], "wfm", "one still reached does");
     assert_eq!(sent(json!({ "listen": 121_500_000, "mode": "auto" })), json!({ "listen": 121_500_000, "mode": "am" }));
     assert_eq!(sent(json!({ "freq": 202_000_000, "listen": 204_600_000, "mode": "auto" }))["mode"], "waveglass.profile.analysis.spectrum", "DAB is not wireless microphones");
     assert_eq!(sent(json!({ "mode": "auto" }))["mode"], "wfm", "the place the radio is at");
