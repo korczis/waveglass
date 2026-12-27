@@ -367,7 +367,7 @@ fn a_clock_set_back_does_not_stop_it_and_a_pass_is_told_as_long_as_it_takes() {
     let job = job(scan(&json!({ "look_ms": 1000 })));
     let mut kept: Box<dyn Keep> = (job.kind().unwrap().keeper)(&job);
     let first = kept.centre().unwrap();
-    let mut at = |kept: &mut Box<dyn Keep>, t: f64, freq: u64| kept.take(Frame { t, freq: freq as f64, rate: RATE, ..Frame::default() });
+    let at = |kept: &mut Box<dyn Keep>, t: f64, freq: u64| kept.take(Frame { t, freq: freq as f64, rate: RATE, ..Frame::default() });
     at(&mut kept, 5000.0, first);
     assert_eq!(kept.last(5000.0).unwrap()["pass_s"], 9.0, "nine looks, until it knows better");
     at(&mut kept, 5000.6, first);
