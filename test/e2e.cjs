@@ -1501,7 +1501,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const noKind = await call('entity', { kind: 'planet' });
     assert.ok(noKind.error && /^unknown kind: planet \(one of guides, stations, bands/.test(noKind.value), noKind.value);
     const noId = await call('entity', { kind: 'mode', id: 'ssb' });
-    assert.ok(noId.error && noId.value === 'no mode ssb (one of wfm, nfm, am, analysis-spectrum)', noId.value);
+    assert.ok(noId.error && noId.value === `no mode ssb (one of ${require('../server/entities.json').entities.filter((e) => e.kind === 'mode').map((e) => e.id).join(', ')})`, noId.value);
     const st = await call('status');
     assert.equal(st.value.simulated, simulated);
     const target = simulated ? 99.1 : (await page.evaluate(() => window.__sdr.params.listen)) / 1e6;
@@ -2362,8 +2362,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const branches = await page.$$eval('#bands-list > li > details > summary', (l) => l.map((s) => s.children[1].textContent));
     assert.deepEqual(branches, [...branches].sort((x, y) => x.localeCompare(y, 'en')), 'the kinds go by the alphabet');
     assert.ok(branches.length > 5, branches.join());
+    const does = [...require('../server/profiles.json').registry.profiles.map((p) => p.short), 'data', 'view'];
     for (const r of rows) {
-      assert.match(r.text, /\d (WFM|NFM|AM|data|view)$/, JSON.stringify(r));
+      assert.ok(does.some((d) => /\d $/.test(r.text.slice(0, -d.length)) && r.text.endsWith(d)), JSON.stringify(r));
       assert.match(r.title, /^[\d.–]+ MHz\. ./, r.id);
       // the medium waves begin under the radio's first megahertz
       assert.deepEqual([r.reach, r.cut], [parseFloat(r.title) < 1 ? 'part' : 'all', false], JSON.stringify(r));
