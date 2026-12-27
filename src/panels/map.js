@@ -188,8 +188,8 @@
       lastTrails = { type: 'FeatureCollection',
         features: trails.map(({ on, line }) => ({ type: 'Feature', properties: { on }, geometry: { type: 'LineString', coordinates: line } })) };
       if (styled && map.getSource('wg-trails')) { // the trail layer exists only once the basemap style loaded
-        map.getSource('wg-trails').setData(lastTrails); // untested: the trail over the online basemap; the offline-robust tests never wait on the external style
-        map.setPaintProperty('wg-trails', 'line-color', ['case', ['get', 'on'], series, muted || '#64748b']); // untested: as above, needs the basemap style loaded
+        map.getSource('wg-trails').setData(lastTrails); // over a basemap of the test's own: test/aircraft.cjs
+        map.setPaintProperty('wg-trails', 'line-color', ['case', ['get', 'on'], series, muted || '#64748b']);
       }
       // Centre on the aircraft once, and only if the reader has not deep-linked a view.
       if (!fitted && placed.length && !location.hash.includes('map=')) {

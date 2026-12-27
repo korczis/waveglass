@@ -161,6 +161,57 @@ const radio = (id, rates) => {
       await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
       assert.deepEqual(await gains(), { lna: 16, vga: 20, amp: false });
     });
+    // what the radio itself has, whatever the page shows
+    const radio = async () => { const { params: p } = await (await fetch(`${url}/api/status?bridge=dongle`)).json(); return [p.listen, p.lna, p.vga]; };
+    const kept = () => page.evaluate(() => (JSON.parse(localStorage.getItem('waveglass.state')).data.gained || {}));
+    /** Tunes with `first`; its answer is held back until `next` has been asked for. */
+    const hurried = async (first, next) => {
+      let go; let took;
+      const later = new Promise((ok) => { go = ok; });
+      const taken = new Promise((ok) => { took = ok; });
+      await page.route('**/api/tune*', async (route) => { const response = await route.fetch(); took(); await later; await route.fulfill({ response }).catch(() => {}); }, { times: 1 });
+      await type(first);
+      await taken; // the radio has it, and the page does not know yet
+      const second = page.waitForResponse((r) => r.url().includes('/api/tune') && r.request().postDataJSON().listen === Number(next) * 1e6);
+      await type(next);
+      await second;
+      go();
+      await page.waitForFunction((hz) => window.__sdr.params.listen === hz && window.__sdr.last.listen === hz, Number(next) * 1e6);
+    };
+    await step('who turns back before the radio has answered has the gain that stood before, both ways', async () => {
+      await open('dongle', 'f=98&sr=2.4&lna=16&vga=20');
+      await page.waitForFunction(() => window.__sdr.params.lna === 16);
+      await hurried('1090', '98');
+      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 20], {}]);
+      await type('1090');
+      await reads(1089.8e6, 2.4e6);
+      await hurried('98', '1090');
+      assert.deepEqual(await radio(), [1090e6, 32, 50]);
+      await type('98');
+      await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
+      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 20], {}]);
+    });
+    await step('a page loaded again within the band still gives the gain back, except to a slider moved by hand', async () => {
+      const again = async () => { await page.reload(); await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params); };
+      await open('dongle', 'f=98&sr=2.4&lna=16&vga=20');
+      await page.waitForFunction(() => window.__sdr.params.lna === 16);
+      await type('1090');
+      await reads(1089.8e6, 2.4e6);
+      await again();
+      assert.deepEqual([await radio(), Object.keys(await kept())], [[1090e6, 32, 50], ['server.dongle']]);
+      await type('98');
+      await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
+      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 20], {}]);
+      await type('1090');
+      await reads(1089.8e6, 2.4e6);
+      await tuneForm(page, { 'in-vga': '30' });
+      await page.waitForFunction(() => window.__sdr.params.vga === 30);
+      assert.deepEqual(await kept(), { 'server.dongle': { set: { lna: 32 }, was: { lna: 16 } } });
+      await again();
+      await type('98');
+      await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
+      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 30], {}]);
+    });
     await step('a gain changed by hand stays when the band is left', async () => {
       await adsb();
       await tuneForm(page, { 'in-vga': '30' });
@@ -241,6 +292,41 @@ const radio = (id, rates) => {
       await page.screenshot({ path: path.join(OUT, 'aircraft-map-1280.png') });
       await plane.locator('svg').click();
       await popup.waitFor({ state: 'detached' });
+    });
+    await step('over a loaded basemap the way of the chosen aircraft is drawn wider and in its own colour', async () => {
+      // a basemap of our own: what is drawn over it is tested, not the tiles of another server
+      await page.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#dddddd' } }] } }));
+      await page.evaluate(() => {
+        const { addSource } = maplibregl.Map.prototype;
+        maplibregl.Map.prototype.addSource = function seen(...a) { window.__map = this; return addSource.apply(this, a); };
+        // each has flown a tenth of a degree north
+        window.__as = (f) => { if (f.devices) for (const { values, trend } of f.devices.devices) if ('latitude' in values) trend.push(...[0.1, 0].map((d) => ({ values: { latitude: values.latitude - d, longitude: values.longitude } }))); };
+      });
+      await type('98'); // the band is left and opened again, and with it a new map
+      await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
+      await adsb();
+      await page.click('#tab-map');
+      await page.waitForFunction((n) => window.__map && document.querySelectorAll('#panel-map .wg-plane').length === n, SENT);
+      const drawn = (on, least = 1) => page.waitForFunction(([n, lit]) => { // read from the picture, not from what was handed over
+        const ways = window.__map.queryRenderedFeatures({ layers: ['wg-trails'] });
+        return new Set(ways.map((w) => JSON.stringify(w.geometry.coordinates))).size >= n && ways.some((w) => w.properties.on) === lit;
+      }, [least, on]);
+      await drawn(false, SENT);
+      const { callsign } = MODE_S.example.values;
+      const plane = page.locator('#panel-map .wg-plane', { hasText: callsign });
+      await plane.locator('svg').click();
+      await drawn(true); // the map moves to it, so the others may leave the picture
+      const seen = await page.evaluate(() => {
+        const ways = window.__map.queryRenderedFeatures({ layers: ['wg-trails'] }).filter((w) => w.properties.on);
+        return { ways: new Set(ways.map((w) => w.geometry.coordinates[0][0].toFixed(2))).size, width: ways[0].layer.paint['line-width'],
+          color: window.__map.getPaintProperty('wg-trails', 'line-color') };
+      });
+      assert.deepEqual([seen.ways, seen.width], [1, 3], 'one way is lit, and it is the wide one');
+      assert.notEqual(seen.color[2], seen.color[3], 'in its own colour');
+      await page.screenshot({ path: path.join(OUT, 'aircraft-way-1280.png') });
+      await plane.locator('svg').click();
+      await drawn(false);
+      await page.evaluate(() => { window.__as = null; });
     });
     await step('an aircraft silent for a minute leaves the list and the map', async () => {
       const silent = async (seconds) => page.evaluate((s) => { window.__as = (f) => { f.t += s; }; }, seconds);
