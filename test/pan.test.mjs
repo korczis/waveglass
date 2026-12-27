@@ -41,10 +41,17 @@ test('any move the page may make is one the server takes', () => {
   for (let i = 0; i < 50000; i++) {
     const rate = [1200000, 2000000, 2400000, 8000000, 20000000][r(5)];
     const listen = 24e6 + r(1742000000);
-    const a = along({ ...BASE, rate, listen, step: [500, 12500, 25000, 100000][r(4)], guard: [0, 30000, 150000][r(3)],
+    const a = along({ ...BASE, rate, listen, step: [500, 12500, 25000, 100000][r(4)], from: [0, 250, 5000][r(3)], guard: [0, 30000, 150000][r(3)],
       dir: r(2) ? 1 : -1, centre: listen + (r(4e7) - 2e7) });
     assert.ok(Math.abs(a.listen - a.freq) <= reach(rate) && a.freq >= 24e6 && a.freq <= 1766e6 && a.listen >= 24e6 && a.listen <= 1766e6, JSON.stringify(a));
   }
+});
+test('the station taken along stays on the channels of its band', () => {
+  const a = along({ ...BASE, rate: 2000000, listen: 26965000, step: 10000, from: 5000, centre: 28.5e6 });
+  assert.equal((a.listen - 5000) % 10000, 0);
+  assert.ok(a.freq - a.listen <= reach(2000000));
+  const b = along({ ...BASE, rate: 2000000, listen: 26965000, step: 10000, from: 5000, centre: 25e6, dir: -1 });
+  assert.equal((b.listen - 5000) % 10000, 0);
 });
 test('a zoomed window moves first, and the radio takes what is left', () => {
   assert.deepEqual(inZoom([0, 100], 0.25), { zoom: [0, 100], rest: 0.25 });
