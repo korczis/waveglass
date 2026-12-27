@@ -34,6 +34,25 @@ check('a frame says its gains by the stages it has', () => {
   assert.equal(text({ lna: 24, vga: 20, amp: true }), 'LNA 24 · VGA 20 dB · AMP');
   assert.equal(text({ tuner: 30, biastee: true }), 'TUNER 30 dB · BIASTEE');
 });
+check('no link touches a switch that powers the antenna, whatever it is called', () => {
+  const box = { innerHTML: '' };
+  globalThis.document = { getElementById: () => ({ addEventListener() {} }) }; // the controls themselves are not asked here
+  const front = (limits, records) => { const f = window.WaveglassFrontEnd({ box, esc: String, word: String, records }); f.paint(limits); return f; };
+  const said = { gains: [{ id: 'g', label: 'G', min: 0, max: 9, step: 1 }], switches: [{ id: 'volts', label: 'V', powers_antenna: true }, { id: 'amp', label: 'A', powers_antenna: false }] };
+  const older = { gains: [], switches: [{ id: 'biastee', label: 'B' }, { id: 'amp', label: 'A' }, { id: 'own', label: 'O' }] }; // a server that does not say it
+  const records = { rtlsdr: record('rtlsdr'), hackrf: record('hackrf'), other: {} };
+  const ask = (f, q) => f.fromUrl(new URLSearchParams(q));
+  assert.deepEqual(ask(front(said), 'g=5&volts=1&amp=1'), { gains: { g: 5 }, switches: { amp: true } });
+  assert.deepEqual(ask(front(said), 'volts=0'), {}, 'off would cut a preamplifier in use');
+  assert.deepEqual(front(said).heldBack(new URLSearchParams('volts=1&amp=1')), ['V'], 'and the page can say which it was');
+  assert.deepEqual(front(said).heldBack(new URLSearchParams('volts=0')), []);
+  assert.deepEqual(ask(front(older, records), 'biastee=1&own=1&amp=1'), { switches: { amp: true } });
+  assert.deepEqual(ask(front(older, records), 'biastee=0'), {});
+  const q = new URLSearchParams('volts=1&f=98');
+  front(said).toUrl(q, { gains: { g: 5 }, switches: { volts: true, amp: true } });
+  assert.equal(String(q), 'f=98&g=5&amp=1', 'nor is it written into the address');
+  delete globalThis.document;
+});
 check('the meter leaves out the spike the radio makes itself, never a signal beside it', () => {
   const { level } = window.WaveglassSignals;
   const db = new Array(1024).fill(-70);

@@ -319,11 +319,17 @@ async function serve() {
     await receives('waveglass.profile.analysis.spectrum', p);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
     await p.screenshot({ path: path.join(OUT, 'profiles-phone.png') });
+    for (const width of [390, 412, 430]) { // five buttons take a row of their own, so the lists can be read
+      await p.setViewportSize({ width, height: 844 });
+      for (const s of ['#in-profile', '#in-step']) { const w = (await p.locator(s).boundingBox()).width; assert.ok(w >= 100, `${width} px: ${s} is ${w} px wide`); }
+    }
     // the row of the receiver holds its width at every size: it was cut at 1280
     for (const width of [320, 768, 1024, 1100, 1280, 1366, 1920]) {
       await p.setViewportSize({ width, height: 844 });
       const [number, row] = await p.evaluate(() => ['btn-width-reset', 'in-width'].map((id, i) => { const e = document.getElementById(id); return (i ? e.parentElement : e).getBoundingClientRect().right; }));
       assert.ok(number <= row + 1, `${width} px: the width ends ${number - row} px outside its row`);
+      const [group, info] = await p.evaluate(() => ['mode-group', 'now-mode'].map((id) => document.getElementById(id).getBoundingClientRect().top));
+      if (width >= 1024) assert.ok(Math.abs(group - info) < 12, `${width} px: the receivers take two rows`);
     }
     await phone.close();
   });

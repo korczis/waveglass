@@ -37,8 +37,6 @@ let sink = 0;
 const { bands } = JSON.parse(read('server/bands.json'));
 const fm = bands.find((b) => b.id === 'fm-broadcast');
 const pmr = bands.find((b) => b.id === 'pmr446');
-const script = { label: 'PMR', mhz: 446.1, mode: 'nfm', plan: pmr.plan };
-const schema = JSON.parse(read('server/band.schema.json'));
 const PEAKS = Array.from({ length: 40 }, (_, i) => ({ hz: 94.1e6 + i * 2e5, db: -30 - (i % 7) }));
 const frame = { freq: 98e6, rate: 8e6, bins: 1024, floor: -90, simulated: true, listen: 0, stations: [], db: Array.from({ length: 1024 }, (_, i) => -90 + (i % 40 ? 0 : 50)), peaks: PEAKS };
 const SIGNALS = PEAKS.map((p) => ({ hz: p.hz, level: 40, live: true, station: null }));
@@ -85,9 +83,6 @@ const FLOORS = Array.from({ length: 33 }, (_, i) => -90 + (i % 5));
 export const FIGURES = [
   { module: 'src/address.js', name: 'an address read', bound: 20000, rounds: 2000, run: () => { sink += window.WaveglassAddresses.base('attic.local:9000').length; } },
   // each frame, 10 to 30 a second
-  { module: 'src/bands.js', name: 'the band of a tuning', bound: 500000, rounds: 5000, run: () => { sink += globalThis.WaveglassBands.at(bands, { freq: 446.1e6, listen: 446.05e6, rate: 2e6, mode: 'nfm' }) ? 1 : 0; } },
-  // each change of a script in the editor
-  { module: 'src/bands.js', name: 'a script held to the contract', bound: 300000, rounds: 500, run: () => { sink += globalThis.WaveglassBands.check(script, schema).length + globalThis.WaveglassBands.complete('pmr', script, kinds).width; } },
   { module: 'src/floor.js', name: 'the floor under each of 1024 levels', bound: 300000, rounds: 500, run: () => { sink += window.WaveglassFloor.bins({ ...frame, floors: FLOORS })[500]; } },
   { module: 'src/signals.js', name: 'the level of a channel', bound: 5000, rounds: 20000, run: () => { sink += window.WaveglassSignals.level(frame, 97.9e6, 98.1e6, true); } },
   { module: 'src/signals.js', name: 'forty rows brought up to date', bound: 25e6, rounds: 20, run: (i) => { signals.paint(SIGNALS, SIGNALS[i % 40].hz, true); } },

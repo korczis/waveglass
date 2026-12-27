@@ -65,7 +65,7 @@ test('the form is the radio\'s own, says each stage in dB, and answers what it w
 });
 test('a tuning says a stage flat or by its kind; a switch travels as 0 or 1', () => {
   const { f } = made();
-  f.paint({ gains: [stage(1)], switches: [{ id: 'amp', label: 'Amp' }, { id: 'bias', label: 'Bias' }] });
+  f.paint({ gains: [stage(1)], switches: [{ id: 'amp', label: 'Amp', powers_antenna: false }, { id: 'bias', label: 'Bias', powers_antenna: false }] });
   assert.deepEqual(f.values({ s1: 7, amp: true, switches: { bias: false } }), { s1: 7, amp: 1, bias: 0 });
   const p = { gains: { s1: 9 }, switches: { amp: false, bias: true } };
   assert.equal(f.text(p), 'S1 9 dB · BIAS');

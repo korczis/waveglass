@@ -18,12 +18,13 @@ use serde_json::{json, Map, Value};
 
 pub use crate::http::digest;
 
-use crate::drivers::Drivers;
+use crate::drivers::{powered, Drivers};
 use crate::profiles::{self, Own, Profiles};
 use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
 use crate::hub::{Bounds, Feed, Hub, Next, Reader};
 use crate::mcp;
+use crate::modules;
 use crate::registry::{From as Base, Radio, Radios, Refused, Registry};
 use crate::supervisor::{Process, Supervisor, Times, Way, SECRET_HEADER};
 use crate::ws::{accept, speak, Opened, PROTOCOL, STREAMS};
@@ -48,8 +49,8 @@ const QUIET: Duration = Duration::from_secs(5);
 const SAMPLE: usize = 4;
 
 /// The documents, answered from the files of server/.
-const DOCUMENTS: [(&str, &str); 5] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
-    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/protocols", "protocols.json")];
+const DOCUMENTS: [(&str, &str); 6] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
+    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/modules", "modules.json"), ("/api/protocols", "protocols.json")];
 
 /// What a radio streams.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -292,7 +293,7 @@ impl Front {
             ("GET", "/api/audio") => self.stream(&self.radio(&bridge, only), Kind::Audio),
             ("GET", "/api/iq") => self.stream(&self.radio(&bridge, only), Kind::Iq),
             ("GET", "/api/recording") => self.recording(&self.radio(&bridge, only)?, &query(&whole, "seconds")),
-            ("GET", _) => document(&self.set.root, path).unwrap_or_else(|| Err((404, "not found".into()))),
+            ("GET", _) => document(&self.set.root, &whole).unwrap_or_else(|| Err((404, "not found".into()))),
             _ => Err((404, "not found".into())),
         }
     }
@@ -454,11 +455,8 @@ impl Front {
     fn powers(&self, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
         // a driver nobody can read any more guards nothing, so nobody without the key tunes by it
         let record = self.set.drivers.record(&radio.driver).map_err(|why| (409, format!("the driver of {} is not readable: {why}", radio.name)))?;
-        let guarded = record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true);
-        // the radio takes a switch by itself or among `switches`; anything but a plain "off" counts as on
-        let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
-        Ok(guarded.filter(|s| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id))))
-            .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next())
+        let on = powered(&record["switches"], update, |s| s["powers_antenna"] == true);
+        Ok(on.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()))
     }
 
     /// Takes out of a radio's start-up tuning every switch that powers the antenna.
@@ -687,8 +685,12 @@ pub(crate) fn map_asset(page: &Path, path: &str) -> Result<Answer, No> {
     }
 }
 
-/// What a server answers from its own files, whatever its radio; None for any other path.
-pub(crate) fn document(root: &Path, path: &str) -> Option<Result<Answer, No>> {
+/// What a server answers from its own files, whatever its radio; None for any other path. `whole` has the query.
+pub(crate) fn document(root: &Path, whole: &str) -> Option<Result<Answer, No>> {
+    let path = whole.split('?').next().unwrap_or_default();
+    if path == "/api/module" {
+        return Some(modules::told(query(whole, "mhz").parse().unwrap_or(f64::NAN)).map(|m| say(200, &m)).map_err(|why| (400, why)));
+    }
     DOCUMENTS.iter().find(|(p, _)| *p == path).map(|(_, name)| file(&root.join("server").join(name), JSON))
 }
 pub(crate) fn file(path: &Path, kind: &str) -> Result<Answer, No> {

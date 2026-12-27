@@ -16,7 +16,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the tests of Rust read their cases, and which those are. */
 const RUST_CASES = { 'native/tests/data/proven.jsonl': ['rds', 'turn', 'width'], 'native/core/tests/proven.jsonl': ['centre', 'use', 'join', 'ring'],
-  'native/radio/tests/data/proven.jsonl': ['fan', 'step'] };
+  'native/radio/tests/data/proven.jsonl': ['fan', 'step'], 'native/server/tests/data/proven.jsonl': ['module'] };
+// what the page and the server both decide: held to in both
+const BOTH = ['module'];
 const MODULE = /^(src\/.+\.js|native\/.+\.rs)$/;
 const HELPER = /(^|\/)(tests?\/|bench(_\w+)?\.rs$|build\.rs$)/;
 
@@ -47,9 +49,15 @@ export function judge({ files, registry, baseline, was, read }) {
   return wrong;
 }
 
+/** The modules a registry names twice: two branches joined may leave both entries, and JSON keeps only the last. */
+export function twice(text) {
+  const all = [...text.matchAll(/"((?:src|native)\/[^"]+)"\s*:/g)].map((m) => m[1]);
+  return [...new Set(all.filter((f, i) => all.indexOf(f) !== i))];
+}
+
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, selector,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -101,6 +109,12 @@ export async function differs(lines, {
       const band = { mhz: centre / 1e6, plan: [], parts: [{ from: a / 1e6, to: b / 1e6 }] };
       const opened = list.opens(band, [lo, hi]);
       said = [list.reach(band, [lo, hi]), opened && opened.freq]; proven = answer;
+    } else if (kind === 'module') {
+      // a band that holds 100 MHz by a channel, by a part or between its parts
+      const made = (planned, grade, silent) => ({ mhz: 100, width: 1e4, step: 1e4, audible: !silent, ...(planned ? { use: 'x' } : {}), plan: grade === 0 ? [{ name: '1', mhz: 100 }] : [],
+        parts: grade === 1 ? [{ from: 99, to: 101, name: 'P' }] : [{ from: 98, to: 99, name: 'P' }, { from: 101, to: 102, name: 'Q' }] });
+      const two = [made(...c.slice(0, 3)), made(...c.slice(3, 6))];
+      said = [two.indexOf(modules.resolve(two, { freq: 1e8, listen: 0, rate: 8e6 }).band)]; proven = [c[6]];
     } else if (kind === 'block') {
       const [ends, x, i] = c;
       const blocks = ends.map(([from, to]) => ({ from, to }));
@@ -135,6 +149,7 @@ async function main() {
   let was = null;
   try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
   const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
+  wrong.push(...twice(readFileSync(join(ROOT, 'proofs/registry.json'), 'utf8')).map((f) => `${f}: twice in proofs/registry.json, and only the last entry counts`));
   if (!process.argv.includes('--list') && !wrong.length) {
     const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
       const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
@@ -160,7 +175,7 @@ async function main() {
       if (process.argv.includes('--write')) writeFileSync(join(ROOT, file), rust);
       if (!existsSync(join(ROOT, file)) || readFileSync(join(ROOT, file), 'utf8') !== rust) wrong.push(`${file} is not what proofs/Cases.lean says: node scripts/proven.mjs --write`);
     }
-    const cases = said.filter((l) => !Object.values(RUST_CASES).flat().includes(kind(l)));
+    const cases = said.filter((l) => BOTH.includes(kind(l)) || !Object.values(RUST_CASES).flat().includes(kind(l)));
     await import('../src/remote-keys.js');
     await import('../src/pan.js');
     await import('../src/cushion.js');
@@ -178,11 +193,12 @@ async function main() {
     await import('../src/bands.js');
     await import('../src/band-list.js');
     await import('../src/allocations.js');
+    await import('../src/modules.js');
     const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
       selector: globalThis.WaveglassRadios,
-      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations }) : 'proofs/Cases.lean gave no case';
+      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations, modules: globalThis.WaveglassModules }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }

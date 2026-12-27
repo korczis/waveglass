@@ -53,6 +53,7 @@
     root.append(box, grow, note);
 
     let map = null;
+    let gone = false;   // the band was left: a library that comes later makes no map
     let made = false;   // the Map exists: its markers (DOM overlays) place without the basemap
     let styled = false; // the basemap style loaded: the trail source and layer exist
     let failed = false;
@@ -96,6 +97,7 @@
     };
 
     library().then((maplibregl) => {
+      if (gone) return;
       map = new maplibregl.Map({
         container: box,
         style: STYLE,
@@ -172,6 +174,8 @@
       }
     }
 
-    return { paint({ frame }) { if (made) draw(frame); else if (!failed) pending = { ...frame }; } };
+    return { paint({ frame }) { if (made) draw(frame); else if (!failed) pending = { ...frame }; },
+      // a map holds a WebGL context, and a browser gives a page about sixteen
+      destroy() { gone = true; made = false; document.removeEventListener('keydown', onKey); if (map) map.remove(); } };
   } };
 })();

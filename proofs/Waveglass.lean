@@ -40,8 +40,10 @@ import Waveglass.Landing
 import Waveglass.Memories
 import Waveglass.Meter
 import Waveglass.Models
+import Waveglass.Modules
 import Waveglass.Name
 import Waveglass.Order
+import Waveglass.Pace
 import Waveglass.Pan
 import Waveglass.Panels
 import Waveglass.Patience

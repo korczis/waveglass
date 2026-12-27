@@ -12,7 +12,7 @@ import '../src/setup-model.js';
 import '../src/flipper/wire.js';
 import '../src/flipper/link.js';
 import '../src/flipper/view.js';
-import { differs, judge, reported } from '../scripts/proven.mjs';
+import { differs, judge, reported, twice } from '../scripts/proven.mjs';
 
 const check = async (name, fn) => { await fn(); console.log(`ok   ${name}`); };
 const text = { 'bench/b.mjs': 'src/a.js', 'proofs/A.lean': '/-- no sorry here -/\ntheorem a : True := trivial' };
@@ -84,4 +84,11 @@ await check('an answer other than the proven one is named', async () => {
   const alone = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.test.mjs') && !named.includes(`test/${f}`));
   assert.deepEqual(alone, [], 'no CI job runs these');
   console.log('ok   every unit test is run by a CI job');
+}
+{
+  // a module two joined branches both registered: JSON alone would drop one entry in silence
+  const entry = (f) => `"${f}": { "test": "test/a.test.mjs", "bench": "bench/a.mjs", "proof": "proofs/Waveglass/A.lean" }`;
+  assert.deepEqual(twice(`{ ${entry('src/a.js')}, ${entry('native/b.rs')} }`), []);
+  assert.deepEqual(twice(`{ ${entry('src/a.js')}, ${entry('native/b.rs')}, ${entry('src/a.js')}, ${entry('src/a.js')} }`), ['src/a.js']);
+  console.log('ok   a module registered twice is named');
 }

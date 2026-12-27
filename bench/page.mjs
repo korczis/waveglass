@@ -7,6 +7,9 @@ import '../src/auto-gain.js';
 import '../src/bands.js';
 import '../src/band-list.js';
 import '../src/allocations.js';
+import '../src/modules.js';
+import '../src/band-editor.js';
+import '../src/band-path.js';
 import '../src/tree.js';
 import '../src/band-tree.js';
 import '../src/cushion.js';
@@ -93,8 +96,11 @@ const PACKAGE = readFileSync(fileURLToPath(new URL('../docs/examples/profiles/vo
 await receivers.install(PACKAGE);
 const BAND_ROWS = JSON.parse(readFileSync(fileURLToPath(new URL('../server/bands.json', import.meta.url)), 'utf8')).bands;
 const BAND_WORDS = { say: (t) => t, word: (t) => t, esc: (t) => t, modes: { wfm: { label: 'WFM' }, nfm: { label: 'NFM' }, am: { label: 'AM' } }, limits: [24e6, 1766e6] };
+const BAND_SCHEMA = JSON.parse(readFileSync(fileURLToPath(new URL('../server/band.schema.json', import.meta.url)), 'utf8'));
+const SAID = { label: 'Own', mhz: 446.1, mode: 'nfm', parts: [{ from: 446, to: 446.2, name: 'PMR' }], plan: Array.from({ length: 16 }, (_, i) => ({ name: `PMR ${i}`, mhz: 446.00625 + i / 80 })), panels: ['channels', 'log'] };
+const { protocols: PROTOCOLS } = JSON.parse(readFileSync(fileURLToPath(new URL('../server/protocols.json', import.meta.url)), 'utf8'));
 const PLAN = JSON.parse(readFileSync(fileURLToPath(new URL('../server/allocations/cz.json', import.meta.url)), 'utf8'));
-const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds)];
+const EVERY_BAND = [...BAND_ROWS, ...globalThis.WaveglassAllocations.views(PLAN, 'cs', BAND_ROWS, kinds, PROTOCOLS)];
 const TREE = globalThis.WaveglassTree.create(globalThis.WaveglassBandTree.source(PLAN, { lang: 'cs' }), { lang: 'cs' });
 const BRANCHES = TREE.branches(EVERY_BAND);
 const TREE_WORDS = { esc: (t) => t, row: (leaf) => globalThis.WaveglassBandList.rows([leaf.item], BAND_WORDS) };
@@ -137,8 +143,16 @@ export const FIGURES = [
   { module: 'src/profiles.js', name: 'a package put in', bound: 100e6, run: () => receivers.install(PACKAGE), rounds: 10 },
   // each change of the frequency
   { module: 'src/allocations.js', name: 'what one frequency is for', bound: 200000, run: (i) => { sink += globalThis.WaveglassAllocations.ask(PLAN, 1e6 + (i * 7919e3) % 5.9e9, 6250).uses.length; }, rounds: 5000 },
+  // each frame, a few times
+  { module: 'src/modules.js', name: 'the module of a frequency', bound: 500000, run: (i) => { sink += globalThis.WaveglassModules.resolve(EVERY_BAND, { freq: 1e6 + (i * 7919e3) % 5.9e9, listen: 0, rate: 8e6 }).by.length; }, rounds: 5000 },
+  // twice a second
+  { module: 'src/band-path.js', name: 'the steps to the view', bound: 100000, run: (i) => { sink += globalThis.WaveglassBandPath.steps({ hz: 121.5e6 + i, by: 'channel', name: 'Emergency', band: BAND_ROWS[2], receiver: 'AM', own: '', hears: true, decoders: ['Mode S'], panels: ['Activity', 'Log'], open: 'Log' }, { say: (t) => t, word: (t) => t }).length; }, rounds: 5000 },
+  // each time a script is applied
+  { module: 'src/bands.js', name: 'a script\'s answer held against the contract and filled in', bound: 200000, run: () => { sink += globalThis.WaveglassBands.check(SAID, BAND_SCHEMA).length + globalThis.WaveglassBands.complete('own', SAID, kinds).panels.length; }, rounds: 5000 },
+  // each press of New module
+  { module: 'src/band-editor.js', name: 'a script to start from, and its id', bound: 100000, run: (i) => { sink += globalThis.WaveglassBandEditor.template({ hz: 1e8 + i, mode: 'nfm', label: 'My module' }).length + globalThis.WaveglassBandEditor.idOf(`Stanice ${i}`).length; }, rounds: 20000 },
   // once, as the page starts
-  { module: 'src/allocations.js', name: 'a view for every band of the plan', bound: 60e6, run: () => { sink += globalThis.WaveglassAllocations.views(PLAN, 'en', BAND_ROWS, kinds).length; }, rounds: 20 },
+  { module: 'src/allocations.js', name: 'a view for every band of the plan', bound: 60e6, run: () => { sink += globalThis.WaveglassAllocations.views(PLAN, 'en', BAND_ROWS, kinds, PROTOCOLS).length; }, rounds: 20 },
   // each frame, thirty a second at most: every band asked what is heard in it
   { module: 'src/band-list.js', name: 'the signals of every band', bound: 100000, run: (i) => { for (const b of BAND_ROWS) sink += globalThis.WaveglassBandList.heard(b, BAND_SIGNALS, { freq: 98e6 + i, rate: 8e6 }) || 0; }, rounds: 5000 },
   // once a radio is chosen

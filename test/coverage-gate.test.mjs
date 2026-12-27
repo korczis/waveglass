@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exemptions, changedLines, JUDGED, mergeBrowser, rustCoverage, wholePage } from '../scripts/coverage.mjs';
+import { exemptions, changedLines, JUDGED, mergeBrowser, rustCoverage, rustLines, whole } from '../scripts/coverage.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GATE = join(ROOT, 'scripts', 'coverage.mjs');
@@ -111,13 +111,31 @@ check('a marker without a reason is refused; one with a reason exempts its line 
 check('the page is judged whole: a line no browser ran, a file no page loads and a missing reading are refused', () => {
   const read = (f) => ({ 'src/a.js': 'a();\nb();\nc(); // untested: why\n', 'src/b.js': 'd(); // untested\n' })[f];
   const seen = { 'src/a.js': { covered: [1], uncovered: [2, 3] } };
-  assert.deepEqual(wholePage(['src/a.js', 'src/b.js'], seen, read), { lines: 3, exempted: ['src/a.js:3: why'],
+  assert.deepEqual(whole(['src/a.js', 'src/b.js'], seen, read), { lines: 3, exempted: ['src/a.js:3: why'],
     missing: ['src/a.js:2: never ran in a browser: b();', 'src/b.js:1: an untested marker without a reason, or a block not closed', 'src/b.js: no page of the tests loads it'] });
   const empty = gate(base, '--whole', '--browser', none);
   assert.equal(empty.status, 1);
   assert.match(empty.stderr, /missing src\/app\.js: no page of the tests loads it/);
   assert.match(gate(base, '--whole').stderr, /no coverage reading for browser \(--browser\)/);
   assert.match(gate(base, '--whole', '--browser', join(tmp, 'absent.json')).stderr, /absent\.json/);
+});
+
+check('the Rust is judged whole: a line no test ran, a file no reading names and a missing reading are refused', () => {
+  const lcov = (name, lines) => {
+    const file = join(tmp, name);
+    writeFileSync(file, `SF:${join(ROOT, 'native/devices.rs')}\n${lines.map(([n, hits]) => `DA:${n},${hits}`).join('\n')}\nend_of_record\n`);
+    return file;
+  };
+  const [one, two] = [lcov('one.lcov', [[1, 0], [2, 3], [3, 0]]), lcov('two.lcov', [[3, 1]])];
+  assert.deepEqual(rustLines([one, two]), { 'native/devices.rs': { covered: [2, 3], uncovered: [1] } });
+  const r = gate(base, '--whole', '--browser', none, '--rust', one, '--rust', two);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /missing native\/devices\.rs:1: never ran under the tests: /);
+  assert.doesNotMatch(r.stderr, /native\/devices\.rs:3/);
+  assert.match(r.stderr, /missing native\/server\/mcp\.rs: no test of its crate reads it/);
+  assert.doesNotMatch(r.stderr, /native\/lib\.rs/, 'a list of modules runs nothing');
+  assert.match(gate(base, '--whole', '--browser', none).stderr, /no coverage reading for rust \(--rust\)/);
+  assert.match(gate(base, '--whole', '--browser', none, '--rust', join(tmp, 'absent.lcov')).stderr, /no coverage reading for rust \(.*absent\.lcov\)/);
 });
 
 check('a script in a folder of src is judged like one beside it', () => {

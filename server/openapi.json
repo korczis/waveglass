@@ -751,6 +751,121 @@
         }
       }
     },
+    "/api/module": {
+      "get": {
+        "summary": "What the page does with one frequency: the band it leads to and by what, its receiver, decoders and panels (also the MCP tool module)",
+        "parameters": [
+          {
+            "name": "mhz",
+            "in": "query",
+            "required": true,
+            "description": "The frequency, MHz",
+            "schema": {
+              "type": "number",
+              "minimum": 0.001,
+              "maximum": 10000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the module, or null where no band has the frequency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema",
+                    "mhz",
+                    "by",
+                    "name",
+                    "module",
+                    "decoders"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "const": "waveglass-module/1"
+                    },
+                    "mhz": {
+                      "type": "number"
+                    },
+                    "by": {
+                      "enum": [
+                        "channel",
+                        "part",
+                        "range",
+                        ""
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "module": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "decoders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "mhz is missing or out of range"
+          }
+        }
+      }
+    },
+    "/api/modules": {
+      "get": {
+        "summary": "Every module a frequency can lead to: the bands of bands/*.rhai, then those of the frequency plan, each with its decoders (server/modules.json)",
+        "responses": {
+          "200": {
+            "description": "the modules in the order they are tried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "modules"
+                  ],
+                  "properties": {
+                    "about": {
+                      "type": "string"
+                    },
+                    "modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label",
+                          "mhz",
+                          "mode",
+                          "panels",
+                          "decoders"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/protocols": {
       "get": {
         "summary": "Every device protocol with its frequency, fields, example and sources, and for on-off keyed bursts their timing, frame and checks, evaluated from protocols/*.rhai (server/protocols.json)",

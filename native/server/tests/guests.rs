@@ -46,8 +46,10 @@ fn a_guest_has_a_key_of_its_own_until_it_is_revoked() {
 fn a_key_whose_time_is_over_opens_nothing() {
     let folder = Folder::new("over");
     let guests = Guests::new(&folder.file());
-    let over = guests.add("old", true, Some(now())).unwrap();
-    assert!(!over.good(now()) && over.good(now() - 1));
+    // one reading of the clock: a second may pass between any two
+    let end = now();
+    let over = guests.add("old", true, Some(end)).unwrap();
+    assert!(!over.good(end) && over.good(end - 1));
     assert_eq!((guests.who(|_| true), guests.still(&over.key)), (None, None));
     assert_eq!(command(&["list"], &guests, "", ""), Ok("old\ttunes\tover".into()));
 }
