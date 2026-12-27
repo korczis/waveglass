@@ -55,7 +55,7 @@ theorem few_are_no_row (d tol first last : Int) (rasters xs : List Int) (h : xs.
 /-- Closer than twenty tolerances, six lines are no row either. -/
 theorem close_needs_seven (d tol first last : Int) (rasters xs : List Int) (hd : d < 20 * tol) (h : xs.length < 7) :
     isRow d tol first last rasters xs = false := by
-  have seven : needed d tol = 7 := by unfold needed; rw [if_neg (by omega)]
+  have seven : needed d tol = 7 := by unfold needed; split <;> omega
   unfold isRow
   rw [seven, decide_eq_false (by omega)]
   simp
