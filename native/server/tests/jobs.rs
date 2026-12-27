@@ -394,6 +394,13 @@ fn a_job_that_is_elsewhere_or_stopped_lets_the_device_go_and_never_returns_by_it
     // nobody waits for the job's end, which comes with its next look
     let end = Instant::now() + ms(5000);
     while s.fake.reads() { assert!(Instant::now() < end, "the device is let go"); std::thread::sleep(ms(2)); }
+    // it has room for one reader: the next job is that one
+    let tuned = s.fake.tunes();
+    s.radio.job = Some(job(json!({ "kind": "watch", "tuning": { "freq": 433_920_000 } })));
+    s.start();
+    s.until("the next job has the device", |_| s.fake.tunes() == tuned + 1 && s.fake.reads());
+    s.fake.frame(BAND.0);
+    s.is("running");
 }
 
 #[test]
