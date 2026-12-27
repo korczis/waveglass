@@ -2221,7 +2221,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
         player.tuned('one');
         player.tuned('two');
         more();
-        await wait(300); // the engine tells what it holds each 0.13 s
+        // the engine tells what it holds each 0.13 s of its own clock, which starts late on a busy machine
+        for (let i = 0; i < 1000 && player.ctx.currentTime - from < 0.3; i++) await wait(10);
         const lost = 1.02 - player.stats.buffered - (player.ctx.currentTime - from);
         const { engine: used, underruns } = player.stats;
         await player.stop();
@@ -3153,7 +3154,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
             const look = () => bar.evaluate(() => {
               const box = (e) => e.getBoundingClientRect();
               const [name, sim, form] = ['radio-name', 'sim-badge', 'goto-form'].map((id) => document.getElementById(id));
-              const arrow = document.querySelector('#btn-radio > svg:last-child');
+              const arrow = document.querySelector('#btn-radio > svg');
               const covered = [...document.getElementById('btn-radio').closest('nav').querySelectorAll('button, a, input')].filter((e) => {
                 const b = box(e);
                 if (!b.width || getComputedStyle(e).visibility === 'hidden') return false;
