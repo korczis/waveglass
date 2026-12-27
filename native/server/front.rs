@@ -627,6 +627,15 @@ impl Front {
         holds.map_err(|why| Refused::Invalid(format!("radio {}: {why}", radio.id)))
     }
 
+    /// Whether this server has a driver for a radio that is new or is given another one: `was` is the one it had. One
+    /// that stays is not asked about, so a radio whose own driver is gone can still be renamed or switched off.
+    fn driven(&self, radio: &Radio, was: Option<&str>) -> Result<(), Refused> {
+        if was == Some(&*radio.driver) {
+            return Ok(());
+        }
+        self.set.drivers.drives(&radio.driver).map_err(|why| Refused::Invalid(format!("radio {}: {why}", radio.id)))
+    }
+
     /// Takes out of a radio's start-up tuning every switch that powers the antenna.
     fn unpower(&self, radio: &mut Radio) {
         let Ok(record) = self.set.drivers.record(&radio.driver) else {
@@ -732,6 +741,7 @@ impl Front {
             ("POST", "") => self.registry.change(Base::Nothing, |all| {
                 sent.remove("revision");
                 let new: Radio = serde_json::from_value(Value::Object(sent)).map_err(|e| Refused::Invalid(e.to_string()))?;
+                self.driven(&new, None)?;
                 self.may(&new)?;
                 all.radios.push(new);
                 Ok(())
@@ -743,6 +753,7 @@ impl Front {
                 for r in &mut next {
                     r.enabled &= all.find(&r.id).is_ok();
                     self.unpower(r);
+                    self.driven(r, all.find(&r.id).ok().map(|was| &*was.driver))?;
                     self.may(r)?;
                     let was = all.find(&r.id).ok();
                     if r.job.is_none() {
@@ -772,6 +783,7 @@ impl Front {
                         job.on = (!started).then_some(false);
                     }
                 }
+                self.driven(r, Some(&was.0))?;
                 if was != (r.driver.clone(), r.job.clone()) {
                     self.may(r)?;
                 }

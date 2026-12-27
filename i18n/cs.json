@@ -1914,6 +1914,7 @@
   "the radio {1} did not say what its switches do, so nothing was changed": "rádio {1} nesdělilo, co jeho přepínače dělají, proto se nic nezměnilo",
   "this radio has no switch {1}": "toto rádio nemá přepínač {1}",
   "{1} is no driver's name": "{1} není jméno ovladače",
+  "the driver {1} is for a device that is no radio of a server; for a radio there is {2}": "ovladač {1} je pro zařízení, které není rádiem serveru; pro rádio je na výběr {2}",
   "no driver {1}: there is {2}": "ovladač {1} není, na výběr je {2}",
   "{1} driver(s) of one's own, each makes a record": "vlastních ovladačů: {1}, z každého vznikne záznam",
   "this radio does not say what its switches do, so none is changed from here": "toto rádio neříká, co jeho přepínače dělají, proto se odtud žádný nemění",

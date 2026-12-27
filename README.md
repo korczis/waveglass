@@ -790,6 +790,8 @@ server/native/waveglass driver list                  # every driver there is
 
 A record as plain JSON (`<name>.json`) does as well. It is then a type of radio like the others: `GET /api/drivers`
 names it, **Add a radio** offers it with its own settings, and a change counts from the radio's next start.
+A radio is given a driver that is there: with another name, or with the record of a device that is no radio (`flipper`),
+`/api/radios` keeps nothing and answers which there are.
 **The public page takes such a file too** (**Radios → Add a radio → It is not in the list**): it is read by the same
 interpreter and held to the same contract, a mistake is named with its line and column, and it stays in your browser
 until you remove it. It is never sent anywhere.
