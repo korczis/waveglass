@@ -124,6 +124,30 @@ const audioProbe = async (page) => page.evaluate(async () => {
       return f.startsWith(DIST) && fs.existsSync(f) ? route.fulfill({ path: f }) : route.fulfill({ status: 404, body: 'not in dist/' });
     });
   }
+  // The ADS-B Map tab's basemap (OpenFreeMap tiles) is a free online enhancement; the panel is built
+  // to place the aircraft without it (src/panels/map.js: the markers are DOM overlays added whether or
+  // not the style loads). Answer the tile host with a blank but valid MapLibre style instead of the
+  // CDN — in the simulated/demo runs and on production alike — so this suite needs no network for the
+  // basemap and the Map-tab step below still proves the reader sees the aircraft over a blank basemap.
+  // The style draws nothing (an empty geojson source, used by a layer with no features) but carries an
+  // attribution, so MapLibre still shows its attribution control — the #panel-map summary button that
+  // every-control-tested expects a test to click. It references no sprite, glyph or tile, so nothing
+  // else is fetched; and fulfilling (not aborting) logs no net::ERR_FAILED for "no console errors".
+  const BLANK_BASEMAP = JSON.stringify({
+    version: 8,
+    sources: { 'wg-blank': { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: '© OpenFreeMap' } },
+    layers: [{ id: 'wg-blank', type: 'circle', source: 'wg-blank' }],
+  });
+  await page.context().route(/openfreemap\.org/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: BLANK_BASEMAP,
+  }));
+  // The list of radios over the internet comes from the public gate, and behind it from a machine at home. While
+  // that is off the page says so and the browser logs a 503, which is the outage's and no error of this build:
+  // here nobody waits there. The real way is judged by scripts/gate-check.cjs, the list by test/remote.cjs.
+  const GATE = require('../server/remote.json').rendezvous;
+  await page.context().route(`${GATE}/**`, (route) => route.fulfill({
+    status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"radios":[]}',
+  }));
   const pageOf = (key) => ENTITIES.entities.find((e) => `${e.kind}:${e.id}` === key);
   // A link to an entity: the page entities.json names for it, one dist/ holds, opened in a new tab.
   async function assertEntityLink(link, key) {
@@ -2706,11 +2730,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     await page.evaluate(() => { window.__left = { sky: echarts.getInstanceByDom(document.querySelector('#panel-sky [role="img"]')), maps: 0 }; });
     await page.click('#tab-map');
-    // the map library loads on use and mounts its canvas; the test never waits on the external basemap tiles
+    // The tile host is answered with an empty basemap for this whole suite (see the route above), so
+    // this proves the real reader path with no map imagery: the library loads from our own assets and
+    // mounts its canvas, and the aircraft show as their own overlay above a blank basemap — no CDN.
     await page.waitForFunction(() => { const r = document.getElementById('panel-map'); return r && r.querySelector('canvas.maplibregl-canvas'); }, null, { timeout: 30000 });
     // the built-in Mode S sample is three aircraft over the Atlantic, each shown at its place
     await page.waitForFunction(() => document.querySelectorAll('#panel-map .wg-plane').length === 3, null, { timeout: 30000 });
     assert.match(await page.textContent('#panel-map p'), /3/, 'the note counts the three aircraft with a place');
+    // A blank basemap is an enhancement that did not arrive, not a failure: the panel keeps the count,
+    // it does not fall back to its "could not load" note (that is only for a missing map library).
+    assert.doesNotMatch(await page.textContent('#panel-map p'), /could not load/i, 'the blank basemap is no failure: the aircraft still show');
     // Exercise the overlay and both corners of the map with real pointer input.
     const marker = page.locator('#panel-map .wg-plane').first();
     await marker.click();
@@ -3096,6 +3125,103 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(!/module=/.test(page.url()));
     assert.ok(!/Undrawn/.test(await page.evaluate(() => localStorage.getItem('waveglass.bands') || '')), 'neither is kept');
     await page.click('#band-close');
+  });
+
+  if (MODE === 'demo') await step('the top bar names the radio whole, says that it is simulated, and covers none of its buttons, at every width and in both languages', async () => {
+    const context = await browser.newContext();
+    const bar = await context.newPage();
+    try {
+      for (const url of [URL, URL.replace(/app\/$/, 'cs/app/')]) {
+        await bar.goto(`${url}?demo=1&module=fm-broadcast`);
+        await bar.waitForFunction(() => window.__sdr && window.__sdr.last && !document.getElementById('sim-badge').classList.contains('hidden'));
+        for (const wide of [false, true]) {
+          // a reader's font may be wider than ours, as the one of a plain Linux is
+          if (wide) await bar.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important }' });
+          for (const width of [360, 390, 640, 700, 768, 880, 1024, 1280, 1366, 1920]) {
+            await bar.setViewportSize({ width, height: 800 });
+            // the FM view comes and goes in the frame after the resize; what is measured before it no reader sees
+            const desk = width >= 1024;
+            await bar.waitForFunction((on) => document.documentElement.classList.contains('fm-desk') === on, desk, { timeout: 10000 })
+              .catch(() => { throw new Error(`${url} at ${width} px: the FM view did not ${desk ? 'come' : 'go'}`); });
+            await bar.waitForFunction(CHARTS_FIT);
+            const look = () => bar.evaluate(() => {
+              const box = (e) => e.getBoundingClientRect();
+              const [name, sim, form] = ['radio-name', 'sim-badge', 'goto-form'].map((id) => document.getElementById(id));
+              const arrow = document.querySelector('#btn-radio > svg:last-child');
+              const covered = [...document.getElementById('btn-radio').closest('nav').querySelectorAll('button, a, input')].filter((e) => {
+                const b = box(e);
+                if (!b.width || getComputedStyle(e).visibility === 'hidden') return false;
+                return [.1, .5, .9].some((x) => !e.contains(document.elementFromPoint(b.left + b.width * x, b.top + b.height / 2)));
+              }).map((e) => e.id || e.textContent.trim());
+              const phone = innerWidth < 640; // there the name may end in dots, and the panel says it whole
+              return { covered, cut: phone ? 0 : name.scrollWidth - name.clientWidth, over: Math.max(0, box(sim).right - box(arrow).left),
+                search: !form.offsetParent || box(form).width >= 110, sideways: document.documentElement.scrollWidth - innerWidth };
+            });
+            const seen = await look();
+            const where = `${url} at ${width} px${wide ? ', a wide font' : ''}`;
+            assert.deepEqual(seen, { covered: [], cut: 0, over: 0, search: true, sideways: 0 }, `${where}: ${JSON.stringify(seen)}`);
+            // a radio of one's own may have any name: it ends in dots, and still covers nothing
+            const name = await bar.evaluate(() => { const e = document.getElementById('radio-name'); const was = e.textContent; e.textContent = 'A radio with a long name of its own, on the roof'; return was; });
+            const long = await look();
+            await bar.evaluate((was) => { document.getElementById('radio-name').textContent = was; }, name);
+            assert.deepEqual([long.covered, long.over, long.sideways], [[], 0, 0], `${where}, a long name: ${JSON.stringify(long)}`);
+            if (width < 640) {
+              const open = (is) => bar.waitForFunction((want) => (document.getElementById('sidebar').getBoundingClientRect().right > 100) === want, is, { timeout: 5000 });
+              await bar.click('#toggleSidebarMobile');
+              await open(true);
+              await bar.keyboard.press('Escape');
+              await open(false);
+            }
+          }
+        }
+      }
+    } finally { await context.close(); }
+  });
+
+  await step('CB: the arrow keys go through all 80 channels, and a click lands on one', async () => {
+    const channels = require('../server/bands.json').bands.find((b) => b.id === 'cb-radio').plan.map((c) => Math.round(c.mhz * 1e6));
+    assert.equal(channels.length, 80);
+    await pane(page, 'tune');
+    await chooseBand(page, 'cb-radio');
+    const tuned = () => page.waitForFunction(() => { const { params: p, last, dial } = window.__sdr; return p.listen === dial && last.freq === p.freq && last.rate === p.rate; });
+    await page.waitForFunction(() => window.__sdr.dial === 26965000 && window.__sdr.step === 10000);
+    await tuned();
+    await page.evaluate(() => document.activeElement.blur());
+    const dial = () => page.evaluate(() => window.__sdr.dial);
+    const met = new Set([await dial()]);
+    for (const [key, end] of [['ArrowLeft', 26565000], ['ArrowRight', 27405000]]) {
+      for (let i = 0; i < 90 && (await dial()) !== end; i++) { await page.keyboard.press(key); met.add(await dial()); }
+      assert.equal(await dial(), end, key);
+      await tuned();
+    }
+    assert.deepEqual(channels.filter((hz) => !met.has(hz)), [], 'channels the arrows never met');
+    // beside a channel, the keys and the wheel on the display go to the nearest one as well
+    const beside = async (press, to) => {
+      await page.fill('#goto', '26.970');
+      await page.press('#goto', 'Enter');
+      await page.waitForFunction(() => window.__sdr.dial === 26970000);
+      await press();
+      await page.waitForFunction((hz) => window.__sdr.dial === hz, to);
+    };
+    const key = (name) => async () => { await page.focus('#freq-display'); await page.keyboard.press(name); };
+    const wheel = (by) => () => page.evaluate((deltaY) => document.getElementById('freq-display').dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })), by);
+    await beside(key('ArrowUp'), 26975000);
+    await beside(key('ArrowDown'), 26965000);
+    await beside(wheel(-1), 26975000);
+    await beside(wheel(1), 26965000);
+    await tuned();
+    for (const hz of channels) {
+      const at = await page.evaluate((want) => {
+        const box = document.getElementById('chart-spectrum').getBoundingClientRect();
+        const px = (x) => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).convertToPixel({ gridIndex: 0 }, [x / 1e6, -60])[0];
+        return { x: box.x + px(want), y: box.y + box.height / 2, near: 8e4 / (px(want + 1e4) - px(want)) };
+      }, hz);
+      await page.mouse.click(at.x, at.y);
+      // a signal under the pointer comes first, and it stands on a channel as well
+      await page.waitForFunction(([want, by]) => Math.abs(window.__sdr.dial - want) <= by && window.__sdr.dial % 10000 === 5000, [hz, at.near + 10000])
+        .catch(async () => { throw new Error(`${hz} was clicked, ${await dial()} is on the dial`); });
+      await tuned();
+    }
   });
 
   await step('a band retunes the radio, its mode and step, and the URL', async () => {

@@ -47,7 +47,7 @@
    *  stays as long as the receiver reaches it; then it is taken along,
    *  on the tuning grid, by the edge. `guard` keeps it off the radio's own spike at the centre: the
    *  radio goes past it the way the view moves (`dir`), while the view itself moves on evenly. */
-  function along({ centre, rate, listen, lo, hi, step, guard, dir }) {
+  function along({ centre, rate, listen, lo, hi, step, from = 0, guard, dir }) {
     const within = (x) => Math.max(lo, Math.min(hi, x));
     const view = within(Math.round(centre / 1000) * 1000);
     if (!listen) return { view, freq: view, listen: 0 };
@@ -55,8 +55,8 @@
     let freq = view;
     if (Math.abs(view - listen) < guard) freq = within(listen + (dir < 0 ? -guard : guard));
     let at = listen;
-    if (freq - at > far) at = Math.ceil((freq - far) / step) * step;
-    else if (at - freq > far) at = Math.floor((freq + far) / step) * step;
+    if (freq - at > far) at = Math.ceil((freq - far - from) / step) * step + from;
+    else if (at - freq > far) at = Math.floor((freq + far - from) / step) * step + from;
     return { view, freq, listen: within(at) };
   }
 
