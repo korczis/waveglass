@@ -289,6 +289,19 @@ impl Stage {
 }
 
 #[test]
+fn a_radio_taken_while_its_job_was_about_to_tune_is_left_alone() {
+    let s = Stage::new();
+    let written = s.fake.record.lock().unwrap(); // its job asks what its driver says, and waits for that
+    s.start();
+    let end = Instant::now() + ms(8000);
+    while s.fake.asked.lock().unwrap().is_empty() { assert!(Instant::now() < end); std::thread::sleep(ms(2)); }
+    assert_eq!(s.take(&json!({ "freq": 98_000_000 }), Some("page")), Ok(()));
+    drop(written);
+    std::thread::sleep(ms(50));
+    assert_eq!((s.told()["state"].clone(), s.fake.tunes()), (json!("paused"), 0));
+}
+
+#[test]
 fn the_example_of_each_state_is_what_the_server_says() {
     let file: Value = serde_json::from_str(include_str!("../../../test/job-states.json")).unwrap();
     let mut said = serde_json::Map::new();

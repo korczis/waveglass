@@ -60,14 +60,21 @@ function site() {
   const browser = await chromium.launch({ executablePath: flag('--chrome', process.env.CHROME || '/usr/bin/google-chrome'), headless: true, args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const errors = [];
   let coverage;
-  let example = {}; // the example's page, a reading of its own
-  const open = async (query, size = { width: 1600, height: 1000 }) => {
+  const others = []; // what ran in the pages that are read beside the first one
+  const open = async (query, size = { width: 1600, height: 1000 }, count = false) => {
     const page = await browser.newPage({ viewport: size });
     page.on('pageerror', (e) => errors.push(e.message));
     if (coverage === undefined) coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
+    else if (count && process.env.WG_COVERAGE) {
+      const read = await require('./browser-coverage.cjs').record(page);
+      const close = page.close.bind(page);
+      page.close = async () => { others.push(await read.stop()); await close(); };
+    }
     await page.goto(`${url}/${query}`);
     return page;
   };
+  /** The same, and its lines are counted too: they are read when it is closed. */
+  const counted = (query) => open(query, undefined, true);
   const title = (page, t) => page.waitForFunction((x) => document.getElementById('page-title').textContent.endsWith(x), t, { timeout: 20000 });
   const frames = async (page) => {
     const n = await page.evaluate(() => (window.__sdr ? window.__sdr.frames : 0));
@@ -282,7 +289,7 @@ function site() {
         await p.click('[data-do="import"]');
         await p.waitForFunction(() => document.querySelectorAll('#setup-list > li').length === 1);
       }
-      if (read) example = await read.stop();
+      if (read) others.push(await read.stop());
       await p.close();
       pages.close();
     });
@@ -399,7 +406,7 @@ function site() {
       const { last } = await is('running');
       assert.ok(last.at > 1.7e9 && last.floor_dbfs < 0, JSON.stringify(last));
       // a page that opens finds the band the job stands on, and moves it only when it is told to
-      const page = await open('?bridge=cellar');
+      const page = await counted('?bridge=cellar');
       const at = (mhz) => page.waitForFunction((f) => window.__sdr.last && window.__sdr.last.freq === f, mhz * 1e6, { timeout: 25000 });
       await at(433.92);
       await is('running');
@@ -453,7 +460,7 @@ function site() {
       // it decodes with nobody there, and an agent in a page that comes later reads what it kept
       radio('job', 'cellar', 'decode', 'freq=434000000', 'rate=2000000', 'protocols=nexus-th,ev1527');
       for (const end = Date.now() + 60000; ((await job()).last || {}).devices !== 2 && Date.now() < end;) await new Promise((ok) => { setTimeout(ok, 200); });
-      const later = await open('?bridge=cellar');
+      const later = await counted('?bridge=cellar');
       await later.waitForFunction(() => window.WaveglassApp && window.__sdr.last, null, { timeout: 25000 });
       const kept = await later.evaluate(() => window.WaveglassApp.AGENT.readings({ limit: 2 }));
       assert.equal(kept.readings.length, 2, JSON.stringify(kept));
@@ -479,7 +486,7 @@ function site() {
       const { last } = await until('one pass', (j) => (j.last || {}).passes >= 1);
       assert.ok(last.seen > 0.95 && last.found >= 3, JSON.stringify(last));
       assert.match(radio('job', 'mast'), /^scan 87\.5000 MHz to 108\.0000 MHz: running, passes \d+, looked at \d+ %, found \d+/);
-      const page = await open('?bridge=mast');
+      const page = await counted('?bridge=mast');
       const rows = page.locator('#scan-found li');
       await rows.nth(2).waitFor({ timeout: 25000 });
       assert.match(await page.locator('#scan-title').innerText(), /^This radio scans 87\.5 to 108 MHz$/);
@@ -529,7 +536,7 @@ function site() {
     await step('no page errors', async () => assert.deepEqual(errors, []));
     if (coverage) {
       const lines = await coverage.stop();
-      for (const [f, { covered, uncovered }] of Object.entries(example)) {
+      for (const [f, { covered, uncovered }] of others.flatMap((o) => Object.entries(o))) {
         const ran = new Set([...((lines[f] || {}).covered || []), ...covered]);
         lines[f] = { covered: [...ran], uncovered: uncovered.filter((n) => !ran.has(n)) };
       }

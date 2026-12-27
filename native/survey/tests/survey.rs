@@ -50,6 +50,15 @@ fn it_tells_what_was_found_what_is_gone_and_what_nobody_saw() {
     assert_eq!((&told["stretches"][1]["top_db"], &told["stretches"][1]["looks"]), (&json!(-90.0), &json!(9)));
 }
 #[test]
+fn what_is_remembered_is_told_without_watching() {
+    let mut s = Survey::new(&bands());
+    for t in 0..3 { s.see(&frame(1e3 + f64::from(t), 100.0, json!([{ "hz": 100.5e6, "db": -40.0 }])), 0.0); }
+    s.close();
+    let told = s.tell("emissions", &args(json!({ "state": "active" })), 1003.0).unwrap();
+    assert_eq!((&told["emissions"][0]["mhz"], &told["emissions"][0]["heard"]), (&json!(100.5), &json!(3)), "{told}");
+    assert!(s.tell("weather", &args(json!({})), 1003.0).is_err() && s.tell("emissions", &args(json!({ "colour": 1 })), 1003.0).is_err());
+}
+#[test]
 fn it_says_on_what_grounds() {
     let mut s = seen();
     let mut why = |mhz: f64| { let t = ask(&mut s, "explain", json!({ "mhz": mhz })).unwrap(); (t["emission"]["mhz"].clone(), t["why"].to_string()) };

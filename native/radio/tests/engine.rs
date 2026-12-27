@@ -340,6 +340,17 @@ impl Source for Late {
 /// A job goes on only from the tuning its newest frame names (`expect`): a frame that named a later one would let it
 /// undo what somebody has just tuned.
 #[test]
+fn a_job_begins_from_what_the_radio_starts_with_and_without_a_voltage() {
+    let radio = Radio::new(set("rtlsdr", quick(), || Err("never".into())));
+    tune(&radio, json!({ "freq": 98_000_000, "switches": { "biastee": true } }));
+    assert_eq!(radio.status()["params"]["switches"]["biastee"], true);
+    let now = radio.begin(&json!({ "gains": { "tuner": 20 }, "switches": { "biastee": true } }), &json!({ "freq": 433_920_000 })).unwrap();
+    assert_eq!((&now["freq"], &now["switches"]["biastee"]), (&json!(433_920_000), &json!(false)), "{now}");
+    assert!(matches!(radio.begin(&json!({}), &json!({ "switches": { "biastee": true } })), Err(No::Wrong(_))));
+    assert_eq!(radio.status()["params"], now, "and what is refused changes nothing");
+}
+
+#[test]
 fn a_frame_names_the_tuning_it_was_made_by_and_no_later_one() {
     let radio = Radio::new(set("sim", Times::default(), || Ok(Box::new(Late { hz: 0, was: 0, told: Instant::now() }))));
     let mut asked = std::collections::BTreeMap::new();
