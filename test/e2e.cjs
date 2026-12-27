@@ -170,6 +170,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
 
   await step('FM listening view keeps the tree of bands, the dial, the waterfall and the station list together', async () => {
+    const size = page.viewportSize();
+    try {
     await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
     await page.waitForFunction(() => window.__sdr?.frames > 4);
     await page.waitForSelector('#frame-spectrum #hearing');
@@ -245,6 +247,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#fm-layout'); // the steps after this one use every control
     await page.waitForSelector('#receiver #hearing');
     assert.equal(await page.locator('#btn-remember').count(), 1);
+    } finally { // the steps after this one use every control on a wide page, whatever this one found
+      await page.setViewportSize(size);
+      if (await page.evaluate(() => document.documentElement.classList.contains('fm-desk'))) await page.click('#fm-layout');
+    }
   });
 
   if (MODE === 'sim') await step('replay a server IQ recording in the page', async () => {
