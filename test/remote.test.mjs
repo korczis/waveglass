@@ -351,6 +351,13 @@ test('a radio that is not there is called again until it answers, or something e
   assert.equal(await run(p.choose('attic')), false);
   assert.equal(state(), 'could not connect: bad call');
 });
+test('a radio that is not there does not take the place of the one that plays, and is not called again', async () => {
+  const { p, pc } = await connected();
+  world.call = () => answer({ error: 'that radio is not waiting' }, { ok: false, status: 404 });
+  assert.equal(await run(p.choose('cellar')), false);
+  assert.equal(state(), 'could not connect: that radio is not waiting');
+  assert.deepEqual([pc.closed, p.left, p.sources.length], [0, 0, 1], 'the attic plays on');
+});
 test('one chosen meanwhile is the one that counts, whether the first answers or fails', async () => {
   const p = pane();
   const hold = [];

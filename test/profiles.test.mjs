@@ -13,7 +13,7 @@ import { guards } from './guards.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const read = (f) => readFileSync(join(ROOT, f), 'utf8');
-const { of, span, offered, missing, local, chosen, parted, controls, valueOf, fill, ID } = globalThis.WaveglassProfiles;
+const { of, span, dialFor, tuned, following, offered, missing, local, chosen, parted, controls, valueOf, fill, ID } = globalThis.WaveglassProfiles;
 const SHIPPED = JSON.parse(read('server/profiles.json')).registry;
 const PACKAGE = read('docs/examples/profiles/voice-narrow.rhai');
 const NARROW = 'local.profile.analog.fm.voice-narrow';
@@ -189,6 +189,25 @@ await test('a parameter is a control of its own kind, and what a package says is
 await test('a channel lies on both sides of the dial, and a sideband on its own, as proven', () => {
   // the proof counts in halves of a hertz
   for (const [[side, width], is, line] of guards('Profile', 'edges')) assert.deepEqual(span(side ? { side } : {}, width).map((hz) => 2 * hz), is, line);
+});
+
+await test('a sideband is tuned beside a voice, where its carrier is expected, and the signals are stepped through', () => {
+  const [usb, lsb, am] = [{ side: 'upper' }, { side: 'lower' }, {}];
+  const voices = [{ hz: 7.1e6, at: 7100230 }, { hz: 7.105e6, at: 7105020 }];
+  assert.deepEqual([usb, lsb, am].map((p) => dialFor(p, voices[0])), [7099700, 7100700, 7.1e6]);
+  for (const p of [usb, lsb]) for (const s of voices) {
+    const [from, to] = span(p, 1200).map((hz) => hz + dialFor(p, s));
+    assert.ok(from <= s.at && s.at <= to, 'the peak itself is in the narrowest channel');
+  }
+  assert.deepEqual([following(usb, voices, 7e6, 1), following(usb, voices, 7.2e6, -1)], [7099700, 7104500]);
+  // tuned by ear 300 Hz further it is still that signal, so the next key goes to the other one
+  assert.equal(tuned(usb, voices, 7.1e6), voices[0]);
+  assert.equal(tuned(usb, voices, 7.102e6), undefined);
+  assert.deepEqual([following(usb, voices, 7099400, 1), following(usb, voices, 7104800, -1), following(usb, voices, 7104300, 1)], [7104500, 7099700, 7099700]);
+  // with a carrier it is the row's own frequency, as before
+  assert.equal(tuned(am, voices, 7.1e6), voices[0]);
+  assert.deepEqual([following(am, voices, 7.1e6, 1), following(am, voices, 7.1e6, -1), following(am, voices, 7.103e6, -1)], [7.105e6, 7.105e6, 7.1e6]);
+  assert.deepEqual([following(usb, voices.slice(0, 1), 7099700, 1), following(usb, [], 7e6, 1)], [7099700, null]);
 });
 
 console.log(failed ? `profiles: ${failed} failed` : 'profiles: all passed');

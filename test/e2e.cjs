@@ -3233,11 +3233,34 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124.2, span_mhz: 2, listen_mhz: 124.449, mode: 'usb' }));
       await page.waitForFunction(() => window.__sdr.params.mode === 'usb' && window.__sdr.params.listen === 124449000);
       await listenAndHear(1000, 'the upper sideband of 124.449 MHz');
+      // a click beside the station tunes to the place clicked, not to the station: on either side its carrier is
+      // then a tone as high as the click was far from it
+      for (const [mode, at] of [['usb', 124449000], ['lsb', 124451000]]) {
+        await page.evaluate((m) => window.WaveglassApp.AGENT.tune({ freq_mhz: 124.2, span_mhz: 2, listen_mhz: 124.443, mode: m }), mode);
+        await page.waitForFunction((m) => window.__sdr.params.mode === m && window.__sdr.dial === 124443000 && window.__sdr.last.listen === 124443000, mode);
+        await page.waitForFunction(() => window.__sdr.signals.some((x) => Math.abs(x.hz - 124450000) <= 1000 && x.live), null, { timeout: 20000 });
+        await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).dispatchAction({ type: 'dataZoom', startValue: 124.44, endValue: 124.46 }));
+        await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
+        const plot = await page.locator('#chart-spectrum').boundingBox();
+        const [x, height] = await page.evaluate((hz) => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).convertToPixel({ gridIndex: 0 }, [hz / 1e6, -60]), at);
+        await page.mouse.click(plot.x + x, plot.y + height);
+        await page.waitForFunction((hz) => Math.abs(window.__sdr.params.listen - hz) <= 100 && window.__sdr.params.listen % 100 === 0, at)
+          .catch(async (e) => { throw new Error(`a click at ${at} in ${mode} tuned to ${await page.evaluate(() => window.__sdr.params.listen)}: ${e.message}`); });
+        await listenAndHear(Math.abs(124450000 - await page.evaluate(() => window.__sdr.params.listen)), `${mode} where it was clicked`);
+      }
+      // the key for the next signal stops beside its peak, on the side where a carrier would stand, and says that the ear does the rest
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 124.2, span_mhz: 2, listen_mhz: 124.3, mode: 'lsb' }));
+      await page.waitForFunction(() => window.__sdr.dial === 124300000 && window.__sdr.last.listen === 124300000 && window.__sdr.signals.some((x) => Math.abs(x.hz - 124450000) <= 1000));
+      await page.locator('#spectrum-title').click();
+      await page.keyboard.press(']');
+      await page.waitForFunction(() => window.__sdr.params.listen >= 124449500 && window.__sdr.params.listen <= 124451500);
+      await page.waitForFunction(() => !document.getElementById('tune-error').classList.contains('hidden') && /by ear/.test(document.getElementById('tune-error').textContent));
+      await page.waitForFunction(() => { const on = document.querySelector('#signals-list button[aria-pressed="true"]'); return on && Math.abs(on.dataset.listen - 124450000) <= 1000; });
     }
     // the page opened without a link goes on where it was, with the step of a sideband
     if (MODE === 'demo') {
       await page.goto(was.split('?')[0]);
-      await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params.mode === 'usb', null, { timeout: 20000 });
+      await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params.mode === 'lsb', null, { timeout: 20000 });
       assert.equal(await page.inputValue('#in-step'), '100');
     }
     await page.goto(was);

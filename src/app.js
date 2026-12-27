@@ -1229,8 +1229,10 @@
       if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return;
       const [x] = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
       const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [px + AIM_PX, py])[0] - x) * 1e6;
-      const signals = (state.signals || []).filter((s) => s.live).map((s) => s.hz);
-      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: (at) => snap(at, state.step) });
+      // a sideband has no carrier to aim at: the click itself says where it is, as finely as the dial goes
+      const side = profile().side;
+      const signals = side ? [] : (state.signals || []).filter((s) => s.live).map((s) => s.hz);
+      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: (at) => snap(at, side ? Math.min(state.step, 100) : state.step) });
       if (hz !== state.dial || !state.params.listen) setDial(hz, true);
     });
   }
@@ -1534,7 +1536,7 @@
     settleView(frame);
     render(frame, false);
     meter(frame);
-    signalList.paint(state.signals, state.dial, air.settled());
+    signalList.paint(state.signals, (window.WaveglassProfiles.tuned(profile(), state.signals, state.dial) || {}).hz, air.settled());
     paintHeard(frame);
     const band = bandNow() || elsewhere();
     bandView.show(band);
@@ -1607,10 +1609,17 @@
   const signalList = window.WaveglassSignals({ list: $('signals-list'), count: $('signals-count'), genre, name: (hz) => nameAt(hz),
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
   function stepSignal(dir) {
-    const list = state.signals.map((s) => s.hz);
-    if (!list.length) return;
-    const next = dir > 0 ? list.find((hz) => hz > state.dial) : [...list].reverse().find((hz) => hz < state.dial);
-    setDial(next !== undefined ? next : (dir > 0 ? list[0] : list[list.length - 1]), true);
+    const next = window.WaveglassProfiles.following(profile(), state.signals, state.dial, dir);
+    if (next !== null) toSignal(next);
+  }
+  /** Tunes to what a signal's peak says. A sideband has to stand within some 100 Hz of its carrier, which no peak
+   *  tells and a wide bin less so: the page says once that the rest is done by ear. */
+  async function toSignal(hz) {
+    const done = await setDial(hz, true);
+    if (!done || !profile().side || state.byEar) return done;
+    state.byEar = true;
+    notice(say('A sideband has no carrier to be seen: this is near the voice. Tune by ear with the arrows, 100 Hz a step, until it sounds natural.'));
+    return done;
   }
 
   // ---- memories: stations kept in this browser, recalled with their mode ---------------------------
@@ -1745,12 +1754,12 @@
   /** What Listen tunes while nothing is chosen: on a radio far away its strongest signal, else the dial. */
   function firstStation() {
     const [best] = state.src.remote ? [...state.signals].sort((a, b) => b.db - a.db) : [];
-    return best ? best.hz : state.dial || state.params.freq;
+    return best ? window.WaveglassProfiles.dialFor(profile(), best) : state.dial || state.params.freq;
   }
   async function togglePlay() {
     if (state.player) return stopAudio();
     if (!state.params) return undefined; // no radio has answered yet
-    if (!state.params.listen && !(await setDial(firstStation(), true))) {
+    if (!state.params.listen && !(await toSignal(firstStation()))) {
       $('radio-state').textContent = heard(state.refused);
       return undefined;
     }
@@ -1842,7 +1851,8 @@
     $('in-squelch').addEventListener('change', (e) => setSquelch(parseInt(e.target.value, 10), true));
     $('signals-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-listen]');
-      if (b) setDial(parseInt(b.dataset.listen, 10), true);
+      const s = b && state.signals.find((x) => x.hz === Number(b.dataset.listen));
+      if (b) toSignal(s ? window.WaveglassProfiles.dialFor(profile(), s) : Number(b.dataset.listen));
     });
   }
 

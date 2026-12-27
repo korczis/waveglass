@@ -17,6 +17,21 @@
 
   /** Where the channel lies beside the dial, Hz: on both sides, or on the one its receiver listens to. */
   const span = (p, width) => (p.side === 'upper' ? [0, width] : p.side === 'lower' ? [-width, 0] : [-width / 2, width / 2]);
+  const VOICE = 500; // Hz from a sideband's missing carrier to where a voice is strongest, about
+  const APART = 700; // Hz from the dial within which a signal is the one that is tuned: half of the narrowest two voices' distance
+  /** The dial that hears a signal { hz, at }: its own frequency, and on a sideband the place beside its peak
+   *  where the carrier is to be expected, on 100 Hz. A guess: a voice's peak wanders with what is said. */
+  const dialFor = (p, s) => (p.side ? Math.round((s.at + (p.side === 'upper' ? -VOICE : VOICE)) / 100) * 100 : s.hz);
+  /** The signal the dial stands at, or undefined. */
+  const tuned = (p, signals, dial) => signals.find((s) => (p.side ? Math.abs(dialFor(p, s) - dial) <= APART : s.hz === dial));
+  /** The dial of the next signal above (dir > 0) or below, round the ends; null where there is none. */
+  function following(p, signals, dial, dir) {
+    const here = tuned(p, signals, dial);
+    const all = signals.filter((s) => s !== here || signals.length === 1).map((s) => dialFor(p, s));
+    if (dir < 0) all.reverse();
+    const next = all.find((hz) => (dir > 0 ? hz > dial : hz < dial));
+    return next !== undefined ? next : all.length ? all[0] : null;
+  }
   const nameOf = (p) => p.aliases[0] || p.id;
   // The block that makes something to hear or to show of the band: the first of a profile.
   const receiverOf = (p) => p.compose[p.order[0]].block;
@@ -177,5 +192,5 @@
     }
   }
 
-  g.WaveglassProfiles = { of, span, offered, missing, local, chosen, parted, controls, RULES, valueOf, fill, ID, OLD };
+  g.WaveglassProfiles = { of, span, dialFor, tuned, following, offered, missing, local, chosen, parted, controls, RULES, valueOf, fill, ID, OLD };
 })(globalThis);

@@ -113,10 +113,11 @@ fn main() {
             assert!(waveglass::modules::told(1.0 + f64::from(i) * 59.0).is_ok());
         }
     }), 20.0);
+    let with_own = waveglass_profile::Registry::shipped().profiles().count() + 1;
     figure("native/server/profiles.rs: a package checked, kept and read again", fastest(50, || {
         let (own, file) = profiles.with(package, true).expect("it holds");
         profiles.keep(&own, &file).expect("a disk");
-        assert_eq!(profiles.read().0.profiles().count(), 5);
+        assert_eq!(profiles.read().0.profiles().count(), with_own);
     }), 300.0);
     let _ = std::fs::remove_dir_all(&dir);
     let file = std::env::temp_dir().join(format!("waveglass-bench-guests-{}.json", std::process::id()));

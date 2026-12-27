@@ -75,3 +75,21 @@ test('a tuning says a stage flat or by its kind; a switch travels as 0 or 1', ()
   assert.deepEqual(f.fromUrl(q), p);
   assert.deepEqual(f.fromUrl(new URLSearchParams('freq=1')), {}, 'an address that asks nothing of it');
 });
+test('an address leaves a switch that powers the antenna alone, and says which one it asked for', () => {
+  const { f } = made();
+  const at = (id, powers) => ({ id, label: id, ...(powers === undefined ? {} : { powers_antenna: powers }) });
+  f.paint({ switches: [at('amp', false), at('bias', true), at('odd')] }); // the last by a server that does not say it
+  const q = new URLSearchParams('amp=1&bias=1&odd=1');
+  assert.deepEqual([f.fromUrl(q), f.heldBack(q)], [{ switches: { amp: true } }, ['BIAS', 'ODD']]);
+  assert.deepEqual(f.heldBack(new URLSearchParams('amp=1&bias=0')), []);
+  f.toUrl(q, { switches: { amp: false, bias: true, odd: true } });
+  assert.equal(String(q), 'amp=0', 'nor does the page write it into a link');
+});
+test('a switch an older server does not explain is known from the records of the radios', () => {
+  document.body.innerHTML = '<form></form>';
+  const records = { a: { switches: [{ id: 'amp', powers_antenna: false }, { id: 'bias', powers_antenna: true }] }, b: {} };
+  const f = window.WaveglassFrontEnd({ box: document.querySelector('form'), esc, word: String, records });
+  f.paint({ switches: [{ id: 'amp', label: 'Amp' }, { id: 'bias', label: 'Bias' }] });
+  const q = new URLSearchParams('amp=1&bias=1');
+  assert.deepEqual([f.fromUrl(q), f.heldBack(q)], [{ switches: { amp: true } }, ['Bias']]);
+});

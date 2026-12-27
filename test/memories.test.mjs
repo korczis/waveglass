@@ -36,10 +36,15 @@ test('the star keeps a station or forgets it, in order of frequency: the proven 
 });
 test('a row says the name heard now, else the one kept, else the frequency', () => {
   const kept = [{ hz: 99.1e6, mode: 'wfm', name: '<Kept>' }, { hz: 446.00625e6, mode: 'nfm', name: '' }];
-  assert.deepEqual(made(kept).rows(), [['<Kept>', '99.100 MHz · WFM'], ['446.006', 'NFM']]);
+  assert.deepEqual(made(kept).rows(), [['<Kept>', '99.100 MHz · WFM'], ['446.00625', 'NFM']]);
   assert.equal(made(kept, 'Heard').rows()[0][0], 'Heard');
   assert.equal($('memories-empty').classList.contains('hidden'), true);
   assert.deepEqual([made().rows(), $('memories-empty').classList.contains('hidden')], [[], false]);
+});
+test('two places a few hundred hertz apart are told apart, in the row and in what forgets it', () => {
+  const w = made([{ hz: 14.2001e6, mode: 'am', name: '' }, { hz: 14.2004e6, mode: 'am', name: '' }]);
+  assert.deepEqual(w.rows().map((r) => r[0]), ['14.2001', '14.2004']);
+  assert.deepEqual([...document.querySelectorAll('[data-forget]')].map((b) => b.title), ['Forget 14.2001 MHz', 'Forget 14.2004 MHz']);
 });
 test('a click recalls a station or forgets it', () => {
   const kept = [{ hz: 99.1e6, mode: 'wfm', name: 'A' }, { hz: 99.1e6, mode: 'nfm', name: 'B' }];
