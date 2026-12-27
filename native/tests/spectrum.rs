@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 
 use algoglyph_kernels::dsp::synth::add_noise;
 use algoglyph_kernels::dsp::C32;
-use waveglass_dsp::look::{tenth, wg_look_answer, wg_look_free, wg_look_input_i8, wg_look_new, wg_look_run, wg_look_take};
+use waveglass_dsp::look::{tenth, wg_look_answer, wg_look_floors, wg_look_free, wg_look_input_i8, wg_look_new, wg_look_run, wg_look_stand, wg_look_take};
 use waveglass_dsp::spectrum::{Analyzer, Look, BINS, FLOORS};
 
 const RATE: f64 = 8e6;
@@ -164,6 +164,17 @@ fn the_page_is_told_what_the_server_is() {
         let peaks: Vec<_> = l.peaks.iter().map(|p| serde_json::json!({ "hz": p.hz, "db": tenth(p.db), "bin": p.bin, "above": tenth(p.above) })).collect();
         assert_eq!(said["peaks"], serde_json::json!(peaks));
         assert_eq!(peaks.iter().any(|p| p["bin"] == 512), !spike);
+        // the same look against a floor of the page's own
+        // SAFETY: there is room for one floor, and the answer stands with that length until the next call
+        let own: serde_json::Value = unsafe {
+            *wg_look_floors(h, 1) = -10.0;
+            let n = wg_look_stand(h, 1e8, RATE);
+            serde_json::from_slice(std::slice::from_raw_parts(wg_look_answer(h), n)).unwrap()
+        };
+        assert_eq!((&own["floor"], &own["floors"], &own["db"]), (&serde_json::json!(-10.0), &serde_json::json!([-10.0]), &said["db"]));
+        assert!(own["peaks"].as_array().unwrap().len() < peaks.len(), "{}", own["peaks"]);
+        wg_look_floors(h, 0);
+        assert_eq!(wg_look_stand(h, 1e8, RATE), 0, "no floor, no answer");
         wg_look_free(h);
         assert_eq!((wg_look_run(h), wg_look_answer(h).is_null(), wg_look_input_i8(h, 1).is_null()), (0, true, true));
         assert_eq!(wg_look_new(4096, 1), h, "a place given up is taken again");
@@ -190,5 +201,6 @@ fn the_noise_of_a_width_is_the_same_at_every_size_of_the_transform() {
         }
         let own = a.stand(0.0, RATE, &[-20.0]).unwrap();
         assert_eq!((own.floor, &own.noise), (-20.0, &l.noise));
+        assert!(a.stand(0.0, RATE, &[]).is_none() && a.stand(0.0, RATE, &[-20.0, f32::NAN]).is_none());
     }
 }

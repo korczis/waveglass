@@ -306,7 +306,18 @@ pub fn run(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path,
 
 #[cfg(test)]
 mod tests {
-    use super::{often, refused, room, No};
+    use super::{often, refused, room, ruled, No};
+    use serde_json::json;
+
+    #[test]
+    fn a_profiles_rules_are_asked_of_the_interpreter() {
+        let texts = |rule: &str| [("squelch".to_owned(), rule.to_owned())].into();
+        let given = |tone: f64| json!({ "open": false, "noise_db": -14, "level_db": -50, "tone_hz": tone, "off_hz": 0, "open_db": 6, "close_db": 4 });
+        let ask = ruled(&texts("tone_hz == 88.5")).unwrap();
+        assert_eq!([88.5, 0.0].map(|t| ask("squelch", &given(t))), [true, false].map(|v| Some((json!(v), None))));
+        assert_eq!(ask("floor", &json!({})), None, "what the profile does not decide is left alone");
+        assert!(ruled(&texts("nobody")).is_none());
+    }
 
     #[test]
     fn the_seconds_kept_have_a_default_and_a_bound() {

@@ -104,6 +104,34 @@ fn a_device_heard_is_in_the_frames_of_its_band_and_stays_over_a_retune() {
     until(&frames, "the new rate", |f| f["rate"] == 4_000_000 && f["devices"].is_object());
 }
 
+/// A profile's own floor is what the frame stands on, and a rule that is not followed is said with its reason.
+#[test]
+fn the_rules_of_a_profile_decide_and_a_wrong_one_is_said() {
+    use waveglass_profile::{shipped, Package, Registry};
+    let own = json!({ "schema": 1, "host": 1, "id": "local.profile.ruled", "version": "1.0.0", "label": "Ruled voice", "short": "R", "about": "Voice.", "group": [],
+        "compose": { "receiver": { "block": "waveglass.block.receiver.fm-voice" } }, "parameters": { "squelch": { "default": 4 } }, "rules": { "floor": "-20", "squelch": "broken" }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 0 } });
+    let all = shipped().into_iter().map(|(file, v)| Package { origin: "shipped".into(), file, record: Ok(v) })
+        .chain([Package { origin: "test".into(), file: "own".into(), record: Ok(own) }]).collect();
+    let mut how = set("sim", Times::default(), || Ok(Box::new(Air::shipped()?)));
+    how.profiles = Registry::new("test", all).unwrap();
+    how.rules = |texts| {
+        let floor: f64 = texts.get("floor")?.parse().ok()?;
+        Some(Box::new(move |name, given| match name {
+            "floor" => Some((json!(vec![floor; given["usual"].as_array()?.len()]), None)),
+            "squelch" => Some((json!(true), Some("nobody knows broken".into()))),
+            _ => None,
+        }))
+    };
+    let radio = Radio::new(how);
+    let (frames, _audio) = (radio.read(Kind::Frames), radio.read(Kind::Audio));
+    tune(&radio, json!({ "freq": 446_000_000, "rate": 2_000_000, "listen": 446_056_250, "mode": "nfm" }));
+    let f = until(&frames, "the shipped one", |f| f["mode"] == "nfm" && f["channel"].is_object());
+    assert!(f["rules"].is_null() && f["floor"].as_f64() < Some(-30.0), "{}", f["floor"]);
+    tune(&radio, json!({ "profile": "local.profile.ruled" }));
+    let f = until(&frames, "the reason", |f| f["rules"]["wrong"] == "nobody knows broken");
+    assert_eq!((&f["rules"]["for"], &f["floor"], &f["floors"]), (&json!(["floor", "squelch"]), &json!(-20.0), &json!(vec![-20.0; 33])));
+}
+
 /// What a made-up device does at each read, and what was done to it.
 #[derive(Clone, Default)]
 struct Fake {
