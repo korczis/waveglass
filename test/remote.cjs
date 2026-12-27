@@ -200,27 +200,29 @@ const pages = () => new Promise((resolve) => {
   });
 
   await step('the outside check of the gate passes on a radio a visitor gets, and says what is missing', async () => {
-    const check = (...args) => new Promise((resolve) => {
-      execFile(process.execPath, [path.join(ROOT, 'scripts/gate-check.cjs'), '--gate', door.url, '--chrome', CHROME, '--named', '--local', ...args],
-        (e, out) => resolve([e ? e.code : 0, out]));
-    });
-    const [code, out] = await check('--url', site.url, '--radio', 'attic', '--out', OUT);
-    assert.equal(code, 0, out);
-    assert.match(out, /home is connected\n.*waiting: .*Attic.*\n.*the page shows it: connected directly/);
-    const [refused, why] = await check('--url', site.url, '--radio', 'cellar', '--within', '4000');
-    assert.equal(refused, 1);
-    assert.match(why, /FAIL the page did not get the radio's spectrum: could not connect: this radio needs its key/);
-    // a radio that connects and sends no spectrum: the simulator's last frame on the page is not its own
-    before = `<script>{ const real = RTCPeerConnection.prototype.createDataChannel;
-      RTCPeerConnection.prototype.createDataChannel = function (kind, how) { return real.call(this, kind === 'frames' ? 'nothing' : kind, how); }; }</script>`;
-    const [silent, what] = await check('--url', site.url, '--radio', 'attic', '--within', '25000'); // time to connect on a busy machine
-    before = '';
-    assert.equal(silent, 1, what);
-    assert.match(what, /FAIL the page did not get the radio's spectrum: connected directly/);
-    const [absent, who] = await check('--radio', 'nobody', '--tries', '2', '--wait', '50');
-    assert.equal(absent, 1);
-    assert.match(who, /FAIL the radio nobody does not wait/);
-    await stop(cellar);
+    try {
+      const check = (...args) => new Promise((resolve) => {
+        execFile(process.execPath, [path.join(ROOT, 'scripts/gate-check.cjs'), '--gate', door.url, '--chrome', CHROME, '--named', '--local', ...args],
+          (e, out) => resolve([e ? e.code : 0, out]));
+      });
+      const [code, out] = await check('--url', site.url, '--radio', 'attic', '--out', OUT);
+      assert.equal(code, 0, out);
+      assert.match(out, /home is connected\n.*waiting: .*Attic.*\n.*the page shows it: connected directly/);
+      const [refused, why] = await check('--url', site.url, '--radio', 'cellar', '--within', '4000');
+      assert.equal(refused, 1);
+      assert.match(why, /FAIL the page did not get the radio's spectrum: could not connect: this radio needs its key/);
+      // a radio that connects and sends no spectrum: the simulator's last frame on the page is not its own
+      before = `<script>{ const real = RTCPeerConnection.prototype.createDataChannel;
+        RTCPeerConnection.prototype.createDataChannel = function (kind, how) { return real.call(this, kind === 'frames' ? 'nothing' : kind, how); }; }</script>`;
+      // a first call may get no answer on a busy machine: the page calls again by itself, and that is waited for
+      const [silent, what] = await check('--url', site.url, '--radio', 'attic', '--within', '90000', '--spectrum', '8000');
+      console.log(`     ${(what.match(/calls: \d+/) || ['no call seen'])[0]}`);
+      assert.equal(silent, 1, what);
+      assert.match(what, /FAIL the page did not get the radio's spectrum: connected directly/);
+      const [absent, who] = await check('--radio', 'nobody', '--tries', '2', '--wait', '50');
+      assert.equal(absent, 1);
+      assert.match(who, /FAIL the radio nobody does not wait/);
+    } finally { before = ''; await stop(cellar); } // the steps after this one count the radios
   });
 
   await step('anyone sees and hears a radio behind NAT, and only its key tunes it', async () => {
