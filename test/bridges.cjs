@@ -269,6 +269,9 @@ const tcpPort = () => new Promise((resolve) => {
     assert.doesNotMatch(page.url(), /[?&](lna|vga|amp)=/, 'the last radio\'s gains left the address');
     assert.deepEqual(await page.$$eval('#in-rate option', (o) => o.map((x) => Number(x.value))), [1.2e6, 1.6e6, 2e6, 2.4e6]);
     await pane(page, 'radio');
+    await page.focus('#in-tuner');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => window.__sdr.last.gain.tuner === 31);
     await page.fill('#in-tuner-number', '12');
     await page.press('#in-tuner-number', 'Tab');
     assert.equal(await page.inputValue('#in-tuner'), '12');
