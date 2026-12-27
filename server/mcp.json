@@ -146,6 +146,7 @@
     {
       "name": "module",
       "description": "What the page does with one frequency: the band it leads to and why, the receiver, the decoders and the panels of its view.",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false, "untrustedContentHint": false },
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
