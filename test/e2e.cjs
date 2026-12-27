@@ -3090,7 +3090,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 
     await step('the paths a radio takes rarely: no choice, another board, a refusal, a stall, unplugged, forgotten', async () => {
       const fake = (k) => page.evaluate((x) => window.__fakeHackrf.set(x), k);
-      const reset = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, late: false, refuseGain: false, stall: false, burst: false };
+      const reset = { board: 2, cancel: false, noBulk: false, fail: 0, times: 0, late: false, slow: 0, hang: 0, refuseGain: false, stall: false, burst: false };
       const refused = async (k, re) => {
         await fake(k);
         await press(page, 'hackrf');
@@ -3137,12 +3137,32 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await press(page, 'hackrf', 'disconnect');
       await usbState(/^disconnected$/, 'said');
       await refused({ fail: 17 }, /request 17 answered stall/);
+      // a request that is never answered: the radio has stopped, and its late answer changes nothing
+      await usbOpen();
+      await fake({ hang: 16 });
+      assert.equal(await tuneFails({ freq: 101e6 }), 'request 16 did not answer in time');
+      await usbState(/^the radio stopped: request 16 did not answer in time$/, 'why');
+      await page.evaluate(() => window.__fakeHackrf.answer());
+      await page.waitForFunction(() => window.__fakeHackrf.radio.mode === 0);
+      assert.notEqual((await tuned()).freq, 101e6);
+      await press(page, 'hackrf', 'disconnect');
+      await usbState(/^disconnected$/, 'said');
+      // closed in the middle of a tune: nothing more is set, and its amplifier is off
+      await usbOpen();
+      await fake({ slow: 200 });
+      await page.evaluate(() => { window.__late = window.__sdr.src.tune({ freq: 101e6, lna: 32, amp: true }).then(() => 'accepted', (e) => e.message); });
+      await press(page, 'hackrf', 'disconnect');
+      await usbState(/^disconnected$/, 'said');
+      assert.equal(await page.evaluate(() => window.__late), 'the radio was closed');
+      assert.deepEqual([(await radio()).amp, await page.evaluate(() => window.__fakeHackrf.radio.mode)], [false, 0]);
+      await fake(reset);
       // a stream that stalls: the page says the radio stopped
       await usbOpen();
       await fake({ stall: true });
       await page.waitForFunction(() => /^the radio stopped: the stream answered stall$/.test(document.getElementById('conn-badge').textContent),
         null, { timeout: 10000 });
       await agree(page, 'HackRF', 'stopped'); // no surface goes on saying that it is in use
+      await page.waitForFunction(() => window.__fakeHackrf.radio.amp === 0 && window.__fakeHackrf.radio.mode === 0);
       await fake(reset);
       await usbOpen(); // its row tries once more
       await agree(page, 'HackRF', 'in use');

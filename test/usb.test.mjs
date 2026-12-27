@@ -1,7 +1,9 @@
 // node test/usb.test.mjs: the page's own radio on USB (src/usb.js) outside a browser, on the model of a
 // HackRF (test/fake-hackrf.js): a tune is in force whole or not at all, whatever the radio answers
-// midway, and nothing is made of samples from before the radio settled.
+// midway, and nothing is made of samples from before the radio settled. Whatever ends it, a failure or
+// its reader, ends with the amplifier off and in a bounded time, and it takes no setting after that.
 import assert from 'node:assert/strict';
+import { resolveObjectURL } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +12,34 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const wasm = (name) => readFileSync(join(ROOT, `src/wasm/${name}.wasm`));
 const json = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
 
+// ---- a clock of its own: every timer comes at its time, in order, and none is waited for
+let now = 0;
+let timers = [];
+let number = 0;
+let busy = 0; // what truly takes time, and time stands meanwhile
+const truly = (work) => { busy += 1; return work.finally(() => { busy -= 1; }); };
+for (const k of ['compile', 'instantiate']) { const real = WebAssembly[k]; WebAssembly[k] = (...a) => truly(real(...a)); }
+const later = (every) => (fn, ms = 0, ...args) => { number += 1; timers.push({ id: number, at: now + Math.max(0, ms), every: every && ms, fn, args }); return number; };
+globalThis.setTimeout = later(false);
+globalThis.setInterval = later(true);
+globalThis.clearTimeout = globalThis.clearInterval = (id) => { timers = timers.filter((t) => t.id !== id); };
+performance.now = () => now;
+Date.now = () => 1.8e12 + now;
+(function run() { // what the last timer began is over before the next one comes
+  setImmediate(() => setImmediate(() => {
+    const [t] = timers.sort((a, b) => a.at - b.at || a.id - b.id);
+    if (t && !busy) {
+      now = Math.max(now, t.at);
+      if (t.every) t.at += t.every; else timers.shift();
+      t.fn(...t.args);
+    }
+    run();
+  }));
+})();
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
 // ---- as much of a browser as the radio needs
+const plans = []; // what the receiver's Worker was told to receive
 const heard = []; // the blocks the receiver's Worker got
 const sent = []; // the numbers of the first samples the devices' Worker got
 globalThis.window = globalThis;
@@ -18,6 +47,7 @@ globalThis.sessionStorage = { getItem: () => null };
 globalThis.document = { querySelector: () => null, getElementById: () => ({ textContent: wasm('agdsp').toString('base64') }) };
 globalThis.Worker = class {
   postMessage(data) {
+    if (data.plan) plans.push(data.plan);
     if (!data.iq) return;
     if ('first' in data) sent.push(data.first); else heard.push(data.iq);
     setImmediate(() => this.onmessage({ data: 'first' in data ? null : { frames: new Float32Array(0), quality: null, perf: null } }));
@@ -28,13 +58,24 @@ for (const f of ['bands', 'profiles', 'gear/params', 'devices', 'dsp', 'demo', '
 await import('./fake-hackrf.js');
 
 const fake = globalThis.__fakeHackrf;
-const { createUsbRadio, SETTLE_MS } = globalThis.WaveglassUsb;
+const { createUsbRadio, SETTLE_MS, CONTROL_MS } = globalThis.WaveglassUsb;
 const HACKRF = json('drivers/hackrf.json');
 const LIMITS = { rates: HACKRF.browser[0].rates, freq: [HACKRF.freq.min, HACKRF.freq.max], gains: HACKRF.gains, switches: HACKRF.switches };
 const RATE = 2e6;
 const CENTRE = 99e6;
-const calm = { fail: 0, times: 0, late: false, slow: 0, loose_ms: 0, refuseGain: false, stall: false };
+const calm = { fail: 0, times: 0, late: false, slow: 0, hang: 0, loose_ms: 0, refuseGain: false, stall: false };
 const [device] = await navigator.usb.getDevices();
+const { spectrum } = globalThis.WaveglassDsp;
+let spectra = 0; // made and not freed
+globalThis.WaveglassDsp.spectrum = (...a) => {
+  const s = spectrum(...a);
+  const { free } = s;
+  spectra += 1;
+  s.free = () => { if (s.h) spectra -= 1; free.call(s); };
+  return s;
+};
+const lost = [];
+process.on('unhandledRejection', (e) => lost.push(e));
 let handed = 0; // samples the radio gave since it was last set to 0
 const { transferIn } = device;
 device.transferIn = (...a) => { const t = transferIn(...a); t.then((r) => { handed += r.data.byteLength / 2; }, () => {}); return t; };
@@ -46,11 +87,17 @@ async function open(start = {}) {
   return createUsbRadio(device, { freq: CENTRE, rate: RATE, listen: 99.5e6, ...start }, json('server/protocols.json').protocols, all, LIMITS);
 }
 async function until(what, is) {
-  for (const end = Date.now() + 30000; !is();) {
-    if (Date.now() > end) throw new Error(`waited in vain for ${what}`);
-    await new Promise((r) => { setTimeout(r, 5); });
+  for (const end = now + 5000; !is();) {
+    if (now > end) throw new Error(`waited in vain for ${what}`);
+    await wait(5);
   }
 }
+/** What `promise` comes to, or an error when it takes longer than `ms` of the clock. */
+const within = (ms, what, promise) => Promise.race([promise, wait(ms).then(() => { throw new Error(`${what} takes longer than ${ms} ms`); })]);
+/** The requests sent since `from`, as [number, value]. */
+const requests = (from) => fake.log.slice(from).filter((e) => e.dir).map((e) => [e.request, e.dir === 'out' ? e.value : e.index]);
+const REST = [[17, 0], [1, 0]];
+const atRest = () => [fake.radio.amp, fake.radio.mode].join() === '0,0';
 /** The radio's own setting, in the page's words. */
 const hardware = () => ({ freq: fake.radio.freq, rate: fake.radio.rate, lna: fake.radio.lna, vga: fake.radio.vga, amp: !!fake.radio.amp });
 const told = async (source) => { const { freq, rate, lna, vga, amp } = (await source.status()).params; return { freq, rate, lna, vga, amp }; };
@@ -63,7 +110,17 @@ function loose(i8) {
 
 let failed = 0;
 async function check(name, fn) {
-  try { await fn(); console.log('ok  ', name); } catch (e) { failed += 1; console.log('FAIL', name, '\n    ', String(e.message).slice(0, 700)); }
+  try {
+    await within(20000, 'this check', fn());
+    assert.deepEqual(lost.splice(0), [], 'every refusal is heard');
+    console.log('ok  ', name);
+  } catch (e) {
+    failed += 1;
+    fake.unplug(); // whatever hangs ends here, not in the next check
+    await wait(3000);
+    lost.length = 0;
+    console.log('FAIL', name, '\n    ', String(e.message).slice(0, 700));
+  }
 }
 /** A check with an opened radio, which is closed whatever comes of it. */
 const withRadio = (name, start, fn) => check(name, async () => {
@@ -152,7 +209,7 @@ await check('the page waits as long as the radio\'s own thread', () => {
 });
 for (const [what, update] of [['frequency', { freq: 99.2e6 }], ['rate', { rate: 4e6 }], ['frequency and gain', { freq: 99.2e6, lna: 32, vga: 40 }]]) {
   await listening(`another ${what}: neither the spectrum nor the sound has what came before it settled`, async (source, { frames }) => {
-    fake.set({ loose_ms: 100, slow: 40 });
+    fake.set({ loose_ms: 50, slow: 40 }); // and up to 65 ms of a transfer from before it
     heard.length = 0;
     const tune = source.tune(update);
     frames.length = 0;
@@ -219,6 +276,189 @@ await withRadio('the devices\' receiver is told how many samples it did not get'
   await source.tune({ lna: 32 });
   await until('blocks after another gain', () => sent.length > from + 2);
   assert.deepEqual(sent.slice(from + 1).map((x, i) => x - sent[from + i]), sent.slice(from + 1).map(() => 131072), 'none is missing');
+});
+await listening('what a transfer in flight already held when the retune came is not used', async (source) => {
+  await wait(60); // most of a transfer of 65 ms is filled
+  heard.length = 0;
+  handed = 0;
+  fake.set({ loose_ms: 50 });
+  const { old } = fake;
+  await source.tune({ freq: 99.2e6 });
+  assert.ok(fake.old - old > 0.03 * RATE, `${fake.old - old} samples from before it`);
+  await until('sound', () => heard.length > 2);
+  assert.deepEqual(heard.map(loose).filter((x) => x > 5), []);
+  assert.equal(handed - heard.reduce((n, b) => n + b.length / 2, 0), 0.12 * RATE);
+});
+await listening('the sound\'s receiver is told of the gap after a retune, a taken back one too, and of none after a gain', async (source) => {
+  const epoch = () => plans.at(-1).epoch;
+  const first = epoch();
+  const { configuration } = await source.plan();
+  await source.tune({ lna: 32 });
+  await wait(60);
+  assert.equal(epoch(), first);
+  fake.set({ fail: 19, times: 1 });
+  await assert.rejects(source.tune({ freq: 99.2e6, lna: 24 }), /request 19/);
+  await wait(60);
+  assert.notEqual(epoch(), first);
+  assert.equal((await source.plan()).configuration, configuration, 'which is nobody else\'s matter');
+});
+await check('the sound\'s receiver begins anew after a gap', async () => {
+  let source = '';
+  const { Worker } = globalThis;
+  globalThis.Worker = class { constructor(url) { source = truly(resolveObjectURL(url).text()); } };
+  globalThis.WaveglassDsp.air();
+  globalThis.Worker = Worker;
+  const said = [];
+  const self = { postMessage: (m) => said.push(m) };
+  new Function('self', await source)(self);
+  const { receiver } = self.WaveglassDsp;
+  let built = 0;
+  self.WaveglassDsp.receiver = (...a) => { built += 1; return receiver(...a); };
+  const how = { block: 'waveglass.block.receiver.am-voice', station: false, values: { width: 10000 } };
+  const plan = (epoch) => ({ feed: true, rate: RATE, offset: 0, listen: CENTRE, how, epoch });
+  const hear = () => self.onmessage({ data: { iq: new Int8Array(131072) } });
+  await self.onmessage({ data: { module: await globalThis.WaveglassDsp.module(), plan: plan(1) } });
+  await hear();
+  await self.onmessage({ data: { plan: plan(1) } });
+  await hear();
+  assert.equal(built, 1);
+  await self.onmessage({ data: { plan: plan(2) } });
+  await hear();
+  assert.deepEqual([built, said.length, said.filter((m) => m.error)], [2, 3, []]);
+});
+
+// ---- the end of it: at rest, in a bounded time, and nothing set after it
+const AMP = { switches: { amp: true } };
+await check('closing switches the amplifier off, then the radio, and lets go of it', async () => {
+  const source = await open(AMP);
+  await wait(100);
+  const from = fake.log.length;
+  await source.close();
+  assert.deepEqual([requests(from), atRest(), device.opened, spectra], [REST, true, false, 0]);
+  await assert.rejects(source.tune({ amp: true }), { message: 'the radio was closed' });
+  assert.deepEqual(requests(from), REST, 'a tune after it sends nothing');
+});
+for (const [when, ms, reached] of [['the rate', 20, 1], ['the frequency', 100, 3], ['the amplifier, its last,', 220, 6]]) {
+  await check(`closing while a tune sets ${when} sends no other setting`, async () => {
+    const source = await open();
+    const from = fake.log.length;
+    fake.set({ slow: 40 });
+    const tune = source.tune(ALL);
+    const queued = source.tune({ lna: 0, amp: true });
+    const refused = Promise.all([tune, queued].map((t) => assert.rejects(t, { message: 'the radio was closed' })));
+    await wait(ms);
+    await source.close();
+    await refused;
+    const sent = requests(from).filter(([request, value]) => !(request === 1 && value === 1)); // it begins to receive
+    assert.deepEqual([sent.length, sent.slice(-2)], [reached + 2, REST]);
+    assert.deepEqual([atRest(), device.opened, spectra], [true, false, 0]);
+  });
+}
+await withRadio('a stream that stalls leaves the amplifier off', AMP, async (source, { states }) => {
+  fake.set({ stall: true });
+  await until('the page to be told', () => states.length);
+  assert.deepEqual(states[0], ['the radio stopped: the stream answered stall', true]);
+  assert.ok(atRest());
+  const from = fake.log.length;
+  await assert.rejects(source.tune({ amp: true }), { message: 'the stream answered stall' });
+  assert.deepEqual(requests(from), []);
+});
+await withRadio('a stream that fails in the middle of a tune ends it: nothing else is set, and the amplifier is off', {}, async (source, { states }) => {
+  const before = await told(source);
+  await wait(10);
+  const from = fake.log.length;
+  fake.set({ stall: true, slow: 100 });
+  await assert.rejects(source.tune(ALL), { message: 'the stream answered stall' });
+  await until('the radio to rest', atRest);
+  const sent = requests(from);
+  assert.deepEqual([sent.slice(-2), sent.filter(([r, v]) => r === 17 && v === 1)], [REST, []]);
+  assert.deepEqual([await told(source), spectra, states[0][1]], [before, 1, true]);
+});
+await withRadio('a stream that fails during the last setting of a tune does not let it pass as accepted', {}, async (source) => {
+  await wait(10);
+  fake.set({ stall: true, slow: 400 });
+  await assert.rejects(source.tune({ amp: true }), { message: 'the stream answered stall' });
+  await until('the radio to rest', atRest);
+  assert.equal((await told(source)).amp, false);
+});
+for (const [when, slow, again] of [['before', 140, 0], ['while', 110, 1]]) {
+  await withRadio(`a stream that fails ${when} a tune is taken back leaves the amplifier off`, AMP, async (source) => {
+    await wait(10);
+    const from = fake.log.length;
+    fake.set({ stall: true, slow, fail: 17, times: 1, late: true });
+    await assert.rejects(source.tune({ lna: 32, amp: false }), { message: 'the stream answered stall' });
+    await until('the radio to rest', atRest);
+    await wait(1000);
+    const sent = requests(from);
+    assert.deepEqual([sent.filter(([r, v]) => r === 17 && v === 1).length, sent.slice(-2), atRest()], [again, REST, true]);
+  });
+}
+for (const [what, request] of [['rate', 6], ['frequency', 16], ['amplifier', 17]]) {
+  await withRadio(`a request for the ${what} that is never answered stops the radio, and its late answer changes nothing`, {}, async (source, { states }) => {
+    const before = await told(source);
+    await wait(100);
+    const from = fake.log.length;
+    fake.set({ hang: request });
+    const why = `request ${request} did not answer in time`;
+    const next = assert.rejects(source.tune({ lna: 0 }).then(() => source.tune(ALL)).then(() => source.tune({ vga: 0 })), { message: why });
+    await within(2 * CONTROL_MS + 100, 'the refusal', next);
+    await within(200, 'the word of it', until('the page to be told', () => states.length));
+    assert.deepEqual(states[0], [`the radio stopped: ${why}`, true]);
+    const sent = requests(from);
+    assert.equal(sent.findIndex(([r]) => r === request), sent.length - 3, 'it is not set back');
+    assert.deepEqual(sent.slice(-2), REST);
+    const s = await told(source);
+    fake.answer();
+    await wait(100);
+    assert.ok(atRest(), 'what waited behind it is done in its order');
+    assert.deepEqual([requests(from).length, await told(source), { ...s, lna: before.lna }], [sent.length, s, before]);
+    await assert.rejects(source.tune({ lna: 32 }), { message: why });
+  });
+}
+await withRadio('an answer that comes as the time runs out is taken: a page held up finds both at once', {}, async (source, { states }) => {
+  fake.set({ slow: CONTROL_MS });
+  await source.tune({ lna: 32 });
+  assert.deepEqual([fake.radio.lna, states], [32, []]);
+});
+await check('a radio that does not answer as it is brought to rest is told, and closed in a bounded time', async () => {
+  const source = await open(AMP);
+  const states = [];
+  source.connect(() => {}, (text) => states.push(text));
+  fake.set({ stall: true, hang: 17 });
+  await until('the page to be told', () => states.length);
+  assert.equal(states[0], 'the radio stopped: the stream answered stall');
+  await within(CONTROL_MS + 100, 'closing', source.close());
+  assert.deepEqual([device.opened, spectra], [false, 0]);
+});
+for (const [what, tune] of [['', false], [' nor to the tune before it', true]]) {
+  await check(`closing does not wait for ever for a radio that does not answer to it${what}`, async () => {
+    const source = await open(AMP);
+    fake.set({ hang: tune ? 16 : 17 });
+    const refused = tune && assert.rejects(source.tune({ freq: 105e6 }), /the radio was closed/);
+    await wait(10);
+    await within((tune ? 2 : 1) * CONTROL_MS + 100, 'closing', source.close());
+    await refused;
+    assert.deepEqual([device.opened, spectra], [false, 0]);
+  });
+}
+await check('nor for a browser that does not let go of it', async () => {
+  const { close, releaseInterface } = device;
+  const source = await open();
+  await wait(100);
+  Object.assign(device, { close: () => new Promise(() => {}), releaseInterface: () => new Promise(() => {}) });
+  try { await within(3 * CONTROL_MS + 100, 'closing', source.close()); } finally { Object.assign(device, { close, releaseInterface }); await device.close(); }
+  assert.ok(atRest());
+});
+await check('a radio that does not answer as it is opened is refused in a bounded time', async () => {
+  const [{ make }] = globalThis.WaveglassDrivers;
+  const all = await globalThis.WaveglassProfiles.local({ wasm: async () => wasm('profile'), rhai: async () => wasm('rhai'), storage: { getItem: () => null, setItem() {} } });
+  const driver = make({ say: (s) => s, heard: (s) => s, tuning: async () => ({}), records: [], profiles: async () => all });
+  for (const request of [14, 17]) {
+    fake.set({ ...calm, hang: request });
+    await within(2 * CONTROL_MS + 100, 'opening', assert.rejects(driver.open(device, { settings: {}, limits: LIMITS }), { message: `request ${request} did not answer in time` }));
+    assert.deepEqual([device.opened, spectra], [false, 0]);
+  }
+  fake.set(calm);
 });
 console.log(failed ? `${failed} FAILED` : 'usb: all passed');
 process.exit(failed ? 1 : 0);
