@@ -6,7 +6,7 @@
 // which, and Pages, built in CI, always gets PNG (test/entities.test.mjs refuses anything else).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,6 +100,8 @@ export function format(bin = 'rsvg-convert') {
 /** How many cards are drawn at a time: half of the processors, one at least and four at most. */
 export const atOnce = (cores = availableParallelism()) => Math.min(4, Math.max(1, Math.floor(cores / 2)));
 
+let draws = 0; // each draw writes a file of its own name
+
 /** Whether the process that names a half-drawn card still runs. */
 function alive(pid) {
   try { process.kill(pid, 0); return true; } catch { return false; }
@@ -127,28 +129,29 @@ export async function writeCards(pages, { dir, site, ext, bin = 'rsvg-convert', 
   mkdirSync(dir, { recursive: true });
   mkdirSync(drawn, { recursive: true });
   for (const f of readdirSync(drawn)) {
-    const [, pid] = /\.(\d+)\.part$/.exec(f) || [];
+    const [, pid] = /\.(\d+)\.\d+\.part$/.exec(f) || [];
     if (pid && !alive(Number(pid))) rmSync(join(drawn, f), { force: true });
   }
+  const used = new Map(); // each card's file in `drawn`, and when it is there, whole
+  const whole = async (kept, svg, path) => {
+    const good = (file) => existsSync(file) && wholePng(readFileSync(file));
+    if (good(kept)) return;
+    const part = `${kept}.${process.pid}.${draws += 1}.part`;
+    try {
+      await draw(bin, svg, part, path);
+      if (!good(part)) throw new Error(`og: ${bin} left no whole PNG for the card of '${path}'`);
+      renameSync(part, kept);
+    } finally { rmSync(part, { force: true }); }
+  };
   const one = async (p) => {
     const name = ogName(p.path);
     const svg = card(p, site);
     if (ext === 'svg') { writeFileSync(join(dir, `${name}.svg`), svg); return; }
     const kept = join(drawn, `${createHash('sha256').update(svg).digest('hex')}.png`);
-    used.add(kept);
-    let png = existsSync(kept) && readFileSync(kept);
-    if (!png || !wholePng(png)) {
-      const part = `${kept}.${process.pid}.part`;
-      try {
-        await draw(bin, svg, part, p.path);
-        png = existsSync(part) && readFileSync(part);
-        if (!png || !wholePng(png)) throw new Error(`og: ${bin} left no whole PNG for the card of '${p.path}'`);
-        renameSync(part, kept);
-      } finally { rmSync(part, { force: true }); }
-    }
-    writeFileSync(join(dir, `${name}.png`), png);
+    if (!used.has(kept)) used.set(kept, whole(kept, svg, p.path)); // a page with the same card waits for it
+    await used.get(kept);
+    copyFileSync(kept, join(dir, `${name}.png`));
   };
-  const used = new Set();
   const left = [...pages];
   const refused = [];
   await Promise.all(Array.from({ length: parallel }, async () => {

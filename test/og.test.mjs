@@ -91,6 +91,16 @@ test('a renderer that says all is well and leaves half a card, or none, is refus
     assert.deepEqual(readdirSync(how.drawn), []);
   }
 });
+test('two pages with one card are drawn once, side by side or in two builds of one process', async () => {
+  const dir = tmp();
+  const how = renderer(dir, 'echo drawn >> "$log"; sleep 0.3; png "$@"');
+  assert.deepEqual(await writeCards([page(1), page(1), page(1)], { ...how, parallel: 3 }), ['p1', 'p1', 'p1']);
+  assert.equal(lines(dir).length, 1, 'the second takes what the first draws');
+  const again = { ...how, drawn: join(dir, 'drawn2') };
+  await Promise.all([writeCards([page(1)], again), writeCards([page(1)], again)]);
+  assert.equal(readdirSync(again.drawn).length, 1);
+  assert.ok(wholePng(readFileSync(join(how.dir, 'p1.png'))));
+});
 test('without a renderer each card stays SVG', async () => {
   const dir = tmp();
   assert.deepEqual(await writeCards([page(1), page(2)], { dir, site, ext: 'svg', drawn: join(dir, 'drawn') }), ['p1', 'p2']);
@@ -131,7 +141,7 @@ test('a build stopped while it draws leaves no card to be copied, and the next o
   process.kill(-child.pid, 'SIGKILL'); // the group: the build and its renderer
   await ended;
   assert.deepEqual(readdirSync(how.drawn).filter((f) => f.endsWith('.png')), [], 'half a card is no card');
-  const other = join(how.drawn, `${'0'.repeat(64)}.png.${process.pid}.part`);
+  const other = join(how.drawn, `${'0'.repeat(64)}.png.${process.pid}.1.part`);
   writeFileSync(other, 'another build draws it now');
   await writeCards([page(1)], { ...how, ...renderer(dir, 'png "$@"') });
   assert.match(readFileSync(join(how.dir, 'p1.png'), 'utf8'), />T1</);
