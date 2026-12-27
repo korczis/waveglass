@@ -77,10 +77,22 @@ fn noise(n: usize, db: f64, seed: u64) -> Vec<C32> {
     add_noise(&mut iq, db, seed);
     iq
 }
-/// Noise at `db` a bin in the transform's bins `from..to` of 4096, as a wide signal is.
-fn wide(from: i32, to: i32, db: f64, blocks: usize) -> Vec<C32> {
-    let amp = 10f64.powf(db / 20.0);
-    tones(&(from..to).step_by(3).map(|k| (f64::from(k) + 0.37 * f64::from(k % 7), amp)).collect::<Vec<_>>(), blocks)
+/// Noise only from `from` to `to`, parts of the sample rate, at the density of noise at `db` over the
+/// whole band: what a wide digital signal looks like. A windowed sinc of 257 taps, moved to its place.
+fn wide(from: f64, to: f64, db: f64, n: usize) -> Vec<C32> {
+    use std::f64::consts::{PI, TAU};
+    const HALF: usize = 128;
+    let taps: Vec<f64> = (0..=2 * HALF).map(|i| {
+        let t = i as f64 - HALF as f64;
+        let sinc = if t == 0.0 { to - from } else { (PI * (to - from) * t).sin() / (PI * t) };
+        sinc * (0.42 + 0.5 * (PI * t / HALF as f64).cos() + 0.08 * (TAU * t / HALF as f64).cos())
+    }).collect();
+    let all = noise(n + 2 * HALF, db, 11);
+    (0..n).map(|i| {
+        let (re, im) = taps.iter().zip(&all[i..]).fold((0.0, 0.0), |(re, im), (h, z)| (re + h * f64::from(z.re), im + h * f64::from(z.im)));
+        let (s, c) = (TAU * ((from + to) / 2.0 * i as f64).fract()).sin_cos();
+        C32::new((re * c - im * s) as f32, (re * s + im * c) as f32)
+    }).collect()
 }
 fn sum(a: &[C32], b: &[C32]) -> Vec<C32> {
     a.iter().zip(b).map(|(a, b)| C32::new(a.re + b.re, a.im + b.im)).collect()
@@ -97,23 +109,34 @@ fn in_level_noise_the_curve_is_level_and_stands_where_the_median_of_the_levels_d
         for blocks in [1, 2, 8, 32] {
             let l = Analyzer::new(size, true).unwrap().look(&noise(size * blocks, -40.0, 3), 0.0, RATE).unwrap();
             assert_eq!(l.floors.len(), FLOORS);
-            let loose = if size * blocks < 16_384 { 1.5 } else { 0.6 }; // few levels, seen a few times, say little
+            // the window ties neighbouring bins together, so the highest of a few stands a little lower
+            // than among free ones; and few levels, seen a few times, say little
+            let loose = if size * blocks < 16_384 { 1.5 } else { 0.9 };
             assert!((l.floor - median(&l.db)).abs() < loose, "{size} by {blocks}: {} and {}", l.floor, median(&l.db));
             assert!(l.floors.iter().all(|f| (f - l.floor).abs() < 3.0 * loose), "{size} by {blocks}: {:?}", l.floors);
         }
     }
 }
 /// A signal over the lower three fifths of the band: the median is its own level and says that nothing
-/// stands out; the curve finds the noise beside it.
+/// stands out; the curve finds the noise beside it. Its limit: within an eighth of the band of the wide
+/// signal's edge the curve is still on its way down, and the edge is shown as lines.
 #[test]
 fn a_wide_signal_lifts_the_floor_where_it_is_and_nowhere_else() {
-    let quiet = noise(8 * 4096, -40.0, 5);
-    let l = look(&sum(&sum(&quiet, &wide(-1900, 400, -45.0, 8)), &tones(&[(1500.0, 0.002)], 8)), true);
-    let there = 512 + 1500 / 4;
-    assert!(median(&l.db) - l.floor_at(there) > 15.0, "the median {}, the floor there {}", median(&l.db), l.floor_at(there));
-    let p = l.peaks.iter().find(|p| p.bin.abs_diff(there) <= 1).expect("the carrier in the quiet part");
-    assert!(p.above > 8.0 && p.above == p.db - l.floor_at(p.bin), "{p:?}");
-    assert_eq!(l.floor_at(BINS), l.floor_at(BINS - 1), "past the last one");
+    const THERE: usize = 512 + 1500 / 4;
+    for blocks in [2, 8, 32] {
+        let n = blocks * 4096;
+        let iq = sum(&sum(&noise(n, -35.0, 5), &wide(-0.464, 0.098, -15.0, n)), &tones(&[(1500.0, 0.0028)], blocks));
+        let l = look(&iq, true);
+        assert!(median(&l.db) - l.floor_at(THERE) > 15.0, "the median {}, the floor there {}", median(&l.db), l.floor_at(THERE));
+        let p = l.peaks.iter().find(|p| p.bin.abs_diff(THERE) <= 1).unwrap_or_else(|| panic!("the carrier in the quiet part: {:?}", l.peaks));
+        assert!(p.above > 12.0 && p.above == p.db - l.floor_at(p.bin), "{p:?}");
+        assert!(p.db < median(&l.db) + 6.0, "over the median floor it is no line");
+        let edge = 512 + 400 / 4;
+        if blocks > 2 {
+            assert!(l.peaks.iter().all(|p| p.bin == THERE || (edge - 128..edge + 8).contains(&p.bin) || p.bin.abs_diff(THERE) <= 1), "{:?}", l.peaks);
+        }
+        assert_eq!(l.floor_at(BINS), l.floor_at(BINS - 1), "past the last one");
+    }
 }
 #[test]
 fn the_page_is_told_what_the_server_is() {

@@ -142,7 +142,8 @@ function worker() {
   Dsp.air();
   [globalThis.Blob, URL.createObjectURL, globalThis.Worker] = Kept;
   assert.equal(started, 'blob:program');
-  const [, factory, air] = /^'use strict';\((function factory[\s\S]*)\)\(self\);\((function air[\s\S]*)\)\(self\);$/.exec(program);
+  // between the two stands the rules' code, when the page has it: rules.test.mjs runs that in its own place
+  const [, factory, air] = /^'use strict';\((function factory[\s\S]*?\n\})\)\(self\);[\s\S]*?\((function air[\s\S]*)\)\(self\);$/.exec(program);
   const said = [];
   const self = { postMessage: (m, give) => said.push(give ? { ...m, perf: { ...m.perf } } : m) };
   inPlace('src/dsp.js', factory)(self);

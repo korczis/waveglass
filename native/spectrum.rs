@@ -114,7 +114,12 @@ impl Analyzer {
     /// use waveglass_dsp::spectrum::Analyzer;
     /// use waveglass_dsp::C32;
     ///
-    /// let iq: Vec<C32> = (0..65_536).map(|k| { let (s, c) = (0.3 * k as f32).sin_cos(); C32::new(0.01 * c, 0.01 * s) }).collect();
+    /// let mut iq = vec![C32::default(); 65_536];
+    /// algoglyph_kernels::dsp::synth::add_noise(&mut iq, -40.0, 1);
+    /// for (k, z) in iq.iter_mut().enumerate() {
+    ///     let (s, c) = (std::f32::consts::TAU * (k % 32) as f32 / 32.0).sin_cos();
+    ///     *z = C32::new(z.re + 0.01 * c, z.im + 0.01 * s);
+    /// }
     /// let mut analyzer = Analyzer::new(4096, true).unwrap();
     /// assert_eq!(analyzer.look(&iq, 100e6, 2e6).unwrap().peaks.len(), 1);
     /// // under a floor of -20 dBFS the carrier is nothing
