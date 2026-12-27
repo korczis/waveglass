@@ -4,6 +4,7 @@ use std::io::{pipe, Error, ErrorKind, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU16, Ordering::Relaxed};
 
 use serde_json::json;
 use waveglass::front::digest;
@@ -59,9 +60,21 @@ fn program(args: &[&str], env: &[(&str, &str)]) -> Command {
 fn start(what: &'static str, env: &[(&str, &str)]) -> Running {
     Running(program(&[what], env).spawn().unwrap(), what)
 }
-/// A port free a moment ago: a program nobody reads cannot say which one it took.
+/// The first of `ports` nobody holds. One in use is passed over; any other refusal is an error.
+fn free(ports: impl IntoIterator<Item = u16>) -> u16 {
+    ports.into_iter().find(|&port| match TcpListener::bind(("127.0.0.1", port)) {
+        Ok(_) => true,
+        Err(e) if e.kind() == ErrorKind::AddrInUse => false,
+        Err(e) => panic!("{port}: {e}"),
+    }).expect("a port that is free")
+}
+/// A port of its own: a program nobody reads cannot say which one it took. It lies below those the system hands to
+/// whoever binds port 0 (from 32768 on Linux, 49152 on macOS), and none is given out twice, so no test takes it
+/// before the program does.
 fn port() -> String {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port().to_string()
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let own = 20000 + (std::process::id() % 400) as u16 * 30;
+    free(std::iter::from_fn(|| Some(NEXT.fetch_add(1, Relaxed)).filter(|n| *n < 30).map(|n| own + n))).to_string()
 }
 fn listens(port: &str) -> bool {
     std::net::TcpStream::connect(format!("127.0.0.1:{port}")).is_ok()
@@ -78,6 +91,13 @@ fn a_line_goes_out_whole_or_is_lost() {
     let mut out = Vec::new();
     line(&mut out, format_args!("{} of {}", 1, 2));
     assert_eq!(out, b"1 of 2\n");
+}
+
+#[test]
+fn a_port_in_use_is_passed_over() {
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (taken, next) = (held.local_addr().unwrap().port(), port().parse().unwrap());
+    assert_eq!(free([taken, next]), next);
 }
 
 #[test]
