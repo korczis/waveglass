@@ -63,7 +63,7 @@
 
   // A port of dsp.find_peaks.
   // `under` is the floor of each bin, where it is not one number for all.
-  function findPeaks(db, freq, rate, under = null, count = 16, minSep = 8, margin = 6) {
+  function findPeaks(db, freq, rate, count = 16, minSep = 8, margin = 6, under = null) {
     const bins = db.length;
     const sorted = db.slice().sort((a, b) => a - b);
     const floor = sorted[Math.floor(bins / 2)];
@@ -167,7 +167,7 @@
       const { rules } = pick.how;
       const by = window.WaveglassRules.floors(asks(rules), seen);
       const floors = by && by.value;
-      const { peaks } = floors ? findPeaks(db, params.freq, params.rate, window.WaveglassFloor.bins({ bins: 1024, floor, floors })) : seen;
+      const { peaks } = floors ? findPeaks(db, params.freq, params.rate, undefined, undefined, undefined, window.WaveglassFloor.bins({ bins: 1024, floor, floors })) : seen;
       return { schema: 'frame/1', t: Date.now() / 1000, seq, freq: params.freq, rate: params.rate, fft: params.fft,
         bins: 1024, rbw: params.rate / params.fft, averages: AVERAGES, gain: { lna: params.lna, vga: params.vga, amp: params.amp },
         listen: params.listen, mode: params.mode, profile: params.profile, configuration: pick.number, simulated: true, floor, ...(floors && { floors }), peaks, db, rules: window.WaveglassRules.said(rules, by), devices: ear(params, ears, Date.now() / 1000),
