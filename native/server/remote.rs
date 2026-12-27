@@ -44,9 +44,14 @@ use webrtc::peer_connection::{
 };
 
 use crate::contract::check;
+use crate::drivers::{powered, SHIPPED};
 use crate::gateway::{self, Bridge, Kind, Refused};
 use crate::guests::Guests;
+use waveglass_profile::choice::chooses;
 
+/// What a tuning may hold, beside the choice of a receiver, that is no switch of the radio's own; anything else is
+/// looked at before it goes on. `lna` and `vga` can be switches: a driver of one's own names them.
+const NO_SWITCH: [&str; 6] = ["expect", "freq", "rate", "fft", "listen", "gains"];
 /// Characters of a key: a proof can be tried offline by whoever holds one.
 const KEY_MIN: usize = 16;
 /// Characters of the secret the radio shows the rendezvous, at least.
@@ -305,6 +310,14 @@ impl Host {
         Ok(Value::Object(out))
     }
 
+    /// A tuning as it may go on to the radio; most hold no switch, and then the radio need not be asked what it has.
+    fn allowed(&self, update: &Value) -> Result<Value, Refused> {
+        if update.as_object().is_some_and(|u| u.keys().all(|k| chooses(k) || NO_SWITCH.contains(&k.as_str()))) {
+            return Ok(update.clone());
+        }
+        unpowered(&self.bridge.status()?, update)
+    }
+
     /// The answer to one question on the channel `api`.
     fn answer(&self, ask: &Value, who: &Who) -> Result<Value, Refused> {
         match ask["do"].as_str() {
@@ -316,7 +329,7 @@ impl Host {
             Some("plan") => self.bridge.read("/api/plan"),
             Some("tune") if !self.tunes(who) => Err(Refused::new(401, "tuning this radio needs its key")),
             Some("tune") if !ask["update"].is_object() => Err(Refused::new(400, "a tune carries what to change")),
-            Some("tune") => self.bridge.tune(&ask["update"], &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
+            Some("tune") => self.bridge.tune(&self.allowed(&ask["update"])?, &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
             _ => Err(Refused::new(400, "ask for hello, status, tuning, plan or tune")),
         }
     }
@@ -410,6 +423,33 @@ fn pump(host: &Host, kind: Kind, channel: &dyn DataChannel, left: &AtomicBool, o
         }
     }
     let _ = on.block_on(channel.close());
+}
+
+/// A tuning without the voltage on the antenna, for a radio that says `said` of itself: a key to a radio over the
+/// internet is made to be passed on in a link, so that switch is turned on at the radio itself. Who may tune turns it
+/// off, and where it is on already (a page sends all it shows) it stays out of what is asked, so nobody turns it on
+/// again behind who turned it off.
+pub fn unpowered(said: &Value, update: &Value) -> Result<Value, Refused> {
+    let all = &said["limits"]["switches"];
+    if !all.is_array() {
+        return Err(Refused::new(403, "this radio does not say what its switches do, so none is changed from here"));
+    }
+    // a radio's program older than the word does not say it: its shipped record does, and with none nobody can tell
+    let shipped = SHIPPED.iter().find(|(id, _)| said["driver"]["id"] == *id).and_then(|(_, text)| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
+    let known = |s: &Value| shipped["switches"].as_array().into_iter().flatten().find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
+    let mut out = update.clone();
+    for s in powered(all, update, |s| s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))) {
+        let (id, label) = (s["id"].as_str().unwrap_or_default(), s["label"].as_str().unwrap_or("this switch"));
+        if said["params"]["switches"][id] != true {
+            return Err(Refused::new(403, format!("{label}: only at the radio itself, it can damage what is connected")));
+        }
+        for at in ["", "/switches"] {
+            if let Some(part) = out.pointer_mut(at).and_then(Value::as_object_mut) {
+                part.remove(id);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Answers every caller the rendezvous brings.
