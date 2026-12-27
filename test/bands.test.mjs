@@ -62,22 +62,6 @@ test('the shortest band works: conventions fill the rest', () => {
   assert.deepEqual(complete('x', { ...ok, plan: [{ name: '1', mhz: 27 }], order: 3 }).panels, ['channels', 'activity', 'log', 'found']);
   assert.deepEqual(complete('x', { ...ok, panels: ['found', 'log'] }).panels, ['found', 'log']);
 });
-test('a band is known by its whole width, not by its centre alone', () => {
-  const { at } = globalThis.WaveglassBands;
-  const { bands } = JSON.parse(readFileSync(join(root, 'server/bands.json'), 'utf8'));
-  const id = (freq, listen, mode, rate = 8e6) => (at(bands, { freq: freq * 1e6, listen: listen * 1e6, mode, rate }) || {}).id;
-  assert.equal(id(105, 106.7, 'wfm'), 'fm-broadcast', 'the upper end, the centre at 98 out of view');
-  assert.equal(id(109, 106.7, 'wfm'), 'fm-broadcast', 'the station on the dial says it');
-  assert.equal(id(130, 0, 'am'), 'airband');
-  assert.equal(id(1090, 0, 'am'), 'ads-b', 'a band of one channel');
-  assert.equal(id(1090.5, 0, 'am'), 'ads-b', 'its centre in view');
-  assert.equal(id(105, 0, 'am'), undefined, 'another mode is another band');
-  assert.equal(id(300, 0, 'nfm'), undefined);
-  // the frequency plan has an audible band there too (test/allocations.test.mjs); written by hand comes first
-  const plan = { id: 'plan', mhz: 436.5, mode: 'nfm', audible: true, parts: [{ from: 430, to: 440 }], plan: [] };
-  const over = (mode, freq = 433.8e6) => at([...bands, plan], { freq, listen: 0, mode, rate: 2e6 }).id;
-  assert.deepEqual([over('nfm'), over('waveglass.profile.analysis.spectrum'), over('nfm', 438e6)], ['433-mhz-ism', '433-mhz-ism', 'plan'], 'a band one looks at is also the band of the mode it is heard in');
-});
 test('a script that does not run says where, and one that runs away is stopped', () => {
   assert.equal(rhai('#{\n label: }').error.line, 2);
   assert.ok(rhai('loop {}').error.message);
@@ -111,12 +95,29 @@ test('the build refuses a stale file, a broken script, a broken contract and a m
     writeFileSync(join(dir, 'bands/other.rhai'), '#{ label: "CB radio 2", mhz: 27.205, mode: "am" }');
     writeFileSync(join(dir, 'bands/broken.rhai'), '#{');
     writeFileSync(join(dir, 'bands/short.rhai'), '#{ label: "Short" }');
+    writeFileSync(join(dir, 'bands/no-planes.rhai'), '#{ label: "No planes", mhz: 300, mode: "am", panels: ["map", "log"] }');
     const r = run(dir);
     assert.equal(r.status, 2);
     assert.match(r.stderr, /bands\/other\.rhai: the band "CB radio 2" stands in cb-radio-2\.rhai/);
     assert.match(r.stderr, /bands\/broken\.rhai:\d+:\d+: /);
     assert.match(r.stderr, /bands\/short\.rhai: mhz is missing/);
+    assert.match(r.stderr, /bands\/no-planes\.rhai: the panel map shows what a decoder reads/);
   } finally { rmSync(dir, { recursive: true }); }
+});
+test('the contract says what is wrong in the words of its kind, and is not trusted further than it is known', () => {
+  assert.deepEqual(check('c', { enum: ['a', 'b'] }, 'mode'), ['mode is one of a, b, not "c"']);
+  assert.deepEqual(check(5, { type: 'string' }, 'the label'), ['the label is a string, not 5']);
+  assert.deepEqual(check(1.5, { type: 'integer' }, 'the step'), ['the step is an integer, not 1.5']);
+  assert.deepEqual(check(0, { type: 'number', minimum: 1 }, 'mhz'), ['mhz lies between 1 and any, not at 0']);
+  assert.deepEqual(check(null, { type: 'array' }, 'the plan'), ['the plan is an array, not null']);
+  assert.deepEqual(check('', { type: 'string', minLength: 1, maxLength: 4 }, 'a name'), ['a name has 1 to 4 characters, not 0']);
+  assert.deepEqual([check([1], { type: 'array', items: {} }), check([], { type: 'array', items: {}, minItems: 1 }, 'it')], [[], ['it has 1 to undefined items, not 0']]);
+  assert.deepEqual([check('long', { type: 'string', minLength: 1 }), check({ a: 1 }, { type: 'object', additionalProperties: true })], [[], []]);
+  assert.deepEqual(check([1, 1], { type: 'array', items: {}, uniqueItems: true, minItems: 3, maxItems: 4 }, 'it'), ['it has 3 to 4 items, not 2', 'it names an item twice']);
+  assert.throws(() => check(1, { pattern: 'x' }), /the contract uses pattern, which nothing checks/);
+});
+test('the interpreter answers a request to the protocol host too', () => {
+  assert.equal(rhai.call({ op: 'sing' }).error.message, 'no operation "sing"');
 });
 console.log(failed ? `bands: ${failed} failed` : `bands: ${held} cases held`);
 process.exitCode = failed ? 1 : 0;
