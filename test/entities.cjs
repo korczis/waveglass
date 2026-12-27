@@ -309,7 +309,8 @@ async function step(name, fn) {
     assert.deepEqual(await marked(), ['en', true]);
     await page.focus('#language button');
     await page.keyboard.press('Enter'); // by the keyboard as by a click
-    await page.focus('#lang-switch');
+    await page.waitForSelector('#lang-switch');
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await page.waitForURL(at('cs/stations/#?q=99.1'));
     // an ECharts figure and a node graph name what they draw in Czech
