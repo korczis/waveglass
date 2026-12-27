@@ -287,12 +287,19 @@ async function step(name, fn) {
     await L(() => window.WaveglassEntity.find('zzz'));
     assert.match(await page.textContent('#entity-search-results'), /Nic neodpovídá/);
     // the switch: the same page in English, its filter kept, and back
+    const marked = () => L(() => { const e = document.getElementById('lang-button'); return [document.querySelector('#lang-menu [aria-current]').lang, e.getBoundingClientRect().height >= 44]; });
+    assert.deepEqual(await marked(), ['cs', true]);
+    await page.click('#language button');
     await page.click('#lang-switch');
     await page.waitForURL(at('stations/#?q=99.1'));
     await ready(page);
     assert.equal(await page.textContent('[data-table-count]'), `1 of ${STATIONS} shown`);
     assert.equal(await L(() => document.documentElement.lang), 'en');
-    await page.click('#lang-switch');
+    assert.deepEqual(await marked(), ['en', true]);
+    await page.focus('#language button');
+    await page.keyboard.press('Enter'); // by the keyboard as by a click
+    await page.focus('#lang-switch');
+    await page.keyboard.press('Enter');
     await page.waitForURL(at('cs/stations/#?q=99.1'));
     // an ECharts figure and a node graph name what they draw in Czech
     await page.goto(at('cs/guides/principle/#?max=fm-frame'));
@@ -343,6 +350,7 @@ async function step(name, fn) {
     // the switch: the same radio in English, tuned as it was
     if (coverage) await coverage.keep();
     await L(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 97.7 }));
+    await page.click('#language button');
     await page.click('#lang-switch');
     await page.waitForURL((u) => u.href.startsWith(at('app/?')) && u.searchParams.get('listen') === '97.7');
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1);

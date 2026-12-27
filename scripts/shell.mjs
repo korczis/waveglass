@@ -137,14 +137,31 @@ export const alternates = (r, path) => [...LANGS.map((l) => ({ hreflang: l.id, h
 export const switches = (r, path) => LANGS.filter((l) => l.id !== r.lang).map((l) => ({ id: l.id, name: l.name,
   href: '../'.repeat((prefix(r.lang) + path).split('/').filter(Boolean).length) + prefix(l.id) + path || './' }));
 
-/** The radio's own switch: its page in the other language; src/app.js adds the tuning in force. */
-export const radioSwitch = (r) => switches(r, RADIO.path).map((l) => `<a id="lang-switch" href="${l.href}" hreflang="${l.id}" lang="${l.id}" translate="no" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-base px-2 text-sm font-medium text-body hover:text-heading hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-neutral-tertiary"><span class="uppercase sm:hidden" aria-hidden="true">${l.id}</span><span class="sr-only sm:not-sr-only">${l.name}</span></a>`).join('');
+/**
+ * The switch of languages, one for the site's navbar and the radio's: a quiet button with the page's own language,
+ * and a menu that leads to the same page in the others. `more` are attributes of the link.
+ */
+export function langSwitch(r, path, more = '') {
+  const [to] = switches(r, path);
+  const own = LANGS.find((l) => l.id === r.lang);
+  const row = 'flex min-h-11 w-full items-center justify-between gap-4 rounded-base px-3 text-sm';
+  const item = (l) => (l.id === own.id
+    ? `<li><span aria-current="true" lang="${l.id}" class="${row} font-semibold text-heading">${esc(l.name)}<svg class="h-4 w-4 text-fg-brand" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 12 5 5L20 7"/></svg></span></li>`
+    : `<li><a id="lang-switch" href="${esc(to.href)}" hreflang="${l.id}" lang="${l.id}"${more} class="${row} text-body hover:bg-neutral-tertiary-medium hover:text-heading focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-medium">${esc(l.name)}</a></li>`);
+  return `<button id="lang-button" type="button" data-dropdown-toggle="lang-menu" data-dropdown-placement="bottom-end" aria-expanded="false" aria-controls="lang-menu" translate="no" class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-base px-2 text-sm font-medium text-body hover:bg-neutral-tertiary-medium hover:text-heading focus:outline-none focus:ring-2 focus:ring-neutral-tertiary">`
+    + `<svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.500 3.500 5.500 3.500 9s-1 6.500-3.500 9c-2.500-2.500-3.500-5.500-3.500-9s1-6.500 3.500-9z"/></svg>`
+    + `<span class="uppercase max-sm:sr-only" aria-hidden="true">${own.id}</span><span class="sr-only">${LANGS.map((l) => esc(l.name)).join(' / ')}</span></button>`
+    + `<div id="lang-menu" translate="no" class="z-50 hidden w-40 rounded-base border border-default-medium bg-neutral-primary-medium p-1 shadow-lg"><ul aria-labelledby="lang-button">${LANGS.map(item).join('')}</ul></div>`;
+}
+
+/** The radio's own switch; src/app.js adds the tuning in force. */
+export const radioSwitch = (r) => langSwitch(r, RADIO.path);
 
 /** What every page's model holds beside its own content: the head, the navbar, the footer and where the page stands. */
 export function shellModel({ r, from, repo, head: h, t }) {
   const page = !h.robots;
   return { lang: r.lang, head: head({ r, t, ...h, ...(page ? { alternates: alternates(r, h.path) } : {}) }), nav: navModel(r, from),
-    foot: footModel(r, from, repo), langs: page ? switches(r, h.path) : [],
+    foot: footModel(r, from, repo), langs: page ? langSwitch(r, h.path, ' x-data @click="$el.hash = location.hash"') : '',
     at: { root: from.startsWith('/') ? from : '../'.repeat((prefix(r.lang) + from).split('/').filter(Boolean).length) } };
 }
 
