@@ -62,7 +62,9 @@
     if (limits.profiles) return limits.profiles;
     return shipped.filter((p) => limits.modes[p.aliases[0]]).map((p) => {
       const { bandwidth, min, max, step } = limits.modes[p.aliases[0]];
-      return { ...p, parameters: { ...p.parameters, width: { ...p.parameters.width, default: bandwidth, min, max, step } } };
+      // such a radio has no squelch by noise and follows no carrier: a control for them would do nothing
+      const { squelch, hang, afc, ctcss, ...known } = p.parameters;
+      return { ...p, parameters: { ...known, width: { ...p.parameters.width, default: bandwidth, min, max, step } } };
     });
   }
 

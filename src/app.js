@@ -1373,7 +1373,9 @@
   const hushed = () => Boolean(state.player && noiseSquelch() && state.last?.channel?.open === false);
   function setSquelch(v, done) {
     if (!noiseSquelch()) { state.squelch = v; board.set('squelch', v); applySquelch(); writeUrl(); return; }
-    if (done) tune(asParameter('squelch', v)); else $('out-squelch').textContent = v ? `${v} dB` : say('off');
+    $('out-squelch').textContent = v ? `${v} dB` : say('off');
+    // refused, it stands where the radio has it; one that a newer choice overtook leaves that one be
+    if (done) tune(asParameter('squelch', v)).then((taken) => { if (!taken && !sending) paintSquelch(); });
   }
   function paintSquelch() {
     const spec = noiseSquelch();
@@ -1381,6 +1383,7 @@
     $('in-squelch').min = '0';
     $('in-squelch').max = String(spec ? spec.max : 40);
     $('in-squelch').value = String(squelchNow());
+    $('out-squelch').textContent = squelchNow() ? `${squelchNow()} dB` : say('off');
     $('squelch-rule').textContent = own.squelch ? say('by a rule') : spec ? say('by noise') : say('by level');
     $('squelch-rule').parentElement.title = own.squelch ? say('This receiver decides by an expression of its own when you hear it.')
       : spec ? say('Opens when the signal quiets the noise above the voice by this much. The gain does not move it.') : say('Opens when the signal stands this far above the noise floor. It works in this page only.');

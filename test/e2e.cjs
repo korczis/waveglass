@@ -1874,6 +1874,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await page.isVisible('#squelch-said'), false, 'one line says the state');
       const [why, button, scope] = await page.evaluate(() => ['squelch-why', 'btn-unsquelch', 'scope'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return { width: b.width, height: b.height }; }));
       assert.ok(why.height <= 24, `one line: ${why.height}`);
+      // a radio that does not take the setting keeps its own, and the slider says so
+      await page.evaluate(() => { const { src } = window.__sdr; const { tune } = src; src.tune = async () => { src.tune = tune; throw new Error('not now'); }; });
+      await page.locator('#in-squelch').fill('9');
+      await page.waitForFunction(() => /not now/.test(document.getElementById('tune-error').textContent));
+      await page.waitForFunction(() => document.getElementById('in-squelch').value === '4' && document.getElementById('out-squelch').textContent === '4 dB', null, { timeout: 5000 })
+        .catch(async () => { throw new Error(`the slider stands at ${await page.inputValue('#in-squelch')}, ${await page.textContent('#out-squelch')}`); });
       assert.ok(button.width <= scope.width, `the button stands on the scope: ${button.width} in ${scope.width}`);
       if (page.viewportSize().width >= 1024) assert.ok(await page.evaluate(() => document.getElementById('in-squelch').getBoundingClientRect().width) >= 90, 'the slider keeps its room');
     });

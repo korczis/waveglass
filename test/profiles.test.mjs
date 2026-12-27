@@ -74,6 +74,10 @@ await test('a server older than profiles is read by its modes, with its own limi
   const list = offered({ modes }, SHIPPED.profiles);
   assert.deepEqual(list.map((p) => [p.short, p.parameters.width.default, p.parameters.width.max]), [['NFM', 10000, 15000]]);
   assert.equal(offered({ profiles: list }, SHIPPED.profiles), list);
+  // it has no squelch by noise and follows no carrier: no slider sets them there, and the page's level decides
+  const nfm = of(offered({ modes: { ...modes, am: modes.nfm } }, SHIPPED.profiles));
+  assert.deepEqual(['nfm', 'am'].map((m) => Object.keys(nfm.get(m).parameters).sort()), [['audio_cut', 'deviation', 'width'], ['width']]);
+  assert.deepEqual(nfm.how({ mode: 'nfm', width: 9000 }).values, { width: 9000, deviation: 5000, audio_cut: 3500 });
   // a program older than the sidebands: what it lacks is named, and what is no button is not missed
   const old = SHIPPED.profiles.filter((p) => ['wfm', 'nfm', 'am'].includes(p.aliases[0]));
   assert.deepEqual(missing(SHIPPED.profiles, of(old)).map((p) => p.short), ['USB', 'LSB']);
