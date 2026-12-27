@@ -34,6 +34,8 @@ test('a row opens by itself once a profile brings its block, and one receiver is
   assert.equal(at(kinds, 'ofdm').state, 'read');
   const heard = families(modulations, kinds, json('server/protocols.json').protocols).flatMap((g) => g.rows).filter((r) => r.state === 'devices').map((r) => r.id);
   assert.deepEqual(heard, ['ook', 'ppm'], 'remotes and aircraft are read without choosing a receiver');
+  const bare = families(modulations, { list: [{ id: 'x.bare' }] }).flatMap((g) => g.rows);
+  assert.ok(bare.every((r) => r.receiver === null && r.state !== 'here'), 'a profile that names no modulation and no block opens no row');
   const twice = [{ id: 'usb', name: 'A', family: 'f', family_name: 'F' }, { id: 'usb', name: 'B', family: 'f', family_name: 'F' }];
   assert.equal(menu(twice, more, plain).match(/value="x\.upper"/g).length, 1);
 });

@@ -68,4 +68,4 @@
   }
 
   root.WaveglassModulations = { STATES, families, counts, used, menu };
-}(typeof globalThis === 'object' ? globalThis : self));
+}(globalThis));
