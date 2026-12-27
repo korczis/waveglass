@@ -46,9 +46,11 @@ fn a_guest_has_a_key_of_its_own_until_it_is_revoked() {
 fn a_key_whose_time_is_over_opens_nothing() {
     let folder = Folder::new("over");
     let guests = Guests::new(&folder.file());
-    let end = now(); // read once: a second may pass between two readings
-    let over = guests.add("old", true, Some(end)).unwrap();
-    assert!(!over.good(end) && over.good(end - 1));
+    // A clock the test controls: the key ends at `t`, so good just before `t`, over at `t`.
+    // Reading now() three times raced a second boundary on a loaded runner and failed by chance.
+    let t = now();
+    let over = guests.add("old", true, Some(t)).unwrap();
+    assert!(!over.good(t) && over.good(t - 1));
     assert_eq!((guests.who(|_| true), guests.still(&over.key)), (None, None));
     assert_eq!(command(&["list"], &guests, "", ""), Ok("old\ttunes\tover".into()));
 }
