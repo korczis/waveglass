@@ -3878,19 +3878,19 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await auto(other), 'true', 'the band\'s own again');
       await page.click('#btn-play');
       // the other way round: who comes after the choice finds it, is told, and leaves it when playing
-      await allControls(page); // the band's own receiver brought the FM view back
-      await page.click('#mode-group [data-mode="nfm"]');
-      await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
-      await other.goto(URL);
-      await other.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
-      assert.equal(await auto(other), 'false', 'picked before this page came');
-      assert.match(await other.textContent('#tune-error'), /Another listener chose the receiver NFM/);
-      await other.click('#btn-play');
-      await other.waitForFunction(() => !!window.__sdr.player);
+      await allControls(other); // the band's own receiver brought the FM view back
+      await other.click('#mode-group [data-mode="nfm"]');
+      await other.waitForFunction(() => window.__sdr.params.mode === 'nfm');
+      await page.goto(URL);
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      assert.equal(await auto(page), 'false', 'picked before this page came');
+      assert.match(await page.textContent('#tune-error'), /Another listener chose the receiver NFM/);
+      await page.click('#btn-play');
+      await page.waitForFunction(() => !!window.__sdr.player);
       assert.deepEqual(await Promise.all([page, other].map((p) => p.evaluate(() => window.__sdr.params.mode))), ['nfm', 'nfm'], 'coming later changes nobody\'s receiver');
-      await other.click('#btn-play');
-      await page.click('#btn-auto-receiver');
-      await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+      await page.click('#btn-play');
+      await other.click('#btn-auto-receiver');
+      await other.waitForFunction(() => window.__sdr.params.mode === 'wfm');
     } finally {
       await other.close();
     }
