@@ -541,8 +541,12 @@ function site() {
       const { last: stood } = await job();
       await page.click('#taken-no');
       await until('it goes on from there when the radio is given back', (j) => j.state === 'running' && j.last.passes >= stood.passes && j.last.at > stood.at);
-      await arrives(page, rows.first().locator('[data-band]')); // a find leads to the page of its band
       await page.close();
+      // a find leads to the page of its band: followed in a page of its own, as what ran before a link is not counted
+      const leaves = await counted('?bridge=mast');
+      await leaves.locator('#scan-found [data-band]').first().waitFor({ timeout: 25000 });
+      await arrives(leaves, leaves.locator('#scan-found [data-band]').first());
+      await leaves.close();
       // on a phone, in Czech, light and dark
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
       const phone = await open('?bridge=mast&lang=cs', { width: 390, height: 844 });
