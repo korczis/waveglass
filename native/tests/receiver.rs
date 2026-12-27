@@ -193,7 +193,8 @@ fn the_shipped_profiles_sound_as_the_modes_did() {
             _ => AmReceiver::new(2_000_000, 300e3, 10e3).map(|mut r| r.process(&iq, &mut old)),
         }.unwrap();
         let mut how = how(&Registry::shipped(), mode);
-        if let How::FmVoice { voice, .. } | How::AmVoice { voice, .. } = &mut how { voice.squelch = 0; }
+        // the modes had neither a squelch nor an AFC: what is left without them is their sound
+        if let How::FmVoice { voice, .. } | How::AmVoice { voice, .. } = &mut how { (voice.squelch, voice.afc) = (0, 0); }
         Receiver::new(2_000_000, 300e3, how).unwrap().process(&iq, &mut new);
         assert!(!old.is_empty() && old == new, "{mode}: not one sample differs");
     }

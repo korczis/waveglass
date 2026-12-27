@@ -161,7 +161,7 @@ await test('what is received: counted when it changes, planned without a change,
   const next = radio.ask({ mode: 'nfm', parameters: { deviation: 2500 } }, AT);
   assert.deepEqual([radio.preview(next).restarts, radio.preview(radio.ask({}, AT)).restarts, radio.told.mode], [true, false, 'wfm']);
   radio.set(next);
-  assert.deepEqual([radio.number, radio.how], [2, { block: 'waveglass.block.receiver.fm-voice', station: false, values: { afc: 0, audio_cut: 3500, ctcss: true, deviation: 2500, hang: 250, squelch: 4, width: 12000 } }]);
+  assert.deepEqual([radio.number, radio.how], [2, { block: 'waveglass.block.receiver.fm-voice', station: false, values: { afc: 2500, audio_cut: 3500, ctcss: true, deviation: 2500, hang: 250, squelch: 4, width: 12000 } }]);
   assert.throws(() => radio.ask({ mode: 'ssb' }, AT), (e) => e.refusals[0].code === 'unknown_profile');
   assert.throws(() => radio.ask({}, { ...AT, offset: 3_999_000 }), /does not fit/);
   assert.throws(() => radio.ask({ parameters: 5 }, AT), (e) => { assert.deepEqual(e.refusals, []); return true; });

@@ -34,7 +34,7 @@
         "audio_cut": { "label": "Audio up to", "help": "Where the audio filter stops passing.", "unit": "Hz", "min": 300, "max": 15000, "step": 100, "default": 3500 },
         "squelch": { "label": "Squelch", "help": "How far a signal must quiet the noise above the voice before you hear it. It reads noise, not strength, so the gain does not move it. 4 dB is enough for silence between calls. 0: always open.", "unit": "dB", "min": 0, "max": 30, "step": 1, "default": 0 },
         "hang": { "label": "Squelch stays open", "help": "How long after the signal has gone, so a short fade does not cut a word.", "unit": "ms", "min": 0, "max": 3000, "step": 50, "default": 250 },
-        "afc": { "label": "Follow the carrier up to", "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned.", "unit": "Hz", "min": 0, "max": 4000, "step": 100, "default": 0 },
+        "afc": { "label": "Follow the carrier up to", "help": "The channel moves after a transmitter that is off its frequency, this far at most. 0: it stays where it is tuned. Of a transmitter farther off than that, the loud words can still clip.", "unit": "Hz", "min": 0, "max": 4000, "step": 100, "default": 0 },
         "ctcss": { "label": "Name the tone under a voice", "help": "A low tone (CTCSS) says which group a call is for. It is named beside the signal; the sound stays as it is.", "default": true }
       }
     },

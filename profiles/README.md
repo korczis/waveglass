@@ -103,11 +103,40 @@ safe from that and loses voices under 7 dB.
 **Limits:** two synthetic voices in white noise, no recording from the air. A hum, a pulse or a neighbour's carrier on an
 empty channel is not covered and may open it.
 
+A steady carrier beside a station makes a tone with it, and a tone above the voice looks like noise to the squelch.
+Measured with the station 15 dB over the noise of its channel. The number is the index with the squelch open; alone the
+station has 0.93 in FM and 0.81 in AM. "Shut" is what the usual squelch does with it:
+
+| Line beside the station | FM: as strong | 5 dB weaker | 10 dB weaker | AM: as strong | 5 dB weaker | 10 dB weaker |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 kHz | heard (0.48) | heard (0.81) | heard (0.86) | heard (0.67) | heard (0.75) | heard (0.78) |
+| 3 kHz | shut (0.41) | heard (0.83) | heard (0.87) | heard (0.74) | heard (0.78) | heard (0.79) |
+| 5 kHz | shut (0.39) | **shut (0.89)** | heard (0.93) | **shut (0.76)** | **shut (0.79)** | **shut (0.80)** |
+
+**Limit:** a steady line about 5 kHz beside the station can keep the squelch shut though the station would be understood,
+in AM even a line 10 dB weaker. Open it by hand then. A lower setting is no cure: in FM 2 dB lets that station through,
+but ten minutes of empty noise read up to 2.2 dB, and in AM the usual 2 dB is shut already.
+
 `hang` (ms) is how long the squelch stays open after the signal has gone, so that a short fade does not cut a word;
 what is heard meanwhile is the noise. `0` shuts it at once.
 
 `afc` (Hz) is how far the channel may follow a transmitter that is off its frequency; `0` leaves it where it is
-tuned. `ctcss` names the low tone under a voice.
+tuned. Narrow FM follows 2500 Hz, AM none.
+
+What is left of the offset stands in the sound as a constant and takes its room. Above the full scale of 5 kHz it clips:
+
+| Off the dial | A handheld, 2.5 kHz of swing: not followed / followed | A ship, 5 kHz of swing: not followed / followed |
+| --- | --- | --- |
+| 1 kHz | 0 / 0 % | 21 / 0 % |
+| 2 kHz | 0 / 0 % | 33 / 0 % |
+| 3 kHz | 21 / 0 % | 40 / 13 % |
+| 4 kHz | 42 / 0 % | 29 / 28 % |
+
+The table counts clipped samples of a 1 kHz tone, 30 dB over the noise of its channel of 12 kHz.
+**Limits:** the loud words of a transmitter more than 2.5 kHz off can still clip. A neighbour 12.5 kHz away and 40 dB
+over the noise did not pull the channel over; a steady carrier nearer than that can. All of it is synthetic.
+
+`ctcss` names the low tone under a voice.
 
 ## Rules: your own decisions
 
