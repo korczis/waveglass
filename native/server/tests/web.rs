@@ -111,7 +111,7 @@ fn answers_as_a_radio(at: &str, token: &[(&str, &str)]) {
     assert_eq!((tune(at, "/api/plan", "{", &[]).0, tune(at, "/api/plan", r#"{"profile":"ssb"}"#, &[]).0), (400, 400));
     assert_eq!(get(at, "/api/plan").1["plan"]["profile"], "waveglass.profile.analog.fm.broadcast");
     assert_eq!(get(at, "/api/profiles").1["profiles"].as_array().unwrap().len(), shipped());
-    for path in ["/api/nothing", "/api/radios"] {
+    for path in ["/api/nothing", "/api/radios", "/api/switches"] {
         assert_eq!(get(at, path).0, 404, "{path}");
     }
     assert_eq!(tune(at, "/api/status", "", token).0, 404);

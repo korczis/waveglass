@@ -95,6 +95,9 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
     assert_eq!(w.tune(&"x".repeat(5000)), (400, json!({ "error": "the body did not come, or is over 4096 bytes" })));
     assert_eq!(w.tune(r#"{"freq":1}"#), (400, json!({ "error": "freq must be within 1000000..6000000000 Hz" })));
     assert_eq!(w.get("/api/params").1["freq"], 98_500_000);
+    let (short, all) = (w.get("/api/switches").1, w.get("/api/status").1);
+    assert_eq!((&short["driver"]["id"], &short["limits"]["switches"]), (&all["driver"]["id"], &all["limits"]["switches"]));
+    assert!(short["limits"]["switches"].as_array().is_some_and(|s| !s.is_empty()), "{short}");
     assert_eq!((w.get("/api/nothing").0, w.send("POST", "/api/params", "").0), (404, 404));
 
     let f = w.get("/api/spectrum").1;
@@ -220,6 +223,32 @@ fn the_program_is_a_worker_and_ends_with_its_input() {
     assert!(line.starts_with(r#"{"waveglass":"worker/1","port":"#), "{line}");
     drop(p.stdin.take());
     assert!(p.wait().unwrap().success());
+}
+
+/// The server asks for the switches before a tuning: a program started for that would hold the tuning up.
+#[test]
+fn what_the_switches_do_is_said_without_starting_a_program() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("waveglass-switches-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // the only program there is to find writes down that it ran
+    std::fs::write(dir.join("uname"), "#!/bin/sh\necho ran >> \"$0.log\"\necho kernel\n").unwrap();
+    std::fs::set_permissions(dir.join("uname"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let ran = || std::fs::read_to_string(dir.join("uname.log")).unwrap_or_default().lines().count();
+    let mut p = Command::new(env!("CARGO_BIN_EXE_waveglass")).args(["worker", "a", "driver=sim"]).env("PATH", &dir)
+        .env("WAVEGLASS_WORKER_SECRET", "s3cret").env("WAVEGLASS_STATION", "Attic").env(RECORD_ENV, record("sim").to_string()).env("WAVEGLASS_ROOT", root())
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let (mut line, mut out) = (String::new(), BufReader::new(p.stdout.take().unwrap()));
+    out.read_line(&mut line).unwrap();
+    let port = serde_json::from_str::<Value>(&line).unwrap()["port"].clone();
+    let w = Worker { base: format!("http://127.0.0.1:{port}"), input: None, done: None };
+    let before = ran();
+    assert_eq!(w.get("/api/switches").1["limits"]["switches"][0]["id"], record("sim")["switches"][0]["id"]);
+    assert_eq!(ran(), before);
+    assert_eq!((w.get("/api/status").1["kernel"].as_str(), ran()), (Some("kernel"), before + 1), "the look at it works");
+    drop(p.stdin.take());
+    assert!(p.wait().unwrap().success());
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

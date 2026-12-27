@@ -49,6 +49,9 @@ impl Own {
         if asked.method == "POST" && !asked.path.starts_with("/api/plan") && !self.token.is_empty() && !same(asked.header("authorization"), &format!("Bearer {}", self.token)) {
             return Err((401, "tuning needs the bearer token".into()));
         }
+        if asked.path.split('?').next() == Some("/api/switches") {
+            return Err((404, "not found".into())); // between a server of many radios and its radio; the status says it here
+        }
         if asked.path.split('?').next() == Some("/api/status") {
             let mut status = self.radio.status();
             let simulated = status["simulated"] == true;
