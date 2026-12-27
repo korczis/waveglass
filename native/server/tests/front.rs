@@ -950,7 +950,7 @@ fn a_radio_that_scans_stands_still_for_a_listener_and_answers_for_its_whole_rang
     assert_eq!((ask("changes?bridge=a").0, ask("explain?bridge=a&mhz=98").0, ask("explain?bridge=a").0), (200, 200, 400));
     let told = post(&format!("{}/mcp?bridge=a", s.base), &[("Content-Type", "application/json")], json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "survey", "arguments": { "seconds": 0 } } })).1.to_string();
     assert!(told.contains("94") && told.contains("102"), "an agent asks the same memory: {told}");
-    let revision = manage(&s, "GET", "", Value::Null).1["revision"].clone();
+    let revision = manage(&s, "GET", "", Value::Null).1["radios"][0]["revision"].clone();
     assert_eq!(manage(&s, "PATCH", "/a", json!({ "revision": revision, "job": null })).0, 200);
     let (code, why) = ask("survey?bridge=a");
     assert_eq!((code, why["error"].as_str()), (404, Some("the radio Attic has no job that scans")));
