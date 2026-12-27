@@ -512,9 +512,9 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
     for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/jobs")).unwrap().map(|f| f.unwrap().path()) {
         let given = radio(&["job", "a", file.to_str().unwrap()]);
         let kind = file.file_name().unwrap().to_str().unwrap().split('-').next().unwrap();
-        assert!(given.0 && given.1.starts_with(&format!("{kind} 43")), "{file:?}: {given:?}");
+        assert!(given.0 && given.1.starts_with(&format!("{kind} {}", if kind == "scan" { "87.5000 MHz to 108.0000 MHz: " } else { "43" })), "{file:?}: {given:?}");
         assert!(radio(&["job", "a", "start"]).0);
-        until("the example runs", || { let now = radio(&["job", "a"]).1; now.contains(": running, noise -") || now.contains(": running, devices ") });
+        until("the example runs", || { let now = radio(&["job", "a"]).1; [": running, noise -", ": running, devices ", ": running, passes "].iter().any(|w| now.contains(w)) });
     }
     // a job in words, its own fields among them, and what it received
     let words = ["job", "a", "decode", "freq=434000000", "rate=2000000", "protocols=nexus-th,ev1527", "keep.readings=500"];

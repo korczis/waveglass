@@ -139,7 +139,8 @@ fn job(r: &Value) -> String {
         return "no job".into();
     }
     let mhz = |v: &Value| format!("{:.4} MHz", v.as_f64().unwrap_or(0.0) / 1e6);
-    let mut line = format!("{} {}: {}", job["kind"].as_str().unwrap_or_default(), mhz(&job["tuning"]["freq"]), fares["state"].as_str().unwrap_or_default());
+    let place = if job["from"].is_null() { mhz(&job["tuning"]["freq"]) } else { format!("{} to {}", mhz(&job["from"]), mhz(&job["to"])) };
+    let mut line = format!("{} {place}: {}", job["kind"].as_str().unwrap_or_default(), fares["state"].as_str().unwrap_or_default());
     if let Some(why) = fares["why"].as_str() {
         line += &format!(" ({why})");
     }
@@ -152,6 +153,9 @@ fn job(r: &Value) -> String {
     }
     if let Some(kept) = last["readings"].as_u64() {
         line += &format!(", devices {}, readings {kept}", last["devices"]);
+    }
+    if let Some(found) = last["found"].as_u64() {
+        line += &format!(", passes {}, looked at {:.0} %, found {found}", last["passes"], last["seen"].as_f64().unwrap_or(0.0) * 100.0);
     }
     if last["newest"].is_object() {
         line += &format!(", the newest from {}", said(&last["newest"], &last["newest"]["protocol"]));

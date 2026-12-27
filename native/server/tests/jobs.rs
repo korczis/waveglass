@@ -68,7 +68,7 @@ fn the_states_are_the_proven_ones() {
                 seen[4] += 1;
             }
             _ => {
-                let peaks: Vec<Peak> = case[1].as_array().unwrap().iter().map(|db| Peak { hz: 1.0, db: db.as_f64().unwrap() }).collect();
+                let peaks: Vec<Peak> = case[1].as_array().unwrap().iter().map(|db| Peak { hz: 1.0, db: db.as_f64().unwrap(), name: None }).collect();
                 assert_eq!(strongest(&peaks).map(|p| p.db), case[2].as_f64(), "{line}");
                 seen[2] += 1;
             }
@@ -104,7 +104,7 @@ fn a_job_is_read_back_as_it_was_and_what_it_may_not_say_is_named() {
     // nothing that transmits or powers an antenna has a name here
     assert_eq!(no(json!({ "kind": "watch", "tuning": { "freq": 1, "tx": true, "biastee": true } })), "the tuning of a job of the kind watch takes no tx, biastee");
     let secret = no(json!({ "kind": "opensesame", "tuning": band }));
-    assert_eq!(secret, "there is no such kind of job; there is watch, decode");
+    assert_eq!(secret, "there is no such kind of job; there is watch, decode, scan");
     for (tuning, why) in [
         (json!({}), "a job of the kind watch needs tuning.freq, the middle of its band in whole Hz"),
         (json!({ "freq": "433920000" }), "a job of the kind watch needs tuning.freq, the middle of its band in whole Hz"),
@@ -117,7 +117,7 @@ fn a_job_is_read_back_as_it_was_and_what_it_may_not_say_is_named() {
     }
     assert!(serde_json::from_value::<Job>(json!({ "tuning": band })).unwrap_err().to_string().contains("kind"));
     let ids: Vec<_> = KINDS.iter().map(|k| (k.id, k.about.is_empty())).collect();
-    assert_eq!(ids, [("watch", false), ("decode", false)]);
+    assert_eq!(ids, [("watch", false), ("decode", false), ("scan", false)]);
 }
 
 #[test]

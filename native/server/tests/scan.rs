@@ -1,7 +1,8 @@
 //! The job `scan` on a radio that moves: it answers a tuning like a real one, with a few frames of the old band
 //! still in its buffers, and carries the signals that stand in the band it is on.
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use waveglass::hub::{Bounds, Hub, Reader};
@@ -29,6 +30,11 @@ fn scan(more: &Value) -> Value {
     whole
 }
 
+/// Ten minutes ago, so its fast clock stays behind ours.
+fn beginning() -> f64 {
+    static AT: LazyLock<f64> = LazyLock::new(|| SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64() - 600.0);
+    *AT
+}
 /// The spectrum of a band `t` seconds after the beginning.
 fn frame(t: f64, freq: f64, rate: f64) -> Value {
     let bins = 256;
@@ -36,7 +42,7 @@ fn frame(t: f64, freq: f64, rate: f64) -> Value {
     let mut db = vec![-90.0; bins as usize];
     let here: Vec<f64> = SIGNALS.into_iter().filter(|s| (s - freq).abs() < rate * 0.45).collect();
     here.iter().for_each(|s| db[at(*s)] = -50.0);
-    json!({ "t": 1_766_700_000.0 + t, "freq": freq, "rate": rate, "floor": -90.0, "db": db,
+    json!({ "t": beginning() + t, "freq": freq, "rate": rate, "floor": -90.0, "db": db,
         "peaks": here.iter().map(|s| json!({ "hz": s, "db": -50.0, "name": if *s < 102e6 { json!("Test FM") } else { json!(null) } })).collect::<Vec<_>>() })
 }
 
@@ -45,12 +51,12 @@ struct Air { tuner: Arc<Mutex<Tuner>>, hub: Hub }
 impl Air {
     fn new(rate: f64) -> Arc<Self> {
         let tuner = Arc::new(Mutex::new(Tuner { freq: 50e6, rate, stale: vec![], viewers: 0, listeners: 0, asked: vec![], answers: vec![], highest: f64::INFINITY, back: false }));
-        let (of, mut n) = (tuner.clone(), 0.0);
+        let (of, sent) = (tuner.clone(), AtomicU32::new(0));
         let hub = Hub::new(Bounds { readers: 4, queue: 64, patience: 64 }, move |feed| {
             while feed.wanted() {
                 let (freq, rate) = { let mut t = of.lock().unwrap(); t.stale.pop().unwrap_or((t.freq, t.rate)) };
-                n += 0.05; // its clock runs twenty-five times as fast as ours
-                drop(feed.put(format!("data: {}\n\n", frame(n, freq, rate)).into_bytes()));
+                let n = f64::from(sent.fetch_add(1, Relaxed)) * 0.05; // its clock runs twenty-five times as fast as ours
+                let _ = feed.put(format!("data: {}\n\n", frame(n, freq, rate)).into_bytes());
                 std::thread::sleep(ms(2));
             }
         });
@@ -150,6 +156,16 @@ fn it_goes_through_the_range_and_says_what_it_found_and_how_much_it_saw() {
         assert_eq!(a.as_object().unwrap().keys().collect::<Vec<_>>(), ["rate", "freq"]);
         assert!((FROM..=TO).contains(&a["freq"].as_f64().unwrap()), "{a}");
     }
+}
+
+#[test]
+fn another_job_never_shows_what_the_scan_found() {
+    let s = Stage::new(RATE, |_| {});
+    s.pass(1);
+    let radio: Radio = serde_json::from_value(json!({ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": { "kind": "watch", "tuning": { "freq": 98_000_000 } } })).unwrap();
+    s.runner.apply(&[radio], Some("a"));
+    assert_eq!(s.runner.told("a").unwrap()["last"]["passes"], Value::Null, "from the moment it is given");
+    assert!(s.runner.ask("a", "survey", &serde_json::Map::new()).is_none());
 }
 
 #[test]

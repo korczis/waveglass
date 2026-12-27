@@ -222,6 +222,20 @@ fn main() {
         assert_eq!(watched.last(0.0).expect("a look")["strongest"]["dbfs"], -20.0);
     }), 5.0);
     decoding(&mut figure);
+    // a scan reads as many, each of another window, and answers the list of radios from all it found
+    let scan: waveglass::jobs::Job = serde_json::from_value(json!({ "kind": "scan", "tuning": { "rate": 2_000_000 }, "from": 400_000_000, "to": 480_000_000, "look_ms": 200 })).expect("a job");
+    let mut scanned = (waveglass::jobs::scan::KIND.keeper)(&scan);
+    let mut at = 0.0;
+    let mut look = || {
+        let freq = scanned.centre().expect("a middle") as f64;
+        at += 0.3;
+        let event = format!("data: {}\n\n", json!({ "t": at, "freq": freq, "rate": 2_000_000, "floor": -90.0, "db": vec![-90.0; 1024],
+            "peaks": (0..40).map(|i| json!({ "hz": freq - 800_000.0 + f64::from(i) * 40_000.0, "db": -50, "name": null })).collect::<Vec<_>>() }));
+        scanned.take(waveglass::jobs::Frame::read(event.as_bytes()).expect("a frame"));
+    };
+    (0..400).for_each(|_| look());
+    figure("native/server/jobs/scan.rs: a look while the signals of 80 MHz are known", fastest(50, look), 10.0);
+    figure("native/server/jobs/scan.rs: what the list of radios says of it", fastest(50, || assert!(scanned.last(at).expect("a look")["found"].as_u64() > Some(100))), 20.0);
     let levels: Vec<f64> = (0..1024).map(|i| -80.0 - f64::from(i % 7)).collect();
     figure("native/server/jobs/watch.rs: 100 frames of 1024 bins as rows of 64", fastest(100, || (0..100).for_each(|_| assert_eq!(waveglass::jobs::watch::row(std::hint::black_box(&levels), 64).len(), 64))), 5.0);
     let job: waveglass::jobs::Job = serde_json::from_value(json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "switches": { "biastee": false } } })).expect("a job");

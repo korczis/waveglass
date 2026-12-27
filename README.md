@@ -510,7 +510,7 @@ them are jobs, so equal numbers mean that nobody watches. No job transmits or pu
 an antenna: one that says so is refused when it is saved and again before it runs
 ([the proof for the antenna](proofs/Waveglass/Jobs.lean)). In the API a job is `job` of a radio, set with `PATCH /api/radios/<id>`
 and the admin key; anybody who sees the radio reads it and its state in `/api/bridges` and `/api/status`, an agent
-with the tool `bridges`. A job as a file: [watch](examples/jobs/watch-433-mhz.json), [decode](examples/jobs/decode-433-mhz.json); [an example of each state](test/job-states.json), and [why it is built
+with the tool `bridges`. A job as a file: [watch](examples/jobs/watch-433-mhz.json), [decode](examples/jobs/decode-433-mhz.json), [scan](examples/jobs/scan-fm.json); [an example of each state](test/job-states.json), and [why it is built
 so](.ai/repo/adrs/0028-a-radio-has-a-job.md).
 
 **What a radio's process is.** The same program: `waveglass serve` starts `waveglass worker` for each radio

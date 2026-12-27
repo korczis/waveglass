@@ -431,6 +431,60 @@ function site() {
       assert.deepEqual(await job(), {});
     });
 
+    await step('a radio scans a range with no page open; the page shows its finds, and one leads to its sound and to its band', async () => {
+      radio('add', 'mast', 'sim', 'name=Mast');
+      radio('on', 'mast');
+      radio('job', 'mast', 'scan', 'rate=8000000', 'from=87500000', 'to=108000000', 'look_ms=300');
+      const job = async () => ((await (await fetch(`${url}/api/bridges`)).json()).bridges.find((b) => b.id === 'mast') || {}).job || {};
+      const until = async (what, holds) => {
+        const end = Date.now() + 40000;
+        let now = await job();
+        while (!holds(now) && Date.now() < end) { await new Promise((ok) => { setTimeout(ok, 100); }); now = await job(); }
+        assert.ok(holds(now), `${what}: ${JSON.stringify(now)}`);
+        return now;
+      };
+      const { last } = await until('one pass', (j) => (j.last || {}).passes >= 1);
+      assert.ok(last.seen > 0.95 && last.found >= 3, JSON.stringify(last));
+      assert.match(radio('job', 'mast'), /^scan 87\.5000 MHz to 108\.0000 MHz: running, passes \d+, looked at \d+ %, found \d+/);
+      const page = await open('?bridge=mast');
+      const rows = page.locator('#scan-found li');
+      await rows.nth(2).waitFor({ timeout: 25000 });
+      assert.match(await page.locator('#scan-title').innerText(), /^This radio scans 87\.5 to 108 MHz$/);
+      assert.match(await page.locator('#scan-found').innerText(), /9\d % of the range looked at|100 % of the range looked at/);
+      assert.equal(await page.locator('#band-tabs').isVisible(), false, 'one view at a time');
+      assert.match(await rows.first().locator('[data-band]').getAttribute('href'), /bands\/fm-broadcast/);
+      await rows.first().locator('[data-ask]').click();
+      assert.match(await rows.first().innerText(), /Measured[\s\S]*Allocated/);
+      await page.screenshot({ path: path.join(OUT, 'scan-desktop.png') });
+      await page.click('#scan-switch [data-view="band"]');
+      assert.deepEqual([await page.locator('#band-tabs').isVisible(), await page.locator('#scan-view').isVisible()], [true, false]);
+      await page.click('#scan-switch [data-view="scan"]');
+      // a find is listened to: the radio is the reader's, and what the scan found stays to go on with
+      const at = Number(/\d+\.\d{3}/.exec(await rows.nth(1).innerText())[0]);
+      await rows.nth(1).locator('button').first().click();
+      await page.waitForFunction((m) => Math.abs(window.__sdr.params.listen - m * 1e6) <= 100000, at, { timeout: 25000 });
+      await until('it is the reader\'s', (j) => j.state === 'elsewhere');
+      await page.waitForFunction(() => /^The scan of 87\.5 to 108 MHz stands$/.test(document.getElementById('scan-title').textContent), null, { timeout: 25000 });
+      assert.ok(await rows.count() >= 3);
+      await page.close();
+      // on a phone, in Czech, light and dark
+      const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+      const phone = await open('cs/?bridge=mast', { width: 390, height: 844 });
+      await phone.locator('#scan-found li').first().waitFor({ timeout: 25000 });
+      const small = await phone.$$eval('#scan-switch button, #scan-found button, #scan-found a', (els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 90)));
+      assert.deepEqual(small, []);
+      assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing is wider than the phone');
+      for (const dark of [false, true]) {
+        await phone.evaluate((d) => document.documentElement.classList.toggle('dark', d), dark);
+        await phone.evaluate(axe);
+        const bad = await phone.evaluate(() => window.axe.run('#band-view', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 120)}`)));
+        assert.deepEqual(bad, [], dark ? 'dark' : 'light');
+        await phone.locator('#band-view').screenshot({ path: path.join(OUT, `scan-phone-cs${dark ? '-dark' : ''}.png`) });
+      }
+      await phone.close();
+      radio('remove', 'mast');
+    });
+
     await step('no page errors', async () => assert.deepEqual(errors, []));
     if (coverage) {
       const lines = await coverage.stop();

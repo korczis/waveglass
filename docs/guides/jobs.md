@@ -10,18 +10,21 @@ left, the server lets the device go. A radio with a job is read by the server it
 page open. One can stand on [433 MHz](band:433-mhz-ism) while you listen to
 [FM broadcast](band:fm-broadcast) on the other.
 
-There are two kinds of job:
+There are three kinds of job:
 
 - **watch**: the radio stands on a band. The server keeps one small result of it: when it last received, the noise
   floor, the strongest signal, and the last frame as a coarse row of at most {{job_row}} levels.
 - **decode**: the radio stands on a band and the server keeps what the devices there said, by the
   [protocol records](feature:device-protocols): the temperature of a thermometer, the door contact that opened.
+- **scan**: the radio goes through a whole range, window by window, again and again. The server remembers which part
+  it looked at, which signals stood there, how strong they were, since when, and in how many of the looks.
 
 ## Give a radio its job
 
 A job is a few lines of data in the radio's record: its kind, its tuning and what its kind takes beside them. The
 one below is [a file of the repository](file:examples/jobs/decode-433-mhz.json), and there is
-[one that only watches](file:examples/jobs/watch-433-mhz.json):
+[one that only watches](file:examples/jobs/watch-433-mhz.json), and
+[one that scans the FM band](file:examples/jobs/scan-fm.json):
 
 ```sh
 export WAVEGLASS_ADMIN_KEY=...          # the key the server manages its radios with
@@ -35,8 +38,8 @@ waveglass radio job garden stop         # and start, remove
 `garden` is the id of a radio [the server has](feature:many-radios). Over HTTP a job is set by
 [changing the radio](operation:patch-api-radios-id), with the same key. Everybody who sees the radio
 sees its job, in [the list of radios](operation:get-api-bridges) and in
-[the radio's status](operation:get-api-status); an agent asks the tool [`bridges`](tool:bridges). The page does
-not show jobs yet.
+[the radio's status](operation:get-api-status); an agent asks the tool [`bridges`](tool:bridges). The page shows
+a scan; the other two kinds it does not show yet.
 
 <!-- spec:job -->
 
@@ -61,6 +64,27 @@ has until it is too old.
 A device has only the number this job gave it, in the order they were heard. What it sends of itself on the air is
 never given out, here as in the page, so after its radio started again the same thermometer is a new device. Car
 keys, rolling codes and tyre sensors are not among the protocols.
+
+## What a scan finds
+
+A window is as wide as `tuning.rate`. The radio stands in each for `look_ms` milliseconds, {{job_look_ms}} unless you
+say otherwise, and goes on. A second pass is laid half a window aside, because a radio does not hear well at its own
+middle and at its edges. What it never looked at is said to be unknown, not quiet. The range is yours to choose, up to
+{{job_windows}} windows; a radio that cannot reach a part of it says so, and the scan ends there.
+
+Open the page on that radio: beside the band's own view it has **Scanned range**, with how far the scan is and every
+signal it found. A find leads on to its sound, to the page of its band, and to the grounds on which it is called what
+it is. Over HTTP the same are [how much was looked at](operation:get-api-survey),
+[the signals](operation:get-api-emissions), [what is new and what is gone](operation:get-api-changes) and
+[one frequency](operation:get-api-explain); an agent asks the tools [`survey`](tool:survey),
+[`emissions`](tool:emissions), [`changes`](tool:changes) and [`explain`](tool:explain).
+
+**It moves the radio.** While somebody listens it stands still, and goes on when they stop. Who only looks at the
+spectrum sees it jump; tune, and the radio is yours, as with every job. Listening to a find is such a tune: the scan
+stops there, keeps what it found, and waits until you start it again.
+
+A name in a find comes from the air, where anybody can send one. What it found is kept in memory only, so a restart
+of the server forgets it.
 
 ## What its state says
 
@@ -90,6 +114,7 @@ it back, is not there yet.
 It never puts a voltage on an antenna, and it never transmits: a tuning that names either is refused when it is
 saved, and once more before it runs. That no antenna gets a voltage, and that a stopped job never holds a radio,
 is [proven in Lean](file:proofs/Waveglass/Jobs.lean), and so is
-[the bound of what it keeps](file:proofs/Waveglass/Readings.lean); the server's tests replay the proofs' own cases.
+[the bound of what it keeps](file:proofs/Waveglass/Readings.lean),
+and that [a scan never leaves its range](file:proofs/Waveglass/Scan.lean); the server's tests replay the proofs' own cases.
 
 A job of today records no samples and no sound, and what it keeps does not survive a restart of the server.

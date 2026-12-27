@@ -114,8 +114,11 @@ impl Shift {
         Self { radio: radio.clone(), tell, seen, reads, thread: Some(thread) }
     }
     fn be(&mut self, radio: &Radio, event: Option<Event>) {
-        self.radio = radio.clone();
         let mut seen = lock(&self.seen);
+        if !same_job(&self.radio, radio) {
+            seen.kept = None; // what is there is another job's; its own thread puts the new one's there
+        }
+        self.radio = radio.clone();
         if let Some(event) = event {
             // said at once; its own thread comes to it within a frame
             let next = seen.at.after(event);
@@ -129,6 +132,10 @@ impl Drop for Shift {
         let _ = self.tell.send(Order::End);
         let _ = self.thread.take().map(JoinHandle::join);
     }
+}
+
+fn same_job(was: &Radio, now: &Radio) -> bool {
+    was.job.as_ref().is_some_and(|was| now.job.as_ref().is_some_and(|job| job.same(was)))
 }
 
 fn wanted(radio: &Radio) -> bool {
@@ -251,8 +258,8 @@ impl Work {
             };
             match order {
                 Ok(Order::Be(radio, event)) => {
-                    if !self.radio.job.as_ref().is_some_and(|was| radio.job.as_ref().is_some_and(|job| job.same(was))) {
-                        lock(&self.seen).kept = keeper(&radio); // what is there is another job's
+                    if !same_job(&self.radio, &radio) {
+                        lock(&self.seen).kept = keeper(&radio);
                     }
                     self.radio = *radio;
                     if let Some(event) = event {

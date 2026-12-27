@@ -552,6 +552,281 @@
         ]
       }
     },
+    "/api/survey": {
+      "get": {
+        "summary": "How much of its range a scanning radio looked at, and what it found, in stretches",
+        "parameters": [
+          {
+            "name": "from_mhz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "description": "Where the range begins, MHz; left out, that end of the scan's range"
+          },
+          {
+            "name": "points",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "number"
+            },
+            "description": "In at most how many stretches"
+          },
+          {
+            "name": "to_mhz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "description": "Where the range ends, MHz; left out, that end of the scan's range"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the same answer as the tool survey gives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a value the question does not take, with the reason"
+          },
+          "404": {
+            "description": "the radio has no job that scans"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        }
+      }
+    },
+    "/api/emissions": {
+      "get": {
+        "summary": "The signals a scanning radio found, the strongest first",
+        "parameters": [
+          {
+            "name": "from_mhz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "description": "Where the range begins, MHz; left out, that end of the scan's range"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 500,
+              "minimum": 1,
+              "type": "number"
+            },
+            "description": "The most signals told; `more` says how many were left out"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "any",
+              "enum": [
+                "any",
+                "active",
+                "gone",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            "description": "Only those there now, gone, or not looked at lately"
+          },
+          {
+            "name": "to_mhz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "description": "Where the range ends, MHz; left out, that end of the scan's range"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the same answer as the tool emissions gives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a value the question does not take, with the reason"
+          },
+          "404": {
+            "description": "the radio has no job that scans"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        }
+      }
+    },
+    "/api/changes": {
+      "get": {
+        "summary": "What a scanning radio found new, and what is gone, since a time",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 500,
+              "minimum": 1,
+              "type": "number"
+            },
+            "description": "The most signals told; `more` says how many were left out"
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "maximum": 525600,
+              "minimum": 0,
+              "type": "number"
+            },
+            "description": "How far back"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the same answer as the tool changes gives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a value the question does not take, with the reason"
+          },
+          "404": {
+            "description": "the radio has no job that scans"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        }
+      }
+    },
+    "/api/explain": {
+      "get": {
+        "summary": "What a scanning radio knows of one frequency, and on what grounds",
+        "parameters": [
+          {
+            "name": "mhz",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "description": "The frequency, MHz"
+          },
+          {
+            "$ref": "#/components/parameters/bridge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the same answer as the tool explain gives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a value the question does not take, with the reason"
+          },
+          "404": {
+            "description": "the radio has no job that scans"
+          },
+          "503": {
+            "description": "the radio bridge does not answer, or none by that id is known, with the reason"
+          }
+        }
+      }
+    },
     "/api/params": {
       "get": {
         "summary": "Current tuning",
@@ -1681,24 +1956,22 @@
           "kind": {
             "enum": [
               "watch",
-              "decode"
+              "decode",
+              "scan"
             ],
-            "description": "watch: the radio stands on a band. decode: it stands on one and keeps what its devices said"
+            "description": "watch: the radio stands on a band. decode: it stands on one and keeps what its devices said. scan: it goes through a whole range, window by window, and remembers what it found"
           },
           "tuning": {
             "type": "object",
-            "required": [
-              "freq"
-            ],
             "additionalProperties": false,
             "properties": {
               "freq": {
                 "type": "integer",
-                "description": "The middle of the band, Hz. The radio's own spike stands there, so a decode job is tuned beside the frequency its devices send at"
+                "description": "The middle of the band, Hz. The radio's own spike stands there, so a decode job is tuned beside the frequency its devices send at. watch and decode need it, a scan takes none"
               },
               "rate": {
                 "type": "integer",
-                "description": "Its width, Hz; left out, what the radio has then. A decode job needs it, from 250000 to 10000000"
+                "description": "Its width, Hz; left out, what the radio has then. A decode job needs it, from 250000 to 10000000. A scan needs it too, the width of one window, from 250000 to 20000000"
               },
               "fft": {
                 "type": "integer"
@@ -1744,6 +2017,23 @@
                 "description": "None older than this, in seconds, is kept or told"
               }
             }
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "scan only, and needed there: where its range begins, Hz"
+          },
+          "to": {
+            "type": "integer",
+            "maximum": 10000000000,
+            "description": "scan only, and needed there: where its range ends, Hz. At most 7200 windows"
+          },
+          "look_ms": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 60000,
+            "default": 500,
+            "description": "scan only: how long it looks at one window, ms"
           },
           "on": {
             "type": "boolean",
@@ -1804,7 +2094,7 @@
           },
           "last": {
             "type": "object",
-            "description": "The small result of its kind; absent before the first frame. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz. Of a decode: at, how many devices and readings it keeps, and the newest reading or null; /api/readings has them all",
+            "description": "The small result of its kind; absent before the first frame. Of a watch: at (seconds since 1970), floor_dbfs, strongest with hz and dbfs or null, and row, the frame drawn small, between the two edges hz. Of a decode: at, how many devices and readings it keeps, and the newest reading or null; /api/readings has them all. Of a scan: at, the two ends hz of its range, how far it is, how much of the range it ever saw, how many signals it found and up to three of the strongest; /api/survey, /api/emissions, /api/changes and /api/explain have the rest",
             "properties": {
               "hz": {
                 "type": "array",
@@ -1835,6 +2125,7 @@
               "strongest": {
                 "type": [
                   "object",
+                  "array",
                   "null"
                 ],
                 "properties": {
@@ -1844,7 +2135,8 @@
                   "dbfs": {
                     "type": "number"
                   }
-                }
+                },
+                "description": "Of a watch: the strongest signal. Of a scan: up to three, as /api/emissions tells them"
               },
               "devices": {
                 "type": "integer",
@@ -1874,6 +2166,36 @@
                     "type": "object"
                   }
                 }
+              },
+              "passes": {
+                "type": "integer",
+                "description": "Of a scan: how often it went through the whole range"
+              },
+              "window": {
+                "type": "integer",
+                "description": "Of a scan: the window it stands in, from 1"
+              },
+              "windows": {
+                "type": "integer",
+                "description": "Of a scan: how many windows its range takes"
+              },
+              "on_mhz": {
+                "type": "number",
+                "description": "Of a scan: the middle of that window"
+              },
+              "pass_s": {
+                "type": "number",
+                "description": "Of a scan: about how long one pass takes"
+              },
+              "seen": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Of a scan: the part of its range it ever looked at"
+              },
+              "found": {
+                "type": "integer",
+                "description": "Of a scan: signals it remembers"
               }
             }
           }
