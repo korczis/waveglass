@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import '../src/cushion.js';
 import '../src/patience.js';
 import '../src/pan.js';
+import '../src/stations.js';
 import '../src/remote-keys.js';
 import '../src/rows.js';
 import '../src/radios.js';
@@ -45,6 +46,9 @@ check('a proof with a hole, or without a theorem, is refused', () => {
 });
 await check('an answer other than the proven one is named', async () => {
   const page = { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience };
+  page.stations = globalThis.WaveglassStations;
+  assert.equal(await differs(['["raster",5000,10000,26970000,26975000,26965000,26975000]'], page), '');
+  assert.match(await differs(['["raster",5000,10000,26970000,26980000,26965000,26975000]'], page), /the page says 26975000,26965000,26975000/);
   assert.match(await differs(['["echo",3,2,90200000,89600000,89600000]'], page),
     /the page says 90200000/);
   assert.match(await differs(['["remoteKey","A",2,1,"B",true,false,"B"]'], page),
