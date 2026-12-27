@@ -21,7 +21,7 @@ const { window } = new JSDOM(read('src/index.html').replace(/<script[\s\S]*?<\/s
 Object.assign(globalThis, { window, document: window.document });
 Object.assign(globalThis, { devicePixelRatio: 1, innerWidth: 1200, innerHeight: 800, addEventListener: window.addEventListener.bind(window), Event: window.Event });
 for (const k of ['localStorage', 'location', 'history']) Object.defineProperty(globalThis, k, { configurable: true, value: window[k] });
-for (const k of ['WaveglassScanner', 'WaveglassActivity']) window[k] = globalThis[k];
+for (const k of ['WaveglassScanner', 'WaveglassActivity', 'WaveglassFloor']) window[k] = globalThis[k];
 Object.assign(window.HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
 window.Alpine = { store: (name, value) => { window.Alpine[name] = value; } };
 for (const f of ['panels/kit', 'radios', 'address', 'signals', 'tuner', 'memories', 'band-view', 'front-end', 'theme', 'pulse', 'rail', 'tips', 'webmcp', 'bridges']) await import(`../src/${f}.js`);
