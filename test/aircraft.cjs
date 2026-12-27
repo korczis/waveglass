@@ -293,6 +293,25 @@ const radio = (id, rates) => {
       await plane.locator('svg').click();
       await popup.waitFor({ state: 'detached' });
     });
+    await step('aircraft heard one after another all stand inside the map', async () => {
+      await type('98'); // the band is left and opened again, and with it a new map
+      await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
+      await page.evaluate(() => {
+        window.__most = 1;
+        window.__as = (f) => { if (f.devices) f.devices.devices = f.devices.devices.filter((d) => 'latitude' in d.values).sort((a, b) => a.device - b.device).slice(0, window.__most); };
+      });
+      await adsb();
+      await page.click('#tab-map');
+      for (const n of Array.from({ length: SENT }, (_, i) => i + 1)) {
+        await page.evaluate((k) => { window.__most = k; }, n);
+        await page.waitForFunction((k) => { // each with its middle in the picture, and not under its edge
+          const map = document.querySelector('#panel-map canvas').getBoundingClientRect();
+          const planes = [...document.querySelectorAll('#panel-map .wg-plane svg')].map((e) => e.getBoundingClientRect());
+          return planes.length === k && planes.every((p) => p.left >= map.left && p.right <= map.right && p.top >= map.top && p.bottom <= map.bottom);
+        }, n);
+        await page.waitForTimeout(600); // the map has come to rest before the next one is heard
+      }
+    });
     await step('over a loaded basemap the way of the chosen aircraft is drawn wider and in its own colour', async () => {
       // a basemap of our own: what is drawn over it is tested, not the tiles of another server
       await page.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#dddddd' } }] } }));

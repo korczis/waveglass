@@ -64,7 +64,8 @@
     let styled = false; // the basemap style loaded: the trail source and layer exist
     let failed = false;
     let pending = null; // the last frame seen before the map was made
-    let fitted = false;
+    let area = null;    // what the map was fitted to
+    let mine = false;   // the reader took hold of the map: it is not moved under them any more
     let lastTrails = { type: 'FeatureCollection', features: [] };
     let chosen = null;  // the aircraft whose reading is open: its way and its name stand out
     const markers = new Map(); // device -> { marker, el, popup }
@@ -124,6 +125,7 @@
       // console error to fail a test over: having this handler keeps MapLibre quiet, and the aircraft
       // still show as their own overlay above a blank basemap.
       map.on('error', () => {}); // untested: only a failed basemap fetch reaches here; the tests use a reachable one
+      map.on('movestart', (e) => { if (e.originalEvent) mine = true; });
       // The basemap (style + tiles) is a free online enhancement. If it never loads — a radio
       // serving the page alone, or no network — the aircraft still show as their own overlay.
       map.on('load', () => {
@@ -152,16 +154,19 @@
       const maplibregl = window.maplibregl;
       const { series, muted } = tokens();
       const seen = new Set();
+      let more = false; // an aircraft came from outside what the map shows
       for (const d of placed) {
         seen.add(d.device);
         const lngLat = [d.values.longitude, d.values.latitude];
         let m = markers.get(d.device);
         if (!m) {
+          more ||= !(area && area.contains(lngLat));
           const el = arrow(series);
           // MapLibre's own marker→popup binding toggles the reading on a click of the aircraft.
           const popup = new maplibregl.Popup({ offset: 14, maxWidth: '18rem', closeButton: false, className: 'wg-reading' }).setHTML(reading(d, now));
           popup.on('open', () => {
             chosen = d.device;
+            mine = true;
             // low in the map, so that all of the reading stands above it
             map.easeTo({ center: marker.getLngLat(), offset: [0, box.clientHeight / 4], animate: !reduce() });
             again();
@@ -191,16 +196,15 @@
         map.getSource('wg-trails').setData(lastTrails); // over a basemap of the test's own: test/aircraft.cjs
         map.setPaintProperty('wg-trails', 'line-color', ['case', ['get', 'on'], series, muted || '#64748b']);
       }
-      // Centre on the aircraft once, and only if the reader has not deep-linked a view.
-      if (!fitted && placed.length && !location.hash.includes('map=')) {
-        fitted = true;
-        const b = new maplibregl.LngLatBounds();
-        for (const d of placed) b.extend([d.values.longitude, d.values.latitude]);
+      // They are heard one after another: the map makes room for each, unless the reader has moved it or a link names its view.
+      if (more && !mine && !location.hash.includes('map=')) {
+        area ||= new maplibregl.LngLatBounds();
+        for (const d of placed) area.extend([d.values.longitude, d.values.latitude]);
         // The reason over the map may just have gone: the library learns the new height only later, and into a
         // box lower than its padding it fits nothing. Beside, there is room for the controls in both corners.
         map.resize();
         const over = Math.min(60, box.clientHeight / 4);
-        map.fitBounds(b, { padding: { left: 64, right: 64, top: over, bottom: over }, maxZoom: 8, animate: !reduce() });
+        map.fitBounds(area, { padding: { left: 64, right: 64, top: over, bottom: over }, maxZoom: 8, animate: !reduce() });
       }
     }
 

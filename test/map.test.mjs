@@ -31,7 +31,7 @@ function fakeMaplibre() {
       addSource: (id) => sources.add(id), addLayer: () => {},
       getSource: (id) => (sources.has(id) ? { setData: (d) => made.data.push(d) } : undefined),
       setPaintProperty: (...p) => made.paint.push(p), fitBounds: (_, { padding }) => made.fits.push({ padding, measured: m.resized }), easeTo: (to) => made.moves.push(to), resized: 0, resize: () => { m.resized += 1; },
-      removed: 0, remove: () => { m.removed += 1; if (open) open.remove(); }, fire: (e) => cbs[e] && cbs[e]() };
+      removed: 0, remove: () => { m.removed += 1; if (open) open.remove(); }, fire: (e, ev) => cbs[e] && cbs[e](ev) };
     made.maps.push(m);
     return m;
   }
@@ -47,7 +47,11 @@ function fakeMaplibre() {
     made.markers.push(mk);
     return mk;
   }
-  return { Map, Marker, Popup, NavigationControl: class {}, LngLatBounds: class { extend() {} }, made };
+  return { Map, Marker, Popup, NavigationControl: class {}, LngLatBounds: class {
+    at = [];
+    extend(x) { this.at.push(x); }
+    contains(x) { return [0, 1].every((i) => Math.min(...this.at.map((a) => a[i])) <= x[i] && x[i] <= Math.max(...this.at.map((a) => a[i]))); }
+  }, made };
 }
 
 /** The panel as the page runs it, in a document of its own. `why` is what the page says of a frame. */
@@ -115,6 +119,24 @@ test('the first aircraft are fitted into the map as high as it is now, beside it
     await flush();
     at.paint([full(), sparse]);
     assert.deepEqual(ml.made.fits, [{ padding: { left: 64, right: 64, top: over, bottom: over }, measured: 1 }]);
+  }
+});
+
+test('the map makes room for each aircraft that comes, until the reader takes hold of it', async () => {
+  const other = (device, longitude, latitude) => ({ ...sparse, device, values: { longitude, latitude } });
+  for (const [hold, fits] of [[() => {}, 3], [(ml) => ml.made.maps[0].fire('movestart', { originalEvent: {} }), 2], [(ml) => ml.made.maps[0].fire('movestart', {}), 3], [(ml) => ml.made.markers[0].el.click(), 2]]) {
+    const ml = fakeMaplibre();
+    const at = load({ maplibregl: ml }).make();
+    await flush();
+    at.paint([full()]);
+    at.paint([full(), sparse]); // from outside
+    assert.equal(ml.made.fits.length, 2);
+    at.paint([full(), sparse, other(5, 15, 49)]); // between them
+    at.paint([full(), other(1, 17, 48), other(5, 15, 49)]); // one that flies on moves no map
+    assert.equal(ml.made.fits.length, 2);
+    hold(ml);
+    at.paint([full(), other(1, 17, 48), other(5, 15, 49), other(6, 20, 40)]);
+    assert.equal(ml.made.fits.length, fits);
   }
 });
 
