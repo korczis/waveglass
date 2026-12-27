@@ -31,7 +31,7 @@ composes no pipeline.
 | Rates and gain steps of a HackRF | `drivers/hackrf.json`, `src/usb.js` |
 | Peaks of a spectrum | algoglyph, and a copy in `src/demo.js` |
 | The highest rate devices are read at | `src/devices.js`, `native/devices.rs` |
-| How long a radio settles after a retune | `native/radio/engine.rs`, `src/usb.js`; `test/usb.test.mjs` holds them together |
+| How long samples are held back after another frequency (on the page after another rate too; never after a gain alone) | `native/radio/engine.rs`, `src/usb.js`; `test/usb.test.mjs` holds them together |
 
 ## What can change without a new build
 

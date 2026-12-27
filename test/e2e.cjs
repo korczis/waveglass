@@ -3048,6 +3048,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
       // another centre and another rate: the receiver follows
       await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 433.8 }));
       await page.waitForFunction((n) => window.__sdr.last.freq === 433.8e6 && window.__sdr.last.devices.devices[0].readings > n, d.readings, { timeout: 30000 });
+      // a gain alone: the stream goes on without a gap
+      const { lna, n } = await page.evaluate(() => ({ lna: window.__sdr.params.lna, n: window.__sdr.last.devices.devices[0].readings }));
+      for (const db of [lna === 32 ? 24 : 32, lna]) await page.evaluate((v) => window.__sdr.src.tune({ lna: v }), db);
+      await page.waitForFunction((was) => window.__sdr.last.devices.devices[0].readings > was, n, { timeout: 30000 });
+      assert.equal(await page.evaluate(() => window.__sdr.last.devices.gaps), 0, 'another gain is no loss');
     });
 
     await step('a block lost on its way is said, and the devices are heard on', async () => {

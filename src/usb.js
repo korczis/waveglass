@@ -24,8 +24,9 @@
   const IN_FLIGHT = 4; // transfers the radio may fill at once
   const QUEUE = 8; // blocks the receiver may hold before new ones are dropped
   const BINS = 1024;
-  // After a retune the transfers on their way still hold what came before the radio settled: so long, counted
-  // in samples, is held back. Its twin is `settle` in native/radio/engine.rs; test/usb.test.mjs holds them together.
+  // After another frequency or rate the transfers on their way still hold what came before the radio settled: so
+  // long, counted in samples, is held back. A gain or a switch alone holds nothing back: the sound would drop out
+  // at each step of a slider. Its twin is `settle` in native/radio/engine.rs; test/usb.test.mjs holds them together.
   const SETTLE_MS = 120;
 
   // ---- the protocol, as bytes ------------------------------------------------------------------------
@@ -177,7 +178,7 @@
     let worker = null;
     let inFlight = 0;
     let failure = null;
-    let held = 0; // samples still to be held back: none is used while the radio is being set, nor until it settled
+    let held = 0; // samples still to be held back: none is used while the radio is being retuned, nor until it settled
     let tuned = Promise.resolve(); // the last tune asked for
     let onBlock = () => {};
     const usb = { bytes: 0, bps: 0, drops: 0, since: performance.now() };
@@ -211,15 +212,16 @@
     };
     const stop = radio.start(take, (e) => { failure = failure || e; });
     /** The settings `moved` of the radio itself, from what is told to `p`: all of them, or it is set back, or it has stopped. */
-    async function move(moved, p) {
+    async function move(moved, retuned, p) {
       const tried = [];
-      held = Infinity;
+      const settle = (rate) => { if (retuned) held = Math.round((rate * SETTLE_MS) / 1000); };
+      if (retuned) held = Infinity;
       try {
         for (const k of moved) {
           tried.unshift(k); // one that says it failed may have been done all the same
           await SET[k](p[k]);
         }
-        held = Math.round((p.rate * SETTLE_MS) / 1000);
+        settle(p.rate);
       } catch (e) {
         try {
           for (const k of tried) await SET[k](params[k]);
@@ -229,7 +231,7 @@
           await radio.rest();
           throw failure;
         }
-        held = Math.round((params.rate * SETTLE_MS) / 1000);
+        settle(params.rate);
         throw e;
       }
     }
@@ -239,13 +241,11 @@
       p.lna = lnaGain(p.lna);
       p.vga = vgaGain(p.vga);
       const moved = Object.keys(SET).filter((k) => p[k] !== params[k]);
-      if (moved.length || p.fft !== params.fft) {
-        const fresh = window.WaveglassDsp.spectrum(wasm, p.fft, BINS); // refused, if at all, before the radio moves
-        if (moved.length) await move(moved, p).catch((e) => { fresh.free(); throw e; });
-        look.free();
-        look = fresh;
-        count = 0;
-      }
+      const retuned = moved.includes('freq') || moved.includes('rate');
+      // refused, if at all, before the radio moves
+      const fresh = retuned || p.fft !== params.fft ? window.WaveglassDsp.spectrum(wasm, p.fft, BINS) : null;
+      try { await move(moved, retuned, p); } catch (e) { if (fresh) fresh.free(); throw e; }
+      if (fresh) { look.free(); look = fresh; count = 0; }
       pick.set(next);
       params = { ...p, ...pick.told };
       return { ...params };

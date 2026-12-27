@@ -148,8 +148,10 @@
           due += (n / radio.rate) * 1000;
           const now = performance.now();
           if (due < now - 500) due = now; // a page that fell behind does not get a backlog
-          setTimeout(() => {
+          setTimeout(function give() {
             if (!pending.includes(entry)) return;
+            // an endpoint fills its transfers in order; on a busy machine the timers do not keep to it
+            if (pending[0] !== entry) { setTimeout(give, 1); return; }
             pending = pending.filter((p) => p !== entry);
             // burst: the last block again, at once, faster than any receiver takes it
             if (!knobs.burst || !last || last.length !== 2 * n) last = samples(n);

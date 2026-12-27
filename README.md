@@ -812,7 +812,7 @@ algoglyph's receiver demodulates the station `listen - centre` Hz away; at most 
 it, and more are dropped and counted under the spectrum (**Receiver**: its share of real time,
 the USB rate, the drops). A tune is in force whole or not at all: when the radio refuses a part of
 it, it is set back to what the page tells, and one that cannot be set back is told as stopped, its
-amplifier off. After another centre, rate or gain, 120 ms of samples are held back while the radio settles. The radio opens only when you click (the permission belongs to the site,
+amplifier off. After another centre or rate, 120 ms of samples are held back while the radio settles. The radio opens only when you click (the permission belongs to the site,
 which other pages of korczis.github.io share), Disconnect switches it off and releases it, and
 Forget makes the browser ask again. Closing the tab switches it off as far as the browser allows;
 after a crash it keeps receiving until replugged. Linux needs a udev rule for 1d50:6089, Windows

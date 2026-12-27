@@ -150,7 +150,7 @@ await check('a radio that fails as it is opened is left with its amplifier off',
 await check('the page waits as long as the radio\'s own thread', () => {
   assert.equal(SETTLE_MS, Number(/settle: ms\((\d+)\)/.exec(readFileSync(join(ROOT, 'native/radio/engine.rs'), 'utf8'))[1]));
 });
-for (const [what, update] of [['frequency', { freq: 99.2e6 }], ['rate', { rate: 4e6 }], ['front end', { lna: 32 }]]) {
+for (const [what, update] of [['frequency', { freq: 99.2e6 }], ['rate', { rate: 4e6 }], ['frequency and gain', { freq: 99.2e6, lna: 32, vga: 40 }]]) {
   await listening(`another ${what}: neither the spectrum nor the sound has what came before it settled`, async (source, { frames }) => {
     fake.set({ loose_ms: 100, slow: 40 });
     heard.length = 0;
@@ -176,6 +176,29 @@ await listening('a tune that was taken back has its samples held back too', asyn
   await until('sound', () => heard.length > 1);
   assert.deepEqual(heard.map(loose).filter((x) => x > 5), []);
 });
+await listening('a gain or a switch alone holds nothing back, while it is being set or after, failed or not', async (source, { frames }) => {
+  const same = () => assert.equal(heard.reduce((n, b) => n + b.length / 2, 0), handed);
+  heard.length = 0;
+  handed = 0;
+  fake.set({ slow: 80 });
+  await source.tune({ lna: 32, amp: true });
+  await until('sound while it was being set', () => heard.length > 0);
+  same();
+  fake.set({ fail: 20, times: 1 });
+  await assert.rejects(source.tune({ lna: 16, vga: 40 }), /request 20/);
+  frames.length = 0;
+  const n = heard.length;
+  await until('sound and a frame', () => heard.length > n + 1 && frames.length);
+  same();
+});
+await listening('a gain set while the radio still settles does not cut that short, nor begin it again', async (source) => {
+  await source.tune({ freq: 99.2e6 });
+  heard.length = 0;
+  handed = 0;
+  await source.tune({ lna: 32 });
+  await until('sound', () => heard.length > 1);
+  assert.equal(handed - heard.reduce((n, b) => n + b.length / 2, 0), 0.12 * RATE);
+});
 await listening('another receiver, or the same tuning again, holds nothing back', async (source) => {
   await source.tune({ mode: 'nfm', listen: 99.4e6, freq: CENTRE, lna: 24 });
   heard.length = 0;
@@ -192,6 +215,10 @@ await withRadio('the devices\' receiver is told how many samples it did not get'
   const n = sent.length;
   await until('the next block', () => sent.length > n);
   assert.equal(sent[n] - last, 131072 + 0.12 * RATE);
+  const from = sent.length;
+  await source.tune({ lna: 32 });
+  await until('blocks after another gain', () => sent.length > from + 2);
+  assert.deepEqual(sent.slice(from + 1).map((x, i) => x - sent[from + i]), sent.slice(from + 1).map(() => 131072), 'none is missing');
 });
 console.log(failed ? `${failed} FAILED` : 'usb: all passed');
 process.exit(failed ? 1 : 0);
