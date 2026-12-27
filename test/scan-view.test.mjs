@@ -1,5 +1,5 @@
 // A radio that scans, on the page (src/scan-view.js), in jsdom: over the panel Found and the engine it ships with.
-// The same on a simulated radio in a real browser: test/radios.cjs. Run: node --test test/scan-view.test.mjs
+// The same on a simulated radio in a real browser: test/many.cjs. Run: node --test test/scan-view.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -24,7 +24,7 @@ for (let t = 1; t < 5; t += 1) memory.see({ t, freq: 98e6, rate: 8e6, floor: -90
 const job = (more = {}, last = {}) => ({ kind: 'scan', state: 'running', tuning: { rate: 8e6 }, last: { hz: [87.5e6, 108e6], window: 3, windows: 7, on_mhz: 98, passes: 2, pass_s: 4, ...last }, ...more });
 
 function page() {
-  const markup = /<section id="band-view"[\s\S]*?<\/section>/.exec(read('src/index.html'))[0]; // the page's own
+  const markup = /<section [^>]*id="band-view"[\s\S]*?<\/section>/.exec(read('src/index.html'))[0]; // the page's own
   document.body.innerHTML = markup;
   const [heard, asked] = [[], []];
   const scan = window.WaveglassScan({ $, say, word: (w) => w.toUpperCase(), heard: (w) => `(${w})`,
