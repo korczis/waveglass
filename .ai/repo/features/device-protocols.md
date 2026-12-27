@@ -23,9 +23,9 @@ When the computer or the radio loses samples, the list says how many times. A tr
 
 In the ADS-B view it reads the aircraft in sight of the aerial, with algoglyph's Mode S receiver: flight, height, speed, course, climb and place, put together from their messages. The Sky tab draws them around their own middle, each with the way it came.
 
-The receiver of aircraft needs 1 MHz of the span on each side of 1090 MHz. The band therefore opens at the centre the radio's sample rate allows, and where you tune away from it, the Devices tab, the HTTP API and the MCP tool say between which frequencies the centre may stand.
+The receiver of aircraft needs 1 MHz of the span on each side of 1090 MHz. The band therefore opens at the centre the radio's sample rate allows, and where you tune away from it, the Devices tab, the HTTP API and the MCP tool say between which frequencies the centre may stand. A frequency you type, a memory and a link end where aircraft are read too. Opening the band also raises the gain for signals this weak, within what the radio offers; you can change it, and the next band gives back what stood before. No amplifier or antenna supply is ever switched on.
 
-The Map tab places the same aircraft on a real map, which you can enlarge; a click on one reads its flight, height and speed. The map library is loaded when the tab opens, and the map itself comes from tiles.openfreemap.org.
+The Map tab places the same aircraft on a real map, which you can enlarge; a click on one opens all it said and lights the way it came. An aircraft that says nothing for a minute leaves the list and the map. Where there is none, the tabs say why, with a button where a tune puts it right. The map library is loaded when the tab opens, and the map itself comes from tiles.openfreemap.org.
 
 ## What it does not do
 
@@ -43,6 +43,10 @@ Two devices that send at the same moment less than 75 kHz apart are lost to each
 - test: test/map.test.mjs
 - test: test/carrier.test.mjs
 - test: test/devices-panel.test.mjs
+- test: test/aircraft.test.mjs
+- test: test/band-gain.test.mjs
+- test: test/aircraft-recording.test.mjs
+- test: a_device_silent_for_longer_than_its_record_allows_leaves_the_list_and_another_stays
 - test: on a dongle at 390 px ADS-B lists the aircraft
 - test: tuned away from there, the panel, the agent, the HTTP API and MCP say where to tune
 - test: every_aircraft_sent_is_listed_at_every_rate_a_radio_offers

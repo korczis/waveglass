@@ -25,6 +25,8 @@
   const PLAN = JSON.parse(document.getElementById('plan-data').textContent);
   const PLANNED = window.WaveglassAllocations.views(PLAN, document.documentElement.lang, BANDS, kinds, DEVICES.protocols);
   const VIEWS = [...BANDS, ...PLANNED];
+  const AIRCRAFT = DEVICES.protocols.find((p) => p.category === 'aircraft');
+  const RADIOS = DEVICES.protocols.map((p) => p.radio); // the carriers the decoders read
   const RECENTRE = 300000; // a channel near the centre sits on the DC spike: move the centre away
   const rowsOf = window.WaveglassRows();
   const WATERFALL_ROWS = 24 * rowsOf.PER_S; // 24 s
@@ -256,6 +258,7 @@
     if (url.module && !named) notice(say('This page has no module {1}: the frequency chooses the view.', url.module));
     if (named) state.module = named.id;
     const { tune: t } = url;
+    if (!t.freq && t.listen && state.params) Object.assign(t, { ...listenUpdate(t.listen), ...t });
     if (named && !t.freq) {
       const at = window.WaveglassBandList.opens(named, state.limits.freq);
       if (at) Object.assign(t, at); else notice(beyond(named));
@@ -264,6 +267,8 @@
     const band = named || window.WaveglassModules.resolve(VIEWS, { freq: t.freq, listen: t.listen, rate: t.rate || 0 }).band;
     if (!band) return;
     if (!t.rate && named) t.rate = rateFor(band.rate);
+    Object.assign(t, window.WaveglassCarrier.held(t, band, RADIOS, state.limits));
+    withGain(t, window.WaveglassModules.resolve(VIEWS, { freq: t.freq, listen: t.listen, rate: t.rate || 0 }).band); // a module named for another place brings none
     if (!t.mode) Object.assign(t, receiveIn(band));
     // the band's step is for the band's receiver: with another one, that one's own is taken (12.5 kHz in NFM at 98 MHz)
     if (!t.mode || kinds.get(t.mode).id === kinds.get(band.mode).id) url.step = url.step || band.step;
@@ -353,6 +358,8 @@
       if ('listen' in update || 'freq' in update || 'mode' in update) {
         delete queued.freq;
         delete queued.listen;
+        delete queued.rate; // what a dial brought along to a band: its place is no longer asked for
+        delete queued.gains;
       }
       update = { ...queued, ...update };
     }
@@ -453,10 +460,21 @@
   // Where the centre must go so that `hz` is inside the band and off the DC spike.
   function listenUpdate(hz) {
     const p = state.params;
+    if (pending) { delete pending.rate; delete pending.gains; } // of a place the dial has left before the radio went there
     const centre = (pending && pending.freq) || p.freq;
     const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
     const freq = window.WaveglassPan.centred({ listen: hz, freq: centre, rate: p.rate, guard: guard(), beside: RECENTRE, lo, hi });
-    return freq === centre ? { listen: hz } : { freq, listen: hz };
+    const at = freq === centre ? { listen: hz } : { freq, listen: hz };
+    const { band } = window.WaveglassModules.resolve(VIEWS, { freq, listen: hz, rate: p.rate }, { opened: state.opened });
+    const to = window.WaveglassCarrier.held(at, band, RADIOS, { ...state.limits, now: { freq: centre, rate: p.rate } });
+    return (band && band.id) === (bandNow() || {}).id ? to : withGain(to, band);
+  }
+  /** The tune with the gain of the band it goes to, or with the one that stood before another band's (src/band-gain.js). */
+  function withGain(to, band) {
+    const { gains, kept } = window.WaveglassBandGain.change({ band, stages: state.limits.gains || [], now: state.params ? frontEnd.values(state.params) : {}, kept: state.gained, own: to.gains });
+    state.gained = kept;
+    if (Object.keys(gains).length) to.gains = { ...gains, ...to.gains };
+    return to;
   }
   function setDial(hz, now) {
     const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
@@ -467,7 +485,7 @@
     renderDial();
     const u = listenUpdate(hz);
     const [start, end] = state.zoom;
-    const pos = 50 + 100 * (hz - (u.freq || state.params.freq)) / state.params.rate;
+    const pos = 50 + 100 * (hz - (u.freq || state.params.freq)) / (u.rate || state.params.rate);
     if (end - start < 100 && (pos < start || pos > end)) {
       const from = Math.max(0, Math.min(100 - (end - start), pos - (end - start) / 2));
       charts['chart-spectrum'].dispatchAction({ type: 'dataZoom', start: from,
@@ -882,6 +900,20 @@
       $('btn-auto-gain').disabled = false;
     }
   }
+  /** Opens a band where it is received, with its receiver and its gain; `keep` leaves the gain as it is. */
+  function openBand(band, keep) {
+    const at = window.WaveglassBandList.opens(band, state.limits.freq);
+    if (!at) {
+      $('tune-error').textContent = beyond(band);
+      $('tune-error').classList.remove('hidden');
+      return;
+    }
+    if (locked()) { askKey(); return; }
+    setStep(band.step);
+    if (!band.audible) stopAudio(); // there is nothing to hear in it
+    const to = window.WaveglassCarrier.place(at, band, RADIOS, { ...state.limits, rate: rateFor(band.rate) });
+    tune({ ...(keep ? to : withGain(to, band)), ...receiveIn(band) }).then((ok) => { if (ok) { state.opened = band; state.module = ''; writeUrl(); paintOpen(); } });
+  }
   function buildForm(limits) {
     paintLimits(limits);
     $('bands-find').addEventListener('input', paintBands);
@@ -900,17 +932,7 @@
     $('pane-tune').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-band]');
       if (!b) return;
-      const band = VIEWS.find((x) => x.id === b.dataset.band);
-      const at = window.WaveglassBandList.opens(band, state.limits.freq);
-      if (!at) {
-        $('tune-error').textContent = beyond(band);
-        $('tune-error').classList.remove('hidden');
-        return;
-      }
-      if (locked()) { askKey(); return; }
-      setStep(band.step);
-      if (!band.audible) stopAudio(); // there is nothing to hear in it
-      tune({ ...window.WaveglassCarrier.place(at, band, DEVICES.protocols.map((p) => p.radio), { ...state.limits, rate: rateFor(band.rate) }), ...receiveIn(band) }).then((ok) => { if (ok) { state.opened = band; state.module = ''; writeUrl(); paintOpen(); } });
+      openBand(VIEWS.find((x) => x.id === b.dataset.band));
     });
     $('btn-auto-gain').addEventListener('click', autoGain);
     $('tune-form').addEventListener('submit', (ev) => {
@@ -1413,6 +1435,7 @@
   }
 
   function onFrame(frame) {
+    frame.devices = window.WaveglassAircraft.present(frame, DEVICES.protocols);
     if (frame.error) {
       const raw = String(frame.error).replace(/^\w+: /, ''); // without the kind of error before it
       const none = /^no (\w+) device matches$/.exec(raw); // the driver's words for an empty USB bus
@@ -1488,6 +1511,8 @@
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
     name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
+    aircraft: { sent: (band) => window.WaveglassModules.decoders(band, [AIRCRAFT]).length > 0, why: (frame) => window.WaveglassAircraft.why(frame, AIRCRAFT, state.limits, say),
+      mend: () => openBand(bandView.band(), true) }, // the band whose panel says it
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
     wasm: () => partOf('rhai.wasm'), kinds: () => kinds, lacks: (band) => window.WaveglassModules.lacks(band, DEVICES.protocols),
@@ -2343,6 +2368,7 @@
     const stopped = stopAudio();
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
+    state.gained = null; // what a band set was the other radio's
     state.demo = src.simulated;
     if (survey) survey.begin();
     $('demo-banner').classList.toggle('hidden', !state.demo);

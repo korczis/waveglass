@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import '../src/band-list.js';
 import '../src/carrier.js';
+import '../src/aircraft.js';
 
 const { window } = new JSDOM('<html lang="en"><main></main></html>');
 Object.assign(globalThis, { window, document: window.document });
@@ -26,10 +27,13 @@ function panel() {
   const root = document.createElement('div');
   document.body.replaceChildren(root);
   const heard = [];
-  const p = window.WaveglassPanels.devices.make({ root, say, word: (w) => w, listen: (hz) => heard.push(hz), kinds, protocol: (id) => ({ title: `the ${id}`, href: `https://example.org/${id}`, says: says(id) }) });
-  const paint = (devices, more = {}) => p.paint({ now: NOW, frame: { devices, ...more } });
+  let mended = 0;
+  const record = protocols.find((r) => r.id === 'mode-s');
+  const aircraft = { sent: (band) => band.id === 'ads-b', why: (frame) => globalThis.WaveglassAircraft.why(frame, record, { rates: [2.4e6], freq: [24e6, 1766e6] }), mend: () => { mended += 1; } };
+  const p = window.WaveglassPanels.devices.make({ root, say, word: (w) => w, listen: (hz) => heard.push(hz), kinds, protocol: (id) => ({ title: `the ${id}`, href: `https://example.org/${id}`, says: says(id) }), aircraft });
+  const paint = (devices, more = {}, band = { id: '' }) => p.paint({ now: NOW, band, frame: { devices, ...more } });
   const [list, empty, sum] = root.children;
-  return { heard, paint, list, empty, sum, said: (el, kind) => el.querySelector(`dd[data-kind="${kind}"]`).textContent };
+  return { heard, paint, list, empty, sum, mended: () => mended, said: (el, kind) => el.querySelector(`dd[data-kind="${kind}"]`).textContent };
 }
 const report = (devices, more = {}) => ({ bursts: 9, read: 4, devices, ...more });
 
@@ -65,7 +69,7 @@ test('an aircraft is named by its flight, and what it can say stands in the orde
 
 test('an empty list says why: nothing yet, a centre or a rate that does not suit, no such band, or a silent radio', () => {
   const { paint, empty, sum } = panel();
-  const why = (devices, more) => { paint(devices, more); assert.ok(!empty.classList.contains('hidden')); return empty.textContent; };
+  const why = (devices, more) => { paint(devices, more); assert.ok(!empty.classList.contains('hidden')); assert.ok(empty.querySelector('button').classList.contains('hidden'), 'nothing to press'); return empty.firstChild.textContent; };
   assert.match(why(report([])), /^No device was heard yet/);
   const need = (rate, freq) => ({ devices_need: globalThis.WaveglassCarrier.needs(protocols.map((p) => p.radio), rate, freq) });
   assert.match(why(null, need(2.4e6, 1091.01e6)), /1090 MHz .* between 1089\.8 and 1090\.2 MHz/);
@@ -73,4 +77,22 @@ test('an empty list says why: nothing yet, a centre or a rate that does not suit
   assert.match(why(null, need(2.4e6, 98e6)), /^No device of a known protocol sends in this span/);
   assert.match(why(undefined), /does not say what devices it hears/);
   assert.equal(sum.textContent, '');
+});
+
+test('in a band of aircraft the list gives their reason, and a button where a tune puts it right', () => {
+  const { paint, empty, mended } = panel();
+  const adsb = { id: 'ads-b' };
+  const button = empty.querySelector('button');
+  paint(report([]), { freq: 1091e6, rate: 2.4e6 }, adsb); // an older program: it reads nothing there and does not say so
+  assert.equal(empty.dataset.why, 'centre');
+  assert.match(empty.firstChild.textContent, /tune between 1089\.8 and 1090\.2 MHz/);
+  assert.ok(!button.classList.contains('hidden'));
+  button.click();
+  assert.equal(mended(), 1);
+  paint(undefined, { freq: 1090e6, rate: 2.4e6 }, adsb);
+  assert.deepEqual([empty.dataset.why, button.classList.contains('hidden')], ['old', true]);
+  paint(report([]), { freq: 1090e6, rate: 2.4e6 }, adsb);
+  assert.equal(empty.dataset.why, 'quiet');
+  paint(report([one({ protocol: 'mode-s', values: {} })]), { freq: 1090e6, rate: 2.4e6 }, adsb);
+  assert.ok(empty.classList.contains('hidden'), 'one is heard: the list speaks');
 });

@@ -1,9 +1,11 @@
 // The ADS-B band on a radio of every sample rate ours offer, in a real browser: a click on the band puts
 // the centre where aircraft are read, and every simulated aircraft is listed. Where a reader tunes away
-// from there, the panel, the HTTP API, MCP and the page's agent say what is missing. One Rust server
+// from there, the panel, the HTTP API, MCP and the page's agent say what is missing. A typed 1090, a memory
+// and a link end there too, the band sets its gain and gives it back, and each reason has its words. One Rust server
 // runs a simulated radio for each rate (a driver of one's own over the shipped record of the simulator).
 //
 //   scripts/native.sh && node test/aircraft.cjs [--page dist/app/index.html] [--chrome <path>] [--out test/.out]
+//   --server <path>     another build of the program
 //   WG_COVERAGE=<file>  also record which lines of src/*.js ran
 //
 // Exit 0 pass, 1 fail.
@@ -49,7 +51,7 @@ const radio = (id, rates) => {
   fs.writeFileSync(path.join(state, 'radios.json'), JSON.stringify({ schema: 'waveglass-radios/1', revision: 1, radios }));
   const env = { ...process.env, WAVEGLASS_ROOT: ROOT, WAVEGLASS_STATE: state, WAVEGLASS_PORT: '0', WAVEGLASS_ADDR: '', WAVEGLASS_ONLY: '', WAVEGLASS_TOKEN: '',
     WAVEGLASS_PAGE: path.resolve(flag('--page', path.join(ROOT, 'dist/app/index.html'))) };
-  const server = spawn(path.join(ROOT, 'server/native/waveglass'), ['serve'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const server = spawn(flag('--server', path.join(ROOT, 'server/native/waveglass')), ['serve'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   const url = await new Promise((ok, no) => {
     server.on('exit', (code) => no(new Error(`the server ended (${code})`)));
     server.stdout.on('data', (d) => { const m = /http:\/\/[\d.]+:\d+/.exec(String(d)); if (m) ok(m[0]); });
@@ -59,9 +61,16 @@ const radio = (id, rates) => {
   page.setDefaultTimeout(30000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // the radio's frames as another radio or a later minute would send them: window.__as changes each
+  await page.addInitScript(() => {
+    const { onmessage } = Object.getOwnPropertyDescriptors(EventSource.prototype);
+    Object.defineProperty(EventSource.prototype, 'onmessage', { ...onmessage, set(f) {
+      onmessage.set.call(this, (ev) => { if (!window.__as) { f(ev); return; } const frame = JSON.parse(ev.data); window.__as(frame); f({ data: JSON.stringify(frame) }); });
+    } });
+  });
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
-  const open = async (id) => {
-    await page.goto(`${url}/?bridge=${id}&f=98.000`);
+  const open = async (id, query = 'f=98.000') => {
+    await page.goto(`${url}/?bridge=${id}&${query}`);
     await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params);
   };
   const adsb = async () => {
@@ -123,6 +132,109 @@ const radio = (id, rates) => {
       await open('narrow');
       await adsb();
       await says(/cannot be read at this sample rate: choose one from 2 to 10 MS\/s/);
+    });
+    const reads = (freq, rate) => page.waitForFunction(([f, r]) => { const { last } = window.__sdr; return last.freq === f && last.rate === r && last.listen === 1090e6; }, [freq, rate]);
+    const type = async (mhz) => { await page.fill('#goto', mhz); await page.press('#goto', 'Enter'); };
+    const gains = () => page.evaluate(() => Object.fromEntries(['lna', 'vga', 'amp'].map((k) => [k, window.__sdr.params[k]])));
+    await step('a typed 1090 ends where aircraft are read, with the gain of the band, and leaving gives the gain back', async () => {
+      await open('dongle', 'f=98&sr=2.4&lna=16&vga=20');
+      await page.waitForFunction(() => window.__sdr.params.lna === 16);
+      await type('1090');
+      await reads(1089.8e6, 2.4e6);
+      assert.deepEqual(await gains(), { lna: 32, vga: 50, amp: false });
+      await pane(page, 'radio');
+      assert.deepEqual([await page.inputValue('#in-lna'), await page.inputValue('#in-vga')], ['32', '50'], 'the sliders show it');
+      await page.click('#tab-devices');
+      await listed();
+      await type('98');
+      await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
+      assert.deepEqual(await gains(), { lna: 16, vga: 20, amp: false });
+    });
+    await step('a gain changed by hand stays when the band is left', async () => {
+      await adsb();
+      await tuneForm(page, { 'in-vga': '30' });
+      await page.waitForFunction(() => window.__sdr.params.vga === 30);
+      await type('98');
+      await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
+      assert.deepEqual(await gains(), { lna: 16, vga: 30, amp: false });
+    });
+    await step('a memory of 1090 ends there from a rate that reads nothing', async () => {
+      await type('1090');
+      await reads(1089.8e6, 2.4e6);
+      await page.click('#btn-remember');
+      await tuneForm(page, { 'in-freq': '98', 'in-rate': '1200000' });
+      await page.waitForFunction(() => window.__sdr.last.freq === 98e6 && window.__sdr.last.rate === 1.2e6);
+      await pane(page, 'tune');
+      await page.click('#memories-list button[data-recall="1090000000"]');
+      await page.waitForFunction(() => window.WaveglassCarrier.reads({ mhz: 1090, within: 1 }, window.__sdr.last.rate, window.__sdr.last.freq) && window.__sdr.last.listen === 1090e6);
+      await page.click('#btn-remember');
+    });
+    for (const [query, centre, rate] of [['f=1092&listen=1090', 1090.2, 2.4], ['f=1092&sr=2&listen=1090', 1090, 2], ['f=1092&sr=8&listen=1090', 1090.2, 2.4], ['listen=1090', 1089.8, 2.4], ['module=ads-b', 1090.2, 2.4]]) {
+      await step(`the link ?${query} ends at ${centre} MHz and ${rate} MS/s on a dongle`, async () => {
+        await open('at-80'); // another page in between, so that the link loads anew
+        await open('dongle', query);
+        await reads(centre * 1e6, rate * 1e6);
+        assert.equal((await gains()).vga, 50);
+      });
+    }
+    await step('a gain in the link wins over the band\'s', async () => {
+      await open('dongle', 'f=1090.2&sr=2.4&listen=1090&vga=26');
+      await reads(1090.2e6, 2.4e6);
+      assert.deepEqual(await gains(), { lna: 32, vga: 26, amp: false });
+    });
+    const why = (kind, tab) => page.waitForFunction(([k, t]) => { const w = document.querySelector(`#panel-${t} [data-why]`); return w && !w.classList.contains('hidden') && w.dataset.why === k; }, [kind, tab]);
+    await step('Sky, Map and Devices say why there is no aircraft, and a button puts right what a tune can', async () => {
+      await tuneForm(page, { 'in-freq': '1091' });
+      await page.waitForFunction(() => window.__sdr.last.freq === 1091e6);
+      for (const tab of ['devices', 'sky', 'map']) {
+        await page.click(`#tab-${tab}`);
+        await why('centre', tab);
+        assert.match(await page.innerText(`#panel-${tab} [data-why]`), told);
+      }
+      for (const [width, name] of [[390, 'phone'], [1280, 'desktop']]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.locator('#panel-map').scrollIntoViewIfNeeded();
+        await wide();
+        await page.screenshot({ path: path.join(OUT, `aircraft-why-${name}.png`) });
+      }
+      await page.click('#panel-map [data-mend]');
+      await page.waitForFunction(() => window.__sdr.last.freq === 1090.2e6);
+      assert.equal((await gains()).vga, 26, 'the button moves the centre and no gain');
+      for (const [kind, as] of [['old', (f) => { delete f.devices; }], ['quiet', (f) => { if (f.devices) f.devices.devices = []; }],
+        ['placeless', (f) => { if (f.devices) for (const d of f.devices.devices) delete d.values.latitude; }]]) {
+        await page.evaluate((text) => { window.__as = new Function(`return ${text}`)(); }, String(as));
+        for (const tab of ['sky', 'map']) { await page.click(`#tab-${tab}`); await why(kind, tab); }
+      }
+    });
+    await step('on the map each aircraft has its name and its course, and a click opens all it said', async () => {
+      await page.evaluate(() => { window.__as = null; });
+      await page.click('#tab-map');
+      await page.waitForFunction((n) => document.querySelectorAll('#panel-map .wg-plane').length === n, SENT);
+      const { callsign, track, altitude, speed } = MODE_S.example.values;
+      const plane = page.locator('#panel-map .wg-plane', { hasText: callsign });
+      await plane.waitFor();
+      await page.waitForFunction(([name, turn]) => [...document.querySelectorAll('#panel-map .wg-plane')].some((e) => e.textContent.includes(name) && e.querySelector('svg').style.transform === `rotate(${turn}deg)`), [callsign, track]);
+      await plane.locator('svg').click();
+      const popup = page.locator('#panel-map .maplibregl-popup');
+      await popup.waitFor();
+      const text = await popup.innerText();
+      for (const part of [callsign, `${altitude.toLocaleString('en')} ft`, `${speed} kt`, `${track} °`, 'readings', 'ago']) assert.ok(text.includes(part), `${part} in ${text}`);
+      assert.equal(await plane.getAttribute('aria-expanded'), 'true');
+      await page.locator('#panel-map').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(OUT, 'aircraft-map-1280.png') });
+      await plane.locator('svg').click();
+      await popup.waitFor({ state: 'detached' });
+    });
+    await step('an aircraft silent for a minute leaves the list and the map', async () => {
+      const silent = async (seconds) => page.evaluate((s) => { window.__as = (f) => { f.t += s; }; }, seconds);
+      await silent(MODE_S.silent_s - 20);
+      await page.waitForTimeout(1500);
+      assert.equal(await page.locator('#panel-map .wg-plane').count(), SENT);
+      await silent(MODE_S.silent_s + 20);
+      await page.waitForFunction(() => document.querySelectorAll('#panel-map .wg-plane').length === 0);
+      await why('quiet', 'map');
+      await page.click('#tab-devices');
+      await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 0);
     });
     await step('no error on the page', async () => assert.deepEqual(errors, []));
     if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));
