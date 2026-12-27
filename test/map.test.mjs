@@ -22,7 +22,7 @@ const say = (s, ...a) => s.replace(/\{(\d+)\}/g, (_, i) => a[Number(i) - 1]);
 /** As much of MapLibre as the panel uses, and what was asked of it. A click on a marker opens its popup and
  *  closes another one's, as the library does. */
 function fakeMaplibre() {
-  const made = { maps: [], markers: [], data: [], paint: [], moves: [], fits: [] };
+  const made = { maps: [], markers: [], data: [], paint: [], moves: [], fits: [], tall: 100 };
   let open = null;
   function Map() {
     const cbs = {};
@@ -37,7 +37,7 @@ function fakeMaplibre() {
   }
   function Popup() {
     const cbs = {};
-    const p = { html: '', setHTML: (h) => { p.html = h; return p; }, on: (e, cb) => { cbs[e] = cb; return p; },
+    const p = { html: '', getElement: () => ({ offsetHeight: made.tall }), setHTML: (h) => { p.html = h; return p; }, on: (e, cb) => { cbs[e] = cb; return p; },
       show() { if (open && open !== p) open.remove(); open = p; cbs.open(); }, remove() { if (open === p) { open = null; cbs.close(); } } };
     return p;
   }
@@ -152,7 +152,6 @@ test('a click on an aircraft opens all it said, lights its way, and goes on tell
   assert.deepEqual(lit(), [false, false]);
   one.el.click();
   assert.deepEqual([lit(), one.el.getAttribute('aria-expanded'), one.el.style.zIndex], [[true, false], 'true', '1']);
-  assert.deepEqual(ml.made.moves, [{ center: [14, 50], offset: [0, 0], animate: true }], 'it is brought to where its reading has room');
   assert.match(one.popup.html, /SIM&lt;1/, 'what came off the air is no markup');
   for (const text of ['Height', '36,000 ft', '450 kt', '90 °', '-42 dBFS · readings: 7', '3.0 s ago']) assert.ok(one.popup.html.includes(text), `${text} in ${one.popup.html}`);
   assert.ok(!one.popup.html.includes('Climb'), 'what it did not say is left out');
@@ -165,6 +164,23 @@ test('a click on an aircraft opens all it said, lights its way, and goes on tell
   two.el.click();
   at.paint([full()]); // it left while its reading was open
   assert.deepEqual([two.gone, lit()], [true, [false]]);
+});
+
+test('an aircraft is brought so low in the map that all of its reading stands above it, and the note of the map makes way', async () => {
+  // the map's height, the reading's, and where the aircraft then stands: on a desktop, on a phone with larger text, in too low a map
+  for (const [high, tall, low] of [[240, 100, 180], [320, 212, 240], [254, 212, 232], [112, 105, 100]]) {
+    const ml = fakeMaplibre();
+    ml.made.tall = tall;
+    const at = load({ maplibregl: ml }).make();
+    const box = at.root.querySelector('[role=img]');
+    Object.defineProperty(box, 'clientHeight', { value: high });
+    box.innerHTML = '<details class="maplibregl-ctrl-attrib maplibregl-compact-show"></details>';
+    await flush();
+    at.paint([full()]);
+    ml.made.markers[0].el.click();
+    assert.deepEqual(ml.made.moves, [{ center: [14, 50], offset: [0, low - high / 2], animate: true }]);
+    assert.equal(box.firstChild.className, 'maplibregl-ctrl-attrib');
+  }
 });
 
 test('why there is none is said over the map, with a button where a tune puts it right', async () => {

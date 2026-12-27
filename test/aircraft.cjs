@@ -284,14 +284,31 @@ const radio = (id, rates) => {
       const text = await popup.innerText();
       for (const part of [callsign, `${altitude.toLocaleString('en')} ft`, `${speed} kt`, `${track} °`, 'readings', 'ago']) assert.ok(text.includes(part), `${part} in ${text}`);
       assert.equal(await plane.getAttribute('aria-expanded'), 'true');
-      await page.waitForFunction(() => { // all of the reading stands inside the map
+      const inside = () => page.waitForFunction(() => { // all of the reading stands inside the map
         const [map, one] = ['#panel-map canvas', '#panel-map .maplibregl-popup-content'].map((s) => document.querySelector(s).getBoundingClientRect());
-        return one.top >= map.top && one.left >= map.left && one.right <= map.right && one.bottom <= map.bottom;
+        // and each part of it on a line of its own, under no button of the map
+        const parts = [...document.querySelectorAll('#panel-map .maplibregl-popup-content :is(div, dt, dd)')];
+        const seen = (e) => { const r = e.getBoundingClientRect(); return [r.left + 2, r.right - 2].every((x) => { const top = document.elementFromPoint(x, r.top + r.height / 2); return top && top.closest('.maplibregl-popup-content'); }); };
+        const line = (e) => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size === 1; };
+        return one.top >= map.top && one.left >= map.left && one.right <= map.right && one.bottom <= map.bottom && parts.every(seen) && parts.filter((e) => e.matches('dt, dd')).every(line);
       });
+      await inside();
       await page.locator('#panel-map').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(OUT, 'aircraft-map-1280.png') });
       await plane.locator('svg').click();
       await popup.waitFor({ state: 'detached' });
+      // on a phone a finger opens it, and all of it stands inside the lower map
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator('#panel-map').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(600);
+      await plane.locator('svg').click();
+      await popup.waitFor();
+      await inside();
+      await wide();
+      await page.screenshot({ path: path.join(OUT, 'aircraft-map-390.png') });
+      await plane.locator('svg').click();
+      await popup.waitFor({ state: 'detached' });
+      await page.setViewportSize({ width: 1280, height: 844 });
     });
     await step('aircraft heard one after another all stand inside the map', async () => {
       await type('98'); // the band is left and opened again, and with it a new map

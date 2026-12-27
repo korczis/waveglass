@@ -700,6 +700,8 @@
 #remote-key-form input { flex-basis: 8rem; }
 #remote-key-form [type=submit] { max-width: 100%; }
 
-/* The reading of an aircraft over the map wears the page's colours, not the map library's white */
+/* The reading of an aircraft over the map wears the page's colours, not the map library's white, and the map's
+   buttons go under it: on a phone there is no room beside them */
+.wg-reading { z-index: 11; }
 .wg-reading .maplibregl-popup-content { width: max-content; max-width: 100%; padding: .5rem .75rem; color: var(--color-body); background: var(--color-neutral-primary-soft); }
 .wg-reading .maplibregl-popup-tip { visibility: hidden; }

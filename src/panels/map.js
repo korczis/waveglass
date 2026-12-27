@@ -45,7 +45,7 @@
   window.WaveglassPanels.map = { title: (say) => say('Map'), make({ root, say, word, esc, tokens, kinds, protocol, aircraft }) {
     // the reason, the map with its control in it, and the note stand under each other; the map takes the rest
     const column = node('<div class="lg:flex lg:h-full lg:flex-col"></div>');
-    const frame = node('<div class="relative h-64 lg:h-auto lg:min-h-28 lg:flex-1"></div>');
+    const frame = node('<div class="relative h-80 lg:h-auto lg:min-h-28 lg:flex-1"></div>');
     const box = node('<div class="h-full w-full rounded-base overflow-hidden border border-default bg-neutral-secondary-soft" role="img"></div>');
     box.setAttribute('aria-label', say('The aircraft heard, on a map: each at its place, its course behind it'));
     // Flowbite-styled control: enlarge to the whole viewport, Escape to come back.
@@ -84,7 +84,7 @@
       root.classList.toggle('bg-neutral-primary', max);
       root.classList.toggle('p-2', max);
       for (const c of ['flex', 'h-full', 'flex-col']) column.classList.toggle(c, max);
-      frame.classList.toggle('h-64', !max);
+      frame.classList.toggle('h-80', !max);
       frame.classList.toggle('flex-1', max);
       relabel();
       if (map) requestAnimationFrame(() => map.resize());
@@ -96,8 +96,8 @@
     const height = (d) => ('altitude' in d.values ? value('altitude', d.values.altitude) : '');
     /** All an aircraft said, with how loud, how often and how long ago it was heard. */
     const reading = (d, now) => `<div class="text-sm font-semibold text-heading">${esc(name(d))}</div>
-      <dl class="grid grid-cols-[auto_1fr_auto_1fr] gap-x-2 text-xs text-body">${order(protocol(d.protocol).says).filter((k) => k !== 'callsign' && k in d.values)
-    .map((k) => `<dt>${esc(word(kinds[k].label))}</dt><dd class="text-right font-medium tabular-nums text-heading">${esc(value(k, d.values[k]))}</dd>`).join('')}</dl>
+      <dl class="grid grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto_1fr] gap-x-2 text-xs text-body">${order(protocol(d.protocol).says).filter((k) => k !== 'callsign' && k in d.values)
+    .map((k) => `<dt>${esc(word(kinds[k].label))}</dt><dd class="text-right whitespace-nowrap font-medium tabular-nums text-heading">${esc(value(k, d.values[k]))}</dd>`).join('')}</dl>
       <div class="mt-1 text-xs tabular-nums text-body">${esc(say('{1} dBFS · readings: {2}', Math.round(d.level_db), d.readings))} · ${esc(ago(now - d.last * 1000, say))}</div>`;
 
     const arrow = (color) => {
@@ -167,9 +167,12 @@
           popup.on('open', () => {
             chosen = d.device;
             mine = true;
-            // low in the map, so that all of the reading stands above it
-            map.easeTo({ center: marker.getLngLat(), offset: [0, box.clientHeight / 4], animate: !reduce() });
             again();
+            box.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'); // its button opens it again
+            // so low in the map that all of the reading stands above it, however tall the text is
+            const [high, tall] = [box.clientHeight, popup.getElement().offsetHeight];
+            const low = Math.min(high - 12, Math.max(high * 0.75, tall + 20));
+            map.easeTo({ center: marker.getLngLat(), offset: [0, low - high / 2], animate: !reduce() });
           });
           popup.on('close', () => { if (chosen === d.device) { chosen = null; again(); } });
           const marker = new maplibregl.Marker({ element: el }).setLngLat(lngLat).setPopup(popup).addTo(map);
