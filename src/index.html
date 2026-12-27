@@ -606,6 +606,10 @@
           </div>
         </div>
         <div class="relative">
+          <div id="slow-server" role="status" class="hidden absolute inset-x-0 top-2 z-10 mx-auto max-w-xl p-4 text-sm text-body bg-neutral-primary-soft border border-default-medium rounded-base shadow-lg">
+            <p class="mb-1 font-semibold text-heading">The server has not answered yet</p>
+            <p>The page goes on asking, and its radio opens here by itself. <a id="slow-server-demo" class="inline-flex min-h-11 items-center font-medium text-fg-brand hover:underline" href="?demo=1">Open the simulated radio meanwhile</a></p>
+          </div>
           <div id="no-radio" role="status" class="hidden absolute inset-x-0 top-2 z-10 mx-auto max-w-xl p-4 text-sm text-body bg-neutral-primary-soft border border-default-medium rounded-base shadow-lg">
             <p class="mb-1 font-semibold text-heading">The server runs, but its radio does not answer</p>
             <p id="no-radio-why" class="mb-2 text-fg-warning"></p>

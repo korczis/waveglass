@@ -1458,6 +1458,12 @@
     if (frame.freq === p.freq && frame.rate === p.rate && frame.freq === state.settled && !document.hidden) render(frame, false);
   }
 
+  /** The simulated radio, chosen by hand, in the page's language: the server picks the page by it. */
+  const demoLink = () => {
+    const lang = new URLSearchParams(location.search).get('lang');
+    return `?demo=1${lang ? `&lang=${encodeURIComponent(lang)}` : ''}`;
+  };
+
   /** The notice that no radio answers. The curve under it is the last one heard, so it is not read out:
    * a tooltip over it would name a level nobody measures now. */
   function radioNotice(shown) {
@@ -1478,8 +1484,7 @@
       badge(say('error: {1}', why), 'red');
       $('no-radio-why').textContent = why;
       $('no-radio-check').classList.toggle('hidden', /radio bridge/.test(raw)); // it is not at this server's computer
-      const lang = new URLSearchParams(location.search).get('lang'); // the server picks the page by it
-      $('no-radio-demo').href = `?demo=1${lang ? `&lang=${encodeURIComponent(lang)}` : ''}`;
+      $('no-radio-demo').href = demoLink();
       radioNotice(true);
       return;
     }
@@ -2601,16 +2606,37 @@
   }
 
   // ---- boot -----------------------------------------------------------------------------------------
+  const PATIENCE_MS = 10000; // after this the page says that it waits for its server
+  const ASK_MS = 60000;      // an answer that takes longer is asked for again
+  /** The radio the page begins with, and its status where that is known. The simulator comes by itself only where
+   *  there is no server: nothing answers, or a file does (the public page). A slow server is waited for. */
   async function pickSource(url) {
-    if (url.demo && !url.remote) return demoSource();
+    const demo = async () => ({ src: await demoSource(), status: null });
+    if (url.demo && !url.remote) return demo();
+    let waits = false;
+    const wait = () => {
+      waits = true;
+      $('slow-server-demo').href = demoLink();
+      $('slow-server').classList.remove('hidden');
+    };
+    const late = setTimeout(wait, PATIENCE_MS);
     try {
-      const res = await fetch(bridges.path('api/status'), {
-        cache: 'no-store', signal: AbortSignal.timeout(10000),
-      });
-      // a refusal in JSON is a server's too: one whose radio bridge does not answer now
-      if ((res.headers.get('content-type') || '').includes('json')) return live;
-    } catch (_) { /* no server: the public page */ }
-    return demoSource();
+      for (;;) {
+        try {
+          const res = await fetch(bridges.path('api/status'), { cache: 'no-store', signal: AbortSignal.timeout(ASK_MS) });
+          // a refusal in JSON is a server's too: one whose radio bridge does not answer now
+          if ((res.headers.get('content-type') || '').includes('json')) return { src: live, status: res.ok ? await res.json() : null };
+          if (res.status < 500) return demo(); // over it, a proxy tells of a server behind it
+        } catch (e) {
+          if (!waits && e.name !== 'TimeoutError') return demo();
+        }
+        wait();
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    } finally {
+      clearTimeout(late);
+      $('slow-server').classList.add('hidden');
+    }
   }
 
   async function boot() {
@@ -2625,7 +2651,8 @@
     const key = takeKey(); // first: nothing the page asks for carries it
     const url = readUrl();
     state.rxWhere = url.rxWhere;
-    try { state.src = await pickSource(url); } catch (e) {
+    let begun = null;
+    try { ({ src: state.src, status: begun } = await pickSource(url)); } catch (e) {
       $('tune-error').textContent = e.message;
       $('tune-error').classList.remove('hidden');
       return;
@@ -2633,7 +2660,7 @@
     state.home = state.src;
     state.demo = state.src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo);
-    const s = await refreshStatus();
+    const s = await refreshStatus(begun); // the answer it began with: a second one could come late, and the link needs it
     // a server that answers nothing yet: its page shows the controls of a radio, of what is shipped
     takeLimits(s ? s.limits : { ...window.WaveglassDemo.LIMITS, profiles: SHIPPED });
     buildForm(state.limits);
