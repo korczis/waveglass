@@ -748,6 +748,8 @@ fn a_decode_job_names_what_it_cannot_hear_or_keep_before_it_is_saved() {
     }
     let no = job(json!({ "kind": "decode", "tuning": { "freq": 100_000_000, "rate": 2_000_000 } })).check().unwrap_err();
     assert_eq!(no, "no protocol known here sends in this band; they send at 433.92, 1090 MHz");
+    let near = job(json!({ "kind": "decode", "tuning": { "freq": 1_090_500_000, "rate": 2_000_000 } })).check().unwrap_err();
+    assert_eq!(near, "what sends at 1090 MHz cannot be read from this middle: tune between 1090 and 1090 MHz");
 }
 
 /// The server judges a band by the records alone; the radio's decoder is the one that hears it.
