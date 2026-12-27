@@ -23,8 +23,6 @@ pub const KEPT: usize = 64;
 pub const TREND: usize = 32;
 /// A repeat of the same reading within this many seconds is the same transmission.
 const SAME_S: f64 = 1.0;
-/// Unheard for this long, a device that says a part at a time starts over: its old parts are no news.
-const STALE_S: f64 = 60.0;
 /// The oldest a half of a position may be when the other one comes, in seconds.
 const PAIRING_S: f64 = 10.0;
 /// The field that names a device, and is never given out.
@@ -128,6 +126,14 @@ pub struct Devices {
     /// counted from there.
     taken: u64,
     began: f64,
+    /// When the last samples came.
+    now: f64,
+}
+
+/// How long a device of `protocol` may say nothing before it is gone (`silent_s` of its record): one that
+/// comes back later starts over, its old parts being no news. For ever where the record sets no bound.
+fn silent_s(records: &[Value], protocol: &str) -> f64 {
+    records.iter().find(|r| r["id"] == protocol).and_then(|r| r["silent_s"].as_f64()).unwrap_or(f64::INFINITY)
 }
 
 impl Devices {
@@ -139,7 +145,7 @@ impl Devices {
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
         BurstReceiver::new(rate)?;
-        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0 })
+        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0, now: 0.0 })
     }
 
     /// The receivers of the band around `centre`, by the records whose frequency it holds.
@@ -166,6 +172,7 @@ impl Devices {
         if matches!(join, Join::Behind(_)) {
             return 0;
         }
+        self.now = now;
         let mut heard = Vec::new();
         let mut sky = None;
         if join != Join::Next {
@@ -231,6 +238,7 @@ impl Devices {
         let Some(protocol) = reading["protocol"].as_str() else { return false };
         let mut values = reading["values"].as_object().cloned().unwrap_or_default();
         let id = values.remove(ID).unwrap_or(Value::Null);
+        let silent = silent_s(&self.records, protocol);
         let place = self.table.iter().position(|d| d.protocol == protocol && d.id == id).unwrap_or_else(|| {
             if self.table.len() == KEPT {
                 let oldest = (0..KEPT).min_by(|&a, &b| self.table[a].last.total_cmp(&self.table[b].last)).expect("the table is full");
@@ -253,7 +261,7 @@ impl Devices {
             self.table.len() - 1
         });
         let d = &mut self.table[place];
-        if *part && at - d.last < STALE_S {
+        if *part && at - d.last <= silent {
             let mut known = d.values.clone();
             known.append(&mut values);
             values = known;
@@ -278,10 +286,10 @@ impl Devices {
         true
     }
 
-    /// What was heard, the latest first: safe to give to anyone who may watch the radio.
+    /// What was heard, the latest first, without the devices silent for longer than their record allows: safe to give to anyone who may watch the radio.
     pub fn report(&self) -> Value {
         let tenth = |x: f64| (x * 10.0).round() / 10.0;
-        let mut devices: Vec<&Device> = self.table.iter().collect();
+        let mut devices: Vec<&Device> = self.table.iter().filter(|d| self.now - d.last <= silent_s(&self.records, &d.protocol)).collect();
         devices.sort_by(|a, b| b.last.total_cmp(&a.last));
         let shown = |d: &&Device| {
             json!({
@@ -411,6 +419,28 @@ mod tests {
         }
         assert_eq!(d.report()["devices"][0]["trend"].as_array().unwrap().len(), TREND);
         assert!(!d.keep(&Heard { reading: json!({}), ..reading(0, 0.0, 0.0) }));
+    }
+
+    #[test]
+    fn a_device_silent_for_longer_than_its_record_allows_leaves_the_list_and_another_stays() {
+        let mut d = Devices::new(4_000_000, records()).unwrap();
+        let heard = |protocol: &str, at: f64| Heard { reading: json!({ "protocol": protocol, "values": { "id": 5, "altitude": 3000 } }),
+            at, hz: 1.09e9, level_db: -20.0, snr_db: None, part: true };
+        assert!(d.keep(&heard("mode-s", 100.0)) && d.keep(&heard("nexus-th", 100.0)));
+        let mut listed = |now: f64| {
+            d.process(&block(4_000_000, 1_090_500_000.0, (now * 4e6) as usize, 64), &[C32::default(); 64], now);
+            d.report()["devices"].as_array().unwrap().iter().map(|x| x["protocol"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        let silent = record("mode-s")["silent_s"].as_f64().unwrap();
+        assert_eq!(silent, 60.0);
+        assert_eq!(listed(100.0 + silent).len(), 2);
+        assert_eq!(listed(100.1 + silent), ["nexus-th"]);
+        assert_eq!((silent_s(&d.records, "nexus-th"), silent_s(&d.records, "nobody")), (f64::INFINITY, f64::INFINITY));
+        // it comes back under the number it had, and what it said before is no news
+        assert!(d.keep(&Heard { reading: json!({ "protocol": "mode-s", "values": { "id": 5, "speed": 400 } }), ..heard("mode-s", 200.0) }));
+        let report = d.report();
+        let back = report["devices"].as_array().unwrap().iter().find(|x| x["protocol"] == "mode-s").unwrap();
+        assert_eq!((&back["device"], &back["values"]), (&json!(1), &json!({ "speed": 400 })));
     }
 
     fn craft() -> Aircraft {

@@ -59,6 +59,10 @@ build turns the frames into pulses and reads them back with the receiver of the 
 The page centres a band by it (`src/carrier.js`), the server says by it what a tuning lacks
 (`native/carrier.rs`), and a test holds it to what algoglyph's receiver takes at every rate.
 
+`silent_s` is how long a device may say nothing before it leaves the list and the map: a minute for aircraft. The
+page (`src/aircraft.js`) and the receiver (`native/devices.rs`) both read it here. Without it a device stays until
+its place is needed for another.
+
 ## Levels
 
 | Folder of `base/` | What it may state |
