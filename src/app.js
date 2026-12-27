@@ -2577,22 +2577,23 @@
   });
   $('btn-waiting').addEventListener('click', () => { radios.open(); $('remote-list').querySelector('button').focus(); });
   // "Add a radio" (src/gear/add.js): what each way to connect does here
-  const near = (api) => (type, settings) => nearby.add(type.id, api, settings);
+  const near = (api) => async (type, settings) => { const said = await nearby.add(type.id, api, settings); return { on: !said, said }; };
   adding = window.WaveglassAddRadio({ $, esc, word, say, heard, danger, own: ownDrivers, sources: records,
     any: { label: say('Any radio with a waveglass server'), about: say('its address is enough: it says itself what it is') },
     here: () => ({ codes: window.WaveglassDrivers, browser: { usb: !!browser.usb, serial: !!browser.serial }, served: served && Object.keys(served), keyed: setup.keyed() }),
     changed: () => nearby.refresh(),
     connect: { usb: near('usb'), serial: near('serial'),
-      async page(type, settings) { await ready; await simulated(settings); return ''; },
+      async page(type, settings) { await ready; return { on: await simulated(settings), said: '' }; },
       async address(type, settings, asked) {
         await ready;
-        if (await addresses.open(asked['radio-address']) && Object.keys(settings).length) await tune(settings);
-        return '';
+        const on = await addresses.open(asked['radio-address']);
+        if (on && Object.keys(settings).length) await tune(settings);
+        return { on, said: '' }; // why not is told as it is known
       },
       async server(type, settings, asked) {
         const id = await setup.install(type.id, { name: asked['radio-name'], serial: asked['device-serial'], key: asked['admin-key'] }, settings);
         await bridges.choose(id);
-        return say('{1} is added to this server and switched on: it is shown once it answers.', asked['radio-name']);
+        return { on: true, said: say('{1} is added to this server and switched on: it is shown once it answers.', asked['radio-name']) };
       } } });
   /** The types this page's server knows beside the shipped ones: its own drivers folder. */
   async function askServer() {
