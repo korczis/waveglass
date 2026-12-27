@@ -29,6 +29,7 @@ export async function evaluate(root) {
   const schema = JSON.parse(readFileSync(join(here, 'server/band.schema.json'), 'utf8'));
   const kinds = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(here, 'server/profiles.json'), 'utf8')).registry.profiles);
   const { protocols } = JSON.parse(readFileSync(join(here, 'server/protocols.json'), 'utf8'));
+  const stages = readdirSync(join(here, 'drivers')).filter((n) => n.endsWith('.json')).flatMap((n) => JSON.parse(readFileSync(join(here, 'drivers', n), 'utf8')).gains.map((s) => s.id));
   const findings = [];
   const bands = [];
   for (const file of readdirSync(join(root, 'bands')).filter((n) => n.endsWith('.rhai')).sort()) {
@@ -37,6 +38,7 @@ export async function evaluate(root) {
     if (error) { findings.push(`bands/${file}:${error.line || 1}:${error.column || 1}: ${error.message}`); continue; }
     const wrong = check(ok, schema);
     for (const k of ['mode', 'hear']) if (!wrong.length && ok[k] !== undefined && !kinds.has(ok[k])) wrong.push(`${k} is ${ok[k]}, which no receive profile is called`);
+    if (!wrong.length) for (const id of Object.keys(ok.gain || {})) if (!stages.includes(id)) wrong.push(`gain.${id} is no gain stage of drivers/*.json: ${[...new Set(stages)].join(', ')}`);
     const slug = !wrong.length && ok.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     if (slug && slug !== id) wrong.push(`the band "${ok.label}" stands in ${slug}.rhai: its page and links are named after it`);
     const band = !wrong.length && complete(id, ok, kinds);

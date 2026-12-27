@@ -129,6 +129,11 @@ def main : IO Unit := do
         IO.println s!"[\"selector\",\"{name}\",{i},{n},{to}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
+  -- the gain a band asks for on each stage of drivers/*.json, and what the stage gets when the band is left
+  for (least, most, step) in [((0 : Int), (40 : Int), (8 : Int)), (0, 62, 2), (0, 49, 1), (-3, 20, 5)] do
+    for db in [(0 : Int), 1, 7, 8, 32, 39, 50, 62, 63, 100] do
+      let set := BandGain.stage least most step db
+      IO.println s!"[\"stage\",{least},{most},{step},{db},{set},{BandGain.back set set (least + step)},{BandGain.back (set + step) set (least + step)}]"
   -- a band against a radio's range: apart, touching, inside, across either end, and one frequency
   for (lo, hi) in [((24000000 : Int), (1766000000 : Int)), (100000000, 446006250), (2400000000, 2400000000)] do
     for (a, b) in [((87500000 : Int), (108000000 : Int)), (446000000, 446200000), (1090000000, 1090000000), (2400000000, 2483500000), (1766000000, 1800000000)] do

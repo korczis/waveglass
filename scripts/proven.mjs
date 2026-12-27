@@ -51,7 +51,7 @@ export function judge({ files, registry, baseline, was, read }) {
 
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
-  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector, carrier,
+  remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, modules, selector, carrier, bandGain,
 }) {
   const wall = rows();
   const hand = cushion(48000);
@@ -109,6 +109,12 @@ export async function differs(lines, {
         parts: grade === 1 ? [{ from: 99, to: 101, name: 'P' }] : [{ from: 98, to: 99, name: 'P' }, { from: 101, to: 102, name: 'Q' }] });
       const two = [made(...c.slice(0, 3)), made(...c.slice(3, 6))];
       said = [two.indexOf(modules.resolve(two, { freq: 1e8, listen: 0, rate: 8e6 }).band)]; proven = [c[6]];
+    } else if (kind === 'stage') {
+      const [min, max, step, db, set, back, moved] = c;
+      const stages = [{ id: 'g', min, max, step }];
+      const { kept } = bandGain.change({ band: { gain: { g: db } }, stages, now: { g: min + step }, kept: null });
+      const left = (now) => ({ g: now, ...bandGain.change({ band: {}, stages, now: { g: now }, kept }).gains }).g;
+      said = [kept.set.g, left(set), left(set + step)]; proven = [set, back, moved];
     } else if (kind === 'opened') {
       const [hz, need, rate, centre, answer] = c;
       const [mhz, within] = [hz / 1e6, need / 1e6];
@@ -188,11 +194,12 @@ async function main() {
     await import('../src/allocations.js');
     await import('../src/modules.js');
     await import('../src/carrier.js');
+    await import('../src/band-gain.js');
     const off = cases.length ? await differs(cases, { remoteKeys: globalThis.WaveglassRemoteKeys, pan: globalThis.WaveglassPan, cushion: globalThis.WaveglassCushion, rows: globalThis.WaveglassRows, gain: globalThis.WaveglassAutoGain,
       wire: globalThis.WaveglassFlipperWire, air: globalThis.WaveglassFlipperAir, setup: globalThis.WaveglassSetupModel, patience: globalThis.WaveglassPatience,
       link: globalThis.WaveglassFlipperLink, view: globalThis.WaveglassFlipperView,
       selector: globalThis.WaveglassRadios,
-      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations, modules: globalThis.WaveglassModules, carrier: globalThis.WaveglassCarrier }) : 'proofs/Cases.lean gave no case';
+      order: globalThis.WaveglassOrder, steady: globalThis.WaveglassSteady, list: globalThis.WaveglassBandList, plan: globalThis.WaveglassAllocations, modules: globalThis.WaveglassModules, carrier: globalThis.WaveglassCarrier, bandGain: globalThis.WaveglassBandGain }) : 'proofs/Cases.lean gave no case';
     if (off) wrong.push(off);
     else console.log(`proven: ${cases.length} cases of the proven definitions, answered alike by the page's code; ${said.length - cases.length} for the Rust tests`);
   }

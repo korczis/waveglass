@@ -118,6 +118,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/band-path.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-editor.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-view.test.mjs
+          node test/aircraft-recording.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/one-build.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/protocols.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/protocols.test.mjs
