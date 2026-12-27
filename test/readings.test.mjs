@@ -2,7 +2,7 @@
 // .github/workflows/ci.yml: one build, tested by every part, judged whole, then published.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -93,4 +93,25 @@ test('CI builds once, every part tests that build, and it is published only when
     assert.doesNotMatch(ci.get(job), /^ {4}(if|continue-on-error|strategy):/m, `${job} always runs`);
     assert.ok(files.length, `${job} runs a browser suite`);
   }
+});
+test('the production check fetches the page with every part it names, and refuses a page that names none', () => {
+  const step = ci.get('verify').split(/^ {6}- /m).find((s) => s.includes('node test/radios.cjs --url'));
+  const run = step.slice(step.indexOf('run: |\n') + 7).replace(/^ {10}/gm, '').replace(/\$\{\{ [\w.]+ \}\}/g, 'x');
+  const go = (page, served) => {
+    const dir = mkdtempSync(join(tmpdir(), 'wg-production-'));
+    for (const d of ['bin', 'site', 'server/native']) mkdirSync(join(dir, d), { recursive: true });
+    writeFileSync(join(dir, 'server/native/waveglass'), '');
+    for (const [name, text] of [['index.html', page], ...served.map((n) => [n, n])]) writeFileSync(join(dir, 'site', name), text);
+    // curl: the last word is the address, the one after -o the file; node: notes that the suite began
+    writeFileSync(join(dir, 'bin/curl'), '#!/bin/sh\nwhile [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done\nname=${1##*/}; cp "site/${name:-index.html}" "$out" 2>/dev/null || exit 22\n', { mode: 0o755 });
+    writeFileSync(join(dir, 'bin/node'), '#!/bin/sh\n: > began\n', { mode: 0o755 });
+    const r = spawnSync('bash', ['-e', '-c', run], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
+    return { code: r.status, out: r.stdout, files: existsSync(join(dir, 'dist/app')) ? readdirSync(join(dir, 'dist/app')).sort() : [], began: existsSync(join(dir, 'began')) };
+  };
+  const page = "partOf('one.wasm'), partOf('two-2.wasm'), partOf('one.wasm')";
+  assert.deepEqual(go(page, ['one.wasm', 'two-2.wasm']), { code: 0, out: '', files: ['index.html', 'one.wasm', 'two-2.wasm'], began: true });
+  const none = go('a page', []);
+  assert.deepEqual([none.code, none.out, none.began], [1, 'the published page names no .wasm\n', false]);
+  const lost = go(page, ['one.wasm']);
+  assert.deepEqual([lost.code !== 0, lost.began], [true, false], 'a part that is not served stops the check');
 });

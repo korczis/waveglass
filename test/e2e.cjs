@@ -155,7 +155,23 @@ const audioProbe = async (page) => page.evaluate(async () => {
     return p;
   }
 
+  // a receiver on a server always reads its channel, so only the page alone can stand with no station
+  if (MODE === 'demo') await step('with no station chosen the FM card says what to do, whole beside the tree', async () => {
+    const size = page.viewportSize();
+    try {
+      await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await page.waitForSelector('.fm-desk #rds-empty');
+      for (const width of [1440, 1280, 1024]) {
+        await page.setViewportSize({ width, height: 800 });
+        // a text that scrolls is out of a keyboard's reach
+        assert.deepEqual(await page.evaluate(() => { const e = document.getElementById('now-playing'); return [e.scrollHeight > e.clientHeight, e.innerText.trim().length > 0]; }), [false, true], width + ' px: the empty card fits');
+      }
+    } finally { await page.setViewportSize(size); }
+  });
+
   await step('FM listening view keeps the tree of bands, the dial, the waterfall and the station list together', async () => {
+    const size = page.viewportSize();
+    try {
     await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
     await page.waitForFunction(() => window.__sdr?.frames > 4);
     await page.waitForSelector('#frame-spectrum #hearing');
@@ -189,13 +205,21 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.ok(!fit.under, width + ' px: the squelch has no room for its slider');
       assert.deepEqual(fit.out, [], width + ' px: a control outside its card');
       assert.ok(fit.aligned && fit.bottom > fit.top && fit.bottom <= 800, JSON.stringify(fit));
+      // the stations' panel widens beside the tree as well, and gives the room back
+      const panel = () => page.evaluate(() => document.getElementById('band-view').getBoundingClientRect().width);
+      const narrow = await panel();
+      await page.click('#btn-expand-panel');
+      assert.equal(await page.getAttribute('#btn-expand-panel', 'aria-pressed'), 'true');
+      assert.ok(await panel() > narrow + 20, `${width} px: the panel widens, from ${narrow} to ${await panel()}`);
+      await page.click('#btn-expand-panel');
+      assert.equal(await panel(), narrow, width + ' px: the panel gives the room back');
     }
-    // with no station chosen the card says what to do, whole: a text that scrolls is out of a keyboard's reach
-    await page.goto(URL + '?f=98.000&sr=8&m=wfm');
-    await page.waitForSelector('.fm-desk #rds-empty');
-    for (const width of [1440, 1280, 1024]) {
-      await page.setViewportSize({ width, height: 800 });
-      assert.deepEqual(await page.evaluate(() => { const e = document.getElementById('now-playing'); return [e.scrollHeight > e.clientHeight, e.innerText.trim().length > 0]; }), [false, true], width + ' px: the empty card fits');
+    // on a low screen the charts keep their part: the full layout's 45 % less the FM view's own row of sound
+    for (const [width, part] of [[1280, 0.43], [1024, 0.38]]) {
+      await page.setViewportSize({ width, height: 768 });
+      await page.waitForFunction(CHARTS_FIT);
+      const got = await page.evaluate(() => ['chart-spectrum', 'chart-waterfall'].reduce((s, id) => s + document.getElementById(id).clientHeight, 0) / innerHeight);
+      assert.ok(got >= part, `${width}x768: the charts get ${got.toFixed(3)} of the height`);
     }
     await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
     await page.waitForFunction(() => window.__sdr?.frames > 4);
@@ -223,6 +247,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#fm-layout'); // the steps after this one use every control
     await page.waitForSelector('#receiver #hearing');
     assert.equal(await page.locator('#btn-remember').count(), 1);
+    } finally { // the steps after this one use every control on a wide page, whatever this one found
+      await page.setViewportSize(size);
+      if (await page.evaluate(() => document.documentElement.classList.contains('fm-desk'))) await page.click('#fm-layout');
+    }
   });
 
   if (MODE === 'sim') await step('replay a server IQ recording in the page', async () => {

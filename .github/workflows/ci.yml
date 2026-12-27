@@ -458,6 +458,10 @@ jobs:
           chmod +x server/native/waveglass  # an artifact forgets it
           # the radio serves the page itself too, and this job builds none: the published one is the same file
           mkdir -p dist/app && curl -fsSL --retry 5 --retry-all-errors -o dist/app/index.html "$app"
+          # and the parts it loads beside it, by the names the page itself says
+          parts=$(grep -oE '[a-z0-9-]+\.wasm' dist/app/index.html | sort -u)
+          [ -n "$parts" ] || { echo "the published page names no .wasm"; exit 1; }
+          for part in $parts; do curl -fsSL --retry 5 --retry-all-errors -o "dist/app/$part" "$app$part"; done
           node test/radios.cjs --url "$app"
       - name: The production landing works in a real browser, every link opened
         run: node test/landing.cjs --external --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
