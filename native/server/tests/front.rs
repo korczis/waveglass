@@ -620,6 +620,14 @@ fn a_package_put_in_while_the_radios_run_is_received_everywhere() {
     assert_eq!(said(send("POST", &format!("{}/api/profiles", s.base), &[("Authorization", &key)], "{}")).0, 415);
     assert_eq!(installed("a"), before);
 
+    // one that decides by expressions of its own is refused with them, until they are accepted
+    let ruled = NARROW.replace("presentation:", r#"rules: #{ squelch: "usual && tone_hz == 88.5" }, presentation:"#);
+    let (status, e) = package("POST", "", json!({ "source": ruled }));
+    assert_eq!((status, e["refusals"][0]["code"].as_str(), &e["refusals"][0]["value"]), (400, Some("carries_rules"), &json!({ "squelch": "usual && tone_hz == 88.5" })), "{e}");
+    assert_eq!(installed("a"), before);
+    assert_eq!(package("POST", "", json!({ "source": ruled, "accept_rules": true })).0, 200);
+    assert!(installed("b")["profiles"].as_array().unwrap().iter().any(|p| p["rules"]["squelch"] == "usual && tone_hz == 88.5"));
+
     let (status, now) = package("POST", "", json!({ "source": NARROW }));
     assert_eq!((status, &now["behind"]), (200, &json!([])), "{now}");
     assert_ne!(now["revision"], before["revision"]);

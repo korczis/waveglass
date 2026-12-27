@@ -125,6 +125,26 @@ test('the demo sends frames while somebody looks, two of three only to draw', as
   await assert.rejects(demo.tune({ freq: 1 }), /freq must be/);
   assert.equal((await demo.status()).params.freq, 101e6);
 });
+test('a profile\'s rule for the floor holds the demo\'s frames against it, once its interpreter is there', async () => {
+  let tick;
+  mock.method(globalThis, 'setInterval', (fn) => { tick = fn; return 5; });
+  mock.method(globalThis, 'clearInterval', () => {});
+  const own = await registry();
+  const { id, rules } = await own.install(String(read('docs/examples/profiles/one-flat-floor.rhai')), true);
+  const demo = window.WaveglassDemo.createDemo(stations.filter((s) => !s.protocol), [], own);
+  window.WaveglassDsp.rules = async () => new WebAssembly.Module(read('src/wasm/rhai.wasm'));
+  await demo.tune({ profile: id });
+  let f;
+  const off = demo.connect((x) => { f = x; });
+  tick();
+  assert.deepEqual([f.floors, f.rules], [undefined, { for: Object.keys(rules), wrong: null }], 'the usual floor until then');
+  await new Promise((r) => { setImmediate(r); });
+  tick();
+  assert.ok(f.floors.every((v) => Math.abs(v - f.floor - 2) < 1e-6), JSON.stringify([f.floor, f.floors]));
+  assert.ok(f.peaks.length && f.peaks.every((p) => p.db - f.floor >= 8 - 1e-6), 'a peak stands 6 dB over the floor it is held against');
+  off();
+  delete window.WaveglassDsp.rules;
+});
 test('the invented devices are heard in their band, by the page\'s own receiver', async () => {
   let tick;
   let now = 1.7667e12;

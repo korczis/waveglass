@@ -26,6 +26,8 @@ fn the_defaults_are_the_records_and_are_answered_in_both_forms() {
     assert!(rtl.shown(&rtl.defaults(&Registry::shipped()), &Registry::shipped())["tuner"].is_null(), "a name of its own is in `gains` alone");
     let limits = rtl.limits(&Registry::shipped());
     assert_eq!(limits["gains"][0], json!({ "id": "tuner", "label": "Tuner gain", "min": 0, "max": 49, "step": 1, "default": 30 }));
+    assert_eq!(limits["switches"], json!([{ "id": "biastee", "label": "Bias tee (4.5 V on the antenna)", "default": false, "powers_antenna": true }]));
+    assert_eq!(hackrf.limits(&Registry::shipped())["switches"][0]["powers_antenna"], false, "said of every switch");
     assert_eq!((&limits["freq"], &limits["modes"]["nfm"]["step"]), (&json!([24_000_000, 1_766_000_000]), &json!(500)));
 }
 
@@ -46,12 +48,15 @@ fn everything_asked_for_is_taken_together() {
 #[test]
 fn each_refusal_says_what_would_be_taken() {
     let (r, rtl) = (record("hackrf"), record("rtlsdr"));
+    let shipped = Registry::shipped();
+    let modes = format!("mode must be one of {}", shipped.offered().iter().map(|p| p.mode()).collect::<Vec<_>>().join(", "));
+    assert!(modes.starts_with("mode must be one of wfm, nfm, am, usb, lsb, waveglass.profile.analysis.spectrum") && modes.contains(", qpsk"), "{modes}");
     assert_eq!(all(&r, &r.defaults(&Registry::shipped()), &[json!([]), json!({ "nope": 1 }), json!({ "freq": 9 }), json!({ "freq": "x" }), json!({ "freq": "inf" }), json!({ "rate": 1 }), json!({ "rate": -1 }), json!({ "fft": 1000 }),
         json!({ "deemph": 60 }), json!({ "blend": 1 }), json!({ "mode": 3 }), json!({ "width": -4 }), json!({ "gains": 3 }), json!({ "gains": { "amp": 1 } }), json!({ "switches": { "lna": true } }), json!({ "lna": 7 }),
         json!({ "listen": 90_000_000 })]), [
         "body must be a JSON object", "unknown parameter: nope", "freq must be within 1000000..6000000000 Hz", "freq must be a number", "freq must be a number",
         "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000", "rate must be one of 2000000, 4000000, 8000000, 10000000, 16000000, 20000000",
-        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", "mode must be one of wfm, nfm, am, usb, lsb, waveglass.profile.analysis.spectrum",
+        "fft must be one of 1024, 2048, 4096, 8192, 16384", "deemph must be one of 50, 75 µs", "blend must be true or false", modes.as_str(),
         "width must be 100000..260000 Hz", "gains must be an object", "this radio's gains are lna, vga, not amp", "this radio's switches are amp, not lna",
         "lna must be 0..40 in steps of 8 dB", "listen must lie inside the tuned band (centre ± 45% of the span, and 190 kHz from its edge)"]);
     assert_eq!(all(&rtl, &rtl.defaults(&Registry::shipped()), &[json!({ "lna": 8 }), json!({ "gains": { "tuner": 50 } })]), ["unknown parameter: lna", "tuner must be 0..49 in steps of 1 dB"]);
@@ -95,7 +100,7 @@ fn a_profile_is_chosen_by_its_id_with_parameters_of_its_own() {
     let t = r.tune(&r.defaults(&all), &json!({ "deemph": 75, "width": 200_000 }), &all).unwrap();
     let n = r.tune(&t, &json!({ "profile": "local.profile.narrow", "parameters": { "audio_cut": 2_980 } }), &all).unwrap();
     let said = r.shown(&n, &all);
-    assert_eq!((said["mode"].as_str(), &said["parameters"]), (Some("local.profile.narrow"), &json!({ "afc": 2500, "audio_cut": 3000, "ctcss": false, "deviation": 2500, "hang": 250, "noise_squelch": 0, "width": 6000 })));
+    assert_eq!((said["mode"].as_str(), &said["parameters"]), (Some("local.profile.narrow"), &json!({ "afc": 0, "audio_cut": 3000, "ctcss": true, "deviation": 2500, "squelch": 0, "width": 6000 })));
     // de-emphasis is nothing to this one and is still there for the next station
     assert_eq!((&said["deemph"], &said["stereo"]), (&json!(75), &json!(true)));
     assert_eq!(r.shown(&r.tune(&n, &json!({ "mode": "wfm" }), &all).unwrap(), &all)["parameters"], json!({ "width": 220_000, "deemph": 75, "blend": true, "stereo": true }));

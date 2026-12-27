@@ -122,23 +122,29 @@
     }
     const unforgotten = () => says([say('This browser could not forget your version: check the storage of this site.')]);
     async function reset() {
-      const { [id]: _, ...rest } = kept();
       const gone = id;
+      // read when it is dropped: another band may be changed while the interpreter loads
+      const drop = () => {
+        const { [gone]: _, ...rest } = kept();
+        const lost = store(rest);
+        if (lost === null) broken.delete(gone);
+        return lost;
+      };
       if (shipped(gone) === undefined) {
-        if (store(rest) !== null) { unforgotten(); return; }
-        broken.delete(gone);
+        if (drop() !== null) { unforgotten(); return; }
         $('band-dialog').close();
         onChange(gone, null);
         return;
       }
       let original;
       try { original = await run(gone, scripts[gone]); } catch (e) { failed(e); return; }
-      if (store(rest) !== null) { unforgotten(); return; }
-      broken.delete(gone);
+      const lost = drop();
+      if (lost === null) onChange(gone, original.band);
+      if (id !== gone) return; // the editor shows another band by now
+      if (lost !== null) { unforgotten(); return; }
       names();
       $('band-script').value = scripts[gone];
       says([say('The original is back.')], true);
-      onChange(gone, original.band);
     }
     function show(source) {
       turn += 1;

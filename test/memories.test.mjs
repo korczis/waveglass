@@ -75,9 +75,9 @@ test('what is unreadable, or says no mode, is no station; one of a receiver this
   assert.equal(w.rows()[0][1], '<lsb>');
 });
 test('a station is kept again with the settings it has now, in the place of the old ones', () => {
-  const w = made([{ hz: 446.00625e6, mode: 'nfm', name: 'PMR 1', parameters: { noise_squelch: 0 } }, { hz: 99.1e6, mode: 'wfm' }]);
-  w.m.keep({ hz: 446.00625e6, mode: 'nfm', name: 'PMR 1', parameters: { noise_squelch: 6, afc: 2500 } });
-  assert.deepEqual([w.m.load().length, w.m.find(446.00625e6, 'nfm').parameters, w.changes], [2, { noise_squelch: 6, afc: 2500 }, 1]);
+  const w = made([{ hz: 446.00625e6, mode: 'nfm', name: 'PMR 1', parameters: { squelch: 0 } }, { hz: 99.1e6, mode: 'wfm' }]);
+  w.m.keep({ hz: 446.00625e6, mode: 'nfm', name: 'PMR 1', parameters: { squelch: 6, afc: 2500 } });
+  assert.deepEqual([w.m.load().length, w.m.find(446.00625e6, 'nfm').parameters, w.changes], [2, { squelch: 6, afc: 2500 }, 1]);
   w.m.keep({ hz: 27.205e6, mode: 'nfm', parameters: { width: 10000 } });
   assert.deepEqual(w.m.load().map((m) => m.hz), [27.205e6, 99.1e6, 446.00625e6], 'one not kept before is added in its place');
 });

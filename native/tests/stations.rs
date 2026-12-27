@@ -10,9 +10,9 @@ const HZ: i64 = 99_100_000;
 fn rds(ps: &str, pi: u16, rt: &str) -> RdsState {
     RdsState { pi: Some(pi), ps: Some(ps.into()), rt: Some(rt.into()), pty: 10, ..RdsState::default() }
 }
-fn peak(mhz: f64, db: f32) -> Peak { Peak { bin: 0, hz: mhz * 1e6, db } }
+fn peak(mhz: f64, db: f32) -> Peak { Peak { bin: 0, hz: mhz * 1e6, db, above: db + 66.0 } }
 fn peaks() -> Vec<Peak> { vec![peak(124.4, -20.0), peak(99.099, -22.0), peak(97.703_906, -26.0), peak(99.21, -30.0), peak(96.3, -52.0)] }
-fn seen(peaks: &[Peak], rate: u32, freq: i64) -> Seen<'_> { Seen { peaks, floor: -66.0, rate, freq, listening: None } }
+fn seen(peaks: &[Peak], rate: u32, freq: i64) -> Seen<'_> { Seen { peaks, rate, freq, listening: None } }
 
 #[test]
 fn a_name_counts_once_it_has_stood() {
@@ -54,7 +54,7 @@ fn another_programme_on_the_frequency_starts_again() {
 }
 #[test]
 fn candidates_are_strong_broadcast_channels_without_sidebands() {
-    assert_eq!(candidates(&peaks(), -66.0), [99_100_000, 97_700_000]);
+    assert_eq!(candidates(&peaks()), [99_100_000, 97_700_000]);
 }
 /// Keeps what the scout hears.
 fn known(stations: &mut Stations, hz: i64) -> impl FnOnce(&RdsState, f64) -> Option<Station> + '_ {

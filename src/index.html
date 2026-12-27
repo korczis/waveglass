@@ -537,7 +537,8 @@
             </div>
             <div>
               <div class="flex justify-between gap-2 text-xs">
-                <span class="shrink-0"><span class="font-medium text-heading">Signal</span> <span id="squelch-state" class="text-body">open</span></span>
+                <span id="squelch-said" class="shrink-0"><span class="font-medium text-heading">Signal</span> <span id="squelch-state" class="text-body">open</span></span>
+                <span id="squelch-why" hidden title="The squelch opens by itself for a signal strong enough. A weak station can still be there: open it to hear the channel with its noise. The slider closes it again." class="shrink-0 font-medium text-heading">Silent: no signal strong enough</span>
                 <span id="smeter-text" title="Signal above the noise floor, dB" class="min-w-0 truncate tabular-nums text-body">–</span>
               </div>
               <div id="smeter" class="relative w-full h-2 mt-1 bg-neutral-quaternary rounded-full" role="meter" aria-label="Signal above the noise floor, dB" aria-valuemin="0" aria-valuemax="50" aria-valuenow="0">
@@ -548,12 +549,15 @@
             <div class="grid grid-cols-1 *:[grid-area:1/1]">
               <div data-hear="sound" class="space-y-2 lg:space-y-1">
               <div class="flex items-center gap-2 text-xs">
-                <label for="in-squelch" class="font-medium text-heading">Squelch</label>
+                <label for="in-squelch" class="shrink-0 font-medium text-heading">Squelch <span id="squelch-rule" class="font-normal text-body lg:sr-only">by level</span></label>
                 <input id="in-squelch" type="range" min="0" max="40" step="1" value="0" class="flex-1 min-w-24 h-11 cursor-pointer lg:h-6">
-                <span id="out-squelch" class="w-16 shrink-0 text-right tabular-nums text-body">off</span>
+                <span id="out-squelch" class="w-16 lg:w-14 shrink-0 text-right tabular-nums text-body">off</span>
               </div>
               <div class="flex items-center gap-2">
-                <canvas id="scope" class="flex-1 min-w-0 h-8 rounded-md bg-neutral-secondary" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
+                <div class="grid flex-1 min-w-0 grid-cols-1 items-center *:[grid-area:1/1]">
+                  <canvas id="scope" class="w-full min-w-0 h-8 rounded-md bg-neutral-secondary" role="img" aria-label="Oscilloscope of the audio you are hearing"></canvas>
+                  <button id="btn-unsquelch" type="button" hidden title="The squelch opens by itself for a signal strong enough. A weak station can still be there: open it to hear the channel with its noise. The slider closes it again." class="inline-flex justify-self-center min-h-11 min-w-11 items-center justify-center px-1 whitespace-nowrap text-xs font-medium text-fg-brand bg-neutral-primary-soft rounded-base hover:underline focus:ring-4 focus:ring-neutral-tertiary lg:min-h-8">Open it</button>
+                </div>
                 <div class="inline-flex shrink-0" role="group" aria-label="Recording">
                   <button id="btn-record" type="button" disabled aria-pressed="false" title="Record what you hear, for as long as you like (R)" class="inline-flex items-center gap-1.5 px-2.5 rounded-s-base text-heading bg-neutral-primary-soft border border-default-medium hover:bg-neutral-tertiary-medium focus:z-10 focus:ring-4 focus:ring-neutral-tertiary font-medium text-xs min-h-11 lg:min-h-8 disabled:opacity-50 disabled:cursor-not-allowed">
                     <span class="w-2 h-2 rounded-full bg-danger" aria-hidden="true"></span><span id="record-label">Record</span>
@@ -826,6 +830,7 @@
   <script data-inline-src="./rows.js"></script>
   <script data-inline-src="./audio.js"></script>
   <script data-inline-src="./unheard.js"></script>
+  <script data-inline-src="./rules.js"></script>
   <script data-inline-src="./dsp.js"></script>
   <script data-inline-src="./devices.js"></script>
   <script data-inline-src="./demo.js"></script>
@@ -842,6 +847,7 @@
   <script data-inline-src="./rail.js"></script>
   <script data-inline-src="./steady.js"></script>
   <script data-inline-src="./stations.js"></script>
+  <script data-inline-src="./floor.js"></script>
   <script data-inline-src="./signals.js"></script>
   <script data-inline-src="./memories.js"></script>
   <script data-inline-src="./radios.js"></script>

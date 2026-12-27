@@ -231,10 +231,10 @@ bar says what each part is.
 - **Remembers stations.** `S` or the star keeps the station you hear, with its mode and its RDS
   name, in your browser; a click recalls it (mode and step included), the cross forgets it, and
   the signals in view show a kept station's name.
-- **Sets the receiver, and keeps it so.** **Settings** beside the receiver opens all its parameters: the channel's
-  width, deviation, audio cut, a squelch that listens for a carrier, and CTCSS. **Keep as a preset** stores the
-  station with them, and a recall brings them back. Narrowband FM follows a station up to 2.5 kHz off the dial,
-  because no radio's crystal is exact; the status line says how far off it is.
+- **Sets the receiver, and keeps it so.** **Settings** beside the receiver opens the parameters its
+  profile declares, such as the deviation, the audio cut and how far it follows a carrier; the width and the
+  squelch have sliders of their own. **Keep as a preset** stores the station with all of them, and a recall
+  brings them back.
 - **Shows what is there.** Live spectrum with peak hold, a waterfall, the strongest carriers
   snapped to the channel grid, an S-meter (dB above the noise floor), squelch, and the channel you
   listen to shaded on the spectrum.
@@ -498,7 +498,9 @@ antenna. [Try it on invented radios](https://korczis.github.io/waveglass/app/?se
 **What a radio's process is.** The same program: `waveglass serve` starts `waveglass worker` for each radio
 (`native/radio`). SoapySDR and the device's module are loaded when a real device is opened; `waveglass find`
 lists the devices they see. Each listener has a queue of its own: a slow one loses its oldest data and the
-others notice nothing, which is [proven in Lean](proofs/Waveglass/Hub.lean). Why it is built so is
+others notice nothing, which is [proven in Lean](proofs/Waveglass/Hub.lean). A radio that gives more samples
+than its rate allows is giving old ones again, and is opened anew
+([proven](proofs/Waveglass/Pace.lean)). Why it is built so is
 [ADR 0017](.ai/repo/adrs/0017-the-radio-in-rust.md).
 
 The page lists them in the top bar, and `?bridge=garden` names one to every route of the API. Any number of
@@ -688,7 +690,11 @@ gain stages and switches with SoapySDR's names for them, the filter's share of t
 the radio leaves a spike at the centre; `server/driver.schema.json` checks it at start, and
 `GET /api/status` gives the page its limits from it. A tune sets any stage by
 its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF's `lna`, `vga` and
-`amp` stay as they were.
+`amp` stay as they were. A switch that puts a voltage on the antenna (`powers_antenna` in the record, told in
+`limits.switches`) is turned on by hand: no link touches it, a server of many radios asks for its admin key to turn it
+on (a server of one radio does not yet, see [#124](https://github.com/korczis/waveglass/issues/124)), and over the
+internet nobody can turn it on, whatever their key; they can turn it off. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
+a switch the id of a harmless one (`amp`).
 
 **The RTL-SDR was run on the hardware**: `"tested": true`. A dongle with the R820T tuner ran every
 sample rate of its record and received broadcast FM with stereo and RDS at the default gain of 30 dB,
@@ -1013,7 +1019,7 @@ same data to a program.
 | [Memory of the band](.ai/repo/features/survey.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-survey) | [yes](test/e2e.cjs) | [yes](src/panels/found.js) | [yes](src/index.html) | n/a |
 | [WFM, NFM, AM and SSB receiver](.ai/repo/features/receiver.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-receiver) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Your own receivers](.ai/repo/features/receive-profiles.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-receive-profiles) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
-| [Receiver settings](.ai/repo/features/receiver-settings.md) | [yes](test/profiles.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-receiver-settings) | **gap** | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
+| [Receiver settings](.ai/repo/features/receiver-settings.md) | [yes](test/profiles.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-receiver-settings) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Constellation](.ai/repo/features/constellation.md) | [yes](test/profiles.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-constellation) | [yes](test/e2e.cjs) | [yes](src/panels/constellation.js) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [The tree of bands](.ai/repo/features/band-tree.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-band-tree) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Station names](.ai/repo/features/station-names.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-station-names) | [yes](test/e2e.cjs) | [yes](src/cards/station.js) | [yes](src/index.html) | [yes](server/openapi.json) |

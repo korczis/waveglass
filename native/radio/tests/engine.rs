@@ -1,5 +1,5 @@
 //! The shared radio: on the simulated air for what it says, on a device made up here for how it fails.
-use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -22,7 +22,7 @@ fn set(name: &str, times: Times, open: impl Fn() -> Result<Box<dyn Source>, Stri
     let record = std::fs::read_to_string(format!("{}/../../drivers/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let protocols: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).unwrap();
     Settings { id: "t".into(), name: String::new(), record: Record::read(&serde_json::from_str(&record).unwrap()).unwrap(), profiles: waveglass_profile::Registry::shipped(), open: Box::new(open),
-        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
+        find: Box::new(|| Ok(json!([{ "driver": "fake" }]))), scout: true, rules: |_| None, protocols: protocols["protocols"].as_array().unwrap().clone(), keep: 16_000_000, times }
 }
 fn air(times: Times) -> Radio {
     Radio::new(set("sim", times, || Ok(Box::new(Air::shipped()?))))
@@ -51,6 +51,9 @@ fn a_band_is_shown_heard_and_named() {
     let f = until(&frames, "the name of the station listened to", |f| f["channel"]["rds"]["ps"] == "SIM FM 3" && f["stations"][0]["name"] == "SIM FM 3");
     assert_eq!((&f["schema"], &f["bins"], &f["rbw"], &f["gain"]["lna"]), (&json!("frame/1"), &json!(1024), &json!(2e6 / 4096.0), &json!(24)));
     assert_eq!((f["db"].as_array().unwrap().len(), &f["stations"][0]["pi"], &f["devices"]), (1024, &json!("C0DE"), &Value::Null));
+    let floors: Vec<f64> = f["floors"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+    assert!(floors.len() == 33 && floors.contains(&f["floor"].as_f64().unwrap()), "{floors:?}");
+    assert!(f["peaks"].as_array().unwrap().iter().all(|p| p["above"].as_f64().unwrap() >= 5.9), "{}", f["peaks"]);
     assert!(f["peaks"].as_array().unwrap().iter().any(|p| p["name"] == "SIM FM 3" && (p["hz"].as_f64().unwrap() - 99.1e6).abs() < 1e5), "{}", f["peaks"]);
     assert!(f["between"].is_null() && f["channel"]["bandwidth"] == 220_000 && f["simulated"] == true);
     assert_eq!(iq.next(WAIT).unwrap().len(), 32_000);
@@ -110,6 +113,8 @@ struct Fake {
     /// Samples a read gives; 0: nothing comes; more than a thousand and one: it says some were lost.
     gives: Arc<AtomicUsize>,
     refuses: Arc<AtomicUsize>,
+    /// It waits for nothing, as a driver that has lost count of its buffers.
+    races: Arc<AtomicBool>,
 }
 impl Fake {
     fn did(&self, what: String) -> Result<(), String> {
@@ -129,7 +134,7 @@ impl Source for Fake {
     fn start(&mut self) -> Result<(), String> { self.did("start".into()) }
     fn stop(&mut self) -> Result<(), String> { self.did("stop".into()) }
     fn read(&mut self, into: &mut [C32]) -> Got {
-        std::thread::sleep(ms(2));
+        if !self.races.load(SeqCst) { std::thread::sleep(ms(4)); } // 8192 samples take 3.4 ms at 2.4 MS/s
         match self.gives.load(SeqCst) {
             0 => Got::Nothing,
             usize::MAX => Got::Lost(-4),
@@ -212,6 +217,18 @@ fn a_radio_that_fails_says_so_and_is_tried_again() {
     until(&r, "a device that does not open", |f| f["error"] == "busy");
     drop(r);
     soon("nobody waits for it", || radio.end(ms(1)));
+}
+
+#[test]
+fn a_radio_that_gives_the_same_samples_again_is_opened_anew() {
+    let (radio, dev) = fake();
+    let r = radio.read(Kind::Frames);
+    frame(&r);
+    dev.races.store(true, SeqCst);
+    until(&r, "it is noticed", |f| f["error"] == "the radio gave the same samples again: it is opened anew");
+    dev.races.store(false, SeqCst);
+    until(&r, "a frame again", |f| f["db"].is_array());
+    assert!(dev.opened.load(SeqCst) >= 2 && dev.closed.load(SeqCst) >= 1);
 }
 
 #[test]

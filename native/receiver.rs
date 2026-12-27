@@ -1,19 +1,18 @@
 //! The receivers: a channel of wideband IQ to audio, by algoglyph's kernels. Which one and with what is a
 //! plan's to say (native/profile); here each block's id meets its implementation, and nowhere else.
-use algoglyph_kernels::dsp::afc::AfcRules;
-use algoglyph_kernels::dsp::ctcss::{Ctcss, TONES};
 use algoglyph_kernels::dsp::fm::{Channelizer, WfmReceiver};
 use algoglyph_kernels::dsp::modem::live::{self, Choice, Live};
 use algoglyph_kernels::dsp::modem::stream::Stream;
 use algoglyph_kernels::dsp::modem::variants::{self, Answer};
 use algoglyph_kernels::dsp::narrow::{AmReceiver, NfmReceiver};
 use algoglyph_kernels::dsp::rds::RdsState;
-use algoglyph_kernels::dsp::squelch::SquelchRules;
 use algoglyph_kernels::dsp::C32;
 use serde_json::{json, Value};
 use waveglass_profile::Plan;
 
 use crate::symbols::{table, Symbols, Window};
+pub use crate::voice::{Ask, Said, Voice};
+use crate::voice::{decide, Speaks};
 
 /// The sample rate of every receiver's audio, per channel, whatever its mode and the radio's rate.
 pub const AUDIO_RATE: u32 = 48_000;
@@ -23,62 +22,6 @@ pub const COMPOSITE_RATE: u32 = 400_000;
 const WFM_TRANSITION: f64 = 60_000.0;
 /// The widest channel any receiver takes, Hz: what a browser is sent and what a dial leaves room for.
 pub const WIDEST: u32 = 260_000;
-
-/// How much the noise above the voice is quieted before a carrier is taken to be there, dB: what the offset is
-/// read from and the AFC follows, as algoglyph's own rule has it.
-const THERE_DB: f32 = 3.5;
-/// The AFC's time constant, seconds.
-const FOLLOW_S: f64 = 0.2;
-
-/// What a receiver of speech does beside detecting it. The default does nothing.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Aids {
-    /// Silence until a carrier quiets the noise above the voice by this much, dB; 0 lets everything through.
-    pub squelch: u32,
-    /// How long the squelch stays open after the carrier has gone, ms.
-    pub hang: u32,
-    /// How far a carrier beside the dial is followed, Hz; 0 stays on the dial.
-    pub afc: u32,
-    /// Name the CTCSS tone under the voice. Narrowband FM only.
-    pub ctcss: bool,
-}
-impl Aids {
-    fn of(plan: &Plan) -> Self {
-        let n = |name| plan.number(name).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
-        Self { squelch: n("noise_squelch"), hang: n("hang"), afc: n("afc"), ctcss: plan.on("ctcss") }
-    }
-    /// The squelch the kernels need: the one asked for, or for the AFC alone, which follows only what a
-    /// squelch hears, the usual one held open.
-    fn rules(&self) -> Option<SquelchRules> {
-        match (self.squelch, self.afc) {
-            (0, 0) => None,
-            (0, _) => Some(SquelchRules::default()),
-            (open, _) => Some(SquelchRules { open_db: open as f32, close_db: open as f32 / 1.5, hang_s: self.hang as f32 / 1e3 }),
-        }
-    }
-    fn follows(&self) -> Option<AfcRules> {
-        (self.afc > 0).then(|| AfcRules { reach_hz: f64::from(self.afc), time_s: FOLLOW_S })
-    }
-}
-/// Gives a receiver of speech its aids. Both of the kernels' have the same calls and no trait for them.
-macro_rules! aided {
-    ($r:expr, $aids:expr, $name:expr) => {{
-        if !$r.set_squelch($aids.rules()) || !$r.set_afc($aids.follows()) {
-            return Err(format!("the {} receiver refused {:?}", $name, $aids));
-        }
-        if let Some(s) = $r.squelch_mut() { s.forced = ($aids.squelch == 0).then_some(true); }
-    }};
-}
-/// What a receiver of speech reads of the carrier it is on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Carrier {
-    /// How far it lies from the dial, Hz; none while no carrier is heard, or nothing listens for one.
-    pub offset: Option<f64>,
-    /// Whether the squelch lets the sound through; none where it is off.
-    pub open: Option<bool>,
-    /// The CTCSS tone under the voice, Hz.
-    pub tone: Option<f32>,
-}
 
 /// A receiver and what it is built with; widths are the whole channel in Hz.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,15 +45,15 @@ pub enum How {
         deviation: u32,
         /// The audio passes up to here, Hz.
         audio_cut: u32,
-        /// Squelch, AFC and CTCSS.
-        aids: Aids,
+        /// The squelch, the following of a carrier and the reading of tones.
+        voice: Voice,
     },
     /// Speech in AM.
     AmVoice {
         /// The channel filter, Hz.
         width: u32,
-        /// Squelch and AFC.
-        aids: Aids,
+        /// The squelch and the following of a carrier.
+        voice: Voice,
     },
     /// A modulation of algoglyph's list ([`live_blocks`]).
     Live {
@@ -215,10 +158,11 @@ impl How {
     /// The receiver among a plan's blocks; none where nothing is demodulated.
     pub fn of(plan: &Plan) -> Option<Self> {
         let n = |name| plan.number(name).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+        let voice = Voice { squelch: n("squelch"), afc: n("afc"), ctcss: plan.on("ctcss") };
         plan.nodes.iter().find_map(|s| match s.block.as_str() {
             "waveglass.block.receiver.fm-broadcast" => Some(Self::Broadcast { width: n("width"), deemphasis_us: n("deemph"), blend: plan.on("blend"), stereo: plan.on("stereo") }),
-            "waveglass.block.receiver.fm-voice" => Some(Self::FmVoice { width: n("width"), deviation: n("deviation"), audio_cut: n("audio_cut"), aids: Aids::of(plan) }),
-            "waveglass.block.receiver.am-voice" => Some(Self::AmVoice { width: n("width"), aids: Aids::of(plan) }),
+            "waveglass.block.receiver.fm-voice" => Some(Self::FmVoice { width: n("width"), deviation: n("deviation"), audio_cut: n("audio_cut"), voice }),
+            "waveglass.block.receiver.am-voice" => Some(Self::AmVoice { width: n("width"), voice }),
             other => other.strip_prefix(LIVE).and_then(|row| Self::live(row, |id| plan.told(id))),
         })
     }
@@ -259,6 +203,19 @@ impl How {
     /// Whether what comes out is sound; if not, it is points ([`Receiver::symbols`]).
     pub fn sounds(&self) -> bool {
         !matches!(self, Self::Live { row, .. } if table(row.id).is_some())
+    }
+    /// Its voice settings; none for a receiver without them.
+    pub fn voice(&self) -> Option<Voice> {
+        match *self { Self::FmVoice { voice, .. } | Self::AmVoice { voice, .. } => Some(voice), Self::Broadcast { .. } | Self::Live { .. } => None }
+    }
+    /// The same without all that a running receiver takes: two alike here need no new start.
+    pub fn lasting(self) -> Self {
+        match self.at(0) {
+            Self::FmVoice { width, deviation, audio_cut, .. } => Self::FmVoice { width, deviation, audio_cut, voice: Voice::default() },
+            Self::AmVoice { width, .. } => Self::AmVoice { width, voice: Voice::default() },
+            Self::Live { row, .. } => Self::Live { row, told: [0.0; SETTINGS] },
+            other => other,
+        }
     }
     fn name(&self) -> &'static str {
         match self { Self::Broadcast { .. } => "broadcast FM", Self::FmVoice { .. } => "narrowband FM", Self::AmVoice { .. } => "AM", Self::Live { row, .. } => row.id }
@@ -309,6 +266,7 @@ pub struct Receiver {
     /// The newest points of a receiver of symbols, and room for the next.
     points: Window,
     room: Vec<f32>,
+    said: Said,
 }
 
 impl Receiver {
@@ -324,24 +282,49 @@ impl Receiver {
                 w.stereo_out = stereo;
                 Chain::Wfm(Box::new(w))
             }
-            How::FmVoice { deviation, audio_cut, aids, .. } => {
-                let mut r = NfmReceiver::new(rate, offset, half, f64::from(deviation), f64::from(audio_cut)).map_err(refused)?;
-                aided!(r, aids, how.name());
-                r.set_ctcss(aids.ctcss.then(|| Ctcss::new(&TONES)).flatten());
-                Chain::Nfm(Box::new(r))
-            }
-            How::AmVoice { width, aids } => {
-                let mut r = AmReceiver::new(rate, offset, f64::from(width)).map_err(refused)?;
-                aided!(r, aids, how.name());
-                Chain::Am(Box::new(r))
-            }
+            How::FmVoice { deviation, audio_cut, .. } => Chain::Nfm(Box::new(NfmReceiver::new(rate, offset, half, f64::from(deviation), f64::from(audio_cut)).map_err(refused)?)),
+            How::AmVoice { width, .. } => Chain::Am(Box::new(AmReceiver::new(rate, offset, f64::from(width)).map_err(refused)?)),
             How::Live { row, told } => {
                 let mut s = Stream::new(row.id, rate, offset).map_err(|e| format!("no {} receiver {offset} Hz from the centre at {rate} S/s: {e:?}", row.id))?;
                 tell(&mut s, row, &told)?;
                 Chain::Live(Box::new(s))
             }
         };
-        Ok(Self { how, chain, points: Window::default(), room: Vec::new() })
+        let mut made = Self { how, chain, points: Window::default(), room: Vec::new(), said: Said::default() };
+        made.speak(how)?;
+        Ok(made)
+    }
+    fn speaks(&mut self) -> Option<&mut dyn Speaks> {
+        match &mut self.chain { Chain::Nfm(r) => Some(&mut **r), Chain::Am(r) => Some(&mut **r), Chain::Wfm(_) | Chain::Live(_) => None }
+    }
+    /// The voice settings of `how` from now on.
+    fn speak(&mut self, how: How) -> Result<(), String> {
+        let (Some(v), Some(r)) = (how.voice(), self.speaks()) else { return Ok(()) };
+        if !r.set(v) {
+            return Err(format!("the {} receiver refused {v:?}", how.name()));
+        }
+        self.how = match how { How::FmVoice { deviation, audio_cut, .. } => How::FmVoice { width: self.how.width(), deviation, audio_cut, voice: v }, _ => How::AmVoice { width: self.how.width(), voice: v } };
+        Ok(())
+    }
+    /// What of `how` a running receiver takes: its width, its voice settings, and of a receiver of symbols all that
+    /// it is told; that one then listens anew, and its old points are gone. The rest is a new receiver.
+    pub fn follow(&mut self, how: How) -> Result<(), String> {
+        if let (Chain::Live(r), How::Live { row, told }) = (&mut self.chain, how) {
+            if self.how != how {
+                tell(r, row, &told)?;
+                self.points = Window::default();
+                self.how = how;
+            }
+            return Ok(());
+        }
+        if self.width() != how.width() {
+            self.set_width(how.width())?;
+        }
+        if self.how.voice() == how.voice() { Ok(()) } else { self.speak(how) }
+    }
+    /// What a voice receiver said after its last block; none for the others.
+    pub fn said(&self) -> Option<&Said> {
+        self.how.voice().map(|_| &self.said)
     }
     /// The channel filter's whole width now, Hz: what was asked for, on the mode's step.
     pub fn width(&self) -> u32 {
@@ -379,20 +362,6 @@ impl Receiver {
             Chain::Live(r) => r.status().level_db as f32,
         }
     }
-    /// Speech in FM and AM only.
-    pub fn carrier(&self) -> Option<Carrier> {
-        let (squelch, afc, tone, aids) = match (&self.chain, self.how) {
-            (Chain::Nfm(r), How::FmVoice { aids, .. }) => (r.squelch(), r.afc(), r.tone_hz(), aids),
-            (Chain::Am(r), How::AmVoice { aids, .. }) => (r.squelch(), r.afc(), None, aids),
-            _ => return None,
-        };
-        let heard = squelch.map(|s| s.heard());
-        Some(Carrier {
-            offset: heard.filter(|h| h.noise_db <= -THERE_DB).map(|_| afc.offset_hz()),
-            open: heard.filter(|_| aids.squelch > 0).map(|h| h.open),
-            tone,
-        })
-    }
     /// WFM only.
     pub fn quality(&self) -> Option<Quality<'_>> {
         let Chain::Wfm(w) = &self.chain else { return None };
@@ -407,6 +376,41 @@ impl Receiver {
     /// The audio of `iq` at [`AUDIO_RATE`], added to `out`. A receiver of symbols adds nothing: its points are in
     /// [`Self::symbols`].
     pub fn process(&mut self, iq: &[C32], out: &mut Vec<f32>) {
+        self.process_by(iq, out, &|_, _| None);
+    }
+    /// The same with `ask`, the rules of a profile, deciding about the squelch and the carrier.
+    ///
+    /// ```
+    /// use algoglyph_kernels::dsp::synth::{fm, tones};
+    /// use waveglass_dsp::receiver::{How, Receiver, Voice};
+    ///
+    /// // a voice of 440 Hz, 800 Hz beside the channel's middle
+    /// let sound = tones(&[440.0], 0.5, 400_000.0, 200_000);
+    /// let iq = fm(&sound, 400_000.0, 800.0, 2_500.0, -20.0);
+    /// let how = How::FmVoice { width: 12_000, deviation: 2_500, audio_cut: 3_500, voice: Voice { squelch: 6, afc: 2_500, ctcss: true } };
+    /// let mut radio = Receiver::new(400_000, 0.0, how).unwrap();
+    /// let mut audio = Vec::new();
+    /// for block in iq.chunks(8_000) {
+    ///     radio.process(block, &mut audio);
+    /// }
+    /// let said = radio.said().unwrap();
+    /// assert!(said.open == Some(true) && (said.off_hz.unwrap() - 800.0).abs() < 50.0);
+    ///
+    /// // a rule in the squelch's place: nobody is let through
+    /// audio.clear();
+    /// for block in iq.chunks(8_000) {
+    ///     radio.process_by(block, &mut audio, &|name, _| (name == "squelch").then(|| (false.into(), None)));
+    /// }
+    /// assert_eq!(radio.said().unwrap().open, Some(false));
+    /// ```
+    pub fn process_by(&mut self, iq: &[C32], out: &mut Vec<f32>, ask: Ask) {
+        let before = self.speaks().map_or(0.0, |r| r.offset().1);
+        self.demodulate(iq, out);
+        if let (Some(v), Some(r)) = (self.how.voice(), self.speaks()) {
+            self.said = decide(r, v, before, ask);
+        }
+    }
+    fn demodulate(&mut self, iq: &[C32], out: &mut Vec<f32>) {
         let sounds = self.how.sounds();
         match &mut self.chain {
             Chain::Live(r) if !sounds => {

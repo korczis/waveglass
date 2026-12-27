@@ -40,26 +40,23 @@ later.
 
 ## Decision
 
-1. The narrowband FM and the AM receiver take `noise_squelch`, `hang` and `afc`, narrowband FM also `ctcss`. They are
-   parameters of the blocks in `native/profile/blocks.json`, so the page, the link, HTTP, MCP and a memory have them
-   without a list of their own.
-2. The AFC follows up to 2.5 kHz in narrowband FM unless told otherwise. In AM it is off: an envelope does not
-   mind an offset inside its channel.
-3. The kernels' AFC follows only what a squelch hears. Alone it gets the usual squelch, held open, so it mutes
-   nothing. The squelch itself is off unless asked for: it would hide a weak station.
-4. A frame's `channel` says the carrier's `offset`, whether the squelch is `open`, and the CTCSS `tone`. Each is null
-   where it is not known; an offset is never read from noise.
-5. The settings open beside the list of receivers. There is one set of controls, which moves there and back. A
+1. The narrowband FM and the AM receiver take `squelch` and `afc`, narrowband FM also `ctcss`. They are parameters
+   of the blocks in `native/profile/blocks.json`, so the page, the link, HTTP, MCP and a memory have them without a
+   list of their own. Their defaults stand there and are measured.
+2. The squelch reads the noise above the voice, not the strength, so the gain does not move it. It is on by default;
+   where it silences the sound the page says so and offers to open it, since a weak station may still be understood.
+3. The AFC follows a carrier within a bound the reader sets, 0 holds the channel on the dial.
+4. The settings open beside the list of receivers. There is one set of controls, which moves there and back. A
    station is kept with all of its receiver's settings, and a recall brings back those the radio has.
 
 ## Consequences
 
-- With the AFC on, narrowband FM is 30 ms later: the squelch keeps that much sound back.
-- A radio whose program is older reports none of this, and its page shows none of it, until it is updated.
+- A radio whose program is older has none of these settings, and its page shows none of them, until it is updated.
 - An offset beyond about 6 kHz is still lost. Above 1 GHz a correction of the radio's own error, in ppm, is needed
   as well; it is not part of this decision.
 
 ## Evidence
 
-- `native/tests/receiver.rs`: speech off the dial, an empty channel, a CTCSS tone, the ends of the contract
-- `test/dsp.test.mjs`: the same for the receiver in the browser
+- `proofs/Waveglass/Memories.lean` and `test/memories.test.mjs`: a station kept again stands there once, with the
+  settings it has now, and no other is touched
+- `test/profiles.cjs`: the settings opened, set, kept, reset and recalled in a real browser

@@ -48,7 +48,7 @@
       how(params) {
         const p = by.get(params.profile || params.mode);
         const own = (k, spec) => (params.parameters && k in params.parameters ? params.parameters[k] : OLD.includes(k) && params[k] != null ? params[k] : spec.default);
-        return { block: receiverOf(p), station: p.gives.includes('station'), values: Object.fromEntries(Object.entries(p.parameters).map(([k, spec]) => [k, told(own(k, spec), spec.per)])) };
+        return { block: receiverOf(p), station: p.gives.includes('station'), ...(p.rules && { rules: p.rules }), values: Object.fromEntries(Object.entries(p.parameters).map(([k, spec]) => [k, told(own(k, spec), spec.per)])) };
       },
     };
   }
@@ -114,12 +114,18 @@
       /** `goesOn(choose)` refuses a registry that what is received now could not be tuned by. */
       uses(goesOn) { users.add(goesOn); return () => users.delete(goesOn); },
       choose: (...asked) => choosing(running)(...asked),
-      /** Checks a package's source and publishes it, whole or not at all: the profile. */
-      async install(source) {
+      /** Checks a package's source and publishes it, whole or not at all: the profile. One that decides by
+       *  expressions of its own is refused with them until `accept` says they were seen. */
+      async install(source, accept) {
         host = host || await interpreter(await rhai());
         const said = host.call({ op: 'package', file: 'own.rhai', source });
         if (said.error) throw wrong(said);
         const id = String(said.ok.id);
+        const rules = said.ok.rules || {};
+        if (Object.keys(rules).length && !accept) {
+          const message = `it decides by expressions of its own: ${Object.keys(rules).join(', ')}`;
+          throw wrong({ error: message, refusals: [{ code: 'carries_rules', entity: id, field: 'rules', value: rules, message, remedy: '' }] });
+        }
         publish(id, { file: `${id}.rhai`, source, record: said.ok });
         return now.profiles.find((q) => q.id === id);
       },
@@ -137,7 +143,7 @@
     return {
       get told() { return now.told; },
       get number() { return number; },
-      get how() { const node = now.plan.nodes[0]; return { block: node.block, station: now.plan.gives.includes('station'), values: Object.fromEntries(Object.entries(now.plan.parameters).map(([k, p]) => [k, told(p.value, p.per)])) }; },
+      get how() { const node = now.plan.nodes[0]; return { block: node.block, station: now.plan.gives.includes('station'), ...(now.plan.rules && { rules: now.plan.rules }), values: Object.fromEntries(Object.entries(now.plan.parameters).map(([k, p]) => [k, told(p.value, p.per)])) }; },
       ask: (update, at) => ({ ...all.choose(now && now.choice, update, at), at }),
       set(next) { if (!now || !alike(now, next)) number += 1; now = next; },
       leave,
@@ -155,9 +161,14 @@
   // ---- a profile's parameters as controls: what a package declares is what the page shows -------------
   const FIELD = 'bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11';
   const SWITCH = "relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand";
-  function controls(profile, { esc, word }) {
-    // the width has its own slider beside the dial, and its edges in the spectrum
-    return Object.entries(profile.parameters).filter(([k]) => k !== 'width').map(([k, p]) => {
+  const RULES = { floor: { about: 'Noise floor' }, squelch: { about: 'Squelch' }, afc: { about: 'Follow the carrier' } };
+  function controls(profile, { esc, word, say = word }) {
+    // a receiver that decides by expressions of its own says so where its settings are
+    const own = Object.entries(profile.rules || {});
+    const rules = own.length ? `<div class="mb-2 text-xs text-body"><p class="font-medium text-heading">${esc(say('This receiver decides by its own expressions'))}</p>${own.map(([name, text]) =>
+      `<p class="mt-1">${esc(word((RULES[name] || { about: name }).about))}: <code class="break-words">${esc(text)}</code></p>`).join('')}<p id="rules-wrong" role="status" class="mt-1 text-fg-danger-strong"></p></div>` : '';
+    // the width and the squelch have their own sliders beside the dial
+    return rules + Object.entries(profile.parameters).filter(([k]) => k !== 'width' && k !== 'squelch').map(([k, p]) => {
       const id = `in-${esc(k)}`;
       const at = `id="${id}" data-parameter="${esc(k)}" aria-describedby="${id}-help"`;
       const label = `<label for="${id}" class="block mb-1 text-sm font-medium text-heading">${esc(word(p.label))}${p.unit ? ` <span class="font-normal text-body">(${esc(p.unit)})</span>` : ''}</label>`;
@@ -176,5 +187,5 @@
     }
   }
 
-  g.WaveglassProfiles = { of, span, offered, missing, local, chosen, parted, controls, valueOf, fill, ID, OLD };
+  g.WaveglassProfiles = { of, span, offered, missing, local, chosen, parted, controls, RULES, valueOf, fill, ID, OLD };
 })(globalThis);

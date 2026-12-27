@@ -63,29 +63,38 @@ theorem spike_unseen (dc : Nat) (spike : Bool) (seen : List (Int × Nat)) (t : I
     have := List.mem_filter.mp hs
     exact .inr ⟨s, this.1, by have := this.2; revert this; cases spike && own dc s.2 <;> simp, q⟩
 
+/-- The noise of one hertz: what the radio measured, or of an older one that does not say it, what its floor makes it,
+which stands for a bin of the display, 10 to the power `b` hertz wide. -/
+def noise (measured : Option Int) (floor : Int) (b : Nat) : Int := measured.getD (floor - 10 * b)
+
 /-- What a receiver read of its own channel, (its width, its level): the level, and how far it is over the noise of
-that width. Widths are in bins of the spectrum, 10 to the power `p` of them, so that their noise is a whole number of
-decibels over the floor, which is that of one bin. -/
-def heard (reading : Option (Int × Int)) (floor : Int) (p : Nat) : Option (Int × Int) :=
+that width, `one` being that of one hertz. Widths are 10 to the power `p` hertz, so that their noise is a whole number
+of decibels over it. -/
+def heard (reading : Option (Int × Int)) (one : Int) (p : Nat) : Option (Int × Int) :=
   match reading with
-  | some (width, db) => if width = 10 ^ p then some (db, max 0 (db - floor - 10 * p)) else none
+  | some (width, db) => if width = 10 ^ p then some (db, max 0 (db - one - 10 * p)) else none
   | none => none
 
 /-- What is shown was read in the width that is shown, -/
-theorem heard_its_own (width db floor : Int) (p : Nat) (r : Int × Int) (h : heard (some (width, db)) floor p = some r) :
+theorem heard_its_own (width db one : Int) (p : Nat) (r : Int × Int) (h : heard (some (width, db)) one p = some r) :
     width = 10 ^ p ∧ r.1 = db := by
   unfold heard at h; dsimp only at h; split at h
   · next e => exact ⟨e, by cases h; rfl⟩
   · cases h
 
-/-- and is never under the noise, nor further over it than the floor of a single bin would make it. -/
-theorem heard_over_noise (reading : Option (Int × Int)) (floor : Int) (p : Nat) (r : Int × Int) (h : heard reading floor p = some r) :
-    0 ≤ r.2 ∧ r.2 ≤ max 0 (r.1 - floor) := by
+/-- and is never under the noise, nor further over it than the noise of a single hertz would make it. -/
+theorem heard_over_noise (reading : Option (Int × Int)) (one : Int) (p : Nat) (r : Int × Int) (h : heard reading one p = some r) :
+    0 ≤ r.2 ∧ r.2 ≤ max 0 (r.1 - one) := by
   unfold heard at h; split at h
   · split at h
     · cases h; dsimp only; omega
     · cases h
   · cases h
+
+/-- Noise alone reads 0 dB in every width, and what lifts the level by `s` over it reads `s`: neither the display's
+bins nor the transform's have a part in it. -/
+theorem heard_exact (one : Int) (p s : Nat) : heard (some (10 ^ p, one + 10 * p + s)) one p = some (one + 10 * p + s, (s : Int)) := by
+  unfold heard; simp only [ite_true]; congr 2; omega
 
 /-- Eight bins; the middle ones are the converter's. -/
 def dip : List Int := [(-70), (-60), (-71), (-30), (-20), (-31), (-72), (-50)]
@@ -109,11 +118,13 @@ def dip : List Int := [(-70), (-60), (-71), (-30), (-20), (-31), (-72), (-50)]
 #guard level 100000 8000 dip 104000 105000 false = none
 #guard level 100000 8000 dip 99900 100100 true = some (-20)
 #guard level 100000 8000 dip 99900 100100 false = some (-20)
-#guard heard (some (10, (-50))) (-90) 1 = some (-50, 30)
-#guard heard (some (100, (-50))) (-90) 2 = some (-50, 20)
-#guard heard (some (1, (-50))) (-90) 0 = some (-50, 40)
-#guard heard (some (10, (-85))) (-90) 1 = some (-85, 0)
-#guard heard (some (100, (-50))) (-90) 1 = none
-#guard heard none (-90) 1 = none
+#guard noise (some (-130)) (-90) 3 = -130
+#guard noise none (-90) 3 = -120
+#guard heard (some (1000, (-50))) (-130) 3 = some (-50, 50)
+#guard heard (some (10000, (-50))) (-130) 4 = some (-50, 40)
+#guard heard (some (1000, (-100))) (-130) 3 = some (-100, 0)
+#guard heard (some (1000, (-105))) (-130) 3 = some (-105, 0)
+#guard heard (some (10000, (-50))) (-130) 3 = none
+#guard heard none (-130) 3 = none
 
 end Waveglass.Meter

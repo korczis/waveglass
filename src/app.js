@@ -121,7 +121,7 @@
     if (answered && picked) radios.close();
     return answered;
   } });
-  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s) });
+  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), records: JSON.parse($('drivers').textContent) });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
@@ -157,6 +157,12 @@
       return partOf(file, waits.slice(1));
     }
   }
+  let interpreter = null;
+  window.WaveglassDsp.rules = () => {
+    interpreter = interpreter || partOf('rhai.wasm').then((bytes) => WebAssembly.compile(bytes));
+    interpreter.catch(() => { interpreter = null; });
+    return interpreter;
+  };
   // The registry of the radios of this page itself, loaded with the first of them.
   let own = null;
   const ownProfiles = () => {
@@ -379,10 +385,9 @@
       err.classList.add('hidden');
       adopt(params, before);
       if (state.lacking) { // said until the next tune
-        sayLacking(state.lacking);
-        state.lacking = '';
+        sayLacking();
       } else if (state.notice) notice(state.notice);
-      state.notice = '';
+      state.notice = state.lacking = '';
       return true;
     } catch (e) {
       if (ticket !== latest) return false;
@@ -617,9 +622,10 @@
       state.options = p;
       $('profile-name').textContent = word(p.label);
       $('profile-about').textContent = word(p.about);
-      $('profile-options').innerHTML = window.WaveglassProfiles.controls(p, { esc, word });
+      $('profile-options').innerHTML = window.WaveglassProfiles.controls(p, { esc, word, say });
     }
     window.WaveglassProfiles.fill($('profile-options'), state.params);
+    paintSquelch();
   }
   // A parameter as this radio takes it: a server older than profiles knows only the older names.
   const asParameter = (name, value) => (state.params.parameters ? { parameters: { [name]: value } } : { [name]: value });
@@ -633,7 +639,7 @@
   const receiveIn = (band) => (band.audible || kinds.has(band.mode) ? known(band.mode) : {});
   const heardWith = (band) => (kinds.hears(band.hear) ? band.hear : kinds.name(kinds.quick[0].id));
   /** Why a receiver is not taken: an older program lacks one the page ships, a package brings any other. */
-  function sayLacking(name) {
+  function sayLacking(name = state.lacking) {
     const err = $('tune-error');
     const old = window.WaveglassProfiles.missing(SHIPPED, kinds).find((p) => p.id === name || p.aliases.includes(name));
     err.textContent = old ? say('This radio\'s program is older than the receiver {1}: it goes on with {2}. Whoever runs the radio can update it.', old.short, profile().short)
@@ -682,6 +688,8 @@
   const HANDLE = 12; // px, at most: two close edges share the room between them
   let grip = 0; // where in the handle the pointer took hold, px from its middle
   let handle = HANDLE;
+  let widthHeld = 0; // the channel's width when the press took hold of an edge
+  let edgeMoved = false; // this press has set the width, so its end is no click
   let edgesDrawn = '';
   function paintEdges(xs) {
     const chart = charts['chart-spectrum'];
@@ -699,9 +707,9 @@
         draggable: 'horizontal', ignore: !at.length || !widthLimits() || !sides()[i] || !chart.containPixel({ gridIndex: 0 }, [x, top + 1]),
         shape: { x: 0, y: 0, width: handle, height: bottom - top }, style: { fill: 'rgba(0,0,0,0)' },
         // the pointer, not the handle, decides: a redraw puts the handle back on the step
-        ondragstart: (ev) => { grip = ev.offsetX - (ev.target.x + handle / 2); },
+        ondragstart: (ev) => { grip = ev.offsetX - (ev.target.x + handle / 2); widthHeld = width(); },
         // each edge moves its own way: the left one past the dial only narrows the channel
-        ondrag: (ev) => setWidth(edgeWidth(chart, i, ev.offsetX - grip, top), false),
+        ondrag: (ev) => { setWidth(edgeWidth(chart, i, ev.offsetX - grip, top), false); edgeMoved ||= width() !== widthHeld; },
         ondragend: (ev) => { edgesDrawn = ''; setWidth(edgeWidth(chart, i, ev.offsetX - grip, top)); } };
     }) });
   }
@@ -966,6 +974,8 @@
           markLine: { silent: true, symbol: 'none', data: [], lineStyle: { color: t.listen, width: 2 },
             label: { show: false } } },
         { id: 'hold', name: say('Peak hold'), type: 'line', showSymbol: false, lineStyle: { width: 1, color: t.accent, opacity: 0.6 }, data: [] },
+        // where the noise stands along the band: what every level is measured from
+        { id: 'floor', name: say('Noise floor'), type: 'line', silent: true, showSymbol: false, lineStyle: { width: 1.2, color: t.muted, type: 'dashed' }, data: [] },
         // the parts of the band as its plan names them (bands/<id>.rhai)
         { id: 'parts', type: 'line', silent: true, data: [], markArea: { silent: true, itemStyle: { color: t.muted, opacity: 0.05, borderColor: t.muted, borderWidth: 0.5, borderType: 'dotted' },
           label: { show: true, position: 'insideTopLeft', color: t.muted, fontSize: 11, width: 110, overflow: 'truncate' }, data: [] } },
@@ -1026,8 +1036,9 @@
       ? station ? age < 15000 ? say('now') : window.WaveglassPanelKit.ago(age, say) : '–'
       : String(state.signals.filter((s) => s.live).length);
     $('rf-peak').textContent = peak === null ? '–' : local.format(peak) + ' dBFS';
-    $('rf-floor').textContent = local.format(frame.floor) + ' dBFS';
-    $('rf-signal').textContent = peak === null ? '–' : signed(peak - frame.floor) + ' dB';
+    const under = window.WaveglassFloor.at(frame, state.dial);
+    $('rf-floor').textContent = local.format(under) + ' dBFS';
+    $('rf-signal').textContent = peak === null ? '–' : signed(peak - under) + ' dB';
     $('rf-median').textContent = sorted.length ? signed(median) + ' dB' : '–';
     const ref = pinned && level(frame, pinned + low, pinned + high, spike);
     const delta = ref !== null && peak !== null ? signed(peak - ref) + ' dB' : say('outside the band');
@@ -1214,11 +1225,13 @@
   const AIM_PX = 8;
   function clickToListen(id) {
     const chart = charts[id];
-    chart.getZr().on('click', (ev) => {
+    $(id).addEventListener('pointerdown', () => { edgeMoved = false; }, { capture: true });
+    window.WaveglassPan.presses($(id), (px, py) => {
+      if (edgeMoved) return;
       if (id === 'chart-analysis' && view() === 'history') return;
-      if (!chart.containPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY])) return;
-      const [x] = chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY]);
-      const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX + AIM_PX, ev.offsetY])[0] - x) * 1e6;
+      if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return;
+      const [x] = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
+      const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [px + AIM_PX, py])[0] - x) * 1e6;
       const signals = (state.signals || []).filter((s) => s.live).map((s) => s.hz);
       const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: (at) => snap(at, state.step) });
       if (hz !== state.dial || !state.params.listen) setDial(hz, true);
@@ -1303,6 +1316,7 @@
           markArea: { data: inBand ? [[{ xAxis: low }, { xAxis: high }]] : [] } },
         { id: 'parts', markArea: { data: partsIn(left, left + frame.rate / 1e6) } },
         { id: 'hold', data: reviewing ? [] : hold.map((v, i) => [start + step * (i + 0.5), v]) },
+        { id: 'floor', data: Array.from(window.WaveglassFloor.bins(frame), (v, i) => [start + step * (i + 0.5), v]) },
         { id: 'peaks', data: reviewing ? [] : state.signals.map((s) => ({ value: [s.at / 1e6, s.db], name: nameAt(s.hz), itemStyle: { opacity: s.live ? 1 : 0.4,
           ...s.hz === state.dial && { color: t.listen } } })) },
       ],
@@ -1322,7 +1336,7 @@
   }
 
   // The S-meter: the strongest bin inside the channel, the radio's own spike at the centre left
-  // out, against the median noise floor.
+  // out, against the noise floor at the dial.
   function meter(frame) {
     const bw = width();
     const read = profile().side ? window.WaveglassSignals.heard(frame, bw) : null;
@@ -1335,22 +1349,52 @@
       $('smeter-bar').style.width = '0%';
       state.snr = 0;
     } else {
-      const snr = read ? read.snr : Math.max(0, level - frame.floor);
+      const snr = read ? read.snr : Math.max(0, level - window.WaveglassFloor.at(frame, state.dial));
       state.snr = snr;
-      if (state.words) $('smeter-text').textContent = say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0));
+      if (state.words) $('smeter-text').textContent = [hushed() ? `+${snr.toFixed(0)} dB` : say('+{1} dB · {2} dBFS', snr.toFixed(0), level.toFixed(0)), ...voiceSaid(frame.channel)].join(' · ');
       $('smeter-bar').style.width = Math.min(100, (snr / 50) * 100).toFixed(1) + '%';
       $('smeter').setAttribute('aria-valuenow', snr.toFixed(1));
     }
     $('fm-level').firstElementChild.style.width = $('smeter-bar').style.width;
     applySquelch();
   }
+  /** What a voice receiver reads beside the level: its carrier's distance, how far it follows, the tone. */
+  const voiceSaid = (ch) => (!ch ? [] : [ch.off != null && Math.abs(ch.off) >= 50 && say('carrier {1} Hz', signed(ch.off)),
+    ch.moved ? say('follows {1} Hz', signed(ch.moved)) : null, ch.tone && say('tone {1} Hz', ch.tone.toFixed(1))].filter(Boolean));
+  // One squelch, two rules: a voice receiver reads the noise above the voice, for everybody who hears this
+  // radio; for the others this page goes by the signal's strength, for itself.
+  const noiseSquelch = () => profile().parameters.squelch || null;
+  const squelchNow = () => (noiseSquelch() ? (state.params.parameters || {}).squelch || 0 : state.squelch);
+  /** Its own squelch keeps the receiver that plays silent. */
+  const hushed = () => Boolean(state.player && noiseSquelch() && state.last?.channel?.open === false);
+  function setSquelch(v, done) {
+    if (!noiseSquelch()) { state.squelch = v; board.set('squelch', v); applySquelch(); writeUrl(); return; }
+    if (done) tune(asParameter('squelch', v)); else $('out-squelch').textContent = v ? `${v} dB` : say('off');
+  }
+  function paintSquelch() {
+    const spec = noiseSquelch();
+    const own = profile().rules || {};
+    $('in-squelch').min = '0';
+    $('in-squelch').max = String(spec ? spec.max : 40);
+    $('in-squelch').value = String(squelchNow());
+    $('squelch-rule').textContent = own.squelch ? say('by a rule') : spec ? say('by noise') : say('by level');
+    $('squelch-rule').parentElement.title = own.squelch ? say('This receiver decides by an expression of its own when you hear it.')
+      : spec ? say('Opens when the signal quiets the noise above the voice by this much. The gain does not move it.') : say('Opens when the signal stands this far above the noise floor. It works in this page only.');
+  }
   function applySquelch() {
-    const open = !state.squelch || state.snr >= state.squelch;
-    state.sqOpen = open;
+    const spec = noiseSquelch();
+    const here = state.last && state.last.channel;
+    const open = spec ? !here || here.open !== false : !state.squelch || state.snr >= state.squelch;
+    // the receiver itself is silent where its own squelch is shut
+    state.sqOpen = spec ? true : open;
+    const set = squelchNow();
     $('squelch-state').textContent = open ? say('open') : say('closed');
-    $('out-squelch').textContent = state.squelch ? state.squelch + ' dB' : say('off');
+    const silent = hushed();
+    $('squelch-said').hidden = silent;
+    $('squelch-why').hidden = $('btn-unsquelch').hidden = !silent;
+    if (document.activeElement !== $('in-squelch')) $('out-squelch').textContent = set ? set + ' dB' : say('off');
     const mark = $('squelch-mark');
-    mark.classList.toggle('hidden', !state.squelch);
+    mark.classList.toggle('hidden', !!spec || !state.squelch);
     mark.style.left = Math.min(100, (state.squelch / 50) * 100) + '%';
     applyVolume();
   }
@@ -1408,9 +1452,6 @@
       say('floor {1} dBFS (uncalibrated)', frame.floor.toFixed(1)),
     ];
     if (frame.channel) parts.push(say('channel {1} dBFS in {2} kHz', frame.channel.db.toFixed(1), (frame.channel.bandwidth / 1e3).toFixed(1)));
-    if (frame.channel && Number.isFinite(frame.channel.offset)) parts.push(say('carrier {1} Hz from the dial', (frame.channel.offset > 0 ? '+' : '') + frame.channel.offset));
-    if (frame.channel && frame.channel.open === false) parts.push(say('squelch shut'));
-    if (frame.channel && frame.channel.tone) parts.push(say('CTCSS {1} Hz', frame.channel.tone.toFixed(1)));
     if (a && a.running) parts.push(say('audio {1} ms buffered · {2} underruns', (a.buffered * 1000).toFixed(0), a.underruns));
     if (state.words) $('honesty').textContent = parts.join(' · ');
     $('sim-badge').classList.toggle('hidden', !frame.simulated);
@@ -1476,6 +1517,8 @@
       $('kpi-fps').textContent = (state.fps || 0).toFixed(0);
     }
     honesty(frame);
+    const broke = (frame.rules && frame.rules.wrong) || (frame.channel && frame.channel.wrong);
+    if ($('rules-wrong')) $('rules-wrong').textContent = broke ? say('The rule is not followed: {1}. The usual decision stands.', broke) : '';
     // the invented stations have pages; a real band's do not: links follow what is on the air
     if (frame.simulated !== state.airSim) { state.airSim = frame.simulated; memories.paint(); paintNow(); }
     if (state.explain) paintReadings();
@@ -1855,7 +1898,9 @@
     $('in-width').addEventListener('input', (e) => setWidth(parseInt(e.target.value, 10), false));
     $('in-width').addEventListener('change', (e) => setWidth(parseInt(e.target.value, 10)));
     $('btn-width-reset').addEventListener('click', () => setWidth(widthLimits().default));
-    $('in-squelch').addEventListener('input', (e) => { state.squelch = parseInt(e.target.value, 10); board.set('squelch', state.squelch); applySquelch(); writeUrl(); });
+    $('in-squelch').addEventListener('input', (e) => setSquelch(parseInt(e.target.value, 10), false));
+    $('btn-unsquelch').addEventListener('click', () => { $('in-squelch').focus(); $('in-squelch').value = '0'; setSquelch(0, false); setSquelch(0, true); });
+    $('in-squelch').addEventListener('change', (e) => setSquelch(parseInt(e.target.value, 10), true));
     $('signals-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-listen]');
       if (b) setDial(parseInt(b.dataset.listen, 10), true);
@@ -2060,7 +2105,7 @@
     { name: say('Waterfall'), links: [['stage', 'waterfall']],
       text: say('The spectra over time, newest on top: a spectrogram. The dashed line is the frequency you listen to.') },
     { name: say('Signal'), links: [['stage', 'channel-filter']],
-      text: say('The strongest bin inside the channel against the median noise floor, in dB; the bar is full at 50 dB above it.') },
+      text: say('The strongest bin inside the channel against the noise floor beside it, in dB; the bar is full at 50 dB above it.') },
     { name: say('Squelch'), links: [['mode']],
       text: say('Mutes the audio while the signal stands less than this many dB above the noise floor; its red mark on the meter is the level, and 0 is off.') },
     { name: say('Width'), links: [['stage', 'channel-filter'], ['mode']],
@@ -2296,7 +2341,7 @@
     return describeAudio(all.subarray(0, need), rate);
   }
   const peaksOf = (f) => f.peaks.map((p) => ({ mhz: Math.round(p.hz / 100) / 1e4, dbfs: p.db,
-    above_floor_db: Math.round((p.db - f.floor) * 10) / 10, station: (air.at(p.hz) || {}).name || null }));
+    above_floor_db: Math.round(window.WaveglassFloor.above(f, p) * 10) / 10, station: (air.at(p.hz) || {}).name || null }));
   async function agentTune(update) {
     if (locked()) throw new Error('tuning this radio needs its key');
     if (!(await tune(update))) throw new Error(state.refused || 'superseded');
@@ -2622,6 +2667,16 @@
     if (await remotes.choose(id, key || undefined) && (!key || state.src.verified)) radios.close();
   }
 
+  /** Says which switch of this radio the link asked for in vain, after an error its tune may have shown. */
+  function sayHeldBack(link) {
+    const held = frontEnd.heldBack(link).join(', ');
+    if (!held) return;
+    const box = $('tune-error');
+    const before = box.classList.contains('hidden') ? [] : [box.textContent];
+    box.textContent = [...before, say('{1} was left as it was: it puts a voltage on the antenna, so no link turns it on or off. That is done by hand.', held)].join(' ');
+    box.classList.remove('hidden');
+  }
+
   // ---- boot -----------------------------------------------------------------------------------------
   async function pickSource(url) {
     if (url.demo && !url.remote) return demoSource();
@@ -2660,6 +2715,7 @@
     takeLimits(s ? s.limits : { ...window.WaveglassDemo.LIMITS, profiles: SHIPPED });
     buildForm(state.limits);
     Object.assign(url.tune, frontEnd.fromUrl(new URLSearchParams(location.search))); // the radio has said its gains
+    const link = new URLSearchParams(location.search); // before the address is written anew
     initRadio();
     initDial();
     initKeys();
@@ -2692,7 +2748,11 @@
     const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
     const tuned = !url.remote && !again && Object.keys(url.tune).length > 0 && await tune(url.tune);
     if (tuned && url.bare) setStep(profile().presentation.step); // of what was heard before, not of the first receiver
+    // a link that tuned nothing says now what this radio lacks; the next tune, of something else, must not
+    if (state.lacking && state.params && !state.refused) sayLacking();
+    state.notice = state.lacking = '';
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
+    if (!url.remote) sayHeldBack(link);
     applySquelch();
     paintPlay();
     if (url.explain) setExplain(true, true);
@@ -2703,7 +2763,7 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) openRemote(url.remote, key);
+    if (url.remote) openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();

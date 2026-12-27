@@ -1,5 +1,5 @@
-// Stations kept in this browser, recalled with their mode, step and the receiver's own settings (`parameters`). What is kept is the user's own
-// (localStorage); the name shown is the one heard now, else the one it was kept with.
+// Stations kept in this browser, recalled with their mode, step and the receiver's own settings
+// (`parameters`). What is kept is the user's own (localStorage); the name shown is the one heard now, else the one it was kept with.
 (function () {
   const KEY = 'waveglass.memories';
   const CROSS = '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M4.3 4.3a1 1 0 011.4 0L10 8.6l4.3-4.3a1 1 0 111.4 1.4L11.4 10l4.3 4.3a1 1 0 01-1.4 1.4L10 11.4l-4.3 4.3a1 1 0 01-1.4-1.4L8.6 10 4.3 5.7a1 1 0 010-1.4z" clip-rule="evenodd"/></svg>';

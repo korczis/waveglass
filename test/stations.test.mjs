@@ -2,6 +2,7 @@
 // the test holds.
 import assert from 'node:assert/strict';
 import '../src/steady.js';
+import '../src/floor.js';
 import '../src/stations.js';
 import { guards } from './guards.mjs';
 

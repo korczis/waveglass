@@ -15,6 +15,7 @@ import { sent } from './symbols-air.mjs';
 globalThis.window = globalThis;
 const wasm = readFileSync(new URL('../src/wasm/agdsp.wasm', import.meta.url));
 globalThis.document = { getElementById: (id) => id === 'agdsp-wasm' && { textContent: `\n${wasm.toString('base64')}\n` } };
+await import('../src/floor.js');
 await import('../src/dsp.js');
 const Dsp = window.WaveglassDsp;
 const x = await Dsp.load();
@@ -57,62 +58,8 @@ test('each receiver hears what the transmitter of its mode sends', () => {
     assert.equal(rx.h, 0);
   }
   assert.throws(() => Dsp.receiver(x, { block: 'waveglass.block.receiver.lsb', values: { width: 3000 } }, RATE, 0), /this receiver gives nothing to hear/);
-  assert.throws(() => Dsp.spectrum(x, 1000, 100), /a spectrum of 1000 samples refused/);
-});
-/** Speech of 1 kHz `off` Hz beside the dial, over noise; no carrier where `on` is false. */
-function speech({ am = false, off = 0, sub = 0, on = true, seconds = 1.2 }) {
-  let seed = 1;
-  const even = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (seed + 0.5) / 2 ** 32; };
-  const noise = () => 0.02 * Math.sqrt(-2 * Math.log(even())) * Math.cos(2 * Math.PI * even());
-  const iq = new Float32Array(2 * RATE * seconds);
-  let phase = 0;
-  for (let i = 0; i < iq.length / 2; i++) {
-    const m = 0.6 * Math.sin((2 * Math.PI * 1000 * i) / RATE) + (sub ? 0.15 * Math.sin((2 * Math.PI * sub * i) / RATE) : 0);
-    phase += (2 * Math.PI * (off + (am ? 0 : 2500 * m))) / RATE;
-    const level = on ? 0.2 * (am ? 1 + m : 1) : 0;
-    iq[2 * i] = level * Math.cos(phase) + noise();
-    iq[2 * i + 1] = level * Math.sin(phase) + noise();
-  }
-  return iq;
-}
-/** The end of what is heard, clipped as the player clips it: how loud, and the share of it that is 1 kHz. */
-function heard(mode, parameters, iq) {
-  const rx = Dsp.receiver(x, how(mode, parameters), RATE, 0);
-  const all = rx.frames(iq);
-  const y = Array.from({ length: 14400 }, (_, i) => Math.max(-1, Math.min(1, all[all.length - 28800 + 2 * i])));
-  let c = 0; let s = 0; let power = 0;
-  y.forEach((v, i) => { const w = (2 * Math.PI * 1000 * i) / 48000; c += v * Math.cos(w); s += v * Math.sin(w); power += v * v; });
-  const said = { rms: Math.sqrt(power / y.length), clean: (2 * (c * c + s * s)) / y.length / Math.max(power, 1e-30), ...rx.carrier() };
-  rx.free();
-  return said;
-}
-test('speech off the dial is followed and heard clean, and without the AFC it is clipped', () => {
-  for (const off of [-4500, -1500, 0, 1500, 4500]) for (const mode of ['nfm', 'am']) {
-    const h = heard(mode, { deviation: 2500, afc: 4000 }, speech({ am: mode === 'am', off }));
-    assert.ok(h.clean > 0.9 && Math.abs(h.offset - off) < 100, `${mode} ${off}: ${JSON.stringify(h)}`);
-  }
-  const h = heard('nfm', { deviation: 2500, afc: 0 }, speech({ off: 4500 }));
-  assert.ok(h.clean < 0.3, JSON.stringify(h));
-  assert.deepEqual([h.offset, h.open, h.tone], [null, null, null]);
-});
-test('an empty channel is silent with a squelch, speech opens it, and the AFC alone mutes nothing', () => {
-  for (const [mode, squelch] of [['nfm', 6], ['am', 4]]) {
-    const am = mode === 'am';
-    const none = heard(mode, { noise_squelch: squelch }, speech({ am, on: false }));
-    assert.ok(none.rms < 1e-3 && none.open === false && none.offset === null, `${mode}: ${JSON.stringify(none)}`);
-    const some = heard(mode, { noise_squelch: squelch }, speech({ am }));
-    assert.ok(some.clean > 0.9 && some.open === true, `${mode}: ${JSON.stringify(some)}`);
-    const hiss = heard(mode, { afc: 2500 }, speech({ am, on: false }));
-    assert.ok(hiss.rms > 0.05 && hiss.open === null, `${mode}: ${JSON.stringify(hiss)}`);
-  }
-});
-test('a CTCSS tone is named where it is asked for, and what the kernels refuse is said', () => {
-  assert.equal(heard('nfm', { ctcss: true }, speech({ sub: 88.5, off: 800 })).tone, 88.5);
-  assert.equal(heard('nfm', { ctcss: true }, speech({})).tone, null);
-  assert.throws(() => Dsp.receiver(x, how('am', { afc: 9000 }), RATE, 0), /refused a squelch of 0 dB with 9000 Hz of AFC/);
-  const wfm = Dsp.receiver(x, how('wfm'), RATE, 0);
-  assert.deepEqual(wfm.carrier(), {});
-  wfm.free();
+  assert.throws(() => Dsp.spectrum(x, 1000), /a spectrum of 1000 samples refused/);
+  assert.throws(() => Dsp.receiver(x, how('nfm'), 1234, 0), /fm-voice refused$/, 'a rate it cannot take');
 });
 test('a sideband is heard on its own side of the dial and the other is not, also in another width', () => {
   // a carrier so many Hz from the dial, which stands 20 kHz from the centre: whole turns in a block
@@ -190,7 +137,7 @@ test('a receiver of symbols takes the sender\'s rate and roll-off, and does not 
 function stations(real) {
   const open = new Map();
   let last = 0;
-  const room = (n) => real.ag_dsp_input(real.ag_dsp_spectrum_new ? spare(real) : 0, n);
+  const room = (n) => real.ag_dsp_input(spare(real), n);
   return { open, wg_symbols_new: (rate, offset, level) => { open.set(++last, { rate, offset, level }); return last; },
     wg_symbols_text: (h, n) => { const s = open.get(h); s.len = n; s.at = room(64); return s.at; },
     wg_symbols_open: (h, symbolRate, rolloff) => {
@@ -224,6 +171,35 @@ test('a station of symbols is named, sent and freed, and one nobody sends is ref
   assert.throws(() => Dsp.sender(both, RATE, 0, -20, { row: 'usb', symbolRate: 4800, rolloff: 0.35 }), /^Error: no station sends usb at 4800 symbols a second$/);
   assert.equal(air.open.size, 0);
 });
+await import('../src/signals.js');
+/** Noise of -20 dBFS over the whole band, as it comes from the air and as a radio's bytes. */
+function hiss() {
+  const tx = Dsp.transmitter(x, 'nfm', RATE, 0, -300, 0, 0).setNoise(-20, 11);
+  const iq = tx.make(8 * 65536);
+  tx.free();
+  return [iq, Int8Array.from(iq, (v) => Math.max(-128, Math.min(127, Math.round(v * 128))))];
+}
+const IN_IT = -20 + 10 * Math.log10(2800 / RATE); // what 2.8 kHz of it holds, dBFS
+test('noise alone moves no sideband\'s meter, whatever the size of the transform', () => {
+  const [, eight] = hiss();
+  for (const fft of [1024, 4096, 16384]) {
+    const look = Dsp.spectrum(x, fft);
+    look.feed(eight);
+    const seen = look.take(1e6, RATE);
+    const snr = (db) => window.WaveglassSignals.heard({ ...seen, freq: 1e6, rate: RATE, bins: seen.db.length, listen: 1050000, channel: { db, bandwidth: 2800 } }, 2800).snr;
+    assert.ok(snr(IN_IT) < 1, `${fft}: ${snr(IN_IT).toFixed(2)} dB`);
+    assert.ok(Math.abs(snr(IN_IT + 20) - 20) < 1, `${fft}: ${snr(IN_IT + 20).toFixed(2)} dB of 20`);
+    look.free();
+  }
+});
+test('a sideband\'s receiver reads the noise of its own width', () => {
+  const [iq] = hiss();
+  const rx = Dsp.receiver(x, how('usb'), RATE, 50000);
+  const levels = Array.from({ length: 40 }, (_, i) => { rx.frames(iq.subarray(i * 24000, (i + 1) * 24000)); return rx.level; }).slice(8);
+  rx.free();
+  const db = 10 * Math.log10(levels.reduce((sum, v) => sum + 10 ** (v / 10), 0) / levels.length);
+  assert.ok(Math.abs(db - IN_IT) < 1, `${db.toFixed(1)} dBFS, not ${IN_IT.toFixed(1)}`);
+});
 test('stereo keeps left and right apart, RDS says who sends, and a width is changed on the way', () => {
   const tx = Dsp.transmitter(x, 'wfm', RATE, 0, -20, 880, 40000).setStereo(0).setRds(0xc0de, 10, 'SIM FM 3', 'RDS by algoglyph').setNoise(-90, 5);
   const rx = Dsp.receiver(x, how('wfm'), RATE, 0);
@@ -246,16 +222,29 @@ test('stereo keeps left and right apart, RDS says who sends, and a width is chan
   assert.deepEqual([am.stereo, am.rds(), am.pilot], [false, null, null], 'only WFM has two sides and names');
 });
 test('the spectrum takes whole blocks of a radio\'s samples and finds the carrier', () => {
-  const s = Dsp.spectrum(x, 1024, 1024);
+  const s = Dsp.spectrum(x, 1024);
   const iq = new Int8Array(2 * 1024 * 3 + 100);
   for (let i = 0; i < iq.length / 2; i++) { iq[2 * i] = 60 * Math.cos((2 * Math.PI * i) / 8) + (i % 3); iq[2 * i + 1] = 60 * Math.sin((2 * Math.PI * i) / 8); }
   assert.equal(s.feed(iq.subarray(0, 2046)), 0, 'less than one is none');
   assert.equal(s.feed(iq), 3);
-  const { db, averages, floor, peaks } = s.take(100e6, 8e6);
+  const { db, averages, floor, floors, peaks } = s.take(100e6, 8e6);
   assert.deepEqual([db.length, averages], [1024, 3]);
   assert.ok(Math.abs(peaks[0].hz - 101e6) < 8e6 / 1024, `${peaks[0].hz}`);
   assert.equal(peaks[0].db, Math.max(...db));
   assert.ok(floor < peaks[0].db - 20);
+  assert.equal(floors.length, 33);
+  assert.equal([...floors].sort((p, q) => p - q)[16], floor, 'the one number is the middle one of the curve');
+  assert.ok(Math.abs(peaks[0].above - (peaks[0].db - globalThis.window.WaveglassFloor.at({ freq: 100e6, rate: 8e6, floors }, peaks[0].hz))) < 0.3);
+  assert.equal(s.take(100e6, 8e6), null, 'nothing came since');
+  const held = s.stand(100e6, 8e6, [peaks[0].db - 10]);
+  assert.deepEqual([held.db, held.peaks.length, held.peaks[0].bin, Math.round(held.peaks[0].above)], [db, 1, peaks[0].bin, 10], 'the same look over another floor');
+  assert.equal(s.stand(100e6, 8e6, [NaN]), null, 'a floor that is no number is none');
+  s.free();
+  assert.equal(s.feed(iq), 0, 'one given up takes nothing');
+  const own = Dsp.spectrum(x, 1024, false); // a radio with no carrier of its own: one at the centre is a signal
+  own.feed(Int8Array.from({ length: 2048 }, (_, i) => (i % 2 ? 0 : 60 + ((i * 7) % 5))));
+  assert.equal(own.take(100e6, 8e6).peaks[0].bin, 512);
+  own.free();
 });
 
 // ---- the Worker ------------------------------------------------------------------------------------
@@ -270,7 +259,8 @@ function worker() {
   Dsp.air();
   [globalThis.Blob, URL.createObjectURL, globalThis.Worker] = Kept;
   assert.equal(started, 'blob:program');
-  const [, factory, air] = /^'use strict';\((function factory[\s\S]*)\)\(self\);\((function air[\s\S]*)\)\(self\);$/.exec(program);
+  // between the two stands the rules' code, when the page has it: rules.test.mjs runs that in its own place
+  const [, factory, air] = /^'use strict';\((function factory[\s\S]*?\n\})\)\(self\);[\s\S]*?\((function air[\s\S]*)\)\(self\);$/.exec(program);
   const said = [];
   const self = { postMessage: (m, give) => said.push(give ? { ...m, perf: { ...m.perf } } : m) };
   inPlace('src/dsp.js', factory)(self);
@@ -392,6 +382,15 @@ test('a stream that ends is opened again, and given up after so many empty ones 
     assert.equal(said.at(-1).error, 'gone');
   }
 });
+test('a page without the rules has a Worker that receives as usual', async () => {
+  const { WaveglassRules } = globalThis;
+  delete globalThis.WaveglassRules;
+  const w = worker();
+  Object.assign(globalThis, { WaveglassRules });
+  await w.tell({ module, plan: { ...NFM, feed: true, how: { ...NFM.how, rules: { squelch: 'false' } } } });
+  await w.tell({ iq: new Int8Array(80000) });
+  assert.equal(w.said.at(-1).quality.wrong, null);
+});
 test('what the server said is said, three tries more a second apart unless the plan says otherwise, and the bytes of a second counted', async () => {
   let now = 0;
   mock.method(performance, 'now', () => { now += 300; return now; });
@@ -455,3 +454,6 @@ test('a source ends with its Worker\'s failure, whichever way it is said, and at
   await Dsp.receive(() => assert.fail('no plan is made'))(null, AbortSignal.abort());
   assert.equal(worker_.ended, true);
 });
+
+// ---- what a voice receiver decides, and a profile's rules ---------------------------------------------
+await import('./voice.mjs');

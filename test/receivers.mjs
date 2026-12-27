@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 import '../src/bands.js';
 import '../src/profiles.js';
+import '../src/floor.js';
+import '../src/rules.js';
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url));
 const { of, local } = globalThis.WaveglassProfiles;

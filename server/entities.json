@@ -8102,7 +8102,7 @@
    "app": "https://korczis.github.io/waveglass/app/?f=446.000&m=nfm&listen=446.00625",
    "facts": {
     "status": "stable",
-    "holds": 7,
+    "holds": 8,
     "not_applicable": 0
    },
    "relations": {

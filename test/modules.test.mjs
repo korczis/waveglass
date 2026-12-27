@@ -27,6 +27,14 @@ test('the frequency alone finds the module, and says by what', () => {
   assert.deepEqual(at(300), [undefined, '', '']);
   assert.deepEqual(at(137.004), [undefined, '', ''], 'just past the end, where only a channel would reach');
 });
+test('an edge is a whole hertz: a band holds its own first and last frequency, and a channel its rim', () => {
+  assert.ok(512.0003 * MHZ > 512000300 && 512.0002 * MHZ < 512000200, 'what the rounding is for');
+  const found = (hz, b) => { const { band: b2, by, name } = resolve([b], { freq: hz, listen: hz, rate: 0 }); return [b2 && b2.id, by, name]; };
+  const part = band('p', { parts: [{ from: 512.0003, to: 513, name: 'Data' }, { from: 511, to: 512.0002, name: 'Voice' }] });
+  assert.deepEqual([512000300, 512000200].map((hz) => found(hz, part)), [['p', 'part', 'Data'], ['p', 'part', 'Voice']]);
+  const channel = band('c', { plan: [{ mhz: 512.0003, name: 'One' }, { mhz: 513, name: 'Two' }] });
+  assert.deepEqual([511994050, 512006550, 512006551].map((hz) => found(hz, channel)[1]), ['channel', 'channel', 'range']);
+});
 test('the receiver has no say in it', () => {
   const t = { freq: 125 * MHZ, listen: 121.5 * MHZ, rate: 8e6 };
   for (const mode of ['am', 'nfm', 'wfm', 'usb', 'lsb']) assert.equal(resolve(bands, { ...t, mode }).band.id, 'airband');

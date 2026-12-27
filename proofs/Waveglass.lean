@@ -1,6 +1,5 @@
 import Waveglass.Activity
 import Waveglass.Address
-import Waveglass.Aids
 import Waveglass.Allocations
 import Waveglass.Aside
 import Waveglass.Asking
@@ -26,6 +25,7 @@ import Waveglass.Fan
 import Waveglass.Figure
 import Waveglass.Flac
 import Waveglass.Flipper
+import Waveglass.Floor
 import Waveglass.Framing
 import Waveglass.FramingEdges
 import Waveglass.Front
@@ -43,6 +43,7 @@ import Waveglass.Models
 import Waveglass.Modules
 import Waveglass.Name
 import Waveglass.Order
+import Waveglass.Pace
 import Waveglass.Pan
 import Waveglass.Panels
 import Waveglass.Patience
@@ -62,6 +63,7 @@ import Waveglass.Remote
 import Waveglass.RemoteKeys
 import Waveglass.Ring
 import Waveglass.Rows
+import Waveglass.Rules
 import Waveglass.Scan
 import Waveglass.Setup
 import Waveglass.Sigmf

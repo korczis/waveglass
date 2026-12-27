@@ -32,7 +32,7 @@
   function heard(frame, width) {
     const c = frame.channel;
     if (!c || typeof c.db !== 'number' || c.bandwidth !== width) return null;
-    return { level: c.db, snr: Math.max(0, c.db - frame.floor - 10 * Math.log10(width * frame.bins / frame.rate)) };
+    return { level: c.db, snr: Math.max(0, c.db - globalThis.WaveglassFloor.noise(frame, frame.listen) - 10 * Math.log10(width)) };
   }
 
   window.WaveglassSignals = ({ list, count, empty, reading, page, genre, name }) => {
