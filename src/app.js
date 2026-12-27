@@ -261,7 +261,7 @@
     if (!t.freq && t.listen && state.params) Object.assign(t, { ...listenUpdate(t.listen), ...t });
     if (named && !t.freq) {
       const at = window.WaveglassBandList.opens(named, state.limits.freq);
-      if (at) Object.assign(t, at); else notice(beyond(named));
+      if (at) Object.assign(t, placed(at, named, t.rate)); else notice(beyond(named));
     }
     if (!t.freq) return;
     const band = named || window.WaveglassModules.resolve(VIEWS, { freq: t.freq, listen: t.listen, rate: t.rate || 0 }).band;
@@ -772,6 +772,9 @@
   // The choices the source allows: another source (a radio over USB) allows others.
   // A band's span on this radio: its own, else the widest this radio has below it.
   const rateFor = (rate) => Math.max(...state.limits.rates.filter((r) => r <= rate), Math.min(...state.limits.rates));
+  // Where a band opens, by a click or by a link: its devices are read there. A rate the link names is kept.
+  const placed = (at, band, asked) => window.WaveglassCarrier.place(at, band, RADIOS,
+    { ...state.limits, ...(asked ? { rates: [asked] } : {}), rate: asked || rateFor(band.rate) });
   function paintLimits(limits) {
     frontEnd.paint(limits);
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
@@ -911,7 +914,7 @@
     if (locked()) { askKey(); return; }
     setStep(band.step);
     if (!band.audible) stopAudio(); // there is nothing to hear in it
-    const to = window.WaveglassCarrier.place(at, band, RADIOS, { ...state.limits, rate: rateFor(band.rate) });
+    const to = placed(at, band);
     tune({ ...(keep ? to : withGain(to, band)), ...receiveIn(band) }).then((ok) => { if (ok) { state.opened = band; state.module = ''; writeUrl(); paintOpen(); } });
   }
   function buildForm(limits) {

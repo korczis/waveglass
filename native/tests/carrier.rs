@@ -62,6 +62,40 @@ fn report(rate: u32, freq: i64, iq: &[C32]) -> (usize, u64) {
     (said["devices"].as_array().unwrap().iter().filter(|d| d["protocol"] == "mode-s").count(), said["bursts"].as_u64().unwrap())
 }
 
+/// A second and a half of `n` aircraft on 1090 MHz as a radio centred `off` Hz above it hears them, and the
+/// messages they sent.
+fn air(rate: u32, off: i64, n: u32) -> (Vec<C32>, u64) {
+    let mut sky = Squitters::new(f64::from(rate), -off as f64);
+    for k in 0..n {
+        sky.add(Aircraft { icao: 0xF0_0100 + k, category: 0xA3, callsign: *b"SIM404  ", lat: 45.0 + 0.02 * f64::from(k), lon: -30.0, altitude_ft: 20_000.0,
+            speed_kt: 400.0, track_deg: f64::from(7 * k), vertical_fpm: 0.0, level_db: -30.0, carrier_hz: 0.0 });
+    }
+    sky.set_noise(-55.0, 11);
+    let mut iq = Vec::new();
+    sky.process(rate as usize * 3 / 2, &mut iq);
+    (iq, sky.sent())
+}
+
+/// Measured on the page with a recorded aircraft: with 1090 MHz in view but less than 1 MHz of the span
+/// beside it none was listed, and one was as soon as the centre stood where the receiver works.
+#[test]
+fn an_aircraft_in_view_is_listed_only_with_a_megahertz_on_each_side() {
+    for (rate, freq, want) in [
+        (2_000_000, 1_090_810_000, 0), (2_000_000, 1_090_000_000, 1),
+        (2_400_000, 1_091_010_000, 0), (2_400_000, 1_090_200_000, 1),
+        (4_000_000, 1_091_800_000, 0), (4_000_000, 1_091_000_000, 1),
+        (8_000_000, 1_092_000_000, 1), (10_000_000, 1_092_000_000, 1),
+    ] {
+        assert!(2 * (freq - HZ) < i64::from(rate), "{rate} S/s at {freq}: 1090 MHz is in view");
+        assert_eq!(Devices::receives(&records(), rate, freq as f64), want == 1, "{rate} S/s at {freq}");
+        assert_eq!(needs(&records(), rate, freq).is_null(), want == 1, "{rate} S/s at {freq}: what is missing is said");
+        assert_eq!(report(rate, freq, &air(rate, freq - HZ, 1).0).0, want, "{rate} S/s at {freq}");
+    }
+    for rate in [16_000_000, 20_000_000] {
+        assert!(!Devices::receives(&records(), rate, 1_092_000_000.0), "{rate} S/s is above what is read");
+    }
+}
+
 #[test]
 fn every_aircraft_sent_is_listed_at_every_rate_a_radio_offers() {
     const SENT: usize = 12;
@@ -71,17 +105,10 @@ fn every_aircraft_sent_is_listed_at_every_rate_a_radio_offers() {
         if room < 0 || rate > RATE_MAX { continue; }
         // where src/carrier.js puts the ADS-B band, whose own centre is 1092 MHz
         let off = room.min(2_000_000);
-        let mut sky = Squitters::new(f64::from(rate), -off as f64);
-        for k in 0..SENT as u32 {
-            sky.add(Aircraft { icao: 0xF0_0100 + k, category: 0xA3, callsign: *b"SIM404  ", lat: 45.0 + 0.02 * f64::from(k), lon: -30.0, altitude_ft: 20_000.0,
-                speed_kt: 400.0, track_deg: f64::from(7 * k), vertical_fpm: 0.0, level_db: -30.0, carrier_hz: 0.0 });
-        }
-        sky.set_noise(-55.0, 11);
-        let mut iq = Vec::new();
-        sky.process(rate as usize * 3 / 2, &mut iq);
+        let (iq, sent) = air(rate, off, SENT as u32);
         let (listed, heard) = report(rate, HZ + off, &iq);
         assert_eq!(listed, SENT, "{rate} S/s");
-        assert!(heard as f64 > 0.8 * sky.sent() as f64, "{rate} S/s: {heard} of {} messages", sky.sent());
+        assert!(heard as f64 > 0.8 * sent as f64, "{rate} S/s: {heard} of {sent} messages");
         tried.push(rate);
     }
     assert_eq!(tried, [2_000_000, 2_400_000, 4_000_000, 8_000_000, 10_000_000]);

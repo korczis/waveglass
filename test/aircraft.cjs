@@ -128,6 +128,17 @@ const radio = (id, rates) => {
       }
     });
     await step('a click on the band brings them back', async () => { await adsb(); await listed(); });
+    await step('a link that names the band opens it where the aircraft are read, at the rate it names too', async () => {
+      const visit = async (id, more) => {
+        await page.goto(`${url}/?bridge=${id}&module=ads-b${more}`);
+        await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.last.freq === window.__sdr.params.freq);
+        return at();
+      };
+      assert.deepEqual(await visit('dongle', '&sr=2'), [1090, 2]);
+      assert.deepEqual(await visit('dongle', ''), [1090.2, 2.4]);
+      await page.click('#tab-devices');
+      await listed();
+    });
     await step('a radio too narrow for the receiver says which rates are read', async () => {
       await open('narrow');
       await adsb();
