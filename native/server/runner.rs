@@ -427,7 +427,11 @@ impl Work {
         if next == At::Off {
             self.way = None; // which process runs is looked at anew when it is wanted again
         }
-        lock(&self.seen).be(next, why);
+        let mut seen = lock(&self.seen);
+        // a job stopped meanwhile was said to be off, and a take-over from before that says nothing else
+        if event != Event::Take || seen.at.after(event) == next {
+            seen.be(next, why);
+        }
     }
 
     /// Why it is where it is.
