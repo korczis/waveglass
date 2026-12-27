@@ -1,0 +1,82 @@
+// The readings of CI's parts (scripts/readings.mjs) against what they must refuse, and the shape of
+// .github/workflows/ci.yml: one build, tested by every part, judged whole, then published.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { expected, jobs, judge, main } from '../scripts/readings.mjs';
+
+const read = (f) => readFileSync(f, 'utf8');
+const ci = jobs(read('.github/workflows/ci.yml'));
+const want = expected(read('.github/workflows/ci.yml'), read);
+const needs = (id) => ((/^ {4}needs: (.+)$/m.exec(ci.get(id)) || [, ''])[1].match(/[\w-]+/g) || []);
+
+/** A folder with everything the parts leave, as the coverage job downloads it. */
+function parts() {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-readings-'));
+  for (const { job, files, node } of want) {
+    mkdirSync(join(dir, `readings-${job}`, 'nodecov'), { recursive: true });
+    for (const f of files) writeFileSync(join(dir, `readings-${job}`, f), '{}');
+    if (node) writeFileSync(join(dir, `readings-${job}`, 'nodecov/coverage-1.json'), job);
+  }
+  return dir;
+}
+
+test('every reading of every part is put together, and the options name each line reading once', () => {
+  const [dir, out] = [parts(), mkdtempSync(join(tmpdir(), 'wg-readings-'))];
+  const r = spawnSync(process.execPath, ['scripts/readings.mjs', dir, out], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const files = want.flatMap((w) => w.files);
+  const lines = files.filter((f) => !f.endsWith('.ui.json'));
+  assert.equal(r.stdout.trim(), lines.map((f) => `--browser ${join(out, f)}`).join(' '));
+  assert.deepEqual(readdirSync(out).sort(), [...files, 'nodecov'].sort());
+  assert.deepEqual(readdirSync(join(out, 'nodecov')).sort(), want.filter((w) => w.node).map((w) => `${w.job}-coverage-1.json`).sort());
+});
+test('a missing job, suite or coverage of the scripts is refused by name, each one alone', () => {
+  const out = mkdtempSync(join(tmpdir(), 'wg-readings-'));
+  for (const { job, files, node } of want) {
+    for (const gone of ['', ...files, ...(node ? ['nodecov/coverage-1.json'] : [])]) {
+      const dir = parts();
+      rmSync(join(dir, `readings-${job}`, gone), { recursive: true });
+      assert.equal(main([dir, out]), 1, `${job} ${gone}`);
+    }
+  }
+  assert.deepEqual(readdirSync(out), [], 'nothing is put together from less');
+});
+test('two jobs writing one reading, and a workflow without a suite, are refused', () => {
+  const twice = [{ job: 'a', files: ['cov-x.json'] }, { job: 'b', files: ['cov-x.json'] }];
+  assert.match(judge(twice, () => ['cov-x.json']).join(), /cov-x\.json: written by a and by b/);
+  assert.match(judge([], () => []).join(), /names no browser suite/);
+});
+test('a suite that records no lines is asked for its controls alone', () => {
+  const yml = '\njobs:\n  a:\n    steps:\n      - run: WG_COVERAGE=test/.out/cov-x.json node test/x.cjs --y\n  b:\n    steps: []\n';
+  assert.deepEqual(expected(yml, () => ''), [{ job: 'a', files: ['cov-x.ui.json'], node: false }]);
+  assert.deepEqual(expected(yml, () => "require('./browser-coverage.cjs')")[0].files, ['cov-x.ui.json', 'cov-x.json']);
+});
+test('every step that names a reading or Node\'s coverage is one readings.mjs understands', () => {
+  for (const { job, files, node } of want) {
+    const text = ci.get(job);
+    const suites = files.filter((f) => f.endsWith('.ui.json')).length;
+    assert.equal(text.split('WG_COVERAGE=').length - 1, suites, `${job}: a WG_COVERAGE that is not test/.out/cov-<name>.json`);
+    assert.match(text, new RegExp(`if: always\\(\\)\\n {8}with:\\n {10}name: readings-${job}\\n {10}path: test/\\.out/\\n`), `${job} keeps its readings`);
+    if (node) assert.match(text, /cp -R "\$NODECOV" test\/\.out\/nodecov/, `${job} keeps Node's coverage`);
+  }
+});
+test('CI builds once, every part tests that build, and it is published only when all of them passed', () => {
+  const before = [...ci.keys()].filter((id) => !['deploy', 'verify'].includes(id));
+  const only = (re) => [...ci].filter(([, text]) => re.test(text)).map(([id]) => id);
+  assert.deepEqual(only(/scripts\/native\.sh|scripts\/build\.mjs/), ['build']);
+  assert.deepEqual(only(/actions\/upload-pages-artifact@/), ['build']);
+  assert.deepEqual(only(/^ {10}name: built$/m), ['build'], 'one job hands the build on');
+  assert.deepEqual(needs('deploy').sort(), before.sort(), 'the deploy needs every job');
+  assert.deepEqual(needs('coverage').sort(), before.filter((id) => id !== 'coverage').sort(), 'the readings are of every job');
+  for (const { job, files } of want) {
+    if (job === 'build') continue;
+    assert.deepEqual(needs(job), ['build'], job);
+    assert.match(ci.get(job), /uses: \.\/\.github\/actions\/built\n/, `${job} reads the build`);
+    assert.doesNotMatch(ci.get(job), /^ {4}(if|continue-on-error|strategy):/m, `${job} always runs`);
+    assert.ok(files.length, `${job} runs a browser suite`);
+  }
+});
