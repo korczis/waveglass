@@ -261,5 +261,5 @@ fn packages_come_whole_or_are_refused() {
     for body in ["", "{", "{}", r#"{"own":[]}"#, r#"{"own":{"a":1}}"#] {
         assert_eq!(w.send("POST", "/api/profiles", body).0, 400, "{body}");
     }
-    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), 4);
+    assert_eq!(w.get("/api/profiles").1["profiles"].as_array().unwrap().len(), waveglass_profile::shipped().len());
 }
