@@ -168,6 +168,8 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
             said.as_object_mut().into_iter().for_each(|s| s.extend(host.about(record, simulated)));
             json(200, &said)
         }
+        // for the server's look at a tuning: the status runs other programs, and a busy machine keeps those waiting
+        ("GET", "/api/switches") => json(200, &radio.switches()),
         ("GET", "/api/params") => json(200, &radio.tuning()),
         ("GET", "/api/plan") => json(200, &radio.plan()),
         ("GET", "/api/profiles") => json(200, &radio.profiles().shown()),

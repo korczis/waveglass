@@ -15,7 +15,7 @@ tags: [storage, ui]
 
 ## What it does
 
-It keeps the open pane, each band's open panel, the volume, the squelch, where the receiver runs, the radio chosen last, the radios kept by their address and the tuning of the simulated radio. A link's own values come first. A record it cannot read is set aside, one written by a later version is left alone, and with storage blocked the page works for the visit.
+It keeps the open pane, each band's open panel, the volume, the squelch, where the receiver runs, the radio chosen last, the radios kept by their address and the tuning of the simulated radio. A link's own values come first; one without a squelch leaves the reader's own, and one made with the squelch off says so (`sq=0`). A record it cannot read is set aside, one written by a later version is left alone, and with storage blocked the page works for the visit.
 
 ## What it does not do
 
@@ -24,6 +24,7 @@ It never starts the sound, a scan or a radio on USB. It keeps no tuning of a sha
 ## Evidence
 
 - test: the page remembers it: the same radio again, silent, and tuned as its listeners left it
+- test: a link without a squelch keeps the reader's own, and one that says it is off opens with it off
 - test: what the page remembers is listed, survives a visit, and is forgotten on request
 - doc: **Comes back as you left it.**
 - explained: What this page remembers
