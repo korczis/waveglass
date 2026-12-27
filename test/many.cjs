@@ -511,6 +511,9 @@ function site() {
       await phone.locator('#scan-found li').first().waitFor({ timeout: 25000 });
       const small = await phone.$$eval('#scan-switch button, #scan-found button, #scan-found a', (els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 90)));
       assert.deepEqual(small, []);
+      const shown = await phone.$$eval('#scan-found li', (rows) => rows.map((li) => { const n = li.querySelector('[data-name]'); const [f, w] = [li.firstChild, li.querySelector('[data-ask]')].map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; });
+        return [/\d+\.\d{3}$/.test(n.textContent) && n.scrollWidth <= n.clientWidth, Math.abs(f - w) < 2]; }));
+      assert.ok(shown.length >= 3 && shown.flat().every(Boolean), `each find says its frequency whole, on one line with its question: ${JSON.stringify(shown)}`);
       assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing is wider than the phone');
       for (const dark of [false, true]) {
         await phone.evaluate((d) => document.documentElement.classList.toggle('dark', d), dark);
