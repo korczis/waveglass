@@ -176,6 +176,58 @@ test('naming a tone only listens: not one sample of the voice changes', () => {
   assert.deepEqual(heardWith, of(false));
 });
 
+// ---- beside other channels, and what is changed while somebody speaks ---------------------------------
+/** A second of a voice that comes and goes, `off` Hz beside the channel at `db` dBFS, over noise of -80 dBFS in 12 kHz. */
+function beside(off, dev, db) {
+  const iq = new Float32Array(2 * RATE);
+  const roll = dice(31);
+  const noise = 10 ** ((-80 + 10 * Math.log10(RATE / 12000)) / 20) / Math.SQRT2;
+  let phase = 0;
+  for (let i = 0; i < RATE; i++) {
+    const t = (2 * Math.PI * i) / RATE;
+    const sound = 0.33 * (Math.sin(520 * t) + Math.sin(1130 * t) + Math.sin(2370 * t)) * (0.5 + 0.5 * Math.sin(4 * t));
+    phase += (2 * Math.PI * (off + dev * sound)) / RATE;
+    iq[2 * i] = 10 ** (db / 20) * Math.cos(phase) + noise * roll();
+    iq[2 * i + 1] = 10 ** (db / 20) * Math.sin(phase) + noise * roll();
+  }
+  return iq;
+}
+test('a neighbour 10 or 12.5 kHz away does not pull the channel to itself', () => {
+  for (const [off, dev, db] of [[10000, 2000, -30], [-10000, 2500, -40], [12500, 5000, -30]]) {
+    for (const squelch of [4, 0]) {
+      const rx = Dsp.receiver(x, HOW.fm({ squelch, hang: 250, afc: 2500 }), RATE, 0);
+      assert.equal(heard(rx, beside(off, dev, db)).said.moved, 0, `${off} Hz away, squelch ${squelch}`);
+      const { moved } = heard(rx, beside(1200, 2500, -60)).said;
+      assert.ok(Math.abs(moved - 1200) < 100, `the next call is followed: ${moved}`);
+      rx.free();
+    }
+  }
+});
+test('the reach and the tone are changed in a call without a hole in the voice', () => {
+  const voice = { squelch: 4, hang: 250, afc: 2000, ctcss: true };
+  for (const other of [{ afc: 1500 }, { ctcss: false }]) {
+    const rx = Dsp.receiver(x, HOW.fm(voice), RATE, 0);
+    heard(rx, speech('fm', 0));
+    rx.setVoice({ ...voice, ...other });
+    const after = blocks(speech('fm', 0)).slice(0, 10).flatMap((b) => Array.from(rx.process(b)));
+    let quiet = 0; let run = 0;
+    for (const v of after) { run = Math.abs(v) < 1e-3 ? run + 1 : 0; quiet = Math.max(quiet, run); }
+    assert.ok(quiet < 48, `${JSON.stringify(other)}: ${quiet} samples of silence`);
+    rx.free();
+  }
+  // a squelch put in where only the carrier was followed is no longer held open
+  const rx = Dsp.receiver(x, HOW.fm({ squelch: 0, hang: 250, afc: 2000 }), RATE, 0);
+  rx.setVoice({ squelch: 6, hang: 250, afc: 2000 });
+  assert.equal(heard(rx, sent('noise')).said.open, false);
+  rx.free();
+});
+test('a rule that is gone decides no longer', () => {
+  const rx = Dsp.receiver(x, HOW.fm({ squelch: 6 }), RATE, 0);
+  assert.equal(heard(rx, sent('fm'), (name) => (name === 'squelch' ? { value: false } : null)).said.open, false);
+  assert.equal(heard(rx, sent('fm')).said.open, true);
+  rx.free();
+});
+
 // ---- the Worker, and the page that gives it the interpreter ------------------------------------------
 test('a Worker asks a profile\'s rules once the page has sent the interpreter, and decides as usual until then', async () => {
   let program;

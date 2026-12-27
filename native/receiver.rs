@@ -194,16 +194,16 @@ impl Receiver {
             }
         };
         let mut made = Self { how, chain, said: Said::default() };
-        made.speak(how)?;
+        made.speak(None, how)?;
         Ok(made)
     }
     fn speaks(&mut self) -> Option<&mut dyn Speaks> {
         match &mut self.chain { Chain::Nfm(r) => Some(&mut **r), Chain::Am(r) => Some(&mut **r), Chain::Wfm(_) | Chain::Live(_) => None }
     }
-    /// The voice settings of `how` from now on.
-    fn speak(&mut self, how: How) -> Result<(), String> {
+    /// The voice settings of `how` from now on, after `was`.
+    fn speak(&mut self, was: Option<Voice>, how: How) -> Result<(), String> {
         let (Some(v), Some(r)) = (how.voice(), self.speaks()) else { return Ok(()) };
-        if !r.set(v) {
+        if !r.set(was, v) {
             return Err(format!("the {} receiver refused {v:?}", how.name()));
         }
         self.how = match how { How::FmVoice { deviation, audio_cut, .. } => How::FmVoice { width: self.how.width(), deviation, audio_cut, voice: v }, _ => How::AmVoice { width: self.how.width(), voice: v } };
@@ -214,7 +214,8 @@ impl Receiver {
         if self.width() != how.width() {
             self.set_width(how.width())?;
         }
-        if self.how.voice() == how.voice() { Ok(()) } else { self.speak(how) }
+        let was = self.how.voice();
+        if was == how.voice() { Ok(()) } else { self.speak(was, how) }
     }
     /// What a voice receiver said after its last block; none for the others.
     pub fn said(&self) -> Option<&Said> {

@@ -133,10 +133,18 @@ What is left of the offset stands in the sound as a constant and takes its room.
 | 4 kHz | 42 / 0 % | 29 / 28 % |
 
 The table counts clipped samples of a 1 kHz tone, 30 dB over the noise of its channel of 12 kHz.
-**Limits:** the loud words of a transmitter more than 2.5 kHz off can still clip. A neighbour 12.5 kHz away and 40 dB
-over the noise did not pull the channel over; a steady carrier nearer than that can. All of it is synthetic.
+A carrier read more than 4.5 kHz off is a neighbour's, and the channel stays where it is tuned. Without that a voice 10 kHz
+away and 30 dB over the noise took a CB channel over, and a weaker call in it was lost.
+**Limits:** the loud words of a transmitter more than 2.5 kHz off can still clip. A neighbour 10 kHz away and 30 dB over the
+noise, or 12.5 kHz and 60 dB, is heard in a channel of 12 kHz and opens its squelch. While it speaks over a call here, the
+two are read as one carrier and the channel sways: a call 10 dB weaker than such a neighbour kept 14 dB over all else with
+`afc` at 0 and 6 dB with 2500. Set `afc` to 0 then. A steady carrier less than 4.5 kHz away is followed. All of it is synthetic.
 
-`ctcss` names the low tone under a voice.
+`ctcss` names the low tone under a voice, about a second after it began. All 50 common tones were told apart, each sent up
+to 0.3 % too high or too low; one farther off is not named rather than taken for its neighbour.
+
+`squelch`, `hang`, `afc` and `ctcss` change while somebody speaks. On a radio's own receiver the voice goes on; in the
+receiver of the page a new `squelch` or `hang`, and everywhere a new `width`, cuts it for about 30 ms.
 
 ## Rules: your own decisions
 
