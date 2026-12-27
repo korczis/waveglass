@@ -543,7 +543,10 @@ function serve(args, env = {}) {
     await name('Attic');
     await gone();
     await page.click('#btn-play');
-    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 }).catch(async (e) => {
+      // it was missed once in two runs: what the page and the radio said then is the failure's text
+      throw new Error(`${e.message}\n${JSON.stringify([await page.evaluate(() => { const s = window.__sdr; return { player: !!s.player, stats: s.player && s.player.stats, rms: s.audioRms, frames: s.frames, params: s.params, says: document.getElementById('radio-state').textContent, play: document.getElementById('btn-play').disabled }; }), await params(attic)])}`);
+    });
     await page.evaluate(() => { // the sound takes its time to stop
       const { player } = window.__sdr;
       const stop = player.stop.bind(player);
