@@ -269,10 +269,12 @@ async function step(name, fn) {
       await page.keyboard.press('Escape');
       await shown('radio');
       await page.click('#btn-devices'); // the pane's own way to the list
+      await page.waitForSelector('#radio-panel');
       await radios(page);
       const unfold = async (box) => { // what explains the form opens and closes again
         const more = page.locator(box);
         await more.locator('> summary').click();
+        await more.locator('> p').first().waitFor();
         assert.ok((await more.locator('> p').first().innerText()).length > 40, box);
         await more.locator('> summary').click();
         await more.locator('> p').first().waitFor({ state: 'hidden' });
@@ -284,9 +286,21 @@ async function step(name, fn) {
       await unfold('#add-record');
       await page.check('[name="add-way"][value="address"]');
       await unfold('#add-net');
-      await pick('lamp');
-      await page.click('label:has([name="add-way"][value="serial"])');
-      assert.deepEqual([await page.isChecked('[name="add-way"][value="serial"]'), await drawn()], [true, []]);
+      // a way that is chosen, left for another one and chosen again: a radio by a serial cable, and the part of the page
+      const chosen = () => page.$eval('[name="add-way"]:checked', (e) => e.value);
+      const again = async (way) => {
+        assert.equal(await chosen(), way, 'offered first');
+        await page.click('label:has([name="add-way"][value="address"])');
+        assert.deepEqual([await chosen(), await page.isVisible('#add-net')], ['address', true]);
+        await page.click(`label:has([name="add-way"][value="${way}"])`);
+        assert.deepEqual([await chosen(), await page.isVisible('#add-net')], [way, false]);
+      };
+      if (!(await page.isVisible('#own-file'))) await page.click('#own-drivers > summary');
+      await page.setInputFiles('#own-file', { name: 'cable.rhai', mimeType: 'text/plain',
+        buffer: Buffer.from('let r = base("zorp");\nr.label = "Cable receiver";\nr.browser = base("lamp").browser;\nr["match"] = #{ driver: "zorp" };\nr') });
+      await page.waitForSelector('[data-type="cable"]').catch(async () => { throw new Error(await page.textContent('#own-state')); });
+      await pick('cable');
+      await again('serial');
       await pick('zorp');
       const form = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#add-params :is(select, input:not([type=number]))')].map((e) => [e.name, e.type === 'checkbox' ? e.checked : Number(e.value)])));
       const own = await form();
@@ -300,7 +314,7 @@ async function step(name, fn) {
       await page.click('#add-defaults');
       assert.deepEqual(await form(), own);
       await pick('sim');
-      await page.click('label:has([name="add-way"][value="page"])');
+      await again('page');
       const rate = Number(await page.$eval('#add-start-rate', (e) => [...e.options].find((o) => !o.selected).value));
       await page.selectOption('#add-start-rate', String(rate));
       for (const id of ['lna', 'vga']) { await page.focus(`#add-${id}`); await page.keyboard.press('ArrowRight'); }
