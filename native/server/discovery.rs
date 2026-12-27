@@ -97,7 +97,7 @@ impl Announcer {
             // no network now: said once, tried again at the next beat
             let error = socket.send_to(&beacon, to).err();
             if let (Some(e), false) = (&error, fails.swap(error.is_some(), Ordering::SeqCst)) {
-                println!("waveglass: the beacon to {} was not sent: {e}", to.ip());
+                crate::say!("waveglass: the beacon to {} was not sent: {e}", to.ip());
             }
             if ended.recv_timeout(every) != Err(RecvTimeoutError::Timeout) {
                 return;
@@ -192,7 +192,7 @@ impl Listener {
         socket.set_reuse_port(true)?;
         socket.bind(&at.into())?;
         if let Err(e) = socket.join_multicast_v4(&group, &Ipv4Addr::LOCALHOST) {
-            println!("waveglass: radios of this computer alone are not heard: {e}");
+            crate::say!("waveglass: radios of this computer alone are not heard: {e}");
         }
         socket.set_read_timeout(Some(Duration::from_millis(500)))?;
         let socket = UdpSocket::from(socket);

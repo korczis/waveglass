@@ -12,7 +12,7 @@ const RULES: PeakRules = PeakRules { count: 16, min_separation: 8, margin_db: 6.
 pub struct Peak {
     /// Its place in [`Look::db`].
     pub bin: usize,
-    /// The middle of that bin, Hz: no finer than the width of a bin.
+    /// The top of the peak, between the bins of the transform; at the band's edge the middle of its bin.
     pub hz: f64,
     /// Its level, dBFS.
     pub db: f32,
@@ -59,7 +59,7 @@ impl Analyzer {
         let seen = self.block.take()?;
         let hz = |at: f64| freq + rate * at;
         let mut peaks = Vec::with_capacity(RULES.count + 1);
-        seen.peaks(RULES, |p| peaks.push(Peak { bin: p.bin, hz: hz(p.centre), db: p.db }));
+        seen.peaks(RULES, |p| peaks.push(Peak { bin: p.bin, hz: hz(p.refined.unwrap_or(p.centre)), db: p.db }));
         let (db, floor) = (seen.db().to_vec(), seen.floor_db());
         if let Some(i) = (!self.spike).then(|| centre(&db, floor, &peaks)).flatten() {
             peaks.retain(|p| p.bin.abs_diff(i) >= RULES.min_separation);

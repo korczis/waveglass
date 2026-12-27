@@ -106,6 +106,17 @@ jobs:
         run: node test/lockfiles.test.mjs
       - name: librsvg, which renders each page's card as PNG (scripts/og.mjs)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends librsvg2-bin
+      # A card is named by the hash of what it says (scripts/og.mjs); the key adds what draws it: the
+      # renderer, its libraries, the fonts and the way it is called. A run starts from the newest set and keeps its own.
+      - name: What draws the cards
+        id: cards
+        run: echo "by=$({ dpkg-query -W -f '${Package} ${Version}\n' 'librsvg2*' 'libpango*' 'libcairo*' 'libharfbuzz*' 'libfreetype*' 'libpixman*' 'fontconfig*' 'fonts-*' || true; cat scripts/og.mjs; } | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: drawn
+        with:
+          path: node_modules/.cache/og
+          key: og-${{ steps.cards.outputs.by }}-
+          restore-keys: og-${{ steps.cards.outputs.by }}-
       - uses: ./.github/actions/zola
       - name: The receive profiles are what their packages say (ADR 0026)
         run: NODE_V8_COVERAGE=$NODECOV node scripts/profiles.mjs --check && NODE_V8_COVERAGE=$NODECOV node test/profiles.test.mjs
@@ -136,6 +147,11 @@ jobs:
         env:
           WAVEGLASS_REVISION: ${{ github.sha }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/build.mjs
+      - uses: actions/cache/save@v4
+        if: steps.drawn.outputs.cache-matched-key != format('og-{0}-{1}', steps.cards.outputs.by, hashFiles('node_modules/.cache/og/*.png'))
+        with:
+          path: node_modules/.cache/og
+          key: og-${{ steps.cards.outputs.by }}-${{ hashFiles('node_modules/.cache/og/*.png') }}
       - name: Node's coverage of the scripts, kept for the coverage job
         run: mkdir -p test/.out && cp -R "$NODECOV" test/.out/nodecov
       - name: What the parts test, in one file, so the server stays a program
@@ -196,6 +212,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/blocks.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/request.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/connections.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/parts.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/pan.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/cushion.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/auto-gain.test.mjs
@@ -222,6 +239,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/entities.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/i18n.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/stations.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/og.test.mjs
       - name: The DSP chain's algoglyph plates are derived and checked as they must be
         run: NODE_V8_COVERAGE=$NODECOV node test/plates.test.mjs
       - name: Every DSP stage's link leads to a plate live in algoglyph's catalogue

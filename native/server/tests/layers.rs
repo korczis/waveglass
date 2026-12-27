@@ -40,8 +40,16 @@ fn no_layer_reaches_up_or_sideways() {
     }
 }
 
+/// `println!` ends the thread that spoke once nobody reads: what serves speaks through log.rs.
+#[test]
+fn nothing_that_serves_dies_of_its_own_log() {
+    let found: Vec<String> = ["server", "radio", "core", "sigmf", "profile", "rhai", "survey", "json", "."].iter().flat_map(|dir| sources(dir)).flat_map(|(n, s)| reaches(&n, &s, &["print!(", "println!(", "dbg!("])).collect();
+    assert_eq!(found, Vec::<String>::new(), "say! and complain! are for the log");
+}
+
 #[test]
 fn the_check_refuses_what_it_must() {
     assert_eq!(reaches("gateway.rs", "// waveglass_radio is not for it\nuse waveglass_radio::engine::Radio;", &RADIO), ["gateway.rs reaches waveglass_radio"]);
+    assert_eq!(reaches("hub.rs", "eprintln!(\"gone\");", &["println!("]), ["hub.rs reaches println!("]);
     assert_eq!(reaches("engine.rs", "let s = std::net::TcpStream::connect(at);", &NETWORK), ["engine.rs reaches std::net", "engine.rs reaches TcpStream"]);
 }

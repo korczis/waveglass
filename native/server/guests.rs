@@ -86,7 +86,7 @@ impl Guests {
     /// say which one it was.
     pub fn who(&self, proves: impl Fn(&str) -> bool) -> Option<Guest> {
         let all = self.all().unwrap_or_else(|why| {
-            println!("remote: {why}");
+            crate::say!("remote: {why}");
             Vec::new()
         });
         let at = now();

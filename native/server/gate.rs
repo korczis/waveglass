@@ -331,7 +331,7 @@ impl Uplink {
                     let greeted = std::mem::take(&mut greet);
                     pause = self.times.pause.0;
                     if !self.up.swap(true, Ordering::SeqCst) {
-                        println!("uplink: connected to {}", self.gate);
+                        crate::say!("uplink: connected to {}", self.gate);
                     }
                     if let Some(question) = question {
                         let (status, body) = self.ask(&question);
@@ -345,7 +345,7 @@ impl Uplink {
                 Err(Lost::Away(why)) => {
                     greet = true;
                     if self.up.swap(false, Ordering::SeqCst) || pause == self.times.pause.0 && worker == 0 {
-                        println!("uplink: the gate is away ({why}); asking again");
+                        crate::say!("uplink: the gate is away ({why}); asking again");
                     }
                     // the workers spread out, so a gate that starts is not met by all at once
                     std::thread::sleep(pause.mul_f64(0.7 + 0.6 * worker as f64 / WORKERS as f64));
