@@ -132,12 +132,15 @@ fn a_radio_switched_off_while_it_starts_stays_off_and_leaves_no_process() {
 #[test]
 fn a_worker_that_breaks_says_why_and_is_tried_less_and_less_often() {
     let failed = |s: &Supervisor, more: Value| { s.apply(&[radio("a", more)]); until(s, "a", |v| v.process == Process::Failed && v.error.is_some()).error.unwrap() };
-    let s = shell("echo first >&2; echo 'no such device' >&2; exit 3");
+    let (s, began) = (shell("echo first >&2; echo 'no such device' >&2; exit 3"), Instant::now());
     let why = failed(&s, json!({}));
     assert!(why.contains("exit status: 3") && why.ends_with("no such device"), "{why}");
+    // It is tried again, however slow this computer is, and the pauses grow: 20, 40, 80, 160, 200 ms ... A run
+    // longer than the last pause starts them anew, so 500 ms never hold more than 5 starts; 20 ms alone give 25.
     std::thread::sleep(ms(700));
-    let starts = s.view("a").unwrap().starts; // 20, 40, 80, 160, 200 ms ... and the time each one takes
-    assert!((3..=7).contains(&starts), "{starts} starts");
+    let starts = until(&s, "a", |v| v.starts >= 3).starts;
+    let most = 5 + began.elapsed().as_millis() / 100;
+    assert!(u128::from(starts) <= most, "{starts} starts, at most {most}");
     let long = shell("i=0; while [ $i -lt 300 ]; do echo \"žluťoučký kůň $i\" >&2; i=$((i+1)); done; exit 1");
     assert!(failed(&long, json!({})).ends_with("kůň 299"));
     assert!(failed(&shell("echo hello; sleep 5"), json!({})).contains("\"hello\" where its port was due"));

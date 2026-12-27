@@ -252,6 +252,8 @@ fn a_token_guards_the_tuning_and_the_admin_key_the_antennas_voltage() {
     let radios = json!([{ "id": "a", "name": "A", "driver": "sim", "enabled": true }, { "id": "r", "name": "R", "driver": "rtlsdr", "enabled": true }]);
     let s = site("token", radios, TOKEN, &digest(KEY));
     up(&s, &["a"]);
+    // the other one has no device and never comes up, but its program says what its switches do
+    until("the program of r runs", || manage(&s, "GET", "", Value::Null).1["radios"][1]["state"]["process"] == "up");
     let tune = |q: &str, key: &str, body: Value| post(&format!("{}/api/tune?bridge={q}", s.base), &[("Authorization", &format!("Bearer {key}"))], body);
     assert_eq!(post(&format!("{}/api/tune", s.base), &[], json!({})).0, 401);
     assert_eq!((tune("a", "opensesamo", json!({})).0, tune("a", TOKEN, json!({ "freq": 98_800_000 })).0, tune("a", KEY, json!({})).0), (401, 200, 200));

@@ -158,6 +158,9 @@ fn no_job_powers_an_antenna() {
     let with = |switches: Value| guard(&job(json!({ "kind": "watch", "tuning": { "freq": 1, "switches": switches } })), &tee());
     assert_eq!((with(json!({ "amp": true })), with(json!({ "biastee": false }))), (Ok(()), Ok(())));
     assert_eq!(with(json!({ "biastee": true })), Err("Bias tee: no job switches this on, it can damage what is connected".into()));
+    // a word that is neither yes nor no is not a no
+    let odd = json!({ "switches": [{ "id": "amp", "label": "Amplifier", "powers_antenna": "maybe" }] });
+    assert!(guard(&job(json!({ "kind": "watch", "tuning": { "freq": 1, "switches": { "amp": true } } })), &odd).unwrap_err().starts_with("Amplifier: no job"));
 }
 
 /// A radio that says what the test tells it.
