@@ -735,7 +735,7 @@ anything that puts a voltage on the antenna.
 Three to start from are in `examples/drivers/`: a dongle held to the FM band, a HackRF behind a mast amplifier,
 and an Airspy Mini, for which waveglass ships no record and which nobody has run yet. A script computes data
 and reaches nothing: no file, no network, no program. A switch that any record your driver stands on says powers the antenna keeps
-that mark and stays off by default, so your driver cannot take the admin key off it by accident.
+that mark, whether it has the key of its setting or only its id, and stays off by default, so your driver cannot take the admin key off it by accident.
 
 ## For scripts and agents
 

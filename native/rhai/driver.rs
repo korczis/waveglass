@@ -47,12 +47,16 @@ fn sound(r: &Value) -> Result<(), (String, String)> {
 
 /// Whether `own` still says of the hardware what the records it stands on say that can do damage, and names
 /// no program of its own. `known` is the shipped record of the same hardware, `guarded` every switch known
-/// to put a voltage on an antenna.
+/// to put a voltage on an antenna: by its setting, which a server hands to the hardware, and by its id, which
+/// the page sends to a server elsewhere, whatever its own record makes of it.
 fn honest(own: &Value, known: &Value, guarded: &[Value]) -> Result<(), (String, String)> {
     if !own["library"].is_null() && own["library"] != known["library"] {
         return Err((".library".into(), "a driver of one's own names no program: leave library out".into()));
     }
     for (i, s) in list(own, "switches").enumerate() {
+        if !powers(s) && guarded.iter().any(|k| k["id"] == s["id"]) {
+            return Err((format!(".switches[{i}].id"), format!("{} puts a voltage on the antenna: keep powers_antenna and setting as the record it stands on has them", s["id"])));
+        }
         let mut same = guarded.iter().filter(|k| k["setting"]["key"].is_string() && k["setting"]["key"] == s["setting"]["key"]).peekable();
         if same.peek().is_some() && (!powers(s) || !same.any(|k| s["setting"] == k["setting"])) {
             return Err((format!(".switches[{i}].setting"), format!("{} puts a voltage on the antenna: keep powers_antenna and setting as the record it stands on has them", s["id"])));
