@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
+const { ours } = require('./request.cjs');
 const { chooseBand, showBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -53,7 +54,9 @@ async function step(name, fn) {
   catch (e) {
     failures += 1;
     // an assertion's first line says only that values differ: keep the values too
-    const msg = e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ');
+    const lines = e.message.split('\n').filter((l) => l.trim());
+    const over = lines.slice(4).find((l) => l.includes('intercepts pointer events')); // what lay over the control, far down in the log
+    const msg = [...lines.slice(0, 4), ...(over ? [over.trim()] : [])].join(' ');
     say(`FAIL ${name}: ${msg}\n     last tunes: ${tunes.slice(-3).join(' | ')}`);
   }
 }
@@ -75,6 +78,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 });
 
 (async () => {
+  if (MODE !== 'live') await ours(URL); // the real radio may run another build than this tree's
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP'] });
@@ -1765,6 +1769,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const formats = await page.evaluate(() => window.WaveglassRecorder.offered().map((f) => ({ id: f.id, label: f.label, extension: f.extension })));
     assert.ok(['wav', 'flac', 'opus'].every((id) => formats.some((f) => f.id === id)), JSON.stringify(formats));
     const dial = await page.evaluate(() => window.__sdr.params.listen);
+    // a recording an earlier step failed in still runs and bars the arrow: Enter would then press the button
+    // focused before, and the window it opens would cover the page for the steps after this one
+    if (await page.getAttribute('#btn-record', 'aria-pressed') === 'true') await page.click('#btn-record');
+    await page.waitForSelector('#btn-record-format:not([disabled])');
     await page.focus('#btn-record-format');
     await page.keyboard.press('Enter');
     await page.waitForSelector('#record-formats [aria-checked="true"]:focus');
