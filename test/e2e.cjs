@@ -2401,6 +2401,14 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => document.getElementById('band-title').textContent === 'Airband' && !/module=/.test(location.search));
     await visit('module=nobody&f=125&listen=121.5', 'Airband');
     assert.match(await page.textContent('#tune-error'), /no module nobody/);
+    // a link that tunes nothing says it once: the next tune, of something else, takes it away
+    for (const [query, told] of [['module=nobody', /no module nobody/], ['m=nobody', /no receiver nobody: it goes on with/]]) {
+      const { mode } = await visit(query, await page.textContent('#band-title'));
+      assert.ok(await page.isVisible('#tune-error'), query);
+      assert.match(await page.textContent('#tune-error'), told);
+      for (const listen_mhz of [121.5, 121.6]) await page.evaluate((t) => window.WaveglassApp.AGENT.tune(t), { freq_mhz: 125, listen_mhz, mode });
+      assert.ok(await page.isHidden('#tune-error'), `${query}: ${await page.textContent('#tune-error')}`);
+    }
     await visit('module=cz-52-5725000000-5875000000&f=98', 'ISM');
     await page.goto(origin);
     await page.waitForFunction(() => window.__sdr && window.__sdr.last);
