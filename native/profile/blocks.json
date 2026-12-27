@@ -31,7 +31,11 @@
       "parameters": {
         "width": { "label": "Channel width", "help": "The whole channel the filter passes; it stops 2 kHz further on each side.", "unit": "Hz", "min": 2000, "max": 16000, "step": 500, "default": 12000 },
         "deviation": { "label": "Full deviation", "help": "The deviation that gives full loudness.", "unit": "Hz", "min": 500, "max": 10000, "step": 100, "default": 5000 },
-        "audio_cut": { "label": "Audio up to", "help": "Where the audio filter stops passing.", "unit": "Hz", "min": 300, "max": 15000, "step": 100, "default": 3500 }
+        "audio_cut": { "label": "Audio up to", "help": "Where the audio filter stops passing.", "unit": "Hz", "min": 300, "max": 15000, "step": 100, "default": 3500 },
+        "noise_squelch": { "label": "Noise squelch", "help": "Silence until a carrier quiets the noise above the voice by this much; it does not depend on the gain. 0 lets everything through, 6 is the usual for FM and 4 for AM.", "unit": "dB", "min": 0, "max": 20, "step": 1, "default": 0 },
+        "hang": { "label": "Squelch stays open", "help": "How long after the carrier has gone, so a short fade does not cut a word.", "unit": "ms", "min": 0, "max": 3000, "step": 50, "default": 250 },
+        "afc": { "label": "Follow the carrier", "help": "How far beside the dial a carrier is followed: a radio's crystal is off by some parts in a million, which is kilohertz above 400 MHz. 0 stays on the dial.", "unit": "Hz", "min": 0, "max": 4000, "step": 100, "default": 2500 },
+        "ctcss": { "label": "Name the CTCSS tone", "help": "Reads the low tone some networks send under the voice to tell their own stations from others.", "default": false }
       }
     },
     {
@@ -44,7 +48,10 @@
       },
       "guard": { "beyond": 40000 },
       "parameters": {
-        "width": { "label": "Channel width", "help": "The whole channel the filter passes; the audio follows it to 4.5 kHz.", "unit": "Hz", "min": 2000, "max": 16000, "step": 500, "default": 10000 }
+        "width": { "label": "Channel width", "help": "The whole channel the filter passes; the audio follows it to 4.5 kHz.", "unit": "Hz", "min": 2000, "max": 16000, "step": 500, "default": 10000 },
+        "noise_squelch": { "label": "Noise squelch", "help": "Silence until a carrier quiets the noise above the voice by this much; it does not depend on the gain. 0 lets everything through, 6 is the usual for FM and 4 for AM.", "unit": "dB", "min": 0, "max": 20, "step": 1, "default": 0 },
+        "hang": { "label": "Squelch stays open", "help": "How long after the carrier has gone, so a short fade does not cut a word.", "unit": "ms", "min": 0, "max": 3000, "step": 50, "default": 250 },
+        "afc": { "label": "Follow the carrier", "help": "How far beside the dial a carrier is followed: a radio's crystal is off by some parts in a million, which is kilohertz above 400 MHz. 0 stays on the dial.", "unit": "Hz", "min": 0, "max": 4000, "step": 100, "default": 0 }
       }
     },
     {

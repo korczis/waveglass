@@ -579,6 +579,10 @@ fn shown(s: &Station) -> Value {
 /// What a frame says of the channel listened to.
 fn channel(r: &Receiver) -> Value {
     let mut c = json!({ "db": tenth(r.level_db()), "bandwidth": r.width() });
+    if let Some(k) = r.carrier() {
+        let more = json!({ "offset": k.offset.map(|hz| hz.round() as i64), "open": k.open, "tone": k.tone.map(|hz| to(f64::from(hz), 1)) });
+        c.as_object_mut().into_iter().for_each(|c| c.extend(more.as_object().cloned().unwrap_or_default()));
+    }
     if let (Some(q), Some(rds)) = (r.quality(), r.rds()) {
         let more = json!({ "snr": tenth(q.snr), "cutoff": q.cutoff.round() as i64, "pilot": to(f64::from(q.pilot), 3), "separation": to(f64::from(q.separation), 2),
             "rds": serde_json::from_str::<Value>(&rds).unwrap_or_default() });

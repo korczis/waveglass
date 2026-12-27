@@ -34,6 +34,14 @@ test('the star keeps a station or forgets it, in order of frequency: the proven 
     assert.equal($('memories-list').children.length, after.length);
   }
 });
+test('kept with its settings, a station stands there once and no other is touched: the proven cases', () => {
+  for (const [[[hz, mode], kept], after, line] of guards('Memories', 'keep')) {
+    const w = made(kept.map(([h, m]) => ({ hz: h, mode: MODES[m] })));
+    w.m.keep({ hz, mode: MODES[mode], parameters: { afc: 1 } });
+    assert.deepEqual(w.m.load().map((m) => [m.hz, MODES.indexOf(m.mode)]), after, line);
+    assert.deepEqual(w.m.load().filter((m) => m.parameters).length, 1, line);
+  }
+});
 test('a row says the name heard now, else the one kept, else the frequency', () => {
   const kept = [{ hz: 99.1e6, mode: 'wfm', name: '<Kept>' }, { hz: 446.00625e6, mode: 'nfm', name: '' }];
   assert.deepEqual(made(kept).rows(), [['<Kept>', '99.100 MHz · WFM'], ['446.006', 'NFM']]);
@@ -65,4 +73,11 @@ test('what is unreadable, or says no mode, is no station; one of a receiver this
   const w = made([{ hz: 'x', mode: 'wfm' }, { hz: 3 }, { hz: 1, mode: '<lsb>' }, { hz: 2, mode: 'am' }]);
   assert.deepEqual(w.m.load(), [{ hz: 1, mode: '<lsb>' }, { hz: 2, mode: 'am' }]);
   assert.equal(w.rows()[0][1], '<lsb>');
+});
+test('a station is kept again with the settings it has now, in the place of the old ones', () => {
+  const w = made([{ hz: 446.00625e6, mode: 'nfm', name: 'PMR 1', parameters: { noise_squelch: 0 } }, { hz: 99.1e6, mode: 'wfm' }]);
+  w.m.keep({ hz: 446.00625e6, mode: 'nfm', name: 'PMR 1', parameters: { noise_squelch: 6, afc: 2500 } });
+  assert.deepEqual([w.m.load().length, w.m.find(446.00625e6, 'nfm').parameters, w.changes], [2, { noise_squelch: 6, afc: 2500 }, 1]);
+  w.m.keep({ hz: 27.205e6, mode: 'nfm', parameters: { width: 10000 } });
+  assert.deepEqual(w.m.load().map((m) => m.hz), [27.205e6, 99.1e6, 446.00625e6], 'one not kept before is added in its place');
 });

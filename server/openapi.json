@@ -1595,6 +1595,27 @@
               "bandwidth": {
                 "type": "integer"
               },
+              "offset": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Narrowband FM and AM: how far the carrier lies from the dial, Hz; null while none is heard or neither squelch nor AFC is on"
+              },
+              "open": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Narrowband FM and AM: whether the noise squelch lets the sound through; null while it is off"
+              },
+              "tone": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Narrowband FM: the CTCSS tone under the voice, Hz, where it is asked for and there"
+              },
               "snr": {
                 "type": "number"
               },

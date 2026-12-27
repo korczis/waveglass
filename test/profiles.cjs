@@ -102,7 +102,7 @@ async function serve() {
     await open(`${at}/?${THERE}&m=nfm&bw=11&de=75&step=12500`);
     await receives('waveglass.profile.analog.fm.voice');
     const p = await get('/api/params');
-    assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500 }]);
+    assert.deepEqual([p.mode, p.width, p.deemph, p.parameters], ['nfm', 11000, 75, { width: 11000, deviation: 5000, audio_cut: 3500, noise_squelch: 0, hang: 250, afc: 2500, ctcss: false }]);
     assert.equal(await page.inputValue('#in-width'), '11000');
     assert.equal(await page.inputValue('#in-deviation'), '5000');
     await pane(page, 'sound');
@@ -114,6 +114,46 @@ async function serve() {
     await page.press('#in-audio_cut', 'Enter');
     await page.waitForFunction(() => window.__sdr.params.parameters.audio_cut === 3500);
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the page');
+  });
+
+  await step('the settings open beside the receiver, are kept as a preset and come back with it', async () => {
+    const set = (k) => page.evaluate((name) => window.__sdr.params.parameters[name], k);
+    const until = (k, v) => page.waitForFunction(([name, value]) => window.__sdr.params.parameters[name] === value, [k, v]);
+    assert.equal(await page.isVisible('#receiver-settings'), false);
+    await page.click('#btn-settings');
+    assert.equal(await page.getAttribute('#btn-settings', 'aria-expanded'), 'true');
+    assert.equal(await page.locator('#profile-options').count(), 1, 'one set of controls, moved and not drawn twice');
+    for (const k of ['deviation', 'audio_cut', 'noise_squelch', 'hang', 'afc', 'ctcss']) assert.equal(await page.locator(`#receiver-settings #in-${k}`).count(), 1, k);
+    await page.fill('#receiver-settings [data-parameter="noise_squelch"]', '6');
+    await page.press('#receiver-settings [data-parameter="noise_squelch"]', 'Enter');
+    await until('noise_squelch', 6);
+    assert.equal(new URL(page.url()).searchParams.get('p.noise_squelch'), '6', 'a link says it too');
+    await agent('listen', { seconds: 1 });
+    await page.waitForFunction(() => window.__sdr.last.channel && window.__sdr.last.channel.open === true && Math.abs(window.__sdr.last.channel.offset) < 100);
+    await page.click('#btn-settings-keep');
+    assert.match(await page.textContent('#settings-kept'), /MHz/);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'nfm'));
+    assert.deepEqual([kept.parameters.noise_squelch, kept.parameters.afc], [6, 2500]);
+    await page.click('#btn-settings-reset');
+    await until('noise_squelch', 0);
+    await page.keyboard.press('Escape');
+    assert.deepEqual([await page.isVisible('#receiver-settings'), await page.evaluate(() => document.activeElement.id), await page.locator('#receiver-settings #profile-options').count()], [false, 'btn-settings', 0]);
+    await pane(page, 'memories');
+    await page.click(`#memories-list [data-recall="${kept.hz}"][data-mode="nfm"]`);
+    await until('noise_squelch', 6);
+    await page.click(`#memories-list [data-forget="${kept.hz}"][data-mode="nfm"]`);
+    await page.click('#btn-settings');
+    await page.click('#btn-settings-reset');
+    await until('noise_squelch', 0);
+    await page.click('#btn-settings-close');
+    assert.equal(await set('afc'), 2500);
+    const was = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click('#btn-settings');
+    const seen = await page.evaluate(() => ({ button: document.getElementById('btn-settings').getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth, right: document.getElementById('receiver-settings').getBoundingClientRect().right }));
+    assert.ok(seen.button >= 44 && seen.over <= 0 && seen.right <= 390, JSON.stringify(seen));
+    await page.click('#btn-settings-close');
+    await page.setViewportSize(was);
   });
 
   await step('a package that does not hold is refused in words, and nothing of it is published', async () => {
@@ -222,7 +262,7 @@ async function serve() {
     await agent('receiver_apply', { profile: NARROW });
     await receives(NARROW);
     const { plan } = await agent('receiver_plan');
-    assert.deepEqual([plan.target, /^browser-[0-9a-f]{12}$/.test(plan.authority), told(plan).values], ['wasm', true, { width: 8000, deviation: 2500, audio_cut: 3000 }]);
+    assert.deepEqual([plan.target, /^browser-[0-9a-f]{12}$/.test(plan.authority), told(plan).values], ['wasm', true, { width: 8000, deviation: 2500, audio_cut: 3000, noise_squelch: 0, hang: 250, afc: 2500, ctcss: false }]);
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the public page');
     const { status, body } = await post('/api/plan', { profile: NARROW });
     assert.deepEqual([status, body.refusals[0].code], [400, 'unknown_profile'], 'the server is not told of it');

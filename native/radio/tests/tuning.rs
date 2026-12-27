@@ -95,7 +95,7 @@ fn a_profile_is_chosen_by_its_id_with_parameters_of_its_own() {
     let t = r.tune(&r.defaults(&all), &json!({ "deemph": 75, "width": 200_000 }), &all).unwrap();
     let n = r.tune(&t, &json!({ "profile": "local.profile.narrow", "parameters": { "audio_cut": 2_980 } }), &all).unwrap();
     let said = r.shown(&n, &all);
-    assert_eq!((said["mode"].as_str(), &said["parameters"]), (Some("local.profile.narrow"), &json!({ "audio_cut": 3000, "deviation": 2500, "width": 6000 })));
+    assert_eq!((said["mode"].as_str(), &said["parameters"]), (Some("local.profile.narrow"), &json!({ "afc": 2500, "audio_cut": 3000, "ctcss": false, "deviation": 2500, "hang": 250, "noise_squelch": 0, "width": 6000 })));
     // de-emphasis is nothing to this one and is still there for the next station
     assert_eq!((&said["deemph"], &said["stereo"]), (&json!(75), &json!(true)));
     assert_eq!(r.shown(&r.tune(&n, &json!({ "mode": "wfm" }), &all).unwrap(), &all)["parameters"], json!({ "width": 220_000, "deemph": 75, "blend": true, "stereo": true }));

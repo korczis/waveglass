@@ -1,4 +1,4 @@
-/-! The stations kept: `toggle` of src/memories.js. A station is known by its frequency and its mode. -/
+/-! The stations kept: `toggle` and `keep` of src/memories.js. A station is known by its frequency and its mode. -/
 namespace Waveglass.Memories
 
 abbrev Key := Nat × Nat
@@ -71,6 +71,21 @@ theorem stays_single (k : Key) (kept : List Key) (d : kept.Nodup) : (toggle k ke
       simp only [decide_eq_true_eq] at a b
       omega
 
+/-- The settings' button: the station as it is received now, in the place of what was kept of it. -/
+def keep (k : Key) (kept : List Key) : List Key := put k (without k kept)
+
+/-- Kept, it stands there whatever was kept before, and no other station is touched. -/
+theorem keeps_one (k x : Key) (kept : List Key) : x ∈ keep k kept ↔ x = k ∨ x ∈ kept := by
+  rw [keep, mem_put]
+  simp only [without, List.mem_filter, bne_iff_ne]
+  by_cases h : x = k <;> simp [h]
+
+/-- It stands there once: its new settings replace the old ones, which are gone. -/
+theorem keeps_it_once (k : Key) (kept : List Key) : (keep k kept).count k = 1 := by
+  have none : ∀ p : Key → Bool, ((without k kept).filter p).count k = 0 := fun p =>
+    List.count_eq_zero.mpr fun m => by simp [without] at m
+  simp [keep, put, List.count_append, none]
+
 -- what the page's own code is held to as well (test/guards.mjs)
 #guard toggle (5, 0) [] = [(5, 0)]
 #guard toggle (5, 0) [(5, 0)] = []
@@ -78,5 +93,9 @@ theorem stays_single (k : Key) (kept : List Key) (d : kept.Nodup) : (toggle k ke
 #guard toggle (5, 0) [(3, 0), (5, 0), (5, 1), (9, 2)] = [(3, 0), (5, 1), (9, 2)]
 #guard toggle (1, 2) [(3, 0), (5, 0)] = [(1, 2), (3, 0), (5, 0)]
 #guard toggle (9, 0) [(3, 0), (5, 0)] = [(3, 0), (5, 0), (9, 0)]
+#guard keep (5, 0) [] = [(5, 0)]
+#guard keep (5, 0) [(5, 0)] = [(5, 0)]
+#guard keep (5, 0) [(3, 0), (5, 0), (5, 1), (9, 2)] = [(3, 0), (5, 1), (5, 0), (9, 2)]
+#guard keep (1, 2) [(3, 0), (5, 0)] = [(1, 2), (3, 0), (5, 0)]
 
 end Waveglass.Memories

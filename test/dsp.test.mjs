@@ -57,6 +57,61 @@ test('each receiver hears what the transmitter of its mode sends', () => {
   assert.throws(() => Dsp.receiver(x, { block: 'waveglass.block.receiver.lsb', values: { width: 3000 } }, RATE, 0), /this receiver gives nothing to hear/);
   assert.throws(() => Dsp.spectrum(x, 1000, 100), /a spectrum of 1000 samples refused/);
 });
+/** Speech of 1 kHz `off` Hz beside the dial, over noise; no carrier where `on` is false. */
+function speech({ am = false, off = 0, sub = 0, on = true, seconds = 1.2 }) {
+  let seed = 1;
+  const even = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (seed + 0.5) / 2 ** 32; };
+  const noise = () => 0.02 * Math.sqrt(-2 * Math.log(even())) * Math.cos(2 * Math.PI * even());
+  const iq = new Float32Array(2 * RATE * seconds);
+  let phase = 0;
+  for (let i = 0; i < iq.length / 2; i++) {
+    const m = 0.6 * Math.sin((2 * Math.PI * 1000 * i) / RATE) + (sub ? 0.15 * Math.sin((2 * Math.PI * sub * i) / RATE) : 0);
+    phase += (2 * Math.PI * (off + (am ? 0 : 2500 * m))) / RATE;
+    const level = on ? 0.2 * (am ? 1 + m : 1) : 0;
+    iq[2 * i] = level * Math.cos(phase) + noise();
+    iq[2 * i + 1] = level * Math.sin(phase) + noise();
+  }
+  return iq;
+}
+/** The end of what is heard, clipped as the player clips it: how loud, and the share of it that is 1 kHz. */
+function heard(mode, parameters, iq) {
+  const rx = Dsp.receiver(x, how(mode, parameters), RATE, 0);
+  const all = rx.frames(iq);
+  const y = Array.from({ length: 14400 }, (_, i) => Math.max(-1, Math.min(1, all[all.length - 28800 + 2 * i])));
+  let c = 0; let s = 0; let power = 0;
+  y.forEach((v, i) => { const w = (2 * Math.PI * 1000 * i) / 48000; c += v * Math.cos(w); s += v * Math.sin(w); power += v * v; });
+  const said = { rms: Math.sqrt(power / y.length), clean: (2 * (c * c + s * s)) / y.length / Math.max(power, 1e-30), ...rx.carrier() };
+  rx.free();
+  return said;
+}
+test('speech off the dial is followed and heard clean, and without the AFC it is clipped', () => {
+  for (const off of [-4500, -1500, 0, 1500, 4500]) for (const mode of ['nfm', 'am']) {
+    const h = heard(mode, { deviation: 2500, afc: 4000 }, speech({ am: mode === 'am', off }));
+    assert.ok(h.clean > 0.9 && Math.abs(h.offset - off) < 100, `${mode} ${off}: ${JSON.stringify(h)}`);
+  }
+  const h = heard('nfm', { deviation: 2500, afc: 0 }, speech({ off: 4500 }));
+  assert.ok(h.clean < 0.3, JSON.stringify(h));
+  assert.deepEqual([h.offset, h.open, h.tone], [null, null, null]);
+});
+test('an empty channel is silent with a squelch, speech opens it, and the AFC alone mutes nothing', () => {
+  for (const [mode, squelch] of [['nfm', 6], ['am', 4]]) {
+    const am = mode === 'am';
+    const none = heard(mode, { noise_squelch: squelch }, speech({ am, on: false }));
+    assert.ok(none.rms < 1e-3 && none.open === false && none.offset === null, `${mode}: ${JSON.stringify(none)}`);
+    const some = heard(mode, { noise_squelch: squelch }, speech({ am }));
+    assert.ok(some.clean > 0.9 && some.open === true, `${mode}: ${JSON.stringify(some)}`);
+    const hiss = heard(mode, { afc: 2500 }, speech({ am, on: false }));
+    assert.ok(hiss.rms > 0.05 && hiss.open === null, `${mode}: ${JSON.stringify(hiss)}`);
+  }
+});
+test('a CTCSS tone is named where it is asked for, and what the kernels refuse is said', () => {
+  assert.equal(heard('nfm', { ctcss: true }, speech({ sub: 88.5, off: 800 })).tone, 88.5);
+  assert.equal(heard('nfm', { ctcss: true }, speech({})).tone, null);
+  assert.throws(() => Dsp.receiver(x, how('am', { afc: 9000 }), RATE, 0), /refused a squelch of 0 dB with 9000 Hz of AFC/);
+  const wfm = Dsp.receiver(x, how('wfm'), RATE, 0);
+  assert.deepEqual(wfm.carrier(), {});
+  wfm.free();
+});
 test('a sideband is heard on its own side of the dial and the other is not, also in another width', () => {
   // a carrier so many Hz from the dial, which stands 20 kHz from the centre: whole turns in a block
   const carrier = (hz) => { const w = (2 * Math.PI * (20000 + hz)) / RATE; return Float32Array.from({ length: 80000 }, (_, i) => 0.1 * (i % 2 ? Math.sin : Math.cos)(w * (i >> 1))); };

@@ -73,8 +73,8 @@ package says only what differs. `default` is a word of Rhai's own, so it stands 
 | Block | Gives | Settings |
 | --- | --- | --- |
 | `waveglass.block.receiver.fm-broadcast` | audio, level, station | `width`, `deemph`, `stereo`, `blend` |
-| `waveglass.block.receiver.fm-voice` | audio, level | `width`, `deviation`, `audio_cut` |
-| `waveglass.block.receiver.am-voice` | audio, level | `width` |
+| `waveglass.block.receiver.fm-voice` | audio, level | `width`, `deviation`, `audio_cut`, `noise_squelch`, `hang`, `afc`, `ctcss` |
+| `waveglass.block.receiver.am-voice` | audio, level | `width`, `noise_squelch`, `hang`, `afc` |
 | `waveglass.block.analysis.spectrum` | spectrum | none |
 | `waveglass.block.sink.audio` | what you hear | none |
 

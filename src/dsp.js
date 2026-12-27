@@ -72,6 +72,26 @@ function factory(root) {
       this.width = hz;
     }
     get snr() { return num(this.x.ag_dsp_snr(this.h)); }
+    // Squelch, AFC and CTCSS of a receiver of speech: the same rules as native/receiver.rs. The AFC follows
+    // only what a squelch hears, so alone it gets the usual one, held open.
+    setAids({ noise_squelch: squelch = 0, hang = 0, afc = 0, ctcss = false }) {
+      const rules = squelch ? [squelch, squelch / 1.5, hang / 1000] : afc ? [6, 4, 0.25] : [0, 0, 0];
+      const taken = this.x.ag_dsp_squelch(this.h, ...rules) && this.x.ag_dsp_afc(this.h, afc, afc ? 0.2 : 0);
+      if (!taken) throw new Error(`the receiver refused a squelch of ${squelch} dB with ${afc} Hz of AFC`);
+      this.x.ag_dsp_squelch_force(this.h, squelch ? 0 : 2);
+      this.x.ag_dsp_ctcss(this.h, ctcss ? 1 : 0);
+      this.aids = { squelch, ctcss };
+      return this;
+    }
+    // What it reads of the carrier it is on: its offset from the dial while one is heard, whether the
+    // squelch is open where there is one, and the tone under the voice.
+    carrier() {
+      if (!this.aids) return {};
+      const there = this.x.ag_dsp_squelch_noise(this.h) <= -3.5; // NaN without a squelch: nobody listens for one
+      return { offset: there ? Math.round(this.x.ag_dsp_offset(this.h)) : null,
+        open: this.aids.squelch ? !!this.x.ag_dsp_squelch_open(this.h) : null,
+        tone: this.aids.ctcss ? Math.round(this.x.ag_dsp_ctcss_hz(this.h) * 10) / 10 || null : null };
+    }
     get cutoff() { return num(this.x.ag_dsp_cutoff(this.h)); }
     get pilot() { return num(this.x.ag_dsp_pilot(this.h)); }
     get separation() { return num(this.x.ag_dsp_separation(this.h)); }
@@ -172,7 +192,9 @@ function factory(root) {
       } catch (e) { r.free(); throw e; } // a receiver that is not handed on is nobody's to free
     }
     if (!RECEIVER[block]) throw new Error('this receiver gives nothing to hear');
-    return new Receiver(x, RECEIVER[block](x, rate, offset, values), block);
+    const r = new Receiver(x, RECEIVER[block](x, rate, offset, values), block);
+    if (block.endsWith('-voice')) try { r.setAids(values); } catch (e) { r.free(); throw e; }
+    return r;
   }
   function transmitter(x, mode, rate, offset, levelDb, toneHz, deviation) {
     return new Transmitter(x, x.ag_dsp_tx_new(rate, MODULATION[mode], offset, levelDb, toneHz, deviation), 'transmitter');
@@ -238,7 +260,7 @@ function air(self) {
     // mono out mixes no L-R in, whatever the stereo decoder would allow
     // `listen`: whose readings these are; after a retune the page still holds the last station's
     const quality = { listen: plan.listen, db: rx.level, snr: rx.snr, cutoff: rx.cutoff, pilot: rx.pilot,
-      separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null };
+      separation: rx.stereo ? rx.separation : 0, rds: rds && rds.blocks ? rds : null, ...rx.carrier() };
     const now = performance.now();
     const k = Math.min(1, iq.length / 2 / plan.rate); // a block's share of a second
     perf.load += k * ((now - t0) / 1000 / (iq.length / 2 / plan.rate) - perf.load);

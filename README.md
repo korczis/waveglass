@@ -224,6 +224,10 @@ bar says what each part is.
 - **Remembers stations.** `S` or the star keeps the station you hear, with its mode and its RDS
   name, in your browser; a click recalls it (mode and step included), the cross forgets it, and
   the signals in view show a kept station's name.
+- **Sets the receiver, and keeps it so.** **Settings** beside the receiver opens all its parameters: the channel's
+  width, deviation, audio cut, a squelch that listens for a carrier, and CTCSS. **Keep as a preset** stores the
+  station with them, and a recall brings them back. Narrowband FM follows a station up to 2.5 kHz off the dial,
+  because no radio's crystal is exact; the status line says how far off it is.
 - **Shows what is there.** Live spectrum with peak hold, a waterfall, the strongest carriers
   snapped to the channel grid, an S-meter (dB above the noise floor), squelch, and the channel you
   listen to shaded on the spectrum.

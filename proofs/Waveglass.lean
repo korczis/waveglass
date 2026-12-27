@@ -1,5 +1,6 @@
 import Waveglass.Activity
 import Waveglass.Address
+import Waveglass.Aids
 import Waveglass.Allocations
 import Waveglass.Aside
 import Waveglass.Asking

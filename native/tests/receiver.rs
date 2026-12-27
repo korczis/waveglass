@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 
 use algoglyph_kernels::dsp::C32;
 use serde_json::Value;
-use waveglass_dsp::receiver::{live_blocks, pcm, reach, Channel, How, Receiver, AUDIO_RATE, WIDEST};
+use waveglass_dsp::receiver::{live_blocks, pcm, reach, Aids, Carrier, Channel, How, Receiver, AUDIO_RATE, WIDEST};
 use waveglass_dsp::sim::Sim;
 use waveglass_profile::{blocks, Registry, Request};
 
@@ -37,8 +37,10 @@ fn wfm(blend: bool, stereo: bool) -> Receiver {
     Receiver::new(2_000_000, 300_000.0, How::Broadcast { width: 220_000, deemphasis_us: 50, blend, stereo }).unwrap()
 }
 /// What a profile's plan builds.
-fn how(all: &Registry, profile: &str) -> How {
-    let ask: Request = serde_json::from_value(serde_json::json!({ "profile": profile, "rate": 2_000_000, "target": "native" })).unwrap();
+fn how(all: &Registry, profile: &str) -> How { set(all, profile, serde_json::json!({})) }
+/// The same with some of its parameters set.
+fn set(all: &Registry, profile: &str, parameters: Value) -> How {
+    let ask: Request = serde_json::from_value(serde_json::json!({ "profile": profile, "parameters": parameters, "rate": 2_000_000, "target": "native" })).unwrap();
     How::of(&all.resolve(&ask).unwrap()).expect("a receiver")
 }
 /// Every receiver at the ends of its range, as its block states them.
@@ -169,12 +171,13 @@ fn every_block_builds_at_the_ends_of_its_contract() {
     let voice = blocks().into_iter().find(|b| b.id.ends_with("fm-voice")).unwrap();
     let range = |name: &str| voice.parameters[name].range().unwrap();
     for (deviation, audio_cut) in [(range("deviation").0, range("audio_cut").0), (range("deviation").1, range("audio_cut").1)] {
-        assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: deviation as u32, audio_cut: audio_cut as u32 }).is_ok());
+        assert!(Receiver::new(2_000_000, 0.0, How::FmVoice { width: 12_000, deviation: deviation as u32, audio_cut: audio_cut as u32, aids: Aids::default() }).is_ok());
     }
     let look: Request = serde_json::from_value(serde_json::json!({ "profile": "waveglass.profile.analysis.spectrum", "rate": 2_000_000, "target": "native" })).unwrap();
     assert_eq!(How::of(&Registry::shipped().resolve(&look).unwrap()), None, "what is only looked at has no receiver");
 }
-/// The three receivers are what they were before profiles: the kernels built by hand with the old numbers.
+/// The three receivers are what they were before profiles: the kernels built by hand with the old numbers,
+/// as long as nothing is followed or squelched.
 #[test]
 fn the_shipped_profiles_sound_as_the_modes_did() {
     use algoglyph_kernels::dsp::{fm::WfmReceiver, narrow::{AmReceiver, NfmReceiver}};
@@ -187,7 +190,8 @@ fn the_shipped_profiles_sound_as_the_modes_did() {
             "nfm" => NfmReceiver::new(2_000_000, 300e3, 6e3, 5e3, 3.5e3).map(|mut r| r.process(&iq, &mut old)),
             _ => AmReceiver::new(2_000_000, 300e3, 10e3).map(|mut r| r.process(&iq, &mut old)),
         }.unwrap();
-        Receiver::new(2_000_000, 300e3, how(&Registry::shipped(), mode)).unwrap().process(&iq, &mut new);
+        let still = if mode == "wfm" { serde_json::json!({}) } else { serde_json::json!({ "afc": 0 }) };
+        Receiver::new(2_000_000, 300e3, set(&Registry::shipped(), mode, still)).unwrap().process(&iq, &mut new);
         assert!(!old.is_empty() && old == new, "{mode}: not one sample differs");
     }
 }
@@ -200,7 +204,7 @@ fn a_profile_that_no_build_knew_is_received() {
         "parameters": { "width": { "min": 4000, "max": 10000, "default": 6000 }, "deviation": { "default": 2500 } }, "presentation": { "step": 6250, "stay": 30, "occupied": 12500, "dc_guard": 30000 } });
     let all = Registry::new("test", vec![waveglass_profile::Package { origin: "test".into(), file: "narrow".into(), record: Ok(package) }]).unwrap();
     let narrow = how(&all, "local.profile.analog.fm.voice-narrow");
-    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500 });
+    assert_eq!(narrow, How::FmVoice { width: 6_000, deviation: 2_500, audio_cut: 3_500, aids: Aids { squelch: 0, hang: 250, afc: 2_500, ctcss: false } });
     // 1 kHz at 1.25 kHz of deviation is half of the narrow profile's scale and a quarter of the shipped one's
     let sent: Vec<C32> = (0..1_000_000).map(|n| {
         let t = f64::from(n) / 2e6;
@@ -211,6 +215,80 @@ fn a_profile_that_no_build_knew_is_received() {
     let (x, wide) = (heard(narrow), heard(how(&Registry::shipped(), "nfm")));
     assert!(part(&x, 1_000.0) > 0.99 && (rms(&x) - 0.5 / 2f64.sqrt()).abs() < 0.01, "{} {}", part(&x, 1_000.0), rms(&x));
     assert!((rms(&x) / rms(&wide) - 2.0).abs() < 0.03, "{}", rms(&x) / rms(&wide));
+}
+/// A carrier of 1 kHz speech `off` Hz beside a dial at 300 kHz, with a noise floor; `tone` lies under it.
+fn sent(am: bool, off: f64, tone: f64, carrier: f32) -> Vec<C32> {
+    use algoglyph_kernels::dsp::synth::add_noise;
+    let mut phase = 0.0;
+    let mut iq: Vec<C32> = (0..2_000_000).map(|n| {
+        let t = f64::from(n) / 2e6;
+        let speech = 0.6 * (TAU * 1e3 * t).sin() + if tone > 0.0 { 0.15 * (TAU * tone * t).sin() } else { 0.0 };
+        phase += TAU * (300e3 + off + if am { 0.0 } else { 2_500.0 * speech }) / 2e6;
+        let level = carrier * if am { 1.0 + speech as f32 } else { 1.0 };
+        let (s, c) = phase.sin_cos();
+        C32::new(level * c as f32, level * s as f32)
+    }).collect();
+    add_noise(&mut iq, -32.0, 7); // about 24 dB under the carrier of 0.1 in a channel of 12 kHz
+    iq
+}
+/// The last 0.3 s of what a listener gets, as the wire carries it, and what the receiver says of the carrier.
+fn heard(mode: &str, parameters: Value, iq: &[C32]) -> (Vec<f32>, Carrier) {
+    let (mut out, mut wire) = (Vec::new(), Vec::new());
+    let mut r = Receiver::new(2_000_000, 300e3, set(&Registry::shipped(), mode, parameters)).unwrap();
+    iq.chunks(65_536).for_each(|b| r.process(b, &mut out));
+    pcm(&out[out.len() - 14_400..], 1, &mut wire);
+    (wire.chunks(4).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_767.0).collect(), r.carrier().unwrap())
+}
+/// A radio's crystal is never exact: 10 ppm at 446 MHz is 4.5 kHz. Without the AFC the FM detector's output
+/// then stands off zero by the offset, and the wire clips the speech on it.
+#[test]
+fn speech_off_the_dial_is_followed_and_heard_clean() {
+    use serde_json::json;
+    for off in [-4_500.0, -1_500.0, 0.0, 1_500.0, 4_500.0] {
+        let iq = sent(false, off, 0.0, 0.1);
+        let (x, k) = heard("nfm", json!({ "deviation": 2_500, "afc": 4_000 }), &iq);
+        assert!(part(&x, 1e3) > 0.9 && (k.offset.unwrap() - off).abs() < 100.0, "{off}: {} {k:?}", part(&x, 1e3));
+        let (x, k) = heard("am", json!({ "afc": 4_000 }), &sent(true, off, 0.0, 0.1));
+        assert!(part(&x, 1e3) > 0.9 && (k.offset.unwrap() - off).abs() < 100.0, "am {off}: {} {k:?}", part(&x, 1e3));
+    }
+    let far = sent(false, 4_500.0, 0.0, 0.1);
+    let (x, k) = heard("nfm", json!({ "deviation": 2_500, "afc": 0 }), &far);
+    assert!(part(&x, 1e3) < 0.3, "without it: {}", part(&x, 1e3));
+    assert_eq!(k, Carrier { offset: None, open: None, tone: None }, "and nothing listens for a carrier");
+}
+#[test]
+fn an_empty_channel_is_silent_with_a_squelch_and_speech_opens_it() {
+    use serde_json::json;
+    for (mode, opens) in [("nfm", 6), ("am", 4)] {
+        let ask = json!({ "noise_squelch": opens, "hang": 250 });
+        let (x, k) = heard(mode, ask.clone(), &sent(mode == "am", 0.0, 0.0, 0.0));
+        assert!(x.iter().all(|v| v.abs() < 1e-3) && k.open == Some(false) && k.offset.is_none(), "{mode}: {k:?}");
+        let (x, k) = heard(mode, ask, &sent(mode == "am", 0.0, 0.0, 0.1));
+        assert!(part(&x, 1e3) > 0.9 && k.open == Some(true) && k.offset.is_some(), "{mode}: {k:?}");
+        let (x, k) = heard(mode, json!({ "noise_squelch": 0, "afc": 2_500 }), &sent(mode == "am", 0.0, 0.0, 0.0));
+        assert!(rms(&x) > 0.05 && k.open.is_none() && k.offset.is_none(), "{mode}: the AFC alone mutes nothing: {k:?}");
+    }
+}
+#[test]
+fn a_ctcss_tone_is_named_and_aids_hold_at_the_ends_of_their_contract() {
+    use serde_json::json;
+    let iq = sent(false, 800.0, 88.5, 0.1);
+    assert_eq!(heard("nfm", json!({ "ctcss": true }), &iq).1.tone, Some(88.5));
+    assert_eq!(heard("nfm", json!({}), &iq).1.tone, None);
+    for (mode, block) in [("nfm", "fm-voice"), ("am", "am-voice")] {
+        let b = blocks().into_iter().find(|b| b.id.ends_with(block)).unwrap();
+        for name in ["noise_squelch", "hang", "afc"] {
+            let (min, max, step) = b.parameters[name].range().unwrap();
+            for v in [min, min + step, max] {
+                let mut r = Receiver::new(2_000_000, 300e3, set(&Registry::shipped(), mode, json!({ name: v }))).unwrap();
+                r.set_width(6_000).unwrap();
+                assert_eq!(r.carrier().unwrap().open.is_some(), name == "noise_squelch" && v > 0, "{mode} {name} {v}");
+            }
+        }
+    }
+    let odd = How::AmVoice { width: 10_000, aids: Aids { afc: 9_000, ..Aids::default() } };
+    assert!(Receiver::new(2_000_000, 0.0, odd).err().unwrap().contains("the AM receiver refused"));
+    assert!(wfm(true, true).carrier().is_none());
 }
 /// The blocks native/profile reads are what algoglyph's list says today (native/examples/blocks.rs).
 #[test]
