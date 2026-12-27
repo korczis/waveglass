@@ -1677,7 +1677,7 @@
     if (!sound) pulse.paint(bandView.activity.pulse());
   }
   $('btn-hear').addEventListener('click', () => { const band = bandNow(); state.hearAnyway = band.id; pickMode(kinds.hears(mode()) ? mode() : heardWith(band)); paintHearing(band); $('btn-play').focus(); });
-  function recall(m) {
+  async function recall(m) {
     if (locked()) return askKey();
     // a memory kept before steps were has none: its mode's own
     setStep([...$('in-step').options].some((o) => o.value === String(m.step)) ? m.step : profile(m.mode).presentation.step);
@@ -1685,8 +1685,15 @@
     renderDial();
     const to = { ...listenUpdate(m.hz), ...known(m.mode) };
     // kept with another receiver than the band's own, it was picked, and is again
+    const before = state.hand;
     if (to.mode) state.hand = !!receiverAt(to, { hand: false, params: { ...state.params, mode: to.mode } });
-    return tune(to);
+    const ok = await tune(to);
+    if (!ok && state.refused) { // the receiver of a memory that was refused was not picked; a newer tune says its own
+      state.hand = before;
+      paintModes();
+      writeUrl();
+    }
+    return ok;
   }
   // An empty field forgets it.
   function initToken() {

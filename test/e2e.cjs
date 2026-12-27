@@ -2528,6 +2528,18 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForSelector(memory);
     await page.click('#btn-auto-receiver');
     await page.waitForFunction(() => window.__sdr.params.mode === 'wfm');
+    // a memory the radio refuses picks nothing: the receiver goes on following the dial
+    await page.evaluate(() => { // one tune only, so a step that fails here spoils none after it
+      const { src } = window.__sdr;
+      const real = src.tune;
+      src.tune = () => { src.tune = real; return Promise.reject(new Error('refused by the test')); };
+    });
+    await page.click(memory);
+    await page.waitForFunction(() => /refused by the test/.test(document.getElementById('tune-error').textContent));
+    await page.waitForFunction(() => !window.__sdr.hand);
+    assert.deepEqual(await now(), { mode: 'wfm', auto: 'true', hand: null }, 'a refused memory');
+    await goto(121.5);
+    assert.deepEqual(await now(), { mode: 'am', auto: 'true', hand: null }, 'after a refused memory');
     await page.click(memory);
     await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
     assert.deepEqual(await now(), { mode: 'nfm', auto: 'false', hand: '1' });
