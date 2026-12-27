@@ -3110,6 +3110,11 @@ const audioProbe = async (page) => page.evaluate(async () => {
           if (wide) await bar.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important }' });
           for (const width of [360, 390, 640, 700, 768, 880, 1024, 1280, 1366, 1920]) {
             await bar.setViewportSize({ width, height: 800 });
+            // the FM view comes and goes in the frame after the resize; what is measured before it no reader sees
+            const desk = width >= 1024;
+            await bar.waitForFunction((on) => document.documentElement.classList.contains('fm-desk') === on, desk, { timeout: 10000 })
+              .catch(() => { throw new Error(`${url} at ${width} px: the FM view did not ${desk ? 'come' : 'go'}`); });
+            await bar.waitForFunction(CHARTS_FIT);
             const look = () => bar.evaluate(() => {
               const box = (e) => e.getBoundingClientRect();
               const [name, sim, form] = ['radio-name', 'sim-badge', 'goto-form'].map((id) => document.getElementById(id));
