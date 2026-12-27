@@ -244,12 +244,23 @@ const pages = () => new Promise((resolve) => {
     assert.equal(await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 99 }).then(() => 'tuned', (e) => e.message)), 'tuning this radio needs its key');
     await page.click('#radio-panel-close');
     // in a band with nothing to hear Play would have to tune: it says so, asks for no key and starts nothing
-    const params = await page.evaluate(() => { const p = window.__sdr.params; window.__sdr.params = { ...p, freq: 202000000, listen: 204600000, mode: 'waveglass.profile.analysis.spectrum' }; return p; });
+    // the radio itself goes there: what a page is told of its radio, its next frame puts right again
+    const stands = async () => { const { freq, rate, listen, mode } = await (await fetch(`${host.url}/api/params`)).json(); return { freq, rate, listen, mode }; };
+    const goes = async (to) => {
+      const res = await fetch(`${host.url}/api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(to) });
+      assert.equal(res.status, 200, await res.text());
+      assert.deepEqual(await stands(), to);
+      await page.waitForFunction((want) => Object.entries(want).every(([k, v]) => window.__sdr.params[k] === v), to);
+    };
+    const was = await stands();
+    const data = { freq: 202e6, rate: 8e6, listen: 204.6e6, mode: 'waveglass.profile.analysis.spectrum' };
+    await goes(data);
     await page.click('#btn-play');
     assert.match(await page.textContent('#radio-state'), /needs its key/);
     assert.deepEqual(await page.evaluate(() => [!!window.__sdr.player, document.getElementById('btn-play').disabled]), [false, false]);
     assert.equal(await page.isVisible('#in-remote-key'), false);
-    await page.evaluate((p) => { window.__sdr.params = p; }, params);
+    assert.deepEqual(await stands(), data, 'a guest changes nothing');
+    await goes(was);
     await require('./observe.cjs').observe(page);
     await page.click('#btn-unlock');
     assert.ok(await page.locator('#in-remote-key').evaluate((el) => el === document.activeElement));
