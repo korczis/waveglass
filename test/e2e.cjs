@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
-const { chooseBand, showBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
+const { chooseBand, showBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -141,13 +141,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   await page.context().route(/openfreemap\.org/, (route) => route.fulfill({
     status: 200, contentType: 'application/json', body: BLANK_BASEMAP,
   }));
-  // The list of radios over the internet comes from the public gate, and behind it from a machine at home. While
-  // that is off the page says so and the browser logs a 503, which is the outage's and no error of this build:
-  // here nobody waits there. The real way is judged by scripts/gate-check.cjs, the list by test/remote.cjs.
-  const GATE = require('../server/remote.json').rendezvous;
-  await page.context().route(`${GATE}/**`, (route) => route.fulfill({
-    status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"radios":[]}',
-  }));
+  await nobodyWaits(page.context());
   const pageOf = (key) => ENTITIES.entities.find((e) => `${e.kind}:${e.id}` === key);
   // A link to an entity: the page entities.json names for it, one dist/ holds, opened in a new tab.
   async function assertEntityLink(link, key) {

@@ -16,6 +16,12 @@ exports.tuneForm = async (page, fill) => {
   }
   await page.click('#tune-form button[type="submit"]');
 };
+/** The list of radios over the internet comes from the public gate, and behind it from a machine at home. While that
+ *  is off the page says so and the browser logs a 503: the outage's, and no error of this build. So in a suite that
+ *  judges the console nobody waits there. The real way is judged by scripts/gate-check.cjs, the list by test/remote.cjs. */
+exports.nobodyWaits = (context) => context.route(`${require('../server/remote.json').rendezvous}/**`, (route) => route.fulfill({
+  status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"radios":[]}',
+}));
 /** A click on a link arrives where the link says, in a tab of its own or in this one; that page itself is tested elsewhere. */
 exports.arrives = async (page, link) => {
   const want = await link.evaluate((a) => a.href);
