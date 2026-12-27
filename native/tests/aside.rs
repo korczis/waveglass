@@ -29,6 +29,39 @@ fn what_finds_no_room_is_lost_and_counted_and_the_rest_comes_in_order() {
     assert_eq!((1..4).map(|_| hear.recv_timeout(LONG).unwrap()).collect::<Vec<_>>(), [1, 2, 3]);
 }
 #[test]
+fn fewer_may_wait_than_there_is_room_for() {
+    let (gate, wait) = channel::<()>();
+    let (said, hear) = channel();
+    let mut once = Some((wait, said));
+    let mut a = Aside::new(8, LONG, move || {
+        let (wait, said) = once.take().expect("one thread");
+        Box::new(move |n: u32| { said.send(n).unwrap(); wait.recv().unwrap() })
+    });
+    assert!(a.offer_within(1, 0));
+    assert_eq!(hear.recv_timeout(LONG), Ok(0));
+    assert_eq!([(2, 1), (2, 2), (2, 3), (3, 4), (3, 5)].map(|(most, n)| a.offer_within(most, n)), [true, true, false, true, false]);
+    assert_eq!(a.lost(), 2);
+    for _ in 0..4 { gate.send(()).unwrap(); }
+    assert_eq!([1, 2, 4].map(|_| hear.recv_timeout(LONG).unwrap()), [1, 2, 4]);
+}
+#[test]
+fn a_thread_that_broke_with_items_waiting_is_started_again() {
+    let (gate, wait) = channel::<()>();
+    let (said, hear) = channel();
+    let wait = Arc::new(Mutex::new(wait));
+    let mut a = Aside::new(8, LONG, move || {
+        let (wait, said) = (wait.clone(), said.clone());
+        Box::new(move |n: u32| { said.send(n).unwrap(); let go = wait.lock().unwrap().recv(); drop(go); assert!(n > 0, "the first one breaks it") })
+    });
+    assert!(a.offer_within(2, 0));
+    assert_eq!(hear.recv_timeout(LONG), Ok(0));
+    assert!(a.offer_within(2, 1) && a.offer_within(2, 2) && !a.offer_within(2, 3));
+    gate.send(()).unwrap();
+    let from = std::time::Instant::now();
+    while !a.offer_within(2, 4) { assert!(from.elapsed() < LONG); std::thread::sleep(Duration::from_millis(5)); }
+    assert_eq!(hear.recv_timeout(LONG), Ok(4), "what waited for the broken one is gone");
+}
+#[test]
 fn it_ends_when_nothing_comes_and_starts_again_with_nothing_kept() {
     let (said, hear) = channel();
     let mut a = Aside::new(4, Duration::from_millis(5), move || {

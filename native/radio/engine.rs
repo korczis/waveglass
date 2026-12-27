@@ -31,6 +31,13 @@ pub const CHANNEL_BYTES: usize = COMPOSITE_RATE as usize * 4;
 const IQ_BLOCK: usize = CHANNEL_BYTES / 50;
 /// Spectra in one read: enough for an average, short enough to be a moment.
 const SPECTRA: usize = 8;
+/// The most blocks that wait for the receiver of devices, however short they are.
+const DEVICE_BLOCKS: usize = 1024;
+/// How many of `samples` may wait: a second of air at any rate. A computer that is busy elsewhere for a moment
+/// makes them wait; what finds no room is lost and counted, and the list is never further behind than that.
+fn a_second(rate: u32, samples: usize) -> usize {
+    (rate as usize / samples.max(1)).clamp(1, DEVICE_BLOCKS)
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Times {
@@ -393,7 +400,7 @@ impl<'a> Work<'a> {
                 of.map(|of| aside.offer(ForScout::Block(of, iq.to_vec())));
             }
             if Devices::receives(&i.set.protocols, t.rate, t.freq as f64) {
-                self.devices.offer((which, unix(), iq.to_vec())); // one there is no room for leaves its numbers out
+                self.devices.offer_within(a_second(t.rate, iq.len()), (which, unix(), iq.to_vec())); // one there is no room for leaves its numbers out
             }
         }
         if t.listen != 0 && i.audio.readers() > 0 {
@@ -550,7 +557,7 @@ fn scout(stations: Arc<Mutex<Stations>>) -> (Aside<ForScout>, Arc<Mutex<Option<T
 /// The devices heard in a thread of their own. Their table outlives a retune, not a pause: who comes
 /// back later starts with an empty one.
 fn devices(protocols: Vec<Value>, heard: Arc<Mutex<Value>>) -> Aside<(Block, f64, Vec<C32>)> {
-    Aside::new(32, Duration::from_secs(3), move || {
+    Aside::new(DEVICE_BLOCKS, Duration::from_secs(3), move || {
         let (protocols, heard) = (protocols.clone(), heard.clone());
         *lock(&heard) = Value::Null;
         let mut now: Option<(u32, Devices)> = None;
@@ -661,5 +668,15 @@ impl Inner {
             work.broken();
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_of_air_may_wait_at_any_rate() {
+        assert_eq!([(8_000_000, 32_768), (2_000_000, 32_768), (10_000_000, 2_048), (1_000, 32_768), (1, 0)].map(|(rate, n)| a_second(rate, n)), [244, 61, DEVICE_BLOCKS, 1, 1]);
     }
 }
