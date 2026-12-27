@@ -1,0 +1,20 @@
+name: The build under test
+description: Node, the packages and what the job `build` built (dist/, src/wasm/, the server), so every suite reads the same files and builds none
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Node dependencies
+      shell: bash
+      run: yarn install --frozen-lockfile
+    - uses: actions/download-artifact@v4
+      with:
+        name: built
+        path: ${{ runner.temp }}/built
+    - name: The files of the build, and the commit they are of
+      shell: bash
+      run: |
+        tar -xf "$RUNNER_TEMP/built/built.tar"
+        [ "$(cat dist/revision.txt)" = "$GITHUB_SHA" ] || { echo "the build is of $(cat dist/revision.txt), not of $GITHUB_SHA"; exit 1; }
