@@ -1,0 +1,48 @@
+#{
+  name: #{ en: "FM radio broadcasting", cs: "Rozhlasové vysílání VKV (FM)" },
+  summary: #{
+    en: "Ordinary FM radio. The sound moves the transmitter frequency up and down, and stereo and extra data ride along as additional tones above the audible range.",
+    cs: "Běžný rozhlas na VKV. Zvuk rozlaďuje kmitočet vysílače nahoru a dolů a stereofonní i doplňkové informace se přenášejí na dalších složkách nad slyšitelným pásmem.",
+  },
+  wave: #{ kind: "fm", index: 5.0 },
+  modulation: ["fm"],
+  uses: ["175"],
+  frequencies: [
+    #{ from: 87500000.0, to: 108000000.0, what: #{ en: "FM broadcasting band in the Czech Republic", cs: "Pásmo rozhlasového vysílání FM v České republice" },
+       cite: #{ source: "ctu-pvp-22-2013", at: "Article 13(1), page 7", quote: "Rozhlasové službě je v kategorii přednostní služby přiděleno pásmo 87,5–108 MHz." } },
+  ],
+  facts: [
+    #{ key: "deviation", value: 75000,
+       note: #{ en: "In Western Europe and the USA the carrier may move at most 75 kHz to either side; the 50 kHz limit belongs to the former USSR and some other European countries.", cs: "V západní Evropě a USA se nosná smí odchýlit nejvýše o 75 kHz na každou stranu; limit 50 kHz platí v zemích bývalého SSSR a v některých dalších evropských zemích." },
+       cite: #{ source: "itu-r-bs450", at: "Annex text, § 1.1, Note 1", quote: "In the West European countries and the United States of America, the maximum deviation is ±75 kHz." } },
+    #{ key: "pilot", value: 19000,
+       note: #{ en: "A stereo programme carries a steady 19 kHz pilot tone, exactly half of the stereo subcarrier frequency.", cs: "Stereofonní pořad obsahuje stálý pilotní tón 19 kHz, přesně polovinu kmitočtu stereofonní pomocné nosné." },
+       cite: #{ source: "itu-r-bs450", at: "§ 2.2.2.3", quote: "a 'pilot signal' with a frequency of 19 kHz exactly one-half the sub-carrier frequency" } },
+    #{ key: "subcarrier", value: 38000,
+       note: #{ en: "The difference between left and right is carried by amplitude modulation of a suppressed 38 kHz subcarrier.", cs: "Rozdíl levého a pravého kanálu se přenáší amplitudovou modulací potlačené pomocné nosné 38 kHz." },
+       cite: #{ source: "itu-r-bs450", at: "§ 2.2.2.2", quote: "is used for the suppressed-carrier amplitude modulation of a sub-carrier at 38 kHz" } },
+    #{ key: "bandwidth", value: 180000,
+       note: #{ en: "The ITU example for a mono programme with 15 kHz audio and 75 kHz deviation gives a necessary bandwidth of 180 kHz.", cs: "Příklad ITU pro monofonní pořad se zvukem do 15 kHz a zdvihem 75 kHz dává potřebnou šířku pásma 180 kHz." },
+       cite: #{ source: "itu-r-sm1138", at: "Table, section III-A.3 Sound broadcasting", quote: "180KF3EGN" } },
+    #{ key: "channel_spacing", value: 100000,
+       note: #{ en: "Stations are planned in steps of 100 kHz.", cs: "Stanice se plánují s krokem 100 kHz." },
+       cite: #{ source: "itu-r-bs643", at: "Annex 2, § 2", quote: "for transmissions using the recommended channel spacing of 100 kHz" } },
+  ],
+  statements: [
+    #{ text: #{ en: "Before transmission the treble is boosted with a time constant of 50 microseconds in Europe.", cs: "Před vysíláním se zdůrazňují výšky, v Evropě s časovou konstantou 50 mikrosekund." },
+       cite: #{ source: "itu-r-bs450", at: "§ 1.2, Note 2", quote: "In Europe, the pre-emphasis is 50" } },
+    #{ text: #{ en: "The pilot tone takes 8 to 10 % of the largest permitted multiplex amplitude.", cs: "Pilotní tón zabírá 8 až 10 % největší přípustné amplitudy multiplexního signálu." },
+       cite: #{ source: "itu-r-bs450", at: "§ 2.2.2.4", quote: "pilot signal: 8 to 10%" } },
+    #{ text: #{ en: "Extra data subcarriers may lie between 53 and 76 kHz of the multiplex signal (or between 15 and 23 kHz).", cs: "Pomocné nosné pro doplňkové informace mohou ležet mezi 53 a 76 kHz multiplexního signálu (nebo mezi 15 a 23 kHz)." },
+       cite: #{ source: "itu-r-bs450", at: "§ 2.2.3.4", quote: "the frequency of any additional sub-carrier must be between 15 and 23 kHz or between 53 and 76 kHz" } },
+  ],
+  recognise: #{
+    en: "A wide, constantly moving hump on the waterfall; after FM demodulation the spectrum shows a sharp line at 19 kHz when the programme is stereo.",
+    cs: "Široký, stále se měnící hrb ve vodopádu; po demodulaci FM je u stereofonního pořadu ve spektru ostrá čára na 19 kHz.",
+    source: "itu-r-bs450",
+  },
+  gaps: [
+    #{ en: "The bandwidth of a stereo programme with RDS is not given, because the source read states a figure only for a mono programme.", cs: "Šířka pásma stereofonního pořadu s RDS zde není, protože použitý zdroj uvádí hodnotu jen pro monofonní pořad." },
+    #{ en: "The Czech band limits come from the 2013 edition of the spectrum plan; a newer edition could not be confirmed.", cs: "Hranice pásma v Česku pocházejí z plánu využití spektra z roku 2013; novější vydání se nepodařilo potvrdit." },
+  ],
+}

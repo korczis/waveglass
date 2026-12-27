@@ -10,7 +10,7 @@
 // MCP tool, an API operation, every kind and entity of the section "Everything it holds") links to
 // its page through the one link function of scripts/routes.mjs. "Start here" routes each kind of
 // reader (docs/guides/guides.json) to the guides whose `audience` names them, and on.
-import { constant } from './rust.mjs';
+import { constant, modes } from './rust.mjs';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { prepare } from './components.mjs';
@@ -107,11 +107,11 @@ export function renderLanding({ root, features, matrix, steps, units, revision, 
   const mcp = JSON.parse(readFileSync(join(root, 'server/mcp.json'), 'utf8'));
   const demo = readFileSync(join(root, 'src/demo.js'), 'utf8');
   const algoglyph = /rev = "([0-9a-f]{40})"/.exec(readFileSync(join(root, 'native/Cargo.toml'), 'utf8'))[1];
-  const modes = [...demo.matchAll(/(\w+): \{ bandwidth:/g)].map((m) => m[1]);
+  const receivers = modes(root);
   const count = (s) => matrix.rows.reduce((a, r) => a + matrix.columns.filter((c) => r.cells[c].state === s).length, 0);
   const stats = [
     [stations.length, 'invented stations on the simulated band', 'sim/stations.json'],
-    [modes.length, `receiver modes (${modes.map((x) => x.toUpperCase()).join(', ')})`, 'src/demo.js'],
+    [receivers.length, `receive profiles shipped (${receivers.map((x) => x.short).join(', ')}); more are added while it runs`, 'profiles/receive'],
     [Object.keys(openapi.paths).length, 'HTTP routes in the API document', 'server/openapi.json'],
     [mcp.tools.length, 'MCP tools, stdio and WebMCP', 'server/mcp.json'],
     [steps.length, 'browser test steps in Chrome', 'test/e2e.cjs'],

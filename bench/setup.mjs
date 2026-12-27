@@ -1,4 +1,4 @@
-// What the set-up view costs with as many radios as a server takes, one line a figure. --check refuses a
+// What the set-up view costs with as many radios as a server takes, and the packages' own, one line a figure. --check refuses a
 // figure past its bound (exit 1); the bounds leave a loaded CI runner room and still catch a tenfold loss.
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -24,6 +24,11 @@ async function fastest(n, run) {
   for (let i = 0; i < n; i += 1) { const t = performance.now(); await run(); best = Math.min(best, performance.now() - t); }
   return best;
 }
+await import('../src/profile-editor.js');
+const own = Array.from({ length: 64 }, (_, n) => ({ id: `local.profile.own-${n}`, source: '#{}', broken: n % 8 ? '' : 'the build is newer' }));
+window.WaveglassProfileEditor({ $: (id) => window.document.getElementById(id), say: String, word: String, heard: String, esc: String, start: '', target: () => ({ where: '', own: () => own }) });
+const dialog = window.document.getElementById('profile-dialog');
+Object.assign(dialog, { showModal() {}, close() {} }); // jsdom has no dialog
 const paintRows = globalThis.WaveglassRadioRows({
   list: document.getElementById('home-list'), attr: 'home', onChoose() {},
 });
@@ -32,6 +37,7 @@ const items = Array.from({ length: 32 }, (_, i) => ({
 }));
 const select = globalThis.WaveglassRadioChoice();
 const FIGURES = [
+  ['src/profile-editor.js: opened over 64 packages', 500, 10, () => { window.document.getElementById('btn-profiles').click(); }],
   ['src/radios.js: refresh 32 rows and supersede a selection', 100, 20, () => {
     select();
     return paintRows(items);
@@ -46,5 +52,6 @@ for (const [name, bound, n, run] of FIGURES) {
   console.log(`${name}: ${ms.toFixed(2)} ms of ${bound}${ms <= bound ? '' : '  <- past its bound'}`);
 }
 if (window.document.querySelectorAll('#setup-list > li').length !== 32) throw new Error('the radios were not drawn');
+if (window.document.querySelectorAll('#profile-list > li').length !== 64) throw new Error('the packages were not drawn');
 if (document.querySelectorAll('#home-list [data-home]').length !== 32) throw new Error('missing rows');
 if (process.argv.includes('--check') && past) process.exit(1);

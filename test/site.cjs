@@ -193,6 +193,21 @@ function measure(within) {
     await page.waitForURL(`${base}cs/app/?f=99.100**`);
   });
 
+  await step('the landing favours a fragment key and keeps both keys off the app request', async () => {
+    const app = base + 'app/';
+    const request = page.waitForRequest((req) => req.url().startsWith(app));
+    // Capture the redirect before the app consumes the fragment.
+    const arrival = page.waitForEvent('framenavigated', (frame) => frame.url().startsWith(app))
+      .then((frame) => new URL(frame.url()));
+    await page.goto(base + '?demo=1&key=old#key=preferred&keep=1');
+    assert.equal((await arrival).hash, '#key=preferred&keep=1');
+    const sent = await request;
+    assert.equal(sent.url(), app + '?demo=1');
+    assert.equal(sent.headers().referer, undefined);
+    await page.waitForFunction(() => window.__sdr?.frames > 1);
+    assert.equal(new URL(page.url()).hash, '#keep=1');
+  });
+
   await step('the navbar is one row in both languages at 1024 and 1280 px, with room to type a search', async () => {
     for (const width of [1024, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -280,10 +295,26 @@ function measure(within) {
 
     await step(`desktop, ${theme}: no menu button, the links and the footer's columns in view, axe`, async () => {
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+      const audit = async (view) => {
+        await page.addScriptTag({ content: axe });
+        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+          .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
+        assert.deepEqual(v, [], `${view} 1280 ${theme}`);
+      };
       await page.setViewportSize({ width: 1280, height: 900 });
       for (const [route, what] of PAGES) {
         await L((t) => localStorage.setItem('color-theme', t), theme);
         await open(route);
+        if (route.endsWith('app/')) {
+          if (await page.isVisible('#sidebar')) await page.click('#fm-layout');
+          await page.waitForSelector('#frame-spectrum #hearing');
+          assert.ok(await page.isHidden('#sidebar'));
+          const fm = await L(measure);
+          assert.ok(fm.over <= 0, what + ' FM');
+          assert.ok(fm.footerColumns >= 2, `${what} FM: ${fm.footerColumns} footer columns side by side`);
+          await audit(what + ' FM');
+          await pane(page, 'tune');
+        }
         const m = await L(measure);
         assert.ok(m.over <= 0, `${what}: scrolls sideways by ${m.over} px`);
         assert.ok(m.footerColumns >= 2, `${what}: ${m.footerColumns} footer columns side by side`);
@@ -296,10 +327,7 @@ function measure(within) {
           assert.equal(await page.isVisible('[data-collapse-toggle="site-menu"]'), false, `${what}: no menu button`);
           assert.ok((await page.$$eval('#site-menu a[href]', (a) => a.filter((x) => x.offsetParent).length)) >= 4, `${what}: the links in view`);
         }
-        await page.addScriptTag({ content: axe });
-        const v = await L(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
-          .then((r) => r.violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)));
-        assert.deepEqual(v, [], `${what} 1280 ${theme}`);
+        await audit(what);
         if (route === 'stations/99-1-mhz/') await page.screenshot({ path: path.join(OUT, `site-1280-${theme}.png`) });
       }
       await L(() => localStorage.removeItem('color-theme'));

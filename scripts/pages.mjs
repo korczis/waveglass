@@ -8,9 +8,10 @@ import { dirname, join, normalize, relative } from 'node:path';
 import { CELL_LINK, LINK, badgeClass, pageModel, repoUrl, prose } from './components.mjs';
 import { PRE, guideMarkdown, guideSpecs } from './guide-render.mjs';
 import { audiences } from './guides.mjs';
+import { knowledgeSpecs } from './knowledge.mjs';
 import { writeCards } from './og.mjs';
 import { prefix } from './i18n.mjs';
-import { esc, href, inLanguage, link, STATION_MODE } from './routes.mjs';
+import { esc, href, inLanguage, link, modeOf, STATION_MODE } from './routes.mjs';
 import { alternates, notFoundModel } from './shell.mjs';
 import { burstSvg } from './waveform.mjs';
 
@@ -34,7 +35,7 @@ function related(ctx, e, titles) {
   return groups.length ? [{ type: 'related', id: 'related', title: 'Connected to', groups }] : [];
 }
 const TITLES = { guide: 'Explained in', station: 'Stations', band: 'Bands', protocol: 'Device protocols', mode: 'Modes', stage: 'DSP stages', feature: 'Features',
-  tool: 'MCP tools', operation: 'HTTP API operations' };
+  modulation: 'Modulations', signal: 'Signals', law: 'Laws', source: 'Sources', tool: 'MCP tools', operation: 'HTTP API operations' };
 
 /** The chart of every station's level, the one in focus highlighted; every bar links to its page. */
 function stationChart(ctx, from, focus) {
@@ -71,6 +72,7 @@ function featureChart(ctx, from) {
 
 // What each kind's page says, as component specs.
 const SPECS = {
+  ...knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }),
   guide(e, ctx) {
     const g = e.data;
     const specs = guideSpecs(e, ctx);
@@ -100,7 +102,7 @@ const SPECS = {
   band(e, ctx) {
     const b = e.data;
     return [{ type: 'facts', id: 'facts', title: 'The band', source: 'server/mcp.json', items: [
-      ['Centre', mhz(b.mhz)], ['Demodulated as', alone(ctx, `mode:${b.mode}`, e.path)], ['Tuning step', khz(b.step)],
+      ['Centre', mhz(b.mhz)], [b.audible ? 'Demodulated as' : 'Received as', alone(ctx, `mode:${modeOf(b, ctx.data).id}`, e.path)], ['Tuning step', khz(b.step)],
       ['What the radio opens', `${ctx.data.span / 1e6} MHz around the centre`]] },
     ...related(ctx, e, { ...TITLES, station: 'Stations in view' }), bandChart(ctx, e.path, e)];
   },
@@ -174,9 +176,15 @@ const SPECS = {
   mode(e, ctx) {
     const m = e.data;
     const stages = ctx.r.kinds.find((k) => k.kind === 'stage').entities.filter((s) => e.relations.stage.includes(s.id));
-    return [{ type: 'facts', id: 'facts', title: 'The demodulator', source: 'native/receiver.rs', items: [
-      ['Name', esc(m.label)], ['Default channel width', khz(m.bandwidth)], ['Width range', `${khz(m.min)} to ${khz(m.max)}`],
-      ['Width step', khz(m.step)], ['In the address', `${code(`m=${m.id}`)}, the width as ${code('bw=')} kHz`]] },
+    const unit = (v, p) => (typeof v === 'boolean' ? (v ? 'on' : 'off') : p.unit === 'Hz' ? khz(v) : `${v}${p.unit ? ` ${p.unit}` : ''}`);
+    const takes = (p) => (p.values ? p.values.map((v) => unit(v, p)).join(', ') : typeof p.default === 'boolean' ? 'on, off' : `${unit(p.min, p)} to ${unit(p.max, p)}, in steps of ${unit(p.step, p)}`);
+    return [{ type: 'facts', id: 'facts', title: 'The profile', source: `profiles/receive/${m.id_full.split('.').slice(2).join('/')}/manifest.rhai`, items: [
+      ['Name', esc(m.label)], ['What it is for', esc(m.about)], ['Profile', code(m.id_full)], ['Version', esc(m.version)], ['Gives', esc(m.gives.join(', '))],
+      ['Blocks', m.order.map((n) => code(m.compose[n].block)).join(', ')],
+      ['In the address', `${code(`m=${m.name}`)}${m.width ? `, the width as ${code('bw=')} kHz` : ''}`]] },
+    ...(Object.keys(m.parameters).length ? [{ type: 'table', id: 'mode-parameters', wide: true, title: 'What a listener can set', source: 'native/profile/blocks.json',
+      columns: ['Parameter', 'Takes', 'Starts at', 'What it does'],
+      rows: Object.entries(m.parameters).map(([k, p]) => [cell(`${esc(p.label)} ${code(k)}`), cell(esc(takes(p))), cell(esc(unit(p.default, p))), cell(esc(p.help))]) }] : []),
     { type: 'stats', title: 'In numbers', items: [{ value: stages.length, label: 'DSP stages' },
       { value: e.relations.station.length, label: 'invented stations' }, { value: e.relations.band.length, label: 'bands' }] },
     { type: 'table', id: 'mode-stages', wide: true, title: 'The stages a sample meets in this mode', source: 'server/dsp-chain.json',
@@ -249,18 +257,21 @@ function actions(e, ctx) {
   return out;
 }
 
+// how far a record's name stands in, by how deep it lies in its tree
+const INDENT = [, , 'ps-4', 'ps-8', 'ps-12', 'ps-16'];
+
 /** A catalogue's table: the title linked, then the kind's row. */
 function catalogueSpecs(k, ctx) {
   const cols = Object.keys(k.entities[0].row);
   const specs = [{ type: 'stats', title: 'In numbers', items: [{ value: k.count, label: k.title.toLowerCase() },
-    { value: k.entities.filter((e) => e.app).length, label: 'open in the radio' }] },
+    ...(k.entities.some((e) => e.app) ? [{ value: k.entities.filter((e) => e.app).length, label: 'open in the radio' }] : [])] },
   { type: 'prose', id: 'about', title: 'Where they come from', html: `<p>${esc(k.about)}</p><p>Derived at build time from `
     + `${ext(repoUrl(ctx, k.source), k.source)}; each has its own page, and the same data is served as `
     + `<a class="${LINK}" href="${esc(href(ctx.r, `api/${k.plural}.json`, k.path))}">api/${esc(k.plural)}.json</a>.</p>` },
   { type: 'table', id: `${k.plural}-table`, wide: true, title: `Every one of the ${k.title.toLowerCase()}`, source: k.source,
     columns: ['Name', ...cols.map((c) => c.replace(/_/g, ' '))],
-    rows: k.entities.map((e) => [cell(alone(ctx, e.key, k.path), e.title),
-      ...cols.map((c) => cell(esc(e.row[c] === null ? '' : String(e.row[c])), e.row[c] === null ? '' : e.row[c]))]) }];
+    rows: k.entities.map((e) => [cell(INDENT[e.data.depth || 0] ? `<div class="${INDENT[e.data.depth]}">${alone(ctx, e.key, k.path)}</div>` : alone(ctx, e.key, k.path), e.title),
+      ...cols.map((c) => { if (c === 'family' && e.row.family) return cell(alone(ctx, `${k.kind}:${e.row.family}`, k.path)); const v = e.row[c] === null ? '' : e.row[c]; return cell(k.kept.includes(c) ? `<span translate="no">${esc(String(v))}</span>` : esc(String(v)), v); })]) }];
   const chart = { station: stationChart, band: bandChart, feature: featureChart }[k.kind];
   if (chart) specs.push(chart(ctx, k.path, null));
   return specs;
@@ -334,10 +345,14 @@ export function writeSite(ctx, { dist, css, nm }) {
   copyFileSync(join(nm, 'cytoscape/dist/cytoscape.min.js'), join(dist, 'assets/cytoscape.min.js'));
   for (const f of ['elk-api.js', 'elk-worker.min.js']) copyFileSync(join(nm, 'elkjs/lib', f), join(dist, 'assets', f));
   for (const f of ['graph.js', 'graph-figure.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
+  copyFileSync(join(root, 'src/wasm/waves.wasm'), join(dist, 'assets/waves.wasm')); // a knowledge page loads it with its figure
+  // the ADS-B map's library, which src/panels/map.js loads on use (OpenFreeMap tiles, no key)
+  copyFileSync(join(nm, 'maplibre-gl/dist/maplibre-gl.js'), join(dist, 'assets/maplibre-gl.js'));
+  copyFileSync(join(nm, 'maplibre-gl/dist/maplibre-gl.css'), join(dist, 'assets/maplibre-gl.css'));
   copyFileSync(join(nm, 'flowbite/dist/flowbite.min.js'), join(dist, 'assets/flowbite.min.js'));
   copyFileSync(join(nm, 'alpinejs/dist/cdn.min.js'), join(dist, 'assets/alpine.min.js'));
   copyFileSync(join(root, 'src/theme.js'), join(dist, 'assets/theme.js'));
-  for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js', 'bands.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
+  for (const f of ['i18n.js', 'entity.js', 'demo.js', 'landing.js', 'bands.js', 'wave.js']) copyFileSync(join(root, 'src', f), join(dist, 'assets', f));
   for (const k of r.kinds) {
     write(join(dist, `api/${k.plural}.json`), jsonText({ kind: k.kind, title: k.title, about: k.about, source: k.source,
       count: k.count, page: href(r, k.path, null),
@@ -349,7 +364,9 @@ export function writeSite(ctx, { dist, css, nm }) {
   }
   write(join(dist, 'api/index.json'), jsonText({ site: r.site, openapi: `${r.site}api/openapi.json`,
     kinds: r.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, page: href(r, k.path, null), api: `${r.site}api/${k.plural}.json` })) }));
+  copyFileSync(join(root, 'server/knowledge.json'), join(dist, 'api/knowledge.json')); // the knowledge base, whole
   write(join(dist, 'api/openapi.json'), jsonText(openapi(r)));
+  for (const f of readdirSync(join(root, 'server/allocations'))) write(join(dist, 'api/allocations', f), readFileSync(join(root, 'server/allocations', f), 'utf8'));
   // every page of every language, each naming its twins
   const own = ['', 'app/', ...r.kinds.flatMap((k) => [k.path, ...k.entities.map((e) => e.path)])];
   const twins = (p) => alternates(r, p).map((l) => `<xhtml:link rel="alternate" hreflang="${l.hreflang}" href="${esc(l.href)}"/>`).join('');

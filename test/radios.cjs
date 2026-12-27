@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
-const { pane, radios } = require('./panes.cjs');
+const { chooseBand, pane, radios, arrives } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -53,8 +53,12 @@ function serve(args, env = {}) {
     serve([], { WAVEGLASS_STATION: 'Shut' })]);
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
-  if (!argv.includes('--url')) await context.route(`${SITE}/**`, (route) => (new URL(route.request().url()).pathname === '/app/'
-    ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(PAGE) }) : route.fulfill({ status: 404, body: '' })));
+  if (!argv.includes('--url')) await context.route(`${SITE}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/app/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(PAGE) });
+    if (/^\/app\/\w+\.wasm$/.test(pathname)) return route.fulfill({ contentType: 'application/wasm', body: fs.readFileSync(path.join(path.dirname(PAGE), path.basename(pathname))) });
+    return route.fulfill({ status: 404, body: '' });
+  });
   const page = await context.newPage();
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];
@@ -156,6 +160,27 @@ function serve(args, env = {}) {
     await page.screenshot({ path: path.join(OUT, 'radios-1366.png') });
   });
 
+  await step('a radio elsewhere takes its receivers from who runs it, and one older than profiles is read by its modes', async () => {
+    await pane(page, 'sound');
+    await page.click('#btn-profiles');
+    assert.match(await page.textContent('#profile-where'), /stands elsewhere/);
+    await page.click('#profile-put');
+    await page.waitForFunction(() => /who runs it adds its receivers/.test(document.getElementById('profile-errors').textContent));
+    await page.click('#profile-close');
+    await page.route(`${attic}/api/status`, async (route) => {
+      const res = await route.fetch();
+      const { limits: { profiles, ...limits }, ...status } = await res.json();
+      await route.fulfill({ response: res, json: { ...status, limits: { ...limits, modes: Object.fromEntries(profiles.filter((p) => p.aliases.length).map((p) => [p.aliases[0],
+        { bandwidth: p.parameters.width.default, min: p.parameters.width.min, max: p.parameters.width.max - p.parameters.width.step, step: p.parameters.width.step }])) } } });
+    });
+    await page.goto(APP);
+    await name('Attic');
+    await frames();
+    assert.deepEqual(await page.$$eval('#mode-group button', (all) => all.map((b) => b.textContent.trim())), ['WFM', 'NFM', 'AM']);
+    assert.equal(Number(await page.getAttribute('#in-width', 'max')), 250000, 'its own limit');
+    await page.unrouteAll({ behavior: 'wait' });
+  });
+
   await step('the page remembers it: the same radio again, silent, and tuned as its listeners left it', async () => {
     assert.equal((await kept()).radio, `at:${attic}`);
     await fetch(`${attic}/api/tune`, { method: 'POST', headers: { Authorization: 'Bearer opensesame' }, body: JSON.stringify({ listen: 97.7e6 }) });
@@ -197,6 +222,9 @@ function serve(args, env = {}) {
     await radios(own);
     const href = await own.getAttribute('#radio-public', 'href');
     assert.match(href, /^https:\/\/korczis\.github\.io\/waveglass\/app\/#radio=http%3A%2F%2F127\.0\.0\.1%3A\d+$/);
+    await arrives(own, own.locator('#radio-public'));
+    await own.keyboard.press('Escape');
+    await arrives(own, own.locator('footer a[href$="openapi.json"]'));
     // loading a shared radio's page again tunes nothing
     const listen = (await params(attic)).listen;
     await own.goto(`${attic}/?f=98.000&listen=96.3&m=wfm`);
@@ -230,7 +258,7 @@ function serve(args, env = {}) {
     await pane(page, 'sound');
     await page.evaluate(() => { const v = document.getElementById('in-volume'); v.value = '0.4'; v.dispatchEvent(new Event('input')); });
     await pane(page, 'tune');
-    await page.click('[data-band="pmr446"]').catch(() => {});
+    await chooseBand(page, 'pmr446').catch(() => {});
     await page.goto(APP);
     await name('Attic');
     assert.equal(await page.inputValue('#in-volume'), '0.4');

@@ -34,7 +34,9 @@
       const m = re.exec(text);
       if (m) return say(k, ...m.slice(1).map(heard));
     }
-    return text;
+    // what is wrong with one field, said after its name
+    const [, name, rest] = /^([a-z_.]+) (.+)$/s.exec(text) || [];
+    return rest && heard(rest) !== rest ? `${name} ${heard(rest)}` : text;
   }
   g.WaveglassI18n = { fill, say, word, heard };
 })(globalThis);

@@ -19,7 +19,7 @@
     },
     {
       "name": "tune",
-      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp (the HackRF's), gains and switches (any radio's, by the ids status lists in limits), listen_mhz (0 stops), mode (wfm, nfm or am: how the channel is demodulated), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width: WFM 100-260, NFM 4-16, AM 2-16; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the mode's step: WFM 10, NFM and AM 0.5; a new mode starts from its own default). An unknown argument is refused.",
+      "description": "Change the tuning every viewer shares (receive only; anyone can change it back). Any subset of: freq_mhz, span_mhz, fft, lna, vga, amp (the HackRF's), gains and switches (any radio's, by the ids status lists in limits), listen_mhz (0 stops), mode (what is received: wfm, nfm, am, or the id of any profile receiver_profiles lists), deemph (50 or 75), blend (WFM high blend: cut a weak station's hiss), stereo (WFM stereo, mixed in as far as the SNR allows), width_khz (the channel filter's whole width, within the profile's own range: WFM 100-260, NFM 4-16, AM 2-16; narrower rejects a close neighbour and hiss, wider keeps a strong station whole; kept on the profile's step; a new profile starts from its own default). An unknown argument is refused.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -58,11 +58,7 @@
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "wfm",
-              "nfm",
-              "am"
-            ]
+            "description": "A receive profile: wfm, nfm, am, or an id receiver_profiles gives"
           },
           "deemph": {
             "type": "integer",
@@ -126,21 +122,21 @@
     },
     {
       "name": "watch",
-   "description": "What came and went on the tuned band in `seconds` of watching: each signal with its strongest level, the share of the time it was there and its station's name, the noise floor's range, and where a program reads the same without an end (SSE and WebSocket of the server; none on a page that runs its own radio). One frame shows a moment; this finds a burst and tells a steady carrier from one that comes and goes.",
-   "inputSchema": {
-    "type": "object",
-    "properties": {
-     "seconds": {
-      "type": "number",
-      "minimum": 1,
-      "maximum": 30,
-      "default": 5
-     }
-    }
-   }
-  },
-  {
-   "name": "presets",
+      "description": "What came and went on the tuned band in `seconds` of watching: each signal with its strongest level, the share of the time it was there and its station's name, the noise floor's range, and where a program reads the same without an end (SSE and WebSocket of the server; none on a page that runs its own radio). One frame shows a moment; this finds a burst and tells a steady carrier from one that comes and goes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "presets",
       "description": "Named bands the page offers, with their centre frequency.",
       "inputSchema": {
         "type": "object",
@@ -153,6 +149,72 @@
       "inputSchema": {
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "receiver_profiles",
+      "description": "The receive profiles installed on this radio, as it says now: id, name, what it gives (audio, station, spectrum), where it came from. The registry's revision changes when a package is installed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "receiver_profile",
+      "description": "One receive profile whole: its blocks and how they are joined, each parameter with its unit, range and default.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "A profile's id or older name (wfm, nfm, am)."
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "receiver_plan",
+      "description": "What runs on this radio now: the profile and its version, each block, each value and where it came from. With a profile or parameters: what they would come to, with nothing changed, or why they cannot run.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "A profile's id or older name, from receiver_profiles; left out: the one that runs."
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Its parameters by name, as receiver_profile lists them; what is left out keeps its value."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "receiver_apply",
+      "description": "Receive with this profile and these parameters. The radio is shared: everybody who listens hears the change. With expect, the configuration number of a plan you read, it is refused if somebody tuned since.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "A profile's id or older name, from receiver_profiles; left out: the one that runs."
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Its parameters by name, as receiver_profile lists them; what is left out keeps its value."
+          },
+          "expect": {
+            "type": "integer",
+            "description": "The configuration this change was made from."
+          }
+        },
+        "additionalProperties": false
       }
     },
     {
@@ -184,13 +246,13 @@
     },
     {
       "name": "entity",
-      "description": "The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the guides that explain it, the invented stations, the bands, the demodulator modes, the DSP stages, the features, these MCP tools and the HTTP API's operations. With no argument, every kind and how many it holds; with `kind`, every entity of that kind; with `kind` and `id`, one entity: its facts, what it relates to, its page and, where the radio can act on it, the link that tunes the radio to it. Read-only, from server/entities.json (derived by scripts/routes.mjs).",
+      "description": "The things waveglass's data holds, each with its own page on the project site and its own file in the static JSON API: the guides that explain it, the invented stations, the bands, the device protocols, the knowledge base (modulations, signals, the laws that hold between their facts and the sources they are cited from), the demodulator modes, the DSP stages, the features, these MCP tools and the HTTP API's operations. With no argument, every kind and how many it holds; with `kind`, every entity of that kind; with `kind` and `id`, one entity: its facts, what it relates to, its page and, where the radio can act on it, the link that tunes the radio to it. Read-only, from server/entities.json (derived by scripts/routes.mjs).",
       "inputSchema": {
         "type": "object",
         "properties": {
           "kind": {
             "type": "string",
-            "description": "a kind, singular or plural: guide, station, band, mode, stage, feature, tool, operation"
+            "description": "a kind, singular or plural: guide, station, band, protocol, modulation, signal, law, source, mode, stage, feature, tool, operation"
           },
           "id": {
             "type": "string",

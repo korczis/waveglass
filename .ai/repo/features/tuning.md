@@ -21,10 +21,11 @@ It tunes the shared receiver from any of those inputs and keeps the tuning in th
 
 ## What it does not do
 
-It does not scan or search the band on its own.
+Turning the dial finds no station by itself: the scan is a button of its own.
 
 ## Evidence
 
+- test: the newest station wins over wheel, retries and stale replies
 - test: arrow keys tune by the step
 - test: the wheel over a digit tunes that digit
 - test: a click on the spectrum listens there

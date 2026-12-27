@@ -1,0 +1,45 @@
+#{
+  name: #{ en: "Simple 433 MHz remotes", cs: "Jednoduché ovladače na 433 MHz" },
+  summary: #{
+    en: "Cheap remote controls for gates, sockets and doorbells. The transmitter is only switched on and off; long and short pulses carry the bits.",
+    cs: "Levné dálkové ovladače vrat, zásuvek a zvonků. Vysílač se jen zapíná a vypíná; bity nesou dlouhé a krátké pulzy.",
+  },
+  modulation: ["ook"],
+  frequencies: [
+    #{ from: 433050000.0, to: 434790000.0, what: #{ en: "Short-range band used by most of these remotes in Europe", cs: "Pásmo zařízení krátkého dosahu, které v Evropě používá většina těchto ovladačů" },
+       cite: #{ source: "erc-rec-70-03", at: "annex 1, band g1, PDF page 8", quote: "g1 433.05-434.79 MHz 10 mW e.r.p." } },
+  ],
+  statements: [
+    #{ text: #{ en: "A 1527-type chip has one of 1 048 576 fixed codes, that is 20 bits.", cs: "Čip typu 1527 má jeden z 1 048 576 pevných kódů, tedy 20 bitů." },
+       cite: #{ source: "rt1527", at: "page 1, PDF page 1", quote: "Total 1048576 address codes" } },
+    #{ text: #{ en: "A frame of a 1527-type remote is a preamble, 20 code bits and 4 button bits.", cs: "Rámec ovladače typu 1527 tvoří preambule, 20 bitů kódu a 4 bity tlačítek." },
+       cite: #{ source: "rt1527", at: "page 2, PDF page 2", quote: "Preamble C0~C19 (1 Million Codes) D0 D1 D2 D3" } },
+    #{ text: #{ en: "The preamble of a 1527-type remote is a pulse of 4 time units and a pause of 124.", cs: "Preambule ovladače typu 1527 je pulz dlouhý 4 časové jednotky a mezera 124 jednotek." },
+       cite: #{ source: "rt1527", at: "page 2, PDF page 2", quote: "4 Ick 124 Ick" } },
+    #{ text: #{ en: "In a 1527-type remote a one is a long pulse of 12 time units and a pause of 4.", cs: "U ovladače typu 1527 je jednička dlouhý pulz 12 časových jednotek a mezera 4 jednotky." },
+       cite: #{ source: "rt1527", at: "page 2, PDF page 2", quote: "Data(H): 12 Ick 4 Ick" } },
+    #{ text: #{ en: "In a 1527-type remote a zero is a short pulse of 4 time units and a pause of 12.", cs: "U ovladače typu 1527 je nula krátký pulz 4 časové jednotky a mezera 12 jednotek." },
+       cite: #{ source: "rt1527", at: "page 2, PDF page 2", quote: "Data(L): 4 Ick 12 Ick" } },
+    #{ text: #{ en: "One time unit of a 1527-type chip is 8 cycles of its oscillator.", cs: "Jedna časová jednotka čipu typu 1527 je 8 taktů jeho oscilátoru." },
+       cite: #{ source: "rt1527", at: "page 2, PDF page 2", quote: "Define : 1 Ick=8 OSC clock" } },
+    #{ text: #{ en: "The RT1527 data sheet lists an operating frequency of 80 kHz.", cs: "Katalogový list RT1527 uvádí pracovní kmitočet 80 kHz." },
+       cite: #{ source: "rt1527", at: "page 1, PDF page 1", quote: "Fop 80K Hz" } },
+    #{ text: #{ en: "The older PT2262 has 12 three-state address pins, up to 531 441 codes.", cs: "Starší PT2262 má 12 třístavových adresových vývodů, až 531 441 kódů." },
+       cite: #{ source: "pt2262", at: "description, PDF page 1", quote: "providing up to 531,441" } },
+    #{ text: #{ en: "Up to 6 pins of the PT2262 can carry button data.", cs: "Až 6 vývodů PT2262 může přenášet stav tlačítek." },
+       cite: #{ source: "pt2262", at: "features, PDF page 1", quote: "Up to 6 Data Pins" } },
+  ],
+  frame: [
+    #{ name: #{ en: "Fixed code C0 to C19", cs: "Pevný kód C0 až C19" }, bits: 20, cite: #{ source: "rt1527", at: "page 1, PDF page 1", quote: "maximum of 20 bits providing up to 1 million codes" } },
+    #{ name: #{ en: "Buttons D0 to D3", cs: "Tlačítka D0 až D3" }, bits: 4, cite: #{ source: "rt1527", at: "page 1, PDF page 1", quote: "Up to 4 data pins" } },
+  ],
+  recognise: #{
+    en: "A bright line at 433.92 MHz broken into dots and dashes; the same pattern repeats while the button is held.",
+    cs: "Jasná čára na 433,92 MHz rozsekaná na tečky a čárky; stejný vzor se opakuje po celou dobu stisku.",
+  },
+  gaps: [
+    #{ en: "The usual frequency 433.92 MHz is not backed by a source here; only the whole band is.", cs: "Obvyklý kmitočet 433,92 MHz zde není doložen zdrojem, doloženo je jen celé pásmo." },
+    #{ en: "The pulse lengths of the older PT2262 chip are not given, because the copies of its data sheet that were found lack those pages.", cs: "Délky pulzů staršího čipu PT2262 zde nejsou, protože v nalezených kopiích katalogového listu tyto strany chybějí." },
+    #{ en: "That the transmitter is switched on and off is general knowledge; the data sheets read describe only the coding chip.", cs: "Že se vysílač zapíná a vypíná, je obecná znalost; prostudované katalogové listy popisují jen kódovací čip." },
+  ],
+}

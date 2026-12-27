@@ -15,6 +15,8 @@ provenance:
 
 # ADR 0010: the devices heard, in one Rust module
 
+## Context
+
 - Inputs: ADR 0009; the owner's orders of 2026-12-25: the decoders of 433.92 MHz as a "full database",
   with "specific panels / views", and "nenavidim python" (Rust for tools and performance).
 - Measured by `cargo bench --manifest-path native/Cargo.toml`: how many bursts 12 dB over the noise are
@@ -39,3 +41,8 @@ A new record is heard by the server, the page and the demo without a line of cod
 about 260 KB. Two devices that send at once less than 75 kHz apart are lost to each other. The table
 starts empty when nobody has watched the band for some seconds. `server/devices.py` is glue that goes
 when the server is Rust.
+
+## Since
+
+- Superseded on 2026-12-26: `server/devices.py` is gone. The radio calls `native/devices.rs` directly
+  (`native/radio/engine.rs`).

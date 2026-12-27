@@ -60,7 +60,8 @@ test('keyboard, backdrop, focus, resizing and unavailable USB controls', () => {
   const { $, window, scrolled } = dom();
   const wide = new window.EventTarget();
   wide.matches = false;
-  const menu = WaveglassRadios({ $, wide });
+  let closed = 0;
+  const menu = WaveglassRadios({ $, wide, onClose: () => { closed += 1; } });
   const panel = $('radio-panel');
   const button = $('btn-radio');
   const first = $('btn-radio-flipper');
@@ -74,6 +75,7 @@ test('keyboard, backdrop, focus, resizing and unavailable USB controls', () => {
   assert.equal(button.title, 'Sim: idle');
   menu.close();
   point(document.body);
+  assert.equal(closed, 0, 'what is not open is not closed');
   wide.dispatchEvent(new window.Event('change'));
   button.click();
   menu.open();
@@ -120,4 +122,5 @@ test('keyboard, backdrop, focus, resizing and unavailable USB controls', () => {
     close.click();
     assert.ok(!menu.isOpen());
   }
+  assert.equal(closed, 5, 'each way out of the selector tells the page to drop what it was asking for');
 });

@@ -1,6 +1,5 @@
 // Short calls on many channels: what matters is who spoke, when and where.
 #{
-  order: 2,
   label: "Airband",
   about: "Pilots and controllers, in AM so that two calls at once are both heard. Calls are short and spread over the band, so the view is a timeline and a log.",
   mhz: 125.0, mode: "am",

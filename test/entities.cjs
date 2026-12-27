@@ -122,7 +122,7 @@ async function step(name, fn) {
           return c ? Math.min(c.getWidth(), c.getHeight() * 2) : 0;
         });
         const tables = [...document.querySelectorAll('[data-table]')].map((el) => ({
-          rows: el.querySelectorAll('tbody tr').length, said: el.querySelector('[data-table-count]').textContent }));
+          rows: el.querySelectorAll('tbody tr').length, said: el.querySelector('[data-table-count]')?.textContent ?? null })); // a few rows are not counted
         const ld = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
         return { h1: document.querySelector('h1').textContent.trim(), canonical: document.querySelector('link[rel="canonical"]').href,
           og: meta('meta[property="og:url"]'), title: meta('meta[property="og:title"]'), ld, charts, tables,
@@ -133,10 +133,13 @@ async function step(name, fn) {
       assert.equal(got.og, SITE + route, `${route}: og:url`);
       assert.equal(got.title, got.h1, `${route}: og:title`);
       assert.equal(got.ld['@graph'][0]['@id'], SITE + route, `${route}: JSON-LD`);
-      assert.equal(got.ld['@graph'][1].itemListElement.length, route.replace(/^cs\//, '').split('/').filter(Boolean).length + 1, `${route}: breadcrumbs`);
+      const trail = got.ld['@graph'][1].itemListElement.length;
+      const flat = route.replace(/^cs\//, '').split('/').filter(Boolean).length + 1;
+      if (/^(?:cs\/)?(?:modulations|signals)\/./.test(route)) assert.ok(trail >= flat, `${route}: breadcrumbs through its families`);
+      else assert.equal(trail, flat, `${route}: breadcrumbs`);
       assert.ok(got.components >= 2, `${route}: ${got.components} components`);
       for (const w of got.charts) assert.ok(w > 200, `${route}: a chart drawn ${w} px (the lesser of its width and twice its height)`);
-      for (const t of got.tables) assert.equal(t.said, route.startsWith('cs/') ? `zobrazeno ${t.rows}` : `${t.rows} shown`, `${route}: the table says its rows`);
+      for (const t of got.tables) assert.equal(t.said, t.rows < 8 ? null : route.startsWith('cs/') ? `zobrazeno ${t.rows}` : `${t.rows} shown`, `${route}: the table says its rows`);
     });
     assert.ok(routes.length >= byKind.size * 2, `${routes.length} routes`);
   });
@@ -197,21 +200,33 @@ async function step(name, fn) {
   });
 
   await step('a chart\'s bar opens the page it stands for, and the station in focus is highlighted', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(at('stations/99-1-mhz/'));
     await ready();
     const props = JSON.parse(await page.textContent('#station-levels-props'));
     assert.equal(props.categories[props.highlight], '99.1 MHz');
     const target = at(`stations/99-1-mhz/${props.hrefs[0]}`);
-    // the navigation is caught before it leaves, so this document's coverage stays readable
-    const isTarget = (u) => u.href === target;
-    await page.route(isTarget, (route) => route.abort('aborted'));
-    try {
-      const [req] = await Promise.all([page.waitForRequest((q) => q.url() === target, { timeout: 10000 }),
-        L(() => echarts.getInstanceByDom(document.getElementById('station-levels')).trigger('click', { componentType: 'series', seriesIndex: 0, dataIndex: 0 }))]);
-      assert.equal(req.url(), target);
-    } finally {
-      await page.unroute(isTarget);
-    }
+    // Aborting a request after navigation discards the original coverage in Chromium.
+    // Keep the first click in this document, then follow the same link normally.
+    const chart = page.locator('#station-levels');
+    await chart.scrollIntoViewIfNeeded();
+    const position = await chart.evaluate(el => {
+      const plot = window.echarts.getInstanceByDom(el);
+      const bar = plot.getModel().getSeriesByIndex(0).getData().getItemLayout(0);
+      window.navigation.addEventListener('navigate', e => {
+        window.destination = e.destination.url;
+        e.preventDefault();
+      }, { once: true });
+      return { x: bar.x + bar.width / 2, y: bar.y + bar.height / 2 };
+    });
+    await chart.click({ position });
+    await page.waitForFunction(() => window.destination !== undefined);
+    assert.equal(await L(() => window.destination), target);
+    if (coverage) await coverage.keep();
+    await Promise.all([page.waitForURL(target), chart.click({ position })]);
+    await ready();
+    assert.equal(page.url(), target);
+    await page.emulateMedia({ reducedMotion: null });
   });
 
   await step('maximize fills the viewport, survives a reload, and Escape restores and returns focus', async () => {
@@ -254,6 +269,11 @@ async function step(name, fn) {
     assert.ok(await L(() => document.getElementById('entity-search-results').classList.contains('hidden')), 'Escape closes it');
     await page.fill('#entity-search', '');
     await page.waitForFunction(() => /Type to search/.test(document.getElementById('entity-search-results').textContent));
+    await page.fill('#entity-search', 'sim fm 3');
+    if (coverage) await coverage.keep(); // the page's counts, before it is left
+    await page.click('#entity-search-results a');
+    await page.waitForURL(at('stations/99-1-mhz/'));
+    await ready();
   });
 
   await step('in Czech the page is Czech where its scripts speak too: search, tables, a chart, a guide\'s figures; the switch keeps the page and its state', async () => {
@@ -309,7 +329,7 @@ async function step(name, fn) {
     await L(() => { document.getElementById('in-freq').value = '9000'; document.getElementById('tune-form').requestSubmit(); });
     await page.waitForFunction(() => /frekvence musí ležet mezi \d+ a \d+ Hz/.test(document.getElementById('tune-error').textContent));
     assert.match(await L(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 9000 }).catch((e) => e.message)), /^freq must be within/);
-    assert.equal(await L(() => window.WaveglassApp.AGENT.presets()[1].label), 'Airband');
+    assert.equal(await L(() => window.WaveglassApp.AGENT.presets().some((b) => b.label === 'Airband')), true);
     // what fails is told in Czech too: audio that cannot start, a status that cannot be read
     await L(() => {
       const { createPlayer } = window.WaveglassAudio;
@@ -587,6 +607,47 @@ async function step(name, fn) {
         assert.notEqual((await out()).reading, was.reading);
       }
     }
+  });
+
+  await step('the wave of a modulation and of a signal is computed in the page and says what its record says before and after; its controls redraw it and stay in the address', async () => {
+    const base = await (await page.request.get(at('api/knowledge.json'))).json();
+    const waves = base.records.filter((x) => x.wave);
+    // one record of each kind of wave, so that every way of making one is drawn in a real browser
+    const one = [...new Map(waves.map((x) => [x.wave.kind, x])).values(), waves.find((x) => x.id === 'gsm')];
+    assert.ok(one.length >= 14, `${one.length} kinds of wave`);
+    const out = async () => Object.fromEntries(await page.$$eval('[data-fig-out]', (o) => o.map((x) => [x.dataset.figOut, x.textContent])));
+    const drawn = (n) => page.waitForFunction((k) => Number(document.getElementById('wave').dataset.drawn || 0) > k, n, { timeout: 20000 });
+    for (const [i, x] of one.entries()) {
+      await page.setViewportSize(i % 2 ? { width: 390, height: 844 } : { width: 1280, height: 900 });
+      await page.goto(at(`${i % 3 ? '' : 'cs/'}${x.kind}s/${x.id}/`));
+      await ready();
+      const said = await out();
+      await page.locator('#wave').scrollIntoViewIfNeeded();
+      await drawn(0);
+      assert.deepEqual(await out(), said, `${x.id}: the page says the same before its script and after`);
+      const o = await L(() => { const c = echarts.getInstanceByDom(document.getElementById('wave')).getOption(); return c.series.map((s) => s.data.length); });
+      assert.ok(o[0] > 500 && o[2] > 100 && o[3] === 1024, `${x.id}: ${o}`);
+      assert.ok(await L(() => document.documentElement.scrollWidth <= innerWidth), `${x.id}: no sideways scroll`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(at('signals/ais/'));
+    await ready();
+    await page.locator('#wave').scrollIntoViewIfNeeded();
+    await drawn(0);
+    assert.equal((await out()).occupied, '9.45 kHz'); // GMSK at BT 0.4: 99 % of the power within 0.984 of 9600 bit/s
+    const n = await L(() => Number(document.getElementById('wave').dataset.drawn));
+    await page.$eval('[data-fig-control="index"]', (c) => { c.value = '2'; c.dispatchEvent(new Event('input', { bubbles: true })); });
+    await drawn(n);
+    const wide = await out();
+    assert.ok(parseFloat(wide.occupied) > 20, `a larger index is wider: ${wide.occupied}`);
+    assert.equal(hashParams().get('index'), '2');
+    await page.reload();
+    await ready();
+    await page.locator('#wave').scrollIntoViewIfNeeded();
+    await drawn(0);
+    assert.deepEqual(await out(), wide, 'the address keeps it');
+    await page.click('[aria-labelledby="glance-title"] a[href*="modulations/gmsk"]');
+    await page.waitForURL(/modulations\/gmsk\/$/);
   });
 
   await step('a node graph is Cytoscape laid out by ELK: zoomed, moved and read by mouse, wheel, fingers, keys and buttons; a card opens its page; one that fails is tried again', async () => {
