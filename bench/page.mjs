@@ -112,7 +112,7 @@ const BAND_SIGNALS = Array.from({ length: 40 }, (_, i) => ({ hz: 94e6 + i * 2e5 
 // The "map" panel placed on a real map, measured with a faked MapLibre, so the figure is the panel's
 // own decide-what-changed cost, not the library's. Covered whole in test/map.test.mjs.
 const mapEl = () => { const p = { style: {}, setAttribute() {}, classList: { toggle() {} } };
-  return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, style: {},
+  return { classList: { add() {}, remove() {}, toggle: () => false, contains: () => false }, closest: () => null, style: {},
     setAttribute() {}, getAttribute() {}, addEventListener() {}, removeEventListener() {}, append() {},
     querySelector: () => p, set innerHTML(v) { void v; }, textContent: '' }; };
 let mapMarkers = 0;
