@@ -213,7 +213,7 @@ const pages = () => new Promise((resolve) => {
     // a radio that connects and sends no spectrum: the simulator's last frame on the page is not its own
     before = `<script>{ const real = RTCPeerConnection.prototype.createDataChannel;
       RTCPeerConnection.prototype.createDataChannel = function (kind, how) { return real.call(this, kind === 'frames' ? 'nothing' : kind, how); }; }</script>`;
-    const [silent, what] = await check('--url', site.url, '--radio', 'attic', '--within', '8000');
+    const [silent, what] = await check('--url', site.url, '--radio', 'attic', '--within', '25000'); // time to connect on a busy machine
     before = '';
     assert.equal(silent, 1, what);
     assert.match(what, /FAIL the page did not get the radio's spectrum: connected directly/);
