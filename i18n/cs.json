@@ -2640,6 +2640,8 @@
   "this range takes more than {1} windows of {2} Hz: a wider rate or a narrower range": "tento rozsah potřebuje víc než {1} oken po {2} Hz: zvolte větší rate nebo užší rozsah",
   "a job of the kind decode needs tuning.rate, the width of its band, from {1} to {2} Hz": "úloha druhu decode potřebuje tuning.rate, šířku svého pásma, od {1} do {2} Hz",
   "no protocol {1} is known here; there are {2}": "protokol {1} tu není; jsou tu {2}",
+  "what sends at {1} MHz cannot be read from this middle: tune between {2} and {3} MHz": "co vysílá na {1} MHz, nejde z tohoto středu číst: nalaďte střed mezi {2} a {3} MHz",
+  "what sends at {1} MHz cannot be read at this rate: choose one from {2} to {3} Hz": "co vysílá na {1} MHz, nejde při této vzorkovací frekvenci číst: zvolte ji od {2} do {3} Hz",
   "{1} sends at {2} MHz, outside this band": "{1} vysílá na {2} MHz, mimo toto pásmo",
   "no protocol known here sends in this band; they send at {1} MHz": "v tomto pásmu nevysílá žádný zdejší protokol; vysílají na {1} MHz",
   "keep has no {1}; it takes readings and age_s": "keep nemá {1}; bere readings a age_s",

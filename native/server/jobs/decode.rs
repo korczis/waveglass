@@ -20,6 +20,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use waveglass_radio::carrier;
 
 use super::{band, strange, Frame, Job, Keep, Kind};
 
@@ -31,8 +32,6 @@ pub const AGE_MAX_S: u64 = 604_800;
 /// What it keeps when it does not say.
 pub const READINGS: u64 = 1_000;
 pub const AGE_S: u64 = 86_400;
-/// The rates the decoder takes (native/devices.rs, which tests/jobs.rs compares).
-const RATES: (u64, u64) = (250_000, 10_000_000);
 
 pub static KIND: Kind = Kind {
     id: "decode",
@@ -43,41 +42,71 @@ pub static KIND: Kind = Kind {
     keeper: |job| Box::new(Readings::new(job)),
 };
 
-/// The protocols the server knows, and where each sends, in MHz.
-static KNOWN: LazyLock<Vec<(String, f64)>> = LazyLock::new(|| {
+/// The protocols the server knows: the records the radio's decoder is made from.
+static KNOWN: LazyLock<Vec<Value>> = LazyLock::new(|| {
     let all: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).expect("server/protocols.json is JSON");
-    all["protocols"].as_array().into_iter().flatten().filter_map(|p| Some((p["id"].as_str()?.to_owned(), p["radio"]["mhz"].as_f64()?))).collect()
+    all["protocols"].as_array().cloned().unwrap_or_default()
 });
+fn id(record: &Value) -> &str {
+    record["id"].as_str().unwrap_or_default()
+}
+fn mhz(record: &Value) -> f64 {
+    record["radio"]["mhz"].as_f64().unwrap_or_default()
+}
+/// The rates at which some protocol is read: twice what the narrowest of them needs beside its carrier, to what the
+/// decoder can afford.
+fn rates() -> (u64, u64) {
+    let least = KNOWN.iter().filter_map(|r| r["radio"]["within"].as_f64()).fold(f64::INFINITY, f64::min);
+    ((least * 2e6).round() as u64, u64::from(carrier::RATE_MAX))
+}
 
+/// Whether a device heard at `hz` is in a band.
 fn inside(hz: f64, freq: f64, rate: f64) -> bool {
     (hz - freq).abs() < rate / 2.0
 }
 /// Whether a device of some protocol would be heard in this band.
 pub fn receives(freq: u64, rate: u64) -> bool {
-    (RATES.0..=RATES.1).contains(&rate) && KNOWN.iter().any(|(_, mhz)| inside(mhz * 1e6, freq as f64, rate as f64))
+    reads(&KNOWN, freq, rate)
+}
+fn reads(records: &[Value], freq: u64, rate: u64) -> bool {
+    u32::try_from(rate).is_ok_and(|rate| records.iter().any(|r| carrier::reads(r, rate, freq as i64)))
+}
+/// Why none of these is read although its carrier is in the band; None where it is not even there.
+fn missing(records: &[Value], freq: u64, rate: u64) -> Option<String> {
+    let needs = carrier::needs(records, u32::try_from(rate).ok()?, freq as i64);
+    let (at, mega) = (needs["hz"].as_f64()?, |v: &Value| v.as_f64().unwrap_or_default() / 1e6);
+    Some(match needs["centre"].as_array() {
+        Some(c) => format!("what sends at {} MHz cannot be read from this middle: tune between {} and {} MHz", at / 1e6, mega(&c[0]), mega(&c[1])),
+        None => format!("what sends at {} MHz cannot be read at this rate: choose one from {} to {} Hz", at / 1e6, needs["rates"][0], needs["rates"][1]),
+    })
 }
 
 fn check(job: &Job) -> Result<(), String> {
     band(job)?;
     let (freq, rate) = (job.tuning["freq"].as_u64().unwrap_or(0), job.tuning.get("rate").and_then(Value::as_u64).unwrap_or(0));
-    if !(RATES.0..=RATES.1).contains(&rate) {
+    let (least, most) = rates();
+    if !(least..=most).contains(&rate) {
         // without it nobody could say here whether the band holds a device
-        return Err(format!("a job of the kind decode needs tuning.rate, the width of its band, from {} to {} Hz", RATES.0, RATES.1));
+        return Err(format!("a job of the kind decode needs tuning.rate, the width of its band, from {least} to {most} Hz"));
     }
     if let Some(named) = job.more.get("protocols") {
         let ids: Option<Vec<&str>> = named.as_array().filter(|a| !a.is_empty()).and_then(|a| a.iter().map(Value::as_str).collect());
-        for id in ids.ok_or("protocols takes a list of protocol ids; left out, every one that sends in the band is kept")? {
-            let Some((id, mhz)) = KNOWN.iter().find(|(known, _)| known == id) else {
-                let name: String = id.chars().take(32).collect();
-                return Err(format!("no protocol {name} is known here; there are {}", KNOWN.iter().map(|k| k.0.as_str()).collect::<Vec<_>>().join(", ")));
+        for its in ids.ok_or("protocols takes a list of protocol ids; left out, every one that sends in the band is kept")? {
+            let Some(at) = KNOWN.iter().position(|r| id(r) == its) else {
+                let name: String = its.chars().take(32).collect();
+                return Err(format!("no protocol {name} is known here; there are {}", KNOWN.iter().map(id).collect::<Vec<_>>().join(", ")));
             };
-            if !inside(mhz * 1e6, freq as f64, rate as f64) {
-                return Err(format!("{id} sends at {mhz} MHz, outside this band"));
+            let one = &KNOWN[at..=at];
+            if !reads(one, freq, rate) {
+                return Err(missing(one, freq, rate).unwrap_or_else(|| format!("{its} sends at {} MHz, outside this band", mhz(&one[0]))));
             }
         }
     }
     if !receives(freq, rate) {
-        let mut at: Vec<f64> = KNOWN.iter().map(|k| k.1).collect();
+        if let Some(why) = missing(&KNOWN, freq, rate) {
+            return Err(why);
+        }
+        let mut at: Vec<f64> = KNOWN.iter().map(mhz).collect();
         at.sort_by(f64::total_cmp);
         at.dedup();
         return Err(format!("no protocol known here sends in this band; they send at {} MHz", at.iter().map(f64::to_string).collect::<Vec<_>>().join(", ")));

@@ -720,7 +720,7 @@ fn a_decode_job_names_what_it_cannot_hear_or_keep_before_it_is_saved() {
     for fine in [json!({ "protocols": ["ev1527"], "keep": {} }), json!({ "keep": { "readings": 1 } }), json!({ "keep": { "age_s": 1 } }), json!({ "tuning": { "freq": 1_090_000_000, "rate": 2_000_000 }, "protocols": ["mode-s"] })] {
         assert_eq!(with(fine.clone()), Ok(()), "{fine}");
     }
-    let rate = "a job of the kind decode needs tuning.rate, the width of its band, from 250000 to 10000000 Hz";
+    let rate = "a job of the kind decode needs tuning.rate, the width of its band, from 300000 to 10000000 Hz";
     let list = "protocols takes a list of protocol ids; left out, every one that sends in the band is kept";
     for (change, why) in [
         (json!({ "tuning": { "rate": 2_000_000 } }), "a job of the kind decode needs tuning.freq, the middle of its band in whole Hz"),
@@ -733,6 +733,10 @@ fn a_decode_job_names_what_it_cannot_hear_or_keep_before_it_is_saved() {
         (json!({ "protocols": ["nexus-th", 5] }), list),
         (json!({ "protocols": ["nexus-th", "keeloq"] }), "no protocol keeloq is known here; there are ev1527, ht12e, ht6p20, mode-s, nexus-th"),
         (json!({ "protocols": ["mode-s"] }), "mode-s sends at 1090 MHz, outside this band"),
+        // its carrier is in the band, and still nothing would be read
+        (json!({ "tuning": { "freq": 1_090_500_000, "rate": 2_000_000 }, "protocols": ["mode-s"] }), "what sends at 1090 MHz cannot be read from this middle: tune between 1090 and 1090 MHz"),
+        (json!({ "tuning": { "freq": 434_850_000, "rate": 2_000_000 } }), "what sends at 433.92 MHz cannot be read from this middle: tune between 433.07 and 434.77 MHz"),
+        (json!({ "tuning": { "freq": 1_090_000_000, "rate": 1_000_000 }, "protocols": ["mode-s"] }), "what sends at 1090 MHz cannot be read at this rate: choose one from 2000000 to 10000000 Hz"),
         (json!({ "keep": 5 }), "keep takes readings and age_s"),
         (json!({ "keep": { "bytes": 5 } }), "keep has no bytes; it takes readings and age_s"),
         (json!({ "keep": { "readings": 0 } }), "keep.readings takes a whole number from 1 to 4000"),
@@ -753,7 +757,7 @@ fn a_band_is_taken_exactly_when_the_decoder_receives_it() {
     let all: Value = serde_json::from_str(include_str!("../../../server/protocols.json")).unwrap();
     let records = all["protocols"].as_array().unwrap();
     let mut heard = 0;
-    for rate in [249_999, 250_000, 1_000_000, 2_000_000, 2_400_000, 10_000_000, 10_000_001] {
+    for rate in [250_000, 299_999, 300_000, 1_000_000, 1_999_999, 2_000_000, 2_400_000, 10_000_000, 10_000_001] {
         for freq in (-8..=8).flat_map(|n| [433_920_000 + n * 312_500, 1_090_000_000 + n * 1_250_000, 98_000_000 + n]) {
             let there = Devices::receives(records, rate, freq as f64) && Devices::new(rate, records.clone()).is_some();
             assert_eq!(receives(freq as u64, u64::from(rate)), there, "{freq} Hz, {rate} wide");
