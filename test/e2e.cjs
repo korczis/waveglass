@@ -3689,6 +3689,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const ready = (lang) => p.waitForFunction((l) => document.documentElement.lang === l && window.__sdr && window.__sdr.frames > 2, lang, { timeout: 20000 });
       await p.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
       await ready('en');
+      await p.click('#language button');
       await p.click('#lang-switch');
       await ready('cs');
       const at = new globalThis.URL(p.url()).searchParams; // whichever was written first
@@ -3698,6 +3699,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.waitForFunction(() => /Ladění\s*otevřené každému/.test(document.getElementById('station-list').textContent));
       await p.evaluate(() => window.WaveglassApp.AGENT.tune({ listen_mhz: 97.7 }));
       await p.waitForFunction(() => /lang=cs/.test(location.search) && /listen=97\.7/.test(document.getElementById('lang-switch').href));
+      await p.click('#language button');
       await p.click('#lang-switch');
       await ready('en');
       assert.match(p.url(), /[?&]listen=97\.7/);
