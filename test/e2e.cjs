@@ -2320,6 +2320,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.equal((await visit('f=125&listen=121.5&m=nfm', 'Airband')).mode, 'nfm');
     // the step goes with the receiver: the band's own for its receiver, NFM's for NFM
     assert.deepEqual([(await visit('f=98&m=nfm', 'FM broadcast')).step, (await visit('f=98&m=wfm', 'FM broadcast')).step], [12500, 100000]);
+    // a receiver this radio lacks: it goes on with its own, and so does the step
+    const lacking = await visit('f=98&m=nobody', 'FM broadcast');
+    assert.deepEqual([lacking.mode, lacking.step], ['wfm', 100000]);
     const named = await visit('module=ads-b', 'ADS-B');
     assert.deepEqual([named.freq, named.listen, named.rate, named.module], [1092e6, 1090e6, 8e6, 'ads-b']);
     // the name holds wherever the dial goes, until the frequency is let choose again
@@ -2548,6 +2551,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'ads-b');
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
+    await page.evaluate(() => { window.__left = { sky: echarts.getInstanceByDom(document.querySelector('#panel-sky [role="img"]')), maps: 0 }; });
     await page.click('#tab-map');
     // the map library loads on use and mounts its canvas; the test never waits on the external basemap tiles
     await page.waitForFunction(() => { const r = document.getElementById('panel-map'); return r && r.querySelector('canvas.maplibregl-canvas'); }, null, { timeout: 30000 });
@@ -2587,6 +2591,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#theme-toggle'); // the aircraft recolour with the theme
     await page.waitForTimeout(200);
     await page.click('#theme-toggle');
+    await page.evaluate(() => { const { remove } = maplibregl.Map.prototype; maplibregl.Map.prototype.remove = function counted() { window.__left.maps += 1; return remove.call(this); }; });
   });
 
   if (simulated) await step('the panels show what is on the air: a burst in the log, a lit channel, a busy carrier, a timeline, a trace', async () => {
@@ -2610,6 +2615,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.locator('#panel-log li button', { hasText: '446.056' }).first().click();
     await page.waitForFunction(() => window.__sdr.params.listen === 446056250);
     await open('gsm-900', 'occupancy');
+    assert.deepEqual(await page.evaluate(() => [window.__left.maps, window.__left.sky.isDisposed()]), [1, true], 'the map and the chart of the band that was left are given back');
     await page.waitForFunction(() => /^[1-9]/.test(document.querySelector('#panel-occupancy p').textContent), null, { timeout: 15000 });
     const bar = await page.evaluate(() => {
       const c = echarts.getInstanceByDom(document.querySelector('#panel-occupancy [role="img"]'));

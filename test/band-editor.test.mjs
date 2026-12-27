@@ -149,6 +149,21 @@ test('a script the page cannot show is not kept, stops nothing else, and what st
   await wait(() => $far('band-errors').textContent);
   assert.deepEqual([shown2, kept()], [[['own-one', 'One'], ['own-one', null]], { 'own-one': '#{' }]);
 });
+test('a shipped band whose kept script is broken gets its original back when the new one cannot be shown', async () => {
+  for (const [bad, tried] of [['#{', []], [template({ hz: 1e8, mode: 'am', label: 'One' }), ['One']]]) {
+    localStorage.setItem('waveglass.bands', JSON.stringify({ pmr446: bad }));
+    const { document: far } = page();
+    const $far = (id) => far.getElementById(id);
+    Object.assign($far('band-dialog'), { showModal() {}, close() {} });
+    const seen = [];
+    const picky = make($far, async () => readFileSync(at('src/wasm/rhai.wasm')), (id, band) => { seen.push(band && band.label); if (band && band.label !== 'PMR446') throw new Error('no words'); });
+    picky.open('pmr446');
+    $far('band-script').value = template({ hz: 1e8, mode: 'am', label: 'New' });
+    $far('band-apply').click();
+    await wait(() => /cannot show/.test($far('band-errors').textContent));
+    assert.deepEqual([seen, kept()], [['New', ...tried, 'PMR446'], { pmr446: bad }]);
+  }
+});
 test('a browser that keeps nothing says so, and the view runs all the same', async () => {
   editor.create();
   const { setItem } = window.Storage.prototype;

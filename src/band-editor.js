@@ -40,10 +40,14 @@
       if (band) wrong.push(...lacks(band));
       return wrong.length ? { wrong } : { band };
     }
-    /** A band shown by `show`, or why the page could not: then what stood there before is shown again. */
+    /** A band shown by `show`, or why the page could not: then the first of the scripts `before` that can be shown stands again. */
     async function shows(show, k, band, before) {
       try { show(k, band); return null; } catch (e) {
-        show(k, before === undefined ? null : (await run(k, before)).band || null);
+        for (const source of before.filter((x) => x !== undefined)) {
+          const { band: old } = await run(k, source);
+          try { if (old) { show(k, old); return say('The page cannot show it: {1}', e.message); } } catch (_) { /* nor this one: the next */ }
+        }
+        show(k, null);
         return say('The page cannot show it: {1}', e.message);
       }
     }
@@ -55,7 +59,7 @@
       if (all.length) await load();
       for (const [k, source] of all) {
         const { band, wrong } = await run(k, source);
-        const why = band ? await shows(show, k, band, shipped(k)) : wrong[0];
+        const why = band ? await shows(show, k, band, [shipped(k)]) : wrong[0];
         if (why) broken.set(k, why);
       }
       return broken.size;
@@ -103,7 +107,7 @@
       if (wrong) { says(wrong); return; }
       if (id === null && Object.hasOwn(kept(), band.id)) { says([say('You already have a module called {1}: give this one another label.', band.label)]); return; }
       // shown first and kept after: a script the page cannot show must not wait in the browser for the next start
-      const why = await shows(onChange, band.id, band, kept()[band.id] || shipped(band.id));
+      const why = await shows(onChange, band.id, band, [kept()[band.id], shipped(band.id)]);
       if (why) { says([why]); return; }
       id = band.id;
       broken.delete(id);

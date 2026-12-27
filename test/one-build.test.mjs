@@ -17,7 +17,7 @@ test('the first build takes the checkout, a second is refused by name, and the e
   let end;
   alone(file, { exit: (fn) => { end = fn; } });
   assert.equal(readFileSync(file, 'utf8'), String(process.pid));
-  assert.throws(() => alone(file), new RegExp(`runs already \\(process ${process.pid}\\): wait for it`));
+  assert.throws(() => alone(file), { message: `a build of this checkout runs already (process ${process.pid}): wait for it, or delete ${file} when that process is no build` });
   end();
   assert.equal(existsSync(file), false);
 });

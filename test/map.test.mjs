@@ -55,7 +55,7 @@ function fakeMaplibre() {
     const m = { on: (e, cb) => { cbs[e] = cb; return m; }, addControl: () => m,
       addSource: (id) => sources.add(id), addLayer: () => {},
       getSource: (id) => (sources.has(id) ? { setData() {} } : undefined),
-      setPaintProperty: () => {}, fitBounds: () => {}, resize: () => {},
+      setPaintProperty: () => {}, fitBounds: () => {}, resize: () => {}, removed: 0, remove: () => { m.removed += 1; },
       fire: (e) => cbs[e] && cbs[e]() };
     made.maps.push(m);
     return m;
@@ -161,6 +161,20 @@ test('the enlarge control toggles, Escape shrinks, a stray key does nothing', as
   grow.fire('click'); // enlarge again, then shrink with the control
   grow.fire('click');
   assert.ok(true);
+});
+
+test('a band that is left takes its map along: it is removed, Escape is no longer heard, nothing more is drawn', async () => {
+  const ml = fakeMaplibre();
+  const { make, doc } = load({ maplibregl: ml });
+  const pane = make();
+  await flush();
+  doc.addEventListener('keydown', () => {}); // as while it is enlarged
+  pane.destroy();
+  pane.paint({ frame: frame([aircraft()]) });
+  assert.deepEqual([ml.__made.maps[0].removed, doc.keys.keydown, ml.__made.elements.length], [1, undefined, 0]);
+  make().destroy(); // left before the library came: no map is made
+  await flush();
+  assert.equal(ml.__made.maps.length, 1);
 });
 
 test('with no library the loader injects a tagged script, caches, and resolves on load', async () => {

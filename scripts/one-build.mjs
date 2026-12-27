@@ -18,7 +18,7 @@ export function alone(file, { pid = process.pid, alive = running, exit = (fn) =>
   try { take(); } catch (e) {
     if (e.code !== 'EEXIST') throw e;
     const holder = Number(readFileSync(file, 'utf8'));
-    if (alive(holder)) throw new Error(`a build of this checkout runs already (process ${holder}): wait for it`);
+    if (alive(holder)) throw new Error(`a build of this checkout runs already (process ${holder}): wait for it, or delete ${file} when that process is no build`);
     rmSync(file, { force: true });
     take();
   }
