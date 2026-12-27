@@ -7,17 +7,22 @@ structure State where
   done : Nat
 
 inductive Event where
-  | offer
+  /-- An item, where fewer than so many may wait. -/
+  | offer (most : Nat)
   | work
+  /-- The thread breaks: what waits for it is lost. -/
+  | broke
 
 def step (room : Nat) (s : State) : Event → State
-  | .offer => if s.waiting < room then { s with waiting := s.waiting + 1 } else { s with lost := s.lost + 1 }
+  | .offer most => if s.waiting < min room most then { s with waiting := s.waiting + 1 } else { s with lost := s.lost + 1 }
   | .work => if 0 < s.waiting then { s with waiting := s.waiting - 1, done := s.done + 1 } else s
+  | .broke => { s with waiting := 0, lost := s.lost + s.waiting }
 
 def offers : List Event → Nat
   | [] => 0
-  | .offer :: l => offers l + 1
+  | .offer _ :: l => offers l + 1
   | .work :: l => offers l
+  | .broke :: l => offers l
 
 /-- Never more waits than there is room for, whatever comes in whatever order. -/
 theorem bounded (room : Nat) (l : List Event) (s : State) (h : s.waiting ≤ room) :
@@ -37,6 +42,6 @@ theorem accounted (room : Nat) (l : List Event) (s : State) :
   | cons e l ih =>
     simp only [List.foldl_cons]
     rw [ih]
-    cases e <;> simp only [step, offers] <;> split <;> simp <;> omega
+    cases e <;> simp only [step, offers] <;> (try split) <;> simp <;> omega
 
 end Waveglass.Aside
