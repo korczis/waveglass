@@ -8,7 +8,7 @@ import { afterEach, mock, test } from 'node:test';
 import { guards } from './guards.mjs';
 import { inPlace } from './in-place.mjs';
 import { load } from './load.mjs';
-import { how } from './receivers.mjs';
+import { how, registry } from './receivers.mjs';
 
 globalThis.window = globalThis;
 const wasm = readFileSync(new URL('../src/wasm/agdsp.wasm', import.meta.url));
@@ -219,6 +219,27 @@ test('the demo\'s air: its stations are sent, received and paced ahead of the cl
   w.next();
   assert.deepEqual(w.said.at(-1), { error: 'this receiver gives nothing to hear' });
   assert.equal(w.later.length, 0, 'it ends there');
+});
+test('Listen on the public page: its first dial sounds, an empty voice channel is silent until it is opened, a sender is heard', async () => {
+  await import('../src/demo.js');
+  const { stations } = JSON.parse(readFileSync(new URL('../sim/stations.json', import.meta.url), 'utf8'));
+  const demo = window.WaveglassDemo.createDemo(stations.filter((s) => !s.protocol), [], await registry());
+  let plan;
+  mock.method(Dsp, 'receive', (p) => { plan = p; return () => new Promise(() => {}); });
+  demo.audioSource()(() => {}, null);
+  const hear = async (tuning) => {
+    await demo.tune(tuning);
+    const w = worker();
+    await w.tell({ module, plan: { ...plan(), block: 40000, lead: 0.3 } });
+    for (let i = 0; i < 15; i++) w.next();
+    const { frames, quality } = w.said.at(-1);
+    return [Math.sqrt(frames.reduce((sum, v) => sum + v * v, 0) / frames.length) > 0.01, quality.open];
+  };
+  const { freq } = window.WaveglassDemo.DEFAULTS;
+  assert.deepEqual(await hear({ listen: freq }), [true, undefined], 'what a first visitor hears');
+  assert.deepEqual(await hear({ freq: 434e6, listen: 434e6, mode: 'nfm' }), [false, false]);
+  assert.deepEqual(await hear({ parameters: { squelch: 0 } }), [true, null], 'opened by hand');
+  assert.deepEqual(await hear({ freq: 446e6, listen: 446.05625e6, parameters: { squelch: 4 } }), [true, true]);
 });
 test('a module of another ABI is said, and a message without one starts nothing', async () => {
   const w = worker();
