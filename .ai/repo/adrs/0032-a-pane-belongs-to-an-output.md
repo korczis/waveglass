@@ -63,7 +63,8 @@ Measured on production on 2026-12-27:
 5. **A segment of a band lists its modes in order, with the reason.** The first is a proposal the reader sees.
    A receiver chosen by hand, or named in a link, is never moved. A shared radio has one tuning for all
    who listen: the proposal is applied only when the person who tunes moves the frequency, never for a
-   listener. Where no plan knows the frequency, the answer may be "unknown".
+   listener. Where no plan knows the frequency, the answer is one kind, several or
+   "unknown", and several are shown as several.
 6. **A step goes along the channels.** The grid is a step and the place where it starts, taken from the
    channels of the band (`proofs/Waveglass/Raster.lean`).
 7. **A receiver may run beside the one that is heard,** as the decoders of 433 MHz do over the whole band.
@@ -85,7 +86,7 @@ Measured on production on 2026-12-27:
 | 2 | The receiver follows the frequency, the derived menu | #126 |
 | 3 | USB and LSB, with the newer algoglyph; after them the squelch, AFC and CTCSS | `feature/sideband-landing`, then `feature/algoglyph-main-dsp` |
 | 4 | The burst receiver in algoglyph's list, with the output `runs`; then 2-FSK and GFSK as a live stream, the largest gap for an unknown transmitter | algoglyph, from its draft #194, after step 3 |
-| 5 | A measurement before any demodulator: occupied width, envelope, bursts, symbol rate | with `feature/modulation-recognition` |
+| 5 | A measurement before any demodulator: occupied width, envelope, bursts, symbol rate | strength, width and shape with algoglyph's `feature/modulation-recognition`; the symbol rate has nobody yet |
 | 6 | PSK, QAM and APSK with the constellation and the lock | `feature/symbol-receivers` |
 | 7 | "Why is nothing heard", from the measurement of step 5 and the lines of interference (#115); it extends the line that says the squelch is shut, which comes with step 3 | open |
 

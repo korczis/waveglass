@@ -3092,6 +3092,21 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await tuned();
     }
     assert.deepEqual(channels.filter((hz) => !met.has(hz)), [], 'channels the arrows never met');
+    // beside a channel, the keys and the wheel on the display go to the nearest one as well
+    const beside = async (press, to) => {
+      await page.fill('#goto', '26.970');
+      await page.press('#goto', 'Enter');
+      await page.waitForFunction(() => window.__sdr.dial === 26970000);
+      await press();
+      await page.waitForFunction((hz) => window.__sdr.dial === hz, to);
+    };
+    const key = (name) => async () => { await page.focus('#freq-display'); await page.keyboard.press(name); };
+    const wheel = (by) => () => page.evaluate((deltaY) => document.getElementById('freq-display').dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })), by);
+    await beside(key('ArrowUp'), 26975000);
+    await beside(key('ArrowDown'), 26965000);
+    await beside(wheel(-1), 26975000);
+    await beside(wheel(1), 26965000);
+    await tuned();
     for (const hz of channels) {
       const at = await page.evaluate((want) => {
         const box = document.getElementById('chart-spectrum').getBoundingClientRect();

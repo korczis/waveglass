@@ -545,8 +545,8 @@
     box.addEventListener('wheel', (ev) => {
       const d = ev.target.closest('[data-place]');
       ev.preventDefault();
-      const step = d ? 10 ** parseInt(d.dataset.place, 10) : state.step;
-      setDial(state.dial + (ev.deltaY < 0 ? step : -step));
+      const dir = ev.deltaY < 0 ? 1 : -1;
+      setDial(d ? state.dial + dir * 10 ** parseInt(d.dataset.place, 10) : stepped(dir));
     }, { passive: false });
     // A click on the upper half of a digit raises it, on the lower half lowers it.
     box.addEventListener('click', (ev) => {
@@ -560,7 +560,7 @@
       if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
         ev.preventDefault();
         ev.stopPropagation();
-        setDial(state.dial + (ev.key === 'ArrowUp' ? state.step : -state.step));
+        setDial(stepped(ev.key === 'ArrowUp' ? 1 : -1));
       }
     });
     $('tune-down').addEventListener('click', () => setDial(stepped(-1)));
