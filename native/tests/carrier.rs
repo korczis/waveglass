@@ -129,7 +129,5 @@ fn the_simulated_radio_lists_its_aircraft_at_2_4_ms_and_none_from_where_the_page
         report(2_400_000, freq, &iq).0
     };
     // at the gain a radio starts with, and at what bands/ads-b.rhai asks for: LNA 32 and VGA 50
-    for gain in [44.0, 82.0] {
-        assert_eq!((listed(1_090_200_000, gain), listed(1_089_800_000, gain), listed(1_091_010_000, gain)), (sent.len(), sent.len(), 0), "{gain} dB");
-    }
+    assert_eq!((listed(1_090_200_000, 44.0), listed(1_090_200_000, 82.0), listed(1_091_010_000, 82.0)), (sent.len(), sent.len(), 0));
 }

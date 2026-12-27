@@ -58,8 +58,8 @@ impl Keyed {
                 let step = 1e6 / rate as f64;
                 let mut from = (k % per(*every)) as f64 * step;
                 let (end, mut on) = (from + step, 0.0);
-                for run in edges.partition_point(|e| *e <= from)..edges.len() {
-                    let to = edges[run].min(end);
+                for (run, edge) in edges.iter().enumerate().skip(edges.partition_point(|e| *e <= from)) {
+                    let to = edge.min(end);
                     if run % 2 == 0 { on += to - from; }
                     from = to;
                     if to >= end { break; }
