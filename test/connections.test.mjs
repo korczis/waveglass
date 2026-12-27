@@ -41,7 +41,8 @@ test('a lost one that is not closed, or that brings more or less than one that s
   assert.equal(told([]), 'none was made');
 });
 
-// the reading of run 52029082473: the first call is given up after the page's 12 s, and a second one connects
+// An example, written by hand: the first call is given up after the page's 12 s, and a second one connects. Run
+// 52029082473 may have been this or a connection that was lost: its log says only `2 !== 1`, and the cause is open.
 const NEVER = ['1 made 100', '1 connecting 3200', '1 closed 15300', '2 made 16300', '2 connecting 16500', '2 connected 16700'];
 
 test('a first call that needed more than one connection is named as that, with the times', () => {
