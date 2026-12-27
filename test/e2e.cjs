@@ -3145,7 +3145,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const labels = await page.evaluate(() => {
       const { kinds, protocols } = JSON.parse(document.getElementById('protocols-data').textContent);
       const root = document.createElement('div');
-      const panel = window.WaveglassPanels.devices.make({ root, say: (s) => s, word: (w) => w.en || w, listen() {}, kinds,
+      const panel = window.WaveglassPanels.devices.make({ root, say: (s) => s, word: (w) => w.en || w, listen() {}, kinds, aircraft: {},
         protocol: (id) => ({ title: id, href: '#', says: protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => kinds[n]) }) });
       return ['nexus-th', 'mode-s'].map((id) => {
         const { example } = protocols.find((p) => p.id === id);
