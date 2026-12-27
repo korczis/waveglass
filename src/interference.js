@@ -20,85 +20,34 @@
 // the row does not follow a channel raster, whatever the radio's own frequency error, since a data or a
 // control channel may be always on. It judges what the display shows, a bin at a time: what is inside a
 // bin (a slow keying, a narrow shift) it cannot see.
-// Finding the row is src/even-row.js; here stands only what a list may call a station. A stranger that happens to
+// This is a rule of the receiver and not signal processing: it reads no spectrum. Measuring the lines and finding the
+// row is src/even-row.js; here stands what a list may call a station: that a named one never counts, which channel
+// rasters are never marked, whether this dial could show modulation at all, and what is said of it. A stranger that happens to
 // stand on a place of a row is taken with it.
 (function (g) {
-  const { find } = g.WaveglassEvenRow;
-  const READINGS = 50;    // before anything is said of a line: five seconds
-  const ALWAYS = 0.95;    // of the looks a line stood in
-  const WIDE = 0.1;       // of the looks it may seem wider in: noise beside a weak line
-  const OFF_BINS = 1.25;  // how far from its place in the row a line's mean may be: half a bin for the bin itself, and
-                          // what a free-running supply wanders. The row this was made for needs 1.02 (test/even-row.test.mjs)
-  const HELD_BINS = 1;    // how much its place may scatter from look to look
-  const CLEAR = 4;        // and a raster so many times OFF_BINS, or any row would fit it
-  const LOBE = 5;         // transform bins a bare line fills 20 dB down: the window's own width (Blackman-Harris)
+  const { lines: follow, bareBins } = g.WaveglassEvenRow;
   const SHOWS = 2;        // bins a channel must be wider than a bare line, or it shows no modulation
   const RASTERS = [12500, 25000, 100000]; // Hz: the usual ones, besides the band's own step
-  const ENTER_DB = 8;     // a line is followed from here (src/stations.js)
-  const KEEP_DB = 6;      // and is there while it stands so high
   const EVERY = 5;        // looks between two searches
-  const MOST = 24;        // lines searched, the most lasting first
-  const MEMORY = 100;     // looks a mean reaches back
-
-  /** The bins of the display a bare line may fill: one more than its lobe, since it may stand between two. */
-  const bareBins = (frame) => 1 + Math.ceil((LOBE * frame.bins) / frame.fft);
 
   function create() {
     let place = '';
-    let tracks = [];
+    let lines = follow();
     let looks = 0;
     let found = [];
 
-    function follow(frame, t) {
-      const c = Math.round(t.bin);
-      let top = Math.max(0, c - 2);
-      for (let i = top; i <= Math.min(frame.bins - 1, c + 2); i++) if (frame.db[i] > frame.db[top]) top = i;
-      const up = frame.db[top] - frame.floor;
-      const there = up >= KEEP_DB;
-      t.n += 1;
-      const share = 1 / Math.min(t.n, MEMORY);
-      t.present += ((there ? 1 : 0) - t.present) * share;
-      if (!there) return;
-      // what stands beside a line falls to the noise at once; modulation is what does not
-      const edge = frame.db[top] - Math.max(6, Math.min(20, 0.6 * up));
-      let wide = 1;
-      for (let i = top - 1; i >= 0 && frame.db[i] >= edge; i--) wide += 1;
-      for (let i = top + 1; i < frame.bins && frame.db[i] >= edge; i++) wide += 1;
-      t.wide += ((wide > bareBins(frame) ? 1 : 0) - t.wide) * share;
-      const d = top - t.bin;
-      t.bin += d * share;
-      t.scatter += (d * d - t.scatter) * share;
-    }
-    function search(frame, { step, occupied, named }) {
-      const bin = frame.rate / frame.bins;
-      const hz = (t) => Math.round(frame.freq - frame.rate / 2 + (t.bin + 0.5) * bin);
-      const tol = Math.round(OFF_BINS * bin);
-      const rasters = [...new Set([step, ...RASTERS])].filter((r) => r >= CLEAR * tol);
-      const coarse = occupied < (bareBins(frame) + SHOWS) * bin;
-      let xs = tracks.filter((t) => t.n >= READINGS && t.present >= ALWAYS && t.scatter <= HELD_BINS ** 2 && (coarse || t.wide <= WIDE) && !named(hz(t)))
-        .sort((a, b) => b.n - a.n).slice(0, MOST).map(hz).sort((a, b) => a - b);
-      found = [];
-      for (let row = find(xs, tol, rasters); row; row = find(xs, tol, rasters)) {
-        found.push({ ...row, coarse, bin });
-        const { at } = row;
-        xs = xs.filter((x) => !at.includes(x));
-      }
-    }
-    function read(frame, view) {
-      const key = [frame.freq, frame.rate, frame.fft, frame.bins, view.step, view.occupied, frame.simulated].join();
-      if (key !== place) { place = key; tracks = []; looks = 0; found = []; }
-      const at = (hz) => ((hz - (frame.freq - frame.rate / 2)) * frame.bins) / frame.rate - 0.5;
-      for (const p of frame.peaks) {
-        const b = at(p.hz);
-        if (p.db - frame.floor >= ENTER_DB && !tracks.some((t) => Math.abs(t.bin - b) <= 3)) tracks.push({ bin: b, n: 0, present: 0, wide: 0, scatter: 0 });
-      }
-      for (const t of tracks) follow(frame, t);
-      tracks = tracks.filter((t) => t.n < READINGS || t.present >= 0.5); // it came and went: no line
+    function read(frame, { step, occupied, named }) {
+      const key = [frame.freq, frame.rate, frame.fft, frame.bins, step, occupied, frame.simulated].join();
+      if (key !== place) { place = key; lines = follow(); looks = 0; found = []; }
+      lines.look(frame);
       looks += 1;
-      if (looks % EVERY === 0) search(frame, view);
+      if (looks % EVERY) return;
+      const bin = frame.rate / frame.bins;
+      const coarse = occupied < (bareBins(frame) + SHOWS) * bin;
+      found = lines.rows(frame, { rasters: [step, ...RASTERS], anyWidth: coarse, skip: named }).map((r) => ({ ...r, coarse, bin }));
     }
     const rows = () => found;
-    const judged = () => looks >= READINGS;
+    const judged = () => lines.settled();
     /** The line nearest to `hz` within `reach`; a row beside another signal says nothing of that signal. */
     function noteAt(hz, reach) {
       const near = found.flatMap((r) => r.at.map((x) => ({ r, off: Math.abs(x - hz) }))).sort((a, b) => a.off - b.off)[0];
@@ -116,5 +65,5 @@
     const bins = `bins of ${khz(bin)} kHz`;
     return coarse ? `${row}; ${bins} are too coarse to show modulation: cannot tell` : `${row}, none wider than a bare line in ${bins}: looks like interference`;
   }
-  g.WaveglassInterference = { create, why, OFF_BINS, READINGS };
+  g.WaveglassInterference = { create, why };
 })(globalThis);

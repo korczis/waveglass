@@ -1,17 +1,36 @@
-// The fullest row of evenly spaced places among lines, and nothing else: a pure function of whole Hz that knows no
-// radio, no spectrum and no station. What a row means is src/interference.js's to say.
+// Rows of evenly spaced, steady, narrow lines in a spectrum: signal processing, and nothing else. It knows no
+// station, no channel and no dial; what a row means is src/interference.js's to say.
 //
-//   WaveglassEvenRow.find(xs, tol, rasters)   xs: lines, lowest first; tol: how far one may stand from its place;
-//                                             rasters: spacings whose places make no row → { spacing, at } or null
+//   WaveglassEvenRow.find(xs, tol, rasters)   the fullest row among places alone, whole Hz, lowest first. tol: how far
+//                                             one may stand from its place; rasters: spacings whose places make no
+//                                             row → { spacing, at } or null
+//   const lines = WaveglassEvenRow.lines()    follows the lines of one tuning
+//   lines.look(frame)     one look: { freq, rate, fft, bins, db, floor, peaks: [{ hz, db }] }
+//   lines.rows(frame, { rasters, anyWidth, skip })   every row of its steady lines. anyWidth: wide ones too;
+//                         skip(hz): a line to leave out
+//   lines.settled()       whether it has looked long enough for a line to count as steady
+//   WaveglassEvenRow.bareBins(frame)   the bins of the display a bare line may fill
 //
-// This is signal processing, so its place is algoglyph (https://github.com/korczis/algoglyph/issues/204). Until it
-// is there, the page has it here and the server in native/core/even_row.rs; test/even-row-cases.json holds the two
-// together, and proofs/Waveglass/EvenRow.lean proves that a row needs its five lines, that a frequency error
-// changes no answer, and that a raster is never a row.
+// The place of all this is algoglyph (https://github.com/korczis/algoglyph/issues/204). Until it is there, the page
+// has it here and the server in native/core/even_row.rs; test/even-row-cases.json holds the two together, and
+// proofs/Waveglass/EvenRow.lean proves that a row needs its five lines, that a frequency error changes no answer,
+// and that a raster is never a row.
 (function (g) {
   const LINES = 5;        // of a row, at least
   const FAR = 20;         // a spacing is at least so many times OFF_BINS, or any lines would fit it
   const FULL = [4, 5];    // the share of a row's places that must be taken
+  const READINGS = 50;    // looks before a line counts as steady: five seconds of the display
+  const ALWAYS = 0.95;    // of the looks a line stood in
+  const WIDE = 0.1;       // of the looks it may seem wider in: noise beside a weak line
+  const OFF_BINS = 1.25;  // how far from its place in the row a line's mean may be: half a bin for the bin itself, and
+                          // what a free-running supply wanders. The row this was made for needs 1.02
+  const HELD_BINS = 1;    // how much its place may scatter from look to look
+  const CLEAR = 4;        // and a raster so many times OFF_BINS, or any row would fit it
+  const LOBE = 5;         // transform bins a bare line fills 20 dB down: the window's own width (Blackman-Harris)
+  const ENTER_DB = 8;     // a line is followed from here (src/stations.js)
+  const KEEP_DB = 6;      // and is there while it stands so high
+  const MOST = 24;        // lines searched, the most lasting first
+  const MEMORY = 100;     // looks a mean reaches back
 
   /** How far `x` is from the nearest place of a row that starts at `from`. */
   function off(from, d, x) {
@@ -64,5 +83,62 @@
     }
     return best;
   }
-  g.WaveglassEvenRow = { find, off, isRow };
+
+  // ---- the lines of a spectrum, look by look -----------------------------------------------------------
+  /** The bins of the display a bare line may fill: one more than its lobe, since it may stand between two. */
+  const bareBins = (frame) => 1 + Math.ceil((LOBE * frame.bins) / frame.fft);
+
+  /** Follows the lines of one tuning; a new tuning needs a new one. */
+  function lines() {
+    let tracks = [];
+    let looks = 0;
+
+    function measure(frame, t) {
+      const c = Math.round(t.bin);
+      let top = Math.max(0, c - 2);
+      for (let i = top; i <= Math.min(frame.bins - 1, c + 2); i++) if (frame.db[i] > frame.db[top]) top = i;
+      const up = frame.db[top] - frame.floor;
+      const there = up >= KEEP_DB;
+      t.n += 1;
+      const share = 1 / Math.min(t.n, MEMORY);
+      t.present += ((there ? 1 : 0) - t.present) * share;
+      if (!there) return;
+      // what stands beside a line falls to the noise at once; modulation is what does not
+      const edge = frame.db[top] - Math.max(6, Math.min(20, 0.6 * up));
+      let wide = 1;
+      for (let i = top - 1; i >= 0 && frame.db[i] >= edge; i--) wide += 1;
+      for (let i = top + 1; i < frame.bins && frame.db[i] >= edge; i++) wide += 1;
+      t.wide += ((wide > bareBins(frame) ? 1 : 0) - t.wide) * share;
+      const d = top - t.bin;
+      t.bin += d * share;
+      t.scatter += (d * d - t.scatter) * share;
+    }
+    function look(frame) {
+      const at = (hz) => ((hz - (frame.freq - frame.rate / 2)) * frame.bins) / frame.rate - 0.5;
+      for (const p of frame.peaks) {
+        const b = at(p.hz);
+        if (p.db - frame.floor >= ENTER_DB && !tracks.some((t) => Math.abs(t.bin - b) <= 3)) tracks.push({ bin: b, n: 0, present: 0, wide: 0, scatter: 0 });
+      }
+      for (const t of tracks) measure(frame, t);
+      tracks = tracks.filter((t) => t.n < READINGS || t.present >= 0.5); // it came and went: no line
+      looks += 1;
+    }
+    function rows(frame, { rasters = [], anyWidth = false, skip = () => false } = {}) {
+      const bin = frame.rate / frame.bins;
+      const hz = (t) => Math.round(frame.freq - frame.rate / 2 + (t.bin + 0.5) * bin);
+      const tol = Math.round(OFF_BINS * bin);
+      const clear = rasters.filter((r) => r >= CLEAR * tol);
+      let xs = tracks.filter((t) => t.n >= READINGS && t.present >= ALWAYS && t.scatter <= HELD_BINS ** 2 && (anyWidth || t.wide <= WIDE) && !skip(hz(t)))
+        .sort((a, b) => b.n - a.n).slice(0, MOST).map(hz).sort((a, b) => a - b);
+      const all = [];
+      for (let row = find(xs, tol, clear); row; row = find(xs, tol, clear)) {
+        const { at } = row;
+        all.push(row);
+        xs = xs.filter((x) => !at.includes(x));
+      }
+      return all;
+    }
+    return { look, rows, settled: () => looks >= READINGS };
+  }
+  g.WaveglassEvenRow = { find, off, isRow, lines, bareBins, READINGS };
 })(globalThis);

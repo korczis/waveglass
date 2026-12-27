@@ -1,10 +1,23 @@
-//! The fullest row of evenly spaced places among lines, and nothing else: whole Hz in, a row out. What a row means is
-//! interference.rs's to say. The page has the same in src/even-row.js (test/even-row-cases.json, read by the tests
-//! of both); its place is algoglyph (https://github.com/korczis/algoglyph/issues/204). Proof: proofs/Waveglass/EvenRow.lean.
+//! Rows of evenly spaced, steady, narrow lines in a spectrum: signal processing, and nothing else. It knows no
+//! station, no channel and no dial; what a row means is interference.rs's to say. The page has the same in
+//! src/even-row.js, with the reason for each number (test/even-row-cases.json, read by the tests of both); its place
+//! is algoglyph (https://github.com/korczis/algoglyph/issues/204). Proof: proofs/Waveglass/EvenRow.lean.
 
 pub const LINES: usize = 5;
 const FAR: i64 = 20;
 const FULL: (i64, i64) = (4, 5);
+/// Looks before a line counts as steady.
+pub const READINGS: u32 = 50;
+const OFF_BINS: f64 = 1.25;
+const ALWAYS: f64 = 0.95;
+const WIDE: f64 = 0.1;
+const HELD_BINS: f64 = 1.0;
+const CLEAR: i64 = 4;
+const LOBE: usize = 5;
+const ENTER_DB: f32 = 8.0;
+const KEEP_DB: f32 = 6.0;
+const MOST: usize = 24;
+const MEMORY: u32 = 100;
 
 /// How far `x` is from the nearest place of a row that starts at `from`, Hz.
 pub fn off(from: i64, d: i64, x: i64) -> i64 {
@@ -69,4 +82,97 @@ pub fn find(xs: &[i64], tol: i64, rasters: &[i64]) -> Option<(i64, Vec<i64>)> {
         }
     }
     best
+}
+
+/// One look at the spectrum around `freq`.
+#[derive(Clone, Copy)]
+pub struct Spectrum<'a> {
+    pub freq: i64,
+    pub rate: i64,
+    /// Bins of the transform; `db` shows the most of several.
+    pub fft: usize,
+    pub db: &'a [f32],
+    pub floor: f32,
+}
+impl Spectrum<'_> {
+    fn low(&self) -> f64 {
+        (self.freq - self.rate / 2) as f64
+    }
+}
+/// The bins of a display of `bins` a bare line may fill: one more than its lobe, since it may stand between two.
+pub fn bare_bins(bins: usize, fft: usize) -> usize {
+    1 + (LOBE * bins).div_ceil(fft)
+}
+struct Track {
+    bin: f64,
+    n: u32,
+    present: f64,
+    wide: f64,
+    scatter: f64,
+}
+impl Track {
+    fn follow(&mut self, s: &Spectrum) {
+        let c = (self.bin + 0.5).floor() as usize;
+        let mut top = c.saturating_sub(2);
+        for i in top..=(c + 2).min(s.db.len() - 1) {
+            if s.db[i] > s.db[top] {
+                top = i;
+            }
+        }
+        let up = s.db[top] - s.floor;
+        self.n += 1;
+        let share = 1.0 / f64::from(self.n.min(MEMORY));
+        self.present += (f64::from(u8::from(up >= KEEP_DB)) - self.present) * share;
+        if up < KEEP_DB {
+            return;
+        }
+        let edge = s.db[top] - (0.6 * up).clamp(6.0, 20.0);
+        let wide = 1 + s.db[..top].iter().rev().take_while(|d| **d >= edge).count() + s.db[top + 1..].iter().take_while(|d| **d >= edge).count();
+        self.wide += (f64::from(u8::from(wide > bare_bins(s.db.len(), s.fft))) - self.wide) * share;
+        let d = top as f64 - self.bin;
+        self.bin += d * share;
+        self.scatter += (d * d - self.scatter) * share;
+    }
+}
+/// The lines of one tuning, look by look; a new tuning needs a new one.
+#[derive(Default)]
+pub struct Lines {
+    tracks: Vec<Track>,
+    looks: u32,
+}
+impl Lines {
+    /// Takes one look; `peaks` are its peaks, Hz and dBFS.
+    pub fn look(&mut self, s: &Spectrum, peaks: impl IntoIterator<Item = (f64, f32)>) {
+        for (hz, db) in peaks {
+            let b = (hz - s.low()) * s.db.len() as f64 / s.rate as f64 - 0.5;
+            if db - s.floor >= ENTER_DB && !self.tracks.iter().any(|t| (t.bin - b).abs() <= 3.0) {
+                self.tracks.push(Track { bin: b, n: 0, present: 0.0, wide: 0.0, scatter: 0.0 });
+            }
+        }
+        self.tracks.iter_mut().for_each(|t| t.follow(s));
+        self.tracks.retain(|t| t.n < READINGS || t.present >= 0.5); // it came and went: no line
+        self.looks += 1;
+    }
+    /// Whether it has looked long enough for a line to count as steady.
+    pub fn settled(&self) -> bool {
+        self.looks >= READINGS
+    }
+    /// Every row of the steady lines, spacing and places; `any_width`: of wide ones too, `skip`: a line to leave out.
+    pub fn rows(&self, s: &Spectrum, rasters: &[i64], any_width: bool, skip: impl Fn(i64) -> bool) -> Vec<(i64, Vec<i64>)> {
+        let bin = s.rate as f64 / s.db.len() as f64;
+        let tol = (OFF_BINS * bin).round() as i64;
+        let clear: Vec<i64> = rasters.iter().copied().filter(|r| *r >= CLEAR * tol).collect();
+        let hz = |t: &Track| (s.low() + (t.bin + 0.5) * bin).round() as i64;
+        let steady = |t: &&Track| t.n >= READINGS && t.present >= ALWAYS && t.scatter <= HELD_BINS * HELD_BINS && (any_width || t.wide <= WIDE) && !skip(hz(t));
+        let mut lasting: Vec<&Track> = self.tracks.iter().filter(steady).collect();
+        lasting.sort_by_key(|t| std::cmp::Reverse(t.n));
+        let mut xs: Vec<i64> = lasting.into_iter().take(MOST).map(hz).collect();
+        xs.sort_unstable();
+        let mut rows = vec![];
+        while let Some(row) = find(&xs, tol, &clear) {
+            xs.retain(|x| !row.1.contains(x));
+            rows.push(row);
+        }
+        rows
+    }
 }

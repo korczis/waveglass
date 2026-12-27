@@ -1,6 +1,7 @@
 //! Lines that look like interference: the server answers the cases the page answers (test/interference-cases.json).
 use serde_json::Value;
-use spectrum_core::interference::{Interference, Row, Sight, READINGS};
+use spectrum_core::even_row::READINGS;
+use spectrum_core::interference::{Interference, Row, Sight};
 
 fn cases() -> Value { serde_json::from_str(include_str!("../../../test/interference-cases.json")).expect("cases") }
 fn n(v: &Value) -> i64 { v.as_f64().expect("a number") as i64 }

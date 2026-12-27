@@ -143,13 +143,15 @@ bar says what each part is.
 - **Names the stations.** A second receiver on the server reads the RDS of the strong stations in
   the band, one after another, so the list, the spectrum and the API show a station's name before
   anyone tunes to it. `WAVEGLASS_SCOUT=0` switches it off.
-- **Tells interference from stations.** A power supply or a USB cable puts a row of lines on the air: evenly
-  spaced, always there, and nothing on any of them. Five such lines or more say "looks like interference" with
-  their spacing, in the list, the channels, the log and on the dial, where a transmitter would say "on air". None is
-  hidden: a band counts them apart ("1 +8 interference?"). A named station, a lone carrier or a channel raster is never marked, and where the display is too coarse
+- **Tells interference from stations.** A power supply or a USB cable puts a row of lines on the air:
+  evenly spaced, always there, and nothing on any of them. Five such lines or more say "looks like
+  interference" with their spacing, in the list, the channels, the log and on the dial, where a
+  transmitter would say "on air". None is hidden: a band counts them apart ("1 +8 interference?"). A
+  named station, a lone carrier or a channel raster is never marked, and where the display is too coarse
   to tell, the page says so (`src/interference.js`; the server judges by the same rule in
-  `native/core/interference.rs`). Finding the row is a function of its own (`src/even-row.js`,
-  `native/core/even_row.rs`), whose place is [algoglyph](https://github.com/korczis/algoglyph/issues/204).
+  `native/core/interference.rs`). Measuring the lines and finding the row is signal processing apart
+  from it (`src/even-row.js`, `native/core/even_row.rs`), whose place is
+  [algoglyph](https://github.com/korczis/algoglyph/issues/204).
 - **Finds radios on the network.** The radio and the page can run on two machines: a radio bridge
   next to each radio, and one web server that finds the bridges by UDP broadcast, or by its
   settings, and lets the page choose among them (`bridge=` in the address). Discovery is off until

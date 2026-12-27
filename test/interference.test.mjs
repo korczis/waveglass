@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import '../src/even-row.js';
 import '../src/interference.js';
 
-const { create, why, READINGS } = globalThis.WaveglassInterference;
+const { create, why } = globalThis.WaveglassInterference;
+const { READINGS } = globalThis.WaveglassEvenRow;
 let failed = 0;
 const check = (name, fn) => { try { fn(); console.log('ok  ', name); } catch (e) { failed += 1; console.log('FAIL', name, e.message.slice(0, 600)); } };
 
