@@ -8,6 +8,7 @@ pub mod guests;
 pub mod http;
 pub mod hub;
 pub mod jobs;
+pub mod log;
 pub mod manage;
 pub mod profiles;
 pub mod mcp;

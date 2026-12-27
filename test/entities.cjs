@@ -19,7 +19,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { patient } = require('./request.cjs');
+const { ours, patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
 const { APART, nobodyWaits } = require('./panes.cjs');
 
@@ -49,6 +49,7 @@ async function step(name, fn) {
 }
 
 (async () => {
+  await ours(URL);
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: [...APART, '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });

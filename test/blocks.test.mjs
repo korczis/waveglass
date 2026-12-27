@@ -1,5 +1,5 @@
 // The receiver of devices as wasm makes of a stream with gaps exactly what it makes in Rust: the same
-// whole-number samples, and the report native/tests/blocks.rs wrote.
+// whole-number samples, and the report native/tests/blocks.rs wrote. And the spectrum's peaks, as native/tests/spectrum.rs holds them.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -7,6 +7,8 @@ import test from 'node:test';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url));
 const json = (path) => JSON.parse(read(path));
 await import('../src/devices.js');
+globalThis.window = globalThis; // dsp.js is the page's
+await import('../src/dsp.js');
 const { exports } = await WebAssembly.instantiate(new WebAssembly.Module(read('src/wasm/agdsp.wasm')), {});
 const d = json('native/tests/data/blocks.json');
 const said = json('native/tests/data/blocks-said.json');
@@ -52,6 +54,21 @@ test('a stream with gaps is read in the page as it is in Rust', async (t) => { f
     rx.free();
   }
 }); });
+
+test('a peak of the page is where its tone is, and at the edge of the band in the middle of its bin', () => {
+  const [rate, centre, size] = [2e6, 100e6, 4096];
+  const look = (hz) => {
+    const i8 = new Int8Array(8 * size);
+    for (let i = 0; i < 4 * size; i += 1) { const a = 2 * Math.PI * ((hz / rate) * i % 1); i8[2 * i] = Math.round(90 * Math.cos(a)); i8[2 * i + 1] = Math.round(90 * Math.sin(a)); }
+    const s = globalThis.WaveglassDsp.spectrum(exports, size, 1024);
+    s.feed(i8);
+    const { peaks } = s.take(centre, rate);
+    s.free();
+    return peaks;
+  };
+  for (const hz of [123456, -654321, 400100]) assert.ok(Math.abs(look(hz)[0].hz - centre - hz) < 20, `${hz}: ${look(hz)[0].hz}`);
+  assert.equal(look(-rate / 2).find((p) => p.bin === 0).hz, centre - rate / 2 + rate / 2048);
+});
 
 /** A tar of these files, as SigMF asks for one. */
 function tar(files) {

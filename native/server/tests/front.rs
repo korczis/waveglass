@@ -550,7 +550,7 @@ fn the_program_makes_a_key_serves_and_manages_and_finds_its_radios_again() {
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
         assert_eq!(lines.next().unwrap().unwrap(), format!("waveglass on http://127.0.0.1:{port} (every radio)"));
         assert!(lines.next().unwrap().unwrap().ends_with("(a)"));
-        (Running(child), lines) // its output is held: a program whose reader left dies of its next line
+        (Running(child), lines)
     };
     let radio = |args: &[&str]| text(run(&[&["radio"], args].concat(), &key, &root));
     assert!(!radio(&["list"]).0, "no server runs yet");
@@ -900,8 +900,9 @@ fn an_agent_uses_the_radios_over_http_with_its_own_token() {
     assert_eq!((code, &hello["result"]["serverInfo"]["name"]), (200, &json!("waveglass")));
     assert_eq!(post(&url, &[], r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).0, 202);
     let (wrong, seen) = tool(&[], "watch", json!({ "seconds": 1 }));
+    assert!(!wrong, "watch: {seen}"); // a refusal is a sentence, no JSON
     let seen: Value = serde_json::from_str(&seen).unwrap();
-    assert!(!wrong && seen["frames"].as_u64() > Some(1) && seen["centre_mhz"] == 99.6 && seen["streams"]["websocket"] == "/api/ws", "{seen}");
+    assert!(seen["frames"].as_u64() > Some(1) && seen["centre_mhz"] == 99.6 && seen["streams"]["websocket"] == "/api/ws", "{seen}");
     let (wrong, why) = tool(&[], "tune", json!({ "freq_mhz": 101 }));
     assert!(wrong && why.contains("bearer token"), "{why}");
     let bearer = format!("Bearer {TOKEN}");

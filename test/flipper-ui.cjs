@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
 const { radios, row, press, kind, add } = require('./panes.cjs');
+const { ours } = require('./request.cjs');
 
 const root = new URL(process.argv[2] || 'http://127.0.0.1:8076/');
 const out = path.join(__dirname, '.out');
@@ -324,6 +325,7 @@ async function recovery(browser) {
 }
 
 (async () => {
+  await ours(root);
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || '/usr/bin/google-chrome',

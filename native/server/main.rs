@@ -1,6 +1,6 @@
 //! The `waveglass` program. Every setting is an option and a variable of the environment; a secret is a
 //! variable alone, because the options of a running program can be read by everybody on its machine.
-use std::io::{stdin, stdout};
+use std::io::{stdin, stdout, Write};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -290,12 +290,17 @@ fn page() -> PathBuf {
 }
 // untested-end
 
+/// What a command was asked for. A line of the log may be lost; this may not, so a reader who left is an error.
+fn answer(said: impl std::fmt::Display) -> Result<(), String> {
+    writeln!(stdout(), "{said}").map_err(|e| format!("the answer reached nobody: {e}"))
+}
+
 fn admin_key(state: &State) -> Result<(), String> {
     let (key, dir) = (waveglass::supervisor::secret().map_err(|e| e.to_string())?, state.dir());
     let path = dir.join("admin.sha256");
     std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, waveglass::front::digest(&key))).map_err(|e| format!("{}: {e}", path.display()))?;
-    println!("{key}");
-    eprintln!("The admin key, shown this once: {} keeps only its digest. Restart the server to use it; a key made before is void then.", path.display());
+    answer(&key)?;
+    waveglass::complain!("The admin key, shown this once: {} keeps only its digest. Restart the server to use it; a key made before is void then.", path.display());
     Ok(())
 }
 
@@ -315,7 +320,7 @@ fn serve(set: &Serve) -> Result<(), String> {
     web::origins(&set.listen.origins)?;
     let site = Site::open(&told, &set.state.dir(), root())?;
     // untested-begin: it ends by a signal, which writes no reading; the_program_makes_a_key_serves_and_manages runs these lines
-    site.ways().for_each(|(addr, what)| println!("waveglass on http://{addr} ({what})"));
+    site.ways().for_each(|(addr, what)| waveglass::say!("waveglass on http://{addr} ({what})"));
     site.run();
     Ok(())
     // untested-end
@@ -327,9 +332,9 @@ fn bridge(set: &Bridge) -> Result<(), String> {
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_that_announces_itself_is_found runs these lines
     let (about, at) = (own.about(), servers.iter().map(Server::addr).collect::<Vec<_>>());
     let _says = if set.discover { web::announce(&about, &at, Beacons { port: set.discovery_port, to: set.discovery_addr })? } else { Vec::new() };
-    at.iter().for_each(|a| println!("waveglass on http://{a} ({})", set.device));
+    at.iter().for_each(|a| waveglass::say!("waveglass on http://{a} ({})", set.device));
     if set.discover && at.iter().all(|a| a.ip().is_loopback()) {
-        println!("waveglass: announced on this computer only; --addr lets the network reach this radio");
+        waveglass::say!("waveglass: announced on this computer only; --addr lets the network reach this radio");
     }
     web::run(Arc::new(Web { radios: Radios::Own(Box::new(own)), page: set.page.clone(), root: root(), origins }), &servers);
     Ok(())
@@ -343,7 +348,7 @@ fn elsewhere(set: &Elsewhere) -> Result<(), String> {
     let (radios, _hears) = web::elsewhere(&bridges, beacons, Default::default())?;
     // untested-begin: it ends by a signal, which writes no reading; a_bridge_and_a_web_server_are_two_programs runs these lines
     let servers = web::listen(&set.listen.addr, set.listen.port)?;
-    servers.iter().for_each(|s| println!("waveglass on http://{} (web)", s.addr()));
+    servers.iter().for_each(|s| waveglass::say!("waveglass on http://{} (web)", s.addr()));
     web::run(Arc::new(Web { radios, page: Some(set.page.clone().unwrap_or_else(page)), root: root(), origins }), &servers);
     Ok(())
     // untested-end
@@ -360,8 +365,7 @@ fn manage(at: &At, what: &Manage) -> Result<(), String> {
         Manage::Readings { id, count } => vec!["readings", id, count],
         Manage::Remove { id } => vec!["remove", id],
     };
-    println!("{}", waveglass::manage::Server { url: at.url.clone(), key: env("WAVEGLASS_ADMIN_KEY") }.run(&words)?);
-    Ok(())
+    answer(waveglass::manage::Server { url: at.url.clone(), key: env("WAVEGLASS_ADMIN_KEY") }.run(&words)?)
 }
 
 fn driver(state: &State, what: &Driver) -> Result<(), String> {
@@ -369,8 +373,7 @@ fn driver(state: &State, what: &Driver) -> Result<(), String> {
         Driver::List => vec!["list"],
         Driver::Check { file } => ["check"].into_iter().chain(file.as_deref()).collect(),
     };
-    println!("{}", waveglass::drivers::command(&state.drivers(), &words)?);
-    Ok(())
+    answer(waveglass::drivers::command(&state.drivers(), &words)?)
 }
 
 fn guest(of: &Issuer, what: &Keys) -> Result<(), String> {
@@ -379,8 +382,7 @@ fn guest(of: &Issuer, what: &Keys) -> Result<(), String> {
         Keys::List => vec!["list"],
         Keys::Revoke { name } => vec!["revoke", name],
     };
-    println!("{}", guests::command(&words, &Guests::new(&of.guests), &of.page, &of.id)?);
-    Ok(())
+    answer(guests::command(&words, &Guests::new(&of.guests), &of.page, &of.id)?)
 }
 
 fn reach(set: Remote) -> Result<(), String> {
@@ -399,7 +401,7 @@ fn meet(at: &str, radios: &str) -> Result<(), String> {
     let desk = Arc::new(Desk::new(radios, rendezvous::Times::default())?);
     let server = Server::bind(at).map_err(|e| e.to_string())?;
     // untested-begin: it ends by a signal, which writes no reading; the_program_listens_where_it_is_told runs these lines
-    println!("rendezvous on http://{}", server.addr());
+    waveglass::say!("rendezvous on http://{}", server.addr());
     rendezvous::serve(&server, desk);
     Ok(())
     // untested-end
@@ -409,7 +411,7 @@ fn door(port: u16, uplink: &str) -> Result<(), String> {
     let gate = Arc::new(Gate::new(uplink, gate::Times::default())?);
     // untested-begin: a gate ends by a signal, which writes no reading; the_two_programs_meet runs these lines
     let server = Server::bind(&format!("0.0.0.0:{port}")).map_err(|e| e.to_string())?;
-    println!("gate on http://{}", server.addr());
+    waveglass::say!("gate on http://{}", server.addr());
     gate::serve(&server, &gate);
     Ok(())
     // untested-end
@@ -419,8 +421,7 @@ fn door(port: u16, uplink: &str) -> Result<(), String> {
 fn ask(words: &[String]) -> Result<(), String> {
     let (question, args) = words.split_first().ok_or("ask what?")?;
     let at = At { url: Some(env("WAVEGLASS_URL")).filter(|u| !u.is_empty()).unwrap_or_else(|| "http://127.0.0.1:8073".into()), bridge: env("WAVEGLASS_BRIDGE") };
-    println!("{:#}", at.api().ask(question, &survey::command(args)?)?);
-    Ok(())
+    answer(format!("{:#}", at.api().ask(question, &survey::command(args)?)?))
 }
 
 fn run(what: What) -> Result<(), String> {
@@ -429,7 +430,7 @@ fn run(what: What) -> Result<(), String> {
         What::Bridge(set) => bridge(&set),
         What::Web(set) => elsewhere(&set),
         What::Worker { id, arguments } => waveglass::worker::run(&id, &arguments, &env, &root(), stdin(), &mut stdout()),
-        What::Find => waveglass::worker::found().map(|all| println!("{all}")),
+        What::Find => waveglass::worker::found().and_then(answer),
         What::AdminKey(state) => admin_key(&state),
         What::Radio { at, what } => manage(&at, &what),
         What::Driver { state, what } => driver(&state, &what),
@@ -459,7 +460,7 @@ fn main() -> ExitCode {
         }
     }
     let name = std::env::args().nth(1).unwrap_or_default();
-    run(what).map_or_else(|why| { eprintln!("waveglass {name}: {why}"); ExitCode::FAILURE }, |()| ExitCode::SUCCESS)
+    run(what).map_or_else(|why| { waveglass::complain!("waveglass {name}: {why}"); ExitCode::FAILURE }, |()| ExitCode::SUCCESS)
 }
 
 #[cfg(test)]

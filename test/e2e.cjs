@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
+const { ours } = require('./request.cjs');
 const { chooseBand, showBand, pane, radios, row, press, agree, kind, add, APART, nobodyWaits, MEETING, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -54,7 +55,9 @@ async function step(name, fn) {
   catch (e) {
     failures += 1;
     // an assertion's first line says only that values differ: keep the values too
-    const msg = e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ');
+    const lines = e.message.split('\n').filter((l) => l.trim());
+    const over = lines.slice(4).find((l) => l.includes('intercepts pointer events')); // what lay over the control, far down in the log
+    const msg = [...lines.slice(0, 4), ...(over ? [over.trim()] : [])].join(' ');
     say(`FAIL ${name}: ${msg}\n     last tunes: ${tunes.slice(-3).join(' | ')}`);
   }
 }
@@ -86,6 +89,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 });
 
 (async () => {
+  if (MODE !== 'live') await ours(URL); // the real radio may run another build than this tree's
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP', ...APART] });
@@ -146,13 +150,6 @@ const audioProbe = async (page) => page.evaluate(async () => {
   });
   await page.context().route(/openfreemap\.org/, (route) => route.fulfill({
     status: 200, contentType: 'application/json', body: BLANK_BASEMAP,
-  }));
-  // The list of radios over the internet comes from the public gate, and behind it from a machine at home. While
-  // that is off the page says so and the browser logs a 503, which is the outage's and no error of this build:
-  // here nobody waits there. The real way is judged by scripts/gate-check.cjs, the list by test/remote.cjs.
-  const GATE = require('../server/remote.json').rendezvous;
-  await page.context().route(`${GATE}/**`, (route) => route.fulfill({
-    status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"radios":[]}',
   }));
   const pageOf = (key) => ENTITIES.entities.find((e) => `${e.kind}:${e.id}` === key);
   // A link to an entity: the page entities.json names for it, one dist/ holds, opened in a new tab.
@@ -1923,6 +1920,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const formats = await page.evaluate(() => window.WaveglassRecorder.offered().map((f) => ({ id: f.id, label: f.label, extension: f.extension })));
     assert.ok(['wav', 'flac', 'opus'].every((id) => formats.some((f) => f.id === id)), JSON.stringify(formats));
     const dial = await page.evaluate(() => window.__sdr.params.listen);
+    // a recording an earlier step failed in still runs and bars the arrow: Enter would then press the button
+    // focused before, and the window it opens would cover the page for the steps after this one
+    if (await page.getAttribute('#btn-record', 'aria-pressed') === 'true') await page.click('#btn-record');
+    await page.waitForSelector('#btn-record-format:not([disabled])');
     await page.focus('#btn-record-format');
     await page.keyboard.press('Enter');
     await page.waitForSelector('#record-formats [aria-checked="true"]:focus');
@@ -2250,6 +2251,27 @@ const audioProbe = async (page) => page.evaluate(async () => {
       return [stays(), stays(), stays()];
     });
     left.forEach((ms, i) => assert.ok(Math.abs(ms - 15000 * 2 ** i) <= 200, `the stays: ${left}`));
+  });
+
+  await step('the tabs of every band are whole, at every width', async () => {
+    const was = page.viewportSize();
+    await pane(page, 'tune');
+    const open = async ([id, label]) => {
+      await page.evaluate((b) => document.querySelector(`#bands-list button[data-band="${b}"]`).click(), id);
+      await page.waitForFunction((l) => document.getElementById('band-title').textContent === l && window.__sdr.last, label);
+    };
+    const bands = await page.evaluate(() => JSON.parse(document.getElementById('bands-data').textContent).map((b) => [b.id, b.label]));
+    for (const band of bands) {
+      await open(band);
+      for (const width of [390, 1024, 1280, 1385, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [cut, all] = await page.evaluate(() => { const l = document.getElementById('band-tabs'); const r = l.getBoundingClientRect(); return [[...l.children].filter((t) => { const q = t.getBoundingClientRect(); return q.left < r.left - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1; }).map((t) => t.textContent), l.children.length]; });
+        assert.ok(all > 0);
+        assert.deepEqual(cut, [], `${band[0]} at ${width}`);
+      }
+    }
+    await page.setViewportSize(was);
+    await open(bands[0]);
   });
 
   await step('every band has its own view: its panels open from the tabs, by mouse and by arrow keys', async () => {
@@ -2670,6 +2692,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(nameless, []);
   });
 
+  /** No value of a device's card is cut by its card, at any width. */
+  const cardsWhole = async () => {
+    const was = page.viewportSize();
+    try {
+      for (const width of [390, 430, 1024, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [cut, all] = await page.$$eval('#panel-devices dd', (l) => [l.filter((d) => {
+          const r = document.createRange(); r.selectNodeContents(d);
+          const [text, cell, card] = [r.getBoundingClientRect(), d.parentElement.getBoundingClientRect(), d.closest('li').getBoundingClientRect()];
+          return text.right > cell.right + 1 || text.right > card.right;
+        }).map((d) => d.textContent), l.length]);
+        assert.ok(all > 0);
+        assert.deepEqual(cut, [], `cut at ${width}`);
+      }
+    } finally { await page.setViewportSize(was); }
+  };
   if (simulated) await step('the Devices tab lists what the simulated devices said, and never their own number', async () => {
     await pane(page, 'tune');
     await chooseBand(page, '433-mhz-ism');
@@ -2680,6 +2718,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const thermometer = rows.find((x) => x.href.endsWith('/protocols/nexus-th/'));
     assert.deepEqual(thermometer.values, { channel: '2', temperature: '-1.2 °C', humidity: '63 %', battery_ok: 'good' });
     assert.deepEqual(rows.find((x) => x.href.endsWith('/protocols/ev1527/')).values, { button: '8' });
+    await cardsWhole();
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     assert.equal(told.devices.length, 2);
     for (const r of records.filter((x) => x.radio.kind === 'ook')) {
@@ -2704,6 +2743,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       .catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} ${await aircraftHeard(page)}`); });
     const took = (Date.now() - asked) / 1000;
     console.log(`     the list of aircraft was whole after ${took.toFixed(1)} s${took > 30 ? `, SLOW: ${await aircraftHeard(page)}` : ''}`);
+    await cardsWhole();
     const { example } = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'mode-s'));
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     const first = told.devices.find((d) => d.values.callsign === example.values.callsign);
@@ -3963,6 +4003,120 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await p.unrouteAll({ behavior: 'wait' }); // an answer on its way still arrives
       // the refusals asked for here are this step's own
       for (const m of consoleErrors.filter((e) => /status of 401/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
+    }
+  });
+
+  if (MODE === 'sim') await step('a slow server is waited for and never replaced by the demo; its late answer opens the link, and no server is the demo at once', async () => {
+    const goto = (query) => page.goto(`${URL}?${query}`);
+    const waits = () => page.waitForSelector('#slow-server:not(.hidden)', { timeout: 30000 });
+    const began = () => page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && window.__sdr.params);
+    const radio = () => page.evaluate(() => [window.__sdr.demo, window.__sdr.params.freq, window.__sdr.params.rate, window.__sdr.params.listen]);
+    const link = 'f=98.500&sr=4&listen=99.1';
+    // what needs a radio is off for the reader and looks it; the rest is not
+    const OFF = ['#btn-play', '#btn-bands', '#btn-setup', '#btn-pause', '#in-volume', '#goto'];
+    const FREE = ['#btn-radio', '#btn-explain', '#btn-shortcuts', '#lang-switch', '#theme-toggle', '#btn-add', '#rail button', '#slow-server-demo'];
+    const off = (ids) => page.evaluate((all) => all.map((id) => {
+      const el = document.querySelector(id);
+      return [id, !!el.closest('[inert]'), Number(getComputedStyle(el).opacity) < 1];
+    }), ids);
+    const all = (ids, is) => ids.map((id) => [id, is, is]);
+    const back = async () => assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-needs-radio]')].filter((el) => el.inert).length), 0, 'the controls are back');
+    const errorsBefore = consoleErrors.length;
+    // `hurry` in a link: the page's own limits on a question pass sixty times faster
+    await page.addInitScript(() => { const real = AbortSignal.timeout.bind(AbortSignal); if (/[?&]hurry=/.test(location.search)) AbortSignal.timeout = (ms) => real(ms / 60); });
+    try {
+      await page.goto(`${URL}openapi.json`); // the page before asks no more
+      // the answer is held back until the page has said that it waits; a proxy's word for a slow server, and a lost connection, change nothing
+      let answer; let asked = 0;
+      const held = new Promise((r) => { answer = r; });
+      await page.route('**/api/status*', async (route) => {
+        asked += 1;
+        if (asked === 1) { await held; await route.fulfill({ status: 504, contentType: 'text/html', body: '<h1>Gateway Timeout</h1>' }); return; }
+        if (asked === 2) { await route.abort(); return; }
+        await route.continue();
+      });
+      await goto(link);
+      await waits();
+      assert.equal(await page.evaluate(() => window.__sdr.demo), false);
+      for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        const box = await page.evaluate(() => { const r = document.getElementById('slow-server').getBoundingClientRect(); return [r.left, r.right, r.height, window.innerWidth, document.documentElement.scrollWidth]; });
+        assert.ok(box[0] >= 0 && box[1] <= box[3] && box[2] > 44 && box[4] <= box[3], `${width}: ${box}`);
+        assert.deepEqual(await off(OFF), all(OFF, true), `${width}: off`);
+        assert.deepEqual(await off(FREE), all(FREE, false), `${width}: free`);
+        await page.locator('#slow-server').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(OUT, `slow-server-${width}.png`) });
+      }
+      // the keys of a radio do nothing, the help and the theme work, and the link stays as it was opened
+      await page.keyboard.press('m');
+      await page.keyboard.press('e');
+      await page.waitForSelector('#explain:not(.hidden)');
+      assert.match(await page.textContent('#explain-where'), /No radio has answered yet/);
+      assert.ok(await page.locator('#explain-parts dt').count() > 3);
+      await page.click('#explain-close');
+      const dark = () => page.evaluate(() => document.documentElement.classList.contains('dark'));
+      const was = await dark();
+      await page.click('#theme-toggle');
+      assert.equal(await dark(), !was);
+      await page.click('#theme-toggle');
+      await page.click('#btn-shortcuts');
+      await page.waitForSelector('#shortcuts-list dt');
+      await page.keyboard.press('Escape');
+      assert.equal(page.url(), `${URL}?${link}`);
+      assert.match(await page.getAttribute('#lang-switch', 'href'), /f=98\.500&sr=4&listen=99\.1/);
+      answer();
+      await began();
+      await back();
+      assert.deepEqual(await radio(), [false, 98.5e6, 4e6, 99.1e6], 'the late answer opens what the link asks for');
+      assert.equal(await page.isVisible('#slow-server'), false);
+      assert.ok(asked >= 3, `${asked} questions`);
+      await page.unroute('**/api/status*');
+      // the link needs one answer: with the next one lost it was tuned without the radio's limits, and refused
+      await page.goto(`${URL}openapi.json`); // the page before asks no more
+      asked = 0;
+      await page.route('**/api/status*', (route) => { asked += 1; return asked === 1 ? route.continue() : route.abort(); });
+      await goto('listen=105.1');
+      await began();
+      assert.deepEqual((await radio()).toSpliced(1, 2), [false, 105.1e6]);
+      await page.unroute('**/api/status*');
+      // an answer that breaks off is a server's all the same: it is asked again, and the link opens
+      await page.goto(`${URL}openapi.json`);
+      asked = 0;
+      await page.route('**/api/status*', (route) => { asked += 1; return asked === 1 ? route.fulfill({ contentType: 'application/json', body: '{"name":"wave' }) : route.continue(); });
+      await goto(link);
+      await began();
+      assert.deepEqual(await radio(), [false, 98.5e6, 4e6, 99.1e6], 'an answer cut short is no word that there is no server');
+      await page.unroute('**/api/status*');
+      // a server that never answers is asked again; the reader may choose the simulated radio instead, in the page's language
+      await page.goto(`${URL}openapi.json`);
+      await page.route('**/api/status*', () => new Promise(() => {}));
+      let questions = 0;
+      const again = page.waitForRequest((q) => q.url().includes('api/status') && (questions += 1) === 2, { timeout: 30000 });
+      await goto('lang=cs&hurry=1');
+      await waits();
+      await again;
+      assert.match(await page.textContent('#slow-server'), /Server ještě neodpověděl/);
+      assert.equal(await page.getAttribute('#slow-server-demo', 'href'), '?demo=1&lang=cs');
+      await page.click('#slow-server-demo');
+      await page.waitForURL(/[?&]demo=1/);
+      await began();
+      assert.equal((await radio())[0], true);
+      await back();
+      await page.unroute('**/api/status*');
+      // no server: nothing answers, or a file does
+      for (const none of [(route) => route.abort(), (route) => route.fulfill({ contentType: 'application/octet-stream', body: 'none' })]) {
+        await page.route('**/api/status*', none);
+        await goto(link);
+        await began();
+        assert.equal((await radio())[0], true);
+        assert.equal(await page.isVisible('#slow-server'), false, 'without waiting');
+        await page.unroute('**/api/status*');
+      }
+    } finally {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await page.setViewportSize({ width: 1600, height: 1000 });
+      // the lost connections and the 504 asked for here are this step's own
+      consoleErrors.push(...consoleErrors.splice(errorsBefore).filter((e) => !/status of 504|ERR_FAILED/.test(e)));
     }
   });
 

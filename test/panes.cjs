@@ -48,6 +48,7 @@ exports.radios = async (page) => {
 const MEETING = require('../server/remote.json').rendezvous;
 exports.APART = [`--host-resolver-rules=MAP ${new URL(MEETING).host} ~NOTFOUND`];
 exports.MEETING = MEETING;
+// While the machine at home is off the public list answers 503: the outage's, and no error of the build under test.
 exports.nobodyWaits = (context, radios = []) => context.route(`${MEETING}/**`, (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { radios } }));
 /** Chooses a type of radio, and how it is connected when it is said, in the open list. */
 exports.kind = async (page, type, way) => {
