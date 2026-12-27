@@ -47,7 +47,14 @@ async function watch(page) {
 
 process.on('exit', () => {
   const out = process.env.WG_COVERAGE;
-  if (out && Object.keys(seen).length) fs.writeFileSync(out.replace(/\.json$/, '.ui.json'), JSON.stringify(seen, Object.keys(seen).concat(...Object.values(seen).map(Object.keys)).sort(), 1));
+  if (!out || !Object.keys(seen).length) return;
+  try {
+    fs.mkdirSync(path.dirname(out), { recursive: true }); // a suite that takes no picture made no folder
+    fs.writeFileSync(out.replace(/\.json$/, '.ui.json'), JSON.stringify(seen, Object.keys(seen).concat(...Object.values(seen).map(Object.keys)).sort(), 1));
+  } catch (e) {
+    console.error(`ui-record: the reading is lost: ${e.message}`);
+    process.exitCode = 1; // a suite that passed and left no reading has not passed
+  }
 });
 
 module.exports = { watch, readRules, seen };

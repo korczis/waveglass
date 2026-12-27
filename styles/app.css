@@ -489,15 +489,11 @@
 
 /* Broadcast FM. Reading order follows the dial, the station, then the live RF figures. */
 @media (min-width: 1024px) {
-  .fm-desk #sidebar { display: none; }
   .fm-desk #main-content {
-    margin-left: 4rem;
     grid-template-columns: minmax(0, 1fr) clamp(20rem, 28vw, 29rem);
     padding-inline: .75rem;
     gap: .75rem;
   }
-  /* the footer's row, until src/app.js brings it */
-  .fm-desk #main-content:not(:has(> footer)) { padding-bottom: 3rem; }
   .fm-desk #main-content.panel-wide {
     grid-template-columns: minmax(0, 1fr) min(42%, 42rem);
   }
@@ -607,6 +603,10 @@
   @container (width < 840px) {
     .fm-desk #plot-actions { gap: .375rem; }
     .fm-desk #plot-stats { display: none; }
+    /* what stands over the spectrum is one row beside the tree too: a second one costs the charts their height */
+    .fm-desk #frame-spectrum > div:first-child { flex-wrap: nowrap; }
+    .fm-desk #frame-spectrum > div:first-child > div:first-child { flex-basis: auto; }
+    .fm-desk #plot-actions { width: auto; }
     .fm-desk #plot-actions button { padding-inline: .375rem; }
     .fm-desk #pause-label, .fm-desk #max-label { display: none; }
     .fm-desk #plot-actions :is(#btn-pause, #btn-max) svg { display: block; }
@@ -634,6 +634,33 @@
     .fm-desk #out-squelch { width: auto; }
     .fm-desk #band-view { padding-inline: .5rem; }
   }
+  /* beside the tree on a small desktop: signs instead of words, and the squelch keeps its slider */
+  @container (width < 470px) {
+    .fm-desk #rf-strip :is(#btn-pin, #btn-detail) { font-size: 0; min-width: 2.25rem; }
+    .fm-desk #rf-strip :is(#btn-pin, #btn-detail) svg { display: block; }
+    .fm-desk #frame-spectrum > div:first-child { flex-wrap: wrap; }
+    .fm-desk #frame-spectrum > div:first-child > div:first-child { flex-basis: 100%; }
+    .fm-desk #plot-actions { width: 100%; }
+    .fm-desk #hearing #scope { display: none; }
+    .fm-desk #hearing > :last-child > [data-hear=sound] { grid-template-columns: minmax(0, 1fr) auto; }
+    .fm-desk #receiver > .grid { column-gap: .25rem; }
+  }
+}
+/* The tree of bands stays beside the FM view on a small desktop too: it and the stations give way,
+   and the receiver keeps what it needs. */
+@media (min-width: 1024px) and (width < 1280px) {
+  .fm-desk:not(.pane-folded) #sidebar { width: 14rem; }
+  /* a name is read whole whatever the reader's font and scrollbar take: it goes on in a second line */
+  .fm-desk #now-playing #rds-ps { font-size: 1rem; line-height: 1.125rem; height: auto; white-space: normal; overflow-wrap: anywhere; }
+  .fm-desk :is(#signals-list [data-first], #panel-stations li [data-name]) { white-space: normal; overflow-wrap: anywhere; line-height: 1.125rem; }
+  /* four short lines are what the card holds here: a sentence is read to its last word */
+  .fm-desk:not(.pane-folded) #rds-empty { font-size: .75rem; line-height: .9375rem; }
+  .fm-desk:not(.pane-folded) #signals-list :has(> [data-level]) { width: 2.75rem; }
+  .fm-desk:not(.pane-folded) #main-content {
+    margin-left: 18rem;
+    grid-template-columns: minmax(0, 1fr) 16.5rem;
+  }
+  .fm-desk:not(.pane-folded) #main-content.panel-wide { grid-template-columns: minmax(0, 1fr) min(42%, 42rem); }
 }
 @media (min-width: 1024px) and (width < 1280px) {
   #goto-form > div { width: 11rem; }
@@ -650,6 +677,12 @@
       grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem 3.25rem;
       font-size: .75rem;
     }
+  }
+  /* a station's name is worth more than a column: RDS stands under the level, as on a small phone */
+  @container (width < 270px) {
+    .fm-desk #panel-stations .station-grid { grid-template-columns: 3.25rem minmax(0, 1fr) 3.25rem; }
+    .fm-desk #panel-stations .station-grid > :nth-child(4) { grid-row: 2; grid-column: 3; }
+    .fm-desk #panel-stations [data-says] { grid-row: 2; grid-column: 1 / 3; }
   }
 }
 @media (min-width: 1280px) and (width < 1460px) {
