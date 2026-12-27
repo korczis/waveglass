@@ -1,10 +1,11 @@
 //! The check of every record that comes from outside, against its JSON Schema (server/*.schema.json).
 //!
+//! The server reads what it is sent with it, and driver.rs, in the page too, a driver of one's own.
 //! Only the keywords below are read, and a rule with another one is refused, never half checked.
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 
 const KNOWN: &[&str] = &[

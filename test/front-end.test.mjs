@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { JSDOM } from 'jsdom';
 
 const check = (name, fn) => { fn(); console.log(`ok   ${name}`); };
 globalThis.window = globalThis;
 const require = createRequire(import.meta.url);
 require('../src/demo.js');
+require('../src/gear/params.js');
 require('../src/front-end.js');
 require('../src/signals.js');
 require('../src/auto-gain.js');
@@ -34,9 +36,10 @@ check('a frame says its gains by the stages it has', () => {
   assert.equal(text({ tuner: 30, biastee: true }), 'TUNER 30 dB · BIASTEE');
 });
 check('no link touches a switch that powers the antenna, whatever it is called', () => {
-  const box = { innerHTML: '' };
-  globalThis.document = { getElementById: () => ({ addEventListener() {} }) }; // the controls themselves are not asked here
-  const front = (limits, records) => { const f = window.WaveglassFrontEnd({ box, esc: String, word: String, records }); f.paint(limits); return f; };
+  const { document } = new JSDOM('<div id="box"></div>').window;
+  const box = document.getElementById('box');
+  globalThis.document = document;
+  const front = (limits, records) => { const f = window.WaveglassFrontEnd({ box, esc: String, word: String, say: String, records }); f.paint(limits); return f; };
   const said = { gains: [{ id: 'g', label: 'G', min: 0, max: 9, step: 1 }], switches: [{ id: 'volts', label: 'V', powers_antenna: true }, { id: 'amp', label: 'A', powers_antenna: false }] };
   const older = { gains: [], switches: [{ id: 'biastee', label: 'B' }, { id: 'amp', label: 'A' }, { id: 'own', label: 'O' }] }; // a server that does not say it
   const records = { rtlsdr: record('rtlsdr'), hackrf: record('hackrf'), other: {} };

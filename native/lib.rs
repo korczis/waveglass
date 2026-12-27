@@ -5,6 +5,7 @@ pub use algoglyph_kernels::dsp::C32;
 
 pub mod abi;
 pub mod aside;
+pub mod carrier;
 pub mod devices;
 pub mod rds_code;
 pub mod receiver;

@@ -1,0 +1,6 @@
+{
+  "kind": "decode",
+  "tuning": { "freq": 434000000, "rate": 2000000 },
+  "protocols": ["nexus-th", "ev1527"],
+  "keep": { "readings": 2000, "age_s": 172800 }
+}

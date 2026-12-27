@@ -58,16 +58,16 @@ impl Own {
             (_, "/api/status") => Ok(say(200, &self.status())),
             // between a server of many radios and its radio; the status says it here
             (_, "/api/switches") => Err((404, "not found".into())),
-            ("POST", "/api/tune") => match worker::wish(asked) {
+            ("POST", "/api/tune") => match worker::wish(asked, worker::BODY) {
                 // who asks cannot be told: a tunnel or a proxy beside this program calls from this machine too
                 Ok(update) if may_switch(&update) && !self.antenna_power => {
                     let why = |label: &str| format!("{label}: off until this radio's program is started with --antenna-power, it can damage what is connected");
                     let mut said = self.radio.switches(); // not the status: that one starts other programs
                     said["params"] = self.radio.tuning();
                     let update = kept_off(&said, &update, why).map_err(|no| (no.status, no.error))?;
-                    Ok(worker::tune(&self.radio, &update))
+                    Ok(worker::tune(&self.radio, update))
                 }
-                Ok(update) => Ok(worker::tune(&self.radio, &update)),
+                Ok(update) => Ok(worker::tune(&self.radio, update)),
                 Err(no) => Ok(worker::refused(no)),
             },
             _ => Ok(worker::answer(&self.radio, &self.record, &self.host, asked)),
@@ -154,6 +154,8 @@ fn far(gateway: &Gateway, asked: &Asked, path: &str, id: &str, sent: &[u8]) -> R
         "/api/params" => asked_of(bridge.and_then(|b| b.tuning())),
         "/api/plan" if asked.method == "POST" => asked_of(serde_json::from_slice(sent).map_err(|e| Refused::new(400, e.to_string())).and_then(|u| bridge?.plan(&u))),
         "/api/profiles" | "/api/plan" => asked_of(bridge.and_then(|b| b.read(path))),
+        // only a number goes on: this server asks for nothing in somebody else's words
+        "/api/readings" => asked_of(bridge.and_then(|b| b.read(&query(&asked.path, "limit").parse::<u32>().map_or(path.to_owned(), |n| format!("{path}?limit={n}"))))),
         "/api/spectrum" => asked_of(bridge.and_then(|b| b.snapshot())),
         "/readyz" => match bridge.and_then(|b| b.ready()) {
             Ok((ok, why)) => say(if ok { 200 } else { 503 }, &why),

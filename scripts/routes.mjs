@@ -117,7 +117,7 @@ export const appQuery = (q) => `app/?${Object.entries(q).map(([k, v]) => `${k}=$
 export const KINDS = [
   {
     kind: 'guide', plural: 'guides', name: 'Guides', source: 'docs/guides',
-    about: 'How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware and the bands.',
+    about: 'How waveglass works, explained for each kind of reader, each with a figure you drive: the principle, the topology, the architecture, the hardware, the bands and a radio\'s job.',
     items: (d) => d.guides,
     id: (g) => g.meta.id,
     title: (g) => g.meta.title,

@@ -38,6 +38,15 @@ def main : IO Unit := do
   for v in List.range 45 ++ [100, 999, 1000, 1001, 3000, 3001, 70000] do
     for h in [0, 1, 7] do
       IO.println s!"[\"use\",{v},{h},{told (Evidence.usage v h)}]"
+  -- the centre of a band at every rate a radio offers and two that suit nobody, and what is read from there
+  for (carrier, need) in [((1090000000 : Int), (1000000 : Int)), (433920000, 150000)] do
+    for rate in [(250000 : Int), 1200000, 1600000, 2000000, 2400000, 4000000, 8000000, 10000000, 16000000] do
+      for off in [(-2000000 : Int), -1000000, -200001, -200000, 0, 1, 200000, 200001, 850000, 2000000, 3000001] do
+        let centre := carrier + off
+        let read := decide (Carrier.reads 10000000 rate need carrier centre)
+        IO.println s!"[\"reads\",{carrier},{need},{rate},{centre},{read}]"
+        if 2 * need ≤ rate ∧ rate ≤ 10000000 then
+          IO.println s!"[\"opened\",{carrier},{need},{rate},{centre},{Carrier.place rate need carrier centre}]"
   for (least, most, step) in [(100000, 260000, 10000), (4000, 16000, 500), (2000, 16000, 500)] do
     for k in List.range 60 do
       let width := least + k * (most - least) / 59
@@ -59,6 +68,10 @@ def main : IO Unit := do
           let freq := Pan.centre lo hi guard listen view down
           let at_ := Pan.station lo hi reach step listen freq
           IO.println s!"[\"pan\",{view},{rate},{listen},{lo},{hi},{step},{guard},{if down then -1 else 1},{freq},{at_}]"
+  -- the tuning grid: CB off its zero, PMR446 on 12.5 kHz from 6.25, broadcast on it
+  for (o, s) in [((5000 : Int), (10000 : Int)), (6250, 12500), (0, 100000)] do
+    for x in [(26965000 : Int), 26970000, 26970001, 26964999, 27405000, 446006250, 99150000] do
+      IO.println s!"[\"raster\",{o},{s},{x},{Raster.up o s x},{Raster.down o s x},{Raster.snap o s x}]"
   -- frames at 30, 24 and 10 a second, two at once, a pause, and a clock set back
   let mut ms : Int := 1766700000123
   let mut next := Rows.row ms - 1
@@ -109,6 +122,56 @@ def main : IO Unit := do
     for k in List.range 90 do
       let db : Int := Int.ofNat k - 15
       IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
+  -- a radio's job after every run of two events from each place, and after long runs of any
+  let ats : List Jobs.At := [.off, .due, .stranded, .waiting, .tuning, .running, .paused, .elsewhere, .deaf, .refused]
+  let events : List Jobs.Event := [.save, .start, .stop, .up, .down, .lose, .free, .own, .other, .late, .broke, .refuse, .again, .take, .give]
+  for a in ats do
+    for e in events do
+      let to := Jobs.after a e
+      IO.println s!"[\"job\",\"{a.name}\",\"{e.name}\",\"{to.name}\",\"{to.word}\",{to.reads}]"
+  -- whether a job goes on to another band after a frame of its own, from each place
+  for a in ats do
+    for quiet in [false, true] do
+      for wants in [false, true] do
+        IO.println s!"[\"steps\",\"{a.name}\",{quiet},{wants},{Jobs.steps (Jobs.after a .own) quiet wants}]"
+  -- when a radio that was taken over goes back, with 60 and 3600 as the two bounds
+  for tuned in [0, 59, 60, 61, 3599, 3600, 9000] do
+    for quiet in ([none, some 0, some 59, some 60, some 3600] : List (Option Nat)) do
+      let q := match quiet with | some x => toString x | none => "null"
+      IO.println s!"[\"returns\",{tuned},{q},{Jobs.returns tuned quiet 60 3600}]"
+  -- what of a tuning moves a band at 100 with a rate of 20
+  let show_ := fun (x : Option Int) => match x with | some v => toString v | none => "null"
+  for freq in ([none, some 100, some 101] : List (Option Int)) do
+    for rate in ([none, some 20, some 21] : List (Option Int)) do
+      IO.println s!"[\"moves\",{show_ freq},{show_ rate},{Jobs.moves freq rate (some (100, 20))},{Jobs.moves freq rate none},{Jobs.takes freq rate (some 105) (some (100, 20)) true},{Jobs.takes freq rate (some 0) (some (100, 20)) true}]"
+  -- a tuning against the switches of a record: said off, on, something else, or not at all
+  for marked in [false, true] do
+    for said in ([.unsaid, .off, .on, .odd] : List Jobs.Said) do
+      IO.println s!"[\"power\",{marked},\"{said.name}\",{Jobs.powers [⟨marked, said⟩]}]"
+  -- how a job begins: a switch, whether the radio starts with it on, what the job says; refused or not, and then on or not
+  for marked in [false, true] do
+    for start in [false, true] do
+      for said in ([.unsaid, .off, .on] : List Jobs.Said) do
+        let on := (Jobs.begins [(⟨marked, said⟩, start)]).any (·.2)
+        IO.println s!"[\"begins\",{marked},{start},\"{said.name}\",{Jobs.powers [⟨marked, said⟩]},{on}]"
+  for db in [([] : List Int), [-40], [-40, -30, -50], [-30, -30], [-90, -80, -70], [-1, -2, -3]] do
+    let best := match Jobs.strongest db with | some x => toString x | none => "null"
+    IO.println s!"[\"strongest\",{db},{best}]"
+  -- what a decode job keeps of the readings that came at these times, at 100
+  for came in [([] : List Nat), [100], [50, 60, 70, 80, 90, 100], [100, 90, 95, 95, 20], [10, 20]] do
+    for number in [1, 3, 100] do
+      for age in [10, 1000] do
+        let kept := Readings.keep number age 100 (came.foldl (fun all t => Readings.put t all) [])
+        IO.println s!"[\"keep\",{number},{age},100,{came},{kept}]"
+  -- where a window of a scan is tuned to, inside the range and past either end
+  for c in [(-3 : Int), 9, 10, 11, 19, 20, 21, 400] do
+    IO.println s!"[\"held\",{c},10,20,{Scan.held c 10 20}]"
+  -- a frame's levels as a row of at most so many values
+  for n in [0, 1, 3, 4, 5, 10, 37] do
+    for most in [1, 4, 64] do
+      let db : List Int := (List.range n).map fun k => -100 + Int.ofNat ((k * 31) % 47)
+      let told := (Jobs.row db most).map fun v => match v with | some x => toString x | none => "null"
+      IO.println s!"[\"row\",{db},{most},{told}]"
   for n in [(0 : Nat), 1, 127, 128, 300, 16383, 16384, 65536, 4294967295] do
     IO.println s!"[\"varint\",{n},{Flipper.varint n}]"
   for n in [0, 1, 2, 5, 32] do
@@ -120,6 +183,11 @@ def main : IO Unit := do
         IO.println s!"[\"selector\",\"{name}\",{i},{n},{to}]"
   for held in [(0 : Nat), 99, 100, 1000, 10000, 10001, 999999] do
     IO.println s!"[\"hold\",{held},{Flipper.hold held}]"
+  -- the gain a band asks for on each stage of drivers/*.json, and what the stage gets when the band is left
+  for (least, most, step) in [((0 : Int), (40 : Int), (8 : Int)), (0, 62, 2), (0, 49, 1), (-3, 20, 5)] do
+    for db in [(0 : Int), 1, 7, 8, 32, 39, 50, 62, 63, 100] do
+      let set := BandGain.stage least most step db
+      IO.println s!"[\"stage\",{least},{most},{step},{db},{set},{BandGain.back set set (least + step)},{BandGain.back (set + step) set (least + step)}]"
   -- a band against a radio's range: apart, touching, inside, across either end, and one frequency
   for (lo, hi) in [((24000000 : Int), (1766000000 : Int)), (100000000, 446006250), (2400000000, 2400000000)] do
     for (a, b) in [((87500000 : Int), (108000000 : Int)), (446000000, 446200000), (1090000000, 1090000000), (2400000000, 2483500000), (1766000000, 1800000000)] do
@@ -135,6 +203,14 @@ def main : IO Unit := do
           let b : Modules.Candidate := ⟨q, h, v⟩
           let first := if Modules.rank b < Modules.rank a then 1 else 0
           IO.println s!"[\"module\",{p},{g},{s},{q},{h},{v},{first}]"
+  -- the receiver after a tune, and whether there is anything to hear: receivers 0 to 2 are in the radio, 2 is mute
+  for hand in [false, true] do
+    for now in [0, 1, 2, 3] do
+      for mode in [0, 1, 2, 3] do
+        for audible in [false, true] do
+          let has := fun r => decide (r < 3)
+          let band := some (AutoReceiver.Band.mk mode audible)
+          IO.println s!"[\"receiver\",{hand},{now},{mode},{audible},{AutoReceiver.after has hand now band},{AutoReceiver.silent (fun r => decide (r < 2)) hand now band},{AutoReceiver.theirs has (if hand then 1 else 0) now band}]"
   -- the block of a frequency, at every edge of a small plan and beyond both its ends
   let plan : List Allocations.Span := [⟨9000, 11300⟩, ⟨11300, 14000⟩, ⟨14000, 14001⟩, ⟨14001, 20050⟩]
   let ends := plan.map fun s => [s.lo, s.hi]
@@ -152,6 +228,36 @@ def main : IO Unit := do
       for pending in [0, 1, 300] do
         let to := Flipper.route kind id pending
         IO.println s!"[\"route\",{kind},{id},{pending},\"{to}\"]"
+  -- a setting's value, in its own whole units
+  for (lo, width, step) in [((0 : Int), (40 : Int), (8 : Int)), (-10, 25, 7), (5, 1, 1), (-100, 300, 100)] do
+    for k in List.range 60 do
+      let v := lo - 20 + (k : Int) * 7
+      IO.println s!"[\"snap\",{lo},{lo + width},{step},{v},{Params.snap lo width step v}]"
+  -- settings that need others: the place of the needed one, and whether it holds a value that is needed
+  for seed in List.range 200 do
+    let mut x := seed * 6151 + 1
+    let mut l : List Params.Need := []
+    for _ in List.range (1 + seed % 9) do
+      x := x * 48271 % 2147483647
+      l := l ++ [if x % 4 == 0 then none else some (x / 4 % 10, x / 40 % 4 != 0)]
+    let needs := l.map fun n => match n with | none => "null" | some (p, met) => s!"[{p},{met}]"
+    IO.println s!"[\"needs\",[{String.intercalate "," needs}],{Params.allowed l}]"
+  -- runs of any events over three devices, two of which give a spectrum: what is left after each run
+  for seed in List.range 300 do
+    let mut s := Gear.start
+    let mut said : List String := []
+    let mut x := seed * 7919 + 1
+    for _ in List.range 25 do
+      x := x * 48271 % 2147483647
+      let id := x % 3
+      let (word, e) := ([("seen", Gear.Event.seen id (id < 2)), ("unseen", .unseen id), ("open", .open id), ("trying", .trying id), ("opened", .opened id),
+        ("lost", .lost id), ("failed", .failed id), ("closed", .closed id), ("show", .show id), ("tick", .tick)] : List (String × Gear.Event)).getD (x / 3 % 10) ("tick", .tick)
+      said := said ++ [s!"[\"{word}\",{id}]"]
+      s := Gear.step s e
+    let phases := (List.range 3).map fun i => match s.device i with
+      | none => "-" | some d => match d.phase with | .idle => "idle" | .opening n => s!"opening{n}" | .on => "on" | .lost => "lost" | .failed => "failed"
+    let current := match s.current with | none => "-" | some i => toString i
+    IO.println s!"[\"gear\",[{String.intercalate "," said}],\"{String.intercalate " " (phases ++ [current])}\"]"
   -- All names below are fixed test symbols, including the empty (missing) value.
   for previous in ["", "A"] do
     for ticket in [1, 2, 3] do

@@ -45,10 +45,11 @@ The published page's rendezvous takes only the radios enrolled there; for others
 - test: a_radio_that_asks_anew_gets_the_caller_not_its_older_question
 - doc: **Opens a radio at home from anywhere.**
 - explained: The browser and the radio connect directly and encrypted
+- ui: btn-remote-leave
 - ui: btn-unlock
 - ui: btn-remote-forget
-- ui: remote-list
 - ui: btn-remote-share
+- test: a frequency asked for before a radio only its key tunes is named, and tuned once the key is there
 - opens: #run
 
 ## Existence

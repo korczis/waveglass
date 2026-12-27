@@ -51,6 +51,10 @@ const lines = (text) => text.split('\n');
 const list = (root, dir, re) => (existsSync(join(root, dir))
   ? readdirSync(join(root, dir)).filter((n) => re.test(n)).sort().map((n) => `${dir}/${n}`) : []);
 
+/** The folders in `dir`. */
+const folders = (root, dir) => (existsSync(join(root, dir))
+  ? readdirSync(join(root, dir), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => `${dir}/${d.name}`) : []);
+
 /** The front matter (one-line values and [a, b] lists) and the body's `- key: value` sections. */
 export function parseFeature(text, path) {
   const errors = [];
@@ -184,7 +188,7 @@ export function unitTests(root = ROOT) {
     const name = /^\s*#\[test\]/.test(all[i - 1] || '') && /^\s*fn (\w+)/.exec(t);
     return name ? [{ file, line: i + 1, name: name[1], modes: [] }] : [];
   });
-  const crates = existsSync(join(root, 'native')) ? readdirSync(join(root, 'native'), { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'target').map((d) => `native/${d.name}`) : [];
+  const crates = folders(root, 'native').filter((d) => d !== 'native/target');
   const rust = ['native', ...crates, ...crates.map((d) => `${d}/tests`)].flatMap((d) => list(root, d, /\.rs$/));
   return rust.flatMap(named);
 }
@@ -198,7 +202,7 @@ export function matrix(root = ROOT) {
   const production = ci.jobs.filter((j) => /production/i.test(j.name));
   const before = ci.jobs.filter((j) => !production.includes(j));
   const ruleIds = rules(root);
-  const sources = [...['src', 'src/cards', 'src/panels'].flatMap((d) => list(root, d, /\.(html|js)$/)), ...list(root, 'site/templates', /\.html$/)];
+  const sources = [...['src', ...folders(root, 'src')].flatMap((d) => list(root, d, /\.(html|js)$/)), ...list(root, 'site/templates', /\.html$/)];
   const tests = list(root, 'test', /\.(cjs|mjs|js)$/);
   const BLOCKS = 'native/profile/blocks.json';
   const drawn = new Set(existsSync(join(root, BLOCKS)) ? JSON.parse(read(root, BLOCKS)).blocks.flatMap((b) => Object.keys(b.parameters || {}).map((k) => `in-${k}`)) : []);

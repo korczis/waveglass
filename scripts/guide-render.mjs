@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CELL_LINK, LINK, repoUrl } from './components.mjs';
-import { bandList, facts, fill, modules, panels, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
+import { bandList, facts, fill, jobSteps, modules, panels, readmeCode, readmeTable, resolveTarget, topology } from './guides.mjs';
 import { modeOf, esc, href, link, slug } from './routes.mjs';
 
 /** Text put together from several messages, each already in the page's language. */
@@ -191,7 +191,47 @@ function panelsFigure(e, ctx) {
     caption: 'Drawn from what the scripts of the bands answer. A bold line leads to the panel a view opens with, a thin one to a panel in a tab. A band opens its page, a panel the page of the band views.' };
 }
 
+// what moves a job, by who does it; an event of the proof that is not here fails the build
+const JOB_EVENTS = [
+  ['you', 'You', 'You save a job, start it or stop it. Saving waits for whoever uses the radio; starting does not.',
+    { Save: 'saved', Start: 'started', Stop: 'stopped' }],
+  ['radio', 'Its radio', 'The process of the radio starts, ends or fails, and the device sends frames, nothing, or an error.',
+    { Up: 'the process runs', Down: 'the process starts again', Lose: 'the process failed', Own: 'its band is heard',
+      Break: 'the radio sends nothing', Refuse: 'the tuning is refused' }],
+  ['others', 'Somebody else', 'Whoever may tune can take the radio over: the job waits, and goes on when they give it back or are gone.',
+    { Take: 'taken over', Give: 'given back, or they are gone', Other: 'tuned to another band', Late: 'its band did not come' }]];
+
+/** The lines from state to state, one for each who moves the job, with what they do in words. */
+export function jobWays(steps, tr = String) {
+  const edges = new Map();
+  for (const { from, to, event } of steps) {
+    const by = JOB_EVENTS.find(([, , , names]) => names[event]);
+    if (!by) throw new Error(`docs/guides: the event ${event} of a job has no name (scripts/guide-render.mjs)`);
+    const key = `${from}-${to}-${by[0]}`;
+    edges.set(key, { id: key, from, to, modes: ['all', by[0]], says: [...(edges.has(key) ? [edges.get(key).says] : []), tr(by[3][event])].join(', ') });
+  }
+  return [...edges.values()];
+}
+
+/** A job's states and what leads from one to the next, from the cases of its proof. */
+function jobsFigure(e, ctx) {
+  const { t: tr = String } = ctx;
+  const { states, steps } = jobSteps(ctx.root);
+  const modes = [{ id: 'all', label: 'Everything', about: 'Every way from one state to another. A job that is elsewhere leaves that state only when it is started, saved or stopped, or its radio starts again.' },
+    ...JOB_EVENTS.map(([id, label, about]) => ({ id, label, about }))];
+  const edges = jobWays(steps, tr);
+  return { type: 'figure', id: 'jobs', kind: 'topology', graph: true, wide: true, height: 'h-[32rem]', modeNames: Object.fromEntries(modes.map((m) => [m.id, m.label])),
+    title: 'How a job goes from state to state',
+    label: 'A graph of the states of a radio\'s job and what leads from one to the next, for everything that can happen or for one who does it',
+    controls: [{ type: 'radio', name: 'mode', label: 'Who moves it', options: modes.map((m) => [m.id, m.label]), value: 'all' }],
+    readouts: [{ name: 'about', label: 'what happens', value: modes[0].about, wide: true }, { name: 'edges', label: 'ways from state to state', value: String(edges.length) }],
+    props: { modes, edges, nodes: states.map((id) => ({ id, label: id, href: hrefOf('feature:many-radios', ctx, e.path) })) },
+    source: 'native/server/tests/data/proven-jobs.jsonl',
+    caption: 'Drawn from the cases of the proof, the same ones the server\'s test replays. Hover or tap a line for what happens. A state opens the page of the radios of one server.' };
+}
+
 const FIGURES = {
+  jobs: jobsFigure,
   panels: panelsFigure,
   fm: (e, ctx, v) => ({ type: 'figure', id: 'fm', kind: 'fm', wide: true, height: 'h-[32rem]',
     title: 'Drive an FM signal through a discriminator',
@@ -258,6 +298,11 @@ const DERIVED = {
     const { opens } = e.data.meta;
     const file = `bands/${opens.split(':')[1]}.rhai`;
     return { type: 'prose', id: 'band-script', wide: true, title: 'A band, whole', source: file,
+      html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${file}"><code>${esc(readFileSync(join(ctx.root, file), 'utf8').trim())}</code></pre>` };
+  },
+  job: (e, ctx) => {
+    const file = 'examples/jobs/decode-433-mhz.json';
+    return { type: 'prose', id: 'job-file', wide: true, title: 'A job, whole', source: file,
       html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${file}"><code>${esc(readFileSync(join(ctx.root, file), 'utf8').trim())}</code></pre>` };
   },
   figure: (e, ctx) => FIGURES[e.data.meta.figure](e, ctx, valuesOf(ctx)),

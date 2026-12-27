@@ -1,21 +1,19 @@
-//! What each radio can do: the records of `drivers/*.json`, and one's own, `<state>/drivers/*.rhai`.
+//! What each radio can do: the records of `drivers/*.json`, and one's own, `<state>/drivers/*.rhai` and `*.json`.
 //!
-//! A driver of one's own is a script that ends with a record (server/driver.schema.json). It may stand
-//! on another: `compose([base("rtlsdr"), #{ label: "Attic dongle" }])`. It computes data and reaches
-//! nothing: no file, no network, no program. It is read when it is asked for, so a change counts from
-//! the radio's next start.
-use std::path::PathBuf;
+//! A driver of one's own is a script that ends with a record (server/driver.schema.json), or the record
+//! itself. What it may say is decided in native/rhai/driver.rs, which the public page asks too. It is read
+//! when it is asked for, so a change counts from the radio's next start.
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
+use waveglass_rhai::driver;
 
-use crate::contract::check;
 use crate::registry::{is_id, Radio};
 use waveglass_profile::choice::chooses;
 
 pub struct Drivers {
     shipped: PathBuf,
     own: PathBuf,
-    schema: Value,
 }
 
 /// The shipped records as this program was built with them, for the relay's side, which has no folder beside it.
@@ -24,7 +22,7 @@ pub const SHIPPED: [(&str, &str); 3] =
 
 /// What a tuning may hold, beside the choice of a receiver, that is no switch of the radio's own; anything else is
 /// looked at before it goes on. `lna` and `vga` can be switches: a driver of one's own names them.
-const NO_SWITCH: [&str; 6] = ["expect", "freq", "rate", "fft", "listen", "gains"];
+const NO_SWITCH: [&str; 8] = ["expect", "freq", "rate", "fft", "listen", "gains", "take", "give"];
 
 /// Whether a tuning may name a switch. Most name none, and then the radio need not be asked what it has.
 pub fn may_switch(update: &Value) -> bool {
@@ -42,73 +40,53 @@ pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<&'a Value>, S
     }
     // a radio's program older than the word does not say it: its shipped record does, and with none nobody can tell
     let shipped = SHIPPED.iter().find(|(id, _)| said["driver"]["id"] == *id).and_then(|(_, text)| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
-    let known = |s: &Value| list(&shipped, "switches").find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
+    let known = |s: &Value| shipped["switches"].as_array().into_iter().flatten().find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
     let asked = |s: &Value| s["id"].as_str().is_some_and(|id| update.get(id).is_some_and(on) || update["switches"].get(id).is_some_and(on));
     Ok(all.iter().filter(|s| asked(s) && s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))).collect())
 }
 
-/// The names in a folder of the files that end in `kind`.
-fn names(dir: &PathBuf, kind: &str) -> Vec<String> {
-    let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path());
-    let mut all: Vec<String> = files.filter(|p| p.extension().is_some_and(|x| x == kind)).filter_map(|p| Some(p.file_stem()?.to_str()?.to_owned())).collect();
+/// The texts of a folder's files that end in one of `kinds`, by their names: of two alike the first kind stands.
+fn texts(dir: &Path, kinds: &[&str]) -> Vec<(String, String, String)> {
+    let files: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()).collect();
+    let mut all: Vec<(String, String, String)> = Vec::new();
+    for kind in kinds {
+        for path in files.iter().filter(|p| p.extension().is_some_and(|x| x == *kind)) {
+            let Some(id) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+            if !all.iter().any(|(known, ..)| known == id) {
+                all.extend(std::fs::read_to_string(path).ok().map(|text| (id.to_owned(), format!("{id}.{kind}"), text)));
+            }
+        }
+    }
     all.sort();
     all
 }
-
-fn list<'a>(record: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
-    record[key].as_array().into_iter().flatten()
-}
-
-/// What the schema cannot say of a record: its defaults are among what it offers.
-fn sound(r: &Value) -> Result<(), String> {
-    if !list(r, "rates").any(|v| *v == r["default_rate"]) {
-        return Err("default_rate is none of its rates".into());
-    }
-    for g in list(r, "gains") {
-        let of = |k: &str| g[k].as_i64().unwrap_or_default();
-        if of("default") < of("min") || of("default") > of("max") || (of("default") - of("min")) % of("step") != 0 {
-            return Err(format!("the default of {} is no step of its range", g["id"]));
-        }
-    }
-    let powered = |s: &&Value| s["powers_antenna"] == true && s["default"] == true;
-    match list(r, "switches").find(powered) {
-        Some(s) => Err(format!("{} puts a voltage on the antenna, so it is off by default", s["id"])),
-        None => Ok(()),
-    }
-}
-
-/// Whether `own` still says of the hardware what the shipped record `known` says that can do damage,
-/// and names no program of its own.
-fn honest(own: &Value, known: &Value) -> Result<(), String> {
-    if !own["library"].is_null() && own["library"] != known["library"] {
-        return Err("a driver of one's own names no program: leave library out".into());
-    }
-    for s in list(own, "switches") {
-        let guarded = list(known, "switches").find(|k| k["powers_antenna"] == true && k["setting"]["key"] == s["setting"]["key"]);
-        if guarded.is_some_and(|k| s["powers_antenna"] != true || s["setting"] != k["setting"]) {
-            return Err(format!("{} puts a voltage on the antenna: keep powers_antenna and setting as the shipped record has them", s["id"]));
-        }
-    }
-    Ok(())
+fn by_id(texts: &[(String, String, String)]) -> Map<String, Value> {
+    texts.iter().map(|(id, _, text)| (id.clone(), text.clone().into())).collect()
 }
 
 impl Drivers {
     /// `shipped` is the repository's `drivers/`; `own` may not exist.
     pub fn new(shipped: PathBuf, own: PathBuf) -> Self {
-        let schema = serde_json::from_str(include_str!("../../server/driver.schema.json")).expect("the schema is JSON");
-        Self { shipped, own, schema }
+        Self { shipped, own }
     }
 
     fn known(&self, id: &str) -> Option<Value> {
         serde_json::from_slice(&std::fs::read(self.shipped.join(format!("{id}.json"))).ok()?).ok()
     }
+    fn mine(&self) -> Vec<(String, String, String)> {
+        texts(&self.own, &["rhai", "json"])
+    }
 
-    /// Every driver's name, the shipped ones first.
-    pub fn ids(&self) -> Vec<String> {
-        let mut all = names(&self.shipped, "json");
-        let own: Vec<_> = names(&self.own, "rhai").into_iter().filter(|id| !all.contains(id)).collect();
+    /// Every record's name, the shipped ones first.
+    pub fn all(&self) -> Vec<String> {
+        let mut all: Vec<String> = texts(&self.shipped, &["json"]).into_iter().map(|(id, ..)| id).collect();
+        let own: Vec<_> = self.mine().into_iter().map(|(id, ..)| id).filter(|id| !all.contains(id)).collect();
         all.extend(own);
         all
+    }
+    /// The names of those a radio of this server may have: a device that only a browser reaches is none.
+    pub fn ids(&self) -> Vec<String> {
+        self.all().into_iter().filter(|id| self.record(id).map_or(true, |r| r["match"].is_object())).collect()
     }
 
     /// The record of a driver, or why there is none.
@@ -119,31 +97,16 @@ impl Drivers {
         if let Some(known) = self.known(id) {
             return Ok(known);
         }
-        let source = std::fs::read_to_string(self.own.join(format!("{id}.rhai"))).map_err(|_| format!("no driver {id}: there is {}", self.ids().join(", ")))?;
-        self.read(id, &source)
+        match self.mine().into_iter().find(|(own, ..)| own == id) {
+            Some((_, file, source)) => self.read(&file, &source),
+            None => Err(format!("no driver {id}: there is {}", self.all().join(", "))),
+        }
     }
 
-    /// The record a script makes, held to the contract.
-    pub fn read(&self, id: &str, source: &str) -> Result<Value, String> {
-        if self.known(id).is_some() {
-            return Err(format!("{id} is a shipped driver: give yours another name"));
-        }
-        let mut bases: Map<String, Value> = names(&self.own, "rhai").into_iter()
-            .filter_map(|n| Some((n.clone(), std::fs::read_to_string(self.own.join(format!("{n}.rhai"))).ok()?.into()))).collect();
-        for n in names(&self.shipped, "json") {
-            bases.extend(std::fs::read_to_string(self.shipped.join(format!("{n}.json"))).ok().map(|text| (n, text.into())));
-        }
-        let mut said = waveglass_rhai::call(&json!({ "op": "record", "source": source, "bases": bases }).to_string());
-        let e = &said["error"];
-        if !e.is_null() {
-            let at = if e["line"].is_u64() { format!("{}:{}", e["line"], e["column"].as_u64().unwrap_or(1)) } else { "1:1".into() };
-            return Err(format!("{id}.rhai:{at}: {}", e["message"].as_str().unwrap_or("it does not run")));
-        }
-        let record = said["ok"].take();
-        check(&record, &self.schema, id)?;
-        let known = record["match"]["driver"].as_str().and_then(|h| self.known(h)).unwrap_or_default();
-        sound(&record).and_then(|()| honest(&record, &known)).map_err(|why| format!("{id}: {why}"))?;
-        Ok(record)
+    /// The record a file makes, held to the contract; else its line and column, and what is wrong there.
+    pub fn read(&self, file: &str, source: &str) -> Result<Value, String> {
+        driver::read(file, source, &by_id(&texts(&self.shipped, &["json"])), &by_id(&self.mine()))
+            .map_err(|no| format!("{file}:{}:{}: {}", no.line, no.column, no.message))
     }
 
     /// SoapySDR's name of the hardware a driver opens: two drivers may be for one device.
@@ -166,20 +129,20 @@ impl Drivers {
 /// `waveglass driver ...`: what it prints, or what is wrong with the drivers of one's own, a line each.
 pub fn command(drivers: &Drivers, args: &[&str]) -> Result<String, String> {
     match args {
-        ["list"] => Ok(drivers.ids().into_iter().map(|id| match drivers.record(&id) {
+        ["list"] => Ok(drivers.all().into_iter().map(|id| match drivers.record(&id) {
             Ok(r) => format!("{id:<16} {:<10} {:<9} {}", drivers.hardware(&id), if r["tested"] == true { "tested" } else { "untested" }, r["label"].as_str().unwrap_or_default()),
             Err(why) => format!("{id:<16} broken: {why}"),
         }).collect::<Vec<_>>().join("\n")),
         ["check"] => {
-            let own = names(&drivers.own, "rhai");
-            let wrong: Vec<_> = own.iter().filter_map(|id| if drivers.known(id).is_some() { drivers.read(id, "").err() } else { drivers.record(id).err() }).collect();
+            let own = drivers.mine();
+            let wrong: Vec<_> = own.iter().filter_map(|(_, file, source)| drivers.read(file, source).err()).collect();
             if wrong.is_empty() { Ok(format!("{} driver(s) of one's own, each makes a record", own.len())) } else { Err(wrong.join("\n")) }
         }
         ["check", file] => {
             let path = PathBuf::from(file);
-            let id = path.file_stem().and_then(|s| s.to_str()).filter(|id| is_id(id)).ok_or_else(|| format!("{file}: a driver is named after its file, in small letters, digits and dashes"))?;
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or_default();
             let source = std::fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
-            serde_json::to_string_pretty(&drivers.read(id, &source)?).map_err(|e| e.to_string())
+            serde_json::to_string_pretty(&drivers.read(name, &source)?).map_err(|e| e.to_string())
         }
         _ => Err("waveglass driver list, or waveglass driver check [file]".into()),
     }

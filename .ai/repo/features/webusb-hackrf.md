@@ -19,7 +19,7 @@ It opens, tunes, receives from and releases a HackRF One over WebUSB, and says w
 
 ## What it does not do
 
-It sends no request that transmits, and it does not drive any other SDR. Its browser test drives a model of the radio; a run with a real HackRF is not recorded yet.
+It sends no request that transmits, and it does not drive an SDR of another protocol: a driver file can rename and narrow this one, not teach the page a new one. Its browser test drives a model of the radio; a run with a real HackRF is not recorded yet.
 
 ## Evidence
 
@@ -29,7 +29,7 @@ It sends no request that transmits, and it does not drive any other SDR. Its bro
 - test: a browser without WebUSB says so
 - doc: ### A HackRF on this computer (WebUSB)
 - explained: this browser has no WebUSB
-- ui: btn-usb
+- ui: add-connect
 - opens: ?f=99.000&m=wfm
 
 ## Existence

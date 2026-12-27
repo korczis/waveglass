@@ -110,7 +110,8 @@ function factory(root) {
       const db = Array.from(this.view(this.x.ag_dsp_output(this.h), n), tenth);
       const k = this.x.ag_dsp_spectrum_peaks(this.h, 16, 8, 6);
       const rows = new Float64Array(this.x.memory.buffer, this.x.ag_dsp_spectrum_peaks_data(this.h), 4 * k);
-      const peaks = Array.from({ length: k }, (_, i) => ({ hz: freq + rate * rows[4 * i + 1], db: tenth(rows[4 * i + 2]), bin: rows[4 * i] }));
+      // the top between the bins; NaN at the band's edge, where the middle of the bin stands in
+      const peaks = Array.from({ length: k }, (_, i) => ({ hz: freq + rate * (rows[4 * i + 3] || rows[4 * i + 1]), db: tenth(rows[4 * i + 2]), bin: rows[4 * i] }));
       return { db, averages: this.x.ag_dsp_spectrum_averages(this.h), floor: tenth(this.x.ag_dsp_spectrum_floor(this.h)), peaks };
     }
   }
@@ -159,7 +160,7 @@ function factory(root) {
 // transmitters (offset, level, tone, deviation, stereo, RDS, noise), made here and paced `lead`
 // seconds ahead of the Worker's clock as a radio's stream would be; or `url`, the server's
 // channel (/api/iq: 16-bit I and Q at the plan's rate), paced by the network; or `feed`, the
-// page's own radio (a HackRF over USB, src/usb.js): 8-bit I and Q at the radio's rate, the station
+// page's own radio (a receiver over USB, src/usb.js): 8-bit I and Q at the radio's rate, the station
 // `offset` Hz from its centre, posted by the page as it arrives. Each block is answered with its
 // audio (transferred) and the receiver's readings.
 function air(self) {
