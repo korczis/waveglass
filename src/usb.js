@@ -10,8 +10,6 @@
 // docs/consensus/2026-12-14-webusb-hackrf/.
 (function () {
   'use strict';
-  const VENDOR_ID = 0x1d50;
-  const PRODUCT_ID = 0x6089;
   // libhackrf's vendor requests, by number; every one goes to the device.
   const REQ = { SET_TRANSCEIVER_MODE: 1, SAMPLE_RATE_SET: 6, BASEBAND_FILTER_BANDWIDTH_SET: 7,
     BOARD_ID_READ: 14, VERSION_STRING_READ: 15, SET_FREQ: 16, AMP_ENABLE: 17, SET_LNA_GAIN: 19, SET_VGA_GAIN: 20 };
@@ -22,8 +20,6 @@
   // The MAX2837's baseband filters, Hz (libhackrf max2837_ft).
   const FILTERS = [1750000, 2500000, 3500000, 5000000, 5500000, 6000000, 7000000, 8000000, 9000000,
     10000000, 12000000, 14000000, 15000000, 20000000, 24000000, 28000000];
-  // What a page can take: above 10 MS/s USB 2 and the receiver in a Worker leave no margin.
-  const RATES = [2e6, 4e6, 8e6, 10e6];
   const TRANSFER = 262144; // bytes of one bulk transfer: 16 ms at 8 MS/s
   const IN_FLIGHT = 4; // transfers the radio may fill at once
   const QUEUE = 8; // blocks the receiver may hold before new ones are dropped
@@ -117,13 +113,31 @@
   // ---- the page's client ---------------------------------------------------------------------------------
   // The same client the page has for the server and the demo: status, tune, connect (frames)
   // and audioSource (the receiver), for an opened radio.
-  async function createUsbRadio(device, start, records, all) {
+  async function createUsbRadio(device, start, records, all, own) {
     const demo = window.WaveglassDemo;
-    const limits = { ...demo.LIMITS, rates: RATES };
+    const limits = { ...demo.LIMITS, ...own }; // what its record says it takes
+    const stages = [...limits.gains, ...limits.switches].map((x) => x.id);
+    const none = { lna: 0, vga: 0, amp: false }; // a stage its record leaves out stays at rest
+    const alone = stages.find((id) => !(id in none));
+    if (alone) throw new Error(`this radio has no stage ${alone}: its record may name lna, vga and amp`);
+    const begins = Object.fromEntries([...limits.gains, ...limits.switches].map((x) => [x.id, x.default]));
+    const rate = limits.rates.includes(start.rate) ? start.rate : limits.rates.includes(demo.DEFAULTS.rate) ? demo.DEFAULTS.rate : limits.rates[0];
+    const freq = Math.min(limits.freq[1], Math.max(limits.freq[0], start.freq || demo.DEFAULTS.freq));
+    /** What is asked for of the radio, on the steps its record names. */
+    const allowed = (p, u) => {
+      const flat = { ...u, ...u.gains, ...u.switches };
+      const alien = Object.keys(none).find((k) => k in flat && !stages.includes(k));
+      if (alien) throw new Error(`unknown parameter: ${alien}`);
+      const q = demo.validate(p, u, limits);
+      for (const g of limits.gains) q[g.id] = window.WaveglassParams.snap(g, q[g.id]);
+      return q;
+    };
     const radio = await open(device);
     // it starts where the page was; the front end of another radio stays with that one
-    const own = Object.fromEntries(Object.entries(start).filter(([k]) => k in demo.DEFAULTS));
-    const first = demo.validate(demo.DEFAULTS, { ...own, rate: RATES.includes(start.rate) ? start.rate : 8e6 }, limits);
+    const { listen = 0, ...rest } = start;
+    const kept = Object.fromEntries(Object.entries(rest).filter(([k]) => (k in demo.DEFAULTS && !(k in none)) || ['gains', 'switches'].includes(k)));
+    // nobody asked for the station anew: one that this rate or centre does not reach is let go, not refused
+    const first = allowed({ ...demo.DEFAULTS, ...none, ...begins, listen }, { ...kept, rate, freq });
     const pick = window.WaveglassProfiles.chosen(all);
     const at = (p) => ({ rate: p.rate, offset: p.listen ? p.listen - p.freq : 0 });
     // a receiver this page does not know, or knows otherwise, stays with the radio it was on
@@ -132,7 +146,7 @@
     const wish = (u) => {
       const { radio: its, choice, expect } = window.WaveglassProfiles.parted(u);
       if (expect !== undefined && expect !== pick.number) throw new Error('somebody tuned since: read the plan again');
-      const p = demo.validate(params, its, limits);
+      const p = allowed(params, its);
       return [p, pick.ask(choice, at(p))];
     };
     params.lna = lnaGain(params.lna);
@@ -179,7 +193,7 @@
     };
     const stop = radio.start(take, (e) => { failure = e; });
     const timer = setInterval(() => {
-      if (failure) { for (const s of subs) s.onState(`the radio stopped: ${failure.message}`); return; }
+      if (failure) { for (const s of subs) s.onState(`the radio stopped: ${failure.message}`, true); return; }
       const f = frame();
       if (f) for (const s of subs) s.onFrame(f);
     }, 100);
@@ -237,10 +251,24 @@
     };
   }
 
-  const supported = () => typeof navigator !== 'undefined' && !!navigator.usb && window.isSecureContext;
-  // The radio, chosen by the person in the browser's own chooser.
-  const request = () => navigator.usb.requestDevice({ filters: [{ vendorId: VENDOR_ID, productId: PRODUCT_ID }] });
+  /** The driver (src/gear/local.js): `tuning()` is what the page is tuned to, `records` the devices it can hear. */
+  const make = ({ say, heard, tuning, records, profiles, onBlock }) => ({
+    async open(device, { settings, limits }) {
+      const from = { ...await tuning(), ...settings };
+      const all = await profiles();
+      const source = await createUsbRadio(device, from, records, all, limits).catch(async (e) => {
+        if (device.opened) await device.close().catch(() => {}); // half open it would be lost to every other program
+        throw e;
+      });
+      source.onBlock = (q, perf) => onBlock(q, perf); // its receiver's readings stand for the channel, as this browser's do (rx=browser)
+      const { version } = (await source.status()).devices[0];
+      return { source, note: say('{1} · firmware {2}', source.board, version || '?'), close: () => source.close() };
+    },
+    // the usual causes: another program holds the radio, or (Windows) it has no WinUSB driver
+    why: (e) => say('could not open the radio: {1}', heard(e.message)),
+  });
+  window.WaveglassDrivers.push({ code: 'hackrf', api: 'usb', make });
 
-  window.WaveglassUsb = { supported, request, createUsbRadio, open, freqBytes, rateBytes, filterFor, lnaGain, vgaGain,
-    REQ, VENDOR_ID, PRODUCT_ID, RATES };
+  window.WaveglassUsb = { createUsbRadio, open, freqBytes, rateBytes, filterFor, lnaGain, vgaGain,
+    REQ };
 })();

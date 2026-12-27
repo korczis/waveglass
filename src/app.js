@@ -10,6 +10,7 @@
   const MODULATIONS = JSON.parse(document.getElementById('modulations-data').textContent); // algoglyph's, made and planned
   const BANDS = JSON.parse(document.getElementById('bands-data').textContent);
   const DEVICES = JSON.parse(document.getElementById('protocols-data').textContent);
+  const RECORDS = JSON.parse(document.getElementById('drivers').textContent); // drivers/*.json by their names
   const PRESETS = BANDS.map(({ label, mhz, mode, step }) => ({ label, mhz, mode, step })); // as the MCP tool answers them
   // The DSP stages and the algoglyph plate of each (server/algoglyph-plates.json, inlined at build):
   // the sidebar's DSP chain is rendered from it, and the dsp_chain tool answers with it.
@@ -79,6 +80,8 @@
   // A radio host with WAVEGLASS_TOKEN set takes a tune only with it: kept in this browser, for this host.
   const TOKEN_KEY = 'waveglass.token';
   const board = window.WaveglassBoard.create({ storage: window.localStorage });
+  const STATES = { 'no answer': say('no answer'), connecting: say('connecting'), 'in use': say('in use'), connected: say('connected'), reconnecting: say('reconnecting'), stopped: say('stopped'), available: say('available'), away: say('away'), paused: say('paused'), 'no device': say('no device') };
+  window.WaveglassDevicesPage.said((w) => STATES[w], { remote: say('Over the internet') });
   /** A waveglass server as a source: this page's own, or with `base` one at another address. */
   function serverSource(base = '') {
     const at = (p) => (base ? `${base}/${p}` : bridges.path(p));
@@ -93,7 +96,7 @@
       return json;
     }
     return {
-      simulated: false, address: base, token,
+      simulated: false, address: base, id: base && `address:${base}`, token,
       keepToken(v) { if (v) localStorage.setItem(key(), v); else localStorage.removeItem(key()); },
       status: (signal) => api('api/status', { signal }),
       tune: (u) => api('api/tune', { body: u }),
@@ -114,14 +117,14 @@
   const selectRadio = window.WaveglassRadioChoice();
   let sourceVersion = 0; // two different bridges can share the same live source object
   // The radio this server reaches for the page, when it reaches several (src/bridges.js).
-  const bridges = window.WaveglassBridges({ box: $('bridges'), list: $('bridges-list'), say, word, shown: () => state.src === live, async onChange(picked) {
+  const bridges = window.WaveglassBridges({ help: $('bridges'), say, word, shown: () => state.src === live, showing: () => onPage(), async onChange(picked) {
     if (state.src !== live && !picked) return true; // another radio plays on: this one is asked when it is chosen
-    if (picked) selectRadio();
+    if (picked) { selectRadio(); await ready; }
     const answered = await take(live, { again: true });
     if (answered && picked) radios.close();
     return answered;
   } });
-  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), records: JSON.parse($('drivers').textContent) });
+  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), say, records: JSON.parse($('drivers').textContent), onSet: async (u) => { if (!(await tune(u))) fillForm(); } });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
@@ -255,8 +258,10 @@
   const sayLacking = () => notice(say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short));
   const beyond = (band) => say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
   let began = false; // a radio has answered
-  /** Whether what needs a radio can be used. The language, the theme, the help and a Flipper need none. */
+  let idle = 0;      // until it does, its controls go off after a moment
+  /** Whether what needs a radio can be used. The language, the theme, the help and the choice of another radio need none. */
   function usable(on) {
+    clearTimeout(idle);
     began = on;
     for (const el of document.querySelectorAll('[data-needs-radio]')) el.inert = !on;
   }
@@ -268,6 +273,7 @@
     const { tune: t } = url;
     if (!t.freq && t.listen && state.params) Object.assign(t, { ...listenUpdate(t.listen), ...t });
     if (named && !t.freq) {
+      if (url.remote) { url.band = named; return; } // what that radio receives it says once it has opened
       const at = window.WaveglassBandList.opens(named, state.limits.freq);
       if (at) Object.assign(t, placed(at, named, t.rate)); else notice(beyond(named));
     }
@@ -339,22 +345,24 @@
     verify.textContent = say('Verify');
     $('in-remote-key').value = '';
   }
-  function askKey(hz) {
+  function askKey(hz, band) {
     cancelRequest();
     state.refused = 'tuning this radio needs its key';
     if (hz) {
-      requested = { id: state.src.remote, hz };
+      requested = { id: state.src.remote, hz, band };
       const target = (hz / 1e6).toLocaleString(LANG,
         { minimumFractionDigits: 3, maximumFractionDigits: 6 });
       verify.textContent = say('Verify and tune to {1} MHz', target);
     }
     $('tune-error').classList.add('hidden');
     remotes.focusCurrent();
+    $('remote-key').open = true;
     radios.open();
-    $('in-remote-key').focus();
+    $('in-remote-key').focus({ preventScroll: true });
+    $('remote-key-form').scrollIntoView({ block: 'nearest' }); // whole, with what stands under the field
     return false;
   }
-  $('btn-unlock').addEventListener('click', () => askKey());
+  $('btn-unlock').addEventListener('click', () => askKey(dropped, droppedBand));
   let latest = 0;
   let sending = 0;
   function supersede() {
@@ -662,7 +670,13 @@
     $('goto-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
       const hz = parseFrequency($('goto').value);
-      if (hz) { setDial(hz, true); $('goto').value = ''; $('goto').blur(); }
+      if (hz) { setDial(hz, true); $('goto').value = ''; $('goto').blur(); return; }
+      if (!$('goto').value.trim()) return;
+      rail.show('tune'); // a name: the field of the bands knows it
+      $('bands-find').value = $('goto').value.trim();
+      paintBands();
+      $('bands-find').focus();
+      $('goto').value = '';
     });
   }
   // "99.2", "99,2", "446.00625", "1090", "145500k", "2.437G", "98 MHz"
@@ -724,6 +738,13 @@
   }
   // A band only looked at: a radio older than such a profile goes on with what it has, unsaid.
   const receiveIn = (band) => (band.audible || kinds.has(band.mode) ? known(band.mode) : {});
+  /** Tunes this radio to a module: its middle, its width and its receiver. */
+  async function tuneTo(band) {
+    const at = window.WaveglassBandList.opens(band, state.limits.freq);
+    const ok = await tune({ ...at, rate: rateFor(band.rate), ...receiveIn(band) });
+    if (ok) setStep(band.step);
+    return ok;
+  }
   const heardWith = (band) => (kinds.hears(band.hear) ? band.hear : kinds.name(kinds.quick[0].id));
   /** The receiver of the band a tune goes to, when it is another one than runs now; null to stay. */
   function receiverAt({ freq, listen, rate }, { hand, params: p } = { hand: state.hand, params: state.params }) {
@@ -910,7 +931,7 @@
   const placed = (at, band, asked) => window.WaveglassCarrier.place(at, band, RADIOS,
     { ...state.limits, ...(asked ? { rates: [asked] } : {}), rate: asked || rateFor(band.rate) });
   function paintLimits(limits) {
-    frontEnd.paint(limits);
+    gear.send({ type: 'described', id: idOf(state.src), params: frontEnd.paint(limits) });
     $('in-rate').innerHTML = limits.rates.map((r) => `<option value="${Number(r)}">${r / 1e6} MHz</option>`).join('');
     $('in-fft').innerHTML = limits.ffts.map((n) => `<option value="${Number(n)}">${Number(n)}</option>`).join('');
     // another radio receives other bands
@@ -1587,7 +1608,7 @@
       const raw = String(frame.error).replace(/^\w+: /, ''); // without the kind of error before it
       const none = /^no (\w+) device matches$/.exec(raw); // the driver's words for an empty USB bus
       const why = none ? say('the computer with the server sees no {1}', none[1]) : heard(raw);
-      badge(say('error: {1}', why), 'red');
+      gear.send({ type: 'lost', id: gear.get().current, why: say('error: {1}', why) }); // its stream is called again
       $('no-radio-why').textContent = why;
       $('no-radio-check').classList.toggle('hidden', /radio bridge/.test(raw)); // it is not at this server's computer
       $('no-radio-demo').href = demoLink();
@@ -1605,7 +1626,7 @@
     if (state.stamps.length > 1) {
       state.fps = (state.stamps.length - 1) / ((now - state.stamps[0]) / 1000);
     }
-    badge(frame.simulated ? say('streaming') : say('live'), 'green'); // the SIMULATED badge says the rest
+    gear.send({ type: 'opened', id: gear.get().current, note: frame.simulated ? say('streaming') : say('live') }); // the SIMULATED badge says the rest
     // the radio just came back and its status is on the way, or it answered before the charts were made
     if (!state.params || !charts['chart-spectrum']) return;
     // while this page demodulates, what it shows of the channel is its own receiver's reading
@@ -1709,7 +1730,7 @@
   window.WaveglassProfileEditor({ $, say, word, heard, esc, start: $('profile-example').textContent.trim(), target: () => (state.src === live
     ? { where: say('For everybody who uses this server\'s radio.'), own: added, ...onServer }
     : state.src.remote || state.src.address ? { where: say('This radio stands elsewhere: who runs it adds its receivers.'), own: added, install: elsewhereOnly, remove: elsewhereOnly }
-      : { where: say('Kept in this browser, for the simulated radio and a HackRF on this computer.'), own: () => mine.own().map((p) => ({ ...p, label: kinds.has(p.id) ? kinds.get(p.id).label : p.id })), install: mine.install, remove: mine.remove }) });
+      : { where: say('Kept in this browser, for the simulated radio and one plugged into this computer.'), own: () => mine.own().map((p) => ({ ...p, label: kinds.has(p.id) ? kinds.get(p.id).label : p.id })), install: mine.install, remove: mine.remove }) });
   async function elsewhereOnly() { throw new Error(say('This radio stands elsewhere: who runs it adds its receivers.')); }
   const signalList = window.WaveglassSignals({ list: $('signals-list'), count: $('signals-count'), genre, name: (hz) => nameAt(hz),
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
@@ -1801,16 +1822,28 @@
   }
 
   // ---- connection -----------------------------------------------------------------------------------
-  let said = [say('connecting'), 'gray'];
-  const connBadge = () => badge(...said);
-  function badge(text, color) {
-    said = [text, color];
-    $('listen-only').classList.toggle('hidden', !locked());
-    radios.paint({ name: radioName(), state: text, tone: color === 'green' ? 'on' : 'idle' });
+  // What the page knows of its devices is in one store, and every place that shows one reads the same
+  // picture of it (src/gear/page.js). What happens here is told to it by name.
+  const { gear } = window.WaveglassDevicesPage;
+  /** The device a source is, in the list. */
+  const idOf = (src) => src.id || (src.remote ? `remote:${src.remote}` : src.simulated ? 'home:sim' : bridges.several() ? `bridge:${bridges.chosen()}` : 'home:server');
+  /** The page's source and the list's current device are one: the radio behind this server may be known by
+   *  another name once its bridges are. */
+  function onPage() {
+    const id = idOf(state.src);
+    const was = window.WaveglassGear.find(gear.get(), gear.get().current);
+    if (was && was.id === id) return;
+    gear.send({ type: 'open', id });
+    gear.send({ type: 'show', id });
+    if (!was) return;
+    if (was.phase === 'on') gear.send({ type: 'opened', id, note: was.note });
+    gear.send({ type: 'described', id, params: was.params });
+    gear.send({ type: 'closed', id: was.id });
+    paintRadios();
   }
   function connect() {
     if (state.close) state.close();
-    state.close = state.src.connect(onFrame, (s) => badge(heard(s), 'gray'));
+    state.close = state.src.connect(onFrame, (s, over) => gear.send({ type: over ? 'failed' : 'lost', id: gear.get().current, why: heard(s) }));
   }
   function pause() {
     state.paused = !state.paused;
@@ -1824,7 +1857,8 @@
     $('pause-icon').setAttribute('d', state.paused
       ? 'M6 4v16l14-8z' : 'M5 4h5v16H5zM14 4h5v16h-5z');
     $('pause-label').textContent = state.paused ? say('Resume') : say('Pause');
-    if (state.paused) { state.close(); state.close = null; badge(say('paused'), 'gray'); } else connect();
+    if (state.paused) { state.close(); state.close = null; } else connect();
+    gear.send({ type: 'pause', on: state.paused });
   }
 
   // ---- audio ----------------------------------------------------------------------------------------
@@ -1985,6 +2019,7 @@
     { keys: ['M'], what: say('Mute'), run: () => toggleMute() },
     { keys: ['S'], what: say('Keep the station in memories, or forget it'), run: () => toggleRemember() },
     { keys: ['R'], what: say('Record what you hear, or end the recording'), run: () => clip.toggle() },
+    { keys: ['G'], what: say('Find a band, a channel or a frequency'), run: () => { rail.show('tune'); $('bands-find').focus(); } },
     { keys: ['/'], what: say('Go to a frequency'), run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
     { keys: ['F'], what: say('Spectrum full screen'), run: () => setMax(!state.maximized) },
     { keys: ['B'], early: true, what: say('Fold the pane beside the rail, or open it'), run: () => rail.press(rail.open()) },
@@ -2055,12 +2090,11 @@
       $('now-playing').parentElement.append($('hearing'));
       $('tune-up').after($('btn-remember'));
     }
-    rail.paint();
     Object.values(charts).forEach((chart) => chart.resize());
   }
   function initSidebar() {
     // A catalogue link opens the requested controls. Only a separate click may request USB.
-    const requested = new URLSearchParams(location.search).get('pane');
+    const requested = new URLSearchParams(location.search);
     const btn = $('toggleSidebarMobile');
     const paint = (on) => {
       $('sidebar').classList.toggle('hidden', !on);
@@ -2093,8 +2127,11 @@
       wide.addEventListener('change', () => { if (drawer.isVisible()) drawer.hide(); else column(); rail.paint(); });
       column();
       rail.paint();
-      if (requested === 'flipper') rail.show('flipper');
-      if (requested === 'radios') radios.open();
+      // a link of before the types had a list names a type where a pane stood (?pane=<type>): it leads to the same place
+      const pane = requested.get('pane');
+      const known = adding.choose(pane === 'radios' ? requested.get('type') : pane);
+      if (known || pane === 'radios') radios.open();
+      if (known) radios.add(true);
     });
   }
 
@@ -2283,7 +2320,7 @@
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision.slice(0, 7);
       state.station = word(s.station);
-      connBadge();
+      if (!state.demo && !state.src.usb) gear.send({ type: 'named', id: idOf(state.src), title: state.station });
       $('token-form').classList.toggle('hidden', !s.tune_needs_token);
       const svc = Object.entries(s.services).map(([name, st]) =>
         `<span class="me-2 mb-1 inline-block text-xs font-medium px-2.5 py-0.5 rounded-sm ${TONE[st === 'active' ? 'green' : 'red']}">${esc(name)}: ${esc(st)}</span>`).join('');
@@ -2413,7 +2450,6 @@
     if (!(await tune(update))) throw new Error(state.refused || 'superseded');
     return state.params;
   }
-  let flipperStatus;
   function onlyKnown(tool, a) {
     const its = SPEC.tools.find((t) => t.name === tool).inputSchema.properties;
     const unknown = Object.keys(a).filter((k) => !(k in its)).sort();
@@ -2421,7 +2457,9 @@
   }
   const AGENT = {
     async status() {
-      return { ...await state.src.status(), page: { flipper: flipperStatus() } };
+      // what this browser may use, from the list as it is: no device is asked, and none is named by its own number
+      const devices = gear.get().devices.filter((d) => d.way === 'local').map((d) => ({ type: /^local:(.*)-\d+$/.exec(d.id)[1], state: d.phase, can: d.can }));
+      return { ...await state.src.status(), page: { usb: !!browser.usb, serial: !!browser.serial, devices } };
     },
     bridges: () => (state.src === live ? bridges.known() : { schema: 'waveglass-bridges/1', bridges: [] }),
     presets: () => PRESETS,
@@ -2535,6 +2573,10 @@
     // Transfer ownership before the first await. Each switch releases exactly
     // its predecessor, even if a third radio answers during shutdown.
     const version = ++sourceVersion;
+    const was = gear.get().current;
+    const id = idOf(src);
+    gear.send({ type: 'open', id });
+    gear.send({ type: 'show', id });
     supersede(); // a reply of the radio before is not this one's
     state.view = wanted = null;
     const stopped = stopAudio();
@@ -2544,12 +2586,14 @@
     state.demo = src.simulated;
     if (survey) survey.begin();
     $('demo-banner').classList.toggle('hidden', !state.demo);
-    if (old.usb) paintUsb('');
     await stopped;
-    if (old !== src && old.close) await old.close();
+    // chosen again meanwhile, the one before is the page's once more and stays open
+    if (old !== src && old !== state.src && old.close) await old.close();
+    if (was !== id && was !== gear.get().current) gear.send({ type: 'closed', id: was });
     if (version !== sourceVersion) return false;
     const s = await refreshStatus(status);
     if (version !== sourceVersion) return false;
+    gear.send({ type: s ? 'opened' : 'lost', id });
     if (s) { takeLimits(s.limits); state.params = s.params; }
     state.hand = false; // what was picked was picked for the radio before
     const theirs = heedOthers(s);
@@ -2568,98 +2612,67 @@
   // What the page began with: this server's radio, or the simulator where there is no server.
   async function goHome() {
     selectRadio();
+    await ready;
     if (await take(state.home)) radios.close();
   }
-  const WAYS = { usb: 'HackRF One', sim: say('Simulated radio') };
-  const radioName = () => (state.src.usb ? WAYS.usb : state.demo ? WAYS.sim : state.station || say('This server\'s radio'));
   function paintRadios() {
     const own = state.home === live;
-    homeRows([...(own && !bridges.several() ? [{ id: 'server', name: state.src === live ? radioName() : say('This server\'s radio'), about: say('beside the server of this page'), tone: 'on', current: state.src === live }] : []),
-      { id: 'sim', name: WAYS.sim, about: say('invented stations, received by the real receiver'), tone: 'on', current: state.demo && !remotes.wanted() }]);
+    homeRows([...(own && !bridges.several() ? [{ id: 'server', name: say('This server\'s radio'), about: say('beside the server of this page') }] : []),
+      { id: 'sim', name: say('Simulated radio'), about: say('invented stations, received by the real receiver') }]);
     bridges.repaint();
     addresses.paint();
     $('radio-public').classList.toggle('hidden', !own);
     $('in-token').value = state.src.token ? state.src.token() : '';
-    connBadge();
+    $('listen-only').classList.toggle('hidden', !locked());
+    paintDropped();
+    paintWaiting();
   }
-  // ---- a radio on this computer: a HackRF over WebUSB (src/usb.js) ---------------------------------
-  // Connecting it makes it the page's source in place of the server or the simulator; the
-  // receiver then always runs here. It is opened by a click only, and closed by one.
-  const usbRow = window.WaveglassRadioAction($('btn-usb'), WAYS.usb, 'WebUSB');
-  usbRow(say('opening…'), 'idle');
-  function paintUsb(text, error = false) {
-    const on = !!state.src.usb;
-    usbRow(on ? say('Disconnect the HackRF') : say('Connect a HackRF'),
-      error ? 'off' : on ? 'on' : 'idle');
-    $('btn-usb').setAttribute('aria-pressed', String(on));
-    $('btn-usb-forget').classList.toggle('hidden', !on);
-    $('usb-state').textContent = text;
-    danger($('usb-state'), error);
+  // ---- devices on this computer (src/gear/local.js) -------------------------------------------------
+  // One that receives takes the place of the page's own source; the receiver then runs here. It is
+  // opened by a click only, and closed by one. One that does not is worked in its own pane beside it.
+  // what is said about a radio stands where it was asked for: under Connect, else over the lists
+  const teller = (id) => (text, bad = false) => { if (adding && adding.sending()) adding.tell(text, bad); else { $(id).textContent = text; danger($(id), bad); } };
+  const tellLocal = teller('local-state');
+  let adding = null;
+  let served = null; // the drivers of this page's server (GET /api/drivers), when it has one that manages its radios
+  const ownDrivers = window.WaveglassOwnDrivers({ board, shipped: RECORDS, rhai: async () => { host = host || await window.WaveglassBands.interpreter(await partOf('rhai.wasm')); return host; } });
+  let host = null;
+  const records = () => ({ shipped: RECORDS, server: served || {}, own: ownDrivers.records() });
+  const browser = window.isSecureContext ? { usb: navigator.usb, serial: navigator.serial } : {};
+  const unit = window.WaveglassFrontEnd({ box: $('unit-params'), esc, word, say, prefix: 'unit', onSet: async (u, d) => {
+    const link = nearby.link(gear.get().inspected);
+    let said = '';
+    try { await link.set(u, d); } catch (e) { said = heard(e.message); }
+    unit.fill(link.values()); // what is in force, whatever was asked for
+    $('unit-state').textContent = said;
+  } });
+  let begun = null; // called once
+  const ready = new Promise((resolve) => { begun = resolve; }); // the page has a source of its own to give up
+  /** The page can show a radio. Also when its start failed: another radio may be just what the reader needs then. */
+  function begin() {
+    if (!begun) return;
+    const go = begun;
+    begun = null;
+    usable(true);
+    try { initCharts(); } finally { go(); }
   }
-  async function connectUsb() {
-    const choice = selectRadio();
-    const usb = window.WaveglassUsb;
-    let device;
-    try {
-      device = await usb.request();
-      if (choice.aborted) return;
-    } catch (e) {
-      if (choice.aborted) return;
-      paintUsb(e.name === 'NotFoundError' ? say('no radio chosen: plug it in, and choose it in the browser\'s window') : say('no radio chosen: {1}', heard(e.message)), e.name !== 'NotFoundError');
-      return;
-    }
-    try {
-      paintUsb(say('opening…'));
-      // the tuning goes along; the server's radio keeps its own stages and switches
-      const { gains, switches, ...tuning } = state.params || {};
-      const radio = await usb.createUsbRadio(device, tuning, DEVICES.protocols, await ownProfiles());
-      if (choice.aborted) {
-        await radio.close();
-        paintUsb('');
-        return;
-      }
-      // its receiver's readings stand for the channel, as this browser's receiver's do (rx=browser)
-      radio.onBlock = (q, perf) => { state.local = q; state.perf = perf; paintReceiverCost(); };
-      state.usbDevice = device;
-      if (!await take(radio)) return;
-      radios.close();
-      paintUsb(say('{1} · firmware {2}', radio.board, (await radio.status()).devices[0].version || '?'));
-    } catch (e) {
-      if (device.opened && state.src.usb !== true) await device.close().catch(() => {});
-      if (choice.aborted) { paintUsb(''); return; }
-      // the usual causes: another program holds the radio, or (Windows) it has no WinUSB driver
-      paintUsb(say('could not open the radio: {1}', heard(e.message)), true);
-    }
-  }
-  async function disconnectUsb(why) {
-    await goHome();
-    paintUsb(why || say('disconnected'));
-  }
-  function initUsb() {
-    const usb = window.WaveglassUsb;
-    if (!usb.supported()) {
-      $('btn-usb').disabled = true;
-      paintUsb(say('this browser has no WebUSB: Chrome or Edge, on a secure page, has it'), true);
-      return;
-    }
-    $('btn-usb').disabled = false;
-    $('btn-usb').addEventListener('click', async () => {
-      $('btn-usb').disabled = true;
-      try { await (state.src.usb ? disconnectUsb() : connectUsb()); }
-      finally { $('btn-usb').disabled = false; }
+  const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, kinds: { get: () => board.get('kinds'), set: (all) => board.set('kinds', all) }, say, word, heard, tell: tellLocal, leave: goHome, select: selectRadio,
+    async take(source) { await ready; return take(source); },
+    context: { $, say, heard, danger, records: DEVICES.protocols,
+      // the tuning goes along; another radio keeps its own stages and switches
+      async tuning() { await ready; const { gains, switches, settings, ...tuning } = state.params || {}; return tuning; }, profiles: ownProfiles,
+      onBlock(q, perf) { state.local = q; state.perf = perf; paintReceiverCost(); } },
+    opened(id) { radios.close(); if (gear.get().current !== id) rail.show('radio'); } });
+  const putLocal = window.WaveglassDevicesPage.way('local', { title: say('On this computer'), choose: (key) => nearby.connect(`local:${key}`), acts: (d) => nearby.acts(d) });
+  function initLocal() {
+    let inspected = null;
+    gear.on((s, e) => { // the settings of a device worked by itself
+      if (s.inspected !== inspected) { inspected = s.inspected; $('unit-state').textContent = ''; } // what was said of another one
+      const link = ['inspect', 'opened'].includes(e.type) && nearby.link(s.inspected);
+      if (link && link.params) { unit.paint({ params: link.params }); unit.fill(link.values()); }
     });
-    // the browser keeps its permission for this site; forgetting it is one click
-    $('btn-usb-forget').addEventListener('click', async () => {
-      const device = state.usbDevice;
-      await disconnectUsb(say('forgotten: the browser asks again next time'));
-      if (device.forget) await device.forget();
-    });
-    navigator.usb.addEventListener('disconnect', (e) => {
-      if (state.src.usb && e.device === state.usbDevice) disconnectUsb(say('the HackRF was unplugged'));
-    });
-    // best effort: a closing page may not finish this, and then the radio receives until replugged
-    window.addEventListener('pagehide', () => { if (state.src.usb) state.src.close(); });
-    paintUsb('');
+    window.addEventListener('pagehide', () => nearby.letGo());
+    return nearby.refresh();
   }
 
   // ---- a radio over the internet (src/remote.js) ---------------------------------------------------
@@ -2667,43 +2680,137 @@
   const remotes = window.WaveglassRemotes({ $, select: selectRadio, config: JSON.parse($('remote-spec').textContent), say, word, heard, danger,
     wants: () => state.params && { covers: String((state.params.listen || state.params.freq) / 1e6), mode: mode() },
     async join(source) {
+      await ready;
       const resume = state.src.remote === source.remote && !!state.player;
       const choice = requested;
+      const band = linkedBand;
+      const kept = linked === null && locked() ? droppedBand : null;
+      const asked = linked ?? (locked() ? dropped : dialled());
+      linked = linkedBand = null;
       await take(source);
       if (state.src !== source) return;
+      const at = band && window.WaveglassBandList.opens(band, state.limits.freq);
+      const hz = at ? at.listen || at.freq : asked;
+      dropped = hz && hz !== dialled() ? hz : 0;
+      droppedBand = at ? band : kept;
+      if (band && !at) { $('tune-error').textContent = beyond(band); $('tune-error').classList.remove('hidden'); }
+      paintDropped();
       if (choice && choice === requested && source.remote === choice.id && source.mayTune) {
         cancelRequest();
-        if (await setDial(choice.hz, true)) radios.close();
+        if (await (choice.band ? tuneTo(choice.band) : setDial(choice.hz, true))) radios.close();
       } else if (choice && choice.id !== source.remote) cancelRequest();
       if (resume && state.src === source && state.params.listen) await startAudio();
     },
-    leave: goHome, changed: () => paintRadios() });
+    leave: goHome, changed: () => callsRemote() });
+  let linked = null; // the frequency a link to a radio names, 0 when it names none
+  let linkedBand = null; // the module it names instead
+  let dropped = 0; // the frequency that was asked for before a radio that only its key tunes
+  let droppedBand = null; // the module it is the frequency of, when a module was asked for
+  const dialled = () => state.params && (state.params.listen || state.params.freq);
+  function paintDropped() {
+    if (!locked()) dropped = 0;
+    if (!dropped) droppedBand = null;
+    const mhz = (hz) => (hz / 1e6).toFixed(3);
+    $('listen-why').classList.toggle('sm:inline', !dropped);
+    $('dropped').textContent = droppedBand ? say('{1} was asked for and is not tuned: this radio stays at {2} MHz. Its key allows tuning.', word(droppedBand.label), mhz(dialled()))
+      : dropped ? say('{1} MHz was asked for and is not tuned: this radio stays at {2} MHz. Its key allows tuning.', mhz(dropped), mhz(dialled())) : '';
+  }
+  let waiting = 0; // real radios over the internet that can be heard, while this page has only a simulated one
+  function paintWaiting() {
+    const n = state.demo ? waiting : 0;
+    const text = !n ? '' : n === 1 ? say('1 real radio can be heard: choose it') : say('{1} real radios can be heard: choose one', n);
+    for (const id of ['radio-waiting', 'btn-waiting']) $(id).classList.toggle('hidden', !n);
+    $('waiting-count').textContent = n || '';
+    for (const id of ['waiting-said', 'btn-waiting']) $(id).textContent = text;
+  }
+  async function askWaiting() { waiting = (await remotes.waiting()).length; paintWaiting(); }
+  /** What src/remote.js does about a radio, told to the store: which it calls, and that it gave up. */
+  function callsRemote() {
+    const id = remotes.wanted() && `remote:${remotes.wanted()}`;
+    if (id) {
+      gear.send({ type: 'met', id, way: 'remote', name: remotes.wanted(), can: ['spectrum'] });
+      if (!state.src || idOf(state.src) !== id) gear.send({ type: 'open', id });
+    }
+    const why = $('remote-state');
+    for (const d of gear.get().devices) {
+      if (d.way === 'remote' && d.phase === 'opening' && d.id !== id) gear.send(why.classList.contains('text-fg-danger') ? { type: 'failed', id: d.id, why: why.textContent } : { type: 'closed', id: d.id });
+    }
+    if (state.src && state.src.remote && !state.src.mayTune) $('remote-key').open = true;
+    paintRadios();
+  }
 
   // ---- the selector in the top bar, and the radios kept by their address ---------------------------
   const radios = window.WaveglassRadios({ $, onClose: cancelRequest, wide: window.matchMedia('(min-width: 1024px)') });
   const setup = window.WaveglassSetup({ $, say, word, heard, covered: () => [$('sidebar'), $('rail'), $('main-content'), $('explain')],
     // the public page has no server: an example answers there
-    server: () => (state.home && state.home.simulated ? window.WaveglassSetupDemo.create(JSON.parse($('drivers').textContent)) : null),
+    server: () => (state.home && state.home.simulated ? window.WaveglassSetupDemo.create(RECORDS) : null),
     onToggle: () => writeUrl(), openRadio(id) { setup.close(); bridges.choose(id); } });
   $('btn-setup').addEventListener('click', () => { radios.close(false); setup.open(); });
-  const homeRows = window.WaveglassRadioRows({ list: $('home-list'), attr: 'home', async onChoose(id) {
+  const homeRows = window.WaveglassRadioRows({ attr: 'home', title: say('Built in'), async onChoose(id) {
     if (id === 'server') return goHome();
+    return simulated(board.get('tuning'));
+  } });
+  async function simulated(tuning) {
     selectRadio();
-    const last = board.get('tuning');
+    await ready;
     if (!await take(state.home.simulated ? state.home : await demoSource())) return false;
-    if (last) {
-      const { hand, ...tuning } = last;
+    if (tuning) {
+      const { hand, ...last } = tuning;
       state.hand = !!hand;
-      await tune(tuning);
+      await tune(last);
     }
     radios.close();
     return true;
-  } });
-  const addresses = window.WaveglassAddresses({ $, board, say, heard, danger, select: selectRadio,
-    at: serverSource, shown: () => (state.src && state.src.address) || '',
+  }
+  const addresses = window.WaveglassAddresses({ board, say, heard, tell: teller('address-state'), at: serverSource, select: selectRadio,
+    calling: (url) => gear.send({ type: 'open', id: `address:${url}` }),
+    failed(url, why) {
+      const id = `address:${url}`;
+      if (why) gear.send({ type: 'failed', id, why });
+      // a call given up closes no radio that is on the page: that one plays until take() puts another there
+      else if (gear.get().current !== id) gear.send({ type: 'closed', id });
+    },
     async join(source, status) {
-      if (await take(source, { status })) radios.close();
+      await ready;
+      const shown = await take(source, { status });
+      if (shown) radios.close();
+      return shown;
     } });
+  $('find-where').textContent = say('At {1}, the address a waveglass server on this computer has unless it was given another. The servers of a network find each other by announcements (UDP beacons), which no page in a browser can hear: a radio on another computer is added by its address.', addresses.HERE.slice(7));
+  $('btn-find').addEventListener('click', async () => {
+    $('btn-find').disabled = true;
+    await addresses.find((text, bad = false) => { $('find-state').textContent = text; danger($('find-state'), bad); });
+    $('btn-find').disabled = false;
+  });
+  $('btn-waiting').addEventListener('click', () => { radios.open(); $('remote-list').querySelector('button').focus(); });
+  // "Add a radio" (src/gear/add.js): what each way to connect does here
+  const near = (api) => async (type, settings) => { const said = await nearby.add(type.id, api, settings); return { on: !said, said }; };
+  adding = window.WaveglassAddRadio({ $, esc, word, say, heard, danger, own: ownDrivers, sources: records,
+    any: { label: say('Any radio with a waveglass server'), about: say('its address is enough: it says itself what it is') },
+    here: () => ({ codes: window.WaveglassDrivers, browser: { usb: !!browser.usb, serial: !!browser.serial }, served: served && Object.keys(served), keyed: setup.keyed() }),
+    changed: () => nearby.refresh(),
+    connect: { usb: near('usb'), serial: near('serial'),
+      async page(type, settings) { await ready; return { on: await simulated(settings), said: '' }; },
+      async address(type, settings, asked) {
+        await ready;
+        const on = await addresses.open(asked['radio-address']);
+        if (on && Object.keys(settings).length) await tune(settings);
+        return { on, said: '' }; // why not is told as it is known
+      },
+      async server(type, settings, asked) {
+        const id = await setup.install(type.id, { name: asked['radio-name'], serial: asked['device-serial'], key: asked['admin-key'] }, settings);
+        await bridges.choose(id);
+        return { on: true, said: say('{1} is added to this server and switched on: it is shown once it answers.', asked['radio-name']) };
+      } } });
+  /** The types this page's server knows beside the shipped ones: its own drivers folder. */
+  async function askServer() {
+    if (state.home !== live) return;
+    const res = await fetch('api/drivers', { cache: 'no-store' }).catch(() => null);
+    if (!res || !res.ok) return; // an older server, or one radio's own process
+    served = (await res.json()).drivers;
+    adding.paint();
+    await nearby.refresh();
+  }
   // the way from a radio's own page to the public one, with this radio's address after the #: a
   // browser never sends that part to anybody
   $('radio-public').href = `${ENTITIES.site}${LANG === 'en' ? '' : `${LANG}/`}app/#radio=${encodeURIComponent(location.origin)}`;
@@ -2712,7 +2819,9 @@
     if (link) {
       history.replaceState(null, '', location.pathname + location.search);
       radios.open();
-      addresses.offer(link);
+      radios.add(true);
+      const at = addresses.base(link);
+      if (at) adding.offer(at);
       return;
     }
     const last = board.get('radio');
@@ -2759,19 +2868,24 @@
   const ASK_MS = 60000;      // an answer that takes longer is asked for again
   /** The radio the page begins with, and its status where that is known. The simulator comes by itself only where
    *  there is no server: nothing answers, or a file does (the public page). A slow server is waited for, but not by
-   *  who came for a radio over the internet: that one needs no word of it, so its link goes on. */
-  async function pickSource(url) {
+   *  who came for a radio over the internet: that one needs no word of it, so its link goes on. Nor by who chooses
+   *  another radio meanwhile (`left`): that one opens, and this server's stays the page's own. */
+  async function pickSource(url, left) {
     const demo = async () => ({ src: await demoSource(), status: null });
     if (url.demo && !url.remote) return demo();
     let waits = false;
+    let over = false;
+    let letGo = null;
+    const chosen = new Promise((resolve) => { letGo = resolve; });
     const wait = () => {
       waits = true;
+      left.then(() => letGo({ src: live, status: null }));
       $('slow-server-demo').href = demoLink();
       $('slow-server').classList.remove('hidden');
     };
     const late = url.remote ? 0 : setTimeout(wait, PATIENCE_MS);
-    try {
-      for (;;) {
+    const ask = async () => {
+      while (!over) {
         try {
           const res = await fetch(bridges.path('api/status'), { cache: 'no-store', signal: AbortSignal.timeout(url.remote ? PATIENCE_MS : ASK_MS) });
           // a refusal in JSON is a server's too: one whose radio bridge does not answer now
@@ -2787,38 +2901,47 @@
         wait();
         await new Promise((r) => setTimeout(r, 2000));
       }
+    };
+    try {
+      return await Promise.race([ask(), chosen]);
     } finally {
+      over = true;
       clearTimeout(late);
       $('slow-server').classList.add('hidden');
     }
   }
 
-  async function boot() {
+  const boot = () => start().catch((e) => { begin(); throw e; });
+  async function start() {
     initTheme();
     initSidebar();
     initExplain();
     initKeys();
-    const idle = setTimeout(() => usable(false), 1000); // a radio that answers at once changes nothing to look at
-    // Both USB buttons are already visible. A slow radio must not swallow a click.
-    flipperStatus = window.WaveglassFlipperView({
-      $, say, heard, danger, serial: navigator.serial,
-      menu: window.WaveglassRadioAction($('btn-radio-flipper'), 'Flipper Zero', 'Web Serial'),
-      onOpen() { radios.close(); rail.show('flipper'); },
-    });
+    idle = setTimeout(() => usable(false), 1000); // a radio that answers at once changes nothing to look at
     const key = takeKey(); // first: nothing the page asks for carries it
+    const linkOnly = selectRadio(); // a radio the reader chooses from now on is theirs: the link does not tune it
+    // nor is anything waited for then that only this page's own radio needs, and that may never answer
+    const left = new Promise((resolve) => { linkOnly.addEventListener('abort', () => resolve(false), { once: true }); });
+    const unlessLeft = (work) => Promise.race([work, left]);
+    await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
     const url = readUrl();
     paintSwitch(new URLSearchParams(location.search)); // the other language opens the same link
     state.rxWhere = url.rxWhere;
-    let begun = null;
-    try { ({ src: state.src, status: begun } = await pickSource(url)); } catch (e) {
+    let first = null; // what its server has said already
+    try { ({ src: state.src, status: first } = await pickSource(url, left)); } catch (e) {
       $('tune-error').textContent = e.message;
       $('tune-error').classList.remove('hidden');
+      begin();
       return;
     }
     state.home = state.src;
     state.demo = state.src.simulated;
     $('demo-banner').classList.toggle('hidden', !state.demo);
-    const s = await refreshStatus(begun); // the answer it began with: a second one could come late, and the link needs it
+    paintRadios();
+    onPage();
+    const said = refreshStatus(first); // the answer it began with: a second one could come late, and the link needs it
+    const s = await (state.src === live && !first ? unlessLeft(said) : said);
+    gear.send({ type: s ? 'opened' : 'lost', id: idOf(state.src) });
     // a server that answers nothing yet: its page shows the controls of a radio, of what is shipped
     takeLimits(s ? s.limits : { ...window.WaveglassDemo.LIMITS, profiles: SHIPPED });
     buildForm(state.limits);
@@ -2829,21 +2952,21 @@
     initMemories();
     initBoard();
     initToken();
-    initUsb();
     state.params = s ? s.params : null;
-    clearTimeout(idle);
     usable(true);
     paintRxWhere();
     paintReceiverCost();
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
-    await ownViews();
-    state.hand = url.hand;
-    fromModule(url);
-    const theirs = !url.tune.freq && !url.tune.mode && heedOthers(s);
+    await unlessLeft(ownViews());
+    if (!linkOnly.aborted) {
+      state.hand = url.hand;
+      fromModule(url);
+    }
+    const theirs = !linkOnly.aborted && !url.tune.freq && !url.tune.mode && heedOthers(s);
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
     setStep(url.step || profile(m).presentation.step);
-    if (state.src === live) await bridges.start(!!s); // whose radio it is, before a tune takes a token to it
+    if (state.src === live) await unlessLeft(bridges.start(!!s)); // whose radio it is, before a tune takes a token to it
     if (url.tune.mode && !kinds.has(url.tune.mode)) { // a link to a receiver nobody put in here: the rest of it is tuned
       state.lacking = url.tune.mode;
       if (!url.step) setStep(profile((state.params && state.params.mode) || 'wfm').presentation.step); // the radio's own receiver goes on
@@ -2858,9 +2981,9 @@
     }
     // a link tunes when it is opened; loading the page again leaves a shared radio where its listeners have it
     const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
-    const tuned = !url.remote && !again && Object.keys(url.tune).length > 0 && await tune(url.tune);
-    // a link that tuned nothing says now what this radio lacks; the next tune, of something else, must not
-    if (state.lacking && state.params && !state.refused) sayLacking();
+    const tuned = !url.remote && !again && !linkOnly.aborted && Object.keys(url.tune).length > 0 && await unlessLeft(tune(url.tune));
+    // a link that tuned nothing says now what this radio lacks; the next tune, of something else, must not, nor one of a radio chosen since
+    if (state.lacking && state.params && !state.refused && !linkOnly.aborted) sayLacking();
     state.notice = state.lacking = '';
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
     if (theirs) sayTheirs();
@@ -2870,18 +2993,21 @@
     if (url.explain) setExplain(true, true);
     if (url.setup) setup.open();
     setTimeout(() => {
-      initCharts();
+      begin();
       if (url.max) setMax(true, true);
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
+    if (url.remote && !linkOnly.aborted) { linked = url.tune.listen || url.tune.freq || 0; linkedBand = (!linked && url.band) || null; openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
+    } else if (state.home.simulated) askWaiting();
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();
+    askServer();
     restore(url);
     $('btn-max').addEventListener('click', () => setMax(!state.maximized));
     setInterval(follow, 5000);
+    setInterval(() => { if (remotes.wanted()) gear.send({ type: 'trying', id: `remote:${remotes.wanted()}` }); gear.send({ type: 'tick' }); }, 1000);
     initWebmcp().catch((e) => { $('webmcp-state').textContent = say('WebMCP failed: {1}', e.message); });
   }
 

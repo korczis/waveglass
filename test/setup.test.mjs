@@ -388,3 +388,22 @@ test('a server of one radio says that it is not set up here', async () => {
   await later();
   first.close();
 });
+
+test('a radio that is added elsewhere in the page is switched on, and a key that is not taken is not kept', async () => {
+  setup.close();
+  sessionStorage.clear();
+  assert.equal(setup.keyed(), false);
+  const start = { rate: 2400000, gains: { tuner: 20 }, switches: { bias_tee: false } };
+  assert.equal(await setup.install('rtlsdr', { name: 'Attic', serial: '7', key: 'k' }, start), 'attic-2');
+  assert.equal(setup.keyed(), true);
+  assert.deepEqual(asked.slice(-3).map(([m, u, k]) => [m, u, k]), [['GET', 'api/radios', 'Bearer k'], ['POST', 'api/radios', 'Bearer k'], ['PATCH', 'api/radios/attic-2', 'Bearer k']]);
+  const now = (await radio.ask('GET', '')).radios.at(-1);
+  assert.deepEqual([now.driver, now.device, now.enabled, now.start], ['rtlsdr', { serial: '7' }, true, start]);
+  assert.equal(await setup.install('sim', { name: 'Air', serial: '' }, {}), 'air');
+  fails = { status: 503, error: 'busy' };
+  await assert.rejects(setup.install('sim', { name: 'B' }, {}), /busy/);
+  assert.equal(setup.keyed(), true);
+  fails = { status: 401, error: 'managing the radios needs the admin key' };
+  await assert.rejects(setup.install('sim', { name: 'B', key: 'wrong' }, {}), /admin key/);
+  assert.equal(setup.keyed(), false);
+});

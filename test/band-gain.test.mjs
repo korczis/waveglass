@@ -11,7 +11,7 @@ const json = (file) => JSON.parse(readFileSync(new URL(`../${file}`, import.meta
 const { bands } = json('server/bands.json');
 const adsb = bands.find((b) => b.id === 'ads-b');
 const fm = bands.find((b) => b.id === 'fm-broadcast');
-const drivers = Object.fromEntries(readdirSync(new URL('../drivers/', import.meta.url)).filter((n) => n.endsWith('.json')).map((n) => [n.slice(0, -5), json(`drivers/${n}`)]));
+const drivers = Object.fromEntries(readdirSync(new URL('../drivers/', import.meta.url)).filter((n) => n.endsWith('.json')).map((n) => [n.slice(0, -5), json(`drivers/${n}`)]).filter(([, d]) => d.gains)); // a device that is no receiver has none
 
 test('ADS-B asks a HackRF for LNA 32 and VGA 50, and a dongle for all its tuner has', () => {
   assert.deepEqual(wanted(adsb, drivers.hackrf.gains), { lna: 32, vga: 50 });

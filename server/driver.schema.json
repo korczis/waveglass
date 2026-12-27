@@ -1,13 +1,49 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "waveglass-driver/1",
- "description": "One radio waveglass can drive, a file drivers/<id>.json named after SoapySDR's driver key: everything the server knows about the hardware, so that another radio is another record and no code (native/server/drivers.rs reads it).",
+ "description": "One type of radio or device waveglass can drive, a file drivers/<id>.json; a radio's is named after SoapySDR's driver key. Everything the server and the page know about the hardware, so that another one is another record: its name, its ways to be connected, its limits and its settings are derived from it (native/rhai/driver.rs holds it to this, src/gear/types.js derives). What it cannot bring is a wire protocol: a way of `browser` names code the page has.",
  "type": "object",
  "additionalProperties": false,
- "required": ["schema", "label", "tested", "match", "rates", "default_rate", "freq", "sample", "usable_bandwidth", "dc_spike", "agc", "gains", "switches"],
+ "required": ["schema", "label", "tested"],
+ "oneOf": [
+  { "required": ["match", "rates", "default_rate", "freq", "sample", "usable_bandwidth", "dc_spike", "agc", "gains", "switches"], "properties": { "kind": { "const": "radio" } } },
+  { "required": ["kind", "about", "browser"], "properties": { "kind": { "const": "device" } } }
+ ],
  "properties": {
   "schema": { "const": "waveglass-driver/1" },
+  "kind": { "enum": ["radio", "device"], "description": "radio, which it is when this is left out: it receives a band, and a server may run it. device: it is worked in a pane of its own, in the browser alone" },
   "label": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,64}$", "description": "The radio's name, as the page and a beacon show it" },
+  "about": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,120}$", "description": "What it is for, in a few words; a radio without them is told by what it tunes" },
+  "browser": {
+   "type": "array",
+   "minItems": 1,
+   "description": "The ways a page reaches it with no server: over USB (WebUSB), over a serial port (Web Serial), or as a part of the page itself",
+   "items": {
+    "type": "object",
+    "required": ["api"],
+    "additionalProperties": false,
+    "oneOf": [
+     { "required": ["code", "ids"], "properties": { "api": { "enum": ["usb", "serial"] } } },
+     { "properties": { "api": { "const": "page" }, "code": { "enum": [] }, "ids": { "enum": [] } } }
+    ],
+    "properties": {
+     "api": { "enum": ["usb", "serial", "page"] },
+     "code": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "The code of the page that speaks its protocol, by the name it registers under (src/gear/local.js)" },
+     "ids": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The USB vendor and product numbers the browser's own window is asked for",
+      "items": {
+       "type": "object",
+       "required": ["vendor", "product"],
+       "additionalProperties": false,
+       "properties": { "vendor": { "type": "integer", "minimum": 0, "maximum": 65535 }, "product": { "type": "integer", "minimum": 0, "maximum": 65535 } }
+      }
+     },
+     "rates": { "type": "array", "minItems": 1, "description": "The sample rates this way carries; without them all of the record's", "items": { "type": "integer", "minimum": 400000, "multipleOf": 400000 } }
+    }
+   }
+  },
   "tested": { "type": "boolean", "description": "Whether waveglass has run on this hardware; false: the record is prepared and unproven" },
   "note": { "type": "string", "description": "What a reader must know, such as why it is not tested" },
   "match": {

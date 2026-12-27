@@ -29,7 +29,7 @@ export async function evaluate(root) {
   const schema = JSON.parse(readFileSync(join(here, 'server/band.schema.json'), 'utf8'));
   const kinds = globalThis.WaveglassProfiles.of(JSON.parse(readFileSync(join(here, 'server/profiles.json'), 'utf8')).registry.profiles);
   const { protocols } = JSON.parse(readFileSync(join(here, 'server/protocols.json'), 'utf8'));
-  const stages = readdirSync(join(here, 'drivers')).filter((n) => n.endsWith('.json')).flatMap((n) => JSON.parse(readFileSync(join(here, 'drivers', n), 'utf8')).gains.map((s) => s.id));
+  const stages = readdirSync(join(here, 'drivers')).filter((n) => n.endsWith('.json')).flatMap((n) => JSON.parse(readFileSync(join(here, 'drivers', n), 'utf8')).gains || []).map((s) => s.id);
   const findings = [];
   const bands = [];
   for (const file of readdirSync(join(root, 'bands')).filter((n) => n.endsWith('.rhai')).sort()) {

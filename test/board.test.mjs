@@ -35,6 +35,7 @@ for (const f of [() => b.get('nothing'), () => b.set('nothing', 1), () => b.on('
 // a kept value the contract no longer takes is dropped alone; a key of nobody too
 assert.deepEqual([...['volume', 'squelch']].map((k) => create({ storage: store(record({ volume: 'loud', squelch: 9, gone: 1 })) }).get(k)), [0.8, 9]);
 assert.equal(KEYS.radios.ok([{ url: 'javascript:alert(1)', name: '' }]), false);
+assert.deepEqual([{ 'usb:1:2': 'attic' }, {}, null, { a: 1 }].map(KEYS.kinds.ok), [true, true, false, false]);
 // what a band did to the gain of each radio
 const gain = { set: { lna: 32 }, was: { lna: 24 } };
 assert.ok(KEYS.gained.ok({ server: gain, 'server.roof': gain }));

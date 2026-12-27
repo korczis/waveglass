@@ -128,7 +128,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 31,
+   "count": 32,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -7784,7 +7784,7 @@
    "summary": "Use a Flipper Zero from the page, even one with a broken display, and send its own recordings.",
    "page": "https://korczis.github.io/waveglass/features/flipper-zero/",
    "api": "https://korczis.github.io/waveglass/api/features/flipper-zero.json",
-   "app": "https://korczis.github.io/waveglass/app/?pane=flipper",
+   "app": "https://korczis.github.io/waveglass/app/?pane=radios&type=flipper",
    "facts": {
     "status": "stable",
     "holds": 8,
@@ -7793,7 +7793,7 @@
      "role": "companion",
      "transport": "Web Serial",
      "permission": "user gesture",
-     "local_status": "WebMCP status.page.flipper",
+     "local_status": "WebMCP status.page.devices",
      "control": "in the page only"
     }
    },
@@ -8016,6 +8016,7 @@
     ],
     "operation": [
      "get-api-bridges",
+     "get-api-drivers",
      "get-api-entities"
     ],
     "guide": [
@@ -8642,6 +8643,25 @@
     ],
     "guide": [
      "topology"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-drivers",
+   "title": "GET /api/drivers",
+   "summary": "The types of radio this server knows: the shipped records and those of its drivers folder, each with its ways to be connected and its settings; with the admin key also the files that make no record, and why",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-drivers/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-drivers.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/drivers",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "radio-selector"
     ]
    }
   },

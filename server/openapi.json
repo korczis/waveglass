@@ -82,6 +82,46 @@
         ]
       }
     },
+    "/api/drivers": {
+      "get": {
+        "summary": "The types of radio this server knows: the shipped records and those of its drivers folder, each with its ways to be connected and its settings; with the admin key also the files that make no record, and why",
+        "responses": {
+          "200": {
+            "description": "the records by their names, without what only the server needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema",
+                    "drivers"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "const": "waveglass-drivers/1"
+                    },
+                    "drivers": {
+                      "type": "object",
+                      "description": "Each a record of server/driver.schema.json; of match the name of the hardware alone",
+                      "additionalProperties": {
+                        "type": "object"
+                      }
+                    },
+                    "broken": {
+                      "type": "object",
+                      "description": "With the admin key: the file, line and column of what is wrong",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/radios": {
       "get": {
         "summary": "The radios this server runs, each with its settings and how it fares, and what every driver takes (the server of many radios; admin key)",

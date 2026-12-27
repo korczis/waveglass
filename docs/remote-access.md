@@ -10,6 +10,7 @@ that the requested station is on air. This procedure tests each observation inde
 2. If the page says **Listen only**, choose a station. The dial continues to show the receiver's
    current frequency. The button next to the key field gives the requested frequency.
 3. Paste a key or a private link for this radio, then verify. Escape cancels the proposed tune.
+   The owner prints the key with `just key`, once it is [in the Keychain](../README.md).
    Tuning changes the channel for all listeners. A listening guest has no tuning permission.
 4. Reopen the plain link in the same profile. Check the saved status under **Radio**.
    Use **Forget key** to remove the credential and end the privileged connection.

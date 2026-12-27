@@ -126,11 +126,11 @@ export function facts(root) {
   const listen = constant(root, 'native/profile/lib.rs', 'USABLE') / 100;
   const pilot = constant(root, 'native/sim.rs', 'PILOT');
   const dspRate = Number(pick(demo, /const DSP_RATE = (\d+)/, 'DSP_RATE')[1]);
-  const usbRates = pick(usb, /const RATES = \[([^\]]+)\]/, 'the WebUSB rates')[1].split(',').map(Number);
+  const inBrowser = hackrf.browser.find((b) => b.api === 'usb');
+  const usbRates = inBrowser.rates;
   const filters = pick(usb, /const FILTERS = \[([\d,\s]+)\]/, 'the MAX2837 filters')[1].split(',').map(Number);
   const usbShare = Number(pick(usb, /filterFor\(hz \* ([\d.]+)\)/, 'the WebUSB filter\'s share of the rate')[1]);
-  const vid = pick(usb, /const VENDOR_ID = 0x([0-9a-f]+)/, 'VENDOR_ID')[1];
-  const pid = pick(usb, /const PRODUCT_ID = 0x([0-9a-f]+)/, 'PRODUCT_ID')[1];
+  const [vid, pid] = [inBrowser.ids[0].vendor, inBrowser.ids[0].product].map((n) => n.toString(16).padStart(4, '0'));
   const queue = Number(pick(usb, /const QUEUE = (\d+)/, 'the receiver queue')[1]);
   const stations = JSON.parse(read(root, 'sim/stations.json')).stations;
   const test = stations.find((s) => s.pilot && s.rds && 'right_tone_hz' in s);
@@ -151,7 +151,7 @@ export function facts(root) {
     discovery_port: discovery('PORT'),
     beacon_every_s: discovery('EVERY'),
     beacon_expire_s: discovery('EXPIRE'),
-    drivers: list(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json')).sort().map((n) => `\`${n.slice(0, -5)}\``)),
+    drivers: list(readdirSync(join(root, 'drivers')).filter((n) => n.endsWith('.json') && JSON.parse(read(root, `drivers/${n}`)).match).sort().map((n) => `\`${n.slice(0, -5)}\``)),
     dsp_rate_ks: String(dspRate / 1000), iq_mbps: String((dspRate * 4) / 1e6),
     audio_rate_khz: String(Number(pick(demo, /audio_rate: (\d+)/, 'the audio rate')[1]) / 1000),
     pilot_khz: String(pilot / 1000), stereo_khz: String((2 * pilot) / 1000), rds_khz: String((3 * pilot) / 1000),

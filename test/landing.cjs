@@ -18,6 +18,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { ours, patient } = require('./request.cjs');
 const { chromium } = require('playwright-core');
+const { APART, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -42,10 +43,10 @@ async function step(name, fn) {
 (async () => {
   await ours(URL);
   fs.mkdirSync(OUT, { recursive: true });
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: [...APART, '--no-sandbox'] });
   const page = patient(await browser.newPage({ viewport: { width: 1440, height: 900 } }));
+  await nobodyWaits(page.context()); // the app asks once, on its own, whether a real radio waits
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
-  await require('./panes.cjs').nobodyWaits(page.context());
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('pageerror', (e) => consoleErrors.push(e.message));

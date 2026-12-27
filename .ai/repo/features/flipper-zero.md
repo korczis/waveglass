@@ -26,26 +26,25 @@ It sends no rolling code, writes nothing to the card and changes no setting of t
 - role: companion
 - transport: Web Serial
 - permission: user gesture
-- local_status: WebMCP status.page.flipper
+- local_status: WebMCP status.page.devices
 - control: in the page only
 
 ## Evidence
 
 - test: the API, WebMCP and the Rhai example open the right controls without USB access
 - test: test/bands.test.mjs
-- test: the Czech Flipper pane reaches Web Serial before a server answers
+- test: the Czech list of types reaches Web Serial before a server answers
 - test: a Flipper recovers while the same radio keeps playing
-- test: the list of radios connects a Flipper, and says what to do each time it cannot
+- test: the list of devices connects a Flipper, and says what to do each time it cannot
 - test: a Flipper comes back when it is plugged in again
 - test: the Flipper listens on 433.92 MHz
 - test: a Flipper on USB: its screen, its buttons and its card
 - test: a recording is sent only after a yes, once, and Stop ends it
 - test: test/flipper.test.mjs
 - doc: ### A Flipper Zero on this computer (Web Serial)
-- explained: even when its own display is broken
-- ui: btn-radio-flipper
-- ui: btn-flipper-pick
+- explained: Remotes, doorbells and sensors the device can decode
+- ui: btn-unit-listen
 - api: /api/entities
 - mcp: entity
 - mcp: status
-- opens: ?pane=flipper
+- opens: ?pane=radios&type=flipper

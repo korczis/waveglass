@@ -144,7 +144,7 @@ fn a_bridge_and_a_web_server_are_two_programs() {
 
     // the bridge is gone: a stream says so in the stream, and the rest with 503
     drop(bridge);
-    let (kind, raw) = some(&web.1, "/api/stream", 105);
+    let (kind, raw) = some(&web.1, "/api/stream", 85);
     assert!(kind == "text/event-stream" && String::from_utf8_lossy(&raw).contains("does not answer"), "{}", String::from_utf8_lossy(&raw));
     for path in ["/api/audio", "/api/iq", "/api/recording", "/api/status", "/readyz"] {
         assert_eq!(get(&web.1, path).0, 503, "{path}");

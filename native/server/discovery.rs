@@ -21,8 +21,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use socket2::{Domain, Socket, Type};
+use waveglass_rhai::contract::check;
 
-use crate::contract::check;
 
 pub const PORT: u16 = 8074;
 /// The group of this machine: joined and sent to on the loopback only.
