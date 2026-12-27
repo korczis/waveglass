@@ -2513,6 +2513,7 @@
   "{1} answers on this computer: it is in the list above. Choose it to open it.": "{1} na tomto počítači odpovídá: je v seznamu výše. Vyberte ho a otevře se.",
   "No waveglass server answers on this computer, at {1}. Start one with the command waveglass serve, or add a radio by its address.": "Na tomto počítači, na {1}, žádný server waveglass neodpovídá. Spusťte ho příkazem waveglass serve, nebo přidejte rádio jeho adresou.",
   "The type you chose for a device": "Typ, který jste zařízení určili",
+  "{1} was asked for and is not tuned: this radio stays at {2} MHz. Its key allows tuning.": "Žádaný modul {1} se nenaladil: toto rádio zůstává na {2} MHz. Ladit dovoluje jeho klíč.",
   "{1} MHz was asked for and is not tuned: this radio stays at {2} MHz. Its key allows tuning.": "Žádaných {1} MHz se nenaladilo: toto rádio zůstává na {2} MHz. Ladit dovoluje jeho klíč.",
   "1 real radio can be heard: choose it": "Lze slyšet 1 skutečné rádio: vyberte ho",
   "{1} real radios can be heard: choose one": "Skutečná rádia, která lze slyšet: {1}. Vyberte si",

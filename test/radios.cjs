@@ -518,6 +518,97 @@ function serve(args, env = {}) {
     await page.evaluate(() => window.answerAgain());
   });
 
+  await step('chosen again while another takes its place, the radio that plays plays on', async () => {
+    await radios(page);
+    await page.click(`[data-address="${attic}"]`);
+    await name('Attic');
+    await gone();
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__sdr.player && window.__sdr.audioRms > 0.01, null, { timeout: 20000 });
+    await page.evaluate(() => { // the sound takes its time to stop
+      const { player } = window.__sdr;
+      const stop = player.stop.bind(player);
+      player.stop = () => new Promise((done) => { window.stopNow = () => done(stop()); });
+    });
+    await radios(page);
+    await page.click('[data-home="sim"]');
+    await page.waitForFunction(() => !!window.stopNow);
+    await page.click(`[data-address="${attic}"]`);
+    await name('Attic');
+    await page.waitForFunction(() => window.__sdr.last && window.__sdr.src.address);
+    await page.evaluate(() => window.stopNow());
+    const n = await page.evaluate(() => window.__sdr.frames);
+    await frames(n);
+    const row = await page.evaluate((u) => { const b = document.querySelector(`[data-address="${u}"]`); return [b.closest('li').querySelector('[data-word]').textContent, b.getAttribute('aria-pressed'), window.__sdr.src.address]; }, attic);
+    assert.deepEqual(row, ['in use', 'true', attic]);
+  });
+
+  await step('what is set with an address reaches the radio there', async () => {
+    await radios(page);
+    if (await page.isVisible('#in-token')) { await page.fill('#in-token', 'opensesame'); await page.click('#token-form button'); }
+    await page.click('[data-home="sim"]');
+    await name('Simulated radio');
+    const before = await params(attic);
+    await add(page, 'sim', { way: 'address', fill: { 'radio-address': attic, 'lna-number': before.lna === 8 ? '16' : '8' } });
+    await name('Attic');
+    await page.waitForFunction((was) => window.__sdr.params.lna !== was, before.lna, { timeout: 20000 });
+    const lna = before.lna === 8 ? 16 : 8;
+    assert.deepEqual(await params(attic), { ...before, lna, gains: { ...before.gains, lna } }, 'and nothing else is changed');
+  });
+
+  /** Every tuning the page sends to the radio in the attic from now on, until `all()` is asked for. */
+  const tunings = () => {
+    const sent = [];
+    const note = (q) => { if (q.method() === 'POST' && q.url().startsWith(`${attic}/api/tune`)) sent.push(q.postData()); };
+    page.on('request', note);
+    return { async all() { await page.waitForTimeout(1000); page.off('request', note); return sent; } };
+  };
+  await step('a radio chosen while the page starts is not tuned by the link', async () => {
+    const before = await params(attic);
+    const sent = tunings();
+    let answer;
+    const held = new Promise((done) => { answer = done; });
+    const slow = async (route) => { await held; await route.fulfill({ status: 404, body: '' }); };
+    await page.route(`${SITE}/app/api/status`, slow);
+    await page.goto(`${APP}?f=105.000&listen=105.1&m=wfm`);
+    await radios(page);
+    const answered = page.waitForResponse(`${attic}/api/status`);
+    await page.click(`[data-address="${attic}"]`);
+    await (await answered).finished();
+    await page.waitForTimeout(500); // the radio has answered and the page's own server has not: whoever does not wait has the page now
+    answer();
+    await name('Attic');
+    await frames();
+    assert.deepEqual(await sent.all(), []);
+    assert.deepEqual(await params(attic), before);
+    await page.unroute(`${SITE}/app/api/status`, slow);
+  });
+
+  await step('a radio chosen while modules of one\'s own are read is not tuned by the link', async () => {
+    const before = await params(attic);
+    const sent = tunings();
+    let read;
+    const held = new Promise((done) => { read = done; });
+    const slow = async (route) => { await held; await route.fallback(); };
+    await page.evaluate(() => localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-mine': '#{ label: "Mine", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "Mine")] }' })));
+    await page.route('**/rhai.wasm*', slow);
+    const asked = page.waitForRequest('**/rhai.wasm*');
+    await page.goto(`${APP}?f=105.000&listen=105.1&m=wfm`);
+    await asked; // the page has a source by now, and its link is not tuned yet
+    await radios(page);
+    const answered = page.waitForResponse(`${attic}/api/status`).catch(() => null);
+    await page.click(`[data-address="${attic}"]`);
+    await page.waitForTimeout(500);
+    read();
+    await answered;
+    await name('Attic');
+    await frames();
+    assert.deepEqual(await sent.all(), []);
+    assert.deepEqual(await params(attic), before);
+    await page.unroute('**/rhai.wasm*', slow);
+    await page.evaluate(() => localStorage.removeItem('waveglass.bands'));
+  });
+
   await step('a browser that refuses to list its devices starts the page all the same, and a link\'s key leaves the address first', async () => {
     await page.addInitScript(() => {
       if (!new URLSearchParams(location.search).has('refuses')) return;
