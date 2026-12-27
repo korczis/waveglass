@@ -252,6 +252,7 @@
     $('tune-error').textContent = text;
     $('tune-error').classList.remove('hidden');
   }
+  const sayLacking = () => notice(say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short));
   const beyond = (band) => say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
   /** What a link leaves out, its module says: the module it names, else the one its frequency is in. */
   function fromModule(url) {
@@ -381,11 +382,9 @@
       err.classList.add('hidden');
       adopt(params, before);
       if (state.lacking) { // said until the next tune
-        err.textContent = say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short);
-        err.classList.remove('hidden');
-        state.lacking = '';
+        sayLacking();
       } else if (state.notice) notice(state.notice);
-      state.notice = '';
+      state.notice = state.lacking = '';
       return true;
     } catch (e) {
       if (ticket !== latest) return false;
@@ -2723,6 +2722,9 @@
     // a link tunes when it is opened; loading the page again leaves a shared radio where its listeners have it
     const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
     const tuned = !url.remote && !again && !linkOnly.aborted && Object.keys(url.tune).length > 0 && await unlessLeft(tune(url.tune));
+    // a link that tuned nothing says now what this radio lacks; the next tune, of something else, must not, nor one of a radio chosen since
+    if (state.lacking && state.params && !state.refused && !linkOnly.aborted) sayLacking();
+    state.notice = state.lacking = '';
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
     if (!url.remote) sayHeldBack(link);
     applySquelch();

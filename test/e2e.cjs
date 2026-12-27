@@ -2407,6 +2407,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => document.getElementById('band-title').textContent === 'Airband' && !/module=/.test(location.search));
     await visit('module=nobody&f=125&listen=121.5', 'Airband');
     assert.match(await page.textContent('#tune-error'), /no module nobody/);
+    // a link that tunes nothing says it once: the next tune, of something else, takes it away
+    for (const [query, told] of [['module=nobody', /no module nobody/], ['m=nobody', /no receiver nobody: it goes on with/]]) {
+      // a shared radio stands where it was left, the page's own starts at its beginning
+      const { mode } = await visit(query, MODE === 'demo' ? 'FM broadcast' : 'Airband');
+      assert.ok(await page.isVisible('#tune-error'), query);
+      assert.match(await page.textContent('#tune-error'), told);
+      for (const listen_mhz of [121.5, 121.6]) await page.evaluate((t) => window.WaveglassApp.AGENT.tune(t), { freq_mhz: 125, listen_mhz, mode });
+      assert.ok(await page.isHidden('#tune-error'), `${query}: ${await page.textContent('#tune-error')}`);
+    }
     await visit('module=cz-52-5725000000-5875000000&f=98', 'ISM');
     await page.goto(origin);
     await page.waitForFunction(() => window.__sdr && window.__sdr.last);
@@ -2989,6 +2998,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'fm-broadcast');
     await page.waitForFunction(() => window.__sdr.last.freq === 98e6, null, { timeout: 15000 });
+  });
+
+  await step('a script the page cannot draw is not kept: the version before it stands again, and a new one goes', async () => {
+    const said = () => page.waitForFunction(() => document.getElementById('band-errors').textContent === 'The page cannot show it: no tree', null, { timeout: 15000 });
+    // the next drawing of the bands fails, once, as a fault of the page's own code would
+    const fail = () => page.evaluate(() => {
+      const { source } = window.WaveglassBandTree;
+      window.WaveglassBandTree.source = () => { window.WaveglassBandTree.source = source; throw new Error('no tree'); };
+    });
+    const row = (id) => page.locator(`#bands-list button[data-band="${id}"]`);
+    await page.click('#btn-band-edit');
+    const script = await page.inputValue('#band-script');
+    await page.fill('#band-script', script.replace(/label: "[^"]*"/, 'label: "Undrawn"'));
+    await fail();
+    await page.click('#band-apply');
+    await said();
+    assert.equal(await page.textContent('#band-title'), 'FM broadcast');
+    assert.equal(await row('fm-broadcast').count(), 1);
+    await page.click('#band-new');
+    await page.fill('#band-script', '#{ label: "Undrawn", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "Undrawn")] }');
+    await fail();
+    await page.click('#band-apply');
+    await said();
+    assert.equal(await row('own-undrawn').count(), 0);
+    assert.ok(!/module=/.test(page.url()));
+    assert.ok(!/Undrawn/.test(await page.evaluate(() => localStorage.getItem('waveglass.bands') || '')), 'neither is kept');
+    await page.click('#band-close');
   });
 
   await step('a band retunes the radio, its mode and step, and the URL', async () => {
