@@ -32,6 +32,7 @@ import Waveglass.Order
 import Waveglass.Pan
 import Waveglass.RemoteKeys
 import Waveglass.Profile
+import Waveglass.Raster
 import Waveglass.Rds
 import Waveglass.Recorder
 import Waveglass.Registry
