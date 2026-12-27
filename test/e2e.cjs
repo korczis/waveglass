@@ -3075,6 +3075,37 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.click('#band-close');
   });
 
+  await step('CB: the arrow keys go through all 80 channels, and a click lands on one', async () => {
+    const channels = require('../server/bands.json').bands.find((b) => b.id === 'cb-radio').plan.map((c) => Math.round(c.mhz * 1e6));
+    assert.equal(channels.length, 80);
+    await pane(page, 'tune');
+    await chooseBand(page, 'cb-radio');
+    const tuned = () => page.waitForFunction(() => { const { params: p, last, dial } = window.__sdr; return p.listen === dial && last.freq === p.freq && last.rate === p.rate; });
+    await page.waitForFunction(() => window.__sdr.dial === 26965000 && window.__sdr.step === 10000);
+    await tuned();
+    await page.evaluate(() => document.activeElement.blur());
+    const dial = () => page.evaluate(() => window.__sdr.dial);
+    const met = new Set([await dial()]);
+    for (const [key, end] of [['ArrowLeft', 26565000], ['ArrowRight', 27405000]]) {
+      for (let i = 0; i < 90 && (await dial()) !== end; i++) { await page.keyboard.press(key); met.add(await dial()); }
+      assert.equal(await dial(), end, key);
+      await tuned();
+    }
+    assert.deepEqual(channels.filter((hz) => !met.has(hz)), [], 'channels the arrows never met');
+    for (const hz of channels) {
+      const at = await page.evaluate((want) => {
+        const box = document.getElementById('chart-spectrum').getBoundingClientRect();
+        const px = (x) => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).convertToPixel({ gridIndex: 0 }, [x / 1e6, -60])[0];
+        return { x: box.x + px(want), y: box.y + box.height / 2, near: 8e4 / (px(want + 1e4) - px(want)) };
+      }, hz);
+      await page.mouse.click(at.x, at.y);
+      // a signal under the pointer comes first, and it stands on a channel as well
+      await page.waitForFunction(([want, by]) => Math.abs(window.__sdr.dial - want) <= by && window.__sdr.dial % 10000 === 5000, [hz, at.near + 10000])
+        .catch(async () => { throw new Error(`${hz} was clicked, ${await dial()} is on the dial`); });
+      await tuned();
+    }
+  });
+
   await step('a band retunes the radio, its mode and step, and the URL', async () => {
     if (!(await page.evaluate(() => !!window.__sdr.player))) await page.click('#btn-play');
     await page.waitForFunction(() => !!window.__sdr.player);
