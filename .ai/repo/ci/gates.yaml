@@ -1,6 +1,6 @@
 # The CI model of this repository, read by majordomus (doctor, evidence, finish): which gates
 # exist and which job of .github/workflows/ci.yml runs each. Every push and pull request runs
-# the whole job, so the one class below matches every path and escalates to the full plan.
+# every job, so the one class below matches every path and escalates to the full plan.
 version: 1
 gates:
   # Each `runs` is executable as written from the repository root.
@@ -9,7 +9,7 @@ gates:
     runs: majordomus doctor
     summary: the .ai/ layer, its rules and the hooks are consistent
   - id: done-lib
-    job: test
+    job: pages
     runs: node test/done.test.mjs
     summary: the done gate answers 0, 10 and 12 from the readings that cause them, and its wiring holds
   - id: release-notes
@@ -24,6 +24,10 @@ gates:
     job: test
     runs: node scripts/build.mjs && node scripts/routes.mjs --check && node test/entities.test.mjs
     summary: one page per entity of each source, every internal link and anchor of dist/ resolves, server/entities.json current (rule project.every-entity-has-a-page)
+  - id: readings
+    job: test
+    runs: node test/readings.test.mjs
+    summary: CI builds once, each part tests that build, the gates over all suites refuse when a part's reading is missing, and the deploy needs every job
   # Rule fleet.public-surfaces-stay-modern: the owner's site-audit (vendored in
   # scripts/vendor/site-audit/) on the exact build CI deploys, served under /waveglass/, before
   # the deploy, and on production after it; the Markdown gate over README.md and docs/; each
@@ -36,7 +40,7 @@ gates:
     runs: node scripts/markdown.mjs && node scripts/figures.mjs --check
     summary: README.md and docs/ have no relative link to a missing file, no anchor no heading defines, no skipped heading level outside scripts/markdown-baseline.json, and the README's figures and regions are current
   - id: every-control-tested
-    job: test
+    job: pages
     runs: node test/ui-tested.test.mjs && node test/browser-coverage.test.mjs
     summary: the gate over the controls refuses what no browser suite used, and its recorder waits for no Worker that ended; CI judges the suites' own readings with scripts/ui-tested.mjs (rule project.every-control-tested)
   - id: no-new-python
@@ -50,12 +54,12 @@ gates:
     runs: node test/proven.test.mjs && node scripts/proven.mjs
     summary: every module of src/ and native/ outside scripts/proven-baseline.json is covered whole, holds its benchmark's bounds and is proven in Lean 4 (rule project.proven-and-measured)
   - id: site-audit
-    job: test
+    job: pages
     stage: [pre-push]
     runs: node scripts/build.mjs && node scripts/site-audit.mjs
     summary: the owner's site-audit (with axe and flowbite-pro verify.mjs on this checkout) passes on dist/ served under /waveglass/, but for the findings scripts/site-audit-baseline.json lists
   - id: surface-gates-lib
-    job: test
+    job: pages
     runs: node test/surface-gates.test.mjs
     summary: the surface gates refuse an unlisted failure, a stale entry and a grown baseline, the vendored audit is the skill's file, and the hooks select the gates gates.yaml declares
   # Production after each deploy, from GitHub's host: a failure is the deploy's failure. Never
