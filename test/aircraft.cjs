@@ -127,6 +127,12 @@ const radio = (id, rates) => {
         await page.screenshot({ path: path.join(OUT, `aircraft-away-${width}.png`) });
       }
     });
+    await step('the sensors of 433 MHz say where they are read as well, when their carrier stands at the edge of the span', async () => {
+      await open('dongle', 'module=433-mhz-ism&f=435.03&sr=2.4');
+      await page.click('#tab-devices');
+      await says(/433\.92 MHz is in view and cannot be read from this centre: tune between/);
+      await open('dongle');
+    });
     await step('a click on the band brings them back', async () => { await adsb(); await listed(); });
     await step('a link that names the band opens it where the aircraft are read, at the rate it names too', async () => {
       const visit = async (id, more) => {
