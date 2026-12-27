@@ -47,6 +47,12 @@ export function judge({ files, registry, baseline, was, read }) {
   return wrong;
 }
 
+/** The modules a registry names twice: two branches joined may leave both entries, and JSON keeps only the last. */
+export function twice(text) {
+  const all = [...text.matchAll(/"((?:src|native)\/[^"]+)"\s*:/g)].map((m) => m[1]);
+  return [...new Set(all.filter((f, i) => all.indexOf(f) !== i))];
+}
+
 /** The first case the page's code answers otherwise than the proven definitions, or ''. */
 export async function differs(lines, {
   remoteKeys, pan, cushion, rows, gain, setup, wire, air, link, view, patience, order, steady, list, plan, selector,
@@ -135,6 +141,7 @@ async function main() {
   let was = null;
   try { was = JSON.parse(git('show', 'origin/main:scripts/proven-baseline.json')); } catch { /* the trunk has none yet */ }
   const wrong = judge({ files, registry, baseline: json('scripts/proven-baseline.json'), was, read: (f) => readFileSync(join(ROOT, f), 'utf8') });
+  wrong.push(...twice(readFileSync(join(ROOT, 'proofs/registry.json'), 'utf8')).map((f) => `${f}: twice in proofs/registry.json, and only the last entry counts`));
   if (!process.argv.includes('--list') && !wrong.length) {
     const run = (what, cmd, args, cwd = ROOT, env = process.env) => {
       const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });

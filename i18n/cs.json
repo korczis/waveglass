@@ -1225,6 +1225,8 @@
   "How often each level was seen at each frequency; darker is more often": "Jak často se na které frekvenci objevila která úroveň; tmavší znamená častěji",
   "Higher is stronger, darker is more often. What is always on makes a line, what flashes leaves a faint trace.": "Výš je silnější, tmavší je častější. Co vysílá pořád, kreslí čáru, co jen problikne, nechá slabou stopu.",
   "Line {1}: {2}": "Řádek {1}: {2}",
+  "This browser did not keep your version, so the view stays as it was: its storage is full or closed to this page.": "Prohlížeč vaši verzi neuložil, pohled proto zůstává, jaký byl: úložiště je plné, nebo ho tato stránka nesmí použít.",
+  "This browser could not forget your version: check the storage of this site.": "Prohlížeč vaši verzi nemohl smazat: zkontrolujte úložiště tohoto webu.",
   "The view runs your version. It stays in this browser.": "Pohled běží podle vaší verze. Zůstává v tomto prohlížeči.",
   "The original is back.": "Původní verze je zpět.",
   "The interpreter did not load: {1}": "Interpret se nenačetl: {1}",
