@@ -269,6 +269,7 @@ function measure(within) {
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
+      if (page.url() === 'about:blank') await open(''); // a blank page has no storage for the theme
       for (const [route, what] of PAGES) {
         await L((t) => localStorage.setItem('color-theme', t), theme);
         await open(route);
