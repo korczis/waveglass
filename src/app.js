@@ -1158,11 +1158,11 @@
   const AIM_PX = 8;
   function clickToListen(id) {
     const chart = charts[id];
-    chart.getZr().on('click', (ev) => {
+    window.WaveglassPan.presses($(id), (px, py) => {
       if (id === 'chart-analysis' && view() === 'history') return;
-      if (!chart.containPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY])) return;
-      const [x] = chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY]);
-      const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX + AIM_PX, ev.offsetY])[0] - x) * 1e6;
+      if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return;
+      const [x] = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
+      const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [px + AIM_PX, py])[0] - x) * 1e6;
       const signals = (state.signals || []).filter((s) => s.live).map((s) => s.hz);
       const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: (at) => snap(at, state.step) });
       if (hz !== state.dial || !state.params.listen) setDial(hz, true);
