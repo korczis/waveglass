@@ -1,14 +1,12 @@
 // The devices heard: what thermometers, door contacts and remotes said, read by the protocol records.
 (function () {
-  const { mhz, keyed, set, part, node, ago, BUTTON } = window.WaveglassPanelKit;
-  window.WaveglassPanels.devices = { title: (say) => say('Devices'), make({ root, say, word, listen, kinds, protocol }) {
+  const { mhz, keyed, set, part, node, ago, reader, because, BUTTON } = window.WaveglassPanelKit;
+  window.WaveglassPanels.devices = { title: (say) => say('Devices'), make({ root, say, word, listen, kinds, protocol, aircraft }) {
     const list = node('<ul class="space-y-1"></ul>');
-    const empty = node('<p class="p-2 text-sm text-body"></p>');
+    const empty = because(say, aircraft.mend);
     const sum = node('<p class="px-2 pt-1 text-xs tabular-nums text-body"></p>');
-    root.append(list, empty, sum);
-    const order = (names) => [...names].sort((a, b) => kinds[a].order - kinds[b].order);
-    const shown = (k, v) => (kinds[k].type === 'string' ? v : kinds[k].type === 'boolean' ? (v ? say('good') : say('low'))
-      : `${Number(v).toLocaleString(document.documentElement.lang, { minimumFractionDigits: kinds[k].digits || 0 })}${kinds[k].unit ? ` ${kinds[k].unit}` : ''}`);
+    root.append(list, empty.root, sum);
+    const { value: shown, order } = reader(kinds, say, word);
     const paintRows = keyed(list, (d) => {
       const { href, says } = protocol(d.protocol);
       const li = node(`<li class="p-2 rounded-base border border-default">
@@ -28,12 +26,14 @@
       part(li, 'mhz').addEventListener('click', () => listen(d.hz));
       return li;
     });
-    return { paint({ frame, now }) {
+    return { paint({ frame, now, band }) {
       const heard = frame.devices;
       const devices = heard ? heard.devices : [];
-      empty.classList.toggle('hidden', devices.length > 0);
-      set(empty, heard ? say('No device was heard yet. A thermometer sends about once a minute, a remote only when it is pressed, an aircraft twice a second.')
+      const text = () => (heard ? say('No device was heard yet. A thermometer sends about once a minute, a remote only when it is pressed, an aircraft twice a second.')
+        : frame.devices_need ? window.WaveglassCarrier.why(frame.devices_need, say)
         : heard === null ? say('No device of a known protocol sends in this span: tune 433 MHz ISM or ADS-B.') : say('This radio does not say what devices it hears.'));
+      // the reasons of a band of aircraft are theirs
+      empty.set(devices.length ? null : aircraft.sent(band) ? aircraft.why(frame) : { text: text(), fix: false });
       set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.gaps ? ` · ${say('samples lost {1} times: a transmission cut there counts as two', heard.gaps)}` : '') : '');
       // the radio counts its devices from 1 again on a new band: a thermometer's row is no aircraft's
       paintRows(devices, (d) => `${d.protocol} ${d.device}`, (li, d) => {

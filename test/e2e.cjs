@@ -21,7 +21,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const { ours } = require('./request.cjs');
-const { chooseBand, showBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds, nobodyWaits } = require('./panes.cjs');
+const { chooseBand, showBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds, centred, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -2826,7 +2826,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (simulated) await step('the ADS-B view lists the simulated aircraft and draws them on the sky', async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'ads-b');
-    await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
+    await centred(page, 'ads-b');
     await page.click('#tab-devices');
     // a minute: the simulated air itself runs at half speed on a computer that is busy elsewhere; how long it took is told
     const asked = Date.now();
@@ -2871,7 +2871,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (simulated) await step('the ADS-B band shows a Map tab: the aircraft on a real map (MapLibre + OpenFreeMap), maximizable', async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'ads-b');
-    await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
+    await centred(page, 'ads-b');
     await page.evaluate(() => { window.__left = { sky: echarts.getInstanceByDom(document.querySelector('#panel-sky [role="img"]')), maps: 0 }; });
     await page.click('#tab-map');
     // The tile host is answered with an empty basemap for this whole suite (see the route above), so
@@ -3139,7 +3139,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const labels = await page.evaluate(() => {
       const { kinds, protocols } = JSON.parse(document.getElementById('protocols-data').textContent);
       const root = document.createElement('div');
-      const panel = window.WaveglassPanels.devices.make({ root, say: (s) => s, word: (w) => w.en || w, listen() {}, kinds,
+      const panel = window.WaveglassPanels.devices.make({ root, say: (s) => s, word: (w) => w.en || w, listen() {}, kinds, aircraft: {},
         protocol: (id) => ({ title: id, href: '#', says: protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => kinds[n]) }) });
       return ['nexus-th', 'mode-s'].map((id) => {
         const { example } = protocols.find((p) => p.id === id);
@@ -3375,6 +3375,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         const px = (x) => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).convertToPixel({ gridIndex: 0 }, [x / 1e6, -60])[0];
         return { x: box.x + px(want), y: box.y + box.height / 2, near: 8e4 / (px(want + 1e4) - px(want)) };
       }, hz);
+      await page.waitForTimeout(60); // no hand is faster: the radio refuses more than 20 tunes a second
       await page.mouse.click(at.x, at.y);
       // a signal under the pointer comes first, and it stands on a channel as well
       await page.waitForFunction(([want, by]) => Math.abs(window.__sdr.dial - want) <= by && window.__sdr.dial % 10000 === 5000, [hz, at.near + 10000])
@@ -3388,8 +3389,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => !!window.__sdr.player);
     await pane(page, 'tune');
     await chooseBand(page, 'ads-b');
-    await page.waitForFunction(() => window.__sdr.params.freq === 1092e6 && window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
-    assert.match(page.url(), /[?&]f=1092\.000/);
+    const centre = await centred(page, 'ads-b');
+    assert.equal(new URLSearchParams(page.url().split('?')[1]).get('f'), (centre / 1e6).toFixed(3));
     assert.match(page.url(), /[?&]m=waveglass\.profile\.analysis\.spectrum(&|$)/, 'it is looked at: no receiver runs');
     assert.match(page.url(), /[?&]listen=1090(\.0+)?(&|$)/); // where every aircraft sends
     // a band of data is looked at, not listened to: the player stops

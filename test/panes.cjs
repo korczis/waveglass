@@ -58,3 +58,17 @@ const showBand = exports.showBand = async (page, id) => {
     if (!(await branch.evaluate((d) => d.open))) await branch.locator('> summary').click();
   }
 };
+/** Waits until a chosen band stands at the centre it should have on this radio, and gives that centre in Hz:
+ *  worked out from the band's record, the protocols' records and what the radio offers (src/carrier.js). */
+exports.centred = async (page, id) => {
+  const centre = await page.evaluate((i) => {
+    const read = (el) => JSON.parse(document.getElementById(el).textContent);
+    const band = read('bands-data').find((b) => b.id === i);
+    const { limits } = window.__sdr;
+    const rate = Math.max(...limits.rates.filter((r) => r <= band.rate), Math.min(...limits.rates));
+    const at = window.WaveglassBandList.opens(band, limits.freq);
+    return window.WaveglassCarrier.place(at, band, read('protocols-data').protocols.map((x) => x.radio), { ...limits, rate }).freq;
+  }, id);
+  await page.waitForFunction((hz) => window.__sdr.params.freq === hz && window.__sdr.last.freq === hz, centre, { timeout: 15000 });
+  return centre;
+};

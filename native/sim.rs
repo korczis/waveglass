@@ -48,13 +48,23 @@ struct Station {
 }
 
 impl Keyed {
-    fn on(&self, k: i64, rate: i64) -> bool {
+    /// The share of sample `k` it is on for: an edge falls inside a sample, as at a real radio. A pulse
+    /// of Mode S is 1.2 samples at 2.4 MS/s, and one of whole samples is no pulse a receiver knows.
+    fn share(&self, k: i64, rate: i64) -> f32 {
         let per = |s: f64| (s * rate as f64) as i64;
         match self {
-            Keyed::Burst(on, every) => k % per(*every) < per(*on),
+            Keyed::Burst(on, every) => f32::from(u8::from(k % per(*every) < per(*on))),
             Keyed::Runs(edges, every) => {
-                let us = (k % per(*every)) as f64 * 1e6 / rate as f64;
-                edges.last().is_some_and(|end| us < *end) && edges.partition_point(|e| *e <= us) % 2 == 0
+                let step = 1e6 / rate as f64;
+                let mut from = (k % per(*every)) as f64 * step;
+                let (end, mut on) = (from + step, 0.0);
+                for (run, edge) in edges.iter().enumerate().skip(edges.partition_point(|e| *e <= from)) {
+                    let to = edge.min(end);
+                    if run % 2 == 0 { on += to - from; }
+                    from = to;
+                    if to >= end { break; }
+                }
+                (on / step) as f32
             }
         }
     }
@@ -160,8 +170,9 @@ impl Station {
                 let base = j + k - from;
                 for i in lo..hi {
                     let at = base + i as i64;
-                    if self.keyed.as_ref().is_none_or(|key| key.on(from + at, rate)) {
-                        let (o, a) = (&mut out[at as usize], loudness + rise * (k + i as i64) as f32);
+                    let share = self.keyed.as_ref().map_or(1.0, |key| key.share(from + at, rate));
+                    if share > 0.0 {
+                        let (o, a) = (&mut out[at as usize], share * (loudness + rise * (k + i as i64) as f32));
                         o.re += re[i] * a;
                         o.im += im[i] * a;
                     }
@@ -245,5 +256,27 @@ impl Sim {
             z.im = step(z.im + self.noise[(d >> 16 & 0xFFFF) as usize]);
         }
         self.at += out.len() as i64;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Keyed;
+
+    #[test]
+    fn a_sample_holds_the_share_of_it_that_a_pulse_fills() {
+        // on to 0.25 µs, from 0.5 to 0.75 and from 3.5 to 6.25, twice a second
+        let burst = Keyed::Runs(vec![0.25, 0.5, 0.75, 3.5, 6.25], 0.5);
+        let shares = |from: i64| (from..from + 8).map(|k| burst.share(k, 1_000_000)).collect::<Vec<_>>();
+        // two pulses inside one sample, silence, and a pulse that begins in one, fills two and ends in another
+        let told = [0.5, 0.0, 0.0, 0.5, 1.0, 1.0, 0.25, 0.0];
+        assert_eq!(shares(0), told);
+        assert_eq!(shares(500_000), told, "it comes again");
+        assert_eq!(burst.share(499_999, 1_000_000), 0.0, "and is silent until then");
+        // where no edge falls on a sample's own, as much is sent all the same
+        for rate in [2_000_000_i64, 2_400_000, 10_000_000] {
+            let sent = (0..100).map(|k| f64::from(burst.share(k, rate))).sum::<f64>() * 1e6 / rate as f64;
+            assert!((sent - 3.25).abs() < 1e-5, "{rate} S/s: {sent} µs");
+        }
     }
 }

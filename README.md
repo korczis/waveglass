@@ -215,7 +215,16 @@ bar says what each part is.
   speed and course, and draws them twice: **Sky** is a plain plot around the middle of them, **Map** is a map
   of the ground (MapLibre GL). Its tiles come from OpenFreeMap when the tab is first opened, so that server
   then learns which area you look at. A radio that serves the page alone has no map library: the tab says so,
-  and Sky shows the same. Neither knows where the radio stands.
+  and Sky shows the same. Neither knows where the radio stands. The receiver needs 1 MHz of the span on each side
+  of 1090 MHz, so the band opens at the centre your radio's rate allows: 1090.2 MHz on an RTL-SDR at 2.4 MS/s,
+  1092 MHz at 8 MS/s. Tuned away from there, the tab, `devices_need` of `/api/spectrum` and the MCP tool
+  `devices` say between which frequencies the centre may stand ([example](examples/aircraft.mjs)).
+  1090 typed in the tuning field, a memory and a link end there too; the centre field of the radio form is taken
+  as you write it. Opening the band sets the gain, higher or lower than it was: LNA 32 and VGA 50 on a HackRF, all
+  the tuner has on an RTL-SDR. A band that asks for none gives back what stood before, also after a reload, except
+  for a slider you moved. The map makes room for each aircraft that comes, until you move it; a click on one
+  opens all it said and lights the way it came, and one silent for a minute leaves. Where there is none, the tabs
+  say why.
 - **Remembers what was found.** The panel **Found** of every band says which part of it was looked at and
   which signals are or were there, with the grounds for each. The same memory answers an agent and the command
   line.

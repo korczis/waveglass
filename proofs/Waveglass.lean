@@ -7,8 +7,10 @@ import Waveglass.Patience
 import Waveglass.Budget
 import Waveglass.Asking
 import Waveglass.AutoGain
+import Waveglass.BandGain
 import Waveglass.Bounds
 import Waveglass.Calls
+import Waveglass.Carrier
 import Waveglass.Contract
 import Waveglass.Cushion
 import Waveglass.Decoder
