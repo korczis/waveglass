@@ -1,6 +1,6 @@
 //! The module of a frequency: the server answers as the page does, and ranks as the proof says.
 use serde_json::{json, Value};
-use waveglass::modules::{automatic, rank, told};
+use waveglass::modules::{automatic, hz, rank, told};
 
 fn lines(name: &str) -> Vec<Value> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name);
@@ -18,6 +18,12 @@ fn every_frequency_the_page_was_asked_is_answered_alike() {
         let t = told(c[0].as_f64().unwrap()).unwrap();
         assert_eq!(json!([t["by"], t["name"], t["module"]["id"]]), json!([c[1], c[2], c[3]]), "{} MHz", c[0]);
     }
+}
+
+#[test]
+fn an_edge_is_a_whole_hertz() {
+    assert!(512.0003 * 1e6 > 512_000_300.0, "what the rounding is for");
+    assert_eq!([hz(&json!(512.0003)), hz(&json!(0.0157)), hz(&json!(null))], [512_000_300.0, 15_700.0, 0.0]);
 }
 
 #[test]

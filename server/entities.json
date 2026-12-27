@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 41,
+   "count": 42,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -7361,6 +7361,28 @@
   },
   {
    "kind": "feature",
+   "id": "band-tree",
+   "title": "The tree of bands",
+   "summary": "Find a band by its kind, its name or a frequency, and see where something is heard before you go there.",
+   "page": "https://korczis.github.io/waveglass/features/band-tree/",
+   "api": "https://korczis.github.io/waveglass/api/features/band-tree.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&sr=8&m=wfm&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "presets"
+    ],
+    "operation": [
+     "get-api-bands"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
    "id": "station-names",
    "title": "Station names",
    "summary": "See which stations are on the air before you tune to them.",
@@ -8316,6 +8338,7 @@
    },
    "relations": {
     "feature": [
+     "band-tree",
      "band-views"
     ],
     "guide": [
@@ -8911,6 +8934,7 @@
    },
    "relations": {
     "feature": [
+     "band-tree",
      "band-views"
     ],
     "guide": [

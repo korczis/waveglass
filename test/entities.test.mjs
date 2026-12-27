@@ -226,7 +226,7 @@ check('a card wraps between words, cuts what does not fit, and renders as PNG or
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1200" height="630"/);
   assert.match(svg, /A &amp; B/);
   assert.match(svg, /d &lt;x&gt;/);
-  assert.doesNotMatch(svg, /commit/, 'a card that names the commit is drawn again at every commit');
+  assert.doesNotMatch(svg, /commit/, 'or every commit draws every card again');
   assert.equal(pngSize(Buffer.from('not a png at all, not at all')), null);
   assert.equal(format('/nonexistent/rsvg-convert'), 'svg', 'no renderer: SVG');
   const dir = mkdtempSync(join(tmpdir(), 'wg-og-'));

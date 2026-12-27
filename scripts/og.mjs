@@ -38,8 +38,8 @@ export function wrap(text, chars, lines) {
 
 const tspans = (lines, x, y, step) => lines.map((l, i) => `<tspan x="${x}" y="${y + i * step}">${esc(l)}</tspan>`).join('');
 
-/** The SVG of a card: { path, title, kind, description }. It names no commit: a card that did would be drawn
- * again for every page at every commit. The page and revision.txt say which build they are. */
+/** The SVG of a card: { path, title, kind, description }. It names no commit: a card is
+ * drawn again when what it says changed, not after every commit. */
 export function card(p, site) {
   const title = wrap(p.title, 30, 2);
   const desc = wrap(p.description, 58, 3);

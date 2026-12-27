@@ -25,6 +25,7 @@ It adds no demodulator: a row that says "not connected to this radio yet" waits 
 
 - test: test/modulations.test.mjs
 - test: the receiver follows the dial until one is picked by hand, and what cannot be heard plays no noise
+- test: one radio for two listeners: the receiver one of them picks stays when the other plays, until Auto is pressed
 - doc: ### Every modulation, in the receiver menu
 - explained: Every modulation algoglyph has or plans; what this radio receives can be chosen
 - ui: in-profile

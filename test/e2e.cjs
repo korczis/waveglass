@@ -58,6 +58,16 @@ async function step(name, fn) {
   }
 }
 
+// Why the list of aircraft is not whole: what each lacks, and the samples that were lost on the way. The
+// simulated air sends its twelve messages once in every two seconds of samples.
+async function aircraftHeard(page) {
+  const said = await page.evaluate(() => window.WaveglassApp.AGENT.devices()).catch((e) => ({ why: e.message.split('\n')[0], devices: [] }));
+  const all = ['callsign', 'altitude', 'speed', 'track', 'climb', 'latitude', 'longitude'];
+  const lacks = said.devices.map((d) => `device ${d.device} with ${d.readings} readings lacks ${all.filter((k) => !(k in d.values)).join(', ') || 'nothing'}`);
+  const rows = await page.locator('#panel-devices li').count().catch(() => 'no'); // a page that died hides no first error
+  return [said.why || `${said.bursts} messages heard, samples lost ${said.gaps} times, ${said.missing_s} s in all`, `${said.devices.length} aircraft in the report, ${rows} rows on the page`, ...lacks].join('; ');
+}
+
 // The dominant audible frequency and the level of what the player is playing, from its analyser,
 // averaged over a few reads so one quiet moment of real programme does not decide.
 const audioProbe = async (page) => page.evaluate(async () => {
@@ -155,13 +165,30 @@ const audioProbe = async (page) => page.evaluate(async () => {
     return p;
   }
 
-  await step('FM listening view keeps the dial, waterfall and station list together', async () => {
+  // a receiver on a server always reads its channel, so only the page alone can stand with no station
+  if (MODE === 'demo') await step('with no station chosen the FM card says what to do, whole beside the tree', async () => {
+    const size = page.viewportSize();
+    try {
+      await page.goto(URL + '?f=98.000&sr=8&m=wfm');
+      await page.waitForSelector('.fm-desk #rds-empty');
+      for (const width of [1440, 1280, 1024]) {
+        await page.setViewportSize({ width, height: 800 });
+        // a text that scrolls is out of a keyboard's reach
+        assert.deepEqual(await page.evaluate(() => { const e = document.getElementById('now-playing'); return [e.scrollHeight > e.clientHeight, e.innerText.trim().length > 0]; }), [false, true], width + ' px: the empty card fits');
+      }
+    } finally { await page.setViewportSize(size); }
+  });
+
+  await step('FM listening view keeps the tree of bands, the dial, the waterfall and the station list together', async () => {
+    const size = page.viewportSize();
+    try {
     await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
     await page.waitForFunction(() => window.__sdr?.frames > 4);
     await page.waitForSelector('#frame-spectrum #hearing');
     assert.ok(await page.isVisible('#fm-waterfall'));
-    assert.ok(await page.isHidden('#sidebar'));
-    assert.equal(await page.getAttribute('#rail [data-pane-open="tune"]', 'aria-expanded'), 'false');
+    // the owner's word (2026-12-26): the tree of bands is never lost, on the view opened first least of all
+    assert.ok(await page.isVisible('#bands-list [data-band="fm-broadcast"]'), 'the tree of bands, open at the band');
+    assert.equal(await page.getAttribute('#rail [data-pane-open="tune"]', 'aria-expanded'), 'true');
     for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForFunction(CHARTS_FIT);
@@ -170,12 +197,42 @@ const audioProbe = async (page) => page.evaluate(async () => {
         const box = (s) => get(s).getBoundingClientRect();
         const cut = ['#receiver', '#main-content', '#band-view', '#hearing', '#frame-spectrum']
           .filter((s) => get(s).scrollWidth > get(s).clientWidth + 1);
-        return { cut, aligned: box('#receiver').top === box('#band-view').top,
+        // side by side from the left, none over another, and nothing of the receiver outside it
+        const row = ['#sidebar', '#receiver', '#band-view'].map(box);
+        const apart = row.every((b, i) => b.width > 0 && (!i || b.left >= row[i - 1].right));
+        // a name is read whole, in the tree's signals and among the stations
+        const short = [...document.querySelectorAll('#signals-list [data-first], #panel-stations li [data-name], #rds-ps')]
+          .filter((n) => n.checkVisibility() && n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent);
+        const shown = [...document.querySelectorAll('#receiver button, #hearing :is(button, input)')].filter((b) => b.checkVisibility());
+        const out = shown.filter((b) => { const at = b.getBoundingClientRect(), of = b.closest('#receiver, #frame-spectrum').getBoundingClientRect(); return at.right > of.right || at.left < of.left; }).map((b) => b.id);
+        const under = box('#in-squelch').right > box('#out-squelch').left || box('#in-squelch').width < 40;
+        return { cut, apart, out, short, under, aligned: box('#receiver').top === box('#band-view').top,
           bottom: box('#hearing').bottom, top: box('#chart-waterfall').bottom };
       });
       assert.deepEqual(fit.cut, [], width + ' px');
+      assert.ok(fit.apart, width + ' px: the tree, the receiver and the stations side by side');
+      assert.deepEqual(fit.short, [], width + ' px: a name cut off');
+      assert.ok(!fit.under, width + ' px: the squelch has no room for its slider');
+      assert.deepEqual(fit.out, [], width + ' px: a control outside its card');
       assert.ok(fit.aligned && fit.bottom > fit.top && fit.bottom <= 800, JSON.stringify(fit));
+      // the stations' panel widens beside the tree as well, and gives the room back
+      const panel = () => page.evaluate(() => document.getElementById('band-view').getBoundingClientRect().width);
+      const narrow = await panel();
+      await page.click('#btn-expand-panel');
+      assert.equal(await page.getAttribute('#btn-expand-panel', 'aria-pressed'), 'true');
+      assert.ok(await panel() > narrow + 20, `${width} px: the panel widens, from ${narrow} to ${await panel()}`);
+      await page.click('#btn-expand-panel');
+      assert.equal(await panel(), narrow, width + ' px: the panel gives the room back');
     }
+    // on a low screen the charts keep their part: the full layout's 45 % less the FM view's own row of sound
+    for (const [width, part] of [[1280, 0.43], [1024, 0.38]]) {
+      await page.setViewportSize({ width, height: 768 });
+      await page.waitForFunction(CHARTS_FIT);
+      const got = await page.evaluate(() => ['chart-spectrum', 'chart-waterfall'].reduce((s, id) => s + document.getElementById(id).clientHeight, 0) / innerHeight);
+      assert.ok(got >= part, `${width}x768: the charts get ${got.toFixed(3)} of the height`);
+    }
+    await page.goto(URL + '?f=98.000&sr=8&m=wfm&listen=99.1');
+    await page.waitForFunction(() => window.__sdr?.frames > 4);
     await page.setViewportSize({ width: 1600, height: 1000 });
     for (const scale of [2, 4, 1]) {
       const button = '#fm-zoom [data-scale="' + scale + '"]';
@@ -190,11 +247,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForSelector('#receiver #hearing');
     await page.click('#fm-layout');
     await page.waitForSelector('#frame-spectrum #hearing');
+    // the tree goes only when the reader folds it, and comes back without leaving the view
+    await page.click('#rail [data-pane-open="tune"]');
+    await page.waitForSelector('#bands-list', { state: 'hidden' });
     await page.click('#rail [data-pane-open="tune"]');
     await page.waitForSelector('#bands-list');
-    assert.ok(await page.isVisible('#receiver #hearing'));
+    assert.ok(await page.isVisible('#frame-spectrum #hearing'), 'still the FM view');
     assert.equal(await page.evaluate(() => window.__sdr.dial), 99100000);
+    await page.click('#fm-layout'); // the steps after this one use every control
+    await page.waitForSelector('#receiver #hearing');
     assert.equal(await page.locator('#btn-remember').count(), 1);
+    } finally { // the steps after this one use every control on a wide page, whatever this one found
+      await page.setViewportSize(size);
+      if (await page.evaluate(() => document.documentElement.classList.contains('fm-desk'))) await page.click('#fm-layout');
+    }
   });
 
   if (MODE === 'sim') await step('replay a server IQ recording in the page', async () => {
@@ -1022,6 +1088,46 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await hearAgain('99.1');
   });
 
+  if (simulated) await step('a press counts though the line moves away under it before the release', async () => {
+    await page.locator('#chart-spectrum').scrollIntoViewIfNeeded();
+    const at = await page.evaluate(() => new Promise((done, fail) => { // between two stations, at the height where two shapes take turns
+      const el = document.getElementById('chart-spectrum');
+      const s = echarts.getInstanceByDom(el);
+      const mhz = 98.4;
+      const [x] = s.convertToPixel({ gridIndex: 0 }, [mhz, -60]);
+      const seen = new Map(); // height -> how many frames each shape was there
+      const until = performance.now() + 20000;
+      (function look() {
+        for (let y = 20; y < el.clientHeight; y += 2) {
+          if (!s.containPixel({ gridIndex: 0 }, [x, y])) continue;
+          const at = seen.get(y) || seen.set(y, new Map()).get(y);
+          const shape = s.getZr().handler.findHover(x, y).target;
+          at.set(shape, (at.get(shape) || 0) + 1);
+          const r = el.getBoundingClientRect();
+          if ([...at.values()].filter((n) => n >= 4).length > 1) { done({ mhz, x: r.x + x, y: r.y + y }); return; }
+        }
+        if (performance.now() > until) fail(new Error('the line stands still')); else requestAnimationFrame(look);
+      })();
+    }));
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    // the picture stands still in the first frame that has another shape there than the press had
+    await page.evaluate(() => new Promise((done, fail) => {
+      const h = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getZr().handler;
+      const until = performance.now() + 20000;
+      (function look() {
+        if (h.findHover(...h._downPoint).target !== h._downEl) { document.getElementById('btn-pause').click(); done(); }
+        else if (performance.now() > until) fail(new Error('the line never moved under the pointer'));
+        else requestAnimationFrame(look);
+      })();
+    }));
+    await page.mouse.up();
+    await page.waitForFunction((mhz) => Math.abs(window.__sdr.params.listen / 1e6 - mhz) < 0.06, at.mhz)
+      .catch(async () => { throw new Error(`${at.mhz} MHz was pressed, ${await page.evaluate(() => window.__sdr.params.listen / 1e6)} plays`); });
+    await page.click('#btn-pause');
+    await hearAgain('99.1');
+  });
+
   await step('nothing jumps or flickers: five seconds of listening shift no layout, move no row and change the words at most twice a second, at 1280 and 390', async () => {
     const size = page.viewportSize();
     try { for (const [width, height] of [[1280, 800], [390, 844]]) {
@@ -1499,6 +1605,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }, null, { timeout: 10000 }).then(() => true, () => false);
     assert.ok(spans, `the shaded channel: ${await shaded()}`);
     await page.waitForFunction(() => (window.__sdr.last.channel || {}).bandwidth === 200000, null, { timeout: 10000 });
+    // a pull of 4 px, too short to be a drag of the band, still sets the width, and only the width
+    const [e0] = await px(listen + 100000);
+    await page.mouse.move(box.x + e0, box.y + y0);
+    await page.mouse.down();
+    await page.mouse.move(box.x + e0 + 4, box.y + y0, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__sdr.params.width > 200000);
+    await page.waitForTimeout(400); // a tune that should not come would be here by now
+    assert.equal((await sdr()).listen, listen, 'a short pull of the edge does not retune');
+    await page.evaluate(() => { const r = document.getElementById('in-width'); r.value = '200000'; r.dispatchEvent(new Event('change')); });
+    await page.waitForFunction(() => { // the edges are where they were, for the next pull
+      const drawn = echarts.getInstanceByDom(document.getElementById('chart-spectrum')).getOption().series[0].markArea.data[0].map((d) => d.xAxis);
+      return window.__sdr.params.width === 200000 && Math.abs((drawn[1] - drawn[0]) * 1e6 - 200000) < 1;
+    });
     // the left edge pulled right across the dial narrows the channel to the least the mode takes
     const [l0] = await px(listen - 100000);
     const [l1] = await px(listen + 60000);
@@ -2336,6 +2456,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => document.getElementById('band-title').textContent === 'Airband' && !/module=/.test(location.search));
     await visit('module=nobody&f=125&listen=121.5', 'Airband');
     assert.match(await page.textContent('#tune-error'), /no module nobody/);
+    // a link that tunes nothing says it once: the next tune, of something else, takes it away
+    for (const [query, told] of [['module=nobody', /no module nobody/], ['m=nobody', /no receiver nobody: it goes on with/]]) {
+      // a shared radio stands where it was left, the page's own starts at its beginning
+      const { mode } = await visit(query, MODE === 'demo' ? 'FM broadcast' : 'Airband');
+      assert.ok(await page.isVisible('#tune-error'), query);
+      assert.match(await page.textContent('#tune-error'), told);
+      for (const listen_mhz of [121.5, 121.6]) await page.evaluate((t) => window.WaveglassApp.AGENT.tune(t), { freq_mhz: 125, listen_mhz, mode });
+      assert.ok(await page.isHidden('#tune-error'), `${query}: ${await page.textContent('#tune-error')}`);
+    }
     await visit('module=cz-52-5725000000-5875000000&f=98', 'ISM');
     await page.goto(origin);
     await page.waitForFunction(() => window.__sdr && window.__sdr.last);
@@ -2560,7 +2689,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await chooseBand(page, 'ads-b');
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     await page.click('#tab-devices');
-    await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 3 && !/–/.test(document.getElementById('panel-devices').innerText), null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 3 && !/–/.test(document.getElementById('panel-devices').innerText), null, { timeout: 30000 })
+      .catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} ${await aircraftHeard(page)}`); });
     const { example } = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'mode-s'));
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     const first = told.devices.find((d) => d.values.callsign === example.values.callsign);
@@ -2963,6 +3093,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'fm-broadcast');
     await page.waitForFunction(() => window.__sdr.last.freq === 98e6, null, { timeout: 15000 });
+  });
+
+  await step('a script the page cannot draw is not kept: the version before it stands again, and a new one goes', async () => {
+    const said = () => page.waitForFunction(() => document.getElementById('band-errors').textContent === 'The page cannot show it: no tree', null, { timeout: 15000 });
+    // the next drawing of the bands fails, once, as a fault of the page's own code would
+    const fail = () => page.evaluate(() => {
+      const { source } = window.WaveglassBandTree;
+      window.WaveglassBandTree.source = () => { window.WaveglassBandTree.source = source; throw new Error('no tree'); };
+    });
+    const row = (id) => page.locator(`#bands-list button[data-band="${id}"]`);
+    await page.click('#btn-band-edit');
+    const script = await page.inputValue('#band-script');
+    await page.fill('#band-script', script.replace(/label: "[^"]*"/, 'label: "Undrawn"'));
+    await fail();
+    await page.click('#band-apply');
+    await said();
+    assert.equal(await page.textContent('#band-title'), 'FM broadcast');
+    assert.equal(await row('fm-broadcast').count(), 1);
+    await page.click('#band-new');
+    await page.fill('#band-script', '#{ label: "Undrawn", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "Undrawn")] }');
+    await fail();
+    await page.click('#band-apply');
+    await said();
+    assert.equal(await row('own-undrawn').count(), 0);
+    assert.ok(!/module=/.test(page.url()));
+    assert.ok(!/Undrawn/.test(await page.evaluate(() => localStorage.getItem('waveglass.bands') || '')), 'neither is kept');
+    await page.click('#band-close');
   });
 
   await step('a band retunes the radio, its mode and step, and the URL', async () => {
@@ -3614,6 +3771,33 @@ const audioProbe = async (page) => page.evaluate(async () => {
     } finally {
       await a.close();
       await b.close();
+    }
+  });
+
+  if (MODE === 'sim') await step('one radio for two listeners: the receiver one of them picks stays when the other plays, until Auto is pressed', async () => {
+    const other = await browser.newPage();
+    try {
+      await page.goto(URL + '?f=98.000&sr=8&listen=99.1');
+      await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 3 && window.__sdr.params.mode === 'wfm');
+      await other.goto(URL);
+      await other.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
+      const auto = (p) => p.getAttribute('#btn-auto-receiver', 'aria-pressed');
+      assert.deepEqual([await auto(page), await auto(other)], ['true', 'true']);
+      if (await other.isVisible('#fm-layout')) await other.click('#fm-layout'); // all controls
+      await other.click('#mode-group [data-mode="nfm"]');
+      await page.waitForFunction(() => window.__sdr.params.mode === 'nfm', null, { timeout: 8000 });
+      assert.equal(await auto(page), 'false', 'picked by the other, it is picked');
+      assert.match(await page.textContent('#tune-error'), /Another listener chose the receiver NFM/);
+      await page.waitForSelector('#btn-auto-receiver'); // the FM view, which has no such button, has made room for it
+      await page.click('#btn-play');
+      await page.waitForFunction(() => !!window.__sdr.player);
+      assert.deepEqual(await Promise.all([page, other].map((p) => p.evaluate(() => window.__sdr.params.mode))), ['nfm', 'nfm'], 'playing changes nobody\'s receiver');
+      await page.click('#btn-auto-receiver');
+      await other.waitForFunction(() => window.__sdr.params.mode === 'wfm', null, { timeout: 8000 });
+      assert.equal(await auto(other), 'true', 'the band\'s own again');
+      await page.click('#btn-play');
+    } finally {
+      await other.close();
     }
   });
 
