@@ -48,6 +48,11 @@ const results = [];
 const say = (line) => { results.push(line); console.log(line); };
 let failures = 0;
 const tunes = []; // the last tune answers, printed with a failure
+/** Shows every control of the receiver. The button is a switch, so it is pressed only while the FM view hides them. */
+async function allControls(p) {
+  if (await p.evaluate(() => document.documentElement.classList.contains('fm-desk'))) await p.click('#fm-layout');
+}
+
 async function step(name, fn) {
   try { await fn(); say(`ok   ${name}`); }
   catch (e) {
@@ -2513,7 +2518,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // a memory kept with another receiver than the band's own comes back with it, as picked
     const kept = await page.evaluate(() => localStorage.getItem('waveglass.memories'));
     await goto(103.7); // where no step before this one kept a station
-    if (await page.isVisible('#fm-layout')) await page.click('#fm-layout'); // all controls
+    await allControls(page); // all controls
     await page.click('#mode-group [data-mode="nfm"]');
     await page.waitForFunction(() => window.__sdr.params.mode === 'nfm' && /hand=1/.test(location.search));
     await page.locator('#spectrum-title').click();
@@ -3822,7 +3827,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await other.waitForFunction(() => window.__sdr && window.__sdr.frames > 3);
       const auto = (p) => p.getAttribute('#btn-auto-receiver', 'aria-pressed');
       assert.deepEqual([await auto(page), await auto(other)], ['true', 'true']);
-      if (await other.isVisible('#fm-layout')) await other.click('#fm-layout'); // all controls
+      await allControls(other); // all controls
       await other.click('#mode-group [data-mode="nfm"]');
       await page.waitForFunction(() => window.__sdr.params.mode === 'nfm', null, { timeout: 8000 });
       assert.equal(await auto(page), 'false', 'picked by the other, it is picked');
@@ -3836,7 +3841,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       assert.equal(await auto(other), 'true', 'the band\'s own again');
       await page.click('#btn-play');
       // the other way round: who comes after the choice finds it, is told, and leaves it when playing
-      if (await page.isVisible('#fm-layout')) await page.click('#fm-layout'); // the band's own receiver brought the FM view back
+      await allControls(page); // the band's own receiver brought the FM view back
       await page.click('#mode-group [data-mode="nfm"]');
       await page.waitForFunction(() => window.__sdr.params.mode === 'nfm');
       await other.goto(URL);
