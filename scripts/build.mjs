@@ -85,6 +85,7 @@ function compiled(name) {
 }
 const css = compiled('app.css');
 const siteCss = compiled('site.css');
+const explorerCss = compiled('explorer.css');
 rmSync(tmp, { recursive: true });
 
 // algoglyph's DSP as wasm32 (scripts/native.sh builds it from the pinned revision): the page's
@@ -200,7 +201,7 @@ function radio(tr) {
 }
 const radios = langs.map(radio);
 const app = radios[0];
-const scripts = said(root, ['src/entity.js', 'src/graph-figure.js', 'src/landing.js', ...labFiles.map((f) => `src/labs/${f}`)]);
+const scripts = said(root, ['src/entity.js', 'src/explorer.js', 'src/graph-figure.js', 'src/landing.js', ...labFiles.map((f) => `src/labs/${f}`)]);
 const landings = langs.map((tr) => {
   const c = inLang(tr);
   const landing = renderLanding({ ...c, features: stable, matrix: m, steps, units, entities: { r: c.r, data, href, link } });
@@ -240,8 +241,6 @@ for (const { lang } of langs.toReversed()) {
 }
 writeFileSync(join(dist, 'existence.json'), `${JSON.stringify(landing.existence, null, 1)}\n`);
 
-// The API description travels with the page, so the public demo documents the live API too.
-copyFileSync(join(root, 'server/openapi.json'), join(dist, 'openapi.json'));
 // Production says which commit it serves; the deploy check reads it.
 writeFileSync(join(dist, 'revision.txt'), `${revision}\n`);
 // The radio asks api/status whether a server stands behind it. A radio server answers JSON; this
@@ -260,7 +259,7 @@ writeCards([...langs.map(({ lang, t }) => ({ path: prefix(lang), title: t('A sof
   ...langs.map(({ lang, t }) => ({ path: prefix(lang) + RADIO.path, title: t('The radio'), kind: t('Live demo'), description: t(RADIO.description) }))],
 { dir: join(dist, 'og'), site: r.site, ext });
 // A page per entity and a catalogue per kind, the static API, the sitemap, llms.txt and the search index.
-const routed = writeSite(ctx, { dist, css: siteCss, nm });
+const routed = writeSite(ctx, { dist, css: siteCss, explorerCss, nm });
 for (const tr of langs) {
   if (process.env.WAVEGLASS_I18N_MISSING) writeFileSync(process.env.WAVEGLASS_I18N_MISSING, JSON.stringify([...tr.missing], null, 1));
   else complete(tr);

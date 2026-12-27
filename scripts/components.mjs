@@ -12,6 +12,7 @@
 //   chart    { id, title, label, props, source }            ECharts bars, mounted from props
 //   related  { title, groups: [{ title, links: [html] }] }  badges, each a link to an entity
 //   prose    { id, title, html, anchor }                    text (anchor: the section is a link target)
+//   explorer { id, title, items: [{ href, title, on }] }    Swagger UI over OpenAPI documents, loaded on use
 //   figure   { id, kind, title, label, controls, readouts, props, caption, source }   a model the
 //            reader drives (a guide's): its controls and readouts in the markup, drawn by
 //            src/entity.js with ECharts loaded on use; controls are range, select, checkbox, radio
@@ -46,6 +47,7 @@ const PREPARE = {
   chart: (s) => ({ json: json(s.props) }),
   related: () => ({}),
   prose: () => ({}),
+  explorer: (s) => ({ json: json(s.items) }),
   figure: (s, ctx) => ({ json: json(s.props), controls: s.controls.map(options), ...(s.graph ? { text: graphText(s, ctx.t) } : {}) }),
 };
 export const COMPONENTS = Object.keys(PREPARE);

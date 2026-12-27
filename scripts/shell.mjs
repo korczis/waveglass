@@ -102,10 +102,13 @@ export const THEME_TOGGLE = `<button id="theme-toggle" type="button" x-data aria
 /** The landing's sections the navbar names, as [label, anchor]. */
 export const SECTIONS = [['Start here', 'start-here'], ['How it works', 'how'], ['For agents', 'agents'], ['Evidence', 'matrix']];
 
+/** The page of the API, with Swagger UI (scripts/pages.mjs). */
+export const API_PATH = 'api/';
+
 /** What the Pro marketing navbar of the page at `from` links to: the radio, every catalogue, the landing's sections. */
 export function navModel(r, from) {
   const home = from === '' ? '#top' : href(r, '', from);
-  return { home, radio: href(r, 'app/', from),
+  return { home, radio: href(r, 'app/', from), api: href(r, API_PATH, from), at_api: from === API_PATH,
     browse: r.kinds.map((k) => ({ label: `${k.title} (${k.count})`, href: href(r, k.path, from) })),
     sections: SECTIONS.map(([label, id]) => ({ label, href: `${from === '' ? '' : home}#${id}` })) };
 }
@@ -116,7 +119,7 @@ export function footerColumns(r, repo) {
     ['The radio', [['Open the radio', 'app/'], ['Listen to the demo', 'app/?f=98.000&m=wfm&listen=99.1'],
       ['How it works', '#how'], ['The signal, explained', '#figures'], ['Run it next to your radio', '#run']]],
     ['Browse', r.kinds.map((k) => [k.title, k.path])],
-    ['For agents', [['For scripts and agents', '#agents'], ['JSON API', 'api/index.json'], ['Its OpenAPI', 'api/openapi.json'],
+    ['For agents', [['For scripts and agents', '#agents'], ['The API, to try', API_PATH], ['JSON API', 'api/index.json'], ['Its OpenAPI', 'api/openapi.json'],
       ['The radio\'s HTTP API', 'openapi.json'], ['llms.txt', 'llms.txt'], ['Sitemap', 'sitemap.xml']]],
     ['Source', [['GitHub', repo, true], ['The evidence matrix', '#matrix'], ['existence.json', 'existence.json'],
       ['algoglyph', 'https://github.com/korczis/algoglyph', true], ['korczis.github.io', 'https://korczis.github.io/', true]]],

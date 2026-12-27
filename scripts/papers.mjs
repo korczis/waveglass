@@ -17,7 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import temml from 'temml';
-import { esc } from './routes.mjs';
+import { esc } from './escape.mjs';
 
 const FILE = 'docs/guides/references.json';
 /** What an article is held to, once it is a paper. */
