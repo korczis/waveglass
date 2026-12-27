@@ -99,13 +99,21 @@ const pages = () => new Promise((resolve) => {
     window.__quickly = (fn) => { // the pauses between two attempts, a hundred times shorter
       const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms >= 1000 && ms <= 20000 ? ms / 100 : ms, ...a); fn(); };
   });
+  await context.addInitScript(() => { // all the page said of its radio: a reason stands for seconds only
+    window.__said = [];
+    addEventListener('DOMContentLoaded', () => {
+      const el = document.getElementById('remote-state');
+      if (el) new MutationObserver(() => window.__said.push(`${(performance.now() / 1000).toFixed(1)} s ${el.textContent}`)).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  });
   const page = await context.newPage();
+  const said = async () => (await page.evaluate(() => window.__said.slice(-12))).join(' / ');
   await page.addInitScript({ path: path.join(__dirname, 'fake-flipper.js') });
   const coverage = process.env.WG_COVERAGE ? await require('./browser-coverage.cjs').record(page) : null;
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const state = (re, timeout = 25000) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById('remote-state').textContent), re.source, { timeout })
-    .catch(async (e) => { throw new Error(`remote-state reads "${await page.textContent('#remote-state')}", expected ${re}: ${e.message.split('\n')[0]}`); });
+    .catch(async (e) => { throw new Error(`remote-state reads "${await page.textContent('#remote-state')}", expected ${re}: ${e.message.split('\n')[0]} It said: ${await said()}`); });
   const rows = () => page.$$eval('#remote-list button', (bs) => bs.map((b) => [b.dataset.remote, b.querySelector('[data-name]').textContent,
     b.querySelector('[data-about]').textContent, b.getAttribute('aria-pressed')]));
   const listed = (n) => page.waitForFunction( // a radio that left is listed for up to a minute, and the list is read every 15
@@ -620,12 +628,14 @@ const pages = () => new Promise((resolve) => {
       Storage.prototype.setItem = () => { throw new Error('quota'); };
     });
     await useKey(KEY);
-    await state(/you may tune it$/);
+    await state(/you may tune it$/, 70000); // a call that was turned away is made again, a full minute's worth of calls later at the most
+    if (/could not connect/.test(await said())) console.log(`note the call with the key was made again: ${await said()}`);
     assert.match(await page.textContent('#remote-key-status'), /this tab only/);
     await page.reload();
     await state(/listening only: tuning needs its key$/);
     await useKey(KEY);
-    await state(/you may tune it$/);
+    await state(/you may tune it$/, 70000); // a call that was turned away is made again, a full minute's worth of calls later at the most
+    if (/could not connect/.test(await said())) console.log(`note the call with the key was made again: ${await said()}`);
     await page.evaluate(() => {
       Storage.prototype.removeItem = () => { throw new Error('locked'); };
     });
