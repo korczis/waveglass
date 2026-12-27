@@ -1882,7 +1882,8 @@
         "type": "object",
         "required": [
           "configuration",
-          "plan"
+          "plan",
+          "wishes"
         ],
         "properties": {
           "configuration": {
@@ -1892,6 +1893,16 @@
           "restarts": {
             "type": "boolean",
             "description": "A preview only: whether the receiver would start anew"
+          },
+          "wishes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "boolean"
+              ]
+            },
+            "description": "What was asked for and is kept, by parameter, each as the value it was brought to. A switch or a choice stays over a change of profile, so one may be named here that this profile does not have"
           },
           "plan": {
             "type": "object",

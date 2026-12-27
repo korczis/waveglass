@@ -56,6 +56,81 @@ await test('one registry: the page makes of the shipped packages what the build 
   assert.deepEqual({ ...registry, authority: 'shipped' }, SHIPPED);
 });
 
+/** Where the descriptions of the tools and of the HTTP API say another limit than the registry: they are written
+ *  by hand, as sentences a reader needs whole, so they are held to it here and not made from it. */
+function differs({ profiles, blocks, source }, mcp, api) {
+  const kilo = (hz) => hz / 1000;
+  const tool = (name) => mcp.tools.find((t) => t.name === name);
+  const [tune, one] = [tool('tune'), tool('receiver_profile').inputSchema.properties];
+  const [asks, params] = [tune.inputSchema.properties, api.components.schemas.Params.properties];
+  const [iq, audio] = ['/api/iq', '/api/audio'].map((p) => api.paths[p].get.summary);
+  const heard = profiles.filter((p) => p.gives.includes('audio'));
+  const widths = heard.map((p) => p.parameters.width);
+  const [low, high] = [Math.min(...widths.map((w) => w.min)), Math.max(...widths.map((w) => w.max))];
+  const { deemph, blend } = Object.assign({}, ...heard.map((p) => p.parameters));
+  const names = heard.flatMap((p) => p.aliases).join(', ');
+  const shorts = heard.map((p) => p.short);
+  const reach = Math.max(...blocks.filter((b) => b.guard).map((b) => b.guard.beyond + (b.guard.half_of ? b.parameters[b.guard.half_of].max / 2 : 0)));
+  const rates = [...new Set(blocks.flatMap((b) => b.outputs.audio?.exactly ?? []))];
+  return Object.entries({
+    'mcp tune: modes': tune.description.includes(`(what is received: ${names}, or`),
+    'mcp tune: de-emphasis': tune.description.includes(`deemph (${deemph.values.join(' or ')})`),
+    'mcp tune: widths': tune.description.includes(`own range: ${widths.map((w, i) => `${shorts[i]} ${kilo(w.min)}-${kilo(w.max)}`).join(', ')};`),
+    'mcp tune.mode': asks.mode.description.includes(`profile: ${names}, or`),
+    'mcp tune.deemph': String(asks.deemph.enum) === String(deemph.values),
+    'mcp tune.width_khz': asks.width_khz.minimum === kilo(low) && asks.width_khz.maximum === kilo(high),
+    'mcp receiver_profile.profile': one.profile.description.includes(`(${names})`),
+    'openapi info': api.info.summary.includes(`a ${shorts.slice(0, -1).join(', ')} and ${shorts.at(-1)} receiver`),
+    'openapi /api/iq: rate': iq.includes(`brought to ${kilo(source.multiple_of)} kS/s`),
+    'openapi /api/iq: passband': Number(/passing (\d+) kHz either side/.exec(iq)?.[1]) >= kilo(high / 2),
+    'openapi /api/audio: rate': audio.includes(`: ${rates.map(kilo)} kHz stereo`),
+    'openapi Params.listen': params.listen.description.includes(` ${kilo(reach)} kHz from its edge`),
+    'openapi Params.deemph': String(params.deemph.enum) === String(deemph.values),
+    'openapi Params.deemph: places': params.deemph.description.includes(`(${deemph.values.map((v, i) => `${v} ${['Europe', 'Americas'][i]}`).join(', ')})`),
+    'openapi Params.mode': params.mode.description.includes(`(${names})`),
+    'openapi Params.blend': params.blend.description.includes(`below ${/(\d+) dB SNR/.exec(blend.help)?.[1]} dB,`),
+  }).filter(([, holds]) => !holds).map(([where]) => where);
+}
+
+await test('the tools and the HTTP API say the limits the blocks have, and a difference on either side is refused', () => {
+  const told = () => ['server/mcp.json', 'server/openapi.json'].map((f) => JSON.parse(read(f)));
+  const contracts = JSON.parse(read('native/profile/blocks.json'));
+  const byId = (all) => Object.fromEntries(all.map((b) => [b.id, b]));
+  assert.deepEqual([SHIPPED.source, byId(SHIPPED.blocks)], [contracts.source, byId(contracts.blocks)], 'the registry was made from these blocks');
+  assert.deepEqual(differs(SHIPPED, ...told()), []);
+  /** What differs once `change` was made to a copy of the registry: its receivers by their short names, its blocks. */
+  const planted = (change, docs = told()) => {
+    const r = structuredClone(SHIPPED);
+    change({ r, p: Object.fromEntries(r.profiles.map((x) => [x.short, x])), block: (id) => r.blocks.find((b) => b.id.endsWith(id)) });
+    return differs(r, ...docs);
+  };
+  const DEEMPH = ['mcp tune: de-emphasis', 'mcp tune.deemph', 'openapi Params.deemph', 'openapi Params.deemph: places'];
+  const NAMES = ['mcp tune: modes', 'mcp tune.mode', 'mcp receiver_profile.profile', 'openapi Params.mode'];
+  for (const [change, where] of [
+    [({ p }) => { p.WFM.parameters.width.max = 280000; }, ['mcp tune: widths', 'mcp tune.width_khz', 'openapi /api/iq: passband']],
+    [({ p }) => { p.AM.parameters.width.min = 1000; }, ['mcp tune: widths', 'mcp tune.width_khz']],
+    [({ p }) => { p.NFM.parameters.width.min = 5000; }, ['mcp tune: widths']],
+    [({ p }) => { p.WFM.parameters.deemph.values = [50]; }, DEEMPH],
+    [({ p }) => { p.WFM.parameters.blend.help = 'until the audio reaches 40 dB SNR.'; }, ['openapi Params.blend']],
+    [({ p }) => { p.AM.aliases = ['a3e']; }, NAMES],
+    [({ p }) => { p.AM.short = 'A3E'; }, ['mcp tune: widths', 'openapi info']],
+    [({ block }) => { block('fm-broadcast').guard.beyond = 70000; }, ['openapi Params.listen']],
+    [({ block }) => { block('am-voice').outputs.audio.exactly = 24000; }, ['openapi /api/audio: rate']],
+    [({ r }) => { r.source.multiple_of = 500000; }, ['openapi /api/iq: rate']],
+  ]) assert.deepEqual(planted(change), where);
+  // and it stays refused until both files say it
+  const other = ({ p }) => { p.WFM.parameters.deemph.values = [50, 70]; };
+  const docs = told();
+  const [tune, { deemph }] = [docs[0].tools.find((t) => t.name === 'tune'), docs[1].components.schemas.Params.properties];
+  tune.inputSchema.properties.deemph.enum = [50, 70];
+  tune.description = tune.description.replace('50 or 75', '50 or 70');
+  assert.deepEqual(planted(other, docs), DEEMPH.slice(2));
+  deemph.enum = [50, 70];
+  deemph.description = deemph.description.replace('75 Americas', '70 Americas');
+  assert.deepEqual(planted(other, docs), []);
+  assert.deepEqual(differs(SHIPPED, ...docs), DEEMPH, 'nor may the two files change alone');
+});
+
 await test('what one radio offers is looked up by id and by older name, and what is missing is no other one', () => {
   const kinds = of(SHIPPED.profiles);
   assert.deepEqual([kinds.quick.map((p) => p.short), kinds.others.map((p) => p.id)], [['WFM', 'NFM', 'AM'], [LOOK]]);
@@ -147,6 +222,9 @@ await test('what is received: counted when it changes, planned without a change,
   assert.deepEqual([radio.number, width()[2]], [1, 'saved']);
   const next = radio.ask({ mode: 'nfm', parameters: { deviation: 2500 } }, AT);
   assert.deepEqual([radio.preview(next).restarts, radio.preview(radio.ask({}, AT)).restarts, radio.told.mode], [true, false, 'wfm']);
+  // an answer has every field the API promises and none it does not describe
+  const { Plan } = JSON.parse(read('server/openapi.json')).components.schemas;
+  assert.deepEqual([Object.keys(radio.plan()).sort(), Object.keys(radio.preview(next)).sort()], [[...Plan.required].sort(), Object.keys(Plan.properties).sort()]);
   radio.set(next);
   assert.deepEqual([radio.number, radio.how], [2, { block: 'waveglass.block.receiver.fm-voice', station: false, values: { audio_cut: 3500, deviation: 2500, width: 12000 } }]);
   assert.throws(() => radio.ask({ mode: 'ssb' }, AT), (e) => e.refusals[0].code === 'unknown_profile');
