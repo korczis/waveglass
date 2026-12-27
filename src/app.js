@@ -794,28 +794,32 @@
   const branchBands = new Map(); // what hangs on each branch
   let openBefore = null; // the branches that stood open when a search began
   let openBranch = null; // the band whose branches the dial has opened
+  /** A count of signals: `n` that may be somebody, and beside it the `k` left out of it because they look like
+   *  interference. With a `sign` before it there is room for the numbers alone, and the word is for a screen reader. */
+  function tally(el, n, k, sign = '') {
+    if (el.dataset.n === `${n}+${k}`) return;
+    el.dataset.n = `${n}+${k}`;
+    const words = esc(say('+{1} interference?', k));
+    el.innerHTML = `${sign}${n}${!k ? '' : sign ? `<span class="font-normal text-fg-warning"><span aria-hidden="true">+${k}</span><span class="sr-only">${words}</span></span>`
+      : ` <span class="whitespace-nowrap font-normal text-fg-warning">${words}</span>`}`;
+    el.title = [say('Signals in view: {1}', n), k ? say('Not counted: {1} lines that look like interference', k) : ''].filter(Boolean).join('. ');
+  }
+  /** The same count of a list of signals. */
+  function tallyOf(el, signals, sign) { const { air: on, lines: bare } = lines.split(signals); tally(el, on.length, bare.length, sign); }
   /** How many signals stand in each band the radio looks at; nothing beside a band it does not see. */
   function paintHeard(frame) {
-    const { air: on, lines: bare } = lines.split(state.signals, (2 * frame.rate) / frame.bins);
-    const told = (n, k) => [n || k ? say('Signals in view: {1}', n) : '', k ? say('Not counted: {1} lines that look like interference', k) : ''].filter(Boolean).join('. ');
+    const { air: on, lines: bare } = lines.split(state.signals);
     for (const el of $('pane-tune').querySelectorAll('[data-heard]')) {
       const n = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), on, frame) || 0;
       const k = window.WaveglassBandList.heard(VIEWS.find((b) => b.id === el.closest('[data-band]').dataset.band), bare, frame) || 0;
-      if (el.dataset.n === `${n}+${k}`) continue;
-      el.dataset.n = `${n}+${k}`;
-      el.innerHTML = k ? `${n} <span class="whitespace-nowrap font-normal text-fg-warning">${esc(say('+{1} interference?', k))}</span>` : String(n || '');
+      tally(el, n, k);
       el.hidden = !n && !k;
-      el.title = told(n, k);
     }
     for (const el of $('bands-list').querySelectorAll('[data-heard-in]')) {
       const n = window.WaveglassBandTree.heard(branchBands.get(el.dataset.heardIn), on, frame) || 0;
       const k = window.WaveglassBandTree.heard(branchBands.get(el.dataset.heardIn), bare, frame) || 0;
-      if (el.dataset.n === `${n}+${k}`) continue;
-      el.dataset.n = `${n}+${k}`;
+      tally(el, n, k, AIR); // the band's own row under it has the word
       el.hidden = !n && !k;
-      // a branch has room for the number alone; the band's own row under it has the word
-      el.innerHTML = `${AIR}${n}${k ? `<span class="font-normal text-fg-warning"><span aria-hidden="true">+${k}</span><span class="sr-only">${esc(say('+{1} interference?', k))}</span></span>` : ''}`;
-      el.title = told(n, k);
     }
   }
   /** The gain the antenna asks for (auto-gain.js), found on the band as it is tuned. */
@@ -971,9 +975,10 @@
     const age = station && Date.now() - station.at * 1000;
     const broadcast = bandNow()?.card === 'station';
     $('rf-source').textContent = broadcast ? 'RDS' : say('Signals');
-    $('rf-age').textContent = broadcast
-      ? station ? age < 15000 ? say('now') : window.WaveglassPanelKit.ago(age, say) : '–'
-      : String(state.signals.filter((s) => s.live).length);
+    if (broadcast) {
+      $('rf-age').textContent = !station ? '–' : age < 15000 ? say('now') : window.WaveglassPanelKit.ago(age, say);
+      $('rf-age').title = $('rf-age').dataset.n = '';
+    } else tallyOf($('rf-age'), state.signals.filter((s) => s.live), ' ');
     $('rf-peak').textContent = peak === null ? '–' : local.format(peak) + ' dBFS';
     $('rf-floor').textContent = local.format(frame.floor) + ' dBFS';
     $('rf-signal').textContent = peak === null ? '–' : signed(peak - frame.floor) + ' dB';
@@ -1334,13 +1339,14 @@
   const genre = (pty) => (pty ? PTY[pty] || `PTY ${pty}` : '');
   // A station's name wherever the page shows one: what RDS said, else an invented station's own.
   const air = window.WaveglassStations.create();
-  // Lines that look like interference, by their even row (src/interference.js). A signal is judged where its
-  // peak stands, not at the channel step its row is named by.
+  // Lines that look like interference, by their even row (src/interference.js). Everything a list shows is judged where
+  // its strongest bin stands, not at the channel it is named by; so is the frequency on the dial.
   const lines = window.WaveglassInterference.create();
   const RASTERS = window.WaveglassInterference.plan(BANDS);
-  function lineAt(hz) {
-    const signal = state.last && state.signals.find((s) => s.hz === hz);
-    return lines.at(signal ? signal.at : hz, signal ? (2 * state.last.rate) / state.last.bins : state.step / 2);
+  function lineAt(x) {
+    if (typeof x !== 'number') return lines.at(x.at);
+    const signal = state.signals.find((s) => s.hz === x);
+    return lines.at(signal || !state.last ? (signal || { at: x }).at : window.WaveglassActivity.strongest(state.last, x, (bandNow() || elsewhere()).width).at);
   }
   /** What a line is on the dial's card, whose badge already says what it looks like. */
   function lineBrief(n) {
@@ -1356,8 +1362,10 @@
       : say('Looks like interference: one of {1} steady lines {2} kHz apart, without modulation.', n.lines, apart);
   }
   function paintLines() {
+    const left = lines.rows().some((r) => !r.coarse);
     const text = lines.rows().map((r) => (r.coarse ? say('{1} lines {2} kHz apart: the display is too coarse to tell whether they are interference.', r.at.length, local.format(r.spacing / 1e3))
-      : say('{1} lines look like interference: steady, {2} kHz apart, without modulation.', r.at.length, local.format(r.spacing / 1e3)))).join(' ');
+      : say('{1} lines look like interference: steady, {2} kHz apart, without modulation.', r.at.length, local.format(r.spacing / 1e3))))
+      .concat(left ? say('No count, scan or step to the next signal takes them in.') : []).join(' ');
     if ($('signals-lines').textContent !== text) $('signals-lines').textContent = text;
   }
   function nameAt(hz, m) {
@@ -1474,7 +1482,7 @@
     bandView.show(band);
     bandView.frame(frame, state.signals, state.dial, air.settled());
     if (state.words) { paintNowPlaying(frame); paintHearing(band); }
-    tuner.frame({ band: bandNow() || nowhere(band), signals: state.signals, channels: bandView.activity.channels(), dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
+    tuner.frame({ band: bandNow() || nowhere(band), signals: lines.split(state.signals).air, channels: lines.split(bandView.activity.channels()).air, dial: state.dial, freq: frame.freq, rate: frame.rate, settled: air.settled() });
   }
 
   // What this radio has shown so far: null until its engine stands.
@@ -1484,7 +1492,7 @@
   // ---- the view of the band ---------------------------------------------------------------------------
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
-    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
+    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, lineAt, lineWords, lineWhy, lineBrief, split: lines.split, tally: tallyOf, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
     wasm: () => partOf('rhai.wasm'), kinds: () => kinds,
@@ -1500,11 +1508,15 @@
     : state.src.remote || state.src.address ? { where: say('This radio stands elsewhere: who runs it adds its receivers.'), own: added, install: elsewhereOnly, remove: elsewhereOnly }
       : { where: say('Kept in this browser, for the simulated radio and a HackRF on this computer.'), own: () => mine.own().map((p) => ({ ...p, label: kinds.has(p.id) ? kinds.get(p.id).label : p.id })), install: mine.install, remove: mine.remove }) });
   async function elsewhereOnly() { throw new Error(say('This radio stands elsewhere: who runs it adds its receivers.')); }
-  const signalList = window.WaveglassSignals({ list: $('signals-list'), count: $('signals-count'), genre, name: (hz) => nameAt(hz), line: (hz) => { const n = lineAt(hz); return n && { words: lineWords(n), why: lineWhy(n) }; },
+  const signalList = window.WaveglassSignals({ list: $('signals-list'), tally: (all) => tallyOf($('signals-count'), all), genre, name: (hz) => nameAt(hz), line: (s) => { const n = lineAt(s); return n && { words: lineWords(n), why: lineWhy(n) }; },
     page: (hz) => pageIcon(stationAt(hz)), empty: say('No signal stands 8 dB above the noise floor in this band.'), reading: say('Reading the band…') });
   function stepSignal(dir) {
-    const list = state.signals.map((s) => s.hz);
-    if (!list.length) return;
+    const { air: on, lines: bare } = lines.split(state.signals);
+    const list = on.map((s) => s.hz);
+    if (!list.length) {
+      if (bare.length) $('radio-state').textContent = say('Nothing else to go to: {1} lines here look like interference', bare.length);
+      return;
+    }
     const next = dir > 0 ? list.find((hz) => hz > state.dial) : [...list].reverse().find((hz) => hz < state.dial);
     setDial(next !== undefined ? next : (dir > 0 ? list[0] : list[list.length - 1]), true);
   }
@@ -1640,7 +1652,7 @@
   }
   /** What Listen tunes while nothing is chosen: on a radio far away its strongest signal, else the dial. */
   function firstStation() {
-    const [best] = state.src.remote ? [...state.signals].sort((a, b) => b.db - a.db) : [];
+    const [best] = state.src.remote ? lines.split(state.signals).air.sort((a, b) => b.db - a.db) : [];
     return best ? best.hz : state.dial || state.params.freq;
   }
   async function togglePlay() {
@@ -1950,7 +1962,7 @@
     { name: say('Audio SNR and treble'), links: [['stage', 'high-blend']],
       text: say('The receiver\'s own reading of the audio; below 38 dB SNR the high blend cuts the treble as far as the noise asks.') },
     { name: say('Lines that look like interference'), links: [['feature', 'interference']],
-      text: say('A power supply or a USB cable makes a row of lines: evenly spaced, always there, with nothing on any of them. Five or more such lines say so with their spacing; none is hidden, and a lone carrier or a channel raster is never marked.') },
+      text: say('A power supply or a USB cable makes a row of lines: evenly spaced, always there, with nothing on any of them. Five or more such lines say so with their spacing. None is hidden, but no count, scan or step to the next signal takes them in, and a lone carrier or a channel raster is never marked.') },
   ];
   // What the receiver reads at a stage, for the chain: the frame's and the channel's own figures.
   const READINGS = {
@@ -2179,7 +2191,7 @@
     above_floor_db: Math.round((p.db - f.floor) * 10) / 10, station: (air.at(p.hz) || {}).name || null, interference: judged(p.hz, f) }));
   // as native/radio/engine.rs says it: null where it cannot tell, or has not looked long enough
   function judged(hz, f) {
-    const n = lines.at(hz, (2 * f.rate) / f.bins);
+    const n = lines.at(hz);
     return n ? !n.coarse || null : lines.judged() ? false : null;
   }
   const evenRows = () => (lines.judged() ? lines.rows().map((r) => ({ spacing: r.spacing, coarse: r.coarse, at: r.at, why: window.WaveglassInterference.why(r) })) : null);

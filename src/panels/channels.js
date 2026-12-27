@@ -20,7 +20,7 @@
       paintTiles([...channels].sort((a, b) => b.planned - a.planned || a.hz - b.hz), (c) => c.hz, (li, c) => {
         const b = li.firstChild;
         set(part(li, 'name'), c.name ? word(c.name) : say('heard'));
-        const line = lineAt(c.hz); // one of an even row of lines is not somebody on the air
+        const line = lineAt(c); // one of an even row of lines is not somebody on the air
         const bare = !!line && !line.coarse;
         set(part(li, 'state'), c.open && !bare ? say('on air') : '');
         set(part(li, 'line'), line ? lineWords(line) : '');

@@ -1229,7 +1229,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.ok(parts.find((p) => p.name === 'Squelch').links.includes('mode:wfm'), 'squelch: the mode in force');
     for (const a of await page.locator('#explain-parts a[data-entity]').all()) await assertEntityLink(a, await a.getAttribute('data-entity'));
     await arrives(page, page.locator('#explain-parts a[data-entity^="mode:"]').first());
-    await arrives(page, page.locator('#explain-parts a[data-entity^="feature:"]').first());
+    await arrives(page, page.locator('#explain-parts a[data-entity="feature:interference"]'));
     await arrives(page, page.locator('#explain-guides a[data-entity]').first());
     // how the page is connected, in the topology guide's words, and every guide, its figure opening on the radio's state
     const ways = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'guides', 'topology.json'), 'utf8')).modes;
@@ -3624,7 +3624,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const back = page.url();
     const SPACING = 0.140625; // 72 bins of the display at 2 MS/s
     // the same supply in a band of channels, one of devices and one of stations
-    const row = [144.6068359, 433.6068359, 97.6068359].flatMap((from) => Array.from({ length: 8 }, (_, k) => ({ name: `Line ${k}`, kind: 'nfm', mhz: Math.round((from + k * SPACING) * 1e6) / 1e6, dbfs: -52, tone_hz: 0 })));
+    const row = [144.6068359, 433.6068359, 97.6068359, 942.1068359].flatMap((from) => Array.from({ length: 8 }, (_, k) => ({ name: `Line ${k}`, kind: 'nfm', mhz: Math.round((from + k * SPACING) * 1e6) / 1e6, dbfs: -52, tone_hz: 0 })));
     const real = { name: 'A carrier', kind: 'nfm', mhz: 145.7, dbfs: -45, tone_hz: 700 };
     const app = (u) => u.searchParams.has('lines');
     // the simulated air of the page, with a switching supply in it
@@ -3660,7 +3660,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     try {
       await open('&sr=2&listen=145.0300');
       const note = page.locator('#signals-lines');
-      await note.filter({ hasText: /^8 lines look like interference: steady, 140\.6 kHz apart, without modulation\.$/ }).waitFor({ timeout: 30000 });
+      await note.filter({ hasText: /^8 lines look like interference: steady, 140\.6 kHz apart, without modulation\. No count, scan or step to the next signal takes them in\.$/ }).waitFor({ timeout: 30000 });
       await button('145.025').filter({ hasText: 'looks like interference' }).waitFor();
       assert.match(await button('145.025').getAttribute('title'), /^Looks like interference: one of 8 steady lines 140\.6 kHz apart/);
       assert.doesNotMatch(await button('145.700').innerText(), /interference/, 'a steady carrier by itself stays a carrier');
@@ -3674,6 +3674,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
       const branch = page.locator('#bands-list details:has([data-band="2-m-amateur"]) > summary [data-heard-in]').first();
       assert.match(await branch.textContent(), /^\s*1\+8\+8 interference\?$/);
       assert.equal(await branch.getAttribute('title'), 'Signals in view: 1. Not counted: 8 lines that look like interference');
+      assert.equal(await page.textContent('#signals-count'), '1 +8 interference?');
+      assert.equal(await page.getAttribute('#signals-count', 'title'), 'Signals in view: 1. Not counted: 8 lines that look like interference');
+      // a step to the next signal, and a scan, pass over the lines: from the lowest of them to the one carrier, either way
+      for (const go of ['#seek-up', '#seek-down', '#btn-scan']) {
+        await button('145.025').click();
+        await page.waitForFunction(() => window.__sdr.dial < 145.04e6);
+        await page.click(go);
+        await page.waitForFunction(() => window.__sdr.dial === 145700000, null, { timeout: 15000 });
+      }
+      await page.locator('#scan-state', { hasText: 'on 145.700' }).waitFor();
+      await page.waitForTimeout(3500); // longer than it waits for an answer: there is nobody else to go to
+      assert.equal(await page.evaluate(() => window.__sdr.dial), 145700000);
+      await page.click('#btn-scan');
+      await button('145.025').click();
       await page.click('#tab-channels');
       const tiles = page.locator('#panel-channels button', { hasText: 'looks like interference' });
       await tiles.first().waitFor();
@@ -3684,6 +3698,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.locator('#panel-channels button[data-open="true"]', { hasText: '145.700' }).filter({ hasText: 'on air' }).waitFor();
       await page.click('#tab-log');
       await page.locator('#panel-log li', { hasText: 'looks like interference' }).first().waitFor();
+      // the time line and the shares of time say it too
+      await page.click('#tab-activity');
+      const lined = page.locator('#panel-activity li', { hasText: 'looks like interference' });
+      await lined.first().waitFor();
+      for (const li of await lined.all()) assert.doesNotMatch(await li.innerText(), /on air/);
+      await page.locator('#panel-activity li', { hasText: '145.700' }).filter({ hasText: /\d+ % on air/ }).waitFor();
       // an agent reads the same
       const told = await page.evaluate(() => window.WaveglassApp.AGENT.peaks());
       assert.match(told.interference[0].why, /^8 steady lines 140\.6 kHz apart, none wider than a bare line/);
@@ -3706,15 +3726,23 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.locator('#bands-list [data-band="2-m-amateur"] [data-heard]').filter({ hasText: /^9$/ }).waitFor(); // what it cannot tell still counts
       // a band of devices counts what is on, and says how many of them are lines; a station's card says it too
       await open('&sr=2', 'f=434.100&m=waveglass.profile.analysis.spectrum');
-      await page.waitForFunction(() => /on air now, 8 of them look like interference/.test(document.getElementById('now-playing').innerText), null, { timeout: 30000 });
+      await page.waitForFunction(() => /^0\s+on air now; 8 more look like interference/.test(document.getElementById('now-playing').innerText.trim()), null, { timeout: 30000 });
+      const before = await page.evaluate(() => window.__sdr.dial);
+      await page.click('#seek-up');
+      await page.locator('#radio-state', { hasText: 'Nothing else to go to: 8 lines here look like interference' }).waitFor();
+      assert.equal(await page.evaluate(() => window.__sdr.dial), before);
+      assert.match(await page.textContent('#rf-age'), /^\s*0\+8/);
+      // the shares of time draw them grey and leave them out of the sum
+      await open('&sr=2', 'f=942.600&m=waveglass.profile.analysis.spectrum');
+      await page.locator('#panel-occupancy p', { hasText: /^0 of \d+ channels in this span .* Grey and not counted: \d+ that look like interference\.$/ }).waitFor({ timeout: 30000 });
       await open('&sr=2&listen=97.6', 'f=98.100&m=wfm');
       await page.waitForFunction(() => /^Looks like interference: one of 8 steady lines/.test(document.getElementById('rds-rt').textContent), null, { timeout: 30000 });
       // and at the span the page opens with, where a bin is wider than the usual rasters: the band's own is 100 kHz
       await open('&sr=8&listen=97.6', 'f=98.100&m=wfm');
-      await note.filter({ hasText: /^8 lines look like interference: steady, 14\d(\.\d)? kHz apart, without modulation\.$/ }).waitFor({ timeout: 30000 });
+      await note.filter({ hasText: /^8 lines look like interference: steady, 14\d(\.\d)? kHz apart, without modulation\. No count, scan or step to the next signal takes them in\.$/ }).waitFor({ timeout: 30000 });
       // in Czech
       await (MODE === 'demo' ? open('&sr=2&listen=145.0300', undefined, URL.replace(/app\/$/, 'cs/app/')) : open('&sr=2&listen=145.0300&lang=cs'));
-      await note.filter({ hasText: /^8 čar vypadá jako rušení: stálé, po 140,6 kHz, bez modulace\.$/ }).waitFor({ timeout: 30000 });
+      await note.filter({ hasText: /^8 čar vypadá jako rušení: stálé, po 140,6 kHz, bez modulace\. Žádný počet, prohledávání ani krok na další signál je nezahrnuje\.$/ }).waitFor({ timeout: 30000 });
     } finally {
       await page.unroute(app);
       await page.goto(back);

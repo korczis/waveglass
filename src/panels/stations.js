@@ -1,7 +1,7 @@
 // The board of stations: who is on the air, what they play and what they say about it (RDS).
 (function () {
   const { mhz, keyed, set, part, node, lasted, BUTTON } = window.WaveglassPanelKit;
-  window.WaveglassPanels.stations = { title: (say) => say('Stations'), make({ root, say, name, genre, listen, board, saved }) {
+  window.WaveglassPanels.stations = { title: (say) => say('Stations'), make({ root, say, name, genre, listen, board, saved, lineAt, lineWords, lineWhy, tally }) {
     const { ORDERS, create, pick } = window.WaveglassOrder;
     const lang = document.documentElement.lang;
     const order = create({ lang });
@@ -82,14 +82,16 @@
           .join(' ').toLowerCase().includes(query);
       });
       const rows = order.arrange(matches, choice.value);
-      set(count, String(rows.length));
+      tally(count, rows);
       empty.classList.toggle('hidden', rows.length > 0);
       if (signals.length && !rows.length) set(empty, say('No matching stations.'));
       paintRows(rows, (s) => s.hz, (li, s) => {
         const heard = s.station;
         const named = s.name;
         const title = part(li, 'name');
-        set(title, named || say('No RDS name yet'));
+        const line = named ? null : lineAt(s);
+        set(title, named || (line ? lineWords(line) : say('No RDS name yet')));
+        title.title = line ? lineWhy(line) : '';
         for (const c of ['font-semibold', 'text-heading']) title.classList.toggle(c, !!named);
         title.classList.toggle('text-body', !named);
         set(part(li, 'mhz'), frequency.format(s.hz / 1e6));

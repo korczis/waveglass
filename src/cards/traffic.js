@@ -3,7 +3,7 @@
 (function () {
   const { mhz, node, set, part, facts, ago } = window.WaveglassPanelKit;
   const MINUTE = 60000;
-  window.WaveglassCards.traffic = { make({ root, say, word, listen, lineAt }) {
+  window.WaveglassCards.traffic = { make({ root, say, word, listen, split }) {
     const head = node(`<div><p class="flex items-baseline gap-2 h-8"><span data-count class="min-w-[2ch] text-2xl font-bold tabular-nums tracking-tight text-heading"></span><span data-label class="truncate text-sm text-body"></span></p>
       <button type="button" class="flex w-full min-h-11 items-center gap-2 text-left text-sm rounded-base hover:bg-neutral-tertiary-medium lg:min-h-7"><span data-busy class="shrink-0 text-body"></span><span data-who class="min-w-0 truncate font-medium text-fg-brand"></span><span data-duty class="ml-auto shrink-0 w-12 text-right tabular-nums text-body"></span></button></div>`);
     const own = facts({ rate: say('Bursts a minute'), last: say('Last heard'), top: say('Strongest'), use: say('Band in use') }, { long: true });
@@ -11,13 +11,15 @@
     set(part(head, 'busy'), say('Busiest'));
     let to = 0;
     head.querySelector('button').addEventListener('click', () => { if (to) listen(to); });
-    return { paint({ channels, log, pulse, now }) {
-      const open = channels.filter((c) => c.open);
-      const busy = [...channels].sort((a, b) => b.duty - a.duty || b.snr - a.snr)[0];
+    return { paint({ channels, log: all, pulse, now }) {
+      const { air, lines: bare } = split(channels);
+      const log = split(all).air;
+      const open = air.filter((c) => c.open);
+      const busy = [...air].sort((a, b) => b.duty - a.duty || b.snr - a.snr)[0];
       const heard = busy && busy.duty > 0 ? busy : null;
       set(part(head, 'count'), String(open.length));
-      const bare = open.filter((c) => { const n = lineAt(c.hz); return n && !n.coarse; }).length;
-      set(part(head, 'label'), bare ? say('on air now, {1} of them look like interference', bare) : say('on air now'));
+      const left = bare.filter((c) => c.open).length;
+      set(part(head, 'label'), left ? say('on air now; {1} more look like interference', left) : say('on air now'));
       to = heard ? heard.hz : 0;
       head.querySelector('button').disabled = !heard;
       set(part(head, 'who'), !heard ? say('nobody yet') : heard.name ? `${word(heard.name)} · ${mhz(heard.hz)}` : mhz(heard.hz));

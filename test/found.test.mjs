@@ -21,13 +21,14 @@ const memory = await globalThis.WaveglassSurvey({ wasm: read('src/wasm/survey.wa
 const frame = (t, mhz, peaks) => ({ t, freq: mhz * 1e6, rate: 8e6, floor: -90, db: Array(1024).fill(-90), peaks: peaks.map(([m, db, name]) => ({ hz: m * 1e6, db, name })) });
 const see = (t, ...rest) => { here = t; memory.see(frame(t, ...rest)); };
 
-function panel(survey = () => memory) {
+const lines = { lineAt: () => null, lineWords: () => 'looks like interference', lineWhy: () => 'one of 8' };
+function panel(survey = () => memory, more = {}) {
   memory.begin();
   const root = document.createElement('div');
   document.body.replaceChildren(root);
   const heard = [];
   let now = 1e6;
-  const p = window.WaveglassPanels.found.make({ root, say, word: (w) => w.toUpperCase(), listen: (hz) => heard.push(hz), survey });
+  const p = window.WaveglassPanels.found.make({ root, say, word: (w) => w.toUpperCase(), listen: (hz) => heard.push(hz), survey, ...lines, ...more });
   const paint = (more = {}) => { now += 1000; p.paint({ band: fm, frame: frame(0, 98, []), dial: 0, now, ...more }); };
   return { root, heard, paint, again: () => p.paint({ band: fm, frame: frame(0, 98, []), dial: 0, now }), rows: () => [...root.querySelectorAll('li')], says: () => root.lastChild.textContent };
 }
@@ -79,6 +80,14 @@ test('a state is chosen, what is gone says since when, and the weaker rest is co
   assert.equal(rows().length, 100);
   assert.doesNotMatch(rows()[0].textContent, /Allocated/);
   assert.match(says(), /^and \d+ weaker ones$/);
+});
+test('a line of an even row is there, but nobody is on the air: what it cannot tell, and a named station, are', () => {
+  const at = { 96: { coarse: false }, 97: { coarse: true }, 99.2: { coarse: false } };
+  const { paint, rows } = panel(undefined, { lineAt: (x) => at[Math.round(x.at / 1e5) / 10] || null });
+  for (let t = 1; t < 5; t += 1) see(t, 98, [[95, -50], [96, -50], [97, -50], [99.2, -40, 'VLTAVA']]);
+  paint();
+  assert.deepEqual(rows().map((li) => [li.querySelector('[data-when]').textContent, li.querySelector('[data-when]').title]),
+    [['on air', ''], ['looks like interference', 'one of 8'], ['on air', ''], ['on air', '']]);
 });
 test('without its engine it waits', () => {
   const { paint, says } = panel(() => null);

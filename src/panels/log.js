@@ -20,7 +20,7 @@
       empty.classList.toggle('hidden', log.length > 0);
       paintRows(log.slice(0, SHOWN), (e) => `${e.hz}/${e.from}`, (li, e) => {
         const called = e.name ? word(e.name) : name(e.hz);
-        const line = lineAt(e.hz);
+        const line = lineAt(e);
         set(part(li, 'name'), [called, mhz(e.hz), line && lineWords(line)].filter(Boolean).join(' · '));
         set(part(li, 'length'), e.to ? lasted(e.to - e.from, say) : line && !line.coarse ? '' : say('on air'));
         set(part(li, 'level'), `+${Math.round(e.snr)} dB`);

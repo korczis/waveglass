@@ -145,8 +145,9 @@ bar says what each part is.
   anyone tunes to it. `WAVEGLASS_SCOUT=0` switches it off.
 - **Tells interference from stations.** A power supply or a USB cable puts a row of lines on the air:
   evenly spaced, always there, and nothing on any of them. Five such lines or more say "looks like
-  interference" with their spacing, in the list, the channels, the log and on the dial, where a
-  transmitter would say "on air". None is hidden: a band counts them apart ("1 +8 interference?"). A
+  interference" with their spacing, in the list, the panels and on the dial, where a transmitter would
+  say "on air"; among more lines a row needs more of them. None is hidden: every count names them apart
+  ("1 +8 interference?"), and a scan and a step to the next signal pass over them. A
   named station, a lone carrier or a channel raster is never marked, and where the display is too coarse
   to tell, the page says so (`src/interference.js`; the server judges by the same rule in
   `native/core/interference.rs`). Measuring the lines and finding the row is signal processing apart
