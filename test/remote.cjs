@@ -113,6 +113,8 @@ const pages = () => new Promise((resolve) => {
     .catch(async () => { throw new Error(`the list holds ${JSON.stringify(await rows())}, expected ${n}; the pane ${await page.isVisible('#remote') ? 'shows' : 'is closed'}, ${await page.evaluate(() => document.visibilityState)}`); });
   const frames = (n = 3) => page.waitForFunction((k) => window.__sdr && window.__sdr.frames > k && window.__sdr.params, n, { timeout: 20000 });
   const useKey = async (key) => { await radios(page); await page.fill('#in-remote-key', key); await page.click('#remote-key-form [type=submit]'); };
+  let attic;
+  let cellar;
   /** What became of the page's connections, from the `from`th on. */
   const became = (from = 1) => page.evaluate((n) => window.__pcLog.filter((e) => e.n >= n), from);
   /** Runs `fn`; if it fails, its message says what became of every connection of the page. */
@@ -142,8 +144,6 @@ const pages = () => new Promise((resolve) => {
     return page.evaluate(() => { document.__same = true; return window.__pcs.length; });
   };
   const same = () => page.evaluate(() => document.__same === true);
-  let attic;
-  let cellar;
 
   await step('a page with no rendezvous asks nobody and says so', async () => {
     spec = { ...CONFIG, rendezvous: '' };
