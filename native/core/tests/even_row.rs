@@ -23,7 +23,7 @@ fn off_a_spectrum_it_finds_them_too() {
             db.fill(-60.0);
             let there: Vec<Vec<i64>> = c["lines"].as_array().unwrap().iter().map(list).filter(|l| l[3] == 0 || t == 1 || t % l[3] != 0).collect();
             for l in &there { db[(l[0] - l[2]).max(0) as usize..=(l[0] + l[2]).min(1023) as usize].fill(l[1] as f32 - 60.0); }
-            seen.look(&look(&db), there.iter().map(|l| (149.8e6 + (l[0] as f64 + 0.5) * 2_343.75, l[1] as f32 - 60.0)));
+            seen.look(&look(&db));
         }
         assert_eq!(seen.settled(), n(&c["looks"]) >= i64::from(READINGS));
         let rows = seen.rows(&look(&db), &list(&c["rasters"]), c["anyWidth"] == true, |hz| skip.iter().any(|x| (x - hz).abs() < 5_000));

@@ -10,17 +10,19 @@ def onRaster (r tol first : Int) (xs : List Int) : Bool := xs.all (fun x => deci
 /-- The places from the first line to the last. -/
 def places (d tol first last : Int) : Int := (last - first + tol) / d + 1
 
-/-- The lines a row needs: more where the places stand close, since strangers fit those oftener. -/
-def needed (d tol : Int) : Nat := if 20 * tol ≤ d then 5 else 7
+/-- The lines a row needs `among` so many: one more for every six of them, since chance makes longer rows of more
+lines, and more where the places stand close, since strangers fit those oftener. -/
+def needed (d tol : Int) (among : Nat) : Nat :=
+  if 20 * tol ≤ d then max 5 (4 + (among + 5) / 6) else max 7 (5 + (among + 5) / 6)
 
 /-- Enough lines, few places empty, and no raster. -/
-def isRow (d tol first last : Int) (rasters xs : List Int) : Bool :=
-  decide (needed d tol ≤ xs.length) && decide (4 * places d tol first last ≤ 5 * (xs.length : Int)) &&
+def isRow (d tol first last : Int) (rasters xs : List Int) (among : Nat) : Bool :=
+  decide (needed d tol among ≤ xs.length) && decide (4 * places d tol first last ≤ 5 * (xs.length : Int)) &&
     !rasters.any (fun r => onRaster r tol first xs)
 
 /-- What is marked: the lines that fit the row, without those outside `keep`, when they are one. -/
 def marked (start d tol first last : Int) (keep : Int → Bool) (rasters xs : List Int) : List Int :=
-  if isRow d tol first last rasters ((xs.filter (fun x => decide (off start d x ≤ tol))).filter keep)
+  if isRow d tol first last rasters ((xs.filter (fun x => decide (off start d x ≤ tol))).filter keep) xs.length
   then (xs.filter (fun x => decide (off start d x ≤ tol))).filter keep else []
 
 /-- Every marked line fits the stated spacing within the tolerance, and is one of the lines seen. -/
@@ -40,29 +42,42 @@ theorem marked_is_none_or_five (start d tol first last : Int) (keep : Int → Bo
   split
   · rename_i h
     simp only [isRow, Bool.and_eq_true, decide_eq_true_eq] at h
-    have five : 5 ≤ needed d tol := by unfold needed; split <;> omega
+    have five : 5 ≤ needed d tol xs.length := by unfold needed; split <;> omega
     exact Or.inr (Nat.le_trans five h.1.1)
   · exact Or.inl rfl
 
 /-- A lone carrier, and any four lines, are never a row. -/
-theorem few_are_no_row (d tol first last : Int) (rasters xs : List Int) (h : xs.length < 5) :
-    isRow d tol first last rasters xs = false := by
-  have five : 5 ≤ needed d tol := by unfold needed; split <;> omega
+theorem few_are_no_row (d tol first last : Int) (rasters xs : List Int) (among : Nat) (h : xs.length < 5) :
+    isRow d tol first last rasters xs among = false := by
+  have five : 5 ≤ needed d tol among := by unfold needed; split <;> omega
   unfold isRow
   rw [decide_eq_false (by omega)]
   simp
 
 /-- Closer than twenty tolerances, six lines are no row either. -/
-theorem close_needs_seven (d tol first last : Int) (rasters xs : List Int) (hd : d < 20 * tol) (h : xs.length < 7) :
-    isRow d tol first last rasters xs = false := by
-  have seven : needed d tol = 7 := by unfold needed; split <;> omega
+theorem close_needs_seven (d tol first last : Int) (rasters xs : List Int) (among : Nat) (hd : d < 20 * tol)
+    (h : xs.length < 7) : isRow d tol first last rasters xs among = false := by
+  have seven : 7 ≤ needed d tol among := by unfold needed; split <;> omega
   unfold isRow
-  rw [seven, decide_eq_false (by omega)]
+  rw [decide_eq_false (by omega)]
+  simp
+
+/-- More lines in view never ask for fewer: what is no row among some is none among more. -/
+theorem needed_grows (d tol : Int) {few many : Nat} (h : few ≤ many) : needed d tol few ≤ needed d tol many := by
+  unfold needed
+  split <;> omega
+
+/-- Among many a row needs more than a sixth of them, whatever its spacing: 42 lines never have one of ten. -/
+theorem crowd_needs_more (d tol first last : Int) (rasters xs : List Int) (among : Nat)
+    (h : 6 * xs.length < 24 + among) : isRow d tol first last rasters xs among = false := by
+  have more : xs.length < needed d tol among := by unfold needed; split <;> omega
+  unfold isRow
+  rw [decide_eq_false (by omega)]
   simp
 
 /-- Lines that follow a raster are never a row, however many and however even they are. -/
-theorem raster_is_no_row (d tol first last r : Int) (rasters xs : List Int) (hr : r ∈ rasters)
-    (h : onRaster r tol first xs = true) : isRow d tol first last rasters xs = false := by
+theorem raster_is_no_row (d tol first last r : Int) (rasters xs : List Int) (among : Nat) (hr : r ∈ rasters)
+    (h : onRaster r tol first xs = true) : isRow d tol first last rasters xs among = false := by
   have any : rasters.any (fun r => onRaster r tol first xs) = true := List.any_eq_true.mpr ⟨r, hr, h⟩
   unfold isRow
   rw [any]
@@ -88,8 +103,8 @@ theorem off_shift (start d x e : Int) : off (start + e) d (x + e) = off start d 
   rw [show x + e - (start + e) = x - start by omega]
 
 /-- So its error changes no answer. -/
-theorem error_changes_nothing (d tol first last e : Int) (rasters xs : List Int) :
-    isRow d tol (first + e) (last + e) rasters (xs.map (· + e)) = isRow d tol first last rasters xs := by
+theorem error_changes_nothing (d tol first last e : Int) (rasters xs : List Int) (among : Nat) :
+    isRow d tol (first + e) (last + e) rasters (xs.map (· + e)) among = isRow d tol first last rasters xs among := by
   have p : places d tol (first + e) (last + e) = places d tol first last := by
     unfold places
     rw [show last + e - (first + e) + tol = last - first + tol by omega]

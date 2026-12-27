@@ -8,13 +8,16 @@
 //   WaveglassInterference.rasters(bands, frame, step)   the channel rasters there: of the bands in view,
 //                         of the receiver (`step`) and the usual ones. The dial's own step is
 //                         none: what a line is does not depend on how somebody tunes
-//   lines.at(hz, reach)   what stands there: null, or { spacing, lines, coarse }: one of so many `lines`,
+//   lines.at(hz)          what stands there, to two bins: null, or { spacing, lines, coarse }: one of so many `lines`,
 //                         `spacing` Hz apart. `coarse`: an even row, but the display is too coarse to
 //                         tell a bare line from a modulated one, or its places from a channel raster, so it is
 //                         not called interference
 //   lines.rows()          every row: [{ spacing, coarse, at: [Hz], bin }]
-//   lines.split(signals, reach)   { air, lines }: the signals ([{ at: Hz }]) that may be somebody, and those that look
-//                         like interference, for a count that leaves these out and says so
+//   lines.bare(thing)     whether what stands at thing.at, Hz, looks like interference. `at` is the place of its strongest
+//                         bin, not the channel it is listed by: a signal's (src/stations.js), a channel's and a
+//                         transmission's (src/activity.js). A station louder than the line beside it is so still heard
+//   lines.split(things)   { air, lines }: those that may be somebody, and those that look like interference. Every
+//                         list, count, seek and scan asks here, leaves the second out and says how many they are
 //   lines.judged()        whether it has looked long enough to say anything
 //   WaveglassInterference.why(row)   the evidence in English, as the server says it to a program
 //
@@ -34,6 +37,7 @@
   const SHOWS = 2;        // bins a channel must be wider than a bare line, or it shows no modulation
   const RASTERS = [12500, 25000, 100000]; // Hz: the usual ones, besides the bands' own
   const EVERY = 5;        // looks between two searches
+  const NEAR = 2;         // bins from a line that are still the line
 
   const plan = (bands) => bands.map((b) => {
     const edges = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
@@ -71,16 +75,14 @@
     }
     const rows = () => found;
     const judged = () => lines.settled();
-    /** The line nearest to `hz` within `reach`; a row beside another signal says nothing of that signal. */
-    function noteAt(hz, reach) {
+    /** The line nearest to `hz`; a row beside another signal says nothing of that signal. */
+    function noteAt(hz) {
       const near = found.flatMap((r) => r.at.map((x) => ({ r, off: Math.abs(x - hz) }))).sort((a, b) => a.off - b.off)[0];
-      return near && near.off <= reach ? { spacing: near.r.spacing, lines: near.r.at.length, coarse: near.r.coarse } : null;
+      return near && near.off <= NEAR * near.r.bin ? { spacing: near.r.spacing, lines: near.r.at.length, coarse: near.r.coarse } : null;
     }
-    function split(signals, reach) {
-      const bare = (s) => { const n = noteAt(s.at, reach); return !!n && !n.coarse; };
-      return { air: signals.filter((s) => !bare(s)), lines: signals.filter(bare) };
-    }
-    return { read, rows, judged, split, at: noteAt };
+    const bare = ({ at }) => { const n = noteAt(at); return !!n && !n.coarse; };
+    const split = (things) => ({ air: things.filter((x) => !bare(x)), lines: things.filter(bare) });
+    return { read, rows, judged, bare, split, at: noteAt };
   }
   function why({ spacing, coarse, at, bin }) {
     const khz = (hz) => (Math.round(hz / 100) / 10).toFixed(1);

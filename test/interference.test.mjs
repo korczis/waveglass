@@ -4,6 +4,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import '../src/even-row.js';
 import '../src/interference.js';
+import '../src/steady.js';
+import '../src/stations.js';
+import '../src/activity.js';
+import '../src/pan.js';
+import '../src/scanner.js';
+import '../src/band-list.js';
 
 const { create, plan, rasters, why } = globalThis.WaveglassInterference;
 const { READINGS } = globalThis.WaveglassEvenRow;
@@ -40,16 +46,15 @@ const row = (from, d, n, up = 10, half = 0) => Array.from({ length: n }, (_, k) 
 const OWNERS = [150.0027, 150.0988, 150.1902, 150.2863, 150.3848, 150.4809, 150.5770, 150.6730].map((m) => Math.round(m * 1e6));
 
 check('the owner\'s eight lines are one row 96 kHz apart, each within the tolerance and one of them near it', () => {
-  const bin = 2.4e6 / BINS;
   const lines = watch(() => [...OWNERS.map((hz, k) => [hz, k ? 10 : 22]), [152e6, 21]]);
   assert.equal(lines.rows().length, 1);
-  const note = lines.at(OWNERS[3], bin);
+  const note = lines.at(OWNERS[3]);
   assert.deepEqual([note.lines, note.coarse], [8, false]);
   assert.ok(Math.abs(note.spacing - 95900) < 300);
-  assert.equal(lines.at(152e6, bin), null, 'the lone carrier beside them is not one of them');
-  assert.equal(lines.at(150.24e6, bin), null, 'and between two lines there is none');
+  assert.equal(lines.at(152e6), null, 'the lone carrier beside them is not one of them');
+  assert.equal(lines.at(150.24e6), null, 'and between two lines there is none');
   const signals = [...OWNERS, 152e6].map((at) => ({ at }));
-  assert.deepEqual(lines.split(signals, bin), { air: [{ at: 152e6 }], lines: signals.slice(0, 8) }, 'one counts, eight are named apart');
+  assert.deepEqual(lines.split(signals), { air: [{ at: 152e6 }], lines: signals.slice(0, 8) }, 'one counts, eight are named apart');
 });
 check('nothing is said before the lines have stood, and a retune starts over', () => {
   const lines = watch(() => row(150.1e6, 96e3, 8), { looks: READINGS - 1 });
@@ -92,14 +97,95 @@ check('a named station is not part of a row', () => {
 check('where a bin is as wide as the channel it says that it cannot tell', () => {
   const lines = watch(() => row(149.1e6, 330e3, 8, 12), { rate: 8e6 });
   assert.equal(lines.rows()[0].coarse, true);
-  assert.equal(lines.at(149.1e6 + 330e3, 8e3).coarse, true);
-  assert.equal(lines.split([{ at: 149.1e6 }], 8e3).air.length, 1, 'what it cannot tell still counts');
+  assert.equal(lines.at(149.1e6 + 330e3).coarse, true);
+  assert.equal(lines.split([{ at: 149.1e6 }]).air.length, 1, 'what it cannot tell still counts');
 });
 check('a line at the edge of the span, and one that ends, break nothing', () => {
   const lines = watch(() => [[149.8e6 + 100, 20], [149.8e6 + 100, 20], [152.2e6 - 100, 20]]);
   assert.deepEqual(lines.rows(), []);
   const ended = watch((t) => (t < 3 ? [[150.4e6, 30]] : []), { looks: 120 });
   assert.deepEqual(ended.rows(), []);
+});
+// ---- the owner's CB, 2026-12-27: 42 lines 47.63 kHz apart, 9 to 12.5 dB up, over the whole of 2 MHz ----------------
+const { bands } = JSON.parse(readFileSync(new URL('../server/bands.json', import.meta.url), 'utf8'));
+const CB = bands.find((b) => b.id === 'cb-radio');
+const COMB = Array.from({ length: 42 }, (_, k) => 26e6 + k * (1953000 / 41));
+/** What a page knows after `looks` at that air, as a radio shows it: 4096 bins of a Blackman-Harris window, averaged,
+ *  the most of each four, and the sixteen strongest peaks. `voices`: [Hz, dB over the noise, from which look]. */
+function cb({ seed = 1, looks = 100, comb = COMB, voices = [] } = {}) {
+  const [freq, rate, N, AVG] = [26.98e6, 2e6, 4096, 24];
+  const [lo, noise, u] = [freq - rate / 2, 1e-6, random(seed * 7919)];
+  const gauss = () => Math.sqrt(-2 * Math.log(u() + 1e-10)) * Math.cos(2 * Math.PI * u());
+  const sinc = (x) => (Math.abs(x) < 1e-9 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x));
+  const lobe = (x) => sinc(x) + [0.48829, 0.14128, 0.01168].reduce((sum, c, k) => sum + (c / 0.71750) * (sinc(x - k - 1) + sinc(x + k + 1)), 0);
+  const lines = [...comb.map((hz) => [((hz - lo) * N) / rate, 11 + (u() * 2 - 1) * 1.5]), [N / 2, 45]].map(([at, up]) => [at, Math.sqrt(noise) * 10 ** ((up + 1.2) / 20)]);
+  let t = 0;
+  const now = () => t;
+  const page = { lines: create(), air: globalThis.WaveglassStations.create({ now }), act: globalThis.WaveglassActivity.create({ now }), signals: [] };
+  for (let n = 0; n < looks; n++) {
+    t += 100;
+    const p = Array.from({ length: N }, () => { let s = 0; for (let i = 0; i < AVG; i++) s -= Math.log(u() + 1e-10); return (noise * s) / AVG; });
+    for (const [at, a] of lines) for (let k = Math.max(0, Math.round(at) - 5); k <= Math.min(N - 1, Math.round(at) + 5); k++) {
+      const w = a * lobe(k - at);
+      p[k] += w * w + 2 * w * gauss() * Math.sqrt(noise / 2 / AVG);
+    }
+    for (const [hz, up, from = 0] of voices) if (n >= from) for (let k = Math.round(((hz - 3500 - lo) * N) / rate); k <= ((hz + 3500 - lo) * N) / rate; k++) {
+      p[k] += noise * 10 ** (up / 10) * (0.3 + 1.4 * u()) * Math.exp(-((lo + (k * rate) / N - hz) ** 2) / 1500 ** 2); // most of a voice is near its middle
+    }
+    const db = Array.from({ length: BINS }, (_, b) => 10 * Math.log10(Math.max(...p.slice(4 * b, 4 * b + 4))));
+    const floor = [...db].sort((a, b) => a - b)[BINS / 2];
+    const top = [];
+    for (const i of db.map((_, k) => k).filter((k) => db[k] >= floor + 6 && Math.abs(k - BINS / 2) > 1 && db[k] >= (db[k - 1] ?? -1e9) && db[k] >= (db[k + 1] ?? -1e9)).sort((a, b) => db[b] - db[a])) {
+      if (top.length < 16 && top.every((j) => Math.abs(i - j) >= 8)) top.push(i);
+    }
+    const frame = { freq, rate, fft: N, bins: BINS, floor, simulated: false, db, peaks: top.map((i) => ({ hz: lo + ((i + 0.5) * rate) / BINS, db: db[i] })) };
+    page.signals = page.air.signals(frame, { step: CB.step, occupied: CB.width });
+    page.lines.read(frame, { bands: plan(bands), step: CB.step, occupied: CB.width, named: () => false });
+    page.act.read(frame, CB, page.signals);
+  }
+  const on = page.act.channels().filter((c) => c.open);
+  /** Where a scan goes first, and whom a band's count takes for a transmitter. */
+  const scan = (channels, signals) => {
+    const s = globalThis.WaveglassScanner.create({ now });
+    s.start(CB);
+    const move = s.step({ channels, signals, dial: 0, freq, rate, settled: true });
+    return move && move.listen;
+  };
+  return { ...page, on, scan, heard: (signals) => globalThis.WaveglassBandList.heard(CB, signals, { freq, rate }), left: page.lines.split(on).air };
+}
+for (const seed of [1, 2, 3]) {
+  check(`the owner's CB, seed ${seed}: one row of 42, and no channel, signal, count or scan takes a line for a transmitter`, () => {
+    const { lines, signals, act, on, left, scan, heard } = cb({ seed });
+    assert.deepEqual(lines.rows().map((r) => [r.at.length, r.coarse]), [[42, false]]);
+    assert.ok(Math.abs(lines.rows()[0].spacing - 47634) < 100);
+    assert.ok(on.filter((c) => c.planned).length >= 15 && signals.length >= 12 && heard(signals) > 0, 'the lines do open channels');
+    assert.notEqual(scan(act.channels(), signals), null, 'and a scan that did not ask would stop at one');
+    assert.deepEqual(left.map((c) => c.name || c.hz), []);
+    assert.deepEqual(lines.split(act.log()).air, []);
+    assert.equal(heard(lines.split(signals).air), 0);
+    assert.equal(scan(lines.split(act.channels()).air, lines.split(signals).air), null);
+  });
+}
+check('real stations beside the comb stay heard, also on a channel that a line stands in, and a scan goes to them', () => {
+  // between two lines, on two channels, and 3 kHz beside a line inside the same channel
+  const [beside, line] = [[26.975e6, 27.165e6], COMB.find((hz) => hz > 27.23e6 && hz < 27.3e6)];
+  const shared = CB.plan.map((c) => Math.round(c.mhz * 1e6)).sort((a, b) => Math.abs(a - line) - Math.abs(b - line))[0];
+  assert.ok(Math.abs(shared - line) < CB.width / 2);
+  for (const from of [0, 60]) { // there from the start, and coming on beside lines already known
+    const { lines, left, signals, act, scan } = cb({ voices: [...beside, shared].map((hz) => [hz, 25, from]) });
+    assert.ok(lines.rows()[0].at.length >= 40);
+    // a voice hides the line two bins beside it, so a channel next to it that this line had opened is no longer told
+    // from one with somebody on it: the empty place of a row is never marked, or a station there would be hidden
+    const next = (hz) => from > 0 && Math.abs(hz - shared) === CB.step;
+    assert.deepEqual(left.filter((c) => c.planned && !next(c.hz)).map((c) => c.hz), [...beside, shared], `from look ${from}`);
+    assert.equal(lines.split(signals).air.length, 3);
+    assert.equal(scan(lines.split(act.channels()).air, lines.split(signals).air), beside[0]);
+  }
+});
+check('without the comb the same band is as it was: voices only', () => {
+  const { lines, left, on } = cb({ comb: [], voices: [[27.065e6, 20], [27.185e6, 12]] });
+  assert.deepEqual([lines.rows(), left.length], [[], on.length]);
+  assert.deepEqual(left.map((c) => c.hz), [27.065e6, 27.185e6]);
 });
 const cases = JSON.parse(readFileSync(new URL('interference-cases.json', import.meta.url), 'utf8'));
 for (const c of cases.airs) {

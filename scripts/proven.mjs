@@ -94,8 +94,8 @@ export async function differs(lines, {
     } else if (kind === 'stay') {
       said = steady.stay(c[0]); proven = c[1];
     } else if (kind === 'row') {
-      const [d, tol, raster, xs, row] = c;
-      said = evenRow.isRow(d, tol, [raster], xs); proven = row;
+      const [d, tol, raster, xs, among, row] = c;
+      said = evenRow.isRow(d, tol, [raster], xs, among); proven = row;
     } else if (kind === 'still') {
       const [d, was, now, counts] = c;
       said = order.hold(d, was, now); proven = counts;

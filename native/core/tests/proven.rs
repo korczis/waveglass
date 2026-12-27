@@ -29,7 +29,7 @@ fn it_answers_as_the_proven_definitions_do() {
             seen.3 += 1;
         } else if c[0] == "server-row" {
             let xs: Vec<i64> = c[4].as_array().expect("lines").iter().map(|x| x.as_i64().expect("a line")).collect();
-            assert_eq!(Value::from(is_row(n(1), n(2), &[n(3)], &xs)), c[5], "{line}");
+            assert_eq!(Value::from(is_row(n(1), n(2), &[n(3)], &xs, n(5) as usize)), c[6], "{line}");
             seen.4 += 1;
         } else if c[0] == "join" {
             let a = Block { source: 0, epoch: 0, first: 0, count: 100, rate: 2_000_000, centre: 433_920_000, format: Format::I8 };

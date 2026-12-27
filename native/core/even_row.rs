@@ -4,6 +4,7 @@
 //! is algoglyph (https://github.com/korczis/algoglyph/issues/204). Proof: proofs/Waveglass/EvenRow.lean.
 
 pub const LINES: usize = 5;
+const CROWD: usize = 6;
 const FAR: i64 = 20;
 const CLOSE: i64 = 9;
 const CLOSE_LINES: usize = 7;
@@ -18,7 +19,8 @@ const CLEAR: i64 = 4;
 const LOBE: usize = 5;
 const ENTER_DB: f32 = 8.0;
 const KEEP_DB: f32 = 6.0;
-const MOST: usize = 24;
+const APART: usize = 4;
+const MOST: usize = 64;
 const MEMORY: u32 = 100;
 
 /// How far `x` is from the nearest place of a row that starts at `from`, Hz.
@@ -45,9 +47,14 @@ fn trim(d: i64, tol: i64, mut row: Vec<i64>) -> Vec<i64> {
 fn on_raster(r: i64, tol: i64, xs: &[i64]) -> bool {
     xs.iter().all(|x| off(xs[0], r, *x) <= tol)
 }
-/// Whether `xs`, lowest first, are a row: enough lines, few places empty, and no raster.
-pub fn is_row(d: i64, tol: i64, rasters: &[i64], xs: &[i64]) -> bool {
-    if xs.len() < if d >= FAR * tol { LINES } else { CLOSE_LINES } {
+/// The lines a row of this spacing needs `among` so many: chance makes longer rows of more lines.
+fn needed(d: i64, tol: i64, among: usize) -> usize {
+    let crowd = LINES - 1 + among.div_ceil(CROWD);
+    if d >= FAR * tol { LINES.max(crowd) } else { CLOSE_LINES.max(crowd + 1) }
+}
+/// Whether `xs`, lowest first, are a row: enough lines for one `among` so many, few places empty, and no raster.
+pub fn is_row(d: i64, tol: i64, rasters: &[i64], xs: &[i64], among: usize) -> bool {
+    if xs.len() < needed(d, tol, among) {
         return false;
     }
     full(d, tol, xs) && !rasters.iter().any(|r| on_raster(*r, tol, xs))
@@ -60,22 +67,23 @@ fn through(from: i64, d: i64, xs: &[i64]) -> (i64, i64) {
     let slope = k.iter().zip(xs).map(|(k, x)| (k - mk) * (*x as f64 - mx)).sum::<f64>() / k.iter().map(|k| (k - mk).powi(2)).sum::<f64>();
     ((mx - slope * mk).round() as i64, slope.round() as i64)
 }
-/// The fullest row among `xs` (lowest first): its spacing and its lines; of two as full, the wider spacing.
+/// The fullest row among `xs` (lowest first): its spacing and its lines; of two as full, the wider spacing. It is
+/// searched from its two ends: with few places empty, enough of the lines between them stand on it.
 pub fn find(xs: &[i64], tol: i64, rasters: &[i64]) -> Option<(i64, Vec<i64>)> {
     let mut best: Option<(i64, Vec<i64>)> = None;
     for (i, a) in xs.iter().enumerate() {
         for (j, b) in xs.iter().enumerate().skip(i + 1) {
-            for m in 1..=(b - a) / (CLOSE * tol) {
-                // a close row is searched from its two ends only, with enough lines between them
-                if b - a < FAR * tol * m && FULL.0 * (m + 1) > FULL.1 * (j - i + 1) as i64 {
-                    break;
-                }
+            // so many lines, so many places
+            let least = needed(i64::MAX, tol, xs.len()).max(best.as_ref().map_or(0, |(_, at)| at.len()));
+            for m in least as i64 - 1..=(FULL.1 * (j - i + 1) as i64 / FULL.0 - 1).min((b - a) / (CLOSE * tol)) {
                 let d = ((b - a) as f64 / m as f64).round() as i64;
-                let most = best.as_ref().map_or(0, |(_, at)| at.len());
-                // both ends may be off: the line through all is not
-                if xs.iter().filter(|x| off(*a, d, **x) <= 2 * tol).count() < LINES.max(most) {
+                let must = least.max((FULL.0 * (m + 1) + FULL.1 - 1) as usize / FULL.1 as usize);
+                let Some(spare) = (j - i + 1).checked_sub(must) else { continue };
+                // strangers there may be `spare`; both ends may be off: the line through all is not
+                if xs[i + 1..j].iter().filter(|x| off(*a, d, **x) > 2 * tol).take(spare + 1).count() > spare {
                     continue;
                 }
+                let most = best.as_ref().map_or(0, |(_, at)| at.len());
                 let (mut d, mut at) = (d, trim(d, 2 * tol, fits(*a, d, 2 * tol, xs)));
                 for _ in 0..2 {
                     if at.len() >= LINES { // the second time without the strangers of the first
@@ -84,7 +92,7 @@ pub fn find(xs: &[i64], tol: i64, rasters: &[i64]) -> Option<(i64, Vec<i64>)> {
                     }
                 }
                 let better = best.as_ref().is_none_or(|(was, _)| (at.len(), d) > (most, *was));
-                if better && is_row(d, tol, rasters, &at) {
+                if better && is_row(d, tol, rasters, &at, xs.len()) {
                     best = Some((d, at));
                 }
             }
@@ -106,6 +114,11 @@ pub struct Spectrum<'a> {
 impl Spectrum<'_> {
     fn low(&self) -> f64 {
         (self.freq - self.rate / 2) as f64
+    }
+    /// Whether a bin is the highest of those beside it, the first of as high ones.
+    fn tops(&self, b: usize) -> bool {
+        let (before, after) = (&self.db[b.saturating_sub(APART)..b], &self.db[b + 1..(b + APART + 1).min(self.db.len())]);
+        before.iter().all(|d| *d < self.db[b]) && after.iter().all(|d| *d <= self.db[b])
     }
 }
 /// The bins of a display of `bins` a bare line may fill: one more than its lobe, since it may stand between two.
@@ -158,12 +171,16 @@ pub struct Lines {
     looks: u32,
 }
 impl Lines {
-    /// Takes one look; `peaks` are its peaks, Hz and dBFS.
-    pub fn look(&mut self, s: &Spectrum, peaks: impl IntoIterator<Item = (f64, f32)>) {
-        for (hz, db) in peaks {
-            let b = (hz - s.low()) * s.db.len() as f64 / s.rate as f64 - 0.5;
-            if db - s.floor >= ENTER_DB && !self.tracks.iter().any(|t| (t.bin - b).abs() <= 3.0) {
-                self.tracks.push(Track { bin: b, n: 0, present: 0.0, wide: 0.0, scatter: 0.0 });
+    /// Takes one look. It finds the lines in the levels itself: a frame's list of peaks has the sixteen strongest only.
+    pub fn look(&mut self, s: &Spectrum) {
+        for (b, db) in s.db.iter().enumerate() {
+            // the radio's own spike is in the middle
+            if db - s.floor < ENTER_DB || b.abs_diff(s.db.len() / 2) <= 1 || !s.tops(b) {
+                continue;
+            }
+            let bin = b as f64;
+            if !self.tracks.iter().any(|t| (t.bin - bin).abs() <= 3.0) {
+                self.tracks.push(Track { bin, n: 0, present: 0.0, wide: 0.0, scatter: 0.0 });
             }
         }
         self.tracks.iter_mut().for_each(|t| t.follow(s));

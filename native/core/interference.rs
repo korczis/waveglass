@@ -78,14 +78,14 @@ pub struct Interference {
     found: Vec<Row>,
 }
 impl Interference {
-    /// Takes one look; `peaks` are its peaks, Hz and dBFS, and `named` says that a known station is there.
-    pub fn see(&mut self, s: &Sight, peaks: impl IntoIterator<Item = (f64, f32)>, named: impl Fn(i64) -> bool) {
+    /// Takes one look; `named` says that a known station is there.
+    pub fn see(&mut self, s: &Sight, named: impl Fn(i64) -> bool) {
         let place = (s.freq, s.rate, s.fft, s.db.len(), s.step, s.occupied);
         if place != self.place {
             *self = Self { place, ..Self::default() };
         }
         let look = Spectrum { freq: s.freq, rate: s.rate, fft: s.fft, db: s.db, floor: s.floor };
-        self.lines.look(&look, peaks);
+        self.lines.look(&look);
         self.looks += 1;
         if self.looks % EVERY == 0 {
             let bin = s.rate as f64 / s.db.len() as f64;

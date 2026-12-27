@@ -23,7 +23,7 @@ for (const c of cases.airs) {
       frame.db = new Array(1024).fill(-60);
       const there = c.lines.filter(([, , , gap]) => !gap || t === 1 || t % gap);
       for (const [bin, up, half] of there) frame.db.fill(up - 60, Math.max(0, bin - half), bin + half + 1);
-      seen.look({ ...frame, peaks: there.map(([bin, up]) => ({ hz: 149.8e6 + (bin + 0.5) * 2343.75, db: up - 60 })) });
+      seen.look(frame);
     }
     assert.equal(seen.settled(), c.looks >= READINGS);
     const rows = seen.rows(frame, { rasters: c.rasters, anyWidth: c.anyWidth, skip: (hz) => c.skip.some((x) => Math.abs(x - hz) < 5000) });
@@ -33,7 +33,7 @@ for (const c of cases.airs) {
 check('asked for nothing special, a row is any row of narrow lines', () => {
   const seen = lines();
   const frame = { freq: 151e6, rate: 2.4e6, fft: 16384, bins: 1024, floor: -60, db: new Array(1024).fill(-60) };
-  frame.peaks = [100, 141, 182, 223, 264].map((bin) => { frame.db[bin] = -40; return { hz: 149.8e6 + (bin + 0.5) * 2343.75, db: -40 }; });
+  for (const bin of [100, 141, 182, 223, 264]) frame.db[bin] = -40;
   for (let t = 0; t < READINGS; t++) seen.look(frame);
   assert.deepEqual(seen.rows(frame).map((r) => r.at.length), [5]);
   assert.deepEqual(seen.rows(frame, {}).map((r) => r.at.length), [5]);
@@ -54,14 +54,40 @@ check('the distance to the row, and the row itself, as the proof defines them', 
   assert.equal(isRow(100, 3, [], [0, 100, 200, 300, 400]), true);
   assert.equal(isRow(100, 3, [50], [0, 100, 200, 300, 400]), false);
 });
-check('rooms full of random bare lines are not taken for rows', () => {
-  const u = random(3);
-  let rows = 0;
-  for (let k = 0; k < 400; k++) {
-    const xs = Array.from({ length: 12 }, () => Math.round(150e6 + u() * 2.2e6)).sort((a, b) => a - b);
-    if (find(xs, 2930, [12500, 25000, 100000])) rows += 1;
-  }
-  console.log(`     random rows: ${rows} of 400`);
-  assert.ok(rows <= 20, `${rows} of 400`);
+for (const [n, most] of [[8, 4], [12, 8], [24, 8], [42, 8], [64, 16]]) {
+  check(`rooms full of ${n} random bare lines are not taken for rows`, () => {
+    const u = random(3);
+    let rows = 0;
+    for (let k = 0; k < 400; k++) {
+      const xs = Array.from({ length: n }, () => Math.round(26e6 + u() * 2e6)).sort((a, b) => a - b);
+      if (find(xs, 2441, [10000, 12500, 25000, 100000])) rows += 1;
+    }
+    console.log(`     ${n} random lines: a row in ${rows} of 400`);
+    assert.ok(rows <= most, `${rows} of 400`);
+  });
+}
+check('a real row is found among strangers, and a comb among more of them', () => {
+  const u = random(5);
+  const among = (row, n) => {
+    let found = 0;
+    for (let k = 0; k < 100; k++) {
+      const r = find([...row, ...Array.from({ length: n }, () => Math.round(26e6 + u() * 2e6))].sort((a, b) => a - b), 2441, []);
+      if (r && Math.abs(r.spacing - (row[1] - row[0])) < 400) found += 1;
+    }
+    return found;
+  };
+  const [eight, comb] = [[8, 95900], [42, 47634]].map(([n, d]) => Array.from({ length: n }, (_, k) => 26000500 + k * d));
+  assert.ok(among(eight, 8) >= 90 && among(comb, 20) >= 98);
+});
+check('of lines as high beside each other the first is followed, and the radio\'s own spike never', () => {
+  const seen = lines();
+  const frame = { freq: 151e6, rate: 2.4e6, fft: 16384, bins: 1024, floor: -60, db: new Array(1024).fill(-60) };
+  for (const bin of [430, 471, 512, 553, 594]) frame.db[bin] = -40;
+  for (let t = 0; t < READINGS; t++) seen.look(frame);
+  assert.deepEqual(seen.rows(frame), [], 'four lines and the spike');
+  frame.db[635] = -40;
+  frame.db[637] = -40;
+  for (let t = 0; t < READINGS; t++) seen.look(frame);
+  assert.deepEqual(seen.rows(frame)[0].at.length, 5);
 });
 process.exit(failed ? 1 : 0);

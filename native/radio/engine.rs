@@ -501,11 +501,9 @@ impl<'a> Work<'a> {
             (near, {
                 let (step, occupied) = lock(&i.profiles).profile(&t.plan.profile).map_or((0, 0), |p| (p.presentation.step, i64::from(p.presentation.occupied)));
                 let sight = Sight { freq: t.freq, rate: i64::from(t.rate), fft: t.fft, db: &seen.db, floor: seen.floor, bands: &BANDS, step, occupied };
-                // a peak stands for a line within two bins, for a station by name as anywhere else
+                // a peak stands for a line within two bins; a line need not be among the peaks, which are the strongest only
                 let bin = i64::from(t.rate) / seen.db.len() as i64;
-                self.lines.see(&sight, seen.peaks.iter().map(|p| (p.hz, p.db)), |hz| {
-                    seen.peaks.iter().any(|p| (p.hz as i64 - hz).abs() <= 2 * bin && stations.name_of(p).is_some())
-                });
+                self.lines.see(&sight, |hz| [-2, 0, 2].iter().any(|k| stations.name_at((hz + k * bin) as f64).is_some()));
                 let judged = self.lines.rows().is_some();
                 let said = |hz: f64| match self.lines.at(hz as i64, 2 * bin) {
                     Some(r) => (!r.coarse).then_some(true),

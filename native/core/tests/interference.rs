@@ -28,8 +28,7 @@ fn watch(c: &Value, seen: &mut Interference) {
         let there: Vec<Vec<i64>> = c["lines"].as_array().unwrap().iter().map(list).filter(|l| l[3] == 0 || t % l[3] != 0).collect();
         for l in &there { db[(l[0] - l[2]).max(0) as usize..=(l[0] + l[2]).min(1023) as usize].fill(l[1] as f32 - 60.0); }
         let (freq, rate) = (n(&c["freq"]), n(&c["rate"]));
-        let peaks = there.iter().map(|l| ((freq - rate / 2) as f64 + (l[0] as f64 + 0.5) * rate as f64 / 1024.0, l[1] as f32 - 60.0));
-        seen.see(&Sight { freq, rate, fft: n(&c["fft"]) as usize, db: &db, floor: -60.0, bands: &plan, step: n(&c["step"]), occupied: n(&c["occupied"]) }, peaks, |hz| named.iter().any(|x| (x - hz).abs() < 5_000));
+        seen.see(&Sight { freq, rate, fft: n(&c["fft"]) as usize, db: &db, floor: -60.0, bands: &plan, step: n(&c["step"]), occupied: n(&c["occupied"]) }, |hz| named.iter().any(|x| (x - hz).abs() < 5_000));
     }
 }
 #[test]
