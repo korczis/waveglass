@@ -1,4 +1,5 @@
-// The centre stays off 1090, where every aircraft sends: the radio's own spike stands at the centre.
+// The centre stays off 1090, where every aircraft sends: the radio's own spike stands at the centre. A radio
+// of a narrower span is centred nearer, where the aircraft are still read (src/carrier.js).
 // One frequency for all of them: what each said and where it is comes first, how busy the channel is last.
 #{
   label: "ADS-B",

@@ -1,0 +1,76 @@
+// The panel of devices heard (src/panels/devices.js) in jsdom: its rows, their order, and what it says
+// where there are none. The same panel in a real browser: test/e2e.cjs and test/aircraft.cjs.
+// Run: node --test test/devices-panel.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import '../src/band-list.js';
+import '../src/carrier.js';
+
+const { window } = new JSDOM('<html lang="en"><main></main></html>');
+Object.assign(globalThis, { window, document: window.document });
+window.WaveglassCarrier = globalThis.WaveglassCarrier;
+await import('../src/panels/kit.js');
+await import('../src/panels/devices.js');
+
+const json = (file) => JSON.parse(readFileSync(new URL(`../server/${file}`, import.meta.url), 'utf8'));
+const { protocols } = json('protocols.json');
+const { kinds } = json('kinds.json');
+const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
+const says = (id) => protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !kinds[n].personal);
+const NOW = 1e12;
+const one = (more) => ({ device: 1, protocol: 'nexus-th', values: { temperature: 21.5, humidity: 40, battery_ok: true, channel: 2 }, hz: 433.92e6, level_db: -40.4, snr_db: 18.6, last: NOW / 1000 - 12, readings: 3, ...more });
+
+function panel() {
+  const root = document.createElement('div');
+  document.body.replaceChildren(root);
+  const heard = [];
+  const p = window.WaveglassPanels.devices.make({ root, say, word: (w) => w, listen: (hz) => heard.push(hz), kinds, protocol: (id) => ({ title: `the ${id}`, href: `https://example.org/${id}`, says: says(id) }) });
+  const paint = (devices, more = {}) => p.paint({ now: NOW, frame: { devices, ...more } });
+  const [list, empty, sum] = root.children;
+  return { heard, paint, list, empty, sum, said: (el, kind) => el.querySelector(`dd[data-kind="${kind}"]`).textContent };
+}
+const report = (devices, more = {}) => ({ bursts: 9, read: 4, devices, ...more });
+
+test('a device is a row: what it said with its units, its level, its age and its place on the dial', () => {
+  const { heard, paint, list, empty, sum, said } = panel();
+  assert.equal(window.WaveglassPanels.devices.title(say), 'Devices');
+  paint(report([one()]));
+  const [row] = list.children;
+  assert.equal(row.querySelector('a').textContent, 'the nexus-th · device 1');
+  assert.equal(row.querySelector('a').href, 'https://example.org/nexus-th');
+  assert.deepEqual([said(row, 'temperature'), said(row, 'battery_ok')], [`21.5 ${kinds.temperature.unit}`, 'good']);
+  assert.match(row.textContent, /\+19 dB · readings: 3/);
+  assert.match(row.textContent, /12 s ago/);
+  row.querySelector('button').click();
+  assert.deepEqual(heard, [433.92e6]);
+  assert.ok(empty.classList.contains('hidden'));
+  assert.equal(sum.textContent, 'Bursts heard: 9, read: 4');
+  paint(report([one({ values: { battery_ok: false } })], { gaps: 2 }));
+  assert.deepEqual([said(row, 'temperature'), said(row, 'battery_ok')], ['–', 'low'], 'the row stays, and what is not said is a dash');
+  assert.match(sum.textContent, /samples lost 2 times/);
+});
+
+test('an aircraft is named by its flight, and what it can say stands in the order of the kinds', () => {
+  const { paint, list, said } = panel();
+  paint(report([one({ protocol: 'mode-s', values: { callsign: 'SIM101', altitude: 36000 }, hz: 1090e6, snr_db: null })]));
+  const [row] = list.children;
+  assert.equal(row.querySelector('a').textContent, 'SIM101 · device 1');
+  assert.deepEqual([said(row, 'callsign'), said(row, 'altitude')], ['SIM101', `36,000 ${kinds.altitude.unit}`]);
+  assert.match(row.textContent, /-40 dBFS · readings: 3/);
+  const order = [...row.querySelectorAll('dd')].map((d) => kinds[d.dataset.kind].order);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+test('an empty list says why: nothing yet, a centre or a rate that does not suit, no such band, or a silent radio', () => {
+  const { paint, empty, sum } = panel();
+  const why = (devices, more) => { paint(devices, more); assert.ok(!empty.classList.contains('hidden')); return empty.textContent; };
+  assert.match(why(report([])), /^No device was heard yet/);
+  const need = (rate, freq) => ({ devices_need: globalThis.WaveglassCarrier.needs(protocols.map((p) => p.radio), rate, freq) });
+  assert.match(why(null, need(2.4e6, 1091.01e6)), /1090 MHz .* between 1089\.8 and 1090\.2 MHz/);
+  assert.match(why(null, need(1.2e6, 1090e6)), /sample rate: choose one from 2 to 10 MS\/s/);
+  assert.match(why(null, need(2.4e6, 98e6)), /^No device of a known protocol sends in this span/);
+  assert.match(why(undefined), /does not say what devices it hears/);
+  assert.equal(sum.textContent, '');
+});

@@ -11,6 +11,8 @@ use algoglyph_kernels::dsp::C32;
 use serde_json::{json, Map, Value};
 use spectrum_core::block::{Block, Join, Joint};
 
+use crate::carrier;
+
 #[path = "rhai/protocol.rs"]
 #[allow(dead_code)] // the encoder is the simulator's
 pub mod protocol;
@@ -128,14 +130,10 @@ pub struct Devices {
     began: f64,
 }
 
-/// Above this rate the receiver costs more than half a core.
-const RATE_MAX: u32 = 10_000_000;
-
 impl Devices {
     /// Whether a device of some record would be heard in this band.
     pub fn receives(records: &[Value], rate: u32, freq: f64) -> bool {
-        let held = |r: &Value| r["radio"]["mhz"].as_f64().is_some_and(|mhz| (mhz * 1e6 - freq).abs() < f64::from(rate) / 2.0);
-        rate <= RATE_MAX && records.iter().any(held)
+        records.iter().any(|r| carrier::reads(r, rate, freq.round() as i64))
     }
 
     /// None for a rate the receiver does not take.

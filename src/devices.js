@@ -2,11 +2,11 @@
 //
 //   WaveglassDevices.receiver(wasm, rate, records) → { feed(iq, centreHz, now, first), report() }
 //   WaveglassDevices.apart(module, records)      the receiver in a Worker, for a real radio's stream:
-//                                              { offer(i8, rate, freq), heard(rate, freq), close() }
+//                                              { offer(i8, rate, freq), heard(rate, freq),
+//                                                needs(rate, freq), close() }
 //   WaveglassDevices.replay(wasm, archive, records)  what a saved cut says (native/replay.rs), with no radio
 //   WaveglassDevices.air(stations, records, rate)  the invented devices on the air, as IQ, for the demo
 (function (g) {
-  const RATE_MAX = 10000000; // as native/devices.rs: above this it costs more than half a core
   const QUEUE = 8;           // blocks on their way to the Worker before one is lost
 
   /** The Worker's whole program: made of this text, so it uses nothing from around it. */
@@ -31,7 +31,8 @@
     worker.postMessage({ module, records });
     let waiting = 0; let lost = 0; let count = 0; let latest = null;
     worker.onmessage = ({ data }) => { waiting -= 1; latest = data || latest; };
-    const receives = (rate, freq) => rate <= RATE_MAX && records.some((r) => Math.abs(r.radio.mhz * 1e6 - freq) < rate / 2);
+    const radios = records.map((r) => r.radio);
+    const receives = (rate, freq) => radios.some((r) => g.WaveglassCarrier.reads(r, rate, freq));
     return {
       offer(i8, rate, freq) {
         const first = count;
@@ -44,6 +45,8 @@
       },
       /** What a frame says of this band: null where no record has a device. */
       heard: (rate, freq) => (receives(rate, freq) ? { ...(latest || { schema: 'waveglass-devices/1', bursts: 0, read: 0, devices: [] }), lost } : null),
+      /** What the band lacks for its devices to be read: null where it lacks nothing. */
+      needs: (rate, freq) => g.WaveglassCarrier.needs(radios, rate, freq),
       close() { worker.terminate(); },
     };
   }

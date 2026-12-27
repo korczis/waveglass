@@ -195,6 +195,16 @@ fn an_agent_drives_the_simulated_radio() {
         .find(|d| !d["devices"].as_array().unwrap().is_empty()).expect("a device within 90 s");
     assert!(["nexus-th", "ev1527"].contains(&told["devices"][0]["protocol"].as_str().unwrap()), "{told}");
     assert!(told["devices"][0]["values"].get("id").is_none());
+    // aircraft in view and out of the receiver's reach: where to tune, and there they are
+    a.tool("tune", json!({ "freq_mhz": 1090.5, "span_mhz": 2 })).unwrap();
+    assert_eq!(a.until(20, "devices", |r| r.as_ref().is_err_and(|e| e.contains("in view"))).unwrap_err(),
+        "A device that sends on 1090 MHz is in view and cannot be read from this centre: tune between 1090 and 1090 MHz.");
+    a.tool("tune", json!({ "span_mhz": 20 })).unwrap();
+    assert!(a.until(20, "devices", |r| r.as_ref().is_err_and(|e| e.contains("rate"))).unwrap_err().ends_with("at this sample rate: choose one from 2 to 10 MS/s."));
+    a.tool("tune", json!({ "freq_mhz": 1090, "span_mhz": 2 })).unwrap();
+    let told = (0..6).map(|_| a.tool("devices", json!({ "seconds": 10 })).unwrap())
+        .find(|d| d["devices"].as_array().unwrap().len() == 3).expect("the three simulated aircraft within a minute");
+    assert!(told["devices"].as_array().unwrap().iter().all(|d| d["protocol"] == "mode-s"), "{told}");
     a.end();
 }
 

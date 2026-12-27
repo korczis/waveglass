@@ -20,7 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
-const { chooseBand, showBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds } = require('./panes.cjs');
+const { chooseBand, showBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds, centred } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
@@ -2577,7 +2577,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (simulated) await step('the ADS-B view lists the simulated aircraft and draws them on the sky', async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'ads-b');
-    await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
+    await centred(page, 'ads-b');
     await page.click('#tab-devices');
     // a minute: the simulated air itself runs at half speed on a computer that is busy elsewhere; how long it took is told
     const asked = Date.now();
@@ -2621,7 +2621,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   if (simulated) await step('the ADS-B band shows a Map tab: the aircraft on a real map (MapLibre + OpenFreeMap), maximizable', async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'ads-b');
-    await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
+    await centred(page, 'ads-b');
     await page.evaluate(() => { window.__left = { sky: echarts.getInstanceByDom(document.querySelector('#panel-sky [role="img"]')), maps: 0 }; });
     await page.click('#tab-map');
     // the map library loads on use and mounts its canvas; the test never waits on the external basemap tiles
@@ -2994,8 +2994,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => !!window.__sdr.player);
     await pane(page, 'tune');
     await chooseBand(page, 'ads-b');
-    await page.waitForFunction(() => window.__sdr.params.freq === 1092e6 && window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
-    assert.match(page.url(), /[?&]f=1092\.000/);
+    const centre = await centred(page, 'ads-b');
+    assert.equal(new URLSearchParams(page.url().split('?')[1]).get('f'), (centre / 1e6).toFixed(3));
     assert.match(page.url(), /[?&]m=waveglass\.profile\.analysis\.spectrum(&|$)/, 'it is looked at: no receiver runs');
     assert.match(page.url(), /[?&]listen=1090(\.0+)?(&|$)/); // where every aircraft sends
     // a band of data is looked at, not listened to: the player stops

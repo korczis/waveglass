@@ -266,6 +266,8 @@ jobs:
         run: node examples/flipper.mjs http://127.0.0.1:8075
       - name: The module example asks the running server
         run: node examples/module.mjs http://127.0.0.1:8075 121.5 1090 433.92
+      - name: The aircraft example lists the simulated ones over HTTP
+        run: node examples/aircraft.mjs http://127.0.0.1:8075
       - name: Flipper in both languages, cold start and USB recovery in Chrome
         run: WG_COVERAGE=test/.out/cov-flipper.json node test/flipper-ui.cjs http://127.0.0.1:8076/
       - name: Browser test, simulated server
@@ -294,6 +296,8 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs
       - name: Browser test, one server with many radios (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-many.json node test/many.cjs
+      - name: Browser test, ADS-B on a radio of every sample rate (it starts its radios itself)
+        run: WG_COVERAGE=test/.out/cov-aircraft.json node test/aircraft.cjs
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:

@@ -55,6 +55,10 @@ its example is `frames`, whole messages in hexadecimal, with what the first airc
 build turns the frames into pulses and reads them back with the receiver of the page
 ([ADR 0011](../.ai/repo/adrs/0011-aircraft-are-devices.md)).
 
+`within` of `radio` is how much of the span, in MHz, must lie on each side of the carrier for its receiver to work.
+The page centres a band by it (`src/carrier.js`), the server says by it what a tuning lacks
+(`native/carrier.rs`), and a test holds it to what algoglyph's receiver takes at every rate.
+
 ## Levels
 
 | Folder of `base/` | What it may state |
