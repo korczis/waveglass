@@ -3216,6 +3216,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
         const px = (x) => echarts.getInstanceByDom(document.getElementById('chart-spectrum')).convertToPixel({ gridIndex: 0 }, [x / 1e6, -60])[0];
         return { x: box.x + px(want), y: box.y + box.height / 2, near: 8e4 / (px(want + 1e4) - px(want)) };
       }, hz);
+      await page.waitForTimeout(60); // no hand is faster: the radio refuses more than 20 tunes a second
       await page.mouse.click(at.x, at.y);
       // a signal under the pointer comes first, and it stands on a channel as well
       await page.waitForFunction(([want, by]) => Math.abs(window.__sdr.dial - want) <= by && window.__sdr.dial % 10000 === 5000, [hz, at.near + 10000])
