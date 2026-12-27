@@ -95,9 +95,9 @@
     const height = (d) => ('altitude' in d.values ? value('altitude', d.values.altitude) : '');
     /** All an aircraft said, with how loud, how often and how long ago it was heard. */
     const reading = (d, now) => `<div class="text-sm font-semibold text-heading">${esc(name(d))}</div>
-      <dl class="grid grid-cols-[auto_1fr] gap-x-3 text-xs text-body">${order(protocol(d.protocol).says).filter((k) => k !== 'callsign' && k in d.values)
+      <dl class="grid grid-cols-[auto_1fr_auto_1fr] gap-x-2 text-xs text-body">${order(protocol(d.protocol).says).filter((k) => k !== 'callsign' && k in d.values)
     .map((k) => `<dt>${esc(word(kinds[k].label))}</dt><dd class="text-right font-medium tabular-nums text-heading">${esc(value(k, d.values[k]))}</dd>`).join('')}</dl>
-      <div class="mt-1 text-xs tabular-nums text-body">${esc(say('{1} dBFS · readings: {2}', Math.round(d.level_db), d.readings))}<br>${esc(ago(now - d.last * 1000, say))}</div>`;
+      <div class="mt-1 text-xs tabular-nums text-body">${esc(say('{1} dBFS · readings: {2}', Math.round(d.level_db), d.readings))} · ${esc(ago(now - d.last * 1000, say))}</div>`;
 
     const arrow = (color) => {
       const el = document.createElement('div');
@@ -159,8 +159,13 @@
         if (!m) {
           const el = arrow(series);
           // MapLibre's own marker→popup binding toggles the reading on a click of the aircraft.
-          const popup = new maplibregl.Popup({ offset: 14, closeButton: false, className: 'wg-reading' }).setHTML(reading(d, now));
-          popup.on('open', () => { chosen = d.device; again(); });
+          const popup = new maplibregl.Popup({ offset: 14, maxWidth: '18rem', closeButton: false, className: 'wg-reading' }).setHTML(reading(d, now));
+          popup.on('open', () => {
+            chosen = d.device;
+            // low in the map, so that all of the reading stands above it
+            map.easeTo({ center: marker.getLngLat(), offset: [0, box.clientHeight / 4], animate: !reduce() });
+            again();
+          });
           popup.on('close', () => { if (chosen === d.device) { chosen = null; again(); } });
           const marker = new maplibregl.Marker({ element: el }).setLngLat(lngLat).setPopup(popup).addTo(map);
           m = { marker, el, popup };

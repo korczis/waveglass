@@ -695,5 +695,5 @@
 #remote-key-form [type=submit] { max-width: 100%; }
 
 /* The reading of an aircraft over the map wears the page's colours, not the map library's white */
-.wg-reading .maplibregl-popup-content { min-width: 11rem; padding: .5rem .75rem; color: var(--color-body); background: var(--color-neutral-primary-soft); }
+.wg-reading .maplibregl-popup-content { width: max-content; max-width: 100%; padding: .5rem .75rem; color: var(--color-body); background: var(--color-neutral-primary-soft); }
 .wg-reading .maplibregl-popup-tip { visibility: hidden; }

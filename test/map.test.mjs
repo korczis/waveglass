@@ -22,7 +22,7 @@ const say = (s, ...a) => s.replace(/\{(\d+)\}/g, (_, i) => a[Number(i) - 1]);
 /** As much of MapLibre as the panel uses, and what was asked of it. A click on a marker opens its popup and
  *  closes another one's, as the library does. */
 function fakeMaplibre() {
-  const made = { maps: [], markers: [], data: [], paint: [], fits: 0 };
+  const made = { maps: [], markers: [], data: [], paint: [], moves: [], fits: 0 };
   let open = null;
   function Map() {
     const cbs = {};
@@ -30,7 +30,7 @@ function fakeMaplibre() {
     const m = { on: (e, cb) => { cbs[e] = cb; return m; }, addControl: () => m,
       addSource: (id) => sources.add(id), addLayer: () => {},
       getSource: (id) => (sources.has(id) ? { setData: (d) => made.data.push(d) } : undefined),
-      setPaintProperty: (...p) => made.paint.push(p), fitBounds: () => { made.fits += 1; }, resized: 0, resize: () => { m.resized += 1; },
+      setPaintProperty: (...p) => made.paint.push(p), fitBounds: () => { made.fits += 1; }, easeTo: (to) => made.moves.push(to), resized: 0, resize: () => { m.resized += 1; },
       removed: 0, remove: () => { m.removed += 1; if (open) open.remove(); }, fire: (e) => cbs[e] && cbs[e]() };
     made.maps.push(m);
     return m;
@@ -42,7 +42,7 @@ function fakeMaplibre() {
     return p;
   }
   function Marker({ element: el }) {
-    const mk = { el, at: null, popup: null, gone: false, setLngLat: (x) => { mk.at = x; return mk; }, addTo: () => mk, remove() { mk.gone = true; },
+    const mk = { el, at: null, popup: null, gone: false, setLngLat: (x) => { mk.at = x; return mk; }, getLngLat: () => mk.at, addTo: () => mk, remove() { mk.gone = true; },
       setPopup: (p) => { mk.popup = p; el.addEventListener('click', () => (open === p ? p.remove() : p.show())); return mk; } };
     made.markers.push(mk);
     return mk;
@@ -119,6 +119,7 @@ test('a click on an aircraft opens all it said, lights its way, and goes on tell
   assert.deepEqual(lit(), [false, false]);
   one.el.click();
   assert.deepEqual([lit(), one.el.getAttribute('aria-expanded'), one.el.style.zIndex], [[true, false], 'true', '1']);
+  assert.deepEqual(ml.made.moves, [{ center: [14, 50], offset: [0, 0], animate: true }], 'it is brought to where its reading has room');
   assert.match(one.popup.html, /SIM&lt;1/, 'what came off the air is no markup');
   for (const text of ['Height', '36,000 ft', '450 kt', '90 °', '-42 dBFS · readings: 7', '3.0 s ago']) assert.ok(one.popup.html.includes(text), `${text} in ${one.popup.html}`);
   assert.ok(!one.popup.html.includes('Climb'), 'what it did not say is left out');

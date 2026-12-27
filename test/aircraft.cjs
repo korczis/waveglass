@@ -142,7 +142,7 @@ const radio = (id, rates) => {
     await step('a radio too narrow for the receiver says which rates are read', async () => {
       await open('narrow');
       await adsb();
-      await says(/cannot be read at this sample rate: choose one from 2 to 10 MS\/s/);
+      await says(/This radio cannot read aircraft: that takes 1090 MHz and a sample rate from 2 to 10 MS\/s/);
     });
     const reads = (freq, rate) => page.waitForFunction(([f, r]) => { const { last } = window.__sdr; return last.freq === f && last.rate === r && last.listen === 1090e6; }, [freq, rate]);
     const type = async (mhz) => { await page.fill('#goto', mhz); await page.press('#goto', 'Enter'); };
@@ -175,14 +175,15 @@ const radio = (id, rates) => {
       await page.click('#btn-remember');
       await tuneForm(page, { 'in-freq': '98', 'in-rate': '1200000' });
       await page.waitForFunction(() => window.__sdr.last.freq === 98e6 && window.__sdr.last.rate === 1.2e6);
-      await pane(page, 'tune');
+      await pane(page, 'memories');
       await page.click('#memories-list button[data-recall="1090000000"]');
       await page.waitForFunction(() => window.WaveglassCarrier.reads({ mhz: 1090, within: 1 }, window.__sdr.last.rate, window.__sdr.last.freq) && window.__sdr.last.listen === 1090e6);
       await page.click('#btn-remember');
     });
     for (const [query, centre, rate] of [['f=1092&listen=1090', 1090.2, 2.4], ['f=1092&sr=2&listen=1090', 1090, 2], ['f=1092&sr=8&listen=1090', 1090.2, 2.4], ['listen=1090', 1089.8, 2.4], ['module=ads-b', 1090.2, 2.4]]) {
       await step(`the link ?${query} ends at ${centre} MHz and ${rate} MS/s on a dongle`, async () => {
-        await open('at-80'); // another page in between, so that the link loads anew
+        await open('dongle', 'f=98&sr=2.4');
+        await page.waitForFunction(() => window.__sdr.last.freq === 98e6);
         await open('dongle', query);
         await reads(centre * 1e6, rate * 1e6);
         assert.equal((await gains()).vga, 50);
@@ -206,6 +207,7 @@ const radio = (id, rates) => {
         await page.setViewportSize({ width, height: 844 });
         await page.locator('#panel-map').scrollIntoViewIfNeeded();
         await wide();
+        assert.ok(await page.evaluate(() => { const [why, map] = ['[data-why]', '[data-map-max]'].map((s) => document.querySelector(`#panel-map ${s}`).getBoundingClientRect()); return why.bottom <= map.top; }), 'no control lies over the reason');
         await page.screenshot({ path: path.join(OUT, `aircraft-why-${name}.png`) });
       }
       await page.click('#panel-map [data-mend]');
@@ -231,6 +233,10 @@ const radio = (id, rates) => {
       const text = await popup.innerText();
       for (const part of [callsign, `${altitude.toLocaleString('en')} ft`, `${speed} kt`, `${track} °`, 'readings', 'ago']) assert.ok(text.includes(part), `${part} in ${text}`);
       assert.equal(await plane.getAttribute('aria-expanded'), 'true');
+      await page.waitForFunction(() => { // all of the reading stands inside the map
+        const [map, one] = ['#panel-map canvas', '#panel-map .maplibregl-popup-content'].map((s) => document.querySelector(s).getBoundingClientRect());
+        return one.top >= map.top && one.left >= map.left && one.right <= map.right && one.bottom <= map.bottom;
+      });
       await page.locator('#panel-map').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(OUT, 'aircraft-map-1280.png') });
       await plane.locator('svg').click();
