@@ -285,6 +285,9 @@ function measure(within) {
             for (const el of document.querySelectorAll('body *')) el.style.fontFamily = 'Verdana, "DejaVu Sans", sans-serif';
             document.getElementById('conn-badge').textContent = 'reconnecting: the server ended the IQ stream';
             document.getElementById('squelch-state').textContent = document.documentElement.lang === 'cs' ? 'otevřený' : 'closed';
+            // the receiver's own squelch, shut: it says why and has a button
+            for (const id of ['squelch-why', 'btn-unsquelch']) document.getElementById(id).hidden = false;
+            document.getElementById('squelch-said').hidden = true;
             const over = document.documentElement.scrollWidth - innerWidth;
             return { over, wide: over <= 0 ? [] : [...document.querySelectorAll('main *')].filter((x) => x.getBoundingClientRect().right > innerWidth).map((x) => `${x.id || x.tagName} ${Math.round(x.getBoundingClientRect().right)}`),
               cut: [...document.querySelectorAll('nav.fixed a, nav.fixed button')].filter((x) => x.getBoundingClientRect().right > innerWidth).map((x) => x.id) };
