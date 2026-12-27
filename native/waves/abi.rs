@@ -27,3 +27,27 @@ pub extern "C" fn wg_wave(kind: u32, states: u32, index: f64, bt: f64, roll: f64
 /// How many floats the last block has.
 #[no_mangle]
 pub extern "C" fn wg_wave_len() -> usize { ANSWER.with_borrow(Vec::len) }
+
+// Here and not in tests/: a function of the C ABI has one name in every test program, and only the
+// library's own reading then counts its lines (scripts/rust-coverage.sh).
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_page_reads_one_block() {
+        assert!(wg_wave(99, 2, 0.0, 0.0, 0.0, 0.0).is_null());
+        for (i, (name, kind)) in KINDS.iter().enumerate() {
+            let at = wg_wave(i as u32, 4, 0.5, 0.3, 0.35, 30.0);
+            // SAFETY: the block is ours until the next call, and wg_wave_len is its length
+            let block = unsafe { std::slice::from_raw_parts(at, wg_wave_len()) };
+            let d = draw(&Wave { kind: *kind, states: 4, index: 0.5, bt: 0.3, roll: 0.35, snr: 30.0 });
+            assert_eq!(block[4], kind.carries() as u8 as f32, "{name}");
+            assert_eq!((block[0], block[1], block[2], block[3]), (d.rate as f32, d.edges.0 as f32, d.edges.1 as f32, d.crest as f32), "{name}");
+            let (cloud, points, trace) = (block[6] as usize, block[7] as usize, block[8] as usize);
+            assert!(cloud > 0 && cloud <= CLOUD, "{name}: {cloud}");
+            assert_eq!((points, trace), (d.points.len(), d.trace.len()), "{name}");
+            assert_eq!(block.len(), 9 + 2 * (cloud + points) + trace + d.spectrum.len(), "{name}");
+        }
+    }
+}
