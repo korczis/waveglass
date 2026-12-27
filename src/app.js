@@ -118,7 +118,7 @@
     if (answered && picked) radios.close();
     return answered;
   } });
-  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s) });
+  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), records: JSON.parse($('drivers').textContent) });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
@@ -2463,6 +2463,16 @@
     if (await remotes.choose(id, key || undefined) && (!key || state.src.verified)) radios.close();
   }
 
+  /** Says which switch of this radio the link asked for in vain, after an error its tune may have shown. */
+  function sayHeldBack(link) {
+    const held = frontEnd.heldBack(link).join(', ');
+    if (!held) return;
+    const box = $('tune-error');
+    const before = box.classList.contains('hidden') ? [] : [box.textContent];
+    box.textContent = [...before, say('{1} was left as it was: it puts a voltage on the antenna, so no link turns it on or off. That is done by hand.', held)].join(' ');
+    box.classList.remove('hidden');
+  }
+
   // ---- boot -----------------------------------------------------------------------------------------
   async function pickSource(url) {
     if (url.demo && !url.remote) return demoSource();
@@ -2501,6 +2511,7 @@
     takeLimits(s ? s.limits : { ...window.WaveglassDemo.LIMITS, profiles: SHIPPED });
     buildForm(state.limits);
     Object.assign(url.tune, frontEnd.fromUrl(new URLSearchParams(location.search))); // the radio has said its gains
+    const link = new URLSearchParams(location.search); // before the address is written anew
     initRadio();
     initDial();
     initKeys();
@@ -2528,6 +2539,7 @@
     const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
     const tuned = !url.remote && !again && Object.keys(url.tune).length > 0 && await tune(url.tune);
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
+    if (!url.remote) sayHeldBack(link);
     applySquelch();
     paintPlay();
     if (url.explain) setExplain(true, true);
@@ -2538,7 +2550,7 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) openRemote(url.remote, key);
+    if (url.remote) openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();
