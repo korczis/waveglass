@@ -1676,6 +1676,20 @@ const audioProbe = async (page) => page.evaluate(async () => {
         try { rx.setWidth(1e9); return `took ${took}, refused nothing`; } catch (e) { return `took ${took}, ${e.message}`; } finally { rx.free(); }
       });
       assert.equal(said, 'took 150000, the receiver refused a width of 1000000000 Hz');
+      // so does one of algoglyph's modulations, and a name algoglyph does not know is refused
+      const sideband = await page.evaluate(async () => {
+        const d = window.WaveglassDsp;
+        const x = await d.load(await d.module());
+        const live = (row, width) => d.receiver(x, { block: `waveglass.block.algoglyph.${row}`, values: { width } }, 400000, 0);
+        const why = (f) => { try { f(); return 'nothing refused'; } catch (e) { return e.message; } };
+        const rx = live('usb', 2800);
+        rx.setWidth(2000);
+        const all = [rx.width, why(() => rx.setWidth(1e9)), why(() => live('no such row', 2800)), why(() => live('usb', 1))];
+        rx.free();
+        return all;
+      });
+      assert.deepEqual([sideband[0], sideband[1], sideband[3]], [2000, 'the receiver refused a width of 1000000000 Hz', 'the receiver refused a width of 1 Hz']);
+      assert.match(sideband[2], /^the no such row receiver refused \(\d+\)$/);
     }
     await page.evaluate(() => echarts.getInstanceByDom(document.getElementById('chart-spectrum'))
       .dispatchAction({ type: 'dataZoom', start: 0, end: 100 }));
