@@ -2,7 +2,7 @@
 // , and . keys carry the view with them, and the radio is tuned after it. The arithmetic is along(),
 // in whole Hz, as proofs/Waveglass/Pan.lean states and proves it; the rest is the gesture.
 (function (g) {
-  const DRAG_PX = 5; // less is a click, which listens there (ECharts lets one move 4 px)
+  const DRAG_PX = 5; // less is a click, which listens there
   const LINE_PX = 33; // a wheel that counts in lines
 
   /** How far from the centre a channel may lie: 45 % of the rate, and its widest filter (190 kHz to where it
@@ -124,7 +124,22 @@
     return { held: () => !!(drag && drag.on) };
   }
 
+  /** Calls onPress(x, y), from the corner of `el`, for every press that ends where it began. A chart's own click
+   *  needs the same shape under the pointer at both ends, and a live line moves away in between. */
+  function presses(el, onPress) {
+    let from = null;
+    const far = (ev) => Math.hypot(ev.clientX - from.x, ev.clientY - from.y) >= DRAG_PX;
+    el.addEventListener('pointerdown', (ev) => { from = ev.isPrimary && !ev.button ? { x: ev.clientX, y: ev.clientY } : null; });
+    el.addEventListener('pointermove', (ev) => { if (from && ev.isPrimary && far(ev)) from = null; }); // there and back is a drag
+    el.addEventListener('click', (ev) => {
+      if (!from || far(ev)) return;
+      from = null;
+      const box = el.getBoundingClientRect();
+      onPress(ev.clientX - box.left, ev.clientY - box.top);
+    });
+  }
+
   // A new intent invalidates all older replies, even while the dial is still debouncing.
   const accepted = (latest, ticket, dial, echo) => ticket === latest ? echo : dial;
-  g.WaveglassPan = { accepted, reach, placed, centred, aimed, along, inZoom, paced, gestures };
+  g.WaveglassPan = { accepted, reach, placed, centred, aimed, along, inZoom, paced, gestures, presses };
 })(globalThis);

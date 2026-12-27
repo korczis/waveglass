@@ -3,6 +3,7 @@ import Waveglass.Aside
 import Waveglass.Evidence
 import Waveglass.Plan
 import Waveglass.Block
+import Waveglass.Pace
 import Waveglass.Patience
 import Waveglass.Budget
 import Waveglass.Asking
@@ -19,6 +20,7 @@ import Waveglass.Flac
 import Waveglass.Flipper
 import Waveglass.Allocations
 import Waveglass.Knowledge
+import Waveglass.Modules
 import Waveglass.Waves
 import Waveglass.Framing
 import Waveglass.Front

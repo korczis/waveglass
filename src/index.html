@@ -648,7 +648,8 @@
           </button>
           <button id="btn-band-edit" type="button" class="shrink-0 inline-flex min-h-11 items-center px-3 text-xs font-medium text-heading bg-neutral-primary-soft rounded-base border border-default-medium hover:bg-neutral-tertiary-medium hover:text-fg-brand focus:ring-4 focus:outline-none focus:ring-neutral-tertiary lg:min-h-8">Edit this view</button>
         </div>
-        <p id="band-about" class="mt-1 text-xs text-body lg:min-h-8 lg:line-clamp-2"></p>
+        <ol id="band-path" aria-label="From the frequency to the view" class="grid grid-cols-6 gap-1 mt-1 min-h-23 lg:min-h-20"></ol>
+        <p id="band-about" class="mt-1 min-h-12 text-xs text-body lg:min-h-8 lg:line-clamp-2"></p>
         <p id="band-devices" class="hidden flex-wrap items-center gap-x-3 text-xs text-body" title="The devices whose frames waveglass knows on this band. Those heard stand in the Devices tab; each page here builds a frame and reads it back."></p>
         <div id="band-tabs" role="tablist" aria-labelledby="band-title" class="flex min-h-[37px] mt-1 mb-2 overflow-x-auto border-b border-default"></div>
         <div id="band-panels" class="h-96 calm-scroll overflow-y-auto lg:h-auto lg:flex-1 lg:min-h-0"></div>
@@ -673,10 +674,17 @@
     <p class="mb-2 text-sm">A band is a short Rhai script that answers a map: its centre, mode, channels, parts and panels. Change it and apply; the view follows at once, on this browser only.</p>
     <label for="band-script" class="sr-only">The script of this band</label>
     <textarea id="band-script" spellcheck="false" autocapitalize="off" autocomplete="off" class="block w-full h-[45dvh] p-2.5 font-mono text-base text-heading bg-neutral-secondary-medium border border-default-medium rounded-base focus:ring-brand focus:border-brand lg:text-sm"></textarea>
+    <div id="band-broken" hidden class="mt-2 p-3 text-sm text-heading border border-warning bg-warning-soft rounded-base">
+      <p class="font-medium">Kept in this browser, but they do not run:</p>
+      <ul id="band-broken-list" class="max-h-40 overflow-y-auto"></ul>
+    </div>
     <ul id="band-errors" role="status" class="mt-2 min-h-10 text-sm"></ul>
     <div class="flex flex-wrap items-center gap-2 mt-2">
       <button id="band-apply" type="button" title="Ctrl+Enter" class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-white bg-brand rounded-base hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium">Apply</button>
       <button id="band-reset" type="button" class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium">Back to the original</button>
+      <button id="band-new" type="button" class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium">New module</button>
+      <label for="band-open" class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium cursor-pointer focus-within:ring-4 focus-within:ring-neutral-tertiary">Open a file<input id="band-open" type="file" accept=".rhai,text/plain" class="sr-only"></label>
+      <button id="band-save" type="button" class="inline-flex min-h-11 items-center px-4 text-sm font-medium text-heading bg-neutral-primary-soft border border-default-medium rounded-base hover:bg-neutral-tertiary-medium">Save to a file</button>
       <a class="inline-flex min-h-11 items-center text-sm font-medium text-fg-brand hover:underline" href="https://github.com/korczis/waveglass/blob/main/bands/README.md" target="_blank" rel="noopener">What a script can say</a>
       <button id="band-close" type="button" class="ml-auto inline-flex min-h-11 items-center px-4 text-sm font-medium text-heading rounded-base hover:bg-neutral-tertiary-medium">Close</button>
     </div>
@@ -842,6 +850,8 @@
   <script data-inline-src="./survey.js"></script>
   <script data-inline-src="./band-list.js"></script>
   <script data-inline-src="./allocations.js"></script>
+  <script data-inline-src="./modules.js"></script>
+  <script data-inline-src="./band-path.js"></script>
   <script data-inline-src="./tree.js"></script>
   <script data-inline-src="./band-tree.js"></script>
   <script data-inline-src="./activity.js"></script>

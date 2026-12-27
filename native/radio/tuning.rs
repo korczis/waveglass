@@ -58,6 +58,10 @@ pub struct Switch {
     pub id: String,
     pub label: String,
     pub default: bool,
+    /// It puts a voltage on the antenna. Told of every switch, so that a page and the relay can tell "no" from
+    /// a program that does not know the word.
+    #[serde(default)]
+    pub powers_antenna: bool,
     #[serde(skip_serializing)]
     pub gain: Option<Amplifier>,
     #[serde(skip_serializing)]
