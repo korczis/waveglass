@@ -104,8 +104,8 @@ bar says what each part is.
   **Bands** opens the band list. Expand the panel beside the spectrum for a larger view of the
   channels, activity, devices or other panels the band provides.
   On desktop, broadcast FM opens in **FM view** with the dial, full-height station list,
-  1×, 2× and 4× zoom and the audio controls below the plots. **All controls** restores
-  the receiver settings and band tree. The choice is kept in this browser.
+  1×, 2× and 4× zoom and the audio controls below the plots; the tree of bands stays beside it until
+  you fold it. **All controls** restores the receiver settings. The choice is kept in this browser.
   In the FM station list, filter by name, frequency or RadioText, or select **With RDS** or **Saved**.
   **Pin** keeps a reference frequency. **Details** compares the levels above the noise floor.
   The waterfall menu also offers persistence and maximum versus mean power. **Pause** lets
@@ -992,6 +992,7 @@ same data to a program.
 | [Memory of the band](.ai/repo/features/survey.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-survey) | [yes](test/e2e.cjs) | [yes](src/panels/found.js) | [yes](src/index.html) | n/a |
 | [WFM, NFM, AM and SSB receiver](.ai/repo/features/receiver.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-receiver) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Your own receivers](.ai/repo/features/receive-profiles.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-receive-profiles) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
+| [The tree of bands](.ai/repo/features/band-tree.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-band-tree) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Station names](.ai/repo/features/station-names.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-station-names) | [yes](test/e2e.cjs) | [yes](src/cards/station.js) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Frequency plan](.ai/repo/features/frequency-plan.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-frequency-plan) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | n/a |
 | [Band views](.ai/repo/features/band-views.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-band-views) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |

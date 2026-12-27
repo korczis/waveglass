@@ -58,7 +58,26 @@ struct Heard {
 struct Ears {
     centre: f64,
     bursts: Option<BurstReceiver>,
-    aircraft: Option<(ModeSReceiver, String, f64)>,
+    aircraft: Option<Sky>,
+}
+/// The receiver of aircraft. A position is sent in two halves, half a second apart: were it made anew at every
+/// gap, a machine that loses a block now and then would never see one. So it lives on over a short gap.
+struct Sky {
+    receiver: ModeSReceiver,
+    protocol: String,
+    hz: f64,
+    /// Samples it was given and those it missed, and when its first one came.
+    heard: u64,
+    missed: u64,
+    zero: f64,
+}
+impl Sky {
+    /// Whether what it knows still holds after `gap` missing samples. Its own clock stands still in a gap, and
+    /// it takes two halves of a position up to ten seconds apart: so all it missed may be a second, no more.
+    fn outlives(&mut self, gap: u64, rate: u32) -> bool {
+        self.missed = self.missed.saturating_add(gap);
+        self.missed <= u64::from(rate)
+    }
 }
 
 /// What a squitter says, under the names of server/kinds.json; empty for one that says nothing here.
@@ -127,7 +146,7 @@ impl Devices {
         };
         let aircraft = held("mode-s").and_then(|r| {
             let hz = r["radio"]["mhz"].as_f64()? * 1e6;
-            Some((ModeSReceiver::new(self.rate, hz - centre)?, r["id"].as_str()?.to_owned(), hz))
+            Some(Sky { receiver: ModeSReceiver::new(self.rate, hz - centre)?, protocol: r["id"].as_str()?.to_owned(), hz, heard: 0, missed: 0, zero: 0.0 })
         });
         let bursts = if aircraft.is_none() || held("ook").is_some() { BurstReceiver::new(self.rate) } else { None };
         Ears { centre, bursts, aircraft }
@@ -145,11 +164,15 @@ impl Devices {
             return 0;
         }
         let mut heard = Vec::new();
+        let mut sky = None;
         if join != Join::Next {
             if let Some(mut ears) = self.ears.take() {
                 // what was sent before the break is over: silence brings it out
-                let silence = vec![C32::default(); ears.bursts.as_ref().map_or(0, BurstReceiver::latency)];
-                self.hear(&mut ears, &silence, &mut heard);
+                let latency = ears.bursts.as_ref().map_or(0, BurstReceiver::latency).max(ears.aircraft.as_ref().map_or(0, |s| s.receiver.latency()));
+                self.hear(&mut ears, &vec![C32::default(); latency], &mut heard);
+                if let Join::Gap(n) = join {
+                    sky = ears.aircraft.take().and_then(|mut s| s.outlives(n, self.rate).then_some(s));
+                }
             }
             self.taken = 0;
         }
@@ -158,6 +181,10 @@ impl Devices {
         self.taken += iq.len() as u64;
         self.began = now - self.taken as f64 / f64::from(self.rate);
         let mut ears = self.ears.take().unwrap_or_else(|| self.listen(block.centre as f64));
+        ears.aircraft = sky.or(ears.aircraft);
+        if let Some(s) = ears.aircraft.as_mut() {
+            s.zero = now - (s.heard + iq.len() as u64) as f64 / f64::from(self.rate);
+        }
         self.hear(&mut ears, iq, &mut heard);
         self.ears = Some(ears);
         let n = heard.into_iter().filter(|h| self.keep(h)).count();
@@ -178,7 +205,8 @@ impl Devices {
                 heard.push(Heard { reading: reading.clone(), at: self.began + b.at, hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: false });
             }
         }
-        if let Some((receiver, protocol, hz)) = ears.aircraft.as_mut() {
+        if let Some(Sky { receiver, protocol, hz, heard: given, zero, .. }) = ears.aircraft.as_mut() {
+            *given += iq.len() as u64;
             for f in receiver.process(iq) {
                 self.bursts += 1;
                 let mut values = said(f);
@@ -187,7 +215,7 @@ impl Devices {
                 }
                 values.insert(ID.to_owned(), json!(f.message.icao));
                 let reading = json!({ "protocol": protocol, "values": values });
-                heard.push(Heard { reading, at: self.began + f.at, hz: *hz, level_db: f.level_db, snr_db: None, part: true });
+                heard.push(Heard { reading, at: *zero + f.at, hz: *hz, level_db: f.level_db, snr_db: None, part: true });
             }
         }
     }
@@ -423,6 +451,31 @@ mod tests {
         assert_eq!((&one["snr_db"], &one["hz"]), (&Value::Null, &json!(1_090_000_000.0)));
         assert!(!report.to_string().contains(&0xABCDEF.to_string()) && v.get("id").is_none());
         assert!(one["trend"].as_array().unwrap().len() <= 4, "a point a second");
+        // every third block lost: its position comes in two halves of which none are in one piece of the stream
+        let after = |lost: fn(usize) -> bool| {
+            let mut d = Devices::new(4_000_000, vec![record("mode-s")]).unwrap();
+            for (k, b) in iq.chunks(65_536).enumerate().filter(|(k, _)| !lost(*k)) {
+                d.process(&block(4_000_000, centre, k * 65_536, b.len()), b, 50.0 + (k * 65_536 + b.len()) as f64 / 4e6);
+            }
+            d.report()["devices"][0].clone()
+        };
+        let holed = after(|k| k % 3 == 2);
+        assert!((holed["values"]["latitude"].as_f64().unwrap() - 50.1).abs() < 0.01, "{holed}");
+        assert!((holed["last"].as_f64().unwrap() - one["last"].as_f64().unwrap()).abs() < 1.1, "its clock counts the gaps: {holed}");
+        // what it missed may be a second in all; after more, or a retune, no half from before is used
+        let kept = |gaps: &[usize], centre: f64| {
+            let mut d = Devices::new(4_000_000, vec![record("mode-s")]).unwrap();
+            d.process(&block(4_000_000, 1_090_500_000.0, 0, 64), &[C32::default(); 64], 50.0);
+            let mut first = 64;
+            for gap in gaps {
+                first += gap;
+                d.process(&block(4_000_000, centre, first, 64), &[C32::default(); 64], 50.0 + first as f64 / 4e6);
+                first += 64;
+            }
+            d.ears.unwrap().aircraft.unwrap().heard > 64
+        };
+        assert!(kept(&[4_000_000], centre) && kept(&[2_000_000, 2_000_000], centre));
+        assert!(!kept(&[4_000_001], centre) && !kept(&[2_000_000, 2_000_001], centre) && !kept(&[0], centre + 1e5));
         // a band without the record's frequency, and one that comes back after a long silence
         d.process(&block(4_000_000, 434e6, 12_000_000, 64), &[C32::default(); 64], 60.0);
         assert!(d.ears.as_ref().unwrap().aircraft.is_none());

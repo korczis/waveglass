@@ -1787,8 +1787,6 @@
     button.querySelector('span').textContent = on ? say('All controls') : say('FM view');
     page.classList.toggle('fm-desk', on);
     if ($('frame-spectrum').contains($('hearing')) === on) return;
-    // its footer goes where the sidebar is not
-    $(on ? 'main-content' : 'sidebar').append(document.querySelector('footer'));
     if (on) {
       $('frame-spectrum').append($('hearing'));
       $('btn-pin').before($('btn-remember'));
