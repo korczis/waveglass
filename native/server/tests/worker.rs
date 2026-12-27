@@ -89,6 +89,16 @@ fn the_server_gets_every_answer_and_a_stranger_none() {
     assert_eq!(w.tune(&"x".repeat(5000)), (400, json!({ "error": "the body did not come, or is over 4096 bytes" })));
     assert_eq!(w.tune(r#"{"freq":1}"#), (400, json!({ "error": "freq must be within 1000000..6000000000 Hz" })));
     assert_eq!(w.get("/api/params").1["freq"], 98_500_000);
+    // its job is begun by the server that started it, and by nobody else
+    let job = json!({ "start": { "freq": 90_000_000 }, "tuning": { "rate": 4_000_000 } }).to_string();
+    let stranger = |r: ureq::RequestBuilder<ureq::typestate::WithBody>| r.config().http_status_as_error(false).build().send(job.as_str()).unwrap().status().as_u16();
+    assert_eq!(stranger(ureq::post(format!("{}/api/job", w.base))), 401);
+    assert_eq!(stranger(ureq::post(format!("{}/api/job", w.base)).header("X-Waveglass-Worker", "guess")), 401);
+    assert_eq!(w.get("/api/params").1["freq"], 98_500_000, "a stranger changed nothing");
+    let (status, mut now) = w.send("POST", "/api/job", &job);
+    let now: Value = serde_json::from_reader(now.as_reader()).unwrap();
+    assert_eq!((status, &now["freq"], &now["rate"]), (200, &json!(90_000_000), &json!(4_000_000)));
+    assert_eq!(w.send("POST", "/api/job", r#"{"start":{},"tuning":{"freq":1}}"#).0, 400);
     assert_eq!((w.get("/api/nothing").0, w.send("POST", "/api/params", "").0), (404, 404));
 
     let f = w.get("/api/spectrum").1;

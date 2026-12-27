@@ -178,11 +178,6 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
                 Err(no) => refused(no),
             }
         }
-        // only its server asks for this: no request from outside is handed on to it
-        ("POST", "/api/job") => match wish(asked, 4 * BODY).and_then(|u| radio.begin(&u["start"], &u["tuning"])) {
-            Ok(now) => json(200, &now),
-            Err(no) => refused(no),
-        },
         ("POST", "/api/plan") => match wish(asked, BODY).and_then(|u| radio.preview(&u)) {
             Ok(plan) => json(200, &plan),
             Err(no) => refused(no),
@@ -287,6 +282,14 @@ pub fn run(id: &str, arguments: &str, env: &dyn Fn(&str) -> String, root: &Path,
     server.serve(&[], move |asked| {
         if !crate::front::same(asked.header(&SECRET_HEADER.to_lowercase()), &secret) {
             return error(401, "this radio answers its own server only");
+        }
+        // here and not in `answer`, which `waveglass bridge` gives to everybody: only the server that keeps the
+        // radio begins its job
+        if (asked.method.as_str(), asked.path.as_str()) == ("POST", "/api/job") {
+            return match wish(asked, 4 * BODY).and_then(|u| radio.begin(&u["start"], &u["tuning"])) {
+                Ok(now) => json(200, &now),
+                Err(no) => refused(no),
+            };
         }
         answer(&radio, &record, &host, asked)
     });
