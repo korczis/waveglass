@@ -435,11 +435,24 @@
               </ol>
             </nav>
 
-            <div class="order-4 flex flex-wrap items-center gap-2 lg:order-none lg:ml-auto max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
+            <div class="relative order-4 flex flex-wrap items-center gap-2 lg:order-none lg:ml-auto max-lg:p-3 max-lg:bg-neutral-primary-soft max-lg:rounded-base max-lg:shadow-sm">
               <h2 id="receiver-title" class="sr-only">Receiver</h2>
               <div id="mode-group" class="inline-flex rounded-base shadow-xs" role="group" aria-label="Receiver"></div>
               <label for="in-profile" class="sr-only">More receivers</label>
               <select id="in-profile" title="Every other receiver this radio has" class="pe-8 bg-neutral-secondary-medium border border-default-medium text-heading text-xs rounded-base focus:ring-brand focus:border-brand block w-24 max-lg:min-w-0 max-lg:flex-1 h-11 py-0 px-2 lg:h-8"></select>
+              <button id="btn-settings" type="button" aria-expanded="false" aria-controls="receiver-settings" title="What this receiver can be set to" class="inline-flex h-11 items-center justify-center px-3 text-xs font-medium text-heading bg-neutral-secondary-medium border border-default-medium rounded-base hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-brand lg:h-8">Settings</button>
+              <section id="receiver-settings" aria-label="Receiver settings" class="hidden order-last basis-full p-4 bg-neutral-primary-soft border border-default rounded-base shadow-lg lg:absolute lg:right-0 lg:top-full lg:z-40 lg:mt-2 lg:w-96 lg:max-h-[70vh] lg:overflow-y-auto">
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-sm font-semibold text-heading">Receiver settings</h3>
+                  <button id="btn-settings-close" type="button" class="inline-flex min-h-11 items-center px-3 text-sm font-medium text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium">Close</button>
+                </div>
+                <div id="settings-here"></div>
+                <div class="flex flex-wrap gap-2 mt-3">
+                  <button id="btn-settings-keep" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base border border-default-medium text-heading bg-neutral-primary-soft hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-brand">Keep as a preset</button>
+                  <button id="btn-settings-reset" type="button" class="inline-flex min-h-11 items-center justify-center px-3 text-sm font-medium rounded-base border border-default-medium text-heading bg-neutral-primary-soft hover:bg-neutral-tertiary-medium focus:ring-2 focus:ring-brand">Back to the defaults</button>
+                </div>
+                <p id="settings-kept" role="status" class="mt-2 min-h-5 text-xs text-body"></p>
+              </section>
               <label for="in-step" class="sr-only">Tuning step</label>
               <select id="in-step" title="Tuning step for the arrows and the +/- buttons" class="pe-8 bg-neutral-secondary-medium border border-default-medium text-heading text-xs rounded-base focus:ring-brand focus:border-brand block max-lg:min-w-0 max-lg:flex-1 h-11 py-0 px-2 lg:h-8">
                 <option value="100">step 100 Hz</option><option value="1000">step 1 kHz</option><option value="5000">step 5 kHz</option>

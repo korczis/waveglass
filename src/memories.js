@@ -1,5 +1,5 @@
-// Stations kept in this browser, recalled with their mode and step. What is kept is the user's own
-// (localStorage); the name shown is the one heard now, else the one it was kept with.
+// Stations kept in this browser, recalled with their mode, step and the receiver's own settings
+// (`parameters`). What is kept is the user's own (localStorage); the name shown is the one heard now, else the one it was kept with.
 (function () {
   const KEY = 'waveglass.memories';
   const CROSS = '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M4.3 4.3a1 1 0 011.4 0L10 8.6l4.3-4.3a1 1 0 111.4 1.4L11.4 10l4.3 4.3a1 1 0 01-1.4 1.4L10 11.4l-4.3 4.3a1 1 0 01-1.4-1.4L8.6 10 4.3 5.7a1 1 0 010-1.4z" clip-rule="evenodd"/></svg>';
@@ -21,6 +21,8 @@
     const without = (hz, mode) => load().filter((m) => !(m.hz === hz && m.mode === mode));
     // The star keeps the station on the dial; on a kept one it forgets it.
     function toggle(m) { store(find(m.hz, m.mode) ? without(m.hz, m.mode) : [...load(), m]); }
+    // The station as it is received now, its settings with it, in the place of what was kept of it.
+    function keep(m) { store([...without(m.hz, m.mode), m]); }
     // A station kept before its name arrived takes the name when it does.
     function learn(hz, mode, called) {
       const m = find(hz, mode);
@@ -48,6 +50,6 @@
       if (b.dataset.recall) onRecall(find(parseInt(b.dataset.recall, 10), b.dataset.mode));
       else store(without(parseInt(b.dataset.forget, 10), b.dataset.mode));
     });
-    return { load, find, toggle, learn, paint };
+    return { load, find, toggle, keep, learn, paint };
   };
 })();

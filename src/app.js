@@ -1526,7 +1526,44 @@
     onChange: () => paintRemember(), onRecall: (m) => recall(m) });
   function toggleRemember() {
     if (!state.dial) return;
-    memories.toggle({ hz: state.dial, mode: mode(), step: state.step, name: nameAt(state.dial, mode()) });
+    memories.toggle(asReceived());
+  }
+  /** The station on the dial with all its receiver is set to: what a memory holds and a recall brings back. */
+  function asReceived() {
+    const parameters = Object.fromEntries(Object.keys(profile().parameters).map((k) => [k, (state.params.parameters || state.params)[k]]));
+    return { hz: state.dial, mode: mode(), step: state.step, name: nameAt(state.dial, mode()), parameters };
+  }
+  /** The settings kept with a station, those this radio's receiver has: an older program lacks some. */
+  function settingsOf(m) {
+    if (!kinds.has(m.mode)) return {};
+    const own = Object.entries(m.parameters || {}).filter(([k]) => k in profile(m.mode).parameters);
+    if (!own.length) return {};
+    return state.params.parameters ? { parameters: Object.fromEntries(own) } : Object.fromEntries(own);
+  }
+  // The receiver's settings hang on a button beside it. There is one set of controls: it moves here
+  // while this is open and back to the Audio pane after, so nothing is drawn or held twice.
+  const HOME = $('profile-options').parentElement;
+  function openSettings(on) {
+    const panel = $('receiver-settings');
+    if (panel.classList.contains('hidden') !== on) return;
+    panel.classList.toggle('hidden', !on);
+    $('btn-settings').setAttribute('aria-expanded', String(on));
+    $('settings-kept').textContent = '';
+    if (on) $('settings-here').append($('profile-options')); else HOME.insertBefore($('profile-options'), $('btn-profiles'));
+  }
+  function initSettings() {
+    const panel = $('receiver-settings');
+    $('btn-settings').addEventListener('click', () => openSettings(panel.classList.contains('hidden')));
+    $('btn-settings-close').addEventListener('click', () => { openSettings(false); $('btn-settings').focus(); });
+    panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openSettings(false); $('btn-settings').focus(); } });
+    $('btn-settings-keep').addEventListener('click', () => {
+      memories.keep(asReceived());
+      $('settings-kept').textContent = say('Kept: {1} MHz with these settings, under Memories.', (state.dial / 1e6).toFixed(3));
+    });
+    $('btn-settings-reset').addEventListener('click', () => {
+      const own = Object.fromEntries(Object.entries(profile().parameters).map(([k, p]) => [k, p.default]));
+      tune(state.params.parameters ? { parameters: own } : own);
+    });
   }
   function paintRemember() {
     const on = !!memories.find(state.dial, mode());
@@ -1564,7 +1601,7 @@
     setStep([...$('in-step').options].some((o) => o.value === String(m.step)) ? m.step : profile(m.mode).presentation.step);
     state.dial = m.hz;
     renderDial();
-    return tune({ ...listenUpdate(m.hz), ...known(m.mode) });
+    return tune({ ...listenUpdate(m.hz), ...known(m.mode), ...settingsOf(m) });
   }
   // An empty field forgets it.
   function initToken() {
@@ -1589,6 +1626,7 @@
   function initMemories() {
     memories.paint();
     $('btn-remember').addEventListener('click', toggleRemember);
+    initSettings();
   }
 
   // ---- connection -----------------------------------------------------------------------------------

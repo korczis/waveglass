@@ -219,6 +219,10 @@ bar says what each part is.
 - **Remembers stations.** `S` or the star keeps the station you hear, with its mode and its RDS
   name, in your browser; a click recalls it (mode and step included), the cross forgets it, and
   the signals in view show a kept station's name.
+- **Sets the receiver, and keeps it so.** **Settings** beside the receiver opens the parameters its
+  profile declares, such as the deviation, the audio cut and how far it follows a carrier; the width and the
+  squelch have sliders of their own. **Keep as a preset** stores the station with all of them, and a recall
+  brings them back.
 - **Shows what is there.** Live spectrum with peak hold, a waterfall, the strongest carriers
   snapped to the channel grid, an S-meter (dB above the noise floor), squelch, and the channel you
   listen to shaded on the spectrum.

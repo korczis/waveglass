@@ -116,6 +116,54 @@ async function serve() {
     near((await agent('listen', { seconds: 1 })).dominant_hz, 'the page');
   });
 
+  await step('the settings open beside the receiver, are kept as a preset and come back with it', async () => {
+    const set = (k) => page.evaluate((name) => window.__sdr.params.parameters[name], k);
+    const until = (k, v) => page.waitForFunction(([name, value]) => window.__sdr.params.parameters[name] === value, [k, v]);
+    assert.equal(await page.isVisible('#receiver-settings'), false);
+    await page.click('#btn-settings');
+    assert.equal(await page.getAttribute('#btn-settings', 'aria-expanded'), 'true');
+    assert.equal(await page.locator('#profile-options').count(), 1, 'one set of controls, moved and not drawn twice');
+    // every parameter the profile declares, but the two with sliders of their own
+    const own = await page.evaluate(() => Object.keys(window.__sdr.params.parameters).filter((k) => k !== 'width' && k !== 'squelch'));
+    assert.ok(['deviation', 'audio_cut', 'afc', 'ctcss'].every((k) => own.includes(k)), own.join());
+    for (const k of own) assert.equal(await page.locator(`#receiver-settings #in-${k}`).count(), 1, k);
+    const usual = await set('afc');
+    const squelch = await set('squelch');
+    const afc = usual === 1500 ? 1000 : 1500;
+    await page.fill('#receiver-settings [data-parameter="afc"]', String(afc));
+    await page.press('#receiver-settings [data-parameter="afc"]', 'Enter');
+    await until('afc', afc);
+    await page.waitForFunction((v) => new URL(location).searchParams.get('p.afc') === v, String(afc)); // a link says it too
+    await agent('tune', { parameters: { squelch: 7 } });
+    await until('squelch', 7);
+    await page.click('#btn-settings-keep');
+    assert.match(await page.textContent('#settings-kept'), /MHz/);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('waveglass.memories')).find((m) => m.mode === 'nfm'));
+    assert.deepEqual([kept.parameters.squelch, kept.parameters.afc], [7, afc]);
+    await page.click('#btn-settings-reset');
+    await until('squelch', squelch);
+    await until('afc', usual);
+    await page.keyboard.press('Escape');
+    assert.deepEqual([await page.isVisible('#receiver-settings'), await page.evaluate(() => document.activeElement.id), await page.locator('#receiver-settings #profile-options').count()], [false, 'btn-settings', 0]);
+    await pane(page, 'memories');
+    await page.click(`#memories-list [data-recall="${kept.hz}"][data-mode="nfm"]`);
+    await until('squelch', 7);
+    await until('afc', afc);
+    await page.click(`#memories-list [data-forget="${kept.hz}"][data-mode="nfm"]`);
+    await page.click('#btn-settings');
+    await page.click('#btn-settings-reset');
+    await until('squelch', squelch);
+    await page.click('#btn-settings-close');
+    assert.equal(await set('afc'), usual);
+    const was = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click('#btn-settings');
+    const seen = await page.evaluate(() => ({ button: document.getElementById('btn-settings').getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth, right: document.getElementById('receiver-settings').getBoundingClientRect().right }));
+    assert.ok(seen.button >= 44 && seen.over <= 0 && seen.right <= 390, JSON.stringify(seen));
+    await page.click('#btn-settings-close');
+    await page.setViewportSize(was);
+  });
+
   await step('a package that does not hold is refused in words, and nothing of it is published', async () => {
     const was = await get('/api/profiles');
     await editor();
