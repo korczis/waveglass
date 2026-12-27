@@ -1558,6 +1558,7 @@
   "Where the receiver runs": "Kde běží přijímač",
   "The radio chosen last": "Naposledy vybrané rádio",
   "Radios kept by their address": "Rádia uložená podle adresy",
+  "The gain a band set on each radio, and what stood before it": "Zesílení, které na každém rádiu nastavilo pásmo, a co platilo předtím",
   "The tuning of the simulated radio": "Naladění simulovaného rádia",
   "Your radio from the public page": "Vaše rádio z veřejné stránky",
   "The public page and a radio on your own network or VPN: the browser asks once whether the page may reach the network, the radio names the sites it lets in (--origins), and the page is then a client of its HTTP API like any other.": "Veřejná stránka a rádio ve vaší síti nebo VPN: prohlížeč se jednou zeptá, zda stránka smí do sítě, rádio vyjmenuje weby, které pustí (--origins), a stránka je pak klient jeho HTTP API jako každý jiný.",

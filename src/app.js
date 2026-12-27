@@ -41,7 +41,7 @@
     params: null, limits: null, frames: 0, last: null, paused: false, close: null, src: null,
     view: null, zoom: [0, 100], wfRows: 0, yMin: -100, yMax: -20, scale: null, texted: 0, maximized: false, demo: false, player: null, audio: null,
     fps: 0, signals: [], dial: 0, step: 100000, squelch: 0, muted: false, sqOpen: true, snr: 0,
-    rxWhere: 'server', local: null, localBlocks: 0, perf: null, fellBack: null,
+    aimed: {}, rxWhere: 'server', local: null, localBlocks: 0, perf: null, fellBack: null,
   };
   window.__sdr = state; // read by the end-to-end test
 
@@ -265,10 +265,11 @@
     }
     if (!t.freq) return;
     const band = named || window.WaveglassModules.resolve(VIEWS, { freq: t.freq, listen: t.listen, rate: t.rate || 0 }).band;
+    t.entered = band || null;
     if (!band) return;
     if (!t.rate && named) t.rate = rateFor(band.rate);
     Object.assign(t, window.WaveglassCarrier.held(t, band, RADIOS, state.limits));
-    withGain(t, window.WaveglassModules.resolve(VIEWS, { freq: t.freq, listen: t.listen, rate: t.rate || 0 }).band); // a module named for another place brings none
+    t.entered = window.WaveglassModules.resolve(VIEWS, { freq: t.freq, listen: t.listen, rate: t.rate || 0 }).band || null; // a module named for another place brings none
     if (!t.mode) Object.assign(t, receiveIn(band));
     // the band's step is for the band's receiver: with another one, that one's own is taken (12.5 kHz in NFM at 98 MHz)
     if (!t.mode || kinds.get(t.mode).id === kinds.get(band.mode).id) url.step = url.step || band.step;
@@ -346,6 +347,27 @@
     pending = null;
     return latest;
   }
+  /** What a tune asks of the gain stages: by their list, or by the older flat fields. */
+  const askedGains = (u) => ({ ...Object.fromEntries((state.limits.gains || []).filter((s) => s.id in u).map((s) => [s.id, u[s.id]])), ...u.gains });
+  /** The tuning the radio is on its way to: the one in force, and over it every tune it has not answered. */
+  const aim = () => ({ ...state.params, ...state.aimed });
+  const gainsNow = () => ({ ...(state.params && frontEnd.values(state.params)), ...state.aimed.gains });
+  const aimAt = (body) => { state.aimed = { ...state.aimed, ...body, gains: { ...state.aimed.gains, ...askedGains(body) } }; };
+  /** What a band set on this radio and what stood before it: kept over a reload (src/board.js). */
+  const radioKey = () => (state.src.remote ? `remote:${state.src.remote}` : state.src.usb ? 'usb' : state.src.simulated ? 'sim'
+    : state.src.address ? `at:${state.src.address}` : bridges.key('server'));
+  const gained = () => board.get('gained')[radioKey()] || null;
+  function keepGain(kept) {
+    if (JSON.stringify(kept) === JSON.stringify(gained())) return;
+    const { [radioKey()]: old, ...others } = board.get('gained');
+    board.set('gained', kept ? { ...others, [radioKey()]: kept } : others);
+  }
+  /** The radio said its tuning: nothing is on its way, and a gain somebody moved is no longer the band's. */
+  function settled(params) {
+    state.aimed = {};
+    keepGain(window.WaveglassBandGain.standing(gained(), frontEnd.values(params)));
+  }
+  /** Tunes; `entered` is the band this tune comes into (null: none has the place), whose gain it brings. */
   async function tune(update) {
     if (locked()) {
       fillForm();
@@ -359,7 +381,7 @@
         delete queued.freq;
         delete queued.listen;
         delete queued.rate; // what a dial brought along to a band: its place is no longer asked for
-        delete queued.gains;
+        delete queued.entered;
       }
       update = { ...queued, ...update };
     }
@@ -368,15 +390,18 @@
     const err = $('tune-error');
     state.refused = '';
     if ('mode' in update) state.preview = null;
+    const prior = { aimed: state.aimed, kept: gained() };
     try {
       const before = state.params;
-      const body = Object.assign({}, update);
-      delete body.__retried;
+      const { __retried, entered, ...body } = update;
+      if (entered !== undefined) withGain(body, entered);
       if (body.listen && before) {
-        const { freq = before.freq, rate = before.rate, listen } = body;
+        const from = aim();
+        const { freq = from.freq, rate = from.rate, listen } = body;
         const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
         body.freq = window.WaveglassPan.placed({ freq, rate, listen, lo, hi });
       }
+      aimAt(body);
       const reply = await state.src.tune(body);
       const params = window.WaveglassPan.accepted(latest, ticket, null, reply);
       if (!params) return false;
@@ -391,6 +416,9 @@
       return true;
     } catch (e) {
       if (ticket !== latest) return false;
+      // the radio did not take it, or its answer was lost: what does not stand is dropped when it says its tuning
+      state.aimed = prior.aimed;
+      keepGain(prior.kept || gained());
       if (/too many tunes/.test(e.message) && !update.__retried) {
         // The server takes a bounded number of tunes per second: wait a moment and send the latest.
         await new Promise((r) => setTimeout(r, 300));
@@ -414,6 +442,7 @@
   // The tuning in force, whoever asked for it: this page, another viewer or an agent.
   function adopt(params, before) {
     state.params = params;
+    settled(params);
     const moved = !before || before.freq !== params.freq || before.rate !== params.rate;
     if (!before) { waterfall.clear(); state.view = wanted = null; } // another radio; a retune slides the rows (src/waterfall.js)
     if (params.listen) state.dial = params.listen;
@@ -440,6 +469,7 @@
     if (s && s.limits.registry && s.limits.registry.revision !== state.limits.registry?.revision) { takeLimits(s.limits); paintReceivers(); }
     if (!s || src.usb || src !== state.src || tunes !== latest || pending || !state.params) return;
     const before = state.params;
+    settled(s.params);
     if (Object.keys(s.params).every((k) => JSON.stringify(s.params[k]) === JSON.stringify(before[k]))) return;
     state.preview = null;
     if (s.params.mode !== before.mode) state.step = profile(s.params.mode).presentation.step;
@@ -459,22 +489,24 @@
 
   // Where the centre must go so that `hz` is inside the band and off the DC spike.
   function listenUpdate(hz) {
-    const p = state.params;
-    if (pending) { delete pending.rate; delete pending.gains; } // of a place the dial has left before the radio went there
+    const p = aim();
+    if (pending) { delete pending.rate; delete pending.entered; } // of a place the dial has left before the radio went there
     const centre = (pending && pending.freq) || p.freq;
     const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
     const freq = window.WaveglassPan.centred({ listen: hz, freq: centre, rate: p.rate, guard: guard(), beside: RECENTRE, lo, hi });
     const at = freq === centre ? { listen: hz } : { freq, listen: hz };
     const { band } = window.WaveglassModules.resolve(VIEWS, { freq, listen: hz, rate: p.rate }, { opened: state.opened });
     const to = window.WaveglassCarrier.held(at, band, RADIOS, { ...state.limits, now: { freq: centre, rate: p.rate } });
-    return (band && band.id) === (bandNow() || {}).id ? to : withGain(to, band);
+    const { band: here } = window.WaveglassModules.resolve(VIEWS, p, { opened: state.opened });
+    // within a band the gain is the reader's; out of it, what a band set goes back even where a pan had left it
+    const stays = (band && band.id) === (here && here.id) && !(gained() && !(band && band.gain));
+    return stays ? to : { ...to, entered: band || null };
   }
   /** The tune with the gain of the band it goes to, or with the one that stood before another band's (src/band-gain.js). */
   function withGain(to, band) {
-    const { gains, kept } = window.WaveglassBandGain.change({ band, stages: state.limits.gains || [], now: state.params ? frontEnd.values(state.params) : {}, kept: state.gained, own: to.gains });
-    state.gained = kept;
+    const { gains, kept } = window.WaveglassBandGain.change({ band, stages: state.limits.gains || [], now: gainsNow(), kept: gained(), own: askedGains(to) });
+    keepGain(kept);
     if (Object.keys(gains).length) to.gains = { ...gains, ...to.gains };
-    return to;
   }
   function setDial(hz, now) {
     const [lo, hi] = (state.limits && state.limits.freq) || [1e6, 6e9];
@@ -915,7 +947,7 @@
     setStep(band.step);
     if (!band.audible) stopAudio(); // there is nothing to hear in it
     const to = placed(at, band);
-    tune({ ...(keep ? to : withGain(to, band)), ...receiveIn(band) }).then((ok) => { if (ok) { state.opened = band; state.module = ''; writeUrl(); paintOpen(); } });
+    tune({ ...to, ...receiveIn(band), ...(keep ? {} : { entered: band }) }).then((ok) => { if (ok) { state.opened = band; state.module = ''; writeUrl(); paintOpen(); } });
   }
   function buildForm(limits) {
     paintLimits(limits);
@@ -2371,7 +2403,7 @@
     const stopped = stopAudio();
     if (state.close) { state.close(); state.close = null; }
     state.src = src;
-    state.gained = null; // what a band set was the other radio's
+    state.aimed = {}; // what was asked was the other radio's
     state.demo = src.simulated;
     if (survey) survey.begin();
     $('demo-banner').classList.toggle('hidden', !state.demo);

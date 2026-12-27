@@ -15,6 +15,7 @@
   const RECORD = 'waveglass.state';
   const VERSION = 1;
   const text = (v) => typeof v === 'string' && v.length <= 300;
+  const numbers = (v) => !!v && typeof v === 'object' && Object.values(v).every(Number.isFinite);
   const KEYS = {
     pane: { about: 'The pane beside the rail', start: 'tune', ok: text },
     fmDesk: { about: 'FM listening view', start: true, ok: (v) => typeof v === 'boolean' },
@@ -32,6 +33,8 @@
       ok: (v) => Array.isArray(v) && v.length <= 20 && v.every((r) => r && text(r.url) && /^https?:\/\//.test(r.url) && text(r.name)) },
     tuning: { about: 'The tuning of the simulated radio', start: null,
       ok: (v) => v === null || (typeof v === 'object' && ['freq', 'rate', 'listen'].every((k) => Number.isFinite(v[k])) && text(v.mode)) },
+    gained: { about: 'The gain a band set on each radio, and what stood before it', start: {},
+      ok: (v) => !!v && typeof v === 'object' && Object.entries(v).every(([k, x]) => text(k) && !!x && numbers(x.set) && numbers(x.was)) },
   };
   // what the page kept before it had a board
   const BEFORE = { 'waveglass.pane': (v) => ({ pane: v }), 'waveglass.pane.folded': (v) => ({ folded: v === '1' }) };

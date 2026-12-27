@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import '../src/bands.js';
 import '../src/band-gain.js';
 
-const { wanted, change } = globalThis.WaveglassBandGain;
+const { wanted, change, standing } = globalThis.WaveglassBandGain;
 const json = (file) => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'));
 const { bands } = json('server/bands.json');
 const adsb = bands.find((b) => b.id === 'ads-b');
@@ -54,4 +54,20 @@ test('a band sets its gain, the next one gives back what stood before, and a han
   assert.deepEqual(change({ band: adsb, stages, now, kept: null, own: { vga: 10 } }), { gains: { lna: 32 }, kept: { set: { lna: 32 }, was: { lna: 24 } } });
   assert.deepEqual(change({ band: fm, stages, now: { lna: 32, vga: 50 }, kept, own: { lna: 8 } }).gains, { vga: 20 });
   assert.deepEqual(change({ band: fm, stages, now, kept: null }), { gains: {}, kept: null });
+});
+
+test('the address of the page loaded again names the gain the band set, and what stood before is still known', () => {
+  const stages = drivers.hackrf.gains;
+  const kept = { set: { lna: 32, vga: 50 }, was: { lna: 24, vga: 20 } };
+  // the simulated radio starts at its own gain, so the address sets it again
+  assert.deepEqual(change({ band: adsb, stages, now: { lna: 24, vga: 20 }, kept, own: { lna: 32, vga: 50 } }), { gains: {}, kept });
+  assert.deepEqual(change({ band: adsb, stages, now: { lna: 24, vga: 20 }, kept, own: { lna: 32, vga: 30 } }).kept, { set: { lna: 32 }, was: { lna: 24 } }, 'a stage the link sets otherwise is the link\'s');
+  assert.deepEqual(change({ band: fm, stages, now: { lna: 32, vga: 50 }, kept, own: { lna: 32 } }), { gains: { vga: 20 }, kept: null });
+});
+
+test('a stage somebody moved is no longer the band\'s', () => {
+  const kept = { set: { lna: 32, vga: 50 }, was: { lna: 24, vga: 20 } };
+  assert.deepEqual(standing(kept, { lna: 32, vga: 50, amp: 0 }), kept);
+  assert.deepEqual(standing(kept, { lna: 32, vga: 30 }), { set: { lna: 32 }, was: { lna: 24 } });
+  assert.deepEqual([standing(kept, { lna: 24, vga: 20 }), standing(null, { lna: 32 }), standing(kept, {})], [null, null, null]);
 });

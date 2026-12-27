@@ -6,7 +6,9 @@
 //   change({ band, stages, now, kept, own })   when another band opens: { gains, kept }
 //          gains  what to tune, {} for nothing          now   the gains in force
 //          kept   { set, was }: what a band set and what stood before it; null when no band did
-//          own    the stages a link sets itself: they are its own
+//          own    the stages a link sets itself: they are its own. One it sets as the band did stays the band's:
+//                 it is the address of this page, loaded again
+//   standing(kept, now)      what of `kept` still stands: a stage somebody moved is that hand's; null for none
 // A band without a gain gets back what stood before the last one, stage by stage, where no hand moved it since.
 (function (g) {
   const wanted = (band, stages) => Object.fromEntries(stages.filter((s) => band && band.gain && s.id in band.gain).map((s) => {
@@ -14,12 +16,19 @@
     return [s.id, s.min + Math.floor((db - s.min) / s.step) * s.step];
   }));
   function change({ band, stages, now, kept, own = {} }) {
-    const still = kept ? Object.keys(kept.set).filter((id) => now[id] === kept.set[id]) : [];
-    const was = Object.fromEntries(still.map((id) => [id, kept.was[id]]));
-    const set = Object.fromEntries(Object.entries(wanted(band, stages)).filter(([id]) => !(id in own)));
-    const ids = Object.keys(set);
-    if (!ids.length) return { gains: Object.fromEntries(Object.entries(was).filter(([id]) => !(id in own))), kept: null };
-    return { gains: set, kept: { set, was: Object.fromEntries(ids.map((id) => [id, id in was ? was[id] : now[id]])) } };
+    const { set: held, was } = standing(kept, { ...now, ...own }) || { set: {}, was: {} };
+    const free = (gains) => Object.fromEntries(Object.entries(gains).filter(([id]) => !(id in own)));
+    const all = wanted(band, stages);
+    const set = free(all);
+    const mine = { ...set, ...Object.fromEntries(Object.entries(held).filter(([id]) => id in own && id in all)) };
+    const ids = Object.keys(mine);
+    if (!ids.length) return { gains: free(was), kept: null };
+    return { gains: set, kept: { set: mine, was: Object.fromEntries(ids.map((id) => [id, id in was ? was[id] : now[id]])) } };
   }
-  g.WaveglassBandGain = { wanted, change };
+  function standing(kept, now) {
+    const ids = kept ? Object.keys(kept.set).filter((id) => now[id] === kept.set[id]) : [];
+    const only = (gains) => Object.fromEntries(ids.map((id) => [id, gains[id]]));
+    return ids.length ? { set: only(kept.set), was: only(kept.was) } : null;
+  }
+  g.WaveglassBandGain = { wanted, change, standing };
 })(globalThis);
