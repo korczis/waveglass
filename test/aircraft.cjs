@@ -61,6 +61,8 @@ const radio = (id, rates) => {
   page.setDefaultTimeout(30000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // a basemap of our own: what is drawn over it is tested, not the tiles of another server
+  await page.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#dddddd' } }] } }));
   // the radio's frames as another radio or a later minute would send them: window.__as changes each
   await page.addInitScript(() => {
     const { onmessage } = Object.getOwnPropertyDescriptors(EventSource.prototype);
@@ -294,9 +296,14 @@ const radio = (id, rates) => {
         assert.ok(await page.evaluate(() => { const [why, map] = ['[data-why]', '[data-map-max]'].map((s) => document.querySelector(`#panel-map ${s}`).getBoundingClientRect()); return why.bottom <= map.top; }), 'no control lies over the reason');
         await page.screenshot({ path: path.join(OUT, `aircraft-why-${name}.png`) });
       }
-      await page.click('#panel-map [data-mend]');
-      await page.waitForFunction(() => window.__sdr.last.freq === 1090.2e6);
-      assert.equal((await gains()).vga, 26, 'the button moves the centre and no gain');
+      for (const tab of ['map', 'sky', 'devices']) {
+        await tuneForm(page, { 'in-freq': '1091' });
+        await page.click(`#tab-${tab}`);
+        await why('centre', tab);
+        await page.click(`#panel-${tab} [data-mend]`);
+        await page.waitForFunction(() => window.__sdr.last.freq === 1090.2e6);
+        assert.equal((await gains()).vga, 26, 'the button moves the centre and no gain');
+      }
       for (const [kind, as] of [['old', (f) => { delete f.devices; }], ['quiet', (f) => { if (f.devices) f.devices.devices = []; }],
         ['placeless', (f) => { if (f.devices) for (const d of f.devices.devices) delete d.values.latitude; }]]) {
         await page.evaluate((text) => { window.__as = new Function(`return ${text}`)(); }, String(as));
@@ -364,8 +371,6 @@ const radio = (id, rates) => {
       }
     });
     await step('over a loaded basemap the way of the chosen aircraft is drawn wider and in its own colour', async () => {
-      // a basemap of our own: what is drawn over it is tested, not the tiles of another server
-      await page.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#dddddd' } }] } }));
       await page.evaluate(() => {
         const { addSource } = maplibregl.Map.prototype;
         maplibregl.Map.prototype.addSource = function seen(...a) { window.__map = this; return addSource.apply(this, a); };
