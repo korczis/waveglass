@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import connections from './connections.cjs';
 
-const { told, verdict } = connections;
+const { opened, told, verdict } = connections;
 /** `log('1 made 0', '1 connected 300')` */
 const log = (...lines) => lines.map((l) => { const [, n, what, at] = /^(\d) (.+) (\d+)$/.exec(l); return { n: Number(n), what, at: Number(at) }; });
 const UP = ['1 made 100', '1 connecting 200', '1 connected 400'];
@@ -39,6 +39,22 @@ test('a lost one that is not closed, or that brings more or less than one that s
   assert.throws(() => verdict(log(...lost, ...NEXT, '2 failed 9900')), /2 connections were lost/);
   assert.throws(() => verdict([]), /0 connections.*none was made/);
   assert.equal(told([]), 'none was made');
+});
+
+// the reading of run 52029082473: the first call is given up after the page's 12 s, and a second one connects
+const NEVER = ['1 made 100', '1 connecting 3200', '1 closed 15300', '2 made 16300', '2 connecting 16500', '2 connected 16700'];
+
+test('a first call that needed more than one connection is named as that, with the times', () => {
+  assert.equal(opened(log(...UP)), undefined);
+  assert.equal(opened(log(...UP, '1 disconnected 3000')), undefined);
+  assert.throws(() => opened(log(...NEVER)), /^Error: THE FIRST CALL needed 2 connections: the first never opened; .*1: made 100, connecting 3200, closed 15300 \| 2: made 16300/);
+  assert.throws(() => opened(log(...UP, '1 failed 900', '1 closed 900', ...NEXT)), /needed 2 connections: the first opened and did not last/);
+  assert.throws(() => opened(log('1 made 100')), /needed 1 connections: the first never opened/);
+});
+
+test('a connection that never opened does not count as one that was lost', () => {
+  assert.throws(() => verdict(log(...NEVER)), /2 connections, though none was lost/);
+  assert.throws(() => verdict(log('1 made 100', '1 connecting 200', '1 failed 9000', '1 closed 9000', '2 made 9900', '2 connected 9990')), /though none was lost/);
 });
 
 test('the page waits as long as the verdict says', () => {
