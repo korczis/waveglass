@@ -27,6 +27,7 @@ It announces nothing on the network unless it is told to. It brings no driver: S
 - test: a radio plays while another is switched off, and it comes back to its reader by itself
 - test: the_server_gets_every_answer_and_a_stranger_none
 - test: a_queue_and_a_step_are_what_the_proofs_say
+- test: a_restarted_radio_gives_no_sample_twice
 - test: a_radio_that_gives_the_same_samples_again_is_opened_anew
 - test: a_radio_that_keeps_time_is_never_told_and_one_that_repeats_is_within_a_second
 - test: no_frame_in_time_is_said

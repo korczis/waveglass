@@ -19,7 +19,9 @@ fn a_radio_that_keeps_time_is_never_told_and_one_that_repeats_is_within_a_second
 #[test]
 fn what_a_driver_held_may_come_at_once_and_a_pause_is_not_saved_up() {
     let mut p = Pace::default();
-    assert!(!p.races(15 * 131_072, 2_000_000, Duration::ZERO), "all of a HackRF's buffers at its lowest rate");
+    for rate in [250_000, 1_200_000, 2_000_000, 20_000_000] {
+        assert!(!Pace::default().races(15 * 131_072, rate, Duration::ZERO), "all of a driver's buffers at {rate}");
+    }
     assert!(!p.races(0, RATE, Duration::from_secs(3600)));
     assert_eq!(p, Pace::default());
     assert!(!p.races(16_000_000, RATE, Duration::ZERO) && p.races(8, RATE, Duration::ZERO), "two seconds, and not a sample more");

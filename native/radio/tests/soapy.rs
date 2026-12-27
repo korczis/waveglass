@@ -73,3 +73,44 @@ fn a_device_is_found_opened_set_read_and_let_go() {
     assert_eq!(soapy.open("fail=rate").unwrap().rate(1, 1.0).unwrap_err(), "the device refused 1 samples a second: NOT_SUPPORTED");
     std::fs::remove_file(path).unwrap();
 }
+
+/// The numbers of the samples a radio gives before a restart and after it, `read` in pieces that leave a buffer half read.
+fn numbers(mut read: impl FnMut(&mut [C32]) -> usize, times: usize) -> Vec<u32> {
+    let mut room = [C32::new(0.0, 0.0); 200];
+    (0..times).flat_map(|_| { let n = read(&mut room); room[..n].iter().map(|x| x.re as u32).collect::<Vec<_>>() }).collect()
+}
+
+/// The fault of 2026-12-27 on a driver that counts its buffers as SoapyHackRF does: the old order of calls shows it, the binding does not.
+#[test]
+fn a_restarted_radio_gives_no_sample_twice() {
+    use std::ffi::c_void;
+    type Call = unsafe extern "C" fn(*mut c_void, *mut c_void, i32, i64, usize) -> i32;
+    type Read = unsafe extern "C" fn(*mut c_void, *mut c_void, *const *mut c_void, usize, *mut i32, *mut i64, i64) -> i32;
+    let null = std::ptr::null_mut::<c_void>();
+    let path = library("ring", &["-DRING", "-DABI=\"0.8\""]);
+    let own = unsafe { libloading::Library::new(&path) }.unwrap();
+    let (start, stop, read) = unsafe { (*own.get::<Call>(b"SoapySDRDevice_activateStream").unwrap(), *own.get::<Call>(b"SoapySDRDevice_deactivateStream").unwrap(), *own.get::<Read>(b"SoapySDRDevice_readStream").unwrap()) };
+    let close = unsafe { *own.get::<unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32>(b"SoapySDRDevice_closeStream").unwrap() };
+    let raw = |into: &mut [C32]| unsafe { read(null, null, &into.as_mut_ptr().cast::<c_void>(), into.len(), &mut 0, &mut 0, 0) as usize };
+
+    // stopped and started on one stream, as before: the count falls below zero and the four buffers go round and round
+    unsafe { start(null, null, 0, 0, 0) };
+    let before = numbers(raw, 1);
+    unsafe { stop(null, null, 0, 0, 0); start(null, null, 0, 0, 0) };
+    let after = numbers(raw, 60);
+    assert_eq!((before.last(), after[0], after[311]), (Some(&200), 201, 512), "first the rest of the old buffer");
+    let round = &after[312..];
+    assert!(round.len() > 3 * 2048 && round.iter().zip(&round[2048..]).all(|(a, b)| a == b), "then the same ring, for good");
+    unsafe { close(null, null) };
+
+    // through the binding every sample is a new one, however often it is restarted
+    let mut dev = load(&path).unwrap().open("driver=fake").unwrap();
+    let mut all = Vec::new();
+    for _ in 0..3 {
+        dev.start().unwrap();
+        all.extend(numbers(|into| match dev.read(into) { Got::Samples(n) => n, got => panic!("{got:?}") }, 61));
+        dev.stop().unwrap();
+    }
+    assert!(all.windows(2).all(|w| w[0] < w[1]), "a sample came twice");
+    std::fs::remove_file(path).unwrap();
+}
