@@ -136,6 +136,15 @@ await test('what is received: counted when it changes, planned without a change,
   assert.deepEqual([radio.told.mode, radio.number, radio.plan().plan.target], ['wfm', 1, 'wasm']);
   radio.set(radio.ask({ mode: 'wfm' }, AT));
   assert.equal(radio.number, 1, 'the same again is no change');
+  // who asked for a value, and in what words, is told and restarts nothing
+  const width = () => { const p = radio.plan().plan.parameters.width; return [p.requested, p.value, p.origin]; };
+  assert.equal(width()[2], 'profile');
+  const same = radio.ask({ width: String(width()[1]) }, AT);
+  assert.equal(radio.preview(same).restarts, false);
+  radio.set(same);
+  assert.deepEqual([radio.number, width()], [1, [String(same.told.width), same.told.width, 'request']]);
+  radio.set(radio.ask({}, AT));
+  assert.deepEqual([radio.number, width()[2]], [1, 'saved']);
   const next = radio.ask({ mode: 'nfm', parameters: { deviation: 2500 } }, AT);
   assert.deepEqual([radio.preview(next).restarts, radio.preview(radio.ask({}, AT)).restarts, radio.told.mode], [true, false, 'wfm']);
   radio.set(next);

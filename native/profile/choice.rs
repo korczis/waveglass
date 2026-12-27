@@ -1,6 +1,6 @@
 //! What a listener chose, changed by a request: the one place where a server's radio, a radio on USB and
 //! the page's simulator learn what a request for a receiver comes to.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -35,8 +35,12 @@ impl Wrong {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Choice {
     pub profile: String,
+    /// As it was asked for: the plan says what each came to.
     #[serde(default)]
     pub wishes: BTreeMap<String, Value>,
+    /// Those the last request named; the others were kept from an earlier one.
+    #[serde(default)]
+    pub asked: BTreeSet<String>,
 }
 /// Where it is received: the samples, the channel's distance from their centre, and who receives.
 #[derive(Clone, Copy, Debug)]
@@ -49,7 +53,7 @@ pub struct Place<'a> {
 impl Registry {
     /// What a radio starts with: the first profile offered, as it is.
     pub fn first(&self) -> Choice {
-        Choice { profile: self.offered().first().map(|p| p.id.clone()).unwrap_or_default(), wishes: BTreeMap::new() }
+        Choice { profile: self.offered().first().map(|p| p.id.clone()).unwrap_or_default(), ..Choice::default() }
     }
     /// `now` with what `update` asks for, all of it or nothing.
     pub fn choose(&self, now: &Choice, update: &Map<String, Value>) -> Result<Choice, Wrong> {
@@ -69,7 +73,7 @@ impl Registry {
             Some(p) => p,
             None => self.profile(&now.profile).map_err(|e| Wrong::of(vec![e]))?,
         };
-        let mut next = Choice { profile: to.id.clone(), wishes: now.wishes.clone() };
+        let mut next = Choice { profile: to.id.clone(), wishes: now.wishes.clone(), asked: BTreeSet::new() };
         if to.id != now.profile {
             // another profile's width means nothing here: only a choice that fits it goes along
             next.wishes.retain(|k, v| self.parameter(k).is_some_and(|p| p.range().is_none()) && to.parameters.get(k).is_none_or(|p| p.take(v).is_ok()));
@@ -84,16 +88,17 @@ impl Registry {
             let spec = to.parameters.get(&name).or_else(|| if strict { None } else { self.parameter(&name) });
             let no = |code, message: String, remedy: &str| Wrong::of(vec![Refusal::new(code, &to.id, &name, value.clone(), message, remedy)]);
             let spec = spec.ok_or_else(|| no("unknown_parameter", format!("{} has no parameter {name}", to.label), "Ask for its parameters first."))?;
-            let taken = spec.take(value).map_err(|why| no("bad_value", format!("{name} {why}"), "Choose a value it takes."))?;
-            next.wishes.insert(name, taken);
+            spec.take(value).map_err(|why| no("bad_value", format!("{name} {why}"), "Choose a value it takes."))?;
+            next.asked.insert(name.clone());
+            next.wishes.insert(name, value.clone());
         }
         Ok(next)
     }
     /// The plan of a choice there, or why it cannot run.
     pub fn plan(&self, of: &Choice, at: Place) -> Result<Plan, Wrong> {
         let its = &self.profile(&of.profile).map_err(|e| Wrong::of(vec![e]))?.parameters;
-        let parameters = of.wishes.iter().filter(|(k, _)| its.contains_key(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
-        self.resolve(&Request { profile: of.profile.clone(), parameters, saved: Map::new(), rate: at.rate, offset: at.offset, target: at.target.into() }).map_err(Wrong::of)
+        let (parameters, saved) = of.wishes.iter().filter(|(k, _)| its.contains_key(*k)).map(|(k, v)| (k.clone(), v.clone())).partition(|(k, _)| of.asked.contains(k));
+        self.resolve(&Request { profile: of.profile.clone(), parameters, saved, rate: at.rate, offset: at.offset, target: at.target.into() }).map_err(Wrong::of)
     }
     /// A choice as a radio's API answers it: the profile with its parameters, and the older form.
     pub fn told(&self, of: &Choice, plan: &Plan) -> Map<String, Value> {
@@ -101,7 +106,10 @@ impl Registry {
         let own: Map<_, _> = plan.parameters.iter().map(|(k, p)| (k.clone(), p.value.clone())).collect();
         let mut said = Map::from_iter([("mode".to_owned(), json!(mode)), ("profile".into(), json!(of.profile))]);
         for name in OLD {
-            let kept = || Some(of.wishes.get(name).cloned().unwrap_or(self.parameter(name).filter(|p| p.range().is_none())?.default.clone()));
+            let kept = || {
+                let p = self.parameter(name).filter(|p| p.range().is_none())?;
+                Some(of.wishes.get(name).and_then(|v| p.take(v).ok()).unwrap_or(p.default.clone()))
+            };
             said.insert(name.into(), own.get(name).cloned().or_else(kept).unwrap_or_default());
         }
         said.insert("parameters".into(), own.into());

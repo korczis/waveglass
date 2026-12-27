@@ -1944,7 +1944,9 @@
                 "additionalProperties": {
                   "type": "object",
                   "properties": {
-                    "requested": {},
+                    "requested": {
+                      "description": "As it was asked for, before it is brought to a step"
+                    },
                     "value": {},
                     "unit": {
                       "type": "string"
@@ -1955,7 +1957,7 @@
                         "saved",
                         "profile"
                       ],
-                      "description": "Whose value it is"
+                      "description": "Whose value it is: request, named by the last tuning; saved, kept from an earlier one; profile, its own default"
                     }
                   }
                 }
