@@ -223,7 +223,7 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
 #[test]
 fn a_radio_that_cannot_begin_a_job_says_so_and_is_not_tuned_without_it() {
     use waveglass::runner::Tuned;
-    assert!(matches!(began(Some((200, json!({ "freq": 1e8, "rate": 2e6 })))), Tuned::Band(f, r) if (f, r) == (1e8, 2e6)));
+    assert!(matches!(began(Some((200, json!({ "freq": 1e8, "rate": 2e6 })))), Tuned::Band(f, r, _) if (f, r) == (1e8, 2e6)));
     assert!(matches!(began(Some((400, json!({ "error": "no" })))), Tuned::Refused(why) if why == "no"));
     assert!(matches!(began(Some((400, json!({})))), Tuned::Refused(why) if why == "its radio refuses the tuning"));
     assert!(matches!(began(Some((404, json!({ "error": "not found" })))), Tuned::Refused(why) if why.contains("another version")));
@@ -350,7 +350,7 @@ fn a_job_of_a_newer_server_stops_no_radio_and_an_import_starts_no_stopped_one() 
     let public = job_of(&s.base, "a");
     assert_eq!((&public["state"], &public["code"], &public["why"], &public["kind"]), (&json!("failed"), &json!("not-understood"), &json!("this server cannot take its job"), &json!("later")));
     let all = manage(&s, "GET", "", Value::Null).1;
-    assert_eq!(all["radios"][0]["state"]["job"]["why"], "there is no such kind of job; there is watch, decode, scan", "its operator reads why");
+    assert_eq!(all["radios"][0]["state"]["job"]["why"], "there is no such kind of job; there is watch, decode, scan, listen", "its operator reads why");
     // brought back as a file whose job runs: it stays stopped, and what nobody understood stays in the file
     let mut next: Vec<Value> = all["radios"].as_array().unwrap().clone();
     next.iter_mut().for_each(|r| { r.as_object_mut().unwrap().remove("state"); });
@@ -486,7 +486,12 @@ fn a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_tak
     assert_eq!(job_of(&s.base, "b"), Value::Null);
 
     // a tuning its radio does not take is said in the radio's words
-    assert_eq!(change("a", json!({ "job": { "kind": "watch", "tuning": { "freq": 1 } }, "work": "start" })).0, 200);
+    let far = change("a", json!({ "job": { "kind": "watch", "tuning": { "freq": 1 } }, "work": "start" }));
+    assert_eq!((far.0, &far.1["field"], &far.1["error"]), (400, &json!("tuning.freq"), &json!("radio a: freq must be within 1000000..6000000000 Hz")));
+    assert_eq!(change("a", json!({ "job": null, "start": { "freq": 2_000_000 } })).0, 200);
+    // one that got in all the same, by a file or a record that is another one now, fails in the radio's own words
+    drop(s);
+    let s = site("job-far", json!([{ "id": "a", "name": "Attic", "driver": "sim", "enabled": true, "job": { "kind": "watch", "tuning": { "freq": 1 } } }]), "", &digest(KEY));
     assert!(job_is(&s.base, "a", "failed")["why"].as_str().unwrap().starts_with("freq must be within"));
     let all = format!("{}{}", job_of(&s.base, "a"), manage(&s, "GET", "", Value::Null).1);
     assert!(!all.contains(KEY) && !all.contains(&digest(KEY)) && !all.contains("127.0.0.1"));

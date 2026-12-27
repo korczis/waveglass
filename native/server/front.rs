@@ -54,9 +54,10 @@ const QUIET: Duration = Duration::from_secs(5);
 const SAMPLE: usize = 4;
 
 /// The documents, answered from the files of server/.
-const DOCUMENTS: [(&str, &str); 7] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
+const DOCUMENTS: [(&str, &str); 8] = [("/openapi.json", "openapi.json"), ("/api/dsp-chain", "algoglyph-plates.json"),
     ("/api/algoglyph-modulations", "modulations.json"),
-    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/modules", "modules.json"), ("/api/protocols", "protocols.json")];
+    ("/api/entities", "entities.json"), ("/api/bands", "bands.json"), ("/api/modules", "modules.json"), ("/api/protocols", "protocols.json"),
+    ("/api/jobs", "jobs.json")];
 
 /// What a radio streams.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -211,7 +212,7 @@ impl Streams {
 /// What the answer of a radio's process to the tuning of its job means: its status and what it said, if anything.
 pub fn began(said: Option<(u16, Value)>) -> Tuned {
     match said {
-        Some((200, now)) => Tuned::Band(now["freq"].as_f64().unwrap_or(0.0), now["rate"].as_f64().unwrap_or(0.0)),
+        Some((200, now)) => Tuned::Band(now["freq"].as_f64().unwrap_or(0.0), now["rate"].as_f64().unwrap_or(0.0), now),
         Some((409, _)) => Tuned::Since,
         Some((400, no)) => Tuned::Refused(no["error"].as_str().unwrap_or("its radio refuses the tuning").to_owned()),
         // another version of the program, replaced while the server ran: never tuned without the reset instead
@@ -290,7 +291,7 @@ pub(crate) fn body(asked: &mut Asked, most: usize) -> Result<Vec<u8>, No> {
 fn refused(why: Refused) -> No {
     let status = match why {
         Refused::Stale(_) => 409,
-        Refused::Invalid(_) => 400,
+        Refused::Invalid(_) | Refused::Field(..) => 400,
         Refused::Unknown(_) => 404,
         Refused::Storage(_) => 500,
     };
@@ -623,8 +624,11 @@ impl Front {
     /// Whether a radio's job may be kept: what its driver says of its switches is read now, and again when it runs.
     fn may(&self, radio: &Radio) -> Result<(), Refused> {
         let Some(job) = &radio.job else { return Ok(()) };
-        let holds = self.streams.record(radio).and_then(|record| jobs::guard(job, &record));
-        holds.map_err(|why| Refused::Invalid(format!("radio {}: {why}", radio.id)))
+        let holds = self.streams.record(radio).map_err(jobs::Wrong::from).and_then(|record| {
+            jobs::guard(job, &record)?;
+            jobs::fits(job, &radio.start, &record, &self.set.profiles.read().0)
+        });
+        holds.map_err(|jobs::Wrong { field, why }| Refused::Field(field, format!("radio {}: {why}", radio.id)))
     }
 
     /// Whether this server has a driver for a radio that is new or is given another one: `was` is the one it had. One
@@ -794,7 +798,12 @@ impl Front {
                 self.registry.change(Base::One(id, at), |all| { all.radios.retain(|r| r.id != id); Ok(()) })
             }
             _ => return Err((405, "GET, POST or PUT /api/radios, PATCH or DELETE /api/radios/<id>".into())),
-        }.map_err(refused)?;
+        };
+        let now = match now {
+            // which field of a job is wrong, for a form to say it there
+            Err(Refused::Field(field, why)) => return Ok(say(400, &json!({ "error": why, "field": field }))),
+            other => other.map_err(refused)?,
+        };
         self.supervisor.apply(&now.radios);
         self.jobs.apply(&now.radios, started.then_some(id.as_str()));
         lock(&self.abouts).clear();

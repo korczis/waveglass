@@ -144,6 +144,10 @@ def main : IO Unit := do
   for freq in ([none, some 100, some 101] : List (Option Int)) do
     for rate in ([none, some 20, some 21] : List (Option Int)) do
       IO.println s!"[\"moves\",{show_ freq},{show_ rate},{Jobs.moves freq rate (some (100, 20))},{Jobs.moves freq rate none},{Jobs.takes freq rate (some 105) (some (100, 20)) true},{Jobs.takes freq rate (some 0) (some (100, 20)) true}]"
+  -- a tuning beside a job that listens at 105 with the receiver 1
+  for listen in ([none, some 105, some 106] : List (Option Int)) do
+    for receiver in ([none, some 1, some 2] : List (Option Int)) do
+      IO.println s!"[\"leaves\",{show_ listen},{show_ receiver},{Jobs.leaves listen receiver (105, 1)}]"
   -- a tuning against the switches of a record: said off, on, something else, or not at all
   for marked in [false, true] do
     for said in ([.unsaid, .off, .on, .odd] : List Jobs.Said) do
