@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -442,6 +442,25 @@ await check('the hooks rewrite stale figures, run the selected gates and refuse 
   assert.deepEqual(calls.splice(0), ['gate m']);
   const none = await quiet(() => hook.main(['pre-push'], { root: dir, run: runner({}), stdin: '' }));
   assert.deepEqual([none.value, none.lines[0]], [0, 'surface-hook: pre-push, 0 path(s): no surface gate selected']);
+});
+
+await check('a clone whose git does not run .githooks/ is told so, and how to mend it', async () => {
+  const dir = repo({ '.githooks/pre-commit': '#!/bin/sh\n', '.githooks/pre-push': '#!/bin/sh\n' });
+  const ask = () => quiet(() => hook.main(['wired'], { root: dir }));
+  git(dir, 'config', 'core.hooksPath', '.git/hooks');
+  const no = await ask();
+  assert.equal(no.value, 1);
+  assert.match(no.lines[0], /git runs the hooks of .*hooks, not \.githooks: run git config core\.hooksPath \.githooks/);
+  git(dir, 'config', 'core.hooksPath', 'nowhere');
+  assert.equal((await ask()).value, 1);
+  git(dir, 'config', 'core.hooksPath', '.githooks');
+  chmodSync(join(dir, '.githooks/pre-commit'), 0o755);
+  chmodSync(join(dir, '.githooks/pre-push'), 0o644);
+  assert.match((await ask()).lines[0], /\.githooks\/pre-push is missing or not executable/);
+  chmodSync(join(dir, '.githooks/pre-push'), 0o755);
+  assert.deepEqual(await ask(), { value: 0, lines: ['surface-hook: commits and pushes here run .githooks/'] });
+  const gates = readFileSync(join(ROOT, '.ai/repo/ci/gates.yaml'), 'utf8');
+  assert.match(gates, /- id: hooks-wired\n(?: {4}.*\n)*? {4}at-finish: true\n(?: {4}.*\n)*? {4}runs: node scripts\/surface-hook\.mjs wired\n/);
 });
 
 await check('the hook runs from the command line, on this repository', () => {

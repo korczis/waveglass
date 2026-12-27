@@ -1156,7 +1156,7 @@ flowchart LR
 ## Develop
 
 ```sh
-git config core.hooksPath .githooks     # the gates that run before a commit and a push
+git config core.hooksPath .githooks     # the gates that run before a commit and a push; `majordomus finish` refuses without it
 scripts/native.sh                       # every crate's tests, the program and the wasm
 yarn install && node scripts/build.mjs  # dist/, the whole site
 node scripts/serve.mjs dist 8076        # http://127.0.0.1:8076/, the radio at /app/
