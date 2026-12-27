@@ -58,6 +58,16 @@ async function step(name, fn) {
   }
 }
 
+// Why the list of aircraft is not whole: what each lacks, and the samples that were lost on the way. The
+// simulated air sends its twelve messages once in every two seconds of samples.
+async function aircraftHeard(page) {
+  const said = await page.evaluate(() => window.WaveglassApp.AGENT.devices()).catch((e) => ({ why: e.message.split('\n')[0], devices: [] }));
+  const all = ['callsign', 'altitude', 'speed', 'track', 'climb', 'latitude', 'longitude'];
+  const lacks = said.devices.map((d) => `device ${d.device} with ${d.readings} readings lacks ${all.filter((k) => !(k in d.values)).join(', ') || 'nothing'}`);
+  const rows = await page.locator('#panel-devices li').count().catch(() => 'no'); // a page that died hides no first error
+  return [said.why || `${said.bursts} messages heard, samples lost ${said.gaps} times, ${said.missing_s} s in all`, `${said.devices.length} aircraft in the report, ${rows} rows on the page`, ...lacks].join('; ');
+}
+
 // The dominant audible frequency and the level of what the player is playing, from its analyser,
 // averaged over a few reads so one quiet moment of real programme does not decide.
 const audioProbe = async (page) => page.evaluate(async () => {
@@ -2569,7 +2579,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await chooseBand(page, 'ads-b');
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     await page.click('#tab-devices');
-    await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 3 && !/–/.test(document.getElementById('panel-devices').innerText), null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelectorAll('#panel-devices li').length === 3 && !/–/.test(document.getElementById('panel-devices').innerText), null, { timeout: 30000 })
+      .catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} ${await aircraftHeard(page)}`); });
     const { example } = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'mode-s'));
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     const first = told.devices.find((d) => d.values.callsign === example.values.callsign);

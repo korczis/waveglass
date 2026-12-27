@@ -901,6 +901,7 @@ shrinks.
 | Radio bridges in Chrome: a web server, two bridges and the picker; a bridge that goes away and comes back | `node test/bridges.cjs` | processes it starts itself, with `driver=sim` |
 | One server with many radios in Chrome: two readers at two radios, an operator who changes one while the other plays, the set-up view, its export and import | `node test/many.cjs` | a server it starts itself, with `driver=sim` |
 | A radio behind NAT in Chrome: the rendezvous, its gate and uplink, WebRTC, the key, a radio that goes away | `node test/remote.cjs` | programs it starts itself, with `driver=sim` |
+| What counts as one WebRTC connection too many: one that was lost is closed and replaced by one, and a second without a loss is a fault; the test above prints what became of each | `node test/connections.test.mjs` | written logs |
 | A guest's link, from the command that prints it until it is revoked | `node test/guest.cjs` | programs it starts itself, with `driver=sim` |
 | The radio selector in Chrome: a public https page opens a radio on the local network by its address, each way it can fail, the board across visits, a phone | `node test/radios.cjs` | a server it starts itself, with `driver=sim` |
 | A stream with lost, repeated and retuned blocks of samples: one report in Rust and in wasm | `cargo test --manifest-path native/Cargo.toml --test blocks`, `node test/blocks.test.mjs` | the radio's code and the wasm module |
@@ -923,6 +924,7 @@ shrinks.
 | A release is a build verified on production, recorded from the archive a reader downloads | `node test/release.test.mjs` | git and GitHub, replayed |
 | Every package of `yarn.lock` resolves from a public registry | `node test/lockfiles.test.mjs` | the lockfile |
 | Done: on `main`, served by Pages, verified there | `node scripts/done.mjs` | GitHub and production |
+| Every part of CI left the readings of its suites, and CI builds once, tests that build and publishes it | `node test/readings.test.mjs` | the workflow and fixtures |
 | Every changed line ran under the tests | `node scripts/coverage.mjs --browser … --rust …` | the readings below |
 | Every line of the page's code ran in a browser | `node scripts/coverage.mjs --whole --browser …` | the readings of the browser suites CI runs |
 
@@ -941,7 +943,9 @@ whole: every line of `src/**/*.js` ran in Chrome, or says why not. `test/coverag
 refuses what it must.
 
 On every pull request and every push to `main`, CI (`.github/workflows/ci.yml`) runs the crates' tests and
-benchmarks, the gates, and the browser suites with coverage, then the coverage gate. From `main` it deploys
+benchmarks beside one build of the receiver and the page. Five jobs then test that build side by side: the
+gates and every browser suite, with coverage. One job puts their readings together (`scripts/readings.mjs`
+refuses when a suite's is missing) and judges the controls and the lines. From `main` it deploys
 the site to GitHub Pages only when all of it passed; then checks that production serves the pushed commit
 (`revision.txt`) and passes the radio's and the landing's browser tests there.
 
