@@ -1,6 +1,6 @@
 //! The module of a frequency: the server answers as the page does, and ranks as the proof says.
 use serde_json::{json, Value};
-use waveglass::modules::{rank, told};
+use waveglass::modules::{automatic, rank, told};
 
 fn lines(name: &str) -> Vec<Value> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name);
