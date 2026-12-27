@@ -251,6 +251,12 @@
   }
   const sayLacking = () => notice(say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short));
   const beyond = (band) => say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
+  let began = false; // a radio has answered
+  /** Whether what needs a radio can be used. The language, the theme, the help and a Flipper need none. */
+  function usable(on) {
+    began = on;
+    for (const el of document.querySelectorAll('[data-needs-radio]')) el.inert = !on;
+  }
   /** What a link leaves out, its module says: the module it names, else the one its frequency is in. */
   function fromModule(url) {
     const named = VIEWS.find((b) => b.id === url.module);
@@ -270,6 +276,7 @@
     if (!t.mode || kinds.get(t.mode).id === kinds.get(band.mode).id) url.step = url.step || band.step;
   }
   function writeUrl() {
+    if (!began) return; // the link is still to be opened
     const q = new URLSearchParams(location.search);
     const p = state.params;
     if (p) {
@@ -1789,6 +1796,7 @@
   }
 
   // ---- keyboard: one table drives both the handler and the shortcuts dialog -------------------------
+  // `early`: a key that works before a radio has answered, too
   const SHORTCUTS = [
     { keys: ['Space'], what: say('Listen or stop'), run: () => togglePlay() },
     { keys: ['←', '→'], what: say('Tune one step down or up'), match: (e) => e.key === 'ArrowLeft' || e.key === 'ArrowRight',
@@ -1806,12 +1814,12 @@
     { keys: ['R'], what: say('Record what you hear, or end the recording'), run: () => clip.toggle() },
     { keys: ['/'], what: say('Go to a frequency'), run: () => { $('goto-form').classList.remove('hidden'); $('goto').focus(); } },
     { keys: ['F'], what: say('Spectrum full screen'), run: () => setMax(!state.maximized) },
-    { keys: ['B'], what: say('Fold the pane beside the rail, or open it'), run: () => rail.press(rail.open()) },
-    { keys: ['C'], what: say('Choose the radio'), run: () => radios.open() },
+    { keys: ['B'], early: true, what: say('Fold the pane beside the rail, or open it'), run: () => rail.press(rail.open()) },
+    { keys: ['C'], early: true, what: say('Choose the radio'), run: () => radios.open() },
     { keys: ['P'], what: say('Pause the display'), run: () => pause() },
     { keys: ['Esc'], what: say('Leave full screen'), match: () => false },
-    { keys: ['E'], what: say('Explain what is on screen, with the signal chain'), run: () => setExplain(!state.explain) },
-    { keys: ['?'], what: say('This list'), run: () => $('btn-shortcuts').click() },
+    { keys: ['E'], early: true, what: say('Explain what is on screen, with the signal chain'), run: () => setExplain(!state.explain) },
+    { keys: ['?'], early: true, what: say('This list'), run: () => $('btn-shortcuts').click() },
   ];
   const keyName = (e) => (e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key);
   function initKeys() {
@@ -1826,7 +1834,7 @@
       if (t.closest && t.closest('input, select, textarea, [contenteditable]')) return;
       if (e.key === ' ' && t.closest && t.closest('button, a')) return; // Space presses the focused button
       const hit = SHORTCUTS.find((s) => (s.match ? s.match(e) : s.keys.includes(keyName(e))));
-      if (!hit || !hit.run) return;
+      if (!hit || !hit.run || !(began || hit.early)) return;
       e.preventDefault();
       hit.run(e);
     });
@@ -2055,6 +2063,7 @@
     return paintReadings();
   }
   function paintReadings() {
+    if (!state.src) { $('explain-where').textContent = say('No radio has answered yet.'); return; }
     const f = state.last;
     const ch = f && f.channel;
     for (const a of document.querySelectorAll('#explain-chain a[data-entity]')) {
@@ -2593,6 +2602,9 @@
   async function boot() {
     initTheme();
     initSidebar();
+    initExplain();
+    initKeys();
+    const idle = setTimeout(() => usable(false), 1000); // a radio that answers at once changes nothing to look at
     // Both USB buttons are already visible. A slow radio must not swallow a click.
     flipperStatus = window.WaveglassFlipperView({
       $, say, heard, danger, serial: navigator.serial,
@@ -2601,6 +2613,7 @@
     });
     const key = takeKey(); // first: nothing the page asks for carries it
     const url = readUrl();
+    paintSwitch(new URLSearchParams(location.search)); // the other language opens the same link
     state.rxWhere = url.rxWhere;
     let begun = null;
     try { ({ src: state.src, status: begun } = await pickSource(url)); } catch (e) {
@@ -2619,13 +2632,13 @@
     const link = new URLSearchParams(location.search); // before the address is written anew
     initRadio();
     initDial();
-    initKeys();
     initMemories();
     initBoard();
     initToken();
     initUsb();
-    initExplain();
     state.params = s ? s.params : null;
+    clearTimeout(idle);
+    usable(true);
     paintRxWhere();
     paintReceiverCost();
     state.squelch = url.squelch;

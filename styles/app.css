@@ -98,6 +98,12 @@
   [role='button']:not(:disabled) {
     cursor: pointer;
   }
+
+  /* While no radio has answered, its controls look as any disabled one does */
+  [data-needs-radio][inert]:is(button),
+  [data-needs-radio][inert] :is(button, input, select, textarea, a, summary) {
+    opacity: 0.5;
+  }
 }
 
 /* Alpine: an element it has not set up yet is hidden, so nothing flashes */

@@ -87,6 +87,7 @@ it in a real browser. Nothing else in the topology changes.
 the page asks for `app/api/status`, which the static site answers with a file that is not JSON, so
 the page knows no radio host stands behind it and runs its own simulator. A server that is only slow
 is waited for: after ten seconds the page says so, goes on asking, and offers the simulator by hand.
+Until then the controls that need a radio are off.
 When you listen, the
 stations within the receiver's reach go on the air as {{dsp_rate_ks}} kS/s IQ through algoglyph's
 transmitter, and algoglyph's receiver demodulates them: both as wasm in a Web Worker of your
