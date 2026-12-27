@@ -464,14 +464,43 @@ fn a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why() {
     until("the radio says what is wrong with its driver", || get("/api/radios")["radios"][1]["state"]["error"].as_str().is_some_and(|e| e.contains("typo.rhai:1:")));
     assert_eq!(tune("{\"freq\": 100000000}").0, 200);
     write("fm-only", "nonsense(");
-    let (code, _, mut why) = tune("{\"freq\": 101000000}");
-    assert_eq!(code, 409);
-    assert!(why.read_to_string().unwrap().contains("not readable"));
+    // the radio that runs was started by the driver as it was, and goes on by it
+    assert_eq!(tune("{\"freq\": 101000000}").0, 200);
+    let (code, _, mut why) = tune("{\"switches\": {\"mast\": true}}");
+    assert_eq!(code, 403);
+    assert!(why.read_to_string().unwrap().contains("this radio has no switch mast"));
     // an import that names such a driver keeps nothing of its start-up tuning
     let body = json!({ "revision": all["revision"], "radios": [{ "id": "bad", "name": "Bad", "driver": "typo", "start": { "switches": { "biastee": true } } }] });
     let (code, _, mut said) = send("PUT", &format!("{}/api/radios", s.base), &[("Authorization", &auth), ("Content-Type", "application/json")], &body.to_string());
     assert_eq!(code, 200, "{}", said.read_to_string().unwrap());
     assert!(get("/api/radios")["radios"][0]["start"].as_object().is_none_or(|m| m.is_empty()));
+}
+
+/// The radio that runs has the switches it was started with, whatever its driver's file says since.
+#[test]
+fn a_switch_renamed_in_the_file_of_a_driver_still_powers_the_radio_that_runs() {
+    let s = site("renamed", json!([{ "id": "a", "name": "Attic", "driver": "mast", "enabled": true }]), "", &digest(KEY));
+    let own = s.dir.0.join("drivers");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("mast.rhai"), "compose([base(\"sim\"), #{ label: \"Mast\", switches: [#{ id: \"volts\", label: \"Mast supply\", powers_antenna: true, \"default\": false, gain: #{ element: \"AMP\", on: 14, off: 0 } }] }])").unwrap();
+    up(&s, &["a"]);
+    let (url, key) = (format!("{}/api/tune", s.base), format!("Bearer {KEY}"));
+    let volts = || get(&format!("{}/api/status", s.base)).1["params"]["switches"]["volts"].clone();
+    assert_eq!(volts(), json!(false));
+    std::fs::write(own.join("mast.rhai"), "compose([base(\"sim\"), #{ label: \"Mast\", switches: [#{ id: \"supply\", label: \"Mast supply\", powers_antenna: true, \"default\": false, gain: #{ element: \"AMP\", on: 14, off: 0 } }] }])").unwrap();
+    // the switch by itself or among the others
+    for body in [json!({ "switches": { "volts": true } }), json!({ "switches": { "volts": 1 } }), json!({ "volts": true })] {
+        let (code, why) = post(&url, &[], body);
+        assert_eq!((code, volts()), (401, json!(false)), "{why}");
+        assert!(why["error"].as_str().unwrap().starts_with("Mast supply: only with the admin key"), "{why}");
+    }
+    // the name in the file is none of this run's: refused among the switches, unknown to the radio by itself
+    assert_eq!(post(&url, &[], json!({ "switches": { "supply": true } })).0, 403);
+    let (code, why) = post(&url, &[], json!({ "supply": true }));
+    assert_eq!((code, volts()), (400, json!(false)), "{why}");
+    assert!(why["error"].as_str().unwrap().contains("unknown parameter: supply"), "{why}");
+    assert_eq!((post(&url, &[("Authorization", &key)], json!({ "switches": { "volts": true } })).0, volts()), (200, json!(true)));
+    assert_eq!((post(&url, &[], json!({ "switches": { "volts": false } })).0, volts()), (200, json!(false)), "off is anybody's");
 }
 
 /// Two drivers for one device: the second radio is refused it, and what is found names a driver.

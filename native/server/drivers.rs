@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 use waveglass_rhai::driver;
 
 use crate::registry::{is_id, Radio};
+use waveglass_profile::choice::chooses;
 
 pub struct Drivers {
     shipped: PathBuf,
@@ -19,12 +20,29 @@ pub struct Drivers {
 pub const SHIPPED: [(&str, &str); 3] =
     [("hackrf", include_str!("../../drivers/hackrf.json")), ("rtlsdr", include_str!("../../drivers/rtlsdr.json")), ("sim", include_str!("../../drivers/sim.json"))];
 
-/// The switches among `all` that `powers` the antenna and that this tuning turns on, by their own name or among
-/// `switches`. Anything but a plain "off" counts as on.
-pub fn powered<'a>(all: &'a Value, update: &Value, powers: impl Fn(&Value) -> bool) -> Vec<&'a Value> {
-    let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
-    let asked = |s: &Value| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id)));
-    all.as_array().into_iter().flatten().filter(|s| powers(s) && asked(s)).collect()
+/// What a tuning may hold, beside the choice of a receiver, that is no switch of the radio's own; anything else is
+/// looked at before it goes on. `lna` and `vga` can be switches: a driver of one's own names them.
+const NO_SWITCH: [&str; 6] = ["expect", "freq", "rate", "fft", "listen", "gains"];
+
+/// Whether a tuning may name a switch. Most name none, and then the radio need not be asked what it has.
+pub fn may_switch(update: &Value) -> bool {
+    update.as_object().is_none_or(|u| u.keys().any(|k| !chooses(k) && !NO_SWITCH.contains(&k.as_str())))
+}
+
+/// The switches that this tuning turns on and that put a voltage on the antenna, by `said`, the status of the
+/// radio that runs: its driver's file may have changed since it started. A switch counts by its own name or among
+/// `switches`, and anything but a plain "off" is on. One that the radio does not have is refused.
+pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<&'a Value>, String> {
+    let all = said["limits"]["switches"].as_array().ok_or("this radio does not say what its switches do, so none is changed from here")?;
+    let on = |v: &Value| *v != json!(false);
+    if let Some((id, _)) = update["switches"].as_object().into_iter().flatten().find(|(id, v)| on(v) && !all.iter().any(|s| s["id"] == **id)) {
+        return Err(format!("this radio has no switch {id}"));
+    }
+    // a radio's program older than the word does not say it: its shipped record does, and with none nobody can tell
+    let shipped = SHIPPED.iter().find(|(id, _)| said["driver"]["id"] == *id).and_then(|(_, text)| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
+    let known = |s: &Value| list(&shipped, "switches").find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
+    let asked = |s: &Value| s["id"].as_str().is_some_and(|id| update.get(id).is_some_and(on) || update["switches"].get(id).is_some_and(on));
+    Ok(all.iter().filter(|s| asked(s) && s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))).collect())
 }
 
 /// The texts of a folder's files that end in one of `kinds`, by their names: of two alike the first kind stands.
