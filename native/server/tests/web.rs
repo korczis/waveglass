@@ -255,6 +255,49 @@ fn a_radio_and_its_web_server_end_when_they_are_told() {
     threads.into_iter().for_each(|t| t.join().unwrap());
 }
 
+/// A switch that puts a voltage on the antenna is turned on only where the program was started to allow it: a caller
+/// from this machine, with no header at all, may be the end of somebody's tunnel.
+#[test]
+fn a_bridge_turns_the_antennas_voltage_on_only_when_it_was_started_to() {
+    let shipped = std::env::temp_dir().join(format!("waveglass-volts-{}", std::process::id()));
+    std::fs::create_dir_all(&shipped).unwrap();
+    let mut record: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(ROOT).join("drivers/sim.json")).unwrap()).unwrap();
+    record["switches"][0]["powers_antenna"] = json!(true);
+    std::fs::write(shipped.join("sim.json"), record.to_string()).unwrap();
+    let drivers = Drivers::new(shipped.clone(), "/nowhere".into());
+    let mut at = Vec::new();
+    let mut ends = Vec::new();
+    for allowed in [false, true] {
+        let own = Own::open("driver=sim", "", &drivers, &|name| if name == "WAVEGLASS_TOKEN" { "hush".into() } else { String::new() }, ROOT.into()).unwrap().antenna_power(allowed);
+        let servers = Arc::new(listen("127.0.0.1", 0).unwrap());
+        at.push(format!("http://{}", servers[0].addr()));
+        let web = Arc::new(Web { radios: Radios::Own(Box::new(own)), page: None, root: ROOT.into(), origins: Vec::new() });
+        let runs = servers.clone();
+        ends.push((servers, std::thread::spawn(move || run(web, &runs))));
+    }
+    let ask = |at: &str, body: Value| tune(at, "/api/tune", &body.to_string(), &[("Authorization", "Bearer hush")]);
+    let now = |at: &str| { let p = get(at, "/api/params").1; (p["switches"]["amp"].clone(), p["freq"].clone()) };
+    for body in [json!({ "freq": 98_000_000, "switches": { "amp": true } }), json!({ "freq": 98_000_000, "amp": 1 })] {
+        let (status, why) = ask(&at[0], body);
+        assert_eq!((status, now(&at[0]).0), (403, json!(false)), "{why}");
+        assert!(why["error"].as_str().unwrap().contains("started with --antenna-power"), "{why}");
+    }
+    assert_eq!((ask(&at[0], json!({ "freq": 98_000_000, "switches": { "amp": false } })).0, now(&at[0])), (200, (json!(false), json!(98_000_000))));
+    // started to allow it: who may tune turns it on and off, and nobody else
+    assert_eq!((tune(&at[1], "/api/tune", r#"{"amp":true}"#, &[]).0, now(&at[1]).0), (401, json!(false)));
+    for on in [true, false] {
+        assert_eq!((ask(&at[1], json!({ "switches": { "amp": on } })).0, now(&at[1]).0), (200, json!(on)));
+    }
+    for at in &at {
+        assert_eq!(tune(at, "/api/tune", "{", &[("Authorization", "Bearer hush")]).0, 400);
+    }
+    for (servers, thread) in ends {
+        servers.iter().for_each(|s| s.stop());
+        thread.join().unwrap();
+    }
+    std::fs::remove_dir_all(shipped).unwrap();
+}
+
 /// What a web server passes on of a bridge made up here: a word of silence, a refusal with its radio, and no answer.
 #[test]
 fn what_a_bridge_says_goes_on_as_it_came() {

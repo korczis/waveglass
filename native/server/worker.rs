@@ -174,12 +174,7 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
         ("GET", "/api/profiles") => json(200, &radio.profiles().shown()),
         ("POST", "/api/profiles") => install(radio, asked),
         ("GET", "/api/spectrum") => snapshot(radio, SNAPSHOT),
-        ("POST", "/api/tune") => {
-            match wish(asked).and_then(|u| radio.tune(&u)) {
-                Ok(now) => json(200, &now),
-                Err(no) => refused(no),
-            }
-        }
+        ("POST", "/api/tune") => wish(asked).map_or_else(refused, |u| tune(radio, &u)),
         ("POST", "/api/plan") => match wish(asked).and_then(|u| radio.preview(&u)) {
             Ok(plan) => json(200, &plan),
             Err(no) => refused(no),
@@ -191,12 +186,15 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
         _ => error(404, "not found"),
     }
 }
+pub fn tune(radio: &Radio, update: &Value) -> Answer {
+    radio.tune(update).map_or_else(refused, |now| json(200, &now))
+}
 /// What a tuning or a plan asks for.
-fn wish(asked: &mut Asked) -> Result<Value, No> {
+pub fn wish(asked: &mut Asked) -> Result<Value, No> {
     let sent = asked.body(4096).map_err(|_| "the body did not come, or is over 4096 bytes".to_owned());
     sent.and_then(|b| if b.is_empty() { Ok(json!({})) } else { serde_json::from_slice(&b).map_err(|e| e.to_string()) }).map_err(|why| No::Wrong(Wrong::from(why)))
 }
-fn refused(no: No) -> Answer {
+pub fn refused(no: No) -> Answer {
     match no {
         No::Wrong(no) if no.refusals.is_empty() => error(400, &no.why),
         No::Wrong(no) => json(400, &json!({ "error": no.why, "refusals": no.refusals })),

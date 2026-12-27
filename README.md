@@ -438,6 +438,7 @@ with the page when `--page` names it; `serve` runs many; `web` is the page over 
 | Port | `--port` / `WAVEGLASS_PORT` | `8073` |
 | Device of `bridge` (SoapySDR arguments, or `driver=sim`) | `--device` / `WAVEGLASS_DEVICE` | `driver=hackrf` |
 | Bearer token required to tune | `WAVEGLASS_TOKEN` | none: anyone who reaches the page tunes; when set, the page asks for it and keeps it in that browser |
+| Let `bridge` turn on a switch that puts a voltage on the antenna (the RTL-SDR's bias tee); it can damage what is connected | `--antenna-power` / `WAVEGLASS_ANTENNA_POWER` | off: nobody turns it on over HTTP, not from the same machine either. Turning it off is open to whoever may tune |
 | Name shown for the station (`bridge`; `serve` shows each radio's own) | `WAVEGLASS_STATION` | the host name |
 | Read the names of the band's other stations in the background | `WAVEGLASS_SCOUT` | `1`; `0` is off |
 | Keep the last seconds of the channel listened to, 1.6 MB each | `WAVEGLASS_KEEP_S` | `30`, at most `600`; `0` keeps none |
