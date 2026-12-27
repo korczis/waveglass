@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
+const { ours } = require('./request.cjs');
 const { chooseBand, showBand, pane, radios: selector, tuneForm: fillTuneForm, arrives, unfolds, nobodyWaits } = require('./panes.cjs');
 
 const argv = process.argv.slice(2);
@@ -53,7 +54,9 @@ async function step(name, fn) {
   catch (e) {
     failures += 1;
     // an assertion's first line says only that values differ: keep the values too
-    const msg = e.message.split('\n').filter((l) => l.trim()).slice(0, 4).join(' ');
+    const lines = e.message.split('\n').filter((l) => l.trim());
+    const over = lines.slice(4).find((l) => l.includes('intercepts pointer events')); // what lay over the control, far down in the log
+    const msg = [...lines.slice(0, 4), ...(over ? [over.trim()] : [])].join(' ');
     say(`FAIL ${name}: ${msg}\n     last tunes: ${tunes.slice(-3).join(' | ')}`);
   }
 }
@@ -85,6 +88,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
 });
 
 (async () => {
+  if (MODE !== 'live') await ours(URL); // the real radio may run another build than this tree's
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--enable-features=WebMCP'] });
@@ -1905,6 +1909,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const formats = await page.evaluate(() => window.WaveglassRecorder.offered().map((f) => ({ id: f.id, label: f.label, extension: f.extension })));
     assert.ok(['wav', 'flac', 'opus'].every((id) => formats.some((f) => f.id === id)), JSON.stringify(formats));
     const dial = await page.evaluate(() => window.__sdr.params.listen);
+    // a recording an earlier step failed in still runs and bars the arrow: Enter would then press the button
+    // focused before, and the window it opens would cover the page for the steps after this one
+    if (await page.getAttribute('#btn-record', 'aria-pressed') === 'true') await page.click('#btn-record');
+    await page.waitForSelector('#btn-record-format:not([disabled])');
     await page.focus('#btn-record-format');
     await page.keyboard.press('Enter');
     await page.waitForSelector('#record-formats [aria-checked="true"]:focus');
@@ -2231,6 +2239,27 @@ const audioProbe = async (page) => page.evaluate(async () => {
       return [stays(), stays(), stays()];
     });
     left.forEach((ms, i) => assert.ok(Math.abs(ms - 15000 * 2 ** i) <= 200, `the stays: ${left}`));
+  });
+
+  await step('the tabs of every band are whole, at every width', async () => {
+    const was = page.viewportSize();
+    await pane(page, 'tune');
+    const open = async ([id, label]) => {
+      await page.evaluate((b) => document.querySelector(`#bands-list button[data-band="${b}"]`).click(), id);
+      await page.waitForFunction((l) => document.getElementById('band-title').textContent === l && window.__sdr.last, label);
+    };
+    const bands = await page.evaluate(() => JSON.parse(document.getElementById('bands-data').textContent).map((b) => [b.id, b.label]));
+    for (const band of bands) {
+      await open(band);
+      for (const width of [390, 1024, 1280, 1385, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [cut, all] = await page.evaluate(() => { const l = document.getElementById('band-tabs'); const r = l.getBoundingClientRect(); return [[...l.children].filter((t) => { const q = t.getBoundingClientRect(); return q.left < r.left - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1; }).map((t) => t.textContent), l.children.length]; });
+        assert.ok(all > 0);
+        assert.deepEqual(cut, [], `${band[0]} at ${width}`);
+      }
+    }
+    await page.setViewportSize(was);
+    await open(bands[0]);
   });
 
   await step('every band has its own view: its panels open from the tabs, by mouse and by arrow keys', async () => {
@@ -2651,6 +2680,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.deepEqual(nameless, []);
   });
 
+  /** No value of a device's card is cut by its card, at any width. */
+  const cardsWhole = async () => {
+    const was = page.viewportSize();
+    try {
+      for (const width of [390, 430, 1024, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [cut, all] = await page.$$eval('#panel-devices dd', (l) => [l.filter((d) => {
+          const r = document.createRange(); r.selectNodeContents(d);
+          const [text, cell, card] = [r.getBoundingClientRect(), d.parentElement.getBoundingClientRect(), d.closest('li').getBoundingClientRect()];
+          return text.right > cell.right + 1 || text.right > card.right;
+        }).map((d) => d.textContent), l.length]);
+        assert.ok(all > 0);
+        assert.deepEqual(cut, [], `cut at ${width}`);
+      }
+    } finally { await page.setViewportSize(was); }
+  };
   if (simulated) await step('the Devices tab lists what the simulated devices said, and never their own number', async () => {
     await pane(page, 'tune');
     await chooseBand(page, '433-mhz-ism');
@@ -2661,6 +2706,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const thermometer = rows.find((x) => x.href.endsWith('/protocols/nexus-th/'));
     assert.deepEqual(thermometer.values, { channel: '2', temperature: '-1.2 °C', humidity: '63 %', battery_ok: 'good' });
     assert.deepEqual(rows.find((x) => x.href.endsWith('/protocols/ev1527/')).values, { button: '8' });
+    await cardsWhole();
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     assert.equal(told.devices.length, 2);
     for (const r of records.filter((x) => x.radio.kind === 'ook')) {
@@ -2685,6 +2731,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       .catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} ${await aircraftHeard(page)}`); });
     const took = (Date.now() - asked) / 1000;
     console.log(`     the list of aircraft was whole after ${took.toFixed(1)} s${took > 30 ? `, SLOW: ${await aircraftHeard(page)}` : ''}`);
+    await cardsWhole();
     const { example } = await page.evaluate(() => JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'mode-s'));
     const told = await page.evaluate(() => window.WaveglassApp.AGENT.devices());
     const first = told.devices.find((d) => d.values.callsign === example.values.callsign);
@@ -4124,7 +4171,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
   await step('no console errors', async () => {
     // The static demo site answers api/status with a file that is no JSON: no 404, and the page
     // runs its own simulator.
-    const left = consoleErrors;
+    // A server takes 20 tunes a second. Keys pressed faster than a hand can are refused with a 429, the page waits
+    // and sends the latest (tune() in src/app.js), and each step judges where that ends: no error of the page.
+    const left = MODE === 'demo' ? consoleErrors : consoleErrors.filter((e) => !/status of 429 /.test(e));
     assert.deepEqual(left, [], JSON.stringify(left).slice(0, 400));
   });
 

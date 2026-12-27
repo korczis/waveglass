@@ -1,6 +1,7 @@
 // Read-only acceptance check against the built site or a deployed radio. No key or recorded audio.
 'use strict';
 const assert = require('node:assert/strict');
+const { ours } = require('./request.cjs');
 
 async function observe(page) {
   await page.waitForSelector('#btn-unlock');
@@ -26,6 +27,7 @@ async function live() {
   const { chromium } = require('playwright-core');
   const site = new URL(process.argv[2]);
   assert.ok(!site.search && !site.hash && !site.username && !site.password);
+  await ours(site).catch((e) => { console.error(e.message); throw e; });
   const remote = process.argv[3];
   assert.match(remote, /^[a-z0-9-]{1,32}$/);
   site.searchParams.set('remote', remote);

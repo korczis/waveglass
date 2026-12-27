@@ -60,6 +60,7 @@ fn main() {
     let about = json!({ "schema": "waveglass-remote-radio/1", "id": "attic", "name": "Attic", "driver": "sim", "device": "Simulated radio",
         "simulated": true, "covers": [1, 6000], "modes": ["wfm", "nfm", "am"], "listen": "all", "tune": "key" });
     figure("native/server/contract.rs: a radio's record checked", fastest(200, || check(&about, &schema, "the radio").expect("it matches")), 1.0);
+    figure("native/server/log.rs: 1000 lines nobody keeps", fastest(50, || (0..1000).for_each(|i| waveglass::log::line(std::io::sink(), format_args!("remote: {i}")))), 5.0);
     // a stranger's request is judged before anything else is done with it
     figure("native/server/gate.rs: 1000 paths judged", fastest(50, || {
         for i in 0..500 {
