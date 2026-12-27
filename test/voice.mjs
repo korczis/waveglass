@@ -1,4 +1,4 @@
-// node --test test/voice.test.mjs: what a voice receiver of the page decides beside demodulating (src/dsp.js):
+// Part of test/dsp.test.mjs, which reads it: what a voice receiver of the page decides beside demodulating (src/dsp.js):
 // the squelch, the following of a carrier, the tone, and a profile's rules in their place. The cases are
 // those of native/tests/voice.rs, so the page and the server are held to one behaviour.
 import assert from 'node:assert/strict';

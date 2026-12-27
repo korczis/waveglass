@@ -227,6 +227,28 @@ test('the receiver has eight blocks at most on their way, and what is dropped is
   assert.deepEqual([plan().offset, plan().listen, plan().how.values.stereo, plan().how.values.blend, plan().feed], [700000, 100.7e6, false, false, true]);
   await r.close();
 });
+test('a profile\'s rule for the floor holds the radio\'s frames against it, once its interpreter is there', async () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url));
+  let tick;
+  mock.method(globalThis, 'setInterval', (fn) => { tick = fn; return 9; });
+  const own = await registry();
+  const { id } = await own.install(String(read('docs/examples/profiles/one-flat-floor.rhai')), true);
+  window.WaveglassDsp.rules = async () => new WebAssembly.Module(read('src/wasm/rhai.wasm'));
+  const d = await device();
+  const r = await Usb.createUsbRadio(d, { freq: 100e6, rate: 8e6, fft: 1024 }, [], own);
+  await turn();
+  await r.tune({ profile: id });
+  const seen = [];
+  r.connect((f) => seen.push(f), () => assert.fail('no failure'));
+  for (let i = 0; i < 2; i++) { await d.give(); tick(); await turn(); }
+  const [usual, flat] = seen;
+  assert.deepEqual([usual.rules, flat.rules], Array(2).fill({ for: ['floor'], wrong: null }));
+  assert.ok(new Set(usual.floors).size > 1, 'a curve until then');
+  assert.equal(new Set(flat.floors).size, 1);
+  assert.ok(Math.abs(flat.floor - usual.floor - 2) < 1.5, `${usual.floor} ${flat.floor}`);
+  await r.close();
+  delete window.WaveglassDsp.rules;
+});
 test('a stream that stalls is said once a tick to who looks, and one that is closed is no failure', async () => {
   const { d, r, tick } = await radio({});
   const said = [];

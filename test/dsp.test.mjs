@@ -57,6 +57,7 @@ test('each receiver hears what the transmitter of its mode sends', () => {
   }
   assert.throws(() => Dsp.receiver(x, { block: 'waveglass.block.receiver.lsb', values: { width: 3000 } }, RATE, 0), /this receiver gives nothing to hear/);
   assert.throws(() => Dsp.spectrum(x, 1000), /a spectrum of 1000 samples refused/);
+  assert.throws(() => Dsp.receiver(x, how('nfm'), 1234, 0), /fm-voice refused$/, 'a rate it cannot take');
 });
 test('a sideband is heard on its own side of the dial and the other is not, also in another width', () => {
   // a carrier so many Hz from the dial, which stands 20 kHz from the centre: whole turns in a block
@@ -122,6 +123,9 @@ test('the spectrum takes whole blocks of a radio\'s samples and finds the carrie
   assert.equal([...floors].sort((p, q) => p - q)[16], floor, 'the one number is the middle one of the curve');
   assert.ok(Math.abs(peaks[0].above - (peaks[0].db - globalThis.window.WaveglassFloor.at({ freq: 100e6, rate: 8e6, floors }, peaks[0].hz))) < 0.3);
   assert.equal(s.take(100e6, 8e6), null, 'nothing came since');
+  const held = s.stand(100e6, 8e6, [peaks[0].db - 10]);
+  assert.deepEqual([held.db, held.peaks.length, held.peaks[0].bin, Math.round(held.peaks[0].above)], [db, 1, peaks[0].bin, 10], 'the same look over another floor');
+  assert.equal(s.stand(100e6, 8e6, [NaN]), null, 'a floor that is no number is none');
   s.free();
   assert.equal(s.feed(iq), 0, 'one given up takes nothing');
   const own = Dsp.spectrum(x, 1024, false); // a radio with no carrier of its own: one at the centre is a signal
@@ -253,6 +257,15 @@ test('a stream that ends is opened again, and given up after so many empty ones 
     assert.equal(said.at(-1).error, 'gone');
   }
 });
+test('a page without the rules has a Worker that receives as usual', async () => {
+  const { WaveglassRules } = globalThis;
+  delete globalThis.WaveglassRules;
+  const w = worker();
+  Object.assign(globalThis, { WaveglassRules });
+  await w.tell({ module, plan: { ...NFM, feed: true, how: { ...NFM.how, rules: { squelch: 'false' } } } });
+  await w.tell({ iq: new Int8Array(80000) });
+  assert.equal(w.said.at(-1).quality.wrong, null);
+});
 test('what the server said is said, three tries more a second apart unless the plan says otherwise, and the bytes of a second counted', async () => {
   let now = 0;
   mock.method(performance, 'now', () => { now += 300; return now; });
@@ -316,3 +329,6 @@ test('a source ends with its Worker\'s failure, whichever way it is said, and at
   await Dsp.receive(() => assert.fail('no plan is made'))(null, AbortSignal.abort());
   assert.equal(worker_.ended, true);
 });
+
+// ---- what a voice receiver decides, and a profile's rules ---------------------------------------------
+await import('./voice.mjs');
