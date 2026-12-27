@@ -40,7 +40,7 @@ pub fn powering<'a>(said: &'a Value, update: &Value) -> Result<Vec<&'a Value>, S
     }
     // a radio's program older than the word does not say it: its shipped record does, and with none nobody can tell
     let shipped = SHIPPED.iter().find(|(id, _)| said["driver"]["id"] == *id).and_then(|(_, text)| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
-    let known = |s: &Value| list(&shipped, "switches").find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
+    let known = |s: &Value| shipped["switches"].as_array().into_iter().flatten().find(|k| k["id"] == s["id"]).is_none_or(|k| k["powers_antenna"] == true);
     let asked = |s: &Value| s["id"].as_str().is_some_and(|id| update.get(id).is_some_and(on) || update["switches"].get(id).is_some_and(on));
     Ok(all.iter().filter(|s| asked(s) && s["powers_antenna"].as_bool().unwrap_or_else(|| known(s))).collect())
 }
