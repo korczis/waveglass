@@ -59,7 +59,10 @@
    "look_ms": 1000,
    "state": "running",
    "since": 1766700000.25,
-   "last": null
+   "last": {
+    "at": 1766700004.0, "hz": [100000000, 106000000], "passes": 0, "window": 3, "windows": 9, "pass_s": 18.0, "on_mhz": 104.0, "seen": 0.527, "found": 1,
+    "strongest": [{ "id": 1, "mhz": 101.3, "name": "Test FM", "state": "active", "db": -50.0, "best_snr_db": 40.0, "heard": 2, "looks": 2, "first_ago_s": 4.0, "last_ago_s": 3.0, "band": "FM broadcast" }]
+   }
   }
  },
  "decode": {

@@ -428,7 +428,7 @@ function site() {
       // an agent in the page does the same with its tool; on a Czech phone the card is Czech and inside the screen
       await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, take_over: true }));
       assert.equal((await is('paused')).held.by, 'agent');
-      const phone = await open('cs/?bridge=cellar', { viewport: { width: 390, height: 844 } });
+      const phone = await open('?bridge=cellar&lang=cs', { width: 390, height: 844 });
       await phone.waitForFunction(() => /má toto rádio/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
       const box = await phone.locator('#taken').boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844, JSON.stringify(box));
@@ -506,7 +506,7 @@ function site() {
       await page.close();
       // on a phone, in Czech, light and dark
       const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-      const phone = await open('cs/?bridge=mast', { width: 390, height: 844 });
+      const phone = await open('?bridge=mast&lang=cs', { width: 390, height: 844 });
       await phone.locator('#scan-found li').first().waitFor({ timeout: 25000 });
       const small = await phone.$$eval('#scan-switch button, #scan-found button, #scan-found a', (els) => els.filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 90)));
       assert.deepEqual(small, []);

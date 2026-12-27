@@ -332,7 +332,7 @@ fn a_job_of_a_newer_server_stops_no_radio_and_an_import_starts_no_stopped_one() 
     let public = job_of(&s.base, "a");
     assert_eq!((&public["state"], &public["code"], &public["why"], &public["kind"]), (&json!("failed"), &json!("not-understood"), &json!("this server cannot take its job"), &json!("later")));
     let all = manage(&s, "GET", "", Value::Null).1;
-    assert_eq!(all["radios"][0]["state"]["job"]["why"], "there is no such kind of job; there is watch, decode", "its operator reads why");
+    assert_eq!(all["radios"][0]["state"]["job"]["why"], "there is no such kind of job; there is watch, decode, scan", "its operator reads why");
     // brought back as a file whose job runs: it stays stopped, and what nobody understood stays in the file
     let mut next: Vec<Value> = all["radios"].as_array().unwrap().clone();
     next.iter_mut().for_each(|r| { r.as_object_mut().unwrap().remove("state"); });

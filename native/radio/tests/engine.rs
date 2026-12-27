@@ -309,6 +309,30 @@ impl Source for Late {
         Got::Samples(into.len())
     }
 }
+/// A job goes on only from the tuning its newest frame names (`expect`): a frame that named a later one would let it
+/// undo what somebody has just tuned.
+#[test]
+fn a_frame_names_the_tuning_it_was_made_by_and_no_later_one() {
+    let radio = Radio::new(set("sim", Times::default(), || Ok(Box::new(Late { hz: 0, was: 0, told: Instant::now() }))));
+    let mut asked = std::collections::BTreeMap::new();
+    let mut to = |hz: i64| {
+        tune(&radio, json!({ "freq": hz, "rate": 2_000_000 }));
+        asked.insert(radio.plan()["configuration"].as_u64().unwrap(), hz);
+    };
+    to(98_000_000);
+    let frames = radio.read(Kind::Frames);
+    let mut seen = vec![frame(&frames)];
+    for n in 1..=8 {
+        std::thread::sleep(ms(30)); // this radio reads for 70 ms, so the tuning comes in the middle of a read
+        to(98_000_000 + n * 1_000_000);
+        seen.push(frame(&frames));
+    }
+    seen.push(until(&frames, "the last band", |f| f["freq"] == 106_000_000));
+    for f in seen {
+        assert_eq!(f["freq"].as_i64(), asked.get(&f["configuration"].as_u64().unwrap()).copied(), "{asked:?}");
+    }
+}
+
 #[test]
 fn no_frame_shows_the_old_frequency_under_the_new_ones_name() {
     let radio = Radio::new(set("sim", Times::default(), || Ok(Box::new(Late { hz: 0, was: 0, told: Instant::now() }))));
