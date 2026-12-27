@@ -17,7 +17,7 @@ use std::time::Duration;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::drivers::Drivers;
+use crate::drivers::{may_switch, powering, Drivers};
 use crate::profiles::{self, Own, Profiles};
 use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
@@ -453,7 +453,10 @@ impl Front {
     }
 
     fn ask(&self, radio: &Radio, path: &str, sent: Option<&[u8]>) -> Result<(u16, Vec<u8>), No> {
-        let way = self.way(radio)?;
+        self.ask_at(&self.way(radio)?, radio, path, sent)
+    }
+
+    fn ask_at(&self, way: &Way, radio: &Radio, path: &str, sent: Option<&[u8]>) -> Result<(u16, Vec<u8>), No> {
         let url = format!("{}{path}", way.base);
         let silent = |_| (503, format!("the radio bridge {} does not answer", radio.name));
         let mut answer = match sent {
@@ -554,14 +557,18 @@ impl Front {
             Some(Value::Bool(_)) => Some("program"),
             Some(who) => Some(runner::HOLDERS.into_iter().find(|h| who == h).ok_or_else(|| (400, format!("take is true, or who takes the radio: {}", runner::HOLDERS.join(", "))))?),
         };
-        if !admin {
-            if let Some(label) = self.powers(radio, &update)? {
+        let way = self.way(radio)?; // one run of the radio: another one may have other switches, and does not answer here
+        if !admin && may_switch(&update) {
+            let (_, raw) = self.ask_at(&way, radio, "/api/status", None)?;
+            let on = serde_json::from_slice(&raw).unwrap_or_default();
+            if let Some(s) = powering(&on, &update).map_err(|why| (403, why))?.first() {
+                let label = s["label"].as_str().unwrap_or("this switch");
                 return Err((401, format!("{label}: only with the admin key, it can damage what is connected")));
             }
         }
         let body = update.to_string();
         let sent = self.jobs.tuned(&radio.id, &update, by, || {
-            let said = self.ask(radio, "/api/tune", Some(body.as_bytes()));
+            let said = self.ask_at(&way, radio, "/api/tune", Some(body.as_bytes()));
             (matches!(said, Ok((200, _))), said)
         });
         let (status, said) = match sent {
@@ -570,13 +577,6 @@ impl Front {
         };
         Ok(Answer::new(status, JSON, said))
     }
-    /// The switch that this tuning turns on and that puts voltage on the antenna.
-    fn powers(&self, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
-        // a driver nobody can read any more guards nothing, so nobody without the key tunes by it
-        let record = self.set.drivers.record(&radio.driver).map_err(|why| (409, unreadable(radio, &why)))?;
-        Ok(jobs::powers(&record, update))
-    }
-
     /// Whether a radio's job may be kept: what its driver says of its switches is read now, and again when it runs.
     fn may(&self, radio: &Radio) -> Result<(), Refused> {
         let Some(job) = &radio.job else { return Ok(()) };

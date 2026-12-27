@@ -21,9 +21,9 @@ pub mod watch;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
-use crate::drivers::powered;
+use crate::drivers::powering;
 
 /// The kinds of job there are.
 pub static KINDS: &[&Kind] = &[&watch::KIND, &decode::KIND];
@@ -125,16 +125,18 @@ fn band(job: &Job) -> Result<(), String> {
     Ok(())
 }
 
-/// The switch that `update` turns on and that puts a voltage on the antenna, by its label.
-pub fn powers(record: &Value, update: &Value) -> Option<String> {
-    let on = powered(&record["switches"], update, |s| s["powers_antenna"] == true);
-    on.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned())
+/// The switch that `update` turns on and that puts a voltage on the antenna, by its label: judged as for a radio that
+/// runs, by what this record says. A switch that the record does not have is refused.
+pub fn powers(record: &Value, update: &Value) -> Result<Option<String>, String> {
+    let said = json!({ "driver": { "id": record["id"] }, "limits": { "switches": record["switches"].as_array().cloned().unwrap_or_default() } });
+    let on = powering(&said, update)?;
+    Ok(on.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()))
 }
 
 /// Whether this job may tune a radio of this driver's record.
 pub fn guard(job: &Job, record: &Value) -> Result<(), String> {
     job.check()?;
-    match powers(record, &Value::Object(job.tuning.clone())) {
+    match powers(record, &Value::Object(job.tuning.clone()))? {
         Some(label) => Err(format!("{label}: no job switches this on, it can damage what is connected")),
         None => Ok(()),
     }

@@ -59,7 +59,7 @@ fn the_states_are_the_proven_ones() {
             "power" => {
                 let record = json!({ "switches": [{ "id": "x", "label": "X", "powers_antenna": case[1] }] });
                 let said = match case[2].as_str().unwrap() { "unsaid" => json!({}), "off" => json!({ "x": false }), "on" => json!({ "x": true }), _ => json!({ "x": "yes" }) };
-                assert_eq!((powers(&record, &said).is_some(), powers(&record, &json!({ "switches": said })).is_some()), (case[3] == true, case[3] == true), "{line}");
+                assert_eq!((powers(&record, &said).unwrap().is_some(), powers(&record, &json!({ "switches": said })).unwrap().is_some()), (case[3] == true, case[3] == true), "{line}");
                 seen[1] += 1;
             }
             "row" => {
