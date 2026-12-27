@@ -3686,6 +3686,15 @@ const audioProbe = async (page) => page.evaluate(async () => {
     const began = () => page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && window.__sdr.params);
     const radio = () => page.evaluate(() => [window.__sdr.demo, window.__sdr.params.freq, window.__sdr.params.rate, window.__sdr.params.listen]);
     const link = 'f=98.500&sr=4&listen=99.1';
+    // what needs a radio is off for the reader and looks it; the rest is not
+    const OFF = ['#btn-play', '#btn-bands', '#btn-setup', '#btn-pause', '#in-volume', '#goto'];
+    const FREE = ['#btn-radio', '#btn-explain', '#btn-shortcuts', '#lang-switch', '#theme-toggle', '#btn-flipper', '#rail button', '#slow-server-demo'];
+    const off = (ids) => page.evaluate((all) => all.map((id) => {
+      const el = document.querySelector(id);
+      return [id, !!el.closest('[inert]'), Number(getComputedStyle(el).opacity) < 1];
+    }), ids);
+    const all = (ids, is) => ids.map((id) => [id, is, is]);
+    const back = async () => assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-needs-radio]')].filter((el) => el.inert).length), 0, 'the controls are back');
     try {
       await page.goto(`${URL}openapi.json`); // the page before asks no more
       // the answer is held back until the page has said that it waits; a proxy's word for a slow server, and a lost connection, change nothing
@@ -3704,11 +3713,31 @@ const audioProbe = async (page) => page.evaluate(async () => {
         await page.setViewportSize({ width, height: 844 });
         const box = await page.evaluate(() => { const r = document.getElementById('slow-server').getBoundingClientRect(); return [r.left, r.right, r.height, window.innerWidth, document.documentElement.scrollWidth]; });
         assert.ok(box[0] >= 0 && box[1] <= box[3] && box[2] > 44 && box[4] <= box[3], `${width}: ${box}`);
+        assert.deepEqual(await off(OFF), all(OFF, true), `${width}: off`);
+        assert.deepEqual(await off(FREE), all(FREE, false), `${width}: free`);
         await page.locator('#slow-server').scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(OUT, `slow-server-${width}.png`) });
       }
+      // the keys of a radio do nothing, the help and the theme work, and the link stays as it was opened
+      await page.keyboard.press('m');
+      await page.keyboard.press('e');
+      await page.waitForSelector('#explain:not(.hidden)');
+      assert.match(await page.textContent('#explain-where'), /No radio has answered yet/);
+      assert.ok(await page.locator('#explain-parts dt').count() > 3);
+      await page.click('#explain-close');
+      const dark = () => page.evaluate(() => document.documentElement.classList.contains('dark'));
+      const was = await dark();
+      await page.click('#theme-toggle');
+      assert.equal(await dark(), !was);
+      await page.click('#theme-toggle');
+      await page.click('#btn-shortcuts');
+      await page.waitForSelector('#shortcuts-list dt');
+      await page.keyboard.press('Escape');
+      assert.equal(page.url(), `${URL}?${link}`);
+      assert.match(await page.getAttribute('#lang-switch', 'href'), /f=98\.500&sr=4&listen=99\.1/);
       answer();
       await began();
+      await back();
       assert.deepEqual(await radio(), [false, 98.5e6, 4e6, 99.1e6], 'the late answer opens what the link asks for');
       assert.equal(await page.isVisible('#slow-server'), false);
       assert.ok(asked >= 3, `${asked} questions`);
@@ -3731,6 +3760,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForURL(/[?&]demo=1/);
       await began();
       assert.equal((await radio())[0], true);
+      await back();
       await page.unroute('**/api/status*');
       // no server: nothing answers, or a file does
       for (const none of [(route) => route.abort(), (route) => route.fulfill({ contentType: 'application/octet-stream', body: 'none' })]) {
