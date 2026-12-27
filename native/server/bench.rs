@@ -117,7 +117,7 @@ fn main() {
     figure("native/server/profiles.rs: a package checked, kept and read again", fastest(50, || {
         let (own, file) = profiles.with(package).expect("it holds");
         profiles.keep(&own, &file).expect("a disk");
-        assert_eq!(profiles.read().0.profiles().count(), 5);
+        assert_eq!(profiles.read().0.profiles().count(), waveglass_profile::shipped().len() + 1);
     }), 300.0);
     let _ = std::fs::remove_dir_all(&dir);
     let file = std::env::temp_dir().join(format!("waveglass-bench-guests-{}.json", std::process::id()));
