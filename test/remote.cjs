@@ -532,6 +532,33 @@ const pages = () => new Promise((resolve) => {
     await stop(home);
   });
 
+  await step('a key whose call is lost is tried again while the radio plays on, and another radio is not', async () => {
+    const lost = { status: 502, type: 'text/html', body: 'bad gateway' };
+    cellar = await remote('cellar', '', 'key');
+    try {
+      await page.goto(`${APP}?remote=attic`);
+      await state(/listening only: tuning needs its key$/);
+      turned = lost;
+      await useKey(KEY);
+      await state(/^could not connect yet: the meeting place does not answer now\. It is called again until it answers\.$/);
+      assert.equal(await page.evaluate(() => window.__sdr.src.remote), 'attic', 'what was heard is still heard');
+      const n = await page.evaluate(() => window.__sdr.frames);
+      await page.waitForFunction((k) => window.__sdr.frames > k, n);
+      turned = null;
+      await state(/you may tune it$/, 60000);
+      await page.waitForFunction((key) => localStorage.getItem('waveglass.remote-key.attic') === key, KEY);
+      turned = lost;
+      await radios(page);
+      await page.click('[data-remote="cellar"]');
+      await state(/^could not connect: the meeting place does not answer now$/);
+      assert.equal(await page.evaluate(() => window.__sdr.src.remote), 'attic', 'the radio on the page stays');
+    } finally {
+      turned = null;
+      await page.evaluate(() => localStorage.clear());
+      await stop(cellar);
+    }
+  });
+
   await step('storage failures never turn a temporary key into a saved one', async () => {
     await page.goto(`${APP}?remote=attic`);
     await state(/listening only: tuning needs its key$/);
