@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import '../src/bands.js';
 import '../src/band-gain.js';
 
-const { wanted, change, standing } = globalThis.WaveglassBandGain;
+const { wanted, change, standing, found } = globalThis.WaveglassBandGain;
 const json = (file) => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'));
 const { bands } = json('server/bands.json');
 const adsb = bands.find((b) => b.id === 'ads-b');
@@ -70,4 +70,16 @@ test('a stage somebody moved is no longer the band\'s', () => {
   assert.deepEqual(standing(kept, { lna: 32, vga: 50, amp: 0 }), kept);
   assert.deepEqual(standing(kept, { lna: 32, vga: 30 }), { set: { lna: 32 }, was: { lna: 24 } });
   assert.deepEqual([standing(kept, { lna: 24, vga: 20 }), standing(null, { lna: 32 }), standing(kept, {})], [null, null, null]);
+});
+
+test('a radio somebody else left with the gain of the band gets its own start back, and nothing less than all of it counts', () => {
+  const stages = drivers.hackrf.gains;
+  const [lna, vga] = stages.map((s) => s.default);
+  const kept = found(adsb, stages, { lna: 32, vga: 50, amp: 0 });
+  assert.deepEqual(kept, { set: { lna: 32, vga: 50 }, was: { lna, vga } });
+  assert.deepEqual(change({ band: fm, stages, now: { lna: 32, vga: 50 }, kept }).gains, { lna, vga });
+  assert.deepEqual(found(adsb, drivers.rtlsdr.gains, { tuner: 49 }).was, { tuner: drivers.rtlsdr.gains[0].default });
+  assert.equal(found(adsb, stages, { lna: 32, vga: 48 }), null, 'a hand was there');
+  assert.deepEqual([found(fm, stages, { lna: 32, vga: 50 }), found(undefined, stages, { lna: 32, vga: 50 }), found(adsb, stages.map(({ default: _, ...s }) => s), { lna: 32, vga: 50 })],
+    [null, null, null], 'a band without a gain, no band, and a radio that does not say its start');
 });

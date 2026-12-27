@@ -112,6 +112,16 @@ const site = () => new Promise((resolve) => {
     await live(eva);
     assert.equal(await eva.isVisible('#btn-remote-share'), false);
     assert.equal(await tune(eva, 101), 'tuning this radio needs its key');
+    // the band of aircraft would bring its gain: a guest who only listens moves neither it nor the dial
+    const stands = async () => { const p = await (await fetch(`${radio}/api/params`)).json(); return [p.freq, p.rate, p.listen, p.lna, p.vga, p.amp]; };
+    const before = await stands();
+    await eva.fill('#goto', '1090');
+    await eva.press('#goto', 'Enter');
+    await eva.waitForTimeout(1000);
+    await eva.evaluate(() => document.querySelector('button[data-band="ads-b"]').click());
+    await eva.waitForTimeout(1000);
+    assert.deepEqual(await stands(), before);
+    assert.deepEqual(await eva.evaluate(() => (JSON.parse(localStorage.getItem('waveglass.state') || '{}').data || {}).gained || {}), {}, 'and the page keeps no gain it did not set');
   });
   await step('revoked, a guest is let go at once and the link opens nothing, and the other guest stays', async () => {
     guest('revoke', 'petr');

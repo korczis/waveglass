@@ -9,6 +9,8 @@
 //          own    the stages a link sets itself: they are its own. One it sets as the band did stays the band's:
 //                 it is the address of this page, loaded again
 //   standing(kept, now)      what of `kept` still stands: a stage somebody moved is that hand's; null for none
+//   found(band, stages, now)     the same for a radio that already stands in that band with all of its gain, set
+//                            by another page or a link: what stood before is unknown, so it is the radio's own start
 // A band without a gain gets back what stood before the last one, stage by stage, where no hand moved it since.
 (function (g) {
   const wanted = (band, stages) => Object.fromEntries(stages.filter((s) => band && band.gain && s.id in band.gain).map((s) => {
@@ -30,5 +32,10 @@
     const only = (gains) => Object.fromEntries(ids.map((id) => [id, gains[id]]));
     return ids.length ? { set: only(kept.set), was: only(kept.was) } : null;
   }
-  g.WaveglassBandGain = { wanted, change, standing };
+  function found(band, stages, now) {
+    const set = wanted(band, stages.filter((s) => Number.isFinite(s.default)));
+    const all = Object.keys(set).length && standing({ set, was: Object.fromEntries(stages.map((s) => [s.id, s.default])) }, now);
+    return all && Object.keys(all.set).length === Object.keys(set).length ? all : null;
+  }
+  g.WaveglassBandGain = { wanted, change, standing, found };
 })(globalThis);

@@ -510,7 +510,11 @@
   }
   /** The tune with the gain of the band it goes to, or with the one that stood before another band's (src/band-gain.js). */
   function withGain(to, band) {
-    const { gains, kept } = window.WaveglassBandGain.change({ band, stages: state.limits.gains || [], now: gainsNow(), kept: gained(), own: askedGains(to) });
+    const [stages, now] = [state.limits.gains || [], gainsNow()];
+    // a shared radio: another page opened the band it stands in, and only that page knows what stood before
+    const { band: here } = state.params ? window.WaveglassModules.resolve(VIEWS, aim(), { opened: state.opened }) : {};
+    const before = gained() || window.WaveglassBandGain.found(here, stages, now);
+    const { gains, kept } = window.WaveglassBandGain.change({ band, stages, now, kept: before, own: askedGains(to) });
     keepGain(kept);
     if (Object.keys(gains).length) to.gains = { ...gains, ...to.gains };
   }

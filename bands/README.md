@@ -43,7 +43,8 @@ nobody looked.
 The `gain` is set when you open the band, by a click, a link or the dial, within what the radio offers: more
 than it has means its most, and a stage it has not is left out. The sliders show it and change it, a gain in
 the link wins, and when you go to a band without a `gain`, what stood before comes back, also after the page
-is loaded again, unless you moved the slider
+is loaded again, unless you moved the slider. On a shared radio that another page left in such a band, the gain
+the radio starts with comes back: what stood before is known to that page alone
 ([`src/band-gain.js`](../src/band-gain.js)). It names stages only: no band switches an amplifier or a bias tee.
 
 A script has the whole of [Rhai](https://rhai.rs) and three helpers: `channels(#{ from, to, step,

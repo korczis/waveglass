@@ -212,6 +212,33 @@ const radio = (id, rates) => {
       await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
       assert.deepEqual([await radio(), await kept()], [[98e6, 16, 30], null]);
     });
+    await step('on a shared radio a page that looks changes nothing, and one that leaves the band another page opened leaves no gain behind', async () => {
+      await open('dongle', 'f=98&sr=2.4&lna=16&vga=20');
+      await page.waitForFunction(() => window.__sdr.params.lna === 16);
+      await type('1090');
+      await reads(1089.8e6, 2.4e6);
+      const context = await browser.newContext(); // somebody else's browser: it knows nothing of what stood before
+      try {
+        const other = await context.newPage();
+        await other.goto(`${url}/?bridge=dongle`);
+        await other.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params && window.__sdr.params.listen === 1090e6);
+        await other.reload();
+        await other.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params);
+        assert.deepEqual(await radio(), [1090e6, 32, 50]);
+        await other.fill('#goto', '98');
+        await other.press('#goto', 'Enter');
+        await other.waitForFunction(() => window.__sdr.last.listen === 98e6);
+        const start = json('drivers/sim.json').gains.map((s) => s.default);
+        assert.deepEqual(await radio(), [98e6, ...start]);
+      } finally { await context.close(); }
+      // the first page follows, and gives nothing back over what the other one set
+      await page.waitForFunction(() => window.__sdr.params.listen === 98e6);
+      await type('99');
+      await page.waitForFunction(() => window.__sdr.last.listen === 99e6);
+      assert.deepEqual([await radio(), await kept()], [[99e6, ...json('drivers/sim.json').gains.map((s) => s.default)], null]);
+      await open('dongle', 'f=98&sr=2.4&lna=16&vga=20');
+      await page.waitForFunction(() => window.__sdr.params.lna === 16);
+    });
     await step('a gain changed by hand stays when the band is left', async () => {
       await adsb();
       await tuneForm(page, { 'in-vga': '30' });
