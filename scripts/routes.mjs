@@ -30,6 +30,7 @@
 //                                                   live API and WebMCP answer from it)
 //   node scripts/routes.mjs [--root <dir>] --check  exit 1 when the committed file is stale
 import { modes } from './rust.mjs';
+import { esc } from './escape.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { KNOWLEDGE, loadKnowledge } from './knowledge.mjs';
 import { dirname, join } from 'node:path';
@@ -38,11 +39,11 @@ import { features as registry, matrix } from './existence.mjs';
 import { loadGuides, loadWritten } from './guides.mjs';
 import { prefix } from './i18n.mjs';
 
+export { esc };
+
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const ENTITIES = 'server/entities.json';
 
-export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;');
 export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const mhzSlug = (mhz) => `${String(mhz).replace('.', '-')}-mhz`;
 const firstSentence = (s) => String(s).split(/(?<=\.)\s/)[0];
@@ -349,7 +350,7 @@ export function href(r, path, from) {
 }
 
 /** Is `path` a page each language has (the landing, a catalogue, an entity, a figure with words in it), not a file they share? */
-const isPage = (r, path) => /^(?:$|#|app\/(?:$|[?#])|figures\/)/.test(path) || (path.endsWith('/') && r.byKey.has(path.split('/')[0]));
+const isPage = (r, path) => /^(?:$|#|(?:app|api)\/(?:$|[?#])|figures\/)/.test(path) || (path.endsWith('/') && r.byKey.has(path.split('/')[0]));
 
 /** The same routes as the pages of `lang` link them: page to page within it, and up to what every language shares. */
 export const inLanguage = (r, lang) => ({ ...r, lang });

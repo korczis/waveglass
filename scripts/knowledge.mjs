@@ -9,6 +9,9 @@ import '../src/wave.js';
 
 const { read: measures } = globalThis.WaveglassWave;
 
+import { tex } from './formula.mjs';
+import { equation, math as mathml } from './papers.mjs';
+
 const FILE = 'server/knowledge.json';
 const EMPTY = { sources: {}, vocabulary: {}, laws: {}, records: [] };
 export const loadKnowledge = (root) => (existsSync(join(root, FILE)) ? JSON.parse(readFileSync(join(root, FILE), 'utf8')) : EMPTY);
@@ -135,9 +138,17 @@ const AXES = { symbols: { time: 'symbols', frequency: 'symbol rates' }, audio: {
 const WIDTH = { symbols: 'the width that holds 99 % of the power, in symbol rates', audio: 'the width that holds 99 % of the power, in highest audio frequencies', carriers: 'the width that holds 99 % of the power, in carrier spacings',
   chirp: 'the width that holds 99 % of the power, in chirp bandwidths', chips: 'the width that holds 99 % of the power, in chip rates', channels: 'the width that holds 99 % of the power, in channel spacings' };
 
+/** The works a record rests on, for schema.org. */
+export const cited = (r, k) => references(r).map((id) => { const s = k.sources[id]; return { '@type': 'CreativeWork', name: s.title, url: s.url, publisher: { '@type': 'Organization', name: s.publisher }, ...(s.year ? { datePublished: String(s.year) } : {}) }; });
+
+/** The word the radio server's operation stands under. */
+export const radioTag = (path) => path.replace(/^\/api\//, '/').split('/')[1] || 'server';
+/** Where the Swagger page opens for an entity: at the operation that serves its kind, or at the operation it is (scripts/pages.mjs). */
+export const operationAt = (e) => (e.kind === 'operation' ? `api/?api=radio#/${radioTag(e.data.path)}/${e.id}` : `api/#/${e.plural}/get-${e.kind}`);
+
 /** What each page says, as component specs; `kit` is what scripts/pages.mjs builds its own with. */
-export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }) {
-  const mark = (refs, c, at) => `<a class="${LINK}" href="#ref-${refs.indexOf(c.source) + 1}">[${refs.indexOf(c.source) + 1}]</a>${at ? `, <span translate="no">${esc(c.at)}</span>` : ''}`;
+export function knowledgeSpecs({ alone, cell, code, contents, esc, ext, href, related, repoUrl, LINK, CELL_LINK, PRE, TITLES }) {
+  const mark = (refs, c, at, cls = LINK) => `<a class="${cls}" href="#ref-${refs.indexOf(c.source) + 1}">[${refs.indexOf(c.source) + 1}]</a>${at ? `, <span translate="no">${esc(c.at)}</span>` : ''}`;
   const list = (items) => `<ul class="space-y-2">${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
 
   const measured = (v, unit) => (typeof v === 'boolean' ? quantity(v) : `<span class="tabular-nums" translate="no">${esc(quantity(v, unit))}</span>`);
@@ -180,6 +191,38 @@ export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, 
       caption: `Computed in your browser from this record; the message is invented and nothing is transmitted.${said.join('')}` }];
   }
 
+  /** What the page is, before its parts: only what the record itself says, and how much stands behind it. */
+  function abstract(r) {
+    const computed = r.facts.filter((f) => f.law).length;
+    const counts = [`Sources cited: ${references(r).length}.`, `Facts: ${r.facts.length}, of them computed: ${computed}.`, `Questions left open: ${(r.gaps || []).length}.`];
+    return { type: 'prose', id: 'abstract', anchor: true, wide: true, title: 'Abstract', html: `<p>${esc(r.summary.en)}</p><p>${counts.map((c) => `<span>${c}</span>`).join(' ')}</p>` };
+  }
+
+  /** The formulas, numbered and drawn as mathematics; each with what it says and where it is written. */
+  const equations = (r, refs) => ({ type: 'prose', id: 'equations', anchor: true, wide: true, title: 'What it obeys', source: r.file,
+    html: r.formulas.map((f, i) => `${equation(tex(f.text), String(i + 1), i + 1, r.file, 'rounded-base focus:ring-2 focus:ring-brand')}<p>${esc(f.meaning.en)} ${mark(refs, f.cite, true)}</p>`).join('') });
+
+  /** Every value a law gave: the law, what it was given and what came out. */
+  function derivations(e, ctx) {
+    const r = e.data;
+    const { laws: all, vocabulary } = ctx.data.knowledge;
+    const value = (key) => { const f = r.facts.find((x) => x.key === key); return f && `<p>${esc(vocabulary[key].label.en)}: ${measured(f.value, vocabulary[key].unit)}</p>`; };
+    const rows = r.facts.filter((f) => f.law).map((f) => [cell(esc(vocabulary[f.key].label.en)), cell(math(all[f.law].formula, f.law)), cell(all[f.law].needs.map(value).join('')),
+      cell(measured(f.value, vocabulary[f.key].unit)), cell(alone(ctx, `law:${f.law}`, e.path))]);
+    return rows.length ? [{ type: 'table', id: 'derivations', wide: true, title: 'How its computed values come out', source: 'knowledge/laws', columns: ['Property', 'Formula', 'From', 'Value', 'The law'], rows }] : [];
+  }
+
+  /** The same record for a program: its file, the operation to try, and the tool an agent calls. */
+  function programs(e, ctx) {
+    const file = `${ctx.r.site}api/${e.plural}/${e.id}.json`;
+    const call = JSON.stringify({ name: 'entity', arguments: { kind: e.kind, id: e.id } });
+    const block = (text, label) => `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${label}"><code>${esc(text)}</code></pre>`;
+    return { type: 'prose', id: 'program', anchor: true, wide: true, title: 'From a program', source: 'server/mcp.json',
+      html: `<p>Everything on this page is also data, with every quotation and its source.</p><p><a class="${CELL_LINK}" href="${esc(href(ctx.r, operationAt(e), e.path))}">Try it in Swagger UI</a></p>`
+        + `${block(`curl ${file}`, 'A request')}<p>An agent asks the MCP server for the same:</p>${block(call, 'A call of the MCP tool')}` };
+  }
+  const math = (text, where) => `<span translate="no">${mathml(tex(text), where)}</span>`;
+
   function paper(e, ctx) {
     const r = e.data;
     const { knowledge } = ctx.data;
@@ -190,7 +233,7 @@ export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, 
       return [cell(esc(term.label.en)), cell(measured(f.value, term.unit), Array.isArray(f.value) ? f.value[0] : f.value), cell(f.note ? esc(f.note.en) : ''), cell(by(f))];
     };
     const facts = [...r.facts].sort((a, b) => Object.keys(knowledge.vocabulary).indexOf(a.key) - Object.keys(knowledge.vocabulary).indexOf(b.key));
-    const specs = [...glance(e, ctx), ...wave(r, ctx)];
+    const specs = [...glance(e, ctx), abstract(r), ...wave(r, ctx)];
     if (r.frequencies) {
       specs.push({ type: 'table', id: 'frequencies', wide: true, title: 'Where it is on the air', source: r.file, columns: ['Frequency', 'What is there', 'Reference'],
         rows: r.frequencies.map((f) => [cell(measured(f.from === f.to ? f.from : [f.from, f.to], 'Hz'), f.from), cell(esc(f.what.en)), cell(mark(refs, f.cite, true))]) });
@@ -200,10 +243,8 @@ export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, 
       specs.push({ type: 'table', id: 'statements', wide: true, title: 'What the sources say of it', source: r.file, columns: ['What it says', 'Reference'],
         rows: r.statements.map((s) => [cell(esc(s.text.en)), cell(mark(refs, s.cite, true))]) });
     }
-    if (r.formulas) {
-      specs.push({ type: 'table', id: 'formulas', wide: true, title: 'What it obeys', source: r.file, columns: ['Formula', 'What it says', 'Reference'],
-        rows: r.formulas.map((f) => [cell(`<span translate="no">${esc(f.text)}</span>`), cell(esc(f.meaning.en)), cell(mark(refs, f.cite, true))]) });
-    }
+    if (r.formulas) specs.push(equations(r, refs));
+    specs.push(...derivations(e, ctx));
     if (r.frame) {
       let at = 0; // where a part starts, as long as every part before it has one length
       specs.push({ type: 'table', id: 'frame', wide: true, title: 'How a frame is laid out', source: r.file, columns: ['Bits', 'Width', 'Part', 'Reference'],
@@ -214,14 +255,15 @@ export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, 
           return [cell(from === null ? '' : varies ? `${from}–` : f.bits === 1 ? `${from}` : `${from}–${at - 1}`, from ?? ''), cell(varies ? f.bits.join('–') : String(f.bits)), cell(esc(f.name.en)), cell(mark(refs, f.cite, true))];
         }) });
     }
-    if (r.recognise) specs.push({ type: 'prose', id: 'recognise', title: 'How to tell it on the screen', html: `<p>${esc(r.recognise.en)}</p>${r.recognise.source ? `<p>${mark(refs, r.recognise)}</p>` : ''}` });
-    if (r.gaps) specs.push({ type: 'prose', id: 'gaps', title: 'What is not settled here', html: list(r.gaps.map((g) => esc(g.en))) });
+    if (r.recognise) specs.push({ type: 'prose', id: 'recognise', title: 'How to tell it on the screen', html: `<p>${esc(r.recognise.en)}</p>${r.recognise.source ? `<p>${mark(refs, r.recognise, null, CELL_LINK)}</p>` : ''}` });
+    if (r.gaps) specs.push({ type: 'prose', id: 'gaps', title: 'Limits: what is not settled here', html: list(r.gaps.map((g) => esc(g.en))) });
     if (refs.length) specs.push({ type: 'prose', id: 'references', wide: true, title: 'References', html: `<ol class="list-decimal space-y-3 ps-5">${refs.map((id, i) => {
       const s = knowledge.sources[id];
       const said = cites(r).filter((c) => c.source === id);
       return `<li id="ref-${i + 1}" class="scroll-mt-24">${alone(ctx, `source:${id}`, e.path)}<p class="m-0 text-sm" translate="no">${esc([s.publisher, s.edition, s.year].filter(Boolean).join(', '))}</p>
         <ul class="mt-1 space-y-1 text-sm" lang="en" translate="no">${[...new Map(said.map((c) => [c.at + c.quote, c])).values()].map((c) => `<li>${esc(c.at)}: <q>${esc(c.quote)}</q></li>`).join('')}</ul></li>`; }).join('')}</ol>` });
-    return [...specs, script(ctx, r.file), ...related(ctx, e, TITLES)];
+    specs.push(programs(e, ctx), script(ctx, r.file));
+    return [{ ...specs[0], items: [...specs[0].items, ['In it', contents(specs.slice(1))]] }, ...specs.slice(1), ...related(ctx, e, TITLES)];
   }
   const script = (ctx, file) => ({ type: 'prose', id: 'record', wide: true, title: 'The record, whole', source: file,
     html: `<pre class="${PRE}" tabindex="0" translate="no" lang="en" aria-label="${file}"><code>${esc(readFileSync(join(ctx.root, file), 'utf8').trim())}</code></pre>` });
@@ -234,11 +276,11 @@ export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, 
       const label = (k) => esc(ctx.data.knowledge.vocabulary[k].label.en);
       const uses = ctx.data.knowledge.records.flatMap((r) => r.facts.filter((f) => f.law === l.id).map((f) => [r, f]));
       return [{ type: 'facts', id: 'facts', title: 'The law', source: `knowledge/laws/${l.id}.rhai`, items: [
-        ['Formula', `<span translate="no">${esc(l.formula)}</span>`], ['From', l.needs.map((k) => `<p>${label(k)}</p>`).join('')], ['It gives', label(l.gives)],
+        ['Formula', math(l.formula, l.id)], ['From', l.needs.map((k) => `<p>${label(k)}</p>`).join('')], ['It gives', label(l.gives)],
         ['A stated value may differ by', `${l.within * 100} %`], ['Why it holds', esc(l.why.en)]] },
       ...(uses.length ? [{ type: 'table', id: 'computed', wide: true, title: 'What it computed', source: FILE, columns: ['Of', 'Value'],
         rows: uses.map(([r, f]) => [cell(r.depth ? alone(ctx, `${r.kind}:${r.id}`, e.path) : esc(r.name.en), r.name.en), cell(measured(f.value, ctx.data.knowledge.vocabulary[l.gives].unit), f.value)]) }] : []),
-      script(ctx, `knowledge/laws/${l.id}.rhai`), ...related(ctx, e, TITLES)];
+      programs(e, ctx), script(ctx, `knowledge/laws/${l.id}.rhai`), ...related(ctx, e, TITLES)];
     },
     source(e, ctx) {
       const s = e.data;
@@ -247,7 +289,7 @@ export function knowledgeSpecs({ alone, cell, code, esc, ext, related, repoUrl, 
         ['Publisher', `<span translate="no">${esc(s.publisher)}</span>`], ...(s.edition ? [['Edition', `<span translate="no">${esc(s.edition)}</span>`]] : []), ...(s.year ? [['Year', String(s.year)]] : []), ['Kind of source', esc(s.kind)]] },
       { type: 'table', id: 'rests', wide: true, title: 'What rests on it', source: FILE, columns: ['Of', 'Place', 'Its words'],
         rows: rests.map(([r, c]) => [cell(alone(ctx, `${r.kind}:${r.id}`, e.path), r.name.en), cell(`<span translate="no">${esc(c.at)}</span>`), cell(`<q translate="no" lang="en">${esc(c.quote)}</q>`)]) },
-      ...related(ctx, e, TITLES)];
+      programs(e, ctx), ...related(ctx, e, TITLES)];
     },
   };
 }
