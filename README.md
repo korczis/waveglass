@@ -153,7 +153,8 @@ bar says what each part is.
   [Your radio from the public page](#your-radio-from-the-public-page).
 - **Comes back as you left it.** The radio, the open pane, each band's panel, the volume and the squelch are
   kept in this browser, listed in the About pane and forgotten with one button. Loading the page
-  again never tunes a radio others listen to, and never starts the sound.
+  again never tunes a radio others listen to, and never starts the sound. A link that says nothing of the
+  squelch leaves yours as it is; `sq=0` in it opens the page with the squelch off, `sq=12` at 12 dB.
 - **Opens a radio at home from anywhere.** A radio behind NAT waits at a small rendezvous, the page calls it
   there, and the two talk directly and encrypted over WebRTC: no port forwarded, no VPN. Everyone may listen
   when its owner says so; a tune needs its key. See
@@ -493,7 +494,9 @@ antenna. [Try it on invented radios](https://korczis.github.io/waveglass/app/?se
 **What a radio's process is.** The same program: `waveglass serve` starts `waveglass worker` for each radio
 (`native/radio`). SoapySDR and the device's module are loaded when a real device is opened; `waveglass find`
 lists the devices they see. Each listener has a queue of its own: a slow one loses its oldest data and the
-others notice nothing, which is [proven in Lean](proofs/Waveglass/Hub.lean). Why it is built so is
+others notice nothing, which is [proven in Lean](proofs/Waveglass/Hub.lean). A radio that gives more samples
+than its rate allows is giving old ones again, and is opened anew
+([proven](proofs/Waveglass/Pace.lean)). Why it is built so is
 [ADR 0017](.ai/repo/adrs/0017-the-radio-in-rust.md).
 
 The page lists them in the top bar, and `?bridge=garden` names one to every route of the API. Any number of
@@ -683,7 +686,11 @@ gain stages and switches with SoapySDR's names for them, the filter's share of t
 the radio leaves a spike at the centre; `server/driver.schema.json` checks it at start, and
 `GET /api/status` gives the page its limits from it. A tune sets any stage by
 its id (`{"gains": {"tuner": 30}, "switches": {"biastee": false}}`); the HackRF's `lna`, `vga` and
-`amp` stay as they were.
+`amp` stay as they were. A switch that puts a voltage on the antenna (`powers_antenna` in the record, told in
+`limits.switches`) is turned on by hand: no link touches it, a server of many radios asks for its admin key to turn it
+on (a server of one radio does not yet, see [#124](https://github.com/korczis/waveglass/issues/124)), and over the
+internet nobody can turn it on, whatever their key; they can turn it off. A radio's program older than this does not tell it: the shipped records then say it by the switch's id, so a driver of one's own must not give such
+a switch the id of a harmless one (`amp`).
 
 **The RTL-SDR was run on the hardware**: `"tested": true`. A dongle with the R820T tuner ran every
 sample rate of its record and received broadcast FM with stereo and RDS at the default gain of 30 dB,
@@ -1042,7 +1049,7 @@ same data to a program.
 | [The radio explains itself](.ai/repo/features/app-explained.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-app-explained) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Done means deployed and verified](.ai/repo/features/done-gate.md) | [yes](test/done.test.mjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-done-gate) | n/a | [yes](site/templates/index.html) | n/a | n/a |
 | [The site bar](.ai/repo/features/site-bar.md) | [yes](test/site.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-site-bar) | [yes](test/landing.cjs) | [yes](site/templates/index.html) | n/a | n/a |
-| [English and Czech](.ai/repo/features/two-languages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-two-languages) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](site/templates/base.html) | n/a |
+| [English and Czech](.ai/repo/features/two-languages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-two-languages) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](src/index.html) | n/a |
 <!-- existence:end -->
 
 ## Every entity has its own page

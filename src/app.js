@@ -120,7 +120,7 @@
     if (answered && picked) radios.close();
     return answered;
   } });
-  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s) });
+  const frontEnd = window.WaveglassFrontEnd({ box: $('front-end'), esc: (s) => esc(s), word: (s) => word(s), records: JSON.parse($('drivers').textContent) });
   const IQ_BLOCK = 20000; // 50 ms of the channel at 400 kS/s
   function browserReceiver() {
     return window.WaveglassDsp.receive(() => {
@@ -240,7 +240,7 @@
     return {
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
-      squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : q.has('f') ? 0 : board.get('squelch'),
+      squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : board.get('squelch'), // a link that says nothing of it leaves the reader's own
       module: q.get('module') || '', remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
       rxWhere: q.get('rx') === 'browser' || (!q.has('f') && board.get('receiver') === 'browser') ? 'browser' : 'server',
     };
@@ -251,6 +251,7 @@
     $('tune-error').textContent = text;
     $('tune-error').classList.remove('hidden');
   }
+  const sayLacking = () => notice(say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short));
   const beyond = (band) => say('{1} lies at {2} MHz. This radio receives {3} to {4} MHz.', word(band.label), window.WaveglassBandList.range(band), ...state.limits.freq.map((hz) => hz / 1e6));
   let began = false; // a radio has answered
   /** Whether what needs a radio can be used. The language, the theme, the help and a Flipper need none. */
@@ -300,7 +301,7 @@
     }
     q.set('step', String(state.step));
     if (state.module) q.set('module', state.module); else q.delete('module');
-    if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
+    if (state.squelch || q.has('f')) q.set('sq', String(state.squelch)); else q.delete('sq'); // off is said too: who opens the link may have one
     if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
     if (state.src.remote) q.delete('demo');
     if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
@@ -415,11 +416,9 @@
       err.classList.add('hidden');
       adopt(params, before);
       if (state.lacking) { // said until the next tune
-        err.textContent = say('This radio has no receiver {1}: it goes on with {2}. A package adds it (Receivers, under Audio).', state.lacking, profile().short);
-        err.classList.remove('hidden');
-        state.lacking = '';
+        sayLacking();
       } else if (state.notice) notice(state.notice);
-      state.notice = '';
+      state.notice = state.lacking = '';
       return true;
     } catch (e) {
       if (ticket !== latest) return false;
@@ -720,6 +719,8 @@
   const HANDLE = 12; // px, at most: two close edges share the room between them
   let grip = 0; // where in the handle the pointer took hold, px from its middle
   let handle = HANDLE;
+  let widthHeld = 0; // the channel's width when the press took hold of an edge
+  let edgeMoved = false; // this press has set the width, so its end is no click
   let edgesDrawn = '';
   function paintEdges(xs) {
     const chart = charts['chart-spectrum'];
@@ -737,9 +738,9 @@
         draggable: 'horizontal', ignore: !at.length || !chart.containPixel({ gridIndex: 0 }, [x, top + 1]),
         shape: { x: 0, y: 0, width: handle, height: bottom - top }, style: { fill: 'rgba(0,0,0,0)' },
         // the pointer, not the handle, decides: a redraw puts the handle back on the step
-        ondragstart: (ev) => { grip = ev.offsetX - (ev.target.x + handle / 2); },
+        ondragstart: (ev) => { grip = ev.offsetX - (ev.target.x + handle / 2); widthHeld = width(); },
         // each edge moves its own way: the left one past the dial only narrows the channel
-        ondrag: (ev) => setWidth(edgeWidth(chart, i, ev.offsetX - grip, top), false),
+        ondrag: (ev) => { setWidth(edgeWidth(chart, i, ev.offsetX - grip, top), false); edgeMoved ||= width() !== widthHeld; },
         ondragend: (ev) => { edgesDrawn = ''; setWidth(edgeWidth(chart, i, ev.offsetX - grip, top)); } };
     }) });
   }
@@ -1258,11 +1259,13 @@
   const AIM_PX = 8;
   function clickToListen(id) {
     const chart = charts[id];
-    chart.getZr().on('click', (ev) => {
+    $(id).addEventListener('pointerdown', () => { edgeMoved = false; }, { capture: true });
+    window.WaveglassPan.presses($(id), (px, py) => {
+      if (edgeMoved) return;
       if (id === 'chart-analysis' && view() === 'history') return;
-      if (!chart.containPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY])) return;
-      const [x] = chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX, ev.offsetY]);
-      const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [ev.offsetX + AIM_PX, ev.offsetY])[0] - x) * 1e6;
+      if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return;
+      const [x] = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
+      const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [px + AIM_PX, py])[0] - x) * 1e6;
       const signals = (state.signals || []).filter((s) => s.live).map((s) => s.hz);
       const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: (at) => snap(at, state.step) });
       if (hz !== state.dial || !state.params.listen) setDial(hz, true);
@@ -2614,6 +2617,16 @@
     if (await remotes.choose(id, key || undefined) && (!key || state.src.verified)) radios.close();
   }
 
+  /** Says which switch of this radio the link asked for in vain, after an error its tune may have shown. */
+  function sayHeldBack(link) {
+    const held = frontEnd.heldBack(link).join(', ');
+    if (!held) return;
+    const box = $('tune-error');
+    const before = box.classList.contains('hidden') ? [] : [box.textContent];
+    box.textContent = [...before, say('{1} was left as it was: it puts a voltage on the antenna, so no link turns it on or off. That is done by hand.', held)].join(' ');
+    box.classList.remove('hidden');
+  }
+
   // ---- boot -----------------------------------------------------------------------------------------
   const PATIENCE_MS = 10000; // after this the page says that it waits for its server
   const ASK_MS = 60000;      // an answer that takes longer is asked for again
@@ -2678,6 +2691,7 @@
     takeLimits(s ? s.limits : { ...window.WaveglassDemo.LIMITS, profiles: SHIPPED });
     buildForm(state.limits);
     Object.assign(url.tune, frontEnd.fromUrl(new URLSearchParams(location.search))); // the radio has said its gains
+    const link = new URLSearchParams(location.search); // before the address is written anew
     initRadio();
     initDial();
     initMemories();
@@ -2707,7 +2721,11 @@
     // a link tunes when it is opened; loading the page again leaves a shared radio where its listeners have it
     const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
     const tuned = !url.remote && !again && Object.keys(url.tune).length > 0 && await tune(url.tune);
+    // a link that tuned nothing says now what this radio lacks; the next tune, of something else, must not
+    if (state.lacking && state.params && !state.refused) sayLacking();
+    state.notice = state.lacking = '';
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
+    if (!url.remote) sayHeldBack(link);
     applySquelch();
     paintPlay();
     if (url.explain) setExplain(true, true);
@@ -2718,7 +2736,7 @@
       connect();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) openRemote(url.remote, key);
+    if (url.remote) openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
     paintRadios();

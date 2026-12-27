@@ -17,7 +17,7 @@ use std::time::Duration;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::drivers::Drivers;
+use crate::drivers::{powered, Drivers};
 use crate::profiles::{self, Own, Profiles};
 use crate::gateway::{back, passed};
 use crate::http::{Answer, Asked, Server, Unread};
@@ -454,11 +454,8 @@ impl Front {
     fn powers(&self, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
         // a driver nobody can read any more guards nothing, so nobody without the key tunes by it
         let record = self.set.drivers.record(&radio.driver).map_err(|why| (409, format!("the driver of {} is not readable: {why}", radio.name)))?;
-        let guarded = record["switches"].as_array().into_iter().flatten().filter(|s| s["powers_antenna"] == true);
-        // the radio takes a switch by itself or among `switches`; anything but a plain "off" counts as on
-        let on = |v: Option<&Value>| v.is_some_and(|v| *v != json!(false));
-        Ok(guarded.filter(|s| s["id"].as_str().is_some_and(|id| on(update.get(id)) || on(update["switches"].get(id))))
-            .map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()).next())
+        let on = powered(&record["switches"], update, |s| s["powers_antenna"] == true);
+        Ok(on.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned()))
     }
 
     /// Takes out of a radio's start-up tuning every switch that powers the antenna.

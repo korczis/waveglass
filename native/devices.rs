@@ -443,6 +443,31 @@ mod tests {
         assert_eq!((&back["device"], &back["values"]), (&json!(1), &json!({ "speed": 400 })));
     }
 
+    /// No half of the first place makes a position with one of the second, which would lie some twenty degrees away,
+    /// and what was refused spoils none that follows.
+    #[test]
+    fn a_stale_half_makes_no_position_and_spoils_none() {
+        let centre = 1_090_500_000.0;
+        let air = |lon: f64, seed| {
+            let (mut sky, mut iq) = (Squitters::new(4e6, -5e5), Vec::new());
+            sky.add(Aircraft { lon, ..craft() });
+            sky.set_noise(-55.0, seed);
+            sky.process(12_000_000, &mut iq);
+            iq
+        };
+        let mut d = Devices::new(4_000_000, vec![record("mode-s")]).unwrap();
+        let mut shown = Vec::new();
+        // the same aircraft half a minute later and elsewhere, over a break of unknown length
+        for (epoch, iq, began) in [(0, air(14.3, 3), 50.0), (1, air(14.9, 4), 83.0)] {
+            for (k, b) in iq.chunks(65_536).enumerate() {
+                d.process(&Block { epoch, ..block(4_000_000, centre, k * 65_536, b.len()) }, b, began + (k * 65_536 + b.len()) as f64 / 4e6);
+                shown.extend(d.report()["devices"][0]["values"]["longitude"].as_f64());
+            }
+        }
+        assert!(shown.iter().all(|x| (x - 14.3).abs() < 0.02 || (x - 14.9).abs() < 0.02), "{shown:?}");
+        assert!((shown[0] - 14.3).abs() < 0.02 && (shown[shown.len() - 1] - 14.9).abs() < 0.02, "{shown:?}");
+    }
+
     fn craft() -> Aircraft {
         Aircraft { icao: 0xABCDEF, category: 0xA3, callsign: *b"SIM101  ", lat: 50.1, lon: 14.3, altitude_ft: 12_000.0,
             speed_kt: 300.0, track_deg: 90.0, vertical_fpm: -640.0, level_db: -25.0, carrier_hz: 0.0 }

@@ -16,22 +16,29 @@
   // What a panel draws besides the spectrum: readings of devices, of any kind or of one.
   const NEEDS = { devices: () => true, sky: (p) => p.category === 'aircraft', map: (p) => p.category === 'aircraft' };
 
+  // In whole hertz, as a radio is tuned: 512.0003 * 1e6 is a hair over 512000300, and a band's own edge would lie outside it.
+  const whole = (mhz) => Math.round(mhz * HZ);
   // A band's limits, read again only when its channels or parts are others (the editor puts new ones in).
   const known = new WeakMap();
   function limits(band) {
     let its = known.get(band);
-    if (!its || its.plan !== band.plan || its.parts !== band.parts) known.set(band, its = { plan: band.plan, parts: band.parts, ...edges(band) });
+    if (!its || its.plan !== band.plan || its.parts !== band.parts) {
+      its = { plan: band.plan, parts: band.parts, ...edges(band),
+        channels: band.plan.map((c) => ({ hz: whole(c.mhz), name: c.name })),
+        spans: band.parts.map((p) => ({ from: whole(p.from), to: whole(p.to), name: p.name })) };
+      known.set(band, its);
+    }
     return its;
   }
   /** The closest hold a band has on a frequency, the narrowest thing first; null when it has none. */
   function holds(band, hz) {
-    const { from, to } = limits(band);
+    const { from, to, channels, spans } = limits(band);
     const near = Math.min(band.width, band.step) / 2;
     if (hz < from - near || hz > to + near) return null;
-    const channel = band.plan.find((c) => Math.abs(c.mhz * HZ - hz) <= near);
+    const channel = channels.find((c) => Math.abs(c.hz - hz) <= near);
     if (channel) return { grade: 0, name: channel.name };
     if (hz < from || hz > to) return null;
-    const part = band.parts.find((p) => p.from * HZ <= hz && hz <= p.to * HZ);
+    const part = spans.find((p) => p.from <= hz && hz <= p.to);
     return part ? { grade: 1, name: part.name } : { grade: 2, name: '' };
   }
   /** Written by hand first; then the closest hold; then what can be listened to. Less is better. */

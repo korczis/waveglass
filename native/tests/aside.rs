@@ -58,8 +58,10 @@ fn a_thread_that_broke_with_items_waiting_is_started_again() {
     assert!(a.offer_within(2, 1) && a.offer_within(2, 2) && !a.offer_within(2, 3));
     gate.send(()).unwrap();
     let from = std::time::Instant::now();
-    while !a.offer_within(2, 4) { assert!(from.elapsed() < LONG); std::thread::sleep(Duration::from_millis(5)); }
+    let mut refused = 1;
+    while !a.offer_within(2, 4) { refused += 1; assert!(from.elapsed() < LONG); std::thread::sleep(Duration::from_millis(5)); }
     assert_eq!(hear.recv_timeout(LONG), Ok(4), "what waited for the broken one is gone");
+    assert_eq!(a.lost(), refused + 2, "and counted");
 }
 #[test]
 fn it_ends_when_nothing_comes_and_starts_again_with_nothing_kept() {

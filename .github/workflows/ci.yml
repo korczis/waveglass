@@ -425,7 +425,7 @@ jobs:
     name: Verify production
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30  # it takes about 16 and grows with the site; the limit is there for a check that hangs
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
