@@ -42,11 +42,11 @@
     let seen = null;
     const asked = (source) => {
       seen = source;
-      $('profile-put').textContent = say(source === null ? 'Check and add' : 'Add it with these expressions');
+      $('profile-put').textContent = source === null ? say('Check and add') : say('Add it with these expressions');
     };
     function warn(rules) {
       says([say('This package decides by expressions of its own. They only compute: they cannot transmit, change the radio or reach a file or the network. Read them, then add it.'),
-        ...Object.entries(rules).map(([name, text]) => `${word(window.WaveglassProfiles.RULES[name] || name)}: ${text}`)]);
+        ...Object.entries(rules).map(([name, text]) => `${word((window.WaveglassProfiles.RULES[name] || { about: name }).about)}: ${text}`)]);
     }
     async function put() {
       $('profile-put').disabled = true;

@@ -9,7 +9,7 @@ import { JSDOM } from 'jsdom';
 const at = (f) => new URL(`../${f}`, import.meta.url);
 const { window } = new JSDOM(readFileSync(at('src/index.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://radio.example/' });
 Object.assign(globalThis, { window, document: window.document, sessionStorage: window.sessionStorage });
-window.WaveglassProfiles = { RULES: { squelch: 'Squelch' } };
+window.WaveglassProfiles = { RULES: { squelch: { about: 'Squelch' } } };
 await import('../src/profile-editor.js');
 
 const $ = (id) => document.getElementById(id);

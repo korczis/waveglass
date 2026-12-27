@@ -147,12 +147,12 @@
   // ---- a profile's parameters as controls: what a package declares is what the page shows -------------
   const FIELD = 'bg-neutral-secondary-medium border border-default-medium text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full h-11';
   const SWITCH = "relative w-9 h-5 shrink-0 bg-neutral-quaternary rounded-full peer peer-focus:ring-4 peer-focus:ring-brand-medium peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-default-medium after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand";
-  const RULES = { floor: 'Noise floor', squelch: 'Squelch', afc: 'Follow the carrier' };
+  const RULES = { floor: { about: 'Noise floor' }, squelch: { about: 'Squelch' }, afc: { about: 'Follow the carrier' } };
   function controls(profile, { esc, word, say = word }) {
     // a receiver that decides by expressions of its own says so where its settings are
     const own = Object.entries(profile.rules || {});
     const rules = own.length ? `<div class="mb-2 text-xs text-body"><p class="font-medium text-heading">${esc(say('This receiver decides by its own expressions'))}</p>${own.map(([name, text]) =>
-      `<p class="mt-1">${esc(word(RULES[name] || name))}: <code class="break-words">${esc(text)}</code></p>`).join('')}<p id="rules-wrong" role="status" class="mt-1 text-fg-danger-strong"></p></div>` : '';
+      `<p class="mt-1">${esc(word((RULES[name] || { about: name }).about))}: <code class="break-words">${esc(text)}</code></p>`).join('')}<p id="rules-wrong" role="status" class="mt-1 text-fg-danger-strong"></p></div>` : '';
     // the width and the squelch have their own sliders beside the dial
     return rules + Object.entries(profile.parameters).filter(([k]) => k !== 'width' && k !== 'squelch').map(([k, p]) => {
       const id = `in-${esc(k)}`;
