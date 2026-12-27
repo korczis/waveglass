@@ -55,7 +55,9 @@ async function step(name, fn) {
   const consoleErrors = [];
   // a page of its own context, so its theme and its media are its own; its errors are kept
   const open = async (viewport = { width: 1440, height: 900 }) => {
-    const p = patient(await (await browser.newContext({ viewport })).newPage());
+    const context = await browser.newContext({ viewport });
+    await require('./panes.cjs').nobodyWaits(context);
+    const p = patient(await context.newPage());
     p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${p.url()}: ${m.text()}`); });
     p.on('pageerror', (e) => consoleErrors.push(`${p.url()}: ${e.message}`));
     return p;
