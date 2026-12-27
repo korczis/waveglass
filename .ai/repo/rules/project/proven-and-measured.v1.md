@@ -21,7 +21,8 @@ no test, figure or proof said how deep the audio must stand.
 # Required behaviour
 
 - `proofs/registry.json` names for each module its `test`, `bench` and `proof`, or
-  `"proof": { "none": "<why>" }` where it computes and decides nothing.
+  `"proof": { "none": "<why>" }` where it computes and decides nothing. A module named twice is refused: JSON
+  keeps the last entry, so a join of two branches would drop the other in silence.
 - A proof is about the module's own definitions, with no `sorry` and no axiom of its own.
   `proofs/Cases.lean` prints what the proven definitions answer. The gate holds the page's code to it, and
   Rust's own tests read the same answers from files the gate keeps current (`proven.jsonl`), so what has cases
@@ -36,6 +37,9 @@ The gate itself measures the coverage and runs the benchmarks of JavaScript modu
 three entries here; its benchmark is a step of its own in CI (`cargo bench -- --check`), and its coverage is judged
 by `project.new-code-tested`, which asks for every changed line and not for 100 % of the file. Not every proof has
 cases in `proofs/Cases.lean`: the device decoder has none yet.
+
+The owner's measure is wider: a capability also needs an example and its documentation. The gate asks for neither
+yet, so a registered module is tested, measured and proven, and not by that alone complete.
 
 # Failure behaviour
 

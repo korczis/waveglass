@@ -58,6 +58,18 @@ test('a script that runs and keeps the contract is the view, and stays in this b
   await settle();
   assert.deepEqual([w.changes[1], w.kept(), w.says(), w.$('band-script').value], [['fm', 'FM'], {}, [['The original is back.'], true], SCRIPTS.fm]);
 });
+test('a browser that keeps nothing is said, and neither the view nor what was kept changes', async () => {
+  const w = made({ kept: JSON.stringify({ fm: script('Mine') }) });
+  const kept = localStorage.getItem(KEY);
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => kept, setItem() { throw new Error('QuotaExceededError'); } } });
+  w.editor.open('fm');
+  await w.write(script('Newer'));
+  assert.deepEqual(w.says(), [['This browser did not keep your version, so the view stays as it was: its storage is full or closed to this page.'], false]);
+  w.$('band-reset').click();
+  await settle();
+  assert.deepEqual(w.says(), [['This browser could not forget your version: check the storage of this site.'], false]);
+  assert.deepEqual([w.changes, w.$('band-script').value], [[], script('Newer')]);
+});
 test('one that is wrong is said, and changes nothing', async () => {
   const w = made();
   w.editor.open('fm');

@@ -9,7 +9,8 @@
     let rhai = null;
     let id = null;
     const kept = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; } };
-    const store = (all) => localStorage.setItem(KEY, JSON.stringify(all));
+    /** Whether the browser keeps them: its storage may be full, or closed to this page. */
+    const store = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all)); return true; } catch (_) { return false; } };
     const load = async () => { rhai = rhai || await interpreter(await wasm()); return rhai; };
 
     /** A script's band, or what is wrong with it. */
@@ -39,14 +40,15 @@
       const source = $('band-script').value;
       const of = id; // another band may be open by the time the interpreter is there
       const { band, wrong } = await run(of, source);
-      if (of === id) says(wrong || [say('The view runs your version. It stays in this browser.')], !wrong);
-      if (wrong) return;
-      store({ ...kept(), [of]: source });
+      // told once it is so: a version the browser does not keep is not the view either
+      const bad = wrong || (store({ ...kept(), [of]: source }) ? null : [say('This browser did not keep your version, so the view stays as it was: its storage is full or closed to this page.')]);
+      if (of === id) says(bad || [say('The view runs your version. It stays in this browser.')], !bad);
+      if (bad) return;
       onChange(of, band);
     }
     async function reset() {
       const { [id]: _, ...rest } = kept();
-      store(rest);
+      if (!store(rest)) { says([say('This browser could not forget your version: check the storage of this site.')]); return; }
       $('band-script').value = scripts[id];
       says([say('The original is back.')], true);
       onChange(id, (await run(id, scripts[id])).band);
