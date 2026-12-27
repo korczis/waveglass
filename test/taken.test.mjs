@@ -1,0 +1,85 @@
+// The card for a radio that works for its job (src/taken.js), every line and branch, over the page's own HTML in jsdom.
+// The same card on a real server and in a real browser: test/many.cjs. Run: node --test test/taken.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { beforeEach, mock, test } from 'node:test';
+import { JSDOM } from 'jsdom';
+
+const at = (f) => new URL(`../${f}`, import.meta.url);
+const { states } = JSON.parse(readFileSync(at('test/job-states.json'), 'utf8'));
+const { window } = new JSDOM(readFileSync(at('src/index.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/g, ''));
+globalThis.window = window;
+await import('../src/taken.js');
+const $ = (id) => window.document.getElementById(id);
+const say = (text, ...v) => text.replace(/\{(\d+)\}/g, (_, n) => v[n - 1]);
+const REFUSED = 'this radio works for its job watch: take it over first, with take';
+const { held } = states.paused;
+mock.timers.enable({ apis: ['setTimeout', 'Date'], now: (held.until - 3600) * 1000 });
+
+const seen = () => !$('taken').classList.contains('hidden');
+const text = () => $('taken-text').textContent;
+const offers = () => ['taken-yes', 'taken-no'].filter((id) => !$(id).classList.contains('hidden')).map((id) => $(id).textContent);
+let did;
+let card;
+beforeEach(() => {
+  for (const id of ['taken-yes', 'taken-no']) $(id).replaceWith($(id).cloneNode(true));
+  did = [];
+  card = window.WaveglassTaken({ $, say, word: String, tune: (u) => did.push(['tune', u]), give: () => did.push(['give']), ask: () => did.push(['ask']) });
+  card.leave();
+});
+
+test('a tuning the job stands in the way of is offered again, as a take-over', () => {
+  assert.equal(card.refused('freq must be within 1..2 Hz', { freq: 3 }), false);
+  assert.equal(seen(), false);
+  assert.equal(card.refused(REFUSED, { freq: 98e6 }), true);
+  assert.match(text(), /works for its job watch\. Take it over\?/);
+  assert.deepEqual(offers(), ['Take over', 'Leave it']);
+  $('taken-yes').click();
+  assert.deepEqual([did, seen()], [[['tune', { freq: 98e6, take: 'page' }]], false]);
+  card.refused(REFUSED, { freq: 98e6 });
+  $('taken-no').click();
+  assert.deepEqual([did.length, seen()], [1, false], 'left alone, nothing is sent');
+});
+
+test('who has the radio and for how long is said, looked at again, kept or given back', () => {
+  card.show(states.running);
+  assert.equal(seen(), false);
+  card.show(states.paused);
+  assert.equal(text(), 'Somebody at a page of this server has this radio; its job watch waits. It goes back in 60 min, or when nobody listens.');
+  assert.deepEqual(offers(), ['Keep it', 'Give back']);
+  assert.equal($('taken').classList.contains('border-warning'), false);
+  mock.timers.tick(10_000);
+  assert.deepEqual(did, [['ask']]);
+  card.show({ ...states.paused, held: { by: 'a later word', until: Date.now() / 1000 + 290 } });
+  assert.match(text(), /^a later word has this radio.* in 5 min/);
+  assert.ok($('taken').classList.contains('border-warning'), 'the last minutes are told apart');
+  $('taken-yes').click();
+  assert.deepEqual(did.at(-1), ['tune', { take: 'page' }]);
+  card.show(states.paused);
+  $('taken-no').click();
+  assert.deepEqual([did.at(-1), seen()], [['give'], false]);
+  card.show(states.starting);
+  assert.equal(text(), 'The radio went back to its job watch.');
+  assert.deepEqual(offers(), ['Close']);
+  $('taken-no').click();
+  assert.deepEqual([did.at(-1), seen()], [['give'], false], 'closing gives nothing back twice');
+  assert.equal(did.filter(([what]) => what === 'give').length, 1);
+});
+
+test('a job that is gone, a question that stands, and another radio', () => {
+  card.show(states.paused);
+  card.show(undefined);
+  assert.equal(text(), 'This radio has no job any more.');
+  card.show(states.paused);
+  card.refused(REFUSED, { freq: 1 });
+  card.show(states.paused);
+  assert.match(text(), /Take it over\?/, 'a look at the radio does not take the question away');
+  card.show(states.running);
+  assert.match(text(), /Take it over\?/);
+  card.show(states.paused);
+  card.leave();
+  assert.equal(seen(), false);
+  mock.timers.tick(60_000);
+  assert.deepEqual(did, [], 'the radio before is not asked any more');
+  assert.equal(window.WaveglassTaken.minutes(10, 20), 0);
+});

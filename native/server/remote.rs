@@ -106,6 +106,15 @@ pub fn enough(sdp: &str, stun: bool, relay: bool, past: Duration, times: &Times)
 }
 
 /// What identifies one end of a connection: the hashes of its certificate.
+/// A tuning as this door passes it on: whoever takes the radio over through it is somebody far away.
+fn by_remote(update: &Value) -> Value {
+    let mut update = update.clone();
+    if update.get("take").is_some_and(|t| *t != json!(false)) {
+        update["take"] = json!("remote");
+    }
+    update
+}
+
 fn fingerprints(sdp: &str) -> String {
     let mut all: Vec<_> = sdp.lines().filter(|l| shows(l, "a=fingerprint:")).map(str::trim).collect();
     all.sort_unstable();
@@ -309,7 +318,7 @@ impl Host {
             Some("readings") => self.bridge.read("/api/readings?limit=100"),
             Some("tune") if !self.tunes(who) => Err(Refused::new(401, "tuning this radio needs its key")),
             Some("tune") if !ask["update"].is_object() => Err(Refused::new(400, "a tune carries what to change")),
-            Some("tune") => self.bridge.tune(&ask["update"], &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
+            Some("tune") => self.bridge.tune(&by_remote(&ask["update"]), &if self.token.is_empty() { String::new() } else { format!("Bearer {}", self.token) }),
             _ => Err(Refused::new(400, "ask for hello, status, tuning, plan, readings or tune")),
         }
     }

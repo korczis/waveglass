@@ -111,6 +111,14 @@
       audioSource: () => (state.rxWhere === 'browser' ? browserReceiver() : at('api/audio')),
     };
   }
+  // a radio at work for its job, and who took it over (src/taken.js)
+  const taken = window.WaveglassTaken({ $, say, word: (s) => word(s), ask: () => refreshStatus(), tune: (u) => tune(u),
+    async give() {
+      if (locked()) { askKey(); return; }
+      const { src } = state;
+      const params = await src.tune({ give: true }).catch((e) => { teller('tune-error')(heard(e.message), true); $('tune-error').classList.remove('hidden'); });
+      if (params && src === state.src) await refreshStatus();
+    } });
   const live = serverSource();
   const selectRadio = window.WaveglassRadioChoice();
   let sourceVersion = 0; // two different bridges can share the same live source object
@@ -359,6 +367,7 @@
         err.classList.remove('hidden');
         state.lacking = '';
       }
+      if (update.take) await refreshStatus();
       return true;
     } catch (e) {
       if (ticket !== latest) return false;
@@ -369,8 +378,10 @@
         return tune({ ...update, __retried: true });
       }
       state.refused = e.message;
-      err.textContent = heard(e.message);
-      err.classList.remove('hidden');
+      if (!taken.refused(e.message, update)) {
+        err.textContent = heard(e.message);
+        err.classList.remove('hidden');
+      }
       if (state.params && !pending) { // show what is in force
         state.dial = state.params.listen || state.params.freq;
         renderDial();
@@ -2045,6 +2056,7 @@
       const label = word(dev.label || dev.error || say('no device'));
       $('page-title').textContent = say('{1} on {2}', state.demo ? say('Simulated radio') : label.replace(/ #\d+.*/, ''), word(s.station));
       $('foot-revision').textContent = s.revision.slice(0, 7);
+      taken.show(s.job);
       state.station = word(s.station);
       if (!state.demo && !state.src.usb) gear.send({ type: 'named', id: idOf(state.src), title: state.station });
       $('token-form').classList.toggle('hidden', !s.tune_needs_token);
@@ -2214,6 +2226,12 @@
       }
       onlyKnown('tune', a);
       for (const k of ['fft', 'lna', 'vga', 'amp', 'gains', 'switches', 'mode', 'deemph', 'blend', 'stereo']) if (k in a) u[k] = a[k];
+      if (a.give_back) {
+        const back = await state.src.tune({ give: true });
+        await refreshStatus();
+        return back;
+      }
+      if (a.take_over) u.take = 'agent';
       const now = await agentTune(u);
       if (u.mode) setStep(profile().presentation.step);
       return now;
@@ -2310,6 +2328,7 @@
     state.src = src;
     state.demo = src.simulated;
     if (survey) survey.begin();
+    if (old !== src || again) taken.leave();
     $('demo-banner').classList.toggle('hidden', !state.demo);
     await stopped;
     if (old !== src && old.close) await old.close();

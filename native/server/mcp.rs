@@ -249,6 +249,14 @@ pub fn tuning(args: &Value) -> Told {
             "span_mhz" => ("rate", 1e6),
             "listen_mhz" => ("listen", 1e6),
             "width_khz" => ("width", 1e3),
+            "take_over" => {
+                body.insert("take".into(), if *v == json!(true) { json!("agent") } else { v.clone() });
+                continue;
+            }
+            "give_back" => {
+                body.insert("give".into(), v.clone());
+                continue;
+            }
             _ => {
                 body.insert(key.clone(), v.clone());
                 continue;

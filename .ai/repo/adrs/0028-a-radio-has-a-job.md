@@ -56,8 +56,6 @@ the first is listened to, and nothing is received with no page open.
    HTTP, MCP and remote access alike. Who may tune can **take over**: the job is paused, everybody sees by whom, and
    it goes on when it is given back, when the one who took it has been gone for the time the job names, or at an
    upper bound the server sets, so a tab left open holds no job for ever. After a restart nobody holds a radio.
-   Until the take-over is delivered, a tuning moves the radio as today, and the job says that it is elsewhere and
-   returns when asked.
    Listening inside the band the radio already receives takes nothing over.
 5. **Open, shown and heard are three things.** Any number of radios may be running, one is shown in detail and one
    is heard. Showing another radio changes neither the sound nor any job. Closing a detail stops nothing.
@@ -124,3 +122,22 @@ What building `watch` showed (2026-12-26, `feature/radio-jobs-watch`):
 - A job is one of the radio's readers, so the number of `viewers` alone does not say that nobody uses the radio. The
   status says how many of them are jobs.
 - Results are kept in memory until step 4. A job that comes with an import comes stopped.
+
+The take-over (2026-12-27, `feature/radio-jobs-finish`). The owner had chosen "Nejdřív převzít", take over first, and
+on 2026-12-27, asked whether this session should finish the jobs of a session that did not answer, said: "ano, vse
+oprav, pokryj testy, zdokumentuj, napoj, .ai majordomus, commit, push, deploy, land". What follows are choices made
+while building it, each of them a value or a word that can be changed:
+
+- **What needs a take-over.** Only `freq` and `rate` move a band, so a tuning is refused when it names another value of
+  either than the job's. A channel inside the band, a gain and the FFT's size take nothing over.
+- **One step.** The look at the job and the tuning happen under one lock of that radio, and the job tunes under the same
+  one. So a radio never has two owners, and a slow radio holds up no other.
+- **When it ends.** Given back; or nobody has read or tuned the radio for 60 s, long enough for a page that loads again
+  or a phone that changes networks; or one hour after the last tuning, also for somebody who still listens. A tab left
+  open would otherwise end the job for good. The page counts the minutes, marks the last five, and one press begins the
+  hour again. The bound is the server's and one for all jobs, not a value of each job.
+- **By whom** is one of four words: page, agent, remote, program. It is what the asker said and proves nothing, so no
+  name is taken. Whoever may tune may also tune a radio somebody else took, and give it back.
+- **A radio's process that starts again** while somebody has the radio leaves it theirs. A server that starts again does
+  not: after it nobody holds a radio.
+- **A job the server does not know** costs its radio the job and nothing else, and stays in the file word for word.

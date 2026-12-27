@@ -503,9 +503,11 @@ the newest reading, `/api/readings` all of them, and an agent asks the tool `rea
 job gave it, never its own.
 
 The job comes back after a restart of the server or of the radio's process, unless you stopped it. A job saved
-while somebody uses the radio waits until they have been gone for 5 seconds; `start` does not wait. Whoever may
-tune still may: the job then says `elsewhere`, lets the device go, and returns to its band when it is started
-again. A radio at work holds its device and counts as one of its `viewers`; `job_viewers` in its status says how many of
+while somebody uses the radio waits until they have been gone for 5 seconds; `start` does not wait. Anybody may listen
+inside its band. A tuning that would leave the band is answered 409 with the job's name until it says `"take": true`:
+then the job is `paused`, `held` says by whom and until when, and it goes on after `{"give": true}`, after 60 seconds with
+nobody there, or an hour after the last tuning. The page asks with a card, an agent has `take_over` and `give_back`. A job
+from a newer server costs its radio the job only; a server older than jobs refuses the file, so remove them first. A radio at work holds its device and counts as one of its `viewers`; `job_viewers` in its status says how many of
 them are jobs, so equal numbers mean that nobody watches. No job transmits or puts a voltage on
 an antenna: one that says so is refused when it is saved and again before it runs
 ([the proof for the antenna](proofs/Waveglass/Jobs.lean)). In the API a job is `job` of a radio, set with `PATCH /api/radios/<id>`

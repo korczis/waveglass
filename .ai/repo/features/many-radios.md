@@ -19,7 +19,7 @@ The view opens from the radio's panel in the top bar. A radio's form comes from 
 
 ## What it does not do
 
-It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A job records no samples, what it decoded is forgotten when the server restarts, the page does not show it yet, and whoever may tune may still take its radio elsewhere. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
+It gives no guest from the internet a way to manage radios, and an agent has no tool for it either: that takes the admin key. An import never puts a voltage on an antenna and starts no new radio. A job records no samples, what it decoded is forgotten when the server restarts, and the page does not show it yet. Who took a radio over is told by a word, not by a name. A HackRF and an RTL-SDR were received at once through one server on Linux, their spectra only; the process of one was killed, it came back by itself, and the other played on.
 
 ## Evidence
 
@@ -36,10 +36,15 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - test: an_import_starts_nothing_new_and_puts_no_voltage_on_an_antenna
 - test: a_driver_of_ones_own_drives_its_radio_and_a_broken_one_says_why
 - test: what_would_do_damage_or_is_no_record_is_refused_with_its_reason
-- test: a_radio_does_its_job_with_no_page_open_and_says_when_it_was_tuned_elsewhere
+- test: a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_takes_it_over
 - test: a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what_it_kept
 - test: a_job_that_powers_an_antenna_or_says_what_it_may_not_is_never_saved
-- test: a radio does its job with no page open, waits for a page that listens, and says when it was tuned elsewhere
+- test: a_radio_at_work_is_tuned_elsewhere_only_by_who_takes_it_over
+- test: a_radio_that_was_taken_goes_back_when_they_are_gone_or_had_it_long_enough
+- test: a_job_nobody_here_understands_costs_its_radio_the_job_and_nothing_else
+- test: a_job_of_a_newer_server_stops_no_radio_and_an_import_starts_no_stopped_one
+- test: a radio does its job with no page open, waits for a page that listens, and is taken over and given back
+- ui: taken
 - doc: **Give a radio a job.**
 - doc: **Or set them up in the page.**
 - explained: Each radio runs as a process of its own, so changing one leaves the others playing.

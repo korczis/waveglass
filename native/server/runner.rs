@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 
 use crate::hub::{Next, Reader};
-use crate::jobs::{guard, At, Event, Frame, Job, Keep, Reason};
+use crate::jobs::{guard, returns, At, Event, Frame, Job, Keep, Reason};
 use crate::registry::Radio;
 use crate::supervisor::{Process, View, Way};
 
@@ -26,10 +26,14 @@ pub struct Times {
     pub left: Duration,
     /// Without a frame of its band: another band is received, or nothing.
     pub late: Duration,
+    /// Whoever took a radio over is gone when nobody has read or tuned it for this long.
+    pub gone: Duration,
+    /// And no take-over lasts longer than this after the last tuning: a page left open holds no job for ever.
+    pub hold: Duration,
 }
 impl Default for Times {
     fn default() -> Self {
-        Self { look: Duration::from_millis(250), left: Duration::from_secs(5), late: Duration::from_secs(10) }
+        Self { look: Duration::from_millis(250), left: Duration::from_secs(5), late: Duration::from_secs(10), gone: Duration::from_secs(60), hold: Duration::from_secs(3600) }
     }
 }
 
@@ -66,6 +70,10 @@ struct Seen {
     since: f64,
     why: Option<Why>,
     kept: Option<Box<dyn Keep>>,
+    /// The centre and rate its job tuned the radio to, while it stands there.
+    band: Option<(f64, f64)>,
+    /// Who took the radio over, and until when at most, in seconds since 1970.
+    held: Option<(&'static str, f64)>,
 }
 type Why = (Reason, String);
 impl Seen {
@@ -86,7 +94,16 @@ fn keeper(radio: &Radio) -> Option<Box<dyn Keep>> {
     radio.job.as_ref().and_then(|job| Some((job.kind().ok()?.keeper)(job)))
 }
 
+/// What of a radio its job's results belong to: another device or another job begins with none.
+fn same_work(was: &Radio, now: &Radio) -> bool {
+    was.driver == now.driver && was.device == now.device
+        && was.job.as_ref().is_some_and(|was| now.job.as_ref().is_some_and(|job| job.same(was)))
+}
+
 enum Order {
+    /// Somebody took the radio over, or gave it back.
+    Take,
+    Give,
     /// The radio as it is configured now, and what that means for its job.
     Be(Box<Radio>, Option<Event>),
     End,
@@ -98,20 +115,31 @@ struct Shift {
     seen: Arc<Mutex<Seen>>,
     /// Whether its job reads the radio now.
     reads: Arc<AtomicBool>,
+    /// Whether somebody took the radio over. Whoever tunes the radio has it locked, so a job in the middle of a
+    /// tuning is through before the radio is somebody else's, and never tunes after.
+    taken: Arc<Mutex<bool>>,
     thread: Option<JoinHandle<()>>,
 }
 impl Shift {
-    fn new(radio: &Radio, reach: Arc<dyn Reach>, times: Times) -> Self {
+    /// `last` is the job this radio had before, if it is not through yet: a radio never has two.
+    fn new(radio: &Radio, reach: Arc<dyn Reach>, times: Times, last: Option<JoinHandle<()>>) -> Self {
         let (tell, orders) = channel();
-        let seen = Arc::new(Mutex::new(Seen { at: At::Off, since: unix(), why: None, kept: keeper(radio) }));
-        let reads = Arc::new(AtomicBool::new(false));
-        let mut work = Work { radio: radio.clone(), reach, times, at: At::Off, seen: seen.clone(), way: None, reader: None, reads: reads.clone(), quiet: None, band: (0.0, 0.0), heard: Instant::now(), other: false };
-        let thread = std::thread::spawn(move || work.run(&orders));
-        Self { radio: radio.clone(), tell, seen, reads, thread: Some(thread) }
+        let seen = Arc::new(Mutex::new(Seen { at: At::Off, since: unix(), why: None, kept: keeper(radio), band: None, held: None }));
+        let (reads, taken) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(false)));
+        let mut work = Work { radio: radio.clone(), reach, times, at: At::Off, seen: seen.clone(), way: None, reader: None, reads: reads.clone(), taken: taken.clone(), used: Instant::now(), quiet: None, band: (0.0, 0.0), heard: Instant::now(), other: false };
+        let thread = std::thread::spawn(move || {
+            let _ = last.map(JoinHandle::join);
+            work.run(&orders);
+        });
+        Self { radio: radio.clone(), tell, seen, reads, taken, thread: Some(thread) }
     }
     fn be(&mut self, radio: &Radio, event: Option<Event>) {
-        self.radio = radio.clone();
         let mut seen = lock(&self.seen);
+        if !same_work(&self.radio, radio) {
+            // what is there is another job's; until its thread has tuned, no frame is this one's either
+            (seen.kept, seen.band) = (keeper(radio), None);
+        }
+        self.radio = radio.clone();
         if let Some(event) = event {
             // said at once; its own thread comes to it within a frame
             let next = seen.at.after(event);
@@ -119,11 +147,10 @@ impl Shift {
         }
         let _ = self.tell.send(Order::Be(Box::new(radio.clone()), event));
     }
-}
-impl Drop for Shift {
-    fn drop(&mut self) {
+    /// Tells it to end and does not wait: it may be in the middle of a tuning, which takes seconds.
+    fn end(&mut self) -> Option<JoinHandle<()>> {
         let _ = self.tell.send(Order::End);
-        let _ = self.thread.take().map(JoinHandle::join);
+        self.thread.take()
     }
 }
 
@@ -136,22 +163,50 @@ pub struct Runner {
     reach: Arc<dyn Reach>,
     times: Times,
     shifts: Mutex<BTreeMap<String, Shift>>,
+    /// Jobs that were told to end, by their radio.
+    leaving: Mutex<BTreeMap<String, JoinHandle<()>>>,
+}
+impl Drop for Runner {
+    fn drop(&mut self) {
+        let last: Vec<_> = lock(&self.shifts).values_mut().filter_map(Shift::end).collect();
+        let left = std::mem::take(&mut *lock(&self.leaving));
+        last.into_iter().chain(left.into_values()).for_each(|t| drop(t.join()));
+    }
+}
+
+/// Who took a radio over, in a word that stays. There are no others: a name somebody gives themselves proves nothing.
+pub const HOLDERS: [&str; 4] = ["page", "agent", "remote", "program"];
+const TAKEN: &str = "somebody took the radio over: the job goes on when they give it back, or when they are gone";
+
+/// Whether a tuning takes the radio off `band`, its centre and rate in Hz. Nothing else a tuning names moves it, so
+/// whoever listens to another channel of the band, or sets a gain, takes nothing from the job.
+pub fn moves(update: &Value, band: Option<(f64, f64)>) -> bool {
+    let goes = |name: &str, at: Option<f64>| update.get(name).is_some_and(|v| at.is_none() || v.as_f64() != at);
+    goes("freq", band.map(|b| b.0)) || goes("rate", band.map(|b| b.1))
 }
 
 impl Runner {
     pub fn new(reach: Arc<dyn Reach>, times: Times) -> Self {
-        Self { reach, times, shifts: Mutex::default() }
+        Self { reach, times, shifts: Mutex::default(), leaving: Mutex::default() }
     }
 
     /// Makes what runs what is configured. A job that did not change is left as it is; `now` is the radio whose
     /// job was asked for, whoever reads it.
     pub fn apply(&self, radios: &[Radio], now: Option<&str>) {
         let mut shifts = lock(&self.shifts);
-        shifts.retain(|id, _| radios.iter().any(|r| r.id == *id && r.job.is_some()));
+        let mut leaving = lock(&self.leaving);
+        leaving.retain(|_, t| !t.is_finished());
+        shifts.retain(|id, shift| {
+            let stays = radios.iter().any(|r| r.id == *id && r.job.is_some());
+            if !stays {
+                leaving.extend(shift.end().map(|t| (id.clone(), t)));
+            }
+            stays
+        });
         for radio in radios {
             let Some(job) = &radio.job else { continue };
             let new = !shifts.contains_key(&radio.id);
-            let shift = shifts.entry(radio.id.clone()).or_insert_with(|| Shift::new(radio, self.reach.clone(), self.times));
+            let shift = shifts.entry(radio.id.clone()).or_insert_with(|| Shift::new(radio, self.reach.clone(), self.times, leaving.remove(&radio.id)));
             let changed = new || !shift.radio.job.as_ref().is_some_and(|was| was.same(job));
             let event = match (wanted(radio), !new && wanted(&shift.radio)) {
                 (true, _) if now == Some(radio.id.as_str()) => Some(Event::Start),
@@ -165,8 +220,39 @@ impl Runner {
         }
     }
 
-    /// How a radio's job fares: `{ "state", "since", "code", "why", "last" }`, a reason with its code and the last
-    /// result when there is one.
+    /// Lets `send` tune a radio, unless that would take it from the job at work there: then it says the job's kind.
+    /// With `by` it takes the radio over, and so does every tuning after it say that it is still wanted. The job
+    /// tunes nothing between the look at it and the end of `send`, which says whether the radio took the tuning.
+    pub fn tuned<T>(&self, id: &str, update: &Value, by: Option<&'static str>, send: impl FnOnce() -> (bool, T)) -> Result<T, String> {
+        // the job may be in the middle of a tuning: only this one waits for that
+        let shift = lock(&self.shifts).get(id).map(|s| (s.tell.clone(), s.taken.clone(), s.seen.clone(), s.radio.job.as_ref().map_or_else(String::new, |j| j.kind.clone())));
+        let Some((tell, taken, seen, kind)) = shift else { return Ok(send().1) };
+        let mut taken = lock(&taken);
+        let (at, band) = { let seen = lock(&seen); (seen.at, seen.band) };
+        let works = at == At::Due || at.reads();
+        if by.is_none() && works && moves(update, band) {
+            return Err(kind);
+        }
+        let (took, said) = send();
+        let mut seen = lock(&seen);
+        let holds = at == At::Paused || by.is_some();
+        if took && holds && seen.at.after(Event::Take) == At::Paused {
+            *taken = true;
+            let by = by.or(seen.held.map(|h| h.0)).unwrap_or(HOLDERS[3]);
+            seen.held = Some((by, unix() + self.times.hold.as_secs_f64()));
+            seen.be(At::Paused, Some((Reason::Taken, TAKEN.into())));
+            let _ = tell.send(Order::Take);
+        }
+        Ok(said)
+    }
+
+    /// Gives a radio back to its job. False: nobody had taken it.
+    pub fn give(&self, id: &str) -> bool {
+        lock(&self.shifts).get(id).is_some_and(|s| lock(&s.seen).at == At::Paused && s.tell.send(Order::Give).is_ok())
+    }
+
+    /// How a radio's job fares: `{ "state", "since", "code", "why", "last", "held" }`, a reason with its code, the
+    /// last result when there is one, and who took the radio over and until when at most they have it.
     pub fn told(&self, id: &str) -> Option<Value> {
         let shifts = lock(&self.shifts);
         let shift = shifts.get(id)?;
@@ -175,6 +261,9 @@ impl Runner {
         let off = (!shift.radio.enabled && shift.radio.job.as_ref().is_some_and(Job::wanted)).then(|| (Reason::SwitchedOff, "its radio is switched off".to_owned()));
         if let Some((reason, why)) = off.or_else(|| seen.why.clone()) {
             (told["code"], told["why"]) = (json!(reason.word()), json!(why));
+        }
+        if let Some((by, until)) = seen.held.filter(|_| seen.at == At::Paused) {
+            told["held"] = json!({ "by": by, "until": until });
         }
         if let Some(last) = seen.kept.as_ref().and_then(|k| k.last(unix())) {
             told["last"] = last;
@@ -194,14 +283,28 @@ impl Runner {
         lock(&self.shifts).get(id).map_or(0, |s| usize::from(s.reads.load(Relaxed)))
     }
 
-    /// A radio's job with how it fares, as whoever may see the radio reads it.
+    /// A radio's job with how it fares, as whoever may see the radio reads it: what a file or a program said when it
+    /// failed may name a path of this computer, and is for the operator.
     pub fn shown(&self, radio: &Radio) -> Option<Value> {
+        if radio.job.is_none() {
+            return radio.lost.as_ref().map(|_| lost(radio, "this server cannot take its job"));
+        }
         let mut shown = json!(radio.job.as_ref()?);
         for (name, value) in self.told(&radio.id)?.as_object()? {
             shown[name] = value.clone();
         }
+        for (code, why) in [(Reason::NoDriver, "its driver is not readable"), (Reason::ProcessFailed, "its radio's process failed")] {
+            if shown["code"] == code.word() {
+                shown["why"] = json!(why);
+            }
+        }
         Some(shown)
     }
+}
+
+/// How a job fares that this server cannot take.
+pub fn lost(radio: &Radio, why: &str) -> Value {
+    json!({ "state": At::Refused.word(), "since": 0, "code": Reason::NotUnderstood.word(), "why": why, "kind": radio.lost.as_ref().and_then(|l| l.raw["kind"].as_str()).unwrap_or_default().chars().take(32).collect::<String>() })
 }
 
 /// One job at work, on its own thread.
@@ -215,6 +318,10 @@ struct Work {
     way: Option<Way>,
     reader: Option<Reader>,
     reads: Arc<AtomicBool>,
+    /// Whether somebody took the radio over (`Shift::taken`).
+    taken: Arc<Mutex<bool>>,
+    /// When whoever took it last tuned it.
+    used: Instant,
     /// Since when nobody reads the radio.
     quiet: Option<Instant>,
     band: (f64, f64),
@@ -236,15 +343,23 @@ impl Work {
             };
             match order {
                 Ok(Order::Be(radio, event)) => {
-                    if !self.radio.job.as_ref().is_some_and(|was| radio.job.as_ref().is_some_and(|job| job.same(was))) {
-                        lock(&self.seen).kept = keeper(&radio); // what is there is another job's
-                    }
                     self.radio = *radio;
                     if let Some(event) = event {
                         (self.reader, self.quiet) = (None, None);
                         self.go(event, None);
                     }
                     continue; // the newest order counts
+                }
+                Ok(Order::Take) => {
+                    (self.used, self.quiet) = (Instant::now(), None);
+                    self.go(Event::Take, Some((Reason::Taken, TAKEN.into())));
+                    let mut taken = lock(&self.taken);
+                    *taken = self.at == At::Paused; // stopped meanwhile: there is nothing to give back
+                    continue;
+                }
+                Ok(Order::Give) => {
+                    self.go(Event::Give, None);
+                    continue;
                 }
                 Ok(Order::End) | Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {}
@@ -257,6 +372,9 @@ impl Work {
         let next = self.at.after(event);
         if next == self.at && why.is_none() {
             return;
+        }
+        if self.at == At::Paused && next != At::Paused {
+            *lock(&self.taken) = false;
         }
         self.at = next;
         if !next.reads() {
@@ -275,6 +393,9 @@ impl Work {
 
     /// One look at the radio.
     fn turn(&mut self) {
+        if self.at == At::Paused {
+            return self.taken_over();
+        }
         let view = self.reach.view(&self.radio.id);
         let Some(way) = view.as_ref().and_then(|v| v.way.clone()) else {
             self.way = None;
@@ -306,6 +427,18 @@ impl Work {
         }
     }
 
+    /// Somebody else has the radio: whether they are gone, or had it for as long as anybody may.
+    fn taken_over(&mut self) {
+        if self.reach.readers(&self.radio.id) > 0 {
+            self.quiet = None;
+        } else {
+            self.quiet.get_or_insert_with(Instant::now);
+        }
+        if returns(self.used.elapsed(), self.quiet.map(|since| since.elapsed()), self.times.gone, self.times.hold) {
+            self.go(Event::Give, None);
+        }
+    }
+
     /// The one place where a job tunes its radio.
     fn tune(&mut self, event: Event) {
         self.go(event, None);
@@ -316,7 +449,15 @@ impl Work {
         if let Err(why) = allowed {
             return self.go(Event::Refuse, Some(why));
         }
-        match self.reach.tune(&self.radio.id, &Value::Object(job.tuning)) {
+        let taken = self.taken.clone();
+        let taken = lock(&taken);
+        if *taken {
+            return; // the order that says so is on its way
+        }
+        let said = self.reach.tune(&self.radio.id, &Value::Object(job.tuning));
+        lock(&self.seen).band = if let Tuned::Band(freq, rate) = said { Some((freq, rate)) } else { None };
+        drop(taken);
+        match said {
             Tuned::Band(freq, rate) => {
                 (self.band, self.heard, self.other) = ((freq, rate), Instant::now(), false);
                 self.reader = self.reach.read(&self.radio.id);
@@ -332,11 +473,13 @@ impl Work {
             Some(Next::Item { item, .. }) => match Frame::read(&item) {
                 Ok(Frame { error: Some(why), .. }) => self.go(Event::Break, Some((Reason::Device, why))),
                 Err(why) => self.go(Event::Break, Some((Reason::Unreadable, why))),
-                Ok(frame) if (frame.freq, frame.rate) == self.band => {
+                Ok(mut frame) if (frame.freq, frame.rate) == self.band => {
                     self.heard = Instant::now();
-                    if let Some(kept) = &mut lock(&self.seen).kept {
-                        kept.take(frame);
+                    let mut seen = lock(&self.seen);
+                    if seen.band == Some(self.band) {
+                        seen.kept.iter_mut().for_each(|kept| kept.take(std::mem::take(&mut frame)));
                     }
+                    drop(seen);
                     self.go(Event::Own, None);
                 }
                 Ok(_) => {

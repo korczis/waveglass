@@ -133,7 +133,7 @@ impl Bridge {
             return Ok(said);
         }
         let mut no = self.silent();
-        if matches!(status, 400 | 401 | 429) {
+        if matches!(status, 400 | 401 | 409 | 429) {
             no.status = status;
         }
         if let Some(why) = said["error"].as_str().filter(|e| !e.is_empty()) {

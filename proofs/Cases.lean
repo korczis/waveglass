@@ -110,12 +110,22 @@ def main : IO Unit := do
       let db : Int := Int.ofNat k - 15
       IO.println s!"[\"step\",{min},{max},{step},{db},{Tuning.takes min max step db}]"
   -- a radio's job after every run of two events from each place, and after long runs of any
-  let ats : List Jobs.At := [.off, .due, .stranded, .waiting, .tuning, .running, .elsewhere, .deaf, .refused]
-  let events : List Jobs.Event := [.save, .start, .stop, .up, .down, .lose, .free, .own, .other, .late, .broke, .refuse, .again]
+  let ats : List Jobs.At := [.off, .due, .stranded, .waiting, .tuning, .running, .paused, .elsewhere, .deaf, .refused]
+  let events : List Jobs.Event := [.save, .start, .stop, .up, .down, .lose, .free, .own, .other, .late, .broke, .refuse, .again, .take, .give]
   for a in ats do
     for e in events do
       let to := Jobs.after a e
       IO.println s!"[\"job\",\"{a.name}\",\"{e.name}\",\"{to.name}\",\"{to.word}\",{to.reads}]"
+  -- when a radio that was taken over goes back, with 60 and 3600 as the two bounds
+  for tuned in [0, 59, 60, 61, 3599, 3600, 9000] do
+    for quiet in ([none, some 0, some 59, some 60, some 3600] : List (Option Nat)) do
+      let q := match quiet with | some x => toString x | none => "null"
+      IO.println s!"[\"returns\",{tuned},{q},{Jobs.returns tuned quiet 60 3600}]"
+  -- what of a tuning moves a band at 100 with a rate of 20
+  let show_ := fun (x : Option Int) => match x with | some v => toString v | none => "null"
+  for freq in ([none, some 100, some 101] : List (Option Int)) do
+    for rate in ([none, some 20, some 21] : List (Option Int)) do
+      IO.println s!"[\"moves\",{show_ freq},{show_ rate},{Jobs.moves freq rate (some (100, 20))},{Jobs.moves freq rate none}]"
   -- a tuning against the switches of a record: said off, on, something else, or not at all
   for marked in [false, true] do
     for said in ([.unsaid, .off, .on, .odd] : List Jobs.Said) do

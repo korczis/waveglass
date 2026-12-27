@@ -18,6 +18,8 @@
 pub mod decode;
 pub mod watch;
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -139,6 +141,12 @@ pub fn guard(job: &Job, record: &Value) -> Result<(), String> {
     }
 }
 
+/// Whether a radio that somebody took over goes back to its job: they tuned it `tuned` ago, nobody has read it for
+/// `quiet` (None: somebody reads it now), and they may be away for `gone` and have it for `hold`.
+pub fn returns(tuned: Duration, quiet: Option<Duration>, gone: Duration, hold: Duration) -> bool {
+    tuned >= hold || quiet.is_some_and(|q| q.min(tuned) >= gone)
+}
+
 /// What a job reads of a frame.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -183,7 +191,9 @@ pub enum At {
     /// It tuned the radio, and no frame of its band came yet.
     Tuning,
     Running,
-    /// Somebody tuned the radio to another band. It stays there until it is started again.
+    /// Somebody took the radio over. The job goes on when they give it back, or when they are gone.
+    Paused,
+    /// The radio is on another band and nobody took it over. It stays there until it is started again.
     Elsewhere,
     /// Its radio gives nothing. It goes on asking, so a radio that is plugged in again is heard.
     Deaf,
@@ -212,9 +222,13 @@ pub enum Reason {
     Device,
     Unreadable,
     Silent,
+    /// Somebody took the radio over.
+    Taken,
+    /// This server cannot take the job its file has: a kind it does not know, or a protocol.
+    NotUnderstood,
 }
 impl Reason {
-    pub const ALL: [Self; 11] = [Self::SwitchedOff, Self::RadioStarting, Self::ProcessFailed, Self::InUse, Self::NoAnswer, Self::TuningRefused, Self::NotAllowed, Self::NoDriver, Self::Device, Self::Unreadable, Self::Silent];
+    pub const ALL: [Self; 13] = [Self::SwitchedOff, Self::RadioStarting, Self::ProcessFailed, Self::InUse, Self::NoAnswer, Self::TuningRefused, Self::NotAllowed, Self::NoDriver, Self::Device, Self::Unreadable, Self::Silent, Self::Taken, Self::NotUnderstood];
     /// `code` in the API.
     pub fn word(self) -> &'static str {
         match self {
@@ -229,6 +243,8 @@ impl Reason {
             Self::Device => "device",
             Self::Unreadable => "unreadable",
             Self::Silent => "silent",
+            Self::Taken => "taken",
+            Self::NotUnderstood => "not-understood",
         }
     }
 }
@@ -257,6 +273,9 @@ pub enum Event {
     Refuse,
     /// The radio did not answer: to be asked again.
     Again,
+    /// Somebody took the radio over, and gave it back or is gone.
+    Take,
+    Give,
 }
 
 impl At {
@@ -267,6 +286,8 @@ impl At {
             (_, E::Start) => Self::Due,
             (_, E::Save) => Self::Waiting,
             (Self::Off, _) => Self::Off,
+            // whoever took the radio keeps it while its process starts again
+            (Self::Paused, E::Down | E::Lose) => Self::Paused,
             // a process that starts has forgotten who tuned it, so its job begins anew
             (_, E::Down) => Self::Due,
             (_, E::Lose) => Self::Stranded,
@@ -275,7 +296,10 @@ impl At {
             (Self::Tuning, E::Late) | (Self::Running | Self::Deaf, E::Other) => Self::Elsewhere,
             (Self::Tuning | Self::Running, E::Break) => Self::Deaf,
             (Self::Tuning, E::Refuse) => Self::Refused,
-            (Self::Tuning, E::Again) => Self::Due,
+            (Self::Tuning, E::Again) | (Self::Paused, E::Give) => Self::Due,
+            // one that failed for good, or that is stopped, holds nothing that could be taken
+            (Self::Refused, E::Take) => Self::Refused,
+            (_, E::Take) => Self::Paused,
             (same, _) => same,
         }
     }
@@ -285,12 +309,13 @@ impl At {
         matches!(self, Self::Tuning | Self::Running | Self::Deaf)
     }
 
-    /// Its state in the API. `paused` is kept for a take-over (ADR 0028) and said by nobody yet.
+    /// Its state in the API.
     pub fn word(self) -> &'static str {
         match self {
             Self::Off => "off",
             Self::Due | Self::Waiting | Self::Tuning => "starting",
             Self::Running => "running",
+            Self::Paused => "paused",
             Self::Elsewhere => "elsewhere",
             Self::Stranded | Self::Deaf | Self::Refused => "failed",
         }

@@ -379,7 +379,7 @@ function site() {
       assert.equal(await set.$('#add-admin-key'), null, 'the key it took is not asked for twice');
     });
 
-    await step('a radio does its job with no page open, waits for a page that listens, and says when it was tuned elsewhere', async () => {
+    await step('a radio does its job with no page open, waits for a page that listens, and is taken over and given back', async () => {
       const job = async () => ((await (await fetch(`${url}/api/bridges`)).json()).bridges.find((b) => b.id === 'cellar') || {}).job || {};
       const is = async (state) => {
         const end = Date.now() + 30000;
@@ -401,9 +401,38 @@ function site() {
       await is('running');
       // the page is somebody, the job is not
       await page.waitForFunction(() => /\b[01] viewer\(s\) · 1 job\(s\) · /.test(document.getElementById('station-list').textContent), null, { timeout: 25000 });
-      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98 }));
+      // its band is left only by who takes the radio over: the page asks, and nothing moves before the answer
+      const card = page.locator('#taken');
+      const refused = (mhz) => page.evaluate((freq_mhz) => window.WaveglassApp.AGENT.tune({ freq_mhz }).then(() => '', (e) => e.message), mhz);
+      assert.match(await refused(98), /works for its job watch/);
+      await page.waitForFunction(() => /Take it over\?/.test(document.getElementById('taken-text').textContent));
+      await page.click('#taken-no');
+      assert.equal(await card.isVisible(), false);
+      await is('running');
+      await refused(98);
+      await page.click('#taken-yes');
       await at(98);
-      await is('elsewhere');
+      assert.equal((await is('paused')).held.by, 'page');
+      await page.waitForFunction(() => /Somebody at a page of this server has this radio; its job watch waits/.test(document.getElementById('taken-text').textContent));
+      assert.deepEqual(await page.$$eval('#taken button', (all) => all.map((b) => [b.textContent, b.getBoundingClientRect().height >= 44])), [['Keep it', true], ['Give back', true]]);
+      await page.click('#taken-yes');
+      await page.waitForFunction(() => /Give back/.test(document.getElementById('taken-no').textContent) && !document.getElementById('taken').classList.contains('hidden'));
+      await page.click('#taken-no');
+      await at(433.92);
+      await is('running');
+      await page.waitForFunction(() => /went back to its job watch/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      await page.click('#taken-no');
+      // an agent in the page does the same with its tool; on a Czech phone the card is Czech and inside the screen
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, take_over: true }));
+      assert.equal((await is('paused')).held.by, 'agent');
+      const phone = await open('cs/?bridge=cellar', { viewport: { width: 390, height: 844 } });
+      await phone.waitForFunction(() => /má toto rádio/.test(document.getElementById('taken-text').textContent), null, { timeout: 25000 });
+      const box = await phone.locator('#taken').boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844, JSON.stringify(box));
+      await phone.close();
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ give_back: true }));
+      await is('running');
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, take_over: true }));
       watch(446);
       assert.match((await is('starting')).why || 'somebody uses the radio', /somebody uses the radio/);
       await page.waitForTimeout(6000);
@@ -412,8 +441,8 @@ function site() {
       await is('starting');
       assert.match(radio('job', 'cellar', 'start'), /^watch 446\.0000 MHz: starting/);
       await at(446);
-      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98 }));
-      await is('elsewhere');
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 98, take_over: true }));
+      await is('paused');
       watch(868);
       await page.close();
       await is('running');

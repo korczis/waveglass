@@ -537,13 +537,36 @@ impl Front {
         if !self.set.token.is_empty() && !admin && !same(asked.header("authorization"), &format!("Bearer {}", self.set.token)) {
             return Err((401, "tuning needs the bearer token".into()));
         }
-        let update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
+        let mut update: Value = serde_json::from_slice(if sent.is_empty() { b"{}" } else { sent }).map_err(|e| (400, e.to_string()))?;
+        let mut word = |name: &str| update.as_object_mut().and_then(|u| u.remove(name)).filter(|v| *v != json!(false));
+        let (take, give) = (word("take"), word("give"));
+        if give.is_some() {
+            if give != Some(json!(true)) || take.is_some() || update != json!({}) {
+                return Err((400, "give takes true, and nothing beside it".into()));
+            }
+            self.jobs.give(&radio.id);
+            let (status, said) = self.ask(radio, "/api/params", None)?;
+            return Ok(Answer::new(status, JSON, said));
+        }
+        let by = match &take {
+            None => None,
+            Some(Value::Bool(_)) => Some("program"),
+            Some(who) => Some(runner::HOLDERS.into_iter().find(|h| who == h).ok_or_else(|| (400, format!("take is true, or who takes the radio: {}", runner::HOLDERS.join(", "))))?),
+        };
         if !admin {
             if let Some(label) = self.powers(radio, &update)? {
                 return Err((401, format!("{label}: only with the admin key, it can damage what is connected")));
             }
         }
-        let (status, said) = self.ask(radio, "/api/tune", Some(update.to_string().as_bytes()))?;
+        let body = update.to_string();
+        let sent = self.jobs.tuned(&radio.id, &update, by, || {
+            let said = self.ask(radio, "/api/tune", Some(body.as_bytes()));
+            (matches!(said, Ok((200, _))), said)
+        });
+        let (status, said) = match sent {
+            Ok(said) => said?,
+            Err(job) => return Ok(say(409, &json!({ "job": job, "error": format!("this radio works for its job {job}: take it over first, with take") }))),
+        };
         Ok(Answer::new(status, JSON, said))
     }
     /// The switch that this tuning turns on and that puts voltage on the antenna.
@@ -677,8 +700,12 @@ impl Front {
                     r.enabled &= all.find(&r.id).is_ok();
                     self.unpower(r);
                     self.may(r)?;
-                    let had = all.find(&r.id).ok().and_then(|was| was.job.as_ref());
-                    if let Some(job) = r.job.as_mut().filter(|job| !had.is_some_and(|h| h.same(job))) {
+                    let was = all.find(&r.id).ok();
+                    if r.job.is_none() {
+                        r.lost = was.and_then(|was| was.lost.clone()); // an export does not say it
+                    }
+                    let had = was.and_then(|was| was.job.as_ref());
+                    if let Some(job) = r.job.as_mut().filter(|job| !had.is_some_and(|h| h.wanted() && h.same(job))) {
                         job.on = Some(false);
                     }
                 }
@@ -693,7 +720,7 @@ impl Front {
                 if let Some(v) = field(&mut sent, "device")? { r.device = v }
                 if let Some(v) = field(&mut sent, "enabled")? { r.enabled = v }
                 if let Some(v) = field(&mut sent, "start")? { r.start = v }
-                if let Some(v) = field::<Option<Job>>(&mut sent, "job")? { r.job = v }
+                if let Some(v) = field::<Option<Job>>(&mut sent, "job")? { (r.job, r.lost) = (v, None) }
                 if let Some(work) = field::<Work>(&mut sent, "work")? {
                     let job = r.job.as_mut().ok_or_else(|| Refused::Invalid(format!("radio {}: it has no job", r.id)))?;
                     started = work == Work::Start;
@@ -725,7 +752,7 @@ impl Front {
             let mut v = json!(r);
             if let Some(view) = self.supervisor.view(&r.id) {
                 v["state"] = json!({ "process": seen(r.enabled, view.process), "device": view.device, "error": view.error, "starts": view.starts });
-                if let Some(job) = self.jobs.told(&r.id) {
+                if let Some(job) = self.jobs.told(&r.id).or_else(|| r.lost.as_ref().map(|l| runner::lost(r, &l.why))) {
                     v["state"]["job"] = job;
                 }
             }

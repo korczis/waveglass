@@ -671,6 +671,11 @@
         <a id="oscilla-link" class="hidden shrink-0 py-3 font-medium text-fg-brand hover:underline lg:py-0" href="https://korczis.github.io/oscilla/#m=analyzer" target="_blank" rel="noopener" title="OSCILLA, the acoustic laboratory: open the saved clip in its analyser">OSCILLA ↗</a>
         <button id="clip-close" type="button" class="inline-flex h-11 w-11 items-center justify-center text-body rounded-base hover:text-heading hover:bg-neutral-tertiary-medium lg:h-8 lg:w-8"><span class="sr-only">Close</span><svg class="w-3 h-3" fill="none" viewBox="0 0 14 14" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M1 1l12 12M13 1L1 13"/></svg></button>
       </div>
+      <div id="taken" class="hidden fixed inset-x-3 bottom-17 z-40 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm rounded-base shadow-sm bg-neutral-primary-soft border border-default-medium sm:left-auto sm:max-w-md lg:bottom-3">
+        <p id="taken-text" class="min-w-0 basis-full text-body" role="status"></p>
+        <button id="taken-yes" type="button" class="min-h-11 px-4 py-2 text-sm font-medium text-white rounded-base bg-brand hover:bg-brand-strong focus:ring-4 focus:ring-brand-medium focus:outline-none"></button>
+        <button id="taken-no" type="button" class="min-h-11 px-4 py-2 text-sm font-medium rounded-base text-body bg-neutral-secondary-medium border border-default-medium hover:bg-neutral-tertiary-medium hover:text-heading focus:ring-4 focus:ring-neutral-tertiary focus:outline-none"></button>
+      </div>
       <p id="tune-error" class="hidden fixed right-3 bottom-17 z-40 max-w-sm p-3 text-sm text-fg-danger-strong rounded-base shadow bg-danger-soft border border-danger-subtle lg:bottom-3" role="alert"></p>
     </main>
   </div>
@@ -839,6 +844,7 @@
   <script data-inline-src="./front-end.js"></script>
   <script data-inline-src="./radios.js"></script>
   <script data-inline-src="./bridges.js"></script>
+  <script data-inline-src="./taken.js"></script>
   <script id="drivers" type="application/json" translate="no"><!--DRIVERS--></script>
   <script data-inline-src="./setup-demo.js"></script>
   <script data-inline-src="./watch.js"></script>

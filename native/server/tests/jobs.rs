@@ -8,19 +8,22 @@ use serde_json::{json, Value};
 use waveglass::hub::{Bounds, Hub, Reader};
 use waveglass::jobs::decode::{receives, AGE_MAX_S, AGE_S, READINGS, READINGS_MAX};
 use waveglass::jobs::watch::{row, strongest, ROW};
-use waveglass::jobs::{guard, powers, At, Event, Frame, Job, Keep, Peak, Reason, KINDS};
+use waveglass::jobs::{guard, powers, returns, At, Event, Frame, Job, Keep, Peak, Reason, KINDS};
 use waveglass::registry::Radio;
-use waveglass::runner::{Reach, Runner, Times, Tuned};
+use waveglass::runner::{moves, Reach, Runner, Times, Tuned};
 use waveglass::supervisor::{Device, Process, View, Way};
 
 const fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
-const QUICK: Times = Times { look: ms(5), left: ms(60), late: ms(400) };
+const QUICK: Times = Times { look: ms(5), left: ms(60), late: ms(400), gone: ms(80), hold: ms(60_000) };
 const BAND: (f64, f64) = (433_920_000.0, 2_000_000.0);
 
 fn job(v: Value) -> Job {
     serde_json::from_value(v).unwrap()
+}
+fn unix() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64()
 }
 fn tee() -> Value {
     json!({ "switches": [{ "id": "amp", "label": "Amplifier" }, { "id": "biastee", "label": "Bias tee", "powers_antenna": true }] })
@@ -28,9 +31,9 @@ fn tee() -> Value {
 
 #[test]
 fn the_states_are_the_proven_ones() {
-    let all_at = [At::Off, At::Due, At::Stranded, At::Waiting, At::Tuning, At::Running, At::Elsewhere, At::Deaf, At::Refused];
-    let events = [Event::Save, Event::Start, Event::Stop, Event::Up, Event::Down, Event::Lose, Event::Free, Event::Own, Event::Other, Event::Late, Event::Break, Event::Refuse, Event::Again];
-    let mut seen = [0; 5];
+    let all_at = [At::Off, At::Due, At::Stranded, At::Waiting, At::Tuning, At::Running, At::Paused, At::Elsewhere, At::Deaf, At::Refused];
+    let events = [Event::Save, Event::Start, Event::Stop, Event::Up, Event::Down, Event::Lose, Event::Free, Event::Own, Event::Other, Event::Late, Event::Break, Event::Refuse, Event::Again, Event::Take, Event::Give];
+    let mut seen = [0; 7];
     for line in include_str!("data/proven.jsonl").lines() {
         let case: Vec<Value> = serde_json::from_str(line).unwrap();
         match case[0].as_str().unwrap() {
@@ -39,6 +42,19 @@ fn the_states_are_the_proven_ones() {
                 let to = at.after(*events.iter().find(|e| case[2] == format!("{e:?}")).unwrap());
                 assert_eq!(json!([format!("{to:?}"), to.word(), to.reads()]), json!(case[3..]), "{line}");
                 seen[0] += 1;
+            }
+            "returns" => {
+                let s = |v: &Value| v.as_u64().map(Duration::from_secs);
+                assert_eq!(json!(returns(s(&case[1]).unwrap(), s(&case[2]), Duration::from_secs(60), Duration::from_secs(3600))), case[3], "{line}");
+                seen[5] += 1;
+            }
+            "moves" => {
+                let mut update = json!({ "listen": 105, "gains": { "lna": 8 } });
+                for (name, v) in [("freq", &case[1]), ("rate", &case[2])] {
+                    if !v.is_null() { update[name] = v.clone(); }
+                }
+                assert_eq!(json!([moves(&update, Some((100.0, 20.0))), moves(&update, None)]), json!(case[3..]), "{line}");
+                seen[6] += 1;
             }
             "power" => {
                 let record = json!({ "switches": [{ "id": "x", "label": "X", "powers_antenna": case[1] }] });
@@ -69,7 +85,7 @@ fn the_states_are_the_proven_ones() {
             }
         }
     }
-    assert_eq!(seen, [117, 8, 6, 21, 30]);
+    assert_eq!(seen, [150, 8, 6, 21, 30, 35, 9]);
 }
 
 /// What keeps the results of a decode job on 433.92 MHz with these fields.
@@ -219,6 +235,10 @@ impl Stage {
     fn is(&self, state: &str) -> Value {
         self.until(state, |t| t["state"] == state)
     }
+    /// Somebody tunes the radio, and it takes that.
+    fn take(&self, update: &Value, by: Option<&'static str>) -> Result<(), String> {
+        self.runner.tuned("a", update, by, || (true, ()))
+    }
     /// Its job on its band, with one frame received.
     fn runs() -> Self {
         let s = Self::new();
@@ -231,8 +251,7 @@ impl Stage {
     fn shown(&self) -> Value {
         let mut shown = self.runner.shown(&self.radio).unwrap();
         assert_eq!(shown.get("code").is_some(), shown.get("why").is_some(), "a reason has a code, and a code a reason");
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
-        assert!((0.0..60.0).contains(&(now - shown["since"].as_f64().unwrap())), "{shown}");
+        assert!((0.0..60.0).contains(&(unix() - shown["since"].as_f64().unwrap())), "{shown}");
         shown["since"] = json!(1_766_700_000.25);
         shown
     }
@@ -247,8 +266,15 @@ fn the_example_of_each_state_is_what_the_server_says() {
     s.fake.frame(98e6);
     s.is("elsewhere");
     said.insert("elsewhere".into(), s.shown());
+    s.take(&json!({ "freq": 98e6 }), Some("page")).unwrap();
+    let mut paused = s.shown();
+    let until = paused["held"]["until"].as_f64().unwrap() - unix();
+    assert!((50.0..=60.0).contains(&until), "{paused}");
+    paused["held"]["until"] = json!(1_766_703_600.25);
+    said.insert("paused".into(), paused);
     s.radio.job.as_mut().unwrap().on = Some(false);
     s.save();
+    assert!(s.shown().get("held").is_none(), "stopped, nobody holds it");
     said.insert("off".into(), s.shown());
     let s = Stage::new();
     *s.fake.others.lock().unwrap() = 1;
@@ -364,7 +390,137 @@ fn a_job_that_is_elsewhere_or_stopped_lets_the_device_go_and_never_returns_by_it
     s.until("on again, it runs again", |_| s.fake.tunes() == 3);
     s.radio.job = None;
     s.save();
-    assert!(s.runner.told("a").is_none() && s.runner.shown(&s.radio).is_none() && !s.fake.reads());
+    assert!(s.runner.told("a").is_none() && s.runner.shown(&s.radio).is_none());
+    // nobody waits for the job's end, which comes with its next look
+    let end = Instant::now() + ms(5000);
+    while s.fake.reads() { assert!(Instant::now() < end, "the device is let go"); std::thread::sleep(ms(2)); }
+}
+
+#[test]
+fn a_radio_at_work_is_tuned_elsewhere_only_by_who_takes_it_over() {
+    let s = Stage::runs();
+    let away = json!({ "freq": 98_000_000 });
+    let mut sent = false;
+    assert_eq!(s.runner.tuned("a", &away, None, || { sent = true; (true, ()) }), Err("watch".into()));
+    assert!(!sent, "nothing went to the radio");
+    // another channel of its band, a gain, or the same band again takes nothing
+    for stays in [json!({ "listen": 433_500_000, "mode": "nfm" }), json!({ "gains": { "lna": 8 } }), json!({ "freq": BAND.0, "rate": BAND.1, "listen": 1 }), json!({})] {
+        assert_eq!(s.take(&stays, None), Ok(()), "{stays}");
+    }
+    assert_eq!(s.told()["state"], "running");
+    // a tuning the radio does not take pauses nothing
+    assert_eq!(s.runner.tuned("a", &away, Some("page"), || (false, 7)), Ok(7));
+    assert_eq!((&s.told()["state"], s.told().get("held")), (&json!("running"), None));
+    *s.fake.others.lock().unwrap() = 1; // who takes it reads it
+    s.take(&away, Some("agent")).unwrap();
+    let held = s.told();
+    assert_eq!((&held["state"], &held["code"], &held["held"]["by"]), (&json!("paused"), &json!("taken"), &json!("agent")), "at once");
+    s.fake.frame(98e6);
+    s.until("the device is let go", |_| s.runner.readers("a") == 0);
+    // its process starts again, twice as long as it takes to be gone: it stays theirs
+    *s.fake.view.lock().unwrap() = None;
+    std::thread::sleep(ms(80));
+    *s.fake.view.lock().unwrap() = running(2);
+    std::thread::sleep(ms(80));
+    s.save(); // nothing changed
+    assert_eq!((s.fake.tunes(), &s.told()["state"]), (1, &json!("paused")));
+    // whoever has it tunes on without asking again, and stays who they are
+    s.take(&json!({ "freq": 99_000_000 }), None).unwrap();
+    assert_eq!(s.told()["held"]["by"], "agent");
+    assert!(s.runner.give("a"));
+    s.until("given back, it tunes once", |t| s.fake.tunes() == 2 && t.get("held").is_none());
+    s.fake.frame(BAND.0);
+    s.is("running");
+    assert_eq!((s.runner.give("a"), s.runner.give("b")), (false, false), "nobody has it");
+    std::thread::sleep(ms(100));
+    assert_eq!(s.fake.tunes(), 2);
+    // a radio without a job is anybody's
+    assert_eq!(s.runner.tuned("b", &away, None, || (true, 1)), Ok(1));
+}
+
+#[test]
+fn a_radio_that_was_taken_goes_back_when_they_are_gone_or_had_it_long_enough() {
+    let s = Stage::runs();
+    *s.fake.others.lock().unwrap() = 1;
+    s.take(&json!({ "freq": 98e6 }), Some("remote")).unwrap();
+    std::thread::sleep(ms(200));
+    assert_eq!(s.told()["state"], "paused", "they read it");
+    *s.fake.others.lock().unwrap() = 0;
+    s.until("they are gone", |_| s.fake.tunes() == 2);
+    // a page left open does not keep it for ever
+    let mut s = Stage::new();
+    s.runner = Runner::new(s.fake.clone(), Times { hold: ms(150), ..QUICK });
+    *s.fake.others.lock().unwrap() = 1;
+    s.start();
+    s.until("tuned", |_| s.fake.tunes() == 1);
+    s.take(&json!({ "freq": 98e6 }), Some("page")).unwrap();
+    s.until("long enough", |_| s.fake.tunes() == 2);
+    // one that is elsewhere or waits can be taken too, one that was refused has nothing to give
+    let s = Stage::new();
+    *s.fake.answer.lock().unwrap() = Box::new(|| Tuned::Refused("no".into()));
+    s.save();
+    s.is("failed");
+    s.take(&json!({ "freq": 98e6 }), Some("page")).unwrap();
+    assert_eq!(s.told()["state"], "failed");
+}
+
+#[test]
+fn a_job_and_a_person_never_tune_at_once_and_one_slow_radio_holds_up_nobody() {
+    let s = Stage::new();
+    let (inside, free) = (Arc::new(std::sync::Barrier::new(2)), Arc::new(std::sync::Barrier::new(2)));
+    let (i, f) = (inside.clone(), free.clone());
+    *s.fake.answer.lock().unwrap() = Box::new(move || { i.wait(); f.wait(); Tuned::Band(BAND.0, BAND.1) });
+    s.start();
+    inside.wait(); // the job is in the middle of its tuning
+    let began = Instant::now();
+    assert_eq!(s.told()["state"], "starting");
+    let mut without = s.radio.clone();
+    without.job = None;
+    s.runner.apply(&[without], None); // removed meanwhile: nobody waits for its end
+    assert!(s.runner.told("a").is_none() && began.elapsed() < ms(2000));
+    s.save(); // and given another: that one tunes only when the first is through
+    std::thread::sleep(ms(100));
+    assert_eq!(s.fake.tunes(), 1);
+    *s.fake.others.lock().unwrap() = 1;
+    free.wait();
+    let end = Instant::now() + ms(5000);
+    while s.told()["code"] != "in-use" { assert!(Instant::now() < end, "{}", s.told()); std::thread::sleep(ms(2)); }
+
+    // a tuning that asks while the job tunes comes after it, and is judged by the band the job is on then
+    let s = Arc::new(Stage::new());
+    let (inside, free) = (Arc::new(std::sync::Barrier::new(2)), Arc::new(std::sync::Barrier::new(2)));
+    let (i, f) = (inside.clone(), free.clone());
+    *s.fake.answer.lock().unwrap() = Box::new(move || { i.wait(); f.wait(); Tuned::Band(BAND.0, BAND.1) });
+    s.start();
+    inside.wait();
+    let asks = { let s = s.clone(); std::thread::spawn(move || s.take(&json!({ "freq": 98e6 }), None)) };
+    std::thread::sleep(ms(50));
+    assert!(!asks.is_finished());
+    free.wait();
+    assert_eq!(asks.join().unwrap(), Err("watch".into()));
+}
+
+#[test]
+fn a_job_that_was_just_saved_has_its_own_empty_results_at_once() {
+    let mut s = Stage::runs();
+    s.radio.job = Some(job(json!({ "kind": "decode", "tuning": { "freq": 434_000_000, "rate": 2_000_000 } })));
+    *s.fake.others.lock().unwrap() = 1; // it waits: nothing but the save itself can have made them
+    s.save();
+    let kept = s.runner.readings("a", 9).expect("a decode job keeps readings from the moment it is saved");
+    assert_eq!((&kept["readings"], s.told().get("last")), (&json!([]), None));
+}
+
+#[test]
+fn another_device_is_another_radio_and_a_public_answer_names_no_file() {
+    let mut s = Stage::runs();
+    s.radio.device.insert("serial".into(), "2".into());
+    s.save();
+    assert!(s.told().get("last").is_none(), "what the last device heard is not its");
+    let mut dead = running(1).unwrap();
+    (dead.process, dead.error, dead.way) = (Process::Failed, Some("/home/somebody/driver.rhai: line 3".into()), None);
+    *s.fake.view.lock().unwrap() = Some(dead);
+    s.is("failed");
+    assert_eq!((&s.told()["why"], &s.shown()["why"]), (&json!("/home/somebody/driver.rhai: line 3"), &json!("its radio's process failed")));
 }
 
 #[test]
@@ -466,7 +622,9 @@ fn a_tuning_the_radio_or_its_driver_refuses_is_not_asked_again() {
     s.start();
     s.until("nobody can say which switch is guarded", |t| t["code"] == "no-driver" && t["why"] == "the driver of Attic is not readable: gone");
     assert_eq!((s.fake.tunes(), s.fake.reads()), (0, false));
-    assert!(!s.shown().to_string().contains("the worker's secret"));
+    let shown = s.shown();
+    assert_eq!(shown["why"], "its driver is not readable", "the rest is the operator's to read");
+    assert!(!shown.to_string().contains("the worker's secret"));
 }
 
 #[test]
