@@ -96,6 +96,24 @@ test('a shipped view is changed with the keyboard, read again, and put back', as
   await wait(() => changes.length === 2);
   assert.deepEqual([$('band-script').value, kept(), changes[1][1].label, lines()], [PMR, {}, 'PMR446', ['The original is back.']]);
 });
+test('while the original loads another band may be changed: it stays kept, and its script stays in the editor', async () => {
+  const mine = template({ hz: 1e8, mode: 'am', label: 'Mine' });
+  localStorage.setItem('waveglass.bands', JSON.stringify({ pmr446: mine }));
+  const { document: far } = page();
+  const $far = (id) => far.getElementById(id);
+  Object.assign($far('band-dialog'), { showModal() {}, close() {} });
+  let ready;
+  const loads = new Promise((r) => { ready = r; });
+  const seen = [];
+  const late = make($far, async () => { await loads; return readFileSync(at('src/wasm/rhai.wasm')); }, (id, band) => seen.push([id, band.label]));
+  late.open('pmr446');
+  $far('band-reset').click();
+  localStorage.setItem('waveglass.bands', JSON.stringify({ pmr446: mine, 'own-a': 'a' }));
+  late.open('own-a');
+  ready();
+  await wait(() => seen.length === 1);
+  assert.deepEqual([seen, kept(), $far('band-script').value, $far('band-errors').textContent], [[['pmr446', 'PMR446']], { 'own-a': 'a' }, 'a', '']);
+});
 const listed = () => [...$('band-broken-list').children].map((li) => li.firstChild.textContent);
 const press = (row, label) => [...$('band-broken-list').children[row].querySelectorAll('button')].find((b) => b.textContent === label).click();
 test('what is kept is shown when the page starts, and what does not run is listed with why, to be mended or taken away', async () => {
