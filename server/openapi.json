@@ -1381,7 +1381,7 @@
             "description": "sent by a page of a site the radio does not know (--origins); a program names no site and is not asked"
           },
           "409": {
-            "description": "the radio works for its job, which job names, and the tuning would take it to another band: send it with take. Or expect names an older configuration: somebody tuned since",
+            "description": "the radio works for its job, which job names, and the tuning would take it to another band or power the antenna: send it with take. Or expect names an older configuration: somebody tuned since",
             "content": {
               "application/json": {
                 "schema": {

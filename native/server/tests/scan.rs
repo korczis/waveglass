@@ -251,7 +251,7 @@ fn a_driver_that_is_being_written_stops_no_scan() {
 fn a_channel_of_a_band_it_is_about_to_leave_is_a_wish_for_the_radio() {
     let s = Stage::new(RATE, |_| {});
     s.until("some windows", |t| t["last"]["window"].as_u64() >= Some(2));
-    let listen = |hz: u64, by| s.runner.tuned("a", &json!({ "listen": hz }), by, || (true, ()));
+    let listen = |hz: u64, by| s.runner.tuned("a", &json!({ "listen": hz }), false, by, || (true, ()));
     assert_eq!(listen(101_300_000, None), Err("scan".into()));
     assert_eq!(listen(0, None), Ok(()), "to stop listening takes nothing");
     assert_eq!(listen(101_300_000, Some("page")), Ok(()));

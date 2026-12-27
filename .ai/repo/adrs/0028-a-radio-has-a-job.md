@@ -129,7 +129,10 @@ oprav, pokryj testy, zdokumentuj, napoj, .ai majordomus, commit, push, deploy, l
 while building it, each of them a value or a word that can be changed:
 
 - **What needs a take-over.** Only `freq` and `rate` move a band, so a tuning is refused when it names another value of
-  either than the job's. A channel inside the band, a gain and the FFT's size take nothing over.
+  either than the job's. A channel inside the band, a gain and the FFT's size take nothing over. A switch that powers the
+  antenna does, with the admin key too: found in the review before landing, a voltage turned on beside a job at work stayed
+  on for as long as the job ran, because the job never lets the device go
+  ([proven](../../../proofs/Waveglass/Jobs.lean), `works_unpowered`).
 - **One step.** The look at the job and the tuning happen under one lock of that radio, and the job tunes under the same
   one. So a radio never has two owners, and a slow radio holds up no other.
 - **When it ends.** Given back; or nobody has read or tuned the radio for 60 s, long enough for a page that loads again

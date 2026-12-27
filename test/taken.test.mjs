@@ -46,6 +46,14 @@ test('a tuning the job stands in the way of is offered again, as a take-over', (
   assert.deepEqual([did.length, seen()], [2, false], 'left alone, nothing is sent');
 });
 
+test('each kind of job the server has is said in the words of the page, not by its id', () => {
+  const kinds = readFileSync(at('native/server/jobs.rs'), 'utf8').match(/static KINDS[^;]*;/)[0].matchAll(/&(\w+)::KIND/g);
+  const strange = [];
+  const other = window.WaveglassTaken({ $, say, word: (id) => { strange.push(id); return id; }, tune() {}, give() {}, ask() {}, harmless: (u) => u });
+  const said = [...kinds].map(([, kind]) => { other.refused(`this radio works for its job ${kind}: `, {}); return kind; });
+  assert.deepEqual([said, strange], [['watch', 'decode', 'scan'], []]);
+});
+
 test('who has the radio and for how long is said, looked at again, kept or given back', () => {
   card.show(states.running);
   assert.equal(seen(), false);

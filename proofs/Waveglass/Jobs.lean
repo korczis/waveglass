@@ -277,6 +277,27 @@ theorem begins_unpowered (all : List (Switch × Bool)) : ∀ p ∈ begins all, p
   obtain ⟨⟨s, was⟩, _, rfl⟩ := hp
   simp_all
 
+/-- A tuning somebody sends beside a job at work, by what it says of each switch: one that powers the antenna is not
+let through (`Runner::tuned`), and any other changes what it says. -/
+def beside (says : Switch → Said) (all : List (Switch × Bool)) : List (Switch × Bool) :=
+  run (all.map fun (s, was) => ({ s with said := says s }, was))
+
+/-- While a job works no switch that powers the antenna comes on, whatever anybody sends and however often. -/
+theorem works_unpowered (sent : List (Switch → Said)) (all : List (Switch × Bool)) :
+    ∀ p ∈ sent.foldl (fun now says => beside says now) (begins all), p.1.marked = true → p.2 = false := by
+  suffices ∀ now : List (Switch × Bool), (∀ p ∈ now, p.1.marked = true → p.2 = false) →
+      ∀ p ∈ sent.foldl (fun now says => beside says now) now, p.1.marked = true → p.2 = false from
+    this _ (begins_unpowered all)
+  induction sent with
+  | nil => exact fun _ h => h
+  | cons says rest ih =>
+    intro now h
+    refine ih _ (never_powers _ ?_)
+    intro p hp marked
+    simp only [List.mem_map] at hp
+    obtain ⟨⟨s, was⟩, hs, rfl⟩ := hp
+    exact h (s, was) hs marked
+
 /-- The strongest of the levels: the first of the highest. -/
 def strongest : List Int → Option Int
   | [] => none

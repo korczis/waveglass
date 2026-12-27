@@ -110,7 +110,8 @@ A job that is saved takes the radio from nobody: it starts when nobody has read 
 
 A radio at work stays on its band. Whoever may tune can listen to any channel **inside** that band and set the gain,
 and the job goes on. A tuning that would leave the band is refused with the job's name, and the page asks whether to
-**take over**. Then the job is paused and everybody sees by whom.
+**take over**. So is one that puts a voltage on the antenna, even with the admin key: a job keeps the device open with
+nobody there, and the voltage would stay on. Then the job is paused and everybody sees by whom.
 
 The radio goes back to its job when you press **Give back**, when nobody has read or tuned it for {{job_gone_s}} s, or
 {{job_hold_min}} minutes after the last tuning, even if you still listen: a tab left open must not end a job for good. The

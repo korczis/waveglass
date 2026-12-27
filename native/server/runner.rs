@@ -237,14 +237,16 @@ impl Runner {
     /// Lets `send` tune a radio, unless that would take it from the job at work there: then it says the job's kind.
     /// With `by` it takes the radio over, and so does every tuning after it say that it is still wanted. The job
     /// tunes nothing between the look at it and the end of `send`, which says whether the radio took the tuning.
-    pub fn tuned<T>(&self, id: &str, update: &Value, by: Option<&'static str>, send: impl FnOnce() -> (bool, T)) -> Result<T, String> {
+    /// One that `powers` the antenna is no small change beside a job: the job keeps the device open with nobody there,
+    /// and with it the voltage. Who takes the radio over has it off again when the job goes on.
+    pub fn tuned<T>(&self, id: &str, update: &Value, powers: bool, by: Option<&'static str>, send: impl FnOnce() -> (bool, T)) -> Result<T, String> {
         // the job may be in the middle of a tuning: only this one waits for that
         let shift = lock(&self.shifts).get(id).map(|s| (s.tell.clone(), s.taken.clone(), s.seen.clone(), s.radio.job.as_ref().map_or_else(String::new, |j| j.kind.clone())));
         let Some((tell, taken, seen, kind)) = shift else { return Ok(send().1) };
         let mut taken = lock(&taken);
         let (at, band, wanders) = { let seen = lock(&seen); (seen.at, seen.band, seen.wanders) };
         let works = at == At::Due || at.reads();
-        if by.is_none() && works && moves(update, band, wanders) {
+        if by.is_none() && works && (powers || moves(update, band, wanders)) {
             return Err(kind);
         }
         let (took, said) = send();

@@ -268,7 +268,7 @@ impl Stage {
     }
     /// Somebody tunes the radio, and it takes that.
     fn take(&self, update: &Value, by: Option<&'static str>) -> Result<(), String> {
-        self.runner.tuned("a", update, by, || (true, ()))
+        self.runner.tuned("a", update, false, by, || (true, ()))
     }
     /// Its job on its band, with one frame received.
     fn runs() -> Self {
@@ -443,15 +443,18 @@ fn a_radio_at_work_is_tuned_elsewhere_only_by_who_takes_it_over() {
     let s = Stage::runs();
     let away = json!({ "freq": 98_000_000 });
     let mut sent = false;
-    assert_eq!(s.runner.tuned("a", &away, None, || { sent = true; (true, ()) }), Err("watch".into()));
+    assert_eq!(s.runner.tuned("a", &away, false, None, || { sent = true; (true, ()) }), Err("watch".into()));
     assert!(!sent, "nothing went to the radio");
     // another channel of its band, a gain, or the same band again takes nothing
     for stays in [json!({ "listen": 433_500_000, "mode": "nfm" }), json!({ "gains": { "lna": 8 } }), json!({ "freq": BAND.0, "rate": BAND.1, "listen": 1 }), json!({})] {
         assert_eq!(s.take(&stays, None), Ok(()), "{stays}");
     }
+    // but one that powers the antenna would outlive whoever sent it, for the job keeps the device open
+    assert_eq!(s.runner.tuned("a", &json!({ "switches": { "biastee": true } }), true, None, || { sent = true; (true, ()) }), Err("watch".into()));
+    assert!(!sent, "no voltage went to the radio");
     assert_eq!(s.told()["state"], "running");
     // a tuning the radio does not take pauses nothing
-    assert_eq!(s.runner.tuned("a", &away, Some("page"), || (false, 7)), Ok(7));
+    assert_eq!(s.runner.tuned("a", &away, false, Some("page"), || (false, 7)), Ok(7));
     assert_eq!((&s.told()["state"], s.told().get("held")), (&json!("running"), None));
     *s.fake.others.lock().unwrap() = 1; // who takes it reads it
     s.take(&away, Some("agent")).unwrap();
@@ -477,7 +480,7 @@ fn a_radio_at_work_is_tuned_elsewhere_only_by_who_takes_it_over() {
     std::thread::sleep(ms(100));
     assert_eq!(s.fake.tunes(), 2);
     // a radio without a job is anybody's
-    assert_eq!(s.runner.tuned("b", &away, None, || (true, 1)), Ok(1));
+    assert_eq!(s.runner.tuned("b", &away, true, None, || (true, 1)), Ok(1));
 }
 
 #[test]

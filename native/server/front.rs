@@ -46,9 +46,9 @@ const ASK: Duration = Duration::from_secs(25);
 const SWITCHES: Duration = Duration::from_secs(3);
 /// SoapySDR takes seconds for a radio that is missing.
 const LOOK: Duration = Duration::from_secs(20);
-/// A stream with nothing to send says so this often, so that a reader that left is noticed.
 /// A job's tuning: it is answered at once or asked again.
 const TUNED: Duration = Duration::from_secs(5);
+/// A stream with nothing to send says so this often, so that a reader that left is noticed.
 const QUIET: Duration = Duration::from_secs(5);
 /// Left and right, or I and Q: a stream is cut between these only.
 const SAMPLE: usize = 4;
@@ -594,17 +594,15 @@ impl Front {
             Some(who) => Some(runner::HOLDERS.into_iter().find(|h| who == h).ok_or_else(|| (400, format!("take is true, or who takes the radio: {}", runner::HOLDERS.join(", "))))?),
         };
         let way = self.way(radio)?; // one run of the radio: another one may have other switches, and does not answer here
-        if !admin && may_switch(&update) {
-            let (_, raw) = self.ask_at(&way, radio, "/api/switches", None, SWITCHES)
-                .map_err(|_| (503, format!("the radio {} did not say what its switches do, so nothing was changed", radio.name)))?;
-            let on = serde_json::from_slice(&raw).unwrap_or_default();
-            if let Some(s) = powering(&on, &update).map_err(|why| (403, why))?.first() {
-                let label = s["label"].as_str().unwrap_or("this switch");
-                return Err((401, format!("{label}: only with the admin key, it can damage what is connected")));
-            }
-        }
+        // who may power the antenna needs no answer, unless the radio has a job
+        let powers = may_switch(&update) && (!admin || radio.job.is_some()) && match self.powered(&way, radio, &update) {
+            Ok(None) => false,
+            Ok(Some(label)) if !admin => return Err((401, format!("{label}: only with the admin key, it can damage what is connected"))),
+            Err(no) if !admin => return Err(no),
+            _ => true, // and what nobody can tell is taken for a voltage
+        };
         let body = update.to_string();
-        let sent = self.jobs.tuned(&radio.id, &update, by, || {
+        let sent = self.jobs.tuned(&radio.id, &update, powers, by, || {
             let said = self.ask_at(&way, radio, "/api/tune", Some(body.as_bytes()), ASK);
             (matches!(said, Ok((200, _))), said)
         });
@@ -613,6 +611,13 @@ impl Front {
             Err(job) => return Ok(say(409, &json!({ "job": job, "error": format!("this radio works for its job {job}: take it over first, with take") }))),
         };
         Ok(Answer::new(status, JSON, said))
+    }
+    /// The switch, by its label, that a tuning turns on and that puts a voltage on the antenna of the radio that runs.
+    fn powered(&self, way: &Way, radio: &Radio, update: &Value) -> Result<Option<String>, No> {
+        let (_, raw) = self.ask_at(way, radio, "/api/switches", None, SWITCHES)
+            .map_err(|_| (503, format!("the radio {} did not say what its switches do, so nothing was changed", radio.name)))?;
+        let on = powering(&serde_json::from_slice(&raw).unwrap_or_default(), update).map_err(|why| (403, why))?.first().map(|s| s["label"].as_str().unwrap_or("this switch").to_owned());
+        Ok(on)
     }
     /// Whether a radio's job may be kept: what its driver says of its switches is read now, and again when it runs.
     fn may(&self, radio: &Radio) -> Result<(), Refused> {

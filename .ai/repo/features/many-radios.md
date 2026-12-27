@@ -39,6 +39,7 @@ It gives no guest from the internet a way to manage radios, and an agent has no 
 - test: a_radio_does_its_job_with_no_page_open_and_is_tuned_elsewhere_only_by_who_takes_it_over
 - test: a_radio_decodes_a_band_with_no_page_open_and_everybody_who_sees_it_reads_what_it_kept
 - test: a_job_that_powers_an_antenna_or_says_what_it_may_not_is_never_saved
+- test: no_voltage_stays_on_an_antenna_through_a_job
 - test: a_radio_at_work_is_tuned_elsewhere_only_by_who_takes_it_over
 - test: a_radio_that_was_taken_goes_back_when_they_are_gone_or_had_it_long_enough
 - test: a_job_nobody_here_understands_costs_its_radio_the_job_and_nothing_else

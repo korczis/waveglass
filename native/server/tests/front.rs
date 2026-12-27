@@ -754,6 +754,37 @@ fn a_switch_renamed_in_the_file_of_a_driver_still_powers_the_radio_that_runs() {
     assert_eq!((post(&url, &[], json!({ "switches": { "volts": false } })).0, volts()), (200, json!(false)), "off is anybody's");
 }
 
+/// A job keeps the device open with nobody there, and a voltage with it: so nobody switches one on beside it, not even
+/// with the admin key. Who takes the radio over may, and the job goes on without it.
+#[test]
+fn no_voltage_stays_on_an_antenna_through_a_job() {
+    let own = |s: &Site| {
+        std::fs::create_dir_all(s.dir.0.join("drivers")).unwrap();
+        std::fs::write(s.dir.0.join("drivers/mast.rhai"), "compose([base(\"sim\"), #{ label: \"Mast\", switches: [#{ id: \"volts\", label: \"Mast supply\", powers_antenna: true, \"default\": false, gain: #{ element: \"AMP\", on: 14, off: 0 } }] }])").unwrap();
+    };
+    let s = site("volts", json!([{ "id": "a", "name": "Attic", "driver": "mast" }]), "", &digest(KEY));
+    own(&s);
+    let watch = json!({ "kind": "watch", "tuning": { "freq": 433_920_000, "rate": 2_000_000 } });
+    let (code, why) = manage(&s, "PATCH", "/a", json!({ "revision": 0, "enabled": true, "job": watch }));
+    assert_eq!(code, 200, "{why}");
+    job_is(&s.base, "a", "running");
+    let key = format!("Bearer {KEY}");
+    let tune = |body: Value| post(&format!("{}/api/tune", s.base), &[("Authorization", &key)], body);
+    let volts = || get(&format!("{}/api/params", s.base)).1["switches"]["volts"].clone();
+    let busy = "this radio works for its job watch: take it over first, with take";
+    // what no such switch is counts as one: beside a job nothing is sent that nobody can judge
+    for body in [json!({ "switches": { "volts": true } }), json!({ "volts": true }), json!({ "gains": { "lna": 8 }, "switches": { "volts": true } }), json!({ "switches": { "supply": true } })] {
+        let (code, why) = tune(body);
+        assert_eq!((code, &why["error"], volts()), (409, &json!(busy), json!(false)));
+    }
+    assert_eq!((tune(json!({ "switches": { "volts": false } })).0, job_of(&s.base, "a")["state"].clone()), (200, json!("running")), "off takes nothing");
+    assert_eq!((tune(json!({ "switches": { "volts": true }, "take": true })).0, volts()), (200, json!(true)));
+    job_is(&s.base, "a", "paused");
+    assert_eq!(tune(json!({ "give": true })).0, 200);
+    job_is(&s.base, "a", "running");
+    assert_eq!(volts(), json!(false), "the job goes on without it");
+}
+
 /// A radio that does not say what its switches do is not switched, and nobody waits long to hear that.
 #[test]
 fn a_radio_that_stopped_answering_is_not_switched() {

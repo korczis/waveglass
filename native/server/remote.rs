@@ -106,7 +106,6 @@ pub fn enough(sdp: &str, stun: bool, relay: bool, past: Duration, times: &Times)
     (!stun || has(" typ srflx") || past >= times.stun) && (!relay || has(" typ relay") || past >= times.gather)
 }
 
-/// What identifies one end of a connection: the hashes of its certificate.
 /// A tuning as this door passes it on: whoever takes the radio over through it is somebody far away.
 fn by_remote(update: &Value) -> Value {
     let mut update = update.clone();
@@ -116,6 +115,7 @@ fn by_remote(update: &Value) -> Value {
     update
 }
 
+/// What identifies one end of a connection: the hashes of its certificate.
 fn fingerprints(sdp: &str) -> String {
     let mut all: Vec<_> = sdp.lines().filter(|l| shows(l, "a=fingerprint:")).map(str::trim).collect();
     all.sort_unstable();

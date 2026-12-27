@@ -510,7 +510,7 @@ job gave it, never its own.
 
 The job comes back after a restart of the server or of the radio's process, unless you stopped it. A job saved
 while somebody uses the radio waits until they have been gone for 5 seconds; `start` does not wait. Anybody may listen
-inside its band. A tuning that would leave the band is answered 409 with the job's name until it says `"take": true`:
+inside its band. A tuning that would leave the band, or put a voltage on the antenna, is answered 409 with the job's name until it says `"take": true`:
 then the job is `paused`, `held` says by whom and until when, and it goes on after `{"give": true}`, after 60 seconds with
 nobody there, or an hour after the last tuning. The page asks with a card, an agent has `take_over` and `give_back`. A job
 from a newer server costs its radio the job only; a server older than jobs refuses the file, so remove them first. A radio at work holds its device and counts as one of its `viewers`; `job_viewers` in its status says how many of
