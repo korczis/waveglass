@@ -67,6 +67,15 @@ test('an aircraft is named by its flight, and what it can say stands in the orde
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
 
+test('after a retune the first aircraft takes no row of the first sensor, which has the same number', () => {
+  const { list, paint } = panel();
+  paint(report([one()]));
+  paint(report([one({ protocol: 'mode-s', values: { callsign: 'SIM101', altitude: 36000 }, hz: 1090e6 })]));
+  assert.deepEqual([...list.querySelectorAll('dd')].map((x) => x.dataset.kind).sort(), says('mode-s').sort());
+  assert.equal(list.querySelector('a').href, 'https://example.org/mode-s');
+  assert.match(list.textContent, /36,000 ft/);
+});
+
 test('an empty list says why: nothing yet, a centre or a rate that does not suit, no such band, or a silent radio', () => {
   const { paint, empty, sum } = panel();
   const why = (devices, more) => { paint(devices, more); assert.ok(!empty.classList.contains('hidden')); assert.ok(empty.querySelector('button').classList.contains('hidden'), 'nothing to press'); return empty.firstChild.textContent; };

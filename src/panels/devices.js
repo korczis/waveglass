@@ -35,7 +35,7 @@
       // the reasons of a band of aircraft are theirs
       empty.set(devices.length ? null : aircraft.sent(band) ? aircraft.why(frame) : { text: text(), fix: false });
       set(sum, heard ? say('Bursts heard: {1}, read: {2}', heard.bursts, heard.read) + (heard.gaps ? ` · ${say('samples lost {1} times: a transmission cut there counts as two', heard.gaps)}` : '') : '');
-      paintRows(devices, (d) => d.device, (li, d) => {
+      paintRows(devices, (d) => `${d.protocol} ${d.device}`, (li, d) => {
         for (const dd of li.querySelectorAll('dd')) set(dd, dd.dataset.kind in d.values ? shown(dd.dataset.kind, d.values[dd.dataset.kind]) : '–');
         set(li.querySelector('a'), `${d.values.callsign || word(protocol(d.protocol).title)} · ${say('device {1}', d.device)}`);
         set(part(li, 'mhz'), `${mhz(d.hz)} MHz`);
