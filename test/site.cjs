@@ -193,6 +193,21 @@ function measure(within) {
     await page.waitForURL(`${base}cs/app/?f=99.100**`);
   });
 
+  await step('the landing favours a fragment key and keeps both keys off the app request', async () => {
+    const app = base + 'app/';
+    const request = page.waitForRequest((req) => req.url().startsWith(app));
+    // Capture the redirect before the app consumes the fragment.
+    const arrival = page.waitForEvent('framenavigated', (frame) => frame.url().startsWith(app))
+      .then((frame) => new URL(frame.url()));
+    await page.goto(base + '?demo=1&key=old#key=preferred&keep=1');
+    assert.equal((await arrival).hash, '#key=preferred&keep=1');
+    const sent = await request;
+    assert.equal(sent.url(), app + '?demo=1');
+    assert.equal(sent.headers().referer, undefined);
+    await page.waitForFunction(() => window.__sdr?.frames > 1);
+    assert.equal(new URL(page.url()).hash, '#keep=1');
+  });
+
   await step('the navbar is one row in both languages at 1024 and 1280 px, with room to type a search', async () => {
     for (const width of [1024, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -294,7 +309,9 @@ function measure(within) {
           if (await page.isVisible('#sidebar')) await page.click('#fm-layout');
           await page.waitForSelector('#frame-spectrum #hearing');
           assert.ok(await page.isHidden('#sidebar'));
-          assert.ok((await L(measure)).over <= 0, what + ' FM');
+          const fm = await L(measure);
+          assert.ok(fm.over <= 0, what + ' FM');
+          assert.ok(fm.footerColumns >= 2, `${what} FM: ${fm.footerColumns} footer columns side by side`);
           await audit(what + ' FM');
           await pane(page, 'tune');
         }

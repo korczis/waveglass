@@ -18,6 +18,9 @@ async function readRules() {
   return ok;
 }
 
+/** The commit dist/ was built from; a page that names another one is not judged. */
+const build = () => { const f = path.join(ROOT, 'dist', 'revision.txt'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() : ''; };
+
 function saw(what, key, how) {
   const of = seen[what] || (seen[what] = {});
   of[key] = of[key] || how === 'used';
@@ -32,7 +35,7 @@ async function watchContext(context) {
 
 /** From now on every page of this browser is watched, those a suite opens later too. */
 async function watch(page) {
-  rules = rules || await readRules();
+  rules = rules || { ...await readRules(), build: build() };
   const browser = page.context().browser();
   await watchContext(page.context());
   if (watched.has(browser)) return;
