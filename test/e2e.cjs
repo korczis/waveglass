@@ -114,6 +114,12 @@ const audioProbe = async (page) => page.evaluate(async () => {
       return f.startsWith(DIST) && fs.existsSync(f) ? route.fulfill({ path: f }) : route.fulfill({ status: 404, body: 'not in dist/' });
     });
   }
+  // The ADS-B Map tab's basemap (OpenFreeMap tiles) is a free online enhancement; the panel is built
+  // to place the aircraft without it (src/panels/map.js: the markers are DOM overlays added whether or
+  // not the style loads). Abort every request to that CDN — in the simulated/demo runs and on
+  // production alike — so this suite never depends on tiles.openfreemap.org being reachable, and the
+  // Map-tab step below proves the reader still sees the aircraft when the basemap never loads.
+  await page.context().route(/openfreemap\.org/, (route) => route.abort());
   const pageOf = (key) => ENTITIES.entities.find((e) => `${e.kind}:${e.id}` === key);
   // A link to an entity: the page entities.json names for it, one dist/ holds, opened in a new tab.
   async function assertEntityLink(link, key) {
@@ -2478,11 +2484,16 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await chooseBand(page, 'ads-b');
     await page.waitForFunction(() => window.__sdr.last.freq === 1092e6, null, { timeout: 15000 });
     await page.click('#tab-map');
-    // the map library loads on use and mounts its canvas; the test never waits on the external basemap tiles
+    // The tile CDN is aborted for this whole suite (see the route above), so this proves the real
+    // reader path when the basemap never loads: the library loads from our own assets and mounts its
+    // canvas, and the aircraft show as their own overlay above a blank basemap — no tiles needed.
     await page.waitForFunction(() => { const r = document.getElementById('panel-map'); return r && r.querySelector('canvas.maplibregl-canvas'); }, null, { timeout: 30000 });
     // the built-in Mode S sample is three aircraft over the Atlantic, each shown at its place
     await page.waitForFunction(() => document.querySelectorAll('#panel-map .wg-plane').length === 3, null, { timeout: 30000 });
     assert.match(await page.textContent('#panel-map p'), /3/, 'the note counts the three aircraft with a place');
+    // A blank basemap is an enhancement that did not arrive, not a failure: the panel keeps the count,
+    // it does not fall back to its "could not load" note (that is only for a missing map library).
+    assert.doesNotMatch(await page.textContent('#panel-map p'), /could not load/i, 'the blank basemap is no failure: the aircraft still show');
     // Exercise the overlay and both corners of the map with real pointer input.
     const marker = page.locator('#panel-map .wg-plane').first();
     await marker.click();
