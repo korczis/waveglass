@@ -518,6 +518,27 @@ function serve(args, env = {}) {
     await page.evaluate(() => window.answerAgain());
   });
 
+  await step('a browser that refuses to list its devices starts the page all the same, and a link\'s key leaves the address first', async () => {
+    await page.addInitScript(() => {
+      if (!new URLSearchParams(location.search).has('refuses')) return;
+      window.asked = [];
+      navigator.usb.getDevices = async () => { window.asked.push(location.hash); throw new Error('no list today'); };
+    });
+    await page.goto(`${APP}?refuses=1&f=98.000&m=wfm#key=letmein`);
+    await frames();
+    assert.deepEqual(await page.evaluate(() => [[...new Set(window.asked)], location.hash]), [[''], '']);
+    await page.click('[data-pane-open="radio"]');
+    await page.waitForFunction(() => document.getElementById('local-state').textContent.includes('no list today'));
+  });
+
+  await step('a link to an FM station, opened on a radio that stands elsewhere: the footer is in the sidebar', async () => {
+    const tuned = await fetch(`${attic}/api/tune`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer opensesame' }, body: JSON.stringify({ freq: 433.92e6, mode: 'nfm' }) });
+    assert.equal(tuned.status, 200, await tuned.text());
+    await page.goto(`${attic}/?f=98.000&m=wfm`);
+    await frames();
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.classList.contains('fm-desk'), document.querySelector('footer').parentElement.id]), [false, 'sidebar']);
+  });
+
   await step('no script error', async () => assert.equal(errors.join('\n'), ''));
 
   if (coverage) fs.writeFileSync(process.env.WG_COVERAGE, JSON.stringify(await coverage.stop()));

@@ -125,6 +125,7 @@ jobs:
           node test/budget.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/rust.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/serve.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/radio-key.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/board.test.mjs
@@ -152,6 +153,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/gear.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/usb.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/add-radio.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/address.test.mjs
       - name: Lean 4, at the version the repository pins (proofs/lean-toolchain)
         run: |
           curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/elan-init.sh" https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh
