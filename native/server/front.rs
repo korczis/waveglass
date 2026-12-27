@@ -764,7 +764,7 @@ impl Front {
     /// What each driver takes, for who fills in a radio: the records without what only the radio needs. Of
     /// `match` the name of the hardware alone: the rest may be a serial number.
     fn drivers(&self, ids: &[String]) -> Value {
-        const TOLD: [&str; 11] = ["kind", "label", "about", "tested", "note", "browser", "rates", "default_rate", "freq", "gains", "switches"];
+        const TOLD: [&str; 12] = ["kind", "label", "about", "tested", "note", "browser", "rates", "default_rate", "freq", "gains", "switches", "dc_spike"];
         ids.iter().filter_map(|id| {
             let record = self.set.drivers.record(id).ok()?;
             let mut told: Map<_, _> = TOLD.iter().filter(|k| !record[**k].is_null()).map(|k| ((*k).to_owned(), record[*k].clone())).collect();

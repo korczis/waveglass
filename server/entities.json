@@ -358,8 +358,8 @@
    "app": null,
    "facts": {
     "audience": "connect, integrate",
-    "sections": 6,
-    "cites": 10
+    "sections": 7,
+    "cites": 12
    },
    "relations": {
     "band": [
@@ -374,11 +374,13 @@
      "patch-api-radios-id",
      "get-api-bridges",
      "get-api-status",
-     "get-api-readings"
+     "get-api-readings",
+     "post-api-tune"
     ],
     "tool": [
      "bridges",
-     "readings"
+     "readings",
+     "tune"
     ]
    }
   },
@@ -8225,12 +8227,15 @@
    "api": "https://korczis.github.io/waveglass/api/tools/tune.json",
    "app": null,
    "facts": {
-    "arguments": 14
+    "arguments": 16
    },
    "relations": {
     "feature": [
      "channel-width",
      "tuning"
+    ],
+    "guide": [
+     "jobs"
     ]
    }
   },
@@ -9001,7 +9006,8 @@
     ],
     "guide": [
      "topology",
-     "hardware"
+     "hardware",
+     "jobs"
     ]
    }
   },

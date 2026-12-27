@@ -83,7 +83,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
   await nobodyWaits(page.context()); // on production too: an outage of the rendezvous is no fault of the page
   const gate = []; // what the page asked the rendezvous, and who answered
   page.on('requestfinished', (r) => { if (r.url().startsWith(MEETING)) gate.push('answered here'); });
-  page.on('requestfailed', (r) => { if (r.url().startsWith(MEETING)) gate.push(r.failure().errorText); });
+  // a page that is left while it asks drops the request (net::ERR_ABORTED): nobody failed to answer
+  page.on('requestfailed', (r) => { if (r.url().startsWith(MEETING) && r.failure().errorText !== 'net::ERR_ABORTED') gate.push(r.failure().errorText); });
   if (process.env.WG_WAIT_MS) page.setDefaultTimeout(Number(process.env.WG_WAIT_MS)); // a shorter wait for a missing element, while a change is in work
   // a HackRF over WebUSB, modelled (test/fake-hackrf.js): the browser cannot be handed a real one
   if (MODE !== 'live') await page.addInitScript({ path: path.join(__dirname, 'fake-hackrf.js') });
@@ -3166,7 +3167,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1, null, { timeout: 20000 });
       await kind(page, 'hackrf');
       assert.equal(await page.isDisabled('[name="add-way"][value="usb"]'), true);
-      assert.equal(await page.isChecked('[name="add-way"][value="address"]'), true);
+      // the first way that is left: the page's own server where there is one
+      const left = MODE === 'sim' ? 'server' : 'address';
+      assert.equal(await page.isChecked(`[name="add-way"][value="${left}"]`), true);
       assert.match(await page.textContent('#add-way-usb'), /^this browser has no WebUSB: Chrome or Edge, on a secure page, has it$/);
       assert.equal(await row(page, 'hackrf'), null);
       await page.evaluate(() => sessionStorage.removeItem('fake-usb'));

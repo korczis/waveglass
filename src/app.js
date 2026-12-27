@@ -77,7 +77,7 @@
   // A radio host with WAVEGLASS_TOKEN set takes a tune only with it: kept in this browser, for this host.
   const TOKEN_KEY = 'waveglass.token';
   const board = window.WaveglassBoard.create({ storage: window.localStorage });
-  const STATES = { connecting: say('connecting'), 'in use': say('in use'), connected: say('connected'), reconnecting: say('reconnecting'), stopped: say('stopped'), available: say('available'), away: say('away'), paused: say('paused'), 'no device': say('no device') };
+  const STATES = { 'no answer': say('no answer'), connecting: say('connecting'), 'in use': say('in use'), connected: say('connected'), reconnecting: say('reconnecting'), stopped: say('stopped'), available: say('available'), away: say('away'), paused: say('paused'), 'no device': say('no device') };
   window.WaveglassDevicesPage.said((w) => STATES[w], { remote: say('Over the internet') });
   /** A waveglass server as a source: this page's own, or with `base` one at another address. */
   function serverSource(base = '') {
@@ -1818,10 +1818,12 @@
     const on = available && board.get('fmDesk');
     const page = document.documentElement;
     button.querySelector('span').textContent = on ? say('All controls') : say('FM view');
+    const was = page.classList.contains('fm-desk'); // src/rail-early.js may have said so before anything was known
     page.classList.toggle('fm-desk', on);
-    if ($('frame-spectrum').contains($('hearing')) === on) return;
-    // its footer goes where the sidebar is not
-    $(on ? 'main-content' : 'sidebar').append(document.querySelector('footer'));
+    if ($('frame-spectrum').contains($('hearing')) === on) {
+      if (was !== on) rail.paint();
+      return;
+    }
     if (on) {
       $('frame-spectrum').append($('hearing'));
       $('btn-pin').before($('btn-remember'));
@@ -2331,8 +2333,9 @@
     if (old !== src || again) taken.leave();
     $('demo-banner').classList.toggle('hidden', !state.demo);
     await stopped;
-    if (old !== src && old.close) await old.close();
-    if (was !== id) gear.send({ type: 'closed', id: was });
+    // chosen again meanwhile, the one before is the page's once more and stays open
+    if (old !== src && old !== state.src && old.close) await old.close();
+    if (was !== id && was !== gear.get().current) gear.send({ type: 'closed', id: was });
     if (version !== sourceVersion) return false;
     const s = await refreshStatus(status);
     if (version !== sourceVersion) return false;
@@ -2478,9 +2481,17 @@
     return true;
   }
   const addresses = window.WaveglassAddresses({ board, say, heard, tell: teller('address-state'), at: serverSource, select: selectRadio,
-    calling: (url) => gear.send({ type: 'open', id: `address:${url}` }), failed: (url, why) => gear.send(why ? { type: 'failed', id: `address:${url}`, why } : { type: 'closed', id: `address:${url}` }),
+    calling: (url) => gear.send({ type: 'open', id: `address:${url}` }),
+    failed(url, why) {
+      const id = `address:${url}`;
+      if (why) gear.send({ type: 'failed', id, why });
+      // a call given up closes no radio that is on the page: that one plays until take() puts another there
+      else if (gear.get().current !== id) gear.send({ type: 'closed', id });
+    },
     async join(source, status) {
-      if (await take(source, { status })) radios.close();
+      const shown = await take(source, { status });
+      if (shown) radios.close();
+      return shown;
     } });
   $('find-where').textContent = say('At {1}, the address a waveglass server on this computer has unless it was given another. The servers of a network find each other by announcements (UDP beacons), which no page in a browser can hear: a radio on another computer is added by its address.', addresses.HERE.slice(7));
   $('btn-find').addEventListener('click', async () => {
@@ -2574,8 +2585,8 @@
   async function boot() {
     initTheme();
     initSidebar();
-    await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
     const key = takeKey(); // first: nothing the page asks for carries it
+    await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
     const url = readUrl();
     state.rxWhere = url.rxWhere;
     try { state.src = await pickSource(url); } catch (e) {

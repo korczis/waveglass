@@ -347,15 +347,18 @@ function site() {
         fetch(`${u}/api/radios`, { method: 'POST', mode: 'no-cors', body: '{}' })].map((p) => p.catch(() => 0))), url);
       assert.equal((await (await fetch(`${url}/api/params?bridge=attic`)).json()).freq, 98e6);
       assert.equal(radio('list').trim().split('\n').length, 2);
+      await other.close();
     });
 
     await step('a driver file in the server\'s folder is a type in the page at once, and Connect adds a radio of it to the server', async () => {
+      await Promise.all([one, two].map((p) => p.close())); // their spectra are drawn for nobody from here on
       fs.mkdirSync(path.join(state, 'drivers'), { recursive: true });
       fs.writeFileSync(path.join(state, 'drivers', 'shed.rhai'), 'let r = base("sim");\nr.label = "Shed receiver";\nr.gains[0]["default"] = 8;\nr');
       fs.writeFileSync(path.join(state, 'drivers', 'wrong.rhai'), 'let r = base("sim");\nr.default_rate = 7;\nr');
       const said = async (headers) => (await (await fetch(`${url}/api/drivers`, { headers })).json());
       const all = await said({});
       assert.deepEqual([all.schema, all.drivers.shed.label, all.broken, 'wrong' in all.drivers], ['waveglass-drivers/1', 'Shed receiver', undefined, false], 'what is wrong is the owner\'s to know');
+      assert.equal(all.drivers.shed.dc_spike, true, 'a page that opens it over USB knows of the spike at its centre');
       const { broken } = await said({ Authorization: `Bearer ${env.WAVEGLASS_ADMIN_KEY}` });
       assert.match(JSON.stringify(broken), /wrong[\s\S]*2:3/, 'with its line and column');
       await set.evaluate(() => sessionStorage.clear());

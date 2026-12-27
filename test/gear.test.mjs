@@ -190,7 +190,8 @@ test('Alpine reads one store, and a press reaches the source it is of', () => {
   m.gear.send({ type: 'pause', on: true });
   assert.equal(s.now.state, 'PAUSED');
   m.gear.send({ type: 'lost', id: 'built:sim', why: 'the line is down' });
-  assert.deepEqual([s.now.state, s.now.why, s.now.dot === s.groups[1].devices[0].dot], ['the line is down', 'the line is down', true]);
+  assert.deepEqual([s.now.state, s.now.why, s.now.dot === s.groups[1].devices[0].dot], ['THE LINE IS DOWN', 'THE LINE IS DOWN', true]);
+  assert.equal(s.groups[1].devices[0].why, 'THE LINE IS DOWN', 'the reason is in the reader\'s language too');
   m.gear.send({ type: 'open', id: 'far:x' });
   assert.equal(s.can('screen'), false, 'not before it is there');
   for (const e of [{ type: 'opened', id: 'far:x' }, { type: 'described', id: 'far:x', params: [RANGE] }]) m.gear.send(e);
@@ -247,6 +248,22 @@ test('what was allowed before is listed without a question, what no driver knows
   assert.deepEqual(b.m.gear.get().devices.map((d) => [d.id, d.about, d.can]), [['local:wave-1', 'USB · a band', BAND], ['local:box-1', 'serial port · a lamp', ['screen']]]);
   const none = bench({ browser: {} });
   assert.deepEqual(await none.local.refresh(), []);
+});
+test('a browser that refuses to list one kind of device: it is said, the rest is listed, what was known stays', async () => {
+  const b = bench();
+  b.usb.allowed.push(b.handle());
+  b.serial.allowed.push(b.handle());
+  await b.local.refresh();
+  const all = b.m.gear.get().devices.map((d) => d.id);
+  b.usb.getDevices = async () => { throw new Error('not here'); };
+  await b.local.refresh();
+  assert.deepEqual(b.m.gear.get().devices.map((d) => d.id), all);
+  assert.deepEqual([b.said.at(-1)[0].includes('not here'), b.said.at(-1)[1]], [true, true]);
+  const first = bench();
+  first.usb.getDevices = b.usb.getDevices;
+  first.serial.allowed.push(first.handle());
+  await first.local.refresh();
+  assert.deepEqual(first.m.gear.get().devices.map((d) => d.id), ['local:box-1']);
 });
 test('a receiver takes the page and gives it back; its row says each step', async () => {
   const b = bench();
