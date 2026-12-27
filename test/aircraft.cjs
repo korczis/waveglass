@@ -163,7 +163,7 @@ const radio = (id, rates) => {
     });
     // what the radio itself has, whatever the page shows
     const radio = async () => { const { params: p } = await (await fetch(`${url}/api/status?bridge=dongle`)).json(); return [p.listen, p.lna, p.vga]; };
-    const kept = () => page.evaluate(() => (JSON.parse(localStorage.getItem('waveglass.state')).data.gained || {}));
+    const kept = () => page.evaluate(() => (JSON.parse(localStorage.getItem('waveglass.state')).data.gained || {})['server.dongle'] || null); // each radio has its own: the narrow one, left within the band, keeps its
     /** Tunes with `first`; its answer is held back until `next` has been asked for. */
     const hurried = async (first, next) => {
       let go; let took;
@@ -182,14 +182,14 @@ const radio = (id, rates) => {
       await open('dongle', 'f=98&sr=2.4&lna=16&vga=20');
       await page.waitForFunction(() => window.__sdr.params.lna === 16);
       await hurried('1090', '98');
-      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 20], {}]);
+      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 20], null]);
       await type('1090');
       await reads(1089.8e6, 2.4e6);
       await hurried('98', '1090');
       assert.deepEqual(await radio(), [1090e6, 32, 50]);
       await type('98');
       await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
-      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 20], {}]);
+      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 20], null]);
     });
     await step('a page loaded again within the band still gives the gain back, except to a slider moved by hand', async () => {
       const again = async () => { await page.reload(); await page.waitForFunction(() => window.__sdr && window.__sdr.last && window.__sdr.params); };
@@ -198,19 +198,19 @@ const radio = (id, rates) => {
       await type('1090');
       await reads(1089.8e6, 2.4e6);
       await again();
-      assert.deepEqual([await radio(), Object.keys(await kept())], [[1090e6, 32, 50], ['server.dongle']]);
+      assert.deepEqual([await radio(), await kept()], [[1090e6, 32, 50], { set: { lna: 32, vga: 50 }, was: { lna: 16, vga: 20 } }]);
       await type('98');
       await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
-      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 20], {}]);
+      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 20], null]);
       await type('1090');
       await reads(1089.8e6, 2.4e6);
       await tuneForm(page, { 'in-vga': '30' });
       await page.waitForFunction(() => window.__sdr.params.vga === 30);
-      assert.deepEqual(await kept(), { 'server.dongle': { set: { lna: 32 }, was: { lna: 16 } } });
+      assert.deepEqual(await kept(), { set: { lna: 32 }, was: { lna: 16 } });
       await again();
       await type('98');
       await page.waitForFunction(() => window.__sdr.last.listen === 98e6);
-      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 30], {}]);
+      assert.deepEqual([await radio(), await kept()], [[98e6, 16, 30], null]);
     });
     await step('a gain changed by hand stays when the band is left', async () => {
       await adsb();

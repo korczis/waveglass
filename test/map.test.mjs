@@ -22,7 +22,7 @@ const say = (s, ...a) => s.replace(/\{(\d+)\}/g, (_, i) => a[Number(i) - 1]);
 /** As much of MapLibre as the panel uses, and what was asked of it. A click on a marker opens its popup and
  *  closes another one's, as the library does. */
 function fakeMaplibre() {
-  const made = { maps: [], markers: [], data: [], paint: [], moves: [], fits: 0 };
+  const made = { maps: [], markers: [], data: [], paint: [], moves: [], fits: [] };
   let open = null;
   function Map() {
     const cbs = {};
@@ -30,7 +30,7 @@ function fakeMaplibre() {
     const m = { on: (e, cb) => { cbs[e] = cb; return m; }, addControl: () => m,
       addSource: (id) => sources.add(id), addLayer: () => {},
       getSource: (id) => (sources.has(id) ? { setData: (d) => made.data.push(d) } : undefined),
-      setPaintProperty: (...p) => made.paint.push(p), fitBounds: () => { made.fits += 1; }, easeTo: (to) => made.moves.push(to), resized: 0, resize: () => { m.resized += 1; },
+      setPaintProperty: (...p) => made.paint.push(p), fitBounds: (_, { padding }) => made.fits.push({ padding, measured: m.resized }), easeTo: (to) => made.moves.push(to), resized: 0, resize: () => { m.resized += 1; },
       removed: 0, remove: () => { m.removed += 1; if (open) open.remove(); }, fire: (e) => cbs[e] && cbs[e]() };
     made.maps.push(m);
     return m;
@@ -102,9 +102,20 @@ test('each placed aircraft stands at its place, turned to its course, with its n
   at.paint([full({ longitude: 15 }), sparse]);
   assert.deepEqual([two.at, ml.made.data.at(-1).features.length], [[15, 50], 1], 'a way needs two points');
   at.paint([full({ longitude: 15 })]);
-  assert.deepEqual([one.gone, two.gone, ml.made.fits], [true, false, 1]);
+  assert.deepEqual([one.gone, two.gone, ml.made.fits.length], [true, false, 1]);
   at.paint([]);
   assert.deepEqual([two.gone, at.note.textContent], [true, '']);
+});
+
+test('the first aircraft are fitted into the map as high as it is now, beside its controls', async () => {
+  for (const [height, over] of [[112, 28], [244, 60]]) { // the lowest a map gets, and one as the page shows it
+    const ml = fakeMaplibre();
+    const at = load({ maplibregl: ml }).make();
+    Object.defineProperty(at.root.querySelector('[role=img]'), 'clientHeight', { value: height });
+    await flush();
+    at.paint([full(), sparse]);
+    assert.deepEqual(ml.made.fits, [{ padding: { left: 64, right: 64, top: over, bottom: over }, measured: 1 }]);
+  }
 });
 
 test('a click on an aircraft opens all it said, lights its way, and goes on telling how long ago it was heard', async () => {
@@ -199,7 +210,7 @@ test('with no library the loader injects one script, and what was heard meanwhil
   assert.equal(ml.made.markers.length, 1);
   ml.made.maps[0].fire('load');
   at.paint([full({ longitude: 20 })]);
-  assert.equal(ml.made.fits, 0, 'the address says which part of the map to show');
+  assert.deepEqual(ml.made.fits, [], 'the address says which part of the map to show');
   assert.deepEqual(ml.made.paint.at(-1), ['wg-trails', 'line-color', ['case', ['get', 'on'], '#ef4444', '#64748b']]);
   assert.equal(ml.made.maps.length, 2);
 });

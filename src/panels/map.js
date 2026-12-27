@@ -196,7 +196,11 @@
         fitted = true;
         const b = new maplibregl.LngLatBounds();
         for (const d of placed) b.extend([d.values.longitude, d.values.latitude]);
-        map.fitBounds(b, { padding: 60, maxZoom: 8, animate: !reduce() });
+        // The reason over the map may just have gone: the library learns the new height only later, and into a
+        // box lower than its padding it fits nothing. Beside, there is room for the controls in both corners.
+        map.resize();
+        const over = Math.min(60, box.clientHeight / 4);
+        map.fitBounds(b, { padding: { left: 64, right: 64, top: over, bottom: over }, maxZoom: 8, animate: !reduce() });
       }
     }
 
