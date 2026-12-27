@@ -487,7 +487,9 @@ antenna. [Try it on invented radios](https://korczis.github.io/waveglass/app/?se
 **What a radio's process is.** The same program: `waveglass serve` starts `waveglass worker` for each radio
 (`native/radio`). SoapySDR and the device's module are loaded when a real device is opened; `waveglass find`
 lists the devices they see. Each listener has a queue of its own: a slow one loses its oldest data and the
-others notice nothing, which is [proven in Lean](proofs/Waveglass/Hub.lean). Why it is built so is
+others notice nothing, which is [proven in Lean](proofs/Waveglass/Hub.lean). A radio that gives more samples
+than its rate allows is giving old ones again, and is opened anew
+([proven](proofs/Waveglass/Pace.lean)). Why it is built so is
 [ADR 0017](.ai/repo/adrs/0017-the-radio-in-rust.md).
 
 The page lists them in the top bar, and `?bridge=garden` names one to every route of the API. Any number of
