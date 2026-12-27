@@ -609,6 +609,42 @@ function serve(args, env = {}) {
     await page.evaluate(() => localStorage.removeItem('waveglass.bands'));
   });
 
+  await step('a radio is chosen all the same when the page\'s own never answers, or its start fails', async () => {
+    const status = await (await fetch(`${attic}/api/status`)).json();
+    const ends = [];
+    const never = (route) => new Promise((done) => { ends.push(() => route.abort().catch(() => {}).then(done)); });
+    const choose = async (address) => {
+      await page.goto(address);
+      await radios(page);
+      await page.click(`[data-address="${attic}"]`);
+      await name('Attic');
+      await frames();
+    };
+    // its server says what radio it has and goes quiet: the link's tuning gets no answer
+    const says = (route) => route.fulfill({ json: status });
+    await page.route(`${SITE}/app/api/status`, says);
+    await page.route(`${SITE}/app/api/tune`, never);
+    await choose(`${APP}?f=105.000&listen=105.1&m=wfm`);
+    // nor does the list of its radios, nor what reads the modules of one's own
+    await page.route(`${SITE}/app/api/bridges*`, never);
+    await page.route('**/rhai.wasm*', never);
+    await page.evaluate(() => localStorage.setItem('waveglass.bands', JSON.stringify({ 'own-mine': '#{ label: "Mine", mhz: 300.0, mode: "nfm", parts: [segment(299.9, 300.1, "Mine")] }' })));
+    await choose(`${APP}?f=105.000`);
+    await page.evaluate(() => localStorage.removeItem('waveglass.bands'));
+    // it never says a word: the page gives it ten seconds
+    await page.unroute(`${SITE}/app/api/status`, says);
+    await page.route(`${SITE}/app/api/status`, never);
+    await choose(APP);
+    await Promise.all(ends.map((end) => end()));
+    for (const at of [`${SITE}/app/api/status`, `${SITE}/app/api/tune`, `${SITE}/app/api/bridges*`, '**/rhai.wasm*']) await page.unroute(at, never);
+    // the start itself breaks
+    await page.addInitScript(() => {
+      if (new URLSearchParams(location.search).has('breaks')) performance.getEntriesByType = () => { throw new Error('the start broke here'); };
+    });
+    await choose(`${APP}?breaks=1`);
+    assert.match(errors.pop(), /the start broke here/);
+  });
+
   await step('a browser that refuses to list its devices starts the page all the same, and a link\'s key leaves the address first', async () => {
     await page.addInitScript(() => {
       if (!new URLSearchParams(location.search).has('refuses')) return;

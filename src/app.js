@@ -2441,8 +2441,15 @@
     unit.fill(link.values()); // what is in force, whatever was asked for
     $('unit-state').textContent = said;
   } });
-  let begun;
+  let begun = null; // called once
   const ready = new Promise((resolve) => { begun = resolve; }); // the page has a source of its own to give up
+  /** The page can show a radio. Also when its start failed: another radio may be just what the reader needs then. */
+  function begin() {
+    if (!begun) return;
+    const go = begun;
+    begun = null;
+    try { initCharts(); } finally { go(); }
+  }
   const nearby = window.WaveglassLocal({ gear, put: (found) => putLocal(found), drivers: () => window.WaveglassTypes.drivers(window.WaveglassTypes.all(records()), window.WaveglassDrivers), browser, kinds: { get: () => board.get('kinds'), set: (all) => board.set('kinds', all) }, say, word, heard, tell: tellLocal, leave: goHome, select: selectRadio,
     async take(source) { await ready; return take(source); },
     context: { $, say, heard, danger, records: DEVICES.protocols,
@@ -2658,17 +2665,22 @@
     return demoSource();
   }
 
-  async function boot() {
+  const boot = () => start().catch((e) => { begin(); throw e; });
+  async function start() {
     initTheme();
     initSidebar();
     const key = takeKey(); // first: nothing the page asks for carries it
     const linkOnly = selectRadio(); // a radio the reader chooses from now on is theirs: the link does not tune it
+    // nor is anything waited for then that only this page's own radio needs, and that may never answer
+    const left = new Promise((resolve) => { linkOnly.addEventListener('abort', () => resolve(false), { once: true }); });
+    const unlessLeft = (work) => Promise.race([work, left]);
     await initLocal(); // the list of radios can be opened already: a slow server must not swallow a click in it
     const url = readUrl();
     state.rxWhere = url.rxWhere;
     try { state.src = await pickSource(url); } catch (e) {
       $('tune-error').textContent = e.message;
       $('tune-error').classList.remove('hidden');
+      begin();
       return;
     }
     state.home = state.src;
@@ -2695,11 +2707,11 @@
     paintReceiverCost();
     state.squelch = url.squelch;
     $('in-squelch').value = String(url.squelch);
-    await ownViews();
-    fromModule(url);
+    await unlessLeft(ownViews());
+    if (!linkOnly.aborted) fromModule(url);
     const m = url.tune.mode || (state.params && state.params.mode) || 'wfm';
     setStep(url.step || profile(m).presentation.step);
-    if (state.src === live) await bridges.start(!!s); // whose radio it is, before a tune takes a token to it
+    if (state.src === live) await unlessLeft(bridges.start(!!s)); // whose radio it is, before a tune takes a token to it
     if (url.tune.mode && !kinds.has(url.tune.mode)) { // a link to a receiver nobody put in here: the rest of it is tuned
       state.lacking = url.tune.mode;
       if (!url.step) setStep(profile((state.params && state.params.mode) || 'wfm').presentation.step); // the radio's own receiver goes on
@@ -2710,7 +2722,7 @@
     if (url.bare && state.demo && board.get('tuning')) url.tune = { ...board.get('tuning') };
     // a link tunes when it is opened; loading the page again leaves a shared radio where its listeners have it
     const again = (performance.getEntriesByType('navigation')[0] || {}).type === 'reload' && !state.demo && s;
-    const tuned = !url.remote && !again && !linkOnly.aborted && Object.keys(url.tune).length > 0 && await tune(url.tune);
+    const tuned = !url.remote && !again && !linkOnly.aborted && Object.keys(url.tune).length > 0 && await unlessLeft(tune(url.tune));
     if (!tuned && state.params) { state.dial = state.params.listen || state.params.freq; fillForm(); writeUrl(); }
     if (!url.remote) sayHeldBack(link);
     applySquelch();
@@ -2718,13 +2730,12 @@
     if (url.explain) setExplain(true, true);
     if (url.setup) setup.open();
     setTimeout(() => {
-      initCharts();
+      begin();
       if (url.max) setMax(true, true);
       connect();
-      begun();
     }, 30);
     $('btn-pause').addEventListener('click', pause);
-    if (url.remote) { linked = url.tune.listen || url.tune.freq || 0; linkedBand = (!linked && url.band) || null; openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
+    if (url.remote && !linkOnly.aborted) { linked = url.tune.listen || url.tune.freq || 0; linkedBand = (!linked && url.band) || null; openRemote(url.remote, key).then(() => { if (state.src.remote) sayHeldBack(link); }); // that radio says what switches it has
     } else if (state.home.simulated) askWaiting();
     // the same link pasted into this tab differs after the # only, and the browser loads nothing
     window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('key')) openRemote(readUrl().remote, takeKey()); });
