@@ -2403,7 +2403,8 @@ const audioProbe = async (page) => page.evaluate(async () => {
     assert.match(await page.textContent('#tune-error'), /no module nobody/);
     // a link that tunes nothing says it once: the next tune, of something else, takes it away
     for (const [query, told] of [['module=nobody', /no module nobody/], ['m=nobody', /no receiver nobody: it goes on with/]]) {
-      const { mode } = await visit(query, await page.textContent('#band-title'));
+      // a shared radio stands where it was left, the page's own starts at its beginning
+      const { mode } = await visit(query, MODE === 'demo' ? 'FM broadcast' : 'Airband');
       assert.ok(await page.isVisible('#tune-error'), query);
       assert.match(await page.textContent('#tune-error'), told);
       for (const listen_mhz of [121.5, 121.6]) await page.evaluate((t) => window.WaveglassApp.AGENT.tune(t), { freq_mhz: 125, listen_mhz, mode });
