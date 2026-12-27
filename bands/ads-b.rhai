@@ -1,7 +1,8 @@
 // The centre stays off 1090, where every aircraft sends: the radio's own spike stands at the centre. A radio
 // of a narrower span is centred nearer, where the aircraft are still read (src/carrier.js).
-// An aircraft is far and its pulses are short, so the gain is high: LNA 32 and VGA 50 are what receivers of
-// aircraft use on a HackRF, and a dongle's tuner gives all it has. No amplifier is switched on.
+// An aircraft is far and its pulses are short, so the gain is high: LNA 32 and VGA 50 are what
+// FlightAware's dump1090 starts a HackRF with (HackRF.lna_gain and vga_gain in its sdr_hackrf.c, read on
+// 2026-12-27), and a dongle's tuner gives all it has. The band switches no amplifier.
 // One frequency for all of them: what each said and where it is comes first, how busy the channel is last.
 #{
   label: "ADS-B",
