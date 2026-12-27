@@ -11,14 +11,14 @@ import { main, planned, snapshot, text } from '../scripts/modulations.mjs';
 const json = (f) => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
 const { modulations } = json('server/modulations.json');
 const { profiles } = json('server/profiles.json').registry;
-const { families, counts, menu, STATES } = globalThis.WaveglassModulations;
+const { families, menu, STATES } = globalThis.WaveglassModulations;
 const kinds = globalThis.WaveglassProfiles.of(profiles);
 const plain = { esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), word: (w) => (w && w.en) || String(w), say: (s) => s };
 
 test('every modulation is in the menu once, under its family, and only what the radio receives can be chosen', () => {
   const groups = families(modulations, kinds);
   assert.deepEqual(groups.flatMap((g) => g.rows.map((r) => r.id)), modulations.map((m) => m.id));
-  const n = counts(groups);
+  const n = Object.fromEntries(STATES.map((s) => [s, groups.flatMap((g) => g.rows).filter((r) => r.state === s).length]));
   assert.equal(STATES.reduce((sum, s) => sum + n[s], 0), modulations.length);
   assert.ok(n.here >= 3 && n.planned > 0);
   const html = menu(modulations, kinds, plain);

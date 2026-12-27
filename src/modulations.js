@@ -30,12 +30,6 @@
     }
     return [...by.values()];
   }
-  /** How many rows are in each state. */
-  function counts(groups) {
-    const n = Object.fromEntries(STATES.map((s) => [s, 0]));
-    for (const g of groups) for (const r of g.rows) n[r.state] += 1;
-    return n;
-  }
 
   // What the knowledge base calls a modulation, as algoglyph's rows: a family stands for its usual members.
   const ROWS = { 'am-dsb': ['am'], fm: ['nfm', 'wfm'], fsk: ['fsk-2'], ask: ['ask-4'], '4fsk': ['fsk-4'], 'pi4-dqpsk': ['dqpsk-pi4'], qam: ['qam-16'], ssb: ['usb', 'lsb'] };
@@ -67,5 +61,5 @@
       ...groups.map((g) => `<optgroup label="${esc(say(g.name))}">${g.rows.map(option).join('')}</optgroup>`)].join('');
   }
 
-  root.WaveglassModulations = { STATES, families, counts, used, menu };
+  root.WaveglassModulations = { STATES, families, used, menu };
 }(globalThis));

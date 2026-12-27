@@ -2530,7 +2530,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
     // what is used there stands first in the menu, and in the frequency plan with a link to its page
     const usedHere = () => page.$$eval('#in-profile [data-used]', (l) => l.map((o) => [o.dataset.used, !o.disabled]));
     assert.deepEqual(await usedHere(), [['ofdm', false], ['pi4-dqpsk', false]]);
-    assert.ok(await page.$eval('#plan-here', (el) => [...el.querySelectorAll('a')].some((x) => /modulations\/ofdm\//.test(x.href))));
+    await followEntityLink(page.locator('#plan-here a[href*="/modulations/ofdm/"]').first(), 'modulation:ofdm');
     assert.match(await page.$eval('#in-step', (s) => s.selectedOptions[0].textContent), /1\.712 MHz/, 'a step the menu lacks is added to it');
     await goto(121.5);
     assert.equal((await now()).mode, 'am');
