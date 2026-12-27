@@ -3082,33 +3082,39 @@ const audioProbe = async (page) => page.evaluate(async () => {
       for (const url of [URL, URL.replace(/app\/$/, 'cs/app/')]) {
         await bar.goto(`${url}?demo=1&module=fm-broadcast`);
         await bar.waitForFunction(() => window.__sdr && window.__sdr.last && !document.getElementById('sim-badge').classList.contains('hidden'));
-        for (const width of [360, 390, 640, 700, 768, 880, 1024, 1280, 1366, 1920]) {
-          await bar.setViewportSize({ width, height: 800 });
-          const look = () => bar.evaluate(() => {
-            const box = (e) => e.getBoundingClientRect();
-            const [name, sim, form] = ['radio-name', 'sim-badge', 'goto-form'].map((id) => document.getElementById(id));
-            const arrow = document.querySelector('#btn-radio > svg:last-child');
-            const covered = [...document.getElementById('btn-radio').closest('nav').querySelectorAll('button, a, input')].filter((e) => {
-              const b = box(e);
-              if (!b.width || getComputedStyle(e).visibility === 'hidden') return false;
-              return [.1, .5, .9].some((x) => !e.contains(document.elementFromPoint(b.left + b.width * x, b.top + b.height / 2)));
-            }).map((e) => e.id || e.textContent.trim());
-            const phone = innerWidth < 640; // there the name may end in dots, and the panel says it whole
-            return { covered, cut: phone ? 0 : name.scrollWidth - name.clientWidth, over: Math.max(0, box(sim).right - box(arrow).left),
-              search: !form.offsetParent || box(form).width >= 110, sideways: document.documentElement.scrollWidth - innerWidth };
-          });
-          assert.deepEqual(await look(), { covered: [], cut: 0, over: 0, search: true, sideways: 0 }, `${url} at ${width} px`);
-          // a radio of one's own may have any name: it ends in dots, and still covers nothing
-          const name = await bar.evaluate(() => { const e = document.getElementById('radio-name'); const was = e.textContent; e.textContent = 'A radio with a long name of its own, on the roof'; return was; });
-          const long = await look();
-          await bar.evaluate((was) => { document.getElementById('radio-name').textContent = was; }, name);
-          assert.deepEqual([long.covered, long.over, long.sideways], [[], 0, 0], `${url} at ${width} px, a long name`);
-          if (width < 640) {
-            const open = (is) => bar.waitForFunction((want) => (document.getElementById('sidebar').getBoundingClientRect().right > 100) === want, is, { timeout: 5000 });
-            await bar.click('#toggleSidebarMobile');
-            await open(true);
-            await bar.keyboard.press('Escape');
-            await open(false);
+        for (const wide of [false, true]) {
+          // a reader's font may be wider than ours, as the one of a plain Linux is
+          if (wide) await bar.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important }' });
+          for (const width of [360, 390, 640, 700, 768, 880, 1024, 1280, 1366, 1920]) {
+            await bar.setViewportSize({ width, height: 800 });
+            const look = () => bar.evaluate(() => {
+              const box = (e) => e.getBoundingClientRect();
+              const [name, sim, form] = ['radio-name', 'sim-badge', 'goto-form'].map((id) => document.getElementById(id));
+              const arrow = document.querySelector('#btn-radio > svg:last-child');
+              const covered = [...document.getElementById('btn-radio').closest('nav').querySelectorAll('button, a, input')].filter((e) => {
+                const b = box(e);
+                if (!b.width || getComputedStyle(e).visibility === 'hidden') return false;
+                return [.1, .5, .9].some((x) => !e.contains(document.elementFromPoint(b.left + b.width * x, b.top + b.height / 2)));
+              }).map((e) => e.id || e.textContent.trim());
+              const phone = innerWidth < 640; // there the name may end in dots, and the panel says it whole
+              return { covered, cut: phone ? 0 : name.scrollWidth - name.clientWidth, over: Math.max(0, box(sim).right - box(arrow).left),
+                search: !form.offsetParent || box(form).width >= 110, sideways: document.documentElement.scrollWidth - innerWidth };
+            });
+            const seen = await look();
+            const where = `${url} at ${width} px${wide ? ', a wide font' : ''}`;
+            assert.deepEqual(seen, { covered: [], cut: 0, over: 0, search: true, sideways: 0 }, `${where}: ${JSON.stringify(seen)}`);
+            // a radio of one's own may have any name: it ends in dots, and still covers nothing
+            const name = await bar.evaluate(() => { const e = document.getElementById('radio-name'); const was = e.textContent; e.textContent = 'A radio with a long name of its own, on the roof'; return was; });
+            const long = await look();
+            await bar.evaluate((was) => { document.getElementById('radio-name').textContent = was; }, name);
+            assert.deepEqual([long.covered, long.over, long.sideways], [[], 0, 0], `${where}, a long name: ${JSON.stringify(long)}`);
+            if (width < 640) {
+              const open = (is) => bar.waitForFunction((want) => (document.getElementById('sidebar').getBoundingClientRect().right > 100) === want, is, { timeout: 5000 });
+              await bar.click('#toggleSidebarMobile');
+              await open(true);
+              await bar.keyboard.press('Escape');
+              await open(false);
+            }
           }
         }
       }

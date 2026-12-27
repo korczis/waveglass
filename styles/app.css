@@ -666,7 +666,8 @@
   #nav-tools #fm-layout { padding-inline: .5rem; font-size: .75rem; }
   #nav-tools #fm-layout svg { display: none; }
   #nav-tools #btn-explain span { display: none; }
-  #nav-tools #btn-radio { max-width: 12rem; }
+  /* the radio's name is whole in a wide font too: the search gives way */
+  #nav-tools #btn-radio { width: 14rem; min-width: 14rem; }
 }
 @media (min-width: 1024px) {
   #goto-form { margin-right: .875rem; }
