@@ -537,6 +537,9 @@ function serve(args, env = {}) {
     await page.goto(`${attic}/?f=98.000&m=wfm`);
     await frames();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.classList.contains('fm-desk'), document.querySelector('footer').parentElement.id]), [false, 'sidebar']);
+    await page.goto(`${APP}?f=98.000&listen=99.1&m=wfm`);
+    await frames();
+    await page.waitForSelector('.fm-desk #sidebar footer'); // and in the FM view it stands beside the page too
   });
 
   await step('no script error', async () => assert.equal(errors.join('\n'), ''));
