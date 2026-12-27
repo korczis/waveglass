@@ -286,6 +286,20 @@ fn it_says_who_it_is_and_what_is_plugged_in() {
     assert_eq!(Radio::new(named).about()["name"], "Attic");
 }
 
+/// A tuning asks this first, so it must not wait for the look at what is plugged in, which a status does.
+#[test]
+fn the_switches_are_said_without_looking_anything_up() {
+    let looks = Arc::new(AtomicUsize::new(0));
+    let n = looks.clone();
+    let mut s = set("rtlsdr", quick(), || Err("never".into()));
+    s.find = Box::new(move || { n.fetch_add(1, SeqCst); Ok(json!([{ "driver": "rtlsdr" }])) });
+    let radio = Radio::new(s);
+    let said = radio.switches();
+    assert_eq!((looks.load(SeqCst), &said["driver"]["id"]), (0, &json!("rtlsdr")));
+    assert!(said["limits"]["switches"].as_array().is_some_and(|all| !all.is_empty()), "{said}");
+    assert_eq!(said["limits"]["switches"], radio.status()["limits"]["switches"], "the same as the status says");
+}
+
 #[test]
 fn without_the_scout_only_the_station_listened_to_is_named() {
     let mut s = set("sim", Times::default(), || Ok(Box::new(Air::shipped()?)));

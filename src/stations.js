@@ -25,7 +25,16 @@
   const SMOOTH = 0.15;      // of each new level that reaches the shown one
   const DEAD_DB = 0.8;      // a shown level moves once the smoothed one is this far from it
   const CONFIRM_S = 0.75;   // a name this page heard itself counts once it stood this long
-  const snap = (hz, step) => Math.round(hz / step) * step;
+  // The tuning grid: a step, and where it starts. CB's channels stand 10 kHz apart at 26.965, 26.975,
+  // so a grid that starts at zero meets none of them (proofs/Waveglass/Raster.lean).
+  const snap = (hz, step, from = 0) => Math.round((hz - from) / step) * step + from;
+  /** The nearest place of the grid strictly above (`dir` 1) or below (-1). */
+  const next = (hz, step, from, dir) => (dir > 0 ? Math.floor((hz - from) / step) + 1 : Math.ceil((hz - from) / step) - 1) * step + from;
+  /** Where the grid of a band starts: the place its channels share on this step, zero when they share none. */
+  function origin(plan, step) {
+    const rest = new Set((plan || []).map((c) => Math.round(c.mhz * 1e6) % step));
+    return rest.size === 1 ? [...rest][0] : 0;
+  }
 
   function create({ now = () => Date.now() } = {}) {
     let heard = new Map();
@@ -61,16 +70,16 @@
     // own lobe or sideband (a WFM station is 200 kHz wide and its pilot and RDS sidebands reach
     // past the next 100 kHz step), so it folds into it; then each takes the row it wanders from,
     // or the channel step nearest to it, which its average may still correct.
-    function signals(frame, { step, occupied }) {
+    function signals(frame, { step, occupied, from = 0 }) {
       const half = occupied / 2;
-      const key = [frame.freq, frame.rate, step, occupied].join();
+      const key = [frame.freq, frame.rate, step, occupied, from].join();
       if (key !== band) { band = key; shown = new Map(); looks = 0; }
       looks += 1;
       const t = now();
       const kept = [];
       for (const p of [...frame.peaks].sort((a, b) => b.db - a.db)) {
         const row = [...shown.values()].find((s) => Math.abs(s.hz - p.hz) < step * KEEP && !kept.some((k) => k.hz === s.hz));
-        const hz = row ? row.hz : snap(p.hz, step);
+        const hz = row ? row.hz : snap(p.hz, step, from);
         if (kept.some((k) => Math.abs(k.at - p.hz) < half || Math.abs(k.hz - hz) < half)) continue;
         kept.push({ hz, at: p.hz, db: p.db, snr: g.WaveglassFloor.above(frame, p) });
       }
@@ -87,7 +96,7 @@
       // One reading of a flat or weak carrier can lie a step off, so the average names the channel:
       // freely until the row is shown, and afterwards only when it stands clearly in the next one.
       for (const [hz, s] of [...shown]) {
-        const right = snap(s.at, step);
+        const right = snap(s.at, step, from);
         if (right === hz || (s.in && Math.abs(s.at - hz) < step * MOVE)) continue;
         shown.delete(hz);
         if (!shown.has(right)) shown.set(right, { ...s, hz: right });
@@ -114,5 +123,5 @@
     const max = top + 1 > was[1] || was[1] - want[1] > 10 ? want[1] : was[1];
     return [min, max];
   }
-  g.WaveglassStations = { create, snap, scale, RASTER, ENTER, SETTLE };
+  g.WaveglassStations = { create, snap, next, origin, scale, RASTER, ENTER, SETTLE };
 })(globalThis);

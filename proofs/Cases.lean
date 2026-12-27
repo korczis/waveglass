@@ -59,6 +59,10 @@ def main : IO Unit := do
           let freq := Pan.centre lo hi guard listen view down
           let at_ := Pan.station lo hi reach step listen freq
           IO.println s!"[\"pan\",{view},{rate},{listen},{lo},{hi},{step},{guard},{if down then -1 else 1},{freq},{at_}]"
+  -- the tuning grid: CB off its zero, PMR446 on 12.5 kHz from 6.25, broadcast on it
+  for (o, s) in [((5000 : Int), (10000 : Int)), (6250, 12500), (0, 100000)] do
+    for x in [(26965000 : Int), 26970000, 26970001, 26964999, 27405000, 446006250, 99150000] do
+      IO.println s!"[\"raster\",{o},{s},{x},{Raster.up o s x},{Raster.down o s x},{Raster.snap o s x}]"
   -- frames at 30, 24 and 10 a second, two at once, a pause, and a clock set back
   let mut ms : Int := 1766700000123
   let mut next := Rows.row ms - 1

@@ -2,7 +2,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use waveglass::drivers::{command, powered, Drivers, SHIPPED};
+use waveglass::drivers::{command, may_switch, powering, Drivers, SHIPPED};
 use waveglass::registry::Radio;
 
 struct Dir(PathBuf);
@@ -35,12 +35,34 @@ fn the_program_carries_every_shipped_record() {
 
 #[test]
 fn a_switch_is_on_unless_it_is_plainly_off() {
-    let all = json!([{ "id": "amp" }, { "id": "volts", "powers_antenna": true }]);
-    let on = |update: Value| powered(&all, &update, |s| s["powers_antenna"] == true).len();
+    let radio = json!({ "limits": { "switches": [{ "id": "amp", "powers_antenna": false }, { "id": "volts", "powers_antenna": true }] } });
+    let on = |update: Value| powering(&radio, &update).unwrap().len();
     for v in [json!(true), json!(1), json!("on"), json!("true"), Value::Null] {
         assert_eq!((on(json!({ "volts": v })), on(json!({ "switches": { "volts": v } }))), (1, 1), "{v}");
     }
     assert_eq!((on(json!({ "volts": false, "switches": { "volts": false, "amp": true } })), on(json!({ "amp": true })), on(json!(3))), (0, 0, 0));
+}
+
+#[test]
+fn a_switch_the_running_radio_does_not_have_is_refused() {
+    let radio = json!({ "limits": { "switches": [{ "id": "volts", "powers_antenna": true }] } });
+    assert_eq!(powering(&radio, &json!({ "switches": { "mast": true } })).unwrap_err(), "this radio has no switch mast");
+    assert!(powering(&radio, &json!({ "switches": { "mast": false } })).unwrap().is_empty(), "off is anybody's");
+    assert!(powering(&json!({}), &json!({ "volts": true })).unwrap_err().contains("does not say what its switches do"));
+    for (update, may) in [(json!({ "freq": 1, "gains": { "lna": 8 }, "mode": "am" }), false), (json!({ "volts": true }), true), (json!({ "switches": {} }), true), (json!([1]), true)] {
+        assert_eq!(may_switch(&update), may, "{update}");
+    }
+}
+
+/// What a radio's program says that is older than `powers_antenna`: only a shipped record clears a switch.
+#[test]
+fn a_switch_nobody_can_tell_about_counts_as_powering_the_antenna() {
+    let older = |driver: Value| json!({ "driver": driver, "limits": { "switches": [{ "id": "amp" }, { "id": "biastee" }] } });
+    let asked = |driver: Value, id: &str| powering(&older(driver), &json!({ "switches": { id: true } })).unwrap().len();
+    for driver in [json!({ "id": "attic" }), json!({}), Value::Null] {
+        assert_eq!((asked(driver.clone(), "amp"), asked(driver.clone(), "biastee")), (1, 1), "{driver}");
+    }
+    assert_eq!((asked(json!({ "id": "rtlsdr" }), "biastee"), asked(json!({ "id": "rtlsdr" }), "amp"), asked(json!({ "id": "hackrf" }), "amp")), (1, 1, 0));
 }
 
 #[test]

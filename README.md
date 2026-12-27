@@ -154,7 +154,8 @@ bar says what each part is.
   [Your radio from the public page](#your-radio-from-the-public-page).
 - **Comes back as you left it.** The radio, the open pane, each band's panel, the volume and the squelch are
   kept in this browser, listed in the About pane and forgotten with one button. Loading the page
-  again never tunes a radio others listen to, and never starts the sound.
+  again never tunes a radio others listen to, and never starts the sound. A link that says nothing of the
+  squelch leaves yours as it is; `sq=0` in it opens the page with the squelch off, `sq=12` at 12 dB.
 - **Opens a radio at home from anywhere.** A radio behind NAT waits at a small rendezvous, the page calls it
   there, and the two talk directly and encrypted over WebRTC: no port forwarded, no VPN. Everyone may listen
   when its owner says so; a tune needs its key. See
@@ -1042,7 +1043,7 @@ same data to a program.
 | [The radio explains itself](.ai/repo/features/app-explained.md) | [yes](test/e2e.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-app-explained) | [yes](test/e2e.cjs) | [yes](src/index.html) | [yes](src/index.html) | [yes](server/openapi.json) |
 | [Done means deployed and verified](.ai/repo/features/done-gate.md) | [yes](test/done.test.mjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-done-gate) | n/a | [yes](site/templates/index.html) | n/a | n/a |
 | [The site bar](.ai/repo/features/site-bar.md) | [yes](test/site.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-site-bar) | [yes](test/landing.cjs) | [yes](site/templates/index.html) | n/a | n/a |
-| [English and Czech](.ai/repo/features/two-languages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-two-languages) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](site/templates/base.html) | n/a |
+| [English and Czech](.ai/repo/features/two-languages.md) | [yes](test/entities.cjs) | [yes](README.md) | [yes](.github/workflows/ci.yml) | [yes](https://korczis.github.io/waveglass/#feature-two-languages) | [yes](test/entities.cjs) | [yes](site/templates/index.html) | [yes](src/index.html) | n/a |
 <!-- existence:end -->
 
 ## Every entity has its own page

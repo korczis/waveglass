@@ -73,7 +73,7 @@
   const sides = () => window.WaveglassProfiles.span(profile(), width());
   const channel = () => sides().map((hz) => (state.dial + hz) / 1e6);
   const khz = (hz) => (hz / 1e3).toFixed(hz % 1000 ? 1 : 0) + ' kHz';
-  const { snap } = window.WaveglassStations;
+  const { snap, next, origin } = window.WaveglassStations;
 
   // ---- sources: the live server, or the in-page simulator ----------------------------------------
   // A radio host with WAVEGLASS_TOKEN set takes a tune only with it: kept in this browser, for this host.
@@ -247,7 +247,7 @@
     return {
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
-      squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : q.has('f') ? 0 : board.get('squelch'),
+      squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : board.get('squelch'), // a link that says nothing of it leaves the reader's own
       module: q.get('module') || '', remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
       rxWhere: q.get('rx') === 'browser' || (!q.has('f') && board.get('receiver') === 'browser') ? 'browser' : 'server',
     };
@@ -296,8 +296,9 @@
     }
     q.set('step', String(state.step));
     if (state.module) q.set('module', state.module); else q.delete('module');
-    // only where the level decides: a receiver's own squelch is one of its parameters, p.squelch
-    if (state.squelch && !(p && noiseSquelch())) q.set('sq', String(state.squelch)); else q.delete('sq');
+    // only where the level decides: a receiver's own squelch is one of its parameters, p.squelch. Off is said
+    // too: who opens the link may have one.
+    if (!(p && noiseSquelch()) && (state.squelch || q.has('f'))) q.set('sq', String(state.squelch)); else q.delete('sq');
     if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
     if (state.src.remote) q.delete('demo');
     if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
@@ -506,7 +507,7 @@
     const [lo, hi] = state.limits.freq;
     const from = state.view === null ? p.freq : state.view;
     const to = window.WaveglassPan.along({ centre: from + rest * p.rate, rate: p.rate, listen: wanted ? wanted.listen : p.listen, lo, hi,
-      step: state.step, guard: state.limits.dc_spike ? guard() : 0, dir: rest });
+      step: state.step, from: gridFrom(), guard: state.limits.dc_spike ? guard() : 0, dir: rest });
     supersede();
     state.view = to.view;
     wanted = { freq: to.freq, listen: to.listen };
@@ -554,8 +555,8 @@
     box.addEventListener('wheel', (ev) => {
       const d = ev.target.closest('[data-place]');
       ev.preventDefault();
-      const step = d ? 10 ** parseInt(d.dataset.place, 10) : state.step;
-      setDial(state.dial + (ev.deltaY < 0 ? step : -step));
+      const dir = ev.deltaY < 0 ? 1 : -1;
+      setDial(d ? state.dial + dir * 10 ** parseInt(d.dataset.place, 10) : stepped(dir));
     }, { passive: false });
     // A click on the upper half of a digit raises it, on the lower half lowers it.
     box.addEventListener('click', (ev) => {
@@ -569,11 +570,11 @@
       if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
         ev.preventDefault();
         ev.stopPropagation();
-        setDial(state.dial + (ev.key === 'ArrowUp' ? state.step : -state.step));
+        setDial(stepped(ev.key === 'ArrowUp' ? 1 : -1));
       }
     });
-    $('tune-down').addEventListener('click', () => setDial(snap(state.dial, state.step) - state.step));
-    $('tune-up').addEventListener('click', () => setDial(snap(state.dial, state.step) + state.step));
+    $('tune-down').addEventListener('click', () => setDial(stepped(-1)));
+    $('tune-up').addEventListener('click', () => setDial(stepped(1)));
     $('in-step').addEventListener('change', (e) => { state.step = parseInt(e.target.value, 10); writeUrl(); });
     $('goto-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
@@ -766,6 +767,10 @@
     return found;
   };
   const bandNow = () => moduleNow().band;
+  // The tuning grid here: the step the reader chose, laid on the channels of the band.
+  const gridFrom = (step = state.step) => origin((bandNow() || {}).plan, step);
+  const onGrid = (hz) => snap(hz, state.step, gridFrom());
+  const stepped = (dir, by = 1) => next(state.dial, state.step, gridFrom(), dir) + dir * (by - 1) * state.step;
   /** The way from the frequency to the view, as the steps under the band's name (src/band-path.js). */
   function paintPath() {
     const { band, by, name } = moduleNow();
@@ -1232,7 +1237,7 @@
       // a sideband has no carrier to aim at: the click itself says where it is, as finely as the dial goes
       const side = profile().side;
       const signals = side ? [] : (state.signals || []).filter((s) => s.live).map((s) => s.hz);
-      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: (at) => snap(at, side ? Math.min(state.step, 100) : state.step) });
+      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: side ? (at) => snap(at, Math.min(state.step, 100)) : onGrid });
       if (hz !== state.dial || !state.params.listen) setDial(hz, true);
     });
   }
@@ -1531,8 +1536,8 @@
     const settling = !frame.simulated && frame.freq !== state.settled;
     state.settled = frame.freq;
     if (settling) return;
-    state.signals = air.signals(frame, { step: Math.max(state.step, 1000), // the peak of a voice wanders by more than a finer step
-      occupied: profile().presentation.occupied });
+    const step = Math.max(state.step, 1000); // the peak of a voice wanders by more than a finer step
+    state.signals = air.signals(frame, { step, from: gridFrom(step), occupied: profile().presentation.occupied });
     settleView(frame);
     render(frame, false);
     meter(frame);
@@ -1553,7 +1558,7 @@
   // ---- the view of the band ---------------------------------------------------------------------------
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
-    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
+    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(onGrid(hz), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   const bandEditor = window.WaveglassBandEditor({ $, say, scripts: { ...Object.fromEntries(PLANNED.map((b) => [b.id, window.WaveglassAllocations.script(b)])), ...JSON.parse($('band-scripts').textContent) }, schema: JSON.parse($('band-schema').textContent),
     wasm: () => partOf('rhai.wasm'), kinds: () => kinds, lacks: (band) => window.WaveglassModules.lacks(band, DEVICES.protocols),
@@ -1860,7 +1865,7 @@
   const SHORTCUTS = [
     { keys: ['Space'], what: say('Listen or stop'), run: () => togglePlay() },
     { keys: ['←', '→'], what: say('Tune one step down or up'), match: (e) => e.key === 'ArrowLeft' || e.key === 'ArrowRight',
-      run: (e) => setDial(snap(state.dial, state.step) + (e.key === 'ArrowRight' ? 1 : -1) * state.step * (e.shiftKey ? 10 : 1)) },
+      run: (e) => setDial(stepped(e.key === 'ArrowRight' ? 1 : -1, e.shiftKey ? 10 : 1)) },
     { keys: ['Shift', '←/→'], what: say('Tune ten steps'), match: () => false },
     { keys: ['[', ']'], what: say('Previous or next signal'), match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
     { keys: [',', '.'], what: say('Move a quarter of the view down or up the band; the wheel and a drag over the spectrum move it too'), run: (e) => panBy(e.key === '.' ? 0.25 : -0.25) },

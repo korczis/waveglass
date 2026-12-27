@@ -19,7 +19,7 @@ import { audiences, facts, fill, headline, loadGuides, parseGuide, readmeTable, 
 import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
-import { footModel, navModel, ogName } from '../scripts/shell.mjs';
+import { footModel, langSwitch, navModel, ogName, radioSwitch, shellModel } from '../scripts/shell.mjs';
 import { LANGS, prefix } from '../scripts/i18n.mjs';
 import { renderSite, zola } from '../scripts/zola.mjs';
 
@@ -183,6 +183,20 @@ check('every page has a description of 50 to 170 characters, its own card, and a
   assert.match(notFound, new RegExp(`href="${new URL(r.site).pathname}"`), 'it links home');
   // the radio asks api/status; the static site answers with no JSON, so the page simulates, without a 404
   for (const l of LANGS) assert.ok(!/^\s*[{[]/.test(readFileSync(join(DIST, prefix(l.id), 'app/api/status'), 'utf8')), `${l.id}: app/api/status is no JSON`);
+});
+
+check('the switch of languages is one for the site and the radio: it marks the page\'s own language and leads to the same page in the other', () => {
+  const parts = (html) => { const [, href, to, name] = /<a id="lang-switch" href="([^"]*)" hreflang="(\w+)"[^>]*>([^<]+)</.exec(html);
+    return { href, to, name, current: [...html.matchAll(/aria-current="true" lang="(\w+)"/g)].map((m) => m[1]) }; };
+  const cs = inLanguage(r, 'cs');
+  assert.deepEqual(parts(langSwitch(r, 'stations/')), { href: '../cs/stations/', to: 'cs', name: 'Česky', current: ['en'] });
+  assert.deepEqual(parts(langSwitch(cs, 'stations/')), { href: '../../stations/', to: 'en', name: 'English', current: ['cs'] });
+  assert.equal(parts(langSwitch(r, '')).href, 'cs/');
+  assert.equal(parts(langSwitch(cs, '')).href, '../');
+  // the same one in both places, but for what the site adds: it keeps the filter in the address
+  const model = shellModel({ r, from: 'app/', repo: '', head: { path: 'app/', title: 'x', description: 'y', ld: {}, ext: 'png' }, t: (x) => x });
+  assert.equal(model.langs.replace(/ x-data @click="[^"]*"/, ''), radioSwitch(r));
+  assert.equal(shellModel({ r, from: '/waveglass/', repo: '', head: { path: '404.html', title: 'x', description: 'y', ld: {}, ext: 'png', robots: 'noindex' }, t: (x) => x }).langs, '', 'the 404 page is one for all');
 });
 
 check('the shell: every page holds the links its place gives it, and the landing its own anchors', () => {
