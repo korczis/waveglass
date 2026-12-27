@@ -102,7 +102,7 @@ fn a_stream_comes_as_it_is_made_ends_when_it_falls_silent_and_its_reader_can_lea
         let mut left = Vec::new();
         for _ in 0..2 {
             let mut conn = s.accept().unwrap().0;
-            conn.read(&mut [0; 4096]).unwrap();
+            assert!(conn.read(&mut [0; 4096]).unwrap() > 0);
             conn.write_all(&answer(200, "abcd")).unwrap(); // and nothing more, with the connection open
             left.push(conn.read(&mut [0; 9]).map_or(0, |n| n)); // 0 when the reader has left
         }
@@ -215,7 +215,7 @@ fn a_radio_at_work_says_so_through_the_gateway() {
     let b = Bridge::new(&format!("http://{}", s.local_addr().unwrap()), "x", true, false, &Times::default()).unwrap();
     spawn(move || {
         let mut conn = s.accept().unwrap().0;
-        conn.read(&mut [0; 4096]).unwrap();
+        assert!(conn.read(&mut [0; 4096]).unwrap() > 0);
         conn.write_all(&answer(409, r#"{"job":"watch","error":"this radio works for its job watch: take it over first, with take"}"#)).unwrap();
     });
     let no = b.tune(&json!({ "freq": 1 }), "").unwrap_err();

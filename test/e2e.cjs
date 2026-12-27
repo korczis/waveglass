@@ -3133,7 +3133,10 @@ const audioProbe = async (page) => page.evaluate(async () => {
         };
       });
       await page.waitForFunction((n) => { const d = window.__sdr.last.devices; return d.gaps === 1 && d.missing_s > 0 && d.devices[0].readings > n; }, readings, { timeout: 30000 });
-      assert.match(await sum.textContent(), /samples lost 1 times: a transmission cut there counts as two$/);
+      // the panel is painted after the frame that says it: on a slow computer the text of the frame before still stood
+      const lost = /samples lost 1 times: a transmission cut there counts as two$/;
+      await page.waitForFunction((re) => new RegExp(re).test(document.querySelector('#panel-devices > p:last-of-type').textContent), lost.source, { timeout: 10000 }).catch(() => {});
+      assert.match(await sum.textContent(), lost);
       await page.evaluate(() => { window.__fakeHackrf.set({ keys: null }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 8, mode: 'wfm' }); });
       await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
     });
