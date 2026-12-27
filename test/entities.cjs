@@ -291,6 +291,14 @@ async function step(name, fn) {
     assert.deepEqual(await marked(), ['cs', true]);
     // the menu: Escape closes it and gives the focus back, a click elsewhere closes it too
     const menu = () => L(() => [document.getElementById('lang-button').getAttribute('aria-expanded'), getComputedStyle(document.getElementById('lang-menu')).display !== 'none', document.activeElement.id]);
+    // said to be open and seen in one go: Tab at once after Enter leads in, though no frame was drawn between them
+    const noFrame = await L(async () => {
+      const [frame, button] = [window.requestAnimationFrame, document.getElementById('lang-button')];
+      const seen = async () => { button.click(); await new Promise((done) => setTimeout(done)); return [button.getAttribute('aria-expanded'), document.getElementById('lang-menu').checkVisibility()]; };
+      window.requestAnimationFrame = () => 0;
+      try { return [await seen(), await seen()]; } finally { window.requestAnimationFrame = frame; }
+    });
+    assert.deepEqual(noFrame, [['true', true], ['false', false]]);
     await page.click('#language button');
     await page.focus('#lang-switch');
     assert.deepEqual(await menu(), ['true', true, 'lang-switch']);
@@ -308,8 +316,7 @@ async function step(name, fn) {
     assert.equal(await L(() => document.documentElement.lang), 'en');
     assert.deepEqual(await marked(), ['en', true]);
     await page.focus('#language button');
-    await page.keyboard.press('Enter'); // by the keyboard as by a click
-    await page.waitForSelector('#lang-switch');
+    await page.keyboard.press('Enter'); // by the keyboard as by a click, and Tab at once
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await page.waitForURL(at('cs/stations/#?q=99.1'));
