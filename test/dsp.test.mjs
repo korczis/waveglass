@@ -108,7 +108,7 @@ test('noise alone moves no sideband\'s meter, whatever the size of the transform
     look.free();
   }
 });
-test('a sideband\'s receiver reads the noise of its own width', { todo: 'waits for algoglyph #205: until the pin holds it, the level counts the other side too and reads 3 dB more' }, () => {
+test('a sideband\'s receiver reads the noise of its own width', () => {
   const [iq] = hiss();
   const rx = Dsp.receiver(x, how('usb'), RATE, 50000);
   const levels = Array.from({ length: 40 }, (_, i) => { rx.frames(iq.subarray(i * 24000, (i + 1) * 24000)); return rx.level; }).slice(8);

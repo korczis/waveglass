@@ -3429,6 +3429,29 @@ const audioProbe = async (page) => page.evaluate(async () => {
       if (await page.evaluate(() => !!window.__sdr.player)) await page.click('#btn-play'); // stop listening
     });
 
+    await step('a handheld off its frequency is followed and heard, and the tone under its voice is named', async () => {
+      await page.evaluate(() => { window.__fakeHackrf.set({ voice: { hz: 145.5015e6, tone: 88.5 } }); return window.WaveglassApp.AGENT.tune({ freq_mhz: 145.3, span_mhz: 2, listen_mhz: 145.5, mode: 'nfm' }); });
+      await page.waitForFunction(() => window.__sdr.last.freq === 145.3e6 && window.__sdr.params.mode === 'nfm' && window.__sdr.params.listen === 145.5e6);
+      await pane(page, 'sound');
+      const said = (re) => page.waitForFunction((x) => new RegExp(x).test(document.getElementById('smeter-text').textContent), re, { timeout: 20000 })
+        .catch(async () => { throw new Error(`the signal reads "${await page.textContent('#smeter-text')}", not ${re}: ${JSON.stringify(await page.evaluate(() => window.__sdr.last.channel))}`); });
+      const follow = async (hz) => { await page.fill('#in-afc', String(hz)); await page.press('#in-afc', 'Tab'); await page.waitForFunction((v) => window.__sdr.params.parameters.afc === v, hz); };
+      const usual = await page.inputValue('#in-afc');
+      await follow(2500);
+      await listenAndHear(1000, 'followed');
+      await said('follows \\+1[.,\\s]?[45]\\d\\d Hz.*tone 88\\.5 Hz');
+      assert.ok(await page.evaluate(() => window.__sdr.last.channel.open), 'its voice opened the squelch');
+      // not followed, it is only said how far off it is
+      await follow(0);
+      await said('carrier \\+1[.,\\s]?[45]\\d\\d Hz.*tone 88\\.5 Hz');
+      await follow(Number(usual));
+      await page.evaluate(() => { window.__fakeHackrf.set({ voice: null }); });
+      await page.waitForSelector('#squelch-why', { state: 'visible', timeout: 10000 });
+      await page.click('#btn-play');
+      await page.evaluate(() => window.WaveglassApp.AGENT.tune({ freq_mhz: 105, span_mhz: 2, listen_mhz: 0, mode: 'wfm' }));
+      await page.waitForFunction(() => window.__sdr.last.freq === 105e6);
+    });
+
     await step('a HackRF on USB hears the devices of the band, read in this page', async () => {
       await page.evaluate(() => {
         const { runs } = JSON.parse(document.getElementById('protocols-data').textContent).protocols.find((p) => p.id === 'nexus-th').example;

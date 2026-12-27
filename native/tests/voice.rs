@@ -95,3 +95,86 @@ fn what_runs_is_changed_without_a_new_start() {
     assert!(Receiver::new(RATE, 0.0, how(false, Voice { afc: 9_000, ..Voice::default() })).is_err());
     assert!(Receiver::new(RATE, 0.0, How::BROADCAST).unwrap().said().is_none());
 }
+
+// ---- the sound itself, not only what is said of it
+/// A second of 1 kHz `off` Hz beside the channel, about 30 dB over the noise in 12 kHz.
+fn speech(is_am: bool, off: f64, seed: u64) -> Vec<C32> {
+    let (fs, n) = (f64::from(RATE), RATE as usize);
+    let sound = tones(&[1_000.0], 0.6, fs, n);
+    let mut iq = if is_am { am(&sound, fs, off, 0.8, -30.0) } else { fm(&sound, fs, off, 2_500.0, -30.0) };
+    add_noise(&mut iq, -45.0, seed);
+    iq
+}
+/// All of the sound, clipped as the sixteen bits of a stream clip it.
+fn sound(r: &mut Receiver, iq: &[C32]) -> Vec<f32> {
+    let mut out = Vec::new();
+    iq.chunks(BLOCK).for_each(|b| r.process(b, &mut out));
+    out.iter().map(|v| v.clamp(-1.0, 1.0)).collect()
+}
+/// `hz` against everything else that is heard, dB; what stands still counts as well, it takes the room of the voice.
+fn sinad(x: &[f32], hz: f64) -> f64 {
+    let (mut re, mut im, mut all) = (0.0, 0.0, 0.0);
+    for (i, v) in x.iter().enumerate() {
+        let (s, c) = (std::f64::consts::TAU * hz * i as f64 / 48_000.0).sin_cos();
+        re += f64::from(*v) * c;
+        im += f64::from(*v) * s;
+        all += f64::from(*v).powi(2);
+    }
+    let tone = 2.0 * (re * re + im * im) / x.len() as f64;
+    10.0 * (tone / (all - tone).max(1e-12)).log10()
+}
+/// The largest step from one sample to the next.
+fn step(x: &[f32]) -> f32 {
+    x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max)
+}
+
+/// A cheap radio's crystal is off by some ppm. What a listener gets of it, with and without the AFC.
+#[test]
+fn a_sender_off_the_dial_is_heard_clean_where_it_is_followed() {
+    for is_am in [false, true] {
+        let clean = |off: f64, afc: u32| {
+            let mut r = Receiver::new(RATE, 0.0, how(is_am, Voice { squelch: if is_am { 2 } else { 4 }, afc, ..Voice::default() })).unwrap();
+            sinad(&sound(&mut r, &speech(is_am, off, 3))[24_000..], 1_000.0)
+        };
+        let there = clean(0.0, 0);
+        assert!(there > 20.0, "am {is_am}, on the dial: {there:.1} dB");
+        for off in [0.0, 1_500.0, -1_500.0, 3_000.0, -3_000.0, 4_000.0] {
+            let got = clean(off, 4_000);
+            assert!(got > there - 3.0, "am {is_am}, {off} Hz off: {got:.1} dB, on the dial {there:.1}");
+        }
+        if !is_am { assert!(clean(4_000.0, 0) < there - 10.0, "without it: {:.1} dB", clean(4_000.0, 0)); }
+    }
+}
+/// Shut is silent to the last bit, and neither the opening nor the shutting is a click of its own.
+#[test]
+fn a_shut_squelch_gives_zeros_and_moves_without_a_click() {
+    for is_am in [false, true] {
+        let voice = Voice { squelch: if is_am { 2 } else { 4 }, ..Voice::default() };
+        let call = [noise(), speech(is_am, 0.0, 4), noise(), noise()].concat();
+        let gated = sound(&mut Receiver::new(RATE, 0.0, how(is_am, voice)).unwrap(), &call);
+        let free = sound(&mut Receiver::new(RATE, 0.0, how(is_am, Voice::default())).unwrap(), &call);
+        let on = |x: &f32| *x != 0.0;
+        let (opens, shuts) = (gated.iter().position(on).unwrap(), gated.iter().rposition(on).unwrap());
+        assert!((48_000..52_800).contains(&opens), "opens within a tenth of a second: {opens}");
+        assert!((96_000..120_000).contains(&shuts), "shuts within half a second: {shuts}");
+        assert!(gated[..opens].iter().chain(&gated[shuts + 1..]).all(|v| *v == 0.0));
+        assert!(step(&gated) <= 1.05 * step(&free), "am {is_am}: a step of {} where the receiver itself makes {}", step(&gated), step(&free));
+        // it rises and falls over a hundredth of a second: its first and its last millisecond are faint
+        let loud = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        for edge in [&gated[opens..opens + 48], &gated[shuts - 47..=shuts]] {
+            assert!(loud(edge) < 0.2 * loud(&free), "am {is_am}: {} beside {}", loud(edge), loud(&free));
+        }
+    }
+}
+/// Naming a tone only listens: not one sample of the voice changes.
+#[test]
+fn reading_a_tone_leaves_the_sound_as_it_is() {
+    let of = |ctcss| {
+        let mut r = Receiver::new(RATE, 0.0, how(false, Voice { squelch: 4, afc: 2_500, ctcss })).unwrap();
+        let x = sound(&mut r, &sent(false, 800.0, 88.5));
+        (x, r.said().unwrap().tone_hz)
+    };
+    let (with, without) = (of(true), of(false));
+    assert_eq!((with.1, without.1), (Some(88.5), None));
+    assert!(with.0.iter().any(|v| v.abs() > 0.05) && with.0 == without.0);
+}
