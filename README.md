@@ -153,7 +153,8 @@ bar says what each part is.
   [Your radio from the public page](#your-radio-from-the-public-page).
 - **Comes back as you left it.** The radio, the open pane, each band's panel, the volume and the squelch are
   kept in this browser, listed in the About pane and forgotten with one button. Loading the page
-  again never tunes a radio others listen to, and never starts the sound.
+  again never tunes a radio others listen to, and never starts the sound. A link that says nothing of the
+  squelch leaves yours as it is; `sq=0` in it opens the page with the squelch off, `sq=12` at 12 dB.
 - **Opens a radio at home from anywhere.** A radio behind NAT waits at a small rendezvous, the page calls it
   there, and the two talk directly and encrypted over WebRTC: no port forwarded, no VPN. Everyone may listen
   when its owner says so; a tune needs its key. See

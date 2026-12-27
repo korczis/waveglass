@@ -1974,6 +1974,25 @@ const audioProbe = async (page) => page.evaluate(async () => {
     await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
   });
 
+  await step('a link without a squelch keeps the reader\'s own, and one that says it is off opens with it off', async () => {
+    const back = page.url();
+    const opened = async (q, value) => {
+      await page.goto(`${URL}?f=98.000&sr=8&m=wfm&listen=99.1${q}${/[?&]demo=1/.test(back) ? '&demo=1' : ''}`);
+      await page.waitForFunction((v) => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === v, value);
+    };
+    await page.locator('#in-squelch').fill('17'); // the reader's own, kept in this browser
+    await opened('', '17');
+    assert.match(page.url(), /[?&]sq=17(&|$)/, 'the link of this page says it');
+    await opened('&sq=0', '0');
+    assert.equal(await page.textContent('#out-squelch'), 'off');
+    assert.match(page.url(), /[?&]sq=0(&|$)/, 'off is said in the link, so that it is off for who opens it');
+    await opened('', '17'); // a link changes the page it opens, not the reader's setting
+    await page.locator('#in-squelch').fill('0');
+    await opened('', '0');
+    await page.goto(back);
+    await page.waitForFunction(() => window.__sdr && window.__sdr.frames > 1 && document.getElementById('in-squelch').value === '0');
+  });
+
   await step('Ctrl and the wheel zoom the spectrum, and the waterfall under it shows the same frequencies', async () => {
     const windows = () => page.evaluate(() => {
       const c = echarts.getInstanceByDom(document.getElementById('chart-spectrum'));
