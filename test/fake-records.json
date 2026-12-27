@@ -1,0 +1,19 @@
+{
+ "zorp": {
+  "schema": "waveglass-driver/1", "label": "Zorp 9000", "about": "an invented receiver", "tested": false,
+  "match": { "driver": "zorp" },
+  "browser": [{ "api": "usb", "code": "zorp", "ids": [{ "vendor": 65261, "product": 1 }], "rates": [2000000, 8000000] }],
+  "rates": [2000000, 8000000, 20000000], "default_rate": 8000000,
+  "freq": { "min": 24000000, "max": 1766000000 },
+  "sample": { "stream": "CF32", "bits": 8 }, "usable_bandwidth": 0.75, "dc_spike": true, "agc": false,
+  "gains": [{ "id": "frob", "element": "FROB", "label": "Frob gain", "min": 0, "max": 21, "step": 3, "default": 6 }],
+  "switches": [
+   { "id": "hum", "label": "Hum filter", "default": false, "setting": { "key": "hum", "on": "1", "off": "0" } },
+   { "id": "lnb", "label": "Mast supply", "default": false, "powers_antenna": true, "setting": { "key": "lnb", "on": "1", "off": "0" } }
+  ]
+ },
+ "lamp": {
+  "schema": "waveglass-driver/1", "kind": "device", "label": "Glow Worm", "about": "an invented lamp", "tested": true,
+  "browser": [{ "api": "serial", "code": "lamp", "ids": [{ "vendor": 65261, "product": 2 }] }]
+ }
+}

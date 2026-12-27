@@ -88,7 +88,7 @@
    "title": "Modes",
    "about": "What the radio can be asked to receive: each a profile, a package of data that names a receiver, its values and their ranges. A new one is put in while the radio runs.",
    "source": "profiles/receive",
-   "count": 4,
+   "count": 5,
    "page": "https://korczis.github.io/waveglass/modes/",
    "api": "https://korczis.github.io/waveglass/api/modes.json"
   },
@@ -108,7 +108,7 @@
    "title": "Features",
    "about": "The capabilities of the feature registry, each with its evidence in the existence matrix.",
    "source": ".ai/repo/features",
-   "count": 41,
+   "count": 42,
    "page": "https://korczis.github.io/waveglass/features/",
    "api": "https://korczis.github.io/waveglass/api/features.json"
   },
@@ -118,7 +118,7 @@
    "title": "MCP tools",
    "about": "The tools an agent calls over the stdio MCP server or, in the page, WebMCP: the same names, descriptions and schemas.",
    "source": "server/mcp.json",
-   "count": 21,
+   "count": 22,
    "page": "https://korczis.github.io/waveglass/tools/",
    "api": "https://korczis.github.io/waveglass/api/tools.json"
   },
@@ -128,7 +128,7 @@
    "title": "HTTP API operations",
    "about": "The operations of the radio server's HTTP API, as server/openapi.json describes them.",
    "source": "server/openapi.json",
-   "count": 30,
+   "count": 32,
    "page": "https://korczis.github.io/waveglass/operations/",
    "api": "https://korczis.github.io/waveglass/api/operations.json"
   }
@@ -719,13 +719,13 @@
    "kind": "band",
    "id": "cb-radio",
    "title": "CB radio",
-   "summary": "CB radio: centred on 26.985 MHz, demodulated as NFM, tuned in steps of 10 kHz.",
+   "summary": "CB radio: centred on 26.985 MHz, demodulated as CB FM, tuned in steps of 10 kHz.",
    "page": "https://korczis.github.io/waveglass/bands/cb-radio/",
    "api": "https://korczis.github.io/waveglass/api/bands/cb-radio.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=nfm&step=10000",
+   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=waveglass.profile.analog.fm.citizens-band&step=10000",
    "facts": {
     "centre_mhz": 26.985,
-    "mode": "nfm",
+    "mode": "waveglass.profile.analog.fm.citizens-band",
     "step_hz": 10000,
     "span_mhz": 2,
     "channels": 80,
@@ -733,7 +733,7 @@
    },
    "relations": {
     "mode": [
-     "nfm"
+     "analog-fm-citizens-band"
     ],
     "station": [],
     "protocol": []
@@ -3563,7 +3563,7 @@
    "summary": "Public radio on 27 MHz, used mainly by truck drivers and hobbyists. It needs no exam.",
    "page": "https://korczis.github.io/waveglass/signals/cb-radio/",
    "api": "https://korczis.github.io/waveglass/api/signals/cb-radio.json",
-   "app": "https://korczis.github.io/waveglass/app/?f=27.185&m=nfm",
+   "app": "https://korczis.github.io/waveglass/app/?f=27.185&m=waveglass.profile.analog.fm.citizens-band",
    "facts": {
     "family": "everybody",
     "facts": 3,
@@ -6841,7 +6841,6 @@
      "446-05625-mhz"
     ],
     "band": [
-     "cb-radio",
      "2-m-amateur",
      "marine-vhf",
      "pmr446"
@@ -6887,6 +6886,40 @@
     ],
     "guide": [
      "principle"
+    ]
+   }
+  },
+  {
+   "kind": "mode",
+   "id": "analog-fm-citizens-band",
+   "title": "CB FM",
+   "summary": "Narrowband FM (CB radio): a channel filter of 4 kHz to 10 kHz in steps of 0.5 kHz, 8 kHz by default.",
+   "page": "https://korczis.github.io/waveglass/modes/analog-fm-citizens-band/",
+   "api": "https://korczis.github.io/waveglass/api/modes/analog-fm-citizens-band.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=26.985&sr=2&m=waveglass.profile.analog.fm.citizens-band&step=10000",
+   "facts": {
+    "profile": "waveglass.profile.analog.fm.citizens-band",
+    "version": "1.0.0",
+    "gives": "audio, level",
+    "default_hz": 8000,
+    "min_hz": 4000,
+    "max_hz": 10000,
+    "step_hz": 500
+   },
+   "relations": {
+    "stage": [
+     "window",
+     "fft",
+     "waterfall",
+     "nco",
+     "decimation",
+     "channel-filter",
+     "fm-discriminator",
+     "resampler"
+    ],
+    "station": [],
+    "band": [
+     "cb-radio"
     ]
    }
   },
@@ -6944,6 +6977,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -6969,6 +7003,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -6994,6 +7029,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7019,6 +7055,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7044,6 +7081,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7069,6 +7107,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7095,7 +7134,8 @@
    "relations": {
     "mode": [
      "wfm",
-     "nfm"
+     "nfm",
+     "analog-fm-citizens-band"
     ],
     "guide": [
      "principle"
@@ -7240,6 +7280,7 @@
      "wfm",
      "nfm",
      "am",
+     "analog-fm-citizens-band",
      "analysis-spectrum"
     ],
     "guide": [
@@ -7784,7 +7825,7 @@
    "summary": "Use a Flipper Zero from the page, even one with a broken display, and send its own recordings.",
    "page": "https://korczis.github.io/waveglass/features/flipper-zero/",
    "api": "https://korczis.github.io/waveglass/api/features/flipper-zero.json",
-   "app": "https://korczis.github.io/waveglass/app/?pane=flipper",
+   "app": "https://korczis.github.io/waveglass/app/?pane=radios&type=flipper",
    "facts": {
     "status": "stable",
     "holds": 8,
@@ -7793,7 +7834,7 @@
      "role": "companion",
      "transport": "Web Serial",
      "permission": "user gesture",
-     "local_status": "WebMCP status.page.flipper",
+     "local_status": "WebMCP status.page.devices",
      "control": "in the page only"
     }
    },
@@ -7829,6 +7870,28 @@
     ],
     "guide": [
      "architecture"
+    ]
+   }
+  },
+  {
+   "kind": "feature",
+   "id": "every-modulation",
+   "title": "Every modulation",
+   "summary": "See every modulation by family, and choose the ones this radio receives.",
+   "page": "https://korczis.github.io/waveglass/features/every-modulation/",
+   "api": "https://korczis.github.io/waveglass/api/features/every-modulation.json",
+   "app": "https://korczis.github.io/waveglass/app/?f=98.000&listen=99.1",
+   "facts": {
+    "status": "stable",
+    "holds": 8,
+    "not_applicable": 0
+   },
+   "relations": {
+    "tool": [
+     "modulations"
+    ],
+    "operation": [
+     "get-api-algoglyph-modulations"
     ]
    }
   },
@@ -7994,6 +8057,7 @@
     ],
     "operation": [
      "get-api-bridges",
+     "get-api-drivers",
      "get-api-entities"
     ],
     "guide": [
@@ -8446,6 +8510,23 @@
   },
   {
    "kind": "tool",
+   "id": "modulations",
+   "title": "modulations",
+   "summary": "Every modulation algoglyph has or plans, by family: whether it is followed live, only read from recorded samples, or planned.",
+   "page": "https://korczis.github.io/waveglass/tools/modulations/",
+   "api": "https://korczis.github.io/waveglass/api/tools/modulations.json",
+   "app": null,
+   "facts": {
+    "arguments": 0
+   },
+   "relations": {
+    "feature": [
+     "every-modulation"
+    ]
+   }
+  },
+  {
+   "kind": "tool",
    "id": "dsp-chain",
    "title": "dsp_chain",
    "summary": "The receiver's DSP stages in the order a sample meets them (window, FFT, waterfall, NCO, decimation, channel filter, detectors, de-emphasis, pilot PLL, RDS, high blend, resampler), what each does and in which modes, and the algoglyph plate that explains each: `plate.url` where algoglyph lists the plate as live, else `plate.status` (planned, none).",
@@ -8603,6 +8684,25 @@
     ],
     "guide": [
      "topology"
+    ]
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-drivers",
+   "title": "GET /api/drivers",
+   "summary": "The types of radio this server knows: the shipped records and those of its drivers folder, each with its ways to be connected and its settings; with the admin key also the files that make no record, and why",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-drivers/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-drivers.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/drivers",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "radio-selector"
     ]
    }
   },
@@ -8837,6 +8937,25 @@
    },
    "relations": {
     "feature": []
+   }
+  },
+  {
+   "kind": "operation",
+   "id": "get-api-algoglyph-modulations",
+   "title": "GET /api/algoglyph-modulations",
+   "summary": "Every modulation algoglyph has or plans (server/modulations.json; also the MCP tool modulations)",
+   "page": "https://korczis.github.io/waveglass/operations/get-api-algoglyph-modulations/",
+   "api": "https://korczis.github.io/waveglass/api/operations/get-api-algoglyph-modulations.json",
+   "app": null,
+   "facts": {
+    "method": "GET",
+    "path": "/api/algoglyph-modulations",
+    "responses": "200"
+   },
+   "relations": {
+    "feature": [
+     "every-modulation"
+    ]
    }
   },
   {

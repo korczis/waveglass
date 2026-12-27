@@ -31,6 +31,7 @@ fn file(text: &str) -> Value {
 }
 static BANDS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/bands.json")));
 static SPEC: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/mcp.json")));
+static MODULATIONS: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/modulations.json")));
 static PLATES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/algoglyph-plates.json")));
 static ENTITIES: LazyLock<Value> = LazyLock::new(|| file(include_str!("../../server/entities.json")));
 static PRESETS: LazyLock<Value> = LazyLock::new(|| {
@@ -288,6 +289,17 @@ fn with(mut told: Value, more: &Value) -> Option<Value> {
     Some(told)
 }
 
+/// Why the devices in view are not read, as src/carrier.js says it on the page; None where nothing lacks.
+fn lacking(need: &Value) -> Option<String> {
+    let mhz = |v: &Value| num(v) / 1e6;
+    let (hz, centre, rates) = (need["hz"].as_i64()? as f64 / 1e6, &need["centre"], &need["rates"]);
+    Some(if centre.is_array() {
+        format!("A device that sends on {hz} MHz is in view and cannot be read from this centre: tune between {} and {} MHz.", mhz(&centre[0]), mhz(&centre[1]))
+    } else {
+        format!("A device that sends on {hz} MHz is in view and cannot be read at this sample rate: choose one from {} to {} MS/s.", mhz(&rates[0]), mhz(&rates[1]))
+    })
+}
+
 pub fn call(api: &Api, name: &str, args: &Value) -> Told {
     let frame = || fresh_frame(|path| api.get(path), Duration::from_secs(5));
     match name {
@@ -296,6 +308,7 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
         "presets" => Ok(PRESETS.clone()),
         "module" => crate::modules::told(args["mhz"].as_f64().unwrap_or(f64::NAN)),
         "dsp_chain" => Ok(PLATES.clone()),
+        "modulations" => Ok(MODULATIONS.clone()),
         "entity" => entity(args),
         "tune" => api.post("/api/tune", &tuning(args)?),
         "spectrum" | "peaks" => Ok(spectrum(&frame()?, name, args)),
@@ -313,6 +326,9 @@ pub fn call(api: &Api, name: &str, args: &Value) -> Told {
         }
         "devices" => {
             let mut f = frame()?;
+            if let Some(why) = lacking(&f["devices_need"]) {
+                return Err(why);
+            }
             if f["devices"].is_object() {
                 api.watch(args["seconds"].as_f64().unwrap_or(10.0).clamp(DEVICES_S.0, DEVICES_S.1), |next| f = next.clone())?;
             }

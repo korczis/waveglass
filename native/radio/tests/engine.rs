@@ -101,6 +101,17 @@ fn a_device_heard_is_in_the_frames_of_its_band_and_stays_over_a_retune() {
     until(&frames, "the new rate", |f| f["rate"] == 4_000_000 && f["devices"].is_object());
 }
 
+#[test]
+fn a_frame_says_what_the_band_lacks_for_its_aircraft_to_be_read() {
+    let radio = air(Times::default());
+    tune(&radio, json!({ "freq": 1_090_500_000, "rate": 2_000_000 }));
+    let frames = radio.read(Kind::Frames);
+    let f = frame(&frames);
+    assert_eq!((&f["devices"], &f["devices_need"]), (&Value::Null, &json!({ "hz": 1_090_000_000, "rates": [2_000_000, 10_000_000], "centre": [1_090_000_000, 1_090_000_000] })));
+    tune(&radio, json!({ "freq": 1_090_000_000 }));
+    until(&frames, "an aircraft", |f| f["devices_need"].is_null() && f["devices"]["devices"].as_array().is_some_and(|d| !d.is_empty()));
+}
+
 /// What a made-up device does at each read, and what was done to it.
 #[derive(Clone, Default)]
 struct Fake {
@@ -281,6 +292,20 @@ fn it_says_who_it_is_and_what_is_plugged_in() {
     let mut named = set("sim", quick(), || Err("never".into()));
     named.name = "Attic".into();
     assert_eq!(Radio::new(named).about()["name"], "Attic");
+}
+
+/// A tuning asks this first, so it must not wait for the look at what is plugged in, which a status does.
+#[test]
+fn the_switches_are_said_without_looking_anything_up() {
+    let looks = Arc::new(AtomicUsize::new(0));
+    let n = looks.clone();
+    let mut s = set("rtlsdr", quick(), || Err("never".into()));
+    s.find = Box::new(move || { n.fetch_add(1, SeqCst); Ok(json!([{ "driver": "rtlsdr" }])) });
+    let radio = Radio::new(s);
+    let said = radio.switches();
+    assert_eq!((looks.load(SeqCst), &said["driver"]["id"]), (0, &json!("rtlsdr")));
+    assert!(said["limits"]["switches"].as_array().is_some_and(|all| !all.is_empty()), "{said}");
+    assert_eq!(said["limits"]["switches"], radio.status()["limits"]["switches"], "the same as the status says");
 }
 
 #[test]

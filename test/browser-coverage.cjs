@@ -16,16 +16,25 @@ const v8lines = require('./v8lines.cjs');
 const ROOT = path.join(__dirname, '..');
 const SRC = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).filter((n) => n.endsWith('.js'))
   .map((n) => ({ file: `src/${n.split(path.sep).join('/')}`, text: fs.readFileSync(path.join(ROOT, 'src', n), 'utf8') }));
+// A long suite reads thousands of scripts (each question a test asks of the page is one) and every Worker
+// five times a second, and the same texts come again and again. What a text is of is looked up once:
+// asked anew each time, it kept the test's own clicks waiting past their limit on a slow runner.
+const WHOLE = new Map(SRC.map((s) => [s.text.replace(/<\/script/gi, '<\\/script'), s]));
+const places = new Map();
+/** Where the text of a function stands: [file, offset] of its first place in each file that has it. */
+function placesOf(text) {
+  if (!places.has(text)) places.set(text, SRC.map((s) => [s, s.text.indexOf(text)]).filter(([, at]) => at >= 0));
+  return places.get(text);
+}
 
 /** file -> painting (Int8Array over the file's text), merged across every script mapped into it. */
 function absorb(paintings, source, functions) {
   // a whole file inlined as it is
-  for (const s of SRC) {
-    if (source === s.text.replace(/<\/script/gi, '<\\/script')) {
-      const p = v8lines.paint(source, functions);
-      paintings.set(s.file, paintings.has(s.file) ? v8lines.merge(paintings.get(s.file), p) : p);
-      return;
-    }
+  const whole = WHOLE.get(source);
+  if (whole) {
+    const p = v8lines.paint(source, functions);
+    paintings.set(whole.file, paintings.has(whole.file) ? v8lines.merge(paintings.get(whole.file), p) : p);
+    return;
   }
   // a Worker made of functions taken from a file: each of its outermost functions maps to where
   // that text stands, however the Worker's program puts them together
@@ -37,9 +46,7 @@ function absorb(paintings, source, functions) {
     if (startOffset < end) continue; // inside the one before
     end = endOffset;
     const text = source.slice(startOffset, endOffset);
-    for (const s of SRC) {
-      const at = s.text.indexOf(text);
-      if (at < 0) continue;
+    for (const [s, at] of placesOf(text)) {
       const into = paintings.get(s.file) || new Int8Array(s.text.length).fill(-1);
       for (let i = 0; i < text.length; i++) if (painted[startOffset + i] > into[at + i]) into[at + i] = painted[startOffset + i];
       paintings.set(s.file, into);
@@ -90,7 +97,14 @@ async function record(page) {
     for (const [n, p] of pending) if (p.sessionId === e.sessionId) { pending.delete(n); p.resolve(null); }
   });
   await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: false });
-  const poll = setInterval(() => { for (const s of workers.keys()) take(s); }, 200);
+  const reading = new Set(); // one that has not answered yet is not asked again
+  const poll = setInterval(() => {
+    for (const s of workers.keys()) {
+      if (reading.has(s)) continue;
+      reading.add(s);
+      take(s).finally(() => reading.delete(s));
+    }
+  }, 200);
   // A document left behind takes its coverage with it: read it before every navigation.
   const flush = async () => {
     await Promise.all([...workers.keys()].map(take));

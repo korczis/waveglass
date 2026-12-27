@@ -1,5 +1,5 @@
 // What can be received, as the page knows it: the profiles a radio offers (its status says them,
-// limits.profiles) and, for the radios of this page itself (the simulator, a HackRF over USB), the
+// limits.profiles) and, for the radios of this page itself (the simulator, one over USB), the
 // registry and the resolver of native/profile as wasm, with the packages kept in this browser. The
 // page holds no list of its own; the build and the tests run the same code.
 //

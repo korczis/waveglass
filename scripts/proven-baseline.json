@@ -26,7 +26,6 @@
   "src/panels/activity.js",
   "src/panels/channels.js",
   "src/panels/density.js",
-  "src/panels/devices.js",
   "src/panels/kit.js",
   "src/panels/log.js",
   "src/panels/occupancy.js",

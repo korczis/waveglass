@@ -13,9 +13,10 @@ use waveglass_radio::fan::Reader;
 use waveglass_radio::soapy::{self, Soapy};
 use waveglass_radio::source::{Air, Source};
 use waveglass_profile::Registry;
-use waveglass_radio::tuning::{Record, Wrong};
+use waveglass_radio::tuning::{inside, Record, Wrong};
 
 use crate::http::{Answer, Asked, Server};
+use crate::modules::automatic;
 use crate::profiles::{self, told as refusals, Own, Profiles};
 use crate::supervisor::{SECRET_ENV, SECRET_HEADER};
 
@@ -120,7 +121,7 @@ fn installed(env: &dyn Fn(&str) -> String) -> Registry {
         return Registry::shipped();
     }
     let (all, out) = Profiles::at(Path::new(&dir), if authority.is_empty() { "local" } else { &authority }).read();
-    out.iter().for_each(|r| eprintln!("waveglass: a profile is left out: {}", r.message));
+    out.iter().for_each(|r| crate::complain!("waveglass: a profile is left out: {}", r.message));
     all
 }
 
@@ -167,13 +168,15 @@ pub fn answer(radio: &Radio, record: &Record, host: &Host, asked: &mut Asked) ->
             said.as_object_mut().into_iter().for_each(|s| s.extend(host.about(record, simulated)));
             json(200, &said)
         }
+        // for the server's look at a tuning: the status runs other programs, and a busy machine keeps those waiting
+        ("GET", "/api/switches") => json(200, &radio.switches()),
         ("GET", "/api/params") => json(200, &radio.tuning()),
         ("GET", "/api/plan") => json(200, &radio.plan()),
         ("GET", "/api/profiles") => json(200, &radio.profiles().shown()),
         ("POST", "/api/profiles") => install(radio, asked),
         ("GET", "/api/spectrum") => snapshot(radio, SNAPSHOT),
         ("POST", "/api/tune") => {
-            match wish(asked).and_then(|u| radio.tune(&u)) {
+            match wish(asked).and_then(|u| radio.tune(&automatic(u, &radio.tuning(), inside))) {
                 Ok(now) => json(200, &now),
                 Err(no) => refused(no),
             }

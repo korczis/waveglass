@@ -11,6 +11,8 @@ use algoglyph_kernels::dsp::C32;
 use serde_json::{json, Map, Value};
 use spectrum_core::block::{Block, Join, Joint};
 
+use crate::carrier;
+
 #[path = "rhai/protocol.rs"]
 #[allow(dead_code)] // the encoder is the simulator's
 pub mod protocol;
@@ -21,8 +23,8 @@ pub const KEPT: usize = 64;
 pub const TREND: usize = 32;
 /// A repeat of the same reading within this many seconds is the same transmission.
 const SAME_S: f64 = 1.0;
-/// Unheard for this long, a device that says a part at a time starts over: its old parts are no news.
-const STALE_S: f64 = 60.0;
+/// The oldest a half of a position may be when the other one comes, in seconds.
+const PAIRING_S: f64 = 10.0;
 /// The field that names a device, and is never given out.
 const ID: &str = "id";
 
@@ -60,23 +62,26 @@ struct Ears {
     bursts: Option<BurstReceiver>,
     aircraft: Option<Sky>,
 }
-/// The receiver of aircraft. A position is sent in two halves, half a second apart: were it made anew at every
-/// gap, a machine that loses a block now and then would never see one. So it lives on over a short gap.
+/// The receiver of aircraft. It lives as long as the radio stands still: were it made anew at every gap, a
+/// machine that loses blocks would seldom see a position, which is sent in two halves half a second apart.
+/// Its own clock stands still in a gap, so how old a half is is judged here, by the caller's clock.
 struct Sky {
     receiver: ModeSReceiver,
     protocol: String,
     hz: f64,
-    /// Samples it was given and those it missed, and when its first one came.
+    /// Samples it was given, and when its first one would have come had none been missed.
     heard: u64,
-    missed: u64,
     zero: f64,
+    /// The last halves: whose, whether the odd one, and when it came.
+    halves: Vec<(u32, bool, f64)>,
 }
 impl Sky {
-    /// Whether what it knows still holds after `gap` missing samples. Its own clock stands still in a gap, and
-    /// it takes two halves of a position up to ten seconds apart: so all it missed may be a second, no more.
-    fn outlives(&mut self, gap: u64, rate: u32) -> bool {
-        self.missed = self.missed.saturating_add(gap);
-        self.missed <= u64::from(rate)
+    /// Whether the other half of the one that came `at` is young enough to make a position with it.
+    fn pairs(&mut self, icao: u32, odd: bool, at: f64) -> bool {
+        self.halves.retain(|h| (at - h.2).abs() <= PAIRING_S && (h.0, h.1) != (icao, odd));
+        let young = self.halves.iter().any(|h| (h.0, h.1) == (icao, !odd));
+        self.halves.push((icao, odd, at));
+        young
     }
 }
 
@@ -121,22 +126,26 @@ pub struct Devices {
     /// counted from there.
     taken: u64,
     began: f64,
+    /// When the last samples came.
+    now: f64,
 }
 
-/// Above this rate the receiver costs more than half a core.
-const RATE_MAX: u32 = 10_000_000;
+/// How long a device of `protocol` may say nothing before it is gone (`silent_s` of its record): one that
+/// comes back later starts over, its old parts being no news. For ever where the record sets no bound.
+fn silent_s(records: &[Value], protocol: &str) -> f64 {
+    records.iter().find(|r| r["id"] == protocol).and_then(|r| r["silent_s"].as_f64()).unwrap_or(f64::INFINITY)
+}
 
 impl Devices {
     /// Whether a device of some record would be heard in this band.
     pub fn receives(records: &[Value], rate: u32, freq: f64) -> bool {
-        let held = |r: &Value| r["radio"]["mhz"].as_f64().is_some_and(|mhz| (mhz * 1e6 - freq).abs() < f64::from(rate) / 2.0);
-        rate <= RATE_MAX && records.iter().any(held)
+        records.iter().any(|r| carrier::reads(r, rate, freq.round() as i64))
     }
 
     /// None for a rate the receiver does not take.
     pub fn new(rate: u32, records: Vec<Value>) -> Option<Self> {
         BurstReceiver::new(rate)?;
-        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0 })
+        Some(Self { ears: None, rate, records, table: Vec::new(), named: 0, bursts: 0, read: 0, joint: Joint::default(), gaps: 0, missing: 0, taken: 0, began: 0.0, now: 0.0 })
     }
 
     /// The receivers of the band around `centre`, by the records whose frequency it holds.
@@ -146,7 +155,7 @@ impl Devices {
         };
         let aircraft = held("mode-s").and_then(|r| {
             let hz = r["radio"]["mhz"].as_f64()? * 1e6;
-            Some(Sky { receiver: ModeSReceiver::new(self.rate, hz - centre)?, protocol: r["id"].as_str()?.to_owned(), hz, heard: 0, missed: 0, zero: 0.0 })
+            Some(Sky { receiver: ModeSReceiver::new(self.rate, hz - centre)?, protocol: r["id"].as_str()?.to_owned(), hz, heard: 0, zero: 0.0, halves: Vec::new() })
         });
         let bursts = if aircraft.is_none() || held("ook").is_some() { BurstReceiver::new(self.rate) } else { None };
         Ears { centre, bursts, aircraft }
@@ -163,6 +172,7 @@ impl Devices {
         if matches!(join, Join::Behind(_)) {
             return 0;
         }
+        self.now = now;
         let mut heard = Vec::new();
         let mut sky = None;
         if join != Join::Next {
@@ -170,9 +180,7 @@ impl Devices {
                 // what was sent before the break is over: silence brings it out
                 let latency = ears.bursts.as_ref().map_or(0, BurstReceiver::latency).max(ears.aircraft.as_ref().map_or(0, |s| s.receiver.latency()));
                 self.hear(&mut ears, &vec![C32::default(); latency], &mut heard);
-                if let Join::Gap(n) = join {
-                    sky = ears.aircraft.take().and_then(|mut s| s.outlives(n, self.rate).then_some(s));
-                }
+                sky = ears.aircraft.take().filter(|_| ears.centre == block.centre as f64);
             }
             self.taken = 0;
         }
@@ -205,17 +213,21 @@ impl Devices {
                 heard.push(Heard { reading: reading.clone(), at: self.began + b.at, hz, level_db: b.level_db, snr_db: Some(b.snr_db), part: false });
             }
         }
-        if let Some(Sky { receiver, protocol, hz, heard: given, zero, .. }) = ears.aircraft.as_mut() {
-            *given += iq.len() as u64;
-            for f in receiver.process(iq) {
+        if let Some(sky) = ears.aircraft.as_mut() {
+            sky.heard += iq.len() as u64;
+            for mut f in sky.receiver.process(iq).to_vec() {
+                let at = sky.zero + f.at;
+                if f.message.cpr.is_some_and(|c| !sky.pairs(f.message.icao, c.odd, at)) {
+                    f.position = None;
+                }
                 self.bursts += 1;
-                let mut values = said(f);
+                let mut values = said(&f);
                 if values.is_empty() {
                     continue;
                 }
                 values.insert(ID.to_owned(), json!(f.message.icao));
-                let reading = json!({ "protocol": protocol, "values": values });
-                heard.push(Heard { reading, at: *zero + f.at, hz: *hz, level_db: f.level_db, snr_db: None, part: true });
+                let reading = json!({ "protocol": sky.protocol, "values": values });
+                heard.push(Heard { reading, at, hz: sky.hz, level_db: f.level_db, snr_db: None, part: true });
             }
         }
     }
@@ -226,6 +238,7 @@ impl Devices {
         let Some(protocol) = reading["protocol"].as_str() else { return false };
         let mut values = reading["values"].as_object().cloned().unwrap_or_default();
         let id = values.remove(ID).unwrap_or(Value::Null);
+        let silent = silent_s(&self.records, protocol);
         let place = self.table.iter().position(|d| d.protocol == protocol && d.id == id).unwrap_or_else(|| {
             if self.table.len() == KEPT {
                 let oldest = (0..KEPT).min_by(|&a, &b| self.table[a].last.total_cmp(&self.table[b].last)).expect("the table is full");
@@ -248,7 +261,7 @@ impl Devices {
             self.table.len() - 1
         });
         let d = &mut self.table[place];
-        if *part && at - d.last < STALE_S {
+        if *part && at - d.last <= silent {
             let mut known = d.values.clone();
             known.append(&mut values);
             values = known;
@@ -273,10 +286,10 @@ impl Devices {
         true
     }
 
-    /// What was heard, the latest first: safe to give to anyone who may watch the radio.
+    /// What was heard, the latest first, without the devices silent for longer than their record allows: safe to give to anyone who may watch the radio.
     pub fn report(&self) -> Value {
         let tenth = |x: f64| (x * 10.0).round() / 10.0;
-        let mut devices: Vec<&Device> = self.table.iter().collect();
+        let mut devices: Vec<&Device> = self.table.iter().filter(|d| self.now - d.last <= silent_s(&self.records, &d.protocol)).collect();
         devices.sort_by(|a, b| b.last.total_cmp(&a.last));
         let shown = |d: &&Device| {
             json!({
@@ -408,6 +421,53 @@ mod tests {
         assert!(!d.keep(&Heard { reading: json!({}), ..reading(0, 0.0, 0.0) }));
     }
 
+    #[test]
+    fn a_device_silent_for_longer_than_its_record_allows_leaves_the_list_and_another_stays() {
+        let mut d = Devices::new(4_000_000, records()).unwrap();
+        let heard = |protocol: &str, at: f64| Heard { reading: json!({ "protocol": protocol, "values": { "id": 5, "altitude": 3000 } }),
+            at, hz: 1.09e9, level_db: -20.0, snr_db: None, part: true };
+        assert!(d.keep(&heard("mode-s", 100.0)) && d.keep(&heard("nexus-th", 100.0)));
+        let mut listed = |now: f64| {
+            d.process(&block(4_000_000, 1_090_500_000.0, (now * 4e6) as usize, 64), &[C32::default(); 64], now);
+            d.report()["devices"].as_array().unwrap().iter().map(|x| x["protocol"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        let silent = record("mode-s")["silent_s"].as_f64().unwrap();
+        assert_eq!(silent, 60.0);
+        assert_eq!(listed(100.0 + silent).len(), 2);
+        assert_eq!(listed(100.1 + silent), ["nexus-th"]);
+        assert_eq!((silent_s(&d.records, "nexus-th"), silent_s(&d.records, "nobody")), (f64::INFINITY, f64::INFINITY));
+        // it comes back under the number it had, and what it said before is no news
+        assert!(d.keep(&Heard { reading: json!({ "protocol": "mode-s", "values": { "id": 5, "speed": 400 } }), ..heard("mode-s", 200.0) }));
+        let report = d.report();
+        let back = report["devices"].as_array().unwrap().iter().find(|x| x["protocol"] == "mode-s").unwrap();
+        assert_eq!((&back["device"], &back["values"]), (&json!(1), &json!({ "speed": 400 })));
+    }
+
+    /// No half of the first place makes a position with one of the second, which would lie some twenty degrees away,
+    /// and what was refused spoils none that follows.
+    #[test]
+    fn a_stale_half_makes_no_position_and_spoils_none() {
+        let centre = 1_090_500_000.0;
+        let air = |lon: f64, seed| {
+            let (mut sky, mut iq) = (Squitters::new(4e6, -5e5), Vec::new());
+            sky.add(Aircraft { lon, ..craft() });
+            sky.set_noise(-55.0, seed);
+            sky.process(12_000_000, &mut iq);
+            iq
+        };
+        let mut d = Devices::new(4_000_000, vec![record("mode-s")]).unwrap();
+        let mut shown = Vec::new();
+        // the same aircraft half a minute later and elsewhere, over a break of unknown length
+        for (epoch, iq, began) in [(0, air(14.3, 3), 50.0), (1, air(14.9, 4), 83.0)] {
+            for (k, b) in iq.chunks(65_536).enumerate() {
+                d.process(&Block { epoch, ..block(4_000_000, centre, k * 65_536, b.len()) }, b, began + (k * 65_536 + b.len()) as f64 / 4e6);
+                shown.extend(d.report()["devices"][0]["values"]["longitude"].as_f64());
+            }
+        }
+        assert!(shown.iter().all(|x| (x - 14.3).abs() < 0.02 || (x - 14.9).abs() < 0.02), "{shown:?}");
+        assert!((shown[0] - 14.3).abs() < 0.02 && (shown[shown.len() - 1] - 14.9).abs() < 0.02, "{shown:?}");
+    }
+
     fn craft() -> Aircraft {
         Aircraft { icao: 0xABCDEF, category: 0xA3, callsign: *b"SIM101  ", lat: 50.1, lon: 14.3, altitude_ft: 12_000.0,
             speed_kt: 300.0, track_deg: 90.0, vertical_fpm: -640.0, level_db: -25.0, carrier_hz: 0.0 }
@@ -447,20 +507,22 @@ mod tests {
         let holed = after(|k| k % 3 == 2);
         assert!((holed["values"]["latitude"].as_f64().unwrap() - 50.1).abs() < 0.01, "{holed}");
         assert!((holed["last"].as_f64().unwrap() - one["last"].as_f64().unwrap()).abs() < 1.1, "its clock counts the gaps: {holed}");
-        // what it missed may be a second in all; after more, or a retune, no half from before is used
-        let kept = |gaps: &[usize], centre: f64| {
+        // nine tenths of a second lost at once: the last message is told at the time it came
+        let late = after(|k| (60..115).contains(&k));
+        assert!((late["last"].as_f64().unwrap() - one["last"].as_f64().unwrap()).abs() < 0.3, "its clock counts the gap: {late}");
+        // it lives over every break while the radio stands still, one of unknown length too, and over no retune
+        let kept = |epoch: u32, first: u64, centre: f64| {
             let mut d = Devices::new(4_000_000, vec![record("mode-s")]).unwrap();
             d.process(&block(4_000_000, 1_090_500_000.0, 0, 64), &[C32::default(); 64], 50.0);
-            let mut first = 64;
-            for gap in gaps {
-                first += gap;
-                d.process(&block(4_000_000, centre, first, 64), &[C32::default(); 64], 50.0 + first as f64 / 4e6);
-                first += 64;
-            }
+            d.process(&Block { epoch, first, ..block(4_000_000, centre, 0, 64) }, &[C32::default(); 64], 90.0);
             d.ears.unwrap().aircraft.unwrap().heard > 64
         };
-        assert!(kept(&[4_000_000], centre) && kept(&[2_000_000, 2_000_000], centre));
-        assert!(!kept(&[4_000_001], centre) && !kept(&[2_000_000, 2_000_001], centre) && !kept(&[0], centre + 1e5));
+        assert!(kept(0, 160_000_000, centre) && kept(1, 0, centre) && !kept(0, 64, centre + 1e5));
+        // but no position is made of halves more than ten seconds apart, by the caller's clock and not its own
+        let mut sky = d.listen(centre).aircraft.unwrap();
+        assert!(!sky.pairs(1, false, 0.0) && !sky.pairs(2, true, 5.0) && !sky.pairs(1, false, 5.0));
+        assert!(sky.pairs(1, true, 15.0) && !sky.pairs(1, false, 25.1) && sky.pairs(1, true, 25.2));
+        assert_eq!(sky.halves.len(), 2, "an old half is not kept");
         // a band without the record's frequency, and one that comes back after a long silence
         d.process(&block(4_000_000, 434e6, 12_000_000, 64), &[C32::default(); 64], 60.0);
         assert!(d.ears.as_ref().unwrap().aircraft.is_none());

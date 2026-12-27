@@ -81,6 +81,26 @@ static MODULES: LazyLock<Vec<Module>> = LazyLock::new(|| {
     list(&all["modules"]).map(Module::new).collect()
 });
 
+/// A tune that leaves the receiver to the frequency (`"mode": "auto"`), with the receiver of the module
+/// it goes to; where none has the frequency, the radio keeps the one it has. A station the new centre leaves
+/// behind is no longer listened to, so it does not choose: `inside` is the radio's own rule for that. Any other tune is as it was.
+pub fn automatic(mut update: Value, now: &Value, inside: impl Fn(i64, i64, u32) -> bool) -> Value {
+    if update["mode"] != "auto" {
+        return update;
+    }
+    let hz = |key: &str| update.get(key).unwrap_or(&now[key]).as_f64().filter(|hz| *hz > 0.0);
+    let reached = |listen: &f64| {
+        let rate = hz("rate").map_or(0, |r| r as u32);
+        update.get("listen").is_some() || hz("freq").is_none_or(|freq| inside(listen.round() as i64, freq.round() as i64, rate))
+    };
+    let module = hz("listen").filter(reached).or_else(|| hz("freq")).and_then(|hz| told(hz / 1e6).ok()).unwrap_or_default();
+    match &module["module"]["mode"] {
+        Value::Null => drop(update.as_object_mut().and_then(|u| u.remove("mode"))),
+        own => update["mode"] = own.clone(),
+    }
+    update
+}
+
 /// The module of `mhz` and why it is that one; `module` is null where none has the frequency.
 pub fn told(mhz: f64) -> Result<Value, String> {
     if !RANGE.contains(&mhz) {

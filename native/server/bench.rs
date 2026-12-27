@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::json;
-use waveglass::contract::check;
 use waveglass::drivers::Drivers;
+use waveglass_rhai::contract::check;
 use waveglass::discovery::{beacon, Table};
 use waveglass::gate::passes;
 use waveglass::gateway::{self, Gateway};
@@ -59,7 +59,8 @@ fn main() {
     let schema = serde_json::from_str(include_str!("../../server/remote-radio.schema.json")).expect("a schema");
     let about = json!({ "schema": "waveglass-remote-radio/1", "id": "attic", "name": "Attic", "driver": "sim", "device": "Simulated radio",
         "simulated": true, "covers": [1, 6000], "modes": ["wfm", "nfm", "am"], "listen": "all", "tune": "key" });
-    figure("native/server/contract.rs: a radio's record checked", fastest(200, || check(&about, &schema, "the radio").expect("it matches")), 1.0);
+    figure("native/rhai/contract.rs: a radio's record checked", fastest(200, || check(&about, &schema, "the radio").expect("it matches")), 1.0);
+    figure("native/server/log.rs: 1000 lines nobody keeps", fastest(50, || (0..1000).for_each(|i| waveglass::log::line(std::io::sink(), format_args!("remote: {i}")))), 5.0);
     // a stranger's request is judged before anything else is done with it
     figure("native/server/gate.rs: 1000 paths judged", fastest(50, || {
         for i in 0..500 {
@@ -147,10 +148,15 @@ fn main() {
         let now = registry.change(From::One("r-7", at), |all| { let r = all.find_mut("r-7")?; r.enabled = !r.enabled; Ok(()) }).expect("it is kept");
         at = now.radios[7].revision;
     }), 500.0);
+    let shipped = json!({ "hackrf": include_str!("../../drivers/hackrf.json") });
+    let source = "compose([base(\"hackrf\"), #{ label: \"Attic\" }])";
+    figure("native/rhai/driver.rs: a script on a shipped record, run and checked", fastest(50, || {
+        assert_eq!(waveglass_rhai::driver::read("attic.rhai", source, shipped.as_object().expect("records"), &serde_json::Map::new()).expect("a record")["label"], "Attic");
+    }), 10.0);
     let drivers = Drivers::new(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../drivers"), dir.join("drivers"));
     let mine = include_str!("../../examples/drivers/hackrf-behind-lna.rhai");
     figure("native/server/drivers.rs: a driver of one's own is read", fastest(50, || {
-        assert_eq!(drivers.read("mine", mine).expect("a record")["switches"], json!([]));
+        assert_eq!(drivers.read("mine.rhai", mine).expect("a record")["switches"], json!([]));
     }), 10.0);
     let mut watch = waveglass::watch::Watch::default();
     let peaks: Vec<_> = (0..40).map(|i| json!({ "hz": 97_000_000 + i * 100_000, "db": -20 - i })).collect();

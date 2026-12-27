@@ -106,6 +106,17 @@ jobs:
         run: node test/lockfiles.test.mjs
       - name: librsvg, which renders each page's card as PNG (scripts/og.mjs)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends librsvg2-bin
+      # A card is named by the hash of what it says (scripts/og.mjs); the key adds what draws it: the
+      # renderer, its libraries, the fonts and the way it is called. A run starts from the newest set and keeps its own.
+      - name: What draws the cards
+        id: cards
+        run: echo "by=$({ dpkg-query -W -f '${Package} ${Version}\n' 'librsvg2*' 'libpango*' 'libcairo*' 'libharfbuzz*' 'libfreetype*' 'libpixman*' 'fontconfig*' 'fonts-*' || true; cat scripts/og.mjs; } | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: drawn
+        with:
+          path: node_modules/.cache/og
+          key: og-${{ steps.cards.outputs.by }}-
+          restore-keys: og-${{ steps.cards.outputs.by }}-
       - uses: ./.github/actions/zola
       - name: The receive profiles are what their packages say (ADR 0026)
         run: NODE_V8_COVERAGE=$NODECOV node scripts/profiles.mjs --check && NODE_V8_COVERAGE=$NODECOV node test/profiles.test.mjs
@@ -114,10 +125,13 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node scripts/bands.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/bands.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/modules.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/auto-receiver.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/modulations.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/module-example.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-path.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-editor.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/band-view.test.mjs
+          node test/aircraft-recording.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/one-build.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/protocols.mjs --check
           NODE_V8_COVERAGE=$NODECOV node test/protocols.test.mjs
@@ -126,6 +140,7 @@ jobs:
           node test/budget.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/rust.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/serve.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/radio-key.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/activity.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/scanner.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/board.test.mjs
@@ -136,6 +151,11 @@ jobs:
         env:
           WAVEGLASS_REVISION: ${{ github.sha }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/build.mjs
+      - uses: actions/cache/save@v4
+        if: steps.drawn.outputs.cache-matched-key != format('og-{0}-{1}', steps.cards.outputs.by, hashFiles('node_modules/.cache/og/*.png'))
+        with:
+          path: node_modules/.cache/og
+          key: og-${{ steps.cards.outputs.by }}-${{ hashFiles('node_modules/.cache/og/*.png') }}
       - name: Node's coverage of the scripts, kept for the coverage job
         run: mkdir -p test/.out && cp -R "$NODECOV" test/.out/nodecov
       - name: What the parts test, in one file, so the server stays a program
@@ -184,6 +204,13 @@ jobs:
         env:
           SURFACE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: NODE_V8_COVERAGE=$NODECOV node scripts/python.mjs
+      - name: A device is data, no product is named in the page's generic code (rule project.devices-are-data)
+        run: |
+          NODE_V8_COVERAGE=$NODECOV node test/devices.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node scripts/devices.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/gear.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/add-radio.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/address.test.mjs
       - name: Lean 4, at the version the repository pins (proofs/lean-toolchain)
         run: |
           curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/elan-init.sh" https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh
@@ -193,7 +220,10 @@ jobs:
         run: |
           NODE_V8_COVERAGE=$NODECOV node test/proven.test.mjs
           NODE_V8_COVERAGE=$NODECOV node scripts/proven.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/blocks.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/request.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/connections.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/parts.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/pan.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/cushion.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/auto-gain.test.mjs
@@ -220,6 +250,7 @@ jobs:
           NODE_V8_COVERAGE=$NODECOV node test/entities.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/i18n.test.mjs
           NODE_V8_COVERAGE=$NODECOV node test/stations.test.mjs
+          NODE_V8_COVERAGE=$NODECOV node test/og.test.mjs
       - name: The DSP chain's algoglyph plates are derived and checked as they must be
         run: NODE_V8_COVERAGE=$NODECOV node test/plates.test.mjs
       - name: Every DSP stage's link leads to a plate live in algoglyph's catalogue
@@ -228,6 +259,11 @@ jobs:
         run: |
           rc=0; NODE_V8_COVERAGE=$NODECOV node scripts/plates.mjs --check || rc=$?
           if [ "$rc" = 12 ]; then echo "::warning::algoglyph's catalogue could not be fetched: the plate links were not checked"; exit 0; fi
+          exit "$rc"
+      - name: The receiver menu has every modulation algoglyph has or plans
+        run: |
+          rc=0; NODE_V8_COVERAGE=$NODECOV node scripts/modulations.mjs --check || rc=$?
+          if [ "$rc" = 12 ]; then echo "::warning::algoglyph could not be asked: its modulations were not checked"; exit 0; fi
           exit "$rc"
       - name: Leak scan (generic)
         run: scripts/leak-scan.sh
@@ -266,6 +302,8 @@ jobs:
         run: node examples/flipper.mjs http://127.0.0.1:8075
       - name: The module example asks the running server
         run: node examples/module.mjs http://127.0.0.1:8075 121.5 1090 433.92
+      - name: The aircraft example lists the simulated ones over HTTP
+        run: node examples/aircraft.mjs http://127.0.0.1:8075
       - name: Flipper in both languages, cold start and USB recovery in Chrome
         run: WG_COVERAGE=test/.out/cov-flipper.json node test/flipper-ui.cjs http://127.0.0.1:8076/
       - name: Browser test, simulated server
@@ -290,10 +328,14 @@ jobs:
         run: WG_COVERAGE=test/.out/cov-demo.json node test/e2e.cjs --mode demo --engine worklet
       - name: A device page draws its burst without JavaScript, and the live figure replaces it
         run: node test/static-waveform.test.mjs
+      - name: Browser test, devices nobody has heard of, drawn from what they say of themselves
+        run: WG_COVERAGE=test/.out/cov-devices.json node test/devices.cjs
       - name: Browser test, a web server and two radio bridges (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-bridges.json node test/bridges.cjs
       - name: Browser test, one server with many radios (it starts them itself)
         run: WG_COVERAGE=test/.out/cov-many.json node test/many.cjs
+      - name: Browser test, ADS-B on a radio of every sample rate (it starts its radios itself)
+        run: WG_COVERAGE=test/.out/cov-aircraft.json node test/aircraft.cjs
       - uses: actions/upload-artifact@v4  # what the coverage job reads, and the screenshots
         if: always()
         with:
