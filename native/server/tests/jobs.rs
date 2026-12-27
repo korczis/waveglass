@@ -752,6 +752,17 @@ fn a_decode_job_names_what_it_cannot_hear_or_keep_before_it_is_saved() {
     assert_eq!(near, "what sends at 1090 MHz cannot be read from this middle: tune between 1090 and 1090 MHz");
 }
 
+/// drivers/flipper.json names no gains and no switches: a job reads that as none, and names a switch as unknown.
+#[test]
+fn a_record_without_gains_or_switches_has_none() {
+    let record: Value = serde_json::from_str(include_str!("../../../drivers/flipper.json")).unwrap();
+    assert!(record["gains"].is_null() && record["switches"].is_null());
+    let watch = |tuning: Value| waveglass::jobs::guard(&job(json!({ "kind": "watch", "tuning": tuning })), &record);
+    assert_eq!(watch(json!({ "freq": 433_920_000, "gains": { "lna": 16 } })), Ok(()), "a gain is the radio's own to refuse");
+    let no = watch(json!({ "freq": 433_920_000, "switches": { "biastee": true } })).unwrap_err();
+    assert!(no.contains("biastee"), "{no}");
+}
+
 /// The server judges a band by the records alone; the radio's decoder is the one that hears it.
 #[test]
 fn a_band_is_taken_exactly_when_the_decoder_receives_it() {
