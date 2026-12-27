@@ -1,0 +1,99 @@
+// How the build draws its cards (scripts/og.mjs): a few at a time, each once, a refusal by its page's
+// name, nothing half drawn kept, and only after everything else that can refuse the build has passed.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import test from 'node:test';
+import { atOnce, writeCards } from '../scripts/og.mjs';
+
+const site = 'https://example.test/';
+const page = (n, title = `T${n}`) => ({ path: `p${n}/`, title, kind: 'K', description: 'D' });
+const tmp = () => mkdtempSync(join(tmpdir(), 'wg-og-'));
+/** A renderer in shell: $8 is the file it writes, `log` its own diary. */
+function renderer(dir, body) {
+  const bin = join(dir, 'draw.sh');
+  writeFileSync(bin, `#!/bin/sh\nlog='${dir}/log'\n${body}\n`, { mode: 0o755 });
+  return { ext: 'png', site, bin, dir: join(dir, 'og'), drawn: join(dir, 'drawn') };
+}
+const lines = (dir) => (existsSync(join(dir, 'log')) ? readFileSync(join(dir, 'log'), 'utf8').trim().split('\n') : []);
+
+test('half of the processors draw, one at least and four at most', () => {
+  assert.deepEqual([1, 2, 3, 4, 7, 8, 64].map(atOnce), [1, 1, 1, 2, 3, 4, 4]);
+  assert.equal(atOnce(), atOnce(undefined));
+});
+test('a card drawn once is copied after that, and one whose words changed is drawn', async () => {
+  const dir = tmp();
+  const how = renderer(dir, 'echo drawn >> "$log"; cat > "$8"');
+  for (const title of ['X', 'X', 'Y', 'X']) assert.deepEqual(await writeCards([page(1, title)], how), ['p1']);
+  assert.equal(lines(dir).length, 2);
+  assert.match(readFileSync(join(how.dir, 'p1.png'), 'utf8'), />X</);
+});
+test('without a renderer each card stays SVG', async () => {
+  const dir = tmp();
+  assert.deepEqual(await writeCards([page(1), page(2)], { dir, site, ext: 'svg', drawn: join(dir, 'drawn') }), ['p1', 'p2']);
+  assert.match(readFileSync(join(dir, 'p2.svg'), 'utf8'), /^<svg/);
+});
+test('as many draw at a time as asked, never more, and each page gets its own card', async () => {
+  const dir = tmp();
+  // each says how many draw beside it, itself included
+  const how = renderer(dir, `mkdir -p '${dir}/now'; : > '${dir}/now/'$$; cat > "$8"; sleep 0.3; ls '${dir}/now' | wc -l >> "$log"; rm '${dir}/now/'$$`);
+  const pages = Array.from({ length: 9 }, (_, n) => page(n));
+  assert.deepEqual(await writeCards(pages, { ...how, parallel: 3 }), pages.map((p) => p.path.slice(0, -1)));
+  const beside = lines(dir).map(Number);
+  assert.equal(beside.length, 9);
+  assert.ok(Math.max(...beside) <= 3, `${Math.max(...beside)} at a time`);
+  assert.ok(Math.max(...beside) > 1, 'they do not wait for one another');
+  for (const p of pages) assert.match(readFileSync(join(how.dir, `${p.path.slice(0, -1)}.png`), 'utf8'), new RegExp(`>${p.title}<`));
+});
+test('a refused card is an error that names its page, no further card starts and nothing of it is kept', async () => {
+  const dir = tmp();
+  const how = renderer(dir, 'svg=$(cat); echo x >> "$log"; printf half > "$8"; case "$svg" in *T1*) echo "bad font" >&2; exit 3;; esac');
+  await assert.rejects(writeCards([page(0), page(1), page(2), page(3)], { ...how, parallel: 1 }), /refused the card of 'p1\/': bad font/);
+  assert.equal(lines(dir).length, 2);
+  assert.deepEqual(readdirSync(how.drawn).filter((f) => !/^[0-9a-f]{64}\.png$/.test(f)), []);
+  assert.equal(readdirSync(how.drawn).length, 1, 'the one before it');
+  await assert.rejects(writeCards([page(1)], { ...how, bin: '/nonexistent/rsvg' }), /refused the card of 'p1\/': .*ENOENT/);
+  await assert.rejects(writeCards([page(1)], { ...how, bin: '/usr/bin/false' }), /refused the card of 'p1\/': exit 1/);
+  await assert.rejects(writeCards([page(1)], renderer(dir, 'kill -9 $$')), /refused the card of 'p1\/': SIGKILL/);
+});
+test('a build stopped while it draws leaves no card to be copied, and the next one clears its rest away', async () => {
+  const dir = tmp();
+  const how = renderer(dir, 'printf half > "$8"; echo started >> "$log"; exec sleep 60');
+  const child = spawn(process.execPath, ['--input-type=module', '-e',
+    `import { writeCards } from ${JSON.stringify(resolve('scripts/og.mjs'))}; await writeCards(${JSON.stringify([page(1)])}, ${JSON.stringify(how)});`],
+  { env: { ...process.env, NODE_V8_COVERAGE: '' }, stdio: 'ignore', detached: true });
+  while (!lines(dir).length) await new Promise((r) => { setTimeout(r, 50); });
+  assert.equal(readdirSync(how.drawn).filter((f) => f.endsWith('.part')).length, 1);
+  const ended = new Promise((r) => { child.on('exit', r); });
+  process.kill(-child.pid, 'SIGKILL'); // the group: the build and its renderer
+  await ended;
+  assert.deepEqual(readdirSync(how.drawn).filter((f) => f.endsWith('.png')), [], 'half a card is no card');
+  const other = join(how.drawn, `${'0'.repeat(64)}.png.${process.pid}.part`);
+  writeFileSync(other, 'another build draws it now');
+  await writeCards([page(1)], { ...how, ...renderer(dir, 'cat > "$8"') });
+  assert.match(readFileSync(join(how.dir, 'p1.png'), 'utf8'), />T1</);
+  assert.deepEqual(readdirSync(how.drawn).filter((f) => f.endsWith('.part')), [other.slice(how.drawn.length + 1)], 'one that is being drawn stays');
+});
+test('a text without its Czech, and one nothing says, stop the build before a single card is drawn', () => {
+  // the tracked tree beside the real one, so dist/ and the cache of cards are not touched
+  const dir = tmp();
+  const at = join(dir, 'tree');
+  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { encoding: 'utf8' }).split('\n').filter((f) => f && existsSync(f));
+  for (const f of files) { mkdirSync(dirname(join(at, f)), { recursive: true }); copyFileSync(f, join(at, f)); }
+  for (const d of ['node_modules', 'src/wasm']) symlinkSync(resolve(d), join(at, d));
+  mkdirSync(join(dir, 'bin'));
+  writeFileSync(join(dir, 'bin/rsvg-convert'), `#!/bin/sh\necho "$1" >> '${dir}/log'\n[ "$1" = --version ]\n`, { mode: 0o755 });
+  const words = JSON.parse(readFileSync(join(at, 'i18n/cs.json'), 'utf8'));
+  delete words.messages['The radio'];
+  words.messages['Nothing says this'] = 'Tohle nic neříká';
+  writeFileSync(join(at, 'i18n/cs.json'), JSON.stringify(words));
+  const r = spawnSync(process.execPath, ['scripts/build.mjs'], { cwd: at, encoding: 'utf8',
+    env: { ...process.env, NODE_V8_COVERAGE: '', WAVEGLASS_I18N_MISSING: '', WAVEGLASS_REVISION: '0'.repeat(40), PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /no translation: The radio\n/);
+  assert.match(r.stderr, /nothing says: Nothing says this\n/);
+  assert.deepEqual(lines(dir), ['--version'], 'the renderer was asked for its version and drew nothing');
+  rmSync(dir, { recursive: true });
+});

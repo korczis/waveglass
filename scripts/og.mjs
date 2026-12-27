@@ -4,9 +4,10 @@
 // installs it). Nothing on a card is typed per page. Where rsvg-convert is missing (a radio host
 // that builds the page for itself), the cards stay SVG and the heads name them so: the build says
 // which, and Pages, built in CI, always gets PNG (test/entities.test.mjs refuses anything else).
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { esc } from './routes.mjs';
@@ -83,23 +84,55 @@ export function format(bin = 'rsvg-convert') {
   return r.status === 0 ? 'png' : 'svg';
 }
 
-/** Writes og/<name>.<ext> for every page into `dir`; returns the names. A refused card is an error,
- * and one drawn before is copied from `drawn`: a build draws only the cards that changed. */
-export function writeCards(pages, { dir, site, ext, bin = 'rsvg-convert', drawn = DRAWN }) {
+/** How many cards are drawn at a time: half of the processors, one at least and four at most. */
+export const atOnce = (cores = availableParallelism()) => Math.min(4, Math.max(1, Math.floor(cores / 2)));
+
+/** Whether the process that names a half-drawn card still runs. */
+function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+/** Renders one card into `file`; a refusal names its page. */
+function draw(bin, svg, file, path) {
+  return new Promise((done, refuse) => {
+    const child = spawn(bin, ['-w', String(WIDTH), '-h', String(HEIGHT), '-f', 'png', '-o', file], { stdio: ['pipe', 'ignore', 'pipe'] });
+    let says = '';
+    const no = (why) => refuse(new Error(`og: ${bin} refused the card of '${path}': ${why}`));
+    child.stderr.on('data', (b) => { says += b; });
+    child.stdin.on('error', () => {}); // a renderer that ends unread says why by its exit code
+    child.on('error', no);
+    child.on('close', (code, signal) => (code === 0 ? done() : no(says || signal || `exit ${code}`)));
+    child.stdin.end(svg);
+  });
+}
+
+/** Writes og/<name>.<ext> for every page into `dir`, `parallel` at a time; gives the names. A refused
+ * card is an error, and one drawn before is copied from `drawn`: a build draws only the cards that
+ * changed. A card enters `drawn` by a rename once it is whole, so a build that was stopped leaves no
+ * half card there to be copied by the next. */
+export async function writeCards(pages, { dir, site, ext, bin = 'rsvg-convert', drawn = DRAWN, parallel = atOnce() }) {
   mkdirSync(dir, { recursive: true });
   mkdirSync(drawn, { recursive: true });
-  return pages.map((p) => {
+  for (const f of readdirSync(drawn)) {
+    const [, pid] = /\.(\d+)\.part$/.exec(f) || [];
+    if (pid && !alive(Number(pid))) rmSync(join(drawn, f), { force: true });
+  }
+  const one = async (p) => {
     const name = ogName(p.path);
     const svg = card(p, site);
-    if (ext === 'svg') {
-      writeFileSync(join(dir, `${name}.svg`), svg);
-      return name;
-    }
+    if (ext === 'svg') { writeFileSync(join(dir, `${name}.svg`), svg); return; }
     const kept = join(drawn, `${createHash('sha256').update(svg).digest('hex')}.png`);
-    if (existsSync(kept)) { copyFileSync(kept, join(dir, `${name}.png`)); return name; }
-    const r = spawnSync(bin, ['-w', String(WIDTH), '-h', String(HEIGHT), '-f', 'png', '-o', join(dir, `${name}.png`)], { input: svg });
-    if (r.status !== 0) throw new Error(`og: ${bin} refused the card of '${p.path}': ${r.stderr || r.error}`);
-    copyFileSync(join(dir, `${name}.png`), kept);
-    return name;
-  });
+    if (!existsSync(kept)) {
+      const part = `${kept}.${process.pid}.part`;
+      try { await draw(bin, svg, part, p.path); renameSync(part, kept); } finally { rmSync(part, { force: true }); }
+    }
+    copyFileSync(kept, join(dir, `${name}.png`));
+  };
+  const left = [...pages];
+  const refused = [];
+  await Promise.all(Array.from({ length: parallel }, async () => {
+    while (left.length && !refused.length) await one(left.shift()).catch((e) => refused.push(e));
+  }));
+  if (refused.length) throw refused[0];
+  return pages.map((p) => ogName(p.path));
 }

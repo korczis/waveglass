@@ -16,7 +16,7 @@ import { COMPONENTS, pageTitle, TITLE_MAX, prepare } from '../scripts/components
 import { blocks, decisions, guideSpecs, inline } from '../scripts/guide-render.mjs';
 import { records } from '../scripts/release.mjs';
 import { audiences, facts, fill, headline, loadGuides, parseGuide, readmeTable, resolveTarget, topology } from '../scripts/guides.mjs';
-import { card, format, pngSize, wrap, writeCards } from '../scripts/og.mjs';
+import { card, format, pngSize, wrap } from '../scripts/og.mjs';
 import { brokenLinks, openapi } from '../scripts/pages.mjs';
 import { ENTITIES, KINDS, description, entitiesJson, esc, href, inLanguage, link, load, markdownGuides, markdownIndex, routes, serialise } from '../scripts/routes.mjs';
 import { footModel, navModel, ogName } from '../scripts/shell.mjs';
@@ -229,19 +229,6 @@ check('a card wraps between words, cuts what does not fit, and renders as PNG or
   assert.doesNotMatch(svg, /commit/, 'or every commit draws every card again');
   assert.equal(pngSize(Buffer.from('not a png at all, not at all')), null);
   assert.equal(format('/nonexistent/rsvg-convert'), 'svg', 'no renderer: SVG');
-  const dir = mkdtempSync(join(tmpdir(), 'wg-og-'));
-  const p = [{ path: 'x/', title: 'X', kind: 'K', description: 'D' }];
-  assert.deepEqual(writeCards(p, { dir, site: r.site, ext: 'svg' }), ['x']);
-  assert.match(readFileSync(join(dir, 'x.svg'), 'utf8'), /^<svg/);
-  assert.throws(() => writeCards(p, { dir, site: r.site, ext: 'png', bin: '/usr/bin/false' }),
-    /og: \/usr\/bin\/false refused the card of 'x\/'/);
-  // a card drawn once is copied after that, and one whose words changed is drawn
-  const bin = join(dir, 'draw.sh');
-  writeFileSync(bin, `#!/bin/sh\necho drawn >> '${dir}/count'\ncat > "$8"\n`, { mode: 0o755 });
-  const draw = (title) => writeCards([{ ...p[0], title }], { dir, site: r.site, ext: 'png', bin, drawn: join(dir, 'drawn') });
-  for (const title of ['X', 'X', 'Y', 'X']) draw(title);
-  assert.equal(readFileSync(join(dir, 'count'), 'utf8').trim().split('\n').length, 2);
-  assert.match(readFileSync(join(dir, 'x.png'), 'utf8'), />X</);
 });
 
 check('the link function: relative from any page, absolute on the site, refused for no entity', () => {

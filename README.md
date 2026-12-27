@@ -1096,6 +1096,8 @@ imports `flowbite/src/themes/default`), never raw `gray-*`.
   `localStorage` under Flowbite's key, and every chart redraws on its `dark-mode` event.
 - **A card per page.** `scripts/og.mjs` draws each page's 1200x630 card from its route and renders
   it to PNG with librsvg (`og/<page>.png`); a build without `rsvg-convert` writes SVG and says so.
+  The cards are drawn last, a few at a time, so a missing translation is said before the longest part of
+  the build; one drawn before is copied from `node_modules/.cache/og` (`test/og.test.mjs`).
 - **Site files.** `404.html` leads home from any depth (root-relative links), next to the sitemap,
   `robots.txt` and `llms.txt` the routes already give. The radio asks `api/status` whether a server
   stands behind it; the static site answers that with a file that is no JSON, so the public demo
