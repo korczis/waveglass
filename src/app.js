@@ -620,7 +620,7 @@
     return {};
   }
   // A band only looked at: a radio older than such a profile goes on with what it has, unsaid.
-  const receiveIn = (band) => (band.audible || kinds.has(band.mode) ? known(band.mode) : {});
+  const receiveIn = (band) => (kinds.has(band.mode) ? known(band.mode) : window.WaveglassProfiles.stand(kinds, presetKinds, band.mode) || (band.audible ? known(band.mode) : {}));
   const heardWith = (band) => (kinds.hears(band.hear) ? band.hear : kinds.name(kinds.quick[0].id));
   async function setMode(m, step) {
     if (!kinds.has(m)) return;
@@ -745,7 +745,7 @@
   /** The way from the frequency to the view, as the steps under the band's name (src/band-path.js). */
   function paintPath() {
     const { band, by, name } = moduleNow();
-    const other = !!band && band.audible && kinds.has(band.mode) && kinds.kin(mode()) !== kinds.name(band.mode);
+    const other = !!band && band.audible && kinds.has(band.mode) && kinds.kin(mode()) !== kinds.name(band.mode) && profile().id !== profile(band.mode).id;
     path.paint({ hz: state.params.listen || state.dial || state.params.freq, by, name, band, receiver: profile().short, own: other ? profile(band.mode).short : '', hears: kinds.hears(mode()),
       decoders: band ? window.WaveglassModules.decoders(band, DEVICES.protocols).map((p) => p.label) : [],
       panels: bandView.band().panels.map((k) => window.WaveglassPanels[k].title(say)), open: window.WaveglassPanels[bandView.open()].title(say) });

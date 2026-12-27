@@ -2383,7 +2383,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
   await step('CB opens on channel 1 with its eighty channels, in the order of their numbers', async () => {
     await pane(page, 'tune');
     await chooseBand(page, 'cb-radio');
-    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'CB radio' && window.__sdr.params.mode === 'nfm');
+    await page.waitForFunction(() => document.getElementById('band-title').textContent === 'CB radio' && window.__sdr.params.mode === 'waveglass.profile.analog.fm.citizens-band');
     assert.equal(await page.evaluate(() => window.__sdr.params.listen), 26965000);
     assert.match(await page.textContent('#panel-channels'), /Calling[\s\S]*Emergencies[\s\S]*Traffic news/);
   });

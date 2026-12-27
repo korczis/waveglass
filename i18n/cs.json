@@ -724,6 +724,7 @@
   "`m=am`, the width as `bw=` kHz": "`m=am`, šířka jako `bw=` v kHz",
   "invented stations": "vymyšlené stanice",
   "The stages a sample meets in this mode": "Stupně, kterými vzorek v tomto režimu prochází",
+  "Narrowband FM (CB radio)": "Úzkopásmové FM (občanské radiostanice CB)",
   "Narrowband FM (PMR, {1} m, marine)": "Úzkopásmové FM (PMR, {1} m, námořní)",
   "`m=nfm`, the width as `bw=` kHz": "`m=nfm`, šířka jako `bw=` v kHz",
   "Wideband FM (broadcast)": "Širokopásmové FM (rozhlas)",
@@ -2108,6 +2109,7 @@
   "{1} in Europe and most of the world, {2} in the Americas and Korea.": "{1} v Evropě a ve většině světa, {2} v Americe a Koreji.",
   "The whole channel the filter passes; it stops {1} kHz further on each side.": "Celý kanál, který filtr propustí; o {1} kHz dál na každé straně už nepouští nic.",
   "Voice on handheld radios, amateur repeaters and the marine band.": "Hlas z ručních vysílaček, amatérských převaděčů a námořního pásma.",
+  "Voice on the citizens' band, where channels are {1} kHz apart.": "Hlas na občanském pásmu CB, kde jsou kanály {1} kHz od sebe.",
   "Audio up to": "Zvuk až do",
   "Where the audio filter stops passing.": "Kde zvukový filtr přestává propouštět.",
   "Full deviation": "Plný zdvih",
@@ -2511,6 +2513,7 @@
   "Stereo `stereo`",
   "waveglass.profile.analog.fm.broadcast",
   "waveglass.profile.analog.fm.voice",
+  "waveglass.profile.analog.fm.citizens-band",
   "waveglass.profile.analog.am.voice",
   "waveglass.profile.analysis.spectrum",
   "/api/profiles/{id}"
