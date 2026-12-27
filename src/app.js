@@ -2631,7 +2631,8 @@
   const PATIENCE_MS = 10000; // after this the page says that it waits for its server
   const ASK_MS = 60000;      // an answer that takes longer is asked for again
   /** The radio the page begins with, and its status where that is known. The simulator comes by itself only where
-   *  there is no server: nothing answers, or a file does (the public page). A slow server is waited for. */
+   *  there is no server: nothing answers, or a file does (the public page). A slow server is waited for, but not by
+   *  who came for a radio over the internet: that one needs no word of it, so its link goes on. */
   async function pickSource(url) {
     const demo = async () => ({ src: await demoSource(), status: null });
     if (url.demo && !url.remote) return demo();
@@ -2641,17 +2642,21 @@
       $('slow-server-demo').href = demoLink();
       $('slow-server').classList.remove('hidden');
     };
-    const late = setTimeout(wait, PATIENCE_MS);
+    const late = url.remote ? 0 : setTimeout(wait, PATIENCE_MS);
     try {
       for (;;) {
         try {
-          const res = await fetch(bridges.path('api/status'), { cache: 'no-store', signal: AbortSignal.timeout(ASK_MS) });
+          const res = await fetch(bridges.path('api/status'), { cache: 'no-store', signal: AbortSignal.timeout(url.remote ? PATIENCE_MS : ASK_MS) });
           // a refusal in JSON is a server's too: one whose radio bridge does not answer now
-          if ((res.headers.get('content-type') || '').includes('json')) return { src: live, status: res.ok ? await res.json() : null };
+          if ((res.headers.get('content-type') || '').includes('json')) {
+            waits = true; // a server stands there, also where its answer breaks off
+            return { src: live, status: res.ok ? await res.json() : null };
+          }
           if (res.status < 500) return demo(); // over it, a proxy tells of a server behind it
         } catch (e) {
           if (!waits && e.name !== 'TimeoutError') return demo();
         }
+        if (url.remote) return demo();
         wait();
         await new Promise((r) => setTimeout(r, 2000));
       }

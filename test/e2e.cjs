@@ -3806,6 +3806,9 @@ const audioProbe = async (page) => page.evaluate(async () => {
     }), ids);
     const all = (ids, is) => ids.map((id) => [id, is, is]);
     const back = async () => assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-needs-radio]')].filter((el) => el.inert).length), 0, 'the controls are back');
+    const errorsBefore = consoleErrors.length;
+    // `hurry` in a link: the page's own limits on a question pass sixty times faster
+    await page.addInitScript(() => { const real = AbortSignal.timeout.bind(AbortSignal); if (/[?&]hurry=/.test(location.search)) AbortSignal.timeout = (ms) => real(ms / 60); });
     try {
       await page.goto(`${URL}openapi.json`); // the page before asks no more
       // the answer is held back until the page has said that it waits; a proxy's word for a slow server, and a lost connection, change nothing
@@ -3861,10 +3864,22 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await began();
       assert.deepEqual((await radio()).toSpliced(1, 2), [false, 105.1e6]);
       await page.unroute('**/api/status*');
-      // the reader may choose the simulated radio instead, in the page's language
+      // an answer that breaks off is a server's all the same: it is asked again, and the link opens
+      await page.goto(`${URL}openapi.json`);
+      asked = 0;
+      await page.route('**/api/status*', (route) => { asked += 1; return asked === 1 ? route.fulfill({ contentType: 'application/json', body: '{"name":"wave' }) : route.continue(); });
+      await goto(link);
+      await began();
+      assert.deepEqual(await radio(), [false, 98.5e6, 4e6, 99.1e6], 'an answer cut short is no word that there is no server');
+      await page.unroute('**/api/status*');
+      // a server that never answers is asked again; the reader may choose the simulated radio instead, in the page's language
+      await page.goto(`${URL}openapi.json`);
       await page.route('**/api/status*', () => new Promise(() => {}));
-      await goto('lang=cs');
+      let questions = 0;
+      const again = page.waitForRequest((q) => q.url().includes('api/status') && (questions += 1) === 2, { timeout: 30000 });
+      await goto('lang=cs&hurry=1');
       await waits();
+      await again;
       assert.match(await page.textContent('#slow-server'), /Server ještě neodpověděl/);
       assert.equal(await page.getAttribute('#slow-server-demo', 'href'), '?demo=1&lang=cs');
       await page.click('#slow-server-demo');
@@ -3886,7 +3901,7 @@ const audioProbe = async (page) => page.evaluate(async () => {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       await page.setViewportSize({ width: 1600, height: 1000 });
       // the lost connections and the 504 asked for here are this step's own
-      for (const m of consoleErrors.filter((e) => /status of 504|ERR_FAILED/.test(e))) consoleErrors.splice(consoleErrors.indexOf(m), 1);
+      consoleErrors.push(...consoleErrors.splice(errorsBefore).filter((e) => !/status of 504|ERR_FAILED/.test(e)));
     }
   });
 

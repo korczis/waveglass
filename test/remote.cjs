@@ -405,6 +405,17 @@ const pages = () => new Promise((resolve) => {
     assert.throws(() => connections.verdict(log), /2 connections, though none was lost/);
   }));
 
+  await step('a link to a radio over the internet opens it though the server of the page never answers', async () => {
+    await page.route('**/app/api/status*', () => new Promise(() => {}));
+    try {
+      await page.goto(`${APP}?remote=attic`);
+      await state(/^connected directly · \d+ ms · you may tune it$/, 60000);
+      await page.waitForFunction(() => window.__sdr.src?.remote === 'attic' && window.__sdr.last && window.__sdr.last.schema === 'frame/1');
+      assert.equal(await page.isVisible('#slow-server'), false, 'the reader waits for that radio, not for this server');
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('[data-needs-radio]')].filter((el) => el.inert).length), 0);
+    } finally { await page.unroute('**/app/api/status*'); }
+  });
+
   await step('a shared link calls a radio that is away until it answers, and lets go when told to', async () => {
     await stop(attic);
     await page.goto(`${APP}?remote=attic`);
