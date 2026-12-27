@@ -74,7 +74,7 @@ The demonstrations of the brief, each with the check that holds it. A row withou
 | 10 | A module's page leads to its evidence | features only | `scripts/existence.mjs` |
 | 11 | A project exported and opened elsewhere | missing | |
 | 12 | A module no test imports is refused | JavaScript and Rust | `scripts/proven.mjs` |
-| 13 | A missing check cannot become a release | the deploy needs the tests' job | `.github/workflows/ci.yml` |
+| 13 | A missing check cannot become a release | the deploy needs every job before it, and the readings of every part are asked for (`scripts/readings.mjs`) | `.github/workflows/ci.yml` |
 | 14 | What worked still works | continuously | the browser suites |
 
 ## Order of work
