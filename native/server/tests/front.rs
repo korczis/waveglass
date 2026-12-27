@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use waveglass::front::{digest, find, own_page, supervised, Front, Settings, Site as Program};
+use waveglass::front::{began, digest, find, own_page, supervised, Front, Settings, Site as Program};
 use waveglass::http::Server;
 use waveglass::registry::Registry;
 use waveglass::drivers::Drivers;
@@ -214,6 +214,18 @@ fn the_page_and_the_documents_are_served_and_other_sites_only_as_named() {
     assert_eq!((ask("OPTIONS", SITE), ask("OPTIONS", "https://other.example")), ((204, Some(SITE.into())), (403, None)));
     // named and the server's own page get as far as the radio, which is not there; another site does not
     assert_eq!((ask("POST", SITE).0, ask("POST", &s.base).0, ask("POST", "https://other.example").0), (503, 503, 403));
+}
+
+#[test]
+fn a_radio_that_cannot_begin_a_job_says_so_and_is_not_tuned_without_it() {
+    use waveglass::runner::Tuned;
+    assert!(matches!(began(Some((200, json!({ "freq": 1e8, "rate": 2e6 })))), Tuned::Band(f, r) if (f, r) == (1e8, 2e6)));
+    assert!(matches!(began(Some((400, json!({ "error": "no" })))), Tuned::Refused(why) if why == "no"));
+    assert!(matches!(began(Some((400, json!({})))), Tuned::Refused(why) if why == "its radio refuses the tuning"));
+    assert!(matches!(began(Some((404, json!({ "error": "not found" })))), Tuned::Refused(why) if why.contains("another version")));
+    for said in [None, Some((503, json!({})))] {
+        assert!(matches!(began(said), Tuned::Again(_)));
+    }
 }
 
 #[test]
