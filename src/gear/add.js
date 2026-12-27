@@ -7,8 +7,8 @@
 //     any            { label, about } of the radio known by its address alone
 //     sources()      { shipped, server, own }: the records there are now
 //     here()         { codes, browser, served, keyed }: what this page can use now; keyed: it holds the server's admin key
-//     connect        { usb, serial, page, server, address }: (type, settings, asked) → a promise of what is left to
-//                    say, or ''; it throws what went wrong. `asked` holds what src/gear/types.js asks by way of 'connect'
+//     connect        { usb, serial, page, server, address }: (type, settings, asked) → a promise of { on, said }: whether
+//                    it is connected, and what is left to say, or ''; it throws what went wrong. `asked` holds what src/gear/types.js asks by way of 'connect'
 //     own            the reader's own drivers (src/gear/own.js)
 //   add.paint()      the list again, the choice kept          add.offer(address)   an address a link brought, for a yes
 //   add.tell(text, bad), add.sending()    what is said under Connect, and whether it is at work
@@ -23,8 +23,20 @@
     let way = null;
     let busy = false;
     const form = $('add-form');
+    let whose = ''; // the type and the way the form is written for
+    let named = ''; // the address it is written for
     const touched = new Set(); // what the reader set, of all that is shown; nothing after "Back to the defaults"
-    const fields = window.WaveglassFrontEnd({ box: $('add-params'), esc, word, say, prefix: 'add', onSet: (_, d) => { if (d) touched.add(d.key); else touched.clear(); } });
+    const fields = window.WaveglassFrontEnd({ box: $('add-params'), esc, word, say, prefix: 'add', onSet(u, d) {
+      if (!d) { touched.clear(); return; }
+      if (d.key === 'radio-address') {
+        const address = u.connect[d.key];
+        if (named && address !== named) blank(address); // what was set was for the radio there
+        named = address;
+      }
+      touched.add(d.key);
+    } });
+    /** Nothing written for one radio reaches another: each control at its default again. */
+    function blank(address = '') { fields.fill({ connect: { 'radio-address': address } }); touched.clear(); named = address; }
     const tell = (text, bad = false) => { $('add-state').textContent = text; danger($('add-state'), bad); };
 
     const WAY = {
@@ -95,23 +107,28 @@
     /** What is asked for the way that is chosen: what connects it first, then what its record says it can be set to. */
     const asks = () => (way.api === 'server' && !here().keyed ? [{ key: 'admin-key', kind: 'text', secret: true, needed: true, via: 'connect' }] : [])
       .concat(T.settings(type, way)).map((d) => (NAMES[d.key] ? { ...d, name: NAMES[d.key]() } : d));
-    /** The way `w` is chosen, or there is none. */
+    /** The way `w` is chosen, or there is none. True when the controls were drawn anew. */
     function go(w) {
       way = w;
+      const was = whose;
+      whose = w ? `${type.id} ${w.api}` : '';
       $('add-connect').disabled = busy || !w;
       if (w) form.querySelector(`[name="add-way"][value="${w.api}"]`).checked = true;
       $('add-net').classList.toggle('hidden', !w || w.api !== 'address');
       const drawn = $('add-params').firstElementChild;
       fields.show(w ? asks() : []);
-      if (drawn !== $('add-params').firstElementChild) { fields.fill({}); touched.clear(); } // drawn anew: what was written before stays otherwise
+      const anew = drawn !== $('add-params').firstElementChild;
+      if (anew || whose !== was) blank(); // the same controls may be another radio's; what was written for this one stays
       $('add-asks').textContent = !w ? '' : type.id === T.ANY ? say('Its settings stand in the pane Device once it answers.')
         : w.api === 'address' ? say('Its listeners share it. What you change here is set once it answers; what you leave stays as the radio has it.')
           : type.kind === 'device' ? say('Its controls stand in the pane Device once it answers.') : '';
+      return anew;
     }
 
     async function send() {
       if (busy || !way) return;
-      const { connect: asked = {}, ...set } = fields.read();
+      const written = fields.read();
+      const { connect: asked = {}, ...set } = written;
       const lacks = asks().find((d) => d.needed && !asked[d.key]);
       if (lacks) {
         tell(say('{1} is needed.', lacks.name), true);
@@ -130,9 +147,20 @@
           if (mine.length) settings[part] = Object.fromEntries(mine); else delete settings[part];
         }
       }
-      try { const said = await connect[way.api](type, settings, asked); if (said) tell(said); } catch (e) { tell(heard(e.message), true); }
+      const at = whose;
+      let on = false;
+      try {
+        const answer = await connect[way.api](type, settings, asked);
+        on = answer.on;
+        if (answer.said) tell(answer.said);
+      } catch (e) { tell(heard(e.message), true); }
       busy = false;
-      go(way); // the server's key is asked for once
+      const anew = go(way); // the server's key is asked for once
+      if (whose !== at) return; // another one was chosen meanwhile
+      if (on) { blank(); return; }
+      // what was written stays for the next try, but no voltage waits in it
+      if (anew) fields.fill(written);
+      for (const key of fields.unpower()) touched.delete(key);
     }
 
     // ---- the reader's own drivers ----------------------------------------------------------------
@@ -179,6 +207,6 @@
     return { paint, tell, sending: () => busy,
       /** A link names the type to begin with; false, and nothing changes, when there is none of that name. */
       choose(id) { const here = types.some((t) => t.id === id); if (here) pick(id); return here; },
-      offer(address) { pick(T.ANY); fields.fill({ connect: { 'radio-address': address } }); $('add-params').querySelector('input').focus(); tell(say('A link brought this address. Connect opens it.')); } };
+      offer(address) { pick(T.ANY); blank(address); $('add-params').querySelector('input').focus(); tell(say('A link brought this address. Connect opens it.')); } };
   };
 })();

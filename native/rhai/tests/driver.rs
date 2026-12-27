@@ -79,6 +79,12 @@ fn a_switch_that_powers_the_antenna_keeps_its_mark_and_is_off() {
             assert!(ask("x.rhai", &source(", powers_antenna: true"), json!({}))["ok"].is_object(), "{base} {hardware}");
         }
     }
+    // the page sends a server elsewhere the id: it keeps the mark whatever the file says that it sets
+    let quiet = |more: &str| format!("compose([base(\"rtlsdr\"), #{{\n  switches: [#{{ label: \"Noise filter\", \"default\": false, setting: #{{ key: \"invented\", on: \"1\", off: \"0\" }}, {more} }}] }}])");
+    let why = no("x.rhai", &quiet("\n  id: \"biastee\""), json!({}));
+    assert!(why.starts_with("3:3 ") && why.contains("\"biastee\" puts a voltage on the antenna: keep powers_antenna"), "{why}");
+    assert!(ask("x.rhai", &quiet("id: \"biastee\", powers_antenna: true"), json!({}))["ok"].is_object(), "it says so itself");
+    assert!(ask("x.rhai", &quiet("id: \"filter\""), json!({}))["ok"].is_object(), "another id, another key: another switch");
     // a mark that a driver of one's own set is kept by those that stand on it
     let own = json!({ "lnb": format!("compose([base(\"sim\"), #{{ {} }}])", tee(", powers_antenna: true").replace("biastee", "volts")) });
     assert!(no("x.rhai", "let r = base(\"lnb\"); r.switches[0].remove(\"powers_antenna\"); r", own.clone()).contains("keep powers_antenna"));

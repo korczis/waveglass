@@ -118,7 +118,7 @@
     }
     /** Connects a device of the type `id` over `api`: the one that is allowed and at rest when there is one alone,
      *  else the one its reader chooses in the browser's own window. Returns a word about a choice that was not
-     *  made, or ''; what went wrong is thrown. */
+     *  made, or of a device that is in use already, or ''; what went wrong is thrown. */
     async function add(id, api, settings) {
       const driver = drivers().find((d) => d.id === id && d.api === api);
       const idle = [...known].filter(([at, k]) => k.handle.connected !== false && k.driver.api === api && matches(k.handle, driver) && phase(at) === 'idle');
@@ -135,6 +135,8 @@
         throw new Error(e.name === 'SecurityError' ? say('this page may not ask for it: the browser or its administrator forbids it') : e.message);
       }
       tell('');
+      // no second opening, and what was set here did not reach it
+      if (['opening', 'on', 'lost'].includes(phase(names.get(handle)))) return say('{1} is in use already, and nothing was set: set it in the pane Device, or disconnect it first', known.get(names.get(handle)).driver.name);
       kinds.set({ ...kinds.get(), [numbers(api, handle)]: id });
       await refresh();
       const at = names.get(handle);

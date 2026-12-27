@@ -71,7 +71,7 @@
   const committedWidth = () => (pending && pending.width) || (state.params && state.params.width) || (widthLimits() ? widthLimits().default : profile().presentation.occupied);
   const width = () => state.preview || committedWidth();
   const khz = (hz) => (hz / 1e3).toFixed(hz % 1000 ? 1 : 0) + ' kHz';
-  const { snap } = window.WaveglassStations;
+  const { snap, next, origin } = window.WaveglassStations;
 
   // ---- sources: the live server, or the in-page simulator ----------------------------------------
   // A radio host with WAVEGLASS_TOKEN set takes a tune only with it: kept in this browser, for this host.
@@ -257,7 +257,7 @@
     return {
       tune: out, max: q.get('max') === '1', demo: q.get('demo') === '1', explain: q.get('explain') === '1', setup: q.get('setup') === '1',
       step: q.has('step') ? parseInt(q.get('step'), 10) : null,
-      squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : q.has('f') ? 0 : board.get('squelch'),
+      squelch: q.has('sq') ? parseInt(q.get('sq'), 10) : board.get('squelch'), // a link that says nothing of it leaves the reader's own
       module: q.get('module') || '', remote: q.get('remote') || '', bare: ![...q.keys()].some((k) => k !== 'lang'),
       rxWhere: q.get('rx') === 'browser' || (!q.has('f') && board.get('receiver') === 'browser') ? 'browser' : 'server',
     };
@@ -308,7 +308,7 @@
     }
     q.set('step', String(state.step));
     if (state.module) q.set('module', state.module); else q.delete('module');
-    if (state.squelch) q.set('sq', String(state.squelch)); else q.delete('sq');
+    if (state.squelch || q.has('f')) q.set('sq', String(state.squelch)); else q.delete('sq'); // off is said too: who opens the link may have one
     if (state.rxWhere === 'browser' && serverRadio()) q.set('rx', 'browser'); else q.delete('rx');
     if (state.src.remote) q.delete('demo');
     if (remotes.wanted()) q.set('remote', remotes.wanted()); else q.delete('remote');
@@ -524,7 +524,7 @@
     const [lo, hi] = state.limits.freq;
     const from = state.view === null ? p.freq : state.view;
     const to = window.WaveglassPan.along({ centre: from + rest * p.rate, rate: p.rate, listen: wanted ? wanted.listen : p.listen, lo, hi,
-      step: state.step, guard: state.limits.dc_spike ? guard() : 0, dir: rest });
+      step: state.step, from: gridFrom(), guard: state.limits.dc_spike ? guard() : 0, dir: rest });
     supersede();
     state.view = to.view;
     wanted = { freq: to.freq, listen: to.listen };
@@ -572,8 +572,8 @@
     box.addEventListener('wheel', (ev) => {
       const d = ev.target.closest('[data-place]');
       ev.preventDefault();
-      const step = d ? 10 ** parseInt(d.dataset.place, 10) : state.step;
-      setDial(state.dial + (ev.deltaY < 0 ? step : -step));
+      const dir = ev.deltaY < 0 ? 1 : -1;
+      setDial(d ? state.dial + dir * 10 ** parseInt(d.dataset.place, 10) : stepped(dir));
     }, { passive: false });
     // A click on the upper half of a digit raises it, on the lower half lowers it.
     box.addEventListener('click', (ev) => {
@@ -587,11 +587,11 @@
       if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
         ev.preventDefault();
         ev.stopPropagation();
-        setDial(state.dial + (ev.key === 'ArrowUp' ? state.step : -state.step));
+        setDial(stepped(ev.key === 'ArrowUp' ? 1 : -1));
       }
     });
-    $('tune-down').addEventListener('click', () => setDial(snap(state.dial, state.step) - state.step));
-    $('tune-up').addEventListener('click', () => setDial(snap(state.dial, state.step) + state.step));
+    $('tune-down').addEventListener('click', () => setDial(stepped(-1)));
+    $('tune-up').addEventListener('click', () => setDial(stepped(1)));
     $('in-step').addEventListener('change', (e) => { state.step = parseInt(e.target.value, 10); writeUrl(); });
     $('goto-form').addEventListener('submit', (ev) => {
       ev.preventDefault();
@@ -782,6 +782,10 @@
     return found;
   };
   const bandNow = () => moduleNow().band;
+  // The tuning grid here: the step the reader chose, laid on the channels of the band.
+  const gridFrom = () => origin((bandNow() || {}).plan, state.step);
+  const onGrid = (hz) => snap(hz, state.step, gridFrom());
+  const stepped = (dir, by = 1) => next(state.dial, state.step, gridFrom(), dir) + dir * (by - 1) * state.step;
   /** The way from the frequency to the view, as the steps under the band's name (src/band-path.js). */
   function paintPath() {
     const { band, by, name } = moduleNow();
@@ -1243,7 +1247,7 @@
       const [x] = chart.convertFromPixel({ gridIndex: 0 }, [px, py]);
       const near = Math.abs(chart.convertFromPixel({ gridIndex: 0 }, [px + AIM_PX, py])[0] - x) * 1e6;
       const signals = (state.signals || []).filter((s) => s.live).map((s) => s.hz);
-      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: (at) => snap(at, state.step) });
+      const hz = window.WaveglassPan.aimed({ hz: x * 1e6, near, signals, grid: onGrid });
       if (hz !== state.dial || !state.params.listen) setDial(hz, true);
     });
   }
@@ -1509,7 +1513,7 @@
     const settling = !frame.simulated && frame.freq !== state.settled;
     state.settled = frame.freq;
     if (settling) return;
-    state.signals = air.signals(frame, { step: state.step, occupied: profile().presentation.occupied });
+    state.signals = air.signals(frame, { step: state.step, from: gridFrom(), occupied: profile().presentation.occupied });
     settleView(frame);
     render(frame, false);
     meter(frame);
@@ -1531,7 +1535,7 @@
   // ---- the view of the band ---------------------------------------------------------------------------
   const bandView = window.WaveglassBandView({ $, board, say, word, tools: { esc,
     saved: () => memories.load().filter((m) => m.mode === mode()).map((m) => m.hz),
-    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(snap(hz, state.step), true), chart: panelChart, survey: () => survey,
+    name: (hz) => nameAt(hz), genre, tokens, tones: TONE, listen: (hz) => setDial(onGrid(hz), true), chart: panelChart, survey: () => survey,
     kinds: DEVICES.kinds, protocol: (id) => { const e = entity('protocol', id); return { title: e.title, href: pageOf(e), says: DEVICES.protocols.find((p) => p.id === id).fields.map((f) => f.name).filter((n) => n && !DEVICES.kinds[n].personal) }; } } });
   // What a radio that scans has found, over its whole range; its server remembers it.
   const scanView = window.WaveglassScan({ $, say, word, heard,
@@ -1846,7 +1850,7 @@
   const SHORTCUTS = [
     { keys: ['Space'], what: say('Listen or stop'), run: () => togglePlay() },
     { keys: ['←', '→'], what: say('Tune one step down or up'), match: (e) => e.key === 'ArrowLeft' || e.key === 'ArrowRight',
-      run: (e) => setDial(snap(state.dial, state.step) + (e.key === 'ArrowRight' ? 1 : -1) * state.step * (e.shiftKey ? 10 : 1)) },
+      run: (e) => setDial(stepped(e.key === 'ArrowRight' ? 1 : -1, e.shiftKey ? 10 : 1)) },
     { keys: ['Shift', '←/→'], what: say('Tune ten steps'), match: () => false },
     { keys: ['[', ']'], what: say('Previous or next signal'), match: (e) => e.key === '[' || e.key === ']', run: (e) => stepSignal(e.key === ']' ? 1 : -1) },
     { keys: [',', '.'], what: say('Move a quarter of the view down or up the band; the wheel and a drag over the spectrum move it too'), run: (e) => panBy(e.key === '.' ? 0.25 : -0.25) },
@@ -2623,22 +2627,23 @@
   });
   $('btn-waiting').addEventListener('click', () => { radios.open(); $('remote-list').querySelector('button').focus(); });
   // "Add a radio" (src/gear/add.js): what each way to connect does here
-  const near = (api) => (type, settings) => nearby.add(type.id, api, settings);
+  const near = (api) => async (type, settings) => { const said = await nearby.add(type.id, api, settings); return { on: !said, said }; };
   adding = window.WaveglassAddRadio({ $, esc, word, say, heard, danger, own: ownDrivers, sources: records,
     any: { label: say('Any radio with a waveglass server'), about: say('its address is enough: it says itself what it is') },
     here: () => ({ codes: window.WaveglassDrivers, browser: { usb: !!browser.usb, serial: !!browser.serial }, served: served && Object.keys(served), keyed: setup.keyed() }),
     changed: () => nearby.refresh(),
     connect: { usb: near('usb'), serial: near('serial'),
-      async page(type, settings) { await ready; await simulated(settings); return ''; },
+      async page(type, settings) { await ready; return { on: await simulated(settings), said: '' }; },
       async address(type, settings, asked) {
         await ready;
-        if (await addresses.open(asked['radio-address']) && Object.keys(settings).length) await tune(settings);
-        return '';
+        const on = await addresses.open(asked['radio-address']);
+        if (on && Object.keys(settings).length) await tune(settings);
+        return { on, said: '' }; // why not is told as it is known
       },
       async server(type, settings, asked) {
         const id = await setup.install(type.id, { name: asked['radio-name'], serial: asked['device-serial'], key: asked['admin-key'] }, settings);
         await bridges.choose(id);
-        return say('{1} is added to this server and switched on: it is shown once it answers.', asked['radio-name']);
+        return { on: true, said: say('{1} is added to this server and switched on: it is shown once it answers.', asked['radio-name']) };
       } } });
   /** The types this page's server knows beside the shipped ones: its own drivers folder. */
   async function askServer() {

@@ -99,6 +99,13 @@
       for (const d of valued()) put(d, P.held(d, p) === undefined ? P.initial(d) : P.held(d, p));
       settle();
     }
+    /** Every switch that puts a voltage on the antenna goes off, and nobody is told. Returns their keys. */
+    function unpower() {
+      const its = params.filter((d) => d.powers);
+      for (const d of its) put(d, false);
+      settle();
+      return its.map((d) => d.key);
+    }
     /** What the controls stand at. */
     const read = () => P.update(valued().map((d) => [d, get(d)]));
     /** The switches that an address would turn on and that no address touches, by their names. */
@@ -113,7 +120,7 @@
     /** Every setting of a tuning by its key, a switch as 0 or 1. */
     const values = (p) => Object.fromEntries(valued().map((d) => [d.key, P.held(d, p)]).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'boolean' ? Number(v) : v]));
     const text = (p) => window.WaveglassFrontEnd.text(Object.fromEntries(valued().filter((d) => d.group === 'gain').map((d) => [d.key, d.kind === 'switch' ? !!P.held(d, p) : P.held(d, p)])));
-    return { paint, show, fill, read, heldBack, fromUrl, toUrl, values, text };
+    return { paint, show, fill, unpower, read, heldBack, fromUrl, toUrl, values, text };
   };
   /** A frame's gains in words: the stages with their dB, and the switches that are on. */
   window.WaveglassFrontEnd.text = (gain) => {

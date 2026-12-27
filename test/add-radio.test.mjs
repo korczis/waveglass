@@ -121,7 +121,7 @@ async function view(options = {}) {
   const here = { codes: CODES, browser: ALL, served: null, keyed: false, ...options.here };
   const log = [];
   const says = options.says || {};
-  const connect = Object.fromEntries(['usb', 'serial', 'page', 'server', 'address'].map((api) => [api, async (t, settings, more) => { log.push([api, t.id, settings, more]); if (says[api] instanceof Error) throw says[api]; return says[api] || ''; }]));
+  const connect = Object.fromEntries(['usb', 'serial', 'page', 'server', 'address'].map((api) => [api, async (t, settings, more) => { log.push([api, t.id, settings, more]); if (says[api] instanceof Error) throw says[api]; if (says[api] instanceof Function) return says[api](); return { on: !says[api], said: says[api] || '' }; }]));
   const add = window.WaveglassAddRadio({ $, esc, word: String, say, heard: String, danger: (e, on) => { e.dataset.bad = String(!!on); }, own, connect, changed: () => log.push('changed'),
     any: { label: 'Any radio', about: 'its address is enough' }, sources: () => ({ shipped, server: here.server, own: own.records() }), here: () => here });
   await tick();
@@ -134,6 +134,7 @@ const go = (api) => check(document.querySelector(`[name="add-way"][value="${api}
 const params = () => [...document.querySelectorAll('#add-params [data-param]')].map((e) => e.dataset.param);
 const submit = () => $('add-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 const send = async () => { submit(); await tick(); };
+const set = (id, v) => { $(id)[typeof v === 'boolean' ? 'checked' : 'value'] = v; $(id).dispatchEvent(new window.Event('change', { bubbles: true })); };
 const file = async (name, text) => {
   Object.defineProperty($('own-file'), 'files', { configurable: true, value: name ? [{ name, text: async () => text }] : [] });
   Object.defineProperty($('own-file'), 'value', { configurable: true, writable: true, value: 'x' });
@@ -222,14 +223,16 @@ test('Connect hands over what was set, once, and says what went wrong', async ()
   // of a radio that others may hear, only what was changed is set
   pick('rtlsdr');
   const [stage] = shipped.rtlsdr.gains;
-  const set = (id, v) => { $(id)[typeof v === 'boolean' ? 'checked' : 'value'] = v; $(id).dispatchEvent(new window.Event('change', { bubbles: true })); };
   set('add-radio-address', 'attic.local');
   await send();
   assert.deepEqual(log.at(-1).slice(0, 3), ['address', 'rtlsdr', {}]);
+  set('add-radio-address', 'attic.local');
   set(`add-${stage.id}`, String(stage.max));
   set('add-start-rate', String(shipped.rtlsdr.rates[0]));
   await send();
   assert.deepEqual(log.at(-1)[2], { rate: shipped.rtlsdr.rates[0], gains: { [stage.id]: stage.max } });
+  set('add-radio-address', 'attic.local');
+  set(`add-${stage.id}`, String(stage.max));
   $('add-defaults').click();
   await send();
   assert.deepEqual(log.at(-1).slice(2), [{}, { 'radio-address': 'attic.local', 'start-rate': shipped.rtlsdr.default_rate }]);
@@ -251,8 +254,87 @@ test('Connect hands over what was set, once, and says what went wrong', async ()
   await send();
   assert.deepEqual([log.at(-1)[0], log.at(-1)[3]['admin-key'], log.at(-1)[3]['radio-name'], log.at(-1)[2].switches[power]], ['server', 'k', 'RTL-SDR', false]);
   here.keyed = true;
+  $('add-admin-key').value = 'k';
   await send();
   assert.equal(params()[0], 'radio-name', 'the key is held now');
+});
+test('what was set for one radio reaches no other: not the next address, not the next type, not the next on this server', async () => {
+  const { log, here, add } = await view({ here: { served: Object.keys(shipped), keyed: true } });
+  const { gains: [stage], rates: [slow], default_rate: rate } = shipped.rtlsdr;
+  const dirty = () => { set(`add-${stage.id}`, String(stage.max)); set('add-start-rate', String(slow)); set('add-biastee', true); };
+  const clean = () => assert.deepEqual([$(`add-${stage.id}`).value, $('add-start-rate').value, $('add-biastee').checked], [String(stage.default), String(rate), false]);
+  pick('rtlsdr');
+  go('address');
+  dirty(); // before its address is written: for the radio that is about to be named
+  set('add-radio-address', 'a.local');
+  await send();
+  assert.deepEqual(log.at(-1)[2], { rate: slow, gains: { [stage.id]: stage.max }, switches: { biastee: true } });
+  clean();
+  assert.equal($('add-radio-address').value, '');
+  set('add-radio-address', 'b.local');
+  await send();
+  assert.deepEqual(log.at(-1).slice(2), [{}, { 'radio-address': 'b.local', 'start-rate': rate }]);
+  // another address before Connect was pressed; the same one written again is the same radio
+  set('add-radio-address', 'a.local');
+  dirty();
+  set('add-radio-address', 'a.local ');
+  assert.equal($('add-biastee').checked, true);
+  set('add-radio-address', 'b.local');
+  clean();
+  await send();
+  assert.deepEqual(log.at(-1).slice(2), [{}, { 'radio-address': 'b.local', 'start-rate': rate }]);
+  // this page's server keeps what a radio starts with
+  go('server');
+  dirty();
+  await send();
+  assert.equal(log.at(-1)[2].switches.biastee, true);
+  clean();
+  await send();
+  assert.deepEqual(log.at(-1)[2], { rate, gains: { [stage.id]: stage.default }, switches: { biastee: false } });
+  // another type with the very same controls
+  here.server = { twin: { ...shipped.rtlsdr, label: shipped.rtlsdr.label } };
+  add.paint();
+  pick('rtlsdr');
+  go('address');
+  dirty();
+  const { firstElementChild: drawn } = $('add-params');
+  pick('twin');
+  assert.deepEqual([document.querySelector('[name="add-way"]:checked').value, drawn.isConnected], ['address', true], 'they were not drawn anew');
+  clean();
+});
+test('a Connect that failed keeps what was written, and no voltage waits in it', async () => {
+  let answer = { on: false, said: '' };
+  const { log, here } = await view({ here: { served: Object.keys(shipped) }, says: { address: () => answer, server: () => { here.keyed = true; throw new Error('its name is taken'); } } });
+  const { gains: [stage] } = shipped.rtlsdr;
+  const stands = () => [$(`add-${stage.id}`).value, $('add-biastee').checked];
+  pick('rtlsdr');
+  go('address');
+  set('add-radio-address', 'a.local');
+  set(`add-${stage.id}`, String(stage.max));
+  set('add-biastee', true);
+  await send();
+  assert.deepEqual([log.at(-1)[2].switches, stands(), $('add-radio-address').value], [{ biastee: true }, [String(stage.max), false], 'a.local']);
+  await send();
+  assert.deepEqual(log.at(-1)[2], { gains: { [stage.id]: stage.max } }, 'nor is it told to be off: nobody said so');
+  // another type chosen before this one fails: what is written there now is left alone
+  let fail;
+  answer = new Promise((done) => { fail = () => done({ on: false, said: '' }); });
+  submit();
+  pick('hackrf');
+  go('address');
+  set('add-lna', '16');
+  fail();
+  await tick();
+  assert.deepEqual([$('add-lna').value, $('add-connect').disabled], ['16', false]);
+  // the server took the key and refused the radio: the form is drawn anew without the key, and holds the rest
+  pick('rtlsdr');
+  go('server');
+  $('add-admin-key').value = 'k';
+  set('add-radio-name', 'Attic');
+  set(`add-${stage.id}`, String(stage.max));
+  set('add-biastee', true);
+  await send();
+  assert.deepEqual([params()[0], $('add-radio-name').value, stands(), $('add-state').textContent], ['radio-name', 'Attic', [String(stage.max), false], 'its name is taken']);
 });
 test('a driver of one\'s own joins the list, and a broken one says its line and column', async () => {
   const v = await view();
