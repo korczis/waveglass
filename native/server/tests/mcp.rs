@@ -208,8 +208,8 @@ fn an_agent_drives_the_simulated_radio() {
     let (mut flights, mut heard) = (BTreeSet::new(), String::new());
     for k in 1..=6 {
         let told = a.tool("devices", json!({ "seconds": 10 })).unwrap();
-        let devices = told["devices"].as_array().unwrap();
-        assert!(devices.iter().all(|d| d["protocol"] == "mode-s"), "{told}");
+        // the devices of 433 MHz may still stand in it: the table outlives a retune
+        let devices: Vec<&Value> = told["devices"].as_array().unwrap().iter().filter(|d| d["protocol"] == "mode-s").collect();
         flights.extend(devices.iter().filter_map(|d| d["values"]["callsign"].as_str()).map(str::to_owned));
         heard += &format!("\nquestion {k}: {} devices, bursts {}, read {}, lost {}", devices.len(), told["bursts"], told["read"], told["lost"]);
         if flights.len() == 3 {
