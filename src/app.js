@@ -1351,7 +1351,7 @@
   const lineWords = (n) => (n.coarse ? say('cannot tell it from interference') : say('looks like interference'));
   function lineWhy(n) {
     const apart = local.format(n.spacing / 1e3);
-    return n.coarse ? say('Cannot tell whether this is interference: one of {1} steady lines {2} kHz apart, and the display is too coarse to show modulation. A lower sample rate shows more.', n.lines, apart)
+    return n.coarse ? say('Cannot tell whether this is interference: one of {1} steady lines {2} kHz apart, and the display is too coarse to tell it from a channel. A lower sample rate shows more.', n.lines, apart)
       : say('Looks like interference: one of {1} steady lines {2} kHz apart, without modulation.', n.lines, apart);
   }
   function paintLines() {
@@ -1461,7 +1461,8 @@
     state.settled = frame.freq;
     if (settling) return;
     state.signals = air.signals(frame, { step: state.step, occupied: profile().presentation.occupied });
-    lines.read(frame, { step: state.step, occupied: profile().presentation.occupied, named: (hz) => !!(air.at(hz) || {}).name });
+    const { step, occupied } = profile().presentation;
+    lines.read(frame, { rasters: window.WaveglassInterference.rasters(BANDS, frame, step), occupied, named: (hz) => !!(air.at(hz) || {}).name });
     if (state.words) paintLines();
     settleView(frame);
     render(frame, false);

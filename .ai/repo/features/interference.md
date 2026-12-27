@@ -19,7 +19,7 @@ It watches the lines of the tuned band and looks for a row, as a switching power
 
 ## What it does not do
 
-It does not prove that a line is interference: it sees the spectrum, not the samples, so a very slow keying inside one bin escapes it. Lines on a channel raster of 12.5, 25 or 100 kHz or of the dial's own step are never marked, because control and data channels may be on the air all the time; a supply that happens to stand on such a raster is therefore missed. A named station and a lone carrier are never marked. Where a channel is hardly wider on the display than a bare line it says that it cannot tell. A scan still stops at such a line.
+It does not prove that a line is interference: it sees the spectrum, not the samples, so a very slow keying inside one bin escapes it. Lines on a channel raster of 12.5, 25 or 100 kHz, or of a band in view, are never marked, because control and data channels may be on the air all the time; a supply that happens to stand on such a raster is therefore missed. A named station and a lone carrier are never marked. Where a channel is hardly wider on the display than a bare line, or the row may stand on a raster too fine for the display, it says that it cannot tell. A scan still stops at such a line.
 
 ## Evidence
 

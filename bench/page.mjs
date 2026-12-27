@@ -64,7 +64,7 @@ const TEETH = [...Array.from({ length: 16 }, (_, k) => 20 + k * 41), 31, 77, 183
 for (const i of TEETH) EVEN.db[i] = -45;
 EVEN.peaks = TEETH.map((i) => ({ db: -45, hz: 149.8e6 + ((i + 0.5) * 2.4e6) / 1024 }));
 const SORTED = TEETH.map((i) => Math.round(149.8e6 + ((i + 0.5) * 2.4e6) / 1024)).sort((a, b) => a - b);
-const LOOKED = { step: 12500, occupied: 12000, named: () => false };
+const LOOKED = { rasters: [12500, 25000, 100000], occupied: 12000, named: () => false };
 for (let i = 0; i < 100; i++) LINES.read(EVEN, LOOKED);
 const hush = globalThis.WaveglassHush({ rate: 48000 });
 const SOUND = new Float32Array(1920).fill(0.5);

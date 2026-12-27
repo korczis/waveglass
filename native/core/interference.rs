@@ -8,6 +8,24 @@ const SHOWS: usize = 2;
 const RASTERS: [i64; 3] = [12_500, 25_000, 100_000];
 const EVERY: u32 = 5;
 
+/// The channels of a band (server/bands.json): from the lowest to the highest, `step` apart, Hz.
+#[derive(Clone, Copy)]
+pub struct Band {
+    pub step: i64,
+    pub from: i64,
+    pub to: i64,
+}
+/// The channel rasters of a view: of the bands in it, of the receiver (`step`) and the usual ones.
+pub fn rasters(bands: &[Band], freq: i64, rate: i64, step: i64) -> Vec<i64> {
+    let here = bands.iter().filter(|b| b.from <= freq + rate / 2 && b.to >= freq - rate / 2);
+    let mut all = vec![];
+    for r in std::iter::once(step).chain(here.map(|b| b.step)).chain(RASTERS) {
+        if !all.contains(&r) {
+            all.push(r);
+        }
+    }
+    all
+}
 /// One spectrum and what is received there.
 #[derive(Clone, Copy)]
 pub struct Sight<'a> {
@@ -17,14 +35,14 @@ pub struct Sight<'a> {
     pub fft: usize,
     pub db: &'a [f32],
     pub floor: f32,
-    /// The dial's step, and how wide a signal is on the air, Hz.
-    pub step: i64,
+    /// The channel rasters there (`rasters`), and how wide a signal is on the air, Hz.
+    pub rasters: &'a [i64],
     pub occupied: i64,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub spacing: i64,
-    /// The display is too coarse to tell a bare line from a modulated one.
+    /// The display is too coarse to tell a bare line from a modulated one, or its places from a channel raster.
     pub coarse: bool,
     pub at: Vec<i64>,
     /// Width of a bin of the display, Hz.
@@ -36,7 +54,7 @@ impl Row {
         let khz = |hz: f64| (hz / 100.0).round() / 10.0;
         let (n, apart, bin) = (self.at.len(), khz(self.spacing as f64), khz(self.bin));
         if self.coarse {
-            format!("{n} steady lines {apart:.1} kHz apart; bins of {bin:.1} kHz are too coarse to show modulation: cannot tell")
+            format!("{n} steady lines {apart:.1} kHz apart; bins of {bin:.1} kHz are too coarse to tell them from channels: cannot tell")
         } else {
             format!("{n} steady lines {apart:.1} kHz apart, none wider than a bare line in bins of {bin:.1} kHz: looks like interference")
         }
@@ -46,7 +64,8 @@ impl Row {
 /// What is known of the lines of one tuning.
 #[derive(Default)]
 pub struct Interference {
-    place: (i64, i64, usize, usize, i64, i64),
+    place: (i64, i64, usize, usize, i64),
+    rasters: Vec<i64>,
     lines: Lines,
     looks: u32,
     found: Vec<Row>,
@@ -54,9 +73,9 @@ pub struct Interference {
 impl Interference {
     /// Takes one look; `peaks` are its peaks, Hz and dBFS, and `named` says that a known station is there.
     pub fn see(&mut self, s: &Sight, peaks: impl IntoIterator<Item = (f64, f32)>, named: impl Fn(i64) -> bool) {
-        let place = (s.freq, s.rate, s.fft, s.db.len(), s.step, s.occupied);
-        if place != self.place {
-            *self = Self { place, ..Self::default() };
+        let place = (s.freq, s.rate, s.fft, s.db.len(), s.occupied);
+        if place != self.place || s.rasters != self.rasters {
+            *self = Self { place, rasters: s.rasters.to_vec(), ..Self::default() };
         }
         let look = Spectrum { freq: s.freq, rate: s.rate, fft: s.fft, db: s.db, floor: s.floor };
         self.lines.look(&look, peaks);
@@ -64,9 +83,8 @@ impl Interference {
         if self.looks % EVERY == 0 {
             let bin = s.rate as f64 / s.db.len() as f64;
             let coarse = (s.occupied as f64) < (bare_bins(s.db.len(), s.fft) + SHOWS) as f64 * bin;
-            let [a, b, c] = RASTERS;
-            let rows = self.lines.rows(&look, &[s.step, a, b, c], coarse, named);
-            self.found = rows.into_iter().map(|(spacing, at)| Row { spacing, coarse, at, bin }).collect();
+            let rows = self.lines.rows(&look, s.rasters, coarse, named);
+            self.found = rows.into_iter().map(|r| Row { spacing: r.spacing, coarse: coarse || r.blurred, at: r.at, bin }).collect();
         }
     }
     /// Every row, or None while it has not looked long enough to say.

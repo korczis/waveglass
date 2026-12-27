@@ -7,7 +7,8 @@
 //   const lines = WaveglassEvenRow.lines()    follows the lines of one tuning
 //   lines.look(frame)     one look: { freq, rate, fft, bins, db, floor, peaks: [{ hz, db }] }
 //   lines.rows(frame, { rasters, anyWidth, skip })   every row of its steady lines. anyWidth: wide ones too;
-//                         skip(hz): a line to leave out
+//                         skip(hz): a line to leave out. `blurred`: the row may stand on one of the rasters that
+//                         is too fine for this display to tell, so it may as well be channels
 //   lines.settled()       whether it has looked long enough for a line to count as steady
 //   WaveglassEvenRow.bareBins(frame)   the bins of the display a bare line may fill
 //
@@ -128,12 +129,13 @@
       const hz = (t) => Math.round(frame.freq - frame.rate / 2 + (t.bin + 0.5) * bin);
       const tol = Math.round(OFF_BINS * bin);
       const clear = rasters.filter((r) => r >= CLEAR * tol);
+      const fine = rasters.filter((r) => r > 0 && r < CLEAR * tol);
       let xs = tracks.filter((t) => t.n >= READINGS && t.present >= ALWAYS && t.scatter <= HELD_BINS ** 2 && (anyWidth || t.wide <= WIDE) && !skip(hz(t)))
         .sort((a, b) => b.n - a.n).slice(0, MOST).map(hz).sort((a, b) => a - b);
       const all = [];
       for (let row = find(xs, tol, clear); row; row = find(xs, tol, clear)) {
         const { at } = row;
-        all.push(row);
+        all.push({ ...row, blurred: fine.some((r) => onRaster(r, tol, at)) });
         xs = xs.filter((x) => !at.includes(x));
       }
       return all;

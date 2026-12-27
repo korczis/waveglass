@@ -39,13 +39,16 @@ fn trim(d: i64, tol: i64, mut row: Vec<i64>) -> Vec<i64> {
     }
     row
 }
+/// Whether lines stand as channels of a raster do, all shifted alike by the radio's own error.
+fn on_raster(r: i64, tol: i64, xs: &[i64]) -> bool {
+    xs.iter().all(|x| off(xs[0], r, *x) <= tol)
+}
 /// Whether `xs`, lowest first, are a row: enough lines, few places empty, and no raster.
 pub fn is_row(d: i64, tol: i64, rasters: &[i64], xs: &[i64]) -> bool {
     if xs.len() < LINES {
         return false;
     }
-    let on_raster = |r: &i64| xs.iter().all(|x| off(xs[0], *r, *x) <= tol);
-    full(d, tol, xs) && !rasters.iter().any(on_raster)
+    full(d, tol, xs) && !rasters.iter().any(|r| on_raster(*r, tol, xs))
 }
 /// The straight line through a row's places: its start and its spacing.
 fn through(from: i64, d: i64, xs: &[i64]) -> (i64, i64) {
@@ -134,6 +137,14 @@ impl Track {
         self.scatter += (d * d - self.scatter) * share;
     }
 }
+/// A row of steady lines.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    pub spacing: i64,
+    pub at: Vec<i64>,
+    /// It may stand on a raster too fine for this display to tell, so it may as well be channels.
+    pub blurred: bool,
+}
 /// The lines of one tuning, look by look; a new tuning needs a new one.
 #[derive(Default)]
 pub struct Lines {
@@ -157,11 +168,11 @@ impl Lines {
     pub fn settled(&self) -> bool {
         self.looks >= READINGS
     }
-    /// Every row of the steady lines, spacing and places; `any_width`: of wide ones too, `skip`: a line to leave out.
-    pub fn rows(&self, s: &Spectrum, rasters: &[i64], any_width: bool, skip: impl Fn(i64) -> bool) -> Vec<(i64, Vec<i64>)> {
+    /// Every row of the steady lines; `any_width`: of wide ones too, `skip`: a line to leave out.
+    pub fn rows(&self, s: &Spectrum, rasters: &[i64], any_width: bool, skip: impl Fn(i64) -> bool) -> Vec<Found> {
         let bin = s.rate as f64 / s.db.len() as f64;
         let tol = (OFF_BINS * bin).round() as i64;
-        let clear: Vec<i64> = rasters.iter().copied().filter(|r| *r >= CLEAR * tol).collect();
+        let (clear, fine): (Vec<i64>, Vec<i64>) = rasters.iter().filter(|r| **r > 0).partition(|r| **r >= CLEAR * tol);
         let hz = |t: &Track| (s.low() + (t.bin + 0.5) * bin).round() as i64;
         let steady = |t: &&Track| t.n >= READINGS && t.present >= ALWAYS && t.scatter <= HELD_BINS * HELD_BINS && (any_width || t.wide <= WIDE) && !skip(hz(t));
         let mut lasting: Vec<&Track> = self.tracks.iter().filter(steady).collect();
@@ -169,9 +180,10 @@ impl Lines {
         let mut xs: Vec<i64> = lasting.into_iter().take(MOST).map(hz).collect();
         xs.sort_unstable();
         let mut rows = vec![];
-        while let Some(row) = find(&xs, tol, &clear) {
-            xs.retain(|x| !row.1.contains(x));
-            rows.push(row);
+        while let Some((spacing, at)) = find(&xs, tol, &clear) {
+            xs.retain(|x| !at.contains(x));
+            let blurred = fine.iter().any(|r| on_raster(*r, tol, &at));
+            rows.push(Found { spacing, at, blurred });
         }
         rows
     }

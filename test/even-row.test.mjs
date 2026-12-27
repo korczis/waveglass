@@ -27,7 +27,7 @@ for (const c of cases.airs) {
     }
     assert.equal(seen.settled(), c.looks >= READINGS);
     const rows = seen.rows(frame, { rasters: c.rasters, anyWidth: c.anyWidth, skip: (hz) => c.skip.some((x) => Math.abs(x - hz) < 5000) });
-    assert.deepEqual(rows.map((r) => [r.spacing, r.at.length]), c.rows);
+    assert.deepEqual(rows.map((r) => [r.spacing, r.at.length, r.blurred]), c.rows);
   });
 }
 check('asked for nothing special, a row is any row of narrow lines', () => {

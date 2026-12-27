@@ -3,10 +3,14 @@
 // asks only for a level, so it takes each for a transmitter. No DOM, no clock: it counts readings.
 //
 //   const lines = WaveglassInterference.create()
-//   lines.read(frame, { step, occupied, named })   one look; `named(hz)` says that a known station is there
+//   lines.read(frame, { rasters, occupied, named })   one look; `named(hz)` says that a known station is there
+//   WaveglassInterference.rasters(bands, frame, step)   the channel rasters there: of the bands in view
+//                         (server/bands.json), of the receiver (`step`) and the usual ones. The dial's own step is
+//                         none: what a line is does not depend on how somebody tunes
 //   lines.at(hz, reach)   what stands there: null, or { spacing, lines, coarse }: one of so many `lines`,
 //                         `spacing` Hz apart. `coarse`: an even row, but the display is too coarse to
-//                         tell a bare line from a modulated one, so it is not called interference
+//                         tell a bare line from a modulated one, or its places from a channel raster, so it is
+//                         not called interference
 //   lines.rows()          every row: [{ spacing, coarse, at: [Hz], bin }]
 //   lines.split(signals, reach)   { air, lines }: the signals ([{ at: Hz }]) that may be somebody, and those that look
 //                         like interference, for a count that leaves these out and says so
@@ -27,8 +31,17 @@
 (function (g) {
   const { lines: follow, bareBins } = g.WaveglassEvenRow;
   const SHOWS = 2;        // bins a channel must be wider than a bare line, or it shows no modulation
-  const RASTERS = [12500, 25000, 100000]; // Hz: the usual ones, besides the band's own step
+  const RASTERS = [12500, 25000, 100000]; // Hz: the usual ones, besides the bands' own
   const EVERY = 5;        // looks between two searches
+
+  function rasters(bands, { freq, rate }, step) {
+    const here = bands.filter((b) => {
+      const edges = [...b.parts.flatMap((p) => [p.from, p.to]), ...b.plan.map((c) => c.mhz)];
+      if (!edges.length) edges.push(b.mhz);
+      return Math.min(...edges) * 1e6 <= freq + rate / 2 && Math.max(...edges) * 1e6 >= freq - rate / 2;
+    });
+    return [...new Set([step, ...here.map((b) => b.step), ...RASTERS])];
+  }
 
   function create() {
     let place = '';
@@ -36,15 +49,16 @@
     let looks = 0;
     let found = [];
 
-    function read(frame, { step, occupied, named }) {
-      const key = [frame.freq, frame.rate, frame.fft, frame.bins, step, occupied, frame.simulated].join();
+    function read(frame, view) {
+      const key = [frame.freq, frame.rate, frame.fft, frame.bins, view.rasters, view.occupied, frame.simulated].join();
       if (key !== place) { place = key; lines = follow(); looks = 0; found = []; }
       lines.look(frame);
       looks += 1;
       if (looks % EVERY) return;
       const bin = frame.rate / frame.bins;
-      const coarse = occupied < (bareBins(frame) + SHOWS) * bin;
-      found = lines.rows(frame, { rasters: [step, ...RASTERS], anyWidth: coarse, skip: named }).map((r) => ({ ...r, coarse, bin }));
+      const coarse = view.occupied < (bareBins(frame) + SHOWS) * bin;
+      found = lines.rows(frame, { rasters: view.rasters, anyWidth: coarse, skip: view.named })
+        .map(({ spacing, at, blurred }) => ({ spacing, at, coarse: coarse || blurred, bin }));
     }
     const rows = () => found;
     const judged = () => lines.settled();
@@ -63,7 +77,7 @@
     const khz = (hz) => (Math.round(hz / 100) / 10).toFixed(1);
     const row = `${at.length} steady lines ${khz(spacing)} kHz apart`;
     const bins = `bins of ${khz(bin)} kHz`;
-    return coarse ? `${row}; ${bins} are too coarse to show modulation: cannot tell` : `${row}, none wider than a bare line in ${bins}: looks like interference`;
+    return coarse ? `${row}; ${bins} are too coarse to tell them from channels: cannot tell` : `${row}, none wider than a bare line in ${bins}: looks like interference`;
   }
-  g.WaveglassInterference = { create, why };
+  g.WaveglassInterference = { create, rasters, why };
 })(globalThis);

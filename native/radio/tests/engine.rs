@@ -397,6 +397,17 @@ fn a_profile_installed_while_it_runs_is_received() {
 
 /// A supply of eight lines 141 kHz apart, a lone carrier and a voice: only the lines are a row, and not at once.
 #[test]
+fn channels_of_a_band_are_told_by_its_own_raster() {
+    // CB, 10 kHz apart by the plan and received as NFM, whose own step is 12.5 kHz: every ninth channel, always on
+    let stations: Vec<Value> = (0..8).map(|k| json!({ "name": format!("channel {k}"), "kind": "carrier", "mhz": 26.565 + f64::from(k) * 0.09, "dbfs": -50.0 })).collect();
+    let radio = Radio::new(set("sim", Times::default(), move || Ok(Box::new(Air::new(&json!({ "stations": stations }), &json!({}))?))));
+    tune(&radio, json!({ "freq": 26_985_000, "rate": 2_000_000, "mode": "nfm" }));
+    let frames = radio.read(Kind::Frames);
+    let f = until(&frames, "judged", |f| f["freq"] == 26_985_000 && !f["interference"].is_null());
+    assert_eq!(f["interference"], json!([]));
+    assert!(f["peaks"].as_array().unwrap().len() >= 8, "{}", f["peaks"]);
+}
+#[test]
 fn a_row_of_bare_lines_is_told_from_stations() {
     let mut stations: Vec<Value> = (0..8).map(|k| json!({ "name": format!("line {k}"), "kind": "carrier", "mhz": 144.607 + f64::from(k) * 0.141, "dbfs": -50.0 })).collect();
     stations.push(json!({ "name": "a carrier", "kind": "carrier", "mhz": 145.7, "dbfs": -45.0 }));

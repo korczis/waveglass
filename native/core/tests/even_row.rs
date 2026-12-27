@@ -27,8 +27,8 @@ fn off_a_spectrum_it_finds_them_too() {
         }
         assert_eq!(seen.settled(), n(&c["looks"]) >= i64::from(READINGS));
         let rows = seen.rows(&look(&db), &list(&c["rasters"]), c["anyWidth"] == true, |hz| skip.iter().any(|x| (x - hz).abs() < 5_000));
-        let rows: Vec<Vec<i64>> = rows.into_iter().map(|(d, at)| vec![d, at.len() as i64]).collect();
-        assert_eq!(rows, c["rows"].as_array().unwrap().iter().map(list).collect::<Vec<_>>(), "{}", c["what"]);
+        let rows: Vec<Vec<i64>> = rows.into_iter().map(|r| vec![r.spacing, r.at.len() as i64, i64::from(r.blurred)]).collect();
+        assert_eq!(rows, c["rows"].as_array().unwrap().iter().map(|r| vec![n(&r[0]), n(&r[1]), i64::from(r[2] == true)]).collect::<Vec<_>>(), "{}", c["what"]);
     }
     assert_eq!([16_384, 4_096, 1_024].map(|fft| bare_bins(1_024, fft)), [2, 3, 6]);
 }

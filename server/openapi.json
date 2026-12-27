@@ -1461,7 +1461,7 @@
                 },
                 "coarse": {
                   "type": "boolean",
-                  "description": "true: the display is too coarse to show modulation, so it cannot be told whether the row is interference"
+                  "description": "true: the display is too coarse to tell a bare line from a channel, or the row's places from a channel raster, so it cannot be told whether the row is interference"
                 },
                 "at": {
                   "type": "array",

@@ -69,7 +69,7 @@ fn main() {
     let mut db = vec![-60.0f32; 1024];
     for i in &bins { db[*i] = -45.0; }
     let peaks: Vec<(f64, f32)> = bins.iter().map(|i| (149.8e6 + (*i as f64 + 0.5) * 2_343.75, -45.0)).collect();
-    let sight = Air { freq: 151_000_000, rate: 2_400_000, fft: 16_384, db: &db, floor: -60.0, step: 12_500, occupied: 12_500 };
+    let sight = Air { freq: 151_000_000, rate: 2_400_000, fft: 16_384, db: &db, floor: -60.0, rasters: &[12_500, 25_000, 100_000], occupied: 12_500 };
     let mut lines = Interference::default();
     for _ in 0..100 { lines.see(&sight, peaks.iter().copied(), |_| false); }
     let t = Instant::now();

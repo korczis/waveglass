@@ -4,12 +4,12 @@
 //! that thread (native/aside.rs), which never waits for it.
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use spectrum_core::block::{Block, Format};
-use spectrum_core::interference::{Interference, Row, Sight};
+use spectrum_core::interference::{rasters, Band, Interference, Row, Sight};
 use spectrum_core::ring::{Piece, Ring};
 use waveglass_dsp::aside::Aside;
 use waveglass_dsp::devices::Devices;
@@ -18,6 +18,18 @@ use waveglass_dsp::spectrum::{Analyzer, Look, Peak};
 use waveglass_dsp::stations::{Scout, Seen, Station, Stations, Target};
 use waveglass_dsp::C32;
 use waveglass_profile::Registry;
+
+/// The channels of every band the page knows too; a band with none is where its centre is.
+static BANDS: LazyLock<Vec<Band>> = LazyLock::new(|| {
+    let all: Value = serde_json::from_str(include_str!("../../server/bands.json")).expect("bands.json is JSON");
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let hz = |v: &Value| (v.as_f64().unwrap_or(0.0) * 1e6).round() as i64;
+    list(&all["bands"]).iter().map(|b| {
+        let mut edges: Vec<i64> = list(&b["parts"]).iter().flat_map(|p| [hz(&p["from"]), hz(&p["to"])]).chain(list(&b["plan"]).iter().map(|c| hz(&c["mhz"]))).collect();
+        if edges.is_empty() { edges.push(hz(&b["mhz"])); }
+        Band { step: b["step"].as_i64().unwrap_or(0), from: edges.iter().copied().min().unwrap_or(0), to: edges.iter().copied().max().unwrap_or(0) }
+    }).collect()
+});
 
 use crate::fan::{lock, Fan, Item, Reader};
 use crate::source::{configure, Got, Source};
@@ -488,7 +500,7 @@ impl<'a> Work<'a> {
             let near: Vec<Value> = stations.within(t.freq - half, t.freq + half).iter().map(shown).collect();
             (near, {
                 let (step, occupied) = lock(&i.profiles).profile(&t.plan.profile).map_or((0, 0), |p| (p.presentation.step, i64::from(p.presentation.occupied)));
-                let sight = Sight { freq: t.freq, rate: i64::from(t.rate), fft: t.fft, db: &seen.db, floor: seen.floor, step, occupied };
+                let sight = Sight { freq: t.freq, rate: i64::from(t.rate), fft: t.fft, db: &seen.db, floor: seen.floor, rasters: &rasters(&BANDS, t.freq, i64::from(t.rate), step), occupied };
                 // a peak stands for a line within two bins, for a station by name as anywhere else
                 let bin = i64::from(t.rate) / seen.db.len() as i64;
                 self.lines.see(&sight, seen.peaks.iter().map(|p| (p.hz, p.db)), |hz| {

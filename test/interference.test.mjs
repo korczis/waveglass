@@ -5,15 +5,15 @@ import { readFileSync } from 'node:fs';
 import '../src/even-row.js';
 import '../src/interference.js';
 
-const { create, why } = globalThis.WaveglassInterference;
+const { create, rasters, why } = globalThis.WaveglassInterference;
 const { READINGS } = globalThis.WaveglassEvenRow;
 let failed = 0;
 const check = (name, fn) => { try { fn(); console.log('ok  ', name); } catch (e) { failed += 1; console.log('FAIL', name, e.message.slice(0, 600)); } };
 
 const BINS = 1024;
 const FLOOR = -60;
-const NFM = { step: 12500, occupied: 12000, named: () => false };
-const WFM = { step: 100000, occupied: 220000, named: () => false };
+const NFM = { rasters: [12500, 25000, 100000], occupied: 12000, named: () => false };
+const WFM = { rasters: [100000, 12500, 25000], occupied: 220000, named: () => false };
 function random(seed) {
   let a = seed;
   return () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
@@ -110,7 +110,7 @@ for (const c of cases.airs) {
       const there = c.lines.filter(([, , , gap]) => !gap || t % gap);
       for (const [bin, up, half] of there) db.fill(up - 60, Math.max(0, bin - half), bin + half + 1);
       const peaks = there.map(([bin, up]) => ({ hz: c.freq - c.rate / 2 + ((bin + 0.5) * c.rate) / 1024, db: up - 60 }));
-      lines.read({ freq: c.freq, rate: c.rate, fft: c.fft, bins: 1024, floor: -60, db, peaks }, { step: c.step, occupied: c.occupied, named: (hz) => c.named.some((n) => Math.abs(n - hz) < 5000) });
+      lines.read({ freq: c.freq, rate: c.rate, fft: c.fft, bins: 1024, floor: -60, db, peaks }, { rasters: rasters(c.bands || [], c, c.step), occupied: c.occupied, named: (hz) => c.named.some((n) => Math.abs(n - hz) < 5000) });
     }
     assert.equal(lines.judged(), !!c.rows);
     const rows = lines.rows();
@@ -118,4 +118,5 @@ for (const c of cases.airs) {
     for (const [i, r] of (c.rows || []).entries()) if (r.why) assert.equal(why(rows[i]), r.why);
   });
 }
+for (const c of cases.rasters) check(`as the server, the rasters of a view: ${c.what}`, () => assert.deepEqual(rasters(c.bands, c, c.step), c.rasters));
 process.exit(failed ? 1 : 0);
